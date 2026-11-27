@@ -54,13 +54,22 @@ export function useTranscriptWindow(
       ...indexes.filter((index) => index > start && index < renderedEnd),
       renderedEnd,
     ];
-    return starts
-      .slice(0, -1)
-      .flatMap((pageStart, index) =>
-        toRows(messages.slice(pageStart, starts[index + 1]), activityView).map((row) =>
-          row.kind === 'message' ? { ...row, index: row.index + pageStart - start } : row,
-        ),
-      );
+    return starts.slice(0, -1).flatMap((pageStart, pageIndex) =>
+      toRows(messages.slice(pageStart, starts[pageIndex + 1]), activityView).map(
+        (row, rowIndex) => {
+          if (row.kind === 'message') return { ...row, index: row.index + pageStart - start };
+          // The group cut by the window's top edge has no stable first message
+          // while the tail streams: every new message moves `start` forward.
+          // Mark that one row, so its key and its open/closed choice stop
+          // following the message underneath them (`rowKey`, and
+          // `ActivityGroup`'s `disclosureId`).
+          if (start > 0 && pageIndex === 0 && rowIndex === 0 && row.kind === 'activityGroup') {
+            return { ...row, head: true as const };
+          }
+          return row;
+        },
+      ),
+    );
   }, [messages, start, renderedEnd, pinnedIndex, windowStart, activityView]);
 
   // Stable callbacks are used by MessageList's once-installed native listeners.

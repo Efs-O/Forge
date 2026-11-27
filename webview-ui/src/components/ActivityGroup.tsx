@@ -21,6 +21,15 @@ export interface ActivityGroupProps {
   live: boolean;
   /** Calls whose arguments are still streaming, before a transcript row exists. */
   pendingCalls?: readonly PendingToolCall[];
+  /**
+   * Identity the group's open/closed choice and its gap reveals are stored
+   * under, for the group whose first message is not stable: the one cut by the
+   * transcript window's top edge, which gains a new first message on every new
+   * message while a long turn streams. Without it the reader's choice is read
+   * back under an id that was never chosen, and the group closes itself.
+   * Defaults to the first message's id.
+   */
+  disclosureId?: string;
 }
 
 const Chevron = ({ expanded }: { expanded: boolean }): React.ReactElement => (
@@ -68,12 +77,16 @@ function ActivityGroupView({
   items,
   live,
   pendingCalls = [],
+  disclosureId,
 }: ActivityGroupProps): React.ReactElement {
   const firstId =
     groupMessages(items)[0]?.id ??
     pendingCalls[0]?.toolCallId ??
     `pending-${pendingCalls[0]?.index ?? 0}`;
-  const [choice, setChoice] = useDisclosure('group', firstId);
+  // Every disclosure choice below keys on this, not on `firstId`: the group at
+  // the window's top edge is handed an id that does not move with the window.
+  const disclosureKey = disclosureId ?? firstId;
+  const [choice, setChoice] = useDisclosure('group', disclosureKey);
   const [, refreshGaps] = React.useState(0);
   const summary = summarizeGroup(items);
   const recovered = recoveredFailures(items);
@@ -84,7 +97,7 @@ function ActivityGroupView({
   const initialItems = visibleGroupItems(items, recovered, new Set(), opened);
   const revealed = new Set(
     initialItems.flatMap((item) =>
-      item.kind === 'gap' && readDisclosure('gap', `${firstId}:${item.firstStepId}`) === true
+      item.kind === 'gap' && readDisclosure('gap', `${disclosureKey}:${item.firstStepId}`) === true
         ? [item.firstStepId]
         : [],
     ),
@@ -215,7 +228,7 @@ function ActivityGroupView({
               return (
                 <GroupGapButton
                   key={`gap-${item.firstStepId}`}
-                  groupId={firstId}
+                  groupId={disclosureKey}
                   gap={item}
                   onReveal={() => refreshGaps((version) => version + 1)}
                 />
@@ -235,5 +248,6 @@ export const ActivityGroup = React.memo(
   (a, b) =>
     a.live === b.live &&
     a.pendingCalls === b.pendingCalls &&
+    a.disclosureId === b.disclosureId &&
     sameRowList(groupMessages(a.items), groupMessages(b.items)),
 );

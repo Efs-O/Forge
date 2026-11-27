@@ -410,6 +410,7 @@ export function MessageList({
               key={rowKey(row)}
               items={row.items}
               live={streaming && rowIndex === rows.length - 1}
+              disclosureId={row.head ? `window-head:${conversationId}` : undefined}
               pendingCalls={
                 pendingInLastGroup && rowIndex === rows.length - 1 ? pendingToolCalls : undefined
               }

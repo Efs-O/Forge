@@ -177,7 +177,9 @@ describe('transcript paging', () => {
       }));
       render(tools, mode);
       const old = rows()[0]!;
-      expect(old.dataset.transcriptRow).toBe('t200');
+      // The grouped view folds the whole page into one group, and the window's
+      // top edge cuts that group, so its row carries the stable window-head key.
+      expect(old.dataset.transcriptRow).toBe(mode === 'grouped' ? 'window-head' : 't200');
       expect(earlier().textContent).toContain('200 earlier');
       act(() => earlier()!.click());
       expect(old.isConnected).toBe(true);
@@ -187,6 +189,37 @@ describe('transcript paging', () => {
       expect(rows().some((row) => row.dataset.transcriptRow === 't0')).toBe(true);
     },
   );
+
+  it('keeps an opened group open while the sliding window cuts its top edge', () => {
+    // A long turn arrives as one run of tool rows: the host drops the assistant
+    // tool-call turn that carried the call, so the whole turn folds into one
+    // live group, and the 100-message window starts inside it.
+    const toolCall = (index: number): AppMessage => ({
+      id: `t${index}`,
+      role: 'tool',
+      content: `Result ${index}`,
+      toolName: 'read_file',
+      toolCallId: `call-${index}`,
+      toolTarget: `file-${index}.ts`,
+      toolResultTotal: 10,
+    });
+    const turn = (calls: number): AppMessage[] => [
+      { id: 'u0', role: 'user', content: 'Long task' },
+      ...Array.from({ length: calls }, (_, index) => toolCall(index)),
+    ];
+    render(turn(160), 'grouped');
+    expect(rows()).toHaveLength(1);
+    const toggle = container.querySelector<HTMLElement>('.activity-group-toggle')!;
+    act(() => toggle.click());
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+
+    // One more call and its result moves the window's top edge by one message.
+    render([...turn(160), toolCall(160)], 'grouped');
+    const after = container.querySelector<HTMLElement>('.activity-group-toggle')!;
+    expect(after.getAttribute('aria-expanded')).toBe('true');
+    expect(after).toBe(toggle);
+    expect(rows()[0]!.dataset.transcriptRow).toBe('window-head');
+  });
 
   it('falls back to the bounded tail when a host reset removes the pinned message', () => {
     render(messages(500));

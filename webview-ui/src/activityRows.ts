@@ -34,7 +34,17 @@ export type Row =
   | { kind: 'thinkingGroup'; steps: AppMessage[] }
   | { kind: 'toolGroup'; tools: AppMessage[] }
   | { kind: 'step'; step: ActivityStep }
-  | { kind: 'activityGroup'; items: ActivityGroupItem[] };
+  | {
+      kind: 'activityGroup';
+      items: ActivityGroupItem[];
+      /**
+       * Set on the group cut by the transcript window's top edge. While a long
+       * turn streams, that group's first visible message changes with every new
+       * message, so `rowKey` gives the row an id that does not move with the
+       * window, and the reader's open/closed choice survives.
+       */
+      head?: true;
+    };
 
 /** Every tool and diff message in a step, in chronological order. */
 export function stepMessages(step: ActivityStep): AppMessage[] {
@@ -54,6 +64,9 @@ export function groupMessages(items: ActivityGroupItem[]): AppMessage[] {
 /**
  * The React key of a row: its first message's id. Must not change while a
  * step grows (a retry appends) or across a turn-end sync (plan § Expand state).
+ * The exception is the group cut by the transcript window's top edge, whose
+ * first visible message moves as the window follows the tail; that row keys on
+ * `window-head` so an opened group is not remounted by the next call.
  */
 export function rowKey(row: Row): string {
   switch (row.kind) {
@@ -68,7 +81,7 @@ export function rowKey(row: Row): string {
     case 'step':
       return stepMessages(row.step)[0]!.id;
     case 'activityGroup':
-      return groupMessages(row.items)[0]!.id;
+      return row.head ? 'window-head' : groupMessages(row.items)[0]!.id;
   }
 }
 
