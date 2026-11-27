@@ -140,3 +140,5 @@ artifacts/**
 **/*.pyc
 # A local working folder (session-scan output); never ships.
 scratch/**
+# Local benchmark clones (scripts/tool-shapes-bench/reset_b.py); never ship.
+.bench/**
