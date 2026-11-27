@@ -132,6 +132,7 @@ generated-images/
 scripts/_*.mjs
 
 # Local benchmark workspaces.
+.bench/
 scripts/forge-tools-bench/
 scripts/strata-bench/
 
