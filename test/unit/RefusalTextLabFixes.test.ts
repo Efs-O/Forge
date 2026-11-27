@@ -211,9 +211,9 @@ describe('lab-measured refusal texts', () => {
     fs.writeFileSync(target, file, 'utf8');
     try {
       await expect(
-        makeReadFileTool().handler({ path: target, start_line: 13, end_line: 20 }),
+        makeReadFileTool().handler({ file_path: target, offset: 13, limit: 8 }),
       ).resolves.toBe(
-        'read_file: the file has 4 line(s), so there is nothing to read at lines 13-20. You have '
+        'read_file: the file has 4 line(s), so there is nothing to read from line 13 on. You have '
           + 'reached the end.',
       );
     } finally {

@@ -326,7 +326,7 @@ describe('ToolDispatch parallel read batches', () => {
 
     const round = dispatch.dispatch(
       [
-        makeToolCall('read_file', { path: '.env' }, 'secret'),
+        makeToolCall('read_file', { file_path: '.env' }, 'secret'),
         makeToolCall('list_directory', { path: '.' }, 'listing'),
       ],
       allowed,
@@ -390,7 +390,7 @@ describe('ToolDispatch parallel read batches', () => {
     const round = dispatch.dispatch(
       [
         makeToolCall('write_file', { path: 'x.ts' }, 'w'),
-        makeToolCall('read_file', { path: 'x.ts' }, 'r'),
+        makeToolCall('read_file', { file_path: 'x.ts' }, 'r'),
       ],
       allowed,
       messages,
@@ -444,7 +444,7 @@ describe('ToolDispatch parallel read batches', () => {
     const round = dispatch.dispatch(
       [
         makeToolCall('mcp_delete_all', {}, 'm'),
-        makeToolCall('read_file', { path: 'x.ts' }, 'r'),
+        makeToolCall('read_file', { file_path: 'x.ts' }, 'r'),
       ],
       allowed,
       messages,
@@ -477,8 +477,8 @@ describe('ToolDispatch parallel read batches', () => {
 
     await dispatch.dispatch(
       [
-        makeToolCall('read_file', { path: 'a.ts' }, 'a'),
-        makeToolCall('read_file', { path: 'b.ts' }, 'b'),
+        makeToolCall('read_file', { file_path: 'a.ts' }, 'a'),
+        makeToolCall('read_file', { file_path: 'b.ts' }, 'b'),
       ],
       allowed,
       messages,

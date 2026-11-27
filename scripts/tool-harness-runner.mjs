@@ -11,7 +11,7 @@ import {
 } from './tool-harness-core.mjs';
 
 const EXAMPLE_ARGS = {
-  read_file: { path: 'package.json', start_line: 1, end_line: 20 },
+  read_file: { file_path: 'package.json', offset: 1, limit: 20 },
   write_file: { path: '.forge/tool-test-write.txt', content: 'Forge tool-call smoke test\n' },
   list_directory: { path: 'src' },
   find_files: { pattern: 'src/**/*.ts', max_results: 5 },

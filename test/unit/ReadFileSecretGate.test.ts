@@ -9,7 +9,12 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 // still be in its temporal dead zone when the factory runs.
 vi.mock('vscode', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-secret-read-'));
-  return { workspace: { workspaceFolders: [{ uri: { fsPath: root } }] } };
+  return {
+    workspace: { workspaceFolders: [{ uri: { fsPath: root } }] },
+    // A missing path now goes through the "did you mean" hint, which reads
+    // `vscode.env.appRoot` to find the project's ripgrep.
+    env: {},
+  };
 });
 
 import * as vscode from 'vscode';
@@ -76,23 +81,23 @@ afterAll(() => {
 
 describe('read_file document dispatch', () => {
   it('extracts documents and selects the requested sheets', async () => {
-    const result = await tool().handler({ path: 'sample.xlsx', pages: '2-3' });
+    const result = await tool().handler({ file_path: 'sample.xlsx', pages: '2-3' });
     expect(result).toContain('--- sheet Costs ---');
     expect(result).toContain('--- sheet Forecast ---');
     expect(result).not.toContain('--- sheet Sales ---');
   });
 
   it('applies line ranges to extracted text and refuses legacy Office files', async () => {
-    const text = await tool().handler({ path: 'sample.docx', start_line: 1, end_line: 1 });
+    const text = await tool().handler({ file_path: 'sample.docx', offset: 1, limit: 1 });
     expect(text).toContain('# Quarterly Report');
-    await expect(tool().handler({ path: 'legacy.doc' })).rejects.toThrow(/save it as \.docx/i);
+    await expect(tool().handler({ file_path: 'legacy.doc' })).rejects.toThrow(/save it as \.docx/i);
   });
 
   it('refuses pages for DOCX and identifies supported page-like document types', async () => {
-    await expect(tool().handler({ path: 'sample.docx', pages: '1' })).rejects.toThrow(
+    await expect(tool().handler({ file_path: 'sample.docx', pages: '1' })).rejects.toThrow(
       'pages applies to PDF pages, PPTX slides, and XLSX sheets only',
     );
-    await expect(tool().handler({ path: 'sample.pdf', pages: '1' })).resolves.toContain(
+    await expect(tool().handler({ file_path: 'sample.pdf', pages: '1' })).resolves.toContain(
       '--- page 1 ---',
     );
   });
@@ -116,7 +121,7 @@ describe('read_file asks for a secret path', () => {
   ];
 
   it.each(cases)('asks for %s naming %s', (filePath, pattern) => {
-    const card = tool().approval?.({ path: filePath });
+    const card = tool().approval?.({ file_path: filePath });
     expect(card?.dangerous).toBe(true);
     expect(card?.detail).toContain(filePath);
     expect(card?.cardReason).toBe(`reads a secret path (${pattern})`);
@@ -130,7 +135,7 @@ describe('read_file asks for a secret path', () => {
   // (docs/plans/V1_FINISH_PLAN.md, autonomous-run table).
   it('marks it as a gate only the owner may answer', () => {
     for (const filePath of ['.env', 'C:/Users/someone/.ssh/id_ed25519']) {
-      expect(tool().approval?.({ path: filePath })?.gateKind).toBe('ownerGate');
+      expect(tool().approval?.({ file_path: filePath })?.gateKind).toBe('ownerGate');
     }
   });
 
@@ -138,13 +143,13 @@ describe('read_file asks for a secret path', () => {
   // every session: a card here is the card that gets the gate switched off.
   it('does not ask for the committed templates', () => {
     for (const filePath of ['.env.example', '.env.sample', '.env.template', 'src/.env.example']) {
-      expect(tool().approval?.({ path: filePath })).toBeUndefined();
+      expect(tool().approval?.({ file_path: filePath })).toBeUndefined();
     }
   });
 
   it('does not ask for ordinary files', () => {
     for (const filePath of ['src/app.ts', 'README.md', 'notes.env.md']) {
-      expect(tool().approval?.({ path: filePath })).toBeUndefined();
+      expect(tool().approval?.({ file_path: filePath })).toBeUndefined();
     }
   });
 
@@ -152,15 +157,15 @@ describe('read_file asks for a secret path', () => {
   // a copy somebody made of a value they had, and `**/.env.*` reaches it. Naming
   // this here because it looks like it should be free and is not.
   it('gates a copy of a template, because the exception is an exact name', () => {
-    expect(tool().approval?.({ path: 'src/.env.example.bak' })?.cardReason).toContain('**/.env.*');
-    expect(tool().approval?.({ path: 'src/.env.example' })).toBeUndefined();
+    expect(tool().approval?.({ file_path: 'src/.env.example.bak' })?.cardReason).toContain('**/.env.*');
+    expect(tool().approval?.({ file_path: 'src/.env.example' })).toBeUndefined();
   });
 
   // `~/.ssh/id_ed25519` typed as a workspace-relative string is not a path
   // anyone can read, but the agent types it, and the resolved form is still a
   // path the pattern knows about.
   it('checks the resolved form too, so a tilde cannot smuggle itself past', () => {
-    const card = tool().approval?.({ path: '~/.ssh/id_rsa' });
+    const card = tool().approval?.({ file_path: '~/.ssh/id_rsa' });
     expect(card?.cardReason).toContain('~/.ssh/**');
   });
 
@@ -168,8 +173,8 @@ describe('read_file asks for a secret path', () => {
     const allowed = {
       permissions: { secret_paths_allow: ['.env'] },
     } as unknown as ForgeConfig;
-    expect(tool(allowed).approval?.({ path: '.env' })).toBeUndefined();
-    expect(tool(allowed).approval?.({ path: '.env.local' })?.cardReason).toContain('**/.env.*');
+    expect(tool(allowed).approval?.({ file_path: '.env' })).toBeUndefined();
+    expect(tool(allowed).approval?.({ file_path: '.env.local' })?.cardReason).toContain('**/.env.*');
   });
 
   // The owner allows a file by naming the path they mean — the absolute one. The
@@ -183,12 +188,12 @@ describe('read_file asks for a secret path', () => {
     } as unknown as ForgeConfig;
     for (const spelling of ['.env', './.env', 'x/../.env', `${root}/.env`]) {
       expect(
-        toolOnThisOs(allowed).approval?.({ path: spelling }),
+        toolOnThisOs(allowed).approval?.({ file_path: spelling }),
         `${spelling} should run`,
       ).toBeUndefined();
     }
-    expect(toolOnThisOs(allowed).approval?.({ path: 'src/.env' })?.cardReason).toContain('**/.env');
-    expect(toolOnThisOs(allowed).approval?.({ path: '.env.local' })?.cardReason).toContain(
+    expect(toolOnThisOs(allowed).approval?.({ file_path: 'src/.env' })?.cardReason).toContain('**/.env');
+    expect(toolOnThisOs(allowed).approval?.({ file_path: '.env.local' })?.cardReason).toContain(
       '**/.env.*',
     );
   });
@@ -197,30 +202,28 @@ describe('read_file asks for a secret path', () => {
     const config = {
       permissions: { secret_paths: ['**/*.token'] },
     } as unknown as ForgeConfig;
-    const card = tool(config).approval?.({ path: 'secrets/api.token' });
+    const card = tool(config).approval?.({ file_path: 'secrets/api.token' });
     expect(card?.cardReason).toContain('**/*.token');
   });
 
   // A tool registered with no config getter must not lose the gate: the defaults
   // live in code, so the hook is installed whether or not a config exists.
   it('gates the defaults with no config getter at all', () => {
-    expect(tool().approval?.({ path: '.env' })?.cardReason).toContain('**/.env');
+    expect(tool().approval?.({ file_path: '.env' })?.cardReason).toContain('**/.env');
   });
 
-  // A batch is the easy way to smuggle a secret past the card: the hook used to
-  // look at `path` alone, so a `reads` array could carry `.env` as its second
-  // item and never be asked. Every path the call will print is checked.
-  it('gates a secret inside reads, not only the first item', () => {
-    const card = tool().approval?.({ reads: [{ path: 'src/app.ts' }, { path: '.env' }] });
+  // A `reads` batch was the easy way to smuggle a secret past the card: the
+  // hook used to look at `path` alone, so `.env` could ride along as the second
+  // item. The batch is gone (2026-11-27), so a call names exactly one file and
+  // that file is the one the card is raised for — and a call that still carries
+  // `reads` is refused before it reaches the card at all.
+  it('gates the one file the call names, and nothing else', () => {
+    const card = tool().approval?.({ file_path: '.env' });
     expect(card?.dangerous).toBe(true);
     expect(card?.cardReason).toBe('reads a secret path (**/.env)');
     expect(card?.detail).toContain('.env');
-    expect(card?.detail).toContain('src/app.ts');
     expect(card?.gateKind).toBe('ownerGate');
-    // An ordinary batch is not asked for at all.
-    expect(
-      tool().approval?.({ reads: [{ path: 'src/app.ts' }, { path: 'README.md' }] }),
-    ).toBeUndefined();
+    expect(tool().approval?.({ file_path: 'src/app.ts' })).toBeUndefined();
   });
 });
 
@@ -229,7 +232,7 @@ describe('the chat that read a secret is marked for its next fetch', () => {
   // step on its own; this flag is what connects them, so a chat that read
   // `.env` pays for it on its next fetch and nowhere else.
   it('marks the chat after a successful secret read', async () => {
-    const result = await tool().handler?.({ path: '.env' }, {
+    const result = await tool().handler?.({ file_path: '.env' }, {
       conversationId: 'chat-a',
       signal,
     } as never);
@@ -247,8 +250,8 @@ describe('the chat that read a secret is marked for its next fetch', () => {
     const allowed = {
       permissions: { secret_paths_allow: ['.env'] },
     } as unknown as ForgeConfig;
-    expect(tool(allowed).approval?.({ path: '.env' })).toBeUndefined();
-    const result = await tool(allowed).handler?.({ path: '.env' }, {
+    expect(tool(allowed).approval?.({ file_path: '.env' })).toBeUndefined();
+    const result = await tool(allowed).handler?.({ file_path: '.env' }, {
       conversationId: 'chat-allow',
       signal,
     } as never);
@@ -274,8 +277,8 @@ describe('the chat that read a secret is marked for its next fetch', () => {
     const allowed = {
       permissions: { secret_paths_allow: [`${root}/.env`] },
     } as unknown as ForgeConfig;
-    expect(toolOnThisOs(allowed).approval?.({ path: '.env' })).toBeUndefined();
-    const result = await toolOnThisOs(allowed).handler?.({ path: '.env' }, {
+    expect(toolOnThisOs(allowed).approval?.({ file_path: '.env' })).toBeUndefined();
+    const result = await toolOnThisOs(allowed).handler?.({ file_path: '.env' }, {
       conversationId: 'chat-abs-allow',
       signal,
     } as never);
@@ -288,17 +291,17 @@ describe('the chat that read a secret is marked for its next fetch', () => {
   // not cost the chat anything at all.
   it('does not mark a failed read, or an ordinary one', async () => {
     await expect(
-      tool().handler?.({ path: 'src/.env' }, { conversationId: 'chat-b', signal } as never),
+      tool().handler?.({ file_path: 'src/.env' }, { conversationId: 'chat-b', signal } as never),
     ).rejects.toThrow();
     expect(hasConversationReadSecret('chat-b')).toBe(false);
-    await tool().handler?.({ path: 'src/app.ts' }, { conversationId: 'chat-c', signal } as never);
+    await tool().handler?.({ file_path: 'src/app.ts' }, { conversationId: 'chat-c', signal } as never);
     expect(hasConversationReadSecret('chat-c')).toBe(false);
   });
 
   it('does not mark a read the user declined', async () => {
     // The gate's own rule: the flag is set by the handler, which only runs on a
     // call that was approved, so a declined read never reaches it.
-    const card = tool().approval?.({ path: '.env' });
+    const card = tool().approval?.({ file_path: '.env' });
     expect(card).toBeDefined();
     expect(hasConversationReadSecret('chat-declined')).toBe(false);
   });
@@ -321,27 +324,15 @@ describe('the chat that read a secret is marked for its next fetch', () => {
     expect(conversationsWithSecretRead()).toEqual([]);
   });
 
-  // The batch is where the exfil rule was weakest: one call can read an ordinary
-  // file and `.env` together, and the mark has to follow the secret item.
-  it('marks the chat when one reads item is a secret', async () => {
-    const result = await tool()?.handler?.({ reads: [{ path: 'src/app.ts' }, { path: '.env' }] }, {
-      conversationId: 'chat-reads',
-      signal,
-    } as never);
-    const text = String(result);
-    expect(text).toContain('export const x = 1;');
-    expect(text).toContain('API_KEY=secret-value');
-    expect(hasConversationReadSecret('chat-reads')).toBe(true);
-    clearConversationSecretState('chat-reads');
-  });
-
-  // Marking happens after the read succeeds, so a batch that only failed on its
-  // secret item does not make the chat pay for a fetch it never earned.
-  it('does not mark the chat when the secret item failed to read', async () => {
-    await tool()?.handler?.({ reads: [{ path: 'missing.env' }] }, {
-      conversationId: 'chat-reads-fail',
-      signal,
-    } as never);
+  // Marking happens after the read succeeds, so a call that failed on its
+  // secret file does not make the chat pay for a fetch it never earned.
+  it('does not mark the chat when the secret file failed to read', async () => {
+    await expect(
+      tool()!.handler!({ file_path: 'missing.env' }, {
+        conversationId: 'chat-reads-fail',
+        signal,
+      } as never),
+    ).rejects.toThrow(/nothing exists there/);
     expect(hasConversationReadSecret('chat-reads-fail')).toBe(false);
   });
 });

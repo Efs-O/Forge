@@ -50,6 +50,11 @@ const RETIRED_SHAPES: Readonly<
     refusal:
       'Error: edit_file takes file_path, old_string and new_string; path, old_str, new_str and edits are gone. Make several edits with several calls.',
   },
+  read_file: {
+    keys: ['path', 'start_line', 'end_line', 'numbered', 'reads'],
+    refusal:
+      'Error: read_file takes file_path, offset (first line) and limit (line count); path, start_line, end_line, numbered and reads are gone. Read several files with several calls.',
+  },
 };
 
 /** Every key name a call carries, at the top level and inside every entry. */
@@ -93,7 +98,7 @@ const ARG_HINTS: Readonly<Record<string, Readonly<Record<string, readonly string
   // read_file has no length argument at all; a caller wanting one wants a
   // range, so both ends are named. A hint that reads as one quoted key is one
   // a weak model sends back verbatim, and the round is spent again.
-  read_file: { max_chars: ['start_line', 'end_line'] },
+  read_file: { max_chars: ['offset', 'limit'] },
   // The result returns suggested_next_wait_ms and a model echoes that name back as an argument.
   monitor_execution: { suggested_next_wait_ms: ['wait_ms'] },
 };

@@ -199,7 +199,7 @@ describe('web fetch group builder', () => {
     ];
     const boundary = [
       call('web_fetch', { url: 'https://one.example.test/' }, 'one'),
-      call('read_file', { path: 'x' }, 'read'),
+      call('read_file', { file_path: 'x' }, 'read'),
     ];
 
     expect(buildWebFetchGroup(repeated, 0)).toEqual([repeated[0]]);
@@ -341,7 +341,7 @@ describe('ToolDispatch parallel web fetches', () => {
 
     await run(harness, [
       call('web_fetch', { url: 'https://a.example.test/' }, 'a'),
-      call('read_file', { path: 'x' }, 'read'),
+      call('read_file', { file_path: 'x' }, 'read'),
       call('web_fetch', { url: 'https://b.example.test/' }, 'b'),
     ]);
 
@@ -397,7 +397,7 @@ describe('ToolDispatch parallel web fetches', () => {
 
     try {
       await run(harness, [
-        call('read_file', { path: secretPath }, 'secret-read'),
+        call('read_file', { file_path: secretPath }, 'secret-read'),
         call('web_fetch', { url: 'https://secret.example.test/' }, 'fetch'),
       ], 'secret-fetch');
 

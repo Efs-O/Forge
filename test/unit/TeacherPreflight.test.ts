@@ -153,8 +153,8 @@ describe('teacher preflight', () => {
     fs.writeFileSync(actual, 'print("ok")\n');
     const read = makeReadFileTool();
     const context = { signal: new AbortController().signal } as never;
-    await expect(read.handler({ path: 'scripts/lab-sync/logscan.py' }, context)).resolves.toBe(
-      'print("ok")\n',
+    await expect(read.handler({ file_path: 'scripts/lab-sync/logscan.py' }, context)).resolves.toBe(
+      '1|print("ok")',
     );
     const missingPath = path.join(tempWorkspace, 'scripts', 'session-scan', 'logscan.py');
     const expected =
@@ -163,7 +163,7 @@ describe('teacher preflight', () => {
       'Did you mean "scripts/lab-sync/logscan.py"? ' +
       'The workspace root is often not the project root, so a path that looks right for the project can still miss. Use find_files to locate it before retrying.';
     const missingRead = await read
-      .handler({ path: 'scripts/session-scan/logscan.py' }, context)
+      .handler({ file_path: 'scripts/session-scan/logscan.py' }, context)
       .then(
         () => {
           throw new Error('Expected read_file to reject a missing path.');

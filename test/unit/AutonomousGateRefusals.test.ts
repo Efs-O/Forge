@@ -392,7 +392,7 @@ describe('one scripted autonomous turn through the real gates', () => {
     try {
       await call('web_fetch', fetchTool, { url: 'https://pypi.org/project/httpx/' });
       await call('web_fetch', fetchTool, { url: 'https://docs.python.org/3/library/os.html' });
-      await call('read_file', readTool, { path: '.env' });
+      await call('read_file', readTool, { file_path: '.env' });
       await call('web_fetch', fetchTool, { url: 'https://pypi.org/project/numpy/' });
     } finally {
       marker.dispose();

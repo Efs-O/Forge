@@ -99,7 +99,7 @@ export function throwStaleRefusal(
   );
 }
 
-/** The requested range, numbered the way `read_file numbered: true` prints it. Shared by the two
+/** The requested range, numbered the way `read_file` prints it. Shared by the two
  *  refusals that quote current file text, so they cannot drift apart. */
 export function numberedBlock(
   lines: readonly string[],

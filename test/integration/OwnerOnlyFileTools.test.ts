@@ -170,9 +170,9 @@ describe('Forge own configuration is refused by the file tools', () => {
   });
 
   it('keeps reads open, and a config.yaml outside .forge/ still writable', async () => {
-    await expect(makeReadFileTool().handler({ path: '.forge/config.yaml' })).resolves.toContain(
-      'active_model: none',
-    );
+    await expect(
+      makeReadFileTool().handler({ file_path: '.forge/config.yaml' }),
+    ).resolves.toContain('active_model: none');
     await writeFile().handler({ path: 'config.yaml', content: 'not the config\n' }, context);
     expect(fs.readFileSync(path.join(workspace, 'config.yaml'), 'utf8')).toBe('not the config\n');
     await writeFile().handler({ path: '.forge/config.yaml.bak', content: 'backup\n' }, context);

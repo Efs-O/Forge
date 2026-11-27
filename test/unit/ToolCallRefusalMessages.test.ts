@@ -260,8 +260,8 @@ describe('ToolRegistry.invalidArgs unknown-argument refusal', () => {
           description: 'Read a file.',
           parameters: {
             type: 'object',
-            properties: { path: { type: 'string' }, start_line: { type: 'integer' } },
-            required: ['path'],
+            properties: { file_path: { type: 'string' }, offset: { type: 'integer' } },
+            required: ['file_path'],
             additionalProperties: false,
           },
         },
@@ -282,12 +282,12 @@ describe('ToolRegistry.invalidArgs unknown-argument refusal', () => {
       });
       expect(names).toContain('unknown argument "command_names"');
       expect(names).not.toContain('did you mean');
-      const cap = registry.invalidArgs(readOnly, { path: 'a.ts', max_chars: 4000 });
+      const cap = registry.invalidArgs(readOnly, { file_path: 'a.ts', max_chars: 4000 });
       // The whole text is pinned: a hint that reads as one quoted key is one a
       // weak model sends back verbatim, and the round is spent again.
       expect(cap).toBe(
-        'Error: read_file: unknown argument "max_chars"; did you mean "start_line" or "end_line"? ' +
-          'this tool takes: path, start_line. Nothing ran. Resend the call with "start_line" or "end_line" instead.',
+        'Error: read_file: unknown argument "max_chars"; did you mean "offset" or "limit"? ' +
+          'this tool takes: file_path, offset. Nothing ran. Resend the call with "offset" or "limit" instead.',
       );
     } finally {
       platform.mockRestore();
@@ -813,40 +813,42 @@ describe('ToolRegistry.invalidArgs refuses quoted JSON types', () => {
 describe('an argument that swallowed the markup after it', () => {
   const registry = new ToolRegistry();
   const readTool = makeBoolTool('read_file', {
-    path: { type: 'string' },
-    start_line: { type: 'integer' },
-    end_line: { type: 'integer' },
-    numbered: { type: 'boolean' },
+    file_path: { type: 'string' },
+    offset: { type: 'integer' },
+    limit: { type: 'integer' },
   });
+  // `read_file` has no boolean argument any more, so the boolean half of this
+  // runs through `grep_search`, whose `literal` is one.
+  const boolTool = makeBoolTool('grep_search', { literal: { type: 'boolean' } });
 
   it('quotes what arrived, names the cut-off, and stops inventing a number', () => {
     const message = registry.invalidArgs(readTool, {
-      path: 'test/unit/mcpBridge.test.ts',
-      end_line: '237\n</parameter>\nparameter=path>',
+      file_path: 'test/unit/mcpBridge.test.ts',
+      offset: '237\n</parameter>\nparameter=file_path>',
     });
-    expect(message).toContain('"end_line" must be a JSON integer, not a string.');
-    expect(message).toContain('It received "237\\n</parameter>\\nparameter=path>"');
+    expect(message).toContain('"offset" must be a JSON integer, not a string.');
+    expect(message).toContain('It received "237\\n</parameter>\\nparameter=file_path>"');
     expect(message).toContain("that is the call's own markup, so the block was cut off");
     expect(message).toContain('the number you meant is inside the text quoted above');
     expect(message).not.toContain('as 1.');
   });
 
   it('fires for a boolean whose value holds markup too', () => {
-    const message = registry.invalidArgs(readTool, {
-      path: 'a.ts',
-      numbered: 'true</parameter>',
+    const message = registry.invalidArgs(boolTool, {
+      query: 'needle',
+      literal: 'true</parameter>',
     });
-    expect(message).toContain('"numbered" must be a JSON boolean, not a string.');
+    expect(message).toContain('"literal" must be a JSON boolean, not a string.');
     expect(message).toContain('It received "true</parameter>"');
   });
 
   it('keeps the plain sentence for a quoted number with no markup in it', () => {
-    expect(registry.invalidArgs(readTool, { path: 'a.ts', end_line: '237' })).toBe(
-      'Error: read_file: "end_line" must be a JSON integer, not a string. ' +
-        'Resend the call with end_line as 1.',
+    expect(registry.invalidArgs(readTool, { file_path: 'a.ts', limit: '237' })).toBe(
+      'Error: read_file: "limit" must be a JSON integer, not a string. ' +
+        'Resend the call with limit as 1.',
     );
     // A stray newline is not markup evidence: no cut-off is claimed.
-    expect(registry.invalidArgs(readTool, { path: 'a.ts', end_line: '237\n' })).not.toContain(
+    expect(registry.invalidArgs(readTool, { file_path: 'a.ts', limit: '237\n' })).not.toContain(
       'cut off',
     );
   });
@@ -864,7 +866,7 @@ describe('an argument that swallowed the markup after it', () => {
 
   it('quotes at most 120 characters of a runaway value', () => {
     const message = registry.invalidArgs(readTool, {
-      end_line: `9\n</parameter>\n${'x'.repeat(400)}`,
+      offset: `9\n</parameter>\n${'x'.repeat(400)}`,
     }) as string;
     const quoted = /It received "([^"]*)"/u.exec(message)?.[1] ?? '';
     // The quote carries the first 120 characters of a 412-character value, then
@@ -877,7 +879,7 @@ describe('an argument that swallowed the markup after it', () => {
   });
 
   it('is still recorded as a failure by the row, the stats and the ledger', () => {
-    const refusal = registry.invalidArgs(readTool, { end_line: '237</parameter>' }) as string;
+    const refusal = registry.invalidArgs(readTool, { offset: '237</parameter>' }) as string;
     expect(refusal).toMatch(/^Error: /u);
     expect(isFailureResult(refusal), refusal).toBe(true);
     expect(classifyResult(refusal), refusal).toBe('failed');

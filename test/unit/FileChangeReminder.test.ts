@@ -147,6 +147,18 @@ describe('the file-change reminder', () => {
     );
   });
 
+  // `read_file` took `file_path` from 2026-11-27; the reader accepts both
+  // spellings, because a chat reloaded after the switch still holds old calls.
+  it('tracks the file a file_path read asked for', async () => {
+    const file = workspaceFile('b.ts');
+    readCall({ file_path: 'b.ts', offset: 1, limit: 1 });
+    changeOutside(file);
+    expect(await reminder()).toBe(
+      '[Forge] b.ts changed on disk after you last read it. Read it again before ' +
+        'you edit it: old_string copied from the earlier read may no longer match.',
+    );
+  });
+
   it('fires when the file was deleted', async () => {
     const file = workspaceFile('a.ts');
     readCall({ path: 'a.ts' });

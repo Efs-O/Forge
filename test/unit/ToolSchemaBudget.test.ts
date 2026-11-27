@@ -201,7 +201,13 @@ import { makeMaximalRegistry } from '../support/maximalToolRegistry';
 // reaches nobody but this window (session 22f64367).
 // 2026-11-27: 69,172 (-17) after `shell` dropped `maximum: 600000` from its `timeout_ms`:
 // an over-limit value runs in the background now, so the schema no longer bounds it.
-const MEASURED_CHARS = 68_475;
+// 2026-11-28: 68,475 (-697) after edit_file took file_path/old_string/new_string (daa3880e):
+// the `edits[]` batch schema and the model-habit sentences in its description went.
+// 2026-11-28: 66,812 (-1,663) after read_file took file_path/offset/limit: the `reads`
+// batch schema (four properties and their item object), the `numbered` property and the
+// description's batch and habit sentences are gone. The output is line-numbered always,
+// so nothing about the numbering is advertised any more.
+const MEASURED_CHARS = 66_812;
 // 2026-11-09: 64,954 (+64) after read_tool_result clarified that message_index
 // reads tool results and tool_call_id accepts a unique prefix.
 // Phase 3 STOP: the historical full 88-tool wire schema was 67,128 chars.

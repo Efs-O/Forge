@@ -172,7 +172,7 @@ describe('ToolDispatch parallel read failure handling', () => {
     await expect(
       dispatchWithParallelReads(
         [
-          makeToolCall('read_file', { path: '.env' }, 'parked'),
+          makeToolCall('read_file', { file_path: '.env' }, 'parked'),
           makeToolCall('list_directory', { path: '.' }, 'listing'),
         ],
         context,

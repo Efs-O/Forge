@@ -208,7 +208,7 @@ export function scenarios() {
   const strict = (tool, args) =>
     `Call only ${tool} with valid JSON. Use these exact arguments: ${JSON.stringify(args)}. Do not explain.`;
   return [
-    scenario('tool-read-file', 'read_file', strict('read_file', { path: 'seed.txt' })),
+    scenario('tool-read-file', 'read_file', strict('read_file', { file_path: 'seed.txt' })),
     scenario('tool-find-files', 'find_files', strict('find_files', { pattern: '**/*.ts', max_results: 5 })),
     scenario('tool-search-code', 'grep_search', strict('grep_search', { query: 'needle', include: '**/*.ts' })),
     scenario('tool-write-file', 'write_file', strict('write_file', { path: 'out.txt', content: 'written\n' })),

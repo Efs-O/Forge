@@ -27,29 +27,36 @@ const read = async (args: Record<string, unknown>) =>
 // 500. read_file used to number an empty line 501 after it, and Qwen split
 // files the lint gate had already accepted.
 describe('read_file line count', () => {
-  it('states numbered is a top-level option applied to every reads section', () => {
-    const numbered = makeReadFileTool().definition.function.parameters?.properties['numbered'];
-    expect(numbered?.description).toContain('Top-level only');
-    expect(numbered?.description).toContain('never inside a reads item');
-    expect(numbered?.description).toContain('every section of a reads call');
+  it('declares only file_path, offset, limit and pages, and requires file_path', () => {
+    const parameters = makeReadFileTool().definition.function.parameters!;
+    expect(Object.keys(parameters.properties!)).toEqual(['file_path', 'offset', 'limit', 'pages']);
+    expect(parameters.required).toEqual(['file_path']);
+    expect(parameters.properties!['offset']?.description).toContain('first line number');
+    expect(parameters.properties!['limit']?.description).toContain('line count');
   });
 
-  it('names both accepted fields and a minimal call when neither was supplied', async () => {
+  it('names the required field and a minimal call when it was not supplied', async () => {
     await expect(read({})).rejects.toThrow(
-      'neither path nor reads was given; minimal valid call: {"path":"src/a.ts"}',
+      'read_file: file_path is required; minimal valid call: {"file_path":"src/a.ts"}.',
     );
   });
 
-  it('names an unknown top-level field and points to reads for multiple files', async () => {
+  it('names an unknown field and the arguments it does take', async () => {
     await expect(read({ paths: ['a.ts'] })).rejects.toThrow(
-      'paths is not a read_file field; use reads: [{path, start_line, end_line}]',
+      'paths is not a read_file field; the only arguments are file_path, offset (first line number) and limit (line count).',
     );
   });
 
   it('does not number a phantom line after the final newline', async () => {
     const target = path.join(dir, 'three.ts');
     fs.writeFileSync(target, 'a\nb\nc\n');
-    expect(await read({ path: target, numbered: true })).toBe('1|a\n2|b\n3|c');
+    expect(await read({ file_path: target })).toBe('1|a\n2|b\n3|c');
+  });
+
+  it('counts a file without a final newline the same way', async () => {
+    const target = path.join(dir, 'open.ts');
+    fs.writeFileSync(target, 'a\nb\nc');
+    expect(await read({ file_path: target })).toBe('1|a\n2|b\n3|c');
   });
 
   it('answers a past-the-end read with the file length instead of an error', async () => {
@@ -58,16 +65,10 @@ describe('read_file line count', () => {
     // Lab T32/T33 (2026-11-09): `(3 lines)` read like a chunk boundary to models resuming a
     // chunked read; then the owner's prevention pass (10:47) made the resume shape succeed with
     // the one fact it needed — the length — instead of spending a round on a refusal.
-    await expect(read({ path: target, start_line: 4 })).resolves.toBe(
-      'read_file: the file has 3 line(s), so there is nothing to read at lines 4-4. You have '
+    await expect(read({ file_path: target, offset: 4 })).resolves.toBe(
+      'read_file: the file has 3 line(s), so there is nothing to read from line 4 on. You have '
         + 'reached the end.',
     );
-  });
-
-  it('counts a file without a final newline the same way', async () => {
-    const target = path.join(dir, 'open.ts');
-    fs.writeFileSync(target, 'a\nb\nc');
-    expect(await read({ path: target, numbered: true })).toBe('1|a\n2|b\n3|c');
   });
 
   it('refuses an oversized text file before reading it', async () => {
@@ -78,48 +79,22 @@ describe('read_file line count', () => {
 
     await expect(
       makeReadFileTool({ maxTextFileBytes: 4 }).handler(
-        { path: target, start_line: 1, end_line: 1 },
+        { file_path: target, offset: 1, limit: 1 },
         { signal: new AbortController().signal } as never,
       ),
     ).rejects.toThrow(/Use grep_search or the shell with a byte range/);
   });
 
-  it('skips remaining batch paths after the result cap and reports each one', async () => {
-    const first = path.join(dir, 'large-content.txt');
-    const second = path.join(dir, 'not-read.txt');
-    fs.writeFileSync(first, 'a'.repeat(120_000));
-    const fd = fs.openSync(second, 'w');
-    fs.ftruncateSync(fd, 200_001);
-    fs.closeSync(fd);
-
-    const result = await makeReadFileTool({ maxTextFileBytes: 200_000 }).handler(
-      { reads: [{ path: first }, { path: second }] },
-      { signal: new AbortController().signal } as never,
-    );
-
-    expect(result).toContain(`[skipped: result cap reached — read ${second} in another call]`);
-    expect(result).not.toContain('over the 200000-byte text-file limit');
-  });
-
   it.each([
-    ['single path', { path: 'three.ts', start_line: '9000' }],
-    ['batch item', { reads: [{ path: 'three.ts', end_line: 2.5 }] }],
-    ['single path zero', { path: 'three.ts', end_line: 0 }],
-    ['batch top-level string', { reads: [{ path: 'three.ts' }], start_line: '9000' }],
-  ])('rejects invalid line ranges in the %s form', async (_label, args) => {
-    await expect(read(args)).rejects.toThrow(/(?:start_line|end_line) must be a positive integer/);
-  });
-
-  it('coerces numeric strings in batch ranges and reads the whole batch', async () => {
-    const first = path.join(dir, 'a.ts');
-    const second = path.join(dir, 'b.ts');
-    fs.writeFileSync(first, 'first\nsecond');
-    fs.writeFileSync(second, 'other');
-    const result = await read({ reads: [{ path: first, start_line: '1' }, { path: second }] });
-    expect(result).toContain('--- ' + first);
-    expect(result).toContain('first\nsecond');
-    expect(result).toContain('--- ' + second);
-    expect(result).toContain('other');
+    ['quoted offset', { file_path: 'three.ts', offset: '9000' }],
+    ['quoted limit', { file_path: 'three.ts', limit: '2' }],
+    ['zero offset', { file_path: 'three.ts', offset: 0 }],
+    ['fractional limit', { file_path: 'three.ts', limit: 2.5 }],
+  ])('rejects an invalid %s', async (_label, args) => {
+    const key = 'offset' in args ? 'offset' : 'limit';
+    await expect(read(args)).rejects.toThrow(
+      `read_file: ${key} must be a positive integer; send a number without quotes, e.g. 12.`,
+    );
   });
 
   // The 50 MiB limit stays. What was wrong was the advice: `grep_search` and a
@@ -140,8 +115,8 @@ describe('read_file line count', () => {
     const target = path.join(dir, name);
     fs.writeFileSync(target, Buffer.alloc(5));
     const tool = makeReadFileTool({ maxTextFileBytes: 4 });
-    await expect(tool.handler({ path: target })).rejects.toThrow(route);
-    await expect(tool.handler({ path: target })).rejects.toThrow(
+    await expect(tool.handler({ file_path: target })).rejects.toThrow(route);
+    await expect(tool.handler({ file_path: target })).rejects.toThrow(
       /is 5 bytes, over the 4-byte limit/,
     );
   });
@@ -151,7 +126,7 @@ describe('read_file line count', () => {
     fs.writeFileSync(target, Buffer.alloc(5));
     const message = String(
       await makeReadFileTool({ maxTextFileBytes: 4 })
-        .handler({ path: target })
+        .handler({ file_path: target })
         .catch((error: unknown) => (error as Error).message),
     );
     expect(message).toMatch(/unzip -p/);
@@ -159,13 +134,11 @@ describe('read_file line count', () => {
     expect(message).not.toMatch(/grep_search/);
   });
 
-  it('uses the same supported formats in the single and batch pages refusals', async () => {
+  it('refuses pages for a text file, naming the formats that take them', async () => {
     const target = path.join(dir, 'plain.txt');
     fs.writeFileSync(target, 'text');
-    await expect(read({ path: target, pages: '1' })).rejects.toThrow(
+    await expect(read({ file_path: target, pages: '1' })).rejects.toThrow(
       'pages is available for PDF, PPTX, and XLSX documents only',
     );
-    const batch = await read({ reads: [{ path: target, pages: '1' }] });
-    expect(batch).toContain('pages is available for PDF, PPTX, and XLSX documents only');
   });
 });

@@ -38,14 +38,13 @@ describe('isolated file and directory tool execution', () => {
     await makeWriteFileTool().handler({ path: 'nested/example.txt', content: 'one\ntwo\nthree' });
     expect(fs.readFileSync(path.join(root, 'nested/example.txt'), 'utf8')).toBe('one\ntwo\nthree');
     await expect(
-      makeReadFileTool().handler({ path: 'nested/example.txt', start_line: 2, end_line: 3 }),
-    ).resolves.toBe('two\nthree');
+      makeReadFileTool().handler({ file_path: 'nested/example.txt', offset: 2, limit: 2 }),
+    ).resolves.toBe('2|two\n3|three');
     await expect(
-      makeReadFileTool().handler({ path: 'nested/example.txt', start_line: 4, end_line: 2 }),
-    ).resolves.toContain('the file has 3 line(s)');
-    await expect(
-      makeReadFileTool().handler({ path: 'nested/example.txt', start_line: 4 }),
-    ).resolves.toContain('the file has 3 line(s)');
+      makeReadFileTool().handler({ file_path: 'nested/example.txt', offset: 4 }),
+    ).resolves.toBe(
+      'read_file: the file has 3 line(s), so there is nothing to read from line 4 on. You have reached the end.',
+    );
   });
 
   // Refusing reads outside the workspace bought nothing: list_directory and
@@ -55,7 +54,7 @@ describe('isolated file and directory tool execution', () => {
     try {
       const target = path.join(outside, 'bench.txt');
       fs.writeFileSync(target, 'outside', 'utf8');
-      await expect(makeReadFileTool().handler({ path: target })).resolves.toBe('outside');
+      await expect(makeReadFileTool().handler({ file_path: target })).resolves.toBe('1|outside');
       await expect(
         makeWriteFileTool().handler({ path: target, content: 'changed' }),
       ).rejects.toThrow('outside the workspace');
@@ -70,133 +69,60 @@ describe('isolated file and directory tool execution', () => {
   it('refuses to decode an image and names view_image instead', async () => {
     const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x01]);
     fs.writeFileSync(path.join(root, 'shot.png'), png);
-    await expect(makeReadFileTool().handler({ path: 'shot.png' })).rejects.toThrow('view_image');
+    await expect(makeReadFileTool().handler({ file_path: 'shot.png' })).rejects.toThrow('view_image');
     // view_image is always advertised; on a model without vision it refuses and says so itself.
-    await expect(makeReadFileTool().handler({ path: 'shot.png' })).rejects.toThrow(
+    await expect(makeReadFileTool().handler({ file_path: 'shot.png' })).rejects.toThrow(
       'view_image itself says so if the active model has no vision',
     );
   });
 
   it('refuses a non-image binary file rather than returning mojibake', async () => {
     fs.writeFileSync(path.join(root, 'blob.bin'), Buffer.from([0x01, 0x00, 0x02, 0x03]));
-    await expect(makeReadFileTool().handler({ path: 'blob.bin' })).rejects.toThrow(
+    await expect(makeReadFileTool().handler({ file_path: 'blob.bin' })).rejects.toThrow(
       'appears to be a binary file',
     );
   });
 
   it('caps an oversized text read and says how to get the rest', async () => {
     fs.writeFileSync(path.join(root, 'huge.txt'), 'x'.repeat(MAX_READ_FILE_CHARS + 500), 'utf8');
-    const result = (await makeReadFileTool().handler({ path: 'huge.txt' })) as string;
+    const result = (await makeReadFileTool().handler({ file_path: 'huge.txt' })) as string;
     expect(result.length).toBeLessThan(MAX_READ_FILE_CHARS + 300);
     expect(result).toContain('truncated by read_file');
-    expect(result).toContain('start_line');
+    expect(result).toContain('Read the rest with offset (first line number) and limit (line count).');
   });
 
-  // 901 shell commands read files in the 53 sessions since 0.17.80, and `sed -n`
-  // was in 639 of them, because one shell round covers several ranges while
-  // read_file gave one file per call. Round count, not tokens, is what
-  // separated Forge from the harnesses that ship only a shell — so the ranges
-  // now come in one call without the shell.
-  it('reads several files and ranges in one call, in order, each headed by its path', async () => {
+  // The `reads` batch is gone (2026-11-27): several files are several calls,
+  // and independent calls already share one response, so the round count the
+  // batch was bought for comes free. What stays under test is the numbering —
+  // every read is numbered now, whole file or range, which is what
+  // `apply_line_edits` and a review cite need.
+  it('numbers every read, whole file or range, from the first line it shows', async () => {
     await makeWriteFileTool().handler({ path: 'a.txt', content: 'one\ntwo\nthree\n' });
     fs.writeFileSync(path.join(root, 'b.txt'), 'alpha\nbeta\ngamma\ndelta\n', 'utf8');
-    const out = (await makeReadFileTool().handler({
-      reads: [
-        { path: 'a.txt', start_line: 1, end_line: 2 },
-        { path: 'b.txt' },
-        { path: 'b.txt', start_line: 3, end_line: 4 },
-      ],
-    })) as string;
-    expect(out).toContain('--- a.txt (lines 1-2 of 3) ---\none\ntwo');
-    expect(out).toContain('--- b.txt (4 lines) ---\nalpha\nbeta\ngamma\ndelta');
-    expect(out).toContain('--- b.txt (lines 3-4 of 4) ---\ngamma\ndelta');
-    // The order asked for, not the order found on disk, and the same numbering
-    // a single read gives, so a `numbered` batch still feeds apply_line_edits.
-    expect(out.indexOf('--- a.txt')).toBeLessThan(out.indexOf('--- b.txt (4 lines)'));
-    const numbered = (await makeReadFileTool().handler({
-      reads: [{ path: 'b.txt', start_line: 2, end_line: 3 }],
-      numbered: true,
-    })) as string;
-    expect(numbered).toContain('2|beta');
-    expect(numbered).toContain('3|gamma');
+    expect(await makeReadFileTool().handler({ file_path: 'a.txt' })).toBe(
+      '1|one\n2|two\n3|three',
+    );
+    expect(
+      await makeReadFileTool().handler({ file_path: 'b.txt', offset: 2, limit: 2 }),
+    ).toBe('2|beta\n3|gamma');
   });
 
-  it('refuses path and reads together, and neither, and names the fix', async () => {
+  it('refuses a call that still names the old fields, and reads nothing', async () => {
     await makeWriteFileTool().handler({ path: 'a.txt', content: 'one\n' });
-    await expect(
-      makeReadFileTool().handler({ path: 'a.txt', reads: [{ path: 'b.txt' }] }),
-    ).rejects.toThrow('path and reads cannot be used together');
-    await expect(makeReadFileTool().handler({})).rejects.toThrow(
-      'neither path nor reads was given; minimal valid call: {"path":"src/a.ts"}',
-    );
-    // A single read still behaves exactly as it did, except the past-the-end range is now the
-    // length note instead of an error (prevention pass 2026-11-09); the batching must not change
-    // what a lone read says.
-    await expect(makeReadFileTool().handler({ path: 'a.txt', start_line: 5 })).resolves.toContain(
-      'the file has 1 line(s)',
-    );
-  });
-
-  // A model that names the same file in both fields means one read, not a
-  // contradiction: the mega-bench chat lost a round to this refusal on every one
-  // of them. The repeat is now read; everything else still refuses.
-  it('reads a path that repeats reads[0].path, and still refuses the rest', async () => {
-    await makeWriteFileTool().handler({ path: 'a.txt', content: 'one\n' });
-    await makeWriteFileTool().handler({ path: 'b.txt', content: 'alpha\nbeta\n' });
-
-    const ranged = (await makeReadFileTool().handler({
-      path: 'a.txt',
-      reads: [{ path: 'a.txt', start_line: 1, end_line: 1 }],
-    })) as string;
-    expect(ranged).toContain('--- a.txt (lines 1-1 of 1) ---');
-    expect(ranged).toContain('one');
-
-    const bothFiles = (await makeReadFileTool().handler({
-      path: 'a.txt',
-      reads: [{ path: 'a.txt' }, { path: 'b.txt' }],
-    })) as string;
-    expect(bothFiles).toContain('--- a.txt (1 lines) ---');
-    expect(bothFiles).toContain('--- b.txt (2 lines) ---');
-
-    // A different second file, an empty batch, and a top-level range — which has
-    // nowhere to go inside reads — all keep the refusal.
-    await expect(
-      makeReadFileTool().handler({ path: 'a.txt', reads: [{ path: 'b.txt' }] }),
-    ).rejects.toThrow('path and reads cannot be used together');
-    await expect(makeReadFileTool().handler({ path: 'a.txt', reads: [] })).rejects.toThrow(
-      'path and reads cannot be used together',
+    await expect(makeReadFileTool().handler({ path: 'a.txt' })).rejects.toThrow(
+      'read_file: path is not a read_file field; the only arguments are file_path, offset (first line number) and limit (line count).',
     );
     await expect(
-      makeReadFileTool().handler({ path: 'a.txt', start_line: 5, reads: [{ path: 'a.txt' }] }),
-    ).rejects.toThrow('path and reads cannot be used together');
+      makeReadFileTool().handler({ file_path: 'a.txt', start_line: 2 }),
+    ).rejects.toThrow('start_line is not a read_file field');
+    await expect(
+      makeReadFileTool().handler({ file_path: 'a.txt', reads: [{ path: 'b.txt' }] }),
+    ).rejects.toThrow('reads is not a read_file field');
   });
 
-  it('a missing path in reads fails only its own section', async () => {
-    await makeWriteFileTool().handler({ path: 'a.txt', content: 'one\ntwo\n' });
-    const out = (await makeReadFileTool().handler({
-      reads: [{ path: 'gone.txt' }, { path: 'a.txt' }],
-    })) as string;
-    expect(out).toContain('--- gone.txt (read failed) ---');
-    expect(out).toContain('nothing exists there');
-    // …and the item that could be read still arrives in the same round.
-    expect(out).toContain('--- a.txt (2 lines) ---\none\ntwo');
-  });
-
-  it('bounds reads so one round cannot swallow the context it saved', async () => {
-    await makeWriteFileTool().handler({ path: 'a.txt', content: 'one\n' });
-    await expect(
-      makeReadFileTool().handler({
-        reads: Array.from({ length: 11 }, () => ({ path: 'a.txt' })),
-      }),
-    ).rejects.toThrow('at most 10 per call');
-    await expect(
-      makeReadFileTool().handler({ reads: [{ path: 'a.txt' }], start_line: 2 }),
-    ).rejects.toThrow('start_line and end_line go with path');
-    await expect(
-      makeReadFileTool().handler({ reads: [{ path: 'a.txt', mode: 'append' }] }),
-    ).rejects.toThrow('unknown mode');
-    await expect(makeReadFileTool().handler({ reads: [] })).rejects.toThrow(
-      'reads must be a non-empty array',
+  it('names the fix when the file is not there', async () => {
+    await expect(makeReadFileTool().handler({ file_path: 'gone.txt' })).rejects.toThrow(
+      'nothing exists there',
     );
   });
 

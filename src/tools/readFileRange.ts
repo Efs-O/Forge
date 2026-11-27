@@ -1,8 +1,8 @@
 /**
  * Reading ONE range of ONE file for `read_file`: the on-disk read itself — the
  * binary refusal, document page selection, line slicing and numbering.
- * `readFileTool.ts` owns the tool around it: the schema, the `reads` batch,
- * section headers and the secret approval hook.
+ * `readFileTool.ts` owns the tool around it: the schema and the secret
+ * approval hook.
  */
 import * as fs from 'fs';
 import { mimeFromHeader } from './imageTool';
@@ -50,20 +50,21 @@ function parsePageRange(pages: string): PdfPageRange {
   return { first, last };
 }
 
-/** One file, one range, exactly the text a single read_file call returned, plus
- *  the line total the batch header needs — so a batch never reads the same file
- *  twice just to label its own section.
+/**
+ * One file, one range, exactly the text a single `read_file` call returns:
+ * always line-numbered, in the format `apply_line_edits` and a review cite.
+ * `startLine` is the 1-based first line, `endLine` the 1-based last one; a
+ * `limit` becomes `startLine + limit - 1` before it gets here.
  */
 export async function readRange(
   rawPath: string,
   startLine: number | undefined,
   endLine: number | undefined,
-  numbered: boolean,
   pages: string | undefined,
   abortSignal: AbortSignal | undefined,
   maxTextFileBytes: number | undefined,
   readDoc: typeof readDocument,
-): Promise<{ text: string; totalLines: number }> {
+): Promise<string> {
   const filePath = resolveWorkspacePath(rawPath);
   const extension = filePath.slice(filePath.lastIndexOf('.')).toLowerCase();
   const isDocument = isSupportedDocument(filePath) || LEGACY_OFFICE_EXTENSIONS.has(extension);
@@ -116,46 +117,32 @@ export async function readRange(
   // exactly the off-by-one that sent Qwen splitting files ESLint accepted.
   const lines = content.split('\n');
   if (lines.length > 1 && lines[lines.length - 1] === '') lines.pop();
-  const totalLines = lines.length;
-  if (startLine === undefined && endLine === undefined && !numbered)
-    return { text: content, totalLines };
   const start = Math.max(1, startLine ?? 1);
   const end = Math.min(lines.length, endLine ?? lines.length);
   if (start > lines.length) {
     // Prevention, not recovery: a resumed chunk read that runs past the end is the corpus's
     // biggest burner, and the refusal cost a whole round to learn the one fact — the file's
-    // length. The note states it and the call succeeds; an inverted range below is still a
-    // genuine argument error and still throws.
-    return {
-      text:
-        `read_file: the file has ${lines.length} line(s), so there is nothing to read at ` +
-        `lines ${start}-${Math.max(start, endLine ?? start)}. You have reached the end.`,
-      totalLines,
-    };
-  }
-  if (start > end) {
-    throw new Error(
-      `read_file: start_line ${start} is past end_line ${end} — the last line is ${lines.length}.`,
+    // length. The note states it and the call succeeds. A positive `limit` cannot invert a
+    // range, so no other bad range is left to refuse here.
+    return (
+      `read_file: the file has ${lines.length} line(s), so there is nothing to read from line ` +
+      `${start} on. You have reached the end.`
     );
   }
   const selected = lines.slice(start - 1, end);
-  if (!numbered) return { text: selected.join('\n'), totalLines };
   // `apply_line_edits` wants 1-based line numbers, but the only way to read
   // a file gave none — so the model counted them itself and got it wrong:
   // 14 of its 19 calls failed on stale or miscounted `expected_lines`.
   const width = String(end).length;
   // No space after the "|". A separator of "| " is NOT reversible: the
   // model cannot tell the separator's space from the line's first column,
-  // so every old_str composed from a numbered read carries one extra
+  // so every old_string composed from a numbered read carries one extra
   // leading space and edit_file refuses text that was quoted perfectly.
   // That is what stalled the 2026-09-05 config.yaml session — six edit
   // attempts, all off by exactly one space, against a YAML file where
   // indentation is load-bearing. The number is right-padded instead, so
   // the "|" column still lines up and the character after it is column 1.
-  return {
-    text: selected
-      .map((line, index) => `${String(start + index).padStart(width, ' ')}|${line}`)
-      .join('\n'),
-    totalLines,
-  };
+  return selected
+    .map((line, index) => `${String(start + index).padStart(width, ' ')}|${line}`)
+    .join('\n');
 }

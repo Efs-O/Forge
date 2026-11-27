@@ -129,19 +129,14 @@ describe('read_file numbered output', () => {
   });
 
   it('numbers whole-file reads from 1', async () => {
-    const out = await makeReadFileTool().handler({ path: 'f.txt', numbered: true });
+    const out = await makeReadFileTool().handler({ file_path: 'f.txt' });
     expect(String(out).split('\n').slice(0, 3)).toEqual(['1|alpha', '2|beta', '3|gamma']);
   });
 
   it('numbers a range with the file’s real line numbers', async () => {
     // The numbers must be absolute, or apply_line_edits operations built from a
     // ranged read would point at the wrong lines.
-    const out = await makeReadFileTool().handler({
-      path: 'f.txt',
-      start_line: 2,
-      end_line: 3,
-      numbered: true,
-    });
+    const out = await makeReadFileTool().handler({ file_path: 'f.txt', offset: 2, limit: 2 });
     expect(String(out)).toBe('2|beta\n3|gamma');
   });
 
@@ -151,14 +146,17 @@ describe('read_file numbered output', () => {
   // edit_file calls fail against .forge/config.yaml on 2026-09-05.
   it('preserves leading indentation exactly, so old_string can be copied off it', async () => {
     fs.writeFileSync(path.join(root, 'i.yaml'), 'spawn:\n  num_ctx: 100000\n', 'utf8');
-    const out = await makeReadFileTool().handler({ path: 'i.yaml', numbered: true });
+    const out = await makeReadFileTool().handler({ file_path: 'i.yaml' });
     const line = String(out).split('\n')[1]!;
     expect(line).toBe('2|  num_ctx: 100000');
     expect(line.slice(line.indexOf('|') + 1)).toBe('  num_ctx: 100000');
   });
 
-  it('is off by default so ordinary reads are unchanged', async () => {
-    const out = await makeReadFileTool().handler({ path: 'f.txt' });
-    expect(String(out)).toBe('alpha\nbeta\ngamma\n');
+  // Numbering is no longer an option: a read that showed no line numbers made
+  // the model count them itself, and 14 of its 19 `apply_line_edits` calls
+  // failed on a miscount. Every read answers numbered.
+  it('numbers an ordinary read without being asked', async () => {
+    const out = await makeReadFileTool().handler({ file_path: 'f.txt' });
+    expect(String(out)).toBe('1|alpha\n2|beta\n3|gamma');
   });
 });

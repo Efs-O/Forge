@@ -58,11 +58,9 @@ export function makeEditFileTool(
       function: {
         name: 'edit_file',
         description:
-          'Replace the FIRST occurrence of old_string with new_string in a file. old_string ' +
-          'must match exactly, including whitespace (a block that differs only by one uniform ' +
-          'indentation shift is found and new_string is shifted to match, and the result says ' +
-          'so). replace_all: true replaces EVERY occurrence and names the count; otherwise the ' +
-          'result names the copies left in the file. Several edits to one file are several ' +
+          'Replace the FIRST occurrence of old_string with new_string in a file; old_string ' +
+          'must match exactly, including whitespace. replace_all: true replaces EVERY ' +
+          'occurrence and says how many it replaced. Several edits to one file are several ' +
           'calls, sent in order. Lines print as `N|text`; copy only the text after the first ' +
           '`|`.',
         parameters: {

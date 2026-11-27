@@ -180,7 +180,6 @@ describe('describePathMiss', () => {
           requestedPath,
           undefined,
           undefined,
-          false,
           undefined,
           undefined,
           undefined,

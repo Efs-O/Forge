@@ -241,16 +241,16 @@ describe.skipIf(!LIVE)(
         {
           role: 'user',
           content:
-            'Use read_file for package.json, lines 1 through 2. Follow the exact fenced JSON format.',
+            'Use read_file for package.json, starting at line 1 with 2 lines. Follow the exact fenced JSON format.',
         },
       ]);
       const fallbackCalls = extractFallbackToolCalls(fallbackMessage.content ?? '');
       expect(fallbackCalls).toHaveLength(1);
       expect(fallbackCalls?.[0]?.function.name).toBe('read_file');
       expect(JSON.parse(fallbackCalls?.[0]?.function.arguments ?? '{}')).toEqual({
-        path: 'package.json',
-        start_line: 1,
-        end_line: 2,
+        file_path: 'package.json',
+        offset: 1,
+        limit: 2,
       });
       results.push({
         check: 'prompt-variants-and-fallback',

@@ -207,35 +207,33 @@ describe('a tool call whose value swallowed a parameter block', () => {
     expect(messages[1]?.content).toBe('ok');
   });
 
-  // 2026-11-25, session 22f64367: the model wrote `<parameter numbered>` with a
-  // space, and the block landed inside `path`. `read_file` ran on the markup and
-  // failed with ENOENT. A folded block naming a declared parameter that is not in
-  // the call is not a guess, so the call is split back out and runs.
+  // 2026-11-25, session 22f64367: the model wrote a parameter tag with a space
+  // instead of `=`, and the block landed inside the path argument, so `read_file`
+  // ran on the markup and failed with ENOENT. A folded block naming a declared
+  // parameter that is not in the call is not a guess, so the call is split back
+  // out and runs.
   it('splits a folded block naming a declared parameter and runs the call', async () => {
     const handler = vi.fn().mockResolvedValue('read');
     register(
       'read_file',
       {
-        path: { type: 'string' },
-        start_line: { type: 'integer' },
-        end_line: { type: 'integer' },
-        numbered: { type: 'boolean' },
+        file_path: { type: 'string' },
+        offset: { type: 'integer' },
+        limit: { type: 'integer' },
       },
       handler,
     );
 
     const messages = await call('read_file', {
-      path: `docs/CODING_TIPS.md\n${CLOSE}\n${OPEN_SP}numbered>\ntrue`,
-      start_line: 7,
-      end_line: 13,
+      file_path: `docs/CODING_TIPS.md\n${CLOSE}\n${OPEN_SP}limit>\n13`,
+      offset: 7,
     });
 
     expect(handler).toHaveBeenCalledTimes(1);
     expect(handler.mock.calls[0]?.[0]).toEqual({
-      path: 'docs/CODING_TIPS.md',
-      numbered: true,
-      start_line: 7,
-      end_line: 13,
+      file_path: 'docs/CODING_TIPS.md',
+      limit: 13,
+      offset: 7,
     });
     expect(messages[1]?.content).toBe('read');
     expect(failureTracker.recordNativeParseFailure).not.toHaveBeenCalled();
@@ -243,34 +241,28 @@ describe('a tool call whose value swallowed a parameter block', () => {
 
   it('still refuses a folded block naming a parameter the tool does not declare', async () => {
     const handler = vi.fn().mockResolvedValue('read');
-    register(
-      'read_file',
-      { path: { type: 'string' }, numbered: { type: 'boolean' } },
-      handler,
-    );
+    register('read_file', { file_path: { type: 'string' }, limit: { type: 'integer' } }, handler);
 
-    const messages = await call('read_file', { path: `a.md\n${CLOSE}\n${OPEN_SP}nosuch>\nx` });
+    const messages = await call('read_file', {
+      file_path: `a.md\n${CLOSE}\n${OPEN_SP}nosuch>\nx`,
+    });
 
     expect(handler).not.toHaveBeenCalled();
-    expect(messages[1]?.content).toContain('the value of "path"');
+    expect(messages[1]?.content).toContain('the value of "file_path"');
     expect(failureTracker.recordNativeParseFailure).toHaveBeenCalledTimes(1);
   });
 
   it('still refuses a folded block naming a parameter the call already carries', async () => {
     const handler = vi.fn().mockResolvedValue('read');
-    register(
-      'read_file',
-      { path: { type: 'string' }, numbered: { type: 'boolean' } },
-      handler,
-    );
+    register('read_file', { file_path: { type: 'string' }, limit: { type: 'integer' } }, handler);
 
     const messages = await call('read_file', {
-      path: `a.md\n${CLOSE}\n${OPEN_SP}numbered>\ntrue`,
-      numbered: false,
+      file_path: `a.md\n${CLOSE}\n${OPEN_SP}limit>\n13`,
+      limit: 9,
     });
 
     expect(handler).not.toHaveBeenCalled();
-    expect(messages[1]?.content).toContain('the value of "path"');
+    expect(messages[1]?.content).toContain('the value of "file_path"');
     expect(failureTracker.recordNativeParseFailure).toHaveBeenCalledTimes(1);
   });
 

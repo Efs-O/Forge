@@ -164,7 +164,9 @@ describe('read_file on a PDF bigger than one read', () => {
     const fake = await pdfFake();
     fake.numPages = 8000;
     fake.pageChars = 3000;
-    const result = String(await makeReadFileTool().handler({ path: path.join(dir, 'big.pdf') }));
+    const result = String(
+      await makeReadFileTool().handler({ file_path: path.join(dir, 'big.pdf') }),
+    );
     const fetched = fake.getPageCalls.length;
     expect(isCapTruncated(result)).toBe(false);
     expect(result).toContain('not read; read them with pages:');
@@ -183,14 +185,17 @@ describe('read_file on a PDF bigger than one read', () => {
     // Page 1 alone is over the whole budget: the read still has to answer with
     // something, and has to say where its text stops.
     fake.pageChars = MAX_DOCUMENT_READ_CHARS + 5000;
-    const result = String(await makeReadFileTool().handler({ path: path.join(dir, 'big.pdf') }));
+    const result = String(
+      await makeReadFileTool().handler({ file_path: path.join(dir, 'big.pdf') }),
+    );
     expect(isCapTruncated(result)).toBe(false);
     expect(result.length).toBeLessThanOrEqual(MAX_READ_FILE_CHARS);
     expect(result).toContain('--- page 1 ---');
     expect(result).toContain('page 1 cut at');
     expect(fake.getPageCalls).toEqual([1]);
+    // Every read is numbered, so the reader's own note carries a line number too.
     expect(result.slice(result.lastIndexOf('\n') + 1)).toBe(
-      '(page 1 cut at 119729 chars; pages 2 of 2 not read; read them with pages: "2-2")',
+      '3|(page 1 cut at 119729 chars; pages 2 of 2 not read; read them with pages: "2-2")',
     );
   });
 });

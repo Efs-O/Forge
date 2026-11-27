@@ -55,11 +55,11 @@ describe('read_file document ranges', () => {
     fs.writeFileSync(target, '%PDF-1.4 stub');
     const fake = fakeReader(pdfText);
     const result = await makeReadFileTool({ readDocument: fake.readDocument }).handler(
-      { path: target, pages: '2-3' },
+      { file_path: target, pages: '2-3' },
       { signal } as never,
     );
     expect(fake.asked).toEqual([{ pages: { first: 2, last: 3 } }]);
-    expect(result).toContain('--- page 2 ---\nsecond');
+    expect(result).toContain('1|--- page 2 ---\n2|second');
     expect(result).toContain('(pages 1, 4-5 of 5 not read)');
     // Decisive: the old code sliced the reader's text by block index and found
     // only two blocks, so this same text made it refuse pages 2-3 outright.
@@ -74,7 +74,7 @@ describe('read_file document ranges', () => {
     fs.writeFileSync(target, '%PDF-1.4 stub');
     const fake = fakeReader('--- page 1 ---\nfirst\n(pages 2-8000 of 8000 not read)');
     const result = await makeReadFileTool({ readDocument: fake.readDocument }).handler(
-      { path: target },
+      { file_path: target },
       { signal } as never,
     );
     expect(fake.asked).toEqual([{ maxTextChars: MAX_DOCUMENT_READ_CHARS }]);
@@ -89,11 +89,11 @@ describe('read_file document ranges', () => {
       '--- slide 1 ---\nfirst\n--- slide 2 ---\nsecond\n--- slide 3 ---\nthird';
     const fake = fakeReader(all);
     const result = await makeReadFileTool({ readDocument: fake.readDocument }).handler(
-      { path: target, pages: '2-2' },
+      { file_path: target, pages: '2-2' },
       { signal } as never,
     );
     expect(fake.asked).toEqual([{ pages: { first: 2, last: 2 } }]);
-    expect(result).toContain('--- slide 2 ---\nsecond');
+    expect(result).toContain('1|--- slide 2 ---\n2|second');
     expect(result).not.toContain('--- slide 1 ---');
     expect(result).toContain('2 more pages/sheets/slides');
   });
@@ -104,7 +104,7 @@ describe('read_file document ranges', () => {
     const fake = fakeReader('--- slide 1 ---\nfirst\n--- slide 2 ---\nsecond\n--- slide 3 ---\nthird');
     await expect(
       makeReadFileTool({ readDocument: fake.readDocument }).handler(
-        { path: target, pages: '5-9' },
+        { file_path: target, pages: '5-9' },
         { signal } as never,
       ),
     ).rejects.toThrow(/pages 5-9 is outside this document's 1-3 range/);
@@ -116,7 +116,7 @@ describe('read_file document ranges', () => {
     const target = path.join(dir, 'tiny.pdf');
     fs.copyFileSync(path.join(process.cwd(), 'test', 'fixtures', 'documents', 'sample.pdf'), target);
     await expect(
-      makeReadFileTool().handler({ path: target, pages: '2-3' }, { signal } as never),
+      makeReadFileTool().handler({ file_path: target, pages: '2-3' }, { signal } as never),
     ).rejects.toThrow(/outside this document's 1-1 range/);
   });
 });

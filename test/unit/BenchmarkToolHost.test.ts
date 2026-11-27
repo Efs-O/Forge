@@ -43,6 +43,43 @@ describe('benchmark file write limits', () => {
   });
 });
 
+describe('benchmark read_file', () => {
+  it('reads the whole file, and a range from offset for limit lines', async () => {
+    fs.writeFileSync(path.join(root, 'seed.txt'), 'one\ntwo\nthree\nfour\n');
+    const host = createBenchmarkToolHost(root);
+    const call = (args: Record<string, unknown>) =>
+      host.dispatch(
+        {
+          id: 'read',
+          type: 'function',
+          function: { name: 'read_file', arguments: JSON.stringify(args) },
+        },
+        new AbortController().signal,
+      );
+    expect(await call({ file_path: 'seed.txt' })).toBe('one\ntwo\nthree\nfour\n');
+    expect(await call({ file_path: 'seed.txt', offset: 2, limit: 2 })).toBe('two\nthree');
+  });
+
+  it('refuses a call still written in the old shape', async () => {
+    fs.writeFileSync(path.join(root, 'seed.txt'), 'one\n');
+    const host = createBenchmarkToolHost(root);
+    const result = await host.dispatch(
+      {
+        id: 'read-old',
+        type: 'function',
+        function: {
+          name: 'read_file',
+          arguments: JSON.stringify({ path: 'seed.txt', start_line: 1 }),
+        },
+      },
+      new AbortController().signal,
+    );
+    expect(result).toBe(
+      'Error: read_file takes file_path, offset (first line) and limit (line count); path, start_line, end_line, numbered and reads are gone. Read several files with several calls.',
+    );
+  });
+});
+
 describe('benchmark edit_file', () => {
   it('writes $ patterns in new_string as the literal characters they are', async () => {
     // `String.prototype.replace` interprets `$'`, `$&` and `$1` in a string

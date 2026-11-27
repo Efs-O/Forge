@@ -292,7 +292,7 @@ describe('the rest of the open areas are unchanged', () => {
 
   it('reads a skill file with no card', async () => {
     const probe = harness();
-    const messages = await probe.call('read_file', { path: SKILL_FILE });
+    const messages = await probe.call('read_file', { file_path: SKILL_FILE });
     expect(probe.cards()).toHaveLength(0);
     expect(JSON.stringify(messages)).toContain('the skill as it was');
   });

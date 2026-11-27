@@ -30,7 +30,7 @@ Fill in the blanks below; delete any rule that does not fit this project.
 
 ## Tool arguments that are refused (each refusal costs a round)
 - `edit_file`: `old_string` copied verbatim from the newest read, whitespace exact, as short as it can be and still unique. A second `edit_file` call matches what the first wrote.
-- Booleans are bare JSON `true`/`false`, never `True` or `"true"`. Array arguments (`reads`, `questions`, `items`) are JSON arrays, not strings.
+- Booleans are bare JSON `true`/`false`, never `True` or `"true"`. Array arguments (`questions`, `items`) are JSON arrays, not strings.
 - `ask_user` option `description` is at most 500 characters (label 80). Put long context in the prompt or a file you name.
 
 ## Reviews

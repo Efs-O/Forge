@@ -55,35 +55,6 @@ export function capRead(text: string): string {
     text,
     MAX_READ_FILE_CHARS,
     'read_file',
-    'Re-read a smaller range with start_line and end_line, or ask for fewer reads items, to see the rest.',
+    'Read the rest with offset (first line number) and limit (line count).',
   );
-}
-
-export function validateLineRange(record: Record<string, unknown>, label: string): void {
-  for (const key of ['start_line', 'end_line'] as const) {
-    if (
-      record[key] !== undefined &&
-      (!Number.isInteger(record[key]) || (record[key] as number) < 1)
-    )
-      throw new Error(
-        `${label}: ${key} must be a positive integer; send a number without quotes, e.g. 12.`,
-      );
-  }
-}
-
-export function capBatchRead(sections: string[]): string {
-  const skipped = sections.filter((section) => section.startsWith('[skipped:'));
-  if (skipped.length === 0) {
-    return capRead(sections.join('\n'));
-  }
-  const content = sections.filter((section) => !section.startsWith('[skipped:')).join('\n');
-  const skippedText = skipped.join('\n');
-  const contentLimit = Math.max(1, MAX_READ_FILE_CHARS - skippedText.length - 1);
-  const cappedContent = capResultText(
-    content,
-    contentLimit,
-    'read_file',
-    'The batch result cap was reached; read the remaining paths in another call.',
-  );
-  return `${cappedContent}\n${skippedText}`;
 }

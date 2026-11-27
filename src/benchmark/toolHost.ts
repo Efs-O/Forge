@@ -136,24 +136,24 @@ export function createBenchmarkToolHost(root: string): BenchmarkToolHost {
     'read_file',
     'Read a UTF-8 text file in the benchmark workspace.',
     async (args) => {
-      const target = filePath(args, root);
+      const target = filePathFor(args, root, 'file_path');
       const content = fs.readFileSync(target, 'utf8');
-      const start = typeof args.start_line === 'number' ? Math.max(1, args.start_line) : 1;
-      const end = typeof args.end_line === 'number' ? Math.max(start, args.end_line) : undefined;
-      if (start === 1 && end === undefined) return bounded(content);
+      const offset = typeof args.offset === 'number' ? Math.max(1, args.offset) : 1;
+      const end = typeof args.limit === 'number' ? offset + Math.max(1, args.limit) - 1 : undefined;
+      if (offset === 1 && end === undefined) return bounded(content);
       const lines = content.split(/\r?\n/u);
-      return bounded(lines.slice(start - 1, end).join('\n'));
+      return bounded(lines.slice(offset - 1, end).join('\n'));
     },
     'read',
   );
   read.definition.function.parameters = {
     type: 'object',
     properties: {
-      path: { type: 'string' },
-      start_line: { type: 'integer', minimum: 1 },
-      end_line: { type: 'integer', minimum: 1 },
+      file_path: { type: 'string' },
+      offset: { type: 'integer', minimum: 1 },
+      limit: { type: 'integer', minimum: 1 },
     },
-    required: ['path'],
+    required: ['file_path'],
     additionalProperties: false,
   };
   registry.register(read);

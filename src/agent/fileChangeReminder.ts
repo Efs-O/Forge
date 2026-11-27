@@ -166,10 +166,17 @@ export function noteToolCall(convId: string | undefined, call: ToolCallFacts): v
   // 5. Any other read-only tool: nothing.
 }
 
-/** Every path this read asked for: `path`, or each `reads[i].path`. */
+/**
+ * Every path this read asked for. A new call names one `file_path`; a saved
+ * call from before 2026-11-27 named `path`, or one path per `reads` item, and
+ * those chats are still re-statted after a reload, so all three are read here.
+ * Only the execution boundary refuses the old names.
+ */
 function requestedReadPaths(args: Record<string, unknown>): string[] {
   const out: string[] = [];
-  if (typeof args['path'] === 'string') out.push(args['path']);
+  for (const key of ['file_path', 'path'] as const) {
+    if (typeof args[key] === 'string') out.push(args[key]);
+  }
   const raw = args['reads'];
   if (Array.isArray(raw)) {
     for (const item of raw) {

@@ -619,8 +619,8 @@ overlaps with an existing owner, extend the owner instead.
 | Tool registration entry point              | `src/tools/registerAllTools.ts`       |
 | Tool-audit registry snapshot              | `scripts/tool-audit-registry.ts`       |
 | Built-in tools + active-editor access      | `src/tools/builtinTools.ts`           |
-| File reads, single and multi-range         | `src/tools/readFileTool.ts`          |
-| read_file size and line-range guards (50 MiB cap, batch cap, range validation) | `src/tools/readFileGuards.ts` |
+| File reads, one file per call (`file_path`, `offset`, `limit`)         | `src/tools/readFileTool.ts`          |
+| read_file size and result guards (50 MiB cap, result cap) | `src/tools/readFileGuards.ts` |
 | read_file's one-range read of one file (binary refusal, document pages, line slicing) | `src/tools/readFileRange.ts` |
 | Document extension dispatch + Telegram PDF text facade | `src/documents/index.ts` |
 | PDF text extraction per page | `src/documents/pdf.ts` |

@@ -425,7 +425,7 @@ describe('ToolDispatch', () => {
 
     const messages: Array<{ role: string; content: string; tool_call_id?: string; name?: string }> =
       [];
-    const toolCalls = [makeToolCall('read_file', { path: 'test.txt' })];
+    const toolCalls = [makeToolCall('read_file', { file_path: 'test.txt' })];
 
     await dispatch.dispatch(toolCalls, allowed, messages as never);
 
@@ -511,7 +511,7 @@ describe('ToolDispatch', () => {
 
     const messages: ChatMessage[] = [];
     await dispatch.dispatch(
-      [makeToolCall('read_file', { path: 'test.txt' })],
+      [makeToolCall('read_file', { file_path: 'test.txt' })],
       allowed,
       messages,
       'conv-a',
@@ -1577,8 +1577,8 @@ describe('ToolDispatch', () => {
     const messages: Array<{ role: string; content: string; tool_call_id?: string; name?: string }> =
       [];
     const toolCalls = [
-      makeToolCall('read_file', { path: 'a.txt' }),
-      makeToolCall('read_file', { path: 'b.txt' }),
+      makeToolCall('read_file', { file_path: 'a.txt' }),
+      makeToolCall('read_file', { file_path: 'b.txt' }),
     ];
 
     await dispatch.dispatch(toolCalls, allowed, messages as never);
@@ -1666,7 +1666,7 @@ describe('ToolDispatch', () => {
 
     const messages: Array<{ role: string; content: string; tool_call_id?: string; name?: string }> =
       [];
-    const toolCalls = [makeToolCall('read_file', { path: 'test.txt' })];
+    const toolCalls = [makeToolCall('read_file', { file_path: 'test.txt' })];
 
     await dispatch.dispatch(toolCalls, allowed, messages as never);
 
@@ -1813,7 +1813,7 @@ describe('ToolDispatch', () => {
       const messages: Array<{ role: string; content: string }> = [];
 
       await dispatch.dispatch(
-        [makeToolCall('read_file', { path: 'a.txt' })],
+        [makeToolCall('read_file', { file_path: 'a.txt' })],
         allowed,
         messages as never,
       );
