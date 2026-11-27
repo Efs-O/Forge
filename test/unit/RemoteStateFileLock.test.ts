@@ -158,6 +158,10 @@ describe('withRemoteStateLock', () => {
     await withRemoteStateLock(file, async () => undefined, { timeoutMs: 100 });
 
     await fs.writeFile(lockPath, '');
+    // The negative-age mtime keeps this fixture fresh even if CI deschedules
+    // this worker for longer than the unreadable-lock grace before the check.
+    const future = new Date(Date.now() + 24 * 60 * 60 * 1000);
+    await fs.utimes(lockPath, future, future);
     await expect(
       withRemoteStateLock(file, async () => undefined, { timeoutMs: 60 }),
     ).rejects.toThrow('timed out');

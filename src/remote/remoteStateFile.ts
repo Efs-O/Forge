@@ -7,6 +7,7 @@
  * permission problem.
  */
 
+import { randomUUID } from 'crypto';
 import * as fs from 'fs/promises';
 import * as path from 'path';
 import { writeFileAtomic } from '../util/atomicWrite';
@@ -46,6 +47,38 @@ export function isLockContention(code: string | undefined): boolean {
 }
 
 /**
+ * Publish a complete owner record at the lock path in one filesystem operation.
+ * Creating the lock path and writing it afterward leaves an empty interval that
+ * can outlast UNREADABLE_LOCK_GRACE_MS when the writer is descheduled; a
+ * contender can then reclaim a lock whose owner is alive.
+ */
+async function tryPublishRemoteStateLock(lockPath: string, record: string): Promise<fs.FileHandle> {
+  const temporaryPath = `${lockPath}.${process.pid}.${randomUUID()}.tmp`;
+  let candidate: fs.FileHandle | undefined;
+  let published = false;
+  let keepHandle = false;
+  try {
+    candidate = await fs.open(temporaryPath, 'wx', 0o600);
+    await candidate.writeFile(record, 'utf8');
+    await fs.link(temporaryPath, lockPath);
+    published = true;
+    // Keep the descriptor open through the critical section, as with the prior
+    // direct-create path. The hard link makes the record visible before then.
+    await fs.unlink(temporaryPath);
+    keepHandle = true;
+    return candidate;
+  } catch (error) {
+    if (published) await fs.unlink(lockPath);
+    throw error;
+  } finally {
+    if (!keepHandle) await candidate?.close().catch(() => undefined);
+    await fs.unlink(temporaryPath).catch((error: NodeJS.ErrnoException) => {
+      if (error.code !== 'ENOENT') throw error;
+    });
+  }
+}
+
+/**
  * Run `operation` holding `<file>.lock` (record `pid:ms`). A lock whose holder
  * process is gone is reclaimed at once: a `/workspace` switch kills the source
  * window mid-write, and its successor starts within a second, far inside the
@@ -64,9 +97,8 @@ export async function withRemoteStateLock<T>(
   let record = '';
   while (!handle) {
     try {
-      handle = await fs.open(lockPath, 'wx', 0o600);
       record = `${process.pid}:${Date.now()}\n`;
-      await handle.writeFile(record, 'utf8');
+      handle = await tryPublishRemoteStateLock(lockPath, record);
     } catch (err) {
       await handle?.close().catch(() => undefined);
       handle = undefined;
