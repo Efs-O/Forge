@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import type { ToolCall } from './types';
 import { argumentsAreIncomplete } from './ToolCallTruncatedError';
 
@@ -36,7 +37,12 @@ export interface ToolCallProgressReport {
  * `search_codesearch_code` — an unknown tool and a wasted round every single
  * time (measured on gemma4:31b-cloud); genuine fragmentation still concatenates.
  * Progress is reported at most twice a second per call, and a call whose
- * arguments began streaming and never parsed is a truncation, not a call.
+ * arguments began streaming and never parsed is a truncation, not a call. A
+ * call can also arrive with no id at all (GLM via OpenRouter sent one with an
+ * empty id and name after 565 rounds), so `flush` gives every idless call a
+ * generated one — the call and its result must pair on the wire, and a nameless
+ * call still goes to the loop, which answers `unknown tool ""` and lets the
+ * model carry on.
  */
 export class StreamedToolCallAccumulator {
   private readonly calls = new Map<number, AccumulatedToolCall>();
@@ -102,6 +108,12 @@ export class StreamedToolCallAccumulator {
   flush(): void {
     if (this.flushed) return;
     this.flushed = true;
+    for (const acc of this.calls.values()) {
+      // A provider may stream a call with no id; an empty one is refused on the
+      // next request (HTTP 400: a tool message needs a non-empty tool_call_id),
+      // so settle it here, before the progress reports and the wire agree.
+      if (!acc.id) acc.id = `call_${randomUUID()}`;
+    }
     for (const index of this.calls.keys()) this.reportProgress(index, true);
     if (!this.onCalls || this.calls.size === 0) return;
     const calls: ToolCall[] = [...this.calls.entries()]
