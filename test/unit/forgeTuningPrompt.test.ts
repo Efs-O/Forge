@@ -172,8 +172,10 @@ describe('unattended turns', () => {
     const content = String(injectTurnContext(user, { unattended: true })[0]?.content);
     expect(content).toContain('denied, not sent for approval');
     expect(content).toContain('delete_file');
-    // One call with paths, not one call per file (minecraft r1: 19 deletes).
-    expect(content).toContain("one delete_file call's paths");
+    // `delete_file` takes one `path` per call since 2026-11-28, so the note
+    // points at several calls, not at one batched call.
+    expect(content).toContain('send one delete_file call per file');
+    expect(content).not.toContain("call's paths");
     expect(content).not.toContain('one by one');
     expect(injectTurnContext(user, {})).toEqual(user);
   });

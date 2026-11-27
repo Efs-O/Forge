@@ -207,7 +207,10 @@ import { makeMaximalRegistry } from '../support/maximalToolRegistry';
 // batch schema (four properties and their item object), the `numbered` property and the
 // description's batch and habit sentences are gone. The output is line-numbered always,
 // so nothing about the numbering is advertised any more.
-const MEASURED_CHARS = 66_812;
+// 2026-11-28: 66,453 (-359) after write_file took file_path and delete_file lost its `paths`
+// batch (this commit): the `paths` property and its 1-50 bounds are gone, and both
+// descriptions lost the one-form sentences the old two shapes needed.
+const MEASURED_CHARS = 66_453;
 // 2026-11-09: 64,954 (+64) after read_tool_result clarified that message_index
 // reads tool results and tool_call_id accepts a unique prefix.
 // Phase 3 STOP: the historical full 88-tool wire schema was 67,128 chars.

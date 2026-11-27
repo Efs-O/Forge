@@ -211,7 +211,7 @@ export function scenarios() {
     scenario('tool-read-file', 'read_file', strict('read_file', { file_path: 'seed.txt' })),
     scenario('tool-find-files', 'find_files', strict('find_files', { pattern: '**/*.ts', max_results: 5 })),
     scenario('tool-search-code', 'grep_search', strict('grep_search', { query: 'needle', include: '**/*.ts' })),
-    scenario('tool-write-file', 'write_file', strict('write_file', { path: 'out.txt', content: 'written\n' })),
+    scenario('tool-write-file', 'write_file', strict('write_file', { file_path: 'out.txt', content: 'written\n' })),
     // `append_file` is retired: `write_file` carries mode "append" (tool-trim
     // lane B, item B2/B3), and the benchmark host offers only write_file, so
     // this scenario could never be passed — the model was asked for a tool that
@@ -219,7 +219,7 @@ export function scenarios() {
     scenario(
       'tool-append-file',
       'write_file',
-      strict('write_file', { path: 'seed.txt', content: 'append\n', mode: 'append' }),
+      strict('write_file', { file_path: 'seed.txt', content: 'append\n', mode: 'append' }),
     ),
     scenario('tool-edit-file', 'edit_file', strict('edit_file', { file_path: 'seed.txt', old_string: 'seed', new_string: 'edited' })),
     scenario('tool-run-terminal', 'shell', strict('shell', { command: 'echo forge', timeout_ms: 5000 })),
@@ -227,15 +227,15 @@ export function scenarios() {
     scenario(
       'coding-write-module',
       'write_file',
-      strict('write_file', { path: 'src/add.ts', content: 'export const add = (a: number, b: number) => a + b;\n' }),
-      (args) => args.path === 'src/add.ts' && args.content === 'export const add = (a: number, b: number) => a + b;\n',
+      strict('write_file', { file_path: 'src/add.ts', content: 'export const add = (a: number, b: number) => a + b;\n' }),
+      (args) => args.file_path === 'src/add.ts' && args.content === 'export const add = (a: number, b: number) => a + b;\n',
     ),
     scenario(
       'coding-append-readme',
       'write_file',
-      strict('write_file', { path: 'README.md', content: 'Nemotron benchmark\n', mode: 'append' }),
+      strict('write_file', { file_path: 'README.md', content: 'Nemotron benchmark\n', mode: 'append' }),
       (args) =>
-        args.path === 'README.md' &&
+        args.file_path === 'README.md' &&
         args.content === 'Nemotron benchmark\n' &&
         args.mode === 'append',
     ),

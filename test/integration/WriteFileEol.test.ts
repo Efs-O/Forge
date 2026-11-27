@@ -25,21 +25,21 @@ describe('write_file line endings', () => {
 
   it('overwrites CRLF with LF input and reports that it kept CRLF', async () => {
     fs.writeFileSync(path.join(root, 'existing.txt'), 'old\r\nline\r\n');
-    const result = await write({ path: 'existing.txt', content: 'new\nline\n' });
+    const result = await write({ file_path: 'existing.txt', content: 'new\nline\n' });
     expect(read('existing.txt')).toBe('new\r\nline\r\n');
     expect(result).toContain('(CRLF line endings, kept from the existing file)');
   });
 
   it('overwrites LF with CRLF input and reports LF', async () => {
     fs.writeFileSync(path.join(root, 'existing.txt'), 'old\nline\n');
-    const result = await write({ path: 'existing.txt', content: 'new\r\nline\r\n' });
+    const result = await write({ file_path: 'existing.txt', content: 'new\r\nline\r\n' });
     expect(read('existing.txt')).toBe('new\nline\n');
     expect(result).toContain('(LF line endings, kept from the existing file)');
   });
 
   it('converts append chunks to the existing file style', async () => {
     fs.writeFileSync(path.join(root, 'existing.txt'), 'old\r\n');
-    const result = await write({ path: 'existing.txt', content: 'next\n', mode: 'append' });
+    const result = await write({ file_path: 'existing.txt', content: 'next\n', mode: 'append' });
     expect(read('existing.txt')).toBe('old\r\nnext\r\n');
     expect(result).toContain('(CRLF line endings, kept from the existing file)');
   });
@@ -53,9 +53,9 @@ describe('write_file line endings', () => {
       '* text eol=lf\n*.txt text eol=crlf\nblob.bin -text\n',
     );
 
-    const tsResult = await write({ path: 'x.ts', content: 'const x = 1;\r\n' });
-    const txtResult = await write({ path: 'a.txt', content: 'first\nsecond\n' });
-    const binaryResult = await write({ path: 'blob.bin', content: 'first\r\nsecond\n' });
+    const tsResult = await write({ file_path: 'x.ts', content: 'const x = 1;\r\n' });
+    const txtResult = await write({ file_path: 'a.txt', content: 'first\nsecond\n' });
+    const binaryResult = await write({ file_path: 'blob.bin', content: 'first\r\nsecond\n' });
 
     expect(read('x.ts')).toBe('const x = 1;\n');
     expect(tsResult).toContain('(LF line endings, from Git eol=lf)');
@@ -66,9 +66,9 @@ describe('write_file line endings', () => {
   });
 
   it('defaults batch files to CRLF and other new files to LF outside a repository', async () => {
-    const batResult = await write({ path: 'run.bat', content: 'echo one\necho two\n' });
-    const cmdResult = await write({ path: 'RUN.CMD', content: 'echo one\necho two\n' });
-    const notesResult = await write({ path: 'notes.md', content: 'one\ntwo\n' });
+    const batResult = await write({ file_path: 'run.bat', content: 'echo one\necho two\n' });
+    const cmdResult = await write({ file_path: 'RUN.CMD', content: 'echo one\necho two\n' });
+    const notesResult = await write({ file_path: 'notes.md', content: 'one\ntwo\n' });
 
     expect(read('run.bat')).toBe('echo one\r\necho two\r\n');
     expect(batResult).toContain('(CRLF line endings, .bat file)');
@@ -79,7 +79,7 @@ describe('write_file line endings', () => {
   });
 
   it('keeps the existing result string when conversion is unnecessary', async () => {
-    const result = await write({ path: 'plain.txt', content: 'one line' });
+    const result = await write({ file_path: 'plain.txt', content: 'one line' });
     expect(result).toBe(`Written ${await resolveRealWorkspacePath('plain.txt')}`);
   });
 });

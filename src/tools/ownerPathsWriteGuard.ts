@@ -37,8 +37,8 @@ import type { RegisteredTool } from './ToolRegistry';
  * Both read `tool.mutation.paths(args)` — the paths the tool itself declares it
  * will write, the same list the checkpoint snapshots and the diff renders — so a
  * wrapped tool cannot disagree with its own diff, and a tool that names several
- * paths (`delete_file`, `move_file`) is refused whole: nothing it names is
- * touched, so a refused batch cannot half-delete.
+ * paths (`move_file`) is refused whole: nothing it names is touched, so a refused
+ * call cannot half-write.
  */
 export function applyOwnerOnlyWriteGuard(
   tool: RegisteredTool,

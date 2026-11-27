@@ -37,8 +37,9 @@ export function extractToolDetail(argsJson: string): string {
         : target;
     }
     const paths = args['paths'];
-    // A valid target may arrive either as the bulk-delete array or, from a
-    // malformed call, as a string. Keep that string visible as supplied.
+    // `delete_file` takes one `path` since 2026-11-28, so this array belongs to
+    // the git tools (`stage`, `restore_file`); a malformed call may still send a
+    // string, which is kept visible as supplied.
     if (typeof paths === 'string') return paths;
     if (Array.isArray(paths)) {
       const targets = paths

@@ -35,7 +35,7 @@ describe('isolated file and directory tool execution', () => {
   });
 
   it('reads ranges and writes files only inside the temporary workspace fixture', async () => {
-    await makeWriteFileTool().handler({ path: 'nested/example.txt', content: 'one\ntwo\nthree' });
+    await makeWriteFileTool().handler({ file_path: 'nested/example.txt', content: 'one\ntwo\nthree' });
     expect(fs.readFileSync(path.join(root, 'nested/example.txt'), 'utf8')).toBe('one\ntwo\nthree');
     await expect(
       makeReadFileTool().handler({ file_path: 'nested/example.txt', offset: 2, limit: 2 }),
@@ -56,7 +56,7 @@ describe('isolated file and directory tool execution', () => {
       fs.writeFileSync(target, 'outside', 'utf8');
       await expect(makeReadFileTool().handler({ file_path: target })).resolves.toBe('1|outside');
       await expect(
-        makeWriteFileTool().handler({ path: target, content: 'changed' }),
+        makeWriteFileTool().handler({ file_path: target, content: 'changed' }),
       ).rejects.toThrow('outside the workspace');
     } finally {
       fs.rmSync(outside, { recursive: true, force: true });
@@ -97,7 +97,7 @@ describe('isolated file and directory tool execution', () => {
   // every read is numbered now, whole file or range, which is what
   // `apply_line_edits` and a review cite need.
   it('numbers every read, whole file or range, from the first line it shows', async () => {
-    await makeWriteFileTool().handler({ path: 'a.txt', content: 'one\ntwo\nthree\n' });
+    await makeWriteFileTool().handler({ file_path: 'a.txt', content: 'one\ntwo\nthree\n' });
     fs.writeFileSync(path.join(root, 'b.txt'), 'alpha\nbeta\ngamma\ndelta\n', 'utf8');
     expect(await makeReadFileTool().handler({ file_path: 'a.txt' })).toBe(
       '1|one\n2|two\n3|three',
@@ -108,7 +108,7 @@ describe('isolated file and directory tool execution', () => {
   });
 
   it('refuses a call that still names the old fields, and reads nothing', async () => {
-    await makeWriteFileTool().handler({ path: 'a.txt', content: 'one\n' });
+    await makeWriteFileTool().handler({ file_path: 'a.txt', content: 'one\n' });
     await expect(makeReadFileTool().handler({ path: 'a.txt' })).rejects.toThrow(
       'read_file: path is not a read_file field; the only arguments are file_path, offset (first line number) and limit (line count).',
     );
@@ -131,7 +131,7 @@ describe('isolated file and directory tool execution', () => {
     // `write_file` makes the folders it needs, so this fixture builds its
     // folder by writing into it — which is also the check that parents are
     // still created by the writer, not by a separate tool.
-    await makeWriteFileTool().handler({ path: 'work/source.txt', content: 'alpha\nbeta\n' });
+    await makeWriteFileTool().handler({ file_path: 'work/source.txt', content: 'alpha\nbeta\n' });
     expect(fs.existsSync(path.join(root, 'work'))).toBe(true);
 
     const listed = (await makeListDirectoryTool().handler({ path: 'work' })) as string;
@@ -264,7 +264,7 @@ describe('isolated file and directory tool execution', () => {
       }),
     ).rejects.toThrow(/already carries this tip/);
     await expect(
-      makeWriteFileTool().handler({ path: 'docs/CODING_TIPS.md', content: duplicate }),
+      makeWriteFileTool().handler({ file_path: 'docs/CODING_TIPS.md', content: duplicate }),
     ).rejects.toThrow(/already carries this tip/);
     await expect(
       makeApplyLineEditsTool().handler({

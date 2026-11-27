@@ -761,14 +761,14 @@ describe('the three write tools call it from the same point', () => {
   it('write_file appends it for a full write and for an append', async () => {
     const result = String(
       await makeWriteFileTool(() => [], undefined, watching(NO_NOTE)).handler({
-        path: target,
+        file_path: target,
         content: 'const q = 1;\n',
       }),
     );
     expect(result).toBe(`Written ${target}\n${NO_NOTE}`);
     const appended = String(
       await makeWriteFileTool(() => [], undefined, watching(NO_NOTE)).handler({
-        path: target,
+        file_path: target,
         content: 'const w = 2;\n',
         mode: 'append',
       }),
@@ -806,7 +806,7 @@ describe('the three write tools call it from the same point', () => {
       { abortSignal: controller.signal },
     );
     await makeWriteFileTool(() => [], undefined, watching('')).handler(
-      { path: target, content: 'x' },
+      { file_path: target, content: 'x' },
       { abortSignal: controller.signal },
     );
     await makeApplyLineEditsTool(() => [], undefined, watching('')).handler(
@@ -840,7 +840,7 @@ describe('the three write tools call it from the same point', () => {
     });
     expect(seenCaptures[0]).toBe('const q = 1;\n');
     await makeWriteFileTool(() => [], undefined, watchingAndCapturing('')).handler({
-      path: target,
+      file_path: target,
       content: 'const w = 2;\n',
     });
     expect(seenCaptures[1]).toBe('const qq = 1;\n');
@@ -874,7 +874,7 @@ describe('the three write tools call it from the same point', () => {
     );
     expect(edited).toBe(`Replaced in ${target}`);
     const written = String(
-      await makeWriteFileTool().handler({ path: target, content: 'const q = 1;\n' }),
+      await makeWriteFileTool().handler({ file_path: target, content: 'const q = 1;\n' }),
     );
     expect(written).toBe(`Written ${target}`);
     const structured = String(

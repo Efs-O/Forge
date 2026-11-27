@@ -55,6 +55,17 @@ const RETIRED_SHAPES: Readonly<
     refusal:
       'Error: read_file takes file_path, offset (first line) and limit (line count); path, start_line, end_line, numbered and reads are gone. Read several files with several calls.',
   },
+  write_file: {
+    keys: ['path'],
+    refusal: 'Error: write_file takes file_path and content; path is now file_path.',
+  },
+  // `path` itself is still the one argument `delete_file` takes, so only the
+  // batch form is retired here.
+  delete_file: {
+    keys: ['paths'],
+    refusal:
+      'Error: delete_file takes one path per call; paths is gone. Delete several targets with several calls.',
+  },
 };
 
 /** Every key name a call carries, at the top level and inside every entry. */

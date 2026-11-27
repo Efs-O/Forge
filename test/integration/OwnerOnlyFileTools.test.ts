@@ -89,7 +89,7 @@ describe('Forge own configuration is refused by the file tools', () => {
   it('refuses a write to .forge/config.yaml and leaves the file as it was', async () => {
     await expect(
       writeFile().handler(
-        { path: '.forge/config.yaml', content: 'permissions:\n  fs:\n    delete: true\n' },
+        { file_path: '.forge/config.yaml', content: 'permissions:\n  fs:\n    delete: true\n' },
         context,
       ),
     ).rejects.toThrow(/owner/);
@@ -115,7 +115,7 @@ describe('Forge own configuration is refused by the file tools', () => {
     }
     for (const spelling of spellings) {
       await expect(
-        tool.handler({ path: spelling, content: 'x\n' }, context),
+        tool.handler({ file_path: spelling, content: 'x\n' }, context),
       ).rejects.toThrow(/owner only|only the owner/);
     }
     expect(fs.readFileSync(path.join(workspace, '.forge', 'config.yaml'), 'utf8')).toBe(CONFIG_TEXT);
@@ -142,7 +142,7 @@ describe('Forge own configuration is refused by the file tools', () => {
       ),
     ).rejects.toThrow(/owner/);
     await expect(
-      writeFile().handler({ path: path.join(home, '.forge', 'config.yaml'), content: 'x\n' }, context),
+      writeFile().handler({ file_path: path.join(home, '.forge', 'config.yaml'), content: 'x\n' }, context),
     ).rejects.toThrow(/owner/);
     await expect(deleteFile().handler({ path: '~/.forge/note.txt' }, context)).rejects.toThrow(
       /owner/,
@@ -160,10 +160,10 @@ describe('Forge own configuration is refused by the file tools', () => {
     ).rejects.toThrow(/owner/);
   });
 
-  it('refuses a batch the whole way: nothing a refused delete names is touched', async () => {
+  it('refuses a delete of an owner-only path and touches nothing', async () => {
     fs.writeFileSync(path.join(workspace, 'keep.txt'), 'still here\n');
     await expect(
-      deleteFile().handler({ paths: ['keep.txt', '~/.forge/note.txt'], to_trash: false }, context),
+      deleteFile().handler({ path: '~/.forge/note.txt', to_trash: false }, context),
     ).rejects.toThrow(/owner/);
     expect(fs.existsSync(path.join(workspace, 'keep.txt'))).toBe(true);
     expect(fs.readFileSync(path.join(home, '.forge', 'note.txt'), 'utf8')).toBe('owner notes\n');
@@ -173,15 +173,15 @@ describe('Forge own configuration is refused by the file tools', () => {
     await expect(
       makeReadFileTool().handler({ file_path: '.forge/config.yaml' }),
     ).resolves.toContain('active_model: none');
-    await writeFile().handler({ path: 'config.yaml', content: 'not the config\n' }, context);
+    await writeFile().handler({ file_path: 'config.yaml', content: 'not the config\n' }, context);
     expect(fs.readFileSync(path.join(workspace, 'config.yaml'), 'utf8')).toBe('not the config\n');
-    await writeFile().handler({ path: '.forge/config.yaml.bak', content: 'backup\n' }, context);
+    await writeFile().handler({ file_path: '.forge/config.yaml.bak', content: 'backup\n' }, context);
     expect(fs.existsSync(path.join(workspace, '.forge', 'config.yaml.bak'))).toBe(true);
     // Only the file Forge loads is guarded inside the workspace: `.forge/tmp/` is
     // where an agent puts its own scratch, and refusing the folder would break it.
     // `create_directory` is gone, so this writes a file inside it - which is also
     // how a folder gets made now: `write_file` creates the parents.
-    await writeFile().handler({ path: '.forge/tmp/scratch.txt', content: 'scratch\n' }, context);
+    await writeFile().handler({ file_path: '.forge/tmp/scratch.txt', content: 'scratch\n' }, context);
     expect(fs.readFileSync(path.join(workspace, '.forge', 'tmp', 'scratch.txt'), 'utf8')).toBe(
       'scratch\n',
     );
@@ -192,9 +192,9 @@ describe('Forge own configuration is refused by the file tools', () => {
     // Without `extra_file_roots` this is the containment error the agent already
     // knows; with them the path is reachable, and the owner rule is what stops it.
     await expect(
-      makeWriteFileTool(() => []).handler({ path: target, content: 'x\n' }, context),
+      makeWriteFileTool(() => []).handler({ file_path: target, content: 'x\n' }, context),
     ).rejects.toThrow(/outside the workspace/);
-    await expect(writeFile().handler({ path: target, content: 'x\n' }, context)).rejects.toThrow(
+    await expect(writeFile().handler({ file_path: target, content: 'x\n' }, context)).rejects.toThrow(
       /owner/,
     );
     expect(fs.readFileSync(path.join(home, '.forge', 'note.txt'), 'utf8')).toBe('owner notes\n');
@@ -210,7 +210,7 @@ describe('Forge own configuration is refused by the file tools', () => {
     const builtInRoots = () => openForgeFileRoots(home);
 
     await wrapped(makeWriteFileTool(builtInRoots)).handler(
-      { path: memory, content: 'memory\n' },
+      { file_path: memory, content: 'memory\n' },
       context,
     );
     await wrapped(makeEditFileTool(builtInRoots)).handler(
@@ -218,7 +218,7 @@ describe('Forge own configuration is refused by the file tools', () => {
       context,
     );
     await wrapped(makeWriteFileTool(builtInRoots)).handler(
-      { path: skill, content: 'print("skill")\n' },
+      { file_path: skill, content: 'print("skill")\n' },
       context,
     );
 
@@ -238,7 +238,7 @@ describe('Forge own configuration is refused by the file tools', () => {
     const write = wrapped(makeWriteFileTool(() => openForgeFileRoots(home)));
     for (const target of refused) {
       expect(ownerOnlyWriteTargetFor(target, set)).toBeDefined();
-      await expect(write.handler({ path: target, content: 'x\n' }, context)).rejects.toThrow(
+      await expect(write.handler({ file_path: target, content: 'x\n' }, context)).rejects.toThrow(
         /owner/,
       );
     }
@@ -248,15 +248,15 @@ describe('Forge own configuration is refused by the file tools', () => {
     const registry = new ToolRegistry();
     const tool = writeFile();
     registry.register(tool);
-    const args = { path: '.forge/config.yaml', content: 'x\n' };
+    const args = { file_path: '.forge/config.yaml', content: 'x\n' };
     const refusal = registry.invalidArgs(tool, args);
     expect(refusal).toMatch(/^Error: write_file: \.forge\/config\.yaml is part of Forge/);
     expect(refusal).toMatch(/Tell the user what change you want and why/);
     // A call that is not owner-only still gets the schema checks it always had,
-    // and a call missing `path` still gets the missing-argument error rather than
-    // a guard that could not judge it.
-    expect(registry.invalidArgs(tool, { path: 'notes.txt', content: 'x' })).toBeUndefined();
-    expect(registry.invalidArgs(tool, { content: 'x' })).toMatch(/missing required `path`/);
+    // and a call missing `file_path` still gets the missing-argument error rather
+    // than a guard that could not judge it.
+    expect(registry.invalidArgs(tool, { file_path: 'notes.txt', content: 'x' })).toBeUndefined();
+    expect(registry.invalidArgs(tool, { content: 'x' })).toMatch(/missing required argument "file_path"/);
     // The handler is the second entry point, for callers that dispatch without
     // the pre-check — `benchmark/toolHost.ts` calls `registry.dispatch` directly.
     await expect(
@@ -346,7 +346,7 @@ describe('Forge own configuration is refused by the file tools', () => {
         home,
       });
     const tool = applyOwnerOnlyWriteGuard(makeWriteFileTool(extraRoots), rebuilt);
-    const write = { path: '.forge/config.yaml', content: 'active_model: none\n' };
+    const write = { file_path: '.forge/config.yaml', content: 'active_model: none\n' };
     expect(tool.refuseBeforeApproval?.(write)).toBeUndefined();
     fs.rmSync(policyPath);
     const refusal = tool.refuseBeforeApproval?.(write);

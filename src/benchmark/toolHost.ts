@@ -93,10 +93,6 @@ function filePathFor(
   return inside(root, value);
 }
 
-function filePath(args: Record<string, unknown>, root: string): string {
-  return filePathFor(args, root, 'path');
-}
-
 function stringArg(args: Record<string, unknown>, key: string): string {
   const value = args[key];
   if (typeof value !== 'string') throw new Error(`${key} must be a string.`);
@@ -257,7 +253,7 @@ export function createBenchmarkToolHost(root: string): BenchmarkToolHost {
           `content is limited to ${MAX_SINGLE_WRITE_CHARS} characters; write the first chunk and ` +
             `send the rest with mode "append".`,
         );
-      const target = filePath(args, root);
+      const target = filePathFor(args, root, 'file_path');
       fs.mkdirSync(path.dirname(target), { recursive: true });
       if (args.mode === 'append') {
         fs.appendFileSync(target, content, 'utf8');
@@ -267,16 +263,16 @@ export function createBenchmarkToolHost(root: string): BenchmarkToolHost {
       return `Wrote ${relative(root, target)}`;
     },
     'write',
-    (args) => [stringArg(args, 'path')],
+    (args) => [stringArg(args, 'file_path')],
   );
   write.definition.function.parameters = {
     type: 'object',
     properties: {
-      path: { type: 'string' },
+      file_path: { type: 'string' },
       content: { type: 'string', maxLength: MAX_SINGLE_WRITE_CHARS },
       mode: { type: 'string', enum: ['overwrite', 'append'] },
     },
-    required: ['path', 'content'],
+    required: ['file_path', 'content'],
     additionalProperties: false,
   };
   registry.register(write);

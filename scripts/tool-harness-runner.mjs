@@ -12,7 +12,7 @@ import {
 
 const EXAMPLE_ARGS = {
   read_file: { file_path: 'package.json', offset: 1, limit: 20 },
-  write_file: { path: '.forge/tool-test-write.txt', content: 'Forge tool-call smoke test\n' },
+  write_file: { file_path: '.forge/tool-test-write.txt', content: 'Forge tool-call smoke test\n' },
   list_directory: { path: 'src' },
   find_files: { pattern: 'src/**/*.ts', max_results: 5 },
   grep_search: { query: 'ToolRegistry', include: 'src/**/*.ts', max_results: 5 },

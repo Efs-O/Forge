@@ -32,8 +32,8 @@ describe('every file-writing tool honours extra_file_roots', () => {
 
   it('writes, appends, edits, line-edits and moves inside an extra root', async () => {
     const file = path.join(extra, 'note.txt');
-    await makeWriteFileTool(roots).handler({ path: file, content: 'alpha\n' });
-    await makeWriteFileTool(roots).handler({ path: file, content: 'beta\n', mode: 'append' });
+    await makeWriteFileTool(roots).handler({ file_path: file, content: 'alpha\n' });
+    await makeWriteFileTool(roots).handler({ file_path: file, content: 'beta\n', mode: 'append' });
     await makeEditFileTool(roots).handler({ file_path: file, old_string: 'alpha', new_string: 'first' });
     await makeApplyLineEditsTool(roots).handler({
       path: file,
@@ -81,44 +81,40 @@ describe('every file-writing tool honours extra_file_roots', () => {
   it('still refuses a folder that is in neither the workspace nor an extra root', async () => {
     const elsewhere = path.join(os.tmpdir(), 'forge-extra-elsewhere', 'x.txt');
     await expect(
-      makeWriteFileTool(roots).handler({ path: elsewhere, content: 'x' }),
+      makeWriteFileTool(roots).handler({ file_path: elsewhere, content: 'x' }),
     ).rejects.toThrow(/outside extra_file_roots/);
   });
 
-  it('deletes paths independently and keeps the trash default for each path', async () => {
+  it('deletes one target per call and keeps the trash default for each', async () => {
     const first = path.join(root, 'first.txt');
     const fromExtra = path.join(extra, 'extra.txt');
     fs.writeFileSync(first, 'one');
     fs.writeFileSync(fromExtra, 'two');
 
-    const result = await makeDeleteFileTool(roots).handler({
-      paths: [
-        first,
-        path.join(root, 'missing.txt'),
-        path.join(os.tmpdir(), 'outside.txt'),
-        fromExtra,
-      ],
-    });
-
-    expect(result).toContain(`Moved to recycle bin: ${first}`);
-    expect(result).toContain(`Missing: ${path.join(root, 'missing.txt')}`);
-    expect(result).toContain(`Failed: ${path.join(os.tmpdir(), 'outside.txt')}:`);
-    expect(result).toContain(`Moved to recycle bin: ${fromExtra}`);
+    expect(await makeDeleteFileTool(roots).handler({ path: first })).toBe(
+      `Moved to recycle bin: ${first}`,
+    );
+    expect(await makeDeleteFileTool(roots).handler({ path: fromExtra })).toBe(
+      `Moved to recycle bin: ${fromExtra}`,
+    );
     expect(vscode.workspace.fs.lastDeleteOptions).toEqual({ recursive: false, useTrash: true });
     expect(fs.existsSync(first)).toBe(false);
     expect(fs.existsSync(fromExtra)).toBe(false);
+    // A target outside every root is refused by name, and so is one that is not
+    // there: a delete that did nothing is a failed call, not a success string.
+    await expect(
+      makeDeleteFileTool(roots).handler({ path: path.join(os.tmpdir(), 'outside.txt') }),
+    ).rejects.toThrow(`Failed: ${path.join(os.tmpdir(), 'outside.txt')}:`);
+    await expect(
+      makeDeleteFileTool(roots).handler({ path: path.join(root, 'missing.txt') }),
+    ).rejects.toThrow(`Missing: ${path.join(root, 'missing.txt')}`);
   });
 
-  it('requires exactly one of path and paths and bounds path batches to 50', async () => {
+  it('names one target, so a call with no path fails instead of guessing', async () => {
     const tool = makeDeleteFileTool(roots);
-    await expect(tool.handler({})).rejects.toThrow(/exactly one/);
-    await expect(tool.handler({ path: 'a', paths: ['b'] })).rejects.toThrow(/exactly one/);
-    await expect(tool.handler({ paths: Array.from({ length: 51 }, () => 'a') })).rejects.toThrow(
-      /1–50 strings/,
-    );
-    // A batch that deleted nothing is a failed call, not a success string.
+    await expect(tool.handler({})).rejects.toThrow(/path/i);
     await expect(
-      tool.handler({ paths: [path.join(root, 'gone-1.txt'), path.join(root, 'gone-2.txt')] }),
-    ).rejects.toThrow(/Missing: .*gone-1\.txt[\s\S]*Missing: .*gone-2\.txt/);
+      tool.handler({ path: path.join(root, 'gone-1.txt') }),
+    ).rejects.toThrow(/Missing: .*gone-1\.txt/);
   });
 });

@@ -70,12 +70,11 @@ export function makeWriteFileTool(
         description:
           'Write content to a file, creating it (and any missing directories) if needed. ' +
           'Overwrites any existing content. Write the whole file in one call, even when large; ' +
-          'do not split it into part-files to join with the shell. If a call is cut off, Forge ' +
-          'reports that and gives the retry size.',
+          'if a call is cut off, Forge reports that and gives the retry size.',
         parameters: {
           type: 'object',
           properties: {
-            path: {
+            file_path: {
               type: 'string',
               description:
                 'Workspace-relative or absolute path. Include a nested repository directory prefix.',
@@ -93,13 +92,13 @@ export function makeWriteFileTool(
                 'was cut off.',
             },
           },
-          required: ['path', 'content'],
+          required: ['file_path', 'content'],
           additionalProperties: false,
         },
       },
     },
     permission: 'write',
-    mutation: { paths: (args) => [args['path'] as string], showDiff: true },
+    mutation: { paths: (args) => [args['file_path'] as string], showDiff: true },
     handler: async (args, context) => {
       const mode = args['mode'];
       if (mode !== undefined && mode !== 'overwrite' && mode !== 'append') {
@@ -112,7 +111,7 @@ export function makeWriteFileTool(
       // before the target is read, so a refusal writes nothing in either mode.
       const content = args['content'] as string;
       guardNulFreeText('write_file', content);
-      const filePath = await resolveRealWorkspacePath(args['path'] as string, undefined, {
+      const filePath = await resolveRealWorkspacePath(args['file_path'] as string, undefined, {
         allowMissing: true,
         extraRoots: extraRoots(),
       });

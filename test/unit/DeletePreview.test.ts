@@ -17,15 +17,17 @@ afterEach(() => {
 });
 
 describe('describeDelete', () => {
-  it('names every target of a paths batch in the approval text', async () => {
-    // The dialog read only `path`, so a batch showed "(invalid path)" and the
-    // user approved deletes they could not see.
-    const text = await describeDelete({ paths: ['gone-a.txt', 'gone-b.txt'] });
+  it('names the one target of a recycle-bin move', async () => {
+    // `delete_file` took a `paths` batch until 2026-11-28, and the dialog read
+    // only `path`, so a batch showed "(invalid path)" and the user approved
+    // deletes they could not see. One target per call means the header never
+    // needs a count.
+    const text = await describeDelete({ path: 'gone-a.txt' });
 
-    expect(text).toContain('About to move to the recycle bin 2 targets:');
+    expect(text).toContain('About to move to the recycle bin:');
     expect(text).toContain('Target: gone-a.txt');
-    expect(text).toContain('Target: gone-b.txt');
     expect(text).not.toContain('(invalid path)');
+    expect(text).not.toContain('targets:');
     expect(text.match(/Recoverable from the recycle bin/g)).toHaveLength(1);
   });
 

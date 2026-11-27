@@ -120,7 +120,7 @@ describe('the shared NUL check', () => {
 describe('write_file refuses a NUL in content and writes nothing', () => {
   it('refuses a new file, leaving the directory empty', async () => {
     const target = path.join(dir, 'nul.ts');
-    expect(await rejectedMessage(callWrite({ path: target, content: `x${NUL}y` }))).toBe(
+    expect(await rejectedMessage(callWrite({ file_path: target, content: `x${NUL}y` }))).toBe(
       refusal('write_file', 1, 1),
     );
     expect(fs.existsSync(target)).toBe(false);
@@ -130,7 +130,7 @@ describe('write_file refuses a NUL in content and writes nothing', () => {
   it('counts every NUL in the content, not just the first', async () => {
     const target = path.join(dir, 'many.ts');
     const content = `a${NUL}b${NUL}\n\nc${NUL}`;
-    expect(await rejectedMessage(callWrite({ path: target, content }))).toBe(
+    expect(await rejectedMessage(callWrite({ file_path: target, content }))).toBe(
       refusal('write_file', 3, 1),
     );
     expect(fs.existsSync(target)).toBe(false);
@@ -142,7 +142,7 @@ describe('write_file refuses a NUL in content and writes nothing', () => {
     fs.writeFileSync(target, original);
     expect(
       await rejectedMessage(
-        callWrite({ path: target, content: `tail${NUL}piece`, mode: 'append' }),
+        callWrite({ file_path: target, content: `tail${NUL}piece`, mode: 'append' }),
       ),
     ).toBe(refusal('write_file', 1, 4));
     expect(fs.readFileSync(target).equals(original)).toBe(true);
@@ -152,7 +152,7 @@ describe('write_file refuses a NUL in content and writes nothing', () => {
   it('writes text that merely mentions an escape byte-exactly, adding no NUL of its own', async () => {
     const target = path.join(dir, 'escapes.txt');
     const content = 'const nul = "a\\0b";\t// emoji 🎂 and a tab above\nnext line\n';
-    await callWrite({ path: target, content });
+    await callWrite({ file_path: target, content });
     const bytes = fs.readFileSync(target);
     expect(bytes.equals(Buffer.from(content, 'utf8'))).toBe(true);
     expect(bytes.includes(0)).toBe(false);
@@ -160,7 +160,7 @@ describe('write_file refuses a NUL in content and writes nothing', () => {
 
   it('still accepts carriage returns, since line endings are not a NUL', async () => {
     const target = path.join(dir, 'crlf.txt');
-    const result = await callWrite({ path: target, content: 'one\r\ntwo\r\n' });
+    const result = await callWrite({ file_path: target, content: 'one\r\ntwo\r\n' });
     expect(String(result)).toContain('Written');
     expect(fs.readFileSync(target).includes(0)).toBe(false);
   });

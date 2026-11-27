@@ -696,13 +696,13 @@ describe('ToolDispatch', () => {
         },
       },
       permission: 'write',
-      mutation: { paths: (args) => [args['path'] as string], showDiff: true },
+      mutation: { paths: (args) => [args['file_path'] as string], showDiff: true },
       handler: vi.fn().mockResolvedValue('written'),
     });
 
     const messages: Array<{ role: string; content: string; tool_call_id?: string; name?: string }> =
       [];
-    const toolCalls = [makeToolCall('write_file', { path: '../forge-approval-outside.txt', content: 'hello' })];
+    const toolCalls = [makeToolCall('write_file', { file_path: '../forge-approval-outside.txt', content: 'hello' })];
     // Phase 4: a clean chat runs a write asking nothing, so the chat whose card
     // these tests assert is a flagged one — the card is the way-out card.
     markConversationReadUntrusted('conv-flagged');
@@ -734,12 +734,12 @@ describe('ToolDispatch', () => {
         },
       },
       permission: 'write',
-      mutation: { paths: (args) => [args['path'] as string], showDiff: true },
+      mutation: { paths: (args) => [args['file_path'] as string], showDiff: true },
       handler: vi.fn().mockResolvedValue('written'),
     });
 
     await dispatch.dispatch(
-      [makeToolCall('write_file', { path: 'test.txt' })],
+      [makeToolCall('write_file', { file_path: 'test.txt' })],
       allowed,
       [] as never,
     );
@@ -767,7 +767,7 @@ describe('ToolDispatch', () => {
     });
 
     try {
-      await dispatch.dispatch([makeToolCall('write_file', { path: target })], allowed, [] as never);
+      await dispatch.dispatch([makeToolCall('write_file', { file_path: target })], allowed, [] as never);
       expect(vscode.workspace.asRelativePath).toHaveBeenCalledWith(target);
     } finally {
       fs.rmSync(target, { force: true });
@@ -890,20 +890,20 @@ describe('ToolDispatch', () => {
           parameters: {
             type: 'object',
             properties: {
-              path: { type: 'string', description: 'File path, absolute or workspace-relative.' },
+              file_path: { type: 'string', description: 'File path, absolute or workspace-relative.' },
               content: { type: 'string' },
             },
           },
         },
       },
       permission: 'write',
-      mutation: { paths: (args) => [args['path'] as string], showDiff: true },
+      mutation: { paths: (args) => [args['file_path'] as string], showDiff: true },
       handler: vi.fn().mockResolvedValue('written'),
     });
     const messages: Array<{ role: string; content: string }> = [];
 
     await dispatch.dispatch(
-      [makeToolCall('write_file', { path: 'src/a.ts ', content: 'x' })],
+      [makeToolCall('write_file', { file_path: 'src/a.ts ', content: 'x' })],
       allowed,
       messages as never,
     );
@@ -914,7 +914,7 @@ describe('ToolDispatch', () => {
     expect(snapshotted).toEqual([path.join(WS, 'src/a.ts')]);
     const handledPath = (
       (toolRegistry.get('write_file')?.handler as unknown as { mock: { calls: Record<string, unknown>[][] } }).mock
-        .calls[0][0]['path'] as string
+        .calls[0][0]['file_path'] as string
     );
     expect(handledPath).toBe('src/a.ts');
   });
@@ -1258,7 +1258,7 @@ describe('ToolDispatch', () => {
         },
       },
       permission: 'write',
-      mutation: { paths: (args) => [args['path'] as string], showDiff: true },
+      mutation: { paths: (args) => [args['file_path'] as string], showDiff: true },
       handler: vi.fn().mockResolvedValue('written'),
     });
 
@@ -1266,7 +1266,7 @@ describe('ToolDispatch', () => {
 
     const messages: Array<{ role: string; content: string; tool_call_id?: string; name?: string }> =
       [];
-    const toolCalls = [makeToolCall('write_file', { path: '../forge-approval-outside.txt', content: 'hello' })];
+    const toolCalls = [makeToolCall('write_file', { file_path: '../forge-approval-outside.txt', content: 'hello' })];
     markConversationReadUntrusted('conv-flagged');
     await dispatch.dispatch(toolCalls, allowed, messages as never, 'conv-flagged');
 
@@ -1287,14 +1287,14 @@ describe('ToolDispatch', () => {
       },
       permission: 'write',
       approval: () => ({ declineHint: 'use a safe replacement' }),
-      mutation: { paths: (args) => [args['path'] as string], showDiff: true },
+      mutation: { paths: (args) => [args['file_path'] as string], showDiff: true },
       handler,
     });
     requestApproval.mockResolvedValue({ kind: 'timeout', minutes: 7 });
     const messages: Array<{ role: string; content: string }> = [];
 
     await dispatch.dispatch(
-      [makeToolCall('write_file', { path: 'timed-out.txt', content: 'x' })],
+      [makeToolCall('write_file', { file_path: 'timed-out.txt', content: 'x' })],
       allowed,
       messages as never,
       'conv-timeout',
@@ -1324,7 +1324,7 @@ describe('ToolDispatch', () => {
         },
       },
       permission: 'write',
-      mutation: { paths: (args) => [args['path'] as string], showDiff: true },
+      mutation: { paths: (args) => [args['file_path'] as string], showDiff: true },
       handler,
     });
     requestApproval.mockRejectedValue(new ToolApprovalPolicyDenied('write_file'));
@@ -1334,7 +1334,7 @@ describe('ToolDispatch', () => {
 
     const messages: Array<{ role: string; content: string }> = [];
     await dispatch.dispatch(
-      [makeToolCall('write_file', { path: '../forge-unattended-outside.txt', content: 'x' })],
+      [makeToolCall('write_file', { file_path: '../forge-unattended-outside.txt', content: 'x' })],
       allowed,
       messages as never,
       'unattended-conversation',
@@ -1600,7 +1600,7 @@ describe('ToolDispatch', () => {
         },
       },
       permission: 'write',
-      mutation: { paths: (args) => [args['path'] as string], showDiff: true },
+      mutation: { paths: (args) => [args['file_path'] as string], showDiff: true },
       handler,
     });
     const ctrl = new AbortController();
@@ -1609,7 +1609,7 @@ describe('ToolDispatch', () => {
       [];
 
     await dispatch.dispatch(
-      [makeToolCall('write_file', { path: 'cancelled.txt' })],
+      [makeToolCall('write_file', { file_path: 'cancelled.txt' })],
       allowed,
       messages as never,
       undefined,
@@ -1633,7 +1633,7 @@ describe('ToolDispatch', () => {
       },
       permission: 'write',
       mutation: {
-        paths: (args) => [args['path'] as string, args['filepath'] as string],
+        paths: (args) => [args['file_path'] as string, args['filepath'] as string],
         showDiff: true,
       },
       handler: vi.fn().mockResolvedValue('written'),
@@ -1642,7 +1642,7 @@ describe('ToolDispatch', () => {
     const messages: Array<{ role: string; content: string; tool_call_id?: string; name?: string }> =
       [];
     const toolCalls = [
-      makeToolCall('write_file', { path: 'a.txt', filepath: 'b.txt', content: 'x' }),
+      makeToolCall('write_file', { file_path: 'a.txt', filepath: 'b.txt', content: 'x' }),
     ];
 
     await dispatch.dispatch(toolCalls, allowed, messages as never);

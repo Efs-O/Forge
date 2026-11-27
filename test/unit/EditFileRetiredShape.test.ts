@@ -67,7 +67,9 @@ describe('retiredShapeRefusal for edit_file', () => {
   });
 
   it('says nothing about a tool with no row of its own yet', () => {
-    expect(retiredShapeRefusal('write_file', { path: 'src/a.ts', content: 'x' })).toBeUndefined();
+    // `move_file` keeps `path` and has no row: a tool that legitimately names an
+    // argument must not pick up another tool's refusal.
+    expect(retiredShapeRefusal('move_file', { path: 'src/a.ts' })).toBeUndefined();
   });
 });
 

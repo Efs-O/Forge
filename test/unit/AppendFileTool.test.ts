@@ -42,11 +42,11 @@ describe('write_file mode: "append"', () => {
     const write = vi.spyOn(atomicWrite, 'writeFileAtomic').mockResolvedValue();
     try {
       await tool().handler(
-        { path: target, content: 'replacement' },
+        { file_path: target, content: 'replacement' },
         { beforeMutate: () => undefined, abortSignal: controller.signal },
       );
       await tool().handler(
-        { path: target, content: 'suffix', mode: 'append' },
+        { file_path: target, content: 'suffix', mode: 'append' },
         { beforeMutate: () => undefined, abortSignal: controller.signal },
       );
 
@@ -73,16 +73,16 @@ describe('write_file mode: "append"', () => {
     const target = path.join(dir, 'nested', 'ui.js');
     const chunks = ['"use strict";\n', 'const a = 1;\n', 'export default a;\n'];
 
-    await call({ path: target, content: chunks[0] });
-    await call({ path: target, content: chunks[1], mode: 'append' });
-    await call({ path: target, content: chunks[2], mode: 'append' });
+    await call({ file_path: target, content: chunks[0] });
+    await call({ file_path: target, content: chunks[1], mode: 'append' });
+    await call({ file_path: target, content: chunks[2], mode: 'append' });
 
     expect(fs.readFileSync(target, 'utf8')).toBe(chunks.join(''));
   });
 
   it('creates the file when it does not exist yet', async () => {
     const target = path.join(dir, 'fresh.txt');
-    await call({ path: target, content: 'first', mode: 'append' });
+    await call({ file_path: target, content: 'first', mode: 'append' });
     expect(fs.readFileSync(target, 'utf8')).toBe('first');
   });
 
@@ -91,41 +91,41 @@ describe('write_file mode: "append"', () => {
     const original = Buffer.from([0xe9, 0x0a]);
     fs.writeFileSync(target, original);
 
-    await call({ path: target, content: 'tail', mode: 'append' });
+    await call({ file_path: target, content: 'tail', mode: 'append' });
 
     expect(fs.readFileSync(target)).toEqual(Buffer.concat([original, Buffer.from('tail', 'utf8')]));
   });
 
   it('inserts no separator of its own', async () => {
     const target = path.join(dir, 'joined.txt');
-    await call({ path: target, content: 'a', mode: 'append' });
-    await call({ path: target, content: 'b', mode: 'append' });
+    await call({ file_path: target, content: 'a', mode: 'append' });
+    await call({ file_path: target, content: 'b', mode: 'append' });
     expect(fs.readFileSync(target, 'utf8')).toBe('ab');
   });
 
   it('still reports the whole file, not the chunk', async () => {
     const target = path.join(dir, 'total.txt');
-    await call({ path: target, content: 'aaa' });
-    const result = String(await call({ path: target, content: 'bb', mode: 'append' }));
+    await call({ file_path: target, content: 'aaa' });
+    const result = String(await call({ file_path: target, content: 'bb', mode: 'append' }));
     expect(result).toContain('Appended 2 chars');
     expect(result).toContain('5 bytes total');
   });
 
   it('is declared as a write-permission mutation so checkpoints capture it', () => {
     expect(tool().permission).toBe('write');
-    expect(tool().mutation?.paths({ path: '/tmp/x' })).toEqual(['/tmp/x']);
+    expect(tool().mutation?.paths({ file_path: '/tmp/x' })).toEqual(['/tmp/x']);
   });
 
   it('refuses a mode outside the enum instead of picking one silently', async () => {
     await expect(
-      call({ path: path.join(dir, 'mode.txt'), content: 'x', mode: 'Append' }),
+      call({ file_path: path.join(dir, 'mode.txt'), content: 'x', mode: 'Append' }),
     ).rejects.toThrow(/mode must be "overwrite" or "append"/u);
   });
 
   it('overwrites by default, so an omitted mode is not an append', async () => {
     const target = path.join(dir, 'default.txt');
-    await call({ path: target, content: 'one\n' });
-    await call({ path: target, content: 'two\n' });
+    await call({ file_path: target, content: 'one\n' });
+    await call({ file_path: target, content: 'two\n' });
     expect(fs.readFileSync(target, 'utf8')).toBe('two\n');
   });
 });

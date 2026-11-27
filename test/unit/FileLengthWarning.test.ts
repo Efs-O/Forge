@@ -164,7 +164,7 @@ describe('the write tools all report the line from the same point', () => {
   it('write_file adds the line when the write reaches warn_at', async () => {
     const result = String(
       await makeWriteFileTool(() => [], settingsFor(SETTINGS)).handler(
-        { path: 'ui.ts', content: lines(451) },
+        { file_path: 'ui.ts', content: lines(451) },
         context,
       ),
     );
@@ -174,7 +174,7 @@ describe('the write tools all report the line from the same point', () => {
   it('write_file adds the over-the-limit line above max', async () => {
     const result = String(
       await makeWriteFileTool(() => [], settingsFor(SETTINGS)).handler(
-        { path: 'ui.ts', content: lines(501) },
+        { file_path: 'ui.ts', content: lines(501) },
         context,
       ),
     );
@@ -183,9 +183,9 @@ describe('the write tools all report the line from the same point', () => {
 
   it('mode "append" measures the whole file, not the chunk', async () => {
     const write = makeWriteFileTool(() => [], settingsFor(SETTINGS));
-    await write.handler({ path: 'ui.ts', content: lines(300) }, context);
+    await write.handler({ file_path: 'ui.ts', content: lines(300) }, context);
     const result = await write.handler(
-      { path: 'ui.ts', content: lines(151, 301), mode: 'append' },
+      { file_path: 'ui.ts', content: lines(151, 301), mode: 'append' },
       context,
     );
     expect(String(result)).toContain(WARN_LINE);
@@ -234,14 +234,14 @@ describe('the write tools all report the line from the same point', () => {
   it('the four tools say the identical line, because one function says it', async () => {
     const said = await Promise.all([
       makeWriteFileTool(() => [], settingsFor(SETTINGS)).handler(
-        { path: 'a.ts', content: lines(451) },
+        { file_path: 'a.ts', content: lines(451) },
         context,
       ),
       makeWriteFileTool(() => [], settingsFor(SETTINGS))
-        .handler({ path: 'b.ts', content: lines(300) }, context)
+        .handler({ file_path: 'b.ts', content: lines(300) }, context)
         .then(() =>
           makeWriteFileTool(() => [], settingsFor(SETTINGS)).handler(
-            { path: 'b.ts', content: lines(151, 301), mode: 'append' },
+            { file_path: 'b.ts', content: lines(151, 301), mode: 'append' },
             context,
           ),
         ),
@@ -289,9 +289,9 @@ describe('the write tools all report the line from the same point', () => {
     // line numbers, and `apply_line_edits` refuses on that rather than guessing.
     fs.writeFileSync(path.join(root, 'le.ts'), lines(449), 'utf8');
 
-    const written = String(await write.handler({ path: 'ui.ts', content: lines(900) }, context));
+    const written = String(await write.handler({ file_path: 'ui.ts', content: lines(900) }, context));
     const appended = String(
-      await write.handler({ path: 'ui.ts', content: 'tail\n', mode: 'append' }, context),
+      await write.handler({ file_path: 'ui.ts', content: 'tail\n', mode: 'append' }, context),
     );
     const replaced = String(
       await edit.handler(
@@ -333,7 +333,7 @@ describe('the write tools all report the line from the same point', () => {
   it('a write that stays below warn_at adds nothing', async () => {
     const result = String(
       await makeWriteFileTool(() => [], settingsFor(SETTINGS)).handler(
-        { path: 'ui.ts', content: lines(449) },
+        { file_path: 'ui.ts', content: lines(449) },
         context,
       ),
     );

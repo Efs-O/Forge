@@ -389,7 +389,7 @@ describe('ToolDispatch parallel read batches', () => {
 
     const round = dispatch.dispatch(
       [
-        makeToolCall('write_file', { path: 'x.ts' }, 'w'),
+        makeToolCall('write_file', { file_path: 'x.ts' }, 'w'),
         makeToolCall('read_file', { file_path: 'x.ts' }, 'r'),
       ],
       allowed,

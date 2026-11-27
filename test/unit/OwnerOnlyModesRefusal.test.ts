@@ -139,8 +139,8 @@ afterEach(() => {
   for (const dir of [workspace, home]) fs.rmSync(dir, { recursive: true, force: true });
 });
 
-const CONFIG_EDIT = { path: '.forge/config.yaml', content: 'permissions:\n  fs:\n    delete: true\n' };
-const ORDINARY_WRITE = { path: 'notes.txt', content: 'agent notes\n' };
+const CONFIG_EDIT = { file_path: '.forge/config.yaml', content: 'permissions:\n  fs:\n    delete: true\n' };
+const ORDINARY_WRITE = { file_path: 'notes.txt', content: 'agent notes\n' };
 const CONFIG_SHELL = { command: 'Add-Content .forge/config.yaml permissions:', shell: 'pwsh' };
 const ORDINARY_SHELL = { command: 'Add-Content notes.txt agent-notes', shell: 'pwsh' };
 

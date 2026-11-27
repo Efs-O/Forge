@@ -96,11 +96,11 @@ export function makeDeleteFileTool(extraRoots: () => readonly string[] = () => [
       function: {
         name: 'delete_file',
         description:
-          'Delete exactly one path or provide paths to delete 1–50 files or directories. Each ' +
-          'path must be in the workspace or inside extra_file_roots. By default targets are ' +
-          'moved to the OS recycle bin / trash so they can be restored; set to_trash=false to ' +
-          'delete them permanently. Only to_trash: false is a dangerous delete. Set recursive=true ' +
-          'to delete non-empty directories.',
+          'Delete one path (absolute or workspace-relative) that sits in the workspace or ' +
+          'inside extra_file_roots; several targets are several calls. Targets move to the OS ' +
+          'recycle bin by default so they can be restored; to_trash: false deletes them ' +
+          'permanently and is the dangerous delete. Set recursive: true to delete a non-empty ' +
+          'directory.',
         parameters: {
           type: 'object',
           properties: {
@@ -109,16 +109,6 @@ export function makeDeleteFileTool(extraRoots: () => readonly string[] = () => [
               description:
                 'Path to delete (absolute or workspace-relative). Outside the workspace only ' +
                 'inside a folder listed under extra_file_roots in config.yaml.',
-            },
-            paths: {
-              type: 'array',
-              items: { type: 'string' },
-              minItems: 1,
-              maxItems: 50,
-              description:
-                '1–50 paths to delete (absolute or workspace-relative). Each path must be ' +
-                'inside the workspace or a folder listed under extra_file_roots in config.yaml. ' +
-                'Provide exactly one of path or paths.',
             },
             recursive: {
               type: 'boolean',
@@ -132,45 +122,41 @@ export function makeDeleteFileTool(extraRoots: () => readonly string[] = () => [
                 'with no recycle bin (network shares, most remote/WSL paths).',
             },
           },
-          // Exactly one of path/paths, checked in the handler: a top-level
-          // oneOf is a shape grammar converters and strict schemas handle badly.
-          required: [],
+          required: ['path'],
           additionalProperties: false,
         },
       },
     },
     permission: 'delete',
     /**
-     * The key for a permanent delete, from the gate that knows the targets.
+     * The key for a permanent delete, from the gate that knows the target.
      *
-     * `isDangerousDelete` is `to_trash: false` — a permanent delete of paths the call
-     * names, not a recursive one specifically — so a recycle-bin move gets nothing
-     * here (it is recoverable and stays card-free as before) and a permanent delete
-     * gets `rdelete:` with the folder its targets sit in, which is the folder the
-     * card shows. One judgement call worth stating: a permanent delete of a single
-     * FILE is keyed the same way, so a chat allowed `rdelete:D:/Downloads` also lets
-     * future permanent deletes of other files in `D:/Downloads` through. That follows
-     * the plan's rule that the key is the target's parent and the owner may only pick
-     * narrower, and it is why `approvalKeysFor` re-checks every target against the
-     * folder the key names before trusting it.
+     * `isDangerousDelete` is `to_trash: false` — a permanent delete of the path the
+     * call names, not a recursive one specifically — so a recycle-bin move gets
+     * nothing here (it is recoverable and stays card-free as before) and a permanent
+     * delete gets `rdelete:` with the folder the target sits in, which is the folder
+     * the card shows. One judgement call worth stating: a permanent delete of a
+     * single FILE is keyed that way, so a chat allowed `rdelete:D:/Downloads` also
+     * lets future permanent deletes of other files in `D:/Downloads` through. That
+     * follows the plan's rule that the key is the target's parent and the owner may
+     * only pick narrower, and it is why `approvalKeysFor` re-checks the target
+     * against the folder the key names before trusting it.
      *
      * A path this tool cannot resolve gets no key at all, and the call asks.
      */
     approval: (args) => {
       if (args['to_trash'] !== false) return undefined;
-      const requested = Array.isArray(args['paths'])
-        ? (args['paths'] as unknown[])
-        : [args['path']];
-      const targets: string[] = [];
-      for (const value of requested) {
-        if (typeof value !== 'string' || value.trim().length === 0) return { dangerous: true };
-        try {
-          targets.push(resolveWorkspacePath(value));
-        } catch {
-          return { dangerous: true };
-        }
+      const requested = args['path'];
+      if (typeof requested !== 'string' || requested.trim().length === 0) {
+        return { dangerous: true };
       }
-      if (targets.length === 0) return { dangerous: true };
+      let resolved: string;
+      try {
+        resolved = resolveWorkspacePath(requested);
+      } catch {
+        return { dangerous: true };
+      }
+      const targets = [resolved];
       const folder = commonFolderOf(targets, {
         platform: process.platform,
         home: os.homedir(),
@@ -184,74 +170,50 @@ export function makeDeleteFileTool(extraRoots: () => readonly string[] = () => [
       };
     },
     mutation: {
-      paths: (args) =>
-        Array.isArray(args['paths']) ? (args['paths'] as string[]) : [args['path'] as string],
+      paths: (args) => [args['path'] as string],
       showDiff: true,
     },
     handler: async (args) => {
-      const hasPath = typeof args['path'] === 'string';
-      const hasPaths = Array.isArray(args['paths']);
-      if (hasPath === hasPaths) {
-        throw new Error('delete_file requires exactly one of "path" or "paths".');
-      }
-      const filePaths = hasPaths ? (args['paths'] as string[]) : [args['path'] as string];
-      if (
-        filePaths.length < 1 ||
-        filePaths.length > 50 ||
-        filePaths.some((item) => typeof item !== 'string')
-      ) {
-        throw new Error('delete_file "paths" must contain 1–50 strings.');
-      }
+      const filePath = args['path'] as string;
       const recursive = args['recursive'] === true;
-      const results: string[] = [];
-      let deleted = 0;
-      for (const filePath of filePaths) {
-        try {
-          const resolved = await resolveRealWorkspacePath(filePath, undefined, {
-            allowMissing: true,
-            extraRoots: extraRoots(),
-          });
-          if (!fs.existsSync(resolved)) {
-            results.push(`Missing: ${filePath}`);
-            continue;
-          }
-          // Asked before the delete: afterwards the path is gone from the
-          // working tree and `ls-files` cannot distinguish absent from deleted.
-          const warning = await trackedWarningFor(filePath);
-
-          if (args['to_trash'] === false) {
-            fs.rmSync(resolved, { recursive });
-            forgetTrashRefusal(resolved);
-            results.push(withWarning(`Permanently deleted: ${filePath}`, warning));
-            deleted++;
-            continue;
-          }
-          try {
-            await vscode.workspace.fs.delete(vscode.Uri.file(resolved), {
-              recursive,
-              useTrash: true,
-            });
-          } catch (err) {
-            const reason = err instanceof Error ? err.message : String(err);
-            const diagnosis = await diagnoseTrashRefusal(resolved);
-            rememberTrashRefusal(resolved, diagnosis);
-            throw new Error(
-              `could not move it to the recycle bin: ${reason}. ${diagnosis} ` +
-                'Call delete_file again with to_trash: false to delete it permanently.',
-            );
-          }
-          forgetTrashRefusal(resolved);
-          results.push(withWarning(`Moved to recycle bin: ${filePath}`, warning));
-          deleted++;
-        } catch (err) {
-          const reason = err instanceof Error ? err.message : String(err);
-          results.push(`Failed: ${filePath}: ${reason}`);
-        }
+      let resolved: string;
+      try {
+        resolved = await resolveRealWorkspacePath(filePath, undefined, {
+          allowMissing: true,
+          extraRoots: extraRoots(),
+        });
+      } catch (err) {
+        // The batch form reported a refused target as `Failed: <path>: <reason>`;
+        // one call keeps that sentence so the model still learns which target it
+        // was refused and why.
+        const reason = err instanceof Error ? err.message : String(err);
+        throw new Error(`Failed: ${filePath}: ${reason}`);
       }
-      // Nothing deleted is a failed call, so the failure tracker and the model
-      // both see it as one; a partial batch reports each path's outcome.
-      if (deleted === 0) throw new Error(results.join('\n'));
-      return results.join('\n');
+      if (!fs.existsSync(resolved)) throw new Error(`Missing: ${filePath}`);
+      // Asked before the delete: afterwards the path is gone from the
+      // working tree and `ls-files` cannot distinguish absent from deleted.
+      const warning = await trackedWarningFor(filePath);
+      if (args['to_trash'] === false) {
+        fs.rmSync(resolved, { recursive });
+        forgetTrashRefusal(resolved);
+        return withWarning(`Permanently deleted: ${filePath}`, warning);
+      }
+      try {
+        await vscode.workspace.fs.delete(vscode.Uri.file(resolved), {
+          recursive,
+          useTrash: true,
+        });
+      } catch (err) {
+        const reason = err instanceof Error ? err.message : String(err);
+        const diagnosis = await diagnoseTrashRefusal(resolved);
+        rememberTrashRefusal(resolved, diagnosis);
+        throw new Error(
+          `Failed: ${filePath}: could not move it to the recycle bin: ${reason}. ${diagnosis} ` +
+            'Call delete_file again with to_trash: false to delete it permanently.',
+        );
+      }
+      forgetTrashRefusal(resolved);
+      return withWarning(`Moved to recycle bin: ${filePath}`, warning);
     },
   };
 }

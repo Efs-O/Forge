@@ -74,14 +74,14 @@ describe.runIf(linkSupported)('symlink escape is refused by every write/move/del
 
   it('refuses write_file through the link', async () => {
     await expect(
-      makeWriteFileTool().handler({ path: 'link/evil.txt', content: 'x' }),
+      makeWriteFileTool().handler({ file_path: 'link/evil.txt', content: 'x' }),
     ).rejects.toThrow(/outside the workspace/);
     expect(fs.existsSync(path.join(outside, 'evil.txt'))).toBe(false);
   });
 
   it('refuses mode "append" through the link', async () => {
     await expect(
-      makeWriteFileTool().handler({ path: 'link/evil.txt', content: 'x', mode: 'append' }),
+      makeWriteFileTool().handler({ file_path: 'link/evil.txt', content: 'x', mode: 'append' }),
     ).rejects.toThrow(/outside the workspace/);
     expect(fs.existsSync(path.join(outside, 'evil.txt'))).toBe(false);
   });

@@ -177,11 +177,6 @@ function updatePlanFieldError(args: Record<string, unknown>): string | undefined
   return undefined;
 }
 
-/** Refusal for a `write_file` that named no target; `edit_file`'s arm went with its rename. */
-function missingPathError(): string {
-  return 'Error: missing required `path`. Accepted shape: { "path": "...", "content": "..." }.';
-}
-
 /**
  * Central catalog of available tools.
  * Tools are registered with a permission tier and a strict JSON Schema.
@@ -303,9 +298,6 @@ export class ToolRegistry {
       (key): key is string => typeof key === 'string' && present[key] === undefined,
     );
     if (missing.length > 0) {
-      if (missing.includes('path') && name === 'write_file') {
-        return missingPathError();
-      }
       return missingArgumentError(
         name,
         missing,

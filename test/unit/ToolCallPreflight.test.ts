@@ -152,11 +152,11 @@ describe('invalid tool-call JSON preflight', () => {
       mutation: { paths: () => [], showDiff: false },
       handler,
     });
-    const raw = JSON.stringify({ path: 'sample.xml', content: '<parameter>text</parameter>' });
+    const raw = JSON.stringify({ file_path: 'sample.xml', content: '<parameter>text</parameter>' });
     const messages = await refuse(raw, 'write_file');
 
     expect(handler).toHaveBeenCalledWith(
-      expect.objectContaining({ path: 'sample.xml', content: '<parameter>text</parameter>' }),
+      expect.objectContaining({ file_path: 'sample.xml', content: '<parameter>text</parameter>' }),
       expect.anything(),
     );
     expect(messages[1]?.content).toBe('written');

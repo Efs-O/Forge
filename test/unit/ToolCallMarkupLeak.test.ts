@@ -268,13 +268,13 @@ describe('a tool call whose value swallowed a parameter block', () => {
 
   it('runs a write_file body that mentions an opening tag mid-line', async () => {
     const handler = vi.fn().mockResolvedValue('written');
-    register('write_file', { path: { type: 'string' }, content: { type: 'string' } }, handler);
+    register('write_file', { file_path: { type: 'string' }, content: { type: 'string' } }, handler);
 
     const content = `The engine reads ${OPEN}path>\nsrc/a.ts\n${CLOSE} for the file to change.`;
-    const messages = await call('write_file', { path: 'doc.md', content });
+    const messages = await call('write_file', { file_path: 'doc.md', content });
 
     expect(handler).toHaveBeenCalledTimes(1);
-    expect(handler.mock.calls[0]?.[0]).toEqual({ path: 'doc.md', content });
+    expect(handler.mock.calls[0]?.[0]).toEqual({ file_path: 'doc.md', content });
     expect(messages[1]?.content).toBe('written');
   });
 });

@@ -704,12 +704,18 @@ describe('ToolRegistry.invalidArgs array-item refusal (Fix D)', () => {
 describe('tool argument field locations (PTF F5)', () => {
   const registry = new ToolRegistry();
 
-  it('names the missing path first and shows accepted shapes for file writers', () => {
-    for (const tool of [makeRequiredTool('write_file', ['path', 'content'])]) {
-      const message = registry.invalidArgs(tool, { content: 'x' });
-      expect(message).toMatch(/^Error: missing required `path`\./u);
-      expect(message).toContain('Accepted shape: { "path": "...", "content": "..." }');
-    }
+  // `write_file` named its target `path` and had a refusal of its own until
+  // 2026-11-28. It now takes `file_path`, and `missingPathError` is gone: the
+  // missing-argument refusal is the generic one for every tool.
+  it('names the missing write_file target with the generic refusal', () => {
+    const message = registry.invalidArgs(
+      makeRequiredTool('write_file', ['file_path', 'content']),
+      { content: 'x' },
+    );
+    expect(message).toBe(
+      'Error: write_file is missing required argument "file_path". Resend the call with it set.',
+    );
+    expect(message).not.toContain('Accepted shape');
   });
 
   // `edit_file` took `path` plus two accepted shapes until 2026-11-27. It now

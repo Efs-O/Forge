@@ -131,11 +131,11 @@ function buildDispatch(rules: string[], shellPlatform: NodeJS.Platform = 'win32'
       function: {
         name: 'write_file',
         description: 'Write a file',
-        parameters: { type: 'object', properties: { path: { type: 'string' } } },
+        parameters: { type: 'object', properties: { file_path: { type: 'string' } } },
       },
     },
     permission: 'write',
-    mutation: { paths: (args) => [String(args['path'])] },
+    mutation: { paths: (args) => [String(args['file_path'])] },
     handler: async () => 'Written',
   };
   registry.register(applyOwnerOnlyWriteGuard(syntheticWrite, () => writeGuard));
@@ -342,7 +342,7 @@ describe('the owner-only wall', () => {
 
   it('refuses both calls in the dispatch, with rules present and the queue saying yes', async () => {
     const harness = buildDispatch(['cross_chat', 'tool:shell', 'tool:write_file'], process.platform);
-    const write = await harness.run('write_file', { path: `${REAL_FORGE_DIR}/config.yaml` });
+    const write = await harness.run('write_file', { file_path: `${REAL_FORGE_DIR}/config.yaml` });
     expect(write).toContain("part of Forge's own files");
     // The shell's own wording for the same wall differs from the file tool's, and
     // both name the folder: `refuses to change Forge's own files`.
@@ -374,7 +374,7 @@ describe('the owner-only wall', () => {
       'tool:write_file',
       `write:${REAL_FORGE_DIR}`,
     ]);
-    const result = await harness.run('write_file', { path: `${REAL_FORGE_DIR}/policy.yaml` });
+    const result = await harness.run('write_file', { file_path: `${REAL_FORGE_DIR}/policy.yaml` });
     expect(result).toContain("part of Forge's own files");
     expect(harness.requestApproval).not.toHaveBeenCalled();
     expect(harness.rows).toHaveLength(0);

@@ -21,21 +21,12 @@ interface DeleteInventory {
  * even when a model targets a very large generated directory.
  */
 export async function describeDelete(args: Record<string, unknown>): Promise<string> {
-  const targets = Array.isArray(args['paths'])
-    ? args['paths'].map((item: unknown) => (typeof item === 'string' ? item : '(invalid path)'))
-    : [typeof args['path'] === 'string' ? args['path'] : '(invalid path)'];
+  const requestedPath = typeof args['path'] === 'string' ? args['path'] : '(invalid path)';
   const recursive = args['recursive'] === true;
   const toTrash = args['to_trash'] !== false;
   const verb = toTrash ? 'move to the recycle bin' : 'permanently delete';
-  const lines = [
-    targets.length === 1 ? `About to ${verb}:` : `About to ${verb} ${targets.length} targets:`,
-  ];
-  // Every target is shown: a batch approved on its first path alone would be
-  // approving deletes the user never saw.
-  for (const [index, requestedPath] of targets.entries()) {
-    if (index > 0) lines.push('');
-    lines.push(...(await describeTarget(requestedPath, recursive, !toTrash)));
-  }
+  const lines = [`About to ${verb}:`];
+  lines.push(...(await describeTarget(requestedPath, recursive, !toTrash)));
   lines.push(
     toTrash
       ? "Recoverable from the recycle bin. Forge will also create this turn's Undo " +

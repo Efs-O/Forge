@@ -32,7 +32,7 @@ describe('benchmark file write limits', () => {
         function: {
           name: 'write_file',
           arguments: JSON.stringify({
-            path: 'large.txt',
+            file_path: 'large.txt',
             content: 'x'.repeat(MAX_SINGLE_WRITE_CHARS + 1),
           }),
         },

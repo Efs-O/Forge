@@ -182,7 +182,7 @@ beforeEach(() => {
 describe('a write into ~/.forge/skills', () => {
   it('opens a card that names why, and offers nothing to allow', async () => {
     const probe = harness();
-    const run = probe.call('write_file', { path: SKILL_FILE, content: 'a new skill\n' });
+    const run = probe.call('write_file', { file_path: SKILL_FILE, content: 'a new skill\n' });
 
     await vi.waitFor(() => expect(probe.cards()).toHaveLength(1));
     const card = probe.cards()[0]!;
@@ -197,7 +197,7 @@ describe('a write into ~/.forge/skills', () => {
 
   it('opens its card in a Clanker chat, and Clanker leaves it to the owner', async () => {
     const probe = harness({ clanker: true });
-    const run = probe.call('write_file', { path: SKILL_FILE, content: 'a new skill\n' });
+    const run = probe.call('write_file', { file_path: SKILL_FILE, content: 'a new skill\n' });
 
     await vi.waitFor(() => expect(probe.cards()).toHaveLength(1));
     expect(probe.cards()[0]!.cardReason).toBe(SKILL_WRITE_REASON);
@@ -210,7 +210,7 @@ describe('a write into ~/.forge/skills', () => {
 
   it('asks again after the owner answered the first one', async () => {
     const probe = harness();
-    const first = probe.call('write_file', { path: SKILL_FILE, content: 'first\n' });
+    const first = probe.call('write_file', { file_path: SKILL_FILE, content: 'first\n' });
     const card = await openedCard(probe, 1);
     probe.service.resolve(card.id, 'approve', 'webview');
     await first;
@@ -254,7 +254,7 @@ describe('a write into ~/.forge/skills', () => {
     try {
       const probe = harness();
       const messages = await probe.call('write_file', {
-        path: SKILL_FILE,
+        file_path: SKILL_FILE,
         content: 'a new skill\n',
       });
       expect(probe.cards()).toHaveLength(0);
@@ -273,7 +273,7 @@ describe('the rest of the open areas are unchanged', () => {
   it('writes a memory file with no card', async () => {
     const probe = harness();
     const messages = await probe.call('write_file', {
-      path: MEMORY_FILE,
+      file_path: MEMORY_FILE,
       content: 'a note\n',
     });
     expect(probe.cards()).toHaveLength(0);
@@ -284,7 +284,7 @@ describe('the rest of the open areas are unchanged', () => {
   it('writes a workspace file with no card', async () => {
     const probe = harness();
     const target = path.join(WORKSPACE, 'workspace-write.txt');
-    const messages = await probe.call('write_file', { path: target, content: 'ordinary\n' });
+    const messages = await probe.call('write_file', { file_path: target, content: 'ordinary\n' });
     expect(probe.cards()).toHaveLength(0);
     expect(fs.readFileSync(target, 'utf8')).toBe('ordinary\n');
     expect(JSON.stringify(messages)).not.toContain(SKILL_WRITE_REASON);

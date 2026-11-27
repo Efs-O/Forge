@@ -155,8 +155,8 @@ const UNATTENDED_NOTE =
   'Unattended: nobody is present this turn. Dangerous commands (permanent delete_file calls ' +
   'with to_trash: false, recursive shell deletes, ' +
   '`git reset --hard`, force push, killing processes) are denied, not sent for approval. ' +
-  'Recycle-bin delete_file calls are allowed. To remove files you created, list them all in ' +
-  "one delete_file call's paths.";
+  'Recycle-bin delete_file calls are allowed. To remove files you created, send one ' +
+  'delete_file call per file.';
 
 /** Newest command always; earlier ones only when they failed. */
 function renderUserTerminalCommands(
