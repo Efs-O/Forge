@@ -12,7 +12,8 @@ const REPO_ROOT = path.resolve(import.meta.dirname, '..', '..');
 // (prefixed with the app id on Linux: `com.google.Chrome.chrome_…`). `.dotnet`
 // is the .NET runtime's named-mutex store, which pwsh creates in TMPDIR on macOS
 // on its first run in a fresh home and never removes (macos-latest CI, 2026-11-26).
-// Windows PowerShell itself writes `__PSScriptPolicyTest_*.ps1` while checking
+// Windows PowerShell itself writes `__PSScriptPolicyTest_*.ps1`
+// (or `.psm1`) while checking
 // the machine execution policy at process startup. A test that starts the job
 // keeper cannot observe or await that internal startup scratch: the keeper is
 // a separate, deliberately long-lived child and does not expose that check.
@@ -20,7 +21,7 @@ const NOT_OURS = [
   /^node-compile-cache$/u,
   /^([\w.]+\.)?chrome_.*url_fetcher/u,
   /^\.dotnet$/u,
-  /^__PSScriptPolicyTest_.*\.ps1$/iu,
+  /^__PSScriptPolicyTest_.*\.psm?1$/iu,
 ];
 
 const fileDir = fs.mkdtempSync(path.join(inject('tempGuardRunDir'), 'file-'));
