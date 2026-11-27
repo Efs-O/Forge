@@ -42,6 +42,13 @@ const ITEMS: PlanItem[] = [
   { text: 'add tests', status: 'pending' },
 ];
 
+/** What a model sends for `ITEMS` since 2026-11-28 (note D's input shape). */
+const NEW_PLAN = [
+  { step: 'write the ledger', status: 'completed' },
+  { step: 'wire the snapshot', status: 'in_progress' },
+  { step: 'add tests', status: 'pending' },
+];
+
 function context(): { ctx: ToolHandlerContext; written: PlanItem[][] } {
   const written: PlanItem[][] = [];
   return {
@@ -57,22 +64,22 @@ describe('update_plan', () => {
   it('records a valid plan through the host-supplied callback', async () => {
     const tool = makeUpdatePlanTool();
     const { ctx, written } = context();
-    const result = await tool.handler({ items: ITEMS }, ctx);
+    const result = await tool.handler({ plan: NEW_PLAN }, ctx);
     expect(written).toEqual([ITEMS]);
-    expect(result).toBe('Plan recorded: 3 items, 1 done.');
+    expect(result).toBe('Plan recorded: 3 items, 1 completed.');
   });
 
-  it('keeps an all-done plan and returns the finished-plan reply verbatim', async () => {
+  it('keeps an all-completed plan and returns the finished-plan reply verbatim', async () => {
     const tool = makeUpdatePlanTool();
     const { ctx, written } = context();
-    const items = ITEMS.map((item) => ({ ...item, status: 'done' as const }));
+    const plan = NEW_PLAN.map((entry) => ({ ...entry, status: 'completed' as const }));
 
-    const result = await tool.handler({ items }, ctx);
+    const result = await tool.handler({ plan }, ctx);
 
     expect(result).toBe(
-      'Plan recorded: all 3 items done. Forge stops showing it from the next turn. If more work comes, start a new plan with update_plan.',
+      'Plan recorded: all 3 items completed. Forge stops showing it from the next turn. If more work comes, start a new plan with update_plan.',
     );
-    expect(written).toEqual([items]);
+    expect(written).toEqual([ITEMS.map((item) => ({ ...item, status: 'done' as const }))]);
   });
 
   it('is auto-approved and read-permissioned, so marking work done is never gated', () => {
@@ -85,31 +92,33 @@ describe('update_plan', () => {
   it('rejects an over-long list and reports the actual count and limit', async () => {
     const tool = makeUpdatePlanTool();
     const { ctx, written } = context();
-    const items = Array.from({ length: PLAN_MAX_ITEMS + 1 }, (_, i) => ({
-      text: `task ${i}`,
+    const plan = Array.from({ length: PLAN_MAX_ITEMS + 1 }, (_, i) => ({
+      step: `task ${i}`,
       status: 'pending' as const,
     }));
-    const result = await tool.handler({ items }, ctx);
-    expect(result).toContain('21 items');
+    const result = await tool.handler({ plan }, ctx);
+    expect(result).toContain('21 steps');
     expect(result).toContain(`limit is ${PLAN_MAX_ITEMS}`);
     expect(result.length).toBeLessThanOrEqual(200);
     expect(written).toEqual([]);
   });
 
-  it('accepts the text limit and rejects the next character with its item and length', async () => {
+  it('accepts the step limit and rejects the next character with its path and length', async () => {
     const tool = makeUpdatePlanTool();
     const accepted = context();
-    const validItems = [{ text: 'x'.repeat(PLAN_ITEM_MAX_CHARS), status: 'pending' }];
-    expect(await tool.handler({ items: validItems }, accepted.ctx)).toContain('Plan recorded: 1 items');
-    expect(accepted.written).toEqual([validItems]);
+    const step = 'x'.repeat(PLAN_ITEM_MAX_CHARS);
+    expect(await tool.handler({ plan: [{ step, status: 'pending' }] }, accepted.ctx)).toContain(
+      'Plan recorded: 1 items',
+    );
+    expect(accepted.written).toEqual([[{ text: step, status: 'pending' }]]);
 
     const rejected = context();
     const invalidLength = PLAN_ITEM_MAX_CHARS + 1;
     const result = await tool.handler(
-      { items: [{ text: 'x'.repeat(invalidLength), status: 'pending' }] },
+      { plan: [{ step: 'x'.repeat(invalidLength), status: 'pending' }] },
       rejected.ctx,
     );
-    expect(result).toContain(`item 1 text is ${invalidLength} characters`);
+    expect(result).toContain(`plan[0].step is ${invalidLength} characters`);
     expect(result).toContain(`limit is ${PLAN_ITEM_MAX_CHARS}`);
     expect(result.length).toBeLessThanOrEqual(200);
     expect(rejected.written).toEqual([]);
@@ -118,26 +127,26 @@ describe('update_plan', () => {
   it('names an invalid status value and the allowed values', async () => {
     const tool = makeUpdatePlanTool();
     const { ctx, written } = context();
-    const result = await tool.handler({ items: [{ text: 'ok', status: 'doing' }] }, ctx);
+    const result = await tool.handler({ plan: [{ step: 'ok', status: 'doing' }] }, ctx);
     expect(result).toContain('"doing"');
-    expect(result).toContain('pending, active, or done');
+    expect(result).toContain('pending, in_progress, or completed');
     expect(result.length).toBeLessThanOrEqual(200);
     expect(written).toEqual([]);
   });
 
-  it('accepts the two spellings models send and stores the canonical three', async () => {
-    // GLM-5.3 wrote `in_progress` in two chats on 2026-11-02 and one of them paid
-    // three refused calls for it. The refusal bought nothing: the plan it wanted
-    // to record was the plan it recorded one round later. So these two words are
-    // accepted, and stored as the words the schema declares.
+  it('maps the three words a model sends onto the three that are stored', async () => {
+    // Codex's `update_plan` vocabulary (docs/plans/STANDARD_TOOL_SHAPES_PLAN.md
+    // note D): the model writes `pending`/`in_progress`/`completed`, and the
+    // handler is the only place that turns them into the stored
+    // `pending`/`active`/`done`. Nothing downstream learns a fourth state.
     const tool = makeUpdatePlanTool();
     const { ctx, written } = context();
     const result = await tool.handler(
       {
-        items: [
-          { text: 'read the plan', status: 'in_progress' },
-          { text: 'run the gate', status: 'completed' },
-          { text: 'build the vsix', status: 'pending' },
+        plan: [
+          { step: 'read the plan', status: 'in_progress' },
+          { step: 'run the gate', status: 'completed' },
+          { step: 'build the vsix', status: 'pending' },
         ],
       },
       ctx,
@@ -149,51 +158,53 @@ describe('update_plan', () => {
         { text: 'build the vsix', status: 'pending' },
       ],
     ]);
-    expect(result).toBe('Plan recorded: 3 items, 1 done.');
-    // The advertised contract is still the canonical three — an alias is repaired
-    // at the door, not added to the enum, so nothing downstream (the webview,
-    // `renderPlan`, `isPlanFinished`) ever has to learn a fourth state.
-    const status = tool.definition.function.parameters?.properties as Record<
+    expect(result).toBe('Plan recorded: 3 items, 1 completed.');
+    // The advertised contract is the three words the tool takes — the old
+    // stored words are refused at the door, not added to the enum.
+    const properties = tool.definition.function.parameters?.properties as Record<
       string,
       Record<string, unknown>
     >;
-    const item = (status['items'] as { items: { properties: Record<string, { enum: string[] }> } })
+    const item = (properties['plan'] as { items: { properties: Record<string, { enum: string[] }> } })
       .items;
-    expect(item.properties['status']?.enum).toEqual(['pending', 'active', 'done']);
-    expect(String(item.properties['status']?.['description'])).toContain('in_progress');
-    // And the accepted list stays strict: a third synonym is still refused.
+    expect(item.properties['status']?.enum).toEqual(['pending', 'in_progress', 'completed']);
+    // And the accepted list stays strict: a word that means none of the three
+    // is still refused.
     for (const word of ['doing', 'ongoing', 'complete', 'in progress']) {
       const refused = context();
-      const text = await tool.handler({ items: [{ text: 'ok', status: word }] }, refused.ctx);
-      expect(text, word).toContain('is invalid; use pending, active, or done');
+      const text = await tool.handler({ plan: [{ step: 'ok', status: word }] }, refused.ctx);
+      expect(text, word).toContain('is invalid; use pending, in_progress, or completed');
       expect(refused.written).toEqual([]);
     }
   });
 
-  it('names an extra field and missing items without exceeding the refusal limit', async () => {
+  it('names an extra field and missing plan without exceeding the refusal limit', async () => {
     const tool = makeUpdatePlanTool();
     const extraField = await tool.handler(
-      { items: [{ text: 'ok', status: 'pending', id: 'task-1' }] },
+      { plan: [{ step: 'ok', status: 'pending', id: 'task-1' }] },
       context().ctx,
     );
-    expect(extraField).toContain('unexpected field "id"');
+    expect(extraField).toContain('unexpected field "id" at plan[0]');
     expect(extraField.length).toBeLessThanOrEqual(200);
 
-    const missingItems = await tool.handler({}, context().ctx);
-    expect(missingItems).toContain('missing "items"');
-    expect(missingItems.length).toBeLessThanOrEqual(200);
+    const missingPlan = await tool.handler({}, context().ctx);
+    expect(missingPlan).toContain('missing "plan"');
+    expect(missingPlan.length).toBeLessThanOrEqual(200);
   });
 
   it('does not persist a rejected plan', async () => {
     const tool = makeUpdatePlanTool();
     const { ctx, written } = context();
-    await tool.handler({ items: [{ text: 'ok', status: 'pending', notes: 'x'.repeat(5000) }] }, ctx);
+    await tool.handler(
+      { plan: [{ step: 'ok', status: 'pending', notes: 'x'.repeat(5000) }] },
+      ctx,
+    );
     expect(written).toEqual([]);
   });
 
   it('refuses rather than throwing when no conversation owns the call', async () => {
     const tool = makeUpdatePlanTool();
-    const result = await tool.handler({ items: ITEMS }, { beforeMutate: () => undefined });
+    const result = await tool.handler({ plan: NEW_PLAN }, { beforeMutate: () => undefined });
     expect(result).toContain('unavailable outside a conversation turn');
   });
 });
@@ -234,7 +245,7 @@ describe('renderPlan', () => {
     expect(items.every((item) => item.text.length === PLAN_ITEM_MAX_CHARS)).toBe(true);
     expect(rendered.length).toBeLessThanOrEqual(PLAN_RENDER_MAX_CHARS);
     for (const item of items) {
-      expect(output).toContain(`- [>] in progress: ${item.text}`);
+      expect(output).toContain(`- [>] in_progress: ${item.text}`);
     }
   });
 
@@ -246,10 +257,10 @@ describe('renderPlan', () => {
     expect(renderPlan(ITEMS)).not.toMatch(/ago|just now|updated/);
   });
 
-  it('marks each status distinctly', () => {
+  it('marks each status distinctly, in the words the tool takes', () => {
     const text = renderPlan(ITEMS);
-    expect(text).toContain('- [x] done: write the ledger');
-    expect(text).toContain('- [>] in progress: wire the snapshot');
+    expect(text).toContain('- [x] completed: write the ledger');
+    expect(text).toContain('- [>] in_progress: wire the snapshot');
     expect(text).toContain('- [ ] pending: add tests');
   });
 });

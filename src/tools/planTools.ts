@@ -15,28 +15,53 @@
 
 import { z } from 'zod';
 import type { RegisteredTool } from './ToolRegistry';
-import {
-  PLAN_ITEM_MAX_CHARS,
-  PLAN_MAX_ITEMS,
-  planItemSchema,
-  type PlanItem,
-} from '../sidebar/sessionTypes';
+import { PLAN_ITEM_MAX_CHARS, PLAN_MAX_ITEMS, type PlanItem } from '../sidebar/sessionTypes';
+
+// The tool's own input schema, note D in docs/plans/STANDARD_TOOL_SHAPES_PLAN.md:
+// the model writes Codex's `plan: [{step, status}]`, and the handler maps it
+// onto the stored `PlanItem` below. The conversation state keeps the shape and
+// the status words it has always had, so a chat saved before this change loads
+// unchanged; only the strings that reach a model move.
+const planStepSchema = z
+  .object({
+    step: z.string().min(1).max(PLAN_ITEM_MAX_CHARS),
+    status: z.enum(['pending', 'in_progress', 'completed']),
+  })
+  .strict();
 
 const argsSchema = z
   .object({
-    items: z.array(planItemSchema).min(1).max(PLAN_MAX_ITEMS),
+    plan: z.array(planStepSchema).min(1).max(PLAN_MAX_ITEMS),
+    explanation: z.string().optional(),
   })
   .strict();
 
 export const PLAN_RENDER_HEADER = '**Task plan (recorded by Forge):**';
+/**
+ * The word a model sees for each stored status. `active` and `done` stay the
+ * stored words in `sessionTypes` and in every saved chat; every string that
+ * reaches a model — the plan block, the compaction snapshot, this tool's
+ * result — says these instead. Note D, docs/plans/STANDARD_TOOL_SHAPES_PLAN.md.
+ */
+export const PLAN_MODEL_WORDS: Record<PlanItem['status'], string> = {
+  done: 'completed',
+  active: 'in_progress',
+  pending: 'pending',
+};
 const PLAN_STATUS_MARKS: Record<PlanItem['status'], string> = {
-  done: '[x] done',
-  active: '[>] in progress',
-  pending: '[ ] pending',
+  done: `[x] ${PLAN_MODEL_WORDS.done}`,
+  active: `[>] ${PLAN_MODEL_WORDS.active}`,
+  pending: `[ ] ${PLAN_MODEL_WORDS.pending}`,
+};
+/** The stored status each word the model sends means (note D's one-way map). */
+const STATUS_TO_STORED: Record<z.infer<typeof planStepSchema>['status'], PlanItem['status']> = {
+  pending: 'pending',
+  in_progress: 'active',
+  completed: 'done',
 };
 const PLAN_RETRY_RULE =
-  `Resend 1-${PLAN_MAX_ITEMS} items; text 1-${PLAN_ITEM_MAX_CHARS} chars; ` +
-  'status pending/active/done; no extra fields.';
+  `Resend 1-${PLAN_MAX_ITEMS} steps in plan; step 1-${PLAN_ITEM_MAX_CHARS} chars; ` +
+  'status pending/in_progress/completed.';
 const PLAN_REFUSAL_PREFIX = 'Error: update_plan rejected: ';
 const PLAN_REFUSAL_MAX_CHARS = 200;
 
@@ -85,48 +110,48 @@ function formatIssueValue(value: unknown): string {
 function describePlanIssue(args: unknown, issue: z.ZodError['issues'][number]): string | undefined {
   const [root, index, field] = issue.path;
 
-  if (root === 'items' && issue.path.length === 1) {
+  if (root === 'plan' && issue.path.length === 1) {
     if (issue.code === 'invalid_type') {
-      const hasItems =
+      const hasPlan =
         typeof args === 'object' &&
         args !== null &&
-        Object.prototype.hasOwnProperty.call(args, 'items');
-      return hasItems ? '"items" must be an array.' : 'missing "items".';
+        Object.prototype.hasOwnProperty.call(args, 'plan');
+      return hasPlan ? '"plan" must be an array.' : 'missing "plan".';
     }
     if (issue.code === 'too_big') {
-      const items = valueAtPath(args, issue.path);
-      const count = Array.isArray(items) ? items.length : issue.maximum;
-      return `${count} items; the limit is ${issue.maximum}.`;
+      const plan = valueAtPath(args, issue.path);
+      const count = Array.isArray(plan) ? plan.length : issue.maximum;
+      return `${count} steps; the limit is ${issue.maximum}.`;
     }
     if (issue.code === 'too_small') {
-      const items = valueAtPath(args, issue.path);
-      const count = Array.isArray(items) ? items.length : issue.minimum;
-      return `${count} items; the minimum is ${issue.minimum}.`;
+      const plan = valueAtPath(args, issue.path);
+      const count = Array.isArray(plan) ? plan.length : issue.minimum;
+      return `${count} steps; the minimum is ${issue.minimum}.`;
     }
   }
 
-  if (root === 'items' && typeof index === 'number' && field === 'text') {
-    const text = valueAtPath(args, issue.path);
-    if (issue.code === 'too_big' && typeof text === 'string') {
-      return `item ${index + 1} text is ${text.length} characters; the limit is ${issue.maximum}.`;
+  if (root === 'plan' && typeof index === 'number' && field === 'step') {
+    const step = valueAtPath(args, issue.path);
+    if (issue.code === 'too_big' && typeof step === 'string') {
+      return `plan[${index}].step is ${step.length} characters; the limit is ${issue.maximum}.`;
     }
-    if (issue.code === 'too_small' && typeof text === 'string') {
-      return `item ${index + 1} text is ${text.length} characters; the minimum is ${issue.minimum}.`;
+    if (issue.code === 'too_small' && typeof step === 'string') {
+      return `plan[${index}].step is ${step.length} characters; the minimum is ${issue.minimum}.`;
     }
     if (issue.code === 'invalid_type') {
-      return text === undefined
-        ? `item ${index + 1} is missing "text".`
-        : `item ${index + 1} text must be a string.`;
+      return step === undefined
+        ? `plan[${index}] is missing "step".`
+        : `plan[${index}].step must be a string.`;
     }
   }
 
-  if (root === 'items' && typeof index === 'number' && field === 'status') {
+  if (root === 'plan' && typeof index === 'number' && field === 'status') {
     if (issue.code === 'invalid_value') {
       const value = formatIssueValue(valueAtPath(args, issue.path));
-      return `item ${index + 1} status ${value} is invalid; use pending, active, or done.`;
+      return `plan[${index}].status ${value} is invalid; use pending, in_progress, or completed.`;
     }
     if (issue.code === 'invalid_type') {
-      return `item ${index + 1} is missing "status" or its value is not a string.`;
+      return `plan[${index}] is missing "status" or its value is not a string.`;
     }
   }
 
@@ -134,9 +159,7 @@ function describePlanIssue(args: unknown, issue: z.ZodError['issues'][number]): 
     const key = issue.keys[0];
     if (key !== undefined) {
       const location =
-        root === 'items' && typeof index === 'number'
-          ? ` at item ${index + 1}`
-          : ' at the top level';
+        root === 'plan' && typeof index === 'number' ? ` at plan[${index}]` : ' at the top level';
       return `unexpected field ${JSON.stringify(key)}${location}.`;
     }
   }
@@ -176,7 +199,7 @@ export const PLAN_GUIDANCE =
   're-read it after any compaction or forced continuation and before declaring ' +
   'the work done. Keep it current — when an item turns out to be wrong, change ' +
   'it with update_plan instead of working around it. ' +
-  'If the user says the task is finished or no longer needed, mark the remaining items done. ' +
+  'If the user says the task is finished or no longer needed, mark the remaining items completed. ' +
   'A requirement the user gave ' +
   'is not overridden by the shape of existing code: when it calls for a different ' +
   'lifetime, ordering, error boundary, or ownership model, restructure the code ' +
@@ -195,13 +218,13 @@ export function makeUpdatePlanTool(): RegisteredTool {
       function: {
         name: 'update_plan',
         description:
-          'Record the task plan for this conversation. Send the COMPLETE list every time — it replaces the previous one. ' +
-          'Mark an item done as soon as you finish it: this ledger is the only record that survives a context compaction, ' +
-          'so an unmarked item is work a resumed turn will do again.',
+          'Record the task plan for this conversation. Send the COMPLETE plan every time — it replaces the previous one. ' +
+          'Mark a step completed as soon as you finish it: this ledger is the only record that survives a context compaction, ' +
+          'so an unmarked step is work a resumed turn will do again.',
         parameters: {
           type: 'object',
           properties: {
-            items: {
+            plan: {
               type: 'array',
               minItems: 1,
               maxItems: PLAN_MAX_ITEMS,
@@ -209,7 +232,7 @@ export function makeUpdatePlanTool(): RegisteredTool {
               items: {
                 type: 'object',
                 properties: {
-                  text: {
+                  step: {
                     type: 'string',
                     minLength: 1,
                     maxLength: PLAN_ITEM_MAX_CHARS,
@@ -217,18 +240,20 @@ export function makeUpdatePlanTool(): RegisteredTool {
                   },
                   status: {
                     type: 'string',
-                    enum: ['pending', 'active', 'done'],
-                    description:
-                      'Exactly one item should be "active" at a time. "in_progress" and ' +
-                      '"completed" are accepted and stored as "active" and "done".',
+                    enum: ['pending', 'in_progress', 'completed'],
+                    description: 'Exactly one step should be "in_progress" at a time.',
                   },
                 },
-                required: ['text', 'status'],
+                required: ['step', 'status'],
                 additionalProperties: false,
               },
             },
+            explanation: {
+              type: 'string',
+              description: 'Why the plan changed. Echoed back to you; not stored.',
+            },
           },
-          required: ['items'],
+          required: ['plan'],
           additionalProperties: false,
         },
       },
@@ -247,15 +272,23 @@ export function makeUpdatePlanTool(): RegisteredTool {
       if (!context?.setPlan) {
         return 'Error: update_plan is unavailable outside a conversation turn.';
       }
-      context.setPlan(parsed.data.items);
-      const done = parsed.data.items.filter((i) => i.status === 'done').length;
-      if (isPlanFinished(parsed.data.items)) {
+      // One-way mapping at the tool boundary (note D): the model's words become
+      // the stored `PlanItem` here and nowhere else downstream.
+      const items: PlanItem[] = parsed.data.plan.map((entry) => ({
+        text: entry.step,
+        status: STATUS_TO_STORED[entry.status],
+      }));
+      context.setPlan(items);
+      // The result is model-facing, so it answers in the words the tool takes.
+      const completed = items.filter((item) => item.status === 'done').length;
+      const echo = parsed.data.explanation ? ` Explanation: ${parsed.data.explanation}` : '';
+      if (isPlanFinished(items)) {
         return (
-          `Plan recorded: all ${parsed.data.items.length} items done. Forge stops showing it ` +
-          'from the next turn. If more work comes, start a new plan with update_plan.'
+          `Plan recorded: all ${items.length} items completed. Forge stops showing it ` +
+          `from the next turn. If more work comes, start a new plan with update_plan.${echo}`
         );
       }
-      return `Plan recorded: ${parsed.data.items.length} items, ${done} done.`;
+      return `Plan recorded: ${items.length} items, ${completed} completed.${echo}`;
     },
   };
 }

@@ -12,6 +12,7 @@
 
 import type { ChatMessage } from '../llm/types';
 import type { PlanItem } from './sessionTypes';
+import { PLAN_MODEL_WORDS } from '../tools/planTools';
 import { summarySource, truncateText } from './compactionSummarySource';
 
 /** Keep the summary small enough to be useful, not a second transcript. */
@@ -50,7 +51,7 @@ function planSnapshotBlock(plan: readonly PlanItem[] | undefined): string {
   if (!plan?.length) return '';
   const items = plan
     .slice(0, 40)
-    .map((item) => `- [${item.status}] ${truncateText(item.text, 200)}`)
+    .map((item) => `- [${PLAN_MODEL_WORDS[item.status]}] ${truncateText(item.text, 200)}`)
     .join('\n');
   return (
     'AGENT-MAINTAINED PLAN (the agent’s own intent, not a host record of what ran; ' +

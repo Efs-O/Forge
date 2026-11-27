@@ -728,26 +728,35 @@ describe('tool argument field locations (PTF F5)', () => {
   });
 
   it('names unexpected top-level update_plan keys and their location', () => {
-    const message = registry.invalidArgs(makeRequiredTool('update_plan', ['items']), {
-      items: [{ text: 'x', status: 'pending' }],
+    const message = registry.invalidArgs(makeRequiredTool('update_plan', ['plan']), {
+      plan: [{ step: 'x', status: 'pending' }],
       status: 'active',
     });
     expect(message).toContain('unexpected top-level field "status"');
   });
 
   it('names a missing update_plan key and its top-level location', () => {
-    expect(registry.invalidArgs(makeRequiredTool('update_plan', ['items']), {})).toContain(
-      'missing required "items" at the top level',
+    expect(registry.invalidArgs(makeRequiredTool('update_plan', ['plan']), {})).toContain(
+      'missing required "plan" at the top level',
     );
   });
 
-  it('names unexpected and missing update_plan item keys with their items index', () => {
-    const tool = makeRequiredTool('update_plan', ['items']);
+  it('allows explanation beside plan, which is echoed and not stored', () => {
     expect(
-      registry.invalidArgs(tool, { items: [{ text: 'x', status: 'pending', note: 'y' }] }),
-    ).toContain('unexpected field "note" at items[0]');
-    expect(registry.invalidArgs(tool, { items: [{ text: 'x' }] })).toContain(
-      'missing required field "status" at items[0]',
+      registry.invalidArgs(makeRequiredTool('update_plan', ['plan']), {
+        plan: [{ step: 'x', status: 'pending' }],
+        explanation: 'the user changed the order',
+      }),
+    ).toBeUndefined();
+  });
+
+  it('names unexpected and missing update_plan step keys with their plan index', () => {
+    const tool = makeRequiredTool('update_plan', ['plan']);
+    expect(
+      registry.invalidArgs(tool, { plan: [{ step: 'x', status: 'pending', note: 'y' }] }),
+    ).toContain('unexpected field "note" at plan[0]');
+    expect(registry.invalidArgs(tool, { plan: [{ step: 'x' }] })).toContain(
+      'missing required field "status" at plan[0]',
     );
   });
 });

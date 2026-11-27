@@ -188,7 +188,7 @@ describe('unattended turns', () => {
 
   it('guides the agent to finish the plan when the user ends the task', () => {
     expect(PLAN_GUIDANCE).toContain(
-      'If the user says the task is finished or no longer needed, mark the remaining items done.',
+      'If the user says the task is finished or no longer needed, mark the remaining items completed.',
     );
   });
 

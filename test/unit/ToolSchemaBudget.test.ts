@@ -216,7 +216,13 @@ import { makeMaximalRegistry } from '../support/maximalToolRegistry';
 // hint, the two `run_in_background: true` phrases in `notify_on_exit`'s description and
 // the two `execution_id` descriptions that say where the id comes from. 4,104 chars of
 // headroom left under the 70,600 ceiling.
-const MEASURED_CHARS = 66_496;
+// 2026-11-28: 66,529 (+33) after update_plan took Codex's shape: `plan: [{step, status}]`
+// with `pending`/`in_progress`/`completed`, plus the optional `explanation` property. The
+// `items` list and its `text` field cost the same in characters as `plan` and `step`; the
+// longer status enum and the new property are the whole of the 33, and the old status
+// description that explained the `in_progress`/`completed` aliases went with them. 4,071
+// chars of headroom left under the 70,600 ceiling.
+const MEASURED_CHARS = 66_529;
 // 2026-11-09: 64,954 (+64) after read_tool_result clarified that message_index
 // reads tool results and tool_call_id accepts a unique prefix.
 // Phase 3 STOP: the historical full 88-tool wire schema was 67,128 chars.

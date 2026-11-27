@@ -43,7 +43,22 @@ const ARG_REWRITES: Readonly<Record<string, Readonly<Record<string, string>>>> =
  * that copied an old call out of its history gets the shape it needs back.
  */
 const RETIRED_SHAPES: Readonly<
-  Record<string, { readonly keys: readonly string[]; readonly refusal: string }>
+  Record<
+    string,
+    {
+      readonly keys: readonly string[];
+      readonly refusal: string;
+      /**
+       * A KEPT key whose VALUE this tool no longer accepts, and the retired
+       * values it is refused for. Checked wherever the key sits, and inside an
+       * array under it, so `plan: [{status: "done"}]` is caught as surely as a
+       * top-level one. Only the value of the named key is judged: free text
+       * elsewhere may hold the same word (a step called "mark done items" is a
+       * perfectly good step).
+       */
+      readonly values?: Readonly<Record<string, readonly string[]>>;
+    }
+  >
 > = {
   edit_file: {
     keys: ['path', 'old_str', 'new_str', 'edits'],
@@ -71,6 +86,17 @@ const RETIRED_SHAPES: Readonly<
     refusal:
       'Error: shell takes timeout (ms) and run_in_background; timeout_ms and background are gone.',
   },
+  // `text` sits only inside an entry, and `items` was the whole list, so the
+  // two old keys plus the two old status words cover every way the old call
+  // could be written. `active` and `done` are still the STORED words; only the
+  // input stops accepting them (note D), which is why the value check lives
+  // here rather than in the handler's schema.
+  update_plan: {
+    keys: ['items', 'text'],
+    values: { status: ['active', 'done'] },
+    refusal:
+      'Error: update_plan takes plan: [{step, status}] with status pending, in_progress or completed; items, text, active and done are gone.',
+  },
 };
 
 /** Every key name a call carries, at the top level and inside every entry. */
@@ -84,6 +110,31 @@ function collectKeyNames(value: unknown, into: Set<string>): void {
     into.add(key);
     collectKeyNames(child, into);
   }
+}
+
+/**
+ * True when a kept key somewhere in the call holds a value the tool stopped
+ * accepting: the value itself is one of the retired strings, or an array under
+ * that key contains one. Everything else in the tree is walked, because the
+ * retired value usually sits inside an entry the top level only lists.
+ */
+function holdsRetiredValue(
+  value: unknown,
+  retired: Readonly<Record<string, readonly string[]>>,
+): boolean {
+  if (Array.isArray(value)) return value.some((entry) => holdsRetiredValue(entry, retired));
+  if (!plainObject(value)) return false;
+  for (const [key, child] of Object.entries(value)) {
+    const values = retired[key];
+    if (values) {
+      const isRetired = (candidate: unknown): boolean =>
+        typeof candidate === 'string' && values.includes(candidate);
+      if (isRetired(child)) return true;
+      if (Array.isArray(child) && child.some(isRetired)) return true;
+    }
+    if (holdsRetiredValue(child, retired)) return true;
+  }
+  return false;
 }
 
 /**
@@ -103,6 +154,7 @@ export function retiredShapeRefusal(
   for (const key of row.keys) {
     if (present.has(key)) return row.refusal;
   }
+  if (row.values && holdsRetiredValue(args, row.values)) return row.refusal;
   return undefined;
 }
 
