@@ -2231,6 +2231,196 @@ describe.skipIf(!TEST_BASH)('forge.sh against the routes', () => {
     expect(accepted).toHaveLength(1);
   }, 30_000);
 
+  /** The Forge windows a case puts in `endpoints/`. */
+  type RoutingWindow = 'window-a' | 'window-b' | 'window-c';
+  interface WindowAnswers {
+    holdsLink: boolean;
+    cwdMatch: number;
+    /** Answered only when the query carries `conversation_id`. */
+    holdsChat?: (conversationId: string) => boolean;
+  }
+  /**
+   * Every window named in `answers`, each in `endpoints/`, each answering
+   * `/agent/holds-link` for itself and recording every POST to `/agent/message`
+   * it receives, so a case can see which window the client chose.
+   * `endpoint.json` names a dead port: a run that fell back to the focused
+   * window would reach none of them and fail.
+   */
+  async function fakeWindows(answers: Partial<Record<RoutingWindow, WindowAnswers>>) {
+    routes.dispose();
+    const messages: RoutingWindow[] = [];
+    const holdQueries: string[] = [];
+    const windows: http.Server[] = [];
+    const urls: Partial<Record<RoutingWindow, string>> = {};
+    for (const [name, own] of Object.entries(answers) as [RoutingWindow, WindowAnswers][]) {
+      const windowServer = http.createServer((req, res) => {
+        const requestUrl = new URL(req.url ?? '/', 'http://localhost');
+        if (requestUrl.pathname === '/agent/holds-link') {
+          holdQueries.push(requestUrl.search);
+          const conversationId = requestUrl.searchParams.get('conversation_id');
+          res.end(
+            JSON.stringify({
+              holdsLink: own.holdsLink,
+              cwdMatch: own.cwdMatch,
+              ...(conversationId === null
+                ? {}
+                : { holdsChat: own.holdsChat ? own.holdsChat(conversationId) : false }),
+            }),
+          );
+          return;
+        }
+        if (requestUrl.pathname === '/agent/message' && req.method === 'POST') {
+          messages.push(name);
+          res.end(JSON.stringify({ accepted: true, id: `m${messages.length}`, reached: name }));
+          return;
+        }
+        res.writeHead(404).end('{"error":"not found"}');
+      });
+      const port = await listenLoopback(windowServer);
+      windows.push(windowServer);
+      urls[name] = `http://127.0.0.1:${port}`;
+    }
+    fs.rmSync(path.join(paths.root, 'endpoints'), { recursive: true, force: true });
+    fs.mkdirSync(path.join(paths.root, 'endpoints'), { recursive: true });
+    const endpoint = (windowId: string, url: string) =>
+      JSON.stringify({ windowId, url, token: TOKEN, pid: process.pid }, null, 2);
+    fs.writeFileSync(
+      paths.endpoint,
+      endpoint('00000000-0000-4000-8000-0000000000e0', 'http://127.0.0.1:1'),
+    );
+    for (const [name, url] of Object.entries(urls) as [RoutingWindow, string][]) {
+      fs.writeFileSync(
+        path.join(paths.root, 'endpoints', `${name}.json`),
+        endpoint(`00000000-0000-4000-8000-0000000000e${name.slice(-1)}`, url),
+      );
+    }
+    return {
+      /** Which window each POST to `/agent/message` reached, in arrival order. */
+      messages,
+      /** The query of every `/agent/holds-link` GET, in arrival order. */
+      holdQueries,
+      run: (args: string[], env: Record<string, string> = {}, cwd?: string) =>
+        runClientDetailed(args, 'hello two windows\n', env, 20_000, cwd ?? home),
+      close: async () => {
+        fs.rmSync(path.join(paths.root, 'endpoints'), { recursive: true, force: true });
+        await Promise.all(
+          windows.map(
+            (windowServer) =>
+              new Promise<void>((resolve) => windowServer.close(() => resolve())),
+          ),
+        );
+      },
+    };
+  }
+
+  const LINKED_SESSION = { CLAUDE_CODE_SESSION_ID: '00000000-0000-4000-8000-0000000000e3' };
+
+  it('opens a new chat in the window of the sender folder, not the window holding the link', async (ctx) => {
+    if (!usable) ctx.skip();
+    // The live defect: a session linked to chats in window A ran
+    // `say claude --new` from the workspace of window B (a second clone of the
+    // repo), and the new chat opened in A. A new chat has no link to follow, so
+    // the window whose workspace holds the sender's folder must win.
+    const client = await fakeWindows({
+      'window-a': { holdsLink: true, cwdMatch: 0 },
+      'window-b': { holdsLink: false, cwdMatch: '/repo/clone-b'.length },
+    });
+    try {
+      const said = await client.run(['say', 'claude', '--new'], LINKED_SESSION);
+      expect(said.code, said.stdout + said.stderr).toBe(0);
+      expect(client.messages).toEqual(['window-b']);
+    } finally {
+      await client.close();
+    }
+  }, 30_000);
+
+  it('still follows the single holder for a plain say from another window folder', async (ctx) => {
+    if (!usable) ctx.skip();
+    const client = await fakeWindows({
+      'window-a': { holdsLink: true, cwdMatch: 0 },
+      'window-b': { holdsLink: false, cwdMatch: '/repo/clone-b'.length },
+    });
+    try {
+      const said = await client.run(['say', 'claude'], LINKED_SESSION);
+      expect(said.code, said.stdout + said.stderr).toBe(0);
+      expect(client.messages).toEqual(['window-a']);
+    } finally {
+      await client.close();
+    }
+  }, 30_000);
+
+  it('splits two holders by the chat named with --to', async (ctx) => {
+    if (!usable) ctx.skip();
+    // After the --new fix a session can hold links in both windows. `--to` names
+    // the chat to answer, so the window holding that chat is the one to ask.
+    const client = await fakeWindows({
+      'window-a': { holdsLink: true, cwdMatch: 0, holdsChat: () => false },
+      'window-b': { holdsLink: true, cwdMatch: 0, holdsChat: (id) => id === 'chat-b' },
+    });
+    try {
+      const said = await client.run(['say', 'claude', '--to', 'chat-b'], LINKED_SESSION);
+      expect(said.code, said.stdout + said.stderr).toBe(0);
+      expect(client.messages).toEqual(['window-b']);
+      expect(client.holdQueries).toHaveLength(2);
+      for (const query of client.holdQueries)
+        expect(query, query).toContain('conversation_id=chat-b');
+    } finally {
+      await client.close();
+    }
+  }, 30_000);
+
+  it('splits two holders by the tighter folder match when --to names nothing', async (ctx) => {
+    if (!usable) ctx.skip();
+    const client = await fakeWindows({
+      'window-a': { holdsLink: true, cwdMatch: 0 },
+      'window-b': { holdsLink: true, cwdMatch: 10 },
+    });
+    try {
+      const said = await client.run(['say', 'claude'], LINKED_SESSION);
+      expect(said.code, said.stdout + said.stderr).toBe(0);
+      expect(client.messages).toEqual(['window-b']);
+    } finally {
+      await client.close();
+    }
+  }, 30_000);
+
+  it('refuses two holders that neither --to nor the folder can split', async (ctx) => {
+    if (!usable) ctx.skip();
+    const client = await fakeWindows({
+      'window-a': { holdsLink: true, cwdMatch: 0 },
+      'window-b': { holdsLink: true, cwdMatch: 0 },
+    });
+    try {
+      const said = await client.run(['say', 'claude'], LINKED_SESSION);
+      expect(said.code).toBe(1);
+      expect(said.stderr.trim()).toBe(
+        'forge.sh: more than one live Forge window claims this session',
+      );
+      expect(client.messages).toEqual([]);
+    } finally {
+      await client.close();
+    }
+  }, 30_000);
+
+  it('splits three holders by the strictly largest folder match, not by an earlier tie', async (ctx) => {
+    if (!usable) ctx.skip();
+    // The tie has to clear when a later window matches more tightly: window-b
+    // ties window-a at 0, but window-c is the only folder match and every
+    // message must reach it.
+    const client = await fakeWindows({
+      'window-a': { holdsLink: true, cwdMatch: 0 },
+      'window-b': { holdsLink: true, cwdMatch: 0 },
+      'window-c': { holdsLink: true, cwdMatch: 10 },
+    });
+    try {
+      const said = await client.run(['say', 'claude'], LINKED_SESSION);
+      expect(said.code, said.stdout + said.stderr).toBe(0);
+      expect(client.messages).toEqual(['window-c']);
+    } finally {
+      await client.close();
+    }
+  }, 30_000);
+
   it('writes a durable pending reply before accepting an agent turn', async () => {
     const pending = new PendingAgentReplies(paths.root);
     let acceptedWithPending = false;

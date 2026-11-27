@@ -18,7 +18,7 @@
 #   forge.sh view <your-name> [n] [--to <conversationId>]  the last n answers in your chat (default 3, max 10); --to reads a chat linked to your session
 #   forge.sh wait <your-name> [minutes] [--to <conversationId>]  block until your chat is idle with nothing queued (default 60 min, exit 124 on timeout); --to waits on that chat, which must be linked to your session
 #   Agent sessions identify themselves from their kind-specific session environment variable.
-#   Every verb that knows your session identity follows that session's link to the Forge window holding it, so a second window being focused does not send your read somewhere else; who reads every live window.
+#   Every verb that knows your session identity follows that session's link to the Forge window holding it, so a second window being focused does not send your read somewhere else; a chat you start with --new has no link yet, so it opens in the window whose workspace holds the folder you ran forge.sh from; who reads every live window.
 #   A chat you start with --new runs in Clanker mode: Clanker answers routine approvals and still asks the owner before destructive actions, Forge guard files, skill writes, and a secret read followed by egress.
 #   A say to a busy chat is read at its next tool round; its answer arrives when the turn ends; use steer only to stop the current work.
 #   A say with --model or --new needs its own turn, so it waits until the running turn ends.
@@ -56,31 +56,61 @@ set_optional_sender_identity() {
     copilot) [ -n "${COPILOT_AGENT_SESSION_ID:-}" ] && set_sender_identity "$1";;
   esac
 }
-# Pick the window this request should go to, and set EP. The window holding this
-# session's link wins; else the one whose workspace holds the current folder
-# (longest root), so a new chat opens in the sender's repo; else endpoint.json,
-# the last focused window. A window that does not answer within 1s is skipped.
+# Pick the window this request should go to, and set EP. A chat started with
+# --new has no link to follow yet, so it goes to the window whose workspace
+# holds the sender's folder (longest root), holder or not: with two windows
+# open, a session linked to chats in one can start its new chat in the other.
+# Otherwise the window holding this session's link wins. When more than one
+# window holds it, the chat named by --to decides, then a strictly longer
+# folder match, and only a tie is refused — nothing is sent. With no holder:
+# the nearest folder match, else endpoint.json, the last focused window. A
+# window that does not answer within 1s is skipped.
 # Every verb that knows the sender's identity calls this — reads included — so a
 # read never lands on a window that never held the session.
 resolve_endpoint() {
   [ -n "$SENDER_KIND" ] || return 0
-  local HOLDER="" NEAREST="" NEAREST_LEN=0 SENDER_CWD="$PWD" WINDOW_EP WINDOW_URL WINDOW_TOKEN HELD MATCH
+  local HOLDERS=() HOLDER_MATCHES=() CHAT_HOLDERS=() HOLD_QUERY=()
+  local NEAREST="" NEAREST_LEN=0 SENDER_CWD="$PWD" WINDOW_EP WINDOW_URL WINDOW_TOKEN HELD MATCH BEST BEST_LEN TIE I
   if command -v cygpath >/dev/null 2>&1; then SENDER_CWD="$(cygpath -w "$PWD")"
   elif [ -n "${WSL_DISTRO_NAME:-}" ] && command -v wslpath >/dev/null 2>&1; then SENDER_CWD="$(wslpath -w "$PWD" 2>/dev/null || printf '%s' "$PWD")"; fi
+  HOLD_QUERY=(--data-urlencode "kind=$SENDER_KIND" --data-urlencode "sessionId=$SENDER_ID" --data-urlencode "cwd=$SENDER_CWD")
+  # --to names a chat, so the answer also says whether this window holds it; the
+  # route refuses an empty conversation_id, so ask only when one is set.
+  [ -n "${CONVERSATION_ID:-}" ] && HOLD_QUERY+=(--data-urlencode "conversation_id=$CONVERSATION_ID")
   for WINDOW_EP in "$ROOT"/endpoints/*.json; do
     [ -f "$WINDOW_EP" ] || continue
     WINDOW_URL="$(grep '"url"' "$WINDOW_EP" | cut -d'"' -f4)"
     WINDOW_TOKEN="$(grep '"token"' "$WINDOW_EP" | cut -d'"' -f4)"
     [ -n "$WINDOW_URL" ] && [ -n "$WINDOW_TOKEN" ] || continue
-    HELD="$(curl -sS --connect-timeout 1 --max-time 3 -G -H "Authorization: Bearer $WINDOW_TOKEN" --data-urlencode "kind=$SENDER_KIND" --data-urlencode "sessionId=$SENDER_ID" --data-urlencode "cwd=$SENDER_CWD" "$WINDOW_URL/agent/holds-link" 2>/dev/null)" || continue
-    case "$HELD" in *'"holdsLink":true'*)
-      [ -z "$HOLDER" ] || { echo "forge.sh: more than one live Forge window claims this session" >&2; exit 1; }
-      HOLDER="$WINDOW_EP";;
-    esac
+    HELD="$(curl -sS --connect-timeout 1 --max-time 3 -G -H "Authorization: Bearer $WINDOW_TOKEN" "${HOLD_QUERY[@]}" "$WINDOW_URL/agent/holds-link" 2>/dev/null)" || continue
     MATCH="$(printf '%s' "$HELD" | sed -n 's/.*"cwdMatch":\([0-9][0-9]*\).*/\1/p')"
-    if [ -n "$MATCH" ] && [ "$MATCH" -gt "$NEAREST_LEN" ]; then NEAREST="$WINDOW_EP"; NEAREST_LEN="$MATCH"; fi
+    [ -n "$MATCH" ] || MATCH=0
+    if [ "$MATCH" -gt "$NEAREST_LEN" ]; then NEAREST="$WINDOW_EP"; NEAREST_LEN="$MATCH"; fi
+    case "$HELD" in *'"holdsLink":true'*)
+      HOLDERS+=("$WINDOW_EP"); HOLDER_MATCHES+=("$MATCH")
+      case "$HELD" in *'"holdsChat":true'*) CHAT_HOLDERS+=("$WINDOW_EP");; esac;;
+    esac
   done
-  if [ -n "$HOLDER" ]; then EP="$HOLDER"; elif [ -n "$NEAREST" ]; then EP="$NEAREST"; fi
+  # A new chat has no link to follow, so the sender's folder decides.
+  if [ -n "${NEW_CHAT:-}" ] && [ -n "$NEAREST" ]; then EP="$NEAREST"; return 0; fi
+  case "${#HOLDERS[@]}" in
+    0) if [ -n "$NEAREST" ]; then EP="$NEAREST"; fi; return 0;;
+    1) EP="${HOLDERS[0]}"; return 0;;
+  esac
+  # Two windows claim the session: the holder of the chat named by --to, else
+  # the holder whose workspace holds the sender's folder more tightly.
+  if [ "${#CHAT_HOLDERS[@]}" -eq 1 ]; then EP="${CHAT_HOLDERS[0]}"; return 0; fi
+  # A tie only stands while nothing matches more tightly: a later holder that
+  # beats the current best clears it, so 0, 0, 10 sends to the third window.
+  BEST=""; BEST_LEN=-1; TIE=""; I=0
+  while [ "$I" -lt "${#HOLDERS[@]}" ]; do
+    if [ "${HOLDER_MATCHES[$I]}" -gt "$BEST_LEN" ]; then BEST="${HOLDERS[$I]}"; BEST_LEN="${HOLDER_MATCHES[$I]}"; TIE=""
+    elif [ "${HOLDER_MATCHES[$I]}" -eq "$BEST_LEN" ]; then TIE=1; fi
+    I=$((I + 1))
+  done
+  if [ -z "$TIE" ]; then EP="$BEST"; return 0; fi
+  echo "forge.sh: more than one live Forge window claims this session" >&2
+  exit 1
 }
 # Reload is addressed to a chat rather than the sender's linked chat. The chat
 # may be held by a different Forge window, so ask every live endpoint directly.
