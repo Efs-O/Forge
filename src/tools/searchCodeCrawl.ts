@@ -17,6 +17,7 @@ import {
   exclusionsCoveringRoot,
   resolveSearchCodeScope,
   rgScopeArgs,
+  scopeGitignoredGlobPrefix,
   type SearchCodeScope,
 } from './searchScope';
 
@@ -148,6 +149,8 @@ export interface SearchCodeFound {
    * `session_start`, a string every session log begins with.
    */
   skippedExcludes: string[];
+  /** Literal ignored prefix that became the search root, if any. */
+  gitignoredRoot?: string;
 }
 
 export async function searchWorkspaceText(
@@ -160,7 +163,11 @@ export async function searchWorkspaceText(
   if (!folder) throw new Error('No workspace folder open.');
 
   const { include, maxResults, offset } = options;
-  const scope = resolveSearchCodeScope(include, folder.uri.fsPath);
+  const { scope, gitignoredRoot } = await scopeGitignoredGlobPrefix(
+    include,
+    folder.uri.fsPath,
+    resolveSearchCodeScope(include, folder.uri.fsPath),
+  );
   // Asked once here and again in `rgScopeArgs`, both from the same pure
   // function, so the args ripgrep received and the note the caller is given
   // cannot disagree about which rules were dropped.
@@ -201,6 +208,7 @@ export async function searchWorkspaceText(
           rootDir: scope.rootDir,
           workspaceRoot: folder.uri.fsPath,
           skippedExcludes,
+          ...(gitignoredRoot ? { gitignoredRoot } : {}),
         });
     };
     signal?.addEventListener('abort', onAbort, { once: true });

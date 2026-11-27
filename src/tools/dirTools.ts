@@ -10,7 +10,14 @@ import * as path from 'path';
 import * as vscode from 'vscode';
 import type { RegisteredTool } from './ToolRegistry';
 import { resolveRipgrep, type RipgrepResolution } from './RipgrepResolver';
-import { isGlobInclude, namedExistingPath, namedPathScope, rgScopeArgs } from './searchScope';
+import {
+  gitignoredGlobNote,
+  isGlobInclude,
+  namedExistingPath,
+  namedPathScope,
+  rgScopeArgs,
+  scopeGitignoredGlobPrefix,
+} from './searchScope';
 
 /**
  * A glob search can skip files the workspace's `.gitignore` excludes; only an
@@ -82,7 +89,7 @@ async function listWorkspaceFiles(
   includeIgnored: boolean,
   resolution: RipgrepResolution,
   signal?: AbortSignal,
-): Promise<string[]> {
+): Promise<{ matches: string[]; gitignoredRoot?: string }> {
   signal?.throwIfAborted();
   const folder = vscode.workspace.workspaceFolders?.[0];
   if (!folder) throw new Error('No workspace folder open.');
@@ -91,7 +98,7 @@ async function listWorkspaceFiles(
   // all; ignore files still filter them, which is the behaviour that keeps
   // node_modules out.
   const named = namedExistingPath(pattern, folder.uri.fsPath);
-  const scope = named
+  const initialScope = named
     ? namedPathScope(named, folder.uri.fsPath)
     : {
         target: '.',
@@ -100,12 +107,17 @@ async function listWorkspaceFiles(
         applyExcludes: true,
         rootDir: path.resolve(folder.uri.fsPath).replace(/\\/gu, '/'),
       };
+  const { scope, gitignoredRoot } = await scopeGitignoredGlobPrefix(
+    pattern,
+    folder.uri.fsPath,
+    initialScope,
+  );
   const scopeArgs = rgScopeArgs(scope);
   const ignoreArgs =
     includeIgnored && !scopeArgs.includes('--no-ignore-vcs') ? ['--no-ignore-vcs'] : [];
   const args = ['--files', '--hidden', ...ignoreArgs, ...scopeArgs, scope.target];
 
-  return new Promise<string[]>((resolve, reject) => {
+  return new Promise<{ matches: string[]; gitignoredRoot?: string }>((resolve, reject) => {
     const found: string[] = [];
     let buffer = '';
     let stderr = '';
@@ -126,7 +138,7 @@ async function listWorkspaceFiles(
       settled = true;
       signal?.removeEventListener('abort', onAbort);
       if (result instanceof Error) reject(result);
-      else resolve(result);
+      else resolve({ matches: result, ...(gitignoredRoot ? { gitignoredRoot } : {}) });
     };
     signal?.addEventListener('abort', onAbort, { once: true });
     if (signal?.aborted) onAbort();
@@ -209,7 +221,7 @@ export function makeFindFilesTool(
       const maxResults = typeof args['max_results'] === 'number' ? args['max_results'] : 100;
       const includeIgnored = args['include_ignored'] === true;
 
-      const matches = await listWorkspaceFiles(
+      const { matches, gitignoredRoot } = await listWorkspaceFiles(
         pattern,
         maxResults,
         includeIgnored,
@@ -221,10 +233,14 @@ export function makeFindFilesTool(
         return (
           `No files match "${pattern}". The glob is anchored at the workspace root — ` +
           `prefix a nested repository's directory, or lead with "**/" to match at any depth.` +
-          gitignoredNote(pattern, includeIgnored)
+          (gitignoredRoot
+            ? ` ${gitignoredGlobNote(gitignoredRoot)}`
+            : gitignoredNote(pattern, includeIgnored))
         );
       }
-      return matches.join('\n');
+      return [matches.join('\n'), ...(gitignoredRoot ? [gitignoredGlobNote(gitignoredRoot)] : [])]
+        .filter(Boolean)
+        .join('\n');
     },
   };
 }

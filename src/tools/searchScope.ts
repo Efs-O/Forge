@@ -8,6 +8,7 @@
  */
 import * as fs from 'fs';
 import * as path from 'path';
+import { describeTrackedState } from './gitTrackedStatus';
 
 /** The one definition of a glob include, shared by search and path handling. */
 export function isGlobInclude(include: string): boolean {
@@ -92,6 +93,74 @@ export interface SearchCodeScope {
    * that very folder came back "no matches" for text every file in it held.
    */
   rootDir: string;
+}
+
+export interface GitignoredGlobScope {
+  scope: SearchCodeScope;
+  /** Workspace-relative path rooted because the literal prefix is gitignored. */
+  gitignoredRoot?: string;
+}
+
+export function gitignoredGlobNote(root: string): string {
+  return `(\`${root}\` is gitignored; searched it because the pattern names it)`;
+}
+
+/**
+ * If a relative glob names an existing gitignored leading directory, root the
+ * crawl there while keeping the complete glob. Ripgrep does not discover an
+ * ignored directory from the workspace root, but does search it when it is the
+ * explicit root. All other patterns keep the scope the caller already chose.
+ */
+export async function scopeGitignoredGlobPrefix(
+  glob: string,
+  workspaceRoot: string,
+  unchangedScope: SearchCodeScope,
+): Promise<GitignoredGlobScope> {
+  if (path.isAbsolute(glob) || !isGlobInclude(glob)) return { scope: unchangedScope };
+  const segments = glob.replace(/\\/gu, '/').split('/');
+  const wildcardIndex = segments.findIndex(isGlobInclude);
+  const prefix = segments.slice(0, wildcardIndex).join('/');
+  if (!prefix) return { scope: unchangedScope };
+
+  const absoluteRoot = path.resolve(workspaceRoot);
+  const candidate = path.resolve(absoluteRoot, prefix);
+  const relative = path.relative(absoluteRoot, candidate);
+  if (
+    !relative ||
+    relative === '..' ||
+    relative.startsWith(`..${path.sep}`) ||
+    path.isAbsolute(relative)
+  ) {
+    return { scope: unchangedScope };
+  }
+  try {
+    if (!fs.statSync(candidate).isDirectory()) return { scope: unchangedScope };
+  } catch {
+    return { scope: unchangedScope };
+  }
+
+  // This check is deliberately best-effort: it only narrows ripgrep's scope.
+  // A missing repository or any git failure leaves the existing scope intact.
+  let ignored = false;
+  try {
+    ignored = (await describeTrackedState(candidate)) === 'ignored';
+  } catch {
+    // Scope detection must never turn a search into an error.
+  }
+  if (!ignored) return { scope: unchangedScope };
+
+  const target = relative.replace(/\\/gu, '/');
+  const rootDir = candidate.replace(/\\/gu, '/');
+  return {
+    scope: {
+      target,
+      glob,
+      explicitPath: false,
+      applyExcludes: true,
+      rootDir,
+    },
+    gitignoredRoot: target,
+  };
 }
 
 /**

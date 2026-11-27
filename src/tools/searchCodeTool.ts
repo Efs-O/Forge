@@ -22,7 +22,7 @@ import { secretPatternForArgument, secretPatternForTaint } from './secretPaths';
 import { markConversationReadSecret } from './exfilTaint';
 import { resolveWorkspacePath } from '../util/WorkspacePaths';
 import { DEFAULT_TOOL_OUTPUT_LIMITS } from './toolOutputLimits';
-import { isGlobInclude, SEARCH_EXCLUDES } from './searchScope';
+import { gitignoredGlobNote, isGlobInclude, SEARCH_EXCLUDES } from './searchScope';
 import {
   renderSearchCodeCounts,
   renderSearchCodeMatches,
@@ -250,7 +250,14 @@ export function makeSearchCodeTool(
         }
         throw error;
       }
-      const { matches: crawled, moreRemains, rootDir, workspaceRoot, skippedExcludes } = found;
+      const {
+        matches: crawled,
+        moreRemains,
+        rootDir,
+        workspaceRoot,
+        skippedExcludes,
+        gitignoredRoot,
+      } = found;
       /**
        * What this search did NOT look at, said in the order the caller needs it.
        *
@@ -283,11 +290,14 @@ export function makeSearchCodeTool(
         else if (isGlobInclude(include)) {
           const excludes = SEARCH_EXCLUDES.map((glob) => '`' + glob + '`').join(', ');
           const toolExcludes = `The tool ${includeIgnored ? 'still' : 'also'} keeps ${excludes} out of a crawl — name the file or folder in full in \`include\` to search inside one.`;
-          skipNotes.push(
-            includeIgnored
-              ? ` Gitignored files were searched. ${toolExcludes}`
-              : ` A glob can skip gitignored files; set include_ignored: true to search them. ${toolExcludes}`,
-          );
+          if (gitignoredRoot) skipNotes.push(` ${gitignoredGlobNote(gitignoredRoot)}`);
+          else {
+            skipNotes.push(
+              includeIgnored
+                ? ` Gitignored files were searched. ${toolExcludes}`
+                : ` A glob can skip gitignored files; set include_ignored: true to search them. ${toolExcludes}`,
+            );
+          }
         }
         const mode = literal ? 'plain-text' : 'ripgrep-regex';
         const scopeNote = path.isAbsolute(include)
@@ -394,6 +404,7 @@ export function makeSearchCodeTool(
           ...(contextNote ? [`[${contextNote}]`] : []),
           ...(pagingNote ? [`[${pagingNote}]`] : []),
           ...(hiddenNote ? [`[Note: ${hiddenNote}]`] : []),
+          ...(gitignoredRoot ? [gitignoredGlobNote(gitignoredRoot)] : []),
         ].join('\n'),
         MAX_SEARCH_RESULT_CHARS,
         'grep_search',
