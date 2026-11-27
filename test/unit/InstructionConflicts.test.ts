@@ -64,7 +64,7 @@ function numbersIn(text: string): number[] {
  */
 function liveBounds(): Record<string, number[]> {
   const shell = makeShellTool().definition.function.parameters as {
-    properties: { timeout_ms: { minimum: number } };
+    properties: { timeout: { minimum: number } };
   };
   const ask = makeAskUserTool(new UserQuestionService()).definition.function
     .parameters as unknown as {
@@ -88,7 +88,7 @@ function liveBounds(): Record<string, number[]> {
   return {
     // The upper bound left the schema with the refusal (an over-limit value now
     // runs in the background), so it is read from the constant that decides that.
-    'shell timeout_ms': [shell.properties.timeout_ms.minimum, FOREGROUND_TIMEOUT_MAX_MS],
+    'shell timeout': [shell.properties.timeout.minimum, FOREGROUND_TIMEOUT_MAX_MS],
     ask_user: [
       ask.properties.questions.minItems,
       ask.properties.questions.maxItems,
@@ -104,9 +104,11 @@ function liveBounds(): Record<string, number[]> {
 
 /** A tool name and how far a prose limit statement may run after it. */
 const LIMIT_LEADS: { tool: string; lead: RegExp }[] = [
-  // `(?<![A-Za-z_])` so the image tool's `request_timeout_ms` is not read as the
-  // shell's `timeout_ms`.
-  { tool: 'shell timeout_ms', lead: /(?<![A-Za-z_])timeout_ms[^\n]{0,60}/g },
+  // The claim has to name the tool: a bare `timeout` is English ("a test times
+  // out", "hangs to its timeout") and the image tools carry their own
+  // `request_timeout_ms`. `timeout_ms` stays in the alternation so a stale copy
+  // of the old name with a wrong number is still caught.
+  { tool: 'shell timeout', lead: /(?<![A-Za-z_])shell\.? ?timeout(?:_ms)?[^\n]{0,60}/g },
   { tool: 'ask_user', lead: /ask_user[^\n]{0,80}/g },
   { tool: 'message_chat message', lead: /message_chat[^\n]{0,80}/g },
 ];

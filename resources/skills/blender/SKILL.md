@@ -90,7 +90,7 @@ prints for `<skill>` below.
     ask the user which card is free. When nothing matches it falls back to CPU, and
     says so.
 
-11. **Long renders:** run them with `background: true`. Blender buffers stdout
+11. **Long renders:** run them with `run_in_background: true`. Blender buffers stdout
     through a pipe, so judge progress by counting output files, not log lines.
 
 12. **Downloads** (textures, HDRIs, models): only CC0, or with a checksum from the

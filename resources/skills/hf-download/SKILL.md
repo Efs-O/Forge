@@ -53,7 +53,7 @@ Behaviour:
   expired signed CDN URL (401/403/410) is replaced with a new one from the Hub.
   Network errors are retried 30 times with backoff.
 - **Long downloads.** Run it in the background (Forge: `shell` with
-  `background: true, notify_on_exit: true`) and read the log; progress is logged
+  `run_in_background: true, notify_on_exit: true`) and read the log; progress is logged
   every 15 s. A foreground call will hit the shell timeout on a big file.
 
 Is it allowed? Range requests are standard HTTP, and the Hub's CDN serves them

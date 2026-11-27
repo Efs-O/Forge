@@ -66,6 +66,11 @@ const RETIRED_SHAPES: Readonly<
     refusal:
       'Error: delete_file takes one path per call; paths is gone. Delete several targets with several calls.',
   },
+  shell: {
+    keys: ['timeout_ms', 'background'],
+    refusal:
+      'Error: shell takes timeout (ms) and run_in_background; timeout_ms and background are gone.',
+  },
 };
 
 /** Every key name a call carries, at the top level and inside every entry. */

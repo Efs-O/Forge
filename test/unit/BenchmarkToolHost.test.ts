@@ -137,3 +137,46 @@ describe('benchmark grep_search contract', () => {
     );
   });
 });
+
+describe('benchmark shell', () => {
+  const SHELL_REFUSAL =
+    'Error: shell takes timeout (ms) and run_in_background; timeout_ms and background are gone.';
+
+  it('advertises timeout, runs it, and refuses the retired names like the chat tool', async () => {
+    const host = createBenchmarkToolHost(root);
+    const shell = host.definitions().find((definition) => definition.function.name === 'shell');
+    expect(Object.keys((shell?.function.parameters.properties ?? {}) as Record<string, unknown>))
+      .toEqual(['command', 'cwd', 'timeout']);
+
+    const call = (name: string, args: Record<string, unknown>) =>
+      host.dispatch(
+        { id: 'sh', type: 'function', function: { name, arguments: JSON.stringify(args) } },
+        new AbortController().signal,
+      );
+    // The benchmark host skips `toolCallPreflight`, so this is the route that
+    // proves the retired-shape guard covers it too.
+    expect(await call('shell', { command: 'echo forge', timeout_ms: 5000 })).toBe(SHELL_REFUSAL);
+    expect(await call('shell', { command: 'echo forge', background: true })).toBe(SHELL_REFUSAL);
+    expect(await call('shell', { command: 'echo forge', timeout: 5000 })).toContain('forge');
+  });
+
+  it('leaves run_tests on timeout_ms: it is not a chat tool and was not reshaped', async () => {
+    const host = createBenchmarkToolHost(root);
+    const runTests = host.definitions().find((definition) => definition.function.name === 'run_tests');
+    expect(Object.keys((runTests?.function.parameters.properties ?? {}) as Record<string, unknown>))
+      .toEqual(['command', 'cwd', 'timeout_ms']);
+    const result = await host.dispatch(
+      {
+        id: 'tests',
+        type: 'function',
+        function: {
+          name: 'run_tests',
+          arguments: JSON.stringify({ command: 'node --version', timeout_ms: 5000 }),
+        },
+      },
+      new AbortController().signal,
+    );
+    expect(result).not.toBe(SHELL_REFUSAL);
+    expect(result).toMatch(/\d+\.\d+\.\d+/u);
+  });
+});

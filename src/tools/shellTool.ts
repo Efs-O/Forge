@@ -165,12 +165,12 @@ function definition(windows: boolean, shell: ShellKind): ToolDefinition {
       description:
         'Workspace-relative or absolute working directory. When omitted, every call starts in the workspace root, so a command needs no leading cd there. Set it when the project is in a subfolder. Relative paths inside the command resolve from cwd.',
     },
-    timeout_ms: {
+    timeout: {
       type: 'integer',
       minimum: 1000,
       description: TIMEOUT_HINT,
     },
-    background: {
+    run_in_background: {
       type: 'boolean',
       description: 'Start in the background and return an execution_id.',
     },
@@ -275,12 +275,12 @@ export function makeShellTool(options: ShellToolOptions = {}): RegisteredTool {
               description:
                 'Workspace-relative or absolute working directory. When omitted, every call starts in the workspace root, so a command needs no leading cd there. Set it when the project is in a subfolder. Relative paths inside the command resolve from cwd.',
             },
-            timeout_ms: {
+            timeout: {
               type: 'integer',
               minimum: 1000,
               description: TIMEOUT_HINT,
             },
-            background: {
+            run_in_background: {
               type: 'boolean',
               description: 'Start in the background and return an execution_id.',
             },
@@ -351,10 +351,10 @@ export function makeShellTool(options: ShellToolOptions = {}): RegisteredTool {
         throw new Error('shell: command must be a non-empty string.');
       if (args['cwd'] !== undefined && typeof args['cwd'] !== 'string')
         throw new Error('shell: cwd must be a string.');
-      // A `timeout_ms` over the foreground limit is not refused: the plan moves
-      // the call to the background, so it — not `args['background']` — decides
+      // A `timeout` over the foreground limit is not refused: the plan moves the
+      // call to the background, so it — not `args['run_in_background']` — decides
       // how the rest of this handler runs.
-      const timeoutPlan = shellTimeoutPlan(args['timeout_ms'], args['background'] === true);
+      const timeoutPlan = shellTimeoutPlan(args['timeout'], args['run_in_background'] === true);
       if ('error' in timeoutPlan) throw new Error(timeoutPlan.error);
       if (
         args['shell'] !== undefined &&
@@ -378,10 +378,10 @@ export function makeShellTool(options: ShellToolOptions = {}): RegisteredTool {
           `shell: ${classified.rule?.description ?? 'command refused'} (deny list) — ${classified.rule?.alternative ?? 'choose a safe alternative'}`,
         );
       }
-      const background = timeoutPlan.background;
+      const background = timeoutPlan.runInBackground;
       const notifyOnExit = args['notify_on_exit'];
       if (notifyOnExit === true && !background)
-        throw new Error('shell: notify_on_exit requires background=true.');
+        throw new Error('shell: notify_on_exit requires run_in_background=true.');
       if (notifyOnExit === true && !context?.conversationId)
         throw new Error('shell: notify_on_exit requires a conversation.');
       // On by default for a background command in a chat: a flag that has to be
@@ -395,7 +395,7 @@ export function makeShellTool(options: ShellToolOptions = {}): RegisteredTool {
         (notifyOnExit === true || !isAgentTaskTurn(context?.conversationId));
       const resolvedCwd = resolveExecCwd(typeof args['cwd'] === 'string' ? args['cwd'] : undefined);
       const cwd = resolvedCwd.cwd;
-      const timeout = typeof args['timeout_ms'] === 'number' ? args['timeout_ms'] : 120_000;
+      const timeout = typeof args['timeout'] === 'number' ? args['timeout'] : 120_000;
       const resolved = invocation(shell, command, options);
       const environment = {
         ...withPathEntry(
@@ -413,7 +413,7 @@ export function makeShellTool(options: ShellToolOptions = {}): RegisteredTool {
           command: resolved.command,
           args: resolved.args,
           cwd,
-          ...(typeof args['timeout_ms'] === 'number' ? { timeoutMs: timeout } : {}),
+          ...(typeof args['timeout'] === 'number' ? { timeoutMs: timeout } : {}),
           env: environment,
           ...(wakeOnExit && context?.conversationId
             ? { notifyConversationId: context.conversationId }

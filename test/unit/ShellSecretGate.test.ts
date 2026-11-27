@@ -310,20 +310,20 @@ describe('the shell tool carries the gate to the card', () => {
   const tool = makeShellTool({ home: HOME, platform: 'win32' });
 
   it('describes the foreground limit and names the background alternative in its error', async () => {
-    const timeout = tool.describe?.()?.function.parameters.properties['timeout_ms'];
+    const timeout = tool.describe?.()?.function.parameters.properties['timeout'];
     expect(timeout?.description).toContain('1,000–600,000 ms');
     expect(timeout?.description).toContain('(default 120,000)');
-    expect(timeout?.description).toContain('background: true');
+    expect(timeout?.description).toContain('run_in_background: true');
     const error =
-      'shell: timeout_ms must be a whole number of milliseconds. ' +
-      'Foreground timeout: 1,000–600,000 ms (default 120,000); set background: true for longer commands.';
+      'shell: timeout must be a whole number of milliseconds. ' +
+      'Foreground timeout: 1,000–600,000 ms (default 120,000); set run_in_background: true for longer commands.';
     // A value over the limit is no longer refused (see the tests below); a value
     // that is not a whole number of milliseconds still is.
-    await expect(tool.handler({ command: 'echo hi', timeout_ms: 1500.5 })).rejects.toThrow(error);
-    await expect(tool.handler({ command: 'echo hi', timeout_ms: 500 })).rejects.toThrow(error);
+    await expect(tool.handler({ command: 'echo hi', timeout: 1500.5 })).rejects.toThrow(error);
+    await expect(tool.handler({ command: 'echo hi', timeout: 500 })).rejects.toThrow(error);
   });
 
-  describe('a timeout_ms over the foreground limit', () => {
+  describe('a timeout over the foreground limit', () => {
     let restoreWorkspace: () => void;
 
     beforeEach(() => {
@@ -357,30 +357,31 @@ describe('the shell tool carries the gate to the card', () => {
     }
 
     // Measured 2026-11-27 over 14 days: 8 refusals in 12,562 shell calls were
-    // `timeout_ms` over 600,000 — six of them `900000` for a CI run or a large
-    // test file, two already `background: true` and refused anyway. A background
-    // run may last as long as it needs, so an over-limit value now runs there.
-    it('runs an over-limit timeout_ms in the background instead of refusing it', async () => {
+    // the timeout over 600,000 — six of them `900000` for a CI run or a large
+    // test file, two already asking to run in the background and refused anyway.
+    // A background run may last as long as it needs, so an over-limit value now
+    // runs there.
+    it('runs an over-limit timeout in the background instead of refusing it', async () => {
       const { runner, starts } = backgroundRunner();
 
-      const result = await runner.handler({ command: 'npm run ci', timeout_ms: 900000 });
+      const result = await runner.handler({ command: 'npm run ci', timeout: 900000 });
 
       expect(starts).toHaveLength(1);
       expect(starts[0]).toMatchObject({ timeoutMs: 900000 });
       expect(String(result)).toBe(
         'execution_id: exec-fake-1\nstatus: running\npid: 4242\n' +
-          'Note: timeout_ms 900000 is over the 600,000 ms foreground limit, so this command ' +
+          'Note: timeout 900000 is over the 600,000 ms foreground limit, so this command ' +
           'runs in the background (execution_id above) and stops after 900000 ms.',
       );
     });
 
-    it('keeps an explicit background timeout_ms as the kill timer and adds no note', async () => {
+    it('keeps an explicit background timeout as the kill timer and adds no note', async () => {
       const { runner, starts } = backgroundRunner();
 
       const result = await runner.handler({
         command: 'npm run ci',
-        timeout_ms: 900000,
-        background: true,
+        timeout: 900000,
+        run_in_background: true,
       });
 
       expect(starts).toHaveLength(1);
@@ -392,7 +393,7 @@ describe('the shell tool carries the gate to the card', () => {
       const { runner, starts } = backgroundRunner();
 
       const result = await runner.handler(
-        { command: 'npm run ci', timeout_ms: 900000, notify_on_exit: true },
+        { command: 'npm run ci', timeout: 900000, notify_on_exit: true },
         { conversationId: 'chat-timeout-1' } as never,
       );
 
@@ -404,10 +405,10 @@ describe('the shell tool carries the gate to the card', () => {
       expect(String(result)).toContain('execution_id: exec-fake-1');
     });
 
-    it('still runs a timeout_ms at the foreground limit in the foreground', async () => {
+    it('still runs a timeout at the foreground limit in the foreground', async () => {
       const { runner, starts } = backgroundRunner();
 
-      const result = await runner.handler({ command: 'echo hi', timeout_ms: 600000 });
+      const result = await runner.handler({ command: 'echo hi', timeout: 600000 });
 
       expect(starts).toHaveLength(0);
       expect(String(result)).toContain('exit 0');

@@ -27,9 +27,9 @@ const MAX_MONITOR_WAIT_MS = 60_000;
  * (U15-10).
  */
 export const NOTIFY_ON_EXIT_DESCRIPTION =
-  'On by default with background=true; pass false to opt out (a server you do not ' +
-  'want to hear about, for example). Only a background command can notify: true ' +
-  'without background=true, or with no chat, is an error. On exit, Forge posts ' +
+  'On by default with run_in_background: true; pass false to opt out (a server you do ' +
+  'not want to hear about, for example). Only a background command can notify: true ' +
+  'without run_in_background: true, or with no chat, is an error. On exit, Forge posts ' +
   'status and last output into this chat, starting a new turn if idle. For a job ' +
   'you do not need now, or a watcher script that exits when what it watches ' +
   'changes: start it, tell the user, end your turn instead of polling. No notice ' +
@@ -51,7 +51,7 @@ export function makeMonitorExecutionTool(): RegisteredTool {
             execution_id: {
               type: 'string',
               description:
-                'ID returned by shell with background=true; a unique prefix of a retained id resolves to it.',
+                'ID returned by shell with run_in_background: true; a unique prefix of a retained id resolves to it.',
             },
             wait_ms: {
               type: 'integer',
@@ -138,7 +138,7 @@ export function makeStopExecutionTool(): RegisteredTool {
             execution_id: {
               type: 'string',
               description:
-                'ID returned by shell with background=true; a unique prefix of a retained id resolves to it.',
+                'ID returned by shell with run_in_background: true; a unique prefix of a retained id resolves to it.',
             },
           },
           required: ['execution_id'],

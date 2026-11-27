@@ -221,8 +221,8 @@ export class ToolRegistry {
    * sends a declared boolean or array as anything else; else undefined.
    * llama-server's grammar makes such a call impossible, but not every backend
    * constrains decoding. A missing required field can otherwise fail inside
-   * the handler without naming the field. A malformed `background` boolean
-   * also used to silently select the foreground path.
+   * the handler without naming the field. A malformed `run_in_background`
+   * boolean also used to silently select the foreground path.
    */
   invalidArgs(
     tool: RegisteredTool,
@@ -241,7 +241,8 @@ export class ToolRegistry {
     const advertisedParameters = tool.describe ? tool.describe().function.parameters : parameters;
     applyArgumentRewrites(name, advertisedParameters.properties, present);
     // A quoted boolean is the largest single refusal class we measured (11 hits in one clean
-    // window on `shell background` alone, and the same shape on `read_file numbered`), and it is
+    // window on `shell`'s background flag alone, and the same shape on `read_file`'s numbering
+    // flag), and it is
     // never ambiguous: its lowercase form is "true" or "false", and the property is declared
     // boolean. Coerce it here — `present` is the live `args` object, so the handler receives the
     // real boolean and the call simply works. Case is ignored because the 0.17.147 lab refused

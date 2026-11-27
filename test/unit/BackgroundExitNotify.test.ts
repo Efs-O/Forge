@@ -83,10 +83,10 @@ describe('background shell exit notification', () => {
     try {
       const tool = makeShellTool();
       await expect(tool.handler({ command: 'echo hi', notify_on_exit: true }, { beforeMutate: () => {} }))
-        .rejects.toThrow('requires background=true');
-      await expect(tool.handler({ command: 'echo hi', background: true, notify_on_exit: true }, { beforeMutate: () => {} }))
+        .rejects.toThrow('requires run_in_background=true');
+      await expect(tool.handler({ command: 'echo hi', run_in_background: true, notify_on_exit: true }, { beforeMutate: () => {} }))
         .rejects.toThrow('requires a conversation');
-      await tool.handler({ command: 'echo hi', background: true, notify_on_exit: true }, {
+      await tool.handler({ command: 'echo hi', run_in_background: true, notify_on_exit: true }, {
         beforeMutate: () => {}, conversationId: 'the-chat',
       });
       expect(startSpy).toHaveBeenCalledWith(expect.objectContaining({ notifyConversationId: 'the-chat' }));
@@ -209,7 +209,7 @@ describe('background shell exit notification', () => {
     try {
       await inWorkspace(async () => {
         await makeShellTool().handler(
-          { command: 'echo armed', background: true },
+          { command: 'echo armed', run_in_background: true },
           { beforeMutate: () => {}, conversationId: 'wake-chat' },
         );
         await vi.waitFor(() => expect(listener).toHaveBeenCalledTimes(1), { timeout: 10_000 });
@@ -229,7 +229,7 @@ describe('background shell exit notification', () => {
     try {
       await inWorkspace(async () => {
         const started = await makeShellTool().handler(
-          { command: 'echo quiet', background: true, notify_on_exit: false },
+          { command: 'echo quiet', run_in_background: true, notify_on_exit: false },
           { beforeMutate: () => {}, conversationId: 'silent-chat' },
         );
         const id = executionIdOf(started);
@@ -252,7 +252,7 @@ describe('background shell exit notification', () => {
     try {
       await inWorkspace(async () => {
         await expect(
-          makeShellTool().handler({ command: 'echo hi', background: true }, { beforeMutate: () => {} }),
+          makeShellTool().handler({ command: 'echo hi', run_in_background: true }, { beforeMutate: () => {} }),
         ).resolves.toContain('exec-no-chat');
         expect(startSpy.mock.calls[0]?.[0]).not.toHaveProperty('notifyConversationId');
       });
@@ -276,13 +276,13 @@ describe('background shell exit notification', () => {
       await inWorkspace(async () => {
         const tool = makeShellTool();
         await tool.handler(
-          { command: 'echo hi', background: true },
+          { command: 'echo hi', run_in_background: true },
           { beforeMutate: () => {}, conversationId: 'job-chat' },
         );
         expect(startSpy.mock.calls[0]?.[0]).not.toHaveProperty('notifyConversationId');
         startSpy.mockClear();
         await tool.handler(
-          { command: 'echo hi', background: true, notify_on_exit: true },
+          { command: 'echo hi', run_in_background: true, notify_on_exit: true },
           { beforeMutate: () => {}, conversationId: 'job-chat' },
         );
         expect(startSpy.mock.calls[0]?.[0]).toMatchObject({ notifyConversationId: 'job-chat' });
@@ -404,7 +404,7 @@ describe('background shell exit notification', () => {
   });
 
   it('the descriptions say the wake is on by default, how to opt out, and when it will not come', () => {
-    expect(NOTIFY_ON_EXIT_DESCRIPTION).toMatch(/^On by default with background=true/u);
+    expect(NOTIFY_ON_EXIT_DESCRIPTION).toMatch(/^On by default with run_in_background: true/u);
     expect(NOTIFY_ON_EXIT_DESCRIPTION).toMatch(/pass false to opt out/u);
     expect(NOTIFY_ON_EXIT_DESCRIPTION).toMatch(/owner stopped the turn/u);
     // The U15-10 negative cases: a model that expects a notice that never comes
@@ -412,7 +412,7 @@ describe('background shell exit notification', () => {
     expect(NOTIFY_ON_EXIT_DESCRIPTION).toMatch(/window reloads/u);
     expect(NOTIFY_ON_EXIT_DESCRIPTION).toMatch(/you stop the job/u);
     expect(NOTIFY_ON_EXIT_DESCRIPTION).toMatch(/monitor_execution already saw it end/u);
-    expect(NOTIFY_ON_EXIT_DESCRIPTION).not.toMatch(/^Only with background=true\./u);
+    expect(NOTIFY_ON_EXIT_DESCRIPTION).not.toMatch(/^Only with run_in_background: true\./u);
     expect(makeMonitorExecutionTool().definition.function.description).toMatch(
       /wakes the chat on its own/u,
     );

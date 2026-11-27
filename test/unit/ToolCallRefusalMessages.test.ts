@@ -535,20 +535,20 @@ describe('ToolRegistry.invalidArgs quoted-type refusals', () => {
   const registry = new ToolRegistry();
   const execTool = makeBoolTool('shell', {
     command: { type: 'string' },
-    background: { type: 'boolean' },
+    run_in_background: { type: 'boolean' },
     notify_on_exit: { type: 'boolean' },
   });
 
   it('accepts "True" as a declared boolean', () => {
-    const args = { command: 'npx', background: 'True' };
+    const args = { command: 'npx', run_in_background: 'True' };
     expect(registry.invalidArgs(execTool, args)).toBeUndefined();
-    expect(args).toEqual({ command: 'npx', background: true });
+    expect(args).toEqual({ command: 'npx', run_in_background: true });
   });
 
   it('accepts "False" as a declared boolean', () => {
-    const args = { command: 'npx', background: 'False' };
+    const args = { command: 'npx', run_in_background: 'False' };
     expect(registry.invalidArgs(execTool, args)).toBeUndefined();
-    expect(args).toEqual({ command: 'npx', background: false });
+    expect(args).toEqual({ command: 'npx', run_in_background: false });
   });
 
   it.each([
@@ -559,12 +559,12 @@ describe('ToolRegistry.invalidArgs quoted-type refusals', () => {
     ['empty string', ''],
     ['a word with spaces', ' not a boolean '],
   ])('refuses %s for a declared boolean', (_label, value) => {
-    expect(registry.invalidArgs(execTool, { command: 'npx', background: value })).toBe(
-      'Error: shell: "background" must be a JSON boolean, not a string. Resend the call with background as true or false.',
+    expect(registry.invalidArgs(execTool, { command: 'npx', run_in_background: value })).toBe(
+      'Error: shell: "run_in_background" must be a JSON boolean, not a string. Resend the call with run_in_background as true or false.',
     );
   });
 
-  // Spaces around the word carry no meaning: the model that wrote `background: "TRUE "`
+  // Spaces around the word carry no meaning: the model that wrote `run_in_background: "TRUE "`
   // meant the job to run in the background, and a refusal costs a round either way.
   it.each([
     ['true ', true],
@@ -572,29 +572,29 @@ describe('ToolRegistry.invalidArgs quoted-type refusals', () => {
     ['  TRUE  ', true],
     [' false ', false],
   ])('accepts the quoted boolean %j whatever spaces surround it', (value, expected) => {
-    const args = { command: 'npx', background: value };
+    const args = { command: 'npx', run_in_background: value };
     expect(registry.invalidArgs(execTool, args)).toBeUndefined();
-    expect(args.background).toBe(expected);
+    expect(args.run_in_background).toBe(expected);
   });
 
   it('refuses other string spellings with the same required JSON shape', () => {
-    expect(registry.invalidArgs(execTool, { command: 'npx', background: 'yes' })).toBe(
-      'Error: shell: "background" must be a JSON boolean, not a string. Resend the call with background as true or false.',
+    expect(registry.invalidArgs(execTool, { command: 'npx', run_in_background: 'yes' })).toBe(
+      'Error: shell: "run_in_background" must be a JSON boolean, not a string. Resend the call with run_in_background as true or false.',
     );
   });
 
   it('names the actual JSON type when a number is sent for a boolean', () => {
-    expect(registry.invalidArgs(execTool, { command: 'npx', background: 1 })).toBe(
-      'Error: shell: "background" must be a JSON boolean, not a number. Resend the call with background as true or false.',
+    expect(registry.invalidArgs(execTool, { command: 'npx', run_in_background: 1 })).toBe(
+      'Error: shell: "run_in_background" must be a JSON boolean, not a number. Resend the call with run_in_background as true or false.',
     );
   });
 
   it('refuses the first wrong field and lets a corrected retry expose the next one', () => {
-    const args = { command: 'npx', background: 'yes', notify_on_exit: 'no' };
+    const args = { command: 'npx', run_in_background: 'yes', notify_on_exit: 'no' };
     expect(registry.invalidArgs(execTool, args)).toBe(
-      'Error: shell: "background" must be a JSON boolean, not a string. Resend the call with background as true or false.',
+      'Error: shell: "run_in_background" must be a JSON boolean, not a string. Resend the call with run_in_background as true or false.',
     );
-    expect(registry.invalidArgs(execTool, { ...args, background: false })).toContain(
+    expect(registry.invalidArgs(execTool, { ...args, run_in_background: false })).toContain(
       '"notify_on_exit" must be a JSON boolean',
     );
   });

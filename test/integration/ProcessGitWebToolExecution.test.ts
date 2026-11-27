@@ -77,7 +77,7 @@ describe('isolated process, Git, and web tool execution', () => {
           {
             command: `node -e "process.stdout.write('fixture command')"`,
             cwd: '.',
-            timeout_ms: 10_000,
+            timeout: 10_000,
           },
           { beforeMutate: () => {} },
         ),

@@ -115,7 +115,7 @@ describe.skipIf(!TEST_BASH)('shell bash execution', () => {
         let timeoutOutput: string | undefined;
         let timeoutFailure: unknown;
         const timeoutRun = tool
-          .handler({ ...sleeper('timeout.pid'), timeout_ms: 1000 }, context())
+          .handler({ ...sleeper('timeout.pid'), timeout: 1000 }, context())
           .then(
             (output) => {
               timeoutOutput = output;
@@ -225,13 +225,13 @@ describe('shell tool validation and PowerShell', () => {
       const tool = makeShellTool({ manager, bashPath: TEST_BASH });
       await expect(
         tool.handler({ command: 'echo hi', notify_on_exit: true }, context()),
-      ).rejects.toThrow('requires background=true');
+      ).rejects.toThrow('requires run_in_background=true');
       await expect(
-        tool.handler({ ...bashArgs('echo hi'), background: true, notify_on_exit: true }, context()),
+        tool.handler({ ...bashArgs('echo hi'), run_in_background: true, notify_on_exit: true }, context()),
       ).rejects.toThrow('requires a conversation');
       await expect(
         tool.handler(
-          { ...bashArgs('echo hi'), background: true, notify_on_exit: true },
+          { ...bashArgs('echo hi'), run_in_background: true, notify_on_exit: true },
           context({ conversationId: 'chat' }),
         ),
       ).resolves.toContain('exec-shell');
@@ -266,25 +266,25 @@ describe('shell tool validation and PowerShell', () => {
         // No flag at all: the chat is armed, because an agent that forgets a
         // flag it cannot add later spent its rounds polling the job instead.
         await tool.handler(
-          { ...bashArgs('echo hi'), background: true },
+          { ...bashArgs('echo hi'), run_in_background: true },
           context({ conversationId: 'chat' }),
         );
         expect(start.mock.calls[0]?.[0]).toMatchObject({ notifyConversationId: 'chat' });
         start.mockClear();
         await tool.handler(
-          { ...bashArgs('echo hi'), background: true, notify_on_exit: false },
+          { ...bashArgs('echo hi'), run_in_background: true, notify_on_exit: false },
           context({ conversationId: 'chat' }),
         );
         expect(start.mock.calls[0]?.[0]).not.toHaveProperty('notifyConversationId');
         start.mockClear();
         // No conversation to wake: nothing is armed and nothing is an error.
-        await tool.handler({ ...bashArgs('echo hi'), background: true }, context());
+        await tool.handler({ ...bashArgs('echo hi'), run_in_background: true }, context());
         expect(start.mock.calls[0]?.[0]).not.toHaveProperty('notifyConversationId');
         start.mockClear();
         // A job run keeps the opt-in default, so its RESULT: line is not
         // followed by an unscheduled turn that reports the same run again.
         await tool.handler(
-          { ...bashArgs('echo hi'), background: true },
+          { ...bashArgs('echo hi'), run_in_background: true },
           context({ conversationId: 'job-chat' }),
         );
         expect(start.mock.calls[0]?.[0]).not.toHaveProperty('notifyConversationId');

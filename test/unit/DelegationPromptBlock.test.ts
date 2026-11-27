@@ -32,7 +32,7 @@ const generalRulesTailLines = [
   '- Commit, build or install requests do not authorize a push; get approval for the exact range.',
   '- Name leftovers (a branch, a file, a memory note, a background job) in the final report or clean them up.',
   '- Separate measured values from preferences and enforced gates.',
-  '- `shell.timeout_ms` is 1,000–600,000 ms; run longer work in the background.',
+  '- `shell.timeout` is 1,000–600,000 ms; run longer work in the background.',
   '- `ask_user`: 1–4 questions, labels ≤80 chars, descriptions ≤500; `message_chat` needs `action` and caps messages at 16,000.',
   '- Use bare JSON booleans and JSON arrays for tool arguments.',
   '- Handle Windows-shaped paths with Windows semantics on every OS; configure identity inside temporary Git repositories.',

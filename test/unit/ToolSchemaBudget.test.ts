@@ -210,7 +210,13 @@ import { makeMaximalRegistry } from '../support/maximalToolRegistry';
 // 2026-11-28: 66,453 (-359) after write_file took file_path and delete_file lost its `paths`
 // batch (this commit): the `paths` property and its 1-50 bounds are gone, and both
 // descriptions lost the one-form sentences the old two shapes needed.
-const MEASURED_CHARS = 66_453;
+// 2026-11-28: 66,496 (+43) after shell took `timeout` and `run_in_background`. Nothing
+// was cut: the new names are longer than the ones they replace, and the extra 43 chars
+// are all name text — the `run_in_background` property key, its mention in the timeout
+// hint, the two `run_in_background: true` phrases in `notify_on_exit`'s description and
+// the two `execution_id` descriptions that say where the id comes from. 4,104 chars of
+// headroom left under the 70,600 ceiling.
+const MEASURED_CHARS = 66_496;
 // 2026-11-09: 64,954 (+64) after read_tool_result clarified that message_index
 // reads tool results and tool_call_id accepts a unique prefix.
 // Phase 3 STOP: the historical full 88-tool wire schema was 67,128 chars.

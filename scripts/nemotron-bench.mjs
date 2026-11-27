@@ -222,7 +222,7 @@ export function scenarios() {
       strict('write_file', { file_path: 'seed.txt', content: 'append\n', mode: 'append' }),
     ),
     scenario('tool-edit-file', 'edit_file', strict('edit_file', { file_path: 'seed.txt', old_string: 'seed', new_string: 'edited' })),
-    scenario('tool-run-terminal', 'shell', strict('shell', { command: 'echo forge', timeout_ms: 5000 })),
+    scenario('tool-run-terminal', 'shell', strict('shell', { command: 'echo forge', timeout: 5000 })),
     scenario('tool-run-tests', 'run_tests', strict('run_tests', { command: 'node --version', timeout_ms: 5000 })),
     scenario(
       'coding-write-module',
