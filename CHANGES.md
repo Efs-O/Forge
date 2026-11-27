@@ -1,5 +1,21 @@
 # Forge — Recent Changes
 
+## 0.17.229
+
+**An opened tool group stays open while a long turn streams.** In a turn with more
+than 100 messages, clicking "Working · N calls" to read a failed call opened the
+group, and it closed again by itself as the next calls arrived. It now stays open.
+
+**A cloud model's turn no longer ends on a tool call that arrived without an id.**
+A provider can stream a tool call with no id; Forge kept the empty id, and the next
+request was refused with HTTP 400, which ended the turn (it ended a 565-round run).
+Such a call now gets an id of its own.
+
+**`forge.sh say --new` opens the chat in the window of your folder.** With two Forge
+windows open, a new chat went to the window your session was already linked to. It
+now goes to the window whose workspace holds the folder you ran it from, and a
+session linked in two windows is routed by `--to` or by folder.
+
 ## 0.17.228
 
 **Long shell commands are no longer refused for asking a timeout that is too long.**
