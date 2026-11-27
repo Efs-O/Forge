@@ -10,7 +10,9 @@ Usage: python scripts/tool-shapes-bench/reset_b.py
 """
 import hashlib
 import json
+import os
 import shutil
+import stat
 import subprocess
 import sys
 from pathlib import Path
@@ -35,7 +37,8 @@ def reset():
     if TARGET.parent.name != '.bench' or TARGET.name != 'forge':
         sys.exit(f'refusing to reset {TARGET}: not .bench/forge')
     if TARGET.exists():
-        shutil.rmtree(TARGET)
+        # git writes object files read-only; Windows refuses to unlink those.
+        shutil.rmtree(TARGET, onerror=lambda fn, path, _: (os.chmod(path, stat.S_IWRITE), fn(path)))
     subprocess.run(['git', 'clone', '-q', '--shared', '--no-checkout', str(REPO_ROOT), str(TARGET)],
                    check=True)
     subprocess.run(['git', '-C', str(TARGET), 'checkout', '-q', BASE_COMMIT], check=True)
