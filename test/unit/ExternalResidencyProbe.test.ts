@@ -137,6 +137,76 @@ function makeContext(
 }
 
 describe('external residency reconciliation', () => {
+  it('does not unload a same-endpoint sibling when the residency map is not current', async () => {
+    const board = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-residency-same-endpoint-stale-'));
+    const models = config();
+    models.models[1]!.endpoint = 'http://127.0.0.1:8090/another-path';
+    const state = makeServerState();
+    const requests: string[] = [];
+    const external = new ExternalModelServers(
+      () => models,
+      async () => undefined,
+      makeFetch(new Map([['http://127.0.0.1:8090', state]]), requests),
+    );
+    vi.spyOn(external, 'ensureStarted').mockResolvedValue();
+    const registry = new SharedRuntimeRegistry(board);
+
+    try {
+      await prepareExternalForRequest('y', makeContext(external, registry));
+
+      expect(requests).not.toContain('POST http://127.0.0.1:8090/unload');
+    } finally {
+      fs.rmSync(board, { recursive: true, force: true });
+    }
+  });
+
+  it('does not unload a loaded same-endpoint sibling when the residency map is current', async () => {
+    const board = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-residency-same-endpoint-current-'));
+    const models = config();
+    models.models[1]!.endpoint = 'http://127.0.0.1:8090/another-path';
+    const state = makeServerState();
+    const requests: string[] = [];
+    const external = new ExternalModelServers(
+      () => models,
+      async () => undefined,
+      makeFetch(new Map([['http://127.0.0.1:8090', state]]), requests),
+    );
+    const registry = new SharedRuntimeRegistry(board);
+    external.setResidencyChangeHook(() => registry.bumpExternalResidencyGeneration());
+    external.markInUse('x');
+    vi.spyOn(external, 'ensureStarted').mockResolvedValue();
+
+    try {
+      await prepareExternalForRequest('y', makeContext(external, registry));
+
+      expect(external.loadedNames()).toContain('x');
+      expect(requests).not.toContain('POST http://127.0.0.1:8090/unload');
+    } finally {
+      fs.rmSync(board, { recursive: true, force: true });
+    }
+  });
+
+  it('still unloads an overlapping server on a different endpoint', async () => {
+    const board = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-residency-different-endpoint-'));
+    const models = config();
+    const state = makeServerState();
+    const requests: string[] = [];
+    const external = new ExternalModelServers(
+      () => models,
+      async () => undefined,
+      makeFetch(new Map([['http://127.0.0.1:8090', state]]), requests),
+    );
+    vi.spyOn(external, 'ensureStarted').mockResolvedValue();
+
+    try {
+      await prepareExternalForRequest('y', makeContext(external, new SharedRuntimeRegistry(board)));
+
+      expect(requests).toContain('POST http://127.0.0.1:8090/unload');
+    } finally {
+      fs.rmSync(board, { recursive: true, force: true });
+    }
+  });
+
   it('re-reads another window’s loaded model before freeing overlapping GPUs', async () => {
     const board = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-residency-unit-'));
     const models = config();

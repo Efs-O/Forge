@@ -2,7 +2,7 @@ import * as fs from 'fs';
 import * as http from 'http';
 import * as os from 'os';
 import * as path from 'path';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { prepareExternalForRequest } from '../../src/backend/BackendPoolExternal';
 import { ExternalModelServers } from '../../src/backend/ExternalModelServers';
 import { SharedRuntimeRegistry } from '../../src/backend/SharedRuntimeRegistry';
@@ -95,7 +95,7 @@ describe('managed external residency across two windows', () => {
     fs.rmSync(root, { recursive: true, force: true });
   });
 
-  it('unloads X before Y starts when A remembers X as unloaded and B loaded it', async () => {
+  it('does not unload a same-endpoint sibling when A remembers X as unloaded and B loaded it', async () => {
     const models = config(fake.port);
     const windowA = new ExternalModelServers(
       () => models,
@@ -106,11 +106,6 @@ describe('managed external residency across two windows', () => {
       async () => undefined,
     );
     const registryA = new SharedRuntimeRegistry(root);
-    const originalEnsureStarted = windowA.ensureStarted.bind(windowA);
-    vi.spyOn(windowA, 'ensureStarted').mockImplementation(async (name) => {
-      state.events.push(`start:${name}`);
-      await originalEnsureStarted(name);
-    });
 
     await windowA.unload('x');
     state.events.length = 0;
@@ -119,23 +114,27 @@ describe('managed external residency across two windows', () => {
     state.status = { service: 'strata', model: 'model-x', loaded: true };
     windowB.markInUse('x');
 
-    await prepareExternalForRequest('y', {
-      external: windowA,
-      slots: new Map(),
-      ollamaSlots: new Map(),
-      sharedSlots: new Map(),
-      registry: registryA,
-      sharedRuntimeEnabled: false,
-      runtimeKey: () => 'unused',
-      freeSlot: () => {},
-      isBusy: () => false,
-      isDelegationPinned: () => false,
-      isOllamaModel: () => false,
-    });
+    await expect(
+      prepareExternalForRequest('y', {
+        external: windowA,
+        slots: new Map(),
+        ollamaSlots: new Map(),
+        sharedSlots: new Map(),
+        registry: registryA,
+        sharedRuntimeEnabled: false,
+        runtimeKey: () => 'unused',
+        freeSlot: () => {},
+        isBusy: () => false,
+        isDelegationPinned: () => false,
+        isOllamaModel: () => false,
+      }),
+    ).rejects.toThrow(
+      /the server there is serving "model-x", and no model entry on that endpoint can stop it/,
+    );
 
-    expect(state.events).toEqual(['unload:model-x', 'start:y']);
-    expect(state.unloads).toBe(1);
-    expect(windowA.isConfirmedLoaded('y')).toBe(true);
+    expect(state.events).toEqual([]);
+    expect(state.unloads).toBe(0);
+    expect(windowA.isConfirmedLoaded('y')).toBe(false);
   });
 
   // The 2026-11-27 8090 incident, end to end against a real server: a launcher
@@ -170,11 +169,11 @@ describe('managed external residency across two windows', () => {
     ).rejects.toThrow(
       /the server there is serving "model-x", and no model entry on that endpoint can stop it/,
     );
-    // Nothing was started and the port was left alone: the free path still
-    // POSTed its unload of X (this window cannot prove its residency map
-    // current, so every overlapping server is offered), but Y was never claimed
-    // onto a port that would have answered it with X.
-    expect(state.events).toEqual(['unload:empty']);
+    // The same-endpoint sibling is never unloaded, even when this window
+    // cannot prove its residency map current. With no stop_command for X,
+    // ensureStarted refuses to answer Y from a port still claiming X.
+    expect(state.events).toEqual([]);
+    expect(state.unloads).toBe(0);
     expect(windowA.isConfirmedLoaded('y')).toBe(false);
   });
 

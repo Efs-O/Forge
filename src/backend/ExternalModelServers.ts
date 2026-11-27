@@ -120,6 +120,18 @@ export class ExternalModelServers {
     return this.managed(name)?.gpus;
   }
 
+  /** Whether two managed entries address the same server origin. Paths may
+   *  differ, but unloading either entry sends its POST to the same process. */
+  sameEndpointOrigin(a: string, b: string): boolean {
+    const endpointA = this.managed(a)?.endpoint;
+    const endpointB = this.managed(b)?.endpoint;
+    return (
+      endpointA !== undefined &&
+      endpointB !== undefined &&
+      new URL(endpointA).origin === new URL(endpointB).origin
+    );
+  }
+
   managedNames(): string[] {
     return this.getConfig()
       .models.map((model) => model.name)

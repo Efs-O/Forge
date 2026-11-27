@@ -84,6 +84,11 @@ export async function prepareExternalForRequest(
   // answers from the engine; an engine that names no GPUs blocks everything, as it
   // did before the field existed.
   const shares = sharesGpusWith(external, key);
+  // A sibling entry on this origin is the same server, not another consumer of
+  // VRAM. Its unload_path POST would unload the server this request is about to
+  // use. `ensureStarted` handles a different served model by handing the shared
+  // port over to this entry.
+  const isSameServer = (name: string) => external.sameEndpointOrigin(key, name);
   // The residency re-read goes BEFORE the machine-wide lock. It is a network wait —
   // `probeExternalResidencyEndpoints` runs a 2 s read of `/v1/models` per endpoint and
   // a second 2 s read of `/v1/status` when the list comes back empty, so up to ~4 s —
@@ -94,7 +99,9 @@ export async function prepareExternalForRequest(
   // while this probe was in flight is still caught — by the check BL-020 moved in for a load
   // that has not published its residency yet, and by the token below for one that finished and
   // released its hold while we were looking.
-  const freeNames = external.managedNames().filter((name) => name !== key && shares(name));
+  const freeNames = external
+    .managedNames()
+    .filter((name) => name !== key && !isSameServer(name) && shares(name));
   // The token is read BEFORE the probe and compared INSIDE the lock, after the holder scan.
   // Every window that loads a managed server, unloads one, or releases a turn hold publishes a
   // new token, and a publisher that cannot write removes the file so readers see `''` — unknown.
@@ -124,7 +131,9 @@ export async function prepareExternalForRequest(
       // gain. `gpusOf` is reached only for a name that is not this one, so a
       // window with a single managed server loaded never asks about GPUs at all.
       otherExternal: mapIsCurrent
-        ? external.loadedNames().filter((name) => name !== key && shares(name))
+        ? external
+            .loadedNames()
+            .filter((name) => name !== key && !isSameServer(name) && shares(name))
         : freeNames,
       busy: (model) => ctx.isBusy(model),
       stopLocal: () => stopOwnedSlots(ctx),

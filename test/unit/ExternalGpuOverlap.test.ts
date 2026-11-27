@@ -217,6 +217,7 @@ describe('prepareExternalForRequest unloads only an overlapping server', () => {
       residencyPublicationTrusted: () => true,
       loadedNames: () => spec.map((entry) => entry.name),
       gpusOf: (name: string) => byName.get(name)?.gpus,
+      sameEndpointOrigin: () => false,
       unload: async (name: string) => {
         unloaded.push(name);
       },
