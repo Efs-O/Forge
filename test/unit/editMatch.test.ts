@@ -14,7 +14,7 @@ describe('findEditMatch', () => {
     expect(findEditMatch(content, 'beta')).toEqual({ index: 6, length: 4 });
   });
 
-  it('matches LF old_str against CRLF content', () => {
+  it('matches LF old_string against CRLF content', () => {
     const content = 'alpha\r\nbeta\r\ngamma\r\n';
     const match = findEditMatch(content, 'beta\ngamma');
     expect(match).toBeDefined();
@@ -22,7 +22,7 @@ describe('findEditMatch', () => {
     expect(content.slice(match!.index, match!.index + match!.length)).toBe('beta\r\ngamma');
   });
 
-  it('matches CRLF old_str against LF content', () => {
+  it('matches CRLF old_string against LF content', () => {
     const content = 'alpha\nbeta\ngamma\n';
     const match = findEditMatch(content, 'beta\r\ngamma');
     expect(content.slice(match!.index, match!.index + match!.length)).toBe('beta\ngamma');
@@ -40,9 +40,9 @@ describe('findEditMatch', () => {
     expect(findEditMatch('alpha\nbeta\n', 'delta')).toBeUndefined();
   });
 
-  // Pre-existing semantics, unchanged here: an empty old_str is an exact match
+  // Pre-existing semantics, unchanged here: an empty old_string is an exact match
   // at offset 0, so it inserts rather than failing.
-  it('treats an empty old_str as the existing zero-length match', () => {
+  it('treats an empty old_string as the existing zero-length match', () => {
     expect(findEditMatch('alpha\r\nbeta\r\n', '')).toEqual({ index: 0, length: 0 });
   });
 
@@ -90,12 +90,12 @@ describe('findAllEditMatches', () => {
     expect(updated).toBe('X\r\nbeta\r\nX\r\n');
   });
 
-  // Claude's review of 5de6d8b4, item 3: a single-line old_str cannot straddle a
+  // Claude's review of 5de6d8b4, item 3: a single-line old_string cannot straddle a
   // line ending, so line endings cannot matter to where it matches — yet every
   // edit on a CRLF file used to pay a full normalisation of the file first, and
   // a 200-item edits[] paid it 200 times. The plain scan has to give the same
   // offsets into the original text, or the cheaper path is just a different bug.
-  it('gives the same original offsets for a single-line old_str on a CRLF file', () => {
+  it('gives the same original offsets for a single-line old_string on a CRLF file', () => {
     const content = 'alpha\r\nbeta\r\nalpha\r\nbeta\r\nalpha\r\n';
     const hits = findAllEditMatches(content, 'alpha');
     expect(hits).toEqual([
@@ -110,8 +110,8 @@ describe('findAllEditMatches', () => {
 
   // The other side of the same guard: a needle that DOES carry a line ending
   // still goes through the normalising scan, because that is the case where the
-  // byte length of a match differs from old_str's.
-  it('still normalises when old_str itself carries a line ending on a CRLF file', () => {
+  // byte length of a match differs from old_string's.
+  it('still normalises when old_string itself carries a line ending on a CRLF file', () => {
     const content = 'alpha\r\nbeta\r\n';
     expect(findAllEditMatches(content, 'alpha\r\nbeta')).toEqual([{ index: 0, length: 11 }]);
     expect(content.slice(0, 11)).toBe('alpha\r\nbeta');
@@ -130,7 +130,7 @@ describe('findAllEditMatches', () => {
     expect(findAllEditMatches('alpha\nbeta\n', 'delta')).toEqual([]);
   });
 
-  it('treats an empty old_str as one zero-length match at 0, not one per character', () => {
+  it('treats an empty old_string as one zero-length match at 0, not one per character', () => {
     expect(findAllEditMatches('alpha\r\nbeta\r\n', '')).toEqual([{ index: 0, length: 0 }]);
   });
 });
@@ -214,7 +214,7 @@ describe('describeEditMiss — the uniform indent shift', () => {
   // The 2026-09-05 config.yaml session: six consecutive edit_file calls failed
   // because `read_file numbered: true` separated the number from the line with
   // "| ", and the model could not tell that space from the line's own first
-  // column. Every old_str it built carried one extra leading space. The generic
+  // column. Every old_string it built carried one extra leading space. The generic
   // diagnosis called it "a later line differs" — true by trim(), and it sent
   // the model hunting a later line that was fine.
   const yaml = ['spawn:', '  num_ctx: 100000', '  n_batch: 2048', ''].join('\n');
@@ -247,7 +247,7 @@ describe('findIndentShiftedMatch', () => {
   const splice = (content: string, m: { index: number; length: number; newStr: string }) =>
     content.slice(0, m.index) + m.newStr + content.slice(m.index + m.length);
 
-  it('applies a uniform shift and shifts new_str by the same count', () => {
+  it('applies a uniform shift and shifts new_string by the same count', () => {
     const content = 'function f() {\n  r.duckT = 0;\n  r.vy = 1;\n}\n';
     const m = findIndentShiftedMatch(
       content,
@@ -260,7 +260,7 @@ describe('findIndentShiftedMatch', () => {
     );
   });
 
-  it('adds indentation when old_str has less', () => {
+  it('adds indentation when old_string has less', () => {
     const content = 'if x:\n    y = 1\n    z = 2\n';
     const m = findIndentShiftedMatch(content, 'y = 1\nz = 2', 'y = 10\nz = 20');
     expect(m?.shift).toBe(4);
@@ -278,14 +278,14 @@ describe('findIndentShiftedMatch', () => {
     expect(findIndentShiftedMatch(content, '      value = 1', '      value = 2')).toBeUndefined();
   });
 
-  it('refuses tabs in the file against spaces in old_str', () => {
+  it('refuses tabs in the file against spaces in old_string', () => {
     const content = 'f() {\n\treturn value;\n}\n';
     expect(
       findIndentShiftedMatch(content, '    return value;', '    return other;'),
     ).toBeUndefined();
   });
 
-  it('refuses a removing shift new_str cannot take', () => {
+  it('refuses a removing shift new_string cannot take', () => {
     const content = 'x {\n  keep = 1;\n}\n';
     expect(
       findIndentShiftedMatch(content, '    keep = 1;', '    keep = 2;\n outer = 3;'),

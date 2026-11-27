@@ -221,7 +221,7 @@ export function scenarios() {
       'write_file',
       strict('write_file', { path: 'seed.txt', content: 'append\n', mode: 'append' }),
     ),
-    scenario('tool-edit-file', 'edit_file', strict('edit_file', { path: 'seed.txt', old_text: 'seed', new_text: 'edited' })),
+    scenario('tool-edit-file', 'edit_file', strict('edit_file', { file_path: 'seed.txt', old_string: 'seed', new_string: 'edited' })),
     scenario('tool-run-terminal', 'shell', strict('shell', { command: 'echo forge', timeout_ms: 5000 })),
     scenario('tool-run-tests', 'run_tests', strict('run_tests', { command: 'node --version', timeout_ms: 5000 })),
     scenario(
@@ -242,8 +242,9 @@ export function scenarios() {
     scenario(
       'coding-edit-constant',
       'edit_file',
-      strict('edit_file', { path: 'seed.txt', old_text: 'seed', new_text: 'ready' }),
-      (args) => args.path === 'seed.txt' && args.old_text === 'seed' && args.new_text === 'ready',
+      strict('edit_file', { file_path: 'seed.txt', old_string: 'seed', new_string: 'ready' }),
+      (args) =>
+        args.file_path === 'seed.txt' && args.old_string === 'seed' && args.new_string === 'ready',
     ),
     scenario(
       'coding-run-test',

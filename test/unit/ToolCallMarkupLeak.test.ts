@@ -130,18 +130,18 @@ describe('a tool call whose value swallowed a parameter block', () => {
     const handler = vi.fn().mockResolvedValue('edited');
     register(
       'edit_file',
-      { path: { type: 'string' }, old_str: { type: 'string' }, new_str: { type: 'string' } },
+      { file_path: { type: 'string' }, old_string: { type: 'string' }, new_string: { type: 'string' } },
       handler,
     );
 
     const messages = await call('edit_file', {
-      path: 'src/a.ts',
-      old_str: 'x',
-      new_str: `line one\nline two\n${OPEN}path>\nsrc/a.ts`,
+      file_path: 'src/a.ts',
+      old_string: 'x',
+      new_string: `line one\nline two\n${OPEN}file_path>\nsrc/a.ts`,
     });
 
     expect(handler).not.toHaveBeenCalled();
-    expect(messages[1]?.content).toContain('the value of "new_str"');
+    expect(messages[1]?.content).toContain('the value of "new_string"');
   });
 
   it('refuses a value that ends on a closing tag while holding an opening one', async () => {

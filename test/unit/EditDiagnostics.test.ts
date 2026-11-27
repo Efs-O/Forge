@@ -750,9 +750,9 @@ describe('the three write tools call it from the same point', () => {
     fs.writeFileSync(target, 'const q = 1;\n');
     const result = String(
       await makeEditFileTool(() => [], undefined, watching('NEW')).handler({
-        path: target,
-        old_str: 'const q = 1;',
-        new_str: 'const qq = 1;',
+        file_path: target,
+        old_string: 'const q = 1;',
+        new_string: 'const qq = 1;',
       }),
     );
     expect(result).toBe(`Replaced in ${target}\nNEW`);
@@ -802,7 +802,7 @@ describe('the three write tools call it from the same point', () => {
     const controller = new AbortController();
     fs.writeFileSync(target, 'const q = 1;\n');
     await makeEditFileTool(() => [], undefined, watching('')).handler(
-      { path: target, old_str: 'const q = 1;', new_str: 'const qq = 1;' },
+      { file_path: target, old_string: 'const q = 1;', new_string: 'const qq = 1;' },
       { abortSignal: controller.signal },
     );
     await makeWriteFileTool(() => [], undefined, watching('')).handler(
@@ -834,9 +834,9 @@ describe('the three write tools call it from the same point', () => {
   it('awaits the watcher before the bytes change, in all three tools', async () => {
     fs.writeFileSync(target, 'const q = 1;\n');
     await makeEditFileTool(() => [], undefined, watchingAndCapturing('')).handler({
-      path: target,
-      old_str: 'const q = 1;',
-      new_str: 'const qq = 1;',
+      file_path: target,
+      old_string: 'const q = 1;',
+      new_string: 'const qq = 1;',
     });
     expect(seenCaptures[0]).toBe('const q = 1;\n');
     await makeWriteFileTool(() => [], undefined, watchingAndCapturing('')).handler({
@@ -867,9 +867,9 @@ describe('the three write tools call it from the same point', () => {
     fs.writeFileSync(target, 'const q = 1;\n');
     const edited = String(
       await makeEditFileTool().handler({
-        path: target,
-        old_str: 'const q = 1;',
-        new_str: 'const qq = 1;',
+        file_path: target,
+        old_string: 'const q = 1;',
+        new_string: 'const qq = 1;',
       }),
     );
     expect(edited).toBe(`Replaced in ${target}`);

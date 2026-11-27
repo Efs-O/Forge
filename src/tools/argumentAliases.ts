@@ -28,6 +28,63 @@ const ARG_REWRITES: Readonly<Record<string, Readonly<Record<string, string>>>> =
   grep_search: { path: 'include', glob: 'include' },
 };
 
+/**
+ * A tool whose arguments were renamed outright, with the exact refusal its old
+ * shape gets. `docs/plans/STANDARD_TOOL_SHAPES_PLAN.md` § "Old-shape refusals":
+ * one table, checked in `toolCallPreflight` before `invalidArgs`, approval and
+ * the handler, and again in `ToolRegistry.dispatch` for the callers that skip
+ * preflight (`benchmark/toolHost.ts`, `contactWebTools.ts`). No old shape runs
+ * by any route, so a handler never has to accept two names.
+ *
+ * `keys` are matched wherever they sit: registry validation does not look at
+ * keys inside array items (`ToolRegistry.ts:102`), and the later rows in that
+ * table (`update_plan` `text`, `ask_user` `prompt`) only appear inside an
+ * entry. A row for a tool still carries its own refusal line, so the model
+ * that copied an old call out of its history gets the shape it needs back.
+ */
+const RETIRED_SHAPES: Readonly<
+  Record<string, { readonly keys: readonly string[]; readonly refusal: string }>
+> = {
+  edit_file: {
+    keys: ['path', 'old_str', 'new_str', 'edits'],
+    refusal:
+      'Error: edit_file takes file_path, old_string and new_string; path, old_str, new_str and edits are gone. Make several edits with several calls.',
+  },
+};
+
+/** Every key name a call carries, at the top level and inside every entry. */
+function collectKeyNames(value: unknown, into: Set<string>): void {
+  if (Array.isArray(value)) {
+    for (const entry of value) collectKeyNames(entry, into);
+    return;
+  }
+  if (!plainObject(value)) return;
+  for (const [key, child] of Object.entries(value)) {
+    into.add(key);
+    collectKeyNames(child, into);
+  }
+}
+
+/**
+ * The refusal for a call still written in a shape this tool no longer takes.
+ * Any old key present refuses, even when the new keys are there too: a call
+ * that carries both is the model copying an old call and adding the new ones,
+ * and running it would mean guessing which half it meant.
+ */
+export function retiredShapeRefusal(
+  name: string,
+  args: Record<string, unknown> | undefined,
+): string | undefined {
+  const row = RETIRED_SHAPES[name];
+  if (!row || args === undefined) return undefined;
+  const present = new Set<string>();
+  collectKeyNames(args, present);
+  for (const key of row.keys) {
+    if (present.has(key)) return row.refusal;
+  }
+  return undefined;
+}
+
 /** The arguments a wrong key was reaching for, per tool and wrong key. Never rewrites. */
 const ARG_HINTS: Readonly<Record<string, Readonly<Record<string, readonly string[]>>>> = {
   // Claude Code's Bash tool fields: `command_names` is an array of names and

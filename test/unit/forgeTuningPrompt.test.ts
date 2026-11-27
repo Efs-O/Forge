@@ -69,7 +69,7 @@ describe('builtin execute template', () => {
   it('applies the P1-P13 owner decisions', () => {
     for (const removed of [
       'local AI coding assistant running entirely on the user',
-      'Use edit_file with exact old_str matches',
+      'Use edit_file with exact old_string matches',
       'Stop and ask after 3 failed attempts',
       'considered a hypothesis twice',
       'Never suggest cloud services or external APIs',

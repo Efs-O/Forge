@@ -259,7 +259,7 @@ function reminderText(changedPaths: readonly string[]): string {
   if (names.length === 1)
     return (
       `[Forge] ${names[0]} changed on disk after you last read it. Read it again before ` +
-      'you edit it: old_str copied from the earlier read may no longer match.'
+      'you edit it: old_string copied from the earlier read may no longer match.'
     );
   const listed =
     names.length <= MAX_NAMES
@@ -267,7 +267,7 @@ function reminderText(changedPaths: readonly string[]): string {
       : `${names.slice(0, MAX_NAMES).join(', ')} and ${names.length - MAX_NAMES} more`;
   return (
     `[Forge] These files changed on disk after you last read them: ${listed}. Read them ` +
-    'again before you edit them: old_str copied from an earlier read may no longer match.'
+    'again before you edit them: old_string copied from an earlier read may no longer match.'
   );
 }
 

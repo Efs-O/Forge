@@ -217,9 +217,9 @@ describe('a write into ~/.forge/skills', () => {
     expect(probe.cards()).toHaveLength(1);
 
     const second = probe.call('edit_file', {
-      path: SKILL_FILE,
-      old_str: 'first',
-      new_str: 'second',
+      file_path: SKILL_FILE,
+      old_string: 'first',
+      new_string: 'second',
     });
     const again = await openedCard(probe, 2);
     expect(again.cardReason).toBe(SKILL_WRITE_REASON);
@@ -238,9 +238,9 @@ describe('a write into ~/.forge/skills', () => {
     expect(fs.existsSync(SKILL_FILE)).toBe(true);
 
     const edit = probe.call('edit_file', {
-      path: SKILL_FILE,
-      old_str: 'as it was',
-      new_str: 'as it is',
+      file_path: SKILL_FILE,
+      old_string: 'as it was',
+      new_string: 'as it is',
     });
     await vi.waitFor(() => expect(probe.cards()).toHaveLength(2));
     expect(probe.cards()[1]!.cardReason).toBe(SKILL_WRITE_REASON);

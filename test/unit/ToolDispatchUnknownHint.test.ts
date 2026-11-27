@@ -166,7 +166,7 @@ describe('unknown tool name hints', () => {
     for (const name of ['replace_selection', 'insert_code']) {
       const result = await dispatchUnknown({ name, registry });
       expect(result, name).toContain('was replaced by "edit_file"');
-      expect(result, name).toContain('an explicit path and old_str/new_str');
+      expect(result, name).toContain('file_path and old_string/new_string');
     }
   });
 

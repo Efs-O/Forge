@@ -4,7 +4,7 @@ import { parseJson } from '../tools/jsonInput';
 
 /** Read a path only after its JSON string closes in streamed arguments. */
 export function partialToolPath(args: string): string | undefined {
-  const match = /(?:^|[{,])\s*"path"\s*:\s*("(?:\\.|[^"\\])*")/.exec(args);
+  const match = /(?:^|[{,])\s*"(?:file_)?path"\s*:\s*("(?:\\.|[^"\\])*")/.exec(args);
   if (!match) return undefined;
   const parsed = parseJson(match[1]!);
   return parsed.ok && typeof parsed.value === 'string' ? parsed.value : undefined;

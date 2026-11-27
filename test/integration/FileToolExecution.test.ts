@@ -214,9 +214,9 @@ describe('isolated file and directory tool execution', () => {
     // one without waiting on a process that prints nothing.
     expect(listed).toMatch(/\[file\] source\.txt \(11 B, \d+s ago\)/u);
     await makeEditFileTool().handler({
-      path: 'work/source.txt',
-      old_str: 'alpha',
-      new_str: 'first',
+      file_path: 'work/source.txt',
+      old_string: 'alpha',
+      new_string: 'first',
     });
     await makeApplyLineEditsTool().handler({
       path: 'work/source.txt',
@@ -332,8 +332,9 @@ describe('isolated file and directory tool execution', () => {
 
     await expect(
       makeEditFileTool().handler({
-        path: 'docs/CODING_TIPS.md',
-        edits: [{ old_str: '1. alpha → one', new_str: '1. alpha → one\n1. alpha → one' }],
+        file_path: 'docs/CODING_TIPS.md',
+        old_string: '1. alpha → one',
+        new_string: '1. alpha → one\n1. alpha → one',
       }),
     ).rejects.toThrow(/already carries this tip/);
     await expect(
@@ -357,8 +358,9 @@ describe('isolated file and directory tool execution', () => {
 
     const written = String(
       await makeEditFileTool().handler({
-        path: 'docs/CODING_TIPS.md',
-        edits: [{ old_str: '1. alpha → one', new_str: '1. alpha → one\n1. beta → two' }],
+        file_path: 'docs/CODING_TIPS.md',
+        old_string: '1. alpha → one',
+        new_string: '1. alpha → one\n1. beta → two',
       }),
     );
     expect(fs.readFileSync(tips, 'utf8')).toContain('1. beta → two');

@@ -58,13 +58,16 @@ describe('truncationGuidance for a tool that is not a file write', () => {
     expect(guidance).toContain('its arguments must total at most 5000 characters.');
   });
 
-  it('tells edit_file to split its edits, not to re-send one call', () => {
+  it('tells edit_file to shorten old_string or make several calls, not to re-send one', () => {
     const guidance = truncationGuidance(
       new ToolCallTruncatedError({ toolName: 'edit_file', approxBytes: 9000 }),
       30000,
       CEILING,
     );
-    expect(guidance).toContain('Split the edit set across several calls');
+    expect(guidance).toBe(
+      'Your edit_file call was cut off after 9000 bytes of arguments and was NOT executed — nothing was written. The call was cut off before it was complete. The cause is unknown, and nothing was executed.\nHARD LIMIT for your next call: the total characters in the next edit_file call must be at most 36000 characters. This overrides any earlier instruction. Use a shorter `old_string`, or split the change into several `edit_file` calls.',
+    );
+    expect(guidance).not.toContain('Split the edit set');
     expect(guidance).not.toContain('Send the edit_file call again');
   });
 });

@@ -143,7 +143,7 @@ describe('the file-change reminder', () => {
     changeOutside(file);
     expect(await reminder()).toBe(
       '[Forge] a.ts changed on disk after you last read it. Read it again before ' +
-        'you edit it: old_str copied from the earlier read may no longer match.',
+        'you edit it: old_string copied from the earlier read may no longer match.',
     );
   });
 
@@ -153,7 +153,7 @@ describe('the file-change reminder', () => {
     fs.rmSync(file);
     expect(await reminder()).toBe(
       '[Forge] a.ts changed on disk after you last read it. Read it again before ' +
-        'you edit it: old_str copied from the earlier read may no longer match.',
+        'you edit it: old_string copied from the earlier read may no longer match.',
     );
   });
 
@@ -165,7 +165,7 @@ describe('the file-change reminder', () => {
     changeOutside(b);
     expect(await reminder()).toBe(
       '[Forge] These files changed on disk after you last read them: a.ts, b.ts. ' +
-        'Read them again before you edit them: old_str copied from an earlier read may no longer match.',
+        'Read them again before you edit them: old_string copied from an earlier read may no longer match.',
     );
   });
 
@@ -182,7 +182,7 @@ describe('the file-change reminder', () => {
     expect(await reminder()).toBe(
       '[Forge] These files changed on disk after you last read them: ' +
         'f1.ts, f2.ts, f3.ts, f4.ts, f5.ts and 1 more. Read them again before you edit them: ' +
-        'old_str copied from an earlier read may no longer match.',
+        'old_string copied from an earlier read may no longer match.',
     );
   });
 
@@ -209,7 +209,7 @@ describe('the file-change reminder', () => {
     const text = await reminder();
     expect(text).toBe(
       `[Forge] ${outside} changed on disk after you last read it. Read it again before ` +
-        'you edit it: old_str copied from the earlier read may no longer match.',
+        'you edit it: old_string copied from the earlier read may no longer match.',
     );
     fs.rmSync(path.dirname(outside), { recursive: true, force: true });
   });
@@ -376,7 +376,7 @@ describe('the wiring', () => {
       midTurn: true,
       content:
         '[Forge] a.ts changed on disk after you last read it. Read it again before ' +
-        'you edit it: old_str copied from the earlier read may no longer match.',
+        'you edit it: old_string copied from the earlier read may no longer match.',
     });
   });
 

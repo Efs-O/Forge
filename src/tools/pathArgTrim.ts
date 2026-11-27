@@ -24,7 +24,7 @@
  */
 
 /** Names that are always a path the tool will open, whatever the description says. */
-const ALWAYS_PATH = new Set(['path', 'paths', 'cwd', 'destination']);
+const ALWAYS_PATH = new Set(['path', 'paths', 'cwd', 'destination', 'file_path']);
 /** Names that are never a path, whatever the description says. */
 const NEVER_PATH = new Set(['to', 'from', 'query', 'code', 'language']);
 /** A description that says "this is a path" in the words the schemas already use. */

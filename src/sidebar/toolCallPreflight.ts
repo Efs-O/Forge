@@ -5,6 +5,7 @@ import type { RegisteredTool, ToolHandlerResult, ToolPermission } from '../tools
 import type { ToolRegistry } from '../tools/ToolRegistry';
 import type { JsonArgumentRepairReport } from '../tools/jsonArgumentRepair';
 import { unknownToolResult } from './retiredTools';
+import { retiredShapeRefusal } from '../tools/argumentAliases';
 import { applyToolNameAlias, recordToolNameAliasHit } from '../tools/toolNameAliases';
 
 /** Suggests a correction that matches the JSON parser's reported failure. */
@@ -228,6 +229,12 @@ export function preflightToolCall(
     );
     return { kind: 'refused', result };
   }
+  // A call still written in a shape this tool no longer takes is refused here,
+  // before `invalidArgs`, before any approval card and before the handler: the
+  // refusal names the shape to resend, and nothing runs. `ToolRegistry.dispatch`
+  // checks it again for the callers that reach it without this preflight.
+  const retired = retiredShapeRefusal(tc.function.name, args);
+  if (retired) return { kind: 'refused', result: retired };
   const invalid = input.toolRegistry.invalidArgs(reg, args, {
     ...(input.convId !== undefined ? { conversationId: input.convId } : {}),
     clankerMode: input.clankerMode,

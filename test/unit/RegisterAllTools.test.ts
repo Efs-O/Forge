@@ -232,8 +232,8 @@ describe('registerAllTools canonical coordinator catalog', () => {
       expect(registry.names()).not.toContain(removed);
     }
     const edit = registry.get('edit_file')!.definition.function;
-    expect(edit.parameters.required).toContain('path');
-    expect(edit.parameters.properties).toHaveProperty('path');
+    expect(edit.parameters.required).toContain('file_path');
+    expect(edit.parameters.properties).toHaveProperty('file_path');
     expect(edit.parameters.properties).not.toHaveProperty('filepath');
     // generate_image requires an image_generation config block.
     expect(

@@ -7,8 +7,11 @@ import {
   missingArgumentError,
 } from './toolErrorText';
 import { recoverFoldedParameters, repairParameterMarkup } from './toolArgumentMarkup';
-import { applyArgumentRewrites, unknownArgumentRefusal } from './argumentAliases';
-import { editFileStringError } from './editsJsonError';
+import {
+  applyArgumentRewrites,
+  retiredShapeRefusal,
+  unknownArgumentRefusal,
+} from './argumentAliases';
 import { repairDeclaredJsonArguments, type JsonArgumentRepairReport } from './jsonArgumentRepair';
 /** The declarations live in `toolContract.ts`; re-exported from here so every
  *  consumer that has always imported them from the registry keeps working. */
@@ -174,12 +177,9 @@ function updatePlanFieldError(args: Record<string, unknown>): string | undefined
   return undefined;
 }
 
-function missingPathError(name: string): string {
-  const shape =
-    name === 'edit_file'
-      ? 'Accepted shape: { "path": "...", "edits": [{ "old_str": "...", "new_str": "..." }] } or { "path": "...", "old_str": "...", "new_str": "..." }.'
-      : `Accepted shape: { "path": "...", "content": "..." }.`;
-  return `Error: missing required \`path\`. ${shape}`;
+/** Refusal for a `write_file` that named no target; `edit_file`'s arm went with its rename. */
+function missingPathError(): string {
+  return 'Error: missing required `path`. Accepted shape: { "path": "...", "content": "..." }.';
 }
 
 /**
@@ -274,10 +274,6 @@ export class ToolRegistry {
     this._lastJsonArgumentRepairs = repairDeclaredJsonArguments(parameters.properties, present);
     const preApproval = tool.refuseBeforeApproval?.(present, context);
     if (preApproval) return preApproval;
-    if (name === 'edit_file') {
-      const stringArrayError = editFileStringError(present);
-      if (stringArrayError) return stringArrayError;
-    }
     if (name === 'update_plan') {
       const fieldError = updatePlanFieldError(present);
       if (fieldError) return fieldError;
@@ -307,8 +303,8 @@ export class ToolRegistry {
       (key): key is string => typeof key === 'string' && present[key] === undefined,
     );
     if (missing.length > 0) {
-      if (missing.includes('path') && ['edit_file', 'write_file'].includes(name)) {
-        return missingPathError(name);
+      if (missing.includes('path') && name === 'write_file') {
+        return missingPathError();
       }
       return missingArgumentError(
         name,
@@ -446,7 +442,9 @@ export class ToolRegistry {
 
   /**
    * Dispatches a tool call by name. Throws if the tool is unknown or
-   * the required permission is not in the allowed set.
+   * the required permission is not in the allowed set. The retired-shape check
+   * runs before `assertAllowed` and any handler, because `benchmark/toolHost.ts`
+   * and `contactWebTools.ts` skip `toolCallPreflight`, so no old shape may run by any route.
    */
   async dispatch(
     name: string,
@@ -456,6 +454,8 @@ export class ToolRegistry {
   ): Promise<ToolHandlerResult> {
     const tool = this.tools.get(name);
     if (!tool) throw new Error(`ToolRegistry: unknown tool "${name}"`);
+    const retired = retiredShapeRefusal(name, args);
+    if (retired) return retired;
     this.assertAllowed(tool, allowed, args);
     return tool.handler(args, context);
   }

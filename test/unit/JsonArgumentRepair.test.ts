@@ -9,7 +9,6 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { makeEditFileTool } from '../../src/tools/editFileTool';
 import { makeApplyLineEditsTool } from '../../src/tools/structuredEditTool';
 import { ToolRegistry } from '../../src/tools/ToolRegistry';
 import {
@@ -24,7 +23,7 @@ vi.mock('vscode', () => ({
 
 // Two slips: a backslash standing right before a real line break, twice.
 const BROKEN_EDITS =
-  "[{\"new_str\": \"    expect(findUnexpectedVsixFiles(['skills-lab/media-inspect/SKILL.md'])).toEqual([\\\n      'skills-lab/media-inspect/SKILL.md',\\\n    ]);\\n  });\", \"old_str\": \"    expect(\\n      findUnexpectedVsixFiles(['skills-lab/media-inspect/SKILL.md']),\\n    ).toEqual(['skills-lab/media-inspect/SKILL.md']);\\n  });\"}]";
+  "[{\"new_string\": \"    expect(findUnexpectedVsixFiles(['skills-lab/media-inspect/SKILL.md'])).toEqual([\\\n      'skills-lab/media-inspect/SKILL.md',\\\n    ]);\\n  });\", \"old_string\": \"    expect(\\n      findUnexpectedVsixFiles(['skills-lab/media-inspect/SKILL.md']),\\n    ).toEqual(['skills-lab/media-inspect/SKILL.md']);\\n  });\"}]";
 
 const target = path.join(process.cwd(), 'test', `json-arg-repair-${process.pid}.ts`);
 
@@ -34,62 +33,62 @@ describe('parseJsonArgumentText', () => {
   it('reads the verbatim broken edits string as the array it meant', () => {
     const parsed = parseJsonArgumentText(BROKEN_EDITS);
     expect(parsed).toBeDefined();
-    const edits = parsed?.value as Array<{ old_str: string; new_str: string }>;
+    const edits = parsed?.value as Array<{ old_string: string; new_string: string }>;
     expect(Array.isArray(edits)).toBe(true);
     expect(edits).toHaveLength(1);
     // The backslash before a real line break survives as a literal backslash,
     // and the line break itself survives as a line break. The `\n` escapes the
     // model wrote correctly also survive as line breaks.
-    expect(edits[0].new_str).toContain(
+    expect(edits[0].new_string).toContain(
       "toEqual([\\\n      'skills-lab/media-inspect/SKILL.md',\\\n    ]);",
     );
-    expect(edits[0].new_str).toContain('\n  });');
+    expect(edits[0].new_string).toContain('\n  });');
     expect(parsed?.repairs).toHaveLength(4);
     expect(parsed?.repairs[0]).toContain('kept as a literal backslash at character');
     expect(parsed?.repairs[1]).toContain('raw control character inside a string was escaped at character');
   });
 
   it('keeps the backslash of a JavaScript-style apostrophe escape as a literal backslash', () => {
-    const parsed = parseJsonArgumentText('[{"old_str": "GitHub\\\'s", "new_str": "x"}]');
-    expect((parsed?.value as Array<{ old_str: string }>)[0].old_str).toBe("GitHub\\'s");
-    expect(parsed?.repairs[0]).toContain('kept as a literal backslash at character 21');
+    const parsed = parseJsonArgumentText('[{"old_string": "GitHub\\\'s", "new_string": "x"}]');
+    expect((parsed?.value as Array<{ old_string: string }>)[0].old_string).toBe("GitHub\\'s");
+    expect(parsed?.repairs[0]).toContain('kept as a literal backslash at character 24');
   });
 
   it('escapes a raw control character inside a string so the strict re-read passes', () => {
-    const parsed = parseJsonArgumentText('[{"old_str": "a\nb", "new_str": "x"}]');
-    expect((parsed?.value as Array<{ old_str: string }>)[0].old_str).toBe('a\nb');
+    const parsed = parseJsonArgumentText('[{"old_string": "a\nb", "new_string": "x"}]');
+    expect((parsed?.value as Array<{ old_string: string }>)[0].old_string).toBe('a\nb');
   });
 
   it('reads an ambiguous escape as a literal backslash plus the text', () => {
-    const parsed = parseJsonArgumentText('[{"old_str": "\\const X = 1", "new_str": "x"}]');
+    const parsed = parseJsonArgumentText('[{"old_string": "\\const X = 1", "new_string": "x"}]');
     expect(parsed).toBeDefined();
-    expect((parsed?.value as Array<{ old_str: string }>)[0].old_str).toBe('\\const X = 1');
+    expect((parsed?.value as Array<{ old_string: string }>)[0].old_string).toBe('\\const X = 1');
   });
 
   it('returns the parsed value when the text was valid JSON all along', () => {
-    const parsed = parseJsonArgumentText('[{"old_str": "a", "new_str": "b"}]');
-    expect(parsed).toEqual({ value: [{ old_str: 'a', new_str: 'b' }], repairs: [], total: 0 });
+    const parsed = parseJsonArgumentText('[{"old_string": "a", "new_string": "b"}]');
+    expect(parsed).toEqual({ value: [{ old_string: 'a', new_string: 'b' }], repairs: [], total: 0 });
   });
 
   it('keeps a Python line continuation: backslash before a real newline stays a backslash + newline', () => {
-    const parsed = parseJsonArgumentText('[{"old_str": "x = 1 + \\\n2", "new_str": "y"}]');
-    expect((parsed?.value as Array<{ old_str: string }>)[0].old_str).toBe('x = 1 + \\\n2');
+    const parsed = parseJsonArgumentText('[{"old_string": "x = 1 + \\\n2", "new_string": "y"}]');
+    expect((parsed?.value as Array<{ old_string: string }>)[0].old_string).toBe('x = 1 + \\\n2');
   });
 
   it('keeps a JS single-quote escape: backslash-apostrophe stays a backslash-apostrophe', () => {
-    const parsed = parseJsonArgumentText('[{"old_str": "\'it\\\'s\'", "new_str": "y"}]');
-    expect((parsed?.value as Array<{ old_str: string }>)[0].old_str).toBe("'it\\'s'");
+    const parsed = parseJsonArgumentText('[{"old_string": "\'it\\\'s\'", "new_string": "y"}]');
+    expect((parsed?.value as Array<{ old_string: string }>)[0].old_string).toBe("'it\\'s'");
   });
 
   it('keeps regex escapes: \d, \. and \p{L} all survive with their backslashes', () => {
-    const parsed = parseJsonArgumentText('[{"old_str": "/\\d+\\.\\p{L}/u", "new_str": "y"}]');
-    expect((parsed?.value as Array<{ old_str: string }>)[0].old_str).toBe('/\\d+\\.\\p{L}/u');
+    const parsed = parseJsonArgumentText('[{"old_string": "/\\d+\\.\\p{L}/u", "new_string": "y"}]');
+    expect((parsed?.value as Array<{ old_string: string }>)[0].old_string).toBe('/\\d+\\.\\p{L}/u');
   });
 
   it('passes valid JSON escapes through unchanged', () => {
-    const parsed = parseJsonArgumentText('[{"old_str": "a\\nb\\"c\\\\dA", "new_str": "y"}]');
+    const parsed = parseJsonArgumentText('[{"old_string": "a\\nb\\"c\\\\dA", "new_string": "y"}]');
     expect(parsed?.total).toBe(0);
-    expect((parsed?.value as Array<{ old_str: string }>)[0].old_str).toBe('a\nb"c\\dA');
+    expect((parsed?.value as Array<{ old_string: string }>)[0].old_string).toBe('a\nb"c\\dA');
   });
 });
 
@@ -101,20 +100,20 @@ describe('repairDeclaredJsonArguments', () => {
   };
 
   it('replaces a declared array that arrived as text, in place', () => {
-    const args: Record<string, unknown> = { path: 'a.ts', edits: '[{"old_str": "a\'b"}]' };
+    const args: Record<string, unknown> = { path: 'a.ts', edits: '[{"old_string": "a\'b"}]' };
     const report = repairDeclaredJsonArguments(properties, args);
     expect(report.replacedKeys).toEqual(['edits']);
-    expect(args['edits']).toEqual([{ old_str: "a\'b" }]);
+    expect(args['edits']).toEqual([{ old_string: "a\'b" }]);
   });
 
   it('never touches a declared string, nor an array-shaped value already parsed', () => {
     const args: Record<string, unknown> = {
       path: '[looks like an array]',
-      edits: [{ old_str: 'a' }],
+      edits: [{ old_string: 'a' }],
     };
     expect(repairDeclaredJsonArguments(properties, args).replacedKeys).toEqual([]);
     expect(args['path']).toBe('[looks like an array]');
-    expect(args['edits']).toEqual([{ old_str: 'a' }]);
+    expect(args['edits']).toEqual([{ old_string: 'a' }]);
   });
 
   it('leaves a string that does not open like the declared shape', () => {
@@ -166,9 +165,9 @@ describe('the end of the tool call written inside an array value', () => {
   });
 
   it('still applies the existing escape repair to the head it reads', () => {
-    const args: Record<string, unknown> = { edits: '[{"old_str": "x\\d y"}]}' };
+    const args: Record<string, unknown> = { edits: '[{"old_string": "x\\d y"}]}' };
     const report = repairDeclaredJsonArguments({ edits: { type: 'array' } }, args);
-    expect(args).toEqual({ edits: [{ old_str: 'x\\d y' }] });
+    expect(args).toEqual({ edits: [{ old_string: 'x\\d y' }] });
     expect(report.replacedKeys).toEqual(['edits']);
     expect(report.total).toBe(2); // the backslash slip, plus the tail
   });
@@ -212,33 +211,28 @@ describe('the end of the tool call written inside an array value', () => {
   });
 });
 
-describe('the verbatim failing call through the registry and the tool', () => {
-  it('is no longer refused, and writes the file', async () => {
-    const tool = makeEditFileTool();
-    // The file holds what the call's `old_str` asks for, so the edit can land.
-    fs.writeFileSync(
-      target,
-      [
-        '    expect(',
-        "      findUnexpectedVsixFiles(['skills-lab/media-inspect/SKILL.md']),",
-        "    ).toEqual(['skills-lab/media-inspect/SKILL.md']);",
-        '  });',
-      ].join('\n'),
-    );
-    const args: Record<string, unknown> = { path: target, edits: BROKEN_EDITS };
-    expect(new ToolRegistry().invalidArgs(tool, args)).toBeUndefined();
+describe('the verbatim broken array text, read and left alone', () => {
+  // `edit_file` took `edits[]` until 2026-11-27, so this fixture — verbatim from
+  // a session log — is the shape the repair was written for. The repair itself
+  // is driven by the schema, so it is checked through a declared array argument
+  // rather than through a tool that no longer has one.
+  const properties = { file_path: { type: 'string' }, edits: { type: 'array' } };
+
+  it('is read as the array it meant, in place, with the repairs counted', () => {
+    const args: Record<string, unknown> = { file_path: target, edits: BROKEN_EDITS };
+    const report = repairDeclaredJsonArguments(properties, args);
+    expect(report.replacedKeys).toEqual(['edits']);
     expect(Array.isArray(args['edits'])).toBe(true);
-    await tool.handler(args);
-    expect(fs.readFileSync(target, 'utf8')).toContain(
-      "expect(findUnexpectedVsixFiles(['skills-lab/media-inspect/SKILL.md'])).toEqual([",
+    expect((args['edits'] as Array<{ old_string: string }>)?.[0]?.old_string).toContain(
+      "findUnexpectedVsixFiles(['skills-lab/media-inspect/SKILL.md']),",
     );
   });
 
-  it('still refuses an unescaped double quote inside the code, naming the position', () => {
-    const tool = makeEditFileTool();
-    const broken = '[{"new_str": "B["stone"]", "old_str": "y"}]';
-    const refusal = new ToolRegistry().invalidArgs(tool, { path: target, edits: broken });
-    expect(refusal).toContain('`edits` is not valid JSON at character');
+  it('leaves an unescaped double quote inside the code alone, so the type refusal runs', () => {
+    const broken = '[{"new_string": "B["stone"]", "old_string": "y"}]';
+    const args: Record<string, unknown> = { file_path: target, edits: broken };
+    expect(repairDeclaredJsonArguments(properties, args).replacedKeys).toEqual([]);
+    expect(args['edits']).toBe(broken);
   });
 });
 

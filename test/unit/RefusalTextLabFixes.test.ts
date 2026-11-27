@@ -226,7 +226,7 @@ describe('lab-measured refusal texts', () => {
     fs.writeFileSync(target, file, 'utf8');
     try {
       await expect(
-        makeEditFileTool().handler({ path: target, old_str: 'beta\nMISSING', new_str: 'BETA' }),
+        makeEditFileTool().handler({ file_path: target, old_string: 'beta\nMISSING', new_string: 'BETA' }),
       ).rejects.toThrow(/The file may have changed since you read it/);
     } finally {
       fs.rmSync(target, { force: true });

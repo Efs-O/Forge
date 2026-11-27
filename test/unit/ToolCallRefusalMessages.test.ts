@@ -712,32 +712,13 @@ describe('tool argument field locations (PTF F5)', () => {
     }
   });
 
-  it('names missing edit_file path and shows both accepted edit shapes', () => {
-    const message = registry.invalidArgs(makeRequiredTool('edit_file', ['path']), {
-      old_str: 'a',
-      new_str: 'b',
-    });
-    expect(message).toMatch(/^Error: missing required `path`\./u);
-    expect(message).toContain('"edits"');
-    expect(message).toContain('"old_str"');
-  });
-
-  it('reports a string edits value and missing path together, adding malformed JSON status', () => {
-    const message = registry.invalidArgs(makeRequiredTool('edit_file', ['path']), {
-      edits: '{"old_str"',
-    });
-    expect(message).toContain('missing required `path`');
-    expect(message).toContain('`edits` is not valid JSON at character 11:');
-    expect(message).toContain('one edit_file call per edit');
-  });
-
-  it('rejects valid JSON strings for edits without coercing them into arrays', () => {
-    const message = registry.invalidArgs(makeRequiredTool('edit_file', ['path']), {
-      path: 'a.txt',
-      edits: '[]',
-    });
-    expect(message).toContain('`edits` arrived as a string, not an array.');
-    expect(message).not.toContain('not valid JSON');
+  // `edit_file` took `path` plus two accepted shapes until 2026-11-27. It now
+  // takes `file_path`, `old_string` and `new_string`, and the missing-argument
+  // refusal is the generic one: no `edit_file` branch is left in `missingPathError`.
+  it('names the missing edit_file argument with the generic refusal', () => {
+    const message = registry.invalidArgs(makeRequiredTool('edit_file', ['file_path']), {});
+    expect(message).toContain('file_path');
+    expect(message).not.toContain('Accepted shape');
   });
 
   it('names unexpected top-level update_plan keys and their location', () => {
@@ -876,9 +857,9 @@ describe('an argument that swallowed the markup after it', () => {
     const tool = makeBoolTool('apply_line_edits', {
       operations: { type: 'array', items: { type: 'object' } },
     } as never);
-    const args: Record<string, unknown> = { operations: '[\n  {"old_str": "a < b"}\n]' };
+    const args: Record<string, unknown> = { operations: '[\n  {"old_string": "a < b"}\n]' };
     expect(registry.invalidArgs(tool, args)).toBeUndefined();
-    expect(args['operations']).toEqual([{ old_str: 'a < b' }]);
+    expect(args['operations']).toEqual([{ old_string: 'a < b' }]);
   });
 
   it('quotes at most 120 characters of a runaway value', () => {

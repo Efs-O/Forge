@@ -3,16 +3,22 @@ import * as os from 'os';
 import * as path from 'path';
 import * as vscode from 'vscode';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { CheckpointStack } from '../../src/checkpoint/CheckpointStack';
 import { makeEditFileTool } from '../../src/tools/editFileTool';
 import { makeReadFileTool } from '../../src/tools/builtinTools';
+import { resolveWorkspacePath } from '../../src/util/WorkspacePaths';
 
-describe('edit_file batch form', () => {
+// One edit per call from 2026-11-27 (`docs/plans/STANDARD_TOOL_SHAPES_PLAN.md`
+// rule 1). The batch form is gone, so "several edits" means several calls, and
+// what has to hold is that a later call matches what an earlier one wrote.
+
+describe('edit_file one edit per call', () => {
   let root: string;
   const file = 'src/game.js';
   const original = 'const a = 1;\nconst b = 2;\nconst c = 3;\n';
 
   beforeEach(() => {
-    root = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-batch-edit-'));
+    root = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-single-edit-'));
     vscode.workspace.workspaceFolders.splice(0, Infinity, { uri: vscode.Uri.file(root) });
     fs.mkdirSync(path.join(root, 'src'), { recursive: true });
     fs.writeFileSync(path.join(root, file), original, 'utf8');
@@ -25,81 +31,86 @@ describe('edit_file batch form', () => {
 
   const read = (): string => fs.readFileSync(path.join(root, file), 'utf8');
 
-  it('declares path as the only file-path argument', () => {
+  it('declares file_path as the only file-path argument', () => {
     const definition = makeEditFileTool().definition.function;
-    expect(definition.parameters.required).toContain('path');
-    expect(definition.parameters.properties).toHaveProperty('path');
-    expect(definition.parameters.properties).not.toHaveProperty('filepath');
+    expect(definition.parameters.required).toEqual(['file_path', 'old_string', 'new_string']);
+    expect(definition.parameters.properties).toHaveProperty('file_path');
+    for (const retired of ['path', 'filepath', 'old_str', 'new_str', 'edits']) {
+      expect(definition.parameters.properties).not.toHaveProperty(retired);
+    }
   });
 
-  it('applies several edits in one call', async () => {
-    // The whole point: three edits, one round.
-    const result = await makeEditFileTool().handler({
-      path: file,
-      edits: [
-        { old_str: 'const a = 1;', new_str: 'const a = 10;' },
-        { old_str: 'const b = 2;', new_str: 'const b = 20;' },
-        { old_str: 'const c = 3;', new_str: 'const c = 30;' },
-      ],
-    });
+  it('applies several edits through several calls', async () => {
+    const tool = makeEditFileTool();
+    await tool.handler({ file_path: file, old_string: 'const a = 1;', new_string: 'const a = 10;' });
+    await tool.handler({ file_path: file, old_string: 'const b = 2;', new_string: 'const b = 20;' });
+    await tool.handler({ file_path: file, old_string: 'const c = 3;', new_string: 'const c = 30;' });
     expect(read()).toBe('const a = 10;\nconst b = 20;\nconst c = 30;\n');
-    expect(String(result)).toContain('3');
   });
 
-  it('sees earlier edits when matching later ones', async () => {
-    await makeEditFileTool().handler({
-      path: file,
-      edits: [
-        { old_str: 'const a = 1;', new_str: 'const a = 99;' },
-        { old_str: 'const a = 99;', new_str: 'const a = 100;' },
-      ],
-    });
+  it("sees an earlier call's text when a later call matches", async () => {
+    // The acceptance case: two dependent `edit_file` calls in one response apply
+    // in order, so the second matches what the first wrote.
+    const tool = makeEditFileTool();
+    await tool.handler({ file_path: file, old_string: 'const a = 1;', new_string: 'const a = 99;' });
+    await tool.handler({ file_path: file, old_string: 'const a = 99;', new_string: 'const a = 100;' });
     expect(read()).toContain('const a = 100;');
   });
 
-  it('writes the matching edits and reports the one that missed', async () => {
-    const result = String(
-      await makeEditFileTool().handler({
-        path: file,
-        edits: [
-          { old_str: 'const a = 1;', new_str: 'const a = 10;' },
-          { old_str: 'const MISSING = 0;', new_str: 'x' },
-        ],
-      }),
-    );
-    expect(read()).toBe(original.replace('const a = 1;', 'const a = 10;'));
-    expect(result).toMatch(/^Partly applied: edit\(s\) 1 of 2 written/u);
-    expect(result).toContain('Edit(s) 2 not found');
-    expect(result).toContain('resend ONLY the missed edit(s)');
-  });
-
-  it('writes nothing when every edit misses', async () => {
+  it('writes nothing when the text it asked for is not there', async () => {
     await expect(
       makeEditFileTool().handler({
-        path: file,
-        edits: [
-          { old_str: 'const MISSING = 0;', new_str: 'x' },
-          { old_str: 'const ALSO_MISSING = 0;', new_str: 'y' },
-        ],
+        file_path: file,
+        old_string: 'const MISSING = 0;',
+        new_string: 'x',
       }),
-    ).rejects.toThrow('(all 2 edits)');
+    ).rejects.toThrow('old_string not found in file');
     expect(read()).toBe(original);
   });
 
-  it('still supports the single-edit form', async () => {
+  it('says only where it replaced for a single match', async () => {
     const result = await makeEditFileTool().handler({
-      path: file,
-      old_str: 'const b = 2;',
-      new_str: 'const b = 22;',
+      file_path: file,
+      old_string: 'const b = 2;',
+      new_string: 'const b = 22;',
     });
     expect(read()).toContain('const b = 22;');
     expect(String(result)).toBe(`Replaced in ${file}`);
   });
 
-  it('rejects a call with neither form', async () => {
-    await expect(makeEditFileTool().handler({ path: file })).rejects.toThrow(
-      'either edits[], or both old_str and new_str',
+  it('keeps and undoes through the path the dispatch snapshots from mutation.paths', async () => {
+    const absolute = path.join(root, file);
+    const checkpoints = new CheckpointStack();
+    checkpoints.beginTurn('edit-file-turn');
+    // The dispatch snapshots what the tool declares it will write. A rename that
+    // left `mutation.paths` reading the old key would snapshot nothing, and this
+    // Undo would restore nothing.
+    // The dispatcher resolves `mutation.paths` through `resolveWorkspacePath`
+    // before snapshotting (`toolApprovalEvaluation.ts`), so the test does the same.
+    checkpoints.snapshotBefore(
+      resolveWorkspacePath(makeEditFileTool().mutation!.paths({ file_path: file })[0]!),
     );
+    await makeEditFileTool().handler({
+      file_path: file,
+      old_string: 'const b = 2;',
+      new_string: 'const b = 22;',
+    });
+    checkpoints.commitTurn();
+    expect(read()).toContain('const b = 22;');
+    expect(await checkpoints.undo()).toEqual([absolute]);
+    expect(read()).toBe(original);
+
+    const kept = new CheckpointStack();
+    kept.beginTurn('edit-file-keep');
+    kept.snapshotBefore(absolute);
+    await makeEditFileTool().handler({
+      file_path: file,
+      old_string: 'const c = 3;',
+      new_string: 'const c = 33;',
+    });
+    kept.commitTurn();
+    kept.keep();
+    expect(read()).toContain('const c = 33;');
   });
 });
 
@@ -135,10 +146,10 @@ describe('read_file numbered output', () => {
   });
 
   // No space after the "|". With one, a model cannot tell the separator from
-  // the line's own first column, so every old_str it builds from a numbered
+  // the line's own first column, so every old_string it builds from a numbered
   // read carries an extra leading space — which is what made six consecutive
   // edit_file calls fail against .forge/config.yaml on 2026-09-05.
-  it('preserves leading indentation exactly, so old_str can be copied off it', async () => {
+  it('preserves leading indentation exactly, so old_string can be copied off it', async () => {
     fs.writeFileSync(path.join(root, 'i.yaml'), 'spawn:\n  num_ctx: 100000\n', 'utf8');
     const out = await makeReadFileTool().handler({ path: 'i.yaml', numbered: true });
     const line = String(out).split('\n')[1]!;

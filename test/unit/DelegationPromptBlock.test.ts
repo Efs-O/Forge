@@ -43,7 +43,7 @@ const generalRulesTailLines = [
   '- After using task memories, save durable facts and clear completed pending notes.',
   '- Follow a refusal and its stated alternative; never route around it.',
   '- When asked to reply only, answer without tools or writes.',
-  '- For `edit_file`, use the shortest unique verbatim anchor (whitespace exact) from the newest read and account for prior batch edits.',
+  '- For `edit_file`, use the shortest unique verbatim anchor (whitespace exact) from the newest read; later calls see earlier ones\' writes',
   '- Before an audit, establish its exact range and baseline; report pre-existing defects separately from new ones.',
   '- Plans need acceptance checks that name invariants and how each is validated.',
   '- For durable state, map create, delete, pause, crash, owner death and expiry.',

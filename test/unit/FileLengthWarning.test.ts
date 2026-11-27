@@ -191,22 +191,20 @@ describe('the write tools all report the line from the same point', () => {
     expect(String(result)).toContain(WARN_LINE);
   });
 
-  it('edit_file adds the line for a full and a partly-applied call', async () => {
+  it('edit_file adds the line when the edit grows the file', async () => {
     const tool = makeEditFileTool(() => [], settingsFor(SETTINGS));
     fs.writeFileSync(path.join(root, 'ui.ts'), lines(449), 'utf8');
     const result = String(
       await tool.handler(
         {
-          path: 'ui.ts',
-          edits: [
-            { old_str: 'line 1\nline 2', new_str: 'line 1\nline 2\nadded a\nadded b' },
-            { old_str: 'not in the file', new_str: 'whatever' },
-          ],
+          file_path: 'ui.ts',
+          old_string: 'line 1\nline 2',
+          new_string: 'line 1\nline 2\nadded a\nadded b',
         },
         context,
       ),
     );
-    expect(result).toContain('Partly applied');
+    expect(result).toContain('Replaced in');
     expect(result).toContain(WARN_LINE);
   });
 
@@ -251,9 +249,9 @@ describe('the write tools all report the line from the same point', () => {
         fs.writeFileSync(path.join(root, 'c.ts'), lines(449), 'utf8');
         return makeEditFileTool(() => [], settingsFor(SETTINGS)).handler(
           {
-            path: 'c.ts',
-            old_str: 'line 1',
-            new_str: 'line 1\nextra a\nextra b',
+            file_path: 'c.ts',
+            old_string: 'line 1',
+            new_string: 'line 1\nextra a\nextra b',
           },
           context,
         );
@@ -297,7 +295,7 @@ describe('the write tools all report the line from the same point', () => {
     );
     const replaced = String(
       await edit.handler(
-        { path: 'ed.ts', old_str: 'line 1\nline 2', new_str: 'line 1\nextra' },
+        { file_path: 'ed.ts', old_string: 'line 1\nline 2', new_string: 'line 1\nextra' },
         context,
       ),
     );
@@ -321,7 +319,7 @@ describe('the write tools all report the line from the same point', () => {
     // to a spelling: a Windows temp folder can come back through realpath with
     // its 8.3 short name, and that is not what this test is about. The anchor is
     // two whole lines because `line 1` alone also occurs inside `line 10` and
-    // `line 100`, and `edit_file` now says how many copies of old_str it left
+    // `line 100`, and `edit_file` now says how many copies of old_string it left
     // behind — a sentence this test must not swallow into its exact comparison.
     expect(written).toMatch(/^Written /);
     expect(appended).toContain('bytes total');

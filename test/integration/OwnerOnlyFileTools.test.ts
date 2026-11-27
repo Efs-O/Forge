@@ -123,7 +123,7 @@ describe('Forge own configuration is refused by the file tools', () => {
 
   it('refuses every other way a tool call can change it', async () => {
     await expect(
-      editFile().handler({ path: '.forge/config.yaml', old_str: 'none', new_str: 'null' }, context),
+      editFile().handler({ file_path: '.forge/config.yaml', old_string: 'none', new_string: 'null' }, context),
     ).rejects.toThrow(/owner/);
     await expect(
       lineEdits().handler(
@@ -214,7 +214,7 @@ describe('Forge own configuration is refused by the file tools', () => {
       context,
     );
     await wrapped(makeEditFileTool(builtInRoots)).handler(
-      { path: memory, old_str: 'memory', new_str: 'updated memory' },
+      { file_path: memory, old_string: 'memory', new_string: 'updated memory' },
       context,
     );
     await wrapped(makeWriteFileTool(builtInRoots)).handler(
@@ -285,6 +285,7 @@ describe('Forge own configuration is refused by the file tools', () => {
     // refused for the path, which is the earlier and more useful answer.
     const args = {
       path: '.forge/config.yaml',
+      file_path: '.forge/config.yaml',
       content: 'x\n',
       source: 'a.txt',
       destination: '.forge/config.yaml',
@@ -317,7 +318,7 @@ describe('Forge own configuration is refused by the file tools', () => {
         home,
       });
     const tool = applyOwnerOnlyWriteGuard(makeEditFileTool(extraRoots), rebuilt);
-    const edit = { path: '.forge/config.yaml', old_str: 'none', new_str: 'null' };
+    const edit = { file_path: '.forge/config.yaml', old_string: 'none', new_string: 'null' };
     expect(tool.refuseBeforeApproval?.(edit)).toBeUndefined();
     await tool.handler(edit, context);
     expect(fs.readFileSync(path.join(workspace, '.forge', 'config.yaml'), 'utf8')).toBe(
@@ -326,7 +327,7 @@ describe('Forge own configuration is refused by the file tools', () => {
     // The owner's file beside it is still refused, and still refused for the reason\n
     // the refusal text now gives: it is the file that says what an agent may do.\n
     await expect(
-      tool.handler({ path: '~/.forge/policy.yaml', old_str: 'owner', new_str: 'agent' }, context),
+      tool.handler({ file_path: '~/.forge/policy.yaml', old_string: 'owner', new_string: 'agent' }, context),
     ).rejects.toThrow(/policy\.yaml/);
   });
 

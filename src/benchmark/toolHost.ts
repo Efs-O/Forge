@@ -82,11 +82,19 @@ function globRegex(pattern: string): RegExp {
   return new RegExp(`^${source}$`, 'u');
 }
 
-function filePath(args: Record<string, unknown>, root: string): string {
-  const value = args.path;
+function filePathFor(
+  args: Record<string, unknown>,
+  root: string,
+  key: 'path' | 'file_path',
+): string {
+  const value = args[key];
   if (typeof value !== 'string' || value.trim() === '')
-    throw new Error('path must be a non-empty string.');
+    throw new Error(`${key} must be a non-empty string.`);
   return inside(root, value);
+}
+
+function filePath(args: Record<string, unknown>, root: string): string {
+  return filePathFor(args, root, 'path');
 }
 
 function stringArg(args: Record<string, unknown>, key: string): string {
@@ -274,20 +282,20 @@ export function createBenchmarkToolHost(root: string): BenchmarkToolHost {
   registry.register(write);
   const edit = fileTool(
     'edit_file',
-    'Replace exact text in a UTF-8 file. Read the file first and make the smallest change.',
+    'Replace the first occurrence of exact text in a UTF-8 file. Read the file first and make the smallest change.',
     async (args) => {
-      const target = filePath(args, root);
-      const oldText = stringArg(args, 'old_text');
-      if (!oldText) throw new Error('old_text must not be empty.');
-      const newText = stringArg(args, 'new_text');
+      const target = filePathFor(args, root, 'file_path');
+      const oldText = stringArg(args, 'old_string');
+      if (!oldText) throw new Error('old_string must not be empty.');
+      const newText = stringArg(args, 'new_string');
       const before = fs.readFileSync(target, 'utf8');
       const count = before.split(oldText).length - 1;
-      if (count === 0) throw new Error('old_text was not found; re-read the current file.');
+      if (count === 0) throw new Error('old_string was not found; re-read the current file.');
       if (count > 1 && args.replace_all !== true)
         throw new Error(
-          `old_text matched ${count} times; set replace_all or provide more context.`,
+          `old_string matched ${count} times; set replace_all or provide more context.`,
         );
-      // A replacer function, so `$'`, `$&` and `$1` in the model's new_text stay
+      // A replacer function, so `$'`, `$&` and `$1` in the model's new_string stay
       // the literal characters the model wrote, instead of text lifted out of the
       // surrounding file the way a string replacement interprets them.
       const after =
@@ -298,17 +306,17 @@ export function createBenchmarkToolHost(root: string): BenchmarkToolHost {
       return `Edited ${relative(root, target)}`;
     },
     'write',
-    (args) => [stringArg(args, 'path')],
+    (args) => [stringArg(args, 'file_path')],
   );
   edit.definition.function.parameters = {
     type: 'object',
     properties: {
-      path: { type: 'string' },
-      old_text: { type: 'string' },
-      new_text: { type: 'string' },
+      file_path: { type: 'string' },
+      old_string: { type: 'string' },
+      new_string: { type: 'string' },
       replace_all: { type: 'boolean' },
     },
-    required: ['path', 'old_text', 'new_text'],
+    required: ['file_path', 'old_string', 'new_string'],
     additionalProperties: false,
   };
   registry.register(edit);

@@ -166,44 +166,40 @@ describe('write_file refuses a NUL in content and writes nothing', () => {
   });
 });
 
-describe('edit_file refuses a NUL in new_str', () => {
+describe('edit_file refuses a NUL in new_string', () => {
   it('refuses the single form and leaves the file byte-identical', async () => {
     const target = path.join(dir, 'single.txt');
     const original = Buffer.from('before\n', 'utf8');
     fs.writeFileSync(target, original);
     expect(
       await rejectedMessage(
-        makeEditFileTool().handler({ path: target, old_str: 'before', new_str: `after${NUL}more` }),
+        makeEditFileTool().handler({ file_path: target, old_string: 'before', new_string: `after${NUL}more` }),
       ),
     ).toBe(refusal('edit_file', 1, 5));
     expect(fs.readFileSync(target).equals(original)).toBe(true);
   });
 
-  it('refuses a batch as a whole, naming the first offending edit', async () => {
-    const target = path.join(dir, 'batch.txt');
-    const original = Buffer.from('aaa\nbbb\n', 'utf8');
-    fs.writeFileSync(target, original);
+  it('refuses a NUL before it reads the file, so a missing target is not blamed', async () => {
+    const missing = path.join(dir, 'batch.txt');
     expect(
       await rejectedMessage(
         makeEditFileTool().handler({
-          path: target,
-          edits: [
-            { old_str: 'aaa', new_str: 'AAA' },
-            { old_str: 'bbb', new_str: `B${NUL}B${NUL}B${NUL}` },
-          ],
+          file_path: missing,
+          old_string: 'aaa',
+          new_string: `B${NUL}B${NUL}B${NUL}`,
         }),
       ),
     ).toBe(refusal('edit_file', 3, 1));
-    expect(fs.readFileSync(target).equals(original)).toBe(true);
+    expect(fs.existsSync(missing)).toBe(false);
   });
 
-  it('accepts a new_str that only mentions an escape', async () => {
+  it('accepts a new_string that only mentions an escape', async () => {
     const target = path.join(dir, 'escape-edit.txt');
     fs.writeFileSync(target, 'placeholder\n', 'utf8');
     await makeEditFileTool().handler({
-      path: target,
-      old_str: 'placeholder',
-      new_str: 'const terminator = "\\0";',
+      file_path: target,
+      old_string: 'placeholder',
+      new_string: 'const terminator = "\\0";',
     });
     expect(fs.readFileSync(target, 'utf8')).toBe('const terminator = "\\0";\n');
     expect(fs.readFileSync(target).includes(0)).toBe(false);

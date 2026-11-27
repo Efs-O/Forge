@@ -113,8 +113,8 @@ export function truncationGuidance(
       `${target} was cut off after ${err.approxBytes} bytes of arguments and was NOT executed — ` +
       `nothing was written. ${cutoff}\n` +
       `HARD LIMIT for your next call: the total characters in the next edit_file call must be at ` +
-      `most ${ceiling}. This overrides any earlier instruction to apply every edit at once. ` +
-      `Split the edit set across several calls, with fewer edits in each.`
+      `most ${ceiling} characters. This overrides any earlier instruction. ` +
+      `Use a shorter \`old_string\`, or split the change into several \`edit_file\` calls.`
     );
   }
   if (err.toolName && err.toolName !== 'write_file') {

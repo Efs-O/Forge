@@ -74,10 +74,10 @@ describe('recoverFoldedParameters', () => {
 
   it('parses a recovered array or object through the JSON text reader', () => {
     const present: Record<string, unknown> = {
-      path: `a.md\n${CLOSE}\n${OPEN}edits>\n[{"old_str": "a", "new_str": "b"}]`,
+      path: `a.md\n${CLOSE}\n${OPEN}edits>\n[{"old_string": "a", "new_string": "b"}]`,
     };
     recoverFoldedParameters({ path: { type: 'string' }, edits: { type: 'array' } }, present);
-    expect(present).toEqual({ path: 'a.md', edits: [{ old_str: 'a', new_str: 'b' }] });
+    expect(present).toEqual({ path: 'a.md', edits: [{ old_string: 'a', new_string: 'b' }] });
   });
 
   it('changes nothing when the folded tag names an argument the tool does not declare', () => {

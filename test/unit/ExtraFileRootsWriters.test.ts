@@ -34,7 +34,7 @@ describe('every file-writing tool honours extra_file_roots', () => {
     const file = path.join(extra, 'note.txt');
     await makeWriteFileTool(roots).handler({ path: file, content: 'alpha\n' });
     await makeWriteFileTool(roots).handler({ path: file, content: 'beta\n', mode: 'append' });
-    await makeEditFileTool(roots).handler({ path: file, old_str: 'alpha', new_str: 'first' });
+    await makeEditFileTool(roots).handler({ file_path: file, old_string: 'alpha', new_string: 'first' });
     await makeApplyLineEditsTool(roots).handler({
       path: file,
       operations: [
@@ -46,45 +46,35 @@ describe('every file-writing tool honours extra_file_roots', () => {
     expect(fs.readFileSync(moved, 'utf8')).toBe('first\nsecond\n');
   });
 
-  it('reports the number of edits for a multi-edit call', async () => {
+  it('edits one file through several calls, in the order they were sent', async () => {
+    // One edit per call is the shape from 2026-11-27; the second call must see
+    // what the first wrote, which is what a dependent edit needs.
     const file = path.join(extra, 'multi-edit.txt');
     fs.writeFileSync(file, 'alpha beta');
-    await expect(
-      makeEditFileTool(roots).handler({
-        path: file,
-        edits: [
-          { old_str: 'alpha', new_str: 'first' },
-          { old_str: 'beta', new_str: 'second' },
-        ],
-      }),
-    ).resolves.toBe(`Applied 2 edits to ${file}`);
+    const tool = makeEditFileTool(roots);
+    await tool.handler({ file_path: file, old_string: 'alpha', new_string: 'first' });
+    await tool.handler({ file_path: file, old_string: 'first beta', new_string: 'first second' });
     expect(fs.readFileSync(file, 'utf8')).toBe('first second');
   });
 
-  it('writes the matched edits of a batch and names the missed ones', async () => {
+  it('writes nothing when the one edit it asked for is not there', async () => {
     const file = path.join(extra, 'partial-batch.txt');
     fs.writeFileSync(file, 'alpha beta gamma');
-    const result = String(
-      await makeEditFileTool(roots).handler({
-        path: file,
-        edits: [
-          { old_str: 'alpha', new_str: 'a' },
-          { old_str: 'BETA', new_str: 'b' },
-          { old_str: 'gamma', new_str: 'g' },
-          { old_str: 'delta', new_str: 'd' },
-        ],
+    await expect(
+      makeEditFileTool(roots).handler({
+        file_path: file,
+        old_string: 'BETA',
+        new_string: 'b',
       }),
-    );
-    expect(result).toMatch(/^Partly applied: edit\(s\) 1, 3 of 4 .*Edit\(s\) 2, 4 not found/su);
-    expect(result).toMatch(/\nEdit 2:.*\nEdit 4:/su);
-    expect(fs.readFileSync(file, 'utf8')).toBe('a beta g');
+    ).rejects.toThrow('old_string not found in file');
+    expect(fs.readFileSync(file, 'utf8')).toBe('alpha beta gamma');
   });
 
   it('keeps the single-edit result unchanged', async () => {
     const file = path.join(extra, 'single-edit.txt');
     fs.writeFileSync(file, 'before');
     await expect(
-      makeEditFileTool(roots).handler({ path: file, old_str: 'before', new_str: 'after' }),
+      makeEditFileTool(roots).handler({ file_path: file, old_string: 'before', new_string: 'after' }),
     ).resolves.toBe('Replaced in ' + file);
   });
 

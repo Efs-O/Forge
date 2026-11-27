@@ -32,8 +32,8 @@ export const RETIRED_TOOLS: Readonly<
   // The two active-editor writers, retired 2026-11-13 (19 and 13 calls in the whole
   // archive, all of them harness probes). A model that still reaches for one is
   // sent to the tool that names the file it writes.
-  replace_selection: { tool: 'edit_file', note: 'an explicit path and old_str/new_str' },
-  insert_code: { tool: 'edit_file', note: 'an explicit path and old_str/new_str' },
+  replace_selection: { tool: 'edit_file', note: 'file_path and old_string/new_string' },
+  insert_code: { tool: 'edit_file', note: 'file_path and old_string/new_string' },
 };
 
 export function retiredToolResult(

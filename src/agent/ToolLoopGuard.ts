@@ -182,6 +182,7 @@ export class ToolLoopGuard {
   private pathArgument(call: ToolCall): string | undefined {
     const parsed = parseJson(call.function.arguments);
     if (!parsed.ok || !isJsonObject(parsed.value)) return undefined;
-    return typeof parsed.value['path'] === 'string' ? parsed.value['path'] : undefined;
+    const target = parsed.value['path'] ?? parsed.value['file_path'];
+    return typeof target === 'string' ? target : undefined;
   }
 }

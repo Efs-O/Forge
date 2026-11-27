@@ -44,7 +44,7 @@ describe('benchmark file write limits', () => {
 });
 
 describe('benchmark edit_file', () => {
-  it('writes $ patterns in new_text as the literal characters they are', async () => {
+  it('writes $ patterns in new_string as the literal characters they are', async () => {
     // `String.prototype.replace` interprets `$'`, `$&` and `$1` in a string
     // replacement, so a model writing `A$'B` used to get text lifted out of the
     // surrounding file instead of what it asked for.
@@ -57,9 +57,9 @@ describe('benchmark edit_file', () => {
         function: {
           name: 'edit_file',
           arguments: JSON.stringify({
-            path: 'dollar.txt',
-            old_text: 'X',
-            new_text: "A$'B",
+            file_path: 'dollar.txt',
+            old_string: 'X',
+            new_string: "A$'B",
           }),
         },
       },

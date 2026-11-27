@@ -1,7 +1,7 @@
 /**
- * Single owner of how `edit_file` locates `old_str` inside a file.
+ * Single owner of how `edit_file` locates `old_string` inside a file.
  *
- * A model composes `old_str` from what it read, which is line-separated by
+ * A model composes `old_string` from what it read, which is line-separated by
  * "\n". Windows files — and worse, the files that are half-converted and carry
  * both — separate with "\r\n". A raw indexOf then fails on text the model
  * quoted perfectly, and the refusal ("check your whitespace and indentation")
@@ -74,7 +74,7 @@ export function findEditMatch(content: string, oldStr: string): EditMatch | unde
  * "2 more copies are still in the file" is the same scan, not a second one.
  * The single pass keeps the fast path free of the origin map entirely. Line
  * endings can only matter to a needle that contains one, so a single-line
- * `old_str` is scanned plainly even on a CRLF file: Claude's review of 5de6d8b4
+ * `old_string` is scanned plainly even on a CRLF file: Claude's review of 5de6d8b4
  * found that every edit used to pay a full normalisation there, which made a
  * 200-item `edits[]` on a CRLF file normalise the file 200 times — a char-by-char
  * string build plus an origin array as long as the file, each time.
@@ -243,7 +243,7 @@ export function describeEditMiss(content: string, oldStr: string): string {
     const near = lines.findIndex((line) => line.trim() === firstLine);
     if (near !== -1) {
       return (
-        ` Its first line WAS found at line ${near + 1}, so a later line of old_str is what ` +
+        ` Its first line WAS found at line ${near + 1}, so a later line of old_string is what ` +
         'differs — copy the current region below and retry.' +
         describeCurrentRegion(lines, near)
       );
@@ -309,17 +309,17 @@ function closestLine(lines: string[], firstLine: string): string | undefined {
   const text = lines[best]!.trim();
   const from = Math.max(0, bestLength - 20);
   return (
-    ` The closest line is ${best + 1}; old_str's first line departs from it at character ` +
-    `${bestLength + 1}: the file has "${text.slice(from, bestLength + 40)}" where old_str has ` +
+    ` The closest line is ${best + 1}; old_string's first line departs from it at character ` +
+    `${bestLength + 1}: the file has "${text.slice(from, bestLength + 40)}" where old_string has ` +
     `"${firstLine.slice(from, bestLength + 40)}". Copy that line from the file verbatim.`
   );
 }
 
 /**
- * The one miss worth naming before any other: `old_str` that matches the file
+ * The one miss worth naming before any other: `old_string` that matches the file
  * exactly once its leading whitespace is shifted by a constant.
  *
- * A model composing `old_str` from a `numbered: true` read used to inherit the
+ * A model composing `old_string` from a `numbered: true` read used to inherit the
  * separator's trailing space on EVERY line, so the block differed from the file
  * by one uniform space and nothing else. The generic diagnosis below reads that
  * as "your first line matched, a later line differs" — true by `trim()`, and
@@ -351,8 +351,8 @@ function describeIndentShift(content: string, oldStr: string): string | undefine
     const given = leadingWhitespace(needle, stripped);
     return (
       ` The text WAS found at line ${start + 1}, differing only in leading whitespace: the ` +
-      `file indents that block with ${describeWidth(wanted)} where old_str has ` +
-      `${describeWidth(given)}. Re-send old_str with the file's own indentation — if you ` +
+      `file indents that block with ${describeWidth(wanted)} where old_string has ` +
+      `${describeWidth(given)}. Re-send old_string with the file's own indentation — if you ` +
       'built it from a numbered read, the prefix ends at the "|" and the next character is ' +
       'already column 1, so do not add a space after it.' +
       describeCurrentRegion(lines, start)
