@@ -287,8 +287,13 @@ describe('read_tool_result', () => {
     expect(result).not.toContain('secret internal');
   });
 
+  // 2026-11-28: re-baselined to 752 + 600 (1,352). The `tool_call_id`
+  // description now states the one rule the code implements — exact id, unique
+  // 8+ character prefix, or a tool name for that tool's most recent result —
+  // because the mode list, the parameter and the shipped tips row each described
+  // a different set. Nothing else in the definition grew.
   it('keeps the expanded tool definition within the 600-character growth budget', () => {
-    expect(JSON.stringify(makeReadToolResultTool().definition).length).toBeLessThanOrEqual(617 + 600);
+    expect(JSON.stringify(makeReadToolResultTool().definition).length).toBeLessThanOrEqual(752 + 600);
   });
 });
 

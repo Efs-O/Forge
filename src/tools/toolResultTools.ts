@@ -304,10 +304,9 @@ export function makeReadToolResultTool(): RegisteredTool {
               type: 'string',
               minLength: 1,
               description:
-                'Tool-result mode: the exact id, a unique prefix of 8 or more characters, or the ' +
-                "tool's name — the name reads that tool's most recent result. Refused when a " +
-                'prefix is shorter than 8 or matches more than one result, or when nothing here ' +
-                'matches.',
+                "Tool-result mode: the exact id, a unique prefix of 8 or more characters, or " +
+                "the tool's name — the name reads that tool's most recent result. A prefix under " +
+                '8, one matching several, or nothing that matches here is refused.',
             },
             query: {
               type: 'string',
