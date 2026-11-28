@@ -139,7 +139,7 @@
 22. `write_file` · a backtick I thought it had escaped → it writes exactly what I typed, so a later `old_string` misses. read_file it back before blaming the write
 23. `desktop_click` · on a field may not move the caret → text runs on behind it. move with `tab`, clear with `ctrl+a`+`delete`; a new capture drops the old `capture_id`
 24. `read_tool_result` · `tool_call_id: "read_file"` (a tool's NAME, not an id) or a tool result's row index → `no text tool result with call ID`: results take their own `tool_call_id`, prompts take `message_index`, which counts from 0 (`-1` → `must be within at least 0`)
-25. `update_plan` · the old `items: [{text, status}]`, or a bare-string entry → refused. every entry is exactly `{"step":…,"status":…}` with status `pending`, `in_progress` or `completed`; resend the whole `plan` array
+25. `update_plan` · the former text/status list as the plan argument, or a bare-string entry → refused. every entry is exactly `{"step":…,"status":…}` with status `pending`, `in_progress` or `completed`; resend the whole `plan` array
 26. `remember` · `title:`, `path:`, `name:` or `content:` → refused: unknown argument. name the memory with `key`, put its text in `value`
 27. `recall` · the fields `remember` takes → refused. send the memory's name alone: `{"key": …}`
 28. `ask_user` · a top-level `prompt`/`options`/`header`, or options as bare strings → refused. it takes only `questions: [{question, header, options: [{label}]}]`; `header` belongs inside each question
@@ -150,7 +150,7 @@
 33. `manage_jobs` · `run_now` → runs in whichever window holds the scheduler lease, ~40 s later. verify in `jobs/runs/<name>.jsonl`; do not re-call `run_now`
 34. `ask_agent` · with a `target_id` → `existing_session` is that live session, `new_task` a new background one; without it → the linked session (`/link`)
 35. `list_delegation_targets` · lists local models beside cloud ones → a local one loads weights and fights the chat model for VRAM. prefer cloud
-36. `shell` · a `timeout` recalled from memory → refused: `"timeout" must be within N to N`. take the bounds from the schema; a run longer than that goes `run_in_background: true`
+36. `shell` · a `timeout` recalled from memory → refused: `"timeout" must be within N to N`. take the bounds from the schema; for longer runs, use the background option
 37. `desktop_focus_window` · a VS Code window → `refusing to control a VS Code window`: Forge never drives an editor. pick another window from `desktop_windows`
 38. `desktop_focus_window` · `window_id: 123` → `window_id must be a JSON string, not a number`; `window:` → unknown argument. send the id as a string, or `window_title`
 39. `desktop_focus_window` · a window under a dialog → `is disabled because Open (HWND N) is open over it`; `focus lock` → ask the user to click it once. focus or close the dialog first
