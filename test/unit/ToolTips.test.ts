@@ -226,6 +226,61 @@ describe('the pinned tips reach the tools', () => {
   });
 });
 
+describe('a shipped row that names a grouped tool names its group', () => {
+  // A GLM quiz on 0.17.233 read rows saying "use grep_search" as telling it
+  // about a tool it did not have. `files` and `editor_ui` are demand-loaded
+  // (src/tools/lazyToolGroups.ts), so a row that reaches an always-offered tool
+  // and points at one of them has to say which load round brings it. Each row
+  // is pinned whole: a renumbering lands here too, which is the point.
+  const shipped = fs.readFileSync(
+    path.join(repoRoot, 'resources', 'tips', 'CODING_TIPS.md'),
+    'utf8',
+  );
+  const rowsHolding = (fragment: string): string[] =>
+    shipped.split('\n').filter((line) => line.includes(fragment));
+
+  it('the read_file row says find_files comes from the files group', () => {
+    expect(rowsHolding('a guessed module path')).toEqual([
+      '1. `read_file` · a guessed module path → `nothing exists there`: the refusal names the ' +
+        'real folder. `find_files` (files group) `"**/<name>.ts"` before the first read',
+    ]);
+  });
+
+  it('the shell ~/.forge row says grep_search comes from the files group', () => {
+    expect(rowsHolding('a path there as an argument')).toEqual([
+      '11. `shell` · a write on `~/.forge/` refused: `rm -f ~/.forge/x` → "refuses to change ' +
+        "Forge's own files\"; a path there as an argument → `cannot tell whether ... changes " +
+        "Forge's own files`. read with `grep_search` (files group); to feed a script, `cp -r` " +
+        'it into the workspace and pass the copy',
+    ]);
+  });
+
+  it('the render_html_to_image row says move_file comes from the files group', () => {
+    expect(rowsHolding('is an HTML file to render')).toEqual([
+      '30. `render_html_to_image` · `html` plus `path:"out/x.png"` → refused: exactly one of ' +
+        'html or path. `path` is an HTML file to render, not the output; send html alone, then ' +
+        '`move_file` (files group) the PNG it names',
+    ]);
+  });
+
+  it('the shell ls row says find_files and grep_search come from the files group', () => {
+    expect(rowsHolding('MSYS job control kills the pipeline')).toEqual([
+      '53. `shell` · `ls test/unit | grep -i -e a -e b` → `exit 134` with `Aborted` and no ' +
+        'listing, so the answer is lost not just failed: MSYS job control kills the pipeline. ' +
+        'use `find_files` / `grep_search` (files group) instead of piping `ls`',
+    ]);
+  });
+
+  it('the edit_file outside-workspace row says open_file comes from the editor_ui group', () => {
+    expect(rowsHolding('outside extra_file_roots`, though')).toEqual([
+      '55. `edit_file` · a path outside the workspace → `Path is outside the workspace ... ' +
+        'outside extra_file_roots`, though `read_file`, `open_file` (editor_ui group) and ' +
+        'shell reach it. edit it with a script through `shell`, or ask for the folder in ' +
+        '`extra_file_roots`',
+    ]);
+  });
+});
+
 describe('the size ceiling', () => {
   it('the shipped table\'s tool tips cannot add more than 6 KB to the schema', () => {
     const shipped = fs.readFileSync(

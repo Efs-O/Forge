@@ -259,7 +259,14 @@ import { makeMaximalRegistry } from '../support/maximalToolRegistry';
 // the actions that need an id and says what actually mutes a job, shell
 // `notify_on_exit` adds the stop-before-you-finish carve-out, and web_fetch
 // `find` says its search covers the whole fetched body.
-const MEASURED_CHARS = 67_544;
+// 2026-11-28: 67,669 (+125) after five more quiz misreads of 0.17.233.
+// read_file's `limit` now says count, not end line, and gives the 40-60
+// example; ask_user states plainly that it waits with no timeout and what to
+// do instead in an unattended chat; set_checkin is scoped to a multi-step task
+// that uses tools; delete_file's `to_trash` says false is the only delete that
+// cannot be undone; and `shell` names the files group for the two tools its rg
+// note points at, since a model that has not loaded `files` cannot have them.
+const MEASURED_CHARS = 67_669;
 // 2026-11-09: 64,954 (+64) after read_tool_result clarified that message_index
 // reads tool results and tool_call_id accepts a unique prefix.
 // Phase 3 STOP: the historical full 88-tool wire schema was 67,128 chars.

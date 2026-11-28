@@ -117,9 +117,10 @@ export function makeDeleteFileTool(extraRoots: () => readonly string[] = () => [
             to_trash: {
               type: 'boolean',
               description:
-                'If true (default), move to the recycle bin instead of deleting permanently. ' +
-                'Set false for permanent deletion, or when the target lives on a filesystem ' +
-                'with no recycle bin (network shares, most remote/WSL paths).',
+                'If true (default), move to the recycle bin so the delete can be undone. ' +
+                'to_trash: false is the only form that cannot be undone: set it for permanent ' +
+                'deletion, or when the target lives on a filesystem with no recycle bin ' +
+                '(network shares, most remote/WSL paths).',
             },
           },
           required: ['path'],

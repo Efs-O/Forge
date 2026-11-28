@@ -273,6 +273,19 @@ describe('the default tool offer (STANDARD_TOOL_SHAPES_PLAN.md phase 1 task 7)',
     );
   });
 
+  it('says read_file limit is a line count, never an end line', () => {
+    // A GLM quiz on 0.17.233 asked for lines 40-60 as offset: 40, limit: 60 and
+    // got 40 lines instead of 21. The example spells out the arithmetic the
+    // handler does (`end = offset + limit - 1`, src/tools/readFileTool.ts).
+    const offered = offeredDefinitions(freshConfig(), 'limit-is-a-count');
+    const parameters = offeredDefinition(offered, 'read_file').function.parameters as {
+      properties: { limit: { description: string } };
+    };
+    expect(parameters.properties.limit.description).toBe(
+      'Optional line count, not an end line: to read lines 40-60 send offset: 40, limit: 21.',
+    );
+  });
+
   it('offers all six files tools the round after load_tool_group "files"', () => {
     const conversationId = 'files-group-loaded';
     expect(offeredNames(freshConfig(), conversationId)).not.toContain('grep_search');

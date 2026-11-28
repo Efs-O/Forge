@@ -115,7 +115,7 @@
 16. reading the control server's `GET /stats` → the `today` and `session` blocks repeat every counter name, so `compaction_attempts_failed: 2` can be the whole-chat number rather than today's. name the block before filing it
 
 ## FORGE_TOOLS
-1. `read_file` · a guessed module path → `nothing exists there`: the refusal names the real folder. `find_files "**/<name>.ts"` before the first read
+1. `read_file` · a guessed module path → `nothing exists there`: the refusal names the real folder. `find_files` (files group) `"**/<name>.ts"` before the first read
 2. `web_fetch` · `find=` misses on a big page → the search covers the whole fetched body, so the miss means the phrase sits past the byte cut the result names. download the raw URL to a file and `rg` it
 3. `web_fetch` · a URL slug I guessed from a title → HTTP 404: posts truncate their own links. web_search the exact title, take the real URL, then fetch
 4. `code_intel` · first call of a session → `No symbol provider answered ... may still be starting`: the file has symbols. retry once; do not fall back to whole-file reads
@@ -125,7 +125,7 @@
 8. `find_files` · `path:` or an absolute, `~` or `..` pattern → refused, or opens nothing outside the workspace. put the folder in the pattern: `{"pattern":"src/**/*.ts"}`; outside it, `list_directory` the absolute path
 9. `shell` · `cd "<dir>" && …`, or `cwd` inside `~/.forge/sessions` → refused: writes are judged from the start folder. pass `cwd:` and the command alone; scan sessions from the workspace
 10. `shell` · bash↔pwsh mix-ups: `wc`/`sed`/`tail`/`head` in a `shell: pwsh` call → "The term 'wc' is not recognized" (`tail` → `Get-Content -Tail`); a pwsh cmdlet in a bash call → `command not found`; `2>/dev/null` → `Out-File: Could not find a part of the path`. rerun with the other `shell`
-11. `shell` · a write on `~/.forge/` refused: `rm -f ~/.forge/x` → "refuses to change Forge's own files"; a path there as a script argument → `cannot tell whether ... changes Forge's own files`. read with `grep_search`; to feed a script, `cp -r` the folder into the workspace and pass the copy
+11. `shell` · a write on `~/.forge/` refused: `rm -f ~/.forge/x` → "refuses to change Forge's own files"; a path there as an argument → `cannot tell whether ... changes Forge's own files`. read with `grep_search` (files group); to feed a script, `cp -r` it into the workspace and pass the copy
 12. `shell` · `query:`/`include:` or another tool's field → refused: unknown argument. fields are `command`/`cwd`/`timeout`/`run_in_background`/…; an empty call → `missing required argument "command"`, resend with `command`
 13. `stop_execution` · on a background `npm run ci` → the wrapper dies, the child tree may live and hold its lock: `MSYS_NO_PATHCONV=1 taskkill /PID <top> /T /F`; with NO_PATHCONV `//PID` → `Invalid argument/option - '//PID'`
 14. `monitor_execution` · `wait_ms: 90000` remembered from `wait`'s 900 s → refused: must be within 0 to 60000. re-read the advertised bounds instead of recalling them
@@ -144,7 +144,7 @@
 27. `recall` · the fields `remember` takes → refused. send the memory's name alone: `{"key": …}`
 28. `ask_user` · a top-level `prompt`/`options`/`header`, or options as bare strings → refused. it takes only `questions: [{question, header, options: [{label}]}]`; `header` belongs inside each question
 29. `image_search` · `query:"red fox"` → refused: unknown argument "query"; it takes `image_url`/`attachment_index`. it is a reverse search of an image you have; for pictures by words use `web_search`
-30. `render_html_to_image` · `html` plus `path:"out/x.png"` → refused: exactly one of html or path. `path` is an HTML file to render, not the output; send html alone, then `move_file` the PNG it names
+30. `render_html_to_image` · `html` plus `path:"out/x.png"` → refused: exactly one of html or path. `path` is an HTML file to render, not the output; send html alone, then `move_file` (files group) the PNG it names
 31. `notify_user` · with no remote chat bound → `Shown in the VS Code window only`: a local toast, never a phone ping. do not report that the user was notified remotely
 32. `manage_jobs` · check `{kind: "none"}` → `get` says `runs every tick; on_change delivers nothing`: the job is inert. mute deliveries with that check or `enabled: false`; `on_change` has no mute value, and never add a second job to mute one
 33. `manage_jobs` · `run_now` → runs in whichever window holds the scheduler lease, ~40 s later. verify in `jobs/runs/<name>.jsonl`; do not re-call `run_now`
@@ -167,9 +167,9 @@
 50. `shell` · a background script that drives the mouse for minutes and checks the foreground once at the start → a dialog that pops up meanwhile takes the clicks. check the foreground before every stroke and stop when it changes
 51. `shell` · `cd "C:/Users/<name>/.forge/jobs" && python -c '…'` → refused: after a `cd` into Forge's own files only a classed read may follow, so a read-only scan dies too. run from the workspace and pass absolute paths
 52. `edit_file` · an import block whose `old_string` held one name → the name was replaced, not added, and the file lost a symbol it still used: `ReferenceError: OUTBOX_STALE_MS is not defined` at the use line, not the import. anchor the edit on the neighbouring line and keep ASCII sort
-53. `shell` · `ls test/unit | grep -i -e a -e b` → `exit 134` with `Aborted` and no listing, so the answer is lost not just failed: MSYS job control kills the pipeline. use `find_files` / `grep_search` instead of piping `ls`
+53. `shell` · `ls test/unit | grep -i -e a -e b` → `exit 134` with `Aborted` and no listing, so the answer is lost not just failed: MSYS job control kills the pipeline. use `find_files` / `grep_search` (files group) instead of piping `ls`
 54. `web_fetch` · `remember` or a `gh api` shell call in a scheduled job → `approval key denied by policy`: a job holds only the keys in `approvals.jobs.<job>.allow` in `~/.forge/policy.yaml` (the owner adds them). do not retry; name the denied key in the job's result and work from its own snippets
-55. `edit_file` · a path outside the workspace → `Path is outside the workspace ... outside extra_file_roots`, though `read_file`, `open_file` and shell reach it. edit it with a script through `shell`, or ask for the folder in `extra_file_roots`
+55. `edit_file` · a path outside the workspace → `Path is outside the workspace ... outside extra_file_roots`, though `read_file`, `open_file` (editor_ui group) and shell reach it. edit it with a script through `shell`, or ask for the folder in `extra_file_roots`
 56. `monitor_execution` · an execution id shortened from a note or summary → `unknown execution id "exec-92bfe375"`: ids are the full `exec-<8>-<4>-<4>-<4>-<12>`. call `list_executions` for the live one, or read the job's own log file
 57. `manage_jobs` · `resume` on a job whose state file another VS Code window holds → `EPERM: operation not permitted, rename ... held by <pid> Visual Studio Code`, job unchanged. wait ~8 s and resend the same call
 58. `shell` · `gh api --jq` strings: `\(user.login)` → `function not defined: user/0`, `\user` → `invalid escape sequence "\u"`; keep them dot-only (`.user.login + ": " + .body`). `search/code?q=...+in:README.md` → 422 `unable to parse query`; fetch the raw file instead

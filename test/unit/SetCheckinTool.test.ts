@@ -153,3 +153,19 @@ describe('set_checkin registration follows the config block', () => {
     expect(registry.get('set_checkin')?.advertise?.()).toBe(false);
   });
 });
+
+describe('the set_checkin description', () => {
+  it('asks for a check-in only on a multi-step task that uses tools', () => {
+    // A GLM quiz on 0.17.233 set one before a task that answered from memory.
+    // The note only ever fires when the turn is still reading or planning, and
+    // a turn that reads nothing cannot stall there, so the offer is scoped to
+    // the tasks that can.
+    expect(tool.definition.function.description).toBe(
+      'Call this first on any multi-step task that uses tools, even when no one is watching. ' +
+        'Pick a check-in about halfway through and say where you expect to be by then. If you ' +
+        'are still reading or planning when that time passes, Forge sends a short message ' +
+        'quoting your own estimate, so you notice you are overthinking and move on. Not a ' +
+        'deadline: still verify, and never cut corners to beat the clock.',
+    );
+  });
+});

@@ -302,6 +302,23 @@ describe('the reshaped descriptions', () => {
         'directory.',
     );
   });
+
+  it('delete_file says to_trash: false is the only delete that cannot be undone', () => {
+    // A GLM quiz on 0.17.233 did not know which spelling loses the file for
+    // good. The main description calls it the dangerous delete; the property
+    // text is what the model is reading when it writes the flag, so it has to
+    // say the recycle-bin move is the recoverable one and this is the only
+    // form that is not.
+    const parameters = makeDeleteFileTool().definition.function.parameters as {
+      properties: { to_trash: { description: string } };
+    };
+    expect(parameters.properties.to_trash.description).toBe(
+      'If true (default), move to the recycle bin so the delete can be undone. ' +
+        'to_trash: false is the only form that cannot be undone: set it for permanent ' +
+        'deletion, or when the target lives on a filesystem with no recycle bin ' +
+        '(network shares, most remote/WSL paths).',
+    );
+  });
 });
 
 describe('a saved chat written before the switch still feeds the readers', () => {

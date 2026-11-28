@@ -12,10 +12,11 @@ import { makeAskUserTool } from '../../src/tools/askUserTool';
  */
 
 const DESCRIPTION =
-  'Ask the user a question and BLOCK until they answer, with no timeout -- do not use ' +
-  'it to check in during unattended work; when work can continue under a stated ' +
-  'assumption, state it, notify_user, and keep going. Send up to four questions in one ' +
-  'call; each is answered in the same round and the answer comes back as one labelled ' +
+  'Ask the user a question and BLOCK until they answer: it waits for an answer with no ' +
+  'timeout, so in an unattended chat, where nobody is there to answer, state the ' +
+  'assumption and use notify_user instead of opening a card. Send up to four questions ' +
+  'in one call; each is answered in the same round and the answer comes back as one ' +
+  'labelled ' +
   'line per question. A question with `options` (2-9 of them, each {"label": …}) is a ' +
   'choice and a question without them takes a typed answer; use multiSelect only when ' +
   'the choices can be combined, and mark the option you recommend with recommended: ' +

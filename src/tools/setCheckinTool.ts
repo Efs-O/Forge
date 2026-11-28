@@ -59,7 +59,7 @@ export function makeSetCheckinTool(deps: { getConfig: () => ForgeConfig }): Regi
         // "estimate how long" as the whole task, so it saw no use for it. The
         // text now says what arrives, why it helps, and when to set it.
         description:
-          'Call this first on any multi-step task, even when no one is watching. Pick a check-in about halfway through and say where you expect to be by then. If you are still reading or planning when that time passes, Forge sends a short message quoting your own estimate, so you notice you are overthinking and move on. Not a deadline: still verify, and never cut corners to beat the clock.',
+          'Call this first on any multi-step task that uses tools, even when no one is watching. Pick a check-in about halfway through and say where you expect to be by then. If you are still reading or planning when that time passes, Forge sends a short message quoting your own estimate, so you notice you are overthinking and move on. Not a deadline: still verify, and never cut corners to beat the clock.',
         parameters: {
           type: 'object',
           properties: {

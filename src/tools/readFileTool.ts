@@ -113,7 +113,9 @@ export function makeReadFileTool(deps: ReadFileDeps = {}): RegisteredTool {
             limit: {
               type: 'integer',
               minimum: 1,
-              description: 'Optional line count: how many lines to read from offset.',
+              description:
+                'Optional line count, not an end line: to read lines 40-60 send offset: 40, ' +
+                'limit: 21.',
             },
             pages: {
               type: 'string',
