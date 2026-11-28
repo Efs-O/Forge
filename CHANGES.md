@@ -1,5 +1,20 @@
 # Forge — Recent Changes
 
+## 0.17.232
+
+**Three tool descriptions a model quiz found missing.** A tool quiz run on
+0.17.231 on 2026-11-28 showed the model could name these fields but not say what
+they do. `manage_jobs` now describes each `after` value: `stay_awake` leaves the
+machine awake, `sleep_if_idle` puts it back to sleep after a scheduled wake when
+nothing is busy and there has been no keyboard or mouse input since the resume.
+An `ask_user` option's `exclusive` flag now says what it does and names the flag
+that gives it any effect — it clears the other picks only on a `multiSelect`
+question and is ignored on a single-select one. The shipped prompt's "a search
+that returns no matches is an answer, not a failure" now says that is the rule
+for code and file searches, and that an empty `web_search` follows that tool's
+own description, which still says to confirm a DuckDuckGo empty result with
+another provider.
+
 ## 0.17.231
 
 Tonight's commits since v0.17.230:
