@@ -36,8 +36,8 @@ export function readResumeCursor(filePath: string): number {
     for (let i = lines.length - 1; i >= 0; i--) {
       const line = lines[i]?.trim();
       if (!line || !line.includes('"cursor"')) continue;
-      const parsed = JSON.parse(line) as { type?: string; written_count?: unknown };
-      if (parsed.type === 'cursor' && typeof parsed.written_count === 'number') {
+      const parsed = parseRow(line);
+      if (parsed?.type === 'cursor' && typeof parsed.written_count === 'number') {
         return parsed.written_count;
       }
     }
@@ -52,5 +52,21 @@ export function readResumeCursor(filePath: string): number {
         /* non-fatal */
       }
     }
+  }
+}
+
+/**
+ * One row of the tail, or `undefined` when the line is not JSON at all. A
+ * process killed mid-`appendFileSync` leaves a torn row, and the cursor row is
+ * the usual victim because it is written last; tearing past its 17th byte still
+ * carries the text `"cursor"`, so the torn line must be skipped rather than
+ * abort the scan — returning 0 here re-appends the whole conversation, which is
+ * the duplication this cursor exists to prevent.
+ */
+function parseRow(line: string): { type?: string; written_count?: unknown } | undefined {
+  try {
+    return JSON.parse(line) as { type?: string; written_count?: unknown };
+  } catch {
+    return undefined;
   }
 }

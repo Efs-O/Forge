@@ -75,6 +75,34 @@ describe('SessionLogger resumes where the last run stopped', () => {
     expect(cursors.map((c) => c['written_count'])).toEqual([2, 4]);
   });
 
+  it('resumes from the last whole cursor row when a kill tore the newest one', () => {
+    const messages = conversation(3);
+    new SessionLogger(id, 'T', 'm').flush(messages, 'm');
+    const file = path.join(home, '.forge', 'sessions', `${id}.jsonl`);
+    // A flush killed mid-write leaves a partial line behind. The cursor row is
+    // written last, so it is the usual victim, and a tear past its 17th byte
+    // still carries the text `"cursor"` the reader looks for.
+    fs.appendFileSync(file, '{"type":"cursor","written_cou');
+
+    const next = conversation(4);
+    new SessionLogger(id, 'T', 'm').flush(next, 'm');
+
+    const logged = fs
+      .readFileSync(file, 'utf8')
+      .split('\n')
+      .filter(Boolean)
+      .map((line) => {
+        try {
+          return JSON.parse(line) as Record<string, unknown>;
+        } catch {
+          return undefined;
+        }
+      })
+      .filter((row) => row !== undefined && row['role'] !== undefined);
+    expect(logged).toHaveLength(8);
+    expect(logged.map((r) => r['content'])).toEqual(next.map((m) => m.content));
+  });
+
   it('re-writes from the start when the file was removed between runs', () => {
     new SessionLogger(id, 'T', 'm').flush(conversation(2), 'm');
     fs.rmSync(path.join(home, '.forge', 'sessions', `${id}.jsonl`));
