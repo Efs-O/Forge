@@ -143,6 +143,35 @@ describe('WhisperServerProcess', () => {
     expect(terminateFn).toHaveBeenCalledWith(child);
   });
 
+  it('fails a readiness wait as disposed when dispose lands mid-probe', async () => {
+    const child = fakeChild();
+    const terminateFn = vi.fn(async () => undefined);
+    // Probe 1 is the "is the port already taken" check and answers fast; probe
+    // 2 hangs until its signal aborts, which is what a real GET to a
+    // whisper-server that is still loading its model looks like.
+    let probes = 0;
+    const fetchFn = vi.fn((_url: string, init?: { signal?: AbortSignal }) => {
+      probes++;
+      if (probes === 1) return Promise.reject(new Error('free'));
+      return new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => reject(new Error('aborted')));
+      });
+    }) as unknown as typeof fetch;
+    const process = new WhisperServerProcess(
+      fixtureOptions({
+        startupTimeoutMs: 120_000,
+        fetchFn,
+        spawnFn: () => child,
+        terminateFn,
+      }),
+    );
+    const starting = process.start();
+    await vi.waitFor(() => expect(fetchFn).toHaveBeenCalledTimes(2));
+    await process.dispose();
+    await expect(starting).rejects.toThrow(/disposed/);
+    expect(terminateFn).toHaveBeenCalledWith(child);
+  });
+
   it('does not idle-stop while activity is in flight, then unloads afterward', async () => {
     const child = fakeChild();
     const terminateFn = vi.fn(async () => undefined);

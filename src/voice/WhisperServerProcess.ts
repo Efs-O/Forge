@@ -119,7 +119,10 @@ export class WhisperServerProcess {
         }));
     const child = spawnFn(this.options.binary, args);
     this.process = child;
-    this.startAbort = new AbortController();
+    // Held in a local: stop() clears this.startAbort, so the readiness loop must
+    // not reread the field after an await — a teardown mid-probe would throw.
+    const startAbort = new AbortController();
+    this.startAbort = startAbort;
     let output = '';
     let startupFailure: Error | undefined;
     const append = (chunk: Buffer): void => {
@@ -137,18 +140,21 @@ export class WhisperServerProcess {
 
     const deadline = Date.now() + (this.options.startupTimeoutMs ?? DEFAULT_STARTUP_TIMEOUT_MS);
     try {
-      while (!this.startAbort.signal.aborted && Date.now() < deadline) {
+      while (!startAbort.signal.aborted && Date.now() < deadline) {
         if (startupFailure || child.exitCode !== null) {
           throw new Error(
             `whisper-server failed to start: ${startupFailure?.message ?? `exited ${child.exitCode}`}${output.trim() ? ` — ${output.trim()}` : ''}`,
           );
         }
-        if (await this.probe(this.startAbort.signal)) {
+        if (await this.probe(startAbort.signal)) {
           this.startAbort = undefined;
           return;
         }
-        await abortableSleep(100, this.startAbort.signal);
+        await abortableSleep(100, startAbort.signal);
       }
+      // A teardown during the probe or the sleep aborts the loop, and "did not
+      // become ready" would blame a timeout that never ran.
+      if (this.disposed) throw new Error('whisper-server process is disposed');
       throw new Error(
         `whisper-server did not become ready within ${this.options.startupTimeoutMs ?? DEFAULT_STARTUP_TIMEOUT_MS} ms${output.trim() ? ` — ${output.trim()}` : ''}`,
       );
