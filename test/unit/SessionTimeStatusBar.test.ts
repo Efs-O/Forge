@@ -15,6 +15,15 @@ describe('SessionTimeStatusBar formatting', () => {
     expect(formatTokens(2_000_000)).toBe('2M');
   });
 
+  it('carries a rounded-up count into the next unit instead of printing 1000k', () => {
+    // 999_999 / 1000 is 999.999, and the >= 100 branch of the formatter rounds
+    // that to a whole 1000, so the status bar read "1000k" just under 1M.
+    expect(formatTokens(999_499)).toBe('999k');
+    expect(formatTokens(999_500)).toBe('1M');
+    expect(formatTokens(999_999)).toBe('1M');
+    expect(formatTokens(999_999_999)).toBe('1B');
+  });
+
   it('separates current context from cumulative session output', () => {
     expect(
       formatSessionStatus({

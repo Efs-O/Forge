@@ -11,9 +11,21 @@ export function formatTokens(value: number | undefined): string {
   if (value === undefined) return '—';
   const n = Math.max(0, Math.floor(value));
   if (n < 1000) return String(n);
-  if (n < 1_000_000) return `${trimUnit(n / 1_000)}k`;
-  if (n < 1_000_000_000) return `${trimUnit(n / 1_000_000)}M`;
+  if (n < 1_000_000) return showInUnit(n, 1_000, 'k', 'M');
+  if (n < 1_000_000_000) return showInUnit(n, 1_000_000, 'M', 'B');
   return `${trimUnit(n / 1_000_000_000)}B`;
+}
+
+/**
+ * `trimUnit` rounds to whole units once past 100, so 999_999 / 1000 = 999.999
+ * came out as "1000k". A count that rounds up to a full next unit is shown in
+ * that unit instead.
+ */
+function showInUnit(n: number, divisor: number, suffix: string, nextSuffix: string): string {
+  const scaled = n / divisor;
+  return scaled >= 999.5
+    ? `${trimUnit(n / (divisor * 1000))}${nextSuffix}`
+    : `${trimUnit(scaled)}${suffix}`;
 }
 
 /** Exact form for tooltips, where the precise number is the point. */
