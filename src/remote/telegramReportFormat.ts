@@ -18,6 +18,12 @@ export function formatContextUsage(used: number, max: number): string | undefine
 export function formatTokensShort(tokens: number): string {
   const value = Math.max(0, Math.round(tokens));
   if (value < 1_000) return String(value);
-  if (value < 1_000_000) return `${Math.round(value / 1_000)}K`;
-  return `${(value / 1_000_000).toFixed(value < 10_000_000 ? 1 : 0)}M`;
+  // A count that rounds up to a full next unit belongs in that unit: 999_600
+  // divided out and rounded is 1000, and "1000K" beside the same report's
+  // "1.0M" read as a broken number, not as a rounded one.
+  if (value < 999_500) return `${Math.round(value / 1_000)}K`;
+  if (value < 999_500_000) {
+    return `${(value / 1_000_000).toFixed(value < 10_000_000 ? 1 : 0)}M`;
+  }
+  return `${(value / 1_000_000_000).toFixed(1)}B`;
 }

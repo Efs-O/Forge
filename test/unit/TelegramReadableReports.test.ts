@@ -36,6 +36,17 @@ describe('Telegram readable report formatters', () => {
     expect(formatTokensShort(1_500_000)).toBe('1.5M');
   });
 
+  it('carries a count that rounds up to a full 1000K into the next unit', () => {
+    // A 1M-context session just under the million used to read
+    // "95% · 1000K of 1.0M · 49K left" on the phone.
+    expect(formatTokensShort(999_499)).toBe('999K');
+    expect(formatTokensShort(999_500)).toBe('1.0M');
+    expect(formatTokensShort(999_999)).toBe('1.0M');
+    expect(formatContextUsage(999_600, 1_048_576)).toBe('95% · 1.0M of 1.0M · 49K left');
+    // The same carry at the top tier of the M band.
+    expect(formatTokensShort(999_999_999)).toBe('1.0B');
+  });
+
   it('renders status counts in order, drops zeros, and escapes every dynamic value', () => {
     const report = renderRemoteStatusReport({
       workspaceName: 'demo <app>',
