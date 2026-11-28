@@ -232,13 +232,20 @@ describe('the reshaped descriptions', () => {
   });
 
   it('edit_file is three sentences plus the numbered-output one', () => {
-    expect(makeEditFileTool().definition.function.description).toBe(
+    const editFile = makeEditFileTool().definition.function;
+    expect(editFile.description).toBe(
       'Replace old_string with new_string in a file. old_string must match exactly, ' +
         'including whitespace, and appear once: if it appears more than once the edit is ' +
         'refused and the refusal lists the line of each copy, so add surrounding lines or ' +
         'set replace_all: true to replace every occurrence. Several edits to one file are ' +
         'several calls, sent in order. Lines print as `N|text`; copy only the text after ' +
         'the first `|`.',
+    );
+    const parameters = editFile.parameters as {
+      properties: { replace_all: { description: string } };
+    };
+    expect(parameters.properties.replace_all.description).toBe(
+      'Replace every occurrence of old_string. Without it, old_string must appear exactly once.',
     );
   });
 
