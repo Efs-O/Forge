@@ -7,22 +7,19 @@ import {
 } from '../sidebar/unattendedConversations';
 import type { RegisteredTool } from './ToolRegistry';
 
-const questionOptionSchema = z.union([
-  z.string().max(80),
-  z
-    .object({
-      label: z.string().max(80),
-      description: z.string().max(500).optional(),
-      exclusive: z.boolean().optional(),
-      recommended: z.boolean().optional(),
-    })
-    .strict(),
-]);
+const questionOptionSchema = z
+  .object({
+    label: z.string().max(80),
+    description: z.string().max(500).optional(),
+    exclusive: z.boolean().optional(),
+    recommended: z.boolean().optional(),
+  })
+  .strict();
 
 const optionListSchema = z.array(questionOptionSchema).min(2).max(9);
 
 function recommendedCount(options: readonly z.infer<typeof questionOptionSchema>[]): number {
-  return options.filter((option) => typeof option !== 'string' && option.recommended).length;
+  return options.filter((option) => option.recommended).length;
 }
 
 const ONE_RECOMMENDED =
@@ -30,141 +27,35 @@ const ONE_RECOMMENDED =
 
 const questionSpecSchema = z
   .object({
-    prompt: z.string(),
+    question: z.string(),
     header: z.string().max(16).optional(),
     multiSelect: z.boolean().optional(),
-    options: optionListSchema,
+    options: optionListSchema.optional(),
   })
   .strict()
-  .refine((spec) => spec.multiSelect || recommendedCount(spec.options) <= 1, {
+  .refine((spec) => spec.multiSelect || recommendedCount(spec.options ?? []) <= 1, {
     message: ONE_RECOMMENDED,
     path: ['options'],
   });
 
 const askUserArgsSchema = z
   .object({
-    prompt: z.string().optional(),
-    placeholder: z.string().optional(),
-    options: optionListSchema.optional(),
-    questions: z.array(questionSpecSchema).min(1).max(4).optional(),
+    questions: z.array(questionSpecSchema).min(1).max(4),
   })
-  .strict()
-  .refine((args) => recommendedCount(args.options ?? []) <= 1, {
-    message: ONE_RECOMMENDED,
-    path: ['options'],
-  });
-
-const questionOptionJsonSchema = {
-  anyOf: [
-    { type: 'string', maxLength: 80 },
-    {
-      type: 'object',
-      properties: {
-        label: { type: 'string', maxLength: 80 },
-        description: { type: 'string', maxLength: 500 },
-        exclusive: { type: 'boolean' },
-        recommended: {
-          type: 'boolean',
-          description: 'The option you recommend; one per single-select question.',
-        },
-      },
-      required: ['label'],
-      additionalProperties: false,
-    },
-  ],
-};
+  .strict();
 
 /**
- * One question with no `prompt` borrows the shared top-level one.
+ * `ask_user` has one shape since 2026-11-28
+ * (`docs/plans/STANDARD_TOOL_SHAPES_PLAN.md`): `questions`, each carrying its own
+ * `question`. Two shapes in one schema — top-level `prompt`/`placeholder`/`options`
+ * or `questions` with `prompt` and options as strings or objects — gave this tool
+ * the highest argument-error rate of any tool in the archive (15.2%), and the old
+ * shape refusals are what `retiredShapeRefusal` answers now.
  *
- * Eleven of 59 audited `ask_user` calls (2026-10-27) were refused over their
- * arguments, and four of them put the question text in the top-level `prompt`
- * and left the `questions` entries without their own — the model meant exactly
- * what a single question needs, and the call died on a field it had written one
- * level too high. A second shape, `questions` arriving as a string of
- * hand-written JSON, is already handled ahead of here: the registry parses a
- * string array before the call reaches this handler.
- *
- * Two questions with no prompt is a real disagreement about which text belongs
- * to which question, so the call is refused with the shape shown instead of
- * guessing. An over-long option description is NOT repaired: the text is what
- * the user reads, so shortening it silently would change the question, and the
- * plain-line refusal (`toolErrorText.ts`) is the fix.
+ * A question with no `options` is a free-text question: it reaches the card as a
+ * spec with an empty option list, which every surface already renders as a box to
+ * type in.
  */
-function questionPromptRepair(
-  args: Record<string, unknown>,
-): { args: Record<string, unknown> } | { refusal: string } {
-  const questions = args['questions'];
-  if (!Array.isArray(questions)) return { args };
-  const missing = questions
-    .map((question, index) => ({ question, index }))
-    .filter(
-      ({ question }) =>
-        question !== null &&
-        typeof question === 'object' &&
-        !Array.isArray(question) &&
-        (question as Record<string, unknown>)['prompt'] === undefined,
-    )
-    .map(({ index }) => index);
-  if (missing.length === 0) return { args };
-  const shared = typeof args['prompt'] === 'string' ? args['prompt'].trim() : '';
-  if (missing.length === 1 && shared) {
-    const at = missing[0]!;
-    const filled = [...questions];
-    filled[at] = { ...(filled[at] as Record<string, unknown>), prompt: args['prompt'] };
-    return { args: { ...args, questions: filled } };
-  }
-  const where = `questions[${missing.join('], questions[')}]`;
-  return {
-    refusal:
-      `ask_user ${where} ${missing.length === 1 ? 'is' : 'are'} missing "prompt". ` +
-      'Each question needs its own "prompt"; the top-level "prompt" is only a shared intro. ' +
-      'Resend as: {"questions":[{"prompt":"Which build?","options":["Fast","Full"]}]}',
-  };
-}
-
-/**
- * An option object with no `label` produced the one refusal in the lab that named nothing: the
- * schema's own `ask_user questions[N].options[N] Invalid input` gave the model no key to fix, so it
- * re-sent the same shape. Name the key and the path, the way the missing-`prompt` refusal above
- * already does. A bare string option is legal, so only objects are judged.
- */
-function missingOptionLabelRefusal(args: Record<string, unknown>): { refusal: string } | undefined {
-  const paths: string[] = [];
-  const checkOptions = (options: unknown, prefix: string): void => {
-    if (!Array.isArray(options)) return;
-    options.forEach((option, optionIndex) => {
-      if (
-        option !== null &&
-        typeof option === 'object' &&
-        !Array.isArray(option) &&
-        (option as Record<string, unknown>)['label'] === undefined
-      ) {
-        paths.push(`${prefix}.options[${optionIndex}]`);
-      }
-    });
-  };
-  checkOptions(args['options'], 'ask_user');
-  const questions = args['questions'];
-  if (Array.isArray(questions)) {
-    questions.forEach((question, questionIndex) => {
-      const nested =
-        question !== null && typeof question === 'object' && !Array.isArray(question)
-          ? (question as Record<string, unknown>)['options']
-          : undefined;
-      checkOptions(nested, `questions[${questionIndex}]`);
-    });
-  }
-  if (paths.length === 0) return undefined;
-  return {
-    refusal:
-      `ask_user ${paths.join(', ')} ${paths.length === 1 ? 'is' : 'are'} missing "label" — ` +
-      'an option object needs a "label" ("description", "exclusive" and "recommended" are optional). ' +
-      'Send an option as a plain string, or as {"label":"…","description":"…"}.',
-  };
-}
-
-/** Ask the user and wait for a response, using the shared question contract. */
 export function makeAskUserTool(
   questions: UserQuestionService,
   unattended: UnattendedConversationRegistry = unattendedConversations,
@@ -177,43 +68,27 @@ export function makeAskUserTool(
         description:
           'Ask the user a question and BLOCK until they answer, with no timeout -- do not use ' +
           'it to check in during unattended work; when work can continue under a stated ' +
-          'assumption, state it, notify_user, and keep going. Keep options short. For related ' +
-          'decisions in one round pass `questions` (each entry carries its own prompt and ' +
-          'options; the top-level prompt only heads them) rather than one combined options ' +
-          'list. Use multiSelect only when the choices can be combined; choices that contradict ' +
-          'each other belong in a single-select question. Mark an option such as "None of ' +
-          'these" as exclusive. Mark the option you recommend with recommended: true and list ' +
-          'it first; say what it leads to; the badge marks it recommended. Keep that word out ' +
-          'of labels. The user can always add a note or write their own answer; do not add an ' +
-          '“Other” option.',
+          'assumption, state it, notify_user, and keep going. Send up to four questions in one ' +
+          'call; each is answered in the same round and the answer comes back as one labelled ' +
+          'line per question. A question with `options` (2-9 of them, each {"label": …}) is a ' +
+          'choice and a question without them takes a typed answer; use multiSelect only when ' +
+          'the choices can be combined, and mark the option you recommend with recommended: ' +
+          'true, listing it first with what it leads to. The user can always add a note or ' +
+          'write their own answer; do not add an “Other” option.',
         parameters: {
           type: 'object',
           properties: {
-            prompt: { type: 'string', description: 'Question or shared prompt shown to the user.' },
-            placeholder: {
-              type: 'string',
-              description: 'Placeholder text for a free-text input box.',
-            },
-            options: {
-              type: 'array',
-              minItems: 2,
-              maxItems: 9,
-              items: questionOptionJsonSchema,
-              description:
-                'Choices for one single-select question. Ignored when `questions` is present.',
-            },
             questions: {
               type: 'array',
               minItems: 1,
               maxItems: 4,
               description:
                 'Up to four questions answered in one round, each with its own choice ' +
-                'list. The answer comes back as one labelled line per question. Use ' +
-                '`prompt` as the shared preamble.',
+                'list. The answer comes back as one labelled line per question.',
               items: {
                 type: 'object',
                 properties: {
-                  prompt: { type: 'string', description: 'This question.' },
+                  question: { type: 'string', description: 'This question.' },
                   header: { type: 'string', maxLength: 16, description: 'Short tab label.' },
                   multiSelect: {
                     type: 'boolean',
@@ -223,43 +98,69 @@ export function makeAskUserTool(
                     type: 'array',
                     minItems: 2,
                     maxItems: 9,
-                    items: questionOptionJsonSchema,
+                    description:
+                      'Choices for this question. Omit it to ask for an answer typed in.',
+                    items: {
+                      type: 'object',
+                      properties: {
+                        label: { type: 'string', maxLength: 80 },
+                        description: { type: 'string', maxLength: 500 },
+                        exclusive: {
+                          type: 'boolean',
+                          description: 'Cannot be combined with the other options.',
+                        },
+                        recommended: {
+                          type: 'boolean',
+                          description: 'The option you recommend; one per single-select question.',
+                        },
+                      },
+                      required: ['label'],
+                      additionalProperties: false,
+                    },
                   },
                 },
-                required: ['prompt', 'options'],
+                required: ['question'],
                 additionalProperties: false,
               },
             },
           },
+          required: ['questions'],
           additionalProperties: false,
         },
       },
     },
     permission: 'read',
     handler: async (args, context) => {
-      const call = questionPromptRepair(args);
+      const labelRefusal = missingOptionLabelRefusal(args);
       // Thrown, not returned: `ToolDispatch` prefixes `Error:` and counts a thrown
       // refusal in the consecutive-failure streak that can strip a model's tools,
       // so a returned string would silently stop these calls from counting.
-      if ('refusal' in call) throw new Error(call.refusal);
-      const labelRefusal = missingOptionLabelRefusal(call.args);
       if (labelRefusal) throw new Error(labelRefusal.refusal);
-      const parsed = askUserArgsSchema.parse(call.args);
+      const parsed = askUserArgsSchema.parse(args);
       if (context?.conversationId && unattended.has(context.conversationId)) {
         return (
           'unattended: no user present — Nobody is attending this job run, so no answer will come. ' +
           'Make the safest assumption and continue, or stop and report RESULT: failed with the question.'
         );
       }
-      const specs = normalizeQuestions(parsed);
-      const prompt = resolveQuestionText(parsed, specs);
+      // The model's `question` is the internal `prompt`, and a question with no
+      // options is an empty option list; `QuestionSpec` keeps its own shape, so
+      // every surface and every saved `QuestionRecord` reads it unchanged.
+      const specs = normalizeQuestions({
+        questions: parsed.questions.map((question) => ({
+          prompt: question.question,
+          ...(question.header === undefined ? {} : { header: question.header }),
+          ...(question.multiSelect === undefined ? {} : { multiSelect: question.multiSelect }),
+          options: question.options ?? [],
+        })),
+      });
+      const prompt = resolveQuestionText({}, specs);
       const questionSpecs = specs.map((spec, index) =>
         index === 0 && !spec.prompt.trim() ? { ...spec, prompt } : spec,
       );
       const wait = () =>
         questions.askWithRecord({
           prompt,
-          placeholder: parsed.placeholder,
           specs: questionSpecs,
           conversationId: context?.conversationId,
           signal: context?.abortSignal,
@@ -277,5 +178,42 @@ export function makeAskUserTool(
         ? { text: result.answer, questionRecord: result.questionRecord }
         : result.answer;
     },
+  };
+}
+
+/**
+ * An option object with no `label` produced the one refusal in the lab that named nothing: the
+ * schema's own `ask_user questions[N].options[N] Invalid input` gave the model no key to fix, so it
+ * re-sent the same shape. Name the key and the path. Every option is an object now, so an entry
+ * that is not one is left to the schema, which says so in its own line.
+ */
+function missingOptionLabelRefusal(args: Record<string, unknown>): { refusal: string } | undefined {
+  const paths: string[] = [];
+  const questions = args['questions'];
+  if (Array.isArray(questions)) {
+    questions.forEach((question, questionIndex) => {
+      const options =
+        question !== null && typeof question === 'object' && !Array.isArray(question)
+          ? (question as Record<string, unknown>)['options']
+          : undefined;
+      if (!Array.isArray(options)) return;
+      options.forEach((option, optionIndex) => {
+        if (
+          option !== null &&
+          typeof option === 'object' &&
+          !Array.isArray(option) &&
+          (option as Record<string, unknown>)['label'] === undefined
+        ) {
+          paths.push(`questions[${questionIndex}].options[${optionIndex}]`);
+        }
+      });
+    });
+  }
+  if (paths.length === 0) return undefined;
+  return {
+    refusal:
+      `ask_user ${paths.join(', ')} ${paths.length === 1 ? 'is' : 'are'} missing "label" — ` +
+      'an option object needs a "label" ("description", "exclusive" and "recommended" are optional). ' +
+      'Send each option as {"label":"…","description":"…"}.',
   };
 }

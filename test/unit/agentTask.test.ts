@@ -1670,7 +1670,7 @@ describe('AgentTaskRunner', () => {
       ...fakeHost([], { kind: 'completed', finalText: 'RESULT: ok — used a safe assumption' }),
       send: vi.fn(async (conversationId: string) => {
         refusal = (await askUser.handler(
-          { prompt: 'Which option?' },
+          { questions: [{ question: 'Which option?' }] },
           { beforeMutate: () => undefined, conversationId },
         )) as string;
         return { kind: 'completed', finalText: 'RESULT: ok — used a safe assumption' };

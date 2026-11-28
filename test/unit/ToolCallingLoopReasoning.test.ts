@@ -356,7 +356,10 @@ describe('ToolCallingLoop reasoning retention', () => {
     const askUser: ToolCall = {
       id: 'question_1',
       type: 'function',
-      function: { name: 'ask_user', arguments: '{"prompt":"Pick one","options":["1","2"]}' },
+      function: {
+        name: 'ask_user',
+        arguments: '{"questions":[{"question":"Pick one","options":[{"label":"1"},{"label":"2"}]}]}',
+      },
     };
     const narrate = vi.fn();
     streamModelChatCompletion.mockImplementation(
@@ -382,7 +385,10 @@ describe('ToolCallingLoop reasoning retention', () => {
     const askUser: ToolCall = {
       id: 'question_1',
       type: 'function',
-      function: { name: 'ask_user', arguments: '{"prompt":"Pick one","options":["1","2"]}' },
+      function: {
+        name: 'ask_user',
+        arguments: '{"questions":[{"question":"Pick one","options":[{"label":"1"},{"label":"2"}]}]}',
+      },
     };
     const narrate = vi.fn();
     streamModelChatCompletion.mockImplementation(

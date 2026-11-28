@@ -417,8 +417,8 @@ describe('ToolRegistry.invalidArgs unknown-argument refusal', () => {
 
   it('uses ask_user declared keys when refusing its question and ask aliases', () => {
     const tool = makeAskUserTool(new UserQuestionService());
-    expect(registry.invalidArgs(tool, { prompt: 'Which?', question: 'Which?', ask: 'x' })).toBe(
-      'Error: ask_user: unknown arguments "question", "ask"; this tool takes: prompt, placeholder, options, questions. ' +
+    expect(registry.invalidArgs(tool, { question: 'Which?', ask: 'x' })).toBe(
+      'Error: ask_user: unknown arguments "question", "ask"; this tool takes: questions. ' +
         'Nothing ran. Resend the call without them, or use the arguments that mean what you intended.',
     );
   });
@@ -631,16 +631,14 @@ describe('ToolRegistry.invalidArgs array-item refusal (Fix D)', () => {
   const registry = new ToolRegistry();
   // Mirrors ask_user's `questions`: an array whose entries must be objects.
   const askTool = makeBoolTool('ask_user', {
-    prompt: { type: 'string' },
     questions: {
       type: 'array',
-      items: { type: 'object', properties: { prompt: { type: 'string' } }, required: ['prompt'] },
+      items: { type: 'object', properties: { question: { type: 'string' } }, required: ['question'] },
     },
   } as never);
 
   it('names the field and the offending entry when a string is sent where an object belongs', () => {
     const message = registry.invalidArgs(askTool, {
-      prompt: 'Which?',
       questions: ['', ''],
     });
     expect(message).toBe(
@@ -653,9 +651,7 @@ describe('ToolRegistry.invalidArgs array-item refusal (Fix D)', () => {
   it('accepts well-formed object entries, including ones missing a key', () => {
     // A half-built OBJECT still reaches the handler, which owns the better
     // message; only entries that are not objects at all are refused here.
-    expect(
-      registry.invalidArgs(askTool, { prompt: 'Which?', questions: [{ nope: 1 }] }),
-    ).toBeUndefined();
+    expect(registry.invalidArgs(askTool, { questions: [{ nope: 1 }] })).toBeUndefined();
   });
 
   it('refuses null and nested-array entries and numbers them', () => {
@@ -767,7 +763,7 @@ describe('ToolRegistry.invalidArgs refuses quoted JSON types', () => {
   const askTool = makeBoolTool('ask_user', {
     questions: {
       type: 'array',
-      items: { type: 'object', properties: { prompt: { type: 'string' } }, required: ['prompt'] },
+      items: { type: 'object', properties: { question: { type: 'string' } }, required: ['question'] },
     },
   } as never);
 
@@ -1044,11 +1040,10 @@ describe('a schema refusal comes back as plain lines', () => {
 
   it('a too-long description names its own length, the limit and the fix', async () => {
     const args = {
-      prompt: 'Deploy?',
       questions: [
         {
-          prompt: 'Which?',
-          options: [{ label: 'a', description: 'z'.repeat(512) }, 'b'],
+          question: 'Which?',
+          options: [{ label: 'a', description: 'z'.repeat(512) }, { label: 'b' }],
         },
       ],
     };
@@ -1061,7 +1056,7 @@ describe('a schema refusal comes back as plain lines', () => {
   });
 
   it('a wrong type says what arrived and what was wanted', async () => {
-    const args = { prompt: 'x', questions: 42 };
+    const args = { questions: 42 };
     const text = toolErrorText('ask_user', await thrownFromAskUser(args), args);
     expect(text.split('\n')[0]).toBe(
       'Error: ask_user questions is a number, not an array. ' +
@@ -1070,7 +1065,7 @@ describe('a schema refusal comes back as plain lines', () => {
   });
 
   it('an undeclared field is named and told to go', async () => {
-    const args = { prompt: 'x', hidden: true };
+    const args = { questions: [{ question: 'x' }], hidden: true };
     const text = toolErrorText('ask_user', await thrownFromAskUser(args), args);
     expect(text).toBe(
       'Error: ask_user has a field it did not declare: "hidden". Remove it and resend.',
@@ -1094,15 +1089,19 @@ describe('a schema refusal comes back as plain lines', () => {
 
   it('a custom rule keeps its own advice, because it already names the fix', async () => {
     const args = {
-      prompt: 'p',
-      options: [
-        { label: 'a', recommended: true },
-        { label: 'b', recommended: true },
+      questions: [
+        {
+          question: 'p',
+          options: [
+            { label: 'a', recommended: true },
+            { label: 'b', recommended: true },
+          ],
+        },
       ],
     };
     const text = toolErrorText('ask_user', await thrownFromAskUser(args), args);
     expect(text).toContain('can recommend only one option');
-    expect(text).toContain('Error: ask_user options');
+    expect(text).toContain('Error: ask_user questions[0].options');
   });
 
   it('an ordinary thrown error keeps its own message', () => {

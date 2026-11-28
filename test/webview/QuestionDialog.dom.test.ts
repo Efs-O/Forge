@@ -286,6 +286,42 @@ describe('QuestionDialog', () => {
     });
   });
 
+  it('takes a typed answer for a free-text question inside a multi-question card', () => {
+    const specs: QuestionSpec[] = [
+      {
+        prompt: 'Which database?',
+        header: 'Database',
+        multiSelect: false,
+        options: [{ label: 'SQLite' }, { label: 'Postgres' }],
+      },
+      { prompt: 'Who owns it?', header: 'Owner', multiSelect: false, options: [] },
+    ];
+    const { onAnswer } = render(specs);
+    const next = (): HTMLButtonElement => container.querySelector('.question-answer')!;
+    act(() => container.querySelector<HTMLButtonElement>('.question-option')!.click());
+    act(() => next().click());
+
+    // The second tab has no choice list: it asks for an answer typed in.
+    expect(container.querySelector('.question-prompt')?.textContent).toBe('Who owns it?');
+    expect(container.querySelector('.question-choice-hint')?.textContent).toBe('Type your answer');
+    expect(container.querySelector('.question-option')).toBeNull();
+    expect(container.querySelector('.question-write-link')).toBeNull();
+    const note = container.querySelector<HTMLTextAreaElement>('.question-note')!;
+    expect(note.getAttribute('aria-label')).toBe('Your answer');
+    expect(note.placeholder).toBe('Your answer…');
+    act(() => type(note, 'Ada'));
+    act(() => next().click());
+
+    expect(container.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toBe(
+      'Review',
+    );
+    expect(next().disabled).toBe(false);
+    act(() => next().click());
+    expect(onAnswer).toHaveBeenCalledWith({
+      answers: [{ picks: [0] }, { picks: [], note: 'Ada' }],
+    });
+  });
+
   it('uses Enter to submit from a card field and Shift+Enter remains a newline', () => {
     const { onAnswer } = render([{ prompt: 'Your answer?', multiSelect: false, options: [] }]);
     const note = container.querySelector<HTMLTextAreaElement>('.question-note')!;

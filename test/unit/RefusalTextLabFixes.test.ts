@@ -275,25 +275,31 @@ describe('lab-measured refusal texts', () => {
 
   it('ask_user names the option that has no label instead of a bare "Invalid input"', async () => {
     const tool = makeAskUserTool({ ask: async () => ({}) } as never);
-    // Both shapes the model reaches for: options at the top level, and options inside a question.
-    await expect(
-      tool.handler(
-        {
-          prompt: 'Pick one',
-          options: [{ description: 'no label here' }, 'Fast'],
-        },
-        { conversationId: 'test' } as never,
-      ),
-    ).rejects.toThrow(/options\[0\] is missing "label"/);
+    // The one shape: options inside a question. The path names which entry of
+    // which question, because that is the half the model has to rebuild.
     await expect(
       tool.handler(
         {
           questions: [
-            { prompt: 'Pick one', options: [{ description: 'no label here' }, 'Fast'] },
+            {
+              question: 'Pick one',
+              options: [{ description: 'no label here' }, { label: 'Fast' }],
+            },
           ],
         },
         { conversationId: 'test' } as never,
       ),
     ).rejects.toThrow(/questions\[0\]\.options\[0\] is missing "label"/);
+    await expect(
+      tool.handler(
+        {
+          questions: [
+            { question: 'First', options: [{ label: 'a' }, { label: 'b' }] },
+            { question: 'Second', options: [{ label: 'c' }, { description: 'no label here' }] },
+          ],
+        },
+        { conversationId: 'test' } as never,
+      ),
+    ).rejects.toThrow(/questions\[1\]\.options\[1\] is missing "label"/);
   });
 });

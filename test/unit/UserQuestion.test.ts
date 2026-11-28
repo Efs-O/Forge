@@ -361,7 +361,7 @@ describe('ask_user tool', () => {
     const tool = makeAskUserTool(service);
     const controller = new AbortController();
     const call = tool.handler(
-      { prompt: 'Which file?' },
+      { questions: [{ question: 'Which file?' }] },
       { beforeMutate: () => undefined, abortSignal: controller.signal },
     );
     expect(currentInput().visible).toBe(true);
@@ -379,7 +379,7 @@ describe('ask_user tool', () => {
     const asked = vi.fn();
     service.addSink({ asked, answered: () => undefined });
     const call = tool.handler(
-      { prompt: 'Which file?' },
+      { questions: [{ question: 'Which file?' }] },
       { beforeMutate: () => undefined, conversationId: 'c1' },
     );
 
@@ -395,7 +395,7 @@ describe('ask_user tool', () => {
     service.addSink({ asked, answered: () => undefined });
     const withQuestionWait = vi.fn(<T>(wait: () => Promise<T>) => wait());
     const call = tool.handler(
-      { prompt: 'Which build?' },
+      { questions: [{ question: 'Which build?' }] },
       { beforeMutate: () => undefined, conversationId: 'waiting-chat', withQuestionWait },
     );
 
@@ -415,7 +415,7 @@ describe('ask_user tool', () => {
     try {
       const started = Date.now();
       const result = await tool.handler(
-        { prompt: 'Which file?' },
+        { questions: [{ question: 'Which file?' }] },
         { beforeMutate: () => undefined, conversationId: 'unattended-question' },
       );
       expect(Date.now() - started).toBeLessThan(1_000);
@@ -426,11 +426,11 @@ describe('ask_user tool', () => {
     }
   });
 
-  // The failure this closes: an agent that sends `questions` with no shared
-  // preamble had the whole call refused for a missing `prompt`, costing a round
-  // to ask a question the user could already answer. The question is read from
-  // what was sent instead.
-  it('asks the sub-questions when the call sent no top-level prompt', async () => {
+  // The failure this closes: a call whose questions each carried their own text
+  // had the whole call refused for a missing top-level `prompt`, costing a round
+  // to ask a question the user could already answer. There is no top-level text
+  // any more, so the card is headed by the first question that has one.
+  it('asks several sub-questions in one card, headed by the first of them', async () => {
     const service = new UserQuestionService();
     const tool = makeAskUserTool(service);
     const asked = vi.fn();
@@ -438,8 +438,14 @@ describe('ask_user tool', () => {
     const call = tool.handler(
       {
         questions: [
-          { prompt: 'How to install?', options: ['now', 'later'] },
-          { prompt: 'Un-pause the job?', options: ['yes', 'no'] },
+          {
+            question: 'How to install?',
+            options: [{ label: 'now' }, { label: 'later' }],
+          },
+          {
+            question: 'Un-pause the job?',
+            options: [{ label: 'yes' }, { label: 'no' }],
+          },
         ],
       },
       { beforeMutate: () => undefined, conversationId: 'c1' },
@@ -457,33 +463,15 @@ describe('ask_user tool', () => {
     await expect(call).resolves.toBe('How to install?: now\nUn-pause the job?: no');
   });
 
-  it('shows the choice list itself when a flat call sent neither prompt nor options text', async () => {
+  it('never shows an empty question when a question carried no text', async () => {
     const service = new UserQuestionService();
     const tool = makeAskUserTool(service);
     const asked = vi.fn();
     service.addSink({ asked, answered: () => undefined });
     void tool.handler(
-      { options: ['Install now', 'Install later'] },
-      {
-        beforeMutate: () => undefined,
-        conversationId: 'c1',
-      },
+      { questions: [{ question: '   ' }] },
+      { beforeMutate: () => undefined, conversationId: 'c1' },
     );
-
-    const raised = asked.mock.calls[0]?.[0];
-    expect(raised.prompt).toContain('Install now');
-    expect(raised.specs[0].options.map((o: { label: string }) => o.label)).toEqual([
-      'Install now',
-      'Install later',
-    ]);
-  });
-
-  it('never shows an empty question when the call sent nothing usable', async () => {
-    const service = new UserQuestionService();
-    const tool = makeAskUserTool(service);
-    const asked = vi.fn();
-    service.addSink({ asked, answered: () => undefined });
-    void tool.handler({}, { beforeMutate: () => undefined, conversationId: 'c1' });
     expect(asked.mock.calls[0]?.[0].prompt).toContain('sent no question text');
   });
 });

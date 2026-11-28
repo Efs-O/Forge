@@ -3,7 +3,6 @@ import {
   formatGroupAnswer,
   formatStructuredAnswer,
   normalizeQuestions,
-  parseQuestionGroups,
   QUESTION_SKIP_TEXT,
   renderQuestionAsText,
   resolveAnswerText,
@@ -197,12 +196,5 @@ describe('renderQuestionAsText', () => {
     expect(text.match(/Version/g)).toHaveLength(1);
     expect(text).toContain('1) Version');
     expect(text).toContain('2) Install');
-  });
-});
-
-describe('parseQuestionGroups compatibility', () => {
-  it('rejects a group without nonempty string options', () => {
-    expect(parseQuestionGroups([{ prompt: 'Version' }])).toBeUndefined();
-    expect(parseQuestionGroups([{ prompt: 'Version', options: [] }])).toBeUndefined();
   });
 });

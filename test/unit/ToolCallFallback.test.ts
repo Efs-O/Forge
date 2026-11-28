@@ -41,7 +41,7 @@ describe('extractFallbackToolCalls', () => {
       [
         'The user is asking me to audit their codebase.',
         TOOL_CALLS_BEGIN,
-        `${TOOL_CALL_BEGIN}ask_user${TOOL_SEP}{"prompt":"What type of audit do you want?"}${TOOL_CALL_END}`,
+        `${TOOL_CALL_BEGIN}ask_user${TOOL_SEP}{"questions":[{"question":"What type of audit do you want?"}]}${TOOL_CALL_END}`,
         TOOL_CALLS_END,
       ].join('\n'),
     );
@@ -50,7 +50,7 @@ describe('extractFallbackToolCalls', () => {
     expect(calls).toHaveLength(1);
     expect(calls?.[0]?.function.name).toBe('ask_user');
     expect(JSON.parse(calls?.[0]?.function.arguments ?? '{}')).toEqual({
-      prompt: 'What type of audit do you want?',
+      questions: [{ question: 'What type of audit do you want?' }],
     });
   });
 
@@ -59,7 +59,7 @@ describe('extractFallbackToolCalls', () => {
       [
         TOOL_CALLS_BEGIN,
         `${TOOL_CALL_BEGIN}read_file${TOOL_SEP}{"path":"src/index.ts"}${TOOL_CALL_END}`,
-        `${TOOL_CALL_BEGIN}ask_user${TOOL_SEP}{"prompt":"Proceed?"}${TOOL_CALL_END}`,
+        `${TOOL_CALL_BEGIN}ask_user${TOOL_SEP}{"questions":[{"question":"Proceed?"}]}${TOOL_CALL_END}`,
         TOOL_CALLS_END,
       ].join(''),
     );

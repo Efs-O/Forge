@@ -2,195 +2,363 @@ import { describe, expect, it, vi } from 'vitest';
 import { UserQuestionService } from '../../src/sidebar/UserQuestionService';
 import { makeAskUserTool } from '../../src/tools/askUserTool';
 
+/**
+ * `ask_user` has one shape since 2026-11-28
+ * (`docs/plans/STANDARD_TOOL_SHAPES_PLAN.md`): `questions`, each entry carrying
+ * its own `question`, with optional `header`, `multiSelect` and `options`, and
+ * every option an object. The top-level `prompt`/`placeholder`/`options` form and
+ * the bare-string option are gone (their refusal is in `AskUserRetiredShape`), and
+ * a question with no `options` takes a typed answer.
+ */
+
+const DESCRIPTION =
+  'Ask the user a question and BLOCK until they answer, with no timeout -- do not use ' +
+  'it to check in during unattended work; when work can continue under a stated ' +
+  'assumption, state it, notify_user, and keep going. Send up to four questions in one ' +
+  'call; each is answered in the same round and the answer comes back as one labelled ' +
+  'line per question. A question with `options` (2-9 of them, each {"label": …}) is a ' +
+  'choice and a question without them takes a typed answer; use multiSelect only when ' +
+  'the choices can be combined, and mark the option you recommend with recommended: ' +
+  'true, listing it first with what it leads to. The user can always add a note or ' +
+  'write their own answer; do not add an “Other” option.';
+
+const ONE_RECOMMENDED =
+  'A single-select question can recommend only one option; use multiSelect to recommend a combination.';
+
+const MISSING_LABEL =
+  'ask_user questions[0].options[0] is missing "label" — an option object needs a "label" ' +
+  '("description", "exclusive" and "recommended" are optional). ' +
+  'Send each option as {"label":"…","description":"…"}.';
+
+const context = { beforeMutate: vi.fn(), conversationId: 'c1' };
+
+/** A service whose card is captured, plus the tool that asks it. */
+function rig() {
+  const service = new UserQuestionService();
+  const asked = vi.fn();
+  service.addSink({ asked, answered: () => undefined });
+  return { service, asked, tool: makeAskUserTool(service) };
+}
+
+/** The single card a call raised, as the surfaces receive it. */
+function cardOf(asked: ReturnType<typeof vi.fn>) {
+  return asked.mock.calls[0]?.[0] as {
+    id: string;
+    prompt: string;
+    specs: Array<{
+      prompt: string;
+      header?: string;
+      multiSelect: boolean;
+      options: Array<{ label: string; description?: string; exclusive?: boolean; recommended?: boolean }>;
+    }>;
+  };
+}
+
+/**
+ * What `ask_user` hands back: the plain answer for a typed reply, and the
+ * answer plus its transcript record when a card was answered by picking.
+ */
+function textOf(result: unknown): string {
+  if (typeof result === 'string') return result;
+  const text = (result as { text?: unknown })?.text;
+  if (typeof text !== 'string') throw new Error('ask_user returned no answer text');
+  return text;
+}
+
 describe('ask_user schema', () => {
   const tool = makeAskUserTool(new UserQuestionService());
 
-  it('keeps the nested schema strict and applies the planned limits', () => {
+  it('advertises one shape: questions, each with its own question', () => {
     const parameters = tool.definition.function.parameters as {
       additionalProperties: boolean;
+      required: string[];
+      properties: Record<string, unknown>;
+    };
+    expect(Object.keys(parameters.properties)).toEqual(['questions']);
+    expect(parameters.required).toEqual(['questions']);
+    expect(parameters.additionalProperties).toBe(false);
+  });
+
+  it('keeps the nested schema strict and applies the planned limits', () => {
+    const parameters = tool.definition.function.parameters as unknown as {
       properties: {
         questions: {
+          minItems: number;
           maxItems: number;
           items: {
+            required: string[];
+            additionalProperties: boolean;
             properties: {
+              question: { type: string };
               header: { maxLength: number };
-              options: { maxItems: number; minItems: number; items: unknown };
+              multiSelect: { type: string };
+              options: {
+                minItems: number;
+                maxItems: number;
+                items: {
+                  type: string;
+                  required: string[];
+                  additionalProperties: boolean;
+                  properties: {
+                    label: { maxLength: number };
+                    description: { maxLength: number };
+                    exclusive: { type: string };
+                    recommended: { type: string };
+                  };
+                };
+              };
             };
           };
         };
       };
     };
+    const questions = parameters.properties.questions;
+    expect(questions.minItems).toBe(1);
+    expect(questions.maxItems).toBe(4);
+    const spec = questions.items;
+    expect(spec.required).toEqual(['question']);
+    expect(spec.additionalProperties).toBe(false);
+    expect(spec.properties.header.maxLength).toBe(16);
+    // Options are optional (a question without them is free text), but when
+    // present they are a real choice list of 2-9 objects.
+    expect(spec.properties.options.minItems).toBe(2);
+    expect(spec.properties.options.maxItems).toBe(9);
+    const option = spec.properties.options.items;
+    expect(option.type).toBe('object');
+    expect(option.required).toEqual(['label']);
+    expect(option.additionalProperties).toBe(false);
+    expect(option.properties.label.maxLength).toBe(80);
+    expect(option.properties.description.maxLength).toBe(500);
+  });
 
-    expect(parameters.additionalProperties).toBe(false);
-    expect(parameters.properties.questions.maxItems).toBe(4);
-    expect(parameters.properties.questions.items.properties.header.maxLength).toBe(16);
-    expect(parameters.properties.questions.items.properties.options).toMatchObject({
-      minItems: 2,
-      maxItems: 9,
-    });
+  it('says what it does in the description it sends', () => {
+    expect(tool.definition.function.description).toBe(DESCRIPTION);
   });
 
   it('rejects unknown fields before creating a pending question', async () => {
     await expect(
-      tool.handler({ prompt: 'Question?', hidden: true }, { beforeMutate: () => undefined }),
+      tool.handler(
+        { questions: [{ question: 'Question?' }], hidden: true },
+        { beforeMutate: () => undefined },
+      ),
     ).rejects.toThrow();
     expect(new UserQuestionService().pendingQuestions()).toEqual([]);
   });
+});
 
-  it('guides the model to use exclusivity and notes without an Other option', () => {
-    const description = tool.definition.function.description;
-    expect(description).toContain('Mark an option');
-    expect(description).toContain('exclusive');
-    expect(description).toContain('add a note');
-    expect(description).toContain('do not add an “Other” option');
-  });
-
-  it('passes a recommended option through in the order the agent sent', () => {
-    const service = new UserQuestionService();
-    const asked = vi.fn();
-    service.addSink({ asked, answered: () => undefined });
-    void makeAskUserTool(service).handler(
+describe('the one shape asks and answers', () => {
+  it('shows one single-select card and returns the answer', async () => {
+    const { service, asked, tool } = rig();
+    const pending = tool.handler(
       {
-        prompt: 'Bump the version?',
-        options: ['Keep 0.17.59', { label: 'Bump to 0.17.60', recommended: true }],
+        questions: [
+          {
+            question: 'Which build?',
+            options: [{ label: 'Fast', recommended: true }, { label: 'Full' }],
+          },
+        ],
       },
-      { beforeMutate: () => undefined, conversationId: 'c1' },
+      context,
     );
-    expect(asked.mock.calls[0]?.[0].specs[0].options).toEqual([
-      { label: 'Keep 0.17.59' },
-      { label: 'Bump to 0.17.60', recommended: true },
-    ]);
+    const card = cardOf(asked);
+    expect(card.specs).toHaveLength(1);
+    expect(card.specs[0]).toMatchObject({
+      prompt: 'Which build?',
+      multiSelect: false,
+      options: [{ label: 'Fast', recommended: true }, { label: 'Full' }],
+    });
+    expect(service.answer(card.id, 'Fast')).toBe(true);
+    await expect(pending).resolves.toBe('Fast');
   });
 
-  it('allows one recommendation per single-select question and several in multiSelect', async () => {
+  it('asks a free-text question when a question carries no options', async () => {
+    const { service, asked, tool } = rig();
+    const pending = tool.handler({ questions: [{ question: 'Name?' }] }, context);
+    const card = cardOf(asked);
+    expect(card.specs[0]?.options).toEqual([]);
+    expect(card.prompt).toBe('Name?');
+    expect(service.answer(card.id, 'Ada')).toBe(true);
+    await expect(pending).resolves.toBe('Ada');
+  });
+
+  it('renders and answers a multiSelect question with an exclusive option', async () => {
+    const { service, asked, tool } = rig();
+    const pending = tool.handler(
+      {
+        questions: [
+          {
+            question: 'Which extras?',
+            multiSelect: true,
+            options: [
+              { label: 'Tests' },
+              { label: 'Docs' },
+              { label: 'None of these', exclusive: true },
+            ],
+          },
+        ],
+      },
+      context,
+    );
+    const card = cardOf(asked);
+    expect(card.specs[0]?.multiSelect).toBe(true);
+    expect(card.specs[0]?.options[2]).toMatchObject({ exclusive: true });
+    const answerId = card.id;
+    expect(
+      service.answerStructured(answerId, { answers: [{ picks: [0, 1] }] }),
+    ).toBe(true);
+    expect(textOf(await pending)).toBe('Tests, Docs');
+  });
+
+  it('answers four questions in one card as one labelled line per question', async () => {
+    const { service, asked, tool } = rig();
+    const pending = tool.handler(
+      {
+        questions: [
+          { question: 'Which build?', options: [{ label: 'Fast' }, { label: 'Full' }] },
+          { question: 'Bump the version?', options: [{ label: 'Yes' }, { label: 'No' }] },
+          { question: 'Run the gate?', options: [{ label: 'Now' }, { label: 'Later' }] },
+          { question: 'Anything else?', header: 'Notes' },
+        ],
+      },
+      context,
+    );
+    const card = cardOf(asked);
+    expect(card.specs).toHaveLength(4);
+    expect(card.specs.map((spec) => spec.prompt)).toEqual([
+      'Which build?',
+      'Bump the version?',
+      'Run the gate?',
+      'Anything else?',
+    ]);
+    expect(
+      service.answerStructured(card.id, {
+        answers: [{ picks: [0] }, { picks: [1] }, { picks: [1] }, { picks: [], note: 'no' }],
+      }),
+    ).toBe(true);
+    expect(textOf(await pending)).toBe(
+      'Which build?: Fast\nBump the version?: No\nRun the gate?: Later\nAnything else?: no',
+    );
+  });
+
+  it('is not confused by an option whose label is a retired key name', async () => {
+    const { service, asked, tool } = rig();
+    const pending = tool.handler(
+      {
+        questions: [
+          {
+            question: 'Which field name?',
+            options: [{ label: 'prompt' }, { label: 'options' }],
+          },
+        ],
+      },
+      context,
+    );
+    const card = cardOf(asked);
+    expect(card.specs[0]?.options.map((option) => option.label)).toEqual(['prompt', 'options']);
+    expect(service.answer(card.id, 'options')).toBe(true);
+    await expect(pending).resolves.toBe('options');
+  });
+});
+
+describe('ask_user argument refusals', () => {
+  it('refuses two recommendations in a single-select question', async () => {
+    const { tool } = rig();
     const two = [
       { label: 'A', recommended: true },
       { label: 'B', recommended: true },
     ];
-    const context = { beforeMutate: () => undefined };
-    await expect(tool.handler({ prompt: 'Pick', options: two }, context)).rejects.toThrow(
-      /recommend only one option/,
-    );
     await expect(
-      tool.handler({ questions: [{ prompt: 'Pick', options: two }] }, context),
-    ).rejects.toThrow(/recommend only one option/);
-
-    const service = new UserQuestionService();
-    const asked = vi.fn();
-    service.addSink({ asked, answered: () => undefined });
-    void makeAskUserTool(service).handler(
-      { questions: [{ prompt: 'Pick', multiSelect: true, options: two }] },
-      context,
-    );
-    expect(asked).toHaveBeenCalledOnce();
+      tool.handler({ questions: [{ question: 'Pick', options: two }] }, context),
+    ).rejects.toThrow(ONE_RECOMMENDED);
   });
 
-  it('tells the model to flag the recommendation instead of writing it into the label', () => {
-    const description = tool.definition.function.description;
-    expect(description).toContain('recommended: true');
-    expect(description).toContain('say what it leads to');
-    expect(description).toContain('badge marks it recommended');
-    expect(description).toContain('Keep that word out of labels');
+  it('refuses a choice list of one option, which is not a choice', async () => {
+    const { asked, tool } = rig();
+    await expect(
+      tool.handler(
+        { questions: [{ question: 'Pick', options: [{ label: 'Only' }] }] },
+        context,
+      ),
+    ).rejects.toThrow();
+    expect(asked).not.toHaveBeenCalled();
   });
-});
 
-/**
- * Lane 5 phase 5.5 (docs/plans/V1_FINISH_PLAN.md): eleven of 59 audited
- * `ask_user` calls were refused over their arguments, and four put the question
- * text in the top-level `prompt` while leaving the `questions` entries without
- * their own — the shape a single question actually needs, written one level too
- * high. One such question now borrows the shared text; two of them is a real
- * disagreement about which text belongs to which question, so the call is refused
- * with the shape shown instead of a guess.
- */
-describe('ask_user question prompts', () => {
-  const context = { beforeMutate: vi.fn(), conversationId: 'c1' };
-
-  function rig(): {
-    tool: ReturnType<typeof makeAskUserTool>;
-    asked: ReturnType<typeof vi.fn>;
-    service: UserQuestionService;
-  } {
-    const service = new UserQuestionService();
-    const asked = vi.fn();
-    service.addSink({ asked, answered: () => undefined });
-    return { tool: makeAskUserTool(service), asked, service };
-  }
-
-  it('the only question with no prompt borrows the shared top-level text', async () => {
-    const { tool, asked } = rig();
-    // Not awaited: ask_user blocks until the user answers, and this fake never
-    // answers. The card is what is being checked, and it is built synchronously.
+  it('allows several recommendations in a multiSelect question', async () => {
+    const { asked, tool } = rig();
     void tool.handler(
       {
-        prompt: 'Which build should I run?',
         questions: [
-          { options: ['Fast', 'Full'] },
-          { prompt: 'Bump the version?', options: ['Yes', 'No'] },
+          {
+            question: 'Pick',
+            multiSelect: true,
+            options: [
+              { label: 'A', recommended: true },
+              { label: 'B', recommended: true },
+            ],
+          },
         ],
       },
       context,
     );
     expect(asked).toHaveBeenCalledOnce();
-    const askedCall = asked.mock.calls[0]?.[0] as {
-      prompt: string;
-      specs: Array<{ prompt: string }>;
-    };
-    expect(askedCall.specs.map((spec) => spec.prompt)).toEqual([
-      'Which build should I run?',
-      'Bump the version?',
-    ]);
-    // The shared text is still the heading, so the card does not show the same
-    // sentence twice in different places.
-    expect(askedCall.prompt).toBe('Which build should I run?');
   });
 
-  it('two questions with no prompt are refused with the shape, not a guess', async () => {
-    const { tool, asked, service } = rig();
+  it('names an option object with no label, with the exact line', async () => {
+    const { asked, tool } = rig();
+    await expect(
+      tool.handler(
+        {
+          questions: [
+            { question: 'Pick', options: [{ description: 'no label here' }, { label: 'Fast' }] },
+          ],
+        },
+        context,
+      ),
+    ).rejects.toThrow(MISSING_LABEL);
+    expect(asked).not.toHaveBeenCalled();
+  });
+
+  it('names every label-less option, plural, and never opens a card', async () => {
+    const { service, asked, tool } = rig();
     let refusal = '';
     try {
       await tool.handler(
         {
-          prompt: 'Two decisions',
-          questions: [{ options: ['a', 'b'] }, { options: ['c', 'd'] }],
+          questions: [
+            {
+              question: 'Pick',
+              options: [{ description: 'a' }, { description: 'b' }, { label: 'Fast' }],
+            },
+          ],
         },
         context,
       );
     } catch (error) {
       refusal = (error as Error).message;
     }
-    expect(refusal).toContain('questions[0], questions[1] are missing "prompt"');
-    expect(refusal).toContain('Each question needs its own "prompt"');
-    expect(refusal).toContain('the top-level "prompt" is only a shared intro');
-    expect(refusal).toContain('{"questions":[{"prompt":"Which build?","options":["Fast","Full"]}]}');
+    expect(refusal).toBe(
+      'ask_user questions[0].options[0], questions[0].options[1] are missing "label" — ' +
+        'an option object needs a "label" ("description", "exclusive" and "recommended" are optional). ' +
+        'Send each option as {"label":"…","description":"…"}.',
+    );
     expect(asked).not.toHaveBeenCalled();
     expect(service.pendingQuestions()).toEqual([]);
   });
 
-  it('one question with no prompt and no shared text is refused the same way', async () => {
-    const { tool, asked } = rig();
-    let refusal = '';
-    try {
-      await tool.handler({ questions: [{ options: ['a', 'b'] }] }, context);
-    } catch (error) {
-      refusal = (error as Error).message;
-    }
-    expect(refusal).toContain('questions[0] is missing "prompt"');
-    expect(refusal).toContain('Each question needs its own "prompt"');
-    expect(asked).not.toHaveBeenCalled();
-  });
-
-  it('an over-long option description is refused, never silently shortened', async () => {
+  it('refuses an over-long option description, and never shortens it silently', async () => {
     // The description is what the user reads. Trimming it to make the call pass
     // would change the question without anyone noticing, so the limit stays and
     // the refusal is the fix — see the plain-line formatter in toolErrorText.
-    const { tool, asked } = rig();
-    const long = 'z'.repeat(512);
+    const { asked, tool } = rig();
     await expect(
       tool.handler(
         {
-          prompt: 'Deploy?',
-          questions: [{ prompt: 'Which?', options: [{ label: 'a', description: long }, 'b'] }],
+          questions: [
+            {
+              question: 'Which?',
+              options: [{ label: 'a', description: 'z'.repeat(512) }, { label: 'b' }],
+            },
+          ],
         },
         context,
       ),
@@ -204,19 +372,18 @@ describe('ask_user question prompts', () => {
     // safer than another needs more than 200 characters. 500 is what the schema
     // now declares, so exactly 500 reaches the user rather than being refused.
     // Not awaited past the first await: the question service waits for an answer
-    // that will not come in a unit test, so the sink is read synchronously — the
-    // same shape the recommendation test above uses.
-    const service = new UserQuestionService();
-    const asked = vi.fn();
-    service.addSink({ asked, answered: () => undefined });
-    void makeAskUserTool(service).handler(
+    // that will not come in a unit test, so the sink is read synchronously.
+    const { asked, tool } = rig();
+    void tool.handler(
       {
-        prompt: 'Deploy?',
         questions: [
-          { prompt: 'Which?', options: [{ label: 'a', description: 'z'.repeat(500) }, 'b'] },
+          {
+            question: 'Which?',
+            options: [{ label: 'a', description: 'z'.repeat(500) }, { label: 'b' }],
+          },
         ],
       },
-      { beforeMutate: () => undefined, conversationId: 'c1' },
+      context,
     );
     expect(asked.mock.calls[0]?.[0].specs[0].options).toEqual([
       { label: 'a', description: 'z'.repeat(500) },

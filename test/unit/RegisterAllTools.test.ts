@@ -130,13 +130,14 @@ const CORE_TOOL_NAMES = [
   'load_tool_group',
 ];
 
-// `ask_user` asks from whatever the call sent, so `prompt` must stay optional in
-// the advertised schema: a `questions`-only call is answerable, and a required
-// field made ToolRegistry refuse it and cost a round.
-it('advertises ask_user with no required argument', () => {
+// `ask_user` has one shape since 2026-11-28: `questions`, and every question
+// carries its own `question`. The argument is required because the handler has
+// nothing to ask without it — the old top-level `prompt` form that made it
+// optional is refused (`AskUserRetiredShape.test.ts`).
+it('advertises ask_user with questions as its only required argument', () => {
   const registry = makeRegistry();
   const ask = registry.get('ask_user');
-  expect(ask?.definition.function.parameters.required ?? []).toEqual([]);
+  expect(ask?.definition.function.parameters.required ?? []).toEqual(['questions']);
 });
 
 function makeRegistry(

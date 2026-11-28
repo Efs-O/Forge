@@ -38,7 +38,11 @@ export function QuestionBody({
           {spec.header ?? `Question ${questionIndex + 1}`}
         </span>
         <span className="question-choice-hint">
-          {spec.multiSelect ? 'Choose any' : 'Choose one'}
+          {spec.options.length === 0
+            ? 'Type your answer'
+            : spec.multiSelect
+              ? 'Choose any'
+              : 'Choose one'}
         </span>
       </div>
       <div className="question-prompt">{spec.prompt}</div>

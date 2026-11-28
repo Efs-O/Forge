@@ -60,6 +60,20 @@ export function extractToolDetail(argsJson: string): string {
       // quoting it hid the `cd … &&` prefix from the webview's label shortener.
       return [cmd, ...commandArgs.map(displayArgument)].join(' ');
     }
+    // `ask_user` names its text `question` inside `questions[]` since 2026-11-28;
+    // a saved call from before that carries `prompt` at the top level or in each
+    // entry, so the old rows still show their question.
+    const questions = args['questions'];
+    if (Array.isArray(questions)) {
+      const first = questions[0];
+      if (first !== null && typeof first === 'object' && !Array.isArray(first)) {
+        const entry = first as Record<string, unknown>;
+        const asked = entry['question'] ?? entry['prompt'];
+        if (typeof asked === 'string') {
+          return asked.length > 50 ? asked.slice(0, 50) + '…' : asked;
+        }
+      }
+    }
     const short =
       args['query'] ?? args['pattern'] ?? args['message'] ?? args['text'] ?? args['prompt'];
     if (typeof short === 'string') return short.length > 50 ? short.slice(0, 50) + '…' : short;

@@ -191,50 +191,16 @@ function optionLine(option: QuestionOption): string {
   return `${option.label}${tag}${option.description ? ` — ${option.description}` : ''}`;
 }
 
-/** Validates and adapts the old string-only `questions` form. */
-export function parseQuestionGroups(value: unknown): QuestionGroup[] | undefined {
-  if (!Array.isArray(value) || value.length === 0) return undefined;
-  const specs: QuestionSpecInput[] = [];
-  for (const item of value) {
-    if (typeof item !== 'object' || item === null) return undefined;
-    const record = item as Record<string, unknown>;
-    const prompt = record['prompt'];
-    const options = record['options'];
-    if (typeof prompt !== 'string' || !prompt.trim()) return undefined;
-    if (!Array.isArray(options) || options.length === 0) return undefined;
-    if (!options.every((option) => typeof option === 'string')) return undefined;
-    specs.push({ prompt, options: options as string[] });
-  }
-  return normalizeQuestions({ prompt: '', questions: specs }).map((spec) => ({
-    prompt: spec.prompt,
-    options: spec.options.map((option) => option.label),
-  }));
-}
-
-/** Resolve the user-facing prompt when an agent omitted the shared preamble. */
+/** Resolve the user-facing prompt when an agent sent no shared preamble. */
 export function resolveQuestionText(
-  args: { prompt?: unknown; options?: unknown },
+  args: { prompt?: unknown },
   specs?: readonly QuestionSpec[],
 ): string {
   const preamble = typeof args.prompt === 'string' ? args.prompt.trim() : '';
   if (preamble) return preamble;
   const subQuestion = specs?.find((spec) => spec.prompt.trim())?.prompt.trim();
   if (subQuestion) return subQuestion;
-  if (Array.isArray(args.options)) {
-    const first = args.options.find((option) => {
-      const label = typeof option === 'string' ? option : readOptionLabel(option);
-      return label?.trim();
-    });
-    const label = typeof first === 'string' ? first : readOptionLabel(first);
-    if (label) return `Choose one: ${label.trim()}${args.options.length > 1 ? ' …' : ''}`;
-  }
   return 'The agent has a question for you (it sent no question text). Reply with your answer.';
-}
-
-function readOptionLabel(option: unknown): string | undefined {
-  if (typeof option !== 'object' || option === null) return undefined;
-  const label = (option as Record<string, unknown>)['label'];
-  return typeof label === 'string' ? label : undefined;
 }
 
 /** Format indexes as option labels; a written note can accompany the picks. */

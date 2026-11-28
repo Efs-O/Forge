@@ -31,7 +31,7 @@ Fill in the blanks below; delete any rule that does not fit this project.
 ## Tool arguments that are refused (each refusal costs a round)
 - `edit_file`: `old_string` copied verbatim from the newest read, whitespace exact, as short as it can be and still unique. A second `edit_file` call matches what the first wrote.
 - Booleans are bare JSON `true`/`false`, never `True` or `"true"`. Array arguments (`questions`, `items`) are JSON arrays, not strings.
-- `ask_user` option `description` is at most 500 characters (label 80). Put long context in the prompt or a file you name.
+- `ask_user` asks with `questions`; an option object needs `label` (at most 80 characters) and an optional `description` (at most 500). Put long context in the question or a file you name.
 
 ## Reviews
 - For an audit or a review, fix the exact commit range and the baseline first; never infer the scope from the newest commit.

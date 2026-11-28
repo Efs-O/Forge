@@ -134,7 +134,7 @@ describe('repairDeclaredJsonArguments', () => {
  */
 describe('the end of the tool call written inside an array value', () => {
   const applyLineEdits = { path: { type: 'string' }, operations: { type: 'array' } };
-  const askUser = { prompt: { type: 'string' }, questions: { type: 'array' } };
+  const askUser = { questions: { type: 'array' } };
   const TAIL_PHRASE =
     "the end of the tool call, written inside this value, was read as the call's own arguments";
 
@@ -155,10 +155,12 @@ describe('the end of the tool call written inside an array value', () => {
 
   it('reads the ask_user shape, where the tail is the call object’s own brace', () => {
     const args: Record<string, unknown> = {
-      questions: '[{"prompt": "which?", "options": ["a", "b"]}]}',
+      questions: '[{"question": "which?", "options": [{"label": "a"}, {"label": "b"}]}]}',
     };
     const report = repairDeclaredJsonArguments(askUser, args);
-    expect(args).toEqual({ questions: [{ prompt: 'which?', options: ['a', 'b'] }] });
+    expect(args).toEqual({
+      questions: [{ question: 'which?', options: [{ label: 'a' }, { label: 'b' }] }],
+    });
     expect(report.replacedKeys).toEqual(['questions']);
     expect(report.repairs).toContain(TAIL_PHRASE);
     expect(report.total).toBe(1);

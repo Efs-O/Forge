@@ -75,16 +75,19 @@ function liveBounds(): Record<string, number[]> {
         items: {
           properties: {
             header: { maxLength: number };
-            options: { minItems: number; maxItems: number; items: { anyOf: unknown[] } };
+            options: {
+              minItems: number;
+              maxItems: number;
+              items: {
+                properties: { label: { maxLength: number }; description: { maxLength: number } };
+              };
+            };
           };
         };
       };
     };
   };
-  const optionShape = ask.properties.questions.items.properties.options.items
-    .anyOf[1] as unknown as {
-    properties: { label: { maxLength: number }; description: { maxLength: number } };
-  };
+  const optionShape = ask.properties.questions.items.properties.options.items;
   return {
     // The upper bound left the schema with the refusal (an over-limit value now
     // runs in the background), so it is read from the constant that decides that.

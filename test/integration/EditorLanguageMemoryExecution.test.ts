@@ -205,9 +205,9 @@ describe('isolated editor, language, search, and memory tool execution', () => {
       ask: vi.fn(async () => 'fixture answer'),
       askWithRecord: vi.fn(async () => ({ answer: 'fixture answer' })),
     } as unknown as UserQuestionService;
-    await expect(makeAskUserTool(questions).handler({ prompt: 'Question?' })).resolves.toBe(
-      'fixture answer',
-    );
+    await expect(
+      makeAskUserTool(questions).handler({ questions: [{ question: 'Question?' }] }),
+    ).resolves.toBe('fixture answer');
     await makeShowNotificationTool().handler({ message: 'notice', level: 'warning' });
     expect(notification).toHaveBeenCalledWith('notice');
     await makeCopyToClipboardTool().handler({ text: 'clipboard fixture' });

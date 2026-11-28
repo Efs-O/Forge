@@ -98,7 +98,7 @@ function jsonTypeName(value: unknown): string {
 /**
  * Refusal text when an array argument is well-formed at the top level but its
  * ELEMENTS are the wrong kind: `ask_user` takes `questions` as an array of
- * `{prompt, options}` objects, and an agent that had just been told to send "a
+ * `{question, options}` objects, and an agent that had just been told to send "a
  * bare array" sent `["", ""]` — valid JSON, an array, and still useless to the
  * handler. The top-level array check alone cannot see it.
  *

@@ -222,7 +222,12 @@ import { makeMaximalRegistry } from '../support/maximalToolRegistry';
 // longer status enum and the new property are the whole of the 33, and the old status
 // description that explained the `in_progress`/`completed` aliases went with them. 4,071
 // chars of headroom left under the 70,600 ceiling.
-const MEASURED_CHARS = 66_529;
+// 2026-11-28: 65,795 (-734) after ask_user took one shape: `questions: [{question, options:
+// [{label}]}]`. The top-level `prompt`, `placeholder` and `options` properties and the
+// `anyOf` that let an option be a bare string are gone, and the question's `options` is now
+// optional, so the union and three property blocks left. The `exclusive` property gained the
+// one description it never had. 4,805 chars of headroom left under the 70,600 ceiling.
+const MEASURED_CHARS = 65_795;
 // 2026-11-09: 64,954 (+64) after read_tool_result clarified that message_index
 // reads tool results and tool_call_id accepts a unique prefix.
 // Phase 3 STOP: the historical full 88-tool wire schema was 67,128 chars.

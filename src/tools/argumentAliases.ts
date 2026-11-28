@@ -57,6 +57,19 @@ const RETIRED_SHAPES: Readonly<
        * perfectly good step).
        */
       readonly values?: Readonly<Record<string, readonly string[]>>;
+      /**
+       * Old keys judged at the TOP LEVEL only, because the same name is still
+       * legal deeper down: `ask_user` retired its top-level `options` list but a
+       * question still carries its own.
+       */
+      readonly topLevelKeys?: readonly string[];
+      /**
+       * `parent[].child`: an array under `child` inside each entry of the array
+       * at `parent` whose ENTRIES this tool stopped accepting in that plain
+       * form. `ask_user` took an option as the bare string `"Fast"` and now
+       * takes only `{"label": "Fast"}`, which no key name can tell.
+       */
+      readonly noStringEntries?: readonly string[];
     }
   >
 > = {
@@ -97,6 +110,18 @@ const RETIRED_SHAPES: Readonly<
     refusal:
       'Error: update_plan takes plan: [{step, status}] with status pending, in_progress or completed; items, text, active and done are gone.',
   },
+  // `prompt` was both the shared preamble and the question's own text, and
+  // `placeholder` only ever sat at the top level, so both are refused wherever
+  // they sit. `options` was the single-question choice list but is still a legal
+  // key inside a question, so only a top-level one is refused. A question's
+  // options used to take bare strings, which the key walk cannot see.
+  ask_user: {
+    keys: ['prompt', 'placeholder'],
+    topLevelKeys: ['options'],
+    noStringEntries: ['questions[].options'],
+    refusal:
+      'Error: ask_user takes questions: [{question, options: [{label}]}]; prompt, placeholder, top-level options and string options are gone.',
+  },
 };
 
 /** Every key name a call carries, at the top level and inside every entry. */
@@ -110,6 +135,28 @@ function collectKeyNames(value: unknown, into: Set<string>): void {
     into.add(key);
     collectKeyNames(child, into);
   }
+}
+
+/**
+ * True when an array listed by `paths` (in `parent[].child` form) holds an entry
+ * of a plain form the tool stopped accepting: here, a string where an option
+ * object is required. A `questions` entry that is not an object at all is left
+ * alone — the schema names that one in its own line.
+ */
+function holdsPlainStringEntry(value: unknown, paths: readonly string[]): boolean {
+  if (!plainObject(value)) return false;
+  for (const spec of paths) {
+    const parts = /^([^.[\]]+)\[\]\.(.+)$/.exec(spec);
+    if (!parts) continue;
+    const parent = value[parts[1]!];
+    if (!Array.isArray(parent)) continue;
+    for (const entry of parent) {
+      if (!plainObject(entry)) continue;
+      const list = entry[parts[2]!];
+      if (Array.isArray(list) && list.some((item) => typeof item === 'string')) return true;
+    }
+  }
+  return false;
 }
 
 /**
@@ -154,6 +201,12 @@ export function retiredShapeRefusal(
   for (const key of row.keys) {
     if (present.has(key)) return row.refusal;
   }
+  if (row.topLevelKeys) {
+    for (const key of row.topLevelKeys) {
+      if (Object.hasOwn(args, key)) return row.refusal;
+    }
+  }
+  if (row.noStringEntries && holdsPlainStringEntry(args, row.noStringEntries)) return row.refusal;
   if (row.values && holdsRetiredValue(args, row.values)) return row.refusal;
   return undefined;
 }
