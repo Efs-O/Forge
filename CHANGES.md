@@ -1,5 +1,36 @@
 # Forge — Recent Changes
 
+## 0.17.233
+
+**Twelve tool descriptions a model quiz found unclear.** A tool quiz run on
+0.17.232 on 2026-11-28 misread twelve fields.
+
+`shell` `notify_on_exit` now names the two calls it refuses — `true` without
+`run_in_background: true`, and a call with no chat to notify — instead of one
+sentence that read as one error or two, and it adds the stop-before-you-finish
+carve-out to "end your turn instead of polling". `web_fetch` `https_only` says
+outright that the model never sets it (Forge sets it for remote-facing fetches)
+and that a non-https URL or redirect target is refused. `update_plan`'s `status`
+says plans are per chat, so "exactly one in_progress" no longer reads as a rule
+across every lane. `notify_user` says what has to be true for the ping to leave
+the machine — a bound remote chat or a job outbox — and what the send budget
+does. `load_tool_group` prints the `grep_search` and `find_files` argument shapes
+on the `files` line, because a member's own schema only arrives once the group is
+loaded and a model had nothing to write a call from.
+
+Seven more: `read_tool_result` now states one `tool_call_id` rule in every place
+it appears — exact id, unique prefix of 8 or more characters, or a tool name,
+which reads that tool's most recent result (the shipped tips row had called a
+tool name an error); `message_chat` names the set an omitted `to` counts, this
+window's other open chats, where one running chat wins and two idle chats is a
+refusal; `manage_jobs` scopes `job` so `get` may take a name, and says
+`on_change` has no mute value — `check: {kind:none}` or `enabled: false` is what
+stops a delivery; the shipped prompt's "independent tool calls belong in the same
+round" now excludes approval-gated calls, which each raise their own card and wait
+the full approval timeout; and `web_fetch` `find` says its search covers the whole
+fetched body, so the only bound is the byte cut the result names (the tips row
+said it searched only the window it returned).
+
 ## 0.17.232
 
 **Three tool descriptions a model quiz found missing.** A tool quiz run on
