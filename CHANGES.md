@@ -1,5 +1,32 @@
 # Forge — Recent Changes
 
+## 0.17.230
+
+**Every core tool takes one standard argument shape.** Each tool now accepts one
+form, named the way Claude Code and Codex name it: `edit_file` takes `file_path`,
+`old_string` and `new_string` (one edit per call; send several calls to make
+several changes); `read_file` takes `file_path`, `offset` and `limit`;
+`write_file` takes `file_path` and `content`; `delete_file` takes one `path`;
+`shell` takes `timeout` and `run_in_background`; `update_plan` takes
+`plan: [{step, status}]` with `pending`, `in_progress` or `completed`; `ask_user`
+takes `questions: [{question, options: [{label}]}]`, and a question without
+options takes a typed answer. A call in an old shape is refused with one line
+naming the new one, before any approval card. Saved chats keep loading, and their
+old calls still count for change reminders and history.
+
+**Fewer tools in the default offer.** The default request offers 21 tools instead
+of 27. `grep_search`, `find_files` and `list_directory` moved into the `files`
+group, which is no longer loaded by default: models already search through the
+shell's `rg` about ten times as often. `message_chat` and `set_checkin` moved into
+`agents`. Set `tool_groups.eager: [files]` to get them back from the first round.
+Refusals that used to name a hidden tool now name the shell route or
+`load_tool_group "files"`.
+
+**Smaller fixes.** A search whose pattern names a gitignored folder now searches
+that folder. Forge no longer unloads the server a Strata entry is about to use.
+Remote state lock records are written atomically. Local bench clones are kept out
+of the VSIX.
+
 ## 0.17.229
 
 **An opened tool group stays open while a long turn streams.** In a turn with more
