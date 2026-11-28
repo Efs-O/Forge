@@ -434,6 +434,15 @@ describe('notify_user tool', () => {
     });
     expect(Object.keys((schema as { properties: object }).properties)).toEqual(['message']);
   });
+
+  it('says what has to be true for the ping to leave the machine', () => {
+    // The prompt tells the model to checkpoint only on a Remote or Unattended
+    // turn; the handler never refuses a call, so the reach rules have to come
+    // from the description.
+    expect(makeNotifyUserTool(new UserNotificationService()).definition.function.description).toBe(
+      'Ping the user -- THE tool for "ping me", "notify me", "let me know", or "tell me when". Reaches the VS Code window and the remote chat that started the turn; with neither a Remote nor an Unattended line in the turn context, only the VS Code window, so send a checkpoint only when that line is there. Nothing refuses the call, but the phone hears it only through a bound remote chat or a job outbox. Fire-and-forget: does not wait for a reply (use ask_user for that). At most 5 in a row; the 6th sends nothing and says so, and the budget refills after 5 minutes without one.',
+    );
+  });
 });
 
 function ctx(conversationId: string) {

@@ -37,8 +37,13 @@ const GROUP_PURPOSE: Readonly<Record<(typeof NATIVE_LAZY_GROUP_NAMES)[number], s
   // verbs joined the line on 2026-11-28, when `list_directory`, `find_files` and
   // `grep_search` moved in (STANDARD_TOOL_SHAPES_PLAN.md phase 1 task 7): the
   // group stopped being eager, so a model that reached for a search has to find
-  // this line.
-  files: 'search contents, find files, list a folder, move/rename, line edits, restore from commit',
+  // this line. The two argument shapes joined on 2026-11-28 after a GLM tool
+  // quiz tried to write a grep_search call before loading `files` and had no
+  // names to write it with: the members are not advertised until the group is
+  // loaded, so the only shape a model has is the one printed here.
+  files:
+    'search contents with grep_search(query, include, output), find files with ' +
+    'find_files(pattern), list a folder, move/rename, line edits, restore from commit',
   git: 'git status, log, diff, blame, show, plus stage, commit, branch (the shell runs git too)',
   halluscribe:
     'search previous AI coding sessions and historical workspace/user context: past implementation decisions, the exact wording of an earlier error or command, prior project history, the user profile/digest',

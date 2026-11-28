@@ -326,4 +326,16 @@ describe('every model-facing text says the new words', () => {
       'completed',
     ]);
   });
+
+  it('says the one-in_progress rule belongs to this chat alone', () => {
+    // A GLM quiz read "exactly one in_progress" as a repo-wide rule and refused
+    // to run two lanes. Plans live in one conversation's state, so the field
+    // has to say whose plan it means.
+    const status = makeUpdatePlanTool().definition.function.parameters as unknown as {
+      properties: { plan: { items: { properties: { status: { description: string } } } } };
+    };
+    expect(status.properties.plan.items.properties.status.description).toBe(
+      'Exactly one step should be "in_progress" at a time. Plans are per chat: other chats and lanes keep their own, so this rule covers only this chat.',
+    );
+  });
 });

@@ -247,7 +247,13 @@ import { makeMaximalRegistry } from '../support/maximalToolRegistry';
 // The `after` enum gained one sentence per value (what each does to the machine
 // after a scheduled wake), and the ask_user option `exclusive` gained the
 // sentence that ties it to multiSelect and says when it is ignored.
-const MEASURED_CHARS = 66_327;
+// 2026-11-28: 66,853 (+526) after five more quiz misreads. shell
+// `notify_on_exit` now names the two refused calls outright, web_fetch
+// `https_only` says the model never sets it, update_plan's `status` says the
+// one-in_progress rule is this chat only, `notify_user` says what has to be true
+// for the ping to leave the machine, and the `files` group line carries the
+// grep_search and find_files argument shapes.
+const MEASURED_CHARS = 66_853;
 // 2026-11-09: 64,954 (+64) after read_tool_result clarified that message_index
 // reads tool results and tool_call_id accepts a unique prefix.
 // Phase 3 STOP: the historical full 88-tool wire schema was 67,128 chars.
@@ -325,12 +331,16 @@ describe('tool schema CI budget (TOOL_SCHEMA_GROWTH_PLAN.md Step 1)', () => {
 
   // The purpose and member names together are ~519 estimated tokens for the
   // maximal registry; the ceiling catches unintended description growth.
-  it('keeps load_tool_group discovery under 530 estimated tokens', () => {
+  // 2026-11-28: 530 → 545. The `files` line now carries the argument shapes of
+  // its two search tools (a GLM quiz tried to write a grep_search call before
+  // loading the group and had no names to write it with), and the line was the
+  // only room left in the old ceiling, so the shapes had to raise it.
+  it('keeps load_tool_group discovery under 545 estimated tokens', () => {
     const registry = makeMaximalRegistry();
     const description = registry.get('load_tool_group')?.describe?.().function.description ?? '';
     // CI has no model tokenizer. Use the measured ~4.62 chars/token ratio
     // above, rounding up so this remains a conservative character gate.
-    expect(Math.ceil(description.length / 4.62)).toBeLessThanOrEqual(530);
+    expect(Math.ceil(description.length / 4.62)).toBeLessThanOrEqual(545);
   });
 
   it('keeps the 65-tool non-computer-use schema under the character budget', () => {

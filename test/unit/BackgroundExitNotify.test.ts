@@ -403,6 +403,15 @@ describe('background shell exit notification', () => {
     }
   });
 
+  it('names both refused notify_on_exit calls outright', () => {
+    // The old wording ("Only a background command can notify: true without
+    // run_in_background: true, or with no chat, is an error") read as one error
+    // or as two. shellTool.ts throws once for each, so the text now states both.
+    expect(NOTIFY_ON_EXIT_DESCRIPTION).toBe(
+      'On by default with run_in_background: true; pass false to opt out (a server you do not want to hear about, for example). Setting it true is an error in two cases: without run_in_background: true, and in a call that has no chat to notify; omitting it in either case is fine and arms nothing. On exit, Forge posts status and last output into this chat, starting a new turn if idle. For a job you do not need now, or a watcher script that exits when what it watches changes: start it, tell the user, end your turn instead of polling. No notice if the window reloads, you stop the job, monitor_execution already saw it end, or the owner stopped the turn — a stopped chat is never restarted by a job finishing, though its jobs keep running and list_executions still shows them.',
+    );
+  });
+
   it('the descriptions say the wake is on by default, how to opt out, and when it will not come', () => {
     expect(NOTIFY_ON_EXIT_DESCRIPTION).toMatch(/^On by default with run_in_background: true/u);
     expect(NOTIFY_ON_EXIT_DESCRIPTION).toMatch(/pass false to opt out/u);

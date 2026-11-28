@@ -28,8 +28,9 @@ const MAX_MONITOR_WAIT_MS = 60_000;
  */
 export const NOTIFY_ON_EXIT_DESCRIPTION =
   'On by default with run_in_background: true; pass false to opt out (a server you do ' +
-  'not want to hear about, for example). Only a background command can notify: true ' +
-  'without run_in_background: true, or with no chat, is an error. On exit, Forge posts ' +
+  'not want to hear about, for example). Setting it true is an error in two cases: ' +
+  'without run_in_background: true, and in a call that has no chat to notify; omitting ' +
+  'it in either case is fine and arms nothing. On exit, Forge posts ' +
   'status and last output into this chat, starting a new turn if idle. For a job ' +
   'you do not need now, or a watcher script that exits when what it watches ' +
   'changes: start it, tell the user, end your turn instead of polling. No notice ' +

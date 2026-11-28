@@ -219,8 +219,11 @@ export function makeNotifyUserTool(
           'Ping the user -- THE tool for "ping me", "notify me", "let me know", or ' +
           '"tell me when". Reaches the VS Code window and the remote chat that started ' +
           'the turn; with neither a Remote nor an Unattended line in the turn context, ' +
-          'only the VS Code window. Fire-and-forget: does not wait for a reply (use ' +
-          'ask_user for that).',
+          'only the VS Code window, so send a checkpoint only when that line is there. ' +
+          'Nothing refuses the call, but the phone hears it only through a bound remote ' +
+          'chat or a job outbox. Fire-and-forget: does not wait for a reply (use ' +
+          'ask_user for that). At most 5 in a row; the 6th sends nothing and says ' +
+          'so, and the budget refills after 5 minutes without one.',
         parameters: {
           type: 'object',
           properties: {

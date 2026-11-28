@@ -260,6 +260,19 @@ describe('the default tool offer (STANDARD_TOOL_SHAPES_PLAN.md phase 1 task 7)',
     expect(propertiesOf(unlocked, 'write_file')).toContain('mode');
   });
 
+  it('tells the model it never sets web_fetch https_only itself', () => {
+    // A GLM quiz set the flag by hand. It is Forge's own guard for
+    // remote-facing fetches (src/tools/contactWebTools.ts), so the description
+    // has to say the model leaves it alone.
+    const offered = offeredDefinitions(freshConfig(), 'https-only-flag');
+    const parameters = offered
+      .find((definition) => definition.function.name === 'web_fetch')!
+      .function.parameters as { properties: { https_only: { description: string } } };
+    expect(parameters.properties.https_only.description).toBe(
+      'Never set it yourself: Forge sets it for remote-facing fetches. When true, a non-https URL is refused, and so is any redirect target that is not https.',
+    );
+  });
+
   it('offers all six files tools the round after load_tool_group "files"', () => {
     const conversationId = 'files-group-loaded';
     expect(offeredNames(freshConfig(), conversationId)).not.toContain('grep_search');

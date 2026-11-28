@@ -48,6 +48,34 @@ describe('load_tool_group description', () => {
     );
   });
 
+  it('names the argument shapes of the two search tools a model writes blind', () => {
+    // A GLM tool quiz tried to write a grep_search call before loading `files`
+    // and had no argument names to write it with. A member's own schema only
+    // arrives once the group is loaded, so the group line is the one place a
+    // call can be written from, and it has to carry the names.
+    const registry = new ToolRegistry();
+    registry.register(makeLoadToolGroupTool());
+    for (const name of ['grep_search', 'find_files']) {
+      registry.register({
+        definition: {
+          type: 'function',
+          function: { name, description: '', parameters: { type: 'object' } },
+        },
+        permission: 'read',
+        handler: async () => 'ok',
+      });
+      recordNativeLazyTool(name);
+    }
+    const line = (registry.get('load_tool_group')?.describe?.().function.description ?? '')
+      .split('\n')
+      .find((entry) => entry.startsWith('files:'));
+    expect(line).toBe(
+      'files: search contents with grep_search(query, include, output), find files with ' +
+        'find_files(pattern), list a folder, move/rename, line edits, restore from commit ' +
+        '(find_files, grep_search)',
+    );
+  });
+
   it('lists sorted members in every registered purpose group', async () => {
     const registry = new ToolRegistry();
     registry.register(makeLoadToolGroupTool());
@@ -64,7 +92,7 @@ describe('load_tool_group description', () => {
     }
     const description = registry.get('load_tool_group')?.describe?.().function.description;
     expect(description).toContain(
-      'files: search contents, find files, list a folder, move/rename, line edits, restore from commit (move_file, restore_file)',
+      'files: search contents with grep_search(query, include, output), find files with find_files(pattern), list a folder, move/rename, line edits, restore from commit (move_file, restore_file)',
     );
 
     const result = await registry.dispatch('load_tool_group', { group: 'files' }, ALL_PERMISSIONS, {
@@ -97,7 +125,7 @@ describe('load_tool_group description', () => {
     expect(lines).toHaveLength(6);
     for (const line of lines) expect(line).toMatch(/^[a-z_]+: [^;]+$/);
     expect(lines).toContain(
-      'files: search contents, find files, list a folder, move/rename, line edits, restore from commit (move_file)',
+      'files: search contents with grep_search(query, include, output), find files with find_files(pattern), list a folder, move/rename, line edits, restore from commit (move_file)',
     );
     expect(lines).toContain('notebook: Jupyter notebook cells (read_notebook)');
   });

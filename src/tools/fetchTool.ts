@@ -107,7 +107,7 @@ export function makeWebFetchTool(dependencies: WebFetchDependencies = {}): Regis
             https_only: {
               type: 'boolean',
               description:
-                'Leave unset. When true, a redirect to a non-HTTPS URL is refused; set internally by remote-facing fetches.',
+                'Never set it yourself: Forge sets it for remote-facing fetches. When true, a non-https URL is refused, and so is any redirect target that is not https.',
             },
             find: {
               type: 'string',

@@ -272,7 +272,9 @@ export function makeUpdatePlanTool(): RegisteredTool {
                   status: {
                     type: 'string',
                     enum: ['pending', 'in_progress', 'completed'],
-                    description: 'Exactly one step should be "in_progress" at a time.',
+                    description:
+                      'Exactly one step should be "in_progress" at a time. Plans are per chat: ' +
+                      'other chats and lanes keep their own, so this rule covers only this chat.',
                   },
                 },
                 required: ['step', 'status'],
