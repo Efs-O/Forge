@@ -35,6 +35,7 @@
 19. a new `ensureStarted` case in `test/unit/ExternalModelServers.test.ts` with `probeHttpMock.mockResolvedValue({reachable:false})` → `waitUntilReachable` polls `START_TIMEOUT_MS` (180 s) and the test dies at 5 s: `mockResolvedValueOnce` down, then `mockResolvedValue` up
 20. `check:changed -- test/support/tempGuard.setup.ts` → `Full CI required: ... does not reach its tests through imports`, then full `npm run ci` (~147 s here) past the 120 s foreground limit: `exit null · 120.4 s · timed out`. run `npm run ci` background, not the gate again in foreground
 21. `scripts/check-changed.mjs`'s tests step is `vitest related` → every test importing the changed src file runs, so another lane's half-edited test there is the only red, or aborts with an unhandled PARSE_ERROR and no summary. `git status` names it; run your own file, report theirs.
+22. a longer rule in `config/templates/builtin/execute.njk` → `test/unit/ShellRefactorGuards.test.ts` caps the file's bytes and prints size and cap. raise the cap and the dated comment above that `it(`; never cut a pinned rule to fit
 
 ## GIT
 1. `.forge/ci-pass/<tree>.json` → certifies that tree only, and only if green and the tree stood still: never run `record-ci-pass.mjs` by hand — the `ci:steps` chain writes it
