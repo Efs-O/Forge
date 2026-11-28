@@ -1,8 +1,21 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { assetMatches, githubIssueCheck, githubReleaseCheck } from '../../src/jobs/checks/github';
 import { hfDiscussionCheck } from '../../src/jobs/checks/huggingface';
+import { diskSpaceCheck } from '../../src/jobs/checks/diskSpace';
 import type { CheckContext } from '../../src/jobs/checks/checkTypes';
 import type { JobsFetchResult } from '../../src/jobs/jobsFetch';
+
+// `diskSpaceCheck` reads free space through `fs/promises`, so one hoisted
+// holder drives it: the test needs free space inside the narrow band whose
+// one-decimal observation rounds up to the threshold.
+const { freeBlocks } = vi.hoisted(() => ({ freeBlocks: { value: 0 } }));
+vi.mock('fs/promises', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('fs/promises')>();
+  return {
+    ...actual,
+    statfs: async () => ({ bavail: freeBlocks.value, bsize: 1 }) as unknown as import('fs').Stats,
+  };
+});
 
 /** A fake gated fetch that returns a fixed body. */
 function fakeCtx(body: string, etag?: string): CheckContext {
@@ -253,5 +266,39 @@ describe('hfDiscussionCheck', () => {
     await expect(
       hfDiscussionCheck(check, null, fakeCtx(JSON.stringify({ error: 'Repository not found' }))),
     ).rejects.toThrow('Repository not found');
+  });
+});
+
+describe('diskSpaceCheck', () => {
+  const GB = 1024 * 1024 * 1024;
+  const check = { kind: 'disk_space' as const, path: 'N:', min_free_gb: 5 };
+
+  it('does not re-fire the warning while free space stays on one side', async () => {
+    // 4.9512 GB is below a 5 GB limit, yet the observation it stores is "5.0",
+    // and that stored string is what the next run reads to pick the old side.
+    freeBlocks.value = Math.floor(4.9512 * GB);
+    const first = await diskSpaceCheck(check, null, fakeCtx(''));
+    expect(first.observation).toBe('5.0');
+    expect(first.changed).toBe(false);
+
+    const second = await diskSpaceCheck(check, first.observation, fakeCtx(''));
+    expect(second.changed).toBe(false);
+
+    const third = await diskSpaceCheck(check, second.observation, fakeCtx(''));
+    expect(third.changed).toBe(false);
+  });
+
+  it('reports the crossing once when space really does drop below the limit', async () => {
+    freeBlocks.value = Math.floor(6.2 * GB);
+    const above = await diskSpaceCheck(check, null, fakeCtx(''));
+    expect(above.changed).toBe(false);
+
+    freeBlocks.value = Math.floor(4.1 * GB);
+    const below = await diskSpaceCheck(check, above.observation, fakeCtx(''));
+    expect(below.changed).toBe(true);
+    expect(below.summary).toContain('below 5 GB');
+
+    const stillBelow = await diskSpaceCheck(check, below.observation, fakeCtx(''));
+    expect(stillBelow.changed).toBe(false);
   });
 });

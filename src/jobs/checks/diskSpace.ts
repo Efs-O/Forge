@@ -20,7 +20,12 @@ export async function diskSpaceCheck(
   const stats = await fs.statfs(check.path);
   const freeGb = (stats.bavail * stats.bsize) / GB;
   const observation = freeGb.toFixed(1);
-  const below = freeGb < check.min_free_gb;
+  // The crossing is judged on the observation, because the observation is the
+  // value the next run reads back to pick the old side. 4.9512 GB stores as
+  // "5.0": judging `below` on the unrounded number left every later poll seeing
+  // a crossing that never happened, so a disk parked in that band re-notified
+  // on every single run instead of once.
+  const below = parseFloat(observation) < check.min_free_gb;
 
   let changed = false;
   if (lastObservation !== null) {
