@@ -70,8 +70,8 @@ export function findEditMatch(content: string, oldStr: string): EditMatch | unde
  * `replace_all` (tools-expansion lane F1, item 1.2) needs all of them, and it
  * is here rather than a loop over `findEditMatch` in the tool for two reasons:
  * looping would re-normalize a CRLF file once per occurrence, and the tool also
- * needs to know how many copies it did NOT replace — the warning that says
- * "2 more copies are still in the file" is the same scan, not a second one.
+ * needs every copy to refuse an ambiguous edit and name each copy's line — the
+ * same scan, not a second one.
  * The single pass keeps the fast path free of the origin map entirely. Line
  * endings can only matter to a needle that contains one, so a single-line
  * `old_string` is scanned plainly even on a CRLF file: Claude's review of 5de6d8b4
