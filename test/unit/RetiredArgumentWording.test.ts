@@ -81,10 +81,6 @@ const ALLOWED: readonly { readonly file: string; readonly reason: string }[] = [
     file: 'src/benchmark/terminalTools.ts',
     reason: 'the benchmark keeps run_tests, which was never reshaped and keeps timeout_ms',
   },
-  {
-    file: 'resources/tips/CODING_TIPS.md',
-    reason: 'tips: owner-sorted in a later lane',
-  },
 ];
 
 function walk(dir: string, out: string[]): string[] {

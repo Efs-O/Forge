@@ -31,7 +31,7 @@
 9. a 2nd gated call after one card expired → `... needs the approval that went unanswered earlier in this turn, so no new card was shown` → only the first card waits
 10. a gated call batched with later gated calls → each raises its own card and waits the full `approval_timeout_minutes`. send one gated call, then the next
 11. a heredoc terminator with a command after it (`MSG; echo ok`) → not seen as a terminator: the command text lands in the file and never runs. keep it alone on its line
-12. a field the tool does not declare (a result's field resent as input, a stray `=`, a typo'd `start_line>` inside a `reads` item) → refused: unknown arguments; one refusal names them all. re-read the field list
+12. a field the tool does not declare (a result's field resent as input, a stray `=`, a typo'd `limit>`) → refused: unknown arguments; one refusal names them all. re-read the field list
 13. `npm test 2>&1 > run.log` → vitest writes failures to stderr, so the file holds only the summary. write `> run.log 2>&1`
 14. an approval-gated command inside `A && B && C` → the card can expire with the owner away and B/C never run. restore a tracked file with `git show HEAD:path > path`: no card
 15. a pid taken in Git Bash (`$$`, `$!`) → an MSYS pid, so Win32 `OpenProcess` answers 87. take it from the Windows side (PowerShell `$PID`) or a Win32 tool
@@ -52,7 +52,7 @@
 3. `git log --since/--until` after a rebase → committer dates were rewritten, so the window matches old commits. filter `%ad` (author date) instead
 
 ## EDIT
-1. a multi-line string edit that drops the `+` between two literals → in `new_str` the parse error names a later line, not the missing one; in `old_str` the edit is refused: not found. copy both from the newest read
+1. a multi-line string edit that drops the `+` between two literals → in `new_string` the parse error names a later line, not the missing one; in `old_string` the edit is refused: not found. copy both from the newest read
 2. deleting entries from a numbered list by replacing a block → the renumbering duplicated one entry and dropped another. rewrite the section's whole tail, then read it back
 3. new text inside a `String.raw` template literal containing a backtick → the template ends early and the parse error names a later line. no backticks in prose inside a template literal
 4. repairing a mangled line from memory instead of rereading it → the fix re-adds what survived: `describe('x', () => { () => {`. read the line back, then fix it once
@@ -60,11 +60,10 @@
 6. `SKILL.md` `description:` → the catalog carries only 240 chars (`MAX_SKILL_DESCRIPTION_CHARS`), so the trigger words must fit there; a wrapped description, or a `name` that is not the folder name, is refused
 7. a one-line method `{ return x; }` written to fit a line cap → prettier expands it into three lines. keep it one line as an arrow property: `undo = (): Promise<string[]> => this.actions.undo();`
 8. a maybe-undefined value passed into an optional interface field → TS2379 with `exactOptionalPropertyTypes`. declare the field `?: T | undefined`, not just `?: T`
-9. `old_str` for a line inside a template literal, typed with bare backticks → refused: not found. the file has them escaped: `\``. copy the physical line from the newest read, escapes and all
+9. `old_string` for a line inside a template literal, typed with bare backticks → refused: not found. the file has them escaped: `\``. copy the physical line from the newest read, escapes and all
 10. a scripted line-range edit: `sed -i 'A,Bd'` ending on a block's closing brace → the blank line stays, neighbours sit two apart (delete through B+1); ops run in written order, not descending → one lands on a line an earlier delete moved. sort descending; assert each range's first line
-11. an `old_str` that ends in a trailing comma and a `new_str` that does not → the object or array literal loses its separator and the file stops compiling. end both on the same character
-12. `edit_file` `old_str` copied from a brief that quotes a JSDoc line with its leading ` * ` (` * endpoint gets it when…`), where that text sits mid-line on disk → refused: not found. anchor at the line's real start, or drop the ` * ` prefix and match the fragment alone
-13. an `edit_file` `edits[]` item whose `new_str` holds `\\n` → the file gets a literal backslash-n, so JSON then fails to parse and nothing refused it. `edits[]` is JSON: write one `\n`; only top-level `new_str` takes real newlines
+11. an `old_string` that ends in a trailing comma and a `new_string` that does not → the object or array literal loses its separator and the file stops compiling. end both on the same character
+12. `edit_file` `old_string` copied from a brief that quotes a JSDoc line with its leading ` * ` (` * endpoint gets it when…`), where that text sits mid-line on disk → refused: not found. anchor at the line's real start, or drop the ` * ` prefix and match the fragment alone
 
 ## TEST
 1. a harness that only emits calls, or a threshold measured by a script whose pair list differs from the gate's → the number certifies neither. dispatch the calls; measure with the gate's own list
@@ -95,6 +94,7 @@
 2. comparing a resolved path with a root in a test on Windows → `fs.realpathSync` keeps the 8.3 short form (`ABCDEF~1`), `fs/promises` `realpath` expands it. use one resolver for both
 3. `fs.realpathSync.native` on a path that was deleted after it was read → throws ENOENT rather than handing the path back. catch it and carry on with the path as it came in
 4. `git rev-parse --show-toplevel` + `path.relative` from `os.tmpdir()` on Windows → tmpdir can be the 8.3 short form (`ABCDEF~1`) while git answers the long one, so the relative path is `../../..`. ask git for the relative part: `git rev-parse --show-prefix`
+5. Windows Python `glob.glob('/c/Users/<name>/.forge/sessions/*.jsonl')` → 0 matches, no error: it reads the leading `/c/` as a folder on the current drive. build the path with `os.path.expanduser('~')`
 
 ## FORENSICS
 1. pairing calls with results → pair the `tool_calls` row with the `tool` rows that follow it, positionally; the rendered chat hides tool failures entirely
@@ -115,66 +115,62 @@
 16. reading the control server's `GET /stats` → the `today` and `session` blocks repeat every counter name, so `compaction_attempts_failed: 2` can be the whole-chat number rather than today's. name the block before filing it
 
 ## FORGE_TOOLS
-1. `read_file` · a guessed `end_line` → refused: start_line is past end_line. read whole, or take the range from a search hit, never from memory
-2. `read_file` · only `start_line`/`end_line` → refused: `neither path nor reads was given`. `path` is required on every call
-3. `read_file` · a guessed module path → `nothing exists there`: the refusal names the real folder. `find_files "**/<name>.ts"` before the first read
-4. `web_fetch` · `find=` on a large file → it searches only the window it returns, so "No match" proves nothing. download the raw URL to a file and `rg` it
-5. `web_fetch` · a URL slug I guessed from a title → HTTP 404: posts truncate their own links. web_search the exact title, take the real URL, then fetch
-6. `code_intel` · first call of a session → `No symbol provider answered ... may still be starting`: the file has symbols. retry once; do not fall back to whole-file reads
-7. `grep_search` · a query holding a newline or `\n` → refused before the search: a regex cannot span lines. match one line, or list the alternatives without the newline
-8. `grep_search` · `path`, `glob` or `output_mode` → refused as unknown arguments. it takes `include` (a folder or glob goes inside it) and `output`
-9. `grep_search` · query `constructor(` → `rg: regex parse error: ... unclosed group`; a balanced `(a, b)` is a valid group and silently finds nothing. the query is ripgrep regex: escape every paren or set `literal: true`
-10. `find_files` · `path:` or an absolute, `~` or `..` pattern → refused, or opens nothing outside the workspace. put the folder in the pattern: `{"pattern":"src/**/*.ts"}`; outside it, `list_directory` the absolute path
-11. `shell` · `cd "<dir>" && …`, or `cwd` inside `~/.forge/sessions` → refused: writes are judged from the start folder. pass `cwd:` and the command alone; scan sessions from the workspace
-12. `shell` · bash↔pwsh mix-ups: `wc`/`sed`/`tail`/`head` in a `shell: pwsh` call → "The term 'wc' is not recognized" (`tail` → `Get-Content -Tail`); a pwsh cmdlet in a bash call → `command not found`; `2>/dev/null` → `Out-File: Could not find a part of the path`. rerun with the other `shell`
-13. `shell` · a write on `~/.forge/` refused: `rm -f ~/.forge/x` → "refuses to change Forge's own files"; a path there as a script argument → `cannot tell whether ... changes Forge's own files`. read with `grep_search`; to feed a script, `cp -r` the folder into the workspace and pass the copy
-14. `shell` · `query:`/`include:` or another tool's field → refused: unknown argument. fields are `command`/`cwd`/`timeout_ms`/`background`/…; an empty call → `missing required argument "command"`, resend with `command`
-15. `stop_execution` · on a background `npm run ci` → the wrapper dies, the child tree may live and hold its lock: `MSYS_NO_PATHCONV=1 taskkill /PID <top> /T /F`; with NO_PATHCONV `//PID` → `Invalid argument/option - '//PID'`
-16. `monitor_execution` · `wait_ms: 90000` remembered from `wait`'s 900 s → refused: must be within 0 to 60000. re-read the advertised bounds instead of recalling them
-17. `monitor_execution` · `suggested_next_wait_ms` echoed back as an argument, or `output_stream: "none"` → `unknown argument "suggested_next_wait_ms"` / `output_stream must be "both", "stdout", or "stderr"`: the first is a returned field — pass its value as `wait_ms`; never invent an enum value
-18. `edit_file` · `old_str` rebuilt from wrapped prose, retyped (`diver` for `diverge`), or read before a formatter pass → refused: not found. copy the physical lines verbatim from the newest read; `Its first line WAS found at line N` means a later line differs, so copy the region the refusal prints
-19. `edit_file` · `new_str` that leaves out part of what `old_str` covers (a heading, a trailing line) → that text is deleted or the next line glues on. end both at the same point; re-include anchored lines
-20. `edit_file` · `new_str` equal to the current text → alone it reports Applied and changes nothing; in a batch → refused: not found. diff the file, not the reply; drop the no-op edit
-21. `edit_file` · top-level `new_str` takes real newlines (a typed `\n` lands as two chars); `edits[]` is JSON, so a real newline or a stray `\` there → refused: `not valid JSON at character N: a backslash stands right before a line break`
-22. `edit_file` · a new function inserted just above `export async function f` → f's doc comment ends up describing the new function. anchor above that doc comment, not below it
-23. `apply_line_edits` · `expected_text` invented rather than copied → refused: has N lines but the range is M. copy the current lines the refusal prints
-24. `apply_line_edits` · a range counted from an unnumbered `read_file`, or from before a formatter pass → refused: `operation 1 is stale ... they DO match lines 276-279`. read with `numbered: true` in the same round
-25. `write_file` · a backtick I thought it had escaped → it writes exactly what I typed, so a later `old_str` misses. read_file it back before blaming the write
-26. `desktop_click` · on a field may not move the caret → text runs on behind it. move with `tab`, clear with `ctrl+a`+`delete`; a new capture drops the old `capture_id`
-27. `read_tool_result` · `tool_call_id: "read_file"` (a tool's NAME, not an id) or a tool result's row index → `no text tool result with call ID`: results take their own `tool_call_id`, prompts take `message_index`, which counts from 0 (`-1` → `must be within at least 0`)
-28. `update_plan` · `items` → refused: `"items" must be a JSON array, not a string`, for a bare-string entry or one missing `"text"`. every entry is exactly `{"text":…,"status":…}`; resend the whole array. If it fires on a list that looks well formed, resend it unchanged once.
-29. `remember` · `title:`, `path:`, `name:` or `content:` → refused: unknown argument. name the memory with `key`, put its text in `value`
-30. `recall` · the fields `remember` takes → refused. send the memory's name alone: `{"key": …}`
-31. `ask_user` · a top-level `header`, or the whole call wrapped in a nested `ask_user` key → refused: unknown argument; it takes prompt, questions, options, placeholder, and `header` belongs inside each question
-32. `image_search` · `query:"red fox"` → refused: unknown argument "query"; it takes `image_url`/`attachment_index`. it is a reverse search of an image you have; for pictures by words use `web_search`
-33. `render_html_to_image` · `html` plus `path:"out/x.png"` → refused: exactly one of html or path. `path` is an HTML file to render, not the output; send html alone, then `move_file` the PNG it names
-34. `notify_user` · with no remote chat bound → `Shown in the VS Code window only`: a local toast, never a phone ping. do not report that the user was notified remotely
-35. `manage_jobs` · check `{kind: "none"}` → `get` says `runs every tick; on_change delivers nothing`: the job is inert. mute or restore with `on_change`, never a new check
-36. `manage_jobs` · `run_now` → runs in whichever window holds the scheduler lease, ~40 s later. verify in `jobs/runs/<name>.jsonl`; do not re-call `run_now`
-37. `ask_agent` · with a `target_id` → `existing_session` is that live session, `new_task` a new background one; without it → the linked session (`/link`)
-38. `list_delegation_targets` · lists local models beside cloud ones → a local one loads weights and fights the chat model for VRAM. prefer cloud
-39. `shell` · a `timeout_ms` recalled from memory → refused: `timeout_ms must be within N to N`. take the bounds from the schema; a run longer than that goes `background: true`
-40. `desktop_focus_window` · a VS Code window → `refusing to control a VS Code window`: Forge never drives an editor. pick another window from `desktop_windows`
-41. `desktop_focus_window` · `window_id: 123` → `window_id must be a JSON string, not a number`; `window:` → unknown argument. send the id as a string, or `window_title`
-42. `desktop_focus_window` · a window under a dialog → `is disabled because Open (HWND N) is open over it`; `focus lock` → ask the user to click it once. focus or close the dialog first
-43. `apply_code_action` · a refactor or command action → `this action is not a workspace-edit-only action`: only plain-edit actions run. make the change with `edit_file`
-44. `ask_agent` · a `target_id` from an earlier `list_agent_targets` → `CLI target is unknown or expired`: ids expire. call `list_agent_targets` again, then send
-45. `desktop_drag` · retried with the same `capture_id` after `foreground window is not the approved target` → every drag refused alike. `desktop_focus_window` the target, `desktop_capture`, then drag with the new id
-46. `desktop_press` · after focus moved to another window → `target lost focus (foreground is '<window>')`. call `desktop_capture` to re-capture and re-approve, then press again
-47. `desktop_press` · `consequential: true` → `unknown argument "consequential"`: it takes only `keys`. send `{"keys": ["enter"]}` alone
-48. `shell` · a script given a file under `~/.forge/` (a screenshot) → `refuses to change Forge's own files`, even when it only reads it. sample the live screen region instead
-49. `desktop_click` · a stale `capture_id` once the app lost focus → refused again on each retry. re-focus it (`desktop_focus_window`), capture anew, click by that id
-50. `find_files` · `include_ignored: "True"` → `"include_ignored" must be a JSON boolean, not a string`. send the bare `true`, no quotes; inside a `<parameter=…>` block, the bare word `true`
-51. `desktop_capture` · a window title from before the app renamed it (`Untitled*` once edited) → `window not found`; a bare `Paint 3D` matches another window of that name. `desktop_focus_window` with the `window_id` from `desktop_windows`, then capture with the exact title its reply prints
-52. `desktop_capture` · the last `capture_id` sent back to refresh it → `unknown argument "capture_id"`: a capture always starts new and returns its own id. send only `window_title` (or `monitor`) and `kind`
-53. `shell` · a background script that drives the mouse for minutes and checks the foreground once at the start → a dialog that pops up meanwhile takes the clicks. check the foreground before every stroke and stop when it changes
-54. `shell` · `cd "C:/Users/<name>/.forge/jobs" && python -c '…'` → refused: after a `cd` into Forge's own files only a classed read may follow, so a read-only scan dies too. run from the workspace and pass absolute paths
-55. `edit_file` · an import block whose `old_str` held one name → the name was replaced, not added, and the file lost a symbol it still used: `ReferenceError: OUTBOX_STALE_MS is not defined` at the use line, not the import. anchor the edit on the neighbouring line and keep ASCII sort
-56. `shell` · `ls test/unit | grep -i -e a -e b` → `exit 134` with `Aborted` and no listing, so the answer is lost not just failed: MSYS job control kills the pipeline. use `find_files` / `grep_search` instead of piping `ls`
-57. `web_fetch` · `remember` or a `gh api` shell call in a scheduled job → `approval key denied by policy`: a job holds only the keys in `approvals.jobs.<job>.allow` in `~/.forge/policy.yaml` (the owner adds them). do not retry; name the denied key in the job's result and work from its own snippets
-58. `edit_file` · an `edits[]` item with only `old_str`, meant to delete a line → refused: `edit 1 needs string old_str and new_str (it has: old_str)`. the delete form is `new_str: ""`
-59. `edit_file` · a path outside the workspace → `Path is outside the workspace ... outside extra_file_roots`, though `read_file`, `open_file` and shell reach it. edit it with a script through `shell`, or ask for the folder in `extra_file_roots`
-60. `monitor_execution` · an execution id shortened from a note or summary → `unknown execution id "exec-92bfe375"`: ids are the full `exec-<8>-<4>-<4>-<4>-<12>`. call `list_executions` for the live one, or read the job's own log file
-61. `manage_jobs` · `resume` on a job whose state file another VS Code window holds → `EPERM: operation not permitted, rename ... held by <pid> Visual Studio Code`, job unchanged. wait ~8 s and resend the same call
-62. `shell` · `gh api --jq` strings: `\(user.login)` → `function not defined: user/0`, `\user` → `invalid escape sequence "\u"`; keep them dot-only (`.user.login + ": " + .body`). `search/code?q=...+in:README.md` → 422 `unable to parse query`; fetch the raw file instead
-63. `edit_file` · an anchor as short as `});` → the edit lands at the FIRST of its 18 copies, inside the wrong block; the result names the count too late. anchor on the closing line plus the distinct line above it
+1. `read_file` · a guessed module path → `nothing exists there`: the refusal names the real folder. `find_files "**/<name>.ts"` before the first read
+2. `web_fetch` · `find=` on a large file → it searches only the window it returns, so "No match" proves nothing. download the raw URL to a file and `rg` it
+3. `web_fetch` · a URL slug I guessed from a title → HTTP 404: posts truncate their own links. web_search the exact title, take the real URL, then fetch
+4. `code_intel` · first call of a session → `No symbol provider answered ... may still be starting`: the file has symbols. retry once; do not fall back to whole-file reads
+5. `grep_search` · a query holding a newline or `\n` → refused before the search: a regex cannot span lines. match one line, or list the alternatives without the newline
+6. `grep_search` · `path`, `glob` or `output_mode` → refused as unknown arguments. it takes `include` (a folder or glob goes inside it) and `output`
+7. `grep_search` · query `constructor(` → `rg: regex parse error: ... unclosed group`; a balanced `(a, b)` is a valid group and silently finds nothing. the query is ripgrep regex: escape every paren or set `literal: true`
+8. `find_files` · `path:` or an absolute, `~` or `..` pattern → refused, or opens nothing outside the workspace. put the folder in the pattern: `{"pattern":"src/**/*.ts"}`; outside it, `list_directory` the absolute path
+9. `shell` · `cd "<dir>" && …`, or `cwd` inside `~/.forge/sessions` → refused: writes are judged from the start folder. pass `cwd:` and the command alone; scan sessions from the workspace
+10. `shell` · bash↔pwsh mix-ups: `wc`/`sed`/`tail`/`head` in a `shell: pwsh` call → "The term 'wc' is not recognized" (`tail` → `Get-Content -Tail`); a pwsh cmdlet in a bash call → `command not found`; `2>/dev/null` → `Out-File: Could not find a part of the path`. rerun with the other `shell`
+11. `shell` · a write on `~/.forge/` refused: `rm -f ~/.forge/x` → "refuses to change Forge's own files"; a path there as a script argument → `cannot tell whether ... changes Forge's own files`. read with `grep_search`; to feed a script, `cp -r` the folder into the workspace and pass the copy
+12. `shell` · `query:`/`include:` or another tool's field → refused: unknown argument. fields are `command`/`cwd`/`timeout`/`run_in_background`/…; an empty call → `missing required argument "command"`, resend with `command`
+13. `stop_execution` · on a background `npm run ci` → the wrapper dies, the child tree may live and hold its lock: `MSYS_NO_PATHCONV=1 taskkill /PID <top> /T /F`; with NO_PATHCONV `//PID` → `Invalid argument/option - '//PID'`
+14. `monitor_execution` · `wait_ms: 90000` remembered from `wait`'s 900 s → refused: must be within 0 to 60000. re-read the advertised bounds instead of recalling them
+15. `monitor_execution` · `suggested_next_wait_ms` echoed back as an argument, or `output_stream: "none"` → `unknown argument "suggested_next_wait_ms"` / `output_stream must be "both", "stdout", or "stderr"`: the first is a returned field — pass its value as `wait_ms`; never invent an enum value
+16. `edit_file` · `old_string` rebuilt from wrapped prose, retyped (`diver` for `diverge`), or read before a formatter pass → refused: not found. copy the physical lines from the newest read; `Its first line WAS found at line N` means a later line differs, so copy the region the refusal prints
+17. `edit_file` · `new_string` that drops or retypes part of what `old_string` covers (a heading, a trailing line, a re-included context line) → the text is deleted, the next line glues on, or a character vanishes silently. end both at the same point; copy re-included lines from the newest read
+18. `edit_file` · `new_string` equal to the current text → nothing changes, whatever the reply says. diff the file, not the reply; drop the no-op edit
+19. `edit_file` · a new function inserted just above `export async function f` → f's doc comment ends up describing the new function. anchor above that doc comment, not below it
+20. `apply_line_edits` · `expected_text` invented rather than copied → refused: has N lines but the range is M. copy the current lines the refusal prints
+21. `apply_line_edits` · a range counted from a `read_file` taken before an edit or a formatter pass → refused: `operation 1 is stale ... it DOES match lines 276-279`. use the line numbers the refusal names, or read_file again in the same round
+22. `write_file` · a backtick I thought it had escaped → it writes exactly what I typed, so a later `old_string` misses. read_file it back before blaming the write
+23. `desktop_click` · on a field may not move the caret → text runs on behind it. move with `tab`, clear with `ctrl+a`+`delete`; a new capture drops the old `capture_id`
+24. `read_tool_result` · `tool_call_id: "read_file"` (a tool's NAME, not an id) or a tool result's row index → `no text tool result with call ID`: results take their own `tool_call_id`, prompts take `message_index`, which counts from 0 (`-1` → `must be within at least 0`)
+25. `update_plan` · the old `items: [{text, status}]`, or a bare-string entry → refused. every entry is exactly `{"step":…,"status":…}` with status `pending`, `in_progress` or `completed`; resend the whole `plan` array
+26. `remember` · `title:`, `path:`, `name:` or `content:` → refused: unknown argument. name the memory with `key`, put its text in `value`
+27. `recall` · the fields `remember` takes → refused. send the memory's name alone: `{"key": …}`
+28. `ask_user` · a top-level `prompt`/`options`/`header`, or options as bare strings → refused. it takes only `questions: [{question, header, options: [{label}]}]`; `header` belongs inside each question
+29. `image_search` · `query:"red fox"` → refused: unknown argument "query"; it takes `image_url`/`attachment_index`. it is a reverse search of an image you have; for pictures by words use `web_search`
+30. `render_html_to_image` · `html` plus `path:"out/x.png"` → refused: exactly one of html or path. `path` is an HTML file to render, not the output; send html alone, then `move_file` the PNG it names
+31. `notify_user` · with no remote chat bound → `Shown in the VS Code window only`: a local toast, never a phone ping. do not report that the user was notified remotely
+32. `manage_jobs` · check `{kind: "none"}` → `get` says `runs every tick; on_change delivers nothing`: the job is inert. mute or restore with `on_change`, never a new check
+33. `manage_jobs` · `run_now` → runs in whichever window holds the scheduler lease, ~40 s later. verify in `jobs/runs/<name>.jsonl`; do not re-call `run_now`
+34. `ask_agent` · with a `target_id` → `existing_session` is that live session, `new_task` a new background one; without it → the linked session (`/link`)
+35. `list_delegation_targets` · lists local models beside cloud ones → a local one loads weights and fights the chat model for VRAM. prefer cloud
+36. `shell` · a `timeout` recalled from memory → refused: `"timeout" must be within N to N`. take the bounds from the schema; a run longer than that goes `run_in_background: true`
+37. `desktop_focus_window` · a VS Code window → `refusing to control a VS Code window`: Forge never drives an editor. pick another window from `desktop_windows`
+38. `desktop_focus_window` · `window_id: 123` → `window_id must be a JSON string, not a number`; `window:` → unknown argument. send the id as a string, or `window_title`
+39. `desktop_focus_window` · a window under a dialog → `is disabled because Open (HWND N) is open over it`; `focus lock` → ask the user to click it once. focus or close the dialog first
+40. `apply_code_action` · a refactor or command action → `this action is not a workspace-edit-only action`: only plain-edit actions run. make the change with `edit_file`
+41. `ask_agent` · a `target_id` from an earlier `list_agent_targets` → `CLI target is unknown or expired`: ids expire. call `list_agent_targets` again, then send
+42. `desktop_drag` · retried with the same `capture_id` after `foreground window is not the approved target` → every drag refused alike. `desktop_focus_window` the target, `desktop_capture`, then drag with the new id
+43. `desktop_press` · after focus moved to another window → `target lost focus (foreground is '<window>')`. call `desktop_capture` to re-capture and re-approve, then press again
+44. `desktop_press` · `consequential: true` → `unknown argument "consequential"`: it takes only `keys`. send `{"keys": ["enter"]}` alone
+45. `shell` · a script given a file under `~/.forge/` (a screenshot) → `refuses to change Forge's own files`, even when it only reads it. sample the live screen region instead
+46. `desktop_click` · a stale `capture_id` once the app lost focus → refused again on each retry. re-focus it (`desktop_focus_window`), capture anew, click by that id
+47. `find_files` · `include_ignored: "True"` → `"include_ignored" must be a JSON boolean, not a string`. send the bare `true`, no quotes; inside a `<parameter=…>` block, the bare word `true`
+48. `desktop_capture` · a window title from before the app renamed it (`Untitled*` once edited) → `window not found`; a bare `Paint 3D` matches another window of that name. `desktop_focus_window` with the `window_id` from `desktop_windows`, then capture with the exact title its reply prints
+49. `desktop_capture` · the last `capture_id` sent back to refresh it → `unknown argument "capture_id"`: a capture always starts new and returns its own id. send only `window_title` (or `monitor`) and `kind`
+50. `shell` · a background script that drives the mouse for minutes and checks the foreground once at the start → a dialog that pops up meanwhile takes the clicks. check the foreground before every stroke and stop when it changes
+51. `shell` · `cd "C:/Users/<name>/.forge/jobs" && python -c '…'` → refused: after a `cd` into Forge's own files only a classed read may follow, so a read-only scan dies too. run from the workspace and pass absolute paths
+52. `edit_file` · an import block whose `old_string` held one name → the name was replaced, not added, and the file lost a symbol it still used: `ReferenceError: OUTBOX_STALE_MS is not defined` at the use line, not the import. anchor the edit on the neighbouring line and keep ASCII sort
+53. `shell` · `ls test/unit | grep -i -e a -e b` → `exit 134` with `Aborted` and no listing, so the answer is lost not just failed: MSYS job control kills the pipeline. use `find_files` / `grep_search` instead of piping `ls`
+54. `web_fetch` · `remember` or a `gh api` shell call in a scheduled job → `approval key denied by policy`: a job holds only the keys in `approvals.jobs.<job>.allow` in `~/.forge/policy.yaml` (the owner adds them). do not retry; name the denied key in the job's result and work from its own snippets
+55. `edit_file` · a path outside the workspace → `Path is outside the workspace ... outside extra_file_roots`, though `read_file`, `open_file` and shell reach it. edit it with a script through `shell`, or ask for the folder in `extra_file_roots`
+56. `monitor_execution` · an execution id shortened from a note or summary → `unknown execution id "exec-92bfe375"`: ids are the full `exec-<8>-<4>-<4>-<4>-<12>`. call `list_executions` for the live one, or read the job's own log file
+57. `manage_jobs` · `resume` on a job whose state file another VS Code window holds → `EPERM: operation not permitted, rename ... held by <pid> Visual Studio Code`, job unchanged. wait ~8 s and resend the same call
+58. `shell` · `gh api --jq` strings: `\(user.login)` → `function not defined: user/0`, `\user` → `invalid escape sequence "\u"`; keep them dot-only (`.user.login + ": " + .body`). `search/code?q=...+in:README.md` → 422 `unable to parse query`; fetch the raw file instead
+59. `edit_file` · an anchor as short as `});` → the edit lands at the FIRST of its 18 copies, inside the wrong block; the result names the count too late. anchor on the closing line plus the distinct line above it
