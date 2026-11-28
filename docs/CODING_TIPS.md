@@ -11,6 +11,7 @@
 4. `grep_search` for a phrase copied from a lane brief → hits the brief itself in `.forge/tmp/lanes/*.md` plus all of `coverage/`. anchor it: `include: "src/**"`
 5. `grep -n "interface RegisteredTool" src/tools/ToolRegistry.ts` → empty: the tool contract (`permission`, `untrustedResult`, `unknownEffects`, `approval`) is declared in `src/tools/toolContract.ts`; ToolRegistry only stores and validates them
 6. `web_fetch` of a public `huggingface.co/<repo>/raw/main/README.md` → `HTTP 401 Unauthorized` here, and the model page returns the card JSON, not files. For GGUF file sizes (the N:/Strata model picks) use `huggingface.co/api/models/<repo>/tree/main`
+7. mixing `rg -l test`'s backslash paths (Git Bash) with hand-typed `test/unit/x.test.ts` into one `sort -u` → both spellings survive as duplicates. normalize with `tr '\\' '/'` before deduping
 
 ## RUN
 1. `npx eslint test/unit/x.test.ts` → "none of those TSConfigs include this file": the lint script is `eslint src webview-ui`, so tests have no typed-lint config. lint `src` only
@@ -43,6 +44,7 @@
 5. `npm run check:push` before the release tag exists → `no tag v0.17.207 locally`: `scripts/check-push.mjs` verifies `refs/tags/v<version>` locally, so `git tag v<ver>` comes before the push check; push the tag itself only after CI is green
 6. `git add docs/CODING_TIPS.md` while another lane's tips row sits uncommitted in it → your commit carries their row. back the file up, drop their row, commit, restore it byte-identically
 7. `git checkout HEAD~2 -- src/` to run a test against an older tree → refused: `git checkout/restore discarding work`. `restore_file` with `ref: "HEAD~2"` for the tracked paths and `move_file` the new ones aside, then restore both ways
+8. a brief that says "put both `Fix-level:` lines in the body" → `.githooks/commit-msg` refuses: `found 2 Fix-level lines`; `scripts/check-push.mjs` allows exactly one per fix(tools)/fix(prompt) commit, so keep the level matching the subject and describe the rest in the body
 
 ## EDIT
 1. a rename lengthens an identifier, a call takes several args on one line, I hand-split a `.then()`, or a moved block re-indents (6→2) → `prettier/prettier` fails at `.prettierrc` printWidth 100; prettier also joins lines the old indent split. fix: `npx prettier --write <src file>` first
