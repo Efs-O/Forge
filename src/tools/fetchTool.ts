@@ -113,7 +113,10 @@ export function makeWebFetchTool(dependencies: WebFetchDependencies = {}): Regis
               type: 'string',
               maxLength: 200,
               description:
-                'Optional case-insensitive text to find. Returns a max_chars window around its first match.',
+                'Optional case-insensitive text to find, searched over the whole fetched body. ' +
+                'A max_chars window around its first match is returned; on a miss the first ' +
+                'max_chars characters come back. The body itself is cut at a byte limit, and the ' +
+                'result names that cut.',
             },
           },
           required: ['url'],

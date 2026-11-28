@@ -116,7 +116,7 @@
 
 ## FORGE_TOOLS
 1. `read_file` · a guessed module path → `nothing exists there`: the refusal names the real folder. `find_files "**/<name>.ts"` before the first read
-2. `web_fetch` · `find=` on a large file → it searches only the window it returns, so "No match" proves nothing. download the raw URL to a file and `rg` it
+2. `web_fetch` · `find=` misses on a big page → the search covers the whole fetched body, so the miss means the phrase sits past the byte cut the result names. download the raw URL to a file and `rg` it
 3. `web_fetch` · a URL slug I guessed from a title → HTTP 404: posts truncate their own links. web_search the exact title, take the real URL, then fetch
 4. `code_intel` · first call of a session → `No symbol provider answered ... may still be starting`: the file has symbols. retry once; do not fall back to whole-file reads
 5. `grep_search` · a query holding a newline or `\n` → refused before the search: a regex cannot span lines. match one line, or list the alternatives without the newline
@@ -138,7 +138,7 @@
 21. `apply_line_edits` · a range counted from a `read_file` taken before an edit or a formatter pass → refused: `operation 1 is stale ... it DOES match lines 276-279`. use the line numbers the refusal names, or read_file again in the same round
 22. `write_file` · a backtick I thought it had escaped → it writes exactly what I typed, so a later `old_string` misses. read_file it back before blaming the write
 23. `desktop_click` · on a field may not move the caret → text runs on behind it. move with `tab`, clear with `ctrl+a`+`delete`; a new capture drops the old `capture_id`
-24. `read_tool_result` · `tool_call_id: "read_file"` (a tool's NAME, not an id) or a tool result's row index → `no text tool result with call ID`: results take their own `tool_call_id`, prompts take `message_index`, which counts from 0 (`-1` → `must be within at least 0`)
+24. `read_tool_result` · `tool_call_id: "read_file"` (a tool's NAME) reads that tool's most recent result, not an error; a prefix under 8 characters or matching several is refused. prompts take `message_index`, which counts from 0 (`-1` → `must be within at least 0`)
 25. `update_plan` · the former text/status list as the plan argument, or a bare-string entry → refused. every entry is exactly `{"step":…,"status":…}` with status `pending`, `in_progress` or `completed`; resend the whole `plan` array
 26. `remember` · `title:`, `path:`, `name:` or `content:` → refused: unknown argument. name the memory with `key`, put its text in `value`
 27. `recall` · the fields `remember` takes → refused. send the memory's name alone: `{"key": …}`
@@ -146,7 +146,7 @@
 29. `image_search` · `query:"red fox"` → refused: unknown argument "query"; it takes `image_url`/`attachment_index`. it is a reverse search of an image you have; for pictures by words use `web_search`
 30. `render_html_to_image` · `html` plus `path:"out/x.png"` → refused: exactly one of html or path. `path` is an HTML file to render, not the output; send html alone, then `move_file` the PNG it names
 31. `notify_user` · with no remote chat bound → `Shown in the VS Code window only`: a local toast, never a phone ping. do not report that the user was notified remotely
-32. `manage_jobs` · check `{kind: "none"}` → `get` says `runs every tick; on_change delivers nothing`: the job is inert. mute or restore with `on_change`, never a new check
+32. `manage_jobs` · check `{kind: "none"}` → `get` says `runs every tick; on_change delivers nothing`: the job is inert. mute deliveries with that check or `enabled: false`; `on_change` has no mute value, and never add a second job to mute one
 33. `manage_jobs` · `run_now` → runs in whichever window holds the scheduler lease, ~40 s later. verify in `jobs/runs/<name>.jsonl`; do not re-call `run_now`
 34. `ask_agent` · with a `target_id` → `existing_session` is that live session, `new_task` a new background one; without it → the linked session (`/link`)
 35. `list_delegation_targets` · lists local models beside cloud ones → a local one loads weights and fights the chat model for VRAM. prefer cloud

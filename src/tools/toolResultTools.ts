@@ -5,7 +5,7 @@ import { DEFAULT_TOOL_OUTPUT_LIMITS } from './toolOutputLimits';
 const MAX_TOOL_RESULT_READ_CEILING = 24_000;
 
 const MODE_GUIDANCE =
-  'Use exactly one mode: tool_call_id for an exact tool result, query to search, or message_index for an exact user/assistant message.';
+  'Use exactly one mode: tool_call_id (an exact id, a unique prefix of 8 or more characters, or a tool name), query to search, or message_index for an exact user/assistant message.';
 
 function rawResult(
   messages: readonly ChatMessage[] | undefined,
@@ -294,7 +294,8 @@ export function makeReadToolResultTool(): RegisteredTool {
         name: 'read_tool_result',
         description:
           'Search and read earlier text in this conversation, including messages before a compaction. ' +
-          'Use exactly one mode: query (literal search), tool_call_id (exact or unique-prefix ID), ' +
+          'Use exactly one mode: query (literal search), tool_call_id (an exact id, a unique ' +
+          'prefix of 8 or more, or a tool name), ' +
           'or message_index (any message or tool row by its zero-based index).',
         parameters: {
           type: 'object',
@@ -303,7 +304,10 @@ export function makeReadToolResultTool(): RegisteredTool {
               type: 'string',
               minLength: 1,
               description:
-                'Tool-result mode: exact ID, unique prefix (8+ characters), or a tool name — its latest result is read.',
+                'Tool-result mode: the exact id, a unique prefix of 8 or more characters, or the ' +
+                "tool's name — the name reads that tool's most recent result. Refused when a " +
+                'prefix is shorter than 8 or matches more than one result, or when nothing here ' +
+                'matches.',
             },
             query: {
               type: 'string',

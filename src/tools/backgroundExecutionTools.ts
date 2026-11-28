@@ -33,7 +33,8 @@ export const NOTIFY_ON_EXIT_DESCRIPTION =
   'it in either case is fine and arms nothing. On exit, Forge posts ' +
   'status and last output into this chat, starting a new turn if idle. For a job ' +
   'you do not need now, or a watcher script that exits when what it watches ' +
-  'changes: start it, tell the user, end your turn instead of polling. No notice ' +
+  'changes: start it, tell the user, end your turn instead of polling — but stop it ' +
+  'before you finish unless keeping it running is what the user asked for. No notice ' +
   'if the window reloads, you stop the job, monitor_execution already saw it end, ' +
   'or the owner stopped the turn — a stopped chat is never restarted by a job ' +
   'finishing, though its jobs keep running and list_executions still shows them.';

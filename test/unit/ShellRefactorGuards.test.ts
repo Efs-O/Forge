@@ -149,10 +149,14 @@ describe('shell/core-group refactor guards', () => {
   // another provider", so it now scopes itself to code and file searches and
   // defers a web search to that tool's description — 80 bytes (the file is
   // 10,074). Nothing was cut to fit; the rule is one line either way.
-  it('config/templates/builtin/execute.njk is at most 10,100 bytes', () => {
+  // 2026-11-28: raised to 10,200. The batching rule now carries the approval
+  // carve-out the shipped tips row already states (each approval-gated call
+  // raises its own card and waits the full approval timeout, so those go one
+  // per round) — 113 bytes (the file is 10,187).
+  it('config/templates/builtin/execute.njk is at most 10,200 bytes', () => {
     const file = path.join(root, 'config', 'templates', 'builtin', 'execute.njk');
     const size = fs.statSync(file).size;
-    expect(size, `execute.njk is ${size} bytes; the cap is 10100`).toBeLessThanOrEqual(10_100);
+    expect(size, `execute.njk is ${size} bytes; the cap is 10200`).toBeLessThanOrEqual(10_200);
   });
 
   it('the dead src/templates/builtin copy is deleted', () => {

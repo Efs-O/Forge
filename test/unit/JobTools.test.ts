@@ -96,9 +96,22 @@ describe('manage_jobs — definition and permissions', () => {
       properties: { job: { description: string } };
     };
     expect(schema.properties.job.description).toBe(
-      'The job id, exactly as `list` shows it. Required for every action except `list` and ' +
-        '`create`; `get` also accepts the name or a unique part of it. Never the job definition: ' +
+      'Required for every action except `list` and `create`. Pass the job id exactly as `list` ' +
+        'shows it; `get` also accepts the name or a unique part of it. Never the job definition: ' +
         'that goes in `definition`.',
+    );
+  });
+
+  it('says what actually mutes a job, since on_change has no mute value', () => {
+    // A GLM quiz looked for `on_change: null`. OnChangeSchema accepts only
+    // notify and summarize; JobDelivery drops a delivery when the check kind is
+    // none or the job is disabled, so those are the two values that mute.
+    const schema = tool.definition.function.parameters as {
+      properties: { definition: { description: string } };
+    };
+    expect(schema.properties.definition.description).toContain(
+      '`on_change` ({kind:notify} | {kind:summarize,focus[]}) — it has no mute value, so to stop ' +
+        'a job delivering set its `check` to {kind:none} or pause it with `enabled: false`,',
     );
   });
 

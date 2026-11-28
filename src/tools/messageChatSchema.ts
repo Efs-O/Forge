@@ -133,7 +133,7 @@ export function messageChatDefinition(flags: MessageChatActionFlags): Registered
     function: {
       name: 'message_chat',
       description:
-        "Message another Forge chat. `to` is a chat id, `#N` from `list`, or words from its title — `#N` and title words mean this window's chats; a chat in another Forge window takes its id, or a unique prefix of 8 or more characters. Omit `to` when exactly one other chat is running (or open); otherwise an omitted `to` answers the chat in another window that last wrote to this one. No `list` needed first. A running chat reads it at its next tool round; an idle chat starts a turn; replies arrive the same way. `list`: show every chat in every window, open ones first." +
+        "Message another Forge chat. `to` is a chat id, `#N` from `list`, or words from its title — `#N` and title words mean this window's chats; a chat in another Forge window takes its id, or a unique prefix of 8 or more characters. An omitted `to` counts this window's other open chats: exactly one of them running gets the message, and with only one other open chat, running or not, that one gets it; two idle chats is a refusal, so pass `to`. An omitted `to` that matches nothing here goes to the chat in another window that last wrote to this one. No `list` needed first. A running chat reads it at its next tool round; an idle chat starts a turn; replies arrive the same way. `list`: show every chat in every window, open ones first." +
         ' `action` defaults to `send` when a `message` is given, so a message alone is enough.' +
         ' A chat that has ingested untrusted content (a web page, a web search) is asked to ' +
         'approve an outgoing send, so a card may sit between the read and the send.' +

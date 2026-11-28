@@ -253,7 +253,13 @@ import { makeMaximalRegistry } from '../support/maximalToolRegistry';
 // one-in_progress rule is this chat only, `notify_user` says what has to be true
 // for the ping to leave the machine, and the `files` group line carries the
 // grep_search and find_files argument shapes.
-const MEASURED_CHARS = 66_853;
+// 2026-11-28: 67,566 (+713) after seven more quiz findings. read_tool_result
+// now states one tool_call_id rule (exact id, unique 8+ prefix, or a tool name),
+// message_chat names the set an omitted `to` counts, manage_jobs scopes `job` to
+// the actions that need an id and says what actually mutes a job, shell
+// `notify_on_exit` adds the stop-before-you-finish carve-out, and web_fetch
+// `find` says its search covers the whole fetched body.
+const MEASURED_CHARS = 67_566;
 // 2026-11-09: 64,954 (+64) after read_tool_result clarified that message_index
 // reads tool results and tool_call_id accepts a unique prefix.
 // Phase 3 STOP: the historical full 88-tool wire schema was 67,128 chars.

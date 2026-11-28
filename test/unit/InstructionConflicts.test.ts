@@ -356,3 +356,24 @@ describe('the prompt and web_search agree about an empty search', () => {
     );
   });
 });
+
+describe('the batching rule carries the approval carve-out', () => {
+  /**
+   * 2026-11-28 tool quiz: "independent tool calls belong in the same round" read
+   * as covering calls that need an approval card, and the shipped tips row says
+   * each of those raises its own card and waits the full approval timeout. The
+   * template line now names the carve-out, so the two homes agree.
+   */
+  const BATCH_RULE =
+    '- Independent tool calls belong in the same round — issue them together; each round is a ' +
+    'full model pass. Calls that need an approval card go one per round: each raises its own ' +
+    'card and waits the full approval timeout';
+
+  it('states the rule and its carve-out on one line', () => {
+    const rule = read(PROMPT)
+      .split('\n')
+      .filter((line) => line.includes('belong in the same round'));
+    expect(rule).toHaveLength(1);
+    expect(rule[0]).toBe(BATCH_RULE);
+  });
+});
