@@ -118,7 +118,7 @@ describe('read_tool_result shape recovery', () => {
       'Search result limit (1 to 10); defaults to 6.',
     );
     expect(fn.parameters?.properties['tool_call_id']?.description).toBe(
-      "Tool-result mode: the exact id, a unique prefix of 8 or more characters, or the tool's name — the name reads that tool's most recent result. Refused when a prefix is shorter than 8 or matches more than one result, or when nothing here matches.",
+      "Tool-result mode: the exact id, a unique prefix of 8 or more characters, or the tool's name — the name reads that tool's most recent result. A prefix under 8, one matching several, or nothing that matches here is refused.",
     );
     expect(fn.parameters?.properties['message_index']?.description).toBe(
       'Exact-message mode: zero-based conversation message index, including tool results.',
