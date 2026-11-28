@@ -711,6 +711,9 @@ overlaps with an existing owner, extend the owner instead.
 | Demand-loaded native and MCP tool groups  | `src/tools/lazyToolGroups.ts`         |
 | Text-form tool calls and their report row | `src/tools/textCallDefinitions.ts`  |
 | `load_tool_group` discovery tool           | `src/tools/toolGroupTools.ts`         |
+| The default tool offer (21 names, offered shapes) | `test/unit/DefaultToolSchemas.test.ts` |
+| Retired argument names kept out of shipped text | `test/unit/RetiredArgumentWording.test.ts` (refusal table: `src/tools/argumentAliases.ts`) |
+| Refusals never point at a hidden tool without a route | `test/unit/HiddenToolNextStepText.test.ts` |
 | Static native lazy group names             | `src/config/toolGroupNames.ts`        |
 | Tool-result size capping                   | `src/tools/resultCap.ts`              |
 | Bundled ripgrep executable resolution      | `src/tools/RipgrepResolver.ts`        |
