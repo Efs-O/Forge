@@ -30,14 +30,22 @@ const HIDDEN_TOOLS = [
   'grep_search',
 ] as const;
 
-/** The shell commands that answer the same question the hidden tool would. */
-const SHELL_ROUTES = ['rg', 'git checkout', 'ls'];
+/** The shell commands that answer the same question the hidden tool would. `git
+ * checkout -- <path>` is NOT one: the deny list's "git checkout/restore discarding
+ * work" rule refuses it, so a refusal naming it would send the model into a second
+ * refusal (caught in review, 2026-11-28). */
+const SHELL_ROUTES = ['rg', 'ls'];
+const REFUSED_ROUTES = ['git checkout', 'git restore'];
 
 function assertHasAnActableRoute(text: string, label: string): void {
   const named = HIDDEN_TOOLS.filter((tool) => text.includes(tool));
   if (named.length === 0) return;
   const namesTheGroup = /load_tool_group.{0,60}"files"/.test(text);
   const namesTheShell = SHELL_ROUTES.some((route) => text.includes(route));
+  for (const refused of REFUSED_ROUTES)
+    expect(text.includes(refused), `${label} names the refused route ${refused}: ${text}`).toBe(
+      false,
+    );
   expect(
     namesTheGroup || namesTheShell,
     `${label} names ${named.join(', ')} and neither the shell route nor load_tool_group "files": ${text}`,

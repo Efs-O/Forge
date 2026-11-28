@@ -184,9 +184,8 @@ export function getBuiltinDenyList(): ShellTokenRule[] {
     ),
     dangerous(
       'git reset --hard',
-      'Put the tracked paths back with the shell `git checkout HEAD -- <path>`, or ' +
-        'restore_file (load_tool_group "files" first), ' +
-        'or undo the edits you made yourself with edit_file.',
+      'To put tracked paths back to their committed content, load_tool_group "files" ' +
+        'and use restore_file; to undo the edits you made yourself, use edit_file.',
       (t) =>
         commandIndexes(t, ['git']).some(
           (i) => lower(t.slice(i + 1, i + 3)).join(' ') === 'reset --hard',
