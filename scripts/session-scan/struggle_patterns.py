@@ -82,7 +82,9 @@ def _write_paths(call):
     args = call['args']
     if not isinstance(args, dict):
         return set()
-    paths = {args['path']} if args.get('path') else set()
+    # Old logs name the file `path`; from v0.17.230 edit_file and write_file take
+    # `file_path` (STANDARD_TOOL_SHAPES_PLAN.md). Count both spellings.
+    paths = {args[key] for key in ('path', 'file_path') if args.get(key)}
     if call['name'] == 'apply_line_edits':
         paths.update(op['path'] for op in args.get('operations', [])
                      if isinstance(op, dict) and op.get('path'))
