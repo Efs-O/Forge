@@ -17,6 +17,7 @@ Tonight's commits since v0.17.230:
 - `1c261e39` fix(tools): pin replace_all guidance for ambiguous edits
 - `ecce3838` fix(docs): keep heredoc tip out of edit_file change
 - `c8fd1ac1` docs(tips): add the lanes' tips from 2026-11-28
+- `4015cc8f` fix(voice): write the draft map-key separator as an escape, not a raw NUL
 - `46ef05d7` fix(docs): remove retired schema tokens from shipped tips
 
 ## 0.17.230
