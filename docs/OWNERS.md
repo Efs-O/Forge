@@ -135,6 +135,7 @@ overlaps with an existing owner, extend the owner instead.
 | Slash command dispatch                               | `src/sidebar/SlashCommandHandler.ts`     |
 | `/link` session picker (Claude registry, Codex thread list, by-hand fallback) | `src/sidebar/linkAgentPicker.ts` |
 | `/chatMode` model picker and choice descriptions      | `src/sidebar/chatModeCommand.ts`          |
+| `/checkin` reminder input box and its value check    | `src/sidebar/checkinReminderCommand.ts`  |
 | `/init` (`/initForge`) agent turn that fills in FORGE.md | `src/sidebar/initForgeCommand.ts`      |
 | Compaction: cut point, run, resume                   | `src/sidebar/CompactionService.ts`       |
 | Compaction host-context assembly (preserved facts + candidate state) | `src/sidebar/compactionHostContext.ts` |
@@ -610,6 +611,7 @@ overlaps with an existing owner, extend the owner instead.
 | Concern                                    | Owner                                 |
 | ------------------------------------------ | ------------------------------------- |
 | Tool dispatch + capability/permission gate | `src/tools/ToolRegistry.ts`           |
+| Tool-argument JSON type checks and range text for refusals | `src/tools/toolArgumentTypes.ts` |
 | Retired argument shapes refused before anything runs (`edit_file`) | `src/tools/argumentAliases.ts` |
 | The wording a refused tool call gets back (missing field, bad shape, schema refusal) | `src/tools/toolErrorText.ts` |
 | Per-model tool output limits               | `src/tools/toolOutputLimits.ts`        |

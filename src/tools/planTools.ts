@@ -177,6 +177,37 @@ function formatPlanRefusal(reason: string | undefined): string {
 }
 
 /**
+ * Field-level refusal for `update_plan`: its entries are objects the generic
+ * checks cannot see, and the keys are the ones the tool takes now — `plan`,
+ * `step` and `status`. A call still written with `items`/`text` never gets
+ * here: the retired-shape table in `argumentAliases.ts` refuses it whole.
+ */
+export function updatePlanFieldError(args: Record<string, unknown>): string | undefined {
+  const allowedTopLevel = new Set(['plan', 'explanation']);
+  const unexpectedTopLevel = Object.keys(args).find((key) => !allowedTopLevel.has(key));
+  if (unexpectedTopLevel) {
+    return `Error: update_plan has unexpected top-level field "${unexpectedTopLevel}"; remove it.`;
+  }
+  if (args['plan'] === undefined) {
+    return 'Error: update_plan is missing required "plan" at the top level.';
+  }
+  if (!Array.isArray(args['plan'])) return undefined;
+  for (const [index, item] of args['plan'].entries()) {
+    if (item === null || typeof item !== 'object' || Array.isArray(item)) continue;
+    const entry = item as Record<string, unknown>;
+    const unexpected = Object.keys(entry).find((key) => key !== 'step' && key !== 'status');
+    if (unexpected) {
+      return `Error: update_plan has unexpected field "${unexpected}" at plan[${index}]; remove it.`;
+    }
+    const missing = ['step', 'status'].filter((key) => entry[key] === undefined);
+    if (missing.length > 0) {
+      return `Error: update_plan is missing required field${missing.length > 1 ? 's' : ''} ${missing.map((key) => `"${key}"`).join(', ')} at plan[${index}].`;
+    }
+  }
+  return undefined;
+}
+
+/**
  * How to treat a plan, delivered WITH the plan.
  *
  * These rules lived in the workspace's FORGE.md, which means they sat in the

@@ -23,7 +23,7 @@ import { collectSystemReport } from '../system/SystemReport';
 import { formatSystemReport } from '../system/formatSystemReport';
 import { agentKindSchema, link, parseAgentIdentity, unlink } from '../agentLinks/chatAgentLinks';
 import { pickAgentSession, type AgentSessionListers } from './linkAgentPicker';
-import { updateConfigFile } from '../config/ConfigWriter';
+import { runCheckinReminderPicker } from './checkinReminderCommand';
 import { runChatModePicker } from './chatModeCommand';
 import { resetChatApprovals } from './chatApprovalRules';
 import {
@@ -381,46 +381,7 @@ export class SlashCommandHandler {
   }
 
   private async setCheckinReminder(): Promise<void> {
-    const configPath = this.deps.getConfigPath?.();
-    if (!configPath) {
-      this.deps.post({ type: 'error', message: 'Check-in reminder: config path is unavailable.' });
-      return;
-    }
-    const current = this.deps.getConfig().elapsed_time_note?.after_minutes ?? 'off';
-    const input = await vscode.window.showInputBox({
-      title: 'Check-in Reminder',
-      prompt: 'Enter 5-240 minutes, or off.',
-      value: String(current),
-      validateInput: (value) => validateCheckinValue(value),
-    });
-    if (input === undefined) return;
-    const value = input.trim().toLowerCase();
-    const minutes = value === 'off' ? undefined : Number(value);
-    const invalid = validateCheckinValue(value);
-    if (invalid) {
-      this.deps.post({ type: 'error', message: invalid });
-      return;
-    }
-    try {
-      updateConfigFile(configPath, (doc) => {
-        if (minutes === undefined) doc.delete('elapsed_time_note');
-        else doc.set('elapsed_time_note', { after_minutes: minutes });
-      });
-      const message =
-        minutes === undefined
-          ? 'Check-in reminder: off'
-          : `Check-in reminder: after ${minutes} minutes`;
-      this.deps.post({
-        type: 'notice',
-        message,
-        conversationId: this.deps.getActiveConv().id,
-      });
-    } catch (error) {
-      this.deps.post({
-        type: 'error',
-        message: `Could not update check-in reminder: ${errorMessage(error)}`,
-      });
-    }
+    return runCheckinReminderPicker(this.deps);
   }
 
   private async runChatMode(): Promise<void> {
@@ -488,13 +449,4 @@ export class SlashCommandHandler {
   ): Promise<CompactionOutcome> {
     return runCompaction(this.deps, conversationId, options);
   }
-}
-
-function validateCheckinValue(input: string): string | undefined {
-  const value = input.trim().toLowerCase();
-  if (value === 'off') return undefined;
-  if (!/^\d+$/u.test(value)) return 'Enter a whole number from 5 to 240, or off.';
-  const minutes = Number(value);
-  if (minutes < 5 || minutes > 240) return 'Enter a whole number from 5 to 240, or off.';
-  return undefined;
 }
