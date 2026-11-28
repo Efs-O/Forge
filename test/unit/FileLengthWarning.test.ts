@@ -247,11 +247,13 @@ describe('the write tools all report the line from the same point', () => {
         ),
       (async () => {
         fs.writeFileSync(path.join(root, 'c.ts'), lines(449), 'utf8');
+        // `line 1` alone is a substring of `line 12` and of every line from
+        // `line 100` on, so `edit_file` refuses it now. Two lines anchor it.
         return makeEditFileTool(() => [], settingsFor(SETTINGS)).handler(
           {
             file_path: 'c.ts',
-            old_string: 'line 1',
-            new_string: 'line 1\nextra a\nextra b',
+            old_string: 'line 1\nline 2',
+            new_string: 'line 1\nline 2\nextra a\nextra b',
           },
           context,
         );

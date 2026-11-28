@@ -233,11 +233,26 @@ describe('the reshaped descriptions', () => {
 
   it('edit_file is three sentences plus the numbered-output one', () => {
     expect(makeEditFileTool().definition.function.description).toBe(
-      'Replace the FIRST occurrence of old_string with new_string in a file; old_string ' +
-        'must match exactly, including whitespace. replace_all: true replaces EVERY ' +
-        'occurrence and says how many it replaced. Several edits to one file are several ' +
-        'calls, sent in order. Lines print as `N|text`; copy only the text after the first ' +
-        '`|`.',
+      'Replace old_string with new_string in a file. old_string must match exactly, ' +
+        'including whitespace, and appear once: if it appears more than once the edit is ' +
+        'refused and the refusal lists the line of each copy, so add surrounding lines or ' +
+        'set replace_all: true to replace every occurrence. Several edits to one file are ' +
+        'several calls, sent in order. Lines print as `N|text`; copy only the text after ' +
+        'the first `|`.',
+    );
+  });
+
+  // The quiz answer that said "for document files" and nothing else: a model
+  // cannot tell from that which documents, that a DOCX refuses it, or what
+  // offset and limit mean once a page range is in play.
+  it('read_file says which documents take pages, and what offset and limit count after it', () => {
+    const pages = makeReadFileTool().definition.function.parameters as {
+      properties: { pages: { description: string } };
+    };
+    expect(pages.properties.pages.description).toBe(
+      'PDF, PPTX or XLSX only: a 1-based page, slide or sheet range such as "2-4". ' +
+        'offset and limit then count lines of the text that range extracts. Refused ' +
+        'for any other file, including DOCX.',
     );
   });
 });

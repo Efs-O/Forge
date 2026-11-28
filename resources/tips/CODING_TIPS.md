@@ -30,7 +30,7 @@
 8. `probe && next && next` where the probe is meant to fail → the chain stops and the later commands never run. join probes with `;`
 9. a 2nd gated call after one card expired → `... needs the approval that went unanswered earlier in this turn, so no new card was shown` → only the first card waits
 10. a gated call batched with later gated calls → each raises its own card and waits the full `approval_timeout_minutes`. send one gated call, then the next
-11. a heredoc terminator with a command after it (`MSG; echo ok`) → not seen as a terminator: the command text lands in the file and never runs. keep it alone on its line
+11. a heredoc terminator with a command after it (`MSG; echo ok`), or a delimiter typed wrong (`<<'PY"` not `<<'PY'`) → the command text lands in the file and never runs / bash: unexpected EOF while looking for matching quote. keep the delimiter exact and alone on its line
 12. a field the tool does not declare (a result's field resent as input, a stray `=`, a typo'd `limit>`) → refused: unknown arguments; one refusal names them all. re-read the field list
 13. `npm test 2>&1 > run.log` → vitest writes failures to stderr, so the file holds only the summary. write `> run.log 2>&1`
 14. an approval-gated command inside `A && B && C` → the card can expire with the owner away and B/C never run. restore a tracked file with `git show HEAD:path > path`: no card
@@ -173,4 +173,3 @@
 56. `monitor_execution` · an execution id shortened from a note or summary → `unknown execution id "exec-92bfe375"`: ids are the full `exec-<8>-<4>-<4>-<4>-<12>`. call `list_executions` for the live one, or read the job's own log file
 57. `manage_jobs` · `resume` on a job whose state file another VS Code window holds → `EPERM: operation not permitted, rename ... held by <pid> Visual Studio Code`, job unchanged. wait ~8 s and resend the same call
 58. `shell` · `gh api --jq` strings: `\(user.login)` → `function not defined: user/0`, `\user` → `invalid escape sequence "\u"`; keep them dot-only (`.user.login + ": " + .body`). `search/code?q=...+in:README.md` → 422 `unable to parse query`; fetch the raw file instead
-59. `edit_file` · an anchor as short as `});` → the edit lands at the FIRST of its 18 copies, inside the wrong block; the result names the count too late. anchor on the closing line plus the distinct line above it

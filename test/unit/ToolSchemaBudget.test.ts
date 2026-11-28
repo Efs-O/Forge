@@ -237,7 +237,13 @@ import { makeMaximalRegistry } from '../support/maximalToolRegistry';
 // for a fresh config, which `DefaultToolSchemas.test.ts` pins — and that saving is what a
 // real request pays; the wire number is read from `request_prefix.tools_chars` on the next
 // session log (plan phase 2).
-const MEASURED_CHARS = 65_880;
+// 2026-11-28: 66,067 (+187) after edit_file refused a non-unique old_string and read_file's
+// pages said which files it takes. The edit_file description lost the "FIRST occurrence"
+// promise and gained the refusal and its two ways out; `replace_all` lost the sentence about
+// the count it still names; `pages` gained the three extensions, the DOCX refusal, and what
+// offset and limit mean once a page range is in play. 4,533 chars of headroom left under the
+// 70,600 ceiling.
+const MEASURED_CHARS = 66_067;
 // 2026-11-09: 64,954 (+64) after read_tool_result clarified that message_index
 // reads tool results and tool_call_id accepts a unique prefix.
 // Phase 3 STOP: the historical full 88-tool wire schema was 67,128 chars.

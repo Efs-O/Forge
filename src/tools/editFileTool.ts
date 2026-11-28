@@ -58,11 +58,12 @@ export function makeEditFileTool(
       function: {
         name: 'edit_file',
         description:
-          'Replace the FIRST occurrence of old_string with new_string in a file; old_string ' +
-          'must match exactly, including whitespace. replace_all: true replaces EVERY ' +
-          'occurrence and says how many it replaced. Several edits to one file are several ' +
-          'calls, sent in order. Lines print as `N|text`; copy only the text after the first ' +
-          '`|`.',
+          'Replace old_string with new_string in a file. old_string must match exactly, ' +
+          'including whitespace, and appear once: if it appears more than once the edit is ' +
+          'refused and the refusal lists the line of each copy, so add surrounding lines or ' +
+          'set replace_all: true to replace every occurrence. Several edits to one file are ' +
+          'several calls, sent in order. Lines print as `N|text`; copy only the text after ' +
+          'the first `|`.',
         parameters: {
           type: 'object',
           properties: {
@@ -81,8 +82,7 @@ export function makeEditFileTool(
             replace_all: {
               type: 'boolean',
               description:
-                'Replace every occurrence of old_string, not only the first (default false). ' +
-                'The result says how many it replaced.',
+                'Replace every occurrence of old_string. Without it, old_string must appear exactly once.',
             },
           },
           required: ['file_path', 'old_string', 'new_string'],
@@ -135,9 +135,9 @@ export function makeEditFileTool(
       }
 
       // One scan answers both "where is it" and "how many copies are there", so
-      // the replace_all decision and the warning about the copies this call did
-      // not replace come from the same look. Inserted text takes the file's own
-      // line ending, so an edit never leaves a CRLF file with stray LF lines.
+      // the ambiguity refusal below and the replace_all decision come from the
+      // same look. Inserted text takes the file's own line ending, so an edit
+      // never leaves a CRLF file with stray LF lines.
       const eol = dominantEol(content);
       const copies = findAllEditMatches(content, oldStr);
       const shiftedMatch =
@@ -154,9 +154,22 @@ export function makeEditFileTool(
       const adjusted = shiftedMatch
         ? ` (indentation adjusted by ${shiftedMatch.shift > 0 ? '+' : ''}${shiftedMatch.shift} at line ${shiftedMatch.line})`
         : '';
-      // Default false keeps what this tool has always done: the first
-      // occurrence, and the result saying so. `replace_all` takes every
-      // non-overlapping copy in ascending order.
+      // A repeated anchor used to be written straight through: an anchor as
+      // short as `});` landed on the first of 18 copies, inside the wrong
+      // block, and the old result named the other copies only after the bytes
+      // had landed. Claude Code's Edit — the shape this tool copies — refuses a
+      // non-unique match, so this does the same, before anything is built.
+      if (found.length > 1 && !replaceAll) {
+        throw new Error(
+          `edit_file: old_string appears ${found.length} times in ${requestedPath} ` +
+            `(lines ${copyLineList(content, found)}), so the edit is ambiguous and nothing ` +
+            'was written. Add surrounding lines to old_string until it matches once, or set ' +
+            'replace_all: true to replace every copy.',
+        );
+      }
+      // Past that refusal there is never more than one copy to choose from
+      // without `replace_all`: this is every non-overlapping copy, in ascending
+      // order, when `replace_all` is set, and the single match otherwise.
       const chosen = replaceAll ? found : found.slice(0, 1);
       const inserted = applyEol(shiftedMatch ? shiftedMatch.newStr : newStr, eol);
       // One pass builds the result and every seam's line number. Each match
@@ -203,30 +216,6 @@ export function makeEditFileTool(
         );
         if (joinedLine !== undefined) joins.push(`line ${joinedLine}`);
       }
-      /**
-       * What `replace_all` did, and what it did not.
-       *
-       * The count is cheap. The warning is the point: a file that still holds
-       * two copies of the text the model just replaced reads as a completed
-       * edit, and the next round builds its anchor from a file that no longer
-       * matches what the model thinks it wrote. Counted from the finished text,
-       * not from the copies left unpaired: `new_string` can contain
-       * `old_string`, and those copies were invisible to the old count.
-       */
-      const copiesNote =
-        chosen.length < found.length
-          ? (() => {
-              const stillInFile = findAllEditMatches(updated, oldStr).length;
-              const insideNew = stillInFile - (found.length - chosen.length);
-              const plural = stillInFile !== 1;
-              const inside = insideNew ? `, ${insideNew} inside the new text` : '';
-              return (
-                `\n${stillInFile} more ${plural ? 'copies' : 'copy'} of old_string ` +
-                `${plural ? 'are' : 'is'} still in the file (only the first of ` +
-                `${found.length} was replaced${inside}). Use replace_all: true to replace every one.`
-              );
-            })()
-          : '';
       const joined =
         joins.length > 0
           ? `\nWarning: the replacement removed a line break, so two lines are now one (${joins.join('; ')}). ` +
@@ -234,8 +223,8 @@ export function makeEditFileTool(
           : '';
       const text =
         chosen.length > 1
-          ? `Replaced ${chosen.length} occurrences in ${requestedPath}${adjusted}${copiesNote}${joined}`
-          : `Replaced in ${requestedPath}${adjusted}${copiesNote}${joined}`;
+          ? `Replaced ${chosen.length} occurrences in ${requestedPath}${adjusted}${joined}`
+          : `Replaced in ${requestedPath}${adjusted}${joined}`;
       // Snapshot before the write, so "what is new" can only mean "what this
       // edit introduced"; the wait happens after it, once, with the call's
       // abortSignal so a Stop returns the result at once. Awaiting it here also
@@ -290,6 +279,22 @@ function countNewlines(text: string): number {
   let count = 0;
   for (let at = text.indexOf('\n'); at !== -1; at = text.indexOf('\n', at + 1)) count++;
   return count;
+}
+
+/** Copies whose line numbers the ambiguity refusal names, before it says `…`. */
+const AMBIGUOUS_LINES_LISTED = 10;
+
+/**
+ * `1, 3, 5` — the line each copy of `old_string` starts on, so the model can
+ * tell which block it meant and widen its anchor from what it sees instead of
+ * guessing. A copy's line is 1 plus the '\n' before its offset. Only the named
+ * copies are counted: a repeated anchor in a large file can have thousands, and
+ * the refusal is the 10 lines the model can act on.
+ */
+function copyLineList(content: string, found: readonly EditMatch[]): string {
+  const shown = found.slice(0, AMBIGUOUS_LINES_LISTED);
+  const lines = shown.map((match) => countNewlines(content.slice(0, match.index)) + 1);
+  return lines.join(', ') + (found.length > shown.length ? ', …' : '');
 }
 
 /**

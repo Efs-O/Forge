@@ -174,22 +174,65 @@ describe('edit_file replace_all', () => {
     expect(result).toBe(`Replaced 3 occurrences in ${target}`);
   });
 
-  // The safety the default is for, and the thing the old result could not say:
-  // two copies left in the file read as a finished edit, and the next round
-  // builds its anchor from a file that no longer matches what the model thinks
-  // it wrote. Refusing here would have broken every first-occurrence edit this
-  // tool has ever served, so the answer is the sentence, not the refusal.
-  it('replaces only the first by default and names the copies that remain', async () => {
+  // The mistake the default used to write straight through: a file that holds
+  // three copies of the anchor reads as one edit, the next round builds its
+  // anchor from a file that no longer matches what the model thinks it wrote,
+  // and the old result named the copies only after the bytes had landed.
+  // Claude Code's Edit refuses a non-unique match, so this refuses too.
+  it('refuses a repeated old_string by default and writes nothing', async () => {
     fs.writeFileSync(target, 'alpha\nbeta\nalpha\nbeta\nalpha\n');
+    await expect(
+      tool.handler({ file_path: target, old_string: 'alpha', new_string: 'A' }),
+    ).rejects.toThrow('so the edit is ambiguous and nothing was written');
+    expect(fs.readFileSync(target, 'utf8')).toBe('alpha\nbeta\nalpha\nbeta\nalpha\n');
+  });
+
+  // The refusal has to be readable, not just present: the line of each copy is
+  // how the model tells which block it meant, so the whole sentence is pinned.
+  it('names the line of every copy in the refusal, byte for byte', async () => {
+    fs.writeFileSync(target, 'alpha\nbeta\nalpha\nbeta\nalpha\n');
+    const message = await tool
+      .handler({ file_path: target, old_string: 'alpha', new_string: 'A' })
+      .then(() => '', (error: unknown) => String((error as Error).message));
+    expect(message).toBe(
+      `edit_file: old_string appears 3 times in ${target} (lines 1, 3, 5), so the edit is ` +
+        'ambiguous and nothing was written. Add surrounding lines to old_string until it ' +
+        'matches once, or set replace_all: true to replace every copy.',
+    );
+    expect(fs.readFileSync(target, 'utf8')).toBe('alpha\nbeta\nalpha\nbeta\nalpha\n');
+  });
+
+  // The recovery the refusal points at, on the same file: widening the anchor is
+  // one option, `replace_all` the other, and the second has to take every copy.
+  it('takes all three copies of that file once replace_all is set', async () => {
+    fs.writeFileSync(target, 'alpha\nbeta\nalpha\nbeta\nalpha\n');
+    await expect(
+      tool.handler({ file_path: target, old_string: 'alpha', new_string: 'A' }),
+    ).rejects.toThrow('old_string appears 3 times');
     const result = String(
-      await tool.handler({ file_path: target, old_string: 'alpha', new_string: 'A' }),
+      await tool.handler({
+        file_path: target,
+        old_string: 'alpha',
+        new_string: 'A',
+        replace_all: true,
+      }),
     );
-    expect(fs.readFileSync(target, 'utf8')).toBe('A\nbeta\nalpha\nbeta\nalpha\n');
-    expect(result).toContain('Replaced in');
-    expect(result).toContain(
-      '2 more copies of old_string are still in the file (only the first of 3 was replaced)',
-    );
-    expect(result).toContain('Use replace_all: true');
+    expect(fs.readFileSync(target, 'utf8')).toBe('A\nbeta\nA\nbeta\nA\n');
+    expect(result).toBe(`Replaced 3 occurrences in ${target}`);
+  });
+
+  // More copies than the refusal can usefully list: the count stays the true
+  // one, the line list stops at 10, and the ellipsis says it stopped.
+  it('lists 10 copy lines and an ellipsis for 12 copies', async () => {
+    const content = 'alpha\nx\n'.repeat(12);
+    fs.writeFileSync(target, content);
+    const message = await tool
+      .handler({ file_path: target, old_string: 'alpha', new_string: 'A' })
+      .then(() => '', (error: unknown) => String((error as Error).message));
+    expect(message).toContain('old_string appears 12 times');
+    expect(message).toContain('(lines 1, 3, 5, 7, 9, 11, 13, 15, 17, 19, …),');
+    expect(message).not.toContain('19, 21');
+    expect(fs.readFileSync(target, 'utf8')).toBe(content);
   });
 
   it('says nothing extra when replace_all had only one occurrence to take', async () => {
@@ -341,19 +384,27 @@ describe('edit_file replace_all', () => {
     expect(result).toContain('two lines are now one (line 1; line 2)');
   });
 
-  // The count the model acts on. `new_string` here contains `old_string`, so the
-  // copies left in the file are not simply the ones this edit skipped: one of
-  // them sits inside the text it just wrote, and the old count could not see it.
-  it('counts the copies the file still holds from the text it just built', async () => {
+  // `new_string` containing `old_string` was the case the copies-remaining count
+  // had to get right, because one of the copies sat inside the text just
+  // written. There is nothing left to count: three copies refuse the call
+  // before any text is built.
+  it('refuses before building when new_string would carry old_string back in', async () => {
     fs.writeFileSync(target, 'alpha\nalpha\nalpha\n');
+    await expect(
+      tool.handler({ file_path: target, old_string: 'alpha', new_string: 'alpha-beta' }),
+    ).rejects.toThrow('old_string appears 3 times');
+    expect(fs.readFileSync(target, 'utf8')).toBe('alpha\nalpha\nalpha\n');
+  });
+
+  // The one match that is not a copy: an empty old_string is a zero-length match
+  // at offset 0, so it inserts, and the ambiguity refusal must not fire on it.
+  it('still inserts at the start of the file for an empty old_string', async () => {
+    fs.writeFileSync(target, 'body\n');
     const result = String(
-      await tool.handler({ file_path: target, old_string: 'alpha', new_string: 'alpha-beta' }),
+      await tool.handler({ file_path: target, old_string: '', new_string: 'head\n' }),
     );
-    expect(fs.readFileSync(target, 'utf8')).toBe('alpha-beta\nalpha\nalpha\n');
-    expect(result).toContain(
-      '3 more copies of old_string are still in the file ' +
-        '(only the first of 3 was replaced, 1 inside the new text)',
-    );
+    expect(fs.readFileSync(target, 'utf8')).toBe('head\nbody\n');
+    expect(result).toBe(`Replaced in ${target}`);
   });
 
   it('refuses a replace_all that is not a boolean, naming what arrived', async () => {
