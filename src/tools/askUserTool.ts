@@ -107,7 +107,9 @@ export function makeAskUserTool(
                         description: { type: 'string', maxLength: 500 },
                         exclusive: {
                           type: 'boolean',
-                          description: 'Cannot be combined with the other options.',
+                          description:
+                            'When the question is multiSelect, picking this option clears the others ' +
+                            'and nothing else can be picked with it; it is ignored on a single-select question.',
                         },
                         recommended: {
                           type: 'boolean',

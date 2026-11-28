@@ -102,6 +102,20 @@ describe('manage_jobs — definition and permissions', () => {
     );
   });
 
+  // The 2026-11-28 tool quiz could name `stay_awake` and `sleep_if_idle` but not
+  // say which one leaves the machine running: the schema listed them as bare
+  // alternatives. Each value now carries the one sentence that answers that.
+  it('says what manage_jobs after does for each value', () => {
+    const schema = tool.definition.function.parameters as {
+      properties: { definition: { description: string } };
+    };
+    const after = /`after` \(([^)]*)\)/.exec(schema.properties.definition.description);
+    expect(after?.[1]).toBe(
+      'stay_awake: the machine stays awake; sleep_if_idle: after a scheduled wake, if nothing ' +
+        'is busy and no keyboard or mouse input has happened since the resume, it sleeps again',
+    );
+  });
+
   it('advertises only when a jobs block is present and enabled', () => {
     expect(tool.advertise!()).toBe(true);
     jobsEnabled = false;

@@ -243,7 +243,11 @@ import { makeMaximalRegistry } from '../support/maximalToolRegistry';
 // the count it still names; `pages` gained the three extensions, the DOCX refusal, and what
 // offset and limit mean once a page range is in play. 4,533 chars of headroom left under the
 // 70,600 ceiling.
-const MEASURED_CHARS = 66_067;
+// 2026-11-28: 66,327 (+260) after manage_jobs after, ask_user exclusive described.
+// The `after` enum gained one sentence per value (what each does to the machine
+// after a scheduled wake), and the ask_user option `exclusive` gained the
+// sentence that ties it to multiSelect and says when it is ignored.
+const MEASURED_CHARS = 66_327;
 // 2026-11-09: 64,954 (+64) after read_tool_result clarified that message_index
 // reads tool results and tool_call_id accepts a unique prefix.
 // Phase 3 STOP: the historical full 88-tool wire schema was 67,128 chars.

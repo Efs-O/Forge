@@ -131,6 +131,28 @@ describe('ask_user schema', () => {
     expect(option.properties.description.maxLength).toBe(500);
   });
 
+  // The 2026-11-28 tool quiz could not tell `exclusive` from `recommended`, and
+  // "cannot be combined with the other options" said nothing about `multiSelect`,
+  // the flag that gives it any effect (`togglePick` returns before it on a
+  // single-select question).
+  it('says what an option exclusive does, and when it does nothing', () => {
+    const parameters = tool.definition.function.parameters as unknown as {
+      properties: {
+        questions: {
+          items: {
+            properties: {
+              options: { items: { properties: { exclusive: { description: string } } } };
+            };
+          };
+        };
+      };
+    };
+    expect(parameters.properties.questions.items.properties.options.items.properties.exclusive.description).toBe(
+      'When the question is multiSelect, picking this option clears the others and nothing ' +
+        'else can be picked with it; it is ignored on a single-select question.',
+    );
+  });
+
   it('says what it does in the description it sends', () => {
     expect(tool.definition.function.description).toBe(DESCRIPTION);
   });

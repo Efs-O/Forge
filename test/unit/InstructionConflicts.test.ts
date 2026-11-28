@@ -31,6 +31,7 @@ import {
 import { makeAskUserTool } from '../../src/tools/askUserTool';
 import { MESSAGE_CHAT_MESSAGE_MAX_CHARS } from '../../src/tools/messageChatSchema';
 import { makeShellTool } from '../../src/tools/shellTool';
+import { makeWebSearchTool } from '../../src/tools/searchTool';
 import { FOREGROUND_TIMEOUT_MAX_MS } from '../../src/tools/shellToolTimeout';
 
 const root = path.resolve(__dirname, '..', '..');
@@ -325,4 +326,33 @@ describe('one operational rule keeps one injected home', () => {
       expect(offenders).toEqual([]);
     },
   );
+});
+
+describe('the prompt and web_search agree about an empty search', () => {
+  /**
+   * 2026-11-28 tool quiz: the template's "a search that returns no matches is an
+   * answer, not a failure" read as cancelling `web_search`'s own "confirm a
+   * DuckDuckGo empty result with another provider", so the model stopped at one
+   * empty search and called it settled. The template now scopes that rule to code
+   * and file searches and points a web search at the tool's own description, the
+   * only home that knows about providers and where their keys live.
+   */
+  const SEARCH_RULE =
+    '- A code or file search that returns no matches is an answer, not a failure; an empty ' +
+    '`web_search` follows that tool\'s own description instead.';
+
+  it('states the no-matches rule for code and file searches, once', () => {
+    const rule = read(PROMPT)
+      .split('\n')
+      .filter((line) => line.includes('is an answer, not a failure'));
+    expect(rule).toHaveLength(1);
+    expect(rule[0]).toBe(SEARCH_RULE);
+  });
+
+  it('leaves web_search to carry the confirm-an-empty-result rule itself', () => {
+    const search = makeWebSearchTool({} as never, { provider: 'duckduckgo' });
+    expect(search.definition.function.description).toBe(
+      'Search the web using duckduckgo; confirm a DuckDuckGo empty result with another provider.',
+    );
+  });
 });

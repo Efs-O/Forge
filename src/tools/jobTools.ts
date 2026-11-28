@@ -94,7 +94,9 @@ export function makeManageJobsTool(deps: ManageJobsDeps): RegisteredTool {
               type: 'object',
               description:
                 'For `create` and `update` only: the job definition (a partial for `update`). `create` requires `name`, `schedule`, `check` and `on_change`; `enabled` defaults to true, `wake` to false, `after` to stay_awake and `action` to null. Fields: ' +
-                '`name` (string), `enabled` (bool), `wake` (bool), `after` (stay_awake|sleep_if_idle), ' +
+                '`name` (string), `enabled` (bool), `wake` (bool), ' +
+                '`after` (stay_awake: the machine stays awake; sleep_if_idle: after a scheduled wake, ' +
+                'if nothing is busy and no keyboard or mouse input has happened since the resume, it sleeps again), ' +
                 '`schedule` ({kind:interval,minutes} | {kind:daily,at:"HH:MM"} | {kind:weekly,days,at}), ' +
                 '`check` ({kind:github_release,repo,asset_pattern?} | {kind:github_issue,repo,issue_number} ' +
                 '| {kind:hf_discussion,repo,repo_type?,discussion_number} (needs huggingface.co in jobs.allowed_hosts) ' +

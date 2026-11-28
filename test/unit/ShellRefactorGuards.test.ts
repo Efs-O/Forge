@@ -144,10 +144,15 @@ describe('shell/core-group refactor guards', () => {
   // 0.47% of Strata reasoning rows opened with — see
   // docs/plans/NO_TASK_THINKING_PLAN.md. Nothing was cut to fit: every candidate
   // rule is pinned by DelegationPromptBlock.test.ts or carries its own detail.
-  it('config/templates/builtin/execute.njk is at most 10,000 bytes', () => {
+  // 2026-11-28: raised to 10,100. The no-matches rule was reading as a
+  // contradiction of `web_search`'s own "confirm a DuckDuckGo empty result with
+  // another provider", so it now scopes itself to code and file searches and
+  // defers a web search to that tool's description — 80 bytes (the file is
+  // 10,074). Nothing was cut to fit; the rule is one line either way.
+  it('config/templates/builtin/execute.njk is at most 10,100 bytes', () => {
     const file = path.join(root, 'config', 'templates', 'builtin', 'execute.njk');
     const size = fs.statSync(file).size;
-    expect(size, `execute.njk is ${size} bytes; the cap is 10000`).toBeLessThanOrEqual(10_000);
+    expect(size, `execute.njk is ${size} bytes; the cap is 10100`).toBeLessThanOrEqual(10_100);
   });
 
   it('the dead src/templates/builtin copy is deleted', () => {
