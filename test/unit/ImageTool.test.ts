@@ -123,7 +123,7 @@ describe('view_image', () => {
 
     expect(await refusalFor(missing)).toBe(
       `view_image: no file at ${missing}, and no folder at ${path.join(root, 'shots-missing')} either. ` +
-        'Find the real path (find_files, or the shell tool) before viewing it again.',
+        'Find the real path with the shell (ls, rg --files), or load_tool_group "files" for find_files, before viewing it again.',
     );
   });
 

@@ -89,8 +89,8 @@ describe('builtin execute template', () => {
     expect(prompt).toContain(
       'Read a file before editing it, unless its current content is already in a recent tool result',
     );
-    expect(prompt).toContain('To locate code, use grep_search');
-    expect(prompt).toContain('ripgrep regex; `literal: true` for plain text');
+    expect(prompt).toContain('To locate code, search once with the shell (`rg -n`');
+    expect(prompt).toContain('`literal: true` for plain text');
     expect(new TemplateEngine(builtinDir).render('execute', { workspaceRoot: 'N:/ws' })).toContain(
       'find_files` `pattern` resolves from this root',
     );

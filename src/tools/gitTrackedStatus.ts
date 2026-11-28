@@ -81,7 +81,7 @@ export function describeDeletedTrackedFile(state: TrackedState, filePath: string
   return (
     `This file was tracked in git at HEAD, so it was part of the committed tree — ` +
     `identical content elsewhere does not make it a redundant copy. If deleting it ` +
-    `was not intended, restore it with restore_file({"path": ${JSON.stringify(filePath)}}), ` +
-    `or undo the whole turn.`
+    `was not intended, put it back with the shell: git checkout HEAD -- ${JSON.stringify(filePath)}, ` +
+    `or load_tool_group "files" and use restore_file, or undo the whole turn.`
   );
 }

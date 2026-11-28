@@ -305,7 +305,7 @@ describe('isolated editor, language, search, and memory tool execution', () => {
         { beforeMutate },
       ),
     ).resolves.toBe(
-      'Renamed to renamed\n\nNote: a text search still finds `sample` in 1 file(s) after the rename: sample.ts. Check them with grep_search; they may be comments or strings, or files the language server had not loaded.',
+      'Renamed to renamed\n\nNote: a text search still finds `sample` in 1 file(s) after the rename: sample.ts. Check them with the shell (rg); they may be comments or strings, or files the language server had not loaded.',
     );
     expect(beforeMutate).toHaveBeenCalledWith([path.join(root, 'sample.ts')]);
     expect(apply).toHaveBeenCalledWith(workspaceEdit);

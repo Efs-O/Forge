@@ -26,16 +26,20 @@ import {
  * wording: Qwen found that group unprompted with the longer phrase.
  */
 const GROUP_PURPOSE: Readonly<Record<(typeof NATIVE_LAZY_GROUP_NAMES)[number], string>> = {
-  agents: 'ask other agents, scheduled jobs, notify the user (Telegram)',
-  background: 'list or stop background jobs, timed wait',
+  agents: 'ask agents, jobs, notify the user, message chats, check in',
+  background: 'watch, stop or list a job, timed wait',
   code_intel: 'rename symbols, apply code actions, format files, semantic search',
   computer_use: 'drive a browser or the desktop (screenshots need vision)',
   editor_ui: "the user's open editor, selection, clipboard, diffs",
   // `create_directory` is gone (2026-10-29, lane B item B3): `write_file` makes
   // the folders it writes into, so "mkdir" here would have sent a model looking
-  // for a folder to a group that no longer holds one.
-  files: 'move or rename a file, line-number edits, restore a file from a commit',
-  git: 'git status, log, diff, blame and show, plus stage, commit and branch as tools (the shell runs git too)',
+  // for a folder to a group that no longer holds one. The search and listing
+  // verbs joined the line on 2026-11-28, when `list_directory`, `find_files` and
+  // `grep_search` moved in (STANDARD_TOOL_SHAPES_PLAN.md phase 1 task 7): the
+  // group stopped being eager, so a model that reached for a search has to find
+  // this line.
+  files: 'search contents, find files, list a folder, move/rename, line edits, restore from commit',
+  git: 'git status, log, diff, blame, show, plus stage, commit, branch (the shell runs git too)',
   halluscribe:
     'search previous AI coding sessions and historical workspace/user context: past implementation decisions, the exact wording of an earlier error or command, prior project history, the user profile/digest',
   // The check-your-own-output cue and "headless" are measured (2026-11-05): on

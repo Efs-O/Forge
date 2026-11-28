@@ -114,7 +114,8 @@ async function missingFileMessage(requestedPath: string, candidate: string): Pro
   } catch {
     return (
       `view_image: no file at ${requestedPath}, and no folder at ${parent} either. ` +
-      'Find the real path (find_files, or the shell tool) before viewing it again.'
+      'Find the real path with the shell (ls, rg --files), or load_tool_group "files" ' +
+      'for find_files, before viewing it again.'
     );
   }
   const shown = entries.slice(0, MISSING_FOLDER_LISTING).join(', ');

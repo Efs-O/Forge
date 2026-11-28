@@ -64,7 +64,7 @@ describe('load_tool_group description', () => {
     }
     const description = registry.get('load_tool_group')?.describe?.().function.description;
     expect(description).toContain(
-      'files: move or rename a file, line-number edits, restore a file from a commit (move_file, restore_file)',
+      'files: search contents, find files, list a folder, move/rename, line edits, restore from commit (move_file, restore_file)',
     );
 
     const result = await registry.dispatch('load_tool_group', { group: 'files' }, ALL_PERMISSIONS, {
@@ -97,7 +97,7 @@ describe('load_tool_group description', () => {
     expect(lines).toHaveLength(6);
     for (const line of lines) expect(line).toMatch(/^[a-z_]+: [^;]+$/);
     expect(lines).toContain(
-      'files: move or rename a file, line-number edits, restore a file from a commit (move_file)',
+      'files: search contents, find files, list a folder, move/rename, line edits, restore from commit (move_file)',
     );
     expect(lines).toContain('notebook: Jupyter notebook cells (read_notebook)');
   });

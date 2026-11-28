@@ -23,7 +23,7 @@ export function formatPathMiss(
 ): string {
   const message = err instanceof Error ? err.message : String(err);
   if (tool === 'read_file' && /\bEISDIR\b/u.test(message)) {
-    return `${tool}: "${requestedPath}" is a directory, not a file. Use list_directory to see what is in it, or find_files to search it.`;
+    return `${tool}: "${requestedPath}" is a directory, not a file. List it with the shell (ls), or load_tool_group "files" for list_directory and find_files.`;
   }
   // Two vocabularies mean the same miss: Node's `ENOENT`, and VS Code's
   // `Unable to resolve nonexistent file`, which is what `openNotebookDocument` throws
@@ -35,7 +35,7 @@ export function formatPathMiss(
     // the model to the wrong base (U16-08).
     return (
       `${tool}: nothing exists there. "${requestedPath}" is absolute, so it was used as given. ` +
-      `${message} ${sameNameHint(tool, sameNamePath)}Use find_files to locate it before retrying.`
+      `${message} ${sameNameHint(tool, sameNamePath)}Locate it with the shell (rg --files, or ls), or load_tool_group "files" for find_files, before retrying.`
     );
   }
   const expanded = expandLeadingUserToken(requestedPath);
@@ -45,7 +45,7 @@ export function formatPathMiss(
     return (
       `${tool}: nothing exists there. "${requestedPath}" names the current user's folder, so it ` +
       `was looked for at ${expanded}. ${message} ${sameNameHint(tool, sameNamePath)}` +
-      'Use find_files to locate it before retrying.'
+      'Locate it with the shell (rg --files, or ls), or load_tool_group "files" for find_files, before retrying.'
     );
   }
   // Show the request and the resolution separately: seeing only one of them is
@@ -57,7 +57,8 @@ export function formatPathMiss(
     `${tool}: nothing exists there. ${base} ${message} ` +
     sameNameHint(tool, sameNamePath) +
     'The workspace root is often not the project root, so a path that looks right ' +
-    'for the project can still miss. Use find_files to locate it before retrying.'
+    'for the project can still miss. Locate it with the shell (rg --files, or ls), or ' +
+    'load_tool_group "files" for find_files, before retrying.'
   );
 }
 

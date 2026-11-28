@@ -47,7 +47,7 @@ function pathKey(value: string): string {
 
 function referencesTextNote(name: string, missing: readonly string[]): string {
   return missing.length
-    ? `\n\nNote: a text search also finds \`${name}\` in ${missing.length} file(s) the language server did not report: ${missing.join(', ')}. The language server may still be loading this project; ask again in a few seconds, or check those files with grep_search.`
+    ? `\n\nNote: a text search also finds \`${name}\` in ${missing.length} file(s) the language server did not report: ${missing.join(', ')}. The language server may still be loading this project; ask again in a few seconds, or check those files with the shell (rg).`
     : '';
 }
 

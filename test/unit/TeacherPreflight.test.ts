@@ -161,7 +161,7 @@ describe('teacher preflight', () => {
       `read_file: nothing exists there. "scripts/session-scan/logscan.py" resolved against the workspace root ${tempWorkspace}. ` +
       `ENOENT: no such file or directory, stat '${missingPath}' ` +
       'Did you mean "scripts/lab-sync/logscan.py"? ' +
-      'The workspace root is often not the project root, so a path that looks right for the project can still miss. Use find_files to locate it before retrying.';
+      'The workspace root is often not the project root, so a path that looks right for the project can still miss. Locate it with the shell (rg --files, or ls), or load_tool_group "files" for find_files, before retrying.';
     const missingRead = await read
       .handler({ file_path: 'scripts/session-scan/logscan.py' }, context)
       .then(

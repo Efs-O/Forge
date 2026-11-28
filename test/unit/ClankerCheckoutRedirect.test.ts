@@ -49,7 +49,7 @@ const CHECKOUT_RULE = 'git checkout/restore discarding work';
 
 /** The whole refusal, exactly as the plan pins it. `shell` is the tool name. */
 const EXACT_REFUSAL =
-  'Clanker: "shell" was not run: git checkout/restore discarding work. Use this instead: To undo edits you made yourself, use edit_file; to put a tracked path back the way git has it, use restore_file. Forge snapshots the file first, so Undo can bring it back. No approval card was raised.';
+  'Clanker: "shell" was not run: git checkout/restore discarding work. Use this instead: To undo edits you made yourself, use edit_file; to put a tracked path back the way git has it, load_tool_group "files" and use restore_file. Forge snapshots the file first, so Undo can bring it back. No approval card was raised.';
 
 const shellTool = makeShellTool({ platform: 'linux', bashPath: '/bin/bash' });
 

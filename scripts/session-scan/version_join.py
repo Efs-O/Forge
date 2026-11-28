@@ -8,7 +8,7 @@ themselves (for the forge_version on each session_start); writes
 Shared argument handling is in session_scan_common.py.
 """
 
-import collections, sys
+import collections, re, sys
 from session_scan_common import (
     REPO_ROOT,
     OUT_FILES,
@@ -46,12 +46,18 @@ def cls(err):
         return 'cd_then_write_refusal'
     if 'eperm' in e:
         return 'atomic_rename_eperm'
-    if 'old_str not found' in e:
+    if 'old_str not found' in e or 'old_string not found' in e:
         return 'edit_text_mismatch'
     if 'expected_lines' in e:
         return 'edit_line_stale'
-    if 'timeout_ms must' in e:
+    if 'timeout_ms must' in e or 'timeout must' in e:
         return 'arg_out_of_range'
+    # 2026-11-28 (STANDARD_TOOL_SHAPES_PLAN.md phase 1 task 7): every retired-shape refusal
+    # shares one form — `Error: <tool> takes <new>; <old> … is gone` or `… is now <new>`. The
+    # retired names still sit inside the line, so without this arm the generic ones below
+    # would count them as ordinary argument errors. Checked before them on purpose.
+    if re.match(r'^Error: [a-z_]+ takes ', err) and (' gone' in e or ' is now ' in e):
+        return 'old_shape_refusal'
     if 'has unknown' in e:
         return 'arg_unknown_key'
     if 'missing required' in e or 'is missing' in e:

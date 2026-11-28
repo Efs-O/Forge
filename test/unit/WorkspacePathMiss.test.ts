@@ -93,7 +93,7 @@ describe('shared missing workspace path errors', () => {
     );
 
     expect(toolErrorText('open_file', missing)).toBe(
-      `Error: open_file: nothing exists there. "missing/file.txt" resolved against the workspace root N:/project. ENOENT: no such file or directory, open 'missing/file.txt' The workspace root is often not the project root, so a path that looks right for the project can still miss. Use find_files to locate it before retrying.`,
+      `Error: open_file: nothing exists there. "missing/file.txt" resolved against the workspace root N:/project. ENOENT: no such file or directory, open 'missing/file.txt' The workspace root is often not the project root, so a path that looks right for the project can still miss. Locate it with the shell (rg --files, or ls), or load_tool_group "files" for find_files, before retrying.`,
     );
   });
 

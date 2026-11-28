@@ -66,8 +66,8 @@ export function makeGetDocumentSymbolsTool(): RegisteredTool {
         // model conclude the file was empty while it was still being parsed.
         return (
           `No symbol provider answered for ${String(args['path'] ?? 'this file')}. ` +
-          'The language server may still be starting — ask again in a few seconds, or use ' +
-          'grep_search. A file type with no symbol provider answers the same way.'
+          'The language server may still be starting — ask again in a few seconds, or search ' +
+          'the text with the shell (`rg`). A file type with no symbol provider answers the same way.'
         );
       }
       if (result.length === 0) {
@@ -77,7 +77,7 @@ export function makeGetDocumentSymbolsTool(): RegisteredTool {
         return (
           'No symbols found. That is not proof the file has none: a language server that has not ' +
           'finished starting answers the same way. If you expected symbols here, ask again in a ' +
-          'few seconds, or use grep_search.'
+          'few seconds, or search the text with the shell (`rg`).'
         );
       }
       return `${formatSymbolTree(result).join('\n')}\n\n${POSITION_NOTE}`;
@@ -114,13 +114,15 @@ export function makeGetWorkspaceSymbolsTool(): RegisteredTool {
       if (result === undefined) {
         return (
           `No workspace symbol provider answered for "${query}". ` +
-          'The language server may still be starting — ask again in a few seconds, or use grep_search.'
+          'The language server may still be starting — ask again in a few seconds, or search ' +
+          'the text with the shell (`rg`).'
         );
       }
       if (result.length === 0) {
         return (
           `No symbols match "${query}". That is not proof none exist: a language server that has ` +
-          'not finished starting answers the same way. Ask again in a few seconds, or use grep_search.'
+          'not finished starting answers the same way. Ask again in a few seconds, or search ' +
+          'the text with the shell (`rg`).'
         );
       }
       return formatWorkspaceSymbols(result);

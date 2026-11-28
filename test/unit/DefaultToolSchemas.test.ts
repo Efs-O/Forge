@@ -1,0 +1,301 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import type * as vscode from 'vscode';
+import type { ForgeConfig } from '../../src/config/types';
+import type { LocalDelegationService } from '../../src/delegation/LocalDelegationService';
+import type { IndexManager } from '../../src/search/IndexManager';
+import { UserQuestionService } from '../../src/sidebar/UserQuestionService';
+import { UserNotificationService } from '../../src/sidebar/UserNotificationService';
+import { ToolBudget } from '../../src/tools/ToolBudget';
+import { registerAllTools } from '../../src/tools/registerAllTools';
+import { ToolRegistry } from '../../src/tools/ToolRegistry';
+import { resolveToolPermissions } from '../../src/tools/PermissionResolver';
+import {
+  activateLazyGroup,
+  hiddenLazyToolNames,
+  resetLazyToolGroups,
+} from '../../src/tools/lazyToolGroups';
+import { holdSchemaPropertiesUntilTruncation } from '../../src/agent/truncationRecovery';
+import type { ToolDefinition } from '../../src/llm/types';
+
+/**
+ * What a fresh config actually offers the model, pinned name by name.
+ *
+ * `docs/plans/STANDARD_TOOL_SHAPES_PLAN.md` cut the default list from 27 tools
+ * to 21 by moving the search and listing tools into the `files` group and two
+ * coordination tools into `agents`. Hidden tools are dropped from the request
+ * (`src/sidebar/turnToolDefinitions.ts`), so a name that quietly joins or leaves
+ * this set changes what every conversation pays — and a model-facing text that
+ * still points at a now-hidden tool is a round the model spends discovering
+ * that. This file is the gate for the offer; `RetiredArgumentWording.test.ts` is
+ * the gate for the texts.
+ *
+ * The pipeline is the real one: `registerAllTools` → `resolveToolPermissions` on
+ * a config with no `permissions` block → `hiddenLazyToolNames` →
+ * `ToolBudget.filterDefinitions` → `holdSchemaPropertiesUntilTruncation` with the
+ * rule `src/sidebar/ModelTurn.ts` passes. Descriptions are not snapshotted here;
+ * `ToolSchemaBudget.test.ts` prices those.
+ */
+
+const HELD_UNTIL_TRUNCATION = [{ tool: 'write_file', property: 'mode' }] as const;
+
+/** A fresh config: search configured, no `permissions` block, no eager groups. */
+function freshConfig(): ForgeConfig {
+  return {
+    active_model: 'primary',
+    llama_server: {},
+    models: [
+      { name: 'primary', gguf_path: '/primary.gguf' },
+      { name: 'worker', gguf_path: '/worker.gguf' },
+    ],
+  };
+}
+
+function makeRegistry(config: ForgeConfig): ToolRegistry {
+  const registry = new ToolRegistry();
+  const workspaceState = {
+    get: () => undefined,
+    update: async () => undefined,
+  } as unknown as vscode.Memento;
+  const secrets = { get: async () => undefined } as unknown as vscode.SecretStorage;
+  const indexManager = {
+    search: async () => [],
+    isEnabled: () => true,
+  } as unknown as IndexManager;
+  const delegation = {
+    ask: async () => ({ text: 'ok', targetModel: 'worker', bestEffort: false }),
+  } as unknown as LocalDelegationService;
+  registerAllTools(
+    registry,
+    workspaceState,
+    secrets,
+    { provider: 'tavily', secret_key_name: 'audit-key' },
+    indexManager,
+    new UserQuestionService(),
+    new UserNotificationService(),
+    delegation,
+    () => config,
+  );
+  return registry;
+}
+
+/**
+ * The tool list one round of a conversation would send. A fresh registry per
+ * call: `resetLazyToolGroups` in `beforeEach` clears the membership that
+ * `ToolRegistry.register` records, and an empty membership hides nothing, which
+ * would make every "is this hidden" assertion pass for the wrong reason.
+ */
+function offeredDefinitions(
+  config: ForgeConfig,
+  conversationId: string,
+  eagerGroups: readonly string[] = [],
+  unlocked = false,
+): ToolDefinition[] {
+  const registry = makeRegistry(config);
+  const permissions = resolveToolPermissions(config);
+  const hidden = hiddenLazyToolNames(conversationId, new Set(), new Set(eagerGroups));
+  const budget = new ToolBudget({});
+  const advertised = registry
+    .definitions(permissions)
+    .filter(({ function: { name } }) => !hidden.has(name));
+  return holdSchemaPropertiesUntilTruncation(
+    budget.filterDefinitions(advertised),
+    HELD_UNTIL_TRUNCATION,
+    unlocked,
+  );
+}
+
+function offeredNames(
+  config: ForgeConfig,
+  conversationId: string,
+  eagerGroups: readonly string[] = [],
+): string[] {
+  return offeredDefinitions(config, conversationId, eagerGroups).map(
+    (definition) => definition.function.name,
+  );
+}
+
+function offeredDefinition(
+  definitions: readonly ToolDefinition[],
+  name: string,
+): ToolDefinition {
+  const definition = definitions.find((candidate) => candidate.function.name === name);
+  if (!definition) throw new Error(`${name} is not in the offer`);
+  return definition;
+}
+
+function propertiesOf(definitions: readonly ToolDefinition[], name: string): string[] {
+  const parameters = offeredDefinition(definitions, name).function.parameters as {
+    properties?: Record<string, unknown>;
+  };
+  return Object.keys(parameters.properties ?? {}).sort();
+}
+
+function requiredOf(definitions: readonly ToolDefinition[], name: string): string[] {
+  const parameters = offeredDefinition(definitions, name).function.parameters as {
+    required?: string[];
+  };
+  return [...(parameters.required ?? [])];
+}
+
+/**
+ * The plan's first table. `grep_search`, `find_files`, `list_directory`,
+ * `message_chat` and `set_checkin` are deliberately absent: they load with a
+ * group. `monitor_execution` is present because `background` is eager.
+ */
+const DEFAULT_TOOL_NAMES = [
+  'ask_user',
+  'code_intel',
+  'delete_file',
+  'edit_file',
+  'forget',
+  'list_executions',
+  'list_memories',
+  'load_skill',
+  'load_tool_group',
+  'monitor_execution',
+  'read_file',
+  'read_tool_result',
+  'recall',
+  'remember',
+  'shell',
+  'stop_execution',
+  'update_plan',
+  'wait',
+  'web_fetch',
+  'web_search',
+  'write_file',
+];
+
+const FILES_GROUP_MEMBERS = [
+  'move_file',
+  'restore_file',
+  'apply_line_edits',
+  'list_directory',
+  'find_files',
+  'grep_search',
+];
+
+beforeEach(() => {
+  resetLazyToolGroups();
+});
+
+describe('the default tool offer (STANDARD_TOOL_SHAPES_PLAN.md phase 1 task 7)', () => {
+  it('offers exactly the 21 default names', () => {
+    const names = offeredNames(freshConfig(), 'default-offer-fresh').sort();
+    expect(names).toEqual(DEFAULT_TOOL_NAMES);
+    expect(names).toHaveLength(21);
+    for (const hidden of [
+      'grep_search',
+      'find_files',
+      'list_directory',
+      'message_chat',
+      'set_checkin',
+    ])
+      expect(names, `${hidden} must not be in the default offer`).not.toContain(hidden);
+    expect(names).toContain('monitor_execution');
+  });
+
+  it('offers the reshaped tools with exactly their advertised properties and required list', () => {
+    const windows = process.platform === 'win32';
+    const offered = offeredDefinitions(freshConfig(), 'reshaped-shapes');
+    const expected: Record<string, { properties: string[]; required: string[] }> = {
+      read_file: { properties: ['file_path', 'limit', 'offset', 'pages'], required: ['file_path'] },
+      // `mode` is held back until a call is cut off, so the offer has no mode.
+      write_file: { properties: ['content', 'file_path'], required: ['file_path', 'content'] },
+      edit_file: {
+        properties: ['file_path', 'new_string', 'old_string', 'replace_all'],
+        required: ['file_path', 'old_string', 'new_string'],
+      },
+      delete_file: { properties: ['path', 'recursive', 'to_trash'], required: ['path'] },
+      shell: {
+        properties: [
+          'command',
+          'cwd',
+          'notify_on_exit',
+          'run_in_background',
+          'timeout',
+          ...(windows ? ['shell'] : []),
+        ].sort(),
+        required: ['command'],
+      },
+      update_plan: { properties: ['explanation', 'plan'], required: ['plan'] },
+      ask_user: { properties: ['questions'], required: ['questions'] },
+    };
+    for (const [name, shape] of Object.entries(expected)) {
+      expect(propertiesOf(offered, name), `${name} properties`).toEqual(shape.properties);
+      expect(requiredOf(offered, name), `${name} required`).toEqual(shape.required);
+    }
+  });
+
+  it('declares every required name in its own properties', () => {
+    const offered = offeredDefinitions(freshConfig(), 'required-declared');
+    expect(offered.length).toBeGreaterThan(0);
+    for (const definition of offered) {
+      const parameters = definition.function.parameters as {
+        properties?: Record<string, unknown>;
+        required?: string[];
+      };
+      for (const key of parameters.required ?? []) {
+        expect(
+          parameters.properties ?? {},
+          `${definition.function.name} requires "${key}", which is not declared`,
+        ).toHaveProperty(key);
+      }
+    }
+  });
+
+  it('holds write_file.mode out of the offer and unlocks it after a truncation', () => {
+    // The internal schema keeps it: the handler still accepts `mode`, and the
+    // recovery calls replay through it.
+    const internal = makeRegistry(freshConfig()).get('write_file');
+    expect(
+      (internal!.definition.function.parameters as { properties: Record<string, unknown> })
+        .properties,
+    ).toHaveProperty('mode');
+    const offered = offeredDefinitions(freshConfig(), 'mode-held');
+    expect(propertiesOf(offered, 'write_file')).not.toContain('mode');
+    // The recovery round asks the same pipeline with the flag on, so it gets the
+    // registry's own schema back rather than one already stripped of `mode`.
+    const unlocked = offeredDefinitions(freshConfig(), 'mode-held', [], true);
+    expect(propertiesOf(unlocked, 'write_file')).toContain('mode');
+  });
+
+  it('offers all six files tools the round after load_tool_group "files"', () => {
+    const conversationId = 'files-group-loaded';
+    expect(offeredNames(freshConfig(), conversationId)).not.toContain('grep_search');
+    const registry = makeRegistry(freshConfig());
+    activateLazyGroup(conversationId, 'files');
+    const names = offeredNames(freshConfig(), conversationId);
+    for (const member of FILES_GROUP_MEMBERS)
+      expect(names, `files member ${member}`).toContain(member);
+    // Loading one group does not open the others.
+    expect(names).not.toContain('git_read');
+    expect(registry.names()).toContain('grep_search');
+  });
+
+  it('offers the files tools from the first round when tool_groups.eager names files', () => {
+    const names = offeredNames(freshConfig(), 'files-eager-config', ['files']);
+    for (const member of FILES_GROUP_MEMBERS) expect(names, member).toContain(member);
+  });
+
+  it('offers message_chat and set_checkin when tool_groups.eager names agents', () => {
+    // Both are advertised only with their own switches on, which is what a
+    // workspace that keeps `agents` eager has: `message_chat` self-suppresses
+    // until `agent_bus.enabled` and needs the `delegate` capability (a config
+    // with no `permissions` block grants it), `set_checkin` reads
+    // `elapsed_time_note`.
+    const wired: ForgeConfig = {
+      ...freshConfig(),
+      agent_bus: { enabled: true },
+      elapsed_time_note: { after_minutes: 30 },
+      permissions: { agents: { delegate: true } },
+    };
+    const names = offeredNames(wired, 'agents-eager-config', ['agents']);
+    expect(names).toContain('message_chat');
+    expect(names).toContain('set_checkin');
+    // Without the eager group they are back behind the load round.
+    const plain = offeredNames(wired, 'agents-not-eager-config');
+    expect(plain).not.toContain('message_chat');
+    expect(plain).not.toContain('set_checkin');
+  });
+});

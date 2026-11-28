@@ -82,7 +82,7 @@ describe('read_file line count', () => {
         { file_path: target, offset: 1, limit: 1 },
         { signal: new AbortController().signal } as never,
       ),
-    ).rejects.toThrow(/Use grep_search or the shell with a byte range/);
+    ).rejects.toThrow(/Use the shell \(rg, or a byte range\)/);
   });
 
   it.each([
@@ -97,7 +97,7 @@ describe('read_file line count', () => {
     );
   });
 
-  // The 50 MiB limit stays. What was wrong was the advice: `grep_search` and a
+  // The 50 MiB limit stays. What was wrong was the advice: `rg` and a byte
   // byte range read text, and an Office document is a ZIP of deflated XML
   // parts while a PDF is compressed streams, so neither route gave anything
   // readable for those files — and view_image has its own 10 MiB PDF limit.
@@ -105,7 +105,7 @@ describe('read_file line count', () => {
   // Git Bash and not in the pwsh the shell tool defaults to on Windows, so an
   // advice that names only the command sends the agent to find that out.
   it.each([
-    ['text file', 'large.txt', /Use grep_search or the shell with a byte range/],
+    ['text file', 'large.txt', /Use the shell \(rg, or a byte range\)/],
     ['DOCX', 'large.docx', /unzip -p .* word\/document\.xml.*shell: "bash"/],
     ['XLSX', 'large.xlsx', /unzip -p .* xl\/workbook\.xml.*shell: "bash"/],
     ['PPTX', 'large.pptx', /unzip -p .* ppt\/slides\/slide1\.xml.*shell: "bash"/],

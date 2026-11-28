@@ -54,7 +54,7 @@ describe('describePathMiss', () => {
       'read_file: nothing exists there. "scripts/session-scan/logscan.py" resolved against the workspace root N:/vs code apps/Forge. ' +
         "ENOENT: no such file or directory, open 'scripts/session-scan/logscan.py' " +
         'Did you mean "scripts/lab-sync/logscan.py"? ' +
-        'The workspace root is often not the project root, so a path that looks right for the project can still miss. Use find_files to locate it before retrying.',
+        'The workspace root is often not the project root, so a path that looks right for the project can still miss. Locate it with the shell (rg --files, or ls), or load_tool_group "files" for find_files, before retrying.',
     );
   });
 
@@ -78,7 +78,7 @@ describe('describePathMiss', () => {
         `read_file: nothing exists there. "scripts/session-scan/logscan.py" resolved against the workspace root ${root}. ` +
           "ENOENT: no such file or directory, open 'scripts/session-scan/logscan.py' " +
           'Did you mean "scripts/lab-sync/logscan.py"? ' +
-          'The workspace root is often not the project root, so a path that looks right for the project can still miss. Use find_files to locate it before retrying.',
+          'The workspace root is often not the project root, so a path that looks right for the project can still miss. Locate it with the shell (rg --files, or ls), or load_tool_group "files" for find_files, before retrying.',
       );
     } finally {
       workspace.workspaceFolders = previous;
@@ -170,7 +170,7 @@ describe('describePathMiss', () => {
         path.join(root, requestedPath) +
         "' " +
         'The workspace root is often not the project root, so a path that looks right ' +
-        'for the project can still miss. Use find_files to locate it before retrying.' +
+        'for the project can still miss. Locate it with the shell (rg --files, or ls), or load_tool_group "files" for find_files, before retrying.' +
         ' It is not on the current branch (master), but commit ' +
         shortSha +
         ' on lab-c4 has it: use git_read show to read it there, or switch_branch.';

@@ -184,8 +184,9 @@ export function getBuiltinDenyList(): ShellTokenRule[] {
     ),
     dangerous(
       'git reset --hard',
-      'Use restore_file to put the tracked paths back to their committed content, ' +
-        'or edit_file to undo the edits you made yourself.',
+      'Put the tracked paths back with the shell `git checkout HEAD -- <path>`, or ' +
+        'restore_file (load_tool_group "files" first), ' +
+        'or undo the edits you made yourself with edit_file.',
       (t) =>
         commandIndexes(t, ['git']).some(
           (i) => lower(t.slice(i + 1, i + 3)).join(' ') === 'reset --hard',
@@ -218,7 +219,7 @@ export function getBuiltinDenyList(): ShellTokenRule[] {
       ...dangerous(
         'git checkout/restore discarding work',
         'To undo edits you made yourself, use edit_file; to put a tracked path back ' +
-          'the way git has it, use restore_file.',
+          'the way git has it, load_tool_group "files" and use restore_file.',
         isDestructiveGitCheckout,
       ),
       // The eight hand-planted mutations a Clanker lane undid on 2026-11-17 each

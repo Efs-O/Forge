@@ -8,7 +8,7 @@ them.
 Shared argument handling is in session_scan_common.py.
 """
 
-import json, collections, os, time
+import json, collections, os, re, time
 from session_scan_common import (
     parse,
     need_sessions,
@@ -24,6 +24,7 @@ CUT_S = start_epoch(opts.since, opts.since_cutoff)
 KEYS = {
     'EPERM': 'EPERM',
     'timeout_ms must': 'TIMEOUT_LIMIT',
+    'timeout must': 'TIMEOUT_LIMIT',
     'has unknown': 'READS_ITEM_KEY',
     'refuses to change Forge': 'OWN_FILES_REFUSAL',
     'no vision projector': 'VISION',
@@ -35,8 +36,23 @@ KEYS = {
     'invalid JSON': 'BAD_JSON',
     'did not declare': 'EXTRA_FIELD',
     'not found in file': 'OLD_STR_MISS',
+    'old_str not found': 'OLD_STR_MISS',
+    'old_string not found': 'OLD_STR_MISS',
     'HTTP 4': 'HTTP_4xx',
 }
+
+# 2026-11-28 (STANDARD_TOOL_SHAPES_PLAN.md phase 1 task 7): every retired-shape refusal
+# shares one form — `Error: <tool> takes <new>; <old> … is gone` or `… is now <new>`. The
+# old argument names still sit inside the line, so the generic arms below (`missing
+# required`, `has unknown`) would otherwise count them as ordinary argument errors. This
+# bucket is checked first and is the only way a scan separates a model that guessed the
+# new shape wrong from one that copied an old shape out of its history.
+OLD_SHAPE_HEAD = re.compile(r'^Error: [a-z_]+ takes ', re.MULTILINE)
+
+
+def is_old_shape_refusal(text):
+    head = text[:300]
+    return bool(OLD_SHAPE_HEAD.search(head)) and (' gone' in head or ' is now ' in head)
 CAPS = collections.defaultdict(list)
 seen = collections.Counter()
 
@@ -82,6 +98,15 @@ for path in session_files(opts.sessions):
         if isinstance(body, list):
             body = '\n'.join(str(b.get('text') if isinstance(b, dict) else b) for b in body)
         body = str(body)
+        if is_old_shape_refusal(body):
+            seen['OLD_SHAPE_REFUSAL'] += 1
+            if len(CAPS['OLD_SHAPE_REFUSAL']) < 3:
+                nm, args = calls.get(r.get('tool_call_id'), ('?', ''))
+                CAPS['OLD_SHAPE_REFUSAL'].append(
+                    (time.strftime('%a %d %H:%M', time.localtime(ts / 1000)),
+                     sid, title, (r.get('model') or '?'), nm or '?',
+                     args[:900].replace('\n', '\\n'), body[:700].replace('\n', ' | ')))
+            continue
         for k, label in KEYS.items():
             if k in body[:300]:
                 seen[label] += 1

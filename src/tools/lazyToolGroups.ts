@@ -124,7 +124,21 @@ const NATIVE_GROUP_BY_TOOL: ReadonlyMap<string, string> = new Map([
   // item B3): the map is only consulted for registered names, so leaving the
   // entry would have advertised nothing, but it would have told the next reader
   // that a tool which no longer exists belongs to the `files` group.
-  ...['move_file', 'apply_line_edits', 'restore_file'].map((name) => [name, 'files'] as const),
+  // 2026-11-28 (STANDARD_TOOL_SHAPES_PLAN.md phase 1 task 7): the three search and
+  // listing tools joined `files`, and `files` stopped being eager by default.
+  // Measured across the session archive, models already search through the shell
+  // about 10 to 1 — shell `rg`/`grep` 14,688 against `grep_search` 1,539, shell
+  // listing 2,525 against `find_files` 988 — so paying three schemas on every
+  // coding round bought a tool the model was not reaching for. A workspace that
+  // wants them back names `tool_groups.eager: [files]`.
+  ...[
+    'move_file',
+    'apply_line_edits',
+    'restore_file',
+    'list_directory',
+    'find_files',
+    'grep_search',
+  ].map((name) => [name, 'files'] as const),
   ...['git_read', 'stage', 'commit', 'create_branch', 'switch_branch'].map(
     (name) => [name, 'git'] as const,
   ),
@@ -132,7 +146,9 @@ const NATIVE_GROUP_BY_TOOL: ReadonlyMap<string, string> = new Map([
     (name) => [name, 'code_intel'] as const,
   ),
   ...['remember', 'recall', 'list_memories', 'forget'].map((name) => [name, 'memory'] as const),
-  ...['stop_execution', 'list_executions', 'wait'].map((name) => [name, 'background'] as const),
+  ...['stop_execution', 'list_executions', 'wait', 'monitor_execution'].map(
+    (name) => [name, 'background'] as const,
+  ),
   ...[
     'ask_agent',
     'ask_local_agent',
@@ -140,6 +156,12 @@ const NATIVE_GROUP_BY_TOOL: ReadonlyMap<string, string> = new Map([
     'list_delegation_targets',
     'manage_jobs',
     'notify_user',
+    // 2026-11-28 (STANDARD_TOOL_SHAPES_PLAN.md phase 1 task 7): both are
+    // coordination tools, in the group for the same reason as `notify_user` —
+    // they matter to remote-control conversations, not coding ones. This
+    // workspace keeps them with `tool_groups.eager: [agents]`.
+    'message_chat',
+    'set_checkin',
   ].map((name) => [name, 'agents'] as const),
   ['get_system_status', 'system'],
 ]);
@@ -348,15 +370,18 @@ export function hiddenLazyToolNames(
 ): ReadonlySet<string> {
   const hidden = new Set<string>();
   for (const [group, members] of membersByGroup) {
-    // `files`, `background` and `memory` stay eager: `files` holds the structured-edit,
-    // move and restore tools a coding turn reaches for, and `background` holds
-    // what a long turn needs without a load round; `memory` joined on 2026-11-23, when it
+    // `background` and `memory` stay eager: `background` holds what a long turn
+    // needs without a load round (including `monitor_execution`, which a turn
+    // that backgrounded a command needs on the next round); `memory` joined on 2026-11-23, when it
     // was 38 of 51 group loads in 80 chats, each a cold re-read (`delete_file` is eager for
     // its own reason — it is ungrouped, and it is the alternative every rm /
-    // Remove-Item refusal names). `media` left this list on 2026-10-29; a
+    // Remove-Item refusal names). `files` left this list on 2026-11-28
+    // (STANDARD_TOOL_SHAPES_PLAN.md phase 1 task 7): models already search and
+    // list through the shell about 10 to 1, so a coding round that does need a
+    // structured file tool pays one load round. `media` left this list on 2026-10-29; a
     // profile that renders or reviews images restores it with
     // `tool_groups.eager: [media]`.
-    const eagerByDefault = group === 'files' || group === 'background' || group === 'memory';
+    const eagerByDefault = group === 'background' || group === 'memory';
     if (
       eagerByDefault ||
       eagerGroups.has(group) ||

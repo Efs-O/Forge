@@ -84,7 +84,9 @@ describe('view_video handler', () => {
     expect(result.startsWith('Error: view_video: nothing exists there. "demo-out/none.mp4"')).toBe(
       true,
     );
-    expect(result).toContain('Use find_files to locate it before retrying.');
+    expect(result).toContain(
+      'Locate it with the shell (rg --files, or ls), or load_tool_group "files" for find_files, before retrying.',
+    );
   });
 
   it('returns a label before every frame, in time order', async () => {

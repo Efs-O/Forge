@@ -40,13 +40,13 @@ export function refuseOversize(
     );
   if (extension === '.pdf')
     throw new Error(
-      `${head}grep_search and a byte range read nothing useful in a PDF, and ` +
+      `${head}rg and a byte range read nothing useful in a PDF, and ` +
         'view_image stops at its own 10 MiB limit: split it with the shell first ' +
         '(qpdf or gs, if one is installed), then read_file or view_image with ' +
         'pages on a part.',
     );
   throw new Error(
-    `${head}Use grep_search or the shell with a byte range to inspect it; line ranges and document parsing read the whole file.`,
+    `${head}Use the shell (rg, or a byte range) to inspect it; line ranges and document parsing read the whole file.`,
   );
 }
 

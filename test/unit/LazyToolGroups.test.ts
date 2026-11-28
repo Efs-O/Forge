@@ -83,7 +83,7 @@ function registryWithHalluscribe(): ToolRegistry {
 describe('lazy tool groups', () => {
   beforeEach(() => resetLazyToolGroups());
 
-  it('withholds media until the conversation loads it, and offers files/background on the first request', () => {
+  it('withholds media and files until the conversation loads them, and offers background on the first request', () => {
     const registry = new ToolRegistry();
     const names = [
       'view_image',
@@ -96,7 +96,11 @@ describe('lazy tool groups', () => {
       'move_file',
       'apply_line_edits',
       'restore_file',
+      'list_directory',
+      'find_files',
+      'grep_search',
       'stop_execution',
+      'monitor_execution',
       'list_executions',
       'wait',
     ];
@@ -116,16 +120,45 @@ describe('lazy tool groups', () => {
     }
 
     const firstRequest = modelFacingTools(registry, 'fresh-conversation');
+    // `background` stays eager: a turn that backgrounded a command needs
+    // `monitor_execution` on the very next round, and a load round there costs
+    // more than the four schemas.
     expect(firstRequest).toEqual(
       expect.arrayContaining([
-        'move_file',
-        'apply_line_edits',
-        'restore_file',
         'stop_execution',
+        'monitor_execution',
         'list_executions',
         'wait',
       ]),
     );
+    // `files` left the eager-by-default set on 2026-11-28
+    // (STANDARD_TOOL_SHAPES_PLAN.md phase 1 task 7): models already search and
+    // list through the shell about 10 to 1, so six schemas on every coding round
+    // bought a tool the model was not reaching for.
+    for (const name of [
+      'move_file',
+      'apply_line_edits',
+      'restore_file',
+      'list_directory',
+      'find_files',
+      'grep_search',
+    ])
+      expect(firstRequest, name).not.toContain(name);
+    activateLazyGroup('fresh-conversation', 'files');
+    const afterFiles = modelFacingTools(registry, 'fresh-conversation');
+    for (const name of [
+      'move_file',
+      'apply_line_edits',
+      'restore_file',
+      'list_directory',
+      'find_files',
+      'grep_search',
+    ])
+      expect(afterFiles, name).toContain(name);
+    // The owner's escape hatch stays for `files` too.
+    const eagerFiles = hiddenLazyToolNames('files-eager-conversation', new Set(), new Set(['files']));
+    for (const name of ['move_file', 'list_directory', 'find_files', 'grep_search'])
+      expect(eagerFiles, name).not.toContain(name);
     // `media` left the eager-by-default set on 2026-10-29: across the 53
     // sessions since 0.17.80 `view_video`, `image_search`, `upscale_image` and
     // `render_html_to_image` had 0 calls and `generate_image` 1, and the

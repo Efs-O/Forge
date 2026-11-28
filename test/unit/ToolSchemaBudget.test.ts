@@ -227,7 +227,17 @@ import { makeMaximalRegistry } from '../support/maximalToolRegistry';
 // `anyOf` that let an option be a bare string are gone, and the question's `options` is now
 // optional, so the union and three property blocks left. The `exclusive` property gained the
 // one description it never had. 4,805 chars of headroom left under the 70,600 ceiling.
-const MEASURED_CHARS = 65_795;
+// 2026-11-28: 65,880 (+85) after `list_directory`, `find_files` and `grep_search` joined
+// the `files` group, `message_chat` and `set_checkin` joined `agents`, and
+// `monitor_execution` joined `background` (STANDARD_TOOL_SHAPES_PLAN.md phase 1 task 7).
+// This gate prices the MAXIMALLY-advertised catalog, where a tool moving between groups
+// changes nothing but `load_tool_group`'s description: the nine member names that joined
+// the group lines, less the purpose-line words the same change trimmed to keep the
+// discovery text under its 530-token gate. The default offer did shrink — 27 tools to 21
+// for a fresh config, which `DefaultToolSchemas.test.ts` pins — and that saving is what a
+// real request pays; the wire number is read from `request_prefix.tools_chars` on the next
+// session log (plan phase 2).
+const MEASURED_CHARS = 65_880;
 // 2026-11-09: 64,954 (+64) after read_tool_result clarified that message_index
 // reads tool results and tool_call_id accepts a unique prefix.
 // Phase 3 STOP: the historical full 88-tool wire schema was 67,128 chars.

@@ -55,7 +55,7 @@ describe('edit_file missing-file diagnosis', () => {
     await expect(
       makeEditFileTool().handler({ file_path: missing, old_string: 'before', new_string: 'after' }),
     ).rejects.toThrow(
-      `edit_file: no file at ${missing} (the path "${missing}" resolved against the workspace root ${process.cwd()}). edit_file changes an existing file only: to create it, use write_file; to look for it, use find_files.`,
+      `edit_file: no file at ${missing} (the path "${missing}" resolved against the workspace root ${process.cwd()}). edit_file changes an existing file only: to create it, use write_file; to look for it, search with the shell (rg --files), or load_tool_group "files" for find_files.`,
     );
   });
 
