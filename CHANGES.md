@@ -1,5 +1,24 @@
 # Forge — Recent Changes
 
+## 0.17.234
+
+**Five more tool descriptions, and the mistake rows now name the group.** A tool
+quiz run on 0.17.233 on 2026-11-28 read tip rows that say "use `grep_search`" as
+telling it about a tool it did not have. `grep_search`, `find_files` and
+`move_file` load with the `files` group and `open_file` with `editor_ui`, so a
+row that reaches an always-offered tool now says which load round brings them,
+and `shell` names the group in the sentence that says `rg` is the binary those
+two run on.
+
+`read_file`'s `limit` says it is a count of lines and not an end line, and gives
+the arithmetic: lines 40-60 are `offset: 40, limit: 21`. `ask_user` states
+plainly that it waits for an answer with no timeout, so in an unattended chat,
+where nobody is there to answer, the assumption goes in the reply and the ping
+goes through `notify_user` instead of a card. `set_checkin` asks for a check-in
+on a multi-step task that uses tools, since the note only ever fires on a turn
+still reading or planning. `delete_file`'s `to_trash` says `to_trash: false` is
+the only form that cannot be undone.
+
 ## 0.17.233
 
 **Twelve tool descriptions a model quiz found unclear.** A tool quiz run on
