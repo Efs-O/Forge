@@ -237,3 +237,14 @@ Entry shape (copy it, fill it, newest entry last):
 - Should: allow a command whose only access to a `~/.forge` path is a read, or name the write it inferred so the caller can answer for it.
 - Workaround: the rule says tell the user, so the live holder question was answered from the code plus `~/.forge/sessions` logs instead of a live handle scan.
 - Status: open
+
+## `read_file` refuses a compiling `.ts` source that holds raw NUL bytes
+
+- Seen: 2026-11-28, Forge 0.17.230, chat 736ee82e (found by the bug-hunt lane; the git/rg evidence below was measured by the edit_file lane)
+- Tool: `read_file`, `src/voice/PendingVoiceDraft.ts`
+- Did: `appears to be a binary file, not text. Refusing to decode it as UTF-8.` The file compiles as TypeScript; it held two raw NUL bytes (offsets 4948 and 5068 of 5,083) used as a map-key separator inside template literals, both inside `readFileRange.ts:21` `BINARY_SNIFF_BYTES = 8000`.
+- Wider than the refusal, measured on that same file: `git show --numstat 114bf51f -- src/voice/PendingVoiceDraft.ts` answers `-  -  src/voice/PendingVoiceDraft.ts`, so git classified the file binary and that commit has no diff, no blame and no reviewable content for the whole file; `rg -n "startsWith" src/voice/PendingVoiceDraft.ts` answers `binary file matches (found "\0" byte around offset 4948)` instead of the lines, and `git grep` answers `Binary file … matches`. So the cost is code review and search, not only this tool.
+- Should: read the file and mark the NUL bytes in the returned lines (it already escapes other control text), or name the byte offset so the caller can fix the file. Refusing a `.ts` file sends the agent to a shell `cat -v` for a file it is meant to edit.
+- Fixed in-tree 2026-11-28 (this commit): the two raw NULs are now the `\0` escape, matching `src/sidebar/UserNotificationService.ts:76-80`, which already documents this same git/ripgrep failure; `test/unit/NoControlCharacters.test.ts` no longer exempts NUL, so a raw NUL in tracked text source now fails CI. The `read_file` behaviour itself is unchanged, so the tool-side question stands.
+- Workaround: `cat -v src/voice/PendingVoiceDraft.ts` through `shell`, plus a python byte scan to locate the NUL offsets. A raw NUL cannot be passed in a `shell` argument at all (`must be a string without null bytes`), so even the fix has to be scripted.
+- Status: open

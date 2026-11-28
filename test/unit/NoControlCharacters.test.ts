@@ -17,12 +17,15 @@ import * as path from 'path';
  * an invisible bug into a named test failure.
  *
  * Tab (0x09), newline (0x0a) and carriage return (0x0d) are excluded -- those
- * are legitimate whitespace. So is NUL (0x00), which this codebase uses
- * deliberately as a map-key separator (`UserNotificationService`,
- * `PendingVoiceDraft`) precisely because it cannot occur in a channel name or a
- * chat id. Everything remaining has no legitimate use in source.
+ * are legitimate whitespace. NUL (0x00) is NOT excluded, even though this
+ * codebase uses a NUL deliberately as a map-key separator: it writes that
+ * separator as the `\0` escape (`UserNotificationService`), because a RAW NUL
+ * in a source file makes git classify the whole file binary -- no diffs, no
+ * blame, nothing reviewable in the commit that added it -- and makes ripgrep
+ * and read_file refuse to show it at all. Everything remaining has no
+ * legitimate use in source.
  */
-const FORBIDDEN = /[\x01-\x08\x0b\x0c\x0e-\x1f]/;
+const FORBIDDEN = /[\x00\x01-\x08\x0b\x0c\x0e-\x1f]/;
 
 describe('source hygiene', () => {
   it('has no invisible control characters in tracked source', () => {
