@@ -1,5 +1,23 @@
 # Forge — Recent Changes
 
+## 0.17.231
+
+Tonight's commits since v0.17.230:
+
+- `d9f28203` fix(session-scan): count file_path writes in struggle patterns
+- `2a83ddd3` docs(tips): name the new tool arguments in the shipped tips
+- `5d609fc1` refactor(tools): move argument type checks and the check-in picker into their own files
+- `e2aa8464` fix(voice): a dispose during whisper-server readiness reports the disposal
+- `f0eeb33d` fix(tools): refuse an edit_file old_string that appears more than once
+- `ec9b4f77` fix(util): a token count that rounds up past 1000k shows as 1M
+- `7268c45d` docs(tools): describe the ambiguous-match refusal in editMatch.ts
+- `2110e9f8` fix(sessions): a torn cursor row resumes from the last whole one
+- `58a4c0a9` fix(jobs): a disk warning in the rounding band fires once, not always
+- `581d8217` fix(remote): a token count that rounds up past 1000K shows as 1.0M
+- `1c261e39` fix(tools): pin replace_all guidance for ambiguous edits
+- `ecce3838` fix(docs): keep heredoc tip out of edit_file change
+- `c8fd1ac1` docs(tips): add the lanes' tips from 2026-11-28
+
 ## 0.17.230
 
 **Every core tool takes one standard argument shape.** Each tool now accepts one
