@@ -11,6 +11,7 @@ import { CloudRelayConfigSchema, validateCloudRelayConfig } from './cloudRelaySc
 import { RemoteMediaConfigSchema, validateRemoteMediaConfig } from './remoteMediaSchema';
 import type { ForgeConfig } from './types';
 import { AgentBusConfigSchema, AgentLinksConfigSchema } from './agentBusSchema';
+import { AgentBridgeConfigSchema, refineBridgeControlPort } from './agentBridgeSchema';
 import { ImageSearchConfigSchema } from './imageSearchSchema';
 import { FetchConfigSchema } from './fetchSchema';
 import { BrowserConfigSchema } from './browserSchema';
@@ -181,6 +182,7 @@ export const ForgeConfigShape = {
   cloud_relay: CloudRelayConfigSchema,
   remote_media: RemoteMediaConfigSchema, // absent = off; the relay is groups['desktop-relay'].endpoint
   agent_bus: AgentBusConfigSchema,
+  agent_bridge: AgentBridgeConfigSchema.optional(),
   agent_links: AgentLinksConfigSchema.default({
     open_panel: 'every_ask',
     panel_live_timeout_ms: 20_000,
@@ -223,6 +225,9 @@ export const ForgeConfigShape = {
     })
     .optional(),
   event_reminders: z.object({ file_changed: z.boolean().optional() }).optional(),
+  // Both features are off unless explicitly enabled; absence preserves old configs.
+  prompt_suggestions: z.boolean().optional(),
+  remote_models: z.object({ auto_refresh: z.boolean().optional() }).strict().optional(),
   record_requests: z
     .object({
       enabled: z.boolean(),
@@ -268,6 +273,11 @@ export const ForgeConfigShape = {
 };
 
 export const ForgeConfigSchema = z.object(ForgeConfigShape).superRefine((cfg, ctx) => {
+  refineBridgeControlPort(
+    cfg.agent_bridge,
+    cfg.control_server?.port ?? DEFAULT_CONTROL_SERVER_PORT,
+    ctx,
+  );
   const validGroups = NATIVE_LAZY_GROUP_NAMES.join(', ');
   const validateEagerGroups = (
     value: { eager: string[] } | undefined,

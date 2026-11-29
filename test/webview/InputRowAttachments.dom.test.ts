@@ -42,6 +42,7 @@ let container: HTMLDivElement;
 let root: Root;
 let onSend: ReturnType<typeof vi.fn>;
 let onDraftBearingConversationIds: ReturnType<typeof vi.fn>;
+let onNextSuggestionCleared: ReturnType<typeof vi.fn>;
 
 beforeEach(() => {
   vi.stubGlobal('FileReader', DeterministicFileReader);
@@ -50,6 +51,7 @@ beforeEach(() => {
   root = createRoot(container);
   onSend = vi.fn();
   onDraftBearingConversationIds = vi.fn();
+  onNextSuggestionCleared = vi.fn();
   act(() => {
     root.render(
       React.createElement(InputRow, {
@@ -71,6 +73,8 @@ beforeEach(() => {
         retentionReady: true,
         openConversationIds: new Set(['test-conversation']),
         onDraftBearingConversationIds,
+        nextSuggestion: 'run the tests',
+        onNextSuggestionCleared,
       }),
     );
   });
@@ -221,6 +225,15 @@ describe('InputRow attachments', () => {
       row.dispatchEvent(new Event('dragleave', { bubbles: true }));
     });
     expect(container.querySelector('#drop-overlay')).toBeNull();
+  });
+});
+
+describe('next-prompt hint and attachments', () => {
+  it('forgets the suggested next prompt the moment a file is staged', async () => {
+    // A file in the tray is a change of mind about what to send next, and the
+    // hint is still sitting in the empty box as its placeholder.
+    await drop([textFile('a.ts')]);
+    expect(onNextSuggestionCleared).toHaveBeenCalled();
   });
 });
 

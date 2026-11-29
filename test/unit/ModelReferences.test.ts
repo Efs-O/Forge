@@ -50,6 +50,8 @@ const NON_MODEL_REF_FIELDS = [
   'remote_media',
   'model_starter',
   'agent_bus',
+  // Bridge Codex targets name a CLI catalog model, not a Forge models[] entry.
+  'agent_bridge',
   'agent_links',
   'image_search',
   'log_level',
@@ -67,6 +69,8 @@ const NON_MODEL_REF_FIELDS = [
   'elapsed_time_note',
   // `event_reminders:` holds one boolean per event; none can name a model.
   'event_reminders',
+  'prompt_suggestions',
+  'remote_models',
   'record_requests',
   'control_server',
   'remote',
@@ -99,6 +103,18 @@ function fixture(): ForgeConfig {
 }
 
 describe('findModelReferences', () => {
+  it('does not confuse the bridge CLI catalog model with a Forge model reference', () => {
+    const config = fixture();
+    config.agent_bridge = {
+      enabled: false,
+      port: 8796,
+      expose: ['forge'],
+      allow_unrestricted_cli: false,
+      max_hops: 20,
+      codex_target: { model: 'keep', effort: 'medium' },
+    };
+    expect(everyModelRef(config).some((ref) => ref.path.startsWith('agent_bridge'))).toBe(false);
+  });
   it('lists every field that names the model, with what a delete should do', () => {
     const rows = findModelReferences(fixture(), 'keep-cloud');
     expect(rows.map((row) => row.path).sort()).toEqual([

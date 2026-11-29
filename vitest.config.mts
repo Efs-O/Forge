@@ -14,6 +14,13 @@ import { configDefaults, defineConfig } from 'vitest/config';
  * Add a suite here with the run that showed it, and say which run.
  */
 const SERIAL_SUITES = [
+  // 2026-11-29 integrated run: real Git Bash/git/node startup exceeded 5s in parallel.
+  'test/unit/AgentBridgeCli.test.ts',
+  'test/unit/AgentNoteGit.test.ts',
+  'test/unit/CheckPushHygiene.test.ts',
+  'test/unit/CodexDiscovery.test.ts',
+  // Same run: durable FIFO exceeded its 1s assertion under filesystem contention.
+  'test/unit/RemoteCore.test.ts',
   'test/integration/RenderHtmlPreviewLive.test.ts',
   'test/unit/AgentToAgentRelay.test.ts',
   'test/unit/AtomicWrite.test.ts',

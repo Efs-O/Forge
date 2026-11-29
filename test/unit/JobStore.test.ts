@@ -148,6 +148,8 @@ describe('JobStore', () => {
       summary_failures: 0,
       summary_retry_at: null,
       task_run: null,
+      task_run_id: null,
+      task_scheduled_due_at: null,
       task_pending: false,
       task_pending_reason: null,
       task_pending_since: null,

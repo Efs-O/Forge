@@ -1,4 +1,6 @@
 import type * as http from 'http';
+import { bridgeSurface } from '../agentBus/agentBridgeRegistry';
+import { BridgeError } from '../agentBus/agentBridgeProtocol';
 import { MAX_INBOUND_CHARS } from '../agentBus/busContent';
 import { sendJson, sendText, bearerTokenMatches } from './controlHttp';
 import { formatWhoText } from './agentWhoText';
@@ -77,6 +79,35 @@ export class AgentRoutes {
           'missing or stale token: read it from endpoint.json (it changes when Forge restarts)',
       });
     }
+    if (route.startsWith('/agent/peer/')) {
+      const expected =
+        route === '/agent/peer/who' || route === '/agent/peer/verdict' ? 'GET' : 'POST';
+      if (req.method !== expected) return sendJson(res, 405, { error: `${expected} only` });
+      try {
+        const fields =
+          req.method === 'GET' ? Object.fromEntries(url.searchParams) : await readFields(req, url);
+        let sender: import('../agentLinks/chatAgentLinks').AgentSender | undefined;
+        if (route !== '/agent/peer/who') {
+          sender = parseAgentSender({ kind: fields['kind'], sessionId: fields['sessionId'] });
+          const valid = this.deps.validateAgentSender?.(sender);
+          if (!valid?.ok)
+            throw new HttpError(
+              403,
+              valid && !valid.ok ? valid.error : 'Local agent identity validation is unavailable.',
+            );
+        }
+        delete fields['kind'];
+        delete fields['sessionId'];
+        const result = await bridgeSurface()!.local(`${expected} ${route}`, fields, sender);
+        return sendJson(res, route === '/agent/peer/send' ? 202 : 200, result);
+      } catch (error) {
+        const status =
+          error instanceof BridgeError || error instanceof HttpError ? error.status : 400;
+        return sendJson(res, status, {
+          error: error instanceof Error ? error.message : 'Bridge local request failed.',
+        });
+      }
+    }
     if (route === '/agent/holds-link') {
       if (req.method !== 'GET') return sendJson(res, 405, { error: 'GET only' });
       try {
@@ -129,6 +160,7 @@ export class AgentRoutes {
     if (req.method !== 'POST') return sendJson(res, 405, { error: 'POST only' });
     try {
       const fields = await readFields(req, url);
+      bridgeSurface()?.assertOwnerAction(parseOptionalAgentSender(fields['sender']), route);
       if (route === '/agent/ack-verdict') {
         return handleVerdictAck(res, url, fields, this.deps);
       }
@@ -166,6 +198,7 @@ export class AgentRoutes {
       const name = validateBusSenderName(from);
       if (!name.ok) throw new HttpError(400, name.error);
       const declaredSender = parseOptionalAgentSender(fields['sender']);
+      bridgeSurface()?.assertOwnerAction(declaredSender, route);
       if (declaredSender && declaredSender.kind !== from)
         throw new HttpError(400, 'sender.kind must match from');
       // M6/§4: an unknown or forged sender is rejected with the live list.
@@ -320,7 +353,8 @@ export class AgentRoutes {
         deps: this.deps,
       });
     } catch (err) {
-      if (err instanceof HttpError) return sendJson(res, err.status, { error: err.message });
+      if (err instanceof HttpError || err instanceof BridgeError)
+        return sendJson(res, err.status, { error: err.message });
       throw err;
     }
   }

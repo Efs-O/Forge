@@ -18,6 +18,7 @@ import { Header, type WorkspaceInfo } from './components/Header';
 import { TranscriptPanes } from './components/TranscriptPanes';
 import { CheckpointBar } from './components/CheckpointBar';
 import { InputRow } from './components/InputRow';
+import { useNextSuggestion } from './components/useNextSuggestion';
 import { ConfirmationDialog } from './components/ConfirmationDialog';
 import { QuestionDialog } from './components/QuestionDialog';
 import { selectVisibleQuestion, useAgentDialogs } from './useAgentDialogs';
@@ -48,6 +49,7 @@ export function App(): React.ReactElement {
   // A tool approval and an ask_user question: two dialogs with one shared rule,
   // which is why they live together. See useAgentDialogs.
   const dialogs = useAgentDialogs(state.activeConversationId);
+  const nextPrompt = useNextSuggestion(state, dispatch);
   const visibleQuestion = selectVisibleQuestion(
     dialogs.questions.values(),
     state.activeConversationId,
@@ -460,6 +462,7 @@ export function App(): React.ReactElement {
               retentionReady={state.sessionHydrated}
               openConversationIds={openConversationIds}
               onDraftBearingConversationIds={reportDraftBearingConversationIds}
+              {...nextPrompt}
             />
           </div>
           {/* Confirmation was rendered after a question before docking, so it

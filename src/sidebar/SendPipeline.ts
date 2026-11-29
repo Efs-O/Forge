@@ -164,6 +164,7 @@ export class SendPipeline {
     const createdAt = messageCreatedAt(metadata?.createdAt);
     const initialPromptOptions = {
       ...(promptOptions ?? {}),
+      ...(metadata?.remoteRequestId ? { remoteOrigin: true } : {}),
       createdAt,
       ...(metadata?.onAdmitted ? { onStarted: metadata.onAdmitted } : {}),
     };

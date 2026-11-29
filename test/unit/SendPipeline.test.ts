@@ -116,6 +116,25 @@ function errors(posted: HostToWebview[]): string[] {
 }
 
 describe('SendPipeline.send', () => {
+  it('keeps explicit owner provenance and makes remote request metadata a negative condition', async () => {
+    const h = harness();
+    await h.pipeline.send(
+      'owner',
+      undefined,
+      h.conv.id,
+      { ownerAuthored: true },
+      { remoteRequestId: 'remote-1' },
+    );
+    expect(h.runTurn.mock.calls[0]?.[4]).toMatchObject({ ownerAuthored: true, remoteOrigin: true });
+  });
+  it('preserves an explicitly owner-authored tell when it becomes a follow-up turn', async () => {
+    const h = harness();
+    h.midTurnInbox.add(h.conv.id, { id: 'tell', text: 'follow up', ownerAuthored: true });
+    await h.pipeline.send('initial', undefined, h.conv.id, { ownerAuthored: true });
+    expect(h.runTurn).toHaveBeenCalledTimes(2);
+    expect(h.runTurn.mock.calls[1]?.[2]).toBe('follow up');
+    expect(h.runTurn.mock.calls[1]?.[4]).toMatchObject({ ownerAuthored: true });
+  });
   const settledSubscriptions: { dispose(): void }[] = [];
 
   beforeEach(() => vi.clearAllMocks());

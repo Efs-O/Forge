@@ -41,6 +41,7 @@ import { buildWebviewHtml, webviewResourceRoots } from './WebviewBuilder';
 import type { IndexManager } from '../search/IndexManager';
 import type { ForgeHostFacade } from './ForgeHostFacade';
 import { createSidebarHostFacade } from './sidebarFacadeWiring';
+import { bridgeConversationWriter, bridgeReplySender } from './bridgeSidebarHooks';
 import { agentLinkFacadeDeps } from './agentLinkFacadeDeps';
 import { statusRowProgress } from './turnMirrorWiring';
 import { ResidencyPoller } from './ResidencyPoller';
@@ -302,9 +303,13 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
   }
 
   /** Stable addressed seam for the extension-scoped remote runtime. */
-  getHostFacade(): ForgeHostFacade {
-    return this.hostFacade;
-  }
+  getHostFacade = (): ForgeHostFacade => this.hostFacade;
+
+  readonly persistBridgeConversation = bridgeConversationWriter(
+    (id) => this.persistSession(id),
+    () => this.postSessionSync(),
+  );
+  readonly submitBridgeReply = bridgeReplySender(() => this.send);
 
   /** Route tool-authored chat messages through the same path as typed prompts. */
   deliverChatMessage: SidebarPromptRouter['deliverChatMessage'] = (text, id, steer) =>
@@ -321,9 +326,8 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
     await this.tabs.pinModel(name);
   }
 
-  submitPrompt(text: string, attachments?: AttachmentData[]): Promise<void> {
-    return this.send.submitExternal(text, attachments);
-  }
+  submitPrompt = (text: string, attachments?: AttachmentData[]): Promise<void> =>
+    this.send.submitExternal(text, attachments);
 
   async unloadModels(): Promise<void> {
     await this.pool.stopAll(true);
@@ -353,9 +357,8 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
       .then(() => this.post({ type: 'setInput', text }));
   }
 
-  async runPromptToMarkdown(text: string, options?: PromptRunOptions): Promise<string> {
-    return this.agentLoop.runPromptToMarkdown(text, undefined, options);
-  }
+  runPromptToMarkdown = (text: string, options?: PromptRunOptions): Promise<string> =>
+    this.agentLoop.runPromptToMarkdown(text, undefined, options);
 
   async reindexCodebase(): Promise<void> {
     await reindexCodebase(this.indexManager, (msg) => this.post(msg));

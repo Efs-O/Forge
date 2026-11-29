@@ -23,8 +23,13 @@ export function defaultState(): JobState {
     task_pending_reason: null,
     task_pending_since: null,
     task_pending_observation: null,
+    task_run_id: null,
+    task_scheduled_due_at: null,
   };
 }
+
+/** A `task_run` marker as it reads on disk (the state schema's field, non-null). */
+export type TaskRunMarker = NonNullable<JobState['task_run']>;
 
 /**
  * The state a state file's text describes: parsed and validated, or a fresh
@@ -47,4 +52,24 @@ export function parseStateOrBaseline(raw: string): JobState {
 export function mergedStateJson(raw: string, patch: Partial<JobState>): string {
   const next = JobStateSchema.parse({ ...parseStateOrBaseline(raw), ...patch });
   return `${JSON.stringify(next, null, 2)}\n`;
+}
+
+export function mergedTaskRunJson(
+  raw: string,
+  patch: Partial<TaskRunMarker>,
+  startedAt?: number,
+): string | undefined {
+  const state = parseStateOrBaseline(raw);
+  if (!state.task_run || (startedAt !== undefined && state.task_run.started_at !== startedAt))
+    return undefined;
+  return mergedStateJson(raw, { task_run: { ...state.task_run, ...patch } });
+}
+
+export function finishedTaskRunJson(
+  raw: string,
+  startedAt: number,
+  patch: Partial<JobState>,
+): string | undefined {
+  if (parseStateOrBaseline(raw).task_run?.started_at !== startedAt) return undefined;
+  return mergedStateJson(raw, { ...patch, task_run: null });
 }

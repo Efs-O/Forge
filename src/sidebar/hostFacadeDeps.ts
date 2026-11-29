@@ -31,6 +31,19 @@ export type AskAgentFacadeHandler = (
   onAccepted?: (link: AgentLink) => void,
 ) => Promise<AskAgentResult>;
 
+/** What a send that arrived from outside the webview may carry with its prompt.
+ *  `origin` and `onStarted` are the two the agent bus needs: a bus prompt is
+ *  machine-authored, so a failed start must not paste it back into the owner's
+ *  composer, and `onStarted` — which fires only after the prompt was committed
+ *  and the turn began — is the one accurate admission proof a sender can be
+ *  given. Both are `UserPromptOptions` fields; the facade forwards them as is. */
+export interface FacadeSendOptions {
+  remoteRequestId?: string;
+  sender?: import('../agentLinks/chatAgentLinks').AgentSenderMetadata;
+  origin?: import('../agent/MidTurnInbox').MidTurnTellOrigin;
+  onStarted?: () => void;
+}
+
 export interface SidebarHostFacadeDeps {
   createConversation: (options: {
     activate?: boolean;
@@ -44,10 +57,7 @@ export interface SidebarHostFacadeDeps {
     conversationId: string,
     text: string,
     attachments?: AttachmentData[],
-    options?: {
-      remoteRequestId?: string;
-      sender?: import('../agentLinks/chatAgentLinks').AgentSenderMetadata;
-    },
+    options?: FacadeSendOptions,
   ) => Promise<ForgeRequestOutcome>;
   runContactPrompt?: (
     text: string,
@@ -90,6 +100,9 @@ export interface SidebarHostFacadeDeps {
   setRecoveryReplyRoute: (conversationId: string, route: RecoveryReplyRoute | undefined) => boolean;
   askAgent: AskAgentFacadeHandler;
   showConversationNotice: (conversationId: string, message: string) => void;
+  /** Save a status row on the conversation itself and sync it, so it survives a
+   *  reload with no remote transport subscribed. False when the chat is not here. */
+  recordConversationNotice: (conversationId: string, message: string) => boolean;
   clankerMode: (conversationId: string) => boolean;
   setClankerMode: (conversationId: string, on: boolean) => void;
   contextBudget: (conversationId: string) => { used: number; max: number } | undefined;

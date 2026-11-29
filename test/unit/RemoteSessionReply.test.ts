@@ -348,7 +348,12 @@ describe('Telegram session reply route', () => {
     const abort = new AbortController();
     const kick = vi.fn();
     startRemoteSessionRecovery(store, 'fake', { kick } as never, abort.signal);
-    await vi.waitFor(() => expect(store.getRequest(id)?.state).toBe('completed'));
+    // In-memory completion can precede the durable write and its outbox kick.
+    // Do not cancel recovery between those two effects.
+    await vi.waitFor(() => {
+      expect(store.getRequest(id)?.state).toBe('completed');
+      expect(kick).toHaveBeenCalledTimes(1);
+    });
     abort.abort();
     expect(store.pendingOutbox()).toHaveLength(1);
     expect(store.pendingOutbox()[0]!.text).toContain('late answer');

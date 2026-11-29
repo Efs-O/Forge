@@ -48,6 +48,9 @@ const OPEN_SIGNATURE_FIELDS = [
   'messages',
   'agentLinks',
   'recovery_reply_route',
+  'bridge_marker',
+  'bridge_session_ids',
+  'bridge_deliveries',
   'opened_by',
   'active_model',
   'cli_sessions',
@@ -94,6 +97,14 @@ function lastToolCallCount(conversation: SignatureInput): number {
   return conversation.messages.at(-1)?.tool_calls?.length ?? 0;
 }
 
+function lastAssistantSuggestion(conversation: SignatureInput): string | null {
+  for (let index = conversation.messages.length - 1; index >= 0; index--) {
+    const message = conversation.messages[index];
+    if (message?.role === 'assistant') return message.nextSuggestion ?? null;
+  }
+  return null;
+}
+
 /**
  * Open chats add in-place fields to history's signature: the compaction
  * revision/summary size, model, most recent input size and last message shape.
@@ -107,6 +118,9 @@ function signatureFor(
   forgeInstructionsPin: unknown,
   codingTipsPin: unknown,
   recoveryReplyRoute: unknown,
+  bridgeMarker: unknown,
+  bridgeSessionIds: unknown,
+  bridgeDeliveries: unknown,
 ): string {
   const historySignature = `${conversation.updatedAt}:${conversation.title}:${conversation.messages.length}:${JSON.stringify(conversation.agentLinks ?? {})}:${JSON.stringify(recoveryReplyRoute ?? null)}`;
   const compaction = conversation.compaction;
@@ -126,6 +140,10 @@ function signatureFor(
     conversation.last_input_tokens ?? null,
     lastContentLength(conversation),
     lastToolCallCount(conversation),
+    lastAssistantSuggestion(conversation),
+    bridgeMarker ?? null,
+    bridgeSessionIds ?? null,
+    bridgeDeliveries ?? null,
     conversation.cli_sessions ?? null,
     conversation.plan ?? null,
     displayDiffs ?? null,
@@ -171,6 +189,9 @@ export function openConversationSignature(conversation: ConversationRuntime): st
     conversation.forgeInstructionsPin,
     conversation.codingTipsPin,
     conversation.recoveryReplyRoute,
+    conversation.bridgeMarker,
+    conversation.bridgeSessionIds,
+    conversation.bridgeDeliveries,
   );
 }
 
@@ -183,6 +204,9 @@ function persistedOpenConversationSignature(conversation: ConversationPersisted)
     conversation.forge_instructions_pin,
     conversation.coding_tips_pin,
     conversation.recovery_reply_route,
+    conversation.bridge_marker,
+    conversation.bridge_session_ids,
+    conversation.bridge_deliveries,
   );
 }
 

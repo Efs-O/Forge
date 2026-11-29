@@ -262,6 +262,65 @@ export const JobSchema = z.object({
 export type Job = z.infer<typeof JobSchema>;
 
 /**
+ * The evidence one occurrence of a job's run carries with it wherever it is
+ * written: the run row, the durable `task_run` marker, and the pending state.
+ * Every field is optional, so a row or marker written before this existed
+ * parses unchanged.
+ *
+ * `run_id` is the occurrence's stable key: minted once, when the occurrence
+ * first appears, and carried through every deferral, retry and crash — so one
+ * occurrence is never reported twice, and a start that landed long after its
+ * slot can be explained instead of guessed at (the 2026-11-28 StrataOne
+ * incident: due 19:35, run row 20:22, and nothing in the record said why).
+ */
+export const OccurrenceTimingSchema = z.object({
+  /** The occurrence's key, minted once and retained across retries. */
+  run_id: z.string().min(1).optional(),
+  /**
+   * Epoch ms the occurrence first fell due: the `next_due_at` it was started
+   * on, or the one it held when it first became pending. Never `pending_since`,
+   * and absent for a `run_now` that consumed no scheduled occurrence.
+   */
+  scheduled_due_at: z.number().int().nonnegative().optional(),
+  /** Epoch ms the runner began its admission probes. */
+  admission_attempt_at: z.number().int().nonnegative().optional(),
+  /** Epoch ms every gate passed and the turn was allowed to start. */
+  admitted_at: z.number().int().nonnegative().optional(),
+  /** Epoch ms the run wrote its final row. */
+  completed_at: z.number().int().nonnegative().optional(),
+  /** `max(0, admitted_at - scheduled_due_at)`; absent when either is absent. */
+  overdue_ms: z.number().int().nonnegative().optional(),
+  /** The last actual gate refusal this occurrence met, never a generic label. */
+  deferral_reason: z.string().optional(),
+});
+export type OccurrenceTiming = z.infer<typeof OccurrenceTimingSchema>;
+
+/** One row in the append-only run log (B.1). */
+export const RunRowSchema = z.object({
+  ...OccurrenceTimingSchema.shape,
+  /** Epoch ms the run started. */
+  at: z.number().int().nonnegative(),
+  /** True when the job fell due while the machine was off and ran on resume. */
+  late: z.boolean().default(false),
+  outcome: z.enum(['ok', 'failed', 'skipped']),
+  /** Whether the check reported a change. */
+  changed: z.boolean().default(false),
+  /** One-line summary of what the run did. */
+  summary: z.string(),
+  /** Error detail when a run failed. */
+  error: z.string().optional(),
+  /** How many outbox items were delivered for this run. */
+  delivered: z.number().int().nonnegative().default(0),
+  /**
+   * True on the row that closes a run the owner stopped and then finished by
+   * hand in the job's chat (`resumedRun.ts`). Absent on every row the scheduler
+   * writes, so old logs parse unchanged.
+   */
+  resumed: z.boolean().optional(),
+});
+export type RunRow = z.infer<typeof RunRowSchema>;
+
+/**
  * A job's mutable run state. Written by the scheduler after each run. Lives in
  * its own `state/<id>.json` file so a definition edit never races a run.
  */
@@ -290,6 +349,12 @@ export const JobStateSchema = z.object({
   /**
    * A task run is in progress. Set by the agent-task runner before anything
    * else; cleared in its `finally`. Null when idle.
+   *
+   * The marker also holds the occurrence's timing evidence (the same optional
+   * fields a run row carries) and, once the run has decided its row, that row
+   * itself in `finished_row`: the row is durable in state before it is durable
+   * in the log, so a window that dies between the two loses nothing and
+   * recovery appends the decided row rather than inventing a failure.
    */
   task_run: z
     .object({
@@ -297,6 +362,19 @@ export const JobStateSchema = z.object({
       conversation_id: z.string().nullable().default(null),
       /** Refreshed by the running window; a stale one means that window died. */
       heartbeat_at: z.number().int().nonnegative().nullable().default(null),
+      ...OccurrenceTimingSchema.shape,
+      /** The final row this run decided on, kept until it is in the run log. */
+      finished_row: RunRowSchema.optional(),
+      /** Applied only after finished_row is durable; recovery uses these exact values. */
+      finished_state: z
+        .object({
+          last_run_at: z.number().int().nonnegative().nullable().optional(),
+          last_ok_at: z.number().int().nonnegative().nullable().optional(),
+          last_observation: z.string().nullable().optional(),
+          next_due_at: z.number().int().nonnegative().nullable().optional(),
+          consecutive_failures: z.number().int().nonnegative().optional(),
+        })
+        .optional(),
     })
     .nullable()
     .default(null),
@@ -319,32 +397,20 @@ export const JobStateSchema = z.object({
    * check would see the same change again and run the task a second time.
    */
   task_pending_observation: z.string().nullable().default(null),
+  /**
+   * The pending occurrence's stable `run_id`, so a retry, a pause, or a crash
+   * reports one occurrence instead of a new one. Null when nothing is pending,
+   * and once the occurrence is admitted its id lives in `task_run` instead.
+   */
+  task_run_id: z.string().min(1).nullable().default(null),
+  /**
+   * Epoch ms the pending occurrence first fell due — the `next_due_at` as it
+   * read when the occurrence first became pending. Kept through every gate
+   * change so the delay a deferral caused is still measurable after the fact.
+   */
+  task_scheduled_due_at: z.number().int().nonnegative().nullable().default(null),
 });
 export type JobState = z.infer<typeof JobStateSchema>;
-
-/** One row in the append-only run log (B.1). */
-export const RunRowSchema = z.object({
-  /** Epoch ms the run started. */
-  at: z.number().int().nonnegative(),
-  /** True when the job fell due while the machine was off and ran on resume. */
-  late: z.boolean().default(false),
-  outcome: z.enum(['ok', 'failed', 'skipped']),
-  /** Whether the check reported a change. */
-  changed: z.boolean().default(false),
-  /** One-line summary of what the run did. */
-  summary: z.string(),
-  /** Error detail when a run failed. */
-  error: z.string().optional(),
-  /** How many outbox items were delivered for this run. */
-  delivered: z.number().int().nonnegative().default(0),
-  /**
-   * True on the row that closes a run the owner stopped and then finished by
-   * hand in the job's chat (`resumedRun.ts`). Absent on every row the scheduler
-   * writes, so old logs parse unchanged.
-   */
-  resumed: z.boolean().optional(),
-});
-export type RunRow = z.infer<typeof RunRowSchema>;
 
 /**
  * The in-memory combination of a job's definition and its state. The two live

@@ -36,6 +36,7 @@ import * as net from 'net';
 import type { RelayModelRow } from '../llm/RemoteStarterHttp';
 import type { ForgeConfig, ModelConfig } from '../config/types';
 import { tailscaleStatusPeers } from './tailscalePeers';
+import { projectOwnedMetadata } from './desktopModelMetadata';
 
 /** One entry of `groups:` — `GroupSchema`'s shape, taken from the parsed config
  *  so a Connect-created group cannot drift from what the schema accepts. */
@@ -46,13 +47,6 @@ export type GroupShape = NonNullable<ForgeConfig['groups']>[string];
  *  is the point: an entry the owner already wrote for `desktop-relay` must land
  *  in the same group Connect creates, not beside a near-miss of it. */
 export const RELAY_GROUPS = { openai: 'desktop-relay', ollama: 'ollama-cloud' } as const;
-
-/** The capabilities `CapabilitiesSchema` accepts. A capability the desktop reports
- *  that is NOT in this list is dropped rather than written: an unknown string
- *  would fail `ForgeConfigSchema` and refuse the WHOLE write, so one desktop
- *  build inventing a new capability could not stop a laptop from getting the
- *  other sixteen models it was told about. */
-const KNOWN_CAPABILITIES = ['tool-call', 'vision', 'long-context'] as const;
 
 /** One model as `GET /models` reported it. Only the fields a laptop entry can
  *  carry are read: `loaded` and `leasedBy` are deliberately NOT read, because an
@@ -218,47 +212,12 @@ function desktopEntry(
     // server differently as a rule, and this field exists for that case.
     remote_start: { starter: [...targets.starters], model: name },
   };
-  const context = Number(row.context);
-  if (Number.isInteger(context) && context > 0) entry.num_ctx = context;
-  else notes.push(`"${name}": the desktop reported no usable context, so num_ctx is not set.`);
-  const capabilities = Array.isArray(row.capabilities)
-    ? row.capabilities.filter(
-        (item): item is (typeof KNOWN_CAPABILITIES)[number] =>
-          typeof item === 'string' && (KNOWN_CAPABILITIES as readonly string[]).includes(item),
-      )
-    : [];
-  // Omitted when empty: `CapabilitiesSchema` is an optional array and an empty
-  // one would say "this model does nothing", which is not the same as "unknown".
-  if (capabilities.length) entry.capabilities = capabilities;
-  const displayName = typeof row.display_name === 'string' ? row.display_name.trim() : '';
-  // `display_name` is capped at 60 in `modelSchema.ts`: copied only when it
-  // differs from the name and fits, never truncated behind the owner's back.
-  if (displayName && displayName !== name) {
-    if (displayName.length <= 60) entry.display_name = displayName;
-    else
-      notes.push(
-        `"${name}": its desktop display name is longer than 60 characters, so it was not copied.`,
-      );
-  }
-  const servedId = typeof row.model === 'string' ? row.model.trim() : '';
-  if (servedId) entry.model = servedId;
-  const tokenCount = typeof row.token_count === 'string' ? row.token_count : '';
-  if (tokenCount === 'count_tokens' || tokenCount === 'estimate') {
-    entry.token_count = tokenCount;
-  } else if (tokenCount === 'tokenize') {
-    // `/tokenize` is a llama-server route outside `/v1`, and the pass-through
-    // carries only the OpenAI-shaped paths, so a laptop that copied `tokenize`
-    // would have a tokenizer that 404s. Left unset means `estimate`.
-    notes.push(
-      `"${name}": the desktop tokenizes with /tokenize, which the shared port does not carry, ` +
-        'so token_count is left unset (counts are estimated).',
-    );
-  }
-  const effort = typeof row.reasoning_effort === 'string' ? row.reasoning_effort : '';
-  // `exactOptionalPropertyTypes`: an optional field must be ABSENT, not present
-  // with the value `undefined`, so the empty case is left out entirely rather
-  // than written as `reasoning_effort: undefined`.
-  if (effort) entry.reasoning_effort = effort as NonNullable<ModelConfig['reasoning_effort']>;
+  // The six fields a desktop row owns, projected by `desktopModelMetadata.ts` —
+  // the module that owns the copy rules, so an entry Connect writes and an entry
+  // Refresh re-reads cannot disagree about `/tokenize` or a 61-character name.
+  const owned = projectOwnedMetadata(row, name);
+  Object.assign(entry, owned.set);
+  notes.push(...owned.notes);
   return entry;
 }
 

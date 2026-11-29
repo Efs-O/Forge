@@ -19,7 +19,9 @@ export const recoveryReplyRouteSchema = z
   .strict();
 export type RecoveryReplyRoute = z.infer<typeof recoveryReplyRouteSchema>;
 
-const pendingSchema = z
+/** Exported so the reply-cohort store validates its member snapshots against
+ *  this record's own contract instead of a second copy that can drift. */
+export const pendingSchema = z
   .object({
     exchangeId: z.string().uuid(),
     sender: agentSenderMetadataSchema,

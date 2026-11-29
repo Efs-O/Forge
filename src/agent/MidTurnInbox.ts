@@ -7,6 +7,7 @@
 import type { ChatMessage } from '../llm/types';
 
 export interface MidTurnTell {
+  ownerAuthored?: boolean;
   id: string;
   text: string;
   createdAt?: number;

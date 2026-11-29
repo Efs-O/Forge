@@ -47,6 +47,7 @@ export const slimMsgSchema = z.object({
   content: z.string().nullable(),
   createdAt: z.number().optional(),
   reasoning: z.string().optional(),
+  nextSuggestion: z.string().optional(),
   /** Measured spans. Optional, so records written before 0.15.12 still parse. */
   reasoningMs: z.number().optional(),
   toolMs: z.number().optional(),
@@ -93,6 +94,7 @@ export function slimPersistMessages(messages: ChatMessage[]): SlimPersistMessage
       role: m.role,
       content: hasText ? (persistedText as string) : null,
       ...(typeof m.createdAt === 'number' ? { createdAt: m.createdAt } : {}),
+      ...(m.role === 'assistant' && m.nextSuggestion ? { nextSuggestion: m.nextSuggestion } : {}),
       ...(typeof m.reasoning === 'string' && m.reasoning.length > 0
         ? { reasoning: m.reasoning }
         : {}),
@@ -117,6 +119,7 @@ export function chatMessagesFromSlim(slim: SlimPersistMessage[]): ChatMessage[] 
     role: m.role,
     content: m.content,
     ...(typeof m.createdAt === 'number' ? { createdAt: m.createdAt } : {}),
+    ...(m.role === 'assistant' && m.nextSuggestion ? { nextSuggestion: m.nextSuggestion } : {}),
     ...(typeof m.reasoning === 'string' && m.reasoning.length > 0
       ? { reasoning: m.reasoning }
       : {}),

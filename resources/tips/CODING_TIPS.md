@@ -15,7 +15,7 @@
 8. `search_sessions` returning `total_matches: 0` → not proof the archive lacks the topic. probe with a term you expect to hit and check `date_from` before reporting a gap
 9. a follow-up search that drops one alternative from the `rg -l "a|b"` that listed the file → it matched the other one, so the narrow search is empty. repeat the whole pattern
 10. `rg --include='*.ts'` or `grep --no-ignore` → unrecognized flag: each is the other tool's spelling. rg filters with `-g '*.ts'`; GNU grep has no ignore flag
-11. an `rg` pattern ripgrep refuses: a look-around (`(?=`, `(?!`, `(?<=`) → `look-around ... is not supported`, add `--pcre2`; a newline escape → `the literal "\n" is not allowed in a regex`, drop it or pass `-U`
+11. an `rg` pattern ripgrep refuses: a look-around (`(?=`, `(?!`) → `look-around ... is not supported`, add `--pcre2`; `\n` → `the literal "\n" is not allowed`, drop it or pass `-U`; a NUL escape → `pattern contains "\0" but it is impossible to match`, the whole alternation prints nothing, pass `-a`
 12. `grep --include` to skip a folder, or `grep -g` → `--include` filters names not dirs; `-g` is rg-only (`unknown option -- g`). exclude folders with rg `--glob '!dir/**'`
 13. `gh api -H ...raw ... | grep -n x` → prints nothing, and gh dies `write /dev/stdout: The pipe is being closed`; `grep` on the saved file can still find 0 where python counts 6. save with `> f.md`, then search it with python
 
@@ -44,7 +44,7 @@
 22. a pwsh log name with a space (`> logs/run 1.log`) → a later `Select-String -Path` says the path does not exist. no spaces in log file names; a pwsh `-notmatch '\$\RECYCLE'` → `Invalid pattern … Unrecognized escape sequence \R` (.NET has no `\R`): write `\$RECYCLE`
 23. `tail -5 a.log b.log` in Git Bash → `tail: option used in invalid context -- 5`: the old `-N` form takes one file only. write `tail -n 5`
 24. `export PATH="$APPDATA/npm:$PATH"` in Git Bash → node resolves `C:\Program Files\Git\Users\…` → MODULE_NOT_FOUND: MSYS ate the `C:`. write the POSIX form `/c/Users/<name>/AppData/Roaming/npm`
-25. `powershell -Command "… $p …"` from bash → bash substitutes EVERY `$var` first (`$_` → `/usr/bin/bash`), so PowerShell sees `/usr/bin/bash.Name` → CommandNotFoundException. set `shell: "pwsh"` on the call
+25. `powershell -Command "… $p …"` from bash → EVERY `$var` in the body is substituted first (`$_` → `/usr/bin/bash`) → CommandNotFoundException; set `shell: "pwsh"`. paths too: `"N:\Strata\$f"` → `Could not find a part of the path 'N:\Strata\'`, write `"N:/Strata/$f"`
 
 ## GIT
 1. `git commit -- <file> -m "msg"` → git reads `-m` and the message as pathspecs after `--`. put every flag before `--`, the files last; a new file needs `git add` first
@@ -88,6 +88,9 @@
 20. a file-age test with `now = Date.now() + threshold + 1` → flaky on Windows: a new file's mtime can be stamped ahead of `Date.now()`, so the age lands under the threshold. give a whole threshold of margin, never 1 ms
 21. a control run whose "fixed" backup was copied AFTER the control edit → the restore brings the control back (lint: `Unexpected constant condition`). copy the file before the control edit, or restore from the known text
 22. `rejects.toThrow(/the real reason/)` on an undici `fetch` → the message is `fetch failed`: undici wraps every connector and custom-`lookup` error. assert on `err.cause`, or on the value from a `.then(()=>undefined,(e)=>e)`
+23. `expect(obj as Record<string, unknown>)[key].toBeUndefined()` → `Invalid Chai property: <key>`: the cast sits inside the call, so the member access lands on the Assertion. write `expect((obj as Record<string, unknown>)[key]).toBeUndefined()`
+24. a harness option used AS the injected `fetch` → its second argument is `RequestInit`, not the `configPath` you named it, so the mid-read write throws and the test reads `unreachable`. hand the side effect its own `beforeResponse(configPath)` hook
+25. a React controlled textarea in a DOM test → `field.value = x` is ignored (React compares its own copy) and a key handler's state change lands after the assertions. set the value through `HTMLTextAreaElement.prototype`'s setter and wrap the `dispatchEvent` in `act()`
 
 ## PATHS
 1. `~/.forge/sessions/<short-id>.jsonl` → no such file: logs carry the full 8-4-4-4-12 chat id. resolve a short id with a prefix glob
@@ -146,7 +149,6 @@
 29. `image_search` · `query:"red fox"` → refused: unknown argument "query"; it takes `image_url`/`attachment_index`. it is a reverse search of an image you have; for pictures by words use `web_search`
 30. `render_html_to_image` · `html` plus `path:"out/x.png"` → refused: exactly one of html or path. `path` is an HTML file to render, not the output; send html alone, then `move_file` (files group) the PNG it names
 31. `notify_user` · with no remote chat bound → `Shown in the VS Code window only`: a local toast, never a phone ping. do not report that the user was notified remotely
-32. `manage_jobs` · check `{kind: "none"}` → `get` says `runs every tick; on_change delivers nothing`: the job is inert. mute deliveries with that check or `enabled: false`; `on_change` has no mute value, and never add a second job to mute one
 33. `manage_jobs` · `run_now` → runs in whichever window holds the scheduler lease, ~40 s later. verify in `jobs/runs/<name>.jsonl`; do not re-call `run_now`
 34. `ask_agent` · with a `target_id` → `existing_session` is that live session, `new_task` a new background one; without it → the linked session (`/link`)
 35. `list_delegation_targets` · lists local models beside cloud ones → a local one loads weights and fights the chat model for VRAM. prefer cloud
@@ -173,3 +175,6 @@
 56. `monitor_execution` · an execution id shortened from a note or summary → `unknown execution id "exec-92bfe375"`: ids are the full `exec-<8>-<4>-<4>-<4>-<12>`. call `list_executions` for the live one, or read the job's own log file
 57. `manage_jobs` · `resume` on a job whose state file another VS Code window holds → `EPERM: operation not permitted, rename ... held by <pid> Visual Studio Code`, job unchanged. wait ~8 s and resend the same call
 58. `shell` · `gh api --jq` strings: `\(user.login)` → `function not defined: user/0`, `\user` → `invalid escape sequence "\u"`; keep them dot-only (`.user.login + ": " + .body`). `search/code?q=...+in:README.md` → 422 `unable to parse query`; fetch the raw file instead
+59. `message_chat` · `action:"new"` with no `model` → the worker opens on the sender's own current model (`pickWorkerModel` line 62), not a hardcoded one; a named model is config-checked before anything opens. to get a different brain, name it — and read the result's model before claiming which.
+60. `message_chat` · `model:` whose files are gone → chat opens, `turn_error` with no text, `view` says "No answers yet". Run the model's own launcher redirected to see the real reason (`server.py: tokenizer missing`) in 0.7 s
+61. `edit_file` · `replace_all: true` with a bare path as `old_string`, when that same path also sits behind a key (`"model": "N:\…"`) → only the standalone copy is replaced, the keyed one is missed. scan the file for the old string after every replace_all

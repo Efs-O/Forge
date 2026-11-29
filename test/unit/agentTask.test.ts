@@ -34,16 +34,13 @@ import { jobDefaultModel } from '../../src/config/jobsSchema';
 import type { ForgeConfig } from '../../src/config/types';
 import type { PowerControl } from '../../src/system/PowerControl';
 import type { IBackendPool } from '../../src/backend/poolTypes';
-import { userQuietGate, USER_QUIET_MS } from '../../src/jobs/agentTaskAdmission';
+import { userQuietGate, USER_QUIET_MS, deferBusyTask } from '../../src/jobs/agentTaskAdmission';
 import { ChatCapacityError, type ForgeHostFacade } from '../../src/sidebar/ForgeHostFacade';
 import { chatCapMessage } from '../../src/sidebar/sessionTypes';
 import type { ForgeRequestOutcome } from '../../src/sidebar/turnOutcome';
 import { readOutboxItem } from '../../src/jobs/JobOutbox';
 import { JobDelivery } from '../../src/jobs/JobDelivery';
-import {
-  recoverInterruptedRuns,
-  startTaskRunHeartbeat,
-} from '../../src/jobs/agentTaskState';
+import { recoverInterruptedRuns, startTaskRunHeartbeat } from '../../src/jobs/agentTaskState';
 import { openDiscussChat, resolveJobConversation } from '../../src/jobs/jobDiscuss';
 import { nextDueWithBackoff } from '../../src/jobs/backoff';
 import { UserQuestionService } from '../../src/sidebar/UserQuestionService';
@@ -649,6 +646,12 @@ describe('task_run heartbeat', () => {
       state,
       patches,
       load: async () => ({ state }),
+      patchTaskRun: (_id: string, patch: Record<string, unknown>, startedAt: number) => {
+        if (state.task_run?.started_at !== startedAt) return;
+        const next = { ...state.task_run, ...patch };
+        patches.push({ task_run: next });
+        state.task_run = next;
+      },
       patchState: (_id: string, patch: Record<string, unknown>) => {
         patches.push(patch);
         Object.assign(state, patch);
@@ -662,7 +665,13 @@ describe('task_run heartbeat', () => {
 
   it('refreshes the marker while it names this run', async () => {
     const s = beatStore({ started_at: 1_000, conversation_id: 'c' });
-    const stop = startTaskRunHeartbeat(asStore(s), 'j', 1_000, () => 'c', () => 2_000);
+    const stop = startTaskRunHeartbeat(
+      asStore(s),
+      'j',
+      1_000,
+      () => 'c',
+      () => 2_000,
+    );
     try {
       await vi.advanceTimersByTimeAsync(30_000);
       expect(s.state.task_run).toMatchObject({ started_at: 1_000, heartbeat_at: 2_000 });
@@ -673,7 +682,13 @@ describe('task_run heartbeat', () => {
 
   it('a beat landing after the marker was cleared does not put it back', async () => {
     const s = beatStore({ started_at: 1_000 });
-    const stop = startTaskRunHeartbeat(asStore(s), 'j', 1_000, () => 'c', () => 2_000);
+    const stop = startTaskRunHeartbeat(
+      asStore(s),
+      'j',
+      1_000,
+      () => 'c',
+      () => 2_000,
+    );
     try {
       s.state.task_run = null; // finish() cleared it before this beat ran
       await vi.advanceTimersByTimeAsync(30_000);
@@ -686,7 +701,13 @@ describe('task_run heartbeat', () => {
 
   it('leaves a marker naming a newer run alone, and a stop does not clear it', async () => {
     const s = beatStore({ started_at: 1_000 });
-    const stop = startTaskRunHeartbeat(asStore(s), 'j', 1_000, () => 'c', () => 2_000);
+    const stop = startTaskRunHeartbeat(
+      asStore(s),
+      'j',
+      1_000,
+      () => 'c',
+      () => 2_000,
+    );
     s.state.task_run = { started_at: 5_000, heartbeat_at: 5_000 };
     await vi.advanceTimersByTimeAsync(30_000);
     expect(s.state.task_run).toEqual({ started_at: 5_000, heartbeat_at: 5_000 });
@@ -697,7 +718,13 @@ describe('task_run heartbeat', () => {
 
   it('a stop clears the marker once more, in case a beat that read it first lands late', async () => {
     const s = beatStore({ started_at: 1_000 });
-    const stop = startTaskRunHeartbeat(asStore(s), 'j', 1_000, () => 'c', () => 2_000);
+    const stop = startTaskRunHeartbeat(
+      asStore(s),
+      'j',
+      1_000,
+      () => 'c',
+      () => 2_000,
+    );
     try {
       await vi.advanceTimersByTimeAsync(30_000);
       expect(s.state.task_run).not.toBeNull();
@@ -712,7 +739,13 @@ describe('task_run heartbeat', () => {
 
   it('a stop that reports an unfinished finish leaves the marker for recovery', async () => {
     const s = beatStore({ started_at: 1_000 });
-    const stop = startTaskRunHeartbeat(asStore(s), 'j', 1_000, () => 'c', () => 2_000);
+    const stop = startTaskRunHeartbeat(
+      asStore(s),
+      'j',
+      1_000,
+      () => 'c',
+      () => 2_000,
+    );
     await vi.advanceTimersByTimeAsync(30_000);
     stop(false); // finish() threw: no run row was written, no notice was sent
     await vi.advanceTimersByTimeAsync(0);
@@ -837,6 +870,94 @@ describe('AgentTaskRunner', () => {
     });
   });
 
+  it('carries original due and gate evidence through actual delayed admission and send', async () => {
+    await store.saveJob(baseJob());
+    store.patchState('agent-task', { next_due_at: 50 });
+    await deferBusyTask(store, (await store.load('agent-task'))!, 100, false, 'capacity full');
+    const pending = (await store.load('agent-task'))!.state;
+    let clock = 200;
+    vi.mocked(host.send).mockImplementation(async () => {
+      const run = (await store.load('agent-task'))!.state.task_run!;
+      expect(run).toMatchObject({
+        run_id: pending.task_run_id,
+        scheduled_due_at: 50,
+        admission_attempt_at: 200,
+        deferral_reason: 'capacity full',
+      });
+      expect(run.admitted_at).toBeGreaterThan(200);
+      return { kind: 'completed', finalText: 'RESULT: ok — done' };
+    });
+    const runner = new AgentTaskRunner(
+      makeDeps({
+        now: () => clock,
+        externalTurnHolds: () => {
+          clock += 10;
+          return [];
+        },
+      }),
+    );
+    await runner.run((await store.load('agent-task'))!, false, {
+      onAdmitted: () => {
+        const state = JSON.parse(
+          fs.readFileSync(path.join(jobsRoot, 'state', 'agent-task.json'), 'utf8'),
+        );
+        expect(state.task_pending).toBe(false);
+        expect(state.task_run.run_id).toBe(pending.task_run_id);
+      },
+    });
+    const result = (await store.readRuns('agent-task'))[0]!;
+    expect(result.run_id).toBe(pending.task_run_id);
+    expect(result.scheduled_due_at).toBe(50);
+    expect(result.overdue_ms).toBe(result.admitted_at! - 50);
+    expect(result.completed_at).toBeGreaterThanOrEqual(result.admitted_at!);
+  });
+
+  it('actual run-now admission does not invent a scheduled due', async () => {
+    await store.saveJob(baseJob());
+    store.patchState('agent-task', { next_due_at: 50 });
+    await new AgentTaskRunner(makeDeps()).run((await store.load('agent-task'))!, false, {
+      runNow: true,
+    });
+    const result = (await store.readRuns('agent-task'))[0]!;
+    expect(result.run_id).toMatch(/^[0-9a-f-]{36}$/);
+    expect(result.scheduled_due_at).toBeUndefined();
+    expect(result.overdue_ms).toBeUndefined();
+  });
+
+  it('CLI refusal appends its pending occurrence before cleanup and never sends a turn', async () => {
+    await store.saveJob(baseJob());
+    store.patchState('agent-task', { next_due_at: 50 });
+    await deferBusyTask(store, (await store.load('agent-task'))!, 100, false, 'held by chat');
+    const pending = (await store.load('agent-task'))!.state;
+    const append = store.appendRunOnce.bind(store);
+    vi.spyOn(store, 'appendRunOnce').mockImplementation(async (id, row) => {
+      const state = (await store.load(id))!.state;
+      expect(state.next_due_at).toBe(50);
+      expect(state.task_run?.finished_row).toEqual(row);
+      return append(id, row);
+    });
+    await new AgentTaskRunner(
+      makeDeps({
+        cliAgentSkip: (_model, at, late) => ({
+          at,
+          late,
+          outcome: 'skipped',
+          changed: false,
+          delivered: 0,
+          summary: 'CLI not permitted',
+        }),
+      }),
+    ).run((await store.load('agent-task'))!, false);
+    expect(host.send).not.toHaveBeenCalled();
+    expect((await store.readRuns('agent-task'))[0]).toMatchObject({
+      run_id: pending.task_run_id,
+      scheduled_due_at: 50,
+      deferral_reason: 'held by chat',
+      outcome: 'skipped',
+    });
+    expect((await store.load('agent-task'))!.state.task_run).toBeNull();
+  });
+
   it('runs a turn, records an ok run row, clears task_run, and delivers the report', async () => {
     const job = baseJob({ action: { kind: 'agent_task', task: 'install', report: 'always' } });
     await store.saveJob(job);
@@ -948,7 +1069,9 @@ describe('AgentTaskRunner', () => {
       ...fakeHost([], { kind: 'completed', finalText: 'RESULT: ok' }),
       restoreConversation: vi
         .fn()
-        .mockRejectedValue(new ChatCapacityError(['12 running a turn'], chatCapMessage(['12 running a turn']))),
+        .mockRejectedValue(
+          new ChatCapacityError(['12 running a turn'], chatCapMessage(['12 running a turn'])),
+        ),
     } as unknown as ForgeHostFacade;
 
     await new AgentTaskRunner(makeDeps()).run(
@@ -1456,10 +1579,11 @@ describe('AgentTaskRunner', () => {
     const runnerFinished = new Promise<void>((resolve) => {
       resolveRunnerFinished = resolve;
     });
-    const appendRun = store.appendRun.bind(store);
-    vi.spyOn(store, 'appendRun').mockImplementation(async (id, row) => {
-      await appendRun(id, row);
+    const appendRun = store.appendRunOnce.bind(store);
+    vi.spyOn(store, 'appendRunOnce').mockImplementation(async (id, row) => {
+      const appended = await appendRun(id, row);
       if (id === 'agent-task' && row.changed) resolveRunnerFinished();
+      return appended;
     });
     const scheduler = new JobScheduler({
       store,
@@ -1866,13 +1990,13 @@ describe('job chat replacement and re-seeding', () => {
       sent: [] as Array<{ id: string; text: string }>,
     };
     const host = {
-      restoreConversation: vi.fn().mockImplementation(
-        async (id: string, options?: { activate?: boolean }) => {
+      restoreConversation: vi
+        .fn()
+        .mockImplementation(async (id: string, options?: { activate?: boolean }) => {
           log.restored.push({ id, activate: options?.activate === true });
           if (restoreError) throw restoreError;
           return fakeConversation(id);
-        },
-      ),
+        }),
       createConversation: vi.fn().mockImplementation(async () => {
         log.created += 1;
         return fakeConversation('conv-new');

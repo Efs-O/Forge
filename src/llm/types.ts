@@ -21,6 +21,8 @@ export interface ChatAttachmentRef {
 }
 
 export interface ChatMessage {
+  /** Display/session metadata only; never serialized into a provider request. */
+  nextSuggestion?: string;
   role: Role;
   /** Host-stamped creation time in epoch milliseconds for visible chat messages. */
   createdAt?: number;

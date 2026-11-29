@@ -266,7 +266,8 @@ import { makeMaximalRegistry } from '../support/maximalToolRegistry';
 // that uses tools; delete_file's `to_trash` says false is the only delete that
 // cannot be undone; and `shell` names the files group for the two tools its rg
 // note points at, since a model that has not loaded `files` cannot have them.
-const MEASURED_CHARS = 67_669;
+// 2026-11-29: +124 for absolute worktree paths and truthful none-check action guidance.
+const MEASURED_CHARS = 67_793;
 // 2026-11-09: 64,954 (+64) after read_tool_result clarified that message_index
 // reads tool results and tool_call_id accepts a unique prefix.
 // Phase 3 STOP: the historical full 88-tool wire schema was 67,128 chars.

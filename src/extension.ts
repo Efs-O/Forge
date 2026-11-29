@@ -8,6 +8,7 @@ import { buildStatusBarTurnEvents } from './sidebar/statusBarTurnEvents';
 import { setExternalRequestHook } from './backend/ExternalModelServers';
 import { disposeServerChannel } from './backend/DirectBackend';
 import { wireTailnetServices, type TailnetServicesWiring } from './vscode/tailnetServicesSetup';
+import { activateAgentBridge } from './vscode/agentBridgeActivation';
 import { RemoteMediaJobs } from './media/remoteMediaJobs';
 import { wireControlServer } from './vscode/controlServerSetup';
 import type { ControlServer } from './backend/ControlServer';
@@ -284,6 +285,14 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   }
   // Persistent agent jobs (B1). Runs in whichever window wins the
   // `jobs-scheduler` lease; a no-op when `jobs.enabled` is false.
+  const agentBridge = activateAgentBridge({
+    context,
+    getConfig,
+    workspaceRoot,
+    sidebar: sidebarProvider,
+    checkpoints,
+    controlServer,
+  });
   const jobsSetup = setupJobs(context, () => config, workspaceId, sidebarProvider, jobsStore, pool);
   const remoteRuntime = await setupRemoteRuntime(context, {
     workspaceRoot,
@@ -350,6 +359,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
         if (config.control_server?.enabled) controlServer.start();
         // Disabling the starter closes the listener and releases every lease.
         tailnetServices.applyConfig();
+        agentBridge.applyConfig();
         statusBar.setStopped(config.active_model);
         serverLogs.apply(config);
         sdServers?.applyForgeConfig(config);

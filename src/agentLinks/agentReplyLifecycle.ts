@@ -13,6 +13,13 @@ import type { ForgeHostFacade } from '../sidebar/ForgeHostFacade';
 import type { PendingAgentReply, PendingAgentReplies } from './pendingAgentReplies';
 import type { AskAgentRuntime } from './askAgentService';
 import { deliverAgentReply } from './askAgentService';
+import {
+  makeAgentReplyBatch,
+  turnVerdictDetail,
+  turnVerdictState,
+  type SettlementTurn,
+} from './agentReplyBatch';
+import { ReplyCohorts } from './replyCohorts';
 import { agentDisplayName } from './chatAgentLinks';
 import { agentKindSchema } from './chatAgentLinks';
 import { getLogger } from '../util/logger';
@@ -240,22 +247,10 @@ export function makeAgentReplyLifecycle(options: {
         // legal step from `accepted` and from `started`. A failed turn keeps
         // `completed` because the machine has no `failed` state and
         // `accepted -> crashed` is not a legal transition, so its detail is
-        // what tells the reader the truth.
-        state: end.kind === 'completed' || end.kind === 'failed' ? 'completed' : 'cancelled',
-        detail:
-          end.kind === 'completed'
-            ? delivered
-              ? 'reply delivered to the live sender session'
-              : 'sender was not live; answer retained for read-verdict'
-            : end.kind === 'failed'
-              ? `turn failed (${end.error ?? 'no error given'}); ${
-                  delivered ? 'delivered to the live sender session' : 'retained for read-verdict'
-                }`
-              : `turn ${end.kind} before answering; ${
-                  delivered
-                    ? 'notice delivered to the live sender session'
-                    : 'retained for read-verdict'
-                }`,
+        // what tells the reader the truth. The same mapping the batch path
+        // writes (`turnVerdictState`/`turnVerdictDetail`), from one home.
+        state: turnVerdictState(end.kind),
+        detail: turnVerdictDetail(end, delivered),
       });
       options.pending.remove(record.exchangeId);
     },
@@ -297,11 +292,55 @@ export function makeAgentReplyLifecycle(options: {
       }
     },
   };
+  const batch = makeAgentReplyBatch({
+    root: options.root,
+    logPaths,
+    workspaceRoot: options.workspaceRoot,
+    pending: options.pending,
+    cohorts: new ReplyCohorts(options.root),
+    runtime: options.runtime,
+    getFacade: options.getFacade,
+    isOwnerAlive: options.isOwnerAlive,
+    showWarning: options.showWarning,
+    settleOne: async (turn, end) => {
+      await handlers.onAgentTurnFinished(turn, end);
+    },
+  });
   return {
     ...handlers,
+    /**
+     * Settle the claimed exchanges of one finished turn together.
+     *
+     * Every one of them carries the same answer, so the old way — settle each
+     * on its own — sent the sender that same text N times (17 messages, 17
+     * payloads, 5.4 seconds apart) and left each member's durability to its own
+     * record. This groups them by exact workspace, chat, sender kind and sender
+     * session, writes one cohort snapshot that recovery can replay, persists
+     * every member's own verdict before anything is delivered, and then makes
+     * one live send for the group. The chat's own primary request still answers
+     * on its own route, so the bound this settles to is two payloads, not N.
+     * A group of one keeps the single-exchange contract unchanged.
+     */
+    onAgentTurnsFinished: async (
+      turns: readonly SettlementTurn[],
+      end: BusTurnEnd,
+    ): Promise<void> => {
+      await batch.settle(turns, end);
+    },
     recover: async (): Promise<void> => {
+      // Cohorts before the ordinary records, and their members excluded from
+      // this loop even when a cohort could not be finished here: rewriting a
+      // cohort member as "Forge restarted before answering" would throw away
+      // the answer its snapshot already holds.
+      let cohortOwned: Set<string>;
+      try {
+        cohortOwned = new Set(await batch.recoverCohorts());
+      } catch {
+        return; // Ownership could not be established; leave pending outcomes intact.
+      }
       for (const record of options.pending.list().sort((a, b) => a.createdAt - b.createdAt)) {
         if (record.workspace !== options.workspaceRoot) continue;
+        if (cohortOwned.has(record.exchangeId)) continue;
         try {
           const facade = options.getFacade();
           const known = facade

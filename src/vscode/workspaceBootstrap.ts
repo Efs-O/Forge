@@ -26,6 +26,10 @@ import {
 import { registerDesktopConnectCommands } from './desktopConnect';
 import { registerDesktopShareCommands } from './desktopShare';
 import { registerDesktopCheckConnectionCommands } from './desktopCheckConnection';
+import {
+  createDesktopRefreshService,
+  registerDesktopRefreshCommands,
+} from './desktopRefreshService';
 import { registerAgentUserNoteCommand, refreshUserNote, userNoteFacts } from './agentUserNote';
 import { wireDesktopKeepingUp } from './desktopKeepingUp';
 import type { ForgeConfig } from '../config/types';
@@ -85,7 +89,32 @@ export async function bootstrapWorkspace(
   const desktopDeps = { getConfig, getConfigPath: () => configPath };
   registerDesktopConnectCommands(context, desktopDeps);
   registerDesktopShareCommands(context, desktopDeps);
-  registerDesktopCheckConnectionCommands(context, desktopDeps);
+  // One refresh service for all three triggers (docs/plans/
+  // DESKTOP_MODEL_REFRESH_PLAN.md): the `Forge: Refresh desktop models` command,
+  // the opt-in run at start-up, and the trigger `Forge: Check connection` fires
+  // the moment its starter link has answered — which hands the refresh the
+  // inventory the check already read, so the laptop dials the desktop once, not
+  // twice. The abort is the window's: a refresh still in flight when this window
+  // closes writes nothing and says nothing.
+  const desktopRefreshAbort = new AbortController();
+  context.subscriptions.push({ dispose: () => desktopRefreshAbort.abort() });
+  const desktopRefresh = createDesktopRefreshService(desktopDeps, desktopRefreshAbort.signal);
+  registerDesktopRefreshCommands(context, desktopRefresh);
+  registerDesktopCheckConnectionCommands(context, {
+    ...desktopDeps,
+    onStarterSnapshot: (snapshot) =>
+      desktopRefresh.refresh({ trigger: 'check', snapshot }).then(() => undefined),
+  });
+  // The opt-in start-up refresh: `remote_models.auto_refresh: true` on the
+  // laptop. Off — the default — costs no fetch, no write and no message, so this
+  // line is free on every machine that never turned it on. Never awaited: it
+  // belongs to activation the way the keeping-up notice does, and activation must
+  // not wait on a tailnet round trip.
+  void desktopRefresh
+    .refresh({ trigger: 'startup' })
+    .catch((error: unknown) =>
+      log.warn(`desktop refresh at start-up: ${error instanceof Error ? error.message : error}`),
+    );
   // `Forge: Add Agent Note to My User Files` writes the user-wide copy of the
   // agent note into `~/.claude/CLAUDE.md` and `~/.codex/AGENTS.md`. Registered
   // here, above the no-folder return, for the same reason as the four desktop

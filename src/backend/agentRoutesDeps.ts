@@ -198,6 +198,13 @@ export interface AgentRoutesDeps {
   /** Valid model ids for an inbound message, `model@profile` forms included. */
   configuredModels?: () => readonly string[];
   /**
+   * How long an opt-in `wait_for_admission` send may be held before the window
+   * answers `pending`. Absent means `ADMISSION_WAIT_MS` (8 seconds), the bound
+   * the protocol is specified with; only a test that needs the slow-startup
+   * path without waiting eight seconds of wall clock changes it.
+   */
+  admissionWaitMs?: number;
+  /**
    * Why a `--new` message could not open a chat, as counts per reason; EMPTY
    * when one can be opened. Asked BEFORE the message is accepted, because the
    * 202 is the last thing the caller can see: without the pre-flight an

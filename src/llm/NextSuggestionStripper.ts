@@ -1,0 +1,134 @@
+/** Only eligible generated answer text belongs here; callers own eligibility. */
+export interface NextSuggestionResult {
+  text: string;
+  suggestion?: string;
+}
+
+type Fence = { marker: string; length: number };
+
+/** Streaming suffix recognition without buffering ordinary paragraph lines. */
+export class NextSuggestionStripper {
+  private mode: 'ordinary' | 'probe' | 'candidate' | 'after' = 'ordinary';
+  private held = '';
+  private closedTag = false;
+  private column = 0;
+  private fence: Fence | undefined;
+  private leadingSpaces = 0;
+  private marker = '';
+  private markerLength = 0;
+  private fencePhase: 'leading' | 'run' | 'rest' = 'leading';
+  private fenceTailWhitespace = true;
+  private finished = false;
+
+  push(chunk: string): string {
+    if (this.finished) throw new Error('NextSuggestionStripper is already finished.');
+    let emitted = '';
+    // Index by UTF-16 units: neither chunking nor emission rewrites surrogates.
+    for (let index = 0; index < chunk.length; index++) {
+      const character = chunk[index];
+      if (this.mode === 'after') {
+        if (/\s/u.test(character)) {
+          this.held += character;
+          this.trackLine(character);
+          continue;
+        }
+        emitted += this.held;
+        this.held = '';
+        this.mode = 'ordinary';
+      }
+      if (this.mode === 'candidate') {
+        if (this.closedTag && !/\s/u.test(character)) {
+          // A closed tag with trailing prose is ordinary literal text.
+          emitted += this.held + character;
+          this.held = '';
+          this.mode = 'ordinary';
+        } else {
+          this.held += character;
+          if (this.held.endsWith('</next>')) this.closedTag = true;
+          if (character === '\n') this.mode = 'after';
+        }
+      } else if (this.mode === 'probe') {
+        this.held += character;
+        if (this.held === '<next>') {
+          this.mode = 'candidate';
+          this.closedTag = false;
+        } else if (!'<next>'.startsWith(this.held)) {
+          emitted += this.held;
+          this.held = '';
+          this.mode = 'ordinary';
+        }
+      } else if (this.column === 0 && !this.fence && character === '<') {
+        this.held = '<';
+        this.mode = 'probe';
+      } else {
+        emitted += character;
+      }
+      this.trackLine(character);
+    }
+    return emitted;
+  }
+
+  /** text is only the previously unemitted tail, never the complete answer. */
+  finish(): NextSuggestionResult {
+    if (this.finished) return { text: '' };
+    this.finished = true;
+    if (this.mode === 'probe' && this.held === '<next') return { text: '' };
+    if (this.mode !== 'candidate' && this.mode !== 'after') return { text: this.held };
+    const line = this.held.split('\n', 1)[0];
+    const close = line.indexOf('</next>', '<next>'.length);
+    if (close < 0) return { text: '' }; // Reserved, unclosed final line.
+    const inner = line.slice('<next>'.length, close).trim().replace(/\s+/gu, ' ');
+    return inner.length > 0 && inner.length <= 200 ? { text: '', suggestion: inner } : { text: '' };
+  }
+
+  /** Fence metadata is bounded; even long ordinary/code lines stream directly. */
+  private trackLine(character: string): void {
+    if (character === '\n') {
+      if (this.markerLength >= 3) {
+        if (!this.fence) this.fence = { marker: this.marker, length: this.markerLength };
+        else if (
+          this.marker === this.fence.marker &&
+          this.markerLength >= this.fence.length &&
+          this.fenceTailWhitespace
+        )
+          this.fence = undefined;
+      }
+      this.column = 0;
+      this.leadingSpaces = 0;
+      this.marker = '';
+      this.markerLength = 0;
+      this.fencePhase = 'leading';
+      this.fenceTailWhitespace = true;
+      return;
+    }
+    this.column++;
+    if (this.fencePhase === 'leading') {
+      if (character === ' ' && this.leadingSpaces < 3) {
+        this.leadingSpaces++;
+        return;
+      }
+      if (character === '`' || character === '~') {
+        this.marker = character;
+        this.markerLength = 1;
+        this.fencePhase = 'run';
+        return;
+      }
+      this.fencePhase = 'rest';
+    } else if (this.fencePhase === 'run') {
+      if (character === this.marker) {
+        this.markerLength++;
+        return;
+      }
+      this.fencePhase = 'rest';
+    }
+    if (!/\s/u.test(character)) this.fenceTailWhitespace = false;
+  }
+}
+
+/** Final extraction shares the exact streaming grammar and preserves body bytes. */
+export function extractNextSuggestion(text: string): NextSuggestionResult {
+  const stripper = new NextSuggestionStripper();
+  const emitted = stripper.push(text);
+  const tail = stripper.finish();
+  return { ...tail, text: emitted + tail.text };
+}

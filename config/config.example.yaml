@@ -1171,6 +1171,11 @@ agent_links:
 # `/checkin` writes this key; removing the block stops the note mid-task.
 # elapsed_time_note: { after_minutes: 20 }
 
+# Optional next-message hint in an empty composer (Tab fills it; never sends).
+# prompt_suggestions: false
+# Automatically refresh this laptop's desktop-model inventory. Off by default.
+# remote_models: { auto_refresh: false }
+
 # Forge's own short notes at the point of decision — a file you edited by hand
 # after the agent read it is the one it names today. ON unless switched off:
 # `file_changed: false` (or the whole block) turns the note off.
@@ -1353,3 +1358,5 @@ agent_links:
 #         cuda_devices: [2]
 #         min_free_vram_mb: 11000
 #         max_seconds: 380
+
+# agent_bridge: owner-policy only; never add this block to config.yaml. See docs/AGENT_BRIDGE.md.

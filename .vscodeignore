@@ -54,6 +54,8 @@ vitest.config.*
 # AI_SETUP.md links to this guide, so an installed extension needs its copy;
 # every other file under docs/ stays out of the VSIX.
 !docs/MEDIA.md
+# The bridge's policy and pairing guide must be available with the installed extension.
+!docs/AGENT_BRIDGE.md
 !config/contact-instructions.example.md
 # The shipped skills folder (`resources/skills/`). `**/*.md` below the root strips
 # every `SKILL.md`, and `SKILL.md` IS the skill: without these lines the scripts

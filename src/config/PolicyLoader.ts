@@ -266,6 +266,11 @@ export function policyKeysInConfig(configState: YamlFileState): string[] {
  */
 export function assertConfigFileKeys(configState: YamlFileState, policyState: YamlFileState): void {
   const found = policyKeysInConfig(configState);
+  if (found.includes('agent_bridge')) {
+    throw new Error(
+      'Forge: agent_bridge belongs only in policy.yaml, including before migration. Remove it from config.yaml and configure it in the owner policy file.',
+    );
+  }
   if (!policyEnforced(policyState) || found.length === 0) return;
   throw new Error(
     `Forge: config.yaml holds ${found.length} policy key${found.length === 1 ? '' : 's'}:\n` +

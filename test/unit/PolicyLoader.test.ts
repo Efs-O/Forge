@@ -82,10 +82,35 @@ permissions:
     expect(config.permissions?.fs?.write).toBe(true);
   });
 
+  it('rejects agent_bridge in config even before policy migration', () => {
+    const { configDir, policyPath } = pair(
+      `${BASE_CONFIG}\nagent_bridge: { enabled: false }\n`,
+      '',
+    );
+    fs.unlinkSync(policyPath);
+    expect(() => loadConfig(configDir, { policyPath })).toThrow(
+      'agent_bridge belongs only in policy.yaml',
+    );
+  });
+
+  it('accepts disabled agent bridge in the owner policy only', () => {
+    const { configDir, policyPath } = pair(BASE_CONFIG, 'agent_bridge: { enabled: false }\n');
+    expect(loadConfig(configDir, { policyPath }).agent_bridge?.enabled).toBe(false);
+  });
+
+  it.each([8799, 18888])('rejects the bridge listener on control port %i', (port) => {
+    const control = port === 8799 ? '' : `control_server: { port: ${port} }\n`;
+    const { configDir, policyPath } = pair(
+      BASE_CONFIG,
+      `${control}agent_bridge: { enabled: false, port: ${port} }\n`,
+    );
+    expect(() => loadConfig(configDir, { policyPath })).toThrow('control-server port');
+  });
+
   it('refuses a leftover clanker policy key with the removed-key error', () => {
     const { configDir, policyPath } = pair(BASE_CONFIG, 'clanker: {}\n');
     const accepted =
-      'permissions, approvals, fetch, exec, browser, search, image_search, agent_bus, agent_links, control_server, cloud_relay, model_starter, remote, jobs, mcp_servers, extra_file_roots, templates_dir, llama_server, ollama, image_generation, voice, engines, model_hosts';
+      'permissions, approvals, fetch, exec, browser, search, image_search, agent_bus, agent_bridge, agent_links, control_server, cloud_relay, model_starter, remote, jobs, mcp_servers, extra_file_roots, templates_dir, llama_server, ollama, image_generation, voice, engines, model_hosts';
     expect(() => loadConfig(configDir, { policyPath })).toThrow(
       `Forge: policy.yaml has "clanker", which policy.yaml accepts only: ${accepted} (${policyPath}).`,
     );
@@ -178,9 +203,9 @@ permissions:
       `active_model: other\nmodels:\n  - name: other\n    provider: openai-compatible\n    endpoint: http://127.0.0.2:8085\n`,
       '# empty policy\n',
     );
-    expect(loadConfig(elsewhere.configDir, { policyPath: elsewhere.policyPath }).models[0]?.name).toBe(
-      'other',
-    );
+    expect(
+      loadConfig(elsewhere.configDir, { policyPath: elsewhere.policyPath }).models[0]?.name,
+    ).toBe('other');
   });
 
   it('refuses a key that is in both files, naming the key and both paths', () => {
@@ -221,7 +246,10 @@ permissions:
   });
 
   it('names policy.yaml, not config.yaml, when the bad value is in the policy file', () => {
-    const { configDir, policyPath } = pair(BASE_CONFIG, 'permissions:\n  approval_timeout_minutes: soon\n');
+    const { configDir, policyPath } = pair(
+      BASE_CONFIG,
+      'permissions:\n  approval_timeout_minutes: soon\n',
+    );
     try {
       loadConfig(configDir, { policyPath });
       throw new Error('expected loadConfig to throw');
@@ -243,7 +271,10 @@ permissions:
     // something. `permissionsSchema.ts` carries unknown keys to its refine for
     // exactly this, and `permissions` is read from both files, so one refusal
     // covers config.yaml and policy.yaml.
-    const { configDir, policyPath } = pair(BASE_CONFIG, 'permissions:\n  approval_stand_in:\n    model: keep\n');
+    const { configDir, policyPath } = pair(
+      BASE_CONFIG,
+      'permissions:\n  approval_stand_in:\n    model: keep\n',
+    );
     try {
       loadConfig(configDir, { policyPath });
       throw new Error('expected loadConfig to throw');

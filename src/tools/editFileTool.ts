@@ -69,7 +69,8 @@ export function makeEditFileTool(
           properties: {
             file_path: {
               type: 'string',
-              description: 'File path (absolute or workspace-relative).',
+              description:
+                'File path (absolute or workspace-relative). Shell cd/cwd does not change the file-tool root. Use an absolute path for another worktree.',
             },
             old_string: {
               type: 'string',

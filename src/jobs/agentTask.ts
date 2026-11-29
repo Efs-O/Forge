@@ -6,12 +6,17 @@ import type { ForgeHostFacade } from '../sidebar/ForgeHostFacade';
 import type { IBackendPool } from '../backend/poolTypes';
 import { unattendedConversations } from '../sidebar/unattendedConversations';
 import { JobDelivery } from './JobDelivery';
-import { nextDue } from './schedule';
 import { getLogger } from '../util/logger';
 import { resolveJobConversation } from './jobDiscuss';
-import { nextDueWithBackoff } from './backoff';
 import { restartAfterTurn } from './agentTaskRestart';
-import type { Action, JobFile, RunRow } from './jobSchema';
+import type { Action, JobFile, RunRow, OccurrenceTiming } from './jobSchema';
+import {
+  admittedTiming,
+  completionState,
+  persistRunCompletion,
+  persistSkippedOccurrence,
+  resolveOccurrence,
+} from './jobTiming';
 import type { ModelConfig, GpuGateConfig } from '../config/types';
 import type { GpuInfo } from '../system/systemProbes';
 import { gpuGateReason } from './gpuIdleGate';
@@ -112,6 +117,10 @@ export class AgentTaskRunner {
     if (action?.kind !== 'agent_task') return;
 
     const startedAt = this.deps.now();
+    let timing: OccurrenceTiming = {
+      ...resolveOccurrence(state, admission.runNow),
+      admission_attempt_at: startedAt,
+    };
     // Asked once, at the start: a window that has not been reloaded since an
     // upgrade validates this config with last night's rules.
     const staleWindow = this.deps.staleWindow?.();
@@ -132,6 +141,7 @@ export class AgentTaskRunner {
         null,
         undefined,
         staleWindow,
+        timing,
       );
       return;
     }
@@ -159,17 +169,14 @@ export class AgentTaskRunner {
         null,
         undefined,
         staleWindow,
+        timing,
       );
     }
     const blocked = this.deps.cliAgentSkip?.(jobModel, startedAt, wasLate);
     if (blocked) {
       // Wait for the next scheduled time: without it the job stays due (or
       // pending) and every 30 s tick re-runs the check and logs another skip.
-      this.deps.store.patchState(job.id, {
-        ...CLEAR_PENDING,
-        next_due_at: nextDue(job.schedule, new Date(startedAt)).getTime(),
-      });
-      return this.deps.store.appendRun(job.id, blocked);
+      return persistSkippedOccurrence(this.deps.store, jobFile, blocked, timing, this.deps.now());
     }
     const status = host.status();
     const gpu = this.deps.gpuGate;
@@ -215,7 +222,14 @@ export class AgentTaskRunner {
       },
     );
     if (admissionReason !== undefined) {
-      await deferBusyTask(this.deps.store, jobFile, startedAt, wasLate, admissionReason);
+      await deferBusyTask(
+        this.deps.store,
+        jobFile,
+        startedAt,
+        wasLate,
+        admissionReason,
+        admission.runNow,
+      );
       return;
     }
     // The holds are read again here instead of carried from admission:
@@ -239,6 +253,7 @@ export class AgentTaskRunner {
         startedAt,
         wasLate,
         holdWaitReason(heldNow[0]!),
+        admission.runNow,
       );
       return;
     }
@@ -250,13 +265,21 @@ export class AgentTaskRunner {
     ) {
       return;
     }
-    admission.onAdmitted?.();
-    // A previously-pending task that can now start: clear the pending flag.
-    this.deps.store.patchState(job.id, CLEAR_PENDING);
-
+    timing = admittedTiming(
+      resolveOccurrence(latest.state, admission.runNow),
+      startedAt,
+      this.deps.now(),
+    );
     this.deps.store.patchState(job.id, {
-      task_run: { started_at: startedAt, conversation_id: null, heartbeat_at: startedAt },
+      ...CLEAR_PENDING,
+      task_run: {
+        ...timing,
+        started_at: startedAt,
+        conversation_id: null,
+        heartbeat_at: this.deps.now(),
+      },
     });
+    admission.onAdmitted?.();
 
     let conversationId: string | null = null;
     const stopHeartbeat = startTaskRunHeartbeat(
@@ -291,13 +314,11 @@ export class AgentTaskRunner {
       if (jobModel && !pool.isLoaded(jobModel)) this.loadedByJobs.add(jobModel);
       const resolved = await resolveJobConversation(host, this.deps.store, jobFile, false);
       conversationId = resolved.conversationId;
-      this.deps.store.patchState(job.id, {
-        task_run: {
-          started_at: startedAt,
-          conversation_id: conversationId,
-          heartbeat_at: this.deps.now(),
-        },
-      });
+      this.deps.store.patchTaskRun(
+        job.id,
+        { conversation_id: conversationId, heartbeat_at: this.deps.now() },
+        startedAt,
+      );
       if (jobModel) await host.setConversationModel(conversationId, jobModel);
 
       // Step 4: mark unattended, hold awake, and snapshot config.yaml.
@@ -370,6 +391,7 @@ export class AgentTaskRunner {
           conversationId,
           backupPath,
           staleWindow,
+          timing,
         );
         finished = true;
       } finally {
@@ -409,6 +431,7 @@ export class AgentTaskRunner {
     conversationId: string | null,
     backupPath: string | undefined,
     staleWindow?: string,
+    timing: OccurrenceTiming = {},
   ): Promise<void> {
     const { job } = jobFile;
     if (!(await this.deps.store.load(job.id))) return;
@@ -449,31 +472,11 @@ export class AgentTaskRunner {
 
     // Backoff on failure; the runner already reported it.
     const fresh = (await this.deps.store.load(job.id)) ?? jobFile;
-    const consecutive = failed ? fresh.state.consecutive_failures + 1 : 0;
-    const nextDueAt = failed
-      ? nextDueWithBackoff(job.schedule, new Date(now), consecutive)
-      : nextDue(job.schedule, new Date(now)).getTime();
-
-    // Clear the state fields this runner writes.
-    this.deps.store.patchState(job.id, {
-      task_run: null,
-      ...CLEAR_PENDING,
-      last_run_at: now,
-      // Success records the observation the agent acted on, so the next check
-      // compares against it; a failure keeps the old one and is retried, and so
-      // does a skip — the turn never got to act on it.
-      ...(failed || skipped
-        ? {}
-        : { last_ok_at: now, last_observation: jobFile.state.last_observation }),
-      next_due_at: nextDueAt,
-      consecutive_failures: consecutive,
-    });
-
-    if (backupPath && !failed) {
-      await fs.promises.unlink(backupPath).catch(() => undefined);
-    }
+    const cleanup = completionState(jobFile, fresh, failed, skipped, now);
 
     const row: RunRow = {
+      ...timing,
+      completed_at: now,
       at: startedAt,
       late: wasLate,
       outcome: failed ? 'failed' : skipped ? 'skipped' : 'ok',
@@ -482,6 +485,13 @@ export class AgentTaskRunner {
       ...(failed ? { error: outcome.sentence } : {}),
       delivered,
     };
-    await this.deps.store.appendRun(job.id, row);
+    await persistRunCompletion(
+      this.deps.store,
+      job.id,
+      row,
+      cleanup,
+      fresh.state.task_run ?? undefined,
+    );
+    if (backupPath && !failed) await fs.promises.unlink(backupPath).catch(() => undefined);
   }
 }

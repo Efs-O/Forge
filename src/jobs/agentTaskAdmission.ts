@@ -4,12 +4,19 @@ import { nextDue } from './schedule';
 import type { JobFile, Schedule } from './jobSchema';
 import type { SharedModelSlots } from '../backend/strataStatus';
 import type { ExternalTurnHold } from '../backend/SharedRuntimeRegistry';
+import {
+  pendingOccurrencePatch,
+  persistRunCompletion,
+  resolveOccurrence,
+  RETIRE_PENDING,
+} from './jobTiming';
 
 export interface ModelJobAdmission {
   /** Called exactly once after every gate passes and before the job starts. */
   onAdmitted?: () => void;
   /** A consumed run_now request may run a disabled job. */
   allowDisabled?: boolean;
+  runNow?: boolean;
 }
 
 /**
@@ -147,12 +154,7 @@ export function schedulePeriodMs(schedule: Schedule, now: number): number {
 }
 
 /** The state patch that clears the `task_pending` bookkeeping fields. */
-export const CLEAR_PENDING = {
-  task_pending: false,
-  task_pending_reason: null,
-  task_pending_since: null,
-  task_pending_observation: null,
-} as const;
+export const CLEAR_PENDING = RETIRE_PENDING;
 
 /**
  * The busy branch of the runner's `run()`: when the slot is not free, either
@@ -166,30 +168,38 @@ export async function deferBusyTask(
   startedAt: number,
   wasLate: boolean,
   reason: string,
+  runNow = false,
 ): Promise<void> {
   const { job, state } = jobFile;
+  const occurrence = resolveOccurrence(state, runNow);
   // Drop a pending task older than one schedule period (the task_pending TTL).
   if (state.task_pending && state.task_pending_since !== null) {
     const period = schedulePeriodMs(job.schedule, startedAt);
     if (startedAt - state.task_pending_since >= period) {
       // Advance to the next scheduled time, or the very next tick re-checks,
       // pends again and the TTL never takes effect.
-      store.patchState(job.id, {
-        ...CLEAR_PENDING,
-        next_due_at: nextDue(job.schedule, new Date(startedAt)).getTime(),
-      });
-      await store.appendRun(job.id, {
-        at: startedAt,
-        late: wasLate,
-        outcome: 'skipped',
-        changed: false,
-        summary: `skipped: busy (pending ${Math.round((startedAt - state.task_pending_since) / 60000)} min; ${reason})`,
-        delivered: 0,
-      });
+      await persistRunCompletion(
+        store,
+        job.id,
+        {
+          ...occurrence,
+          admission_attempt_at: startedAt,
+          completed_at: startedAt,
+          deferral_reason: reason,
+          at: startedAt,
+          late: wasLate,
+          outcome: 'skipped',
+          changed: false,
+          summary: `skipped: busy (pending ${Math.round((startedAt - state.task_pending_since) / 60000)} min; ${reason})`,
+          delivered: 0,
+        },
+        { next_due_at: nextDue(job.schedule, new Date(startedAt)).getTime() },
+      );
       return;
     }
   }
   store.patchState(job.id, {
+    ...pendingOccurrencePatch(occurrence),
     task_pending: true,
     task_pending_reason: reason,
     task_pending_since: state.task_pending ? state.task_pending_since : startedAt,

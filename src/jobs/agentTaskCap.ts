@@ -36,7 +36,7 @@ export async function sendWithCap(
       : undefined;
   let result;
   try {
-    result = await host.send(conversationId, prompt);
+    result = await host.send(conversationId, prompt, undefined, { origin: { kind: 'chat' } });
   } finally {
     if (cap) {
       if (timedOut) {

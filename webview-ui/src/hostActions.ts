@@ -56,7 +56,15 @@ export function hostMessageToAction(msg: HostToWebview): Action | undefined {
         convId: msg.conversationId,
       };
     case 'done':
-      return { type: 'DONE', convId: msg.conversationId, finishReason: msg.finishReason };
+      return {
+        type: 'DONE',
+        convId: msg.conversationId,
+        finishReason: msg.finishReason,
+        // Passed through, never inferred: the host decides which single turn
+        // ending is eligible to suggest a next prompt, and says so by sending
+        // the field. Every other `done` arrives without it.
+        ...(msg.nextSuggestion ? { nextSuggestion: msg.nextSuggestion } : {}),
+      };
     case 'toolCallProgress':
       return {
         type: 'TOOL_CALL_PROGRESS',

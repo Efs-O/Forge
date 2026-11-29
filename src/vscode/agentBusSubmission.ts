@@ -14,6 +14,8 @@ import { chatNotOpenHereMessage } from '../agentLinks/inboundAgentRouting';
 import { availableProfilesFor } from '../config/ConfigResolver';
 import type { ForgeConfig } from '../config/types';
 import type { ForgeHostFacade } from '../sidebar/ForgeHostFacade';
+import type { FacadeSendOptions } from '../sidebar/hostFacadeDeps';
+import { describeError } from '../util/describeError';
 import { unattendedConversations } from '../sidebar/unattendedConversations';
 import { inNewChatPrologueLock } from '../sidebar/newChatPrologue';
 import { getLogger } from '../util/logger';
@@ -310,6 +312,39 @@ export async function openBusChat(
 }
 
 /** An explicit new chat becomes visible; follow-ups keep their addressed chat. */
+
+/** A bus prompt whose turn never started must not simply vanish. Suppressing the
+ *  composer restore (right: it is not the owner's draft) leaves the prompt with
+ *  no home at all, because a local backend failure happens BEFORE the prompt is
+ *  committed to the transcript. So the addressed chat gets one record naming who
+ *  sent it, why nothing is running, and what the message was.
+ *
+ *  It is written through the transcript owner, so it is saved with the chat and
+ *  re-rendered from its transcript after a reload — with no remote transport
+ *  subscribed, and with another turn running in the chat all the while. The
+ *  host-activity event is the leg to bound remote chats; the live notice fills
+ *  in only when this window could not save the row at all. */
+function recordUnstartedBusPrompt(
+  facade: ForgeHostFacade,
+  conversationId: string,
+  options: InboxMessageOptions | undefined,
+  prompt: string,
+  error: string,
+): void {
+  const source = options?.jobName
+    ? `job "${options.jobName}"`
+    : options?.from
+      ? `agent bus sender "${options.from}"`
+      : 'an agent';
+  const text =
+    `Forge: ${source} could not start a turn in this chat: ${error}. ` +
+    'This message was not added to the chat and no turn ran from it. It was:\n' +
+    `${prompt.slice(0, 1_200)}${prompt.length > 1_200 ? '…' : ''}`;
+  if (!facade.recordConversationNotice(conversationId, text))
+    facade.showConversationNotice(conversationId, text);
+  facade.emitHostActivity?.({ conversationId, kind: 'failure', text });
+}
+
 export async function submitBusMessage(
   facade: ForgeHostFacade,
   prompt: string,
@@ -369,13 +404,32 @@ export async function submitBusMessage(
       ? unattendedConversations.mark(conversationId, job)
       : undefined;
   let outcome: Awaited<ReturnType<ForgeHostFacade['send']>>;
+  // A bus prompt is machine-authored — a chat, a job or a CLI session wrote it,
+  // not the owner — so it is never the composer's draft. Tagging it HERE is what
+  // keeps a failed backend start from pasting somebody else's prompt into the
+  // input line (`ProviderTurn` and `cloudProviderTurn` restore a prompt only
+  // when it carries no origin and no sender), and `onStarted` — which runs after
+  // the backend was acquired and the prompt committed, not before `submit` — is
+  // the only thing that can honestly answer "did the turn start?".
+  let committed = false;
+  const sendOptions: FacadeSendOptions = {
+    ...(options?.sender ? { sender: options.sender } : { origin: { kind: 'chat' } as const }),
+    onStarted: () => {
+      committed = true;
+      options?.onAdmission?.({ kind: 'admitted' });
+    },
+  };
   try {
-    outcome = options?.sender
-      ? await facade.send(conversationId, prompt, undefined, { sender: options.sender })
-      : await facade.send(conversationId, prompt);
+    outcome = await facade.send(conversationId, prompt, undefined, sendOptions);
+  } catch (error) {
+    if (!committed)
+      recordUnstartedBusPrompt(facade, conversationId, options, prompt, describeError(error));
+    throw error;
   } finally {
     marker?.dispose();
   }
+  if (outcome.kind === 'failed' && !committed)
+    recordUnstartedBusPrompt(facade, conversationId, options, prompt, outcome.error);
   return outcome.kind === 'failed'
     ? {
         kind: 'failed',

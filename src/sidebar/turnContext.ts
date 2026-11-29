@@ -41,6 +41,7 @@ import { renderMemoryIndexBlock } from '../tools/memoryTools';
 const OPEN = '[Forge turn context, as of this message]';
 
 export interface TurnContextState {
+  nextSuggestion?: boolean;
   /** Absolute path of the active editor, if any. */
   activeFile?: string | undefined;
   /**
@@ -68,6 +69,8 @@ export interface TurnContextState {
 }
 
 type TurnContextRenderState = TurnContextState & { planUnchanged?: boolean };
+export const NEXT_SUGGESTION_RULE =
+  'If this reply ends your turn (no tool call in it), put one last line <next>…</next> with the short message the user will most likely send next, in their words, at most 12 words. Leave it out if nothing obvious follows.';
 
 /**
  * Delimited so the model can tell Forge-generated state from something the
@@ -77,6 +80,7 @@ type TurnContextRenderState = TurnContextState & { planUnchanged?: boolean };
  */
 function renderTurnContext(state: TurnContextRenderState): string | undefined {
   const parts: string[] = [];
+  if (state.nextSuggestion) parts.push(NEXT_SUGGESTION_RULE);
   if (state.currentDate) {
     parts.push(`Today's date: ${state.currentDate} (monitor_execution reports the wall clock).`);
   }

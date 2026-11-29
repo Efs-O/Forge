@@ -64,6 +64,15 @@ export interface State {
   thinkingDisplay: ThinkingDisplayMode;
   /** Tool calls still being written, per conversation (`pendingToolCalls.ts`). */
   pendingToolCallsById: PendingToolCalls;
+  /**
+   * The host's suggested next prompt for each conversation
+   * (`useNextSuggestion.ts`). Keyed because the hint belongs to the chat whose
+   * turn just ended: a background chat's `DONE` would otherwise fill the
+   * composer the owner is typing in with a next message for a different task.
+   * Memory only — nothing here is written to disk, and a reload shows no hint,
+   * because the suggestion described a turn that is already over.
+   */
+  nextSuggestionById: Map<string, string>;
 }
 
 export const initialState: State = {
@@ -87,6 +96,7 @@ export const initialState: State = {
   remote: { transports: [], paired: false },
   activityView: 'full',
   thinkingDisplay: 'collapsed',
+  nextSuggestionById: new Map(),
 };
 
 /** Derived view helpers — used by App.tsx */
@@ -115,7 +125,22 @@ export type Action =
   | { type: 'NOTICE'; message: string; convId?: string; preformatted?: boolean }
   | { type: 'REASONING_TOKEN'; text: string; createdAt?: number; convId?: string }
   | { type: 'GENERATION_STARTED'; convId?: string }
-  | { type: 'DONE'; convId?: string; finishReason?: string | null }
+  | {
+      type: 'DONE';
+      convId?: string;
+      finishReason?: string | null;
+      /**
+       * The host's next-prompt suggestion, present only on the one `done` that
+       * ends an eligible turn successfully. Absent everywhere else — a
+       * cancelled, failed, tool-call or length-truncated turn supplies nothing,
+       * so the webview never guesses a hint from the answer text.
+       */
+      nextSuggestion?: string;
+    }
+  /** The owner typed over, sent, attached to, or accepted the hint: forget it. */
+  | { type: 'NEXT_SUGGESTION_CLEARED'; convId?: string }
+  /** The owner switched tab: every stored hint is now out of context. */
+  | { type: 'NEXT_SUGGESTION_CLEARED_ALL' }
   | {
       type: 'TOOL_CALL_PROGRESS';
       convId?: string;

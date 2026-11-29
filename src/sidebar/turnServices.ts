@@ -105,6 +105,7 @@ export interface TurnServices {
     checkpoint: CheckpointSession,
     withQuestionWait?: QuestionWaitRunner,
     getApiKey?: () => string | undefined,
+    nextSuggestion?: boolean,
   ) => Promise<ToolCallingLoopResult>;
   waitForCancelledTurns: () => Promise<void>;
   /** Associates an out-of-band model request with its owning conversation when
@@ -133,6 +134,7 @@ export function makeRunModelTurn(
     checkpoint,
     withQuestionWait,
     getApiKey,
+    nextSuggestion,
   ) =>
     run(getServices(), {
       resolveBaseUrl,
@@ -145,6 +147,7 @@ export function makeRunModelTurn(
       checkpoint,
       ...(withQuestionWait ? { withQuestionWait } : {}),
       ...(getApiKey ? { getApiKey } : {}),
+      ...(nextSuggestion ? { nextSuggestion: true } : {}),
     });
 }
 

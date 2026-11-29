@@ -1,3 +1,4 @@
+import { readAgentState, writeAgentState } from './sessionAgentState';
 import type { Memento } from 'vscode';
 import { repairInterruptedToolCalls } from './interruptedToolCalls';
 import type { CompactionState } from './compactionTypes';
@@ -140,8 +141,7 @@ export function persistedToRuntime(p: ConversationPersisted): ConversationRuntim
     updatedAt: p.updatedAt,
     ...persistedRetentionState(p),
     messages: repairInterruptedToolCalls(chatMessagesFromSlim(p.messages)),
-    ...(p.agentLinks !== undefined ? { agentLinks: { ...p.agentLinks } } : {}),
-    ...(p.recovery_reply_route !== undefined ? { recoveryReplyRoute: p.recovery_reply_route } : {}),
+    ...readAgentState(p),
     ...(p.opened_by !== undefined ? { opened_by: p.opened_by } : {}),
     ...(p.active_model !== undefined ? { active_model: p.active_model } : {}),
     ...(p.cli_sessions !== undefined ? { cli_sessions: { ...p.cli_sessions } } : {}),
@@ -201,8 +201,7 @@ function conversationToPersisted(c: ConversationRuntime): ConversationPersisted 
     updatedAt: c.updatedAt,
     ...runtimeRetentionState(c),
     messages: slimPersistMessages(c.messages),
-    ...(c.agentLinks !== undefined ? { agentLinks: { ...c.agentLinks } } : {}),
-    ...(c.recoveryReplyRoute !== undefined ? { recovery_reply_route: c.recoveryReplyRoute } : {}),
+    ...writeAgentState(c),
     ...(c.opened_by !== undefined ? { opened_by: c.opened_by } : {}),
     ...(c.active_model !== undefined ? { active_model: c.active_model } : {}),
     ...(c.cli_sessions !== undefined ? { cli_sessions: { ...c.cli_sessions } } : {}),

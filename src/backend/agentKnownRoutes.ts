@@ -15,6 +15,7 @@
  *  import back would tie the two modules together. Every field here is only ever
  *  tested for being set, never called, so the precise signature is not this
  *  gate's business. */
+import { bridgeSurface } from '../agentBus/agentBridgeRegistry';
 export interface AgentRouteAvailability {
   stopForge?: unknown;
   prepareReload?: unknown;
@@ -33,6 +34,10 @@ export interface AgentRouteAvailability {
 /** True when `route` is a path this window is wired to answer. */
 export function isKnownAgentRoute(route: string, deps: AgentRouteAvailability): boolean {
   return (
+    (['/agent/peer/who', '/agent/peer/send', '/agent/peer/verdict', '/agent/peer/ack'].includes(
+      route,
+    ) &&
+      bridgeSurface()?.enabled() === true) ||
     route === '/agent/message' ||
     route === '/agent/holds-link' ||
     route === '/agent/reply' ||

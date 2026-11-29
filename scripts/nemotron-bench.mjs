@@ -85,19 +85,27 @@ function insideRoot(path) {
 async function loadForgeToolDefinitions() {
   const temp = mkdtempSync(resolve(tmpdir(), 'nemotron-bench-schema-'));
   const outfile = resolve(temp, 'tool-host.cjs');
-  await build({
-    entryPoints: [resolve(ROOT, 'src', 'benchmark', 'toolHost.ts')],
-    outfile,
-    bundle: true,
-    format: 'cjs',
-    platform: 'node',
-    target: 'node20',
-    logLevel: 'warning',
-  });
-  const module = await import(pathToFileURL(outfile).href);
-  const workspace = mkdtempSync(resolve(tmpdir(), 'nemotron-bench-workspace-'));
-  const host = module.createBenchmarkToolHost(workspace);
-  return { definitions: host.definitions(), workspace, cleanup: () => rmSync(temp, { recursive: true, force: true }) };
+  let workspace;
+  try {
+    await build({
+      entryPoints: [resolve(ROOT, 'src', 'benchmark', 'toolHost.ts')],
+      outfile,
+      bundle: true,
+      format: 'cjs',
+      platform: 'node',
+      target: 'node20',
+      alias: { vscode: resolve(ROOT, 'test/support/vscode.ts') },
+      logLevel: 'warning',
+    });
+    const module = await import(pathToFileURL(outfile).href);
+    workspace = mkdtempSync(resolve(tmpdir(), 'nemotron-bench-workspace-'));
+    const host = module.createBenchmarkToolHost(workspace);
+    return { definitions: host.definitions(), workspace, cleanup: () => rmSync(temp, { recursive: true, force: true }) };
+  } catch (error) {
+    if (workspace) rmSync(workspace, { recursive: true, force: true });
+    rmSync(temp, { recursive: true, force: true });
+    throw error;
+  }
 }
 
 async function jsonRequest(url, init) {

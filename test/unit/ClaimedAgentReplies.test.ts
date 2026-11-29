@@ -2,7 +2,12 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { AgentInbox, type BusTurnEnd, type InboxHost, type InboxMessageOptions } from '../../src/agentBus/agentInbox';
+import {
+  AgentInbox,
+  type BusTurnEnd,
+  type InboxHost,
+  type InboxMessageOptions,
+} from '../../src/agentBus/agentInbox';
 import { forgeInboundPrompt } from '../../src/agentBus/busContent';
 import { readVerdictArtifact } from '../../src/agentMesh/verdictArtifact';
 import { makeAgentReplyLifecycle } from '../../src/agentLinks/agentReplyLifecycle';
@@ -47,17 +52,17 @@ function queuedInbox(): AgentInbox {
 }
 
 function acceptSender(inbox: AgentInbox, target: string, pendingReplyId: string): void {
-  inbox.accept(
-    forgeInboundPrompt('claude', 'Review the patch.', sender),
-    'claude',
-    false,
-    { sender, targetConversationId: target, pendingReplyId },
-  );
+  inbox.accept(forgeInboundPrompt('claude', 'Review the patch.', sender), 'claude', false, {
+    sender,
+    targetConversationId: target,
+    pendingReplyId,
+  });
 }
 
 function fakeHandlers(inbox: AgentInbox, emitHostActivity = vi.fn()) {
   const started = vi.fn();
   const finished = vi.fn();
+  const batched = vi.fn();
   const facade = { emitHostActivity } as unknown as ForgeHostFacade;
   const handlers = createAgentBusMidTurnReplies({
     inbox,
@@ -67,13 +72,36 @@ function fakeHandlers(inbox: AgentInbox, emitHostActivity = vi.fn()) {
       onAgentTurnFinished: async (options: InboxMessageOptions, end: BusTurnEnd) => {
         finished(options, end);
       },
+      onAgentTurnsFinished: async (turns: InboxMessageOptions[], end: BusTurnEnd) => {
+        await batched(turns, end);
+      },
     },
   });
   replyHandlers.push(handlers);
-  return { handlers, started, finished, facade, emitHostActivity };
+  return { handlers, started, finished, batched, facade, emitHostActivity };
 }
 
 describe('claimed agent-bus replies', () => {
+  it('retries failed logical outcomes separately from later claims', async () => {
+    const inbox = queuedInbox();
+    const { handlers, batched } = fakeHandlers(inbox);
+    acceptSender(inbox, 'chat-1', 'old-reply');
+    await handlers.source('chat-1');
+    batched.mockRejectedValueOnce(new Error('snapshot refused'));
+    await handlers.settled('chat-1', { kind: 'completed', finalText: 'old answer' });
+    acceptSender(inbox, 'chat-1', 'new-reply');
+    await handlers.source('chat-1');
+    await handlers.settled('chat-1', { kind: 'failed', error: 'new failure' });
+    expect(batched).toHaveBeenCalledTimes(3);
+    expect(batched.mock.calls[1]).toEqual([
+      [expect.objectContaining({ pendingReplyId: 'old-reply' })],
+      { kind: 'completed', finalText: 'old answer' },
+    ]);
+    expect(batched.mock.calls[2]).toEqual([
+      [expect.objectContaining({ pendingReplyId: 'new-reply' })],
+      { kind: 'failed', error: 'new failure' },
+    ]);
+  });
   it('starts the durable reply at claim and mirrors the shared Telegram activity text', async () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-claimed-agent-reply-'));
     temporaryRoots.push(root);
@@ -109,7 +137,10 @@ describe('claimed agent-bus replies', () => {
     const claimed = await handlers.source('chat-1');
 
     expect(claimed.messages).toEqual([
-      expect.objectContaining({ content: expect.stringContaining('Review the patch.'), midTurn: true }),
+      expect.objectContaining({
+        content: expect.stringContaining('Review the patch.'),
+        midTurn: true,
+      }),
     ]);
     expect(pending.list()).toMatchObject([{ exchangeId: record.exchangeId, state: 'running' }]);
     expect(showConversationNotice).toHaveBeenCalledWith(
@@ -124,31 +155,50 @@ describe('claimed agent-bus replies', () => {
   });
 
   it.each([
-    ['completed', { kind: 'completed', finalText: 'final answer' }, { kind: 'completed', finalText: 'final answer' }],
-    ['failed', { kind: 'failed', error: 'provider failed', finalText: 'partial' }, { kind: 'failed', error: 'provider failed', finalText: 'partial' }],
-    ['cancelled', { kind: 'cancelled', finalText: 'partial' }, { kind: 'cancelled', finalText: 'partial' }],
-    ['interrupted', { kind: 'interrupted', finalText: 'partial' }, { kind: 'interrupted', finalText: 'partial' }],
-  ] as const)('settles a claimed reply with the chain’s %s outcome', async (_kind, rawOutcome, expected) => {
-    const inbox = queuedInbox();
-    acceptSender(inbox, 'chat-1', 'reply-1');
-    const { handlers, finished } = fakeHandlers(inbox);
-    const outcome = rawOutcome as ForgeRequestOutcome;
-    await handlers.source('chat-1');
+    [
+      'completed',
+      { kind: 'completed', finalText: 'final answer' },
+      { kind: 'completed', finalText: 'final answer' },
+    ],
+    [
+      'failed',
+      { kind: 'failed', error: 'provider failed', finalText: 'partial' },
+      { kind: 'failed', error: 'provider failed', finalText: 'partial' },
+    ],
+    [
+      'cancelled',
+      { kind: 'cancelled', finalText: 'partial' },
+      { kind: 'cancelled', finalText: 'partial' },
+    ],
+    [
+      'interrupted',
+      { kind: 'interrupted', finalText: 'partial' },
+      { kind: 'interrupted', finalText: 'partial' },
+    ],
+  ] as const)(
+    'settles a claimed reply with the chain’s %s outcome',
+    async (_kind, rawOutcome, expected) => {
+      const inbox = queuedInbox();
+      acceptSender(inbox, 'chat-1', 'reply-1');
+      const { handlers, batched } = fakeHandlers(inbox);
+      const outcome = rawOutcome as ForgeRequestOutcome;
+      await handlers.source('chat-1');
 
-    await handlers.settled('chat-1', outcome);
+      await handlers.settled('chat-1', outcome);
 
-    expect(finished).toHaveBeenCalledOnce();
-    expect(finished).toHaveBeenCalledWith(
-      expect.objectContaining({ pendingReplyId: 'reply-1' }),
-      expected,
-    );
-  });
+      expect(batched).toHaveBeenCalledOnce();
+      expect(batched).toHaveBeenCalledWith(
+        [expect.objectContaining({ pendingReplyId: 'reply-1' })],
+        expected,
+      );
+    },
+  );
 
   it('gives every sender message claimed into one turn the same final answer once', async () => {
     const inbox = queuedInbox();
     acceptSender(inbox, 'chat-1', 'reply-1');
     acceptSender(inbox, 'chat-1', 'reply-2');
-    const { handlers, started, finished } = fakeHandlers(inbox);
+    const { handlers, started, batched } = fakeHandlers(inbox);
     const answer: ForgeRequestOutcome = { kind: 'completed', finalText: 'shared answer' };
     const claimed = await handlers.source('chat-1');
 
@@ -156,15 +206,14 @@ describe('claimed agent-bus replies', () => {
 
     expect(claimed.messages).toHaveLength(2);
     expect(started).toHaveBeenCalledTimes(2);
-    expect(finished).toHaveBeenCalledTimes(2);
-    expect(finished).toHaveBeenNthCalledWith(
-      1,
-      expect.objectContaining({ pendingReplyId: 'reply-1' }),
-      { kind: 'completed', finalText: 'shared answer' },
-    );
-    expect(finished).toHaveBeenNthCalledWith(
-      2,
-      expect.objectContaining({ pendingReplyId: 'reply-2' }),
+    // One settlement call for the whole claimed set: this is the seam that keeps
+    // a turn that answered seventeen messages from sending seventeen payloads.
+    expect(batched).toHaveBeenCalledOnce();
+    expect(batched).toHaveBeenCalledWith(
+      [
+        expect.objectContaining({ pendingReplyId: 'reply-1' }),
+        expect.objectContaining({ pendingReplyId: 'reply-2' }),
+      ],
       { kind: 'completed', finalText: 'shared answer' },
     );
   });
@@ -172,7 +221,7 @@ describe('claimed agent-bus replies', () => {
   it('finishes a claimed reply from the shared conversation-settled event', async () => {
     const inbox = queuedInbox();
     acceptSender(inbox, 'chat-1', 'reply-1');
-    const { handlers, finished } = fakeHandlers(inbox);
+    const { handlers, batched } = fakeHandlers(inbox);
     settledSubscriptions.push(subscribeConversationSettled(handlers.settled));
     await handlers.source('chat-1');
 
@@ -181,26 +230,26 @@ describe('claimed agent-bus replies', () => {
       finalText: 'answer from the running turn',
     });
 
-    expect(finished).toHaveBeenCalledOnce();
-    expect(finished).toHaveBeenCalledWith(
-      expect.objectContaining({ pendingReplyId: 'reply-1' }),
-      { kind: 'completed', finalText: 'answer from the running turn' },
-    );
+    expect(batched).toHaveBeenCalledOnce();
+    expect(batched).toHaveBeenCalledWith([expect.objectContaining({ pendingReplyId: 'reply-1' })], {
+      kind: 'completed',
+      finalText: 'answer from the running turn',
+    });
   });
 
   it('settles claimed replies only for the conversation whose chain ended', async () => {
     const inbox = queuedInbox();
     acceptSender(inbox, 'chat-A', 'reply-A');
     acceptSender(inbox, 'chat-B', 'reply-B');
-    const { handlers, finished } = fakeHandlers(inbox);
+    const { handlers, batched } = fakeHandlers(inbox);
     await handlers.source('chat-A');
     await handlers.source('chat-B');
 
     await handlers.settled('chat-A', { kind: 'completed', finalText: 'answer A' });
 
-    expect(finished).toHaveBeenCalledOnce();
-    expect(finished).toHaveBeenCalledWith(
-      expect.objectContaining({ pendingReplyId: 'reply-A', targetConversationId: 'chat-A' }),
+    expect(batched).toHaveBeenCalledOnce();
+    expect(batched).toHaveBeenCalledWith(
+      [expect.objectContaining({ pendingReplyId: 'reply-A', targetConversationId: 'chat-A' })],
       { kind: 'completed', finalText: 'answer A' },
     );
   });
@@ -210,7 +259,9 @@ describe('claimed agent-bus replies', () => {
     temporaryRoots.push(root);
     const pending = new PendingAgentReplies(root);
     const record = pending.create(sender, 'chat-1', '/workspace');
-    let recoveryReplyRoute: import('../../src/agentLinks/pendingAgentReplies').RecoveryReplyRoute | undefined;
+    let recoveryReplyRoute:
+      | import('../../src/agentLinks/pendingAgentReplies').RecoveryReplyRoute
+      | undefined;
     const facade = {
       status: () => ({ conversations: [{ id: 'chat-1', title: 'Review chat' }] }),
       getAgentLink: () => undefined,

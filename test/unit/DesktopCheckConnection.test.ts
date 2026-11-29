@@ -738,4 +738,147 @@ describe('Forge: Check connection', () => {
     expect(String(message)).toMatch(/first link that is broken is: Config/);
     expect(ui.shown).toEqual([[message, { modal: true }]]);
   });
+
+  /** The refresh trigger (docs/plans/DESKTOP_MODEL_REFRESH_PLAN.md): a validated
+   *  `/models` inventory counts as success for the refresh even when a LATER link
+   *  in the walk goes red, because what a refresh needs is the starter link — and
+   *  the inventory travels with the callback, so the refresh does not dial twice. */
+  it('hands the validated starter inventory to the desktop refresh when a later link fails', async () => {
+    const snapshots: Array<{ answeredStarter: string; rows: unknown[]; sharedPort: number | null }> =
+      [];
+    const starterUrl = 'http://127.0.0.1:59011';
+    const config = laptopConfig(starterUrl, 'http://127.0.0.1:59012', 8798);
+    const deps: DesktopCheckDeps = {
+      getConfig: () => config,
+      runTailscale: fakeTailscale(async () => statusJson({ peers: [] })),
+      // The starter answers; nothing answers the relay, so the walk goes red
+      // AFTER the inventory was validated.
+      fetchImpl: fakeFetch({ [`${starterUrl}/models`]: () => starterRows() }, []),
+      relayPort: 59012,
+      onStarterSnapshot: (snapshot) => {
+        snapshots.push(snapshot);
+      },
+    };
+    const message = await runCheck(deps, new AbortController().signal);
+
+    expect(message).toMatch(/first link that is broken is: Cloud relay/);
+    expect(snapshots).toHaveLength(1);
+    expect(snapshots[0]!.answeredStarter).toBe(starterUrl);
+    expect(snapshots[0]!.sharedPort).toBe(8798);
+    expect((snapshots[0]!.rows as Array<{ name: string }>).map((row) => row.name)).toEqual([
+      'gemma-iq3s',
+      'strata-iq3s',
+      'llama3',
+    ]);
+  });
+
+  /** One unreadable row beside good ones is not handed over at all: a refresh that
+   *  saw the list without it would read that model as gone and delete the laptop's
+   *  entry for it. The walk itself is untouched — the fifth link reads the
+   *  desktop's answer directly, so a defect in the refresh's input cannot blind
+   *  the check the owner actually asked for. */
+  it('does not hand an unreadable model list to the refresh, and still reports every link', async () => {
+    const snapshots: Array<{
+      answeredStarter: string;
+      rows: unknown[];
+      sharedPort: number | null;
+    }> = [];
+    const starterUrl = 'http://127.0.0.1:59017';
+    const deps: DesktopCheckDeps = {
+      getConfig: () => laptopConfig(starterUrl, 'http://127.0.0.1:59018', 8798),
+      runTailscale: fakeTailscale(async () => statusJson({ peers: [] })),
+      // `hy3` is reported, but with no `remote` flag: Forge cannot tell whether the
+      // desktop will serve it, so it has no basis to add, keep or remove anything.
+      fetchImpl: fakeFetch(
+        {
+          [`${starterUrl}/models`]: () =>
+            starterRows([{ name: 'hy3', context: 131072, capabilities: ['tool-call'] }]),
+        },
+        [],
+      ),
+      relayPort: 59018,
+      onStarterSnapshot: (snapshot) => {
+        snapshots.push(snapshot);
+      },
+    };
+    const message = await runCheck(deps, new AbortController().signal);
+
+    expect(snapshots).toEqual([]);
+    expect(message).toMatch(/first link that is broken is: Cloud relay/);
+    expect(message).toMatch(
+      /all 2 models this laptop dials are servable on the desktop \(gemma-iq3s, strata-iq3s\)/,
+    );
+  });
+
+  it('refuses a contradictory identity the same way: no callback, walk intact', async () => {
+    const snapshots: unknown[] = [];
+    const starterUrl = 'http://127.0.0.1:59019';
+    const deps: DesktopCheckDeps = {
+      getConfig: () => laptopConfig(starterUrl, 'http://127.0.0.1:59020', 8798),
+      runTailscale: fakeTailscale(async () => statusJson({ peers: [] })),
+      fetchImpl: fakeFetch(
+        {
+          [`${starterUrl}/models`]: () =>
+            starterRows([
+              { name: 'hy3', remote: true },
+              { name: 'hy3', remote: false, reason: 'not_local' },
+            ]),
+        },
+        [],
+      ),
+      relayPort: 59020,
+      onStarterSnapshot: (snapshot) => {
+        snapshots.push(snapshot);
+      },
+    };
+    const message = await runCheck(deps, new AbortController().signal);
+    expect(snapshots).toEqual([]);
+    expect(message).toMatch(/first link that is broken is: Cloud relay/);
+  });
+
+  /** The same hole on the check's side: `listStarterModels` filters non-object
+   *  rows out of `models`, so the hand-off has to carry `rawModels` — otherwise a
+   *  `null` row vanishes here too and the refresh deletes the entry for it. The
+   *  walk keeps reading the filtered view, so its diagnostics do not change. */
+  it('hands the raw answer, junk included, so a null row stops the refresh too', async () => {
+    const snapshots: unknown[] = [];
+    const starterUrl = 'http://127.0.0.1:59021';
+    const junk: unknown = null;
+    const deps: DesktopCheckDeps = {
+      getConfig: () => laptopConfig(starterUrl, 'http://127.0.0.1:59022', 8798),
+      runTailscale: fakeTailscale(async () => statusJson({ peers: [] })),
+      fetchImpl: fakeFetch(
+        { [`${starterUrl}/models`]: () => starterRows([junk as Record<string, unknown>]) },
+        [],
+      ),
+      relayPort: 59022,
+      onStarterSnapshot: (snapshot) => {
+        snapshots.push(snapshot);
+      },
+    };
+    const message = await runCheck(deps, new AbortController().signal);
+    expect(snapshots).toEqual([]);
+    expect(message).toMatch(/first link that is broken is: Cloud relay/);
+    expect(message).toMatch(
+      /all 2 models this laptop dials are servable on the desktop \(gemma-iq3s, strata-iq3s\)/,
+    );
+  });
+
+  /** A refresh that throws is the service's problem, not the owner's path: the
+   *  walk must still answer the question they asked. */
+  it('a refresh that throws is not reported as a broken link', async () => {
+    const starterUrl = 'http://127.0.0.1:59013';
+    const deps: DesktopCheckDeps = {
+      getConfig: () => laptopConfig(starterUrl, 'http://127.0.0.1:59014', 8798),
+      runTailscale: fakeTailscale(async () => statusJson({ peers: [] })),
+      fetchImpl: fakeFetch({ [`${starterUrl}/models`]: () => starterRows() }, []),
+      relayPort: 59014,
+      onStarterSnapshot: () => {
+        throw new Error('the write was refused');
+      },
+    };
+    const message = await runCheck(deps, new AbortController().signal);
+    expect(message).toMatch(/first link that is broken is: Cloud relay/);
+    expect(message).not.toMatch(/the write was refused/);
+  });
 });

@@ -177,6 +177,9 @@ overlaps with an existing owner, extend the owner instead.
 | Pending background ask_agent exchanges (memory-only registry, cancel, end-of-turn notice) | `src/agentLinks/pendingAgentAsks.ts` |
 | VS Code panel opening + linked-agent runtime | `src/agentLinks/askAgentRuntime.ts` |
 | Inbound linked-agent reply and crash recovery | `src/agentLinks/agentReplyLifecycle.ts` |
+| Bounded multi-reply settlement and cohort replay | `src/agentLinks/agentReplyBatch.ts` |
+| Streaming/final next-message suffix grammar | `src/llm/NextSuggestionStripper.ts` |
+| Authoritative reply cohorts and atomic recovery claims | `src/agentLinks/replyCohorts.ts` |
 | Durable inbound pending-reply records | `src/agentLinks/pendingAgentReplies.ts` |
 | Inbound session-to-chat routing (`say` to the chat last addressed, `--to` any linked chat, `--new` adds one) | `src/agentLinks/inboundAgentRouting.ts` |
 | Per-window agent-bus endpoint files | `src/agentBus/windowEndpoints.ts` |
@@ -470,6 +473,10 @@ overlaps with an existing owner, extend the owner instead.
 | The one reader of the peer list in `tailscale status --json` (`Peer` object keyed by node key; `DNSName`/`HostName`), shared by Connect and Check connection | `src/vscode/tailscalePeers.ts` |
 | The once-per-laptop-window keeping-up notice: one read, one "Add them", "Not now" remembered for the window only | `src/vscode/desktopKeepingUp.ts` |
 | The laptop's "Check connection": the five-link walk, the first broken link named in plain words, the address choice reused from `RemoteStarterRoute`, nothing started and nothing written | `src/vscode/desktopCheckConnection.ts` |
+| Desktop model metadata projection and omitted owned fields | `src/vscode/desktopModelMetadata.ts` |
+| Desktop refresh ownership, changes, refusals and snapshot guard | `src/vscode/desktopRefreshPlan.ts` |
+| Atomic desktop refresh write, snapshot check and verification | `src/vscode/desktopRefreshWrite.ts` |
+| Shared desktop refresh triggers, coalescing, confirmation and cancellation | `src/vscode/desktopRefreshService.ts` |
 | This computer's `tailscale status --json` for Check connection: the daemon's state, the peers it sees (offline ones kept), and which dial addresses are tailnet rather than LAN | `src/vscode/desktopCheckTailscale.ts` |
 | Desktop "Share this computer" and "Stop sharing": the confirmed dialog, the one comment-preserving switch write, the two `serve` changes and the window kinds that do nothing at all | `src/vscode/desktopShare.ts` |
 | What Share and Stop sharing decide: which two ports are shared and which two are never named, the two config switches, the created blocks' required fields, and which shares the run leaves still open | `src/vscode/desktopSharePlan.ts` |
@@ -983,6 +990,8 @@ the configured override stays the existing `video.ffmpeg_path` key.
 | Job reference resolution (exact id/name, then substring) shared by `manage_jobs` and `/job` | `src/jobs/jobRefResolver.ts` |
 | Discuss chat seeding (`manage_jobs` + `/job chat`)         | `src/jobs/jobDiscuss.ts`                                       |
 | `agent_task` runner (unattended agent turn)                 | `src/jobs/agentTask.ts`                                        |
+| Scheduled occurrence timing, durable completion snapshots and append-before-cleanup | `src/jobs/jobTiming.ts` |
+| Synchronous cross-window run-log locking, idempotent append/fsync and row reads | `src/jobs/jobRunLog.ts` |
 | Sessions panel Jobs tab: what the store says, as one snapshot | `src/jobs/jobPanelSnapshot.ts` (push bridge: `src/sidebar/jobPanelUpdates.ts`) |
 | Agent task prompt and final result parsing                  | `src/jobs/agentTaskPrompt.ts`                                  |
 | `agent_task` durable run state (config backup path, crash recovery) | `src/jobs/agentTaskState.ts`                                   |
@@ -1018,6 +1027,7 @@ the configured override stays the existing `video.ffmpeg_path` key.
 | Inbound agent messages → Forge turns (queue)               | `src/agentBus/agentInbox.ts`                                   |
 | Inbound queue mid-turn eligibility, release + arrival listeners | `src/agentBus/agentInboxMidTurn.ts`                          |
 | Inbound queue scan serialization and rescan scheduling      | `src/agentBus/agentInboxScanScheduler.ts`                     |
+| Bounded peer startup receipts and strict receipt validation | `src/agentBus/agentAdmissionReceipt.ts` |
 | Which chat an inbound bus message lands in (sender affinity) | `src/agentBus/busTarget.ts`                                    |
 | Plain-text bus status, queue and transcript answers      | `src/agentBus/busStatusView.ts`                                |
 | `/agent/message` + `/agent/reply` routes, endpoint.json    | `src/backend/agentRoutes.ts`                                   |
@@ -1101,3 +1111,34 @@ the configured override stays the existing `video.ffmpeg_path` key.
 | The "keys are per computer" sentence on every missing-secret message | `src/util/secretHint.ts` |
 | The ports `fetch()` refuses before it contacts anything (WHATWG blocked list) | `src/util/fetchBlockedPorts.ts`; rebinders: `src/jobs/actions/llamacppInstall.ts` (`findFreePort`) and `test/support/listenLoopback.ts` |
 | Where a past-session lookup lives (raw logs, memento keys, the open body file) | `docs/WORKSPACE_FORENSICS.md`; `test/unit/SessionForensicsDocs.test.ts` keeps that doc and the starter `FORGE.md` text agreeing |
+
+## Paired agents and prompt metadata
+
+| Concern | Owner |
+| --- | --- |
+| Paired bridge listener: authentication and four bounded HTTP routes | `src/agentBus/AgentBridgeServer.ts` |
+| Bounded paired-peer transport and durable outgoing request/result custody | `src/agentBus/agentBridgeClient.ts` |
+| Durable inbound admission, execution ownership and cancellation | `src/agentBus/agentBridgeDispatch.ts` |
+| Persisted bridge provenance and reply-delivery marker schemas | `src/agentBus/agentBridgeMarker.ts` |
+| Bridge native submissions through the existing inbox and mid-turn drain | `src/agentBus/agentBridgeNativeInbox.ts` |
+| Bridge wire schemas, pairing identities, hashes and signed hop proofs | `src/agentBus/agentBridgeProtocol.ts` |
+| Durable bridge journal record and source-custody validation | `src/agentBus/agentBridgeRecords.ts` |
+| Per-window bridge capability seam and marked-source API guards | `src/agentBus/agentBridgeRegistry.ts` |
+| Native and configured new Codex task adapters with startup evidence | `src/agentBus/agentBridgeRuntime.ts` |
+| Trusted local provenance to signed outbound thread derivation | `src/agentBus/agentBridgeSource.ts` |
+| Atomic bridge journals, idempotency, retention and acknowledgement tombstones | `src/agentBus/agentBridgeStore.ts` |
+| Authenticated local machine-target routes using the bridge service | `src/backend/agentPeerRoutes.ts` |
+| Owner-only bridge configuration and peer/control-port boundaries | `src/config/agentBridgeSchema.ts` |
+| Sidebar bridge persistence and machine-origin reply integration | `src/sidebar/bridgeSidebarHooks.ts` |
+| Trusted owner-input provenance for next-prompt eligibility | `src/sidebar/nextSuggestionEligibility.ts` |
+| Bridge workspace ownership, listener generation and lifecycle assembly | `src/vscode/agentBridgeActivation.ts` |
+| Crash-aware machine-result representation and reply admission | `src/vscode/agentBridgeReplyDelivery.ts` |
+| Owner pairing UI and SecretStorage generation fencing | `src/vscode/agentBridgeSetup.ts` |
+| Real window native/CLI runtime assembly and persisted task bindings | `src/vscode/agentBridgeWindowRuntime.ts` |
+| Source-scoped target capabilities, local routes and result monitoring | `src/vscode/agentBridgeWindowSurface.ts` |
+| Memory-only active-chat suggestion state and stale DONE rejection | `webview-ui/src/nextSuggestionState.ts` |
+| Composer hint selection and chat-switch clearing | `webview-ui/src/components/useNextSuggestion.ts` |
+| Slash-menu keyboard precedence before composer hint acceptance | `webview-ui/src/components/slashMenuKeys.ts` |
+| Display-only persisted conversation message shapes | `src/sidebar/sessionDisplayTypes.ts` |
+| Read-only historical bridge and controller provenance recovery | `src/vscode/agentBridgeProvenanceRecovery.ts` |
+| Persisted agent links, recovery routing and bridge custody projections | `src/sidebar/sessionAgentState.ts` |

@@ -8,6 +8,7 @@ import * as atomicWrites from '../../src/util/atomicWrite';
 import { HistoryArchive, HISTORY_ARCHIVE_FILE } from '../../src/sidebar/HistoryArchive';
 import { OPEN_CONVERSATIONS_KEY_V2 } from '../../src/sidebar/openConversationsPersistence';
 import { loadSidebarSession, saveSidebarSession } from '../../src/sidebar/sessionPersistence';
+import { createBridgePairing, rootProof } from '../../src/agentBus/agentBridgeProtocol';
 import {
   ACTIVE_ID_KEY,
   runtimeToPersisted,
@@ -128,10 +129,66 @@ describe('open conversations persistence', () => {
     return directory;
   }
 
+  it('persists bridge and hint metadata-only edits and normalizes signatures across reload', async () => {
+    const directory = tempDirectory();
+    const archive = archiveFor(directory);
+    const value = chat('active', 'Answer');
+    value.clanker = false;
+    value.messages[0] = { role: 'assistant', content: 'Answer' };
+    const current = sidebar([value]);
+    const store: Record<string, unknown> = {};
+    const memento = makeMemento(store);
+    await saveSidebarSession(memento, current, archive);
+    const workspace = '11111111-1111-4111-8111-111111111111';
+    const exchange = '33333333-3333-4333-8333-333333333333';
+    const pair = createBridgePairing(workspace, '22222222-2222-4222-8222-222222222222');
+    value.bridgeMarker = {
+      pair_id: pair.pair_id,
+      node: rootProof(pair, 'desktop', 100),
+      workspace_id: workspace,
+      exchange_id: exchange,
+    };
+    value.bridgeSessionIds = ['session-one'];
+    value.bridgeDeliveries = { [exchange]: { digest: 'a'.repeat(64), status: 'pending' } };
+    await saveSidebarSession(memento, current, archive);
+    let disk = JSON.parse(fs.readFileSync(body(directory, 'active'), 'utf8'));
+    expect(disk.bridge_marker).toEqual(value.bridgeMarker);
+    expect(disk.bridge_session_ids).toEqual(['session-one']);
+    expect(disk.bridge_deliveries).toEqual(value.bridgeDeliveries);
+    expect(disk.updatedAt).toBe(1);
+
+    // Isolate hint-only finalization from bridge changes: text and clocks stay fixed.
+    value.messages[0]!.nextSuggestion = 'run tests';
+    await saveSidebarSession(memento, current, archive);
+    disk = JSON.parse(fs.readFileSync(body(directory, 'active'), 'utf8'));
+    expect(disk.messages[0]).toMatchObject({ content: 'Answer', nextSuggestion: 'run tests' });
+    expect(disk.updatedAt).toBe(1);
+
+    const reloadedArchive = archiveFor(directory);
+    const reloaded = loadSidebarSession(memento, reloadedArchive);
+    const restored = reloaded.conversations[0]!;
+    expect(restored.bridgeMarker).toEqual(value.bridgeMarker);
+    expect(restored.bridgeSessionIds).toEqual(value.bridgeSessionIds);
+    expect(restored.bridgeDeliveries).toEqual(value.bridgeDeliveries);
+    expect(restored.messages[0]?.nextSuggestion).toBe('run tests');
+    const write = vi.spyOn(atomicWrites, 'writeFileAtomicSync');
+    await saveSidebarSession(memento, reloaded, reloadedArchive);
+    expect(write).not.toHaveBeenCalled(); // runtime and persisted normalization agree.
+    restored.bridgeSessionIds!.push('session-two');
+    restored.bridgeDeliveries![exchange]!.status = 'represented';
+    await saveSidebarSession(memento, reloaded, reloadedArchive);
+    disk = JSON.parse(fs.readFileSync(body(directory, 'active'), 'utf8'));
+    expect(disk.bridge_session_ids).toEqual(['session-one', 'session-two']);
+    expect(disk.bridge_deliveries[exchange].status).toBe('represented');
+    expect(disk.updatedAt).toBe(1);
+  });
+
   it('migrates missing retention state once and keeps the saved grace timestamp on reload', async () => {
     const directory = tempDirectory();
     const archive = archiveFor(directory);
-    const legacy = runtimeToPersisted(sidebar([chat('legacy', 'old body')]), { withHistory: false });
+    const legacy = runtimeToPersisted(sidebar([chat('legacy', 'old body')]), {
+      withHistory: false,
+    });
     delete legacy.conversations[0]!.retention_activity_at;
     delete legacy.conversations[0]!.keep_open;
     const store: Record<string, unknown> = { [SESSION_KEY_V1]: legacy };
@@ -333,8 +390,15 @@ describe('open conversations persistence', () => {
     await settle();
 
     const reloaded = loadSidebarSession(makeMemento(store), archiveFor(directory));
-    expect(reloaded.conversations.map(({ retention_activity_at, keep_open }) => [retention_activity_at, keep_open]))
-      .toEqual([[12_345, true], [23_456, false]]);
+    expect(
+      reloaded.conversations.map(({ retention_activity_at, keep_open }) => [
+        retention_activity_at,
+        keep_open,
+      ]),
+    ).toEqual([
+      [12_345, true],
+      [23_456, false],
+    ]);
 
     const held = holdUpdate(store, OPEN_CONVERSATIONS_KEY_V2);
     current.conversations = [current.conversations[0]!];

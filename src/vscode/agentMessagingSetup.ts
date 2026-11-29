@@ -33,7 +33,10 @@ const log = getLogger();
 
 type ReplyLifecycleHandlers = Pick<
   ReturnType<typeof makeAgentReplyLifecycle>,
-  'onAgentTurnStarted' | 'onAgentTurnFinished' | 'onConversationTurnFinished'
+  | 'onAgentTurnStarted'
+  | 'onAgentTurnFinished'
+  | 'onAgentTurnsFinished'
+  | 'onConversationTurnFinished'
 >;
 
 /** Owns the replies claimed by one running conversation until its chain settles. */
@@ -47,6 +50,8 @@ export function createAgentBusMidTurnReplies(deps: {
   dispose(): void;
 } {
   const pendingByConversation = new Map<string, InboxMessageOptions[]>();
+  const failedSettlements = new Map<string, { turns: InboxMessageOptions[]; end: BusTurnEnd }[]>();
+  const settling = new Set<string>();
   return {
     source: async (conversationId) => {
       const facade = deps.getFacade();
@@ -91,21 +96,37 @@ export function createAgentBusMidTurnReplies(deps: {
     },
     settled: async (conversationId, outcome) => {
       const claimed = pendingByConversation.get(conversationId);
-      if (!claimed) return;
       // ConversationTabs.close invalidates the request chain before removing its
       // tab; SendPipeline settles that chain as cancelled through this listener.
       pendingByConversation.delete(conversationId);
-      const end = toBusTurnEnd(outcome);
-      for (const options of claimed) {
-        try {
-          await deps.replyLifecycle.onAgentTurnFinished(options, end);
-        } catch (error) {
-          const detail = error instanceof Error ? error.message : String(error);
-          log.error(`[agentMessagingSetup] claimed reply settlement failed: ${detail}`);
+      const queue = failedSettlements.get(conversationId) ?? [];
+      if (claimed?.length) queue.push({ turns: claimed, end: toBusTurnEnd(outcome) });
+      if (!queue.length) return;
+      failedSettlements.set(conversationId, queue);
+      if (settling.has(conversationId)) return;
+      settling.add(conversationId);
+      // One settlement for the whole claimed set, so a turn that answered
+      // seventeen messages sends their common answer once instead of seventeen
+      // times; `onAgentTurnsFinished` groups them itself and keeps a group of
+      // one on the single-exchange path.
+      try {
+        while (queue.length) {
+          const next = queue[0];
+          await deps.replyLifecycle.onAgentTurnsFinished(next.turns, next.end);
+          queue.shift();
         }
+        failedSettlements.delete(conversationId);
+      } catch (error) {
+        const detail = error instanceof Error ? error.message : String(error);
+        log.error(`[agentMessagingSetup] claimed reply settlement failed: ${detail}`);
+      } finally {
+        settling.delete(conversationId);
       }
     },
-    dispose: () => pendingByConversation.clear(),
+    dispose: () => {
+      pendingByConversation.clear();
+      failedSettlements.clear();
+    },
   };
 }
 

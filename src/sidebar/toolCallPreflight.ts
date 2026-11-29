@@ -1,5 +1,6 @@
 /** Checks that decide a tool call never runs, before approval. */
 import type { ToolCall } from '../llm/types';
+import { bridgeToolRefusal } from '../agentBus/agentBridgeRegistry';
 import type { ToolBudget } from '../tools/ToolBudget';
 import type { RegisteredTool, ToolHandlerResult, ToolPermission } from '../tools/ToolRegistry';
 import type { ToolRegistry } from '../tools/ToolRegistry';
@@ -200,6 +201,8 @@ export function preflightToolCall(
     return { kind: 'refused', result };
   }
 
+  const bridgeRefusal = bridgeToolRefusal(input.convId, tc.function.name, args);
+  if (bridgeRefusal) return { kind: 'refused', result: bridgeRefusal };
   if (tc.function.name === '__tool_call_error__' && typeof args['__error'] === 'string') {
     // The parser's own refusal is a failure by definition, and every consumer
     // that reads a result's text keys on the `Error:` prefix, so the marker is

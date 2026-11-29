@@ -19,6 +19,7 @@ export type { MediaConfig } from './mediaSchema';
 import type { ToolPermission } from '../tools/ToolRegistry';
 import type { EmbeddingPromptStyle } from '../search/embeddingPrompts';
 import type { AgentBusConfig, AgentLinksConfig } from './agentBusSchema';
+import type { AgentBridgeConfig } from './agentBridgeSchema';
 import type { ModelStarterConfig } from './modelStarterSchema';
 import type { CloudRelayConfig } from './cloudRelaySchema';
 export type { CloudRelayConfig } from './cloudRelaySchema';
@@ -200,6 +201,8 @@ export interface ForgeConfig {
    */
   remote_media?: RemoteMediaConfig;
   agent_bus?: AgentBusConfig;
+  /** Opt-in paired-machine agent bridge; policy.yaml only. */
+  agent_bridge?: AgentBridgeConfig;
   agent_links: AgentLinksConfig;
   /** Reverse image search. Absent means `image_search` is not advertised. */
   image_search?: ImageSearchConfig;
@@ -259,6 +262,10 @@ export interface ForgeConfig {
    *  off. Read live at every record and every drain, so switching it off mid-task
    *  takes effect on the next tool round with no reload. */
   event_reminders?: { file_changed?: boolean };
+  /** Optional next-message hints; off unless explicitly true. */
+  prompt_suggestions?: boolean;
+  /** Desktop inventory refresh; automatic writes are opt-in. */
+  remote_models?: { auto_refresh?: boolean };
   /** Exact agent-loop request bodies, retained only when explicitly enabled. */
   record_requests?: { enabled: boolean; max_mb: number; keep_hours: number };
   /** Optional localhost model-control API so an external orchestrator can ask

@@ -92,6 +92,7 @@ interface UserPromptMsg {
 }
 interface DoneMsg {
   type: 'done';
+  nextSuggestion?: string;
   finishReason: string | null;
   conversationId?: string;
 }

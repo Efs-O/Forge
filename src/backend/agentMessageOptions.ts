@@ -33,6 +33,7 @@ const AgentMessageOptionsSchema = z
     unattended: z.boolean().optional(),
     job_id: z.string().min(1).max(200).optional(),
     job_name: z.string().min(1).max(200).optional(),
+    wait_for_admission: z.boolean().optional(),
   })
   .refine(
     (options) =>
@@ -47,6 +48,19 @@ function zodMessage(error: z.ZodError): string {
     .join('; ');
 }
 
+/** `wait_for_admission` arrives as a query string, and unlike the three flags
+ *  `agentRouteFields` coerces it is read strictly here: a sender that means
+ *  "hold your answer until I know whether the turn started" has to say `true`
+ *  or `false`, because a value this window could not read would quietly mean
+ *  the old immediate acceptance — the very answer that was read as proof. */
+function readWaitForAdmission(fields: AgentRouteFields): boolean | undefined {
+  const raw = fields['wait_for_admission'];
+  if (raw === undefined) return undefined;
+  if (raw === 'true' || raw === true) return true;
+  if (raw === 'false' || raw === false) return false;
+  throw new AgentRouteHttpError(400, 'wait_for_admission must be true or false');
+}
+
 /** Parse and normalize Forge-chat targeting fields from /agent/message. */
 export function parseAgentMessageOptions(fields: AgentRouteFields): InboxMessageOptions {
   if (
@@ -58,6 +72,7 @@ export function parseAgentMessageOptions(fields: AgentRouteFields): InboxMessage
       'job_id and job_name are only accepted with unattended=true',
     );
   }
+  const waitForAdmission = readWaitForAdmission(fields);
   const parsed = AgentMessageOptionsSchema.safeParse({
     model: fields['model'],
     title: fields['title'],
@@ -67,6 +82,7 @@ export function parseAgentMessageOptions(fields: AgentRouteFields): InboxMessage
     unattended: fields['unattended'],
     job_id: fields['job_id'],
     job_name: fields['job_name'],
+    wait_for_admission: waitForAdmission,
   });
   if (!parsed.success) throw new AgentRouteHttpError(400, zodMessage(parsed.error));
   return {
@@ -80,6 +96,9 @@ export function parseAgentMessageOptions(fields: AgentRouteFields): InboxMessage
     ...(parsed.data.unattended !== undefined ? { unattended: parsed.data.unattended } : {}),
     ...(parsed.data.job_id !== undefined ? { jobId: parsed.data.job_id } : {}),
     ...(parsed.data.job_name !== undefined ? { jobName: parsed.data.job_name } : {}),
+    ...(parsed.data.wait_for_admission !== undefined
+      ? { waitForAdmission: parsed.data.wait_for_admission }
+      : {}),
   };
 }
 

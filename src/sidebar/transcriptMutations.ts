@@ -16,6 +16,10 @@ import type { MidTurnTellOrigin } from '../agent/MidTurnInbox';
 
 /** Presentation metadata for a prompt injected by Forge rather than authored by the user. */
 export interface UserPromptOptions {
+  /** Set only by the trusted owner composer/tell entry, never inferred from history. */
+  ownerAuthored?: boolean;
+  /** Remote request metadata wins even if a caller also supplied owner provenance. */
+  remoteOrigin?: boolean;
   /** Creation time shared with the optimistic webview row, when supplied. */
   createdAt?: number;
   internal?: boolean;
@@ -84,6 +88,24 @@ function titleLine(text: string): { line: string; originAgent?: string } {
   if (!bus) return { line: text.split('\n')[0] ?? text };
   const first = bus.text.split('\n').find((line) => line.trim()) ?? '';
   return { line: stripHeadingMarker(first), originAgent: bus.from };
+}
+
+/**
+ * One durable status row in the conversation's own display transcript.
+ *
+ * It is saved with the chat and re-rendered from the transcript after a reload,
+ * and it never enters the model's history: a host-side fact the owner must be
+ * able to read — a turn that died before its prompt was ever committed — is not
+ * something to feed the next answer. `messageIndex` anchors it after everything
+ * written so far, which is where a notice raised late belongs.
+ */
+export function appendDisplayNotice(conv: ConversationRuntime, message: string): void {
+  if (!conv.displayNotices) conv.displayNotices = [];
+  conv.displayNotices.push({
+    message,
+    createdAt: messageCreatedAt(),
+    messageIndex: conv.messages.length,
+  });
 }
 
 /** Fold one model request's token usage into the running totals. */

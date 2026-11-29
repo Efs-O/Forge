@@ -100,7 +100,7 @@ export function makeManageJobsTool(deps: ManageJobsDeps): RegisteredTool {
                 '`schedule` ({kind:interval,minutes} | {kind:daily,at:"HH:MM"} | {kind:weekly,days,at}), ' +
                 '`check` ({kind:github_release,repo,asset_pattern?} | {kind:github_issue,repo,issue_number} ' +
                 '| {kind:hf_discussion,repo,repo_type?,discussion_number} (needs huggingface.co in jobs.allowed_hosts) ' +
-                '| {kind:disk_space,path,min_free_gb} | {kind:tool_usage} (writes daily tool-usage files, never notifies) | {kind:none} (no observation, so on_change delivers nothing)), `on_change` ({kind:notify} | {kind:summarize,focus[]}) — it has no mute value, so to stop a job delivering set its `check` to {kind:none} or pause it with `enabled: false`, ' +
+                '| {kind:disk_space,path,min_free_gb} | {kind:tool_usage} (writes daily tool-usage files, never notifies) | {kind:none} (no observation, so on_change delivers nothing; configured actions still run and may report)), `on_change` ({kind:notify} | {kind:summarize,focus[]}) — it has no mute value. To stop the whole job, including action reports, pause it with `enabled: false`, ' +
                 '`action` (null | {kind:llamacpp_update,mode,asset_pattern} | {kind:agent_task,task,model?,max_minutes?,report?}). `report` defaults to failures_and_changes: a run that finds nothing new delivers nothing; set always when every run must report.',
             },
           },

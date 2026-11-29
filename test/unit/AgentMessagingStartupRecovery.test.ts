@@ -1,9 +1,14 @@
 import * as fs from 'fs';
+import * as path from 'path';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import { busPaths } from '../../src/agentBus/agentBus';
 import { processIsAlive } from '../../src/agentBus/windowEndpoints';
 import { readVerdictArtifact } from '../../src/agentMesh/verdictArtifact';
+import {
+  recordAcceptedInboundReply,
+} from '../../src/agentLinks/agentReplyLifecycle';
 import { PendingAgentReplies } from '../../src/agentLinks/pendingAgentReplies';
+import { ReplyCohorts } from '../../src/agentLinks/replyCohorts';
 import type { AgentSenderMetadata } from '../../src/agentLinks/chatAgentLinks';
 import type { ForgeConfig } from '../../src/config/types';
 import type { ForgeHostFacade } from '../../src/sidebar/ForgeHostFacade';
@@ -157,5 +162,52 @@ describe('pending-reply recovery at window startup', () => {
       'Forge restarted before answering.',
     );
     expect(warnings).toEqual([]);
+  });
+
+  it('finishes a reply cohort a dead window left half-settled', async () => {
+    // The disk a window that claimed two messages and died mid-settlement leaves
+    // behind: the cohort snapshot, both pending records, nothing delivered.
+    const deadPid = aDeadPid();
+    const pending = new PendingAgentReplies(busRoot, () => Date.now(), deadPid);
+    const records = [];
+    for (const index of [0, 1]) {
+      const created = pending.create(sender, CHAT_ID, WORKSPACE);
+      await recordAcceptedInboundReply(busRoot, created);
+      records.push(created);
+    }
+    new ReplyCohorts(busRoot, () => Date.now(), deadPid).create({
+      members: records,
+      chatTitle: 'Review chat',
+      end: { kind: 'completed', finalText: 'the answer they were owed' },
+    });
+
+    let sidebar: WindowSidebar | undefined;
+    warnings.length = 0;
+    const wiring = setupAgentMessaging(
+      {
+        subscriptions: {
+          push: (disposable: { dispose(): void }) => disposables.push(disposable),
+        },
+      } as never,
+      () => sidebar as WindowSidebar,
+      () => ({ models: [], profiles: {} }) as unknown as ForgeConfig,
+      WORKSPACE,
+    );
+    const { facade, sidebar: provider } = fakeSidebar(CHAT_ID, 'Review chat');
+    sidebar = provider;
+
+    await wiring.recoverPendingReplies();
+
+    // Finished, not warned about: both answers are readable on their own
+    // exchanges, the snapshot is gone, and no live link meant the answers were
+    // kept rather than falsely claimed as delivered.
+    expect(warnings).toEqual([]);
+    expect(fs.readdirSync(path.join(busRoot, 'reply-cohorts'))).toEqual([]);
+    expect(pending.list()).toEqual([]);
+    for (const created of records)
+      expect(
+        readVerdictArtifact(busPaths(fakeHome.dir), created.exchangeId, 'claude', sender.sessionId),
+      ).toContain('the answer they were owed');
+    expect(facade.restoreConversation).not.toHaveBeenCalled();
   });
 });

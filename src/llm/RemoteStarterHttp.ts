@@ -334,9 +334,22 @@ async function getWithDeadline(
 /** What `GET /models` answered: the desktop's model rows, and the shared port
  *  the pass-through serves model traffic on (`null` from a desktop build that
  *  predates the pass-through, which is what tells Connect it has to write the
- *  old direct-port shape). */
+ *  old direct-port shape).
+ *
+ * Two views of the same list, and the difference is the whole point:
+ * - `models` is the filtered projection — non-object entries dropped. Every
+ *   ADDITIVE caller reads it (Connect, the keeping-up notice, the check's own
+ *   diagnostics): for them a row they cannot read costs them a model they did
+ *   not add, which is all.
+ * - `rawModels` is `body.models` exactly as the desktop sent it, junk included:
+ *   `null`, a string, a row with no name. A caller that has to decide "may I act
+ *   on this whole answer?" — the desktop refresh, which REMOVES entries — must
+ *   read this one, because a row dropped before it arrives is invisible, and
+ *   "the desktop did not mention it" reads as "that model is gone".
+ */
 export interface StarterModelList {
   models: Array<Record<string, unknown>>;
+  rawModels: unknown[];
   sharedPort: number | null;
 }
 
@@ -369,9 +382,14 @@ export async function listStarterModels(
   }
   const shared = Number(body.shared_port);
   return {
+    // The filtered view for the additive callers, and the array exactly as it
+    // arrived for the one caller that has to decide whether the WHOLE answer is
+    // trustworthy. There is no fallback and no re-ordering: `rawModels` is what
+    // the desktop sent, junk and all, on every response.
     models: body.models.filter((row) => row && typeof row === 'object') as Array<
       Record<string, unknown>
     >,
+    rawModels: body.models as unknown[],
     sharedPort: Number.isInteger(shared) && shared > 0 && shared <= 65535 ? shared : null,
   };
 }

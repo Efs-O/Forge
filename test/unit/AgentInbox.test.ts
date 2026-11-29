@@ -474,6 +474,206 @@ describe('AgentInbox', () => {
   });
 });
 
+/**
+ * What the queue owes a sender that asked to wait for startup evidence
+ * (`wait_for_admission`). The queue cannot admit a turn itself — only the
+ * submission boundary knows when a backend was acquired and a prompt committed —
+ * so its whole job is to carry the settle callback there, and to answer the one
+ * question it DOES know: this message will never start a turn.
+ */
+describe('AgentInbox admission receipts', () => {
+  it('carries the settle callback into submit, where the accurate startup hook reaches it', async () => {
+    const seen: InboxMessageOptions[] = [];
+    const h = host({
+      submit: (prompt, options) => {
+        seen.push(options ?? {});
+        return Promise.resolve({ kind: 'completed' });
+      },
+    });
+    const inbox = new AgentInbox(h, 5);
+    const onAdmission = vi.fn();
+
+    inbox.accept('run the eval', 'claude', false, { onAdmission, waitForAdmission: true });
+    await tick();
+
+    expect(seen).toHaveLength(1);
+    expect(seen[0]?.onAdmission).toBe(onAdmission);
+    expect(seen[0]?.from).toBe('claude');
+    // The callback is the queue's own and must not arrive as a separate argument
+    // shape: it travels with every other option, so `submitBusMessage` sees it
+    // exactly where it already sees `from`, `model` and `sender`.
+    inbox.dispose();
+  });
+
+  it('settles claimed when a running turn takes the message at a tool-round gap', () => {
+    const receipts: unknown[] = [];
+    const h = host();
+    h.busy = true;
+    const inbox = new AgentInbox(h, 5);
+    const onAdmission = vi.fn((receipt: unknown) => receipts.push(receipt));
+
+    inbox.accept('also this', 'claude', false, { onAdmission });
+    expect(receipts).toEqual([]);
+
+    const claimed = inbox.claimMidTurn('chat', () => 'chat', { unattended: false });
+
+    expect(claimed).toHaveLength(1);
+    expect(receipts).toEqual([{ kind: 'claimed' }]);
+    // Settling twice would let a later path rewrite an answer already sent.
+    inbox.claimMidTurn('chat', () => 'chat', { unattended: false });
+    expect(receipts).toHaveLength(1);
+    inbox.dispose();
+  });
+
+  it('settles refused when the sender withdraws a message before it starts', () => {
+    const receipts: { kind: string; error?: string }[] = [];
+    const h = host();
+    h.busy = true;
+    const inbox = new AgentInbox(h, 5);
+
+    const accepted = inbox.accept('later', 'claude', false, {
+      onAdmission: (receipt) => receipts.push(receipt),
+    });
+    expect(inbox.cancel('claude', accepted!.id)).toBe(1);
+
+    expect(receipts).toEqual([
+      { kind: 'refused', error: expect.stringContaining('withdrawn') },
+    ]);
+    inbox.dispose();
+  });
+
+  it('settles refused with the reason when submit throws before admitting', async () => {
+    const receipts: { kind: string; error?: string }[] = [];
+    const h = host({
+      submit: () => Promise.reject(new Error('Multi is serving another chat')),
+    });
+    const inbox = new AgentInbox(h, 5);
+
+    inbox.accept('wake me', 'claude', false, {
+      onAdmission: (receipt) => receipts.push(receipt),
+    });
+    await tick();
+
+    expect(receipts).toEqual([{ kind: 'refused', error: 'Multi is serving another chat' }]);
+    inbox.dispose();
+  });
+
+  it("settles refused with the turn's own reason when the turn comes back failed", async () => {
+    const receipts: { kind: string; error?: string }[] = [];
+    const h = host();
+    const inbox = new AgentInbox(h, 5);
+
+    inbox.accept('wake me', 'claude', false, {
+      onAdmission: (receipt) => receipts.push(receipt),
+    });
+    await tick();
+    h.finish({ kind: 'failed', error: 'backend failed to start' });
+    await tick();
+
+    expect(receipts).toEqual([{ kind: 'refused', error: 'backend failed to start' }]);
+    inbox.dispose();
+  });
+
+  it('leaves the receipt open when a message is re-queued after losing a race', async () => {
+    const receipts: unknown[] = [];
+    let busy = false;
+    const h = host({
+      submit: () => {
+        busy = true;
+        return Promise.reject(new Error('a prompt the user typed took this chat'));
+      },
+      isBusy: () => busy,
+    });
+    const inbox = new AgentInbox(h, 5);
+
+    const options: InboxMessageOptions = {
+      onAdmission: (receipt) => receipts.push(receipt),
+    };
+    inbox.accept('wake me', 'claude', false, options);
+    await tick();
+
+    // The message is still queued and will start later: saying `refused` here
+    // would tell the sender its wake failed when this window merely lost a race.
+    expect(receipts).toEqual([]);
+    expect(inbox.pending).toBe(1);
+    // And its receipt survives the retry, which is the one owed answer this exit
+    // must not drop.
+    expect(options.onAdmission).toBeDefined();
+    inbox.dispose();
+  });
+
+  it('settles pending for everything still queued when the window closes', () => {
+    const receipts: unknown[] = [];
+    const h = host();
+    h.busy = true;
+    const inbox = new AgentInbox(h, 5);
+
+    inbox.accept('queued one', 'claude', false, {
+      onAdmission: (receipt) => receipts.push(receipt),
+    });
+    inbox.dispose();
+
+    // Closing the window does not refuse a wake it never ran: whether that turn
+    // starts is genuinely unknown, and `pending` is the honest answer.
+    expect(receipts).toEqual([{ kind: 'pending' }]);
+  });
+
+  it('settles refused when the turn is cancelled before it ever admitted', async () => {
+    const receipts: { kind: string; error?: string }[] = [];
+    const h = host();
+    const inbox = new AgentInbox(h, 5);
+
+    inbox.accept('wake me', 'claude', false, {
+      onAdmission: (receipt) => receipts.push(receipt),
+    });
+    await tick();
+    // Stop landed while the backend was starting: the prompt was never committed.
+    h.finish({ kind: 'cancelled' });
+    await tick();
+
+    // The window knows this turn never started, so the sender is told now rather
+    // than left reading `pending` until its own bound passes.
+    expect(receipts).toEqual([
+      { kind: 'refused', error: expect.stringContaining('cancelled before it started') },
+    ]);
+    inbox.dispose();
+  });
+
+  it('settles pending for a submission still waiting on startup when the window closes', async () => {
+    const receipts: unknown[] = [];
+    const h = host();
+    const inbox = new AgentInbox(h, 5);
+
+    inbox.accept('slow start', 'claude', false, {
+      onAdmission: (receipt) => receipts.push(receipt),
+    });
+    await tick();
+    // The turn is past the queue and into `submit`, which has not answered yet.
+    expect(receipts).toEqual([]);
+
+    inbox.dispose();
+
+    expect(receipts).toEqual([{ kind: 'pending' }]);
+  });
+
+  it('drops the settle callback once the message is done', async () => {
+    const h = host({ submit: () => Promise.resolve({ kind: 'completed' }) });
+    const inbox = new AgentInbox(h, 5);
+    const onAdmission = vi.fn();
+    const options: InboxMessageOptions = { onAdmission };
+
+    inbox.accept('run it', 'claude', false, options);
+    await tick();
+
+    // Nothing answered it — this stub never fires the accurate startup hook — and
+    // yet the reference is gone: a five-minute turn must not keep the asking
+    // request's closure alive for its whole length.
+    expect(onAdmission).not.toHaveBeenCalled();
+    expect(options.onAdmission).toBeUndefined();
+    inbox.dispose();
+  });
+});
+
 describe('busTurnEndLine', () => {
   it('only a completed turn says finished; the others say what happened', () => {
     expect(busTurnEndLine({ kind: 'completed' }, 60_000)).toMatch(/^finished · 1 min/);

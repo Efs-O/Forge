@@ -14,6 +14,7 @@ const ALLOW_LIST = [
   'NOTICE',
   'AI_SETUP.md',
   'docs/MEDIA.md',
+  'docs/AGENT_BRIDGE.md',
   'assets/icon.svg',
   'assets/publisher-logo.png',
   'assets/readme/**',
@@ -42,6 +43,7 @@ const ALLOW_LIST = [
 ];
 
 const REQUIRED_VSIX_FILES = [
+  'docs/AGENT_BRIDGE.md',
   'resources/media/media_job.py',
   'resources/media/media_comfy.py',
   'resources/media/video_ltx25.py',

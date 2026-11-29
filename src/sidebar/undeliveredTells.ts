@@ -7,6 +7,7 @@
 import type { MidTurnTell, MidTurnTellOrigin } from '../agent/MidTurnInbox';
 
 export interface TellBatch {
+  ownerAuthored?: boolean;
   text: string;
   internal: boolean;
   origin?: MidTurnTellOrigin;
@@ -23,6 +24,7 @@ export function groupTellBatches(tells: readonly MidTurnTell[]): TellBatch[] {
     const current = batches[batches.length - 1];
     if (
       current?.internal === internal &&
+      current.ownerAuthored === tell.ownerAuthored &&
       current.origin?.kind === tell.origin?.kind &&
       (current.origin?.kind !== 'worker-wake' ||
         (tell.origin?.kind === 'worker-wake' && current.origin.workerId === tell.origin.workerId))
@@ -33,6 +35,7 @@ export function groupTellBatches(tells: readonly MidTurnTell[]): TellBatch[] {
       batches.push({
         text: tell.text,
         internal,
+        ...(tell.ownerAuthored ? { ownerAuthored: true } : {}),
         ...(tell.origin ? { origin: tell.origin } : {}),
         ...(tell.createdAt !== undefined ? { createdAt: tell.createdAt } : {}),
         tells: [{ ...tell }],

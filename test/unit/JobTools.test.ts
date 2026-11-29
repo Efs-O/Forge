@@ -1,3 +1,4 @@
+import { describeCheck } from '../../src/jobs/jobDescribe';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -22,7 +23,11 @@ vi.mock('vscode', () => ({
     },
   },
   window: {
-    createOutputChannel: () => ({ appendLine: () => undefined, show: () => undefined, dispose: () => undefined }),
+    createOutputChannel: () => ({
+      appendLine: () => undefined,
+      show: () => undefined,
+      dispose: () => undefined,
+    }),
   },
 }));
 
@@ -102,16 +107,18 @@ describe('manage_jobs — definition and permissions', () => {
     );
   });
 
-  it('says what actually mutes a job, since on_change has no mute value', () => {
-    // A GLM quiz looked for `on_change: null`. OnChangeSchema accepts only
-    // notify and summarize; JobDelivery drops a delivery when the check kind is
-    // none or the job is disabled, so those are the two values that mute.
+  it('distinguishes suppressing observation delivery from stopping action reports', () => {
+    expect(describeCheck({ kind: 'none' })).toBe(
+      'none (runs every tick; on_change delivers nothing; configured actions still run and may report)',
+    );
     const schema = tool.definition.function.parameters as {
       properties: { definition: { description: string } };
     };
     expect(schema.properties.definition.description).toContain(
-      '`on_change` ({kind:notify} | {kind:summarize,focus[]}) — it has no mute value, so to stop ' +
-        'a job delivering set its `check` to {kind:none} or pause it with `enabled: false`,',
+      '{kind:none} (no observation, so on_change delivers nothing; configured actions still run and may report)',
+    );
+    expect(schema.properties.definition.description).toContain(
+      'To stop the whole job, including action reports, pause it with `enabled: false`',
     );
   });
 
@@ -214,7 +221,9 @@ describe('manage_jobs — definition and permissions', () => {
     const expected = [path.join(root, 'lab-f-1.json'), path.join(root, 'state', 'lab-f-1.json')];
     const definition = { name: 'Lab F 1' };
     expect(tool.mutation!.paths({ action: 'create', definition })).toEqual(expected);
-    expect(tool.mutation!.paths({ action: 'create', job: 'anything', definition })).toEqual(expected);
+    expect(tool.mutation!.paths({ action: 'create', job: 'anything', definition })).toEqual(
+      expected,
+    );
     expect(tool.mutation!.paths({ action: 'create', definition: {} })).toEqual([]);
   });
 
@@ -542,7 +551,9 @@ describe('manage_jobs — update', () => {
       job: 'disk',
       definition: { name: 'Disk 2', enabled: false, schedule: { kind: 'daily', at: '04:00' } },
     });
-    expect(out).toBe('Updated job "Disk 2" [disk]: name "Disk 2"; disabled; schedule daily at 04:00.');
+    expect(out).toBe(
+      'Updated job "Disk 2" [disk]: name "Disk 2"; disabled; schedule daily at 04:00.',
+    );
   });
 
   it('applies a partial definition (only the fields present)', async () => {

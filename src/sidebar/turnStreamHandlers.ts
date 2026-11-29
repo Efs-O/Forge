@@ -71,8 +71,14 @@ export function buildTurnStreamHandlers(input: {
     // surfaces act on this: the sidebar already rendered every token of it.
     onRoundNarration: (text) =>
       ctx.emitAgentProgress({ conversationId: conv.id, kind: 'narration', text }),
-    onDone: (finishReason) => {
-      postC({ type: 'done', finishReason: ctrl.signal.aborted ? 'cancelled' : finishReason });
+    onDone: (finishReason, nextSuggestion) => {
+      postC({
+        type: 'done',
+        finishReason: ctrl.signal.aborted ? 'cancelled' : finishReason,
+        ...(!ctrl.signal.aborted && finishReason === 'stop' && nextSuggestion
+          ? { nextSuggestion }
+          : {}),
+      });
     },
     onRepeatedCall: () =>
       postC({

@@ -17,6 +17,18 @@ afterEach(() => fs.rmSync(target, { force: true }));
 // call is refused before this handler runs (`EditFileRetiredShape.test.ts`).
 
 describe('edit_file schema', () => {
+  it('makes workspace-relative resolution independent from the shell working directory', () => {
+    const parameters = makeEditFileTool().definition.function.parameters as {
+      properties: { file_path: { description: string } };
+    };
+    expect(parameters.properties.file_path.description).toContain(
+      'Shell cd/cwd does not change the file-tool root',
+    );
+    expect(parameters.properties.file_path.description).toContain(
+      'Use an absolute path for another worktree',
+    );
+  });
+
   it('offers exactly file_path, old_string, new_string and replace_all', () => {
     const definition = makeEditFileTool().definition.function;
     const parameters = definition.parameters as {

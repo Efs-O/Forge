@@ -11,13 +11,13 @@
 4. `grep_search` for a phrase copied from a lane brief → hits the brief itself in `.forge/tmp/lanes/*.md` plus all of `coverage/`. anchor it: `include: "src/**"`
 5. `grep -n "interface RegisteredTool" src/tools/ToolRegistry.ts` → empty: the tool contract (`permission`, `untrustedResult`, `unknownEffects`, `approval`) is declared in `src/tools/toolContract.ts`; ToolRegistry only stores and validates them
 6. `web_fetch` of a public `huggingface.co/<repo>/raw/main/README.md` → `HTTP 401 Unauthorized` here, and the model page returns the card JSON, not files. For GGUF file sizes (the N:/Strata model picks) use `huggingface.co/api/models/<repo>/tree/main`
-7. mixing `rg -l test`'s backslash paths (Git Bash) with hand-typed `test/unit/x.test.ts` into one `sort -u` → both spellings survive as duplicates. normalize with `tr '\\' '/'` before deduping
+7. mixing `rg`'s backslash paths (Git Bash) with hand-typed paths in one `sort -u`, or piping them to `xargs` → duplicates survive, or separators vanish (`test/unitChatStartupDelivery.test.ts`). normalize with `tr '\\' '/'` first
 
 ## RUN
 1. `npx eslint test/unit/x.test.ts` → "none of those TSConfigs include this file": the lint script is `eslint src webview-ui`, so tests have no typed-lint config. lint `src` only
 2. `npx tsc --noEmit` → checks `src` only: the root tsconfig excludes `webview-ui` and `test`. a webview-ui change needs `npx tsc --noEmit -p webview-ui/tsconfig.json`
 3. `npm run check:changed -- <2 src> <2 test>` → `scripts/check-changed.mjs` counts every listed path as a code file, so 4 print `Full CI required: 4 code files changed (more than 3)`; the load class then goes red on an unrelated file. rerun that file alone and report contention
-4. `cwd: "n:/vs code/apps/Forge"` → `does not exist`: this workspace root has a space, `N:/vs code apps/Forge`. a typo'd cwd refuses the whole call, and a background one loses the job it was starting
+4. `cwd: "n:/vs code/apps/Forge"` → `does not exist`: this workspace root has a space, `N:/vs code apps/Forge`; in bash the same folder is `/n/vs code apps/Forge` (`/N:/…` fails). a typo'd cwd refuses the whole call, and a background one loses the job it was starting
 5. editing `src/` while `npm run ci` runs → its `build` step bundles the half-edited tree: `No matching export in "src/util/powershellScratchDir.ts" for import "powershellScratchEnv"` and `ci exit: 1` on a tree that is fine. finish the edits, then run the gate
 6. `npm run type-check` or `check:changed` in a shared tree → stops at the other lane's half-edited file, so the webview pass and tests never run. grep the log for your paths, then run `npx tsc -p webview-ui/tsconfig.json --noEmit` and `rg -l <file> test`'s tests yourself
 7. `test/unit/ToolSchemaBudget.test.ts` red mid-run (`expected 68161 to be 68029`) → another lane's tool-description edit landed while my `npm run ci` was reading the schema, so that number is theirs: rerun the file alone, green, and report it as theirs
@@ -36,6 +36,7 @@
 20. `check:changed -- test/support/tempGuard.setup.ts` → `Full CI required: ... does not reach its tests through imports`, then full `npm run ci` (~147 s here) past the 120 s foreground limit: `exit null · 120.4 s · timed out`. run `npm run ci` background, not the gate again in foreground
 21. `scripts/check-changed.mjs`'s tests step is `vitest related` → every test importing the changed src file runs, so another lane's half-edited test there is the only red, or aborts with an unhandled PARSE_ERROR and no summary. `git status` names it; run your own file, report theirs.
 22. a longer rule in `config/templates/builtin/execute.njk` → `test/unit/ShellRefactorGuards.test.ts` caps the file's bytes and prints size and cap. raise the cap and the dated comment above that `it(`; never cut a pinned rule to fit
+23. a `N:\Strata\start-strata-*.bat` whose `STRATA_MODEL` names no entry in Forge's `.forge/config.yaml` → `start_strata.py:82` raises `model '...' is missing from`; Forge resolves that NAME, not the JSON path. re-check it after any Strata rename
 
 ## GIT
 1. `.forge/ci-pass/<tree>.json` → certifies that tree only, and only if green and the tree stood still: never run `record-ci-pass.mjs` by hand — the `ci:steps` chain writes it
@@ -51,12 +52,13 @@
 1. a rename lengthens an identifier, a call takes several args on one line, I hand-split a `.then()`, or a moved block re-indents (6→2) → `prettier/prettier` fails at `.prettierrc` printWidth 100; prettier also joins lines the old indent split. fix: `npx prettier --write <src file>` first
 2. `apply_line_edits` on `docs/TOOL_COVERAGE.md` → `ToolHarness.test.ts` diffs it against a fresh generation and normalises only `Generated:`. restore_file it after a demo
 3. `npx prettier --write` on a test file → it rewrites lines nobody touched: `test/` is not prettier-clean. --write only the src files the gate lints
-4. an edit that grows a src file past 500 lines → eslint `max-lines` (`.eslintrc.json`) errors. check `wc -l <file>` first; move the code into a leaf module
+4. an edit that grows a src or webview-ui file past 500 lines → eslint `max-lines` (`.eslintrc.json`) errors; `webview-ui/src/App.tsx` and `components/InputRow.tsx` sit at the cap. check `wc -l <file>` first; move the code into a leaf module
 5. hand-copying Strata's Monitor JS from `N:/Strata/serve/web/app.js` into `webview-ui/vendor/strata-monitor/monitor.js` → a dropped closing `"` before a backtick parses as a template string, and `node --check` names a later line. diff every source line against the copy
 6. `CommandNamesExist.test.ts` scans `docs/*.md` for a backticked single slash-word as a command a reader types → a bare metrics path in `docs/OWNERS.md` fails it. name the method first (`GET` then the path) or leave the path unbackicked
 7. a scheduled job whose approvals deny `npx` (`net:prog:npx`) → row 1's `npx prettier --write` is refused; `npm run lint:fix` does the same, or paste the `Replace … with …` text `scripts/check-changed.mjs` prints
 8. `const { a, b } = fn()` where one member is reassigned later → `prefer-const` (from `eslint:recommended` in `.eslintrc.json`) errors on every never-reassigned member. bind the result once, destructure the const members, `let` only the reassigned one
 9. rewording `config/templates/builtin/execute.njk` and `resources/instructions/FORGE.starter.md` with the same rule → `InstructionSourceOverlap.test.ts` `over 0.45 is the same claim twice`; keep the two homes worded differently
+10. renaming a Strata run JSON → the name is hardcoded too in `strata-update-common.ps1`'s launcher table and in `update-strata.ps1` / `update-strata-engine.ps1` file lists, not only the start `.bat`. grep `N:\Strata` for the old name across `*.ps1 *.bat *.vbs`
 
 ## TEST
 1. `fs.rmSync` on a killed child's cwd → EPERM is not in `maxRetries`' retried set, so the retries do nothing. use `removeTreeWhenFree` (test/support/removeTempTree.ts): polls until removable
@@ -99,5 +101,8 @@
 5. checking whether Maya runs with `Get-Process maya*` → nothing: its server is `python.exe V:\Maya\serve\server.py --engine maya --config maya-<quant>.json --port 8070` (as `test/support/modelStarterHarness.ts` pins), and `maya.exe` exists only while loaded. ask the port: `netstat -ano | grep 8070`
 6. running Maya's installer (`AI_SETUP.md` Step 12a) as `python maya.py --setup` → `PermissionError: [Errno 13] Permission denied: 'C:\Program Files\Python310\.strata-pip.json'`: run `V:\Maya\.venv\Scripts\python.exe maya.py …`, the way START-MAYA.bat does
 7. reading a Recycle Bin `$I` file to prove a delete time → version 2 layout: FILETIME at byte 16, path-length at 24, path at 28 (v1's 4/12/20 reads year 2874). scan `N:\$RECYCLE.BIN\*\$I*`; the content is the matching `$R` name, which keeps the folder's extension
+8. python over a `scripts/session-scan` `failed_tools_raw.txt` a line at a time → one row spans many lines (results embed newlines) and tab-field counts vary → `IndexError: list index out of range`. group continuation lines under the row that starts with a weekday name, or `txt.find()` whole file
+9. PowerShell `SendToRecycleBin` on `N:\` then `Get-PSDrive N` reports 0 GB reclaimed → the space is still held by `N:\$RECYCLE.BIN` until the bin is emptied. Prove the payload landed as `$R<name>` beside `$I<name>` before quoting either number
+10. a running `N:\Strata` server keeps answering with the model id it booted with, not the JSON you retargeted afterwards → check `/v1/models` and `GET /health` before trusting a retarget; and a stop-*.bat whose WINDOWTITLE you re-titled no longer matches the window already running
 
 <!-- tips reviewed: e9bf309b 97af9238 67b1edfc b55029a9 20ad3f4c fafe6ca6 2a94ed91 5cf0951d 9b8dd3fe dd752e43 ab3cf873 72b55522 d7090058 8dd8f2ee 70ad484b a1f8c82c 0a5406bf a5fc29b2 c4631984 ca453525 a0110573 c2e41f4d 58c76cac e69de674 e7434a41 51b92648 a502630b c39efea2 7a5852b5 163024b3 02f1ebe2 2b1f3a19 de977a41 9087fee4 1980ddb3 729096bb 7714eff6 b3232f10 38fb2ce7 51dd9b4a 0291c2c8 60bc4334 7e3afd17 4a1e36aa 8b195501 70303c19 e1c2165e be095f5f 5b92a3ef 8e42a862 9cfe17b9 f3c889de 0b3dc93a 9ebd9496 8f836529 7a5468d8 7bf95f08 d087747c 3f5798c5 6de8f6c6 05c316aa 6e0e1daf 571066cd 8719d5be c728429e ffe83a59 50aa00f2 6a16435b bdf3d251 171b7588 4c5fe260 76753e02 1f424dfa 099f7edf 2e16f48a 42f7863e 855495d4 c923c471 af4ec556 7e778477 -->

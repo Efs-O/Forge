@@ -55,6 +55,7 @@ async function fakeRun() {
   try {
     const args = ['--base-url', `http://127.0.0.1:${port}`, '--model', 'test-model', '--quant', 'test-quant', '--greek-eval', evalFile, '--out', output, '--determinism', '2', '--rows-out', rowsOut];
     const result = await runAsync(args);
+    expect(result.status, result.stderr).toBe(0);
     return { result, bodies, rows: readFileSync(rowsOut, 'utf8').trim().split(/\r?\n/u).map((line) => JSON.parse(line) as Record<string, unknown>) };
   } finally {
     await new Promise<void>((resolveClose) => server.close(() => resolveClose()));

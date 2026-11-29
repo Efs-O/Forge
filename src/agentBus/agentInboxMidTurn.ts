@@ -20,6 +20,28 @@ export interface MidTurnQueueItem {
   hold?: boolean;
 }
 
+/** A message held in the inbox queue, with the fields that queue requires. */
+export interface QueuedMessage extends MidTurnQueueItem {
+  /** Returned to the sender so it can withdraw the message (`/agent/cancel`). */
+  id: string;
+  prompt: string;
+  /** The sender name, when the message came through the agent bus. */
+  from?: string;
+  options?: InboxMessageOptions;
+  /** A steer interrupts the turn and runs as its own; never claimed mid-turn. */
+  steer?: boolean;
+  /** The drain skips this message until `release(id)` clears the hold. */
+  hold?: boolean;
+  /** When the sender wrote it; delivery can come much later. */
+  queuedAt: number;
+}
+
+/** A queued message's options as the host sees them: with its sender. */
+export function hostOptions(item: MidTurnQueueItem | undefined): InboxMessageOptions | undefined {
+  if (!item?.from) return item?.options;
+  return { ...item.options, from: item.from };
+}
+
 interface MidTurnArrivalListener {
   targetOf: (options?: InboxMessageOptions) => string;
   runningTurn: () => RunningTurnPolicy;
@@ -98,6 +120,9 @@ export class AgentInboxMidTurn {
       const options = optionsFor(item);
       claimed.push({ content: promptFor(item), ...(options ? { options } : {}) });
       queued.splice(i--, 1);
+      // A message a running turn took never starts a turn of its own, so this
+      // is the only place its admission receipt can learn the truth: claimed.
+      options?.onAdmission?.({ kind: 'claimed' });
     }
     return claimed;
   }

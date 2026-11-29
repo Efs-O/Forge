@@ -2,7 +2,14 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { writeFileAtomicSync } from '../util/atomicWrite';
-import { defaultState, mergedStateJson } from './jobStatePatch';
+import {
+  defaultState,
+  mergedStateJson,
+  mergedTaskRunJson,
+  finishedTaskRunJson,
+  type TaskRunMarker,
+} from './jobStatePatch';
+import { appendRunRowOnce, readRunRows, withRunLogLock } from './jobRunLog';
 import { clearStaged } from './actions/stagedBuild';
 import { deleteOutboxItem } from './JobOutbox';
 import { removeConfigBackup } from './agentTaskState';
@@ -11,7 +18,6 @@ import { nextDue } from './schedule';
 import {
   JobSchema,
   JobStateSchema,
-  RunRowSchema,
   type Job,
   type JobFile,
   type JobState,
@@ -258,6 +264,25 @@ export class JobStore {
     this.notifyLocalChange();
   }
 
+  patchTaskRun(id: string, patch: Partial<TaskRunMarker>, startedAt?: number): boolean {
+    const read = this.readForPatch(id);
+    if (!read) return false;
+    const next = mergedTaskRunJson(read.raw, patch, startedAt);
+    if (next === undefined) return false;
+    writeFileAtomicSync(read.file, next);
+    this.notifyLocalChange();
+    return true;
+  }
+
+  finishTaskRun(id: string, startedAt: number, patch: Partial<JobState>): void {
+    const read = this.readForPatch(id);
+    if (!read) return;
+    const next = finishedTaskRunJson(read.raw, startedAt, patch);
+    if (next === undefined) return;
+    writeFileAtomicSync(read.file, next);
+    this.notifyLocalChange();
+  }
+
   /** Read a job's state file for a patch. Undefined means do not write: the
    *  job was deleted here, or it has no definition to attach a new state file to. */
   private readForPatch(id: string): { file: string; raw: string } | undefined {
@@ -322,12 +347,16 @@ export class JobStore {
    */
   async delete(id: string): Promise<void> {
     this.deletedJobs.add(id);
-    for (const full of [
-      path.join(this.jobsDir, `${id}.json`),
-      path.join(this.stateDir, `${id}.json`),
-      path.join(this.runsDir, `${id}.jsonl`),
-      path.join(this.runRequests, id),
-    ]) {
+    withRunLogLock(this.jobsDir, id, (file) => {
+      for (const full of [path.join(this.jobsDir, `${id}.json`), file]) {
+        try {
+          fs.unlinkSync(full);
+        } catch (err) {
+          if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
+        }
+      }
+    });
+    for (const full of [path.join(this.stateDir, `${id}.json`), path.join(this.runRequests, id)]) {
       await fs.promises.unlink(full).catch((err: NodeJS.ErrnoException) => {
         if (err.code !== 'ENOENT') throw err;
       });
@@ -343,45 +372,23 @@ export class JobStore {
    * never rewritten, so a crash mid-run cannot lose the previous row.
    */
   async appendRun(id: string, row: RunRow): Promise<void> {
-    if (this.isDeleted(id) || !this.hasDefinition(id)) return;
-    await this.ensureDirs();
-    RunRowSchema.parse(row);
-    const full = path.join(this.runsDir, `${id}.jsonl`);
-    const line = JSON.stringify(row) + '\n';
-    const handle = await fs.promises.open(full, 'a');
-    try {
-      await handle.writeFile(line, 'utf8');
-      await handle.sync();
-    } finally {
-      await handle.close();
-    }
-    this.notifyLocalChange();
+    await this.appendRunOnce(id, row);
+  }
+
+  async appendRunOnce(id: string, row: RunRow): Promise<boolean> {
+    const appended = appendRunRowOnce(
+      this.jobsDir,
+      id,
+      row,
+      () => !this.isDeleted(id) && this.hasDefinition(id),
+    );
+    if (appended) this.notifyLocalChange();
+    return appended;
   }
 
   /** Read the run log for a job, oldest first. Empty when no runs yet. */
   async readRuns(id: string): Promise<RunRow[]> {
-    const full = path.join(this.runsDir, `${id}.jsonl`);
-    let raw: string;
-    try {
-      raw = await fs.promises.readFile(full, 'utf8');
-    } catch (err) {
-      if ((err as NodeJS.ErrnoException).code === 'ENOENT') return [];
-      throw err;
-    }
-    const rows: RunRow[] = [];
-    for (const [index, line] of raw.split('\n').entries()) {
-      if (!line.trim()) continue;
-      try {
-        rows.push(RunRowSchema.parse(JSON.parse(line)));
-      } catch (err) {
-        getLogger().warn(
-          `[JobStore] skipped malformed run row ${id}.jsonl:${index + 1}: ${
-            err instanceof Error ? err.message : String(err)
-          }`,
-        );
-      }
-    }
-    return rows;
+    return readRunRows(this.jobsDir, id);
   }
 
   /**

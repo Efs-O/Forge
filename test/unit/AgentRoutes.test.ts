@@ -453,6 +453,178 @@ describe('routes', () => {
     });
   });
 
+  describe('the bounded startup receipt a peer send asks for', () => {
+    /** Routes whose inbox hands back the settle callback instead of running a
+     *  turn, so the test decides what this window knows about startup, and when. */
+    function receiptRoutes(
+      onAccept: (options: Record<string, unknown> | undefined) => void,
+      extra: Record<string, unknown> = {},
+    ): void {
+      routes.dispose();
+      routes = new AgentRoutes({
+        paths: () => paths,
+        inbox: {
+          accept: (_prompt, _from, _front, options) => {
+            onAccept(options as Record<string, unknown> | undefined);
+            return { position: 1, id: 'm-receipt' };
+          },
+          cancel: () => 0,
+          release: () => true,
+        },
+        resolveChatTarget: (_from, selection) =>
+          selection.conversationId
+            ? { ok: true, conversationId: selection.conversationId, title: 'Receiver' }
+            : { ok: false, status: 404, error: 'no selected conversation' },
+        token: TOKEN,
+        ...extra,
+      });
+      routes.setEnabled(true);
+      routes.onListening(base);
+    }
+
+    it('answers the same 202, beside its inbox id, with the receipt the window proved', async () => {
+      let settle: ((receipt: unknown) => void) | undefined;
+      receiptRoutes((options) => {
+        settle = (options as { onAdmission?: (receipt: unknown) => void })?.onAdmission;
+      });
+      const inFlight = post(
+        '/agent/message?from=peer%20Sender&conversation_id=receiver-chat&from_conversation=sender-chat&wait_for_admission=true',
+        'Run the eval.',
+      );
+      await vi.waitFor(() => expect(typeof settle).toBe('function'));
+      settle?.({ kind: 'admitted' });
+
+      const response = await inFlight;
+      expect(response.status).toBe(202);
+      expect(response.body).toMatchObject({
+        id: 'm-receipt',
+        conversationId: 'receiver-chat',
+        admission: { kind: 'admitted' },
+      });
+    });
+
+    it('says pending when the target is still coming up, and stops waiting at the bound', async () => {
+      const handed: (Record<string, unknown> | undefined)[] = [];
+      receiptRoutes((options) => void handed.push(options), { admissionWaitMs: 25 });
+      const started = Date.now();
+      const response = await post(
+        '/agent/message?from=peer%20Sender&conversation_id=receiver-chat&from_conversation=sender-chat&wait_for_admission=true',
+        'Run the eval.',
+      );
+      const took = Date.now() - started;
+
+      expect(response.status).toBe(202);
+      // The message stays accepted; only this window stopped looking. A slow
+      // startup that finishes after the bound is never reported as a refusal.
+      expect(response.body.admission).toEqual({ kind: 'pending' });
+      expect(response.body.id).toBe('m-receipt');
+      expect(took).toBeGreaterThanOrEqual(20);
+      expect(took).toBeLessThan(3_000);
+      // The answer is out, so the callback this window attached is let go: the
+      // message may sit in that queue, or run, for minutes, and must not keep
+      // this request's closure — and its socket — alive for any of it.
+      expect(handed[0]).toBeDefined();
+      expect(handed[0]?.onAdmission).toBeUndefined();
+    });
+
+    it("carries the receiving window's own reason when startup refused before admitting", async () => {
+      let settle: ((receipt: unknown) => void) | undefined;
+      receiptRoutes((options) => {
+        settle = (options as { onAdmission?: (receipt: unknown) => void })?.onAdmission;
+      });
+      const inFlight = post(
+        '/agent/message?from=peer%20Sender&conversation_id=receiver-chat&from_conversation=sender-chat&wait_for_admission=true',
+        'Run the eval.',
+      );
+      await vi.waitFor(() => expect(typeof settle).toBe('function'));
+      settle?.({ kind: 'refused', error: 'Multi is serving another chat' });
+
+      const response = await inFlight;
+      expect(response.status).toBe(202);
+      expect(response.body.admission).toEqual({
+        kind: 'refused',
+        error: 'Multi is serving another chat',
+      });
+    });
+
+    it('lets a sender that gave up mid-wait go, and keeps its own answer intact', async () => {
+      let settle: ((receipt: unknown) => void) | undefined;
+      receiptRoutes((options) => {
+        settle = (options as { onAdmission?: (receipt: unknown) => void })?.onAdmission;
+      }, { admissionWaitMs: 5_000 });
+      const controller = new AbortController();
+      const abandoned = fetch(
+        `${base}/agent/message?from=peer%20Sender&conversation_id=receiver-chat` +
+          '&from_conversation=sender-chat&wait_for_admission=true',
+        {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${TOKEN}`, 'Content-Type': 'text/plain' },
+          body: 'Run the eval.',
+          signal: controller.signal,
+        },
+      ).then(
+        (res) => res.json(),
+        (error: unknown) => error,
+      );
+      await vi.waitFor(() => expect(typeof settle).toBe('function'));
+      controller.abort();
+
+      // The sender is gone but the message was accepted, so this window carries
+      // on: a late settle must not throw into the turn, and the next send still
+      // gets its own receipt rather than the dead one.
+      expect(() => settle?.({ kind: 'admitted' })).not.toThrow();
+      expect(await abandoned).toMatchObject({ name: 'AbortError' });
+
+      let settleNext: ((receipt: unknown) => void) | undefined;
+      receiptRoutes((options) => {
+        settleNext = (options as { onAdmission?: (receipt: unknown) => void })?.onAdmission;
+      });
+      const following = post(
+        '/agent/message?from=peer%20Sender&conversation_id=receiver-chat&from_conversation=sender-chat&wait_for_admission=true',
+        'And the follow-up.',
+      );
+      await vi.waitFor(() => expect(typeof settleNext).toBe('function'));
+      settleNext?.({ kind: 'claimed' });
+      expect((await following).body.admission).toEqual({ kind: 'claimed' });
+    });
+
+    it('does not wait for a sender that named no peer chat, and answers at once', async () => {
+      receiptRoutes(() => undefined, { admissionWaitMs: 250 });
+      const started = Date.now();
+      const response = await post(
+        '/agent/message?from=codex&conversation_id=receiver-chat&wait_for_admission=true',
+        'Run the eval.',
+      );
+
+      expect(response.status).toBe(202);
+      expect(response.body).not.toHaveProperty('admission');
+      expect(Date.now() - started).toBeLessThan(250);
+    });
+
+    it('refuses a wait_for_admission that is not a boolean, before queueing anything', async () => {
+      const response = await post(
+        '/agent/message?from=peer%20Sender&conversation_id=receiver-chat&from_conversation=sender-chat&wait_for_admission=maybe',
+        'Run the eval.',
+      );
+      expect(response.status).toBe(400);
+      expect(JSON.stringify(response.body)).toContain('wait_for_admission must be true or false');
+      expect(accepted).toHaveLength(0);
+    });
+
+    it('keeps the old answer, byte for byte, for an ordinary peer send', async () => {
+      const seen: (Record<string, unknown> | undefined)[] = [];
+      receiptRoutes((options) => void seen.push(options), { admissionWaitMs: 25 });
+      const response = await post(
+        '/agent/message?from=peer%20Sender&conversation_id=receiver-chat&from_conversation=sender-chat',
+        'A reply target.',
+      );
+      expect(response.status).toBe(202);
+      expect(response.body).not.toHaveProperty('admission');
+      expect(seen).toHaveLength(1);
+      expect(seen[0]).not.toHaveProperty('onAdmission');
+    });
+  });
+
   it('refuses a --new at an unrecoverable cap with 409 and the reasons, queueing nothing', async () => {
     // The lie this closes: the route used to answer 202 for a message `drain()`
     // could never deliver, because the 202 is the last thing the caller sees.
@@ -2158,7 +2330,7 @@ describe.skipIf(!TEST_BASH)('forge.sh against the routes', () => {
       expect(rows).toHaveLength(2);
       expect(who.out).toContain('Second chat');
       expect(rows.filter((row) => row.includes('Build chat'))).toHaveLength(1);
-      expect(asked).toEqual(['/agent/who?format=text', '/agent/who?format=text']);
+      expect(asked).toEqual(['/agent/who?format=text', '/agent/peer/who', '/agent/who?format=text', '/agent/peer/who']);
     } finally {
       fs.rmSync(path.join(paths.root, 'endpoints'), { recursive: true, force: true });
       await Promise.all(

@@ -132,8 +132,13 @@ interface Received {
   auth: string;
 }
 
+/** What a fake window answers when it took the message and has nothing to say
+ *  about the turn: the inbox id, and no `admission` field. That is what an older
+ *  Forge sends, and the sender must read it as acceptance only. */
+const LEGACY_ACCEPT_BODY = JSON.stringify({ id: 'm-legacy' });
+
 let received: Received[] = [];
-let reply: { status: number; body: string } = { status: 202, body: '{}' };
+let reply: { status: number; body: string } = { status: 202, body: LEGACY_ACCEPT_BODY };
 /** What the fake window answers `GET /agent/chats` with — a steer re-reads it, so
  *  a test changes the chat's state here rather than in the discovery stub. */
 let chatsReport: {
@@ -278,7 +283,7 @@ function makeCrossTool(
 
 beforeEach(() => {
   received = [];
-  reply = { status: 202, body: '{}' };
+  reply = { status: 202, body: LEGACY_ACCEPT_BODY };
   mode = 'answer';
   viewStatus = 200;
   viewReport = defaultView();
@@ -291,9 +296,11 @@ describe('message_chat send to a chat in another window', () => {
     const result = String(
       await tool.handler({ action: 'send', to: IDLE, message: 'Run the eval.' }, context),
     );
-    expect(result).toContain('Queued in N:/repo-b');
+    expect(result).toContain('Accepted in N:/repo-b');
     expect(result).toContain('"Worker"');
-    expect(result).toContain('idle, so a turn starts there');
+    // The fake window answered a bare `{}`: an older Forge, or one with nothing
+    // to say about the turn. Acceptance is proven; a started turn is not.
+    expect(result).toContain('Target startup is not confirmed yet.');
     expect(result).toContain('Do not resend');
 
     expect(received).toHaveLength(1);
@@ -306,6 +313,7 @@ describe('message_chat send to a chat in another window', () => {
       conversation_id: IDLE,
       from_conversation: 'sender',
       from: 'peer Sender',
+      wait_for_admission: 'true',
     });
     expect(post.auth).toBe('Bearer peer-token');
     // The prompt names the sender and its chat id, so the reply comes back to
@@ -329,7 +337,7 @@ describe('message_chat send to a chat in another window', () => {
       await tool.handler({ action: 'send', to: IDLE, message: 'Here is the report.' }, context),
     );
 
-    expect(result).toContain('Queued in N:/repo-b');
+    expect(result).toContain('Accepted in N:/repo-b');
     expect(result).toContain('"Worker"');
     expect(received).toHaveLength(1);
     expect(received[0]?.query['conversation_id']).toBe(IDLE);
@@ -338,15 +346,109 @@ describe('message_chat send to a chat in another window', () => {
   });
 
   it('queues into a running peer chat without interrupting it', async () => {
+    reply = {
+      status: 202,
+      body: JSON.stringify({ id: 'm1', admission: { kind: 'claimed' } }),
+    };
     const { tool } = makeCrossTool();
     const result = String(
       await tool.handler({ action: 'send', to: RUNNING, message: 'Also this.' }, context),
     );
-    expect(result).toContain('running, so it reads this at a tool round');
+    // That window said its running turn took the message at a tool-round gap:
+    // the sender says exactly that, and not that a turn started.
+    expect(result).toContain('The running target claimed the message.');
     // No `priority`: that is the steer request, and a send never interrupts.
     expect(received[0]!.query['priority']).toBeUndefined();
     expect(received[0]!.query['conversation_id']).toBe(RUNNING);
   });
+
+  it('reports the four admission answers in the exact words the protocol specifies', async () => {
+    const cases: Array<{ admission: unknown; sentence: string }> = [
+      {
+        admission: { kind: 'admitted' },
+        sentence: 'The target accepted the prompt and started its turn.',
+      },
+      { admission: { kind: 'claimed' }, sentence: 'The running target claimed the message.' },
+      {
+        admission: { kind: 'refused', error: 'Multi is serving another chat' },
+        sentence:
+          'Target startup failed: Multi is serving another chat. ' +
+          'The message was accepted; do not resend automatically.',
+      },
+      {
+        admission: { kind: 'pending' },
+        sentence:
+          'Target startup is not confirmed yet. Do not resend automatically; check with list or view.',
+      },
+    ];
+    for (const entry of cases) {
+      reply = { status: 202, body: JSON.stringify({ id: 'm1', admission: entry.admission }) };
+      const { tool } = makeCrossTool();
+      const result = String(
+        await tool.handler({ action: 'send', to: IDLE, message: 'Wake up.' }, context),
+      );
+      expect(result).toBe(`Accepted in N:/repo-b — "Worker". ${entry.sentence}`);
+    }
+  });
+
+  it('does not claim a turn for a 202 whose receipt this Forge cannot read', async () => {
+    // A peer on another build answering a shape that is not the documented one:
+    // the message may well be queued, so nothing may be claimed and nothing may
+    // be refunded — the same uncertain send a socket that died after the write.
+    reply = { status: 202, body: JSON.stringify({ id: 'm1', admission: { kind: 'started' } }) };
+    const { tool } = makeCrossTool();
+    const result = String(
+      await tool.handler({ action: 'send', to: IDLE, message: 'Wake up.' }, context),
+    );
+    expect(result).toContain('did not confirm the message');
+    expect(result).toContain('do not resend');
+    expect(result).not.toContain('no counter was used');
+    reply = { status: 202, body: JSON.stringify({ admission: { kind: 'admitted' } }) };
+    const nameless = String(
+      await tool.handler({ action: 'send', to: IDLE, message: 'Wake up again.' }, context),
+    );
+    expect(nameless).toContain('did not confirm the message');
+    // Twenty idle wakes belong to this chat and the two unreadable answers were
+    // both counted, so eighteen more fit and the nineteenth is refused. A refund
+    // here would let the same report be paid for twice.
+    reply = { status: 202, body: JSON.stringify({ id: 'm1', admission: { kind: 'admitted' } }) };
+    for (let i = 0; i < 18; i++) {
+      expect(
+        String(await tool.handler({ action: 'send', to: IDLE, message: `n${i}` }, context)),
+      ).toContain('Accepted in');
+    }
+    expect(
+      String(await tool.handler({ action: 'send', to: IDLE, message: 'nineteenth' }, context)),
+    ).toContain('idle-chat-wake-per-30-min');
+  }, 20_000);
+
+  it('keeps the counters when the target refuses after accepting, and says do not resend', async () => {
+    reply = {
+      status: 202,
+      body: JSON.stringify({
+        id: 'm1',
+        admission: { kind: 'refused', error: 'Backend failed to start: no model slot' },
+    }),
+    };
+    const { tool } = makeCrossTool();
+    const result = String(
+      await tool.handler({ action: 'send', to: IDLE, message: 'Wake up.' }, context),
+    );
+    expect(result).toContain('Target startup failed: Backend failed to start: no model slot.');
+    expect(result).toContain('do not resend automatically');
+    expect(result).not.toContain('no counter was used');
+    reply = { status: 202, body: JSON.stringify({ id: 'm2', admission: { kind: 'admitted' } }) };
+    // The accepted refusal stayed counted, so nineteen more wakes fit and the
+    // twentieth is refused.
+    for (let i = 0; i < 19; i++) {
+      expect(
+        String(await tool.handler({ action: 'send', to: IDLE, message: `n${i}` }, context)),
+      ).toContain('Accepted in');
+    }
+    expect(
+      String(await tool.handler({ action: 'send', to: IDLE, message: 'twentieth' }, context)),
+    ).toContain('idle-chat-wake-per-30-min');
+  }, 20_000);
 
   it('refuses an oversize message before asking the peer at all', async () => {
     const { tool } = makeCrossTool();
@@ -364,7 +466,7 @@ describe('message_chat send to a chat in another window', () => {
     // the header takes up — the budget the refusal has to quote.
     expect(
       String(await tool.handler({ action: 'send', to: IDLE, message: 'a' }, context)),
-    ).toContain('Queued in');
+    ).toContain('Accepted in');
     const budget = 16_000 - (received[0]!.body.length - 1);
     expect(budget).toBeGreaterThan(15_000);
     expect(received).toHaveLength(1);
@@ -373,7 +475,7 @@ describe('message_chat send to a chat in another window', () => {
       String(
         await tool.handler({ action: 'send', to: IDLE, message: 'b'.repeat(budget) }, context),
       ),
-    ).toContain('Queued in');
+    ).toContain('Accepted in');
     expect(received).toHaveLength(2);
     const tooBig = String(
       await tool.handler({ action: 'send', to: IDLE, message: 'c'.repeat(budget + 1) }, context),
@@ -400,8 +502,8 @@ describe('message_chat send to a chat in another window', () => {
     const second = String(
       await tool.handler({ action: 'send', to: IDLE, message: 'Part two.' }, context),
     );
-    expect(first).toContain('Queued in');
-    expect(second).toContain('Queued in');
+    expect(first).toContain('Accepted in');
+    expect(second).toContain('Accepted in');
     expect(second).not.toContain('earlier send');
     // One request per call: a 202 is never retried, so nothing is delivered twice.
     expect(received).toHaveLength(2);
@@ -415,11 +517,11 @@ describe('message_chat send to a chat in another window', () => {
     );
     expect(refused).toContain('that chat is closed');
     expect(refused).toContain('Nothing was queued and no counter was used');
-    reply = { status: 202, body: '{}' };
+    reply = { status: 202, body: LEGACY_ACCEPT_BODY };
     const retry = String(
       await tool.handler({ action: 'send', to: IDLE, message: 'Try again.' }, context),
     );
-    expect(retry).toContain('Queued in');
+    expect(retry).toContain('Accepted in');
     expect(received).toHaveLength(2);
   });
 
@@ -432,11 +534,11 @@ describe('message_chat send to a chat in another window', () => {
     expect(refused).toContain('bad token');
     expect(refused).toContain('not sharing one agent-bus folder');
     // The refused send burned nothing, so the twenty idle wakes are still available.
-    reply = { status: 202, body: '{}' };
+    reply = { status: 202, body: LEGACY_ACCEPT_BODY };
     for (let i = 0; i < 20; i++) {
       expect(
         String(await tool.handler({ action: 'send', to: IDLE, message: `n${i}` }, context)),
-      ).toContain('Queued in');
+      ).toContain('Accepted in');
     }
     expect(
       String(await tool.handler({ action: 'send', to: IDLE, message: 'twenty-first' }, context)),
@@ -468,7 +570,7 @@ describe('message_chat send to a chat in another window', () => {
     for (let i = 0; i < 19; i++) {
       expect(
         String(await tool.handler({ action: 'send', to: IDLE, message: `n${i}` }, context)),
-      ).toContain('Queued in');
+      ).toContain('Accepted in');
     }
     expect(
       String(await tool.handler({ action: 'send', to: IDLE, message: 'twentieth' }, context)),
@@ -476,12 +578,12 @@ describe('message_chat send to a chat in another window', () => {
   }, 20_000);
 
   it('does not call a 2xx that is not the documented 202 a queued message', async () => {
-    reply = { status: 200, body: '{}' };
+    reply = { status: 200, body: LEGACY_ACCEPT_BODY };
     const { tool } = makeCrossTool();
     const result = String(
       await tool.handler({ action: 'send', to: IDLE, message: 'Try.' }, context),
     );
-    expect(result).not.toContain('Queued in');
+    expect(result).not.toContain('Accepted in');
     expect(result).toContain('answered 200 instead of 202');
     expect(result).toContain('may already be queued');
   });
@@ -492,7 +594,7 @@ describe('message_chat send to a chat in another window', () => {
     for (let i = 0; i < 20; i++) {
       expect(
         String(await tool.handler({ action: 'send', to: IDLE, message: `wake ${i}` }, context)),
-      ).toContain('Queued in');
+      ).toContain('Accepted in');
     }
     const twentyFirst = String(
       await tool.handler({ action: 'send', to: IDLE, message: 'one too many' }, context),
@@ -501,7 +603,7 @@ describe('message_chat send to a chat in another window', () => {
     // A send into a chat that is already busy is not a wake, so it still fits.
     expect(
       String(await tool.handler({ action: 'send', to: RUNNING, message: 'tell' }, context)),
-    ).toContain('Queued in');
+    ).toContain('Accepted in');
   });
 
   it('raises no card of its own, and still claims the untrusted exit', async () => {
@@ -525,11 +627,12 @@ describe('message_chat send to a chat in another window', () => {
 
   it('resolves a unique 8-character peer id prefix', async () => {
     const { tool } = makeCrossTool();
-    expect(String(await tool.handler({ action: 'send', to: IDLE.slice(0, 8), message: 'Prefix.' }, context))).toContain('Queued in N:/repo-b');
+    expect(String(await tool.handler({ action: 'send', to: IDLE.slice(0, 8), message: 'Prefix.' }, context))).toContain('Accepted in N:/repo-b');
     expect(received.find((entry) => entry.method === 'POST')?.query).toEqual({
       conversation_id: IDLE,
       from_conversation: 'sender',
       from: 'peer Sender',
+      wait_for_admission: 'true',
     });
   });
 
@@ -566,11 +669,12 @@ describe('message_chat send to a chat in another window', () => {
       localOtherCount: 6,
       latestPeerWriter: { id: IDLE, title: 'Worker' },
     });
-    expect(String(await tool.handler({ action: 'send', message: 'Reply.' }, context))).toContain('Queued in N:/repo-b');
+    expect(String(await tool.handler({ action: 'send', message: 'Reply.' }, context))).toContain('Accepted in N:/repo-b');
     expect(received.find((entry) => entry.method === 'POST')?.query).toEqual({
       conversation_id: IDLE,
       from_conversation: 'sender',
       from: 'peer Sender',
+      wait_for_admission: 'true',
     });
   });
 
@@ -579,11 +683,12 @@ describe('message_chat send to a chat in another window', () => {
       localOtherCount: 6,
       latestPeerWriter: { id: IDLE, title: 'Worker' },
     });
-    expect(String(await tool.handler({ action: 'send', to: '', message: 'Blank to.' }, context))).toContain('Queued in N:/repo-b');
+    expect(String(await tool.handler({ action: 'send', to: '', message: 'Blank to.' }, context))).toContain('Accepted in N:/repo-b');
     expect(received[0]?.query).toEqual({
       conversation_id: IDLE,
       from_conversation: 'sender',
       from: 'peer Sender',
+      wait_for_admission: 'true',
     });
   });
 
@@ -674,11 +779,11 @@ describe('message_chat steer to a chat in another window', () => {
     expect(result).toContain('Steered "Worker" in N:/repo-b (idle)');
     expect(result).toContain('started a turn there');
     // A steer that starts a turn is a wake, so it burns the same twenty as a send.
-    reply = { status: 202, body: '{}' };
+    reply = { status: 202, body: LEGACY_ACCEPT_BODY };
     for (let i = 0; i < 19; i++) {
       expect(
         String(await tool.handler({ action: 'send', to: IDLE, message: `n${i}` }, context)),
-      ).toContain('Queued in');
+      ).toContain('Accepted in');
     }
     expect(
       String(await tool.handler({ action: 'send', to: IDLE, message: 'twentieth' }, context)),
@@ -705,7 +810,7 @@ describe('message_chat steer to a chat in another window', () => {
   });
 
   it('refuses a 202 that never said whether the turn was interrupted', async () => {
-    reply = { status: 202, body: '{}' };
+    reply = { status: 202, body: LEGACY_ACCEPT_BODY };
     const { tool } = makeCrossTool({ steer: true });
     const result = await steer(tool, RUNNING, 'Stop.');
     // A window that answers a steer the way it answers a plain send cannot be
@@ -725,11 +830,11 @@ describe('message_chat steer to a chat in another window', () => {
     // only when its snapshot said idle could spend a twenty-first slot on a stale
     // "it is running" — and the cap is what bounds paid turns.
     const { tool } = makeCrossTool({ steer: true });
-    reply = { status: 202, body: '{}' };
+    reply = { status: 202, body: LEGACY_ACCEPT_BODY };
     for (let i = 0; i < 20; i++) {
       expect(
         String(await tool.handler({ action: 'send', to: IDLE, message: `n${i}` }, context)),
-      ).toContain('Queued in');
+      ).toContain('Accepted in');
     }
     reply = { status: 202, body: '{"steered":true}' };
     expect(await steer(tool, RUNNING, 'Stop.')).toContain('idle-chat-wake-per-30-min');
@@ -741,11 +846,11 @@ describe('message_chat steer to a chat in another window', () => {
     const { tool } = makeCrossTool({ steer: true });
     expect(await steer(tool, RUNNING, 'Stop.')).toContain('Interrupted');
     // Nothing was added, so all twenty wakes are still there for idle chats.
-    reply = { status: 202, body: '{}' };
+    reply = { status: 202, body: LEGACY_ACCEPT_BODY };
     for (let i = 0; i < 20; i++) {
       expect(
         String(await tool.handler({ action: 'send', to: IDLE, message: `n${i}` }, context)),
-      ).toContain('Queued in');
+      ).toContain('Accepted in');
     }
     expect(
       String(await tool.handler({ action: 'send', to: IDLE, message: 'twenty-first' }, context)),
@@ -758,11 +863,11 @@ describe('message_chat steer to a chat in another window', () => {
     reply = { status: 202, body: '{"steered":false,"reason":"no Forge turn was stopped"}' };
     const { tool } = makeCrossTool({ steer: true });
     expect(await steer(tool, RUNNING, 'Start anyway.')).toContain('(idle)');
-    reply = { status: 202, body: '{}' };
+    reply = { status: 202, body: LEGACY_ACCEPT_BODY };
     for (let i = 0; i < 19; i++) {
       expect(
         String(await tool.handler({ action: 'send', to: IDLE, message: `n${i}` }, context)),
-      ).toContain('Queued in');
+      ).toContain('Accepted in');
     }
     expect(
       String(await tool.handler({ action: 'send', to: IDLE, message: 'twentieth' }, context)),
@@ -876,7 +981,7 @@ describe('message_chat steer to a chat in another window', () => {
     for (let i = 0; i < 19; i++) {
       expect(
         String(await tool.handler({ action: 'send', to: IDLE, message: `n${i}` }, context)),
-      ).toContain('Queued in');
+      ).toContain('Accepted in');
     }
     expect(
       String(await tool.handler({ action: 'send', to: IDLE, message: 'twentieth' }, context)),
@@ -954,6 +1059,7 @@ describe('message_chat new in another window', () => {
         unattended: 'true',
         job_id: 'nightly-job',
         job_name: 'Nightly review',
+        wait_for_admission: 'true',
       });
 
       await tool.handler({ action: 'new', window: 'repo-b', message: 'Open this.' }, context);
@@ -1185,11 +1291,14 @@ describe('message_chat against a peer window writes nothing under the bus root',
     const busRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-peer-bus-'));
     try {
       chatsReport = { ...chatsReport, models: ['alpha', 'strata-flash'] };
-      reply = { status: 202, body: JSON.stringify({ conversationId: OPENED, title: 'Worker' }) };
+      reply = {
+        status: 202,
+        body: JSON.stringify({ id: 'm-send', conversationId: OPENED, title: 'Worker' }),
+      };
       const { tool } = makeCrossTool({ steer: true, newChat: true, busRoot });
       expect(
         String(await tool.handler({ action: 'send', to: IDLE, message: 'One.' }, context)),
-      ).toContain('Queued in');
+      ).toContain('Accepted in');
       reply = { status: 202, body: '{"steered":true}' };
       expect(
         String(await tool.handler({ action: 'steer', to: RUNNING, message: 'Two.' }, context)),

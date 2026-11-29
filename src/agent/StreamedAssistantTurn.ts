@@ -60,6 +60,7 @@ export class StreamedAssistantTurn {
     const elapsed = this.elapsedReasoningMs();
     if (this.current) {
       this.current.content = content || null;
+      delete this.current.nextSuggestion;
       this.current.tool_calls = calls;
       if (reasoning) this.current.reasoning = reasoning;
       if (elapsed !== undefined) this.current.reasoningMs = elapsed;
@@ -75,10 +76,12 @@ export class StreamedAssistantTurn {
     });
   }
 
-  completeAnswer(content: string, reasoning: string): void {
+  completeAnswer(content: string, reasoning: string, nextSuggestion?: string): void {
     const elapsed = this.elapsedReasoningMs();
     if (this.current) {
       this.current.content = content;
+      if (nextSuggestion) this.current.nextSuggestion = nextSuggestion;
+      else delete this.current.nextSuggestion;
       if (reasoning) this.current.reasoning = reasoning;
       if (elapsed !== undefined) this.current.reasoningMs = elapsed;
       return;
@@ -87,6 +90,7 @@ export class StreamedAssistantTurn {
       role: 'assistant',
       content,
       createdAt: this.createdAt,
+      ...(nextSuggestion ? { nextSuggestion } : {}),
       ...(reasoning ? { reasoning } : {}),
       ...(elapsed !== undefined ? { reasoningMs: elapsed } : {}),
     });

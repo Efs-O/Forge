@@ -63,10 +63,11 @@ const { countAgentMeshSections, buildAgentMeshNote } =
   await import('../../src/agentBus/agentMeshNote');
 const { SESSION_KEY_V1 } = await import('../../src/sidebar/sessionTypes');
 const vscodeMock = await import('vscode');
-// The four command ids `package.json` contributes, read from the modules that
+// The five command ids `package.json` contributes, read from the modules that
 // register them so this file cannot drift from what the extension really offers.
 const { DESKTOP_CONNECT_COMMAND, DESKTOP_CHECK_COMMAND } =
   await import('../../src/vscode/desktopConnect');
+const { DESKTOP_REFRESH_COMMAND } = await import('../../src/vscode/desktopRefreshService');
 const { DESKTOP_SHARE_COMMAND, DESKTOP_STOP_SHARING_COMMAND } =
   await import('../../src/vscode/desktopShare');
 
@@ -357,23 +358,24 @@ describe('the agent note on workspace bootstrap', () => {
 });
 
 describe('the desktop bridge on workspace bootstrap', () => {
-  /** The four ids package.json contributes with no `when`, so a window with no
+  /** The five ids package.json contributes with no `when`, so a window with no
    *  folder open lists them in its palette. They have to be registered above
-   *  `bootstrapWorkspace`'s no-folder return: none of the four needs a folder —
+   *  `bootstrapWorkspace`'s no-folder return: none of the five needs a folder —
    *  they read the machine-scoped config and its path, run the Tailscale CLI and
    *  make HTTP requests — so registering them after the return means the palette
    *  shows commands that fail with "command not found". Reverting the fix is
-   *  moving the three register calls back behind that return: this test then
+   *  moving the register calls back behind that return: this test then
    *  sees an empty list, which is that bug. The keeping-up notice stays behind
    *  the return on purpose — it is not a command, and in a folderless window it
    *  would dial the desktop at activation with nobody having asked it to.
    */
-  it('registers all four desktop commands in a window with no folder', async () => {
+  it('registers all five desktop commands in a window with no folder', async () => {
     const desktopIds = [
       DESKTOP_CONNECT_COMMAND,
       DESKTOP_SHARE_COMMAND,
       DESKTOP_STOP_SHARING_COMMAND,
       DESKTOP_CHECK_COMMAND,
+      DESKTOP_REFRESH_COMMAND,
     ];
     const { workspace, context } = fakeContext();
     await bootstrapWorkspace(context, '', meshOn as never, 'C:/Users/x/config.yaml', getMeshOn);

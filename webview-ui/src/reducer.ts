@@ -3,6 +3,7 @@ import { withoutCall, withoutConversation, withProgress } from './pendingToolCal
 import type { Action, State } from './appState';
 import { formatDuration } from '../../src/util/formatDuration';
 import { applySessionSync } from './sessionSyncReducer';
+import { applyNextSuggestion, withoutNextSuggestion } from './nextSuggestionState';
 
 export type { AppMessage } from './messageOps';
 export type { Action, State } from './appState';
@@ -99,12 +100,24 @@ export function reducer(state: State, action: Action): State {
   switch (action.type) {
     case 'GENERATION_STARTED': {
       const cid = resolveConvId(state, action.convId);
-      return {
-        ...state,
-        streamingIds: new Set([...state.streamingIds, cid]),
-        generatingIds: new Set([...state.generatingIds, cid]),
-      };
+      // A new turn drops the hint immediately, not at its first token: the
+      // composer must stop offering a next message for the turn that just
+      // finished while this one is already running.
+      return withoutNextSuggestion(
+        {
+          ...state,
+          streamingIds: new Set([...state.streamingIds, cid]),
+          generatingIds: new Set([...state.generatingIds, cid]),
+        },
+        cid,
+      );
     }
+
+    case 'NEXT_SUGGESTION_CLEARED':
+      return withoutNextSuggestion(state, resolveConvId(state, action.convId));
+
+    case 'NEXT_SUGGESTION_CLEARED_ALL':
+      return withoutNextSuggestion(state);
 
     case 'USER_SEND': {
       const cid = resolveConvId(state, action.convId);
@@ -236,9 +249,12 @@ export function reducer(state: State, action: Action): State {
       };
       // A stopped turn otherwise ends on whatever bubble was last, which reads
       // as a hang. Live only: a reload rebuilds rows from history without it.
+      // Only this turn's own successful `DONE` can carry a suggestion, and a
+      // `DONE` without one forgets any hint this chat still held.
+      const withHint = applyNextSuggestion(ended, cid, action.nextSuggestion);
       return action.finishReason === 'cancelled' && state.streamingIds.has(cid)
-        ? appendToConv(ended, cid, { id: mkId(), role: 'system', content: 'Stopped.' })
-        : ended;
+        ? appendToConv(withHint, cid, { id: mkId(), role: 'system', content: 'Stopped.' })
+        : withHint;
     }
 
     case 'ERROR': {

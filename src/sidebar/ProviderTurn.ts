@@ -7,7 +7,8 @@
  * waits for `llama-server` — and share the checkpoint/lifecycle unwind.
  */
 
-import type { ModelConfig } from '../config/types';
+import type { ForgeConfig, ModelConfig } from '../config/types';
+import { nextSuggestionEligible } from './nextSuggestionEligibility';
 import type { AttachmentData, HostToWebview } from './messageBridge';
 import type { ConversationRuntime } from './sessionTypes';
 import type { BackendController } from '../backend/BackendController';
@@ -35,6 +36,7 @@ import {
 const log = getLogger();
 
 export interface ProviderTurnContext {
+  getConfig?: () => ForgeConfig;
   pool: IBackendPool;
   lifecycle: TurnLifecycle;
   checkpoints: CheckpointStack;
@@ -59,6 +61,7 @@ export interface ProviderTurnContext {
     checkpoint: CheckpointSession,
     withQuestionWait?: QuestionWaitRunner,
     getApiKey?: () => string | undefined,
+    nextSuggestion?: boolean,
   ) => Promise<ToolCallingLoopResult>;
 }
 
@@ -166,6 +169,12 @@ export async function runLocalProviderTurn(
 ): Promise<ForgeTurnOutcome> {
   const convId = conv.id;
   let backend: BackendController;
+  const nextSuggestion = nextSuggestionEligible(
+    ctx.getConfig?.().prompt_suggestions === true,
+    model,
+    convId,
+    promptOptions,
+  );
   let turnLease: BackendTurnLease | undefined;
   let announcedStart = false;
   const notice = setTimeout(() => {
@@ -296,6 +305,8 @@ export async function runLocalProviderTurn(
               ctx.events.onBackendReady?.(model.name);
             },
           ),
+        undefined,
+        nextSuggestion,
       );
       const incompleteReason = ctx.lifecycle.incompleteReason(convId);
       outcome = ctrl.signal.aborted

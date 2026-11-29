@@ -72,6 +72,7 @@ export class JobModelLane {
     const run = runner.run(runFile, candidate.wasLate, {
       onAdmitted,
       allowDisabled: candidate.runNow,
+      runNow: candidate.runNow,
     });
     void run.catch(hooks.onError);
     await Promise.race([

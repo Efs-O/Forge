@@ -59,7 +59,7 @@ function headerFlags(): string[] {
   const found = new Set<string>();
   for (const line of lines) {
     if (!line.startsWith('#')) break;
-    for (const match of line.matchAll(/--[a-z][a-z-]*/gu)) found.add(match[0]);
+    for (const match of line.matchAll(/--[a-z][a-z0-9-]*/gu)) found.add(match[0]);
   }
   return [...found].sort();
 }
@@ -118,9 +118,12 @@ describe('every client flag is named in the bus README', () => {
     expect(flags).toEqual([
       '--caption-file',
       '--force',
+      '--machine',
       '--model',
       '--new',
       '--reopen-claude',
+      '--sha256',
+      '--target',
       '--to',
       '--to-running',
     ]);

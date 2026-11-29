@@ -13,6 +13,7 @@ const todaysFiles = [
   'NOTICE',
   'AI_SETUP.md',
   'docs/MEDIA.md',
+  'docs/AGENT_BRIDGE.md',
   'assets/icon.svg',
   'assets/publisher-logo.png',
   'assets/readme/model-picker.jpg',
@@ -67,7 +68,11 @@ describe('VSIX contents allow-list', () => {
         '.pytest_cache/v/cache/nodeids',
         'resources/skills/x/__pycache__/a.pyc',
       ]),
-    ).toEqual(['ci-b.log', '.pytest_cache/v/cache/nodeids', 'resources/skills/x/__pycache__/a.pyc']);
+    ).toEqual([
+      'ci-b.log',
+      '.pytest_cache/v/cache/nodeids',
+      'resources/skills/x/__pycache__/a.pyc',
+    ]);
   });
 
   it('refuses lab skills in the packaged extension', () => {
@@ -76,8 +81,11 @@ describe('VSIX contents allow-list', () => {
     ]);
   });
 
-  it('ships the media guide AI_SETUP.md links to, and nothing else under docs/', () => {
-    expect(findUnexpectedVsixFiles(['docs/MEDIA.md'])).toEqual([]);
+  it('ships the media and bridge setup guides while excluding internal docs', () => {
+    expect(findUnexpectedVsixFiles(['docs/MEDIA.md', 'docs/AGENT_BRIDGE.md'])).toEqual([]);
+    expect(
+      findMissingRequiredVsixFiles(todaysFiles.filter((file) => file !== 'docs/AGENT_BRIDGE.md')),
+    ).toContain('docs/AGENT_BRIDGE.md');
     expect(findUnexpectedVsixFiles(['docs/OWNERS.md'])).toEqual(['docs/OWNERS.md']);
   });
 });

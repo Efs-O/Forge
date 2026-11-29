@@ -8,6 +8,18 @@ import {
   openConversationSignatureFields,
   openConversationUpdatedAtOnlyFields,
 } from '../../src/sidebar/openConversationsPersistence';
+import { createBridgePairing, rootProof } from '../../src/agentBus/agentBridgeProtocol';
+
+function marker() {
+  const workspace = '11111111-1111-4111-8111-111111111111';
+  const pair = createBridgePairing(workspace, '22222222-2222-4222-8222-222222222222');
+  return {
+    pair_id: pair.pair_id,
+    node: rootProof(pair, 'desktop', 100),
+    workspace_id: workspace,
+    exchange_id: '33333333-3333-4333-8333-333333333333',
+  };
+}
 
 function conversation(): ConversationRuntime {
   return {
@@ -20,6 +32,49 @@ function conversation(): ConversationRuntime {
 }
 
 describe('open conversation signature', () => {
+  it('detects bridge custody changes in place without updatedAt changes', () => {
+    const value = conversation();
+    let signature = openConversationSignature(value);
+    const changed = () => {
+      const next = openConversationSignature(value);
+      expect(next).not.toBe(signature);
+      expect(value.updatedAt).toBe(2);
+      signature = next;
+    };
+    value.bridgeMarker = marker();
+    changed();
+    value.bridgeMarker.exchange_id = '44444444-4444-4444-8444-444444444444';
+    changed();
+    value.bridgeSessionIds = ['first'];
+    changed();
+    value.bridgeSessionIds.push('second');
+    changed();
+    value.bridgeDeliveries = {
+      '33333333-3333-4333-8333-333333333333': { digest: 'a'.repeat(64), status: 'pending' },
+    };
+    changed();
+    value.bridgeDeliveries['33333333-3333-4333-8333-333333333333']!.status = 'represented';
+    changed();
+    delete value.bridgeMarker;
+    changed();
+    delete value.bridgeSessionIds;
+    changed();
+    delete value.bridgeDeliveries;
+    changed();
+  });
+  it('detects hint-only edits to the last assistant even when a user message follows it', () => {
+    const value = conversation();
+    value.messages.push({ role: 'user', content: 'new request' });
+    const original = openConversationSignature(value);
+    value.messages[0]!.nextSuggestion = 'run tests';
+    const hinted = openConversationSignature(value);
+    expect(hinted).not.toBe(original);
+    value.messages[0]!.nextSuggestion = 'commit it';
+    expect(openConversationSignature(value)).not.toBe(hinted);
+    delete value.messages[0]!.nextSuggestion;
+    expect(openConversationSignature(value)).toBe(original);
+    expect(value.updatedAt).toBe(2);
+  });
   it('classifies every persisted conversation field', () => {
     const schemaFields = Object.keys(conversationPersistedBaseSchema.shape).sort();
     const signatureFields = openConversationSignatureFields();

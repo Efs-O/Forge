@@ -446,13 +446,14 @@ export function wireSidebar(host: SidebarHost, parts: SidebarParts): SidebarRunt
   const promptRouter = createSidebarPromptRouter({
     activeId: () => host.getSidebar().activeConversationId,
     isReserved: (id) => requestChains.isReserved(id),
-    addTell: (id, text, internal, tellId, createdAt, origin) =>
+    addTell: (id, text, internal, tellId, createdAt, origin, ownerAuthored) =>
       midTurnInbox.add(id, {
         id: tellId ?? randomUUID(),
         text,
         ...(internal ? { internal: true } : {}),
         ...(createdAt !== undefined ? { createdAt } : {}),
         ...(origin ? { origin } : {}),
+        ...(ownerAuthored ? { ownerAuthored: true } : {}),
       }),
     removeTell: (id, tellId) => midTurnInbox.remove(id, tellId),
     markSendNow: (id, tellId) => midTurnInbox.markSendNow(id, tellId),
@@ -461,12 +462,16 @@ export function wireSidebar(host: SidebarHost, parts: SidebarParts): SidebarRunt
       requestChains.markCancelling(id, 'interrupted');
       await agentLoop.interrupt(id);
     },
-    send: (text, attachments, id, echo, internal, createdAt, onAdmitted, origin) =>
+    send: (text, attachments, id, echo, internal, createdAt, onAdmitted, origin, ownerAuthored) =>
       send.send(
         text,
         attachments,
         id,
-        { ...(internal ? { internal: true } : {}), ...(origin ? { origin } : {}) },
+        {
+          ...(internal ? { internal: true } : {}),
+          ...(origin ? { origin } : {}),
+          ...(ownerAuthored ? { ownerAuthored: true } : {}),
+        },
         {
           ...(echo ? { echoPrompt: true } : {}),
           ...(createdAt !== undefined ? { createdAt } : {}),

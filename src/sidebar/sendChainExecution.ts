@@ -196,6 +196,7 @@ export async function runSendChain({
           nextText = nextBatch.text;
           nextAttachments = undefined;
           nextOptions = {
+            ...(nextBatch.ownerAuthored ? { ownerAuthored: true } : {}),
             ...(nextBatch.internal ? { internal: true } : {}),
             ...(nextBatch.origin ? { origin: nextBatch.origin } : {}),
             createdAt: nextCreatedAt,
@@ -275,6 +276,7 @@ export async function runSendChain({
         undefined,
         conv.id,
         {
+          ...(batch.ownerAuthored ? { ownerAuthored: true } : {}),
           ...(batch.internal ? { internal: true } : {}),
           ...(batch.origin ? { origin: batch.origin } : {}),
         },

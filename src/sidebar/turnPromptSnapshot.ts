@@ -44,6 +44,7 @@ export function snapshotTurnPromptHead(
   conv: ConversationRuntime,
   activeFile: string | undefined,
   unattended: boolean,
+  nextSuggestion = false,
 ): { turnContext: TurnContextState; instructions: PinnedTurnInstructions } {
   // Layer C is snapshotted HERE, once per turn, not rebuilt per round.
   // `prepareMessages` runs again on every tool round, so reading `conv.plan`
@@ -63,6 +64,7 @@ export function snapshotTurnPromptHead(
     ? ctx.listMemoryLines?.()
     : undefined;
   const turnContext: TurnContextState = {
+    ...(nextSuggestion ? { nextSuggestion: true } : {}),
     ...(instructions.note ? { forgeInstructionsNote: instructions.note } : {}),
     activeFile,
     currentDate: localDate(),

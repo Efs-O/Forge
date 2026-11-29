@@ -22,6 +22,7 @@ import {
 import type { LlamacppAction } from './actions/llamacppAction';
 import type { PendingModelAction } from './jobModelLane';
 import type { JobsFetchCacheEntry } from './jobsFetch';
+import { pendingOccurrencePatch, resolveOccurrence } from './jobTiming';
 
 export interface ScheduledJobRunDeps {
   store: JobStore;
@@ -114,11 +115,13 @@ export async function executeScheduledJob(
       const fresh = await deps.store.load(job.id);
       if (!fresh || (!fresh.job.enabled && !runNow)) return;
       if (deps.hasModelRunner(fresh)) {
+        const occurrence = pendingOccurrencePatch(resolveOccurrence(fresh.state, runNow));
         const pendingSince = state.task_pending_since ?? now.getTime();
         const pendingState: JobFile = {
           ...fresh,
           state: {
             ...fresh.state,
+            ...occurrence,
             last_observation: result.observation,
             task_pending: true,
             task_pending_reason: fresh.state.task_pending_reason ?? 'waiting for model admission',
@@ -127,6 +130,7 @@ export async function executeScheduledJob(
           },
         };
         deps.store.patchState(job.id, {
+          ...occurrence,
           task_pending: true,
           task_pending_reason: pendingState.state.task_pending_reason,
           task_pending_since: pendingSince,

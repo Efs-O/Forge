@@ -34,8 +34,8 @@
   {
     "id": "instruction-overlap-duplicate-tip",
     "file": "docs/CODING_TIPS.md",
-    "find": "4. an edit that grows a src file past 500 lines → eslint `max-lines` (`.eslintrc.json`) errors. check `wc -l <file>` first; move the code into a leaf module",
-    "replace": "4. an edit that grows a src file past 500 lines → eslint `max-lines` (`.eslintrc.json`) errors. check `wc -l <file>` first; move the code into a leaf module\n5. an edit that grows a src file past 500 lines → eslint `max-lines` (`.eslintrc.json`) errors. check `wc -l <file>` first; move the code into a leaf module",
+    "find": "4. an edit that grows a src or webview-ui file past 500 lines → eslint `max-lines` (`.eslintrc.json`) errors; `webview-ui/src/App.tsx` and `components/InputRow.tsx` sit at the cap. check `wc -l <file>` first; move the code into a leaf module",
+    "replace": "4. an edit that grows a src or webview-ui file past 500 lines → eslint `max-lines` (`.eslintrc.json`) errors; `webview-ui/src/App.tsx` and `components/InputRow.tsx` sit at the cap. check `wc -l <file>` first; move the code into a leaf module\n5. an edit that grows a src or webview-ui file past 500 lines → eslint `max-lines` (`.eslintrc.json`) errors; `webview-ui/src/App.tsx` and `components/InputRow.tsx` sit at the cap. check `wc -l <file>` first; move the code into a leaf module",
     "test": "test/unit/InstructionSourceOverlap.test.ts",
     "expect": "has no near-duplicate rows inside the tips table"
   },

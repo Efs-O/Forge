@@ -42,6 +42,7 @@ export interface WebviewActions {
     conversationId?: string,
     tellId?: string,
     createdAt?: number,
+    ownerAuthored?: true,
   ) => void;
   /** False when the tell had already reached the running turn. */
   cancelTell: (conversationId: string, tellId: string) => boolean;
@@ -149,9 +150,7 @@ export function routeWebviewMessage(actions: WebviewActions, msg: WebviewToHost)
       break;
 
     case 'send':
-      if (msg.createdAt === undefined)
-        actions.send(msg.text, msg.attachments, msg.conversationId, msg.tellId);
-      else actions.send(msg.text, msg.attachments, msg.conversationId, msg.tellId, msg.createdAt);
+      actions.send(msg.text, msg.attachments, msg.conversationId, msg.tellId, msg.createdAt, true);
       break;
 
     case 'cancelTell':

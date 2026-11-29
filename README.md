@@ -1198,3 +1198,28 @@ npm run package
 ## License
 
 Apache 2.0. See [LICENSE](LICENSE).
+
+
+## Cross-machine agent bridge
+
+The bridge is disabled by default and requires owner policy, pairing on both
+machines, and an ACL-limited Tailscale share. Pairing does not enable it.
+Use `forge.sh who --machine laptop` (or `desktop`) to inspect the configured
+peer. `forge.sh say codex --machine laptop --new [file]` starts a native Forge
+chat; `--to <conversation UUID>` follows up only in a bridge-owned chat.
+`forge.sh send codex forge --machine laptop [file]` uses the same path.
+`--target codex` requests a NEW task with the peer's policy-selected model and
+effort, only when unrestricted CLI execution was separately enabled. Forge
+approval cards do not gate Codex's tools. Other local recipients, `--model`,
+remote steer/stop, owner notifications and file delivery are unsupported.
+
+A send prints the exchange UUID and actual admission receipt. Acceptance,
+`pending` or an uncertain transport result never proves completion and must not
+trigger an automatic resend. Read with `forge.sh read-verdict codex <UUID>
+--machine laptop`; retain its full text and digest before `forge.sh ack-verdict
+codex <UUID> --machine laptop --sha256 <hex64>`. Acknowledgement preserves an
+idempotency tombstone. All these commands contact the authenticated local Forge
+API; the client never reads pairing secrets or dials the remote control server.
+Cross-machine commands discover the unique local bridge owner matching the
+sender/workspace context first. Ambiguity or unavailable owners refuse before
+any task is sent; read-only discovery never retries a task.

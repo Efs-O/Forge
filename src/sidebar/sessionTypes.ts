@@ -3,17 +3,14 @@
  */
 
 import { z } from 'zod';
+import { BridgeMarkerSchema, BridgeDeliverySchema } from '../agentBus/agentBridgeMarker';
 import type { CompactionState } from './compactionTypes';
 import { codingTipsPinSchema, forgeInstructionsPinSchema } from './pinSchemas';
 import type { CodingTipsPin } from './codingTipsPin';
 import type { ForgeInstructionsPin } from './forgeInstructionsPin';
 import type { ContextTrimState } from '../agent/toolResultContext';
 import type { PromptAnchor } from '../util/contextBudget';
-import {
-  agentLinksSchema,
-  type AgentLinks,
-  type AgentSenderMetadata,
-} from '../agentLinks/chatAgentLinks';
+import { agentLinksSchema, type AgentLinks } from '../agentLinks/chatAgentLinks';
 import { recoveryReplyRouteSchema } from '../agentLinks/pendingAgentReplies';
 import { compactionPersistedSchema } from './compactionPersistedSchema';
 import { PLAN_STATUSES, canonicalPlanStatus } from './planStatus';
@@ -25,7 +22,7 @@ export {
   saveSidebarSession,
   upsertHistoryConversation,
 } from './sessionPersistence';
-import type { ChatAttachmentRef, ChatMessage } from '../llm/types';
+import type { ChatMessage } from '../llm/types';
 import type { DiffHunk } from './messageBridge';
 import { slimMsgSchema } from './slimPersist';
 import { questionAnswerRecordSchema } from '../util/questionAnswers';
@@ -80,44 +77,7 @@ export const SESSION_KEY_V1_CORRUPT = 'forge.conversations.v1.corrupt';
  */
 export const ACTIVE_ID_KEY = 'forge.conversations.activeId';
 
-/** Subset of the transcript which can be safely restored into the webview. */
-export type DisplayPersistMessage =
-  | {
-      role: 'user' | 'assistant';
-      content: string;
-      createdAt?: number;
-      reasoning?: string;
-      reasoningMs?: number;
-      midTurn?: boolean;
-      agentSender?: AgentSenderMetadata;
-      attachments?: ChatAttachmentRef[];
-    }
-  | {
-      role: 'system';
-      content: string;
-      createdAt?: number;
-    }
-  | {
-      role: 'tool';
-      content: string;
-      toolName: string;
-      toolCallId?: string;
-      toolTarget?: string;
-      toolResult: string;
-      toolResultTotal: number;
-      questionRecord?: QuestionAnswerRecord;
-      toolIsError?: boolean;
-      toolMs?: number;
-      stampedAt?: number;
-    }
-  | {
-      role: 'diff';
-      content: string;
-      toolCallId?: string;
-      diffHunks: DiffHunk[] | null;
-      diffIsNew: boolean;
-      diffIsDeleted: boolean;
-    };
+export type { DisplayPersistMessage } from './sessionDisplayTypes';
 
 /** A file preview produced by one completed native tool call. */
 export interface ConversationDisplayDiff {
@@ -239,6 +199,9 @@ export const conversationPersistedBaseSchema = z.object({
   messages: z.array(slimMsgSchema),
   agentLinks: agentLinksSchema.optional(),
   recovery_reply_route: recoveryReplyRouteSchema.optional(),
+  bridge_marker: BridgeMarkerSchema.optional(),
+  bridge_session_ids: z.array(z.string().min(1).max(200)).max(64).optional(),
+  bridge_deliveries: z.record(z.string().uuid(), BridgeDeliverySchema).optional(),
   opened_by: z.string().min(1).optional(),
   active_model: z.string().optional(),
   cli_sessions: z.record(z.string(), z.string().min(1)).optional(),
@@ -357,6 +320,9 @@ export interface ConversationRuntime {
   /** Per-chat agent session links; only chatAgentLinks.ts mutates this field. */
   agentLinks?: AgentLinks;
   recoveryReplyRoute?: z.infer<typeof recoveryReplyRouteSchema>;
+  bridgeMarker?: z.infer<typeof BridgeMarkerSchema>;
+  bridgeSessionIds?: string[];
+  bridgeDeliveries?: Record<string, z.infer<typeof BridgeDeliverySchema>>;
   /** Conversation id that opened this worker through message_chat new_chat. */
   opened_by?: string;
   /** Latest cross-window chat that messaged this chat; intentionally session-only. */

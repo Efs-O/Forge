@@ -2,7 +2,7 @@
   "name": "forge-llm",
   "displayName": "Forge LLM",
   "description": "Run your own models in VS Code: full llama.cpp/GGUF control, 80+ agent tools, review and undo Forge's own file edits, Forge itself sends no telemetry.",
-  "version": "0.17.234",
+  "version": "0.17.235",
   "publisher": "Efsoo",
   "icon": "assets/publisher-logo.png",
   "galleryBanner": {
@@ -342,6 +342,22 @@
       {
         "command": "forge.checkConnection",
         "title": "Forge: Check connection"
+      },
+      {
+        "command": "forge.refreshDesktopModels",
+        "title": "Forge: Refresh desktop models"
+      },
+      {
+        "command": "forge.pairAgentBridge",
+        "title": "Forge: Pair agent bridge"
+      },
+      {
+        "command": "forge.unpairAgentBridge",
+        "title": "Forge: Unpair agent bridge"
+      },
+      {
+        "command": "forge.ackAgentBridgeVerdict",
+        "title": "Forge: Acknowledge bridge verdict"
       }
     ],
     "menus": {

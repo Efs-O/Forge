@@ -13,6 +13,11 @@
 import type * as http from 'http';
 import { MAX_INBOUND_CHARS, forgeInboundPrompt } from '../agentBus/busContent';
 import type { AgentInbox, InboxMessageOptions } from '../agentBus/agentInbox';
+import {
+  ADMISSION_WAIT_MS,
+  createAdmissionReceiptWaiter,
+  type AgentAdmissionReceipt,
+} from '../agentBus/agentAdmissionReceipt';
 import type { AgentSender } from '../agentLinks/chatAgentLinks';
 import {
   AgentRouteHttpError as HttpError,
@@ -89,6 +94,21 @@ export async function sendForgeInboundMessage(
       throw new HttpError(409, `${refusal}. Nothing was queued.`);
     }
   }
+  // Startup evidence is asked for by a peer window, and only by one that says so:
+  // a declared CLI sender keeps the immediate acceptance its callers are written
+  // against, and a request that names no peer chat cannot be waited for on
+  // anybody's behalf. A steer is never waited on either — it answers whether a
+  // turn was stopped, which is a different question than whether one started.
+  const waitForAdmission =
+    options.waitForAdmission === true &&
+    declaredSender === undefined &&
+    fromConversation !== undefined &&
+    !steerForge;
+  const receipt = waitForAdmission ? createAdmissionReceiptWaiter() : undefined;
+  const messageOptions: InboxMessageOptions = {
+    ...options,
+    ...(receipt ? { onAdmission: receipt.settle } : {}),
+  };
   let accepted: ReturnType<AgentInbox['accept']>;
   try {
     accepted = deps.inbox.accept(
@@ -102,7 +122,7 @@ export async function sendForgeInboundMessage(
       ),
       from,
       steerForge,
-      steerForge ? { ...options, hold: true } : options,
+      steerForge ? { ...messageOptions, hold: true } : messageOptions,
     );
   } catch (error) {
     if (pendingReplyId) deps.pendingReplies?.remove(pendingReplyId);
@@ -159,6 +179,29 @@ export async function sendForgeInboundMessage(
       noticesForSender(deps.waitingVerdicts, declaredSender?.sessionId),
     );
   }
+  // The bounded wait, for a sender that asked: this window answers as soon as it
+  // can prove anything about the turn (started, claimed by a running turn, or
+  // refused on its way up), and says `pending` rather than guessing once the
+  // bound passes. The `202` and the inbox id are the same answer either way, so
+  // an older sender reads exactly what it always did; and nothing here waits
+  // past the bound, resends, or promises that a late failure will be reported.
+  // A sender that goes away mid-wait stops the waiting but never the accepted
+  // work: `close` only answers the question this response was going to ask.
+  let admissionReceipt: AgentAdmissionReceipt | undefined;
+  if (receipt) {
+    const stopWaiting = (): void => receipt.close();
+    res.once('close', stopWaiting);
+    admissionReceipt = await receipt.waitFor(deps.admissionWaitMs ?? ADMISSION_WAIT_MS);
+    res.removeListener('close', stopWaiting);
+    // The answer is out, so the callback this window attached is dead weight:
+    // the message may sit in that queue or run for many minutes, and it must not
+    // hold this request's closure (or its socket) alive for any of that. The
+    // accepted work itself is untouched.
+    messageOptions.onAdmission = undefined;
+  }
+  // The sender may have given up while this window was waiting. Writing to a
+  // response whose socket is gone answers nothing, so skip it.
+  if (admissionReceipt && (res.writableEnded || res.destroyed)) return;
   return sendJsonWithWaitingVerdicts(
     res,
     202,
@@ -167,6 +210,7 @@ export async function sendForgeInboundMessage(
       id,
       ...(target ? { conversationId: target.conversationId, title: target.title } : {}),
       ...(pendingReplyId ? { exchangeId: pendingReplyId } : {}),
+      ...(admissionReceipt ? { admission: admissionReceipt } : {}),
       ...(pendingReplyId && target
         ? {
             receipt: `Forge received your message (chat "${target.title}")${queuedBehindRunningTurn ? ' — queued behind the running turn' : ''}`,

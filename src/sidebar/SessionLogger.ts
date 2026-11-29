@@ -387,6 +387,8 @@ export class SessionLogger {
         model,
       };
       if (msg.reasoning) line['reasoning'] = msg.reasoning;
+      if (msg.role === 'assistant' && msg.nextSuggestion)
+        line['next_suggestion'] = msg.nextSuggestion;
       if (msg.role === 'user' && msg.internal === true) line['internal'] = true;
       if (msg.role === 'user' && msg.midTurn === true) line['delivered'] = 'mid_turn';
       if (msg.role === 'tool' && msg.tool_call_id) line['tool_call_id'] = msg.tool_call_id;

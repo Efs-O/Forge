@@ -209,6 +209,7 @@ describe('agent bus conversation targeting', () => {
         restoreConversation,
         setClankerMode: vi.fn(),
         showConversationNotice: vi.fn(),
+      recordConversationNotice: vi.fn(() => true),
         send,
       } as unknown as ForgeHostFacade;
       await expect(submitBusMessage(facade, 'hello', options)).resolves.toEqual({
@@ -218,7 +219,10 @@ describe('agent bus conversation targeting', () => {
       expect(restoreConversation).toHaveBeenCalledTimes(restores);
       if ('newChat' in options) expect(createConversation).toHaveBeenCalledWith({ activate: true });
       else expect(restoreConversation).not.toHaveBeenCalled();
-      expect(send).toHaveBeenCalledWith(conversationId, 'hello');
+      expect(send).toHaveBeenCalledWith(conversationId, 'hello', undefined, {
+        origin: { kind: 'chat' },
+        onStarted: expect.any(Function),
+      });
     },
   );
 
@@ -266,7 +270,10 @@ describe('agent bus conversation targeting', () => {
 
     await submitBusMessage(facade, prompt, { from: 'codex', sender });
 
-    expect(send).toHaveBeenCalledWith('visible', prompt, undefined, { sender });
+    expect(send).toHaveBeenCalledWith('visible', prompt, undefined, {
+      sender,
+      onStarted: expect.any(Function),
+    });
     expect(emitHostActivity).toHaveBeenCalledWith({
       conversationId: 'visible',
       suppressProgress: true,
@@ -288,9 +295,7 @@ describe('agent bus conversation targeting', () => {
     };
     const prompt = forgeInboundPrompt('claude', 'Review the diff.', sender, false);
     expect(prompt).toContain('\n\nFrom Claude session "Lane A". That session is not running');
-    expect(busMessageActivityText(prompt, sender)).toBe(
-      'Claude (Lane A) says: Review the diff.',
-    );
+    expect(busMessageActivityText(prompt, sender)).toBe('Claude (Lane A) says: Review the diff.');
   });
 });
 
@@ -316,6 +321,7 @@ describe('a --new without --model uses the configured default', () => {
       setConversationModel,
       setClankerMode: vi.fn(),
       showConversationNotice: vi.fn(),
+      recordConversationNotice: vi.fn(() => true),
       send: vi.fn(async () => ({ kind: 'completed' as const })),
     } as unknown as ForgeHostFacade;
     return { facade, setConversationModel };
@@ -377,6 +383,7 @@ describe('a --new without --model uses the configured default', () => {
       }),
       setClankerMode: vi.fn(),
       showConversationNotice: vi.fn(),
+      recordConversationNotice: vi.fn(() => true),
       send: vi.fn(async () => ({ kind: 'completed' as const })),
     } as unknown as ForgeHostFacade;
     await Promise.all([
@@ -391,10 +398,13 @@ describe('a --new without --model uses the configured default', () => {
 describe('--unattended', () => {
   const makeFacade = (
     seen: boolean[],
-    seenMeta: (ReturnType<typeof unattendedConversations.jobMeta>)[],
+    seenMeta: ReturnType<typeof unattendedConversations.jobMeta>[],
   ) =>
     ({
-      status: () => ({ activeConversationId: 'visible', conversations: [{ id: 'visible', title: 'V' }] }),
+      status: () => ({
+        activeConversationId: 'visible',
+        conversations: [{ id: 'visible', title: 'V' }],
+      }),
       recentExchanges: () => [],
       restoreConversation: vi.fn(async () => ({})),
       send: vi.fn(async (id: string) => {
@@ -406,10 +416,17 @@ describe('--unattended', () => {
 
   it('marks the chat unattended for exactly its own turn', async () => {
     const seen: boolean[] = [];
-    const seenMeta: (ReturnType<typeof unattendedConversations.jobMeta>)[] = [];
-    await submitBusMessage(makeFacade(seen, seenMeta), 'audit', { from: 'codex', targetConversationId: 'visible', unattended: true });
+    const seenMeta: ReturnType<typeof unattendedConversations.jobMeta>[] = [];
+    await submitBusMessage(makeFacade(seen, seenMeta), 'audit', {
+      from: 'codex',
+      targetConversationId: 'visible',
+      unattended: true,
+    });
     expect(unattendedConversations.has('visible')).toBe(false);
-    await submitBusMessage(makeFacade(seen, seenMeta), 'hello', { from: 'codex', targetConversationId: 'visible' });
+    await submitBusMessage(makeFacade(seen, seenMeta), 'hello', {
+      from: 'codex',
+      targetConversationId: 'visible',
+    });
     expect(seen).toEqual([true, false]);
     // An unattended bus turn uses the receiver window's bus policy, with no job id.
     expect(seenMeta).toEqual([undefined, undefined]);
@@ -423,6 +440,8 @@ describe('--unattended', () => {
     });
     const run = async (allow: boolean) => {
       const facade = {
+        showConversationNotice: vi.fn(),
+      recordConversationNotice: vi.fn(() => true),
         status: () => ({
           activeConversationId: 'recipient',
           conversations: [{ id: 'recipient', title: 'Recipient' }],

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { bridgeSurface } from '../agentBus/agentBridgeRegistry';
 import * as vscode from 'vscode';
 import { agentTargetCatalog, discoverAgentTargets } from '../agentLinks/agentTargets';
 import { REMOTE_MEDIA_GROUP } from '../config/remoteMediaSchema';
@@ -9,7 +10,7 @@ export function makeListAgentTargetsTool(
   getConfig: () => ForgeConfig,
   getWorkspaceRoot = () => vscode.workspace.workspaceFolders?.[0]?.uri.fsPath,
 ): RegisteredTool {
-  return {
+  const tool: RegisteredTool = {
     definition: {
       type: 'function',
       function: {
@@ -31,17 +32,51 @@ export function makeListAgentTargetsTool(
         },
       },
     },
+    describe: () => {
+      if (!getConfig().agent_bridge?.enabled) return tool.definition;
+      const definition = tool.definition;
+      return {
+        ...definition,
+        function: {
+          ...definition.function,
+          parameters: {
+            ...definition.function.parameters,
+            properties: {
+              ...(definition.function.parameters.properties as Record<string, unknown>),
+              machine: {
+                type: 'string',
+                enum: ['desktop', 'laptop'],
+                description:
+                  'Configured paired machine. Lists native Forge and policy-approved NEW unrestricted Codex tasks, never linked owner sessions. Never dial model/control ports yourself.',
+              },
+            },
+          },
+        },
+      };
+    },
     permission: 'delegate',
     autoApprove: true,
-    advertise: () => getConfig().agent_bus?.enabled === true,
+    advertise: () =>
+      getConfig().agent_bus?.enabled === true || getConfig().agent_bridge?.enabled === true,
     handler: async (args, context) => {
-      const { kind } = z
-        .object({ kind: z.enum(['new_task', 'existing_session']).default('new_task') })
+      const { kind, machine } = z
+        .object({
+          kind: z.enum(['new_task', 'existing_session']).default('new_task'),
+          machine: z.enum(['desktop', 'laptop']).optional(),
+        })
         .strict()
         .parse(args);
       const cwd = getWorkspaceRoot();
       if (!context?.conversation || !cwd)
         return 'Error: list_agent_targets requires an active chat and workspace folder.';
+      const bridge = bridgeSurface();
+      if (machine || bridge?.marker(context.conversation.id)) {
+        if (kind === 'existing_session')
+          return 'Error: the bridge exposes new tasks only, never owner sessions.';
+        if (!bridge?.enabled())
+          return 'Error: the agent bridge is disabled, unpaired or unavailable in this workspace.';
+        return bridge.targets(context.conversation.id, machine, context.abortSignal);
+      }
       const { targets, errors } = await discoverAgentTargets(
         getConfig(),
         cwd,
@@ -68,4 +103,5 @@ export function makeListAgentTargetsTool(
       });
     },
   };
+  return tool;
 }

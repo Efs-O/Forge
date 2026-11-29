@@ -9,6 +9,7 @@ import type { RequestStatsHandler } from '../sessions/requestStats';
 
 /** Inputs and outputs shared by the tool-calling loop and its turn adapter. */
 export interface ToolCallingLoopOptions {
+  nextSuggestion?: boolean;
   /** Re-resolved on every round because the backend pool can rotate endpoints. */
   resolveBaseUrl: () => Promise<string>;
   model: ModelConfig;
@@ -43,7 +44,7 @@ export interface ToolCallingLoopOptions {
   onToken?: (text: string, createdAt?: number) => void;
   onReasoning?: (text: string, createdAt?: number) => void;
   onToolCallProgress?: ToolCallProgressHandler;
-  onDone?: (finishReason: string | null) => void;
+  onDone?: (finishReason: string | null, nextSuggestion?: string) => void;
   onRepeatedCall?: () => void;
   onNativeFallback?: () => void;
   /** Called as soon as a transcript entry is appended, before the turn ends. */

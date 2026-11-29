@@ -69,14 +69,15 @@ export function createWebviewSendAction(
   activeConversationId: () => string,
   route: WebviewActions['send'],
 ): WebviewActions['send'] {
-  return (text, attachments, conversationId, tellId, createdAt) => {
+  return (text, attachments, conversationId, tellId, createdAt, ownerAuthored) => {
     emitWebviewPrompt(
       emit,
       conversationId ?? activeConversationId(),
       text,
       attachments?.length ?? 0,
     );
-    if (createdAt === undefined) route(text, attachments, conversationId, tellId);
+    if (ownerAuthored) route(text, attachments, conversationId, tellId, createdAt, ownerAuthored);
+    else if (createdAt === undefined) route(text, attachments, conversationId, tellId);
     else route(text, attachments, conversationId, tellId, createdAt);
   };
 }

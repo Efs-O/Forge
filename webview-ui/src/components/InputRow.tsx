@@ -7,6 +7,7 @@ import { ATTACHMENT_ACCEPT } from '../../../src/sidebar/attachmentLimits';
 import { AttachmentTray } from './AttachmentTray';
 import { useAttachments } from './useAttachments';
 import { useConversationDrafts } from './useConversationDrafts';
+import { handleSlashMenuKey } from './slashMenuKeys';
 
 interface Props {
   onSend: (text: string, attachments: AttachmentData[]) => void;
@@ -28,6 +29,10 @@ interface Props {
   retentionReady: boolean;
   openConversationIds: ReadonlySet<string>;
   onDraftBearingConversationIds: (ids: string[]) => void;
+  /** The host's suggested next prompt, offered only while the box is empty. */
+  nextSuggestion: string | undefined;
+  /** Forget it: typed over, sent, attached to, or taken with Tab. */
+  onNextSuggestionCleared: () => void;
 }
 
 /** A drag of selected text or a VS Code editor tab must not arm the drop target. */
@@ -36,25 +41,6 @@ function carriesFiles(e: React.DragEvent): boolean {
 }
 
 const UNAVAILABLE_WHILE_STREAMING = 'Unavailable while the agent is generating.';
-
-/**
- * Move the highlight to the next command that can actually be run, wrapping in
- * `direction`. Returns `from` when nothing in the list is runnable, so the
- * caller never lands on an index that Enter would ignore.
- */
-function step(
-  commands: SlashCommand[],
-  runnable: (cmd: SlashCommand) => boolean,
-  from: number,
-  direction: 1 | -1,
-): number {
-  const count = commands.length;
-  for (let hop = 1; hop <= count; hop++) {
-    const next = (from + direction * hop + count * count) % count;
-    if (runnable(commands[next]!)) return next;
-  }
-  return from;
-}
 
 const SendIcon = (): React.ReactElement => (
   <svg
@@ -139,6 +125,8 @@ export function InputRow({
   retentionReady,
   openConversationIds,
   onDraftBearingConversationIds,
+  nextSuggestion,
+  onNextSuggestionCleared,
 }: Props): React.ReactElement {
   const [selectedCommandIndex, setSelectedCommandIndex] = useState(0);
   const [dragging, setDragging] = useState(false);
@@ -192,10 +180,16 @@ export function InputRow({
     setTimeout(() => textareaRef.current?.focus(), 0);
   }, [onPrefillConsumed, prefillText, setText]);
 
+  // Staging a file is a change of mind about the suggested next prompt.
+  useEffect(() => {
+    if (attachments.length > 0) onNextSuggestionCleared();
+  }, [attachments.length, onNextSuggestionCleared]);
+
   const handleTextChange = useCallback(
     (e: React.ChangeEvent<HTMLTextAreaElement>) => {
       webviewDiagnostics.recordInputChange(e.target.value.length);
       setText(e.target.value);
+      onNextSuggestionCleared();
       if (selectedCommandIndex !== 0) setSelectedCommandIndex(0);
     },
     // `setText` is rebuilt whenever the active conversation changes, and it
@@ -203,7 +197,7 @@ export function InputRow({
     // writes every keystroke into the draft of whichever conversation was
     // active at mount — which, on a fresh panel, is the empty id it holds
     // before the host's first sessionSync arrives.
-    [selectedCommandIndex, setText],
+    [selectedCommandIndex, setText, onNextSuggestionCleared],
   );
 
   const submit = useCallback(() => {
@@ -212,8 +206,9 @@ export function InputRow({
     onSend(trimmed, attachments);
     setText('');
     clearAttachments();
+    onNextSuggestionCleared();
     textareaRef.current?.focus();
-  }, [text, attachments, clearAttachments, streaming, onSend, setText]);
+  }, [text, attachments, clearAttachments, streaming, onSend, setText, onNextSuggestionCleared]);
 
   const handleFileChange = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -282,28 +277,29 @@ export function InputRow({
 
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-      if (showSlashMenu) {
-        if (e.key === 'ArrowDown') {
-          e.preventDefault();
-          setSelectedCommandIndex((i) => step(slashMatches, runnable, i, 1));
-          return;
-        }
-        if (e.key === 'ArrowUp') {
-          e.preventDefault();
-          setSelectedCommandIndex((i) => step(slashMatches, runnable, i, -1));
-          return;
-        }
-        if (e.key === 'Tab' || e.key === 'Enter') {
-          e.preventDefault();
-          const picked = slashMatches[activeIndex];
-          if (picked) runSlashCommand(picked);
-          return;
-        }
-        if (e.key === 'Escape') {
-          e.preventDefault();
-          setText('');
-          return;
-        }
+      if (
+        showSlashMenu &&
+        handleSlashMenuKey({
+          event: e,
+          matches: slashMatches,
+          activeIndex,
+          runnable,
+          setSelectedCommandIndex,
+          accept: runSlashCommand,
+          clearText: () => setText(''),
+        })
+      ) {
+        return;
+      }
+      // Tab accepts the host's next-prompt hint, and only ever fills the box:
+      // nothing here sends, so the owner reads what was suggested before
+      // deciding. The slash menu above already claimed Tab while it was open,
+      // and a box holding a draft is the owner's — never overwritten.
+      if (e.key === 'Tab' && !e.shiftKey && nextSuggestion && text.trim().length === 0) {
+        e.preventDefault();
+        setText(nextSuggestion);
+        onNextSuggestionCleared();
+        return;
       }
       // With text typed the one action button is Send, so Esc is the way to
       // stop without clearing the draft.
@@ -327,6 +323,8 @@ export function InputRow({
       setText,
       streaming,
       onCancel,
+      nextSuggestion,
+      onNextSuggestionCleared,
     ],
   );
 
@@ -335,10 +333,14 @@ export function InputRow({
   // something to queue, then Send. Esc stops in either case.
   const showStop = streaming && !canSend;
   // The placeholder does not repeat the key hints - it is the widest text in
-  // the panel. The action button's tooltip carries them.
-  const placeholder = backendReady
-    ? 'Ask, or / for commands…'
-    : 'Ask anything… first send starts the backend';
+  // the panel. The action button's tooltip carries them. A suggested next
+  // prompt takes the empty field over instead, and names its own key.
+  const placeholder =
+    nextSuggestion && text.trim().length === 0
+      ? `${nextSuggestion}   ⇥ Tab`
+      : backendReady
+        ? 'Ask, or / for commands…'
+        : 'Ask anything… first send starts the backend';
 
   return (
     <div

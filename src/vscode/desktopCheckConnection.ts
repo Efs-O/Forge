@@ -47,6 +47,8 @@ import type { ForgeConfig } from '../config/types';
 import { getLogger } from '../util/logger';
 import { DESKTOP_CHECK_COMMAND, errText, firstAnsweringRelay } from './desktopConnect';
 import { starterCandidatesFromConfig } from './desktopConnectPlan';
+import { readStarterRows } from './desktopModelMetadata';
+import type { StarterSnapshot } from './desktopRefreshService';
 import { mediaCheckLine } from './desktopConnectMedia';
 import { readTailscaleStatus, isTailnetHost, hostOfUrl } from './desktopCheckTailscale';
 
@@ -68,6 +70,17 @@ export interface DesktopCheckDeps {
    *  port this config already dials still comes first — `relayCandidates` puts it
    *  there — so this is only the fallback. */
   relayPort?: number;
+  /** Called with the starter inventory the moment this check has validated it —
+   *  the moment `Forge: Refresh desktop models` counts as "the desktop answered".
+   *  A refresh wired here reuses this read instead of fetching again, and it runs
+   *  even when a LATER link in the walk fails, because what this proves is the
+   *  starter link. Validation is `readStarterRows`: an answer with a row Forge
+   *  cannot read is NOT handed over, because a refresh that saw the list without
+   *  it would read that model as gone and delete the laptop's entry. A refresh
+   *  that throws, or a list that was not handed over, is logged, never shown as a
+   *  broken link: the owner asked what is wrong with their path, not whether the
+   *  refresh ran. */
+  onStarterSnapshot?: (snapshot: StarterSnapshot) => void | Promise<unknown>;
 }
 
 /** Register the laptop's check. Called from `workspaceBootstrap.ts`, where the
@@ -225,6 +238,14 @@ export async function runCheck(deps: DesktopCheckDeps, signal: AbortSignal): Pro
             ? ` ${choice.failures.length} earlier ${choice.failures.length === 1 ? 'address' : 'addresses'} did not answer: ${choice.failures.map((f) => `${f.url} (${f.reason})`).join('; ')}.`
             : ''),
       );
+      // The refresh trigger, fired at the link that proves the desktop is
+      // reachable — not at the end of the walk, because a laptop whose cloud
+      // relay is silent still has desktop models to bring in step. It gets the
+      // UNFILTERED array: `listStarterModels` has already dropped the entries that
+      // were not objects, and a refresh that never saw one would read that model
+      // as gone. The walk below keeps reading the filtered `rows`, so a desktop
+      // sending junk still gets the diagnostics it always did.
+      await notifyStarterSnapshot(deps, choice.starter, listed.rawModels, sharedPort);
     } catch (error) {
       const text =
         error instanceof StarterUnreachableError
@@ -345,6 +366,50 @@ export async function runCheck(deps: DesktopCheckDeps, signal: AbortSignal): Pro
     }
     log.warn(`[Check] failed: ${errText(error)}`);
     return `The check did not complete: ${errText(error)}`;
+  }
+}
+
+/** Hand the validated starter inventory to the desktop refresh, when one is
+ *  wired. Awaited, so the check's own message cannot arrive while the refresh is
+ *  still mid-write, and swallowed, so a refresh that fails cannot be reported to
+ *  the owner as a broken link in the path they were asking about.
+ *
+ * "Validated" means every row was readable: the answer goes through
+ * `readStarterRows`, the same judge the refresh's own read uses, and a row that
+ * cannot be read means NO callback at all. It is handed `rawModels` rather than
+ * the filtered `models` this walk reads, because that filter has already dropped
+ * rows that were not objects — and a refresh that never saw one would read that
+ * model as gone and delete the laptop's entry for it. The failure is logged with
+ * its reason, because the owner will otherwise wonder why a check they expected
+ * to refresh models changed nothing. */
+async function notifyStarterSnapshot(
+  deps: DesktopCheckDeps,
+  answeredStarter: string,
+  rows: unknown[],
+  sharedPort: number | null,
+): Promise<void> {
+  const notify = deps.onStarterSnapshot;
+  if (!notify) return;
+  const parsed = readStarterRows(rows);
+  if (!parsed.ok) {
+    log.warn(
+      `[Check] not handing the desktop's model list to the refresh: ${parsed.reason}. ` +
+        'The refresh did not run; the walk above is unaffected.',
+    );
+    return;
+  }
+  const snapshot: StarterSnapshot = {
+    answeredStarter,
+    rows: parsed.rows,
+    sharedPort,
+  };
+  try {
+    await notify(snapshot);
+  } catch (error) {
+    log.warn(
+      `[Check] the desktop refresh after a good starter read failed: ${errText(error)}. ` +
+        'config.yaml may not have been updated.',
+    );
   }
 }
 

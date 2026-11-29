@@ -17,6 +17,7 @@
 #   forge.sh status <your-name> [--to <conversationId>]  what your chat with Forge is doing now (tool, last words, context); --to reads a chat linked to your session, and a chat that is not linked is refused by name; before your first turn starts, your queue
 #   forge.sh view <your-name> [n] [--to <conversationId>]  the last n answers in your chat (default 3, max 10); --to reads a chat linked to your session
 #   forge.sh wait <your-name> [minutes] [--to <conversationId>]  block until your chat is idle with nothing queued (default 60 min, exit 124 on timeout); --to waits on that chat, which must be linked to your session
+#   Bridge flags: --machine desktop|laptop on who/say/send/read-verdict/ack-verdict; --target forge|codex on remote say/send; --sha256 <hex64> on remote ack-verdict. Remote --new/--to selects a bridge-owned chat; model, steer, stop and owner notifications are unsupported.
 #   Agent sessions identify themselves from their kind-specific session environment variable.
 #   Every verb that knows your session identity follows that session's link to the Forge window holding it, so a second window being focused does not send your read somewhere else; a chat you start with --new has no link yet, so it opens in the window whose workspace holds the folder you ran forge.sh from; who reads every live window.
 #   A chat you start with --new runs in Clanker mode: Clanker answers routine approvals and still asks the owner before destructive actions, Forge guard files, skill writes, and a secret read followed by egress.
@@ -218,10 +219,120 @@ if [ -n "${WSL_DISTRO_NAME:-}" ] && command -v curl.exe >/dev/null 2>&1; then
   curl() {
     local a out=()
     for a in "$@"; do
-      case "$a" in @/*) out+=("@$(wslpath -w "${a#@}")");; caption@/*) out+=("caption@$(wslpath -w "${a#caption@}")");; *) out+=("$a");; esac
+      case "$a" in @/*) out+=("@$(wslpath -w "${a#@}")");; caption@/*) out+=("caption@$(wslpath -w "${a#caption@}")");; text@/*) out+=("text@$(wslpath -w "${a#text@}")");; *) out+=("$a");; esac
     done
     curl.exe "${out[@]}"
   }
+fi
+# Explicit machine addressing always uses authenticated LOCAL routes. Never
+# read pairing secrets or dial a peer/control port from this client.
+resolve_bridge_endpoint() {
+  local CANDIDATES=() FILES=("$ROOT"/endpoints/*.json) QUERY=() FILE URL TOKEN HELD MATCH WHO CODE BODY OWNER="" OWNER_URL="" CWD="$PWD"
+  [ -f "${FILES[0]}" ] || FILES=("$EP")
+  if command -v cygpath >/dev/null 2>&1; then CWD="$(cygpath -w "$PWD")"
+  elif [ -n "${WSL_DISTRO_NAME:-}" ] && command -v wslpath >/dev/null 2>&1; then CWD="$(wslpath -w "$PWD")"; fi
+  if [ -n "$SENDER_KIND" ]; then
+    QUERY=(--data-urlencode "kind=$SENDER_KIND" --data-urlencode "sessionId=$SENDER_ID" --data-urlencode "cwd=$CWD")
+  fi
+  for FILE in "${FILES[@]}"; do
+    [ -f "$FILE" ] || continue
+    URL="$(grep '"url"' "$FILE" | cut -d'"' -f4)"; TOKEN="$(grep '"token"' "$FILE" | cut -d'"' -f4)"
+    [ -n "$URL" ] && [ -n "$TOKEN" ] || continue
+    if [ -n "$SENDER_KIND" ]; then
+      HELD="$(curl -sS --fail-with-body --connect-timeout 1 --max-time 3 -G -H "Authorization: Bearer $TOKEN" "${QUERY[@]}" "$URL/agent/holds-link" 2>/dev/null)" || continue
+      MATCH="$(printf '%s' "$HELD" | sed -n 's/.*"cwdMatch":[[:space:]]*\([0-9][0-9]*\).*/\1/p')"
+      case "$HELD" in *'"holdsLink":true'*) ;; *) [ "${MATCH:-0}" -gt 0 ] || continue;; esac
+    fi
+    CANDIDATES+=("$FILE")
+  done
+  for FILE in "${CANDIDATES[@]}"; do
+    URL="$(grep '"url"' "$FILE" | cut -d'"' -f4)"; TOKEN="$(grep '"token"' "$FILE" | cut -d'"' -f4)"
+    WHO="$(curl -sS --fail-with-body --connect-timeout 1 --max-time 8 -G -H "Authorization: Bearer $TOKEN" --data-urlencode "machine=$BRIDGE_MACHINE" --write-out $'\n%{http_code}' "$URL/agent/peer/who" 2>/dev/null)" || continue
+    CODE="${WHO##*$'\n'}"; BODY="${WHO%$'\n'*}"
+    [ "$CODE" = 200 ] || continue
+    printf '%s' "$BODY" | grep -q '"targets"' && printf '%s' "$BODY" | grep -q '"pair_id"' || continue
+    if [ -n "$OWNER" ] && [ "$OWNER_URL" != "$URL" ]; then
+      echo "forge.sh: more than one matching local window owns the agent bridge; nothing was sent" >&2; exit 1
+    fi
+    OWNER="$FILE"; OWNER_URL="$URL"; BRIDGE_WHO="$BODY"
+  done
+  [ -n "$OWNER" ] || { echo "forge.sh: no matching local bridge owner answered; nothing was sent" >&2; exit 1; }
+  EP="$OWNER"
+}
+BRIDGE_MACHINE=""
+BRIDGE_ARGS=()
+while [ $# -gt 0 ]; do
+  if [ "$1" = "--machine" ]; then
+    [ $# -ge 2 ] && [ -z "$BRIDGE_MACHINE" ] || usage
+    BRIDGE_MACHINE="$2"; shift 2
+    case "$BRIDGE_MACHINE" in desktop|laptop) ;; *) echo "forge.sh: machine must be desktop or laptop" >&2; exit 2;; esac
+  else BRIDGE_ARGS+=("$1"); shift; fi
+done
+set -- "${BRIDGE_ARGS[@]}"
+if [ -n "$BRIDGE_MACHINE" ]; then
+  NAME=""; BRIDGE_TARGET=forge; BRIDGE_TARGET_SET=""; BRIDGE_CHAT=""; BRIDGE_NEW=""; BRIDGE_SHA=""; BRIDGE_ID=""; BRIDGE_SRC="-"; BRIDGE_SRC_SET=""
+  case "$VERB" in
+    who) shift;;
+    say|send|read-verdict|ack-verdict)
+      [ $# -ge 2 ] || usage
+      NAME="$2"; shift 2; set_sender_identity "$NAME"
+      [ -n "$SENDER_KIND" ] || usage
+      if [ "$VERB" = "send" ]; then
+        [ "${1:-}" = forge ] || { echo "forge.sh: remote send recipient must be forge; use --target codex for a new Codex task" >&2; exit 2; }
+        shift
+      elif [ "$VERB" = "read-verdict" ] || [ "$VERB" = "ack-verdict" ]; then
+        [ $# -ge 1 ] || usage; BRIDGE_ID="$1"; shift
+        printf '%s' "$BRIDGE_ID" | grep -Eq '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' || usage
+      fi;;
+    *) echo "forge.sh: $VERB is unsupported across machines" >&2; exit 2;;
+  esac
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --target) [ $# -ge 2 ] && [ -z "$BRIDGE_TARGET_SET" ] && { [ "$VERB" = say ] || [ "$VERB" = send ]; } || usage; BRIDGE_TARGET="$2"; BRIDGE_TARGET_SET=true; shift 2;;
+      --to) [ $# -ge 2 ] && { [ "$VERB" = say ] || [ "$VERB" = send ]; } && [ -z "$BRIDGE_CHAT" ] || usage; BRIDGE_CHAT="$2"; shift 2;;
+      --new) { [ "$VERB" = say ] || [ "$VERB" = send ]; } && [ -z "$BRIDGE_NEW" ] || usage; BRIDGE_NEW=true; shift;;
+      --sha256) [ "$VERB" = ack-verdict ] && [ $# -ge 2 ] && [ -z "$BRIDGE_SHA" ] || usage; BRIDGE_SHA="$2"; shift 2;;
+      --*) echo "forge.sh: unsupported bridge flag $1" >&2; exit 2;;
+      *) { [ "$VERB" = say ] || [ "$VERB" = send ]; } && [ -z "$BRIDGE_SRC_SET" ] || usage; BRIDGE_SRC="$1"; BRIDGE_SRC_SET=true; shift;;
+    esac
+  done
+  case "$BRIDGE_TARGET" in forge|codex) ;; *) usage;; esac
+  [ -z "$BRIDGE_NEW" ] || [ -z "$BRIDGE_CHAT" ] || usage
+  if [ -n "$BRIDGE_CHAT" ]; then
+    printf '%s' "$BRIDGE_CHAT" | grep -Eq '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' || usage
+    [ "$BRIDGE_TARGET" = forge ] || { echo "forge.sh: remote Codex requires a NEW task" >&2; exit 2; }
+  fi
+  if [ "$VERB" = ack-verdict ]; then
+    printf '%s' "$BRIDGE_SHA" | grep -Eq '^[a-f0-9]{64}$' || { echo "forge.sh: remote ack requires --sha256 from the fully read verdict" >&2; exit 2; }
+  fi
+  resolve_bridge_endpoint
+  if [ "$VERB" = who ]; then printf '%s\n' "$BRIDGE_WHO"; exit 0; fi
+  [ -f "$EP" ] || { echo "forge.sh: local Forge is not reachable" >&2; exit 1; }
+  URL="$(grep '"url"' "$EP" | cut -d'"' -f4)"
+  TOKEN="$(grep '"token"' "$EP" | cut -d'"' -f4)"
+  PEER_ARGS=(-sS --fail-with-body --connect-timeout 3 --max-time 60 -H "Authorization: Bearer $TOKEN" --data-urlencode "machine=$BRIDGE_MACHINE")
+  [ -z "$NAME" ] || PEER_ARGS+=(--data-urlencode "kind=$SENDER_KIND" --data-urlencode "sessionId=$SENDER_ID")
+  case "$VERB" in
+    who) PEER_ROUTE=who; PEER_ARGS+=(-G);;
+    read-verdict) PEER_ROUTE=verdict; PEER_ARGS+=(-G --data-urlencode "id=$BRIDGE_ID");;
+    ack-verdict) PEER_ROUTE=ack; PEER_ARGS+=(-X POST --data-urlencode "id=$BRIDGE_ID" --data-urlencode "sha256=$BRIDGE_SHA");;
+    say|send)
+      PEER_ROUTE=send
+      BRIDGE_TMP="$(mktemp)"; trap 'rm -f "$BRIDGE_TMP"' EXIT
+      if [ "$BRIDGE_SRC" = '-' ]; then cat > "$BRIDGE_TMP"; else cp "$BRIDGE_SRC" "$BRIDGE_TMP" || exit 2; fi
+      PEER_ARGS+=(-X POST --data-urlencode "target=$BRIDGE_TARGET" --data-urlencode "text@$BRIDGE_TMP")
+      [ -z "$BRIDGE_CHAT" ] || PEER_ARGS+=(--data-urlencode "conversation_id=$BRIDGE_CHAT");;
+  esac
+  if PEER_RESULT="$(curl "${PEER_ARGS[@]}" "$URL/agent/peer/$PEER_ROUTE")"; then
+    printf '%s\n' "$PEER_RESULT"
+    if [ "$PEER_ROUTE" = send ]; then
+      echo "forge.sh: acceptance is not completion; pending/unknown startup must not be retried automatically. Read the returned exchange_id with read-verdict --machine $BRIDGE_MACHINE." >&2
+    fi
+    exit 0
+  fi
+  [ -z "${PEER_RESULT:-}" ] || printf '%s\n' "$PEER_RESULT" >&2
+  echo "forge.sh: bridge operation failed or is uncertain; do not resend work automatically." >&2
+  exit 1
 fi
 # who is a GET with no body: it prints linked sessions and exits before the body logic.
 if [ "$VERB" = "who" ]; then
@@ -239,6 +350,7 @@ if [ "$VERB" = "who" ]; then
   WHO_TMP="$(mktemp)"; trap 'rm -f "$WHO_TMP"' EXIT
   : > "$WHO_TMP"
   WHO_REACHED=0
+  WHO_PEERS=""
   WHO_ENDPOINTS=("$ROOT"/endpoints/*.json)
   [ -f "${WHO_ENDPOINTS[0]}" ] || WHO_ENDPOINTS=("$EP")
   for WHO_EP in "${WHO_ENDPOINTS[@]}"; do
@@ -253,12 +365,20 @@ if [ "$VERB" = "who" ]; then
       \{*) echo "forge.sh: window $WINDOW_ID runs an older Forge; update it to list its sessions" >&2; continue ;;
     esac
     printf '%s\n' "$BODY" >> "$WHO_TMP"
+    # Disabled/unpaired windows refuse this locally before any peer contact.
+    if PEER_WHO="$(curl -sS --connect-timeout 1 --max-time 3 --fail-with-body -H "Authorization: Bearer $TOKEN" "$URL/agent/peer/who" 2>/dev/null)"; then
+      if printf '%s' "$PEER_WHO" | grep -q '"targets"' && printf '%s' "$PEER_WHO" | grep -q '"pair_id"'; then
+        WHO_PEERS="$WHO_PEERS$PEER_WHO
+"
+      fi
+    fi
   done
   [ "$WHO_REACHED" = 1 ] || { echo "forge.sh: not reachable: open Forge with control_server and agent_bus enabled" >&2; exit 1; }
   awk -F'\t' 'NF >= 3 {
     row=sprintf("%-8s  %-9s  %-9s  %s", $1, $2, $3, $4)
     if (!seen[row]++) print row
   }' "$WHO_TMP"
+  [ -z "$WHO_PEERS" ] || printf '%s' "$WHO_PEERS" | awk '!seen[$0]++'
   exit 0
 fi
 if [ "$VERB" = "notify" ]; then

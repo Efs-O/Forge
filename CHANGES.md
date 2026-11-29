@@ -1,5 +1,31 @@
 # Forge — Recent Changes
 
+## 0.17.235
+
+**Optional next-prompt suggestions and desktop model refresh.** Eligible owner
+turns can suggest a follow-up in the same model response; Tab copies the hint
+into an empty input without sending it. Suggestions are disabled unless
+`prompt_suggestions: true`. `Forge: Refresh desktop models` previews additions,
+metadata updates and removals from the answering desktop. Automatic refresh is
+separately opt-in with `remote_models: { auto_refresh: true }`; stale or invalid
+snapshots cannot authorize destructive changes.
+
+**Paired cross-machine agents.** An owner-policy-only bridge adds explicit
+desktop/laptop targets, bounded thread provenance, durable exchanges and
+digest-checked verdict acknowledgement. It is disabled until configured and
+paired. Native Forge uses the receiving tool policy; new unrestricted Codex
+tasks require a separate policy opt-in. See `docs/AGENT_BRIDGE.md` for setup and
+the authority distinction.
+
+**Agent delivery and scheduled-run evidence.** Related reply bursts are grouped
+while retaining each exchange's verdict. Peer wake-ups report actual startup
+evidence and preserve addressed failures outside the owner's composer. Scheduled
+runs retain their original due time, admission timing and stable run ID; final
+rows survive append failures and recovery advances the schedule only after
+durable logging. File-tool guidance clarifies absolute paths for other worktrees. Job descriptions
+clarify that a `none` check suppresses observation delivery while configured actions
+can still run and report; pausing stops the whole job.
+
 ## 0.17.234
 
 **Five more tool descriptions, and the mistake rows now name the group.** A tool

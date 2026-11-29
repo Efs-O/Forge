@@ -24,6 +24,14 @@ import { SessionLogger } from '../../src/sidebar/SessionLogger';
 afterAll(() => fs.rmSync(fakeHome.dir, { recursive: true, force: true }));
 
 describe('SessionLogger reasoning capture', () => {
+  it('records the final assistant suggestion beside the cleaned answer', () => {
+    const logger = new SessionLogger('suggestion', 't', 'm');
+    logger.flush([{ role: 'assistant', content: 'Done\n', nextSuggestion: 'run tests' }], 'm');
+    expect(readRows('suggestion').find((row) => row['role'] === 'assistant')).toMatchObject({
+      content: 'Done\n',
+      next_suggestion: 'run tests',
+    });
+  });
   const home = fakeHome.dir;
 
   beforeEach(() => {
@@ -51,7 +59,11 @@ describe('SessionLogger reasoning capture', () => {
         content: null,
         reasoning: 'I should read the file before editing it.',
         tool_calls: [
-          { id: 'c1', type: 'function', function: { name: 'read_file', arguments: '{"path":"a"}' } },
+          {
+            id: 'c1',
+            type: 'function',
+            function: { name: 'read_file', arguments: '{"path":"a"}' },
+          },
         ],
       },
     ];
@@ -62,16 +74,27 @@ describe('SessionLogger reasoning capture', () => {
 
   it('keeps the narration written alongside a tool call', () => {
     const logger = new SessionLogger('s5', 't', 'm');
-    const call = { id: 'c1', type: 'function' as const, function: { name: 'shell', arguments: '{}' } };
+    const call = {
+      id: 'c1',
+      type: 'function' as const,
+      function: { name: 'shell', arguments: '{}' },
+    };
     logger.flush(
       [
-        { role: 'assistant', content: 'Physics is done. Moving to the renderer.', tool_calls: [call] },
+        {
+          role: 'assistant',
+          content: 'Physics is done. Moving to the renderer.',
+          tool_calls: [call],
+        },
         { role: 'assistant', content: null, tool_calls: [{ ...call, id: 'c2' }] },
       ],
       'm',
     );
     const rows = readRows('s5').filter((r) => r['tool_calls']);
-    expect(rows.map((r) => r['content'])).toEqual(['Physics is done. Moving to the renderer.', null]);
+    expect(rows.map((r) => r['content'])).toEqual([
+      'Physics is done. Moving to the renderer.',
+      null,
+    ]);
   });
 
   it('keeps malformed tool arguments as raw text in the session log', () => {

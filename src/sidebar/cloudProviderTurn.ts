@@ -12,6 +12,7 @@ import { getLogger } from '../util/logger';
 import { describeError } from '../util/describeError';
 import { abortedTurnOutcome, type ForgeTurnOutcome } from './turnOutcome';
 import { finishTurn, type ProviderTurnContext, type ProviderTurnRequest } from './ProviderTurn';
+import { nextSuggestionEligible } from './nextSuggestionEligibility';
 import {
   acquireExternalHold,
   isExternalCapacityRefusal,
@@ -29,6 +30,12 @@ export async function runCloudProviderTurn(
   { conv, model, text, attachments, promptOptions, activeFile, ctrl, postC }: ProviderTurnRequest,
 ): Promise<ForgeTurnOutcome> {
   const convId = conv.id;
+  const nextSuggestion = nextSuggestionEligible(
+    ctx.getConfig?.().prompt_suggestions === true,
+    model,
+    convId,
+    promptOptions,
+  );
   let externalHold: { release(): void } | undefined;
   let apiKey: string;
   let baseUrl: string;
@@ -121,6 +128,7 @@ export async function runCloudProviderTurn(
           },
         ),
       () => apiKey,
+      nextSuggestion,
     );
     const incompleteReason = ctx.lifecycle.incompleteReason(convId);
     outcome = ctrl.signal.aborted

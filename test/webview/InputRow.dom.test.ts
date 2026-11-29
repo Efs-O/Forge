@@ -88,6 +88,8 @@ function renderInput(
         retentionReady: retention.ready ?? false,
         openConversationIds: retention.openIds ?? new Set(['test-conversation']),
         onDraftBearingConversationIds: retention.report ?? vi.fn(),
+        nextSuggestion: undefined,
+        onNextSuggestionCleared: vi.fn(),
       }),
     );
   });

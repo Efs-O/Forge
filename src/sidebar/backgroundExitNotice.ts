@@ -68,6 +68,7 @@ export function runningBackgroundExecutionsNotice(
 }
 
 export interface SidebarPromptRoute {
+  ownerAuthored?: boolean;
   conversationId?: string;
   createdAt?: number;
   attachments?: AttachmentData[];
@@ -88,6 +89,7 @@ export function routeSidebarPrompt(
     tellId?: string,
     createdAt?: number,
     origin?: MidTurnTellOrigin,
+    ownerAuthored?: boolean,
   ) => void,
   send: (
     text: string,
@@ -98,6 +100,7 @@ export function routeSidebarPrompt(
     createdAt?: number,
     onAdmitted?: () => void,
     origin?: MidTurnTellOrigin,
+    ownerAuthored?: boolean,
   ) => Promise<ForgeRequestOutcome> | void,
   echoPrompt = false,
   internal = false,
@@ -105,6 +108,10 @@ export function routeSidebarPrompt(
 ): void {
   const id = target.conversationId ?? activeConversationId;
   if (!target.attachments?.length && isReserved(id)) {
+    if (target.ownerAuthored) {
+      addTell(id, text, internal, target.tellId, target.createdAt, origin, true);
+      return;
+    }
     if (internal) {
       if (origin) addTell(id, text, true, undefined, undefined, origin);
       else addTell(id, text, true);
@@ -112,7 +119,19 @@ export function routeSidebarPrompt(
     else addTell(id, text, false, target.tellId, target.createdAt);
     return;
   }
-  if (origin)
+  if (target.ownerAuthored)
+    void send(
+      text,
+      target.attachments,
+      target.conversationId,
+      echoPrompt,
+      internal,
+      target.createdAt,
+      undefined,
+      origin,
+      true,
+    );
+  else if (origin)
     void send(
       text,
       target.attachments,
@@ -172,6 +191,7 @@ export interface SidebarPromptRouter {
     id?: string,
     tellId?: string,
     createdAt?: number,
+    ownerAuthored?: true,
   ) => void;
   routeInternal: (text: string, id: string, origin?: MidTurnTellOrigin) => void;
   /**
@@ -276,6 +296,7 @@ export function createSidebarPromptRouter(options: {
     tellId?: string,
     createdAt?: number,
     origin?: MidTurnTellOrigin,
+    ownerAuthored?: boolean,
   ) => void;
   removeTell: (conversationId: string, tellId: string) => boolean;
   markSendNow: (conversationId: string, tellId: string) => boolean;
@@ -290,6 +311,7 @@ export function createSidebarPromptRouter(options: {
     createdAt?: number,
     onAdmitted?: () => void,
     origin?: MidTurnTellOrigin,
+    ownerAuthored?: boolean,
   ) => Promise<ForgeRequestOutcome> | void;
   isOpen: (id: string) => boolean;
 }): SidebarPromptRouter {
@@ -302,10 +324,12 @@ export function createSidebarPromptRouter(options: {
     tellId?: string,
     createdAt?: number,
     origin?: MidTurnTellOrigin,
+    ownerAuthored?: boolean,
   ) =>
     routeSidebarPrompt(
       text,
       {
+        ...(ownerAuthored ? { ownerAuthored: true } : {}),
         ...(id ? { conversationId: id } : {}),
         ...(createdAt !== undefined ? { createdAt } : {}),
         ...(attachments ? { attachments } : {}),
@@ -336,8 +360,8 @@ export function createSidebarPromptRouter(options: {
     return sendQueuedNow(conversationId, tellId);
   };
   return {
-    route: (text, attachments, id, tellId, createdAt) =>
-      route(text, attachments, id, false, false, tellId, createdAt),
+    route: (text, attachments, id, tellId, createdAt, ownerAuthored) =>
+      route(text, attachments, id, false, false, tellId, createdAt, undefined, ownerAuthored),
     routeInternal: (text, id, origin) =>
       route(text, undefined, id, false, true, undefined, undefined, origin),
     deliverChatMessage: (text, id, steer = false, unattended) =>

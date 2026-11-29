@@ -400,6 +400,12 @@ export class AgentLoop {
     // a conversation running a CLI agent must stay timed the same way.
     if (!promptOptions?.internal) this.progress.emit({ conversationId: convId, kind: 'start' });
     if (model.provider === 'cli') {
+      if (conv.bridgeMarker) {
+        const error =
+          'Bridged Forge chats require a native model; use an explicitly approved new Codex bridge task.';
+        postC({ type: 'error', message: error });
+        return { kind: 'failed', error, finalText: '' };
+      }
       return runCliTurn(this.services, conv, model, text, attachments, postC, promptOptions);
     }
     const ctrl = new AbortController();

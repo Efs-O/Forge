@@ -5,7 +5,10 @@ import { writeOutboxItem } from './JobOutbox';
 import { describeError } from '../util/describeError';
 import { writeFileAtomic } from '../util/atomicWrite';
 import { getLogger } from '../util/logger';
-import type { JobFile, JobState } from './jobSchema';
+import { OccurrenceTimingSchema, type JobFile, type JobState, type RunRow } from './jobSchema';
+import { randomUUID } from 'crypto';
+import { persistRunCompletion } from './jobTiming';
+import { nextDueWithBackoff } from './backoff';
 
 /**
  * The durable state an agent-task run leaves behind: the config.yaml backup
@@ -102,9 +105,11 @@ export function startTaskRunHeartbeat(
       if (!(await stillOurs())) return;
       // The read above is an await: the run can finish while it is in flight.
       if (stopped) return;
-      store.patchState(jobId, {
-        task_run: { started_at: startedAt, conversation_id: conversationId(), heartbeat_at: now() },
-      });
+      store.patchTaskRun(
+        jobId,
+        { conversation_id: conversationId(), heartbeat_at: now() },
+        startedAt,
+      );
     } catch {
       // A missed beat only ages the marker; the next one retries.
     }
@@ -164,6 +169,21 @@ export async function recoverInterruptedRuns(
     const run = fresh?.state.task_run;
     if (!fresh || !run) continue;
     if (taskRunIsLive(fresh.state, now())) continue;
+    if (run.finished_row) {
+      try {
+        const row = {
+          ...run.finished_row,
+          run_id: run.finished_row.run_id ?? run.run_id ?? randomUUID(),
+        };
+        await persistRunCompletion(store, job.id, row, run.finished_state ?? {}, run);
+        cleared.add(job.id);
+      } catch (error) {
+        getLogger().warn(
+          `[AgentTask] finished run recovery for "${job.name}" failed: ${describeError(error)}`,
+        );
+      }
+      continue;
+    }
     const started = new Date(run.started_at);
     const hhmm = `${String(started.getHours()).padStart(2, '0')}:${String(started.getMinutes()).padStart(2, '0')}`;
     // What Forge actually knows is that the beat stopped. Whether the window
@@ -195,19 +215,40 @@ export async function recoverInterruptedRuns(
         return 0;
       },
     );
-    await store
-      .appendRun(job.id, {
-        at: now(),
-        late: false,
-        outcome: 'failed',
-        changed: false,
-        summary: sentence,
-        error: sentence,
-        delivered,
-      })
-      .catch(() => undefined);
-    store.patchState(job.id, { task_run: null });
-    cleared.add(job.id);
+    const row: RunRow = {
+      ...OccurrenceTimingSchema.parse(run),
+      run_id: run.run_id ?? randomUUID(),
+      completed_at: now(),
+      at: run.run_id ? run.started_at : now(),
+      late: false,
+      outcome: 'failed',
+      changed: false,
+      summary: sentence,
+      error: sentence,
+      delivered,
+    };
+    try {
+      await persistRunCompletion(
+        store,
+        job.id,
+        row,
+        {
+          last_run_at: now(),
+          consecutive_failures: fresh.state.consecutive_failures + 1,
+          next_due_at: nextDueWithBackoff(
+            job.schedule,
+            new Date(now()),
+            fresh.state.consecutive_failures + 1,
+          ),
+        },
+        run,
+      );
+      cleared.add(job.id);
+    } catch (error) {
+      getLogger().warn(
+        `[AgentTask] interrupted run recovery for "${job.name}" failed: ${describeError(error)}`,
+      );
+    }
   }
   return cleared;
 }

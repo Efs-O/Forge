@@ -16,6 +16,8 @@ import { resolveInboundAgentTarget } from '../agentLinks/inboundAgentRouting';
 import type { AskAgentRequest, AskAgentResult } from '../agentLinks/askAgentService';
 import type { AgentLink } from '../agentLinks/chatAgentLinks';
 import { reportedContextTokens, scaleContextParts } from '../util/contextBudget';
+import { appendDisplayNotice } from './transcriptMutations';
+import { bridgeSurface } from '../agentBus/agentBridgeRegistry';
 
 export interface SidebarFacadeDeps {
   runtime: SidebarRuntimeParts;
@@ -52,6 +54,7 @@ export function createSidebarHostFacade(deps: SidebarFacadeDeps): ForgeHostFacad
         options.activate === undefined ? {} : { activate: options.activate },
       );
       if (conversation && options.openedBy) {
+        bridgeSurface()?.inherit(options.openedBy, conversation.id);
         conversation.opened_by = options.openedBy;
         // The worker runs under the rules of the chat that opened it; only an owner-armed chat can pass Clanker on.
         if (agentLoop.getClankerMode(options.openedBy))
@@ -75,7 +78,13 @@ export function createSidebarHostFacade(deps: SidebarFacadeDeps): ForgeHostFacad
         text,
         attachments,
         conversationId,
-        options?.sender ? { sender: options.sender } : undefined,
+        options?.sender || options?.origin || options?.onStarted
+          ? {
+              ...(options?.sender ? { sender: options.sender } : {}),
+              ...(options?.origin ? { origin: options.origin } : {}),
+              ...(options?.onStarted ? { onStarted: options.onStarted } : {}),
+            }
+          : undefined,
         {
           ...(options?.remoteRequestId ? { remoteRequestId: options.remoteRequestId } : {}),
           echoPrompt: true,
@@ -147,6 +156,18 @@ export function createSidebarHostFacade(deps: SidebarFacadeDeps): ForgeHostFacad
     askAgent: (conversationId, request, signal, onSessionLinked, onAccepted) =>
       deps.askAgent(conversationId, request, signal, onSessionLinked, onAccepted),
     showConversationNotice: deps.postConversationNotice,
+    // The durable sibling: the row is written on the conversation by the
+    // transcript owner, saved with it, and synced out, so a failure the owner
+    // must not lose survives a reload — no webview display, no remote transport,
+    // and no second copy of the transcript logic to keep in step.
+    recordConversationNotice: (conversationId, message) => {
+      const conversation = findConversation(deps.getSidebar(), conversationId);
+      if (!conversation) return false;
+      appendDisplayNotice(conversation, message);
+      deps.persistConversation(conversationId);
+      deps.postSessionSync();
+      return true;
+    },
     clankerMode: (conversationId) => agentLoop.getClankerMode(conversationId),
     // Per chat, and saved with that chat: the flag is the chat's own record, so
     // arming one chat no longer arms every tab in the window, and a phone and the

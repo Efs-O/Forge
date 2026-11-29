@@ -111,6 +111,7 @@ export interface ModelTurnContext {
 }
 
 export interface ModelTurnRequest {
+  nextSuggestion?: boolean;
   /** Resolved per round, never captured: see ToolCallingLoopOptions. */
   resolveBaseUrl: () => Promise<string>;
   conv: ConversationRuntime;
@@ -137,6 +138,7 @@ export async function runModelTurn(
     getApiKey,
     checkpoint,
     withQuestionWait,
+    nextSuggestion = false,
   }: ModelTurnRequest,
 ): Promise<ToolCallingLoopResult> {
   const config = ctx.getConfig();
@@ -193,7 +195,13 @@ export async function runModelTurn(
   announceMissingImages(conv, model, isVisionModel, { postC, warnOnce: ctx.warnOnce });
 
   // The prompt head, snapshotted once per turn: turnPromptSnapshot.ts.
-  const { turnContext, instructions } = snapshotTurnPromptHead(ctx, conv, activeFile, unattended);
+  const { turnContext, instructions } = snapshotTurnPromptHead(
+    ctx,
+    conv,
+    activeFile,
+    unattended,
+    nextSuggestion,
+  );
   const workspaceIsProjectRoot = ctx.forgeLoader?.root
     ? isProjectRoot(ctx.forgeLoader.root)
     : false;
@@ -207,6 +215,7 @@ export async function runModelTurn(
   const outputBudget = createOutputBudgetTracker(conv, model, config.llama_server, provider);
   const result = await trackTurnCompletion(ctx.lifecycle, conv.id, () =>
     runToolCallingLoop({
+      nextSuggestion,
       resolveBaseUrl,
       model,
       messages: conv.messages,

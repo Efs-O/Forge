@@ -1,4 +1,5 @@
 import { HtmlDocumentBoilerplateStripper } from '../llm/HtmlDocumentBoilerplateStripper';
+import { extractNextSuggestion, NextSuggestionStripper } from '../llm/NextSuggestionStripper';
 import { ThinkingChannelStripper } from '../llm/ThinkingChannelStripper';
 import type { ToolCall } from '../llm/types';
 import { StructuredOutputStripper } from '../tools/StructuredOutputParser';
@@ -75,15 +76,21 @@ export async function runToolCallingLoop(
     let forms = textToolCallForms(options.model, built.usesNativeTools);
     let structured = new StructuredOutputStripper(forms);
     let html = new HtmlDocumentBoilerplateStripper();
+    let suggestionStripper = options.nextSuggestion ? new NextSuggestionStripper() : undefined;
+    const emitVisible = (text: string): void => {
+      if (!text) return;
+      streamedAssistant.appendContent(text);
+      options.onToken?.(text, streamedAssistant.createdAt);
+    };
+    const finishSuggestion = (): void => {
+      emitVisible(suggestionStripper?.finish().text ?? '');
+    };
     const tokenHandler = (token: string): void => {
       rawAssistant += token;
       const withoutMarkers = structured.push(token);
       const withoutHtml = html.push(withoutMarkers);
       const visible = thinking ? thinking.push(withoutHtml) : withoutHtml;
-      if (visible) {
-        streamedAssistant.appendContent(visible);
-        options.onToken?.(visible, streamedAssistant.createdAt);
-      }
+      emitVisible(suggestionStripper ? suggestionStripper.push(visible) : visible);
     };
     const reasoningHandler = (token: string): void => {
       if (options.stripThinkingChannels) return;
@@ -97,14 +104,16 @@ export async function runToolCallingLoop(
       toolCalls: ToolCall[] | null;
       completionTokens?: number;
     };
+    const streamRound = async () => {
+      try {
+        return await streamOnce(options, request, tokenHandler, reasoningHandler, offeredToolNames);
+      } catch (error) {
+        finishSuggestion();
+        throw error;
+      }
+    };
     try {
-      streamed = await streamOnce(
-        options,
-        request,
-        tokenHandler,
-        reasoningHandler,
-        offeredToolNames,
-      );
+      streamed = await streamRound();
     } catch (err) {
       // Estimates deliberately err on the safe side, but the server tokenizer
       // remains authoritative. Convert its 400 into Forge's recoverable path
@@ -169,17 +178,12 @@ export async function runToolCallingLoop(
       thinking = options.stripThinkingChannels ? new ThinkingChannelStripper() : null;
       structured = new StructuredOutputStripper(forms);
       html = new HtmlDocumentBoilerplateStripper();
+      suggestionStripper = options.nextSuggestion ? new NextSuggestionStripper() : undefined;
       const { outputRoom, extraMarginTokens } = plan.measureOutput(built.fallbackRequest);
       const fallbackRefusal = plan.exhaustion();
       if (fallbackRefusal) throw new Error(fallbackRefusal);
       request = applyOutputCap(built.fallbackRequest, outputRoom, extraMarginTokens);
-      streamed = await streamOnce(
-        options,
-        request,
-        tokenHandler,
-        reasoningHandler,
-        offeredToolNames,
-      );
+      streamed = await streamRound();
     }
     // Only reached when the round streamed to completion — the truncation path
     // above continues. Recoveries are consecutive, so a good round clears them.
@@ -189,16 +193,18 @@ export async function runToolCallingLoop(
     const trailingTool = structured.flush();
     const trailingHtml = html.push(trailingTool) + html.flush();
     const trailing = thinking ? thinking.push(trailingHtml) : trailingHtml;
-    if (trailing) {
-      streamedAssistant.appendContent(trailing);
-      options.onToken?.(trailing, streamedAssistant.createdAt);
-    }
+    emitVisible(suggestionStripper ? suggestionStripper.push(trailing) : trailing);
+    finishSuggestion();
 
     // Only a shape the round accepts, naming a real tool, is a call; anything
     // else stays in the answer as the text the user asked for.
     const toolNames = new Set([...toolDefinitions, ...textDefs].map((d) => d.function.name));
     const strip = options.stripThinkingChannels ?? false;
-    const assistantContent = sanitizeText(rawAssistant, strip, toolNames, forms);
+    const sanitized = sanitizeText(rawAssistant, strip, toolNames, forms);
+    const extracted = options.nextSuggestion
+      ? extractNextSuggestion(sanitized)
+      : { text: sanitized };
+    const assistantContent = extracted.text;
     const assistantReasoning = options.stripThinkingChannels
       ? ''
       : sanitizeText(rawReasoning, false, toolNames, forms);
@@ -292,16 +298,27 @@ export async function runToolCallingLoop(
         stoppedWhileReasoning: streamed.finishReason !== 'length',
       };
     }
+    let nextSuggestion: string | undefined;
     if (assistantContent || assistantReasoning) {
       streamedAssistant.completeAnswer(assistantContent, assistantReasoning);
       // Markup that never parsed would come back as the answer and leave the
       // lane idle mid-task (session 86b15ced). One nudge per run of such rounds.
       const nudged = nudgeBrokenToolCall(options.messages, assistantContent);
+      if (
+        !nudged &&
+        streamed.finishReason === 'stop' &&
+        assistantContent.trim() &&
+        !options.signal.aborted
+      ) {
+        nextSuggestion = extracted.suggestion;
+        streamedAssistant.completeAnswer(assistantContent, assistantReasoning, nextSuggestion);
+      }
       options.onMessagesChanged?.();
       if (nudged) continue;
       finalText = assistantContent;
     }
-    options.onDone?.(streamed.finishReason);
+    if (nextSuggestion) options.onDone?.(streamed.finishReason, nextSuggestion);
+    else options.onDone?.(streamed.finishReason);
     return {
       finishReason: streamed.finishReason,
       finalText,

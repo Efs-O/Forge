@@ -18,7 +18,11 @@ import type { AgentKind, AgentLink, AgentSender } from '../agentLinks/chatAgentL
 import type { InboundAgentSelection, InboundAgentTarget } from '../agentLinks/inboundAgentRouting';
 import type { StructuredAnswer } from '../util/questionAnswers';
 import type { RecoveryReplyRoute } from '../agentLinks/pendingAgentReplies';
-import type { AskAgentFacadeHandler, SidebarHostFacadeDeps } from './hostFacadeDeps';
+import type {
+  AskAgentFacadeHandler,
+  FacadeSendOptions,
+  SidebarHostFacadeDeps,
+} from './hostFacadeDeps';
 
 export interface ForgeConversationSummary {
   id: string;
@@ -78,14 +82,20 @@ export interface ForgeHostFacade {
   getAgentLink(conversationId: string, kind: AgentKind): AgentLink | undefined;
   askAgent: AskAgentFacadeHandler;
   showConversationNotice(conversationId: string, message: string): void;
+  /**
+   * Save a status row on the conversation itself, and sync it out.
+   *
+   * Unlike `showConversationNotice`, which is a live display message that is
+   * gone on the next reload, this row is persisted with the chat and re-rendered
+   * from its transcript — so a fact the owner must not lose survives with no
+   * remote transport subscribed. False when this window has no such chat.
+   */
+  recordConversationNotice(conversationId: string, message: string): boolean;
   send(
     conversationId: string,
     text: string,
     attachments?: AttachmentData[],
-    options?: {
-      remoteRequestId?: string;
-      sender?: import('../agentLinks/chatAgentLinks').AgentSenderMetadata;
-    },
+    options?: FacadeSendOptions,
   ): Promise<ForgeRequestOutcome>;
   /** Isolated, no-tools contact generation on a currently ready model slot. */
   runContactPrompt?(
@@ -270,11 +280,15 @@ export class SidebarHostFacade implements ForgeHostFacade {
     this.deps.showConversationNotice(conversationId, message);
   }
 
+  recordConversationNotice(conversationId: string, message: string): boolean {
+    return this.deps.recordConversationNotice(conversationId, message);
+  }
+
   send(
     conversationId: string,
     text: string,
     attachments?: AttachmentData[],
-    options?: { remoteRequestId?: string },
+    options?: FacadeSendOptions,
   ): Promise<ForgeRequestOutcome> {
     return this.deps.send(conversationId, text, attachments, options);
   }

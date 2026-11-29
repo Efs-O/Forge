@@ -2,13 +2,10 @@ import { randomBytes } from 'crypto';
 import { getLogger } from '../util/logger';
 import type { AgentSenderMetadata } from '../agentLinks/chatAgentLinks';
 import { deliveredPrompt, type BusTurnEnd } from './agentInboxPrompt';
-import { AgentInboxMidTurn } from './agentInboxMidTurn';
+import { AgentInboxMidTurn, hostOptions, type QueuedMessage } from './agentInboxMidTurn';
 import { AgentInboxScanScheduler } from './agentInboxScanScheduler';
-import type {
-  ClaimedMidTurnMessage,
-  MidTurnQueueItem,
-  RunningTurnPolicy,
-} from './agentInboxMidTurn';
+import { settleAdmissionFailure, type AdmissionSettle } from './agentAdmissionReceipt';
+import type { ClaimedMidTurnMessage, RunningTurnPolicy } from './agentInboxMidTurn';
 
 // The prompt shapes live in `agentInboxPrompt.ts`; re-exported here so the
 // queue's own surface stays the one its eleven importers already reach.
@@ -52,6 +49,14 @@ export interface InboxMessageOptions {
   /** Job identity carried with an unattended peer-delivered turn. */
   jobId?: string;
   jobName?: string;
+  /** The sender asked to wait for startup evidence (`wait_for_admission`), so
+   *  this window may answer its `202` with more than "queued". */
+  waitForAdmission?: boolean;
+  /** Internal: settle this message's admission receipt — never wire input. It
+   *  travels with the options into `submit`, where the accurate startup hook
+   *  and the mid-turn claim reach it, and is dropped once this message's own
+   *  work ends so a long turn cannot hold a sender's waiter alive. */
+  onAdmission?: AdmissionSettle | undefined;
 }
 
 export type { ClaimedMidTurnMessage, RunningTurnPolicy } from './agentInboxMidTurn';
@@ -110,27 +115,6 @@ export interface InboxHost {
   onAgentTurnCancelled?(options: InboxMessageOptions): void | Promise<void>;
 }
 
-interface QueuedMessage extends MidTurnQueueItem {
-  /** Returned to the sender so it can withdraw the message (`/agent/cancel`). */
-  id: string;
-  prompt: string;
-  /** The sender name, when the message came through the agent bus. */
-  from?: string;
-  options?: InboxMessageOptions;
-  /** A steer interrupts the turn and runs as its own; never claimed mid-turn. */
-  steer?: boolean;
-  /** The drain skips this message until `release(id)` clears the hold. */
-  hold?: boolean;
-  /** When the sender wrote it; delivery can come much later. */
-  queuedAt: number;
-}
-
-/** A queued message's options as the host sees them: with its sender. */
-function hostOptions(item: MidTurnQueueItem | undefined): InboxMessageOptions | undefined {
-  if (!item?.from) return item?.options;
-  return { ...item.options, from: item.from };
-}
-
 /**
  * Messages other agents send Forge (`POST /agent/message`). Each chat's
  * messages run one turn at a time, in order; a message waits only on its own
@@ -149,6 +133,9 @@ export class AgentInbox {
   );
   /** Chats with a turn this inbox started that has not settled. */
   private readonly inFlight = new Set<string>();
+  /** Messages handed to `submit`: a closing window owes their senders an answer
+   *  too, so dispose settles them with the queued ones. */
+  private readonly active = new Set<QueuedMessage>();
   private pollTimer: ReturnType<typeof setTimeout> | undefined;
   private disposed = false;
 
@@ -198,6 +185,8 @@ export class AgentInbox {
       const item = this.queue[i] as QueuedMessage;
       if (item.from !== from || (id !== 'all' && item.id !== id)) continue;
       this.queue.splice(i, 1);
+      // Taken back before it started, so its sender is told now, not at the bound.
+      this.settle(item, { kind: 'refused', error: 'the message was withdrawn' });
       if (item.options?.sender) this.host.onAgentTurnCancelled?.(item.options);
       removed++;
     }
@@ -297,6 +286,10 @@ export class AgentInbox {
 
   dispose(): void {
     this.disposed = true;
+    // Still-queued messages, and ones already handed to `submit`, get the honest
+    // answer: this window is closing, so their startup is unknown — not refused.
+    for (const item of [...this.queue, ...this.active]) this.settle(item, { kind: 'pending' });
+    this.active.clear();
     this.queue.length = 0;
     this.midTurn.clear();
     if (this.pollTimer) {
@@ -398,6 +391,13 @@ export class AgentInbox {
     }
   }
 
+  /** Answer one message's sender once — the waiter keeps the first answer, so a
+   *  late claim cannot rewrite it — then drop the callback. Dropping never cancels. */
+  private settle(item: QueuedMessage, receipt?: Parameters<AdmissionSettle>[0]): void {
+    if (receipt) item.options?.onAdmission?.(receipt);
+    if (item.options) item.options.onAdmission = undefined;
+  }
+
   /** What the old loop did with one item, now for one lane at a time. */
   private async runItem(item: QueuedMessage, lane: string): Promise<void> {
     const startedAt = Date.now();
@@ -419,7 +419,9 @@ export class AgentInbox {
     try {
       const options = hostOptions(item);
       if (options?.sender) await this.host.onAgentTurnStarted?.(options);
+      this.active.add(item);
       const end = await this.host.submit(deliveredPrompt(item, startedAt), options);
+      settleAdmissionFailure(options?.onAdmission, end);
       if (options?.sender) await this.host.onAgentTurnFinished?.(options, end);
       // §9: a bus-started turn just ended — the sender gets one line saying
       // how (finished, failed, cancelled) + a board event. A user-typed turn
@@ -439,6 +441,7 @@ export class AgentInbox {
         const why = err instanceof Error ? err.message : String(err);
         log.error(`[agentInbox] could not deliver an agent message: ${why}`);
         this.host.warn(`Forge: an agent message could not be shown: ${why}`);
+        this.settle(item, { kind: 'refused', error: why });
         if (item.options?.sender) {
           try {
             await this.host.onAgentTurnFinished?.(item.options, {
@@ -484,6 +487,9 @@ export class AgentInbox {
       // The chat is free the moment its turn ends, so the next message for it
       // starts now; a message for another chat never waited for this one.
       this.inFlight.delete(lane);
+      this.active.delete(item);
+      // Back in the queue after losing a race, the retry still owes its sender.
+      if (!this.queue.includes(item)) this.settle(item);
       if (!this.disposed) this.scheduleScan();
     }
   }

@@ -20,6 +20,7 @@
  */
 
 import { clipMirroredPrompt } from '../sidebar/turnMirrorWiring';
+import { admissionStatusSentence, readPeerAcceptance } from '../agentBus/agentAdmissionReceipt';
 import {
   chatLabel,
   folderName,
@@ -170,6 +171,11 @@ export async function peerSend(input: PeerActionContext): Promise<string> {
       conversation_id: target.id,
       from_conversation: input.selfId,
       from: chatLabel(sender.title),
+      // Ask that window to hold its answer until it knows whether the turn it
+      // just accepted actually started — bounded, and the only honest way to
+      // tell a wake from a queue. A plain `202` was read as "a turn starts
+      // there", and a job paused on the strength of a turn that never began.
+      wait_for_admission: 'true',
       ...peerUnattendedFields(input),
     },
     text.body,
@@ -185,7 +191,16 @@ export async function peerSend(input: PeerActionContext): Promise<string> {
   if (answer.status !== 202) {
     return input.refuse(uncertainPeerSend(name, `it answered ${answer.status} instead of 202`));
   }
-
+  // What that window could prove about the turn, read strictly. A 202 this
+  // Forge cannot parse is an acceptance that never told its outcome: the
+  // message may well be queued, so the counters stay burned and a resend is
+  // forbidden, exactly as for a socket that died after the bytes left.
+  const acceptance = readPeerAcceptance(answer.value);
+  if (!acceptance.ok) {
+    return input.refuse(
+      uncertainPeerSend(name, 'it answered 202 without naming the message it took'),
+    );
+  }
   // The receiving window mirrors an inbound message into its own chat already,
   // so the only line this window can draw is the sender's own "out" one.
   input.emitActivity(
@@ -200,13 +215,9 @@ export async function peerSend(input: PeerActionContext): Promise<string> {
   // No unclaimed mark: that mark waits for a local delivery promise to settle,
   // and a 202 has no such promise. Marking it would block this target for an
   // hour on a send the other window already accepted.
-  return (
-    `Queued in ${target.peer.workspace} — "${target.title}" (` +
-    (target.running
-      ? 'running, so it reads this at a tool round'
-      : 'idle, so a turn starts there') +
-    '). Do not resend; check with `list` or `view` later.'
-  );
+  return `Accepted in ${target.peer.workspace} — "${target.title}". ${admissionStatusSentence(
+    acceptance.admission,
+  )}`;
 }
 
 /** What `peerSteer` needs beyond a send: the tool's one steer action, with its
