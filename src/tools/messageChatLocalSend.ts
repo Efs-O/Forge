@@ -18,6 +18,7 @@
  * message may still start.
  */
 
+import { recordSendRefusalForJobTurn } from '../jobs/agentTaskSendRefusals';
 import { clipMirroredPrompt } from '../sidebar/turnMirrorWiring';
 import { formatChatMirrorLine } from '../sidebar/chatMessageText';
 import { formatChatName, type ChatRef } from './chatMessageResolver';
@@ -96,7 +97,19 @@ export async function localSend(input: LocalSendContext): Promise<string> {
           )
         : sidebar.deliverChatMessage(messageFrom(sender, chats, message), target.id),
       signal,
-      () => clearUnclaimedSend(window, target.id),
+      (late) => {
+        // The 20-second wait answered "unconfirmed"; this is the fact. A late
+        // refusal is still a failed delivery, so a job turn must not report ok
+        // over it either.
+        if (late.kind === 'refused')
+          recordSendRefusalForJobTurn({
+            conversationId: selfId,
+            recipient: formatChatName(target),
+            recipientId: target.id,
+            error: late.error,
+          });
+        clearUnclaimedSend(window, target.id);
+      },
     );
   } catch (error) {
     return say(
@@ -109,6 +122,15 @@ export async function localSend(input: LocalSendContext): Promise<string> {
   }
   const name = formatChatName(target);
   if (delivery.kind === 'refused') {
+    // A job turn must not report `ok` over a delivery its recipient refused:
+    // the runner reads only the turn's final text, so this is where the refusal
+    // becomes durable (`agentTaskSendRefusals.ts`, report §21.1 item 1).
+    recordSendRefusalForJobTurn({
+      conversationId: selfId,
+      recipient: name,
+      recipientId: target.id,
+      error: delivery.error,
+    });
     return say(
       listRefusal(
         `Error: ${name} did not accept the message: ${delivery.error} Nothing was delivered; retry later or pick another chat.`,

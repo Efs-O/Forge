@@ -23,6 +23,7 @@ import {
   type AgentTaskDeps,
 } from '../../src/jobs/agentTask';
 import { reportMessage } from '../../src/jobs/agentTaskReport';
+import { recordSendRefusalForJobTurn } from '../../src/jobs/agentTaskSendRefusals';
 import { buildAgentTaskPrompt } from '../../src/jobs/agentTaskPrompt';
 import {
   restartAfterTurn,
@@ -980,6 +981,77 @@ describe('AgentTaskRunner', () => {
     const item = await readOutboxItem(outboxDir, 'agent-task');
     expect(item).toBeDefined();
     expect(item!.text).toContain('ok');
+  });
+
+  /**
+   * Report §21.1 item 1: the runner reads only the turn's final text, so a
+   * `message_chat` refusal the model glossed over used to persist as `ok`.
+   * The refusal is recorded by the tool while the turn runs and folded in
+   * before the row is written — recipient id included, because a title can
+   * name two chats.
+   */
+  it('a refused chat send inside the turn still fails the persisted run', async () => {
+    const job = baseJob({ action: { kind: 'agent_task', task: 'report', report: 'always' } });
+    await store.saveJob(job);
+    host.send = vi
+      .fn()
+      .mockImplementationOnce(async (conversationId: string) => {
+        // Mid-turn, the tool refused a delivery; the model still ends
+        // `RESULT: ok`. Recorded against the chat the runner actually opened
+        // for this job.
+        recordSendRefusalForJobTurn({
+          conversationId,
+          recipient: 'Weekly bug hunt (#7)',
+          recipientId: 'job-weekly-bug-hunt',
+          error: 'unattended: no user present',
+        });
+        return { kind: 'completed', finalText: 'RESULT: ok — reported' } as ForgeRequestOutcome;
+      })
+      .mockResolvedValue({ kind: 'completed', finalText: 'RESULT: ok — reported' });
+
+    await new AgentTaskRunner(makeDeps()).run(
+      { job, state: JobStateSchema.parse({}) },
+      false,
+    );
+
+    const runs = await store.readRuns('agent-task');
+    expect(runs).toHaveLength(1);
+    expect(runs[0]!.outcome).toBe('failed');
+    expect(runs[0]!.summary).toContain('job-weekly-bug-hunt');
+    expect(runs[0]!.summary).toContain('ok');
+    // The next run starts clean: the refusals were taken, not left behind.
+    await new AgentTaskRunner(makeDeps()).run(
+      { job, state: JobStateSchema.parse({}) },
+      false,
+    );
+    expect((await store.readRuns('agent-task'))[1]!.outcome).toBe('ok');
+  });
+
+  it('a refusal left over from an earlier run does not fail this one', async () => {
+    // A refusal can land after the previous run had already folded its own and
+    // written its row; that row cannot be rewritten, so the fact is dropped —
+    // and it must not be charged to the next run of the same chat.
+    const job = baseJob();
+    await store.saveJob(job);
+    const marker = unattendedConversations.mark('conv-new', {
+      jobId: 'agent-task',
+      jobName: job.name,
+    });
+    try {
+      recordSendRefusalForJobTurn({
+        conversationId: 'conv-new',
+        recipient: 'Old (#1)',
+        recipientId: 'chat-old',
+        error: 'busy',
+      });
+      await new AgentTaskRunner(makeDeps()).run(
+        { job, state: JobStateSchema.parse({}) },
+        false,
+      );
+      expect((await store.readRuns('agent-task'))[0]!.outcome).toBe('ok');
+    } finally {
+      marker.dispose();
+    }
   });
 
   /**

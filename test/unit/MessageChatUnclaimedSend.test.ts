@@ -18,6 +18,8 @@ import type { ForgeConversationSummary, ForgeHostStatus } from '../../src/sideba
 import type { ChatMessageDelivery } from '../../src/sidebar/backgroundExitNotice';
 import type { ForgeConfig } from '../../src/config/types';
 import { makeMessageChatTool, type MessageChatSidebar } from '../../src/tools/messageChatTool';
+import { takeSendRefusals } from '../../src/jobs/agentTaskSendRefusals';
+import { unattendedConversations } from '../../src/sidebar/unattendedConversations';
 import type { ToolHandlerContext } from '../../src/tools/ToolRegistry';
 
 function conversation(
@@ -170,6 +172,42 @@ describe('message_chat refuses to send the same message twice while the first is
       const retry = await tool.handler(SEND, context());
       expect(retry).toContain('a turn started there');
       expect(sidebar.deliverChatMessage).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('records a refusal that arrives after the 20 s window, so a job cannot report ok', async () => {
+    // Report §21.1 item 1: the 20 s answer is a guess, and the fact may land
+    // later. A late refusal is still a failed delivery, and a job turn that
+    // said `RESULT: ok` over it must not persist as ok.
+    vi.useFakeTimers();
+    try {
+      const marker = unattendedConversations.mark('sender', {
+        jobId: 'weekly-bug-hunt',
+        jobName: 'Weekly bug hunt',
+      });
+      try {
+        const { tool, sidebar } = makeTool();
+        const { promise, settle } = heldDelivery();
+        sidebar.deliverChatMessage.mockReturnValueOnce(promise);
+        const first = tool.handler(SEND, context());
+        await vi.advanceTimersByTimeAsync(20_000);
+        expect(await first).toContain('it may still start');
+        // Nothing is known yet: the refusal has not arrived.
+        expect(takeSendRefusals('sender')).toEqual([]);
+
+        settle({ kind: 'refused', error: 'the turn ended as cancelled' });
+        await vi.advanceTimersByTimeAsync(0);
+        const refusals = takeSendRefusals('sender');
+        expect(refusals).toHaveLength(1);
+        expect(refusals[0]).toMatchObject({
+          recipientId: 'idle',
+          error: 'the turn ended as cancelled',
+        });
+      } finally {
+        marker.dispose();
+      }
     } finally {
       vi.useRealTimers();
     }

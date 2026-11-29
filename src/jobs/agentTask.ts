@@ -36,6 +36,7 @@ import {
 } from './agentTaskAdmission';
 import { sendWithCap, sleepWithAbort } from './agentTaskCap';
 import { outcomeOf, reportMessage, type AgentTaskOutcome } from './agentTaskReport';
+import { applySendRefusals, takeSendRefusals } from './agentTaskSendRefusals';
 export { parseResult } from './agentTaskPrompt';
 export { canStartNow, schedulePeriodMs } from './agentTaskAdmission';
 export type { AgentTaskOutcome } from './agentTaskReport';
@@ -323,6 +324,7 @@ export class AgentTaskRunner {
 
       // Step 4: mark unattended, hold awake, and snapshot config.yaml.
       marker = unattendedConversations.mark(conversationId, { jobId: job.id, jobName: job.name });
+      takeSendRefusals(conversationId); // a previous run's leftover must not fail this one
       hold = this.deps.power.holdAwake(`agent task ${job.id}`);
       backupPath = await snapshotConfig(this.deps.store, this.deps.configPath, job.id);
 
@@ -367,6 +369,7 @@ export class AgentTaskRunner {
           finalText: outcome.finalText,
         };
       }
+      if (conversationId) outcome = applySendRefusals(outcome, takeSendRefusals(conversationId));
       // Step 9: clean up on every exit path.
       marker?.dispose();
       hold?.dispose();
