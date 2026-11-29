@@ -8,6 +8,17 @@ import { finished } from 'stream/promises';
 export const SHELL_OUTPUT_CAP = 30_000;
 export const SHELL_OUTPUT_HEAD = 10_000;
 export const SHELL_OUTPUT_TAIL = 20_000;
+
+/** 134 is SIGABRT. A pipeline killed by Git Bash's own job control exits this
+ *  way before its listing prints — other things can abort for other reasons, so
+ *  the note names the possibility, not the cause. Shared because both the
+ *  foreground result and the background wake notice need the same words. */
+export const SIGABRT_EXIT = 134;
+export function sigabrtNote(code: number | null): string {
+  return code === SIGABRT_EXIT
+    ? 'exit 134 is SIGABRT — a pipeline killed by Git Bash job control exits this way, so any output above may be partial. Use find_files / grep_search instead of piping a listing.'
+    : '';
+}
 const SHELL_OUTPUT_TTL_MS = 24 * 60 * 60 * 1000;
 
 export interface CappedShellOutput {

@@ -4,8 +4,9 @@ import * as os from 'os';
 import * as path from 'path';
 import * as vscode from 'vscode';
 import { describe, expect, it, vi } from 'vitest';
-import { makeShellTool, withPathEntry, gitBashDir, posixIdioms } from '../../src/tools/shellTool';
+import { formatResult, makeShellTool, withPathEntry, gitBashDir, posixIdioms } from '../../src/tools/shellTool';
 import { BackgroundExecutionManager } from '../../src/tools/BackgroundExecutionManager';
+import { deliverBackgroundExitNotice } from '../../src/sidebar/backgroundExitNotice';
 import { unattendedConversations } from '../../src/sidebar/unattendedConversations';
 import { TEST_BASH } from '../support/bash';
 import type { ForgeConfig } from '../../src/config/types';
@@ -381,5 +382,93 @@ describe('withPathEntry', () => {
 
   it('gitBashDir takes the configured bash folder', () => {
     expect(gitBashDir({ bashPath: String.raw`C:\Git\bin\bash.exe` })).toBe(String.raw`C:\Git\bin`);
+  });
+});
+
+describe('the exit 134 note', () => {
+  it('keeps the captured output and says it may be partial', () => {
+    const result = formatResult(134, 0.5, false, 'a.ts\nb.ts\n');
+    expect(result).toContain('exit 134 · 0.5 s');
+    expect(result).toContain('a.ts');
+    expect(result).toContain('SIGABRT');
+    expect(result).toContain('find_files / grep_search');
+  });
+
+  it('adds no note to a clean exit or another code', () => {
+    expect(formatResult(0, 0.1, false, 'ok')).not.toContain('SIGABRT');
+    expect(formatResult(1, 0.1, false, 'nope')).not.toContain('SIGABRT');
+  });
+});
+
+describe.skipIf(!TEST_BASH)('the exit 134 note from the real foreground handler', () => {
+  it('reaches the agent result, not only the formatter', async () => {
+    // The command that aborts is what the tool sees; the note must reach the
+    // result the agent reads, with the output that did print kept above it.
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-shell-134-'));
+    const previous = [...(vscode.workspace.workspaceFolders ?? [])];
+    vscode.workspace.workspaceFolders?.splice(0, Infinity, { uri: vscode.Uri.file(root) });
+    try {
+      const result = await makeShellTool({ bashPath: TEST_BASH! }).handler(
+        bashArgs('echo listing-line; exit 134'),
+        context(),
+      );
+      expect(result).toContain('listing-line');
+      expect(result).toContain('SIGABRT');
+      expect(result).toContain('find_files / grep_search');
+    } finally {
+      vscode.workspace.workspaceFolders?.splice(0, Infinity, ...previous);
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
+
+describe.skipIf(!TEST_BASH)('the exit 134 note in a background wake', () => {
+  it('reaches the notice a finished background job routes', () => {
+    // Background exits do not pass through formatResult, so the wake text is
+    // built by the notice formatter; without the note here the answer to a
+    // 134 exit is lost exactly where it matters most (a long run).
+    const routed: string[] = [];
+    deliverBackgroundExitNotice(
+      {
+        id: 'exec-134',
+        conversationId: 'conv-134',
+        command: 'bash',
+        args: ['--c', 'ls | head'],
+        status: 'failed',
+        exitCode: 134,
+        error: undefined,
+        durationMs: 65_000,
+        stdoutTail: 'a.ts\nb.ts\n',
+        stderrTail: '',
+      },
+      () => true,
+      (text) => routed.push(text),
+      () => undefined,
+    );
+    expect(routed[0]).toContain('a.ts');
+    expect(routed[0]).toContain('SIGABRT');
+    expect(routed[0]).toContain('find_files / grep_search');
+  });
+
+  it('adds no note to a background exit with another code', () => {
+    const routed: string[] = [];
+    deliverBackgroundExitNotice(
+      {
+        id: 'exec-1',
+        conversationId: 'conv-1',
+        command: 'bash',
+        args: ['--c', 'false'],
+        status: 'failed',
+        exitCode: 1,
+        error: undefined,
+        durationMs: 1_000,
+        stdoutTail: '',
+        stderrTail: '',
+      },
+      () => true,
+      (text) => routed.push(text),
+      () => undefined,
+    );
+    expect(routed[0]).not.toContain('SIGABRT');
   });
 });

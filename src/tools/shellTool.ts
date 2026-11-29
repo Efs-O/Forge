@@ -19,7 +19,7 @@ import {
   matchedRuleGate,
 } from './shellToolCallGate';
 import type { ShellKind } from './shellCommandTokens';
-import { ShellOutputCollector } from './shellOutput';
+import { ShellOutputCollector, sigabrtNote } from './shellOutput';
 import { DEFAULT_TOOL_OUTPUT_LIMITS } from './toolOutputLimits';
 import type { RegisteredTool } from './ToolRegistry';
 import { markConversationReadSecret } from './exfilTaint';
@@ -205,13 +205,17 @@ function definition(windows: boolean, shell: ShellKind): ToolDefinition {
   };
 }
 
-function formatResult(
+export function formatResult(
   code: number | null,
   seconds: number,
   timedOut: boolean,
   text: string,
 ): string {
-  return `exit ${code ?? 'null'} · ${seconds.toFixed(1)} s${timedOut ? ' · timed out' : ''}\n${text}`;
+  const note = sigabrtNote(code);
+  return (
+    `exit ${code ?? 'null'} · ${seconds.toFixed(1)} s${timedOut ? ' · timed out' : ''}\n${text}` +
+    (note ? `\nNote: ${note}` : '')
+  );
 }
 
 export function makeShellTool(options: ShellToolOptions = {}): RegisteredTool {
