@@ -6,6 +6,7 @@
  * answers one question about one already-split statement.
  */
 import { baseProgram, splitGitGlobals, type ShellKind } from './shellCommandTokens';
+import { judgedBashStatement } from './shellCommandSubstitution';
 
 const READ_ONLY_UNIX = new Set([
   'ls',
@@ -314,6 +315,15 @@ export function isReadOnly(
       assignments.every((token) => /^[A-Za-z_][A-Za-z0-9_]*=/u.test(token))
     )
       return true;
+    // An assignment whose value is a command substitution (`F=$(ls dir | grep x)`)
+    // and a `for … do … done` loop write nothing themselves: judge what runs
+    // inside them. Anything `judgedBashStatement` cannot follow falls through to
+    // the write check below, which is today's behaviour for a shape this pass
+    // has not proved read-only.
+    const judged = judgedBashStatement(assignments, (stage) =>
+      isReadOnly(stage, shell, cdReadonly),
+    );
+    if (judged !== undefined) return judged;
   } else if (/^\$[A-Za-z_][A-Za-z0-9_]*$/u.test(tokens[0] ?? '') && tokens[1] === '=') {
     // PowerShell assignment expressions may invoke a read-only pipeline. Judge
     // the command they assign, then let the normal pipeline pass judge its stages.
