@@ -64,6 +64,8 @@
 10. a scripted line-range edit: `sed -i 'A,Bd'` ending on a block's closing brace → the blank line stays, neighbours sit two apart (delete through B+1); ops run in written order, not descending → one lands on a line an earlier delete moved. sort descending; assert each range's first line
 11. an `old_string` that ends in a trailing comma and a `new_string` that does not → the object or array literal loses its separator and the file stops compiling. end both on the same character
 12. `edit_file` `old_string` copied from a brief that quotes a JSDoc line with its leading ` * ` (` * endpoint gets it when…`), where that text sits mid-line on disk → refused: not found. anchor at the line's real start, or drop the ` * ` prefix and match the fragment alone
+13. a write cut off mid-file, or an edit whose last line is a `describe(` header → vitest `PARSE_ERROR Expected } but found EOF`, naming the file's own last line. read the tail back and close the block
+14. adding an import a test file already has → vitest `PARSE_ERROR Identifier x has already been declared`, a collection failure with no test run. grep the import block for the name before adding it
 
 ## TEST
 1. a harness that only emits calls, or a threshold measured by a script whose pair list differs from the gate's → the number certifies neither. dispatch the calls; measure with the gate's own list
@@ -178,3 +180,4 @@
 59. `message_chat` · `action:"new"` with no `model` → the worker opens on the sender's own current model (`pickWorkerModel` line 62), not a hardcoded one; a named model is config-checked before anything opens. to get a different brain, name it — and read the result's model before claiming which.
 60. `message_chat` · `model:` whose files are gone → chat opens, `turn_error` with no text, `view` says "No answers yet". Run the model's own launcher redirected to see the real reason (`server.py: tokenizer missing`) in 0.7 s
 61. `edit_file` · `replace_all: true` with a bare path as `old_string`, when that same path also sits behind a key (`"model": "N:\…"`) → only the standalone copy is replaced, the keyed one is missed. scan the file for the old string after every replace_all
+62. `edit_file` · writing the live `.forge/config.yaml` mid-turn (a `shell` script writing it too) → Forge reloads its own config, so this chat's turn dies: `request interrupted by a config reload`; the edit lands anyway. verify the file, never re-run the edit

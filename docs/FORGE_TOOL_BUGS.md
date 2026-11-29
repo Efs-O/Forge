@@ -265,3 +265,12 @@ Entry shape (copy it, fill it, newest entry last):
 - Should: keep the job listed with a final status (exited / killed / lost) after the window or extension host goes away, so a missed wake is visible instead of silent
 - Workaround: owner asked and the message was sent by hand; for a timed hand-off, tell the owner a window reload kills it, and prefer sending early over trusting the wake
 - Status: open
+
+## `shell` refuses a read-only `grep` of `~/.forge/sessions/` as "changing Forge's own files"
+
+- Seen: 2026-11-29, Forge 0.17.235, chat 93df19a9
+- Tool: `shell`, command `for pair in …; do F=$(ls ~/.forge/sessions/ | grep -i "^$c"); grep -c -i "$pat" ~/.forge/sessions/$F; grep -o … ; done`
+- Did: `refuses to change Forge's own files (~/.forge/sessions/) (deny list)` for a command made only of `ls` and `grep` — no redirect, no `rm`, no write of any kind. The same folder read fine minutes earlier in the same turn as `cd ~/.forge/sessions && grep -l -i "compaction" *.jsonl`, so the refusal is not about the path alone.
+- Should: judge the command's effect, not the path string. The rule text says reading `~/.forge/` with the shell (`rg`) is allowed, and this call was exactly that.
+- Workaround: read the same logs from python (`open` + `json.loads` per line) — accepted, and it also avoids the `$F`/`${pair#*:}` expansions the guard may be tripping on.
+- Status: fixed in 0.17.236 — `src/tools/shellCommandSubstitution.ts` judges the substitution and the loop body instead of treating the path as a write destination; the verbatim command is a regression test in `test/unit/ShellSubstitutionOwnerGuard.test.ts`.
