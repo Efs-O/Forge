@@ -15,6 +15,7 @@
 import { deriveTitle } from '../sidebar/conversationTitle';
 import { shortChatTitle } from '../sidebar/chatMessageText';
 import { inNewChatPrologueLock } from '../sidebar/newChatPrologue';
+import { firstMissingModelFile } from '../config/modelFileCheck';
 import { resolvesToConfiguredModel } from '../config/modelReferences';
 import type { ForgeConfig } from '../config/types';
 import { BUS_CHAT_TITLE_LIMIT } from '../backend/agentMessageOptions';
@@ -71,6 +72,14 @@ export function pickWorkerModel(input: {
         refusal: `Error: "${requested}" does not name a model in config.yaml (configured: ${
           config.models.map((model) => model.name).join(', ') || 'none'
         }). Nothing was created and no counter was used.`,
+      };
+    // Configured is not the same as runnable: a GGUF or a launcher that a rename
+    // or a disk cleanup removed leaves the chat open, `running`, and its first
+    // message dead with no reason. Checked here, before anything is opened.
+    const missing = firstMissingModelFile(config, resolvesToConfiguredModel(config, requested));
+    if (missing)
+      return {
+        refusal: `Error: "${requested}" is configured but its ${missing.field} names a file that does not exist (${missing.file}). Nothing was created and no counter was used.`,
       };
   }
   // Passed on as it was given, not as the base name it resolved to, so a
