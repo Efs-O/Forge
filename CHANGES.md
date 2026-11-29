@@ -1,5 +1,17 @@
 # Forge — Recent Changes
 
+## 0.17.236
+
+**Four tool-error fixes from the 2026-11-29 investigation.** A job run whose
+`message_chat` send was refused is now reported failed, naming the recipient,
+instead of persisting whatever its final `RESULT:` line said. The owner-path
+shell guard no longer refuses a read-only `for` loop whose body is an
+assignment from a command substitution (`F=$(ls ~/.forge/sessions/ | grep …)`).
+A command that dies at exit 134 (SIGABRT) now returns its captured output and
+says it is partial. `message_chat action=new model:<name>` refuses a configured
+model whose `gguf_path` or engine launcher file is missing, naming the path,
+instead of opening a chat that reports `running` and dies with no reason.
+
 ## 0.17.235
 
 **Optional next-prompt suggestions and desktop model refresh.** Eligible owner
