@@ -34,9 +34,11 @@ if (require.main === module) {
   // did happen are reported and the process still says it finished.
   try {
     for (const result of runUninstall(os.homedir())) {
+      // eslint-disable-next-line no-console -- A CLI's stdout is its only output.
       console.log(`${result.status} ${result.path}${result.reason ? `: ${result.reason}` : ''}`);
     }
   } catch (error) {
+    // eslint-disable-next-line no-console -- A CLI's stdout is its only output.
     console.error(`agent note uninstall cleanup failed: ${(error as Error).message}`);
   }
   process.exitCode = 0;

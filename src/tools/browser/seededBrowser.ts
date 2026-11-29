@@ -83,6 +83,7 @@ function warn(what: string): void {
     const { getLogger } = require('../../util/logger') as typeof import('../../util/logger');
     getLogger().warn(what);
   } catch {
+    // eslint-disable-next-line no-console -- The channel was the report; this is its fallback.
     console.warn(what);
   }
 }

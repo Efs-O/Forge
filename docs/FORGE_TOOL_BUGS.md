@@ -248,3 +248,20 @@ Entry shape (copy it, fill it, newest entry last):
 - Fixed in-tree 2026-11-28 (this commit): the two raw NULs are now the `\0` escape, matching `src/sidebar/UserNotificationService.ts:76-80`, which already documents this same git/ripgrep failure; `test/unit/NoControlCharacters.test.ts` no longer exempts NUL, so a raw NUL in tracked text source now fails CI. The `read_file` behaviour itself is unchanged, so the tool-side question stands.
 - Workaround: `cat -v src/voice/PendingVoiceDraft.ts` through `shell`, plus a python byte scan to locate the NUL offsets. A raw NUL cannot be passed in a `shell` argument at all (`must be a string without null bytes`), so even the fix has to be scripted.
 - Status: open
+
+## `message_chat action:new model:<name>` pins to a model whose files are gone and names no reason
+
+- Seen: 2026-11-29, Forge 0.17.235, chat 64e8e43e
+- Tool: `message_chat` (`action: new`, `model: strata-flashnext-coder-iq1m-3060`), then `message_chat view`
+- Did: opened the chat, reported it `running` on that model, and the turn failed. The chat log holds `session_start`, `turn_error` and `turn_end outcome:failed` stamped in the same millisecond, with no message field; `view` answers "No answers in this chat yet." Nothing said which file, which path, or why.
+- Should: surface the engine's own start error, or refuse the pin up front when the model's `gguf_path`/pack does not exist, so the sender gets a name and a path instead of a silent failure.
+- Workaround: run the model's own launcher with output redirected — `MSYS_NO_PATHCONV=1 cmd /c "N:\Strata\start-strata-coder-3060.bat" hidden > .forge/tmp/coder-launch-1.log 2>&1` — which prints the pre-flight failure in 0.7 s: `server.py: error: the model's tokenizer is missing (N:\Strata-data\packs\coder_iq1_m\tokenizer\vocab.json); run setup again`. Both GGUF shards and the whole `packs/coder_iq1_m` folder are absent from disk, so this is missing files, not a bad flag value.
+- Status: open
+
+## A background `shell` timer meant to wake the chat at a wall-clock time never fired
+- Seen: 2026-11-29, Forge 0.17.234, chat f7fdf4dc-5644-479c-b4b1-38d5871f3d9a (newest session log at the time; id not verified as this chat's)
+- Tool: `shell` with `run_in_background: true` and `notify_on_exit`, command `while [ $(date +%s) -lt <epoch> ]; do sleep 300; done; echo "WAKE ..."`
+- Did: nothing woke the chat at the target minute; the recorded command's outcome stayed `unknown (no exit code)`, and 18 minutes later `list_executions` returned `{"count":0,"executions":[]}` — the job was not listed at all, so nothing reported its death
+- Should: keep the job listed with a final status (exited / killed / lost) after the window or extension host goes away, so a missed wake is visible instead of silent
+- Workaround: owner asked and the message was sent by hand; for a timed hand-off, tell the owner a window reload kills it, and prefer sending early over trusting the wake
+- Status: open
