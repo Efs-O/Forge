@@ -150,6 +150,11 @@ export class ToolApprovalService {
     this.clankerFlags.delete(conversationId);
   }
 
+  /** The queue's turn verdict for this chat; see `ApprovalTimeoutState.turnStoppedFor`. */
+  turnStoppedFor(conversationId: string): boolean {
+    return this.timeouts.turnStoppedFor(conversationId);
+  }
+
   setClankerMode(conversationId: string, enabled: boolean): void {
     const current = this.getClankerMode(conversationId);
     if (current === enabled) return;
@@ -348,7 +353,7 @@ export class ToolApprovalService {
       severity: 'warning',
       message:
         `Forge: owner approval for ${item.toolName} timed out after ${minutes} min. That call was ` +
-        'not run. This turn will continue with the remaining steps; use Stop to cancel the turn.',
+        'not run, and this turn stops here: nobody answered the card. Send a new message to continue.',
       ...(conversationId ? { conversationId } : {}),
     });
     if (conversationId) this.timeouts.record(conversationId, item.carryKey, minutes);

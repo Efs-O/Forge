@@ -24,14 +24,21 @@ export class RoundToolDispatch {
 
   /**
    * Folds the results into the transcript. Throws when the repetition guard ends
-   * the turn; returns once the round is settled and the next one may start.
+   * the turn; returns false when this turn must not start another model round.
+   *
+   * That verdict is `shouldEndTurn`: an owner approval card in this chat went
+   * unanswered. The calls that had already started finished above and their
+   * results are folded in, but a run nobody is watching must stop acting on the
+   * repo rather than come back ten minutes later and carry on. Nothing is drained
+   * on that path: a tell the owner sent after the card timed out belongs to the
+   * next turn, which `MidTurnInbox.takeUndelivered` hands over there.
    */
   async run(
     streamedAssistant: StreamedAssistantTurn,
     calls: ToolCall[],
     assistantContent: string,
     assistantReasoning: string,
-  ): Promise<void> {
+  ): Promise<boolean> {
     // Carry this round's reasoning on the tool-call turn. rawReasoning resets
     // every round, so dropping it here discarded the model's thinking for every
     // round that ended in a tool call — only the final round's survived, and
@@ -83,7 +90,8 @@ export class RoundToolDispatch {
       // mutation so the session row matches the result the next request sees.
       this.options.onMessagesChanged?.();
     }
-    if (recoverLoop) return;
+    if (this.options.shouldEndTurn?.()) return false;
+    if (recoverLoop) return true;
     const drained = await this.options.drainTells?.();
     if (drained && drained.messages.length > 0) {
       this.options.messages.push(...drained.messages);
@@ -96,5 +104,6 @@ export class RoundToolDispatch {
     // injected turn is durable; if that persist threw we never reach here and
     // the record stays `running` for the store's restart recovery.
     await drained?.settle?.();
+    return true;
   }
 }

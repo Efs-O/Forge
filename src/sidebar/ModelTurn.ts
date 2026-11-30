@@ -19,6 +19,7 @@ import type { MidTurnDrainResult } from '../agent/MidTurnInbox';
 import type { CheckinStage } from '../agent/elapsedTimeNote';
 import { createContextTrimState } from '../agent/toolResultContext';
 import type { ToolDispatch } from './ToolDispatch';
+import type { ToolApprovalService } from './ToolApprovalService';
 import { stripDecision, type ToolFailureTracker } from '../tools/StripTools';
 import type { TurnLifecycle } from './TurnLifecycle';
 import { createOutputBudgetTracker } from '../util/contextBudget';
@@ -93,6 +94,10 @@ export interface ModelTurnContext {
   onTextToolCalls?: (convId: string, names: readonly string[], unlisted: readonly string[]) => void;
   onRequestStats?: (conversationId: string, capture: RequestCapture) => void;
   onTranscriptChanged?: (conv: ConversationRuntime) => void;
+  /** The approval queue, read for its per-chat turn verdict: once an owner card in
+   *  this conversation times out unanswered, the loop ends the turn instead of
+   *  starting another round. Absent: an approval never stops a turn. */
+  approvals?: Pick<ToolApprovalService, 'turnStoppedFor'>;
   emitAgentProgress: (event: AgentProgressEvent) => void;
   streamMeter?: LiveStreamMeter;
   /** Remote chats bound to a conversation. Absent when no transport is live. */
@@ -314,6 +319,12 @@ export async function runModelTurn(
         mirrorLiveSessionAnswers(conv.id, toolCalls, messages, ctx.emitAgentProgress);
         // Token bar ticks in `onUsage`: a tool result moves no measured context.
       },
+      // An owner approval card that timed out unanswered ends this turn: the
+      // verdict is the queue's, read per round, and `beginTurn` cleared it when
+      // this turn's message arrived, so a fresh message can wait for a card again.
+      ...(ctx.approvals
+        ? { shouldEndTurn: (): boolean => ctx.approvals!.turnStoppedFor(conv.id) }
+        : {}),
       isMutatingTool: (name) => isMutatingTool(ctx.toolRegistry.get(name)),
       onMessagesChanged: () => ctx.onTranscriptChanged?.(conv),
       ...(ctx.drainTells ? { drainTells: () => ctx.drainTells!(conv.id) } : {}),

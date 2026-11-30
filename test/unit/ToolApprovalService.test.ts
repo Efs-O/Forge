@@ -526,6 +526,57 @@ describe('ToolApprovalService', () => {
     await expect(nextTurn).resolves.toBe('approved');
   });
 
+  /** The turn-stop verdict, whole: only a card nobody answered ends a turn. */
+  it('stops the turn only for an unanswered card, not for one that was answered', async () => {
+    vi.useFakeTimers();
+    const posted: HostToWebview[] = [];
+    const service = new ToolApprovalService(
+      (message) => posted.push(message),
+      () => ({}) as never,
+      undefined,
+      () => 1,
+    );
+    service.addSink({ requested: vi.fn(), resolved: vi.fn() });
+    const activeCard = (conversationId: string) => {
+      const card = posted
+        .filter((message) => message.type === 'confirmRequest')
+        .filter((message) => message.conversationId === conversationId)
+        .at(-1);
+      if (card?.type !== 'confirmRequest') throw new Error(`no card was posted for ${conversationId}`);
+      return card;
+    };
+
+    // A card the owner answered: the owner is present, so the turn goes on.
+    const approved = service.request('write_file', 'approve me', true, 'answered-approve');
+    service.resolve(activeCard('answered-approve').id, 'approve', 'webview');
+    await expect(approved).resolves.toBe('approved');
+    expect(service.turnStoppedFor('answered-approve')).toBe(false);
+
+    // A card the owner declined is still an answer, and a refusal is not a stall.
+    const declined = service.request('write_file', 'decline me', true, 'answered-decline');
+    service.resolve(activeCard('answered-decline').id, 'decline', 'webview');
+    await expect(declined).resolves.toBe('declined');
+    expect(service.turnStoppedFor('answered-decline')).toBe(false);
+
+    // Clanker answering its own gate is an answer too: nobody was left waiting.
+    service.setClankerMode('clanker-chat', true);
+    await expect(service.request('write_file', 'safe', false, 'clanker-chat')).resolves.toBe(
+      'approved',
+    );
+    expect(service.turnStoppedFor('clanker-chat')).toBe(false);
+
+    // A card nobody answered: the verdict lands, and only for that chat.
+    const ignored = service.request('delete_file', 'result/', true, 'unanswered');
+    await vi.advanceTimersByTimeAsync(60_000);
+    await expect(ignored).resolves.toEqual({ kind: 'timeout', minutes: 1 });
+    expect(service.turnStoppedFor('unanswered')).toBe(true);
+    expect(service.turnStoppedFor('answered-approve')).toBe(false);
+
+    // The next message the owner sends starts a turn that may wait again.
+    service.beginTurn('unanswered');
+    expect(service.turnStoppedFor('unanswered')).toBe(false);
+  });
+
   it('clears a conversation timeout latch when that conversation is disposed', async () => {
     vi.useFakeTimers();
     const service = new ToolApprovalService(() => undefined, () => ({}) as never, undefined, () => 1);
@@ -592,7 +643,8 @@ describe('ToolApprovalService', () => {
       severity: 'warning',
       conversationId: 'second',
       message:
-        'Forge: owner approval for write_file timed out after 1 min. That call was not run. This turn will continue with the remaining steps; use Stop to cancel the turn.',
+        'Forge: owner approval for write_file timed out after 1 min. That call was not run, and ' +
+        'this turn stops here: nobody answered the card. Send a new message to continue.',
     });
   });
 

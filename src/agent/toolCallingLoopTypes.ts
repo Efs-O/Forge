@@ -17,6 +17,10 @@ export interface ToolCallingLoopOptions {
   /** Rebuilt each round so a just-loaded lazy group is present immediately. */
   getToolDefinitions: () => ToolDefinition[];
   dispatchToolCalls: (calls: ToolCall[], messages: ChatMessage[]) => Promise<void>;
+  /** True once this turn must end where it stands: an owner approval card in this
+   *  chat went unanswered, so the calls already in flight finish, their results go
+   *  into the transcript, and no further model round runs. Read between rounds only. */
+  shouldEndTurn?: () => boolean;
   prepareMessages?: (messages: ChatMessage[]) => ChatMessage[] | ToolResultContextResult;
   signal: AbortSignal;
   apiKey?: string;
