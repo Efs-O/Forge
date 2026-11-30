@@ -1,5 +1,15 @@
 # Forge — Recent Changes
 
+## 0.17.239
+
+**Agents stop recording tips on their own.** A refused or failing call no
+longer means writing a line into the tips table: the owner watches the chats
+and decides case by case. Recording now lives in the shipped `record-tip`
+skill, which loads only when the user asks for it; both tips tables stay in
+every prompt for reading. This repository's own table drops from 26.7 KB to
+12 KB of rows that are still true, and the shipped table's intro says the
+same.
+
 ## 0.17.238
 
 **Next-prompt suggestions keep coming in longer chats.** The model now sees
