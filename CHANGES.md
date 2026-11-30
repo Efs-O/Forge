@@ -1,5 +1,14 @@
 # Forge — Recent Changes
 
+## 0.17.238
+
+**Next-prompt suggestions keep coming in longer chats.** The model now sees
+its earlier replies with their suggestion line still on them, as it wrote
+them. Before, every past reply showed the line removed while the model's own
+earlier thinking planned it, and after a few replies the model stopped
+writing it. The chat, Telegram and the session logs still show the replies
+without the line.
+
 ## 0.17.237
 
 **Next-prompt suggestions: no leaked tags, offered more often.** A final
