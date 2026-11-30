@@ -1,8 +1,8 @@
 /**
  * The two coding-tips tables are exact-syntax lists: one line per mistake, shaped
  * `what I wrote → what happened → what to write instead`, grouped by the action it governs.
- * `FORGE.md` points at the project one and tells the agent to record a mistake the moment
- * it fixes one; the shipped one is the vendor's copy of the same list.
+ * `FORGE.md` points at the project one, which an agent edits only when the owner asks for a
+ * tip; the shipped one is the vendor's copy of the same list.
  *
  * Their failure mode is bloat and prose: a tips file that reads like guidance is a fourth
  * instruction file, and the fourth one gets skipped. So these tests pin the shape (one line,

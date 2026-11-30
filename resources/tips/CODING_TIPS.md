@@ -1,6 +1,6 @@
 # Coding tips — exact syntax, one line per mistake
 
-**Recording a mistake.** This table is injected into your system prompt, so there is nothing to open. Before adding a line, search it for the tool name and for a phrase from the error — the mistake is usually here already in other words. If a line covers it, sharpen that line with the syntax you actually hit instead of adding a second: a copy costs the prompt twice, CI refuses two near-duplicate rows, and the write tool refuses a line the table already has. Record in the project's `docs/CODING_TIPS.md`, never in the shipped table, which arrives read-only. A mistake with a Forge tool goes in the `## FORGE_TOOLS` section, starting with the tool's name: Forge shows those lines inside that tool's description.
+**Reading this table.** It is injected into your system prompt, so there is nothing to open. Each line is `what was written → what happened → what to write instead`. Lines under `## FORGE_TOOLS` start with the tool's name, and Forge also shows them inside that tool's description. Do not add or edit tips unless the user asks; then load the `record-tip` skill.
 
 **Not a second copy of the rules.** General behaviour belongs in `config/templates/builtin/execute.njk` (injected for every user); facts about this machine or repo belong in `FORGE.md` (injected here). A line that reads like advice rather than syntax is in the wrong file. **Delete a line once the code refuses the mistake** — name the gate in the commit message instead.
 

@@ -72,10 +72,8 @@ function makeForgeWorkspace(pkgName: string, shippedText: string | undefined): s
 
 const OWN_SHIPPED = '## READ\n1. a workspace-only tip → proves which file was read\n';
 const OWN_TABLE_HEADING =
-  "Shipped table (this repository's resources/tips/CODING_TIPS.md — record a general tip here, " +
-  'a repo or PC tip in docs/CODING_TIPS.md):';
-const INSTALLED_HEADING =
-  'Shipped table (read-only, from the Forge install — record new mistakes in docs/CODING_TIPS.md instead):';
+  "Shipped table (this repository's resources/tips/CODING_TIPS.md):";
+const INSTALLED_HEADING = 'Shipped table (read-only, from the Forge install):';
 
 let workspace = '';
 

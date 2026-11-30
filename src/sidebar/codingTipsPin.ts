@@ -4,8 +4,8 @@
  * The tips block sits in the system prompt, at the head of the KV prefix — the
  * same position, and for the same reason, that made FORGE.md's live reload cost
  * 200K-token chats 46-115 s per edit (docs/reports/STRATA_FORGE_PERF_AUDIT_2026-
- * 10-27.md). The tips table is the one instruction file an agent EDITS during a
- * turn: recording a mistake is its whole purpose. Without a pin, that edit
+ * 10-27.md). The tips table is the one instruction file an agent may still EDIT
+ * during a turn, when the owner asks it to record a tip. Without a pin, that edit
  * rewrites the prompt head on the next tool round of the same turn.
  *
  * So a chat pins the block it first rendered and keeps it until compaction moves

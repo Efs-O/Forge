@@ -49,8 +49,10 @@ function trackedSpans(): { files: Set<string>; dirs: Set<string>; bases: Set<str
 }
 
 /** Facts only true of this machine, which is exactly what the project table is
- *  for: a drive letter, the 8.3 form of the user folder, the printer's name. */
-const PC_FACTS = ['N:', 'EFSOOF~1', 'Canon IJ'];
+ *  for: a drive letter, the 8.3 form of the user folder, the printer's name.
+ *  `V:` is the second physical disk here (Maya, Blender's assets, the ik2 engine),
+ *  so a row naming a `V:/` path is a machine fact just like an `N:` one. */
+const PC_FACTS = ['N:', 'V:', 'EFSOOF~1', 'Canon IJ'];
 
 /** Does this row name something in the repository? A path with a folder in it
  *  counts when the folder exists, so a placeholder like `test/unit/x.test.ts`

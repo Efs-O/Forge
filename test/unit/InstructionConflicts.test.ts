@@ -23,11 +23,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { describe, expect, it } from 'vitest';
 import { UserQuestionService } from '../../src/sidebar/UserQuestionService';
-import {
-  SHIPPED_TIPS_RECORDING_SENTENCE,
-  clearCodingTipsCache,
-  loadCodingTips,
-} from '../../src/llm/codingTips';
+import { clearCodingTipsCache, loadCodingTips } from '../../src/llm/codingTips';
 import { makeAskUserTool } from '../../src/tools/askUserTool';
 import { MESSAGE_CHAT_MESSAGE_MAX_CHARS } from '../../src/tools/messageChatSchema';
 import { makeShellTool } from '../../src/tools/shellTool';
@@ -190,30 +186,24 @@ describe('no source tells the model to follow a background command with monitor_
   });
 });
 
-describe('the shipped tips intro contradicts itself only where it is true', () => {
-  const RECORDS_HERE = 'record a general tip here';
-
-  it('drops the wrong home from the copy injected in this repository', () => {
+describe('no injected tips text tells the model to record a tip', () => {
+  it('in this repository', () => {
     clearCodingTipsCache();
     const block = loadCodingTips(root);
     expect(block, 'this repository injects its own shipped table').toBeDefined();
-    expect(block!.text).toContain(RECORDS_HERE);
-    expect(block!.text).not.toContain('never in the shipped table');
-    expect(block!.text).not.toContain(SHIPPED_TIPS_RECORDING_SENTENCE);
+    expect(block!.text).not.toMatch(/\brecord (a|new|the|in)\b/i);
   });
 
-  it('keeps the intro for a user whose shipped table is the install copy', () => {
+  it('for a user whose shipped table is the install copy', () => {
     clearCodingTipsCache();
-    // No workspace root: `workspaceShippedTipsPath` answers undefined, so this is
-    // the outside-repo mode even though the file is the same text.
     const block = loadCodingTips(undefined, path.join(root, SHIPPED));
     expect(block, 'the install copy must still inject').toBeDefined();
-    expect(block!.text).toContain(SHIPPED_TIPS_RECORDING_SENTENCE);
-    expect(block!.text).not.toContain(RECORDS_HERE);
+    expect(block!.text).not.toMatch(/\brecord (a|new|the|in)\b/i);
   });
 
-  it('pins the sentence so an edit to the intro fails CI', () => {
-    expect(read(SHIPPED)).toContain(SHIPPED_TIPS_RECORDING_SENTENCE);
+  it('the starter leaves recording to the skill', () => {
+    expect(read(STARTER)).not.toContain('add one line to `docs/CODING_TIPS.md`');
+    expect(read(STARTER)).toContain('the `record-tip` skill');
   });
 });
 
