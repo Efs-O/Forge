@@ -34,8 +34,8 @@
   {
     "id": "instruction-overlap-duplicate-tip",
     "file": "docs/CODING_TIPS.md",
-    "find": "4. an edit that grows a src or webview-ui file past 500 lines → eslint `max-lines` (`.eslintrc.json`) errors; `webview-ui/src/App.tsx` and `components/InputRow.tsx` sit at the cap. check `wc -l <file>` first; move the code into a leaf module",
-    "replace": "4. an edit that grows a src or webview-ui file past 500 lines → eslint `max-lines` (`.eslintrc.json`) errors; `webview-ui/src/App.tsx` and `components/InputRow.tsx` sit at the cap. check `wc -l <file>` first; move the code into a leaf module\n5. an edit that grows a src or webview-ui file past 500 lines → eslint `max-lines` (`.eslintrc.json`) errors; `webview-ui/src/App.tsx` and `components/InputRow.tsx` sit at the cap. check `wc -l <file>` first; move the code into a leaf module",
+    "find": "5. rewording `config/templates/builtin/execute.njk` and `resources/instructions/FORGE.starter.md` with the same rule → `InstructionSourceOverlap.test.ts` `over 0.45 is the same claim twice`; keep the two homes worded differently",
+    "replace": "5. rewording `config/templates/builtin/execute.njk` and `resources/instructions/FORGE.starter.md` with the same rule → `InstructionSourceOverlap.test.ts` `over 0.45 is the same claim twice`; keep the two homes worded differently\n6. rewording `config/templates/builtin/execute.njk` and `resources/instructions/FORGE.starter.md` with the same rule → `InstructionSourceOverlap.test.ts` `over 0.45 is the same claim twice`; keep the two homes worded differently",
     "test": "test/unit/InstructionSourceOverlap.test.ts",
     "expect": "has no near-duplicate rows inside the tips table"
   },
