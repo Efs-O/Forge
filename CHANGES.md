@@ -1,5 +1,14 @@
 # Forge — Recent Changes
 
+## 0.17.237
+
+**Next-prompt suggestions: no leaked tags, offered more often.** A final
+`<next>…</next>` line is now removed from every reply, so a phone, notice or
+Clanker turn no longer shows it as literal text in the chat or on Telegram;
+only an eligible owner turn keeps it as the grey suggestion. The rule now asks
+for a suggestion on every final reply, including the answer to the agent's own
+offer ("Want me to…?"), and leaves it out only when the user said they are done.
+
 ## 0.17.236
 
 **Four tool-error fixes from the 2026-11-29 investigation.** A job run whose
