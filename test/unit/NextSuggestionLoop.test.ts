@@ -81,14 +81,17 @@ describe('eligible generated-answer suggestion integration', () => {
     expect(f.emitted.join('')).toBe(result.finalText);
     expect(f.messages.at(-1)?.nextSuggestion).toBe('test');
   });
-  it('preserves disabled answer text, user/history literals and all reasoning', async () => {
+  it('strips a disabled turn final tag but keeps history literals and all reasoning', async () => {
+    // A phone or notice turn is not eligible, yet the model still writes the
+    // line it learned earlier in the chat; it must not reach the reply.
     const f = fixture(false);
     f.messages.push({ role: 'assistant', content: 'old\n<next>literal history</next>' });
     const text = 'Done\n<next>literal answer</next>';
     stream.mockImplementation(answer([text], 'stop', 'Reasoning\n<next>literal thought</next>'));
     const result = await runToolCallingLoop(f.options);
-    expect(result.finalText).toBe(text);
-    expect(f.emitted.join('')).toBe(text);
+    expect(result.finalText).toBe('Done\n');
+    expect(f.emitted.join('')).toBe('Done\n');
+    expect(f.done).toHaveBeenCalledExactlyOnceWith('stop');
     expect(f.messages.at(-1)?.reasoning).toContain('<next>literal thought</next>');
     expect(f.messages[1].content).toContain('<next>literal history</next>');
     expect(f.messages.at(-1)?.nextSuggestion).toBeUndefined();

@@ -76,21 +76,25 @@ export async function runToolCallingLoop(
     let forms = textToolCallForms(options.model, built.usesNativeTools);
     let structured = new StructuredOutputStripper(forms);
     let html = new HtmlDocumentBoilerplateStripper();
-    let suggestionStripper = options.nextSuggestion ? new NextSuggestionStripper() : undefined;
+    // Every turn strips a final <next> line, eligible or not: a model that saw
+    // the rule earlier in the chat writes it in a phone or notice turn too, and
+    // there it reached the chat and Telegram as literal text (session 5cd6ee7d).
+    // Only an eligible turn keeps the suggestion itself.
+    let suggestionStripper = new NextSuggestionStripper();
     const emitVisible = (text: string): void => {
       if (!text) return;
       streamedAssistant.appendContent(text);
       options.onToken?.(text, streamedAssistant.createdAt);
     };
     const finishSuggestion = (): void => {
-      emitVisible(suggestionStripper?.finish().text ?? '');
+      emitVisible(suggestionStripper.finish().text);
     };
     const tokenHandler = (token: string): void => {
       rawAssistant += token;
       const withoutMarkers = structured.push(token);
       const withoutHtml = html.push(withoutMarkers);
       const visible = thinking ? thinking.push(withoutHtml) : withoutHtml;
-      emitVisible(suggestionStripper ? suggestionStripper.push(visible) : visible);
+      emitVisible(suggestionStripper.push(visible));
     };
     const reasoningHandler = (token: string): void => {
       if (options.stripThinkingChannels) return;
@@ -178,7 +182,7 @@ export async function runToolCallingLoop(
       thinking = options.stripThinkingChannels ? new ThinkingChannelStripper() : null;
       structured = new StructuredOutputStripper(forms);
       html = new HtmlDocumentBoilerplateStripper();
-      suggestionStripper = options.nextSuggestion ? new NextSuggestionStripper() : undefined;
+      suggestionStripper = new NextSuggestionStripper();
       const { outputRoom, extraMarginTokens } = plan.measureOutput(built.fallbackRequest);
       const fallbackRefusal = plan.exhaustion();
       if (fallbackRefusal) throw new Error(fallbackRefusal);
@@ -193,7 +197,7 @@ export async function runToolCallingLoop(
     const trailingTool = structured.flush();
     const trailingHtml = html.push(trailingTool) + html.flush();
     const trailing = thinking ? thinking.push(trailingHtml) : trailingHtml;
-    emitVisible(suggestionStripper ? suggestionStripper.push(trailing) : trailing);
+    emitVisible(suggestionStripper.push(trailing));
     finishSuggestion();
 
     // Only a shape the round accepts, naming a real tool, is a call; anything
@@ -201,9 +205,7 @@ export async function runToolCallingLoop(
     const toolNames = new Set([...toolDefinitions, ...textDefs].map((d) => d.function.name));
     const strip = options.stripThinkingChannels ?? false;
     const sanitized = sanitizeText(rawAssistant, strip, toolNames, forms);
-    const extracted = options.nextSuggestion
-      ? extractNextSuggestion(sanitized)
-      : { text: sanitized };
+    const extracted = extractNextSuggestion(sanitized);
     const assistantContent = extracted.text;
     const assistantReasoning = options.stripThinkingChannels
       ? ''
@@ -310,7 +312,7 @@ export async function runToolCallingLoop(
         assistantContent.trim() &&
         !options.signal.aborted
       ) {
-        nextSuggestion = extracted.suggestion;
+        nextSuggestion = options.nextSuggestion ? extracted.suggestion : undefined;
         streamedAssistant.completeAnswer(assistantContent, assistantReasoning, nextSuggestion);
       }
       options.onMessagesChanged?.();
