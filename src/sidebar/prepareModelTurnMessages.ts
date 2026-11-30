@@ -23,6 +23,7 @@ import { injectTurnContext, type TurnContextState } from './turnContext';
 import { expandOrphanPlanMarkers } from './turnContextPlanDedup';
 import { buildTemplateContext, hasDelegationTools, hasWebTools } from './turnModelBehavior';
 import { attachReasoning, preservesThinking } from '../agent/preserveThinking';
+import { restoreNextSuggestions } from '../llm/NextSuggestionStripper';
 
 export interface PrepareModelTurnMessagesInput {
   compaction: ConversationRuntime['compaction'];
@@ -111,7 +112,9 @@ export function prepareModelTurnMessages(
   // or the plan changes, which is what keeps the KV cache warm. The state
   // is the turn-start snapshot above, so it is byte-identical across the
   // rounds WITHIN this turn too.
-  const withTurnContext = injectTurnContext(injected, input.turnContext);
+  // Past replies carry their kept <next> line again, so the history shows the
+  // model the shape the rule asks for (NextSuggestionStripper.ts).
+  const withTurnContext = restoreNextSuggestions(injectTurnContext(injected, input.turnContext));
   // After the window and injection, so it decorates what the model actually
   // sees; before excerpting, so the budget counts the thinking and drops it
   // oldest-first ahead of cutting any tool result.

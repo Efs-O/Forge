@@ -1,3 +1,5 @@
+import type { ChatMessage } from './types';
+
 /** Only eligible generated answer text belongs here; callers own eligibility. */
 export interface NextSuggestionResult {
   text: string;
@@ -131,4 +133,24 @@ export function extractNextSuggestion(text: string): NextSuggestionResult {
   const emitted = stripper.push(text);
   const tail = stripper.finish();
   return { ...tail, text: emitted + tail.text };
+}
+
+/**
+ * Model-facing copy with each kept suggestion back as its reply's last line.
+ *
+ * Stored replies have the line stripped, while the thinking sent back under
+ * preserve_thinking still plans it, so the history taught the model to plan
+ * the line and then leave it out (session 3ea1360e: five misses in a row whose
+ * thinking drafted the line). Restoring it also matches the tokens the server
+ * already has cached for that reply. The transcript itself never changes.
+ */
+export function restoreNextSuggestions(messages: ChatMessage[]): ChatMessage[] {
+  return messages.map((m) =>
+    m.role === 'assistant' && m.nextSuggestion && typeof m.content === 'string'
+      ? {
+          ...m,
+          content: `${m.content}${m.content.endsWith('\n') ? '' : '\n'}<next>${m.nextSuggestion}</next>`,
+        }
+      : m,
+  );
 }

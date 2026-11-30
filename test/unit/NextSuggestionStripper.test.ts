@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
   extractNextSuggestion,
   NextSuggestionStripper,
+  restoreNextSuggestions,
 } from '../../src/llm/NextSuggestionStripper';
+import type { ChatMessage } from '../../src/llm/types';
 
 const cases: [string, string, string?][] = [
   ['', ''],
@@ -97,5 +99,31 @@ describe('next suggestion grammar', () => {
     expect(parser.push('<next>test</next>')).toBe('');
     expect(parser.push(' ordinary')).toBe('<next>test</next> ordinary');
     expect(parser.finish()).toEqual({ text: '' });
+  });
+});
+
+describe('restoreNextSuggestions', () => {
+  it('puts a kept suggestion back as the last line of the model-facing copy only', () => {
+    const messages: ChatMessage[] = [
+      { role: 'user', content: 'go' },
+      { role: 'assistant', content: 'Done.\n\n', nextSuggestion: 'run tests' },
+      { role: 'assistant', content: 'No newline', nextSuggestion: 'next one' },
+      { role: 'assistant', content: 'Plain reply\n' },
+      { role: 'user', content: 'user text', nextSuggestion: 'ignored' } as ChatMessage,
+    ];
+    const restored = restoreNextSuggestions(messages);
+    expect(restored.map((m) => m.content)).toEqual([
+      'go',
+      'Done.\n\n<next>run tests</next>',
+      'No newline\n<next>next one</next>',
+      'Plain reply\n',
+      'user text',
+    ]);
+    expect(messages[1].content).toBe('Done.\n\n');
+    expect(restored[3]).toBe(messages[3]);
+    expect(extractNextSuggestion(restored[1].content as string)).toEqual({
+      text: 'Done.\n\n',
+      suggestion: 'run tests',
+    });
   });
 });
