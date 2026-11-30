@@ -251,7 +251,7 @@ describe('explicit pre-commit suggestion provenance', () => {
   });
   it('pins the exact rule only in Layer C while the system head stays byte-identical', () => {
     expect(NEXT_SUGGESTION_RULE).toBe(
-      'If this reply ends your turn (no tool call in it), put one last line <next>…</next> with the short message the user will most likely send next, in their words, at most 12 words. Leave it out if nothing obvious follows.',
+      'End every reply that finishes your turn (no tool call in it) with one last line <next>…</next>: the message the user will most likely send next, in their words, at most 12 words. If you just asked or offered something ("Want me to…?", "Say the word…"), it is their answer, e.g. <next>yes, launch the trimmed 15</next>. Leave it out only when the user said they are done.',
     );
     const input = [
       { role: 'system' as const, content: 'stable system' },
