@@ -18,6 +18,7 @@ import {
   canUpdateTransportsInPlace,
   updateActiveTransportOptions,
 } from './remoteRuntimeInPlaceUpdate';
+import { remoteTurnsInFlight, waitForRemoteTurnsToEnd } from './remoteReloadDeferral';
 import { RemoteStartRetry } from './RemoteStartRetry';
 import {
   claimWorkspaceArrivals,
@@ -354,6 +355,14 @@ export class RemoteRuntime {
       this.appliedConfig = config;
       return;
     }
+    // A reload that needs the transports rebuilt must not cancel a running phone
+    // turn: the answer is thrown away and the request comes back "interrupted by a
+    // config reload". Wait, then restart with the config asked for last. Three
+    // stops still happen at once, because none is "same transports, new settings":
+    // `remote.enabled: false` (below), `hostedElsewhere` (above), and `dispose()`.
+    if (config.remote?.enabled === true && this.manager.names().length > 0) {
+      if ((await this.waitForRemoteTurns(config)) !== 'idle') return;
+    }
     await this.manager.stopActive('config reload');
     if (this.disposed || config.remote?.enabled !== true) {
       this.coordinator.dispose();
@@ -403,6 +412,27 @@ export class RemoteRuntime {
       this.disposed,
       this.manager.names(),
     );
+  }
+
+  /** Put off a transport restart until every remote turn this window serves has
+   *  ended. 'superseded' means do not restart here: a newer config is already
+   *  queued behind this one and will restart with its own, or this window is
+   *  going away and `dispose()` stops the transports itself. */
+  private async waitForRemoteTurns(config: ForgeConfig): Promise<'idle' | 'superseded'> {
+    return waitForRemoteTurnsToEnd({
+      inFlight: () => {
+        const status = this.options.host.status();
+        return remoteTurnsInFlight({
+          bindings: () => this.store.bindingsForWorkspace(this.options.workspaceId),
+          streamingConversationIds: status.streamingConversationIds,
+          requestChains: status.requestChains,
+          activeChannels: this.manager.names(),
+        });
+      },
+      config,
+      latestRequested: () => this.requestedConfig,
+      signal: this.lifecycleAbort.signal,
+    });
   }
 
   private updateActiveOptions(config: ForgeConfig): void {

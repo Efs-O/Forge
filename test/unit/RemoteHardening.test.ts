@@ -1032,6 +1032,125 @@ describe('remote runtime lifecycle', () => {
     }
   });
 
+  /**
+   * A config change that needs the transports rebuilt used to cancel whatever
+   * phone turn was running: the owner got "Forge: request interrupted by a config
+   * reload. Send your request again to continue." with the work already done lost.
+   * The restart now waits for the turn and then applies the latest config.
+   */
+  it('waits for a running remote turn before a reload rebuilds the transports', async () => {
+    const { directory } = await newStore();
+    const seed = new RemoteRequestStore(path.join(directory, 'remote-state-v2.json'));
+    await seed.load();
+    await seed.setBinding({
+      channel: 'telegram',
+      chatId: 'chat-a',
+      workspaceId: 'workspace',
+      conversationId: 'c1',
+    });
+    const channels: FakeRemoteChannel[] = [];
+    let streaming: string[] = [];
+    const forgeHost = host({
+      status: () => ({
+        activeConversationId: 'visible',
+        conversations: [],
+        requestChains: [],
+        streamingConversationIds: streaming,
+      }),
+    });
+    const runtime = new RemoteRuntime({
+      storageDirectory: directory,
+      workspaceId: 'workspace',
+      host: forgeHost,
+      secrets: new MemorySecrets() as unknown as vscode.SecretStorage,
+      channelFactories: {
+        telegram: () => {
+          const channel = new FakeRemoteChannel();
+          channels.push(channel);
+          return channel;
+        },
+      },
+      notifyLocal: vi.fn(),
+    });
+    const model = [{ name: 'm', provider: 'ollama', endpoint: 'http://127.0.0.1:11434' }];
+    await runtime.applyConfig(
+      ForgeConfigSchema.parse({ models: model, remote: { enabled: true, telegram: { enabled: true } } }),
+    );
+    expect(channels).toHaveLength(1);
+
+    // The phone is mid-answer on c1, and enabling whatsapp changes the transport
+    // set, so this reload cannot update the running transports in place.
+    streaming = ['c1'];
+    const reload = runtime.applyConfig(
+      ForgeConfigSchema.parse({
+        models: model,
+        remote: { enabled: true, telegram: { enabled: true }, whatsapp: { enabled: true } },
+      }),
+    );
+
+    // Well inside the deferral's poll window: the turn is untouched and so are the
+    // transports it is running on.
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(channels).toHaveLength(1);
+    expect(runtime.activeTransports()).toEqual(['telegram']);
+    expect(forgeHost.cancel).not.toHaveBeenCalled();
+
+    // The turn ends, and the deferred restart goes ahead by itself.
+    streaming = [];
+    await reload;
+    expect(channels).toHaveLength(2);
+    expect(forgeHost.cancel).not.toHaveBeenCalled();
+    await runtime.dispose();
+  });
+
+  it('still stops the transports at once when remote is turned off mid-turn', async () => {
+    const { directory } = await newStore();
+    const seed = new RemoteRequestStore(path.join(directory, 'remote-state-v2.json'));
+    await seed.load();
+    await seed.setBinding({
+      channel: 'telegram',
+      chatId: 'chat-a',
+      workspaceId: 'workspace',
+      conversationId: 'c1',
+    });
+    const channels: FakeRemoteChannel[] = [];
+    const forgeHost = host({
+      status: () => ({
+        activeConversationId: 'visible',
+        conversations: [],
+        requestChains: [],
+        streamingConversationIds: ['c1'],
+      }),
+    });
+    const runtime = new RemoteRuntime({
+      storageDirectory: directory,
+      workspaceId: 'workspace',
+      host: forgeHost,
+      secrets: new MemorySecrets() as unknown as vscode.SecretStorage,
+      channelFactories: {
+        telegram: () => {
+          const channel = new FakeRemoteChannel();
+          channels.push(channel);
+          return channel;
+        },
+      },
+      notifyLocal: vi.fn(),
+    });
+    const model = [{ name: 'm', provider: 'ollama', endpoint: 'http://127.0.0.1:11434' }];
+    await runtime.applyConfig(
+      ForgeConfigSchema.parse({ models: model, remote: { enabled: true, telegram: { enabled: true } } }),
+    );
+
+    // `remote.enabled: false` is not "the same transports with new settings": the
+    // owner asked for the phone to stop, and it stops while the turn runs.
+    await runtime.applyConfig(ForgeConfigSchema.parse({ models: model, remote: { enabled: false } }));
+
+    expect(runtime.activeTransports()).toEqual([]);
+    expect(channels).toHaveLength(1);
+    await expect(channels[0]!.emit(event())).resolves.toMatchObject({ kind: 'retry' });
+    await runtime.dispose();
+  });
+
   it('rebuilds the voice runtime when resident model placement changes', async () => {
     const { directory } = await newStore();
     const channels: FakeRemoteChannel[] = [];
