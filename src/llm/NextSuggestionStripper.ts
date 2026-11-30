@@ -80,7 +80,9 @@ export class NextSuggestionStripper {
     const close = line.indexOf('</next>', '<next>'.length);
     if (close < 0) return { text: '' }; // Reserved, unclosed final line.
     const inner = line.slice('<next>'.length, close).trim().replace(/\s+/gu, ' ');
-    return inner.length > 0 && inner.length <= 200 ? { text: '', suggestion: inner } : { text: '' };
+    return inner.length > 0 && inner.length <= 200 && !asksTheUser(inner)
+      ? { text: '', suggestion: inner }
+      : { text: '' };
   }
 
   /** Fence metadata is bounded; even long ordinary/code lines stream directly. */
@@ -125,6 +127,20 @@ export class NextSuggestionStripper {
     }
     if (!/\s/u.test(character)) this.fenceTailWhitespace = false;
   }
+}
+
+/**
+ * The model's own closing question written in the user's place ("Want anything
+ * else?", session 585eaa31 on 0.17.237). Tab would send it as the user's words,
+ * and restoreNextSuggestions would show it back to the model as a good line, so
+ * it is dropped rather than kept. A question the user would ask the agent
+ * ("should I restart it?", "what does this line do?") does not match.
+ */
+const ASKS_THE_USER =
+  /^(?:do you want|want|would you like|what would you like|what else|anything else|need anything|shall i|how can i help)\b.*\?$/iu;
+
+function asksTheUser(suggestion: string): boolean {
+  return ASKS_THE_USER.test(suggestion) || /\banything else\b.*\?$/iu.test(suggestion);
 }
 
 /** Final extraction shares the exact streaming grammar and preserves body bytes. */
