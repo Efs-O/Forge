@@ -351,7 +351,7 @@ export function makeOpenUrlTool(
       function: {
         name: 'open_url_in_browser',
         description:
-          'Open an HTTP(S) URL or a workspace HTML, PDF, or Markdown file in the default browser. Markdown is rendered into a styled preview under .forge/tmp/preview/.',
+          'Open an HTTP(S) URL or a workspace HTML, PDF, or Markdown file in the default browser. Markdown is rendered into a temporary styled preview page.',
         parameters: {
           type: 'object',
           properties: {

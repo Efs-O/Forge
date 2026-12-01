@@ -39,7 +39,7 @@ export function makeExportDocumentTool(deps: ExportDocumentDeps = {}): Registere
         name: 'export_document',
         description:
           'Export a workspace Markdown or HTML source file to PDF or DOCX. ' +
-          'The source is a path, never a text blob. PDF prints through headless Chrome; DOCX preserves headings, lists, tables and local images. The output is checkpointed and can be undone.',
+          'The source is a path, never a text blob. PDF prints through headless Chrome; DOCX preserves headings, lists, tables and local images. The output file can be undone like any other written file.',
         parameters: {
           type: 'object',
           properties: {
