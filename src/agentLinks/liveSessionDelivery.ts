@@ -1,4 +1,9 @@
-import type { AgentKind, AgentLink } from './chatAgentLinks';
+import {
+  agentKindSchema,
+  type AgentKind,
+  type AgentLink,
+  type BusSenderKind,
+} from './chatAgentLinks';
 
 export type AskAgentOrigin = { kind: 'owner'; channel: 'telegram' };
 
@@ -138,11 +143,13 @@ export async function waitForLive(
 /** Deliver an inbound answer through the same live transport used by ask_agent. */
 export async function deliverAgentReply(
   runtime: AskAgentRuntime,
-  agent: AgentKind,
+  agent: BusSenderKind,
   link: AgentLink,
   text: string,
   signal: AbortSignal,
 ): Promise<boolean> {
+  const target = agentKindSchema.safeParse(agent);
+  if (!target.success) return false;
   // A liveness check that fails outright is "cannot deliver live", not "the
   // delivery failed": the caller keeps the answer as a readable verdict rather
   // than reporting a failure it did not cause. Only Codex can fail this way —
@@ -150,13 +157,13 @@ export async function deliverAgentReply(
   // process not answering in time is an error (`codexThreadIsLive`).
   let live: boolean;
   try {
-    live = await runtime.isLive(agent, link);
+    live = await runtime.isLive(target.data, link);
   } catch {
     return false;
   }
   if (!live) return false;
-  const result = await runtime.sendLive(agent, link, text, signal, 'reply');
+  const result = await runtime.sendLive(target.data, link, text, signal, 'reply');
   if (result.status !== 'completed')
-    throw new Error(result.error ?? `Live ${agent} session did not accept Forge's reply.`);
+    throw new Error(result.error ?? `Live ${target.data} session did not accept Forge's reply.`);
   return true;
 }

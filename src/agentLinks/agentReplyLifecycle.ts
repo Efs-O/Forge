@@ -25,8 +25,7 @@ import {
   type SettlementTurn,
 } from './agentReplyBatch';
 import { ReplyCohorts } from './replyCohorts';
-import { agentDisplayName } from './chatAgentLinks';
-import { agentKindSchema } from './chatAgentLinks';
+import { agentDisplayName, agentKindSchema, type BusSenderKind } from './chatAgentLinks';
 import { getLogger } from '../util/logger';
 
 const log = getLogger();
@@ -189,7 +188,7 @@ export function makeAgentReplyLifecycle(options: {
     onAgentTurnStarted: (turn: {
       pendingReplyId?: string;
       targetConversationId?: string;
-      sender?: { kind: 'claude' | 'codex' | 'copilot'; title: string };
+      sender?: { kind: BusSenderKind; title: string };
     }) => {
       if (!turn.pendingReplyId || !turn.sender || !turn.targetConversationId) return;
       options.pending.markRunning(turn.pendingReplyId);
@@ -208,7 +207,7 @@ export function makeAgentReplyLifecycle(options: {
       turn: {
         pendingReplyId?: string;
         targetConversationId?: string;
-        sender?: { kind: 'claude' | 'codex' | 'copilot'; sessionId: string; title: string };
+        sender?: { kind: BusSenderKind; sessionId: string; title: string };
       },
       end: BusTurnEnd,
     ) => {
@@ -299,7 +298,7 @@ export function makeAgentReplyLifecycle(options: {
     onAgentTurnCancelled: async (turn: {
       pendingReplyId?: string;
       targetConversationId?: string;
-      sender?: { kind: 'claude' | 'codex' | 'copilot'; sessionId: string; title: string };
+      sender?: { kind: BusSenderKind; sessionId: string; title: string };
     }) => {
       if (!turn.pendingReplyId) return;
       // The record goes first: it is what recovery would otherwise replay as a

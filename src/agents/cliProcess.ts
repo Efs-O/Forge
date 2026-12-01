@@ -74,6 +74,7 @@ const inheritedSessionVariables = [
   'CLAUDE_CODE_SESSION_ID',
   'CODEX_SESSION_ID',
   'COPILOT_AGENT_SESSION_ID',
+  'ANTIGRAVITY_CONVERSATION_ID',
 ] as const;
 
 /** The one child environment builder; agent identity never crosses Forge's boundary.

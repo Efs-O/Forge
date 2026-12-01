@@ -7,10 +7,11 @@ const KNOWN_AGENT_LABELS: ReadonlyMap<string, string> = new Map([
   ['claude', 'Claude'],
   ['codex', 'Codex'],
   ['copilot', 'Copilot'],
+  ['antigravity', 'Antigravity'],
 ]);
 
 /** A `<agent>: ` prefix that is the sender's name rather than part of the name. */
-const AGENT_TITLE_PREFIX = /^(claude|codex|copilot):\s*/i;
+const AGENT_TITLE_PREFIX = /^(claude|codex|copilot|antigravity):\s*/i;
 
 /** The small outlined label beside a row: who this chat is answering, or `You`. */
 export interface RowBadge {

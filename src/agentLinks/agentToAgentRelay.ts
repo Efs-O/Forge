@@ -5,6 +5,7 @@ import {
   findSessionChatIn,
   agentDisplayName,
   agentKindSchema,
+  type AgentKind,
   type AgentSender,
 } from './chatAgentLinks';
 import type { ForgeHostFacade } from '../sidebar/ForgeHostFacade';
@@ -40,7 +41,7 @@ interface RelayLogPaths {
  *  names, because a relay is addressed by the sender's chat, not by its name. */
 interface InFlightRelay {
   conversationId: string;
-  target: AgentSender['kind'];
+  target: AgentKind;
   exchangeId: string;
   controller: AbortController;
   logPaths: RelayLogPaths;
@@ -49,7 +50,7 @@ interface InFlightRelay {
 
 const inFlightRelays = new Map<string, InFlightRelay>();
 
-function relayKey(conversationId: string, target: AgentSender['kind']): string {
+function relayKey(conversationId: string, target: AgentKind): string {
   return `${conversationId}:${target}`;
 }
 
@@ -271,7 +272,7 @@ async function completeRelay(options: {
   conversationId: string;
   chatTitle: string;
   sender: AgentSender;
-  target: AgentSender['kind'];
+  target: AgentKind;
   message: string;
   exchangeId: string;
   root: string;

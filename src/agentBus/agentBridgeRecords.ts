@@ -12,7 +12,7 @@ import {
 } from './agentBridgeProtocol';
 export const BridgeSourceSchema = z
   .object({
-    kind: z.enum(['chat', 'claude', 'codex', 'copilot']),
+    kind: z.enum(['chat', 'claude', 'codex', 'copilot', 'antigravity']),
     id: z.string().min(1).max(200),
     workspace_id: BridgeId,
   })

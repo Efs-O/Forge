@@ -25,7 +25,7 @@ import { makeAgentToAgentRelay, makeAgentToAgentSteer } from '../agentLinks/agen
 import { chatNotOpenHereMessage } from '../agentLinks/inboundAgentRouting';
 import { recordAcceptedInboundReply } from '../agentLinks/agentReplyLifecycle';
 import { isAskAgentRunning, type AskAgentRuntime } from '../agentLinks/askAgentService';
-import { agentKindSchema, type AgentSender } from '../agentLinks/chatAgentLinks';
+import { busSenderKindSchema, type AgentSender } from '../agentLinks/chatAgentLinks';
 import { findSessionChatIn } from '../agentLinks/chatAgentLinks';
 import { PendingAgentReplies } from '../agentLinks/pendingAgentReplies';
 import type { AgentRoutesDeps } from '../backend/agentRoutesDeps';
@@ -138,7 +138,7 @@ export function buildAgentRouteDeps(hosts: AgentRouteDepsHosts): AgentRoutesDeps
       }
       return { ok: true as const, facade, status, id: conversationId, conversation };
     }
-    const kind = agentKindSchema.safeParse(from.trim().toLowerCase());
+    const kind = busSenderKindSchema.safeParse(from.trim().toLowerCase());
     const linkedId = sender ? linkedAgentOwner(getFacade, sender) : undefined;
     const id =
       linkedId ??
@@ -287,7 +287,7 @@ export function buildAgentRouteDeps(hosts: AgentRouteDepsHosts): AgentRoutesDeps
       const facade = getFacade();
       const status = facade.status();
       return status.conversations.flatMap((conversation) =>
-        (['claude', 'codex', 'copilot'] as const).flatMap((kind) => {
+        busSenderKindSchema.options.flatMap((kind) => {
           const linked = facade.getAgentLink(conversation.id, kind);
           return linked
             ? [

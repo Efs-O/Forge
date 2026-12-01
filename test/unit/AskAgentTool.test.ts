@@ -26,6 +26,9 @@ describe('ask_agent request boundary', () => {
     await expect(refusal({ agent: 'local', message: 'review' })).resolves.toBe(
       'Error: ask_agent agent must be one of "claude", "codex", "copilot"; received "local".',
     );
+    await expect(refusal({ agent: 'antigravity', message: 'review' })).resolves.toBe(
+      'Error: ask_agent agent must be one of "claude", "codex", "copilot"; received "antigravity".',
+    );
     await expect(refusal({ message: 'review' })).resolves.toBe(
       'Error: ask_agent agent must be one of "claude", "codex", "copilot"; received <missing>.',
     );

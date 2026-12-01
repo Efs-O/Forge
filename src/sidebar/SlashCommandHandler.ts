@@ -21,7 +21,13 @@ import {
 import { deriveTitle, isUntitled, type ConversationRuntime } from './sessionTypes';
 import { collectSystemReport } from '../system/SystemReport';
 import { formatSystemReport } from '../system/formatSystemReport';
-import { agentKindSchema, link, parseAgentIdentity, unlink } from '../agentLinks/chatAgentLinks';
+import {
+  agentKindSchema,
+  busSenderKindSchema,
+  link,
+  parseAgentIdentity,
+  unlink,
+} from '../agentLinks/chatAgentLinks';
 import { pickAgentSession, type AgentSessionListers } from './linkAgentPicker';
 import { runCheckinReminderPicker } from './checkinReminderCommand';
 import { runChatModePicker } from './chatModeCommand';
@@ -176,7 +182,7 @@ export class SlashCommandHandler {
           return;
         }
         try {
-          const kind = agentKindSchema.parse(agent.agentKind);
+          const kind = busSenderKindSchema.parse(agent.agentKind);
           if (unlink(deps.getActiveConv(), kind)) {
             deps.persistSession();
             deps.postSessionSync();
@@ -348,7 +354,7 @@ export class SlashCommandHandler {
         sessionId = picked.sessionId;
         sessionTitle = picked.title;
       }
-      const identity = parseAgentIdentity(kind, sessionId);
+      const identity = parseAgentIdentity(agentKindSchema.parse(kind), sessionId);
       const now = Date.now();
       link(conversation, {
         ...identity,

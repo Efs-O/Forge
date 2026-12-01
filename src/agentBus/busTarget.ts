@@ -1,5 +1,6 @@
 import type { ForgeHostStatus } from '../sidebar/ForgeHostFacade';
 import type { ForgeExchange } from '../sidebar/sessionProjections';
+import { busSenderKindSchema } from '../agentLinks/chatAgentLinks';
 import { parseForgeInboundPrompt } from './busContent';
 
 export interface ChatTargetSelection {
@@ -66,6 +67,5 @@ export function busTargetConversation(
 }
 
 function isAgentKindName(from: string): boolean {
-  const kind = from.trim().toLowerCase();
-  return kind === 'claude' || kind === 'codex' || kind === 'copilot';
+  return busSenderKindSchema.safeParse(from.trim().toLowerCase()).success;
 }

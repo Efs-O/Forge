@@ -14,7 +14,7 @@ import type { ToolApprovalRequestEvent, ToolApprovalSink } from './ToolApprovalS
 import type { AgentProgressEvent } from './AgentProgress';
 import type { BackendProcess } from '../system/SystemReport';
 import { recentExchanges, type ForgeExchange } from './sessionProjections';
-import type { AgentKind, AgentLink, AgentSender } from '../agentLinks/chatAgentLinks';
+import type { AgentLink, AgentSender, BusSenderKind } from '../agentLinks/chatAgentLinks';
 import type { InboundAgentSelection, InboundAgentTarget } from '../agentLinks/inboundAgentRouting';
 import type { StructuredAnswer } from '../util/questionAnswers';
 import type { RecoveryReplyRoute } from '../agentLinks/pendingAgentReplies';
@@ -85,7 +85,7 @@ export interface ForgeHostFacade {
     sender: AgentSender,
     selection: InboundAgentSelection,
   ): Promise<InboundAgentTarget>;
-  getAgentLink(conversationId: string, kind: AgentKind): AgentLink | undefined;
+  getAgentLink(conversationId: string, kind: BusSenderKind): AgentLink | undefined;
   askAgent: AskAgentFacadeHandler;
   showConversationNotice(conversationId: string, message: string): void;
   /**
@@ -277,7 +277,7 @@ export class SidebarHostFacade implements ForgeHostFacade {
     return this.deps.routeInboundAgent(sender, selection);
   }
 
-  getAgentLink(conversationId: string, kind: AgentKind): AgentLink | undefined {
+  getAgentLink(conversationId: string, kind: BusSenderKind): AgentLink | undefined {
     return this.deps.getAgentLink(conversationId, kind);
   }
 

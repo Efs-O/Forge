@@ -10,10 +10,10 @@ it with no arguments prints that header. Do not guess a verb; there is no `join`
 
 **Identity, not a name.** Forge identifies the sending session from its own environment:
 Claude Code `CLAUDE_CODE_SESSION_ID`, Codex `CODEX_SESSION_ID`, Copilot
-`COPILOT_AGENT_SESSION_ID`. The client refuses to send when that variable is unset, so
+`COPILOT_AGENT_SESSION_ID`, Antigravity `ANTIGRAVITY_CONVERSATION_ID`. The client refuses to send when that variable is unset, so
 an empty `who` is normal before any session is linked.
 
-**The verbs** — `<your-name>` is `claude`, `codex` or `copilot`:
+**The verbs** — `<your-name>` is `claude`, `codex`, `copilot` or `antigravity`:
 
 - `who`: the linked agent sessions open Forge windows hold.
 - `say <your-name> [--model <name>] [--new] [--to <chat>|--to-running]`:

@@ -42,11 +42,12 @@ set_sender_identity() {
     claude) SENDER_KIND=claude; SENDER_VAR=CLAUDE_CODE_SESSION_ID; SENDER_ID="${CLAUDE_CODE_SESSION_ID:-}";;
     codex) SENDER_KIND=codex; SENDER_VAR=CODEX_SESSION_ID; SENDER_ID="${CODEX_SESSION_ID:-}";;
     copilot) SENDER_KIND=copilot; SENDER_VAR=COPILOT_AGENT_SESSION_ID; SENDER_ID="${COPILOT_AGENT_SESSION_ID:-}";;
+    antigravity) SENDER_KIND=antigravity; SENDER_VAR=ANTIGRAVITY_CONVERSATION_ID; SENDER_ID="${ANTIGRAVITY_CONVERSATION_ID:-}";;
     *) return;;
   esac
   [ -n "$SENDER_ID" ] || { echo "forge.sh: $SENDER_VAR is not set; refusing to send as $SENDER_KIND" >&2; exit 2; }
   case "$SENDER_KIND:$SENDER_ID" in
-    claude:*|codex:*) echo "$SENDER_ID" | grep -Eq '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' || { echo "forge.sh: invalid $SENDER_VAR session id" >&2; exit 2; };;
+    claude:*|codex:*|antigravity:*) echo "$SENDER_ID" | grep -Eq '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' || { echo "forge.sh: invalid $SENDER_VAR session id" >&2; exit 2; };;
     copilot:*) case "$SENDER_ID" in *[!A-Za-z0-9._:-]*|'') echo "forge.sh: invalid $SENDER_VAR session id" >&2; exit 2;; esac;;
   esac
   SENDER_QUERY="&sender=%7B%22kind%22%3A%22$SENDER_KIND%22%2C%22sessionId%22%3A%22$SENDER_ID%22%7D"
@@ -56,6 +57,7 @@ set_optional_sender_identity() {
     claude) [ -n "${CLAUDE_CODE_SESSION_ID:-}" ] && set_sender_identity "$1";;
     codex) [ -n "${CODEX_SESSION_ID:-}" ] && set_sender_identity "$1";;
     copilot) [ -n "${COPILOT_AGENT_SESSION_ID:-}" ] && set_sender_identity "$1";;
+    antigravity) [ -n "${ANTIGRAVITY_CONVERSATION_ID:-}" ] && set_sender_identity "$1";;
   esac
 }
 # Pick the window this request should go to, and set EP. A chat started with

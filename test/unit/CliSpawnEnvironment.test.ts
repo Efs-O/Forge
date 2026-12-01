@@ -64,11 +64,13 @@ describe('agent child environment', () => {
         CLAUDE_CODE_SESSION_ID: 'parent-claude',
         CODEX_SESSION_ID: 'parent-codex',
         COPILOT_AGENT_SESSION_ID: 'parent-copilot',
+        ANTIGRAVITY_CONVERSATION_ID: 'parent-antigravity',
       },
       {
         CLAUDE_CODE_SESSION_ID: 'override-claude',
         CODEX_SESSION_ID: 'override-codex',
         COPILOT_AGENT_SESSION_ID: 'override-copilot',
+        ANTIGRAVITY_CONVERSATION_ID: 'override-antigravity',
         KEEP_ME: 'yes',
       },
     );

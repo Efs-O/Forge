@@ -1,0 +1,182 @@
+import { describe, expect, it, vi } from 'vitest';
+import {
+  agentDisplayName,
+  agentKindSchema,
+  agentSenderSchema,
+  busSenderKindSchema,
+  findBySession,
+  get,
+  link,
+  parseAgentIdentity,
+  rebuildIndex,
+  unlink,
+} from '../../src/agentLinks/chatAgentLinks';
+import { deliverAgentReply, type AskAgentRuntime } from '../../src/agentLinks/liveSessionDelivery';
+import { parseOptionalAgentSender } from '../../src/backend/agentSenderParsing';
+import { dispatchAgentRelay } from '../../src/backend/agentRelayDispatch';
+import { buildAgentRouteDeps } from '../../src/vscode/agentRouteDeps';
+import { BusTurnWatch } from '../../src/agentBus/busTurnWatch';
+import { PendingAgentReplies } from '../../src/agentLinks/pendingAgentReplies';
+import type { ForgeConfig } from '../../src/config/types';
+import type { ForgeHostFacade } from '../../src/sidebar/ForgeHostFacade';
+import type { ConversationRuntime } from '../../src/sidebar/sessionTypes';
+
+const ANTIGRAVITY_UUID = 'aa579f7d-5118-4e03-be95-4e53b37f3fb5';
+const CLAUDE_UUID = '8e395649-705e-47f9-b499-03a36e908f51';
+
+describe('antigravity bus sender identity', () => {
+  it('accepts antigravity as a bus sender while keeping agentKindSchema restricted', () => {
+    expect(busSenderKindSchema.safeParse('antigravity').success).toBe(true);
+    expect(agentKindSchema.safeParse('antigravity').success).toBe(false);
+    expect(agentDisplayName('antigravity')).toBe('Antigravity');
+
+    expect(parseAgentIdentity('antigravity', ANTIGRAVITY_UUID)).toEqual({
+      kind: 'antigravity',
+      sessionId: ANTIGRAVITY_UUID,
+    });
+    expect(() => parseAgentIdentity('antigravity', 'not-a-uuid')).toThrow();
+
+    expect(
+      agentSenderSchema.safeParse({ kind: 'antigravity', sessionId: ANTIGRAVITY_UUID }).success,
+    ).toBe(true);
+    expect(
+      agentSenderSchema.safeParse({ kind: 'antigravity', sessionId: 'bad-id' }).success,
+    ).toBe(false);
+
+    expect(
+      parseOptionalAgentSender(
+        JSON.stringify({ kind: 'antigravity', sessionId: ANTIGRAVITY_UUID }),
+      ),
+    ).toEqual({ kind: 'antigravity', sessionId: ANTIGRAVITY_UUID });
+  });
+
+  it('links, looks up, and unlinks an antigravity session on a conversation', () => {
+    const conv: ConversationRuntime = {
+      id: 'chat-ag',
+      title: 'Antigravity chat',
+      createdAt: 1,
+      updatedAt: 1,
+      messages: [],
+    };
+    rebuildIndex([]);
+    const saved = link(conv, {
+      kind: 'antigravity',
+      sessionId: ANTIGRAVITY_UUID,
+      cwd: '/workspace',
+      title: 'Antigravity session aa579f7d',
+      linkedAt: 100,
+      lastUsedAt: 100,
+      origin: 'first-inbound',
+    });
+    expect(get(conv, 'antigravity')).toEqual(saved);
+    expect(findBySession(ANTIGRAVITY_UUID)).toBe('chat-ag');
+    expect(unlink(conv, 'antigravity')).toEqual(saved);
+    expect(get(conv, 'antigravity')).toBeUndefined();
+    expect(findBySession(ANTIGRAVITY_UUID)).toBeUndefined();
+  });
+
+  it('lists antigravity links in who() output', () => {
+    const facade = {
+      status: () => ({
+        conversations: [{ id: 'chat-ag', title: 'Phase 0B' }],
+        streamingConversationIds: [],
+      }),
+      getAgentLink: (id: string, kind: string) =>
+        id === 'chat-ag' && kind === 'antigravity'
+          ? {
+              kind: 'antigravity' as const,
+              sessionId: ANTIGRAVITY_UUID,
+              cwd: '/workspace',
+              title: 'Antigravity session aa579f7d',
+              linkedAt: 1,
+              lastUsedAt: 1,
+              origin: 'first-inbound' as const,
+            }
+          : undefined,
+    } as unknown as ForgeHostFacade;
+
+    const deps = buildAgentRouteDeps({
+      getFacade: () => facade,
+      getConfig: () => ({}) as ForgeConfig,
+      workspaceRoot: '/workspace',
+      inbox: {
+        accept: vi.fn(),
+        cancel: vi.fn(),
+        release: vi.fn(),
+        pendingFrom: vi.fn(() => 0),
+        queuedTargetConversation: vi.fn(),
+      },
+      watch: new BusTurnWatch(),
+      pendingReplies: new PendingAgentReplies('/tmp/unused'),
+      askRuntime: {} as AskAgentRuntime,
+      getRemoteRuntime: () => undefined,
+      isFocused: () => true,
+    });
+
+    expect(deps.who?.()).toEqual([
+      {
+        session: 'antigravity · Antigravity session aa579f7d',
+        attachment: 'linked',
+        activity: 'idle',
+        detail: 'Phase 0B',
+      },
+    ]);
+  });
+
+  it('refuses antigravity as a send or steer relay target', async () => {
+    const relayAgent = vi.fn();
+    const steer = vi.fn();
+    const sender = { kind: 'claude' as const, sessionId: CLAUDE_UUID };
+
+    await expect(
+      dispatchAgentRelay({
+        deps: { relayAgent, steer },
+        from: 'claude',
+        to: 'antigravity',
+        text: 'hello',
+        isSteer: false,
+        sender,
+      }),
+    ).rejects.toMatchObject({ status: 400 });
+    expect(relayAgent).not.toHaveBeenCalled();
+
+    await expect(
+      dispatchAgentRelay({
+        deps: { relayAgent, steer },
+        from: 'claude',
+        to: 'antigravity',
+        text: 'hello',
+        isSteer: true,
+        sender,
+      }),
+    ).rejects.toMatchObject({ status: 400 });
+    expect(steer).not.toHaveBeenCalled();
+  });
+
+  it('returns false from deliverAgentReply for antigravity without touching live runtime', async () => {
+    const runtime: AskAgentRuntime = {
+      openPanel: vi.fn(),
+      isLive: vi.fn(),
+      sendLive: vi.fn(),
+      runHeadless: vi.fn(),
+    };
+    const delivered = await deliverAgentReply(
+      runtime,
+      'antigravity',
+      {
+        kind: 'antigravity',
+        sessionId: ANTIGRAVITY_UUID,
+        cwd: '/workspace',
+        title: 'Antigravity session aa579f7d',
+        linkedAt: 1,
+        lastUsedAt: 1,
+        origin: 'first-inbound',
+      },
+      'reply text',
+      new AbortController().signal,
+    );
+    expect(delivered).toBe(false);
+    expect(runtime.isLive).not.toHaveBeenCalled();
+    expect(runtime.sendLive).not.toHaveBeenCalled();
+  });
+});

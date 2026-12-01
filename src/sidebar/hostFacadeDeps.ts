@@ -14,7 +14,7 @@ import type { RequestChainStatus } from './RequestChainLifecycle';
 import type { ToolApprovalRequestEvent, ToolApprovalSink } from './ToolApprovalService';
 import type { AgentProgressEvent } from './AgentProgress';
 import type { BackendProcess } from '../system/SystemReport';
-import type { AgentKind, AgentLink, AgentSender } from '../agentLinks/chatAgentLinks';
+import type { AgentLink, AgentSender, BusSenderKind } from '../agentLinks/chatAgentLinks';
 import type { InboundAgentSelection, InboundAgentTarget } from '../agentLinks/inboundAgentRouting';
 import type { AskAgentRequest, AskAgentResult } from '../agentLinks/askAgentService';
 import type { StructuredAnswer } from '../util/questionAnswers';
@@ -99,7 +99,7 @@ export interface SidebarHostFacadeDeps {
     sender: AgentSender,
     selection: InboundAgentSelection,
   ) => Promise<InboundAgentTarget>;
-  getAgentLink: (conversationId: string, kind: AgentKind) => AgentLink | undefined;
+  getAgentLink: (conversationId: string, kind: BusSenderKind) => AgentLink | undefined;
   setRecoveryReplyRoute: (conversationId: string, route: RecoveryReplyRoute | undefined) => boolean;
   askAgent: AskAgentFacadeHandler;
   showConversationNotice: (conversationId: string, message: string) => void;

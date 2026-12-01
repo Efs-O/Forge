@@ -213,6 +213,57 @@ describe('ensureBus', () => {
     expect(run.status).toBe(2);
   });
 
+  it('validates ANTIGRAVITY_CONVERSATION_ID for antigravity sender and keeps remote-notify restricted', (ctx) => {
+    if (!TEST_BASH) return ctx.skip();
+    const baseEnv = { ...process.env, HOME: home };
+    delete baseEnv.ANTIGRAVITY_CONVERSATION_ID;
+
+    const unset = spawnSync(TEST_BASH, ['-s', 'say', 'antigravity'], {
+      input: CLIENT_SCRIPT,
+      encoding: 'utf8',
+      env: baseEnv,
+    });
+    expect(unset.status).toBe(2);
+    expect(unset.stderr).toContain(
+      'forge.sh: ANTIGRAVITY_CONVERSATION_ID is not set; refusing to send as antigravity',
+    );
+
+    const invalid = spawnSync(TEST_BASH, ['-s', 'say', 'antigravity'], {
+      input: CLIENT_SCRIPT,
+      encoding: 'utf8',
+      env: { ...baseEnv, ANTIGRAVITY_CONVERSATION_ID: 'not-a-uuid' },
+    });
+    expect(invalid.status).toBe(2);
+    expect(invalid.stderr).toContain('forge.sh: invalid ANTIGRAVITY_CONVERSATION_ID session id');
+
+    const valid = spawnSync(TEST_BASH, ['-s', 'say', 'antigravity', '/dev/null'], {
+      input: CLIENT_SCRIPT,
+      encoding: 'utf8',
+      env: {
+        ...baseEnv,
+        ANTIGRAVITY_CONVERSATION_ID: 'aa579f7d-5118-4e03-be95-4e53b37f3fb5',
+      },
+    });
+    // Identity passed validation; fails later because no Forge endpoint exists in the temp home.
+    expect(valid.status).toBe(1);
+    expect(valid.stderr).toContain('Forge is not reachable');
+
+    const remoteNotify = spawnSync(
+      TEST_BASH,
+      ['-s', 'remote-notify', 'antigravity', '00000000-0000-4000-8000-000000000001'],
+      {
+        input: CLIENT_SCRIPT,
+        encoding: 'utf8',
+        env: {
+          ...baseEnv,
+          ANTIGRAVITY_CONVERSATION_ID: 'aa579f7d-5118-4e03-be95-4e53b37f3fb5',
+        },
+      },
+    );
+    expect(remoteNotify.status).toBe(2);
+    expect(remoteNotify.stderr).toContain('forge.sh: expected claude, codex or copilot');
+  });
+
   it('ships a README with the size limit filled in', () => {
     expect(BUS_README).toContain('at most\n16000 characters');
   });

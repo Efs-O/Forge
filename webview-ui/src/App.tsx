@@ -306,7 +306,7 @@ export function App(): React.ReactElement {
     restoreDraft: setPrefillText,
   });
   const handleUnlinkAgent = useCallback(
-    (agentKind: import('../../src/agentLinks/chatAgentLinks').AgentKind) =>
+    (agentKind: import('../../src/agentLinks/chatAgentLinks').BusSenderKind) =>
       vscode.postMessage({ type: 'runSlashCommand', commandId: 'unlinkAgent', agentKind }),
     [],
   );

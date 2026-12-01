@@ -1,8 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   agentDisplayName,
-  type AgentKind,
   type AgentLinks,
+  type BusSenderKind,
 } from '../../../src/agentLinks/chatAgentLinks';
 import { shortChatTitle } from '../../../src/sidebar/chatMessageText';
 
@@ -14,7 +14,7 @@ interface Props {
   /** Absent when there is no conversation to rename; the title is then plain text. */
   onRename?: (title: string) => void;
   agentLinks?: AgentLinks;
-  onUnlinkAgent: (kind: AgentKind) => void;
+  onUnlinkAgent: (kind: BusSenderKind) => void;
   /**
    * The open chats this one exchanges `message_chat` messages with. They are not
    * linked sessions, so their chip has no Unlink: it disappears when either
