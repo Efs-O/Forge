@@ -7,8 +7,17 @@ import { RemoteOutboxDelivery } from '../../src/remote/RemoteOutboxDelivery';
 import { RemoteRequestStore } from '../../src/remote/RemoteRequestStore';
 
 const tempDirs: string[] = [];
+/** Every outbox this file started, so a timed-out wait cannot leak one. */
+const activeOutboxes: RemoteOutboxDelivery[] = [];
 
 afterEach(async () => {
+  // A `vi.waitFor` that times out leaves the delivery loop alive: it keeps
+  // rewriting `state.json` while the removal below runs, and the temp guard
+  // reports a leak. `stop()` is idempotent, so the explicit calls in the tests
+  // are harmless here. Measured 2026-12-01: windows-latest run 46597007143.
+  for (const outbox of activeOutboxes.splice(0)) {
+    await outbox.stop();
+  }
   for (const directory of tempDirs.splice(0)) {
     await fs.rm(directory, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   }
@@ -41,7 +50,7 @@ function delivery(
   onError = vi.fn(),
   workspaceRoot?: string,
 ): RemoteOutboxDelivery {
-  return new RemoteOutboxDelivery(
+  const outbox = new RemoteOutboxDelivery(
     channel,
     state,
     2_000,
@@ -54,6 +63,8 @@ function delivery(
     maxBacklog,
     workspaceRoot,
   );
+  activeOutboxes.push(outbox);
+  return outbox;
 }
 
 class MediaChannel extends FakeRemoteChannel {

@@ -530,6 +530,7 @@ describe('batch settlement of claimed inbound replies', () => {
     expect(state.warnings).toEqual([]);
   });
 
+  // ~4.7 s standalone on this machine, so the 5 s default is not enough headroom.
   it('keeps a cohort whose member artifact could not be persisted, sends nothing, and finishes it later', async () => {
     const root = tempRoot('artifact-fails');
     const state = fixture(root);
@@ -568,7 +569,7 @@ describe('batch settlement of claimed inbound replies', () => {
       expect(
         readVerdictArtifact(verdictPaths(root), record.exchangeId, 'claude', sender.sessionId),
       ).toBe('Shared answer for all of them.\n');
-  });
+  }, 15_000);
 
   it('keeps a cohort whose authorization row was refused, and says so', async () => {
     const root = tempRoot('event-fails');

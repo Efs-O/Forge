@@ -22,6 +22,17 @@ const SERIAL_SUITES = [
   // Same run: durable FIFO exceeded its 1s assertion under filesystem contention.
   'test/unit/RemoteCore.test.ts',
   'test/integration/RenderHtmlPreviewLive.test.ts',
+  // 2026-12-01 windows-latest run 46597007143: the two real-Chrome siblings of
+  // the suite above timed out at 30 s and 31 s under parallel load.
+  'test/integration/RenderHtmlLive.test.ts',
+  'test/integration/RenderHtmlPreviewFramesLive.test.ts',
+  // Same run: the unlock-backlog assertions timed out under parallel disk
+  // contention, and a timed-out `vi.waitFor` left the delivery loop rewriting
+  // state.json while `afterEach` removed the temp folder.
+  'test/unit/RemoteOutboxDelivery.test.ts',
+  // Local Windows full CI run 2026-12-01: the cohort test whose member artifact
+  // could not be persisted took 4.7 s against the 5 s default.
+  'test/unit/AgentReplyBatch.test.ts',
   'test/unit/AgentToAgentRelay.test.ts',
   'test/unit/AtomicWrite.test.ts',
   'test/unit/AtomicWriteAsync.test.ts',
