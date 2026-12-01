@@ -21,6 +21,7 @@
 #   Agent sessions identify themselves from their kind-specific session environment variable.
 #   Every verb that knows your session identity follows that session's link to the Forge window holding it, so a second window being focused does not send your read somewhere else; a chat you start with --new has no link yet, so it opens in the window whose workspace holds the folder you ran forge.sh from; who reads every live window.
 #   A chat you start with --new runs in Clanker mode: Clanker answers routine approvals and still asks the owner before destructive actions, Forge guard files, skill writes, and a secret read followed by egress.
+#   From a Forge chat's shell it is refused; use message_chat.
 #   A say to a busy chat is read at its next tool round; its answer arrives when the turn ends; use steer only to stop the current work.
 #   A say with --model or --new needs its own turn, so it waits until the running turn ends.
 #   A say with --new opens that chat and names it before its first message runs, and the answer carries its conversation id: keep it, because a later --to needs it, and a refusal that names a chat id means that chat is already open and empty.
@@ -653,6 +654,9 @@ if [ "$VERB" = "say" ]; then
   while [ $# -gt 0 ]; do
     case "$1" in
       --model) [ $# -ge 2 ] || usage; MODEL="$2"; shift 2;;
+      # From a Forge chat's shell it is refused; use message_chat. The refusal is
+      # the shell tool's deny rule (src/tools/DenyList.ts); the bus itself still
+      # takes --new for agents outside Forge.
       --new) NEW_CHAT=true; shift;;
       # Temporary (added 2026-11-16, v0.17.183): remove this --unattended line and its test
       # ("refuses the removed say --unattended flag", test/unit/AgentBus.test.ts) after

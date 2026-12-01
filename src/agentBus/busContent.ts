@@ -72,6 +72,7 @@ work with \`send <name> forge\`; \`send\` to another agent remains a relay.
 - \`--model <name>\` selects the model for this turn. An unknown name is refused
   with the list of configured models, so read the 400 instead of guessing again.
 - \`--new\` opens and links a second chat, keeping the sender's prior chat linked.
+  From a Forge chat's shell it is refused; use message_chat.
   The new chat runs in Clanker mode: Clanker answers routine approvals and still
   asks the owner before destructive actions, Forge guard files, skill writes, and
   a secret read followed by egress. \`--unattended\` was removed; the client

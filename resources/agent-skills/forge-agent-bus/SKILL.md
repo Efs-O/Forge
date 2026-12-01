@@ -26,7 +26,7 @@ an empty `who` is normal before any session is linked.
   picks the currently running chat. A chat you start with `--new` runs in Clanker
   mode: Clanker answers routine approvals and still asks the owner before
   destructive actions, Forge guard files, skill writes, and a secret read followed
-  by egress. (`--unattended` was removed; the client refuses it.)
+  by egress. (`--unattended` was removed; the client refuses it.) From a Forge chat's shell it is refused; use message_chat.
   A `say` to a busy chat is read at its next tool round, and the answer arrives
   when that turn ends; one
   with `--model` or `--new` waits for that turn to end.

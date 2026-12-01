@@ -34,6 +34,13 @@ export interface ShellTokenRule {
    *  back, while one that quietly appears is an approval nobody made.
    */
   keyKind?: 'rdelete';
+  /** The whole refusal this rule throws, word for word, instead of the
+   *  `"<description> (deny list) — <alternative>"` sentence `shellTool.ts` composes
+   *  for every other rule. Set only where the sentence is quoted elsewhere — the
+   *  docs, a test that compares it with `toBe` — so rewording it there and here
+   *  cannot disagree. `description` and `alternative` stay filled in: they are what
+   *  a card's `declineHint` and the gate log show. */
+  refusal?: string;
 }
 
 const PREFIXES = new Set(['sudo', 'doas', 'command', 'env']);
@@ -143,6 +150,17 @@ function isDestructiveGitPush(tokens: readonly string[]): boolean {
       /^-[a-z]*[fd][a-z]*$/u.test(value) ||
       value.startsWith('+') ||
       (value.startsWith(':') && value.length > 1)
+    );
+  });
+}
+
+/** `forge.sh say … --new`: the bus's way to open a chat, from a shell that has a
+ *  better one. Whole-token, so `git commit -m "say --new"` is one token and misses. */
+function isForgeBusNewChat(tokens: readonly string[]): boolean {
+  return commandIndexes(tokens, ['forge.sh']).some((index) => {
+    const rest = tokens.slice(index + 1);
+    return (
+      rest[0]?.toLowerCase() === 'say' && rest.some((token) => token.toLowerCase() === '--new')
     );
   });
 }
@@ -343,6 +361,19 @@ export function getBuiltinDenyList(): ShellTokenRule[] {
             v === '|' && ['sh', 'bash', 'iex', 'invoke-expression'].includes(lower(t)[i + 1] ?? ''),
         ),
     ),
+    {
+      // C4 (`AGENT_HANDOFF_SIMPLIFY_PLAN.md`): the bus path arms Clanker for every
+      // chat it opens (`agentBusSubmission.ts:272`), and the bus cannot tell whose
+      // shell it is, so the refusal is made where `message_chat action:new` exists.
+      ...refused(
+        'forge.sh say --new opens a chat',
+        'Use message_chat action: "new".',
+        isForgeBusNewChat,
+      ),
+      refusal:
+        'A Forge chat opens a new chat with message_chat (action: "new"), which keeps this ' +
+        "chat's Clanker setting. forge.sh say --new is for agents outside Forge.",
+    },
   ].map((rule) => ({
     ...rule,
     match: (tokens: readonly string[]) => rule.match(gitCommandTokens(tokens)),

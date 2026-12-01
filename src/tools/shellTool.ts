@@ -379,7 +379,11 @@ export function makeShellTool(options: ShellToolOptions = {}): RegisteredTool {
         )
       ) {
         throw new Error(
-          `shell: ${classified.rule?.description ?? 'command refused'} (deny list) — ${classified.rule?.alternative ?? 'choose a safe alternative'}`,
+          // A rule that carries its own `refusal` throws it word for word: the
+          // sentence is quoted in the docs and pinned by a test, so the composed
+          // form would be a second home for the same claim.
+          classified.rule?.refusal ??
+            `shell: ${classified.rule?.description ?? 'command refused'} (deny list) — ${classified.rule?.alternative ?? 'choose a safe alternative'}`,
         );
       }
       const background = timeoutPlan.runInBackground;

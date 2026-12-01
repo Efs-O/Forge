@@ -158,6 +158,9 @@ const GUARD_SIGNATURES: ReadonlyArray<{ cause: GateEventCause; needles: readonly
   // the order of the entries decided the cause, and any third wording added later
   // would land in whichever bucket happened to be listed first.
   { cause: 'deny_list', needles: ['dangerous tool denied by policy', '(deny list)'] },
+  // `DenyList.ts`'s one rule that throws its own sentence instead of the composed
+  // `(deny list)` form, so it needs its own needle to land in the same cause.
+  { cause: 'deny_list', needles: ['is for agents outside Forge'] },
 ];
 
 /** What a refusal result begins with: `Error:` is a guard that threw inside the

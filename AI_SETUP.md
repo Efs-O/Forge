@@ -589,7 +589,7 @@ report it, and do not explain the bridge to that session: the check is whether
 the note works on its own, and explaining it would hide a broken note. After the first reload,
 reload any Forge window with
 `forge.sh reload <name> --to <conversationId>`; get the id from `who` or the
-chat opened by `say --new`.
+chat opened by `say --new`. From a Forge chat's shell it is refused; use message_chat.
 
 ## Step 7a — Trusted MCP tools
 
