@@ -298,6 +298,10 @@ export function wireSidebar(host: SidebarHost, parts: SidebarParts): SidebarRunt
       host.persistSession(conversationId);
       return on;
     },
+    setClankerMode: (conversationId, on) => {
+      agentLoop.setClankerMode(conversationId, on);
+      host.persistSession(conversationId);
+    },
     resetApprovals: (conversationId) => tabs.resetApprovals(conversationId),
   });
 

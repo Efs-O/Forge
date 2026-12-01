@@ -690,6 +690,12 @@ rules. The owner can click **Always in this project** to save a matching rule in
 tool. If the file is locked, Forge says **Unlock policy.yaml** and keeps the rule
 for this chat only. Project policy rules are checked before chat rules and Clanker.
 
+**Every new chat in Clanker.** To start every chat you open with Clanker on, set
+`approvals.clanker_new_chats: true` in `~/.forge/policy.yaml`. It applies to the chats
+you open from then on — the new-chat button, `/new`, and `/clear` — and to nothing
+else: a worker another chat opens still follows the chat that opened it, `/clanker`
+turns it off in one chat, and an absent or false key leaves every chat gated.
+
 Scheduled jobs and the unattended bus turns a job relays to a peer chat cannot show an approval card or use chat
 rules or Clanker. To allow a keyed action there, the owner adds it under
 `approvals.jobs.<job-id>.allow` or `approvals.unattended_bus.allow` in

@@ -30,7 +30,7 @@ import {
   handleApprovalsSlashCommand,
   resetApprovalsForConversation,
 } from './approvalSlashCommands';
-import { clearChatClanker } from './chatClanker';
+import { armNewChatClanker, clearChatClanker, clankerNewChatsFor } from './chatClanker';
 import { clearConversationExfilState } from '../tools/exfilTaint';
 import { clearConversationFileReads } from '../agent/fileChangeReminder';
 
@@ -56,6 +56,9 @@ export interface SlashCommandDeps extends CompactionDeps {
   undo: () => Promise<string[]>;
   keep: () => Promise<void>;
   toggleClanker: (conversationId: string) => boolean;
+  /** Arm or disarm one chat through the queue's writer and save it. A `/clear` that
+   *  re-arms has no turn running to carry the save, exactly like the toggle above. */
+  setClankerMode: (conversationId: string, on: boolean) => void;
   resetApprovals?: (conversationId: string) => Promise<boolean>;
   incompleteTurnReason: (conversationId: string) => string | undefined;
   isStreamingConv: (conversationId: string) => boolean;
@@ -207,10 +210,23 @@ export class SlashCommandHandler {
           resetChatApprovals(deps.getActiveConv());
           clearConversationExfilState(conversationId);
           clearConversationFileReads(conversationId);
-          // Approval rules and Clanker go with that history too; the tab must see
-          // Clanker drop, so the flag is posted like any other queue change.
+          // Approval rules and Clanker go with that history too. The flag is posted
+          // like any other queue change, so the tab cannot show a mode the record
+          // does not carry.
           clearChatClanker(deps.getActiveConv());
-          deps.post({ type: 'clankerChanged', enabled: false, conversationId });
+          // With the owner's switch on, a cleared chat is a fresh chat, so it is
+          // re-armed through the same seam a new chat uses, and the tab is told the
+          // state the chat ends in rather than the momentary off it never keeps.
+          const rearmed = armNewChatClanker(
+            deps.getActiveConv(),
+            { clankerNewChats: clankerNewChatsFor(deps.getConfig()) },
+            {
+              setClankerMode: deps.setClankerMode,
+              showConversationNotice: (id, message) =>
+                deps.post({ type: 'notice', message, conversationId: id }),
+            },
+          );
+          if (!rearmed) deps.post({ type: 'clankerChanged', enabled: false, conversationId });
           this.emitActivity({ text: 'Forge: chat cleared.', conversationId });
         }
         return;

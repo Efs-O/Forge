@@ -4,6 +4,12 @@ import * as os from 'os';
 import * as path from 'path';
 import * as vscode from 'vscode';
 import { SlashCommandHandler, type SlashCommandDeps } from '../../src/sidebar/SlashCommandHandler';
+import {
+  chatClankerOn,
+  chatClankerRecords,
+  NEW_CHAT_CLANKER_NOTICE,
+} from '../../src/sidebar/chatClanker';
+import { ToolApprovalService } from '../../src/sidebar/ToolApprovalService';
 import type { HostActivityEvent } from '../../src/sidebar/HostActivity';
 import type { ForgeConfig } from '../../src/config/types';
 import type { IBackendPool } from '../../src/backend/BackendPool';
@@ -772,6 +778,8 @@ describe('/clearChat clears what belonged to the cleared chat', () => {
       clearMessages,
       post: () => undefined,
       events: {},
+      getConfig: () => ({}) as ForgeConfig,
+      setClankerMode: () => undefined,
     } as unknown as SlashCommandDeps;
     await new SlashCommandHandler(deps).handle('clearChat');
     expect(clearMessages).toHaveBeenCalled();
@@ -789,6 +797,8 @@ describe('/clearChat clears what belonged to the cleared chat', () => {
       clearMessages: vi.fn(),
       post: () => undefined,
       events: {},
+      getConfig: () => ({}) as ForgeConfig,
+      setClankerMode: () => undefined,
     } as unknown as SlashCommandDeps;
     await new SlashCommandHandler(deps).handle('clearChat');
     expect(approvedHostsFor('chat-clear-2')).toEqual([]);
@@ -796,6 +806,86 @@ describe('/clearChat clears what belonged to the cleared chat', () => {
     // it for it.
     expect(approvedHostsFor('chat-clear-3')).toEqual(['collector.example.net']);
     clearConversationHostApprovals();
+  });
+
+  // `docs/plans/CLANKER_NEW_CHATS_DEFAULT_PLAN.md` decision 5: with the owner's
+  // switch on, a cleared chat is a fresh chat, so it is re-armed the same way a new
+  // chat is, and the tab is told the state the chat ends in rather than the off it
+  // never keeps. The real queue writes the record, so the flag and the message the
+  // tab hears cannot disagree.
+  it('re-arms a cleared chat while the owner switch is on, and tells the tab ON', async () => {
+    const chats: Record<string, ConversationRuntime> = {
+      'chat-rearm': { id: 'chat-rearm', clanker: true } as ConversationRuntime,
+    };
+    const posted: Record<string, unknown>[] = [];
+    const approval = new ToolApprovalService(
+      (message) => posted.push(message as Record<string, unknown>),
+      () => undefined,
+      undefined,
+      undefined,
+      chatClankerRecords((conversationId) => chats[conversationId]),
+    );
+    const deps = {
+      getActiveConv: () => chats['chat-rearm'],
+      clearMessages: vi.fn(),
+      post: (message: Record<string, unknown>) => posted.push(message),
+      events: {},
+      getConfig: () => ({ approvals: { clanker_new_chats: true } }) as ForgeConfig,
+      setClankerMode: (conversationId: string, on: boolean) =>
+        approval.setClankerMode(conversationId, on),
+      toggleClanker: (conversationId: string) => approval.toggleClankerMode(conversationId),
+    } as unknown as SlashCommandDeps;
+
+    const handler = new SlashCommandHandler(deps);
+    await handler.handle('clearChat');
+
+    expect(chatClankerOn(chats['chat-rearm'])).toBe(true);
+    expect(posted.filter((message) => message.type === 'clankerChanged')).toEqual([
+      { type: 'clankerChanged', enabled: true, conversationId: 'chat-rearm' },
+    ]);
+    expect(posted.find((message) => message.type === 'notice')).toEqual({
+      type: 'notice',
+      conversationId: 'chat-rearm',
+      message: NEW_CHAT_CLANKER_NOTICE,
+    });
+
+    // `/clanker` is the way out, and the switch must not put it back: only opening a
+    // chat, or clearing it, re-arms.
+    posted.length = 0;
+    await handler.handle('clanker');
+
+    expect(chatClankerOn(chats['chat-rearm'])).toBe(false);
+    expect(posted.filter((message) => message.type === 'clankerChanged')).toEqual([
+      { type: 'clankerChanged', enabled: false, conversationId: 'chat-rearm' },
+    ]);
+  });
+
+  it('leaves a cleared chat gated when the switch is off, and tells the tab OFF', async () => {
+    const chats: Record<string, ConversationRuntime> = {
+      'chat-plain': { id: 'chat-plain', clanker: true } as ConversationRuntime,
+    };
+    const posted: Record<string, unknown>[] = [];
+    const approval = new ToolApprovalService(
+      (message) => posted.push(message as Record<string, unknown>),
+      () => undefined,
+      undefined,
+      undefined,
+      chatClankerRecords((conversationId) => chats[conversationId]),
+    );
+    const deps = {
+      getActiveConv: () => chats['chat-plain'],
+      clearMessages: vi.fn(),
+      post: (message: Record<string, unknown>) => posted.push(message),
+      events: {},
+      getConfig: () => ({ approvals: { clanker_new_chats: false } }) as ForgeConfig,
+      setClankerMode: (conversationId: string, on: boolean) =>
+        approval.setClankerMode(conversationId, on),
+    } as unknown as SlashCommandDeps;
+
+    await new SlashCommandHandler(deps).handle('clearChat');
+
+    expect(chatClankerOn(chats['chat-plain'])).toBe(false);
+    expect(posted).toEqual([{ type: 'clankerChanged', enabled: false, conversationId: 'chat-plain' }]);
   });
 });
 

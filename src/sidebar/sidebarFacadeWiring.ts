@@ -6,6 +6,7 @@
  */
 
 import type { IBackendPool } from '../backend/BackendPool';
+import type { ForgeConfig } from '../config/types';
 import { findConversation, type SidebarRuntime } from './sessionTypes';
 import type { SidebarRuntimeParts } from './sidebarWiring';
 import type { UserQuestionService } from './UserQuestionService';
@@ -17,6 +18,7 @@ import type { AskAgentRequest, AskAgentResult } from '../agentLinks/askAgentServ
 import type { AgentLink } from '../agentLinks/chatAgentLinks';
 import { reportedContextTokens, scaleContextParts } from '../util/contextBudget';
 import { appendDisplayNotice } from './transcriptMutations';
+import { armNewChatClanker, clankerNewChatsFor } from './chatClanker';
 import { bridgeSurface } from '../agentBus/agentBridgeRegistry';
 
 export interface SidebarFacadeDeps {
@@ -32,6 +34,10 @@ export interface SidebarFacadeDeps {
   unloadModels: () => Promise<void>;
   restartModel: (modelName: string) => Promise<void>;
   workspaceRoot: string | undefined;
+  /** The live config, read at open time so a policy edit applies to the next chat.
+   *  Only `approvals.clanker_new_chats` is read here: the owner's switch that says
+   *  whether a chat the OWNER opens starts in Clanker (`chatClanker.ts`). */
+  getConfig: () => ForgeConfig;
   persistSession: () => void;
   postSessionSync: () => void;
   postConversationNotice: (conversationId: string, message: string) => void;
@@ -56,12 +62,35 @@ export function createSidebarHostFacade(deps: SidebarFacadeDeps): ForgeHostFacad
       if (conversation && options.openedBy) {
         bridgeSurface()?.inherit(options.openedBy, conversation.id);
         conversation.opened_by = options.openedBy;
-        // The worker runs under the rules of the chat that opened it; only an owner-armed chat can pass Clanker on.
-        // `clanker: false` (C4) is the one way a tool takes that inheritance
-        // away: the chat is simply never armed, and `chatClanker.ts` reads an
-        // unarmed record as off, so there is no second flag to unwind.
-        if (options.clanker !== false && agentLoop.getClankerMode(options.openedBy))
-          agentLoop.setClankerMode(conversation.id, true);
+      }
+      // One decision for every chat this seam opens (`chatClanker.ts`). A worker a tool
+      // opened (`openedBy` set) keeps the rule it has always had: it runs under the
+      // rules of the chat that opened it, and only an owner-armed chat can pass Clanker
+      // on. `clanker: false` (C4) is the one way a tool takes that inheritance away:
+      // the chat is simply never armed, and `chatClanker.ts` reads an unarmed record as
+      // off, so there is no second flag to unwind. With no `openedBy` the chat was
+      // opened by the owner (Telegram, the bus's `say --new`, local setup), and the
+      // owner's switch decides it.
+      const armed = armNewChatClanker(
+        conversation,
+        {
+          clankerNewChats: clankerNewChatsFor(deps.getConfig()),
+          ...(options.openedBy
+            ? {
+                openedBy: options.openedBy,
+                parentArmed: agentLoop.getClankerMode(options.openedBy),
+              }
+            : {}),
+          ...(options.clanker === false ? { clankerRefused: true } : {}),
+        },
+        {
+          setClankerMode: (conversationId, on) => agentLoop.setClankerMode(conversationId, on),
+          showConversationNotice: deps.postConversationNotice,
+        },
+      );
+      // Both the opener link and an armed flag have to reach disk before this returns:
+      // a chat opened from outside the webview has no turn running to carry the save.
+      if (conversation && (options.openedBy || armed)) {
         deps.persistSession();
         deps.postSessionSync();
       }

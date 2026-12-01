@@ -43,6 +43,7 @@ import type { ForgeHostFacade } from './ForgeHostFacade';
 import { createSidebarHostFacade } from './sidebarFacadeWiring';
 import { bridgeConversationWriter, bridgeReplySender } from './bridgeSidebarHooks';
 import { agentLinkFacadeDeps } from './agentLinkFacadeDeps';
+import { armNewChatClanker, clankerNewChatsFor } from './chatClanker';
 import { statusRowProgress } from './turnMirrorWiring';
 import { ResidencyPoller } from './ResidencyPoller';
 import type { UserQuestionService } from './UserQuestionService';
@@ -217,6 +218,7 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
       pool,
       questions,
       notifications,
+      getConfig: () => this.config,
       persistConversation: (conversationId) => void this.persistSession(conversationId),
       interrupt: (conversationId) => this.promptRouter.interruptForSteering(conversationId),
       unloadModels: () => this.unloadModels(),
@@ -299,7 +301,11 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
   keep = (): Promise<void> => this.checkpointActions.keep();
   canUndo = (): boolean => this.checkpointActions.canUndo();
   async newConversation(): Promise<void> {
-    this.tabs.create();
+    // The owner's switch (`approvals.clanker_new_chats` in policy.yaml) opens every
+    // chat this button and `/new` start in Clanker; `chatClanker.ts` holds the rule.
+    const created = this.tabs.create();
+    const on = clankerNewChatsFor(this.config);
+    armNewChatClanker(created, { clankerNewChats: on }, this.hostFacade);
   }
 
   /** Stable addressed seam for the extension-scoped remote runtime. */
@@ -317,14 +323,10 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
 
   startAgentAsk: StartAgentAsk = (id, request) => this.agentAsker.start(id, request);
 
-  clearChat(): void {
-    this.tabs.clearActive();
-  }
+  clearChat = (): void => this.tabs.clearActive();
 
   /** Change the active conversation's model and finish any old-backend release. */
-  async switchModel(name: string | null): Promise<void> {
-    await this.tabs.pinModel(name);
-  }
+  switchModel = async (name: string | null): Promise<void> => this.tabs.pinModel(name);
 
   submitPrompt = (text: string, attachments?: AttachmentData[]): Promise<void> =>
     this.send.submitExternal(text, attachments);
@@ -339,11 +341,8 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
   }
 
   /** Unload only one chat's model (default: the active tab). Throws on refusal. */
-  unloadConversationModel(
-    conversationId?: string,
-  ): Promise<{ model: string; wasLoaded: boolean; serverStopped?: boolean }> {
-    return this.tabs.unloadModelOf(conversationId ?? this.getActive().id);
-  }
+  unloadConversationModel = (conversationId?: string) =>
+    this.tabs.unloadModelOf(conversationId ?? this.getActive().id);
 
   /** Addressed lifecycle seam for owner-authenticated remote controls: release, then start the way a turn reaches the model — a managed external server (Strata) goes through `prepareExternal`, never the llama-server spawn. */
   async restartModel(modelName: string): Promise<void> {

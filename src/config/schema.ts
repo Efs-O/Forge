@@ -155,6 +155,10 @@ const ApprovalsConfigSchema = z
       .optional(),
     jobs: z.record(z.string().min(1), ApprovalAllowListSchema).optional(),
     unattended_bus: ApprovalAllowListSchema.optional(),
+    /** Owner switch: every chat the OWNER opens starts in Clanker. Absent means
+     *  off, and this is not on by default for a new install. A chat a tool opens
+     *  (`message_chat action:"new"`) keeps following its parent, not this switch. */
+    clanker_new_chats: z.boolean().optional(),
   })
   .strict()
   .optional();

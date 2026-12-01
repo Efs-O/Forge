@@ -82,6 +82,32 @@ permissions:
     expect(config.permissions?.fs?.write).toBe(true);
   });
 
+  // `docs/plans/CLANKER_NEW_CHATS_DEFAULT_PLAN.md`: the switch that opens every chat
+  // the owner starts in Clanker is an approval policy key, so it lives only in the
+  // owner's file. This is the CI row of that plan's ledger.
+  it('loads approvals.clanker_new_chats from policy.yaml', () => {
+    const { configDir, policyPath } = pair(BASE_CONFIG, 'approvals:\n  clanker_new_chats: true\n');
+    expect(loadConfig(configDir, { policyPath }).approvals?.clanker_new_chats).toBe(true);
+  });
+
+  it('reads an absent approvals.clanker_new_chats as off, not as on', () => {
+    const { configDir, policyPath } = pair(BASE_CONFIG, 'approvals:\n  always: []\n');
+    expect(loadConfig(configDir, { policyPath }).approvals?.clanker_new_chats).toBeUndefined();
+  });
+
+  it('refuses an approvals.clanker_new_chats that is not a real boolean', () => {
+    const { configDir, policyPath } = pair(BASE_CONFIG, 'approvals:\n  clanker_new_chats: yes please\n');
+    expect(() => loadConfig(configDir, { policyPath })).toThrow();
+  });
+
+  it('refuses approvals in config.yaml once policy.yaml exists', () => {
+    const { configDir, policyPath } = pair(
+      `${BASE_CONFIG}approvals:\n  clanker_new_chats: true\n`,
+      'permissions:\n  fs:\n    write: true\n',
+    );
+    expect(() => loadConfig(configDir, { policyPath })).toThrow('config.yaml holds');
+  });
+
   it('rejects agent_bridge in config even before policy migration', () => {
     const { configDir, policyPath } = pair(
       `${BASE_CONFIG}\nagent_bridge: { enabled: false }\n`,

@@ -142,6 +142,9 @@ export interface ForgeConfig {
     always?: Array<{ key: string; workspace?: string }>;
     jobs?: Record<string, { allow: string[] }>;
     unattended_bus?: { allow: string[] };
+    /** Owner switch (`~/.forge/policy.yaml`): open every chat the OWNER opens in
+     *  Clanker. Absent means off. Tool-opened workers follow their parent instead. */
+    clanker_new_chats?: boolean;
   };
   /**
    * Named engine definitions from `~/.forge/policy.yaml` (`policySchema.ts`).
