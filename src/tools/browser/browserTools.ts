@@ -1,57 +1,27 @@
-import * as fs from 'fs/promises';
-import * as path from 'path';
 import type { ForgeConfig } from '../../config/types';
-import { writeFileAtomic } from '../../util/atomicWrite';
 import type { RegisteredTool, ToolApprovalMetadata } from '../ToolRegistry';
 import {
   BrowserSessionManager,
   getBrowserSessionManager,
   webOriginOf,
-  type BrowserChannel,
   type BrowserSessionOptions,
-  type BrowserTab,
 } from './BrowserSessionManager';
 import { makeBrowserActionTools } from './browserActionTools';
-import { screenshotDirectory } from './screenshotPaths';
-
-type GetConfig = () => ForgeConfig;
+import { tabLabel, type BrowserToolContext } from './browserToolHelpers';
 
 /**
- * Screenshots live under the user's home Forge dir, never the workspace's
- * `.forge/` (plan §4.3): desktop captures can hold secrets, and a repo's
- * `.forge/` is gitignored in Forge but not in other repos the agent works in.
- * The path itself, the `FORGE_SCREENSHOT_DIR` override that keeps the
- * integration tests out of it, and the delete that takes a chat's captures
- * with the chat are all in `screenshotPaths.ts` — the webview's image roots,
- * `send_file` and the chat purge read that file, not this one.
- *
- * Written atomically so a failed write never leaves a torn PNG (ledger row).
+ * The screenshot writer, the tab label, the vision refusal and the shared
+ * context shape live in `browserToolHelpers.ts` (plan Phase 2C-1): this file
+ * and `browserActionTools.ts` both need them, and importing them from here
+ * while this file imports `makeBrowserActionTools` back was the runtime cycle.
+ * Re-exported so every existing import site keeps resolving unchanged —
+ * `desktopTools.ts`, the screenshot/vision-refusal unit tests, and the
+ * `vi.mock('…/browserTools')` seams the desktop capture tests install.
  */
-export async function saveScreenshot(
-  conversationId: string | undefined,
-  png: Buffer,
-): Promise<string> {
-  const dir = screenshotDirectory(conversationId);
-  await fs.mkdir(dir, { recursive: true });
-  const stamp = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-  const finalPath = path.join(dir, `${stamp}.png`);
-  await writeFileAtomic(finalPath, png, { mode: 0o600 });
-  return finalPath;
-}
+export { saveScreenshot, tabLabel, visionRefusal } from './browserToolHelpers';
+export type { BrowserToolContext } from './browserToolHelpers';
 
-export function tabLabel(tab: BrowserTab): string {
-  return `${tab.id} ("${tab.title || tab.url || 'untitled'}")`;
-}
-
-/** The screenshot tools' refusal on a non-vision model (B8 single source). */
-export function visionRefusal(modelName: string): string {
-  return (
-    `Error: this tool needs a vision model; the active model "${modelName}" is not configured ` +
-    'for vision (llama.cpp: set mmproj_path; other providers: declare the vision capability). ' +
-    'For webpage appearance, use render_html_to_image console output; ' +
-    'to inspect screenshots, ask the user to switch to a vision-capable model.'
-  );
-}
+type GetConfig = () => ForgeConfig;
 
 /**
  * Launch the browser, racing against the caller's abort so a cancelled turn
@@ -82,31 +52,6 @@ async function launchOrAbort(
     await mgr.close().catch(() => undefined);
     throw new Error('browser_open cancelled');
   }
-}
-
-/**
- * Shared state + closures for the browser tool family. Built once per
- * registration and passed to both the session tools and the action tools, so
- * the origin-approval bookkeeping has a single owner (plan §4.7).
- */
-export interface BrowserToolContext {
-  mgr: BrowserSessionManager;
-  channel: () => BrowserChannel;
-  headless: () => boolean;
-  /** First navigation to a new origin asks once per session. */
-  originApproval: (args: Record<string, unknown>) => ToolApprovalMetadata | undefined;
-  /** Input tools: consequential hint, else first-action-on-new-origin gate. */
-  inputApproval: (
-    toolName: string,
-  ) => (args: Record<string, unknown>) => ToolApprovalMetadata | undefined;
-  /**
-   * Mark the origin of the tab the input targets (`args.tab_id`, else active)
-   * as approved. Call it BEFORE the action: an action that navigates must not
-   * auto-approve the origin it lands on, which the user never saw.
-   */
-  markTargetOrigin: (args: Record<string, unknown>) => void;
-  markUrlOrigin: (url: string) => void;
-  str: (args: Record<string, unknown>, key: string) => string | undefined;
 }
 
 export function buildBrowserToolContext(
