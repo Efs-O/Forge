@@ -342,7 +342,7 @@ describe('the prompt and web_search agree about an empty search', () => {
   it('leaves web_search to carry the confirm-an-empty-result rule itself', () => {
     const search = makeWebSearchTool({} as never, { provider: 'duckduckgo' });
     expect(search.definition.function.description).toBe(
-      'Search the web using duckduckgo; confirm a DuckDuckGo empty result with another provider.',
+      'Search the web. Omit `provider` to use the configured one; if one provider returns nothing, retry with the other.',
     );
   });
 });

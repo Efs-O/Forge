@@ -35,7 +35,9 @@ export function makeWebSearchTool(
       type: 'function',
       function: {
         name: 'web_search',
-        description: `Search the web using ${cfg.provider}; confirm a DuckDuckGo empty result with another provider.`,
+        description:
+          'Search the web. Omit `provider` to use the configured one; if one provider returns ' +
+          'nothing, retry with the other.',
         parameters: {
           type: 'object',
           properties: {
@@ -43,7 +45,7 @@ export function makeWebSearchTool(
             provider: {
               type: 'string',
               enum: SEARCH_PROVIDERS,
-              description: 'Optional provider for this search.',
+              description: 'Provider for this search. Omit it to use the configured one.',
             },
           },
           required: ['query'],
