@@ -227,6 +227,30 @@ describe('unknown tool name hints', () => {
     }
   });
 
+  // 2026-12-01 (AGENT_HANDOFF_SIMPLIFY_PLAN.md G): the three background-job tools
+  // merged into `execution`. `monitor_execution` is the name saved sessions and other
+  // agents still write most, so the note has to name the action, not just the tool.
+  // `background` is eager, so the replacement is advertised on every request; the
+  // hint still names the load step because `isLazyGroupActive` only reports explicit
+  // activations, and loading an eager group is a no-op rather than a wrong answer.
+  it('retires the three background-job tools into execution with the action that replaces each', async () => {
+    const registry = new ToolRegistry();
+    registry.register(tool('execution'));
+    registry.register(tool('load_tool_group', { advertise: hasAvailableLazyGroup }));
+
+    for (const [retired, action] of [
+      ['list_executions', 'list'],
+      ['monitor_execution', 'watch'],
+      ['stop_execution', 'stop'],
+    ] as const) {
+      expect(await dispatchUnknown({ name: retired, registry }), retired).toBe(
+        `Error: unknown tool "${retired}"; it was replaced by "execution" ` +
+          `(action: "${action}"); group "background" is unloaded; ` +
+          'call load_tool_group with "background".',
+      );
+    }
+  });
+
   it('keeps the load_tool_group instruction for a retired lazy-group tool', async () => {
     const registry = new ToolRegistry();
     registry.register(tool('git_read'));

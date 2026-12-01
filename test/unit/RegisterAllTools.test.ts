@@ -111,7 +111,7 @@ const CORE_TOOL_NAMES = [
   'find_files',
   'list_directory',
   'shell',
-  'monitor_execution',
+  'execution',
   'update_plan',
   'read_tool_result',
   'ask_user',
