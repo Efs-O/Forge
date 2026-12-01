@@ -1,5 +1,28 @@
 # Forge — Recent Changes
 
+## 0.17.242
+
+**The agent-bus how-to is a skill now, not part of every turn.** The workspace
+agent note carried 6 KB of bridge verbs and rules that every coding agent in the
+workspace paid for on every single turn. They move verbatim into a new
+`forge-agent-bus` skill, which a CLI agent loads only when it needs them, and the
+note keeps who-does-what, state and approvals plus one line naming the skill: from
+11 KB down to about 5 KB.
+
+**The mesh hands its skills to the CLI agents.** While the mesh is on, Forge
+copies `forge-agent-bus` and `hf-download` into `~/.claude/skills/` for Claude
+Code and `~/.agents/skills/` for Codex and Copilot, under the same consent as the
+agent note. Each folder carries a `.forge-managed` marker, so Forge only ever
+replaces or removes a folder it installed, and one the owner wrote by hand is
+reported and left alone; uninstall takes Forge's copies back out through the note
+registry. New command **Forge: Update Agent Notes in All Workspaces** rewrites the
+marked note block in every file that registry says Forge wrote, not just this
+window's, reading each workspace's config path and mesh state from the block
+already in the file — so a workspace whose mesh is off, or that nobody has opened
+since the note text changed, still gets the current short note. Text outside the
+markers is never touched, a block the owner deleted stays deleted, and a block
+with no State or Config line is reported and left as it is.
+
 ## 0.17.241
 
 **0.17.239 and 0.17.240 were never published.** The 0.17.239 publish run failed
