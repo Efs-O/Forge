@@ -66,16 +66,20 @@ describe('the shell refuses the bus path for opening a chat', () => {
 
   it('reaches the model as that sentence and nothing else', async () => {
     const tool = makeShellTool({});
-    await expect(
-      tool.handler({ command: 'forge.sh say claude --new' }, { beforeMutate: () => {} }),
-    ).rejects.toThrow(C4_REFUSAL);
+    // `toBe`, not `toThrow`: a prefix such as `shell: ` would pass a substring
+    // match, and the plan pins the sentence whole.
+    const message = await tool
+      .handler({ command: 'forge.sh say claude --new' }, { beforeMutate: () => {} })
+      .then(() => undefined, (error: unknown) => (error as Error).message);
+    expect(message).toBe(C4_REFUSAL);
     // Clanker does not answer a deny-list stop, armed chat or not.
-    await expect(
-      tool.handler(
+    const armed = await tool
+      .handler(
         { command: 'forge.sh say claude --new' },
         { beforeMutate: () => {}, conversationId: 'chat-1', clankerMode: true },
-      ),
-    ).rejects.toThrow(C4_REFUSAL);
+      )
+      .then(() => undefined, (error: unknown) => (error as Error).message);
+    expect(armed).toBe(C4_REFUSAL);
   });
 
   it('is counted as the deny list in the gate log, not as a key wall', () => {

@@ -80,7 +80,7 @@ function conversation(
  *  load a second set of weights, `cloudy` bills per call, `strata` and
  *  `strata-alt` are managed engines on two endpoints, and `strata-twin` is a second
  *  config entry for the SAME server process. */
-function config(models?: ForgeConfig['models']): ForgeConfig {
+function config(models?: ForgeConfig['models'], newChatsPerHour?: number): ForgeConfig {
   return {
     models:
       models ??
@@ -108,7 +108,16 @@ function config(models?: ForgeConfig['models']): ForgeConfig {
       ] as ForgeConfig['models']),
     active_model: 'primary',
     llama_server: {} as ForgeConfig['llama_server'],
-    permissions: { chats: { new_chat: true, steer: false } },
+    // The owner's dial on how many workers one chat may open. A test that wants
+    // to prove a refused call burned nothing sets it to 1: the next `new` that
+    // should pass then either passes or reads as the limit.
+    permissions: {
+      chats: {
+        new_chat: true,
+        steer: false,
+        ...(newChatsPerHour ? { new_chats_per_hour: newChatsPerHour } : {}),
+      },
+    },
   };
 }
 
@@ -295,6 +304,77 @@ describe('C2: the external-engine primary holds the GPU', () => {
   });
 });
 
+/** What a `message_chat` call answers, whichever way the handler ends it. Today a
+ *  refusal is a returned string; a throw would reach the model as the same words,
+ *  so the assertion is about the sentence, not the mechanism that carries it. */
+async function sayNew(
+  tool: ReturnType<typeof makeMessageChatTool>,
+  args: Record<string, unknown>,
+  ctx: ToolHandlerContext,
+): Promise<string> {
+  return await tool.handler(args, ctx).then(
+    (text) => String(text),
+    (error: unknown) => (error instanceof Error ? error.message : String(error)),
+  );
+}
+
+describe('C2 through the handler: an external-engine primary holds the GPU', () => {
+  it.each([
+    { mode: 'attended' as const, unattended: false },
+    { mode: 'unattended' as const, unattended: true },
+  ])(
+    'refuses a second local model for an $mode sender, word for word, and starts nothing',
+    async ({ unattended }) => {
+      const marker = unattended
+        ? unattendedConversations.mark('sender', { jobId: 'nightly', jobName: 'Nightly' })
+        : undefined;
+      try {
+        // The sender runs on a managed external engine, and the new-chat dial is
+        // at 1, so a counter this call burned would show up as the limit on the
+        // call that comes after it. The worker settles inside its delivery, which
+        // is what lets the unattended follow-up return instead of waiting.
+        const { tool, sidebar, facade } = rig({
+          senderModel: 'strata',
+          newChatsPerHour: 1,
+          answer: 'done',
+          settleInsideDelivery: { kind: 'completed', finalText: 'done' },
+        });
+        const refusal = await sayNew(
+          tool,
+          { action: 'new', message: 'Review this.', model: 'worker' },
+          context(),
+        );
+        expect(refusal).toBe(C2_REFUSAL);
+        // Nothing was started: no chat, no first message, and the chat-cap
+        // preflight never ran, so nothing was counted.
+        expect(facade.createConversation).not.toHaveBeenCalled();
+        expect(sidebar.deliverChatMessage).not.toHaveBeenCalled();
+        expect(facade.chatCapBlockers).not.toHaveBeenCalled();
+        // The counter this refusal did not burn: the same chat, on its own model,
+        // has nothing to refuse, so the one chat the dial allows is still open to
+        // it. Had the refusal counted, this would read as the limit instead.
+        const after = await sayNew(tool, { action: 'new', message: 'Own model.' }, context());
+        expect(after).toContain('Opened');
+        // The mode is real, not a flag the handler ignored: an unattended opener
+        // got the worker's answer inside its own result, an attended one did not.
+        expect(after).toContain(unattended ? 'answered:' : 'model strata');
+        expect(facade.createConversation).toHaveBeenCalledTimes(1);
+        // Control on the dial itself: the second new chat in the same window is
+        // the limit, so the pass above proves the refusal counted nothing, rather
+        // than a dial that never bites.
+        const second = await sayNew(tool, { action: 'new', message: 'One too many.' }, context());
+        expect(second).toContain('new-chat-per');
+        // Control on the zero above: the cap check the refusal skipped does run
+        // on a real attempt (once, for the one chat that got that far), so the
+        // earlier zero is the refusal, not a fake that never fires.
+        expect(facade.chatCapBlockers).toHaveBeenCalledTimes(1);
+      } finally {
+        marker?.dispose();
+      }
+    },
+  );
+});
+
 describe('C1: the model-slot check', () => {
   const realReason =
     'No free backend slot for delegation target "second": all 1 slot(s) are in use ' +
@@ -353,17 +433,25 @@ describe('C1: the model-slot check', () => {
 
 /** What `message_chat action:new` reaches the sidebar through, with the two pieces
  *  C3 needs: a created chat that can be settled, and an answer that can be read
- *  back out of it the way `view` reads it. */
+ *  back out of it the way `view` reads it. The sender's own model and the
+ *  new-chat dial are settable so a refusal's "costs nothing" claim can be shown
+ *  against the same fakes that let a call through. */
 function rig(options: {
   answer?: string;
   /** Fire the worker's settle from inside `deliverChatMessage`, before the
    *  delivery promise resolves — the shape a worker that answers fast really is. */
   settleInsideDelivery?: ForgeRequestOutcome;
   clanker?: boolean;
+  /** What this chat runs on, as the sidebar reports it. */
+  senderModel?: string;
+  /** The owner's dial on new chats per window, so a test can prove a refused
+   *  call burned none: with 1, the next `new` that should pass reads as either
+   *  a pass or the limit. */
+  newChatsPerHour?: number;
 } = {}) {
   const state: ForgeHostStatus = {
     activeConversationId: 'sender',
-    conversations: [conversation('sender', 'Sender')],
+    conversations: [conversation('sender', 'Sender', options.senderModel ?? 'primary')],
     requestChains: [],
     streamingConversationIds: [],
   };
@@ -379,18 +467,20 @@ function rig(options: {
   const recentExchanges = vi.fn((_id: string, _limit: number) =>
     options.answer === undefined ? [] : [{ prompt: 'the task', answer: options.answer }],
   );
+  const chatCapBlockers = vi.fn(() => []);
+  const facade = {
+    status: () => state,
+    emitHostActivity: vi.fn(),
+    chatCapBlockers,
+    createConversation,
+    setConversationModel: vi.fn(async () => undefined),
+    applyAutoTitle: vi.fn(() => true),
+    recentExchanges,
+    showConversationNotice: vi.fn(),
+    clankerMode: (id: string) => options.clanker === true && id !== 'worker',
+  };
   const sidebar = {
-    getHostFacade: () => ({
-      status: () => state,
-      emitHostActivity: vi.fn(),
-      chatCapBlockers: vi.fn(() => []),
-      createConversation,
-      setConversationModel: vi.fn(async () => undefined),
-      applyAutoTitle: vi.fn(() => true),
-      recentExchanges,
-      showConversationNotice: vi.fn(),
-      clankerMode: (id: string) => options.clanker === true && id !== 'worker',
-    }),
+    getHostFacade: () => facade,
     deliverChatMessage: vi.fn(async (_text: string, id: string) => {
       if (options.settleInsideDelivery) {
         // Synchronous on purpose: `notifyConversationSettled` invokes its
@@ -403,9 +493,9 @@ function rig(options: {
   } as unknown as MessageChatSidebar;
   const tool = makeMessageChatTool({
     getSidebar: () => sidebar,
-    getConfig: () => config(),
+    getConfig: () => config(undefined, options.newChatsPerHour),
   });
-  return { state, sidebar, tool, created };
+  return { state, sidebar, tool, created, facade };
 }
 
 function context(conversationId = 'sender', signal?: AbortSignal): ToolHandlerContext {
