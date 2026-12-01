@@ -85,7 +85,6 @@ overlaps with an existing owner, extend the owner instead.
 | Context-trim policy and per-conversation hysteresis state | `src/agent/toolResultContext.ts` |
 | Per-round chat request assembly (native vs fallback tools, thinking kwargs, sampling, output cap) | `src/agent/buildRoundRequest.ts` |
 | Tool-calling loop input and result contracts | `src/agent/toolCallingLoopTypes.ts` |
-| Reasoning runaway detection (repetition loop and character cap, per request) | `src/agent/reasoningRunawayGuard.ts` |
 | Once-per-run nudge when a round's answer is unparsed tool-call markup | `src/agent/brokenToolCallMarkup.ts` |
 | Local backend startup turn                           | `src/sidebar/ProviderTurn.ts`            |
 | Cloud provider turn: token resolve and direct API call | `src/sidebar/cloudProviderTurn.ts` |
@@ -934,7 +933,7 @@ overlaps with an existing owner, extend the owner instead.
 | Spoken command grammar + gate correlation        | `src/voice/VoiceGrammar.ts`            |
 | Voice session-log events                         | `src/voice/VoiceAudit.ts`              |
 | Voice audit JSONL writer                         | `src/voice/VoiceAuditFileSink.ts`      |
-| Tier A STT test double                           | `src/voice/FakeWhisperRunner.ts`       |
+| Tier A STT test double                           | `test/support/FakeWhisperRunner.ts`    |
 | Spoken pronunciation of technical tokens         | `src/voice/SpeechLexicon.ts`           |
 | Pronunciation lexicon data                       | `src/voice/lexicon.json`               |
 | whisper.cpp process + argv                       | `src/voice/WhisperCppRunner.ts`        |
@@ -1025,7 +1024,6 @@ the configured override stays the existing `video.ffmpeg_path` key.
 | Agent-bus client script (`~/.forge/agent-bus/forge.sh`)    | `src/agentBus/forge.sh` (bundled as text by busContent.ts)     |
 | Claude session registry + peer-pipe delivery, transcript existence, liveness check | `src/agentBus/claudePeer.ts` |
 | One-shot Claude Code session reopen across a VS Code window reload | `src/agentBus/claudeReopen.ts`                                  |
-| Claude delivery via a `claude -p` relay (opt-in)           | `src/agentBus/claudeRelay.ts`                                  |
 | Inbound agent messages → Forge turns (queue)               | `src/agentBus/agentInbox.ts`                                   |
 | Inbound queue mid-turn eligibility, release + arrival listeners | `src/agentBus/agentInboxMidTurn.ts`                          |
 | Inbound queue scan serialization and rescan scheduling      | `src/agentBus/agentInboxScanScheduler.ts`                     |

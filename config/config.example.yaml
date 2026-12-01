@@ -1122,11 +1122,6 @@ agent_bus:
   # claude_model: opus
   # claude_effort: high
   # copilot_model: auto
-  # How Forge reaches Claude Code: `pipe` is Forge's own stream-json pipe;
-  # `relay` runs a billed `claude -p` per message instead, for a Claude Code
-  # build that does not speak the pipe. `relay_model` is used only then.
-  # claude_transport: pipe     # pipe | relay
-  # relay_model: haiku         # the model the relay asks
 
 # Linked agent delivery behavior. By default a linked session's panel is opened
 # before each ask, then Forge waits briefly for its live adapter.

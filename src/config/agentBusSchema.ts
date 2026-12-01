@@ -15,14 +15,8 @@ export const AgentBusConfigSchema = z
     /** The Claude session asked when a call names none (its /rename name).
      *  Unset: the only live session open in this workspace. */
     claude_session: z.string().min(1).max(60).optional(),
-    /** `pipe`: write to the session's own message pipe (free, instant).
-     *  `relay`: a one-shot `claude -p` sends it with SendMessage (~$0.10 each),
-     *  for a Claude Code whose pipe format Forge does not speak. */
-    claude_transport: z.enum(['pipe', 'relay']).default('pipe'),
-    /** Claude executable for the relay: a bare name on PATH or an absolute path. */
+    /** Claude Code executable: a bare name on PATH or an absolute path. */
     claude_cli: z.string().min(1).default('claude'),
-    /** Model the relay runs; it only calls SendMessage, so the cheapest works. */
-    relay_model: z.string().min(1).default('haiku'),
     /** Thread id of an open Codex session (`codex resume <id>` in a terminal,
      *  with a writable sandbox that includes the bus folder). Needed only for
      *  `ask_agent` with `agent: codex`. */

@@ -67,7 +67,7 @@ describe('the example config covers the keys the schema accepts', () => {
     expect(topLevelKeys.length).toBeGreaterThan(30);
     expect(permissionKeys).toContain('secret_paths');
     expect(permissionKeys).toContain('chats');
-    expect(agentBusKeys).toContain('claude_transport');
+    expect(agentBusKeys).toContain('claude_cli');
     expect(agentBusKeys.length).toBeGreaterThan(10);
   });
 
@@ -86,7 +86,7 @@ describe('the example config covers the keys the schema accepts', () => {
     expect(missing).toEqual([]);
   });
 
-  it('shows every agent_bus key, including the paid relay and the model picks', () => {
+  it('shows every agent_bus key, including the CLI executables and the model picks', () => {
     const missing = agentBusKeys
       .filter((key) => !mentionsNested(key))
       .map((key) => `config.example.yaml never shows \`agent_bus.${key}\``);

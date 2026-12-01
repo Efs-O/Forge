@@ -169,7 +169,7 @@ describe('sendPeerMessage', () => {
     const pipe = pipePath();
     await expect(
       sendPeerMessage(live('s', pipe, { peerProtocol: 2 }), 'Forge', 'x', dir),
-    ).rejects.toThrow(/protocol 2.*claude_transport: relay/);
+    ).rejects.toThrow(/protocol 2.*Update Forge or Claude Code/);
     await expect(sendPeerMessage(live('s', pipe), 'Forge', 'x', dir)).rejects.toThrow(
       /no message key/,
     );

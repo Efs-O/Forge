@@ -106,7 +106,7 @@ afterAll(({}, suite) => {
     }
     // Files the test left in the fake home go with it, but a child the test
     // started can still be holding it when this runs: a CLI driver spawns with
-    // `cwd: os.homedir()` (src/agentBus/codexDelivery.ts, claudeRelay.ts), and
+    // `cwd: os.homedir()` (src/agentBus/codexDelivery.ts), and
     // Windows refuses to remove a folder any process keeps as its working
     // directory. EBUSY/EPERM means "someone else has it", not "this test
     // failed": nothing in the fake home is ever checked for leaks, and the run

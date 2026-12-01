@@ -153,14 +153,12 @@ function readPeerToken(dir: string, session: ClaudeSession, pipe: string): strin
   } catch (err) {
     throw new Error(
       `\`${session.name}\` publishes no message key (${(err as NodeJS.ErrnoException).code ?? 'unreadable'}). ` +
-        'Its Claude Code may be too old or too new for Forge; set `agent_bus.claude_transport: relay`.',
+        'Its Claude Code may be too old or too new for Forge.',
     );
   }
   const token = (JSON.parse(raw) as { peerToken?: unknown }).peerToken;
   if (typeof token !== 'string' || !/^[0-9a-f]{32}$/.test(token)) {
-    throw new Error(
-      `\`${session.name}\`'s message key has an unexpected shape; set \`agent_bus.claude_transport: relay\`.`,
-    );
+    throw new Error(`\`${session.name}\`'s message key has an unexpected shape.`);
   }
   return token;
 }
@@ -191,7 +189,7 @@ export async function sendPeerMessage(
   if (session.peerProtocol !== PEER_PROTOCOL) {
     throw new Error(
       `\`${session.name}\` speaks peer protocol ${session.peerProtocol ?? 'none'}; Forge speaks ${PEER_PROTOCOL}. ` +
-        'Set `agent_bus.claude_transport: relay` until Forge is updated.',
+        'Update Forge or Claude Code so their peer protocol versions match.',
     );
   }
   const token = readPeerToken(dir, session, pipe);
