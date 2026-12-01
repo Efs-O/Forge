@@ -5,7 +5,14 @@ import {
   discoverAgentTargets,
 } from '../../src/agentLinks/agentTargets';
 import { makeAskAgentHandler, type AskAgentRuntime } from '../../src/agentLinks/askAgentService';
-import { makeListAgentTargetsTool } from '../../src/tools/listAgentTargetsTool';
+import { resolvesToConfiguredModel } from '../../src/config/modelReferences';
+import {
+  NO_OTHER_HANDOFF_TARGET,
+  currentModelLine,
+  handoffModelLines,
+  hasHandoffTargets,
+  makeListAgentTargetsTool,
+} from '../../src/tools/listAgentTargetsTool';
 import { makeAskAgentTool } from '../../src/tools/askAgentTool';
 import type { ForgeConfig } from '../../src/config/types';
 import type { ConversationRuntime } from '../../src/sidebar/sessionTypes';
@@ -127,7 +134,7 @@ describe('CLI target discovery and capabilities', () => {
       () => cwd,
     );
     const result = JSON.parse((await tool.handler({}, context)) as string);
-    expect(result.targets[0]).toMatchObject({
+    expect(result.cli_agents.targets[0]).toMatchObject({
       agent: 'codex',
       model: 'new-runtime-model',
       effort: 'ultra',
@@ -136,14 +143,14 @@ describe('CLI target discovery and capabilities', () => {
     await makeAskAgentTool({ getConfig: () => config, getStarter: () => start }).handler(
       {
         agent: 'codex',
-        target_id: result.targets[0].target_id,
+        target_id: result.cli_agents.targets[0].target_id,
         message: 'Review',
       },
       context,
     );
     expect(start).toHaveBeenCalledWith('tool-chat', {
       agent: 'codex',
-      targetId: result.targets[0].target_id,
+      targetId: result.cli_agents.targets[0].target_id,
       message: 'Review',
     });
   });
@@ -175,6 +182,131 @@ describe('CLI target discovery and capabilities', () => {
       ).handler({}, context)) as string,
     );
     expect('machine_note' in offRelay).toBe(false);
+  });
+});
+
+// The one list (AGENT_HANDOFF_SIMPLIFY_PLAN.md B): what a chat is TOLD it can
+// hand work to — the order it is told in, the cost tag that names each one, and
+// whether a name it was given actually resolves.
+describe('the one hand-off list', () => {
+  /** Three kinds at once: this chat's model on a managed external engine,
+   *  another local model with its own slot count, and a cloud-routed one. */
+  const handoffConfig = {
+    active_model: 'strata-coder',
+    llama_server: { n_parallel: 1 },
+    models: [
+      {
+        name: 'strata-coder',
+        provider: 'openai-compatible',
+        endpoint: 'http://127.0.0.1:8092/v1',
+        unload_path: 'N:/Strata/stop-coder.bat',
+      },
+      { name: 'inkling-mini', n_parallel: 4 },
+      { name: 'glm-cloud', provider: 'ollama' },
+    ],
+    agent_bus: { enabled: true, codex_cli: 'codex' },
+  } as unknown as ForgeConfig;
+
+  const context = { conversation: { id: 'handoff-list-chat' } } as ToolHandlerContext;
+  const list = async (cfg: ForgeConfig) =>
+    (await makeListAgentTargetsTool(() => cfg, () => cwd).handler({}, context)) as string;
+
+  it('names the current model first, then the other models, then the CLI agents', async () => {
+    const result = JSON.parse(await list(handoffConfig));
+    expect(Object.keys(result)).toEqual([
+      'current_model',
+      'models',
+      'cli_agents',
+      'errors',
+      'expires_in_minutes',
+      'usage',
+    ]);
+    expect(result.current_model).toEqual({
+      name: 'strata-coder',
+      note: "this chat's model, on an external engine: a worker on another local model replaces this one",
+    });
+    expect(JSON.stringify(result.models)).toBe(
+      '[{"name":"inkling-mini","kind":"local","note":"loads into GPU memory next to what is running; needs a free model slot"},{"name":"glm-cloud","kind":"cloud","note":"bills per call"}]',
+    );
+    expect(result.cli_agents.bus_on).toBe(true);
+    expect(result.cli_agents.targets[0]).toMatchObject({ agent: 'codex', kind: 'new_task' });
+  });
+
+  // An external engine is a cloud PROVIDER but a GPU user: naming it "bills
+  // per call" would send the caller to it for a cheap second opinion and get a
+  // refused load back.
+  it('calls an external engine a GPU holder, not a per-call bill', () => {
+    expect(handoffModelLines({ ...handoffConfig, active_model: 'inkling-mini' })).toEqual([
+      {
+        name: 'strata-coder',
+        kind: 'local',
+        note: 'on its own engine, which holds the GPU; it cannot start while another model is loaded',
+      },
+      { name: 'glm-cloud', kind: 'cloud', note: 'bills per call' },
+    ]);
+  });
+
+  it('answers with one line when nothing but this chat’s model is configured', async () => {
+    const solo = { active_model: 'solo', models: [{ name: 'solo' }] } as unknown as ForgeConfig;
+    expect(await list(solo)).toBe(NO_OTHER_HANDOFF_TARGET);
+  });
+
+  // A2: Forge's own models need no bus, and `discoverAgentTargets` throws
+  // without one, so the bus-off config must skip that source rather than
+  // answer its own list with an error.
+  it('lists the models without the bus, and marks the CLI section off', async () => {
+    const result = JSON.parse(await list({ ...handoffConfig, agent_bus: undefined }));
+    expect(result.cli_agents).toEqual({ bus_on: false, targets: [] });
+    expect(result.models.map((model: { name: string }) => model.name)).toEqual([
+      'inkling-mini',
+      'glm-cloud',
+    ]);
+  });
+
+  it('says what a second chat on this chat’s own model costs', () => {
+    const local = {
+      active_model: 'inkling-mini',
+      llama_server: { n_parallel: 1 },
+      models: [{ name: 'inkling-mini', n_parallel: 4 }, { name: 'other-local' }],
+    } as unknown as ForgeConfig;
+    expect(currentModelLine(local)?.note).toBe(
+      "this chat's model; a new chat on it loads nothing new. With 4 slots, a worker and this chat run side by side; with one, they take turns.",
+    );
+    expect(
+      currentModelLine({
+        ...local,
+        models: [{ name: 'inkling-mini' }, { name: 'other-local' }],
+      })?.note,
+    ).toBe(
+      "this chat's model; a new chat on it loads nothing new. With one slot, a worker and this chat take turns.",
+    );
+    expect(
+      currentModelLine({ active_model: 'ghost', models: [] } as unknown as ForgeConfig),
+    ).toEqual({ name: 'ghost', note: "this chat's model; it is not in the config's model list" });
+  });
+
+  it('advertises the list only when there is someone to reach', () => {
+    const solo = { active_model: 'solo', models: [{ name: 'solo' }] } as unknown as ForgeConfig;
+    expect(hasHandoffTargets(solo)).toBe(false);
+    expect(hasHandoffTargets({ ...solo, models: [...solo.models, { name: 'second' }] })).toBe(true);
+    expect(hasHandoffTargets({ ...solo, agent_bus: { enabled: true } })).toBe(true);
+    expect(hasHandoffTargets({ ...solo, agent_bridge: { enabled: true } })).toBe(true);
+    // A `provider: 'cli'` entry is not a model, and a CLI agent is reachable
+    // only through the bus: with the bus off it names nothing, so it must not
+    // make the list advertise.
+    expect(
+      hasHandoffTargets({
+        ...solo,
+        models: [...solo.models, { name: 'claude', provider: 'cli' }],
+      }),
+    ).toBe(false);
+  });
+
+  it('prints only names message_chat action:new model: accepts', async () => {
+    const result = JSON.parse(await list(handoffConfig));
+    const names: string[] = [result.current_model.name, ...result.models.map((m) => m.name)];
+    expect(names).toEqual(['strata-coder', 'inkling-mini', 'glm-cloud']);
+    for (const name of names) expect(resolvesToConfiguredModel(handoffConfig, name)).toBe(name);
   });
 });
 

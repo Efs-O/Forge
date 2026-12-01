@@ -274,7 +274,12 @@ import { makeMaximalRegistry } from '../support/maximalToolRegistry';
 // `set_checkin` out of the lazy `agents` group (AGENT_HANDOFF_SIMPLIFY_PLAN.md
 // decision 3). Measured on the maximal registry; the 70,600 ceiling is unchanged,
 // and the default request's own cost is recorded in the run report.
-const MEASURED_CHARS = 68_725;
+// 2026-12-01: 68,593 (-132) — lane 2's three shortening commits (-171: job
+// delete wording, ask_user/load_skill/web_fetch/web_search) plus this run's
+// step B (+39): `list_agent_targets` is now the one list of everyone a chat can
+// hand work to, so its description names the current model, the cost tag and
+// the bus mark it prints (AGENT_HANDOFF_SIMPLIFY_PLAN.md B).
+const MEASURED_CHARS = 68_593;
 // 2026-11-09: 64,954 (+64) after read_tool_result clarified that message_index
 // reads tool results and tool_call_id accepts a unique prefix.
 // Phase 3 STOP: the historical full 88-tool wire schema was 67,128 chars.
