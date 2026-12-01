@@ -279,7 +279,14 @@ describe('load_skill', () => {
     expect(fn.name).toBe('load_skill');
     expect(fn.parameters).toEqual({
       type: 'object',
-      properties: { name: { type: 'string', minLength: 1 } },
+      properties: {
+        name: {
+          type: 'string',
+          minLength: 1,
+          description:
+            'The skill to open, exactly as spelled in the skill catalog in your prompt.',
+        },
+      },
       required: ['name'],
       additionalProperties: false,
     });

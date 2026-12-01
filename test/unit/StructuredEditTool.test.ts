@@ -266,8 +266,16 @@ describe('apply_line_edits', () => {
         };
       }
     ).properties.operations.items;
-    expect(items.properties['expected_text']).toEqual({ type: 'string', minLength: 1 });
-    expect(items.properties['replacement_text']).toEqual({ type: 'string' });
+    expect(items.properties['expected_text']).toEqual({
+      type: 'string',
+      minLength: 1,
+      description:
+        'The current lines of that range, copied exactly from your last read of the file, one line per newline.',
+    });
+    expect(items.properties['replacement_text']).toEqual({
+      type: 'string',
+      description: 'The new text for that range. An empty string deletes it.',
+    });
     expect(items.properties['expected_lines']).toBeUndefined();
     expect(items.properties['replacement_lines']).toBeUndefined();
     expect(items.required).toEqual(['expected_text', 'replacement_text']);

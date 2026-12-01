@@ -94,7 +94,14 @@ export function makeLoadSkillTool(provider: LoadSkillProvider): RegisteredTool {
           'with shell under the same approvals. config.json is not returned.',
         parameters: {
           type: 'object',
-          properties: { name: { type: 'string', minLength: 1 } },
+          properties: {
+            name: {
+              type: 'string',
+              minLength: 1,
+              description:
+                'The skill to open, exactly as spelled in the skill catalog in your prompt.',
+            },
+          },
           required: ['name'],
           additionalProperties: false,
         },

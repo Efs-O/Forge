@@ -14,11 +14,14 @@ import {
 } from './structuredEditRefusals';
 import { splitEditTextLines, checkedEditTextLines } from './lineEditText';
 import { guardNulFreeText } from './writeTextGuard';
+import {
+  applyLineEditsParameters,
+  MAX_EDIT_OPERATIONS,
+  OPERATION_REQUIRED_FIELDS,
+} from './structuredEditParameters';
 
-const MAX_EDIT_OPERATIONS = 20;
 const MAX_EXPECTED_CHARS = 64_000;
 const MAX_REPLACEMENT_CHARS = 64_000;
-const OPERATION_REQUIRED_FIELDS = ['expected_text', 'replacement_text'] as const;
 
 /** What a caller sends: each side is one string, the lines joined with newlines. */
 export interface LineEditOperation {
@@ -166,36 +169,8 @@ export function makeApplyLineEditsTool(
       function: {
         name: 'apply_line_edits',
         description:
-          'Atomically apply non-overlapping replacements to one file using one-based inclusive line ranges; operations are applied in line order. Read the file first and copy the current lines of the range exactly into expected_text, one line per newline. replacement_text is the new text for that range ("" deletes it). Stale or out-of-range edits are rejected. Give start_line, end_line, or both; a missing one is derived from the number of lines in expected_text. The file goes at the top level once, not inside each operation. If operations arrives as text instead of an array, its escape slips are repaired and it is read as the array.',
-        parameters: {
-          type: 'object',
-          properties: {
-            path: { type: 'string', minLength: 1 },
-            operations: {
-              type: 'array',
-              minItems: 1,
-              maxItems: MAX_EDIT_OPERATIONS,
-              items: {
-                type: 'object',
-                properties: {
-                  start_line: { type: 'integer', minimum: 1 },
-                  end_line: { type: 'integer', minimum: 1 },
-                  expected_text: { type: 'string', minLength: 1 },
-                  replacement_text: { type: 'string' },
-                },
-                required: [...OPERATION_REQUIRED_FIELDS],
-                additionalProperties: false,
-              },
-            },
-          },
-          // `path` is not required: six of 81 audited calls (2026-10-27) named
-          // the file inside every operation instead of once here, and were
-          // refused for a field the tool can read from the operations it already
-          // has. Declaring it required would let `ToolRegistry.invalidArgs` refuse
-          // the call before this tool had a chance to lift it.
-          required: ['operations'],
-          additionalProperties: false,
-        },
+          'Atomically apply non-overlapping replacements to one file using one-based inclusive line ranges; operations are applied in line order. Read the file first and copy the current lines of the range exactly into expected_text, one line per newline. replacement_text is the new text for that range ("" deletes it). Stale or out-of-range edits are rejected. Give start_line, end_line, or both; a missing one is derived from the number of lines in expected_text. The file goes at the top level once, not inside each operation.',
+        parameters: applyLineEditsParameters,
       },
     },
     permission: 'write',
