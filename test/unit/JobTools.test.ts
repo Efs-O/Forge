@@ -194,9 +194,7 @@ describe('manage_jobs — definition and permissions', () => {
     expect(definition.properties.definition.description).toContain(
       '`schedule` ({kind:interval,minutes} | {kind:daily,at:"HH:MM"} | {kind:weekly,days,at})',
     );
-    expect(tool.definition.function.description).toContain(
-      '`delete` asks first; attended Clanker approves it.',
-    );
+    expect(tool.definition.function.description).toContain('`delete` asks the owner first.');
   });
 
   it('reports the job files it mutates for write actions', () => {
