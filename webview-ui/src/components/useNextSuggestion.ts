@@ -8,7 +8,7 @@ export interface NextSuggestionApi {
    * Named as `InputRow`'s prop, because that is the only thing it feeds.
    */
   nextSuggestion: string | undefined;
-  /** Forget it — typed over, sent, attached to, or accepted with Tab. */
+  /** Forget it — sent, or accepted with Tab. Typing only hides it. */
   onNextSuggestionCleared: () => void;
 }
 

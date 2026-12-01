@@ -229,11 +229,11 @@ describe('InputRow attachments', () => {
 });
 
 describe('next-prompt hint and attachments', () => {
-  it('forgets the suggested next prompt the moment a file is staged', async () => {
-    // A file in the tray is a change of mind about what to send next, and the
-    // hint is still sitting in the empty box as its placeholder.
+  it('keeps the suggested next prompt when a file is staged', async () => {
+    // The owner may still take it with the file attached, or remove the file
+    // and take it; it is forgotten only on send, Tab, or a tab switch.
     await drop([textFile('a.ts')]);
-    expect(onNextSuggestionCleared).toHaveBeenCalled();
+    expect(onNextSuggestionCleared).not.toHaveBeenCalled();
   });
 });
 

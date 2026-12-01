@@ -180,16 +180,14 @@ export function InputRow({
     setTimeout(() => textareaRef.current?.focus(), 0);
   }, [onPrefillConsumed, prefillText, setText]);
 
-  // Staging a file is a change of mind about the suggested next prompt.
-  useEffect(() => {
-    if (attachments.length > 0) onNextSuggestionCleared();
-  }, [attachments.length, onNextSuggestionCleared]);
-
+  // Typing or staging a file only hides the suggested next prompt (it shows
+  // while the box is empty); it is forgotten on send, on Tab, or on a tab switch.
+  // Deleting it here meant an owner who typed, then changed their mind and
+  // cleared the box, could no longer take the suggestion.
   const handleTextChange = useCallback(
     (e: React.ChangeEvent<HTMLTextAreaElement>) => {
       webviewDiagnostics.recordInputChange(e.target.value.length);
       setText(e.target.value);
-      onNextSuggestionCleared();
       if (selectedCommandIndex !== 0) setSelectedCommandIndex(0);
     },
     // `setText` is rebuilt whenever the active conversation changes, and it
@@ -197,7 +195,7 @@ export function InputRow({
     // writes every keystroke into the draft of whichever conversation was
     // active at mount — which, on a fresh panel, is the empty id it holds
     // before the host's first sessionSync arrives.
-    [selectedCommandIndex, setText, onNextSuggestionCleared],
+    [selectedCommandIndex, setText],
   );
 
   const submit = useCallback(() => {

@@ -173,10 +173,15 @@ describe('the suggested next prompt in the composer', () => {
     expect(prompt().value).not.toBe('run the tests');
   });
 
-  it('is forgotten as soon as the owner types', () => {
+  it('comes back when the owner types, changes their mind and clears the box', () => {
     renderComposer('run the tests');
-    type('o');
-    expect(onNextSuggestionCleared).toHaveBeenCalled();
+    type('fix th');
+    expect(prompt().placeholder).toBe('Ask, or / for commands…');
+    type('');
+    expect(onNextSuggestionCleared).not.toHaveBeenCalled();
+    expect(prompt().placeholder).toBe('run the tests   ⇥ Tab');
+    expect(key('Tab')).toBe(false);
+    expect(prompt().value).toBe('run the tests');
   });
 
   it('is forgotten when the owner sends', () => {
