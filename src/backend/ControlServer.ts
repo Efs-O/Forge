@@ -9,7 +9,7 @@ import {
   resolveModelName,
   AmbiguousModelError,
 } from '../config/ConfigResolver';
-import { probeHealthy } from './HealthCheck';
+import { probeHealthy, probeHttp } from './HealthCheck';
 import {
   createForgeControlStatsBuilder,
   type ControlStatsBuilder,
@@ -29,12 +29,17 @@ import type { ChatProxyFn } from '../llm/ControlChatProxy';
 import { getLogger } from '../util/logger';
 import type { IControlServerRegistry } from './ControlServerRegistry';
 import type { AgentRoutes } from './agentRoutes';
-import { buildControlModelCatalog, type ControlModelCatalogEntry } from './ControlModelCatalog';
+import {
+  addReachability,
+  buildControlModelCatalog,
+  type ControlModelCatalogEntry,
+} from './ControlModelCatalog';
 import {
   ensureModelLoaded,
   releaseHold,
   unloadModel,
   type ModelLifecycleContext,
+  type UnloadModelResult,
 } from './ControlModelLifecycle';
 import { DEFAULT_RECLAIM_INTERVAL_MS, startPortReclaim } from './controlPortReclaim';
 
@@ -59,6 +64,9 @@ const MISSING_TOKEN_ERROR =
 export interface ControlServerDeps {
   /** Resolves true once the backend at baseUrl answers an HTTP request. */
   probe?: (baseUrl: string) => Promise<boolean>;
+  /** True when ANY answer arrives at baseUrl — a 404 counts, since an engine that
+   *  is up but serving another path is not stopped. Default `probeHttp`. */
+  probeReachable?: (baseUrl: string) => Promise<boolean>;
   readinessTimeoutMs?: number;
   readinessIntervalMs?: number;
   evictionGraceMs?: number;
@@ -77,7 +85,7 @@ export interface ControlServerDeps {
 export interface EnsureResult {
   status: number;
   body:
-    | { baseUrl: string; model: string; backend: 'llama.cpp' | 'ollama' }
+    | { baseUrl: string; model: string; backend: 'llama.cpp' | 'ollama' | 'managed-external' }
     | { error: string; candidates?: string[] };
 }
 
@@ -97,12 +105,11 @@ export interface ControlStatus {
  *
  * Routes:
  *   GET  /healthz         → { ok: true }
- *   GET  /stats            → counts-only local session statistics; the active
- *                           chat is from the one window that owns this port
- *   GET  /models           → { models: [{ name, backend, loaded }] }
- *   POST /ensure  {model} → { baseUrl, model, backend }  (loads/swaps as needed)
+ *   GET  /stats            → counts-only local session statistics; the active chat is from the one window that owns this port
+ *   GET  /models [?fresh=1] → { models: [{ name, backend, loaded, managed, local, gpus?, turn_held, … }] }; fresh probes every managed engine and adds `reachable`
+ *   POST /ensure  {model} → { baseUrl, model, backend }  (loads/swaps as needed; starts a managed engine; 409 if one is in use)
  *   POST /release {model} → { released: boolean }        (hold bookkeeping only)
- *   POST /unload  {model} → { unloaded: boolean }        (eager teardown; 409 if held)
+ *   POST /unload  {model, stop?} → { unloaded, stopped?, reason? } (eager teardown; 409 if held or in a chat turn; stop:true also stops the engine's own process)
  *   POST /chat    {model, messages, …} → { content, finish_reason }  (buffered cloud completion)
  *   POST /agent/* → agent messaging, bearer-token only (agentRoutes.ts)
  */
@@ -118,6 +125,7 @@ export class ControlServer implements vscode.Disposable {
   private chain: Promise<unknown> = Promise.resolve();
   private readonly port: number;
   private readonly probe: (baseUrl: string) => Promise<boolean>;
+  private readonly probeReachable: (baseUrl: string) => Promise<boolean>;
   private readonly readinessTimeoutMs: number;
   private readonly readinessIntervalMs: number;
   private readonly reclaimIntervalMs: number;
@@ -141,6 +149,7 @@ export class ControlServer implements vscode.Disposable {
   ) {
     this.port = config.control_server?.port ?? DEFAULT_PORT;
     this.probe = deps.probe ?? probeHealthy;
+    this.probeReachable = deps.probeReachable ?? ((url) => probeHttp(url).then((r) => r.reachable));
     this.readinessTimeoutMs = deps.readinessTimeoutMs ?? READINESS_TIMEOUT_MS;
     this.readinessIntervalMs = deps.readinessIntervalMs ?? READINESS_INTERVAL_MS;
     this.reclaimIntervalMs = deps.reclaimIntervalMs ?? DEFAULT_RECLAIM_INTERVAL_MS;
@@ -287,19 +296,15 @@ export class ControlServer implements vscode.Disposable {
     });
   }
 
-  /** Snapshot for status UI: listener state + per-model loaded/hold counts. */
   /**
-   * Eager teardown of one model ’ the path `POST /unload` takes, exposed so
+   * Eager teardown of one model — the path `POST /unload` takes, exposed so
    * in-extension callers (the media tools) reach the same lifecycle instead of
-   * POSTing to a port: holds are refused, a managed external (Strata) is
-   * unloaded through its own stop, and a direct-spawn backend is stopped and
-   * its port returned. Runs on the server's own chain, so capacity and
-   * eviction decisions stay atomic across every holder of these maps.
+   * POSTing to a port: holds and a chat turn in use are refused, and `stop: true`
+   * also stops a managed engine's own process. Runs on this server's own chain, so
+   * capacity and eviction decisions stay atomic across every holder of these maps.
    */
-  async unloadModel(
-    model: string,
-  ): Promise<EnsureResult | { status: number; body: { unloaded: boolean } }> {
-    return this.serialize(() => unloadModel(this.lifecycleContext(), model));
+  async unloadModel(model: string, stop: unknown = false): Promise<UnloadModelResult> {
+    return this.serialize(() => unloadModel(this.lifecycleContext(), model, stop));
   }
 
   status(): ControlStatus {
@@ -368,7 +373,11 @@ export class ControlServer implements vscode.Disposable {
         return sendJson(res, 200, this.stats.build());
       }
       if (method === 'GET' && path === '/models') {
-        return sendJson(res, 200, this.modelCatalog());
+        const catalog = this.modelCatalog();
+        if (new URL(req.url ?? '/', 'http://127.0.0.1').searchParams.get('fresh') === '1') {
+          await addReachability(catalog, this.config, this.probeReachable);
+        }
+        return sendJson(res, 200, catalog);
       }
       if (method === 'POST' && path === '/ensure') {
         const model = requireModel(await readJson(req));
@@ -389,9 +398,10 @@ export class ControlServer implements vscode.Disposable {
         return sendJson(res, 200, { released });
       }
       if (method === 'POST' && path === '/unload') {
-        const model = requireModel(await readJson(req));
+        const body = await readJson(req);
+        const model = requireModel(body);
         if (!model) return sendJson(res, 400, { error: 'model is required' });
-        const result = await this.unloadModel(model);
+        const result = await this.unloadModel(model, body['stop']);
         return sendJson(res, result.status, result.body);
       }
       if (method === 'POST' && path === '/chat') {
@@ -451,12 +461,11 @@ export class ControlServer implements vscode.Disposable {
   }
 
   /**
-   * The lifecycle state, exposed for the model starter (`ModelStarterEnsure`).
-   * The maps are shared BY DESIGN: one `holds` ref count, one `loadingModels`
-   * set and one `resolveBase` for :8799 and :8798, so a remote ensure cannot
-   * double-load what the control server is already loading, and a hold taken
-   * over :8798 is visible to a `POST /unload` over :8799. `serialize` is this
-   * server's own chain, so a starter ensure is atomic with every other
+   * The lifecycle state, exposed for the model starter (`ModelStarterEnsure`). The maps are
+   * shared BY DESIGN: one `holds` ref count, one `loadingModels` set and one `resolveBase`
+   * for :8799 and :8798, so a remote ensure cannot double-load what this server is already
+   * loading, and a hold taken over :8798 is visible to a `POST /unload` over :8799.
+   * `serialize` is this server's own chain, so a starter ensure is atomic with every other
    * consumer's. No routes are added to :8799 by this.
    */
   lifecycleContext(): ModelLifecycleContext {
@@ -467,6 +476,7 @@ export class ControlServer implements vscode.Disposable {
       loadingModels: this.loadingModels,
       lastAcquiredAt: this.lastAcquiredAt,
       probe: this.probe,
+      probeReachable: this.probeReachable,
       readinessTimeoutMs: this.readinessTimeoutMs,
       readinessIntervalMs: this.readinessIntervalMs,
       evictionGraceMs: this.evictionGraceMs,

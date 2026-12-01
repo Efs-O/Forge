@@ -192,6 +192,7 @@ export function makeLifecycleContext(
     loadingModels: new Set<string>(),
     lastAcquiredAt: new Map<string, number>(),
     probe: async () => true,
+    probeReachable: async () => true,
     readinessTimeoutMs: 1_000,
     readinessIntervalMs: 1,
     evictionGraceMs: 0,

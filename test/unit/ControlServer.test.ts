@@ -13,6 +13,8 @@ import type { IBackendPool } from '../../src/backend/BackendPool';
 import type { BackendController } from '../../src/backend/BackendController';
 import type { ForgeConfig } from '../../src/config/types';
 import type { IControlServerRegistry } from '../../src/backend/ControlServerRegistry';
+import { ExternalServerBusyError } from '../../src/backend/ExternalModelServers';
+import { ExternalBusyError } from '../../src/backend/poolAcquisition';
 import { findFreeLoopbackPort } from '../support/listenLoopback';
 
 function fakeController(model: string): BackendController {
@@ -32,13 +34,31 @@ class FakePool implements IBackendPool {
   readonly loaded = new Map<string, BackendController>();
   /** When set, acquire waits this long — lets concurrent /ensure calls overlap. */
   acquireDelayMs = 0;
+  /** Set by a test to make `prepareExternal` fail, for the /ensure error paths. */
+  prepareExternalError: Error | undefined;
+  readonly prepareExternalCalls: string[] = [];
   async acquire(name: string): Promise<BackendController> {
     if (this.acquireDelayMs) await new Promise((r) => setTimeout(r, this.acquireDelayMs));
     if (!this.loaded.has(name)) this.loaded.set(name, fakeController(name));
     return this.loaded.get(name)!;
   }
-  async release(name: string): Promise<void> {
+  /** A managed engine (Strata): started by its own launcher, resident on a fixed
+   *  endpoint — resident like `ExternalModelServers.isLoaded`, but never holding a
+   *  llama.cpp slot, so `loadedModelNames()` must not list it. */
+  readonly preparedExternal = new Map<string, BackendController>();
+  async prepareExternal(name: string): Promise<void> {
+    if (this.prepareExternalError) throw this.prepareExternalError;
+    this.prepareExternalCalls.push(name);
+    if (!this.preparedExternal.has(name)) {
+      this.preparedExternal.set(name, fakeController(name));
+    }
+  }
+  /** Every release, with the `stopExternal` flag that `POST /unload {stop:true}` sets. */
+  readonly releaseCalls: Array<{ name: string; stopExternal?: boolean }> = [];
+  async release(name: string, stopExternal?: boolean): Promise<void> {
+    this.releaseCalls.push({ name, stopExternal });
     this.loaded.delete(name);
+    this.preparedExternal.delete(name);
   }
   async stopAll(): Promise<void> {
     this.loaded.clear();
@@ -61,7 +81,7 @@ class FakePool implements IBackendPool {
     return this.loadedModelNames().filter((loaded) => loaded !== name);
   }
   isLoaded(name: string): boolean {
-    return this.loaded.has(name);
+    return this.loaded.has(name) || this.preparedExternal.has(name);
   }
 }
 
@@ -117,6 +137,45 @@ function makeGroupedProviderConfig(port: number): ForgeConfig {
   } as ForgeConfig;
 }
 
+/** One model of every kind a caller must be able to tell apart: a managed engine
+ *  with a `stop_command` (Strata), a managed engine without one, a true
+ *  openai-compatible cloud entry, an Ollama `:cloud` name, a CLI agent, and
+ *  another desktop's server (`remote_start`). */
+function makeManagedConfig(port: number, maxModels = 2): ForgeConfig {
+  return {
+    models: [
+      { name: 'A', provider: 'llama.cpp', gguf_path: '/a.gguf' },
+      {
+        name: 'strata',
+        provider: 'openai-compatible',
+        endpoint: 'http://127.0.0.1:8090',
+        unload_path: '/unload',
+        stop_command: ['stop-strata.bat'],
+        gpus: [0],
+      },
+      {
+        name: 'strata-nostop',
+        provider: 'openai-compatible',
+        endpoint: 'http://127.0.0.1:8091',
+        unload_path: '/unload',
+      },
+      { name: 'cerebras', provider: 'openai-compatible', endpoint: 'https://api.cerebras.ai' },
+      { name: 'ollama-cloud', provider: 'ollama', endpoint: 'http://127.0.0.1:11434' },
+      { name: 'claude-code', provider: 'cli', cli: 'claude' },
+      {
+        name: 'desktop-maya',
+        provider: 'openai-compatible',
+        endpoint: 'http://100.64.0.1:8070',
+        remote_start: { starter: 'http://100.64.0.1:8798', model: 'maya' },
+      },
+    ],
+    active_model: 'A',
+    llama_server: {},
+    max_simultaneous_models: maxModels,
+    control_server: { enabled: true, port },
+  } as ForgeConfig;
+}
+
 // Default test deps: probe always passes instantly, no eviction grace. Individual
 // tests override what they exercise (slow/failing probe, grace window).
 const testDeps = (over: ControlServerDeps = {}): ControlServerDeps => ({
@@ -150,6 +209,19 @@ const post = (base: string, model: string, route = 'ensure'): Promise<Response> 
     method: 'POST',
     headers: { authorization: `Bearer ${currentToken}`, 'content-type': 'application/json' },
     body: JSON.stringify({ model }),
+  });
+
+/** POST with an arbitrary body — what exercises `/unload {stop: true}` and the
+ *  validation around it, where `{ model }` alone would prove nothing. */
+const postJson = (
+  base: string,
+  route: string,
+  payload: Record<string, unknown>,
+): Promise<Response> =>
+  fetch(`${base}/${route}`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${currentToken}`, 'content-type': 'application/json' },
+    body: JSON.stringify(payload),
   });
 
 const get = (base: string, path: string): Promise<Response> =>
@@ -709,6 +781,15 @@ describe('ControlServer', () => {
     expect(byName.B.groups).toBeUndefined();
     expect('short_name' in byName.B).toBe(false);
     expect('category' in byName.B).toBe(false);
+
+    // The managed/local/gpus/turn_held fields added for the bench skill are
+    // additive: `gpus` appears only where configured, and `contractVersion`
+    // stays 1 because nothing was renamed or removed.
+    for (const field of ['managed', 'local', 'turn_held']) {
+      expect(byName['gemma4-26b-a4b-it-iq3s']).toHaveProperty(field);
+      expect(byName.B).toHaveProperty(field);
+    }
+    expect('gpus' in byName.B).toBe(false);
   });
 
   it('/ensure and /unload accept a fuzzy short_name and resolve to the base model', async () => {
@@ -950,6 +1031,348 @@ describe('ControlServer', () => {
     expect((await (await post(base, 'A', 'unload')).json()).unloaded).toBe(false);
     expect((await post(base, 'grok', 'unload')).status).toBe(422);
     expect((await post(base, 'Z', 'unload')).status).toBe(404);
+  });
+
+  // ── managed engines (Strata): /ensure starts them, /unload can stop them ────
+  // Yesterday a bench could not put the chat model back: /ensure answered 422 for
+  // EVERY openai-compatible model, and /unload only POSTed the unload path, so
+  // the launcher stayed up and reloaded the model it had just freed.
+
+  /** A pool whose `release(model, stopExternal)` takes the fake endpoint down, the
+   *  way `unloadAndStop` does for a real engine, with a `probeReachable` that
+   *  answers what the endpoint is doing at the time of the call. */
+  function stopHarness(upInitially = true) {
+    const pool = new FakePool();
+    let up = upInitially;
+    const probeReachable = vi.fn(async (): Promise<boolean> => up);
+    pool.release = async (name: string, stopExternal?: boolean): Promise<void> => {
+      pool.releaseCalls.push({ name, stopExternal });
+      pool.loaded.delete(name);
+      pool.preparedExternal.delete(name);
+      if (stopExternal) up = false;
+    };
+    return { pool, probeReachable };
+  }
+
+  /** Load a managed engine and clear the control hold, so /unload can run. */
+  async function loadAndRelease(base: string, model: string): Promise<void> {
+    expect((await post(base, model)).status).toBe(200);
+    expect((await (await post(base, model, 'release')).json()).released).toBe(true);
+  }
+
+  it('POST /ensure starts a managed engine through prepareExternal', async () => {
+    const port = await findFreeLoopbackPort();
+    const pool = new FakePool();
+    server = new ControlServer(pool, makeManagedConfig(port), testDeps());
+    server.start();
+    const base = await waitReady(server!);
+
+    const res = await post(base, 'strata');
+    expect(res.status).toBe(200);
+    expect(pool.prepareExternalCalls).toEqual(['strata']);
+    expect(await res.json()).toEqual({
+      baseUrl: 'http://127.0.0.1:8090/v1',
+      model: 'strata',
+      backend: 'managed-external',
+    });
+    // Resident, but no llama.cpp slot was claimed — and a hold WAS taken, so the
+    // next /unload refuses until /release runs, like any other model.
+    expect(pool.loadedModelNames()).toEqual([]);
+    const held = await post(base, 'strata', 'unload');
+    expect(held.status).toBe(409);
+    expect((await held.json()).error).toMatch(/active holds/);
+  });
+
+  it('POST /ensure says the pool cannot start external engines, when it cannot', async () => {
+    const port = await findFreeLoopbackPort();
+    const pool = new FakePool();
+    pool.prepareExternal = undefined;
+    server = new ControlServer(pool, makeManagedConfig(port), testDeps());
+    server.start();
+    const base = await waitReady(server!);
+
+    const res = await post(base, 'strata');
+    expect(res.status).toBe(422);
+    expect((await res.json()).error).toBe(
+      '"strata" is a managed engine, but this pool cannot start external engines',
+    );
+  });
+
+  it('POST /ensure still 422s a true openai-compatible entry, with the same text', async () => {
+    const port = await findFreeLoopbackPort();
+    const pool = new FakePool();
+    server = new ControlServer(pool, makeManagedConfig(port), testDeps());
+    server.start();
+    const base = await waitReady(server!);
+
+    // No `unload_path` means nothing Forge starts — this must keep byte-for-byte
+    // the answer it gave before managed engines were recognised.
+    const res = await post(base, 'cerebras');
+    expect(res.status).toBe(422);
+    expect((await res.json()).error).toBe(
+      `"cerebras" is a OpenAI-compatible cloud-provider model — ` +
+        `the control server cannot serve it. Its API key lives in VS Code SecretStorage, so it is ` +
+        `only callable from inside the Forge extension (sidebar). External callers must use the ` +
+        `provider's API directly. GET /models marks such entries "servable": false.`,
+    );
+    expect(pool.prepareExternalCalls).toEqual([]);
+  });
+
+  it('POST /ensure answers 409 when a managed engine is in use, 502 for anything else', async () => {
+    const port = await findFreeLoopbackPort();
+    const pool = new FakePool();
+    server = new ControlServer(pool, makeManagedConfig(port), testDeps());
+    server.start();
+    const base = await waitReady(server!);
+
+    for (const error of [
+      new ExternalServerBusyError(
+        'Could not unload "strata": HTTP 409 — a request is still running on it',
+      ),
+      new ExternalBusyError('Cannot load "strata" beside A: a turn is running on it.', ['A']),
+    ]) {
+      pool.prepareExternalError = error;
+      const res = await post(base, 'strata');
+      expect(res.status).toBe(409);
+      expect((await res.json()).error).toBe(error.message);
+    }
+
+    pool.prepareExternalError = new Error('start command failed');
+    const failed = await post(base, 'strata');
+    expect(failed.status).toBe(502);
+    expect((await failed.json()).error).toBe('failed to start "strata": start command failed');
+  });
+
+  it('POST /unload {stop:true} stops a managed engine and says the port closed', async () => {
+    const port = await findFreeLoopbackPort();
+    const { pool, probeReachable } = stopHarness();
+    server = new ControlServer(pool, makeManagedConfig(port), testDeps({ probeReachable }));
+    server.start();
+    const base = await waitReady(server!);
+    await loadAndRelease(base, 'strata');
+
+    const res = await postJson(base, 'unload', { model: 'strata', stop: true });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ unloaded: true, stopped: true });
+    expect(pool.releaseCalls).toEqual([{ name: 'strata', stopExternal: true }]);
+    // Once before the release (was it up at all?), once after to read the verdict.
+    expect(probeReachable.mock.calls.map((c) => c[0])).toEqual([
+      'http://127.0.0.1:8090',
+      'http://127.0.0.1:8090',
+    ]);
+  });
+
+  it('POST /unload {stop:true} reports no stop_command, and probes nothing', async () => {
+    const port = await findFreeLoopbackPort();
+    const { pool, probeReachable } = stopHarness();
+    server = new ControlServer(pool, makeManagedConfig(port), testDeps({ probeReachable }));
+    server.start();
+    const base = await waitReady(server!);
+    await loadAndRelease(base, 'strata-nostop');
+
+    const res = await postJson(base, 'unload', { model: 'strata-nostop', stop: true });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      unloaded: true,
+      stopped: false,
+      reason: 'no stop_command',
+    });
+    // The launcher has no way to be stopped, so the port is never asked about.
+    expect(probeReachable).not.toHaveBeenCalled();
+  });
+
+  it('POST /unload {stop:true} reports already down when nothing held the port', async () => {
+    const port = await findFreeLoopbackPort();
+    const { pool, probeReachable } = stopHarness(false);
+    server = new ControlServer(pool, makeManagedConfig(port), testDeps({ probeReachable }));
+    server.start();
+    const base = await waitReady(server!);
+    await loadAndRelease(base, 'strata');
+
+    const res = await postJson(base, 'unload', { model: 'strata', stop: true });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ unloaded: true, stopped: false, reason: 'already down' });
+  });
+
+  it('POST /unload {stop:true} reports still answering when the port stayed open', async () => {
+    const port = await findFreeLoopbackPort();
+    const pool = new FakePool();
+    const probeReachable = vi.fn(async () => true);
+    server = new ControlServer(pool, makeManagedConfig(port), testDeps({ probeReachable }));
+    server.start();
+    const base = await waitReady(server!);
+    await loadAndRelease(base, 'strata');
+
+    const res = await postJson(base, 'unload', { model: 'strata', stop: true });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      unloaded: true,
+      stopped: false,
+      reason: 'still answering after stop_command',
+    });
+  });
+
+  it('POST /unload without stop is unchanged: { unloaded } only, no probing', async () => {
+    const port = await findFreeLoopbackPort();
+    const { pool, probeReachable } = stopHarness();
+    server = new ControlServer(pool, makeManagedConfig(port), testDeps({ probeReachable }));
+    server.start();
+    const base = await waitReady(server!);
+    await loadAndRelease(base, 'strata');
+
+    const res = await post(base, 'strata', 'unload');
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ unloaded: true });
+    expect(pool.releaseCalls[pool.releaseCalls.length - 1]?.stopExternal).toBeFalsy();
+    expect(probeReachable).not.toHaveBeenCalled();
+  });
+
+  it('POST /unload {stop:true} refuses a model that is not a managed engine', async () => {
+    const port = await findFreeLoopbackPort();
+    server = new ControlServer(new FakePool(), makeManagedConfig(port), testDeps());
+    server.start();
+    const base = await waitReady(server!);
+
+    for (const model of ['A', 'cerebras', 'claude-code']) {
+      const res = await postJson(base, 'unload', { model, stop: true });
+      expect(res.status).toBe(400);
+      expect((await res.json()).error).toBe(
+        `"${model}" is not a managed engine; stop applies only to engines Forge starts`,
+      );
+    }
+  });
+
+  it('POST /unload 400s a stop that is not a boolean', async () => {
+    const port = await findFreeLoopbackPort();
+    server = new ControlServer(new FakePool(), makeManagedConfig(port), testDeps());
+    server.start();
+    const base = await waitReady(server!);
+
+    for (const stop of ['yes', 1, { on: true }, null]) {
+      const res = await postJson(base, 'unload', { model: 'strata', stop });
+      expect(res.status).toBe(400);
+      expect((await res.json()).error).toBe('stop must be a boolean');
+    }
+  });
+
+  it('POST /unload refuses a model a chat turn is using, before releasing anything', async () => {
+    const port = await findFreeLoopbackPort();
+    const pool = new FakePool();
+    pool.busy.add('A');
+    server = new ControlServer(pool, makeManagedConfig(port), testDeps());
+    server.start();
+    const base = await waitReady(server!);
+
+    const res = await post(base, 'A', 'unload');
+    expect(res.status).toBe(409);
+    expect((await res.json()).error).toBe('"A" is in use by a chat turn — wait for it to end');
+    expect(pool.releaseCalls).toEqual([]);
+  });
+
+  it('POST /unload turns a failed release into 409 when something holds it, else 500', async () => {
+    const port = await findFreeLoopbackPort();
+    const pool = new FakePool();
+    let releaseError: Error | undefined;
+    let holdTakenDuringRelease = false;
+    pool.release = async (name: string): Promise<void> => {
+      if (holdTakenDuringRelease) pool.busy.add(name);
+      if (releaseError) throw releaseError;
+    };
+    server = new ControlServer(pool, makeManagedConfig(port), testDeps());
+    server.start();
+    const base = await waitReady(server!);
+    await loadAndRelease(base, 'strata');
+
+    // The server itself answered 409 to the unload POST: a refusal to explain.
+    releaseError = new ExternalServerBusyError(
+      'Could not unload "strata": HTTP 409 — a request is still running on it',
+    );
+    const busy = await post(base, 'strata', 'unload');
+    expect(busy.status).toBe(409);
+    expect((await busy.json()).error).toBe(releaseError.message);
+
+    // A turn took the model while the release was running: still a refusal.
+    holdTakenDuringRelease = true;
+    releaseError = new Error('an active delegation hold is using it');
+    const raced = await post(base, 'strata', 'unload');
+    expect(raced.status).toBe(409);
+    expect((await raced.json()).error).toBe('an active delegation hold is using it');
+
+    // Nothing holds it, so this is a real failure, not a busy answer.
+    pool.busy.delete('strata');
+    holdTakenDuringRelease = false;
+    const broken = await post(base, 'strata', 'unload');
+    expect(broken.status).toBe(500);
+    expect((await broken.json()).error).toBe('an active delegation hold is using it');
+  });
+
+  it('GET /models reports managed, local, gpus and turn_held per entry', async () => {
+    const port = await findFreeLoopbackPort();
+    const pool = new FakePool();
+    pool.busy.add('strata');
+    server = new ControlServer(pool, makeManagedConfig(port), testDeps());
+    server.start();
+    const base = await waitReady(server!);
+
+    const catalog = await (await get(base, 'models')).json();
+    expect(catalog.contractVersion).toBe(1);
+    const byName = Object.fromEntries(
+      catalog.models.map((m: { name: string }) => [m.name, m]),
+    );
+    // A managed engine is servable through /ensure now, so the catalog must stop
+    // calling it a chat-only cloud model.
+    expect(byName.strata).toMatchObject({
+      managed: true,
+      local: true,
+      gpus: [0],
+      turn_held: true,
+      servable: true,
+      route: 'ensure',
+      action: 'ensure',
+    });
+    expect(byName['strata-nostop']).toMatchObject({ managed: true, local: true, turn_held: false });
+    expect('gpus' in byName['strata-nostop']).toBe(false);
+    expect(byName.A).toMatchObject({ managed: false, local: true, turn_held: false });
+    expect(byName.cerebras).toMatchObject({
+      managed: false,
+      local: false,
+      servable: false,
+      route: 'chat',
+    });
+    expect(byName['ollama-cloud']).toMatchObject({ managed: false, local: false });
+    expect(byName['claude-code']).toMatchObject({ managed: false, local: false });
+    // Another desktop's server is not this machine's model.
+    expect(byName['desktop-maya']).toMatchObject({ managed: false, local: false });
+  });
+
+  it('GET /models?fresh=1 probes every managed engine and adds reachable', async () => {
+    const port = await findFreeLoopbackPort();
+    const probeReachable = vi.fn(async (url: string) => url.endsWith('8091'));
+    server = new ControlServer(
+      new FakePool(),
+      makeManagedConfig(port),
+      testDeps({ probeReachable }),
+    );
+    server.start();
+    const base = await waitReady(server!);
+
+    const plain = await (await get(base, 'models')).json();
+    expect(probeReachable).not.toHaveBeenCalled();
+    const fresh = await (await get(base, 'models?fresh=1')).json();
+    const byName = Object.fromEntries(
+      fresh.models.map((m: { name: string }) => [m.name, m]),
+    );
+    expect(byName.strata.reachable).toBe(false);
+    expect(byName['strata-nostop'].reachable).toBe(true);
+    expect('reachable' in byName.A).toBe(false);
+    expect('reachable' in byName.cerebras).toBe(false);
+    // Only the two managed endpoints, exactly as configured.
+    expect(probeReachable.mock.calls.map((c) => c[0]).sort()).toEqual([
+      'http://127.0.0.1:8090',
+      'http://127.0.0.1:8091',
+    ]);
+    // `reachable` is part of what a caller acts on, so the revision moved.
+    expect(fresh.catalogVersion).not.toBe(plain.catalogVersion);
   });
 
   it('exposes per-model holds on GET /models', async () => {
