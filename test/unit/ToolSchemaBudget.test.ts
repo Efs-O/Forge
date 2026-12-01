@@ -267,7 +267,14 @@ import { makeMaximalRegistry } from '../support/maximalToolRegistry';
 // cannot be undone; and `shell` names the files group for the two tools its rg
 // note points at, since a model that has not loaded `files` cannot have them.
 // 2026-11-29: +124 for absolute worktree paths and truthful none-check action guidance.
-const MEASURED_CHARS = 67_793;
+// 2026-12-01: 68,725 (+932) — the tool-text cleanup lane's ten commits (describing
+// every undescribed parameter, and dropping `SSRF`, `LSP`, `KEYEVENTF`, `porcelain`,
+// `(B3)` and `escape slips` from advertised text), plus this run's step A, which
+// moved `ask_agent`, `message_chat`, `list_agent_targets`, `notify_user` and
+// `set_checkin` out of the lazy `agents` group (AGENT_HANDOFF_SIMPLIFY_PLAN.md
+// decision 3). Measured on the maximal registry; the 70,600 ceiling is unchanged,
+// and the default request's own cost is recorded in the run report.
+const MEASURED_CHARS = 68_725;
 // 2026-11-09: 64,954 (+64) after read_tool_result clarified that message_index
 // reads tool results and tool_call_id accepts a unique prefix.
 // Phase 3 STOP: the historical full 88-tool wire schema was 67,128 chars.

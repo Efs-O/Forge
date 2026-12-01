@@ -112,6 +112,41 @@ describe('AI_SETUP.md', () => {
     expect(text.indexOf('## Step 7a')).toBeLessThan(text.indexOf('## Step 8 '));
   });
 
+  // 2026-12-01 (AGENT_HANDOFF_SIMPLIFY_PLAN.md A2): the two switches that now
+  // ship ON are asked about at setup, and both start picked. An agent that
+  // skipped the ask, or left them unticked, would set up a machine where
+  // `ask_agent` and `message_chat action=new` never appear.
+  it('asks the hand-off questions picked by default, and writes false only when unticked', () => {
+    const text = doc.replace(/\s+/gu, ' ');
+    expect(text).toContain(
+      '3. **Coding agents** (multi-select; mark "Talk to Forge" and "Hand tasks over" ' +
+        '(Recommended) and start both picked): "What may Claude Code and Codex do with ' +
+        'Forge?"',
+    );
+    expect(text).toContain(
+      '- **Hand tasks over**: Forge\'s model can hand work to your other models and to ' +
+        'Claude Code / Codex (Claude Code and Codex use your subscription).',
+    );
+    // No CLI agent found: the question is skipped, and `delegate` needs no
+    // answer because it is ON in the config already [F5].
+    expect(text).toContain(
+      'Ask this question only when the survey found `claude` or `codex`; with neither, ' +
+        'skip it. "Hand tasks over" then needs no answer: `permissions.agents.delegate` ' +
+        'is `true` unless you write `false`, so Forge\'s own models can still be handed ' +
+        'work, and the bus stays off.',
+    );
+    // Step 4 no longer writes `true`; Step 5 writes `false` only for a decline.
+    expect(text).toContain(
+      'Leave `permissions.agents.delegate` alone here: it is `true` already; Step 5 writes ' +
+        '`false` only when the user unticked "Hand tasks over".',
+    );
+    expect(text).toContain(
+      '- "Hand tasks over": the starter config already has ' +
+        '`permissions.agents.delegate: true`. Write ' +
+        '`permissions.agents.delegate: false` only when the user unticked it.',
+    );
+  });
+
   // Step 0 questions 6-8 are the only place the user can say yes to an extra,
   // so the offers have to be in those questions: an agent that cannot ask a
   // second question would otherwise set up only what the user happened to name

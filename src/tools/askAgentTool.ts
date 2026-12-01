@@ -95,6 +95,10 @@ export function makeAskAgentTool(options: {
      *  chat that has read a page or a secret, and lets it run asking nothing in a
      *  clean one. */
     reachesOut: 'cross_chat',
+    // A CLI agent is reachable only through the bus or the bridge, so this
+    // stays the gate (AGENT_HANDOFF_SIMPLIFY_PLAN.md A2): with the bus off the
+    // tool would advertise and then refuse every call. The `delegate` half of
+    // the predicate is the registry's, through `permission: 'delegate'`.
     advertise: () =>
       options.getConfig().agent_bus?.enabled === true ||
       options.getConfig().agent_bridge?.enabled === true,

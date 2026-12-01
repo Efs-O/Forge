@@ -29,7 +29,11 @@ import {
 import { writeConfigSafely } from '../config/ConfigWriter';
 import { loadConfig } from '../config/ConfigLoader';
 import { runCommand } from '../jobs/actions/llamacppIo';
-import { applyTrustPicks, wizardSwitchQuestions } from '../config/trustSwitches';
+import {
+  applyTrustDeclines,
+  applyTrustPicks,
+  wizardSwitchQuestions,
+} from '../config/trustSwitches';
 import {
   applyWizardExtras,
   extrasNextSteps,
@@ -270,16 +274,25 @@ async function askForServer(resolved: string | undefined): Promise<string | unde
  * One multi-select per Step 0 question. Escape on a question is "none of
  * these", not a cancelled wizard: a user who wants nothing turned on gets
  * exactly that and still finishes.
+ *
+ * Returns the picked ids AND the ids that were offered, because a switch that
+ * ships ON (`defaultOn` in `trustSwitches.ts`) has to be written `false` when
+ * it was offered and left unticked — see `applyTrustDeclines`.
  */
-async function askTrustSwitches(found: FoundCliAgents): Promise<string[]> {
+async function askTrustSwitches(found: FoundCliAgents): Promise<{
+  picked: string[];
+  offered: string[];
+}> {
   const pickedIds: string[] = [];
+  const offeredIds: string[] = [];
   for (const group of wizardSwitchQuestions(found)) {
     const items = group.switches.map((switch_) => ({
       label: switch_.label,
       detail: switch_.wizardDetail ?? switch_.description,
       id: switch_.id,
-      // Step 0 marks both file actions "(Recommended)", so they start picked.
-      ...(group.question === 5 ? { picked: true } : {}),
+      // Step 0 marks these "(Recommended)", so they start picked: both file
+      // actions, "Talk to Forge" and "Hand tasks over" (`pickedByDefault`).
+      ...(switch_.pickedByDefault === true ? { picked: true } : {}),
     }));
     const chosen = await vscode.window.showQuickPick(items, {
       title: `Forge: ${group.title}`,
@@ -287,9 +300,10 @@ async function askTrustSwitches(found: FoundCliAgents): Promise<string[]> {
       canPickMany: true,
       ignoreFocusOut: true,
     });
+    for (const item of group.switches) offeredIds.push(item.id);
     for (const item of chosen ?? []) pickedIds.push(item.id);
   }
-  return pickedIds;
+  return { picked: pickedIds, offered: offeredIds };
 }
 
 /**
@@ -435,7 +449,7 @@ export async function runFirstRunWizard(context: vscode.ExtensionContext): Promi
   if (!selection) return false;
 
   const found = await findCliAgents();
-  const pickedIds = await askTrustSwitches(found);
+  const { picked: pickedIds, offered: offeredIds } = await askTrustSwitches(found);
   const extras = await askExtras();
 
   const configPath = await confirmConfigPath(context);
@@ -447,7 +461,15 @@ export async function runFirstRunWizard(context: vscode.ExtensionContext): Promi
       : llamaCppStarter(selection.candidate, selection.binary);
   writeConfigSafely(
     configPath,
-    applyWizardExtras(applyTrustPicks(withCliAgents(starter, found), pickedIds), extras),
+    applyWizardExtras(
+      // Declines first, picks second: a switch that ships ON writes `false`
+      // only when it was offered and left unticked, and a pick always wins.
+      applyTrustPicks(
+        applyTrustDeclines(withCliAgents(starter, found), offeredIds, pickedIds),
+        pickedIds,
+      ),
+      extras,
+    ),
   );
   // Telegram and the other computer still have steps only the human can do, and
   // this wizard has no model to walk them: leave the marker for the first start

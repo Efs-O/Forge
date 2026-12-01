@@ -138,9 +138,15 @@ function requiredOf(definitions: readonly ToolDefinition[], name: string): strin
 }
 
 /**
- * The plan's first table. `grep_search`, `find_files`, `list_directory`,
- * `message_chat` and `set_checkin` are deliberately absent: they load with a
- * group. `monitor_execution` is present because `background` is eager.
+ * The plan's first table, as of 2026-12-01
+ * (`docs/plans/AGENT_HANDOFF_SIMPLIFY_PLAN.md` decision 3): `message_chat`,
+ * `list_agent_targets` and `notify_user` joined the default offer, so it is 24
+ * names. `grep_search`, `find_files` and `list_directory` are deliberately
+ * absent: they load with a group. `monitor_execution` is present because
+ * `background` is eager. `manage_jobs` is absent — the one tool left in
+ * `agents`. `ask_agent` and `set_checkin` are ungrouped too, but this config
+ * has neither `agent_bus` nor `elapsed_time_note`, so their own predicates
+ * hide them.
  */
 const DEFAULT_TOOL_NAMES = [
   'ask_user',
@@ -148,11 +154,14 @@ const DEFAULT_TOOL_NAMES = [
   'delete_file',
   'edit_file',
   'forget',
+  'list_agent_targets',
   'list_executions',
   'list_memories',
   'load_skill',
   'load_tool_group',
+  'message_chat',
   'monitor_execution',
+  'notify_user',
   'read_file',
   'read_tool_result',
   'recall',
@@ -180,19 +189,34 @@ beforeEach(() => {
 });
 
 describe('the default tool offer (STANDARD_TOOL_SHAPES_PLAN.md phase 1 task 7)', () => {
-  it('offers exactly the 21 default names', () => {
+  it('offers exactly the 24 default names', () => {
     const names = offeredNames(freshConfig(), 'default-offer-fresh').sort();
     expect(names).toEqual(DEFAULT_TOOL_NAMES);
-    expect(names).toHaveLength(21);
-    for (const hidden of [
-      'grep_search',
-      'find_files',
-      'list_directory',
-      'message_chat',
-      'set_checkin',
-    ])
+    expect(names).toHaveLength(24);
+    for (const hidden of ['grep_search', 'find_files', 'list_directory', 'manage_jobs'])
       expect(names, `${hidden} must not be in the default offer`).not.toContain(hidden);
     expect(names).toContain('monitor_execution');
+  });
+
+  it('offers the five hand-off tools without a load round, on the fresh install shape', () => {
+    // AGENT_HANDOFF_SIMPLIFY_PLAN.md acceptance: a fresh config with two
+    // models, the bus on and `elapsed_time_note` present puts all five in the
+    // first request, and `manage_jobs` is not there.
+    const fresh: ForgeConfig = {
+      ...freshConfig(),
+      agent_bus: { enabled: true },
+      elapsed_time_note: { after_minutes: 30 },
+    };
+    const names = offeredNames(fresh, 'handoff-default-offer');
+    for (const name of [
+      'ask_agent',
+      'message_chat',
+      'list_agent_targets',
+      'notify_user',
+      'set_checkin',
+    ])
+      expect(names, name).toContain(name);
+    expect(names).not.toContain('manage_jobs');
   });
 
   it('offers the reshaped tools with exactly their advertised properties and required list', () => {
@@ -304,24 +328,25 @@ describe('the default tool offer (STANDARD_TOOL_SHAPES_PLAN.md phase 1 task 7)',
     for (const member of FILES_GROUP_MEMBERS) expect(names, member).toContain(member);
   });
 
-  it('offers message_chat and set_checkin when tool_groups.eager names agents', () => {
-    // Both are advertised only with their own switches on, which is what a
-    // workspace that keeps `agents` eager has: `message_chat` self-suppresses
-    // until `agent_bus.enabled` and needs the `delegate` capability (a config
-    // with no `permissions` block grants it), `set_checkin` reads
-    // `elapsed_time_note`.
-    const wired: ForgeConfig = {
-      ...freshConfig(),
-      agent_bus: { enabled: true },
-      elapsed_time_note: { after_minutes: 30 },
-      permissions: { agents: { delegate: true } },
-    };
-    const names = offeredNames(wired, 'agents-eager-config', ['agents']);
-    expect(names).toContain('message_chat');
-    expect(names).toContain('set_checkin');
-    // Without the eager group they are back behind the load round.
-    const plain = offeredNames(wired, 'agents-not-eager-config');
-    expect(plain).not.toContain('message_chat');
-    expect(plain).not.toContain('set_checkin');
+  it('leaves the agents group to the two tools still in it, not the five that left', () => {
+    // 2026-12-01: `ask_agent`, `message_chat`, `list_agent_targets`,
+    // `notify_user` and `set_checkin` are advertised on every request now, so
+    // loading `agents` must neither be needed for them nor still carry them.
+    // `ask_local_agent` and `list_delegation_targets` remain in the group until
+    // step D retires them; `manage_jobs` needs a wired job store, which this
+    // harness does not build.
+    const wired: ForgeConfig = { ...freshConfig(), agent_bus: { enabled: true } };
+    const conversationId = 'agents-group-shape';
+    const plain = offeredNames(wired, conversationId);
+    expect(plain).not.toContain('ask_local_agent');
+    expect(plain).toContain('message_chat');
+    expect(plain).toContain('list_agent_targets');
+    expect(plain).toContain('notify_user');
+    const registry = makeRegistry(wired);
+    activateLazyGroup(conversationId, 'agents');
+    const names = offeredNames(wired, conversationId);
+    expect(names).toContain('ask_local_agent');
+    expect(names).toContain('list_delegation_targets');
+    expect(registry.names()).toContain('ask_local_agent');
   });
 });

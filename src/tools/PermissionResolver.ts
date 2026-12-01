@@ -2,8 +2,11 @@ import type { ForgeConfig } from '../config/types';
 import type { ToolPermission } from './ToolRegistry';
 
 // Pre-permissions legacy surface for configs with no permissions block.
-// 'delegate' is deliberately absent: delegation is opt-in even for legacy
-// configs and is only granted via an explicit agents.delegate: true.
+// 'delegate' joined 2026-12-01 (owner decision 2 in
+// docs/plans/AGENT_HANDOFF_SIMPLIFY_PLAN.md): the hand-off tools are on out of
+// the box, so a config that never mentioned them gets them too. Every switch
+// that ships ON by default is listed here and in `permissionsSchema.ts`; the
+// rest stay off until the owner turns them on.
 const LEGACY_PERMISSIONS: readonly ToolPermission[] = [
   'read',
   'write',
@@ -14,6 +17,7 @@ const LEGACY_PERMISSIONS: readonly ToolPermission[] = [
   'fetch',
   'git-read',
   'git-write',
+  'delegate',
 ];
 
 /**
@@ -36,7 +40,7 @@ export function resolveToolPermissions(config: ForgeConfig): Set<ToolPermission>
   if (configured.exec?.headless ?? false) allowed.add('headless');
   if (configured.git?.read ?? true) allowed.add('git-read');
   if (configured.git?.write ?? false) allowed.add('git-write');
-  if (configured.agents?.delegate ?? false) allowed.add('delegate');
+  if (configured.agents?.delegate ?? true) allowed.add('delegate');
   // browser / desktop are deny-by-default: a config with no `permissions`
   // block (LEGACY_PERMISSIONS) grants neither, so the families stay off for
   // existing users. An explicit `permissions` block makes the schema defaults

@@ -182,19 +182,21 @@ function context(conversationId = 'sender'): ToolHandlerContext {
 }
 
 describe('message_chat new and steer actions', () => {
-  it('defaults both chat capabilities off when their config block is absent or empty', () => {
+  it('ships new_chat on and steer off when the chats block is absent or empty', () => {
     const modelConfig = makeOllamaStarterConfig('http://127.0.0.1:11434', ['test-model']);
     delete modelConfig.permissions;
     expect(ForgeConfigSchema.parse(modelConfig).permissions).toBeUndefined();
+    // 2026-12-01 (AGENT_HANDOFF_SIMPLIFY_PLAN.md decision 2): `new_chat` ships
+    // ON; `steer` still defaults off because it interrupts a running turn.
     expect(
       ForgeConfigSchema.parse({ ...modelConfig, permissions: { chats: {} } }).permissions?.chats,
-    ).toEqual({ new_chat: false, steer: false, new_chats_per_hour: 100 });
+    ).toEqual({ new_chat: true, steer: false, new_chats_per_hour: 100 });
     expect(
       ForgeConfigSchema.parse({
         ...modelConfig,
-        permissions: { chats: { new_chat: true, new_chats_per_hour: 6 } },
+        permissions: { chats: { new_chat: false, new_chats_per_hour: 6 } },
       }).permissions?.chats,
-    ).toEqual({ new_chat: true, steer: false, new_chats_per_hour: 6 });
+    ).toEqual({ new_chat: false, steer: false, new_chats_per_hour: 6 });
   });
 
   it('pins the full disabled definition and refuses stale new/steer calls', async () => {
@@ -202,10 +204,13 @@ describe('message_chat new and steer actions', () => {
     expect(JSON.stringify(tool.describe?.())).toMatchSnapshot();
     expect(JSON.stringify(tool.describe?.())).toBe(JSON.stringify(L1_DISABLED_DEFINITION));
     expect(JSON.stringify(tool.definition)).toBe(JSON.stringify(L1_DISABLED_DEFINITION));
+    // A config with no `chats` block at all is now the `new`-on shape: `chats` is
+    // `.optional()`, so the schema default never applies and `actionFlags`' own
+    // `?? true` decides (AGENT_HANDOFF_SIMPLIFY_PLAN.md A1).
     const noConfig = makeMessageChatTool({ getSidebar: () => undefined });
     expect(noConfig.describe?.()?.function.parameters.properties.action).toEqual({
       type: 'string',
-      enum: ['list', 'send', 'view'],
+      enum: ['list', 'send', 'view', 'new'],
     });
     await expect(tool.handler({ action: 'new', message: 'hello' }, context())).resolves.toContain(
       'not enabled in this window',

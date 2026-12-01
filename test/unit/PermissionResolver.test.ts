@@ -65,11 +65,17 @@ describe('resolveToolPermissions', () => {
       'fetch',
       'git-read',
       'git-write',
+      'delegate',
     ]);
   });
 
   it('uses safe group defaults when the permissions block is present', () => {
-    expect([...resolveToolPermissions(configWith({}))]).toEqual(['read', 'write', 'git-read']);
+    expect([...resolveToolPermissions(configWith({}))]).toEqual([
+      'read',
+      'write',
+      'git-read',
+      'delegate',
+    ]);
   });
 
   it('honors every explicit disable and enable independently', () => {
@@ -81,19 +87,25 @@ describe('resolveToolPermissions', () => {
         git: { read: false, write: true },
       }),
     );
-    expect([...allowed]).toEqual(['delete', 'search', 'terminal', 'git-write']);
+    expect([...allowed]).toEqual(['delete', 'search', 'terminal', 'git-write', 'delegate']);
   });
 
-  it('never grants delegate via the legacy fallback or group defaults', () => {
-    expect(resolveToolPermissions(configWith()).has('delegate')).toBe(false);
-    expect(resolveToolPermissions(configWith({})).has('delegate')).toBe(false);
-    expect(resolveToolPermissions(configWith({ agents: {} })).has('delegate')).toBe(false);
+  it('grants delegate with the key absent, and denies only an explicit false', () => {
+    // 2026-12-01 (AGENT_HANDOFF_SIMPLIFY_PLAN.md decision 2): hand-off is on
+    // out of the box, so every default site reads true.
+    expect(resolveToolPermissions(configWith()).has('delegate')).toBe(true);
+    expect(resolveToolPermissions(configWith({})).has('delegate')).toBe(true);
+    expect(resolveToolPermissions(configWith({ agents: {} })).has('delegate')).toBe(true);
+    // An explicit false is a decision and still hides the tools.
+    expect(
+      resolveToolPermissions(configWith({ agents: { delegate: false } })).has('delegate'),
+    ).toBe(false);
   });
 
-  it('grants delegate only on an explicit agents.delegate: true', () => {
+  it('grants delegate on an explicit agents.delegate: true, and nothing else widens', () => {
     const allowed = resolveToolPermissions(configWith({ agents: { delegate: true } }));
     expect(allowed.has('delegate')).toBe(true);
-    // delegation opt-in must not widen any other group past its defaults
+    // delegation on-by-default must not widen any other group past its defaults
     expect([...allowed]).toEqual(['read', 'write', 'git-read', 'delegate']);
   });
 
@@ -119,14 +131,14 @@ describe('resolveToolPermissions', () => {
     const allowed = resolveToolPermissions(configWith({ browser: { enabled: true } }));
     expect(allowed.has('browser')).toBe(true);
     expect(allowed.has('desktop')).toBe(false);
-    expect([...allowed]).toEqual(['read', 'write', 'git-read', 'browser']);
+    expect([...allowed]).toEqual(['read', 'write', 'git-read', 'delegate', 'browser']);
   });
 
   it('grants desktop only on an explicit permissions.desktop.enabled: true', () => {
     const allowed = resolveToolPermissions(configWith({ desktop: { enabled: true } }));
     expect(allowed.has('desktop')).toBe(true);
     expect(allowed.has('browser')).toBe(false);
-    expect([...allowed]).toEqual(['read', 'write', 'git-read', 'desktop']);
+    expect([...allowed]).toEqual(['read', 'write', 'git-read', 'delegate', 'desktop']);
   });
 });
 

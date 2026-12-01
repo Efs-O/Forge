@@ -191,12 +191,17 @@ marks "not possible here".
    type any other listed name. With only one model found, offer "Use <model>"
    and "Pick another (type its name)". A default model from the other computer
    means yes to "Other computer".
-3. **Coding agents** (multi-select): "What may Claude Code and Codex do with
+3. **Coding agents** (multi-select; mark "Talk to Forge" and "Hand tasks over"
+   (Recommended) and start both picked): "What may Claude Code and Codex do with
    Forge?"
    - **Talk to Forge**: Your coding agents on this PC can message Forge chats and read the replies (local only, password-protected). Forge adds a short section about this to AGENTS.md / CLAUDE.md in every workspace you open, never to a file your git repository commits, and removes it when you turn this off or uninstall Forge. The next two need this one.
    - **Run Forge's messages without asking**: Messages from Forge and other sessions can start work in Claude Code with no approval prompt.
    - **Global note**: Add Forge's note to your global CLAUDE.md / AGENTS.md so your agents can reach Forge from any folder.
-   - **Hand tasks over**: Forge's model can start Claude Code or Codex on a task. Uses your subscription.
+   - **Hand tasks over**: Forge's model can hand work to your other models and to Claude Code / Codex (Claude Code and Codex use your subscription).
+   Ask this question only when the survey found `claude` or `codex`; with
+   neither, skip it. "Hand tasks over" then needs no answer: `permissions.agents.delegate`
+   is `true` unless you write `false`, so Forge's own models can still be handed
+   work, and the bus stays off.
 4. **PC control** (multi-select): "What may Forge control on this PC?"
    - **Browser**: Open pages in a separate Chrome/Edge window and click and type. Asks before each new website.
    - **Desktop**: Take screenshots and use the mouse and keyboard.
@@ -349,9 +354,9 @@ daemon; Forge sends no key.
   `claude` or `codex login`, wait, then verify the CLI. Add
   `{ name: claude-code, provider: cli, cli: claude }` (same for `codex`) under
   `models:`. `cli` is a bare name, or a full path to the executable. A `.cmd`
-  shim is run through its launcher, which needs Node on PATH. Set
-  `permissions.agents.delegate: true` only when the user picked "Hand tasks
-  over" in Step 0.
+  shim is run through its launcher, which needs Node on PATH. Leave
+  `permissions.agents.delegate` alone here: it is `true` already; Step 5 writes
+  `false` only when the user unticked "Hand tasks over".
 
 ## Step 5 — Configure the control server and agent mesh
 
@@ -376,7 +381,9 @@ those:
   `"crossSessionInbound": "accept"` into `~/.claude/settings.json`, preserving
   other settings.
 - "Global note": done in Step 7.
-- "Hand tasks over": `permissions.agents.delegate: true`.
+- "Hand tasks over": the starter config already has
+  `permissions.agents.delegate: true`. Write
+  `permissions.agents.delegate: false` only when the user unticked it.
 - "Browser": `permissions.browser.enabled: true`.
 - "Desktop": `permissions.desktop.enabled: true`.
 - "Scheduled jobs": `jobs.enabled: true`.

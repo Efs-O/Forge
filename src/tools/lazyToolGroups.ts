@@ -149,20 +149,18 @@ const NATIVE_GROUP_BY_TOOL: ReadonlyMap<string, string> = new Map([
   ...['stop_execution', 'list_executions', 'wait', 'monitor_execution'].map(
     (name) => [name, 'background'] as const,
   ),
-  ...[
-    'ask_agent',
-    'ask_local_agent',
-    'list_agent_targets',
-    'list_delegation_targets',
-    'manage_jobs',
-    'notify_user',
-    // 2026-11-28 (STANDARD_TOOL_SHAPES_PLAN.md phase 1 task 7): both are
-    // coordination tools, in the group for the same reason as `notify_user` —
-    // they matter to remote-control conversations, not coding ones. This
-    // workspace keeps them with `tool_groups.eager: [agents]`.
-    'message_chat',
-    'set_checkin',
-  ].map((name) => [name, 'agents'] as const),
+  // 2026-12-01 (AGENT_HANDOFF_SIMPLIFY_PLAN.md decision 3): `ask_agent`,
+  // `message_chat`, `list_agent_targets`, `notify_user` and `set_checkin` left
+  // this group and are advertised on every request. They are the tools a chat
+  // reaches for when it wants help from something else, and paying a
+  // `load_tool_group` round to discover them cost more than their schemas: a
+  // hidden hand-off tool usually means the model just did the work itself.
+  // `manage_jobs` alone stays grouped — scheduling is a rare ask, and its
+  // schema is the largest in the set. `ask_local_agent` and
+  // `list_delegation_targets` are still listed here until step D retires them.
+  ...['ask_local_agent', 'list_delegation_targets', 'manage_jobs'].map(
+    (name) => [name, 'agents'] as const,
+  ),
   ['get_system_status', 'system'],
 ]);
 

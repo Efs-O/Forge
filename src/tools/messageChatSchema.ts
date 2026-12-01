@@ -45,10 +45,14 @@ export interface MessageChatActionFlags {
 }
 
 /** Which of the two opt-in capabilities this window has. `view` is read-only and
- *  needs no flag, so it is not here: it is in the list every configuration gets. */
+ *  needs no flag, so it is not here: it is in the list every configuration gets.
+ *  `newChat` defaults TRUE (owner, 2026-12-01): `chats` is `.optional()`, so a
+ *  config with no `chats` block never applies the schema default and this read
+ *  is what decides it — and a fresh install is supposed to have `new`. `steer`
+ *  keeps its `false`: it interrupts a running turn. */
 export function actionFlags(getConfig: (() => ForgeConfig) | undefined): MessageChatActionFlags {
   const permissions = getConfig?.().permissions?.chats;
-  return { newChat: permissions?.new_chat ?? false, steer: permissions?.steer ?? false };
+  return { newChat: permissions?.new_chat ?? true, steer: permissions?.steer ?? false };
 }
 
 /** The actions this window offers, in the order the schema lists them. */

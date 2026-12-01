@@ -39,12 +39,14 @@ const PermissionsShape = z.object({
    */
   secret_paths: z.array(z.string().min(1)).optional(),
   secret_paths_allow: z.array(z.string().min(1)).optional(),
-  /** What a chat may do to other chats in this window. `new_chat` and `steer`
-   *  are off unless the owner says otherwise, because both start or interrupt
-   *  work the owner did not ask for; `view` is read-only and always on. */
+  /** What a chat may do to other chats in this window. `new_chat` ships ON
+   *  (owner, 2026-12-01): a chat opening a worker chat on another model is the
+   *  normal way to hand work to Forge's other models, and it is on out of the
+   *  box. `steer` stays off: it INTERRUPTS a running turn the owner did not ask
+   *  to interrupt. `view` is read-only and always on. */
   chats: z
     .object({
-      new_chat: z.boolean().default(false),
+      new_chat: z.boolean().default(true),
       steer: z.boolean().default(false),
       /** How many chats one chat may open with `message_chat action=new` in an
        *  hour: default 100, range 1-100. The counter actually measures a
@@ -79,7 +81,11 @@ const PermissionsShape = z.object({
   git: z.object({ read: z.boolean().default(true), write: z.boolean().default(false) }).optional(),
   agents: z
     .object({
-      delegate: z.boolean().default(false),
+      /** Hand work to another model, or to a CLI agent. ON by default
+       *  (owner, 2026-12-01): the hand-off tools are the point of the feature,
+       *  and a fresh install that hides them answers "can you ask another
+       *  model?" with a silent no. An explicit `false` still hides them. */
+      delegate: z.boolean().default(true),
       /** @deprecated Inert since dispatch_workers was removed. Still parsed
        *  so an existing config.yaml keeps booting; grants no capability.
        *  Delete once no user config is expected to carry it. */

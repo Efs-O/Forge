@@ -85,9 +85,15 @@ export function makeMessageChatTool(options: {
   return {
     definition: messageChatDefinition({ newChat: false, steer: false }),
     describe: () => messageChatDefinition(actionFlags(options.getConfig)),
-    // Hidden until the owner turns the agent bus on, exactly like `ask_agent`:
-    // a tool this chat cannot act on is a schema paid on every round.
-    advertise: () => options.getConfig?.().agent_bus?.enabled === true,
+    // 2026-12-01 (AGENT_HANDOFF_SIMPLIFY_PLAN.md A3/A4): advertised on the
+    // `delegate` capability alone, which `ToolRegistry.definitions()` applies
+    // through this tool's `permission: 'delegate'`. It used to hide itself
+    // until `agent_bus.enabled`, but in-window `list`, `view`, `send`, `steer`
+    // and `new` reach no bus route at all — only a `window`, or another
+    // window's chat id, does, and those keep their own bus refusal
+    // (`messageChatPeers.ts:351`). Hiding the tool for the bus cost every
+    // chat-to-chat work on a fresh install.
+    advertise: () => true,
     permission: 'delegate',
     // Sending a bounded text message is intentional and must not prompt once per send.
     autoApprove: true,

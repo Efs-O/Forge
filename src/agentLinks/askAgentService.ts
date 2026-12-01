@@ -156,7 +156,9 @@ export function makeAskAgentHandler(options: AskAgentServiceOptions) {
         {
           status: 'failed',
           finalText: '',
-          error: 'ask_agent is disabled. Set `agent_bus.enabled: true` in config.yaml.',
+          error:
+            '"Talk to Forge" is off on this PC, so ask_agent cannot reach a CLI agent. ' +
+            "The owner turns it on (Forge setup). Use message_chat for Forge's own models.",
         },
         false,
       );

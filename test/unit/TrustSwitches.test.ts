@@ -15,7 +15,14 @@ import {
   makeLlamaCppStarterConfig,
   makeOllamaStarterConfig,
 } from '../../src/config/StarterConfig';
-import { STARTER_OFF_KEYS, TRUST_SWITCHES, applyTrustPicks, wizardSwitchQuestions } from '../../src/config/trustSwitches';
+import {
+  STARTER_OFF_KEYS,
+  STARTER_ON_KEYS,
+  TRUST_SWITCHES,
+  applyTrustDeclines,
+  applyTrustPicks,
+  wizardSwitchQuestions,
+} from '../../src/config/trustSwitches';
 
 const root = path.resolve(__dirname, '..', '..');
 
@@ -71,6 +78,7 @@ describe('trust switch table', () => {
         wizardDetail:
           'Coding agents can message Forge chats. Adds a note to AGENTS.md / CLAUDE.md.',
         configKeys: ['agent_bus.enabled'],
+        pickedByDefault: true,
       },
       {
         id: 'crossSessionInbound',
@@ -93,8 +101,12 @@ describe('trust switch table', () => {
         question: 3,
         label: 'Hand tasks over',
         description:
-          "Forge's model can start Claude Code or Codex on a task. Uses your subscription.",
+          "Forge's model can hand work to your other models and to Claude Code / Codex (Claude Code and Codex use your subscription).",
+        wizardDetail:
+          "Forge's model can hand work to your other models and to Claude Code / Codex.",
         configKeys: ['permissions.agents.delegate'],
+        defaultOn: true,
+        pickedByDefault: true,
       },
       {
         id: 'browser',
@@ -136,6 +148,7 @@ describe('trust switch table', () => {
         label: 'Delete files',
         description: 'Each delete still shows an approval card.',
         configKeys: ['permissions.fs.delete'],
+        pickedByDefault: true,
       },
       {
         id: 'gitWrite',
@@ -143,6 +156,7 @@ describe('trust switch table', () => {
         label: 'Git commit',
         description: 'Each commit still shows an approval card.',
         configKeys: ['permissions.git.write'],
+        pickedByDefault: true,
       },
     ]);
   });
@@ -150,7 +164,6 @@ describe('trust switch table', () => {
   it('names every switch key once in STARTER_OFF_KEYS, plus remote', () => {
     expect(STARTER_OFF_KEYS).toEqual([
       'agent_bus.enabled',
-      'permissions.agents.delegate',
       'permissions.browser.enabled',
       'permissions.desktop.enabled',
       'jobs.enabled',
@@ -158,6 +171,16 @@ describe('trust switch table', () => {
       'permissions.fs.delete',
       'permissions.git.write',
       'remote.enabled',
+    ]);
+  });
+
+  // The two switches that ship ON (AGENT_HANDOFF_SIMPLIFY_PLAN.md decision 2).
+  // They are absent from STARTER_OFF_KEYS by a mechanism, not by an edit, so
+  // this is the check that they really read true.
+  it('names the switches that ship on in STARTER_ON_KEYS', () => {
+    expect(STARTER_ON_KEYS).toEqual([
+      'permissions.agents.delegate',
+      'permissions.chats.new_chat',
     ]);
   });
 
@@ -190,6 +213,12 @@ describe('starter configs ship every trust switch off', () => {
   it.each(parsed)('%s leaves every switch key false', (_name, config) => {
     for (const key of STARTER_OFF_KEYS) {
       expect(readKey(config, key), `${_name} ${key}`).toBe(false);
+    }
+  });
+
+  it.each(parsed)('%s ships the on-by-default switches true', (_name, config) => {
+    for (const key of STARTER_ON_KEYS) {
+      expect(readKey(config, key), `${_name} ${key}`).toBe(true);
     }
   });
 
@@ -282,5 +311,40 @@ describe('applyTrustPicks', () => {
     expect(() => applyTrustPicks(llamaCppStarter(), ['nope'])).toThrow(
       'unknown trust switch: nope',
     );
+  });
+});
+
+// AGENT_HANDOFF_SIMPLIFY_PLAN.md A2 [F4, F5]: a switch that ships ON has to be
+// written `false` when the user was asked and left it alone, and nothing at all
+// when they were never asked.
+describe('applyTrustDeclines', () => {
+  it('writes permissions.agents.delegate false when it was offered and not picked', () => {
+    const config = llamaCppStarter();
+    const written = applyTrustDeclines(config, ['agentBus', 'delegate'], ['agentBus']);
+    expect(readKey(written, 'permissions.agents.delegate')).toBe(false);
+    // A switch that ships off is never written false: leaving it absent already
+    // means off, and a written `false` reads as an owner's decision.
+    expect(readKey(written, 'agent_bus.enabled')).toBe(false);
+    expect(readKey(written, 'permissions.browser.enabled')).toBe(false);
+    // The input is untouched.
+    expect(readKey(config, 'permissions.agents.delegate')).toBe(true);
+  });
+
+  it('writes nothing when the switch was never offered: no CLI agent, no question 3', () => {
+    // `wizardSwitchQuestions({ claude: false, codex: false })` leaves question 3
+    // out, so `delegate` is in neither list — and Forge's own models still get
+    // its `true`.
+    const offered = wizardSwitchQuestions({ claude: false, codex: false }).flatMap((group) =>
+      group.switches.map((switch_) => switch_.id),
+    );
+    expect(offered).not.toContain('delegate');
+    const written = applyTrustDeclines(llamaCppStarter(), offered, []);
+    expect(readKey(written, 'permissions.agents.delegate')).toBe(true);
+    expect(readKey(written, 'agent_bus.enabled')).toBe(false);
+  });
+
+  it('leaves a picked default-on switch alone', () => {
+    const written = applyTrustDeclines(llamaCppStarter(), ['delegate'], ['delegate']);
+    expect(readKey(written, 'permissions.agents.delegate')).toBe(true);
   });
 });

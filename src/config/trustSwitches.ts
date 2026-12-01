@@ -2,10 +2,12 @@
  * The trust switches a fresh install asks for — the one place their labels,
  * their Step 0 question and the config keys they turn on are written down.
  *
- * Owner's decision (2026-11-20): every one of these ships OFF in the starter
- * configs (`StarterConfig.ts`, `config/starter/*.yaml`), and the setup agent
- * (AI_SETUP.md Step 0) asks for each one and turns on exactly what the user
- * picks. `control_server` is not here: it stays on, loopback-only and
+ * Owner's decision (2026-11-20, partly reversed 2026-12-01): these ship off in
+ * the starter configs (`StarterConfig.ts`, `config/starter/*.yaml`), and the
+ * setup agent (AI_SETUP.md Step 0) asks for each one and turns on exactly what
+ * the user picks. A switch marked `defaultOn` is the exception: it ships `true`
+ * and setup writes `false` only when the user was offered it and left it
+ * unticked. `control_server` is not here: it stays on, loopback-only and
  * token-protected, because the setup checks themselves use it.
  *
  * `question` is which Step 0 question the switch is offered in (3 coding
@@ -18,7 +20,8 @@
  * fallback wizard (`src/sidebar/FirstRunWizard.ts`, for a user with no coding
  * agent): the same wording, the same keys, minus the switches no config file
  * can hold. `test/unit/TrustSwitches.test.ts` pins this table whole, checks every key in
- * `STARTER_OFF_KEYS` really is false in every starter, and checks each
+ * `STARTER_OFF_KEYS` really is false in every starter, checks every `defaultOn`
+ * switch reads `true` there, and checks each
  * `- **label**: description` line appears verbatim in `AI_SETUP.md`, so the
  * guide and the data cannot drift apart.
  */
@@ -32,6 +35,14 @@ export type TrustSwitch = {
   /** The wizard pop-up shows one line: a short form when `description` is longer than 80 characters. */
   wizardDetail?: string;
   configKeys: readonly string[];
+  /** True when the key ships `true` in every starter config, so
+   *  `STARTER_OFF_KEYS` must not claim it is off. */
+  defaultOn?: true;
+  /** True when Step 0 marks this choice "(Recommended)" and the fallback
+   *  wizard starts it picked. Independent of `defaultOn`: a recommended pick
+   *  still writes its key only when the user leaves it picked, while a
+   *  `defaultOn` key is `true` even when nobody was asked. */
+  pickedByDefault?: true;
 };
 
 export const TRUST_SWITCHES: readonly TrustSwitch[] = [
@@ -43,6 +54,7 @@ export const TRUST_SWITCHES: readonly TrustSwitch[] = [
       'Your coding agents on this PC can message Forge chats and read the replies (local only, password-protected). Forge adds a short section about this to AGENTS.md / CLAUDE.md in every workspace you open, never to a file your git repository commits, and removes it when you turn this off or uninstall Forge. The next two need this one.',
     wizardDetail: 'Coding agents can message Forge chats. Adds a note to AGENTS.md / CLAUDE.md.',
     configKeys: ['agent_bus.enabled'],
+    pickedByDefault: true,
   },
   {
     id: 'crossSessionInbound',
@@ -64,8 +76,12 @@ export const TRUST_SWITCHES: readonly TrustSwitch[] = [
     id: 'delegate',
     question: 3,
     label: 'Hand tasks over',
-    description: "Forge's model can start Claude Code or Codex on a task. Uses your subscription.",
+    description:
+      "Forge's model can hand work to your other models and to Claude Code / Codex (Claude Code and Codex use your subscription).",
+    wizardDetail: "Forge's model can hand work to your other models and to Claude Code / Codex.",
     configKeys: ['permissions.agents.delegate'],
+    defaultOn: true,
+    pickedByDefault: true,
   },
   {
     id: 'browser',
@@ -105,6 +121,7 @@ export const TRUST_SWITCHES: readonly TrustSwitch[] = [
     label: 'Delete files',
     description: 'Each delete still shows an approval card.',
     configKeys: ['permissions.fs.delete'],
+    pickedByDefault: true,
   },
   {
     id: 'gitWrite',
@@ -112,19 +129,32 @@ export const TRUST_SWITCHES: readonly TrustSwitch[] = [
     label: 'Git commit',
     description: 'Each commit still shows an approval card.',
     configKeys: ['permissions.git.write'],
+    pickedByDefault: true,
   },
 ];
 
 /**
  * Every config key that must read `false` in a starter config. Derived from
- * `TRUST_SWITCHES` so a new switch is checked without editing the check, plus
- * `remote.enabled`: Telegram is a Step 0 extra (question 6), so remote ships
- * off without being a switch of its own.
+ * `TRUST_SWITCHES` so a new switch is checked without editing the check, minus
+ * any switch marked `defaultOn` (those ship `true` — `STARTER_ON_KEYS` names
+ * them), plus `remote.enabled`: Telegram is a Step 0 extra (question 6), so
+ * remote ships off without being a switch of its own.
  */
 export const STARTER_OFF_KEYS: readonly string[] = [
   ...new Set<string>([
-    ...TRUST_SWITCHES.flatMap((switch_) => switch_.configKeys),
+    ...TRUST_SWITCHES.flatMap((switch_) => (switch_.defaultOn === true ? [] : switch_.configKeys)),
     'remote.enabled',
+  ]),
+];
+
+/** Every config key that must read `true` in a starter config and in a config
+ *  the wizard writes with the key absent: the switches whose default is on. */
+export const STARTER_ON_KEYS: readonly string[] = [
+  ...new Set<string>([
+    ...TRUST_SWITCHES.flatMap((switch_) => (switch_.defaultOn === true ? switch_.configKeys : [])),
+    // Not a switch of its own — `message_chat action=new` needs it, and a fresh
+    // install gets it (AGENT_HANDOFF_SIMPLIFY_PLAN.md decision 2).
+    'permissions.chats.new_chat',
   ]),
 ];
 
@@ -166,18 +196,19 @@ export function wizardSwitchQuestions(found: {
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
-/** Copy of `node` with `keys` set `true`: every object on the path is copied,
- *  every object off it is shared with the input, and a missing intermediate
- *  becomes `{}`. The input is never touched. */
-function withKeyTrue(
+/** Copy of `node` with `keys` set to `value`: every object on the path is
+ *  copied, every object off it is shared with the input, and a missing
+ *  intermediate becomes `{}`. The input is never touched. */
+function withKeyValue(
   node: Record<string, unknown>,
   keys: readonly string[],
+  value: boolean,
 ): Record<string, unknown> {
   const [first, ...rest] = keys;
   if (first === undefined) return node;
-  if (rest.length === 0) return { ...node, [first]: true };
+  if (rest.length === 0) return { ...node, [first]: value };
   const child = node[first];
-  return { ...node, [first]: withKeyTrue(isRecord(child) ? child : {}, rest) };
+  return { ...node, [first]: withKeyValue(isRecord(child) ? child : {}, rest, value) };
 }
 
 /**
@@ -192,7 +223,35 @@ export function applyTrustPicks(config: ForgeConfig, pickedIds: readonly string[
   for (const id of pickedIds) {
     const switch_ = TRUST_SWITCHES.find((entry) => entry.id === id);
     if (!switch_) throw new Error(`unknown trust switch: ${id}`);
-    for (const key of switch_.configKeys) next = withKeyTrue(next, key.split('.'));
+    for (const key of switch_.configKeys) next = withKeyValue(next, key.split('.'), true);
+  }
+  return next as unknown as ForgeConfig;
+}
+
+/**
+ * Write `false` for every switch whose default is ON, that the user was OFFERED
+ * in setup, and that they did not pick. `applyTrustPicks` can only turn things
+ * on, and a switch that ships `true` needs the opposite: an unticked
+ * "Hand tasks over" has to land as `permissions.agents.delegate: false`, or the
+ * starter's `true` stands and the user's no is silently ignored.
+ *
+ * Only `defaultOn` switches are written. Every other switch already defaults
+ * off, so leaving it absent IS the user's no, and writing `false` there would
+ * turn "the owner never mentioned it" into "the owner denied it" — which the
+ * `permissionsSuppressedByBlock` warning reads as a decision.
+ */
+export function applyTrustDeclines(
+  config: ForgeConfig,
+  offeredIds: readonly string[],
+  pickedIds: readonly string[],
+): ForgeConfig {
+  let next = { ...config } as unknown as Record<string, unknown>;
+  const picked = new Set(pickedIds);
+  for (const id of offeredIds) {
+    if (picked.has(id)) continue;
+    const switch_ = TRUST_SWITCHES.find((entry) => entry.id === id);
+    if (!switch_ || switch_.defaultOn !== true) continue;
+    for (const key of switch_.configKeys) next = withKeyValue(next, key.split('.'), false);
   }
   return next as unknown as ForgeConfig;
 }

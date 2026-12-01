@@ -331,7 +331,7 @@ describe('ask_agent background asks', () => {
     runFor(firstSignal).settle({ status: 'completed', finalText: 'first' });
     await vi.waitFor(() => expect(deliver).toHaveBeenCalledTimes(2));
     expect(runs.filter((run) => run.signal === firstSignal)).toHaveLength(1);
-    expect(deliver.mock.calls[1]![0]).toContain('ask_agent is disabled');
+    expect(deliver.mock.calls[1]![0]).toContain('"Talk to Forge" is off on this PC');
   });
 
   it('delivers a failure, and a runtime that throws, as a reply that did not come', async () => {
@@ -353,7 +353,9 @@ describe('ask_agent background asks', () => {
   it('returns a refusal as the tool result without starting anything', async () => {
     const { asker, deliver, checkpoints } = setup({ agent_bus: { enabled: false } } as ForgeConfig);
     const text = await asker.start(chatId, { agent: 'claude', message: 'one' });
-    expect(text).toMatch(/^Error: Claude could not answer: ask_agent is disabled/u);
+    expect(text).toMatch(
+      /^Error: Claude could not answer: "Talk to Forge" is off on this PC/u,
+    );
     await flush();
     expect(runtime.runHeadless).not.toHaveBeenCalled();
     expect(deliver).not.toHaveBeenCalled();

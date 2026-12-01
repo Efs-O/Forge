@@ -6,6 +6,30 @@ import { REMOTE_MEDIA_GROUP } from '../config/remoteMediaSchema';
 import type { ForgeConfig } from '../config/types';
 import type { RegisteredTool } from './ToolRegistry';
 
+/**
+ * Whether there is anyone this chat could hand work to besides itself: the
+ * advertise predicate for `list_agent_targets`, and the check behind its
+ * one-model notice.
+ *
+ * The union is three sources (AGENT_HANDOFF_SIMPLIFY_PLAN.md A4): a configured
+ * model other than the one this chat runs on, a CLI agent (only reachable with
+ * the bus on — `discoverAgentTargets` throws without it), or a paired machine
+ * (only with the bridge on). With none of them the list would print a single
+ * line saying "only this chat's model", and a schema paid on every round to
+ * say that is a schema worth nothing.
+ *
+ * The `delegate` half of the predicate is not here: this tool declares
+ * `permission: 'delegate'`, and `ToolRegistry.definitions()` filters on that,
+ * so re-reading the switch would be a second owner of one decision.
+ */
+export function hasHandoffTargets(config: ForgeConfig): boolean {
+  const active = config.active_model;
+  const otherModel = (config.models ?? []).some(
+    (model) => model.provider !== 'cli' && model.name !== active,
+  );
+  return otherModel || config.agent_bus?.enabled === true || config.agent_bridge?.enabled === true;
+}
+
 export function makeListAgentTargetsTool(
   getConfig: () => ForgeConfig,
   getWorkspaceRoot = () => vscode.workspace.workspaceFolders?.[0]?.uri.fsPath,
@@ -56,8 +80,10 @@ export function makeListAgentTargetsTool(
     },
     permission: 'delegate',
     autoApprove: true,
-    advertise: () =>
-      getConfig().agent_bus?.enabled === true || getConfig().agent_bridge?.enabled === true,
+    // 2026-12-01 (plan A4): advertised whenever there is anyone to reach —
+    // Forge's own models need no bus, so the old bus-only rule hid the one
+    // list that names them.
+    advertise: () => hasHandoffTargets(getConfig()),
     handler: async (args, context) => {
       const { kind, machine } = z
         .object({

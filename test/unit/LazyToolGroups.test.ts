@@ -368,7 +368,7 @@ describe('lazy tool groups', () => {
       'get_power_info',
       'remember',
       'read_notebook',
-      'ask_agent',
+      'manage_jobs',
       'ask_user',
       'notify_user',
       'get_system_status',
@@ -420,18 +420,17 @@ describe('lazy tool groups', () => {
       'notebook',
       'halluscribe',
     ]);
-    for (const name of [
-      'ask_agent',
-      'manage_jobs',
-      'notify_user',
-      'ask_local_agent',
-      'list_delegation_targets',
-    ]) {
+    // 2026-12-01 (AGENT_HANDOFF_SIMPLIFY_PLAN.md decision 3): only job
+    // scheduling and the two tools step D retires stay in `agents`.
+    for (const name of ['manage_jobs', 'ask_local_agent', 'list_delegation_targets']) {
       expect(lazyGroupForTool(name)).toBe('agents');
     }
-    expect(hiddenLazyToolNames('conv-a')).toContain('ask_agent');
-    expect(hiddenLazyToolNames('conv-a')).toContain('notify_user');
-    expect(hiddenLazyToolNames('conv-a')).not.toContain('manage_jobs');
+    for (const name of ['ask_agent', 'notify_user', 'message_chat', 'list_agent_targets']) {
+      expect(lazyGroupForTool(name)).toBeUndefined();
+    }
+    expect(hiddenLazyToolNames('conv-a')).not.toContain('ask_agent');
+    expect(hiddenLazyToolNames('conv-a')).not.toContain('notify_user');
+    expect(hiddenLazyToolNames('conv-a')).toContain('manage_jobs');
     expect(lazyGroupForTool('ask_user')).toBeUndefined();
     expect(hiddenLazyToolNames('conv-a')).not.toContain('ask_user');
     expect(lazyGroupForTool('get_system_status')).toBe('system');

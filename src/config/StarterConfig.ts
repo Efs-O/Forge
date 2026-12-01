@@ -10,14 +10,19 @@ export interface StarterLlamaCppModel {
 }
 
 // A coding agent needs to run builds and tests, so a new install can; every
-// such action still goes through the confirmation gate. Every trust switch is
-// off until the user picks it in setup (owner's call, 2026-11-20; the browser,
-// desktop control, delegation, deletes and git commits shipped on from 0.17.5):
+// such action still goes through the confirmation gate. Most trust switches are
+// off until the user picks them in setup (owner's call, 2026-11-20; the browser,
+// desktop control, deletes and git commits shipped on from 0.17.5):
 // `trustSwitches.ts` holds each switch's label and the config keys it turns on,
 // and AI_SETUP.md Step 0 asks for them one by one. Search stays off until setup
 // adds it, as do the visible terminal and shell scripts. Existing configs are
 // unchanged: an absent key still means off.
-// Chat-to-chat new-chat and steer actions also stay off until opted in.
+// Two switches ship ON (owner, 2026-12-01, AGENT_HANDOFF_SIMPLIFY_PLAN.md
+// decision 2): `agents.delegate` and `chats.new_chat`. Handing work to another
+// model is what an agent does most, and a fresh install that hid every
+// hand-off tool answered "ask another model" with a silent no. `chats.steer`
+// stays off: it interrupts a running turn. Both are still asked about in setup,
+// and either can be turned off there or by hand.
 // `approval_timeout_minutes` ships ON (owner, 0.17.171): a card nobody answers
 // is declined after 10 minutes instead of holding the turn open forever. A new
 // user's first session is the one place nobody is guaranteed to be watching —
@@ -31,8 +36,8 @@ const DEFAULT_PERMISSIONS: NonNullable<ForgeConfig['permissions']> = {
   net: { search: false, fetch: true },
   exec: { headless: true },
   git: { read: true, write: false },
-  agents: { delegate: false },
-  chats: { new_chat: false, steer: false, new_chats_per_hour: 100 },
+  agents: { delegate: true },
+  chats: { new_chat: true, steer: false, new_chats_per_hour: 100 },
   browser: { enabled: false },
   desktop: { enabled: false },
 };

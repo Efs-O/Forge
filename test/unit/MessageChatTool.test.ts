@@ -105,15 +105,19 @@ function makeTool(status = hostStatus(), now?: () => number) {
 }
 
 describe('message_chat tool contract and handler', () => {
-  it('is advertised only while the agent bus is on', () => {
+  it('is advertised with the bus off, because in-window chat work needs no bus', () => {
+    // 2026-12-01 (AGENT_HANDOFF_SIMPLIFY_PLAN.md A3/A4): `list`, `view`, `send`,
+    // `steer` and `new` all reach a chat in THIS window, and none of them touches
+    // the bus. Only a `window` name or another window's chat id does, and those
+    // keep their own bus refusal (`messageChatPeers.ts:351`, pinned below).
     const sidebar = makeSidebar(hostStatus());
     const noConfig = makeMessageChatTool({ getSidebar: () => sidebar });
-    expect(noConfig.advertise?.()).toBe(false);
+    expect(noConfig.advertise?.()).toBe(true);
     const off = makeMessageChatTool({
       getSidebar: () => sidebar,
       getConfig: () => ({ agent_bus: { enabled: false } }) as ForgeConfig,
     });
-    expect(off.advertise?.()).toBe(false);
+    expect(off.advertise?.()).toBe(true);
     const on = makeMessageChatTool({
       getSidebar: () => sidebar,
       getConfig: () => ({ agent_bus: { enabled: true } }) as ForgeConfig,
@@ -248,7 +252,8 @@ describe('message_chat tool contract and handler', () => {
       refusal = (error as Error).message;
     }
     expect(refusal).toContain('message_chat needs `action`');
-    expect(refusal).toContain('(one of: list, send, view)');
+    // `new` is in the list on a fresh config: `chats.new_chat` defaults true.
+    expect(refusal).toContain('(one of: list, send, view, new)');
     expect(sidebar.deliverChatMessage).not.toHaveBeenCalled();
     expect(sidebar.createConversation).not.toHaveBeenCalled();
   });

@@ -37,9 +37,9 @@ permissions:
   net: { search: false, fetch: true }
   exec: { headless: true }
   git: { read: true, write: false }
-  agents: { delegate: false }
-  # New-chat and steer actions stay off until explicitly enabled.
-  chats: { new_chat: false, steer: false, new_chats_per_hour: 100 }
+  agents: { delegate: true }
+  # New-chat ships ON; steer stays off until you turn it on.
+  chats: { new_chat: true, steer: false, new_chats_per_hour: 100 }
   browser: { enabled: false }
   desktop: { enabled: false }
 
