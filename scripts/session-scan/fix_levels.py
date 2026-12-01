@@ -39,16 +39,24 @@ def git_commits(repo, since):
 
 def read_history(path):
     rows = []
+    skipped = 0
     with path.open(encoding='utf-8', newline='') as stream:
         for row in csv.DictReader(stream, delimiter='\t'):
-            rows.append({
-                **row,
-                'start_dt': datetime.strptime(row['window_start'], HISTORY_DATE),
-                'cutoff_dt': datetime.strptime(row['cutoff'], HISTORY_DATE),
-                'calls_n': int(row['calls']),
-                'fails_n': int(row['failures']),
-                'rate_n': float(row['rate%']),
-            })
+            try:
+                rows.append({
+                    **row,
+                    'start_dt': datetime.strptime(row['window_start'], HISTORY_DATE),
+                    'cutoff_dt': datetime.strptime(row['cutoff'], HISTORY_DATE),
+                    'calls_n': int(row['calls']),
+                    'fails_n': int(row['failures']),
+                    'rate_n': float(row['rate%']),
+                })
+            except (KeyError, TypeError, ValueError):
+                # A row with blank counts cannot be compared. scan_logs.py used to
+                # write one when a tool name held a newline, splitting the row in two.
+                skipped += 1
+    if skipped:
+        print(f'SKIPPED {skipped} history row(s) with blank or unreadable counts')
     return rows
 
 

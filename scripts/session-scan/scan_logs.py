@@ -32,6 +32,23 @@ CUT = CUT_S * 1000
 CUT_E_MS = CUT_E * 1000
 PROBE = exclude_set(opts.exclude)
 
+
+def flat_name(value):
+    """One-line tool or model name. A malformed call can send a whole shell command
+    as its tool name, and one such name held a newline, which split its
+    tab-separated row in two and left the counts off the first line. Found in the
+    2026-11-30 window, where it stopped fix_levels.py with an empty-counts crash."""
+    return ' '.join((value or '?').split())
+
+
+def one_line(value):
+    """Any field text with its whitespace collapsed to single spaces. A lone carriage
+    return inside a command line reads as a line break, and a tab reads as a column,
+    so both split a raw-file row apart: 256 of 427 rows in the 2026-11-30 window,
+    167 of 274 in the one before it. tips_repeats.py reads columns 7 and 8 of each
+    row, so a split row shifted the fields it counts."""
+    return ' '.join((value or '').split())
+
 # The scanner is the one that fixes the window end: it reuses a saved value, and
 # writes it back so a re-run and the other scripts all read the same moment.
 freeze_cutoff(opts.out, CUT_E)
@@ -115,8 +132,8 @@ for path in session_files(opts.sessions):
                 # it lands in no total and writes no raw row. The per-tool rate in
                 # failed_tools_rate.txt is then the current build's, not a mix.
                 continue
-            nm = r.get('name') or '?'
-            mdl = r.get('model') or '?'
+            nm = flat_name(r.get('name'))
+            mdl = flat_name(r.get('model'))
             day = time.strftime('%a %d', time.localtime(ts / 1000))
             toolres_total[nm] += 1
             toolres_by_model[(mdl, nm)] += 1
@@ -137,18 +154,19 @@ for path in session_files(opts.sessions):
             b = bucket(first)
             if not b:
                 continue
-            name = r.get('name') or (calls.get(r.get('tool_call_id'), ('', ''))[0]) or '?'
+            name = flat_name(
+                r.get('name') or calls.get(r.get('tool_call_id'), ('', ''))[0])
             args_json = calls.get(r.get('tool_call_id'), ('', ''))[1]
             row = dict(
                 ts=time.strftime('%a %d %H:%M', time.localtime(ts / 1000)),
                 sid=sid,
-                title=title,
-                model=(r.get('model') or '?')[:40],
+                title=one_line(title),
+                model=flat_name(r.get('model'))[:40],
                 tool=name,
                 bucket=b,
                 ws=cur_ws,
-                args=args_json[:180].replace('\n', ' '),
-                err=body[:400].replace('\n', ' | '),
+                args=one_line(args_json[:180]),
+                err=one_line(body[:400].replace('\n', ' | ')),
                 s=sig(first),
                 cid=(r.get('tool_call_id') or '')[:20],
             )
