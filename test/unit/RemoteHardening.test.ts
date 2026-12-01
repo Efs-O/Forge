@@ -1184,6 +1184,40 @@ describe('remote runtime lifecycle', () => {
     await runtime.dispose();
   });
 
+  /**
+   * Two asks that arrive while the chain is held must not be ranked by which
+   * `replace()` happens to run first. A config file that settles twice in a row is
+   * ordinary here — `src/config/fileSettle.ts` exists because of mid-flush double
+   * reads — so a burst of asks behind a waiting reload is the normal shape, and the
+   * last one has to win whatever order the work runs in.
+   */
+  it('lets a later ask end an earlier wait even when its replace has not started', async () => {
+    const { runtime, setStreaming, streamingChats } = await streamingTelegramRuntime();
+    setStreaming(['c1']);
+    // Something else holds the chain: a reload that needs a restart, waiting on
+    // the phone.
+    const holder = runtime.applyConfig(
+      remoteConfig({ enabled: true, telegram: { enabled: true }, whatsapp: { enabled: true } }),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(runtime.activeTransports()).toEqual(['telegram']);
+
+    // Two more asks arrive back to back, neither awaited. The first needs a
+    // restart too; the second turns remote off, and that is the one the owner
+    // means now.
+    const second = runtime.applyConfig(
+      remoteConfig({ enabled: true, telegram: { enabled: true }, whatsapp: { enabled: true } }),
+    );
+    const last = runtime.applyConfig(remoteConfig({ enabled: false }));
+
+    // All three settle while the phone is still streaming: every waiting ask gives
+    // up to the one behind it, and the disable stops the transport at once.
+    await Promise.all([holder, second, last]);
+    expect(runtime.activeTransports()).toEqual([]);
+    expect(streamingChats()).toEqual(['c1']);
+    await runtime.dispose();
+  });
+
   it('ends a deferred reload at once when a provider token is refreshed', async () => {
     const { runtime, channels, setStreaming, streamingChats } = await streamingTelegramRuntime();
     setStreaming(['c1']);

@@ -67,9 +67,9 @@ export class RemoteRuntime {
   private appliedConfig: ForgeConfig | undefined;
   /** Retained even if transport startup fails, for later handoff recovery. */
   private requestedConfig: ForgeConfig | undefined;
-  /** Counts every config ask — `applyConfig`, `refreshTransport`, and the
-   *  `replace()` carrying one — taken when the ask arrives, not when its queued
-   *  work runs. A counter, not the config: production asks twice with one object. */
+  /** Numbers every config ask when it arrives — `applyConfig`, `refreshTransport`,
+   *  `setVoiceOutput`, a start retry — and the number travels with the queued work,
+   *  so a waiting reload sees an ask whose own work has not started yet. */
   private configAsks = 0;
   private readonly startRetry = new RemoteStartRetry({
     serialize: (task) => this.enqueue(task),
@@ -78,7 +78,7 @@ export class RemoteRuntime {
       config.remote?.enabled === true &&
       this.requestedConfig === config &&
       this.manager.names().length === 0,
-    start: (config) => this.replace(config),
+    start: (config) => this.replace(config, ++this.configAsks),
   });
   /** Handoff machinery, built once so the runtime is a thin caller of it. */
   private readonly handoff: WorkspaceHandoffRuntimeDeps;
@@ -156,8 +156,8 @@ export class RemoteRuntime {
 
   applyConfig(config: ForgeConfig): Promise<void> {
     this.startRetry.cancel();
-    this.configAsks++;
-    return this.enqueue(() => this.replaceWithRetry(config));
+    const ask = ++this.configAsks;
+    return this.enqueue(() => this.replaceWithRetry(config, ask));
   }
 
   /**
@@ -166,14 +166,14 @@ export class RemoteRuntime {
    * detect a replaced Telegram token.
    */
   refreshTransport(name: 'telegram' | 'whatsapp', config: ForgeConfig): Promise<void> {
-    this.configAsks++;
+    const ask = ++this.configAsks;
     return this.enqueue(async () => {
       if (this.disposed) return;
       // A remote window runs no transports, so there is no provider to rebuild;
       // a new token stored here belongs to the desktop's window, not to this one.
       if (this.options.hostedElsewhere) return;
       if (!this.appliedConfig) {
-        await this.replaceWithRetry(config);
+        await this.replaceWithRetry(config, ask);
         return;
       }
       await this.manager.stopTransport(name);
@@ -321,28 +321,28 @@ export class RemoteRuntime {
    */
   async setVoiceOutput(on: boolean): Promise<void> {
     if (!this.options.configPath) throw new Error('config path is not available');
+    const ask = ++this.configAsks;
     return this.enqueue(() => {
       updateForgeKeyFile(this.options.configPath!, 'voice', (doc) =>
         setNestedField(doc, ['voice', 'output', 'enabled'], on),
       );
       const config = loadConfig(path.dirname(this.options.configPath!));
       this.appliedConfig = config;
-      return this.replaceWithRetry(config);
+      return this.replaceWithRetry(config, ask);
     });
   }
 
-  private async replaceWithRetry(config: ForgeConfig): Promise<void> {
+  private async replaceWithRetry(config: ForgeConfig, ask: number): Promise<void> {
     try {
-      await this.replace(config);
+      await this.replace(config, ask);
     } catch (err) {
       this.startRetry.failed(config, err);
       throw err;
     }
   }
 
-  private async replace(config: ForgeConfig): Promise<void> {
+  private async replace(config: ForgeConfig, ask: number): Promise<void> {
     this.requestedConfig = config;
-    const askedAt = ++this.configAsks;
     if (this.options.hostedElsewhere) {
       // A VS Code Remote window: the desktop's own Forge window owns the
       // transports, so this window must not load the store, sweep attachments,
@@ -365,7 +365,7 @@ export class RemoteRuntime {
     // A reload that needs the transports rebuilt waits for the running phone turn
     // instead of cancelling it; `waitForRemoteTurns` says what ends that wait.
     if (config.remote?.enabled === true && this.manager.names().length > 0) {
-      if ((await this.waitForRemoteTurns(askedAt)) !== 'idle') return;
+      if ((await this.waitForRemoteTurns(ask)) !== 'idle') return;
     }
     await this.manager.stopActive('config reload');
     if (this.disposed || config.remote?.enabled !== true) {
@@ -419,10 +419,10 @@ export class RemoteRuntime {
   }
 
   /** Put off a transport restart until every remote turn this window serves has
-   *  ended. `askedAt` is this `replace()`'s own ask number; 'superseded' means a
-   *  later ask is queued behind this one and will restart with its own config, or
-   *  this window is going away and `dispose()` stops the transports itself. */
-  private async waitForRemoteTurns(askedAt: number): Promise<'idle' | 'superseded'> {
+   *  ended. `ask` is the number this request took when it arrived, before it was
+   *  queued; 'superseded' means a later ask is queued behind this one and will
+   *  restart with its own config, or `dispose()` stops the transports itself. */
+  private async waitForRemoteTurns(ask: number): Promise<'idle' | 'superseded'> {
     return waitForRemoteTurnsToEnd({
       inFlight: () => {
         const status = this.options.host.status();
@@ -433,7 +433,7 @@ export class RemoteRuntime {
           activeChannels: this.manager.names(),
         });
       },
-      superseded: () => this.configAsks !== askedAt,
+      superseded: () => this.configAsks !== ask,
       signal: this.lifecycleAbort.signal,
     });
   }
