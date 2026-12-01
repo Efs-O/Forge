@@ -38,8 +38,8 @@
       "error",
       {
         "max": 500,
-        "skipBlankLines": false,
-        "skipComments": false
+        "skipBlankLines": true,
+        "skipComments": true
       }
     ]
   },
