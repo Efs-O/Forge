@@ -36,6 +36,39 @@ const codex = {
   origin: 'forge-created' as const,
 };
 
+/** A promise the fake resolves the moment it is reached, so a test can await
+ *  the step instead of polling it. `vi.waitFor` watches a 1,000 ms clock by
+ *  default, and a runner under load can spend longer than that on the relay's
+ *  background half: publish run 46717979326 failed this file's live-delivery
+ *  test at 3,385 ms with the delivery call still unwritten. */
+function deferred(): { promise: Promise<void>; resolve: () => void } {
+  let resolve!: () => void;
+  const promise = new Promise<void>((done) => (resolve = done));
+  return { promise, resolve };
+}
+
+/** The same for a fake that is called more than once: `record(i)` marks an
+ *  arrival and `wait(i)` resolves as soon as that index has arrived, so a test
+ *  never reads a slot before the relay's background half has filled it. */
+function arrivals(): {
+  record: (index: number) => void;
+  wait: (index: number) => Promise<void>;
+} {
+  const arrived = new Set<number>();
+  const waiting = new Map<number, () => void>();
+  return {
+    record: (index) => {
+      arrived.add(index);
+      waiting.get(index)?.();
+      waiting.delete(index);
+    },
+    wait: (index) =>
+      arrived.has(index)
+        ? Promise.resolve()
+        : new Promise<void>((resolve) => waiting.set(index, resolve)),
+  };
+}
+
 describe('agent-to-agent links', () => {
   it('resolves through the chat this window holds for the sender, not the newest chat anywhere', async () => {
     const root = await fs.mkdtemp(path.join(os.tmpdir(), 'forge-linked-relay-'));
@@ -60,7 +93,12 @@ describe('agent-to-agent links', () => {
       },
     ]);
     let completeAsk!: (result: AskAgentResult) => void;
-    const askAgent = vi.fn(() => new Promise<AskAgentResult>((resolve) => (completeAsk = resolve)));
+    const askStarted = deferred();
+    const askAgent = vi.fn(() => {
+      const promise = new Promise<AskAgentResult>((resolve) => (completeAsk = resolve));
+      askStarted.resolve();
+      return promise;
+    });
     const senderLink = {
       kind: 'claude',
       sessionId: sender.sessionId,
@@ -85,7 +123,8 @@ describe('agent-to-agent links', () => {
     expect(result).toMatchObject({ ok: true, deliveredTo: 'Codex link in chat chat-1' });
     if (!result.ok || !result.exchangeId)
       throw new Error('relay did not create a verdict exchange');
-    await vi.waitFor(() => expect(askAgent).toHaveBeenCalledOnce());
+    await askStarted.promise;
+    expect(askAgent).toHaveBeenCalledOnce();
     expect(() =>
       readVerdictArtifact(busPaths(root), result.exchangeId, sender.kind, sender.sessionId),
     ).toThrow();
@@ -97,10 +136,14 @@ describe('agent-to-agent links', () => {
       subject: 'Review the patch',
       live: false,
     });
-    await vi.waitFor(() =>
-      expect(
-        readVerdictArtifact(busPaths(root), result.exchangeId, sender.kind, sender.sessionId),
-      ).toBe('Codex reply\n'),
+    // The artifact is written by the relay's own async chain, so it is polled;
+    // 10 s rather than waitFor's 1 s default, which a loaded runner can spend.
+    await vi.waitFor(
+      () =>
+        expect(
+          readVerdictArtifact(busPaths(root), result.exchangeId, sender.kind, sender.sessionId),
+        ).toBe('Codex reply\n'),
+      { timeout: 10_000 },
     );
     expect(runtime.sendLive).toHaveBeenCalledWith(
       'claude',
@@ -141,9 +184,13 @@ describe('agent-to-agent links', () => {
       showConversationNotice: vi.fn(),
     } as unknown as ForgeHostFacade;
     // The live delivery never settles: a crash at this point used to strand the file.
+    const deliveryStarted = deferred();
     const runtime = {
       isLive: vi.fn(async () => true),
-      sendLive: vi.fn(() => new Promise(() => undefined)),
+      sendLive: vi.fn(() => {
+        deliveryStarted.resolve();
+        return new Promise<AskAgentResult>(() => undefined);
+      }),
     } as unknown as AskAgentRuntime;
     const relay = makeAgentToAgentRelay(
       () => facade,
@@ -154,7 +201,8 @@ describe('agent-to-agent links', () => {
     const result = await relay(sender, 'codex', 'Review the patch');
     if (!result.ok || !result.exchangeId)
       throw new Error('relay did not create a verdict exchange');
-    await vi.waitFor(() => expect(runtime.sendLive).toHaveBeenCalledOnce());
+    await deliveryStarted.promise;
+    expect(runtime.sendLive).toHaveBeenCalledOnce();
     expect(
       readVerdictArtifact(busPaths(root), result.exchangeId, sender.kind, sender.sessionId),
     ).toBe('Codex reply\n');
@@ -206,17 +254,20 @@ describe('agent-to-agent links', () => {
     const relay = makeAgentToAgentRelay(() => facade, root, 'C:/workspace', {} as AskAgentRuntime);
     const result = await relay(sender, 'codex', 'Review patch');
     if (!result.ok || !result.exchangeId) throw new Error('relay did not create an exchange');
-    await vi.waitFor(() => {
-      expect(readEvents(path.join(root, 'exchanges.jsonl')).map((item) => item.state)).toContain(
-        'crashed',
-      );
-      // Inside the wait: the notice follows the crashed event, and under a
-      // loaded full CI run it can land a tick after the event is written.
-      expect(facade.showConversationNotice).toHaveBeenCalledWith(
-        'chat-1',
-        'Codex relay failed: auth expired',
-      );
-    });
+    await vi.waitFor(
+      () => {
+        expect(readEvents(path.join(root, 'exchanges.jsonl')).map((item) => item.state)).toContain(
+          'crashed',
+        );
+        // Inside the wait: the notice follows the crashed event, and under a
+        // loaded full CI run it can land a tick after the event is written.
+        expect(facade.showConversationNotice).toHaveBeenCalledWith(
+          'chat-1',
+          'Codex relay failed: auth expired',
+        );
+      },
+      { timeout: 10_000 },
+    );
   });
 });
 
@@ -230,11 +281,15 @@ describe('steering a linked agent (audit F2)', () => {
   function heldOpenAsk(): {
     askAgent: ReturnType<typeof vi.fn>;
     signals: AbortSignal[];
-    finish: (index: number, result: AskAgentResult) => void;
+    /** Resolves once the relay's background half has started ask `index`. */
+    started: (index: number) => Promise<void>;
+    finish: (index: number, result: AskAgentResult) => Promise<void>;
   } {
     const signals: AbortSignal[] = [];
     const resolvers: Array<(result: AskAgentResult) => void> = [];
+    const asked = arrivals();
     const askAgent = vi.fn((_cid: string, _req: unknown, signal: AbortSignal) => {
+      const index = signals.length;
       signals.push(signal);
       return new Promise<AskAgentResult>((resolve) => {
         resolvers.push(resolve);
@@ -252,15 +307,18 @@ describe('steering a linked agent (audit F2)', () => {
             }),
           { once: true },
         );
+        asked.record(index);
       });
     });
     return {
       askAgent,
       signals,
+      started: (index: number) => asked.wait(index),
       // The ask is started by the relay's background half, so it can land a
-      // beat after the send returns; wait for it instead of assuming the slot.
+      // beat after the send returns; await that arrival instead of polling a
+      // clock for the slot to fill.
       finish: async (index: number, result: AskAgentResult) => {
-        await vi.waitFor(() => expect(typeof resolvers[index]).toBe('function'));
+        await asked.wait(index);
         resolvers[index]!(result);
       },
     };
@@ -330,39 +388,46 @@ describe('steering a linked agent (audit F2)', () => {
   afterEach(() => abortInFlightRelays());
 
   it('with nothing in flight, a steer is an ordinary relay', async () => {
-    const { askAgent, finish } = heldOpenAsk();
+    const { askAgent, started, finish } = heldOpenAsk();
     const harness = await steeringHarness(askAgent);
     const steered = await harness.steer(sender, 'codex', 'do this instead');
     if (!steered.ok || !steered.exchangeId) throw new Error('steer created no exchange');
     expect(steered).toMatchObject({ ok: true, deliveredTo: 'Codex link in chat chat-1' });
     expect(steered.note).toBeUndefined(); // there was no earlier request to withdraw
-    await vi.waitFor(() =>
-      expect(askAgent).toHaveBeenCalledWith(
-        'chat-1',
-        { agent: 'codex', message: 'do this instead' },
-        expect.any(AbortSignal),
-      ),
+    await started(0);
+    expect(askAgent).toHaveBeenCalledWith(
+      'chat-1',
+      { agent: 'codex', message: 'do this instead' },
+      expect.any(AbortSignal),
     );
     await finish(0, completed('Steered answer'));
-    await vi.waitFor(() =>
-      expect(
-        readVerdictArtifact(busPaths(harness.home), steered.exchangeId, 'claude', sender.sessionId),
-      ).toBe('Steered answer\n'),
+    await vi.waitFor(
+      () =>
+        expect(
+          readVerdictArtifact(
+            busPaths(harness.home),
+            steered.exchangeId,
+            'claude',
+            sender.sessionId,
+          ),
+        ).toBe('Steered answer\n'),
+      { timeout: 10_000 },
     );
     expect(inFlightRelayCount()).toBe(0);
   });
 
   it('withdraws the request already in flight, records it cancelled, and runs its own', async () => {
-    const { askAgent, signals, finish } = heldOpenAsk();
+    const { askAgent, signals, started, finish } = heldOpenAsk();
     const harness = await steeringHarness(askAgent);
     const first = await harness.relay(sender, 'codex', 'Review the patch');
     if (!first.ok || !first.exchangeId) throw new Error('relay created no exchange');
-    await vi.waitFor(() => expect(inFlightRelayCount()).toBe(1));
+    await vi.waitFor(() => expect(inFlightRelayCount()).toBe(1), { timeout: 10_000 });
     // Wait for the ask itself to be in flight, not just for the registry entry:
     // the entry is registered before the relay's first log write, so a steer
     // that lands in the same beat aborts a signal no fake has listened to yet,
     // and the test would prove nothing about what the aborted ask does.
-    await vi.waitFor(() => expect(signals).toHaveLength(1));
+    await started(0);
+    expect(signals).toHaveLength(1);
     const steered = await harness.steer(sender, 'codex', 'stop that; review the tests instead');
     if (!steered.ok || !steered.exchangeId) throw new Error('steer created no exchange');
     expect(steered.exchangeId).not.toBe(first.exchangeId);
@@ -379,12 +444,20 @@ describe('steering a linked agent (audit F2)', () => {
     ).toBe(true);
     await finish(0, completed('ignored')); // the withdrawn one, already cancelled by the abort
     await finish(1, completed('Steered answer'));
-    await vi.waitFor(() => {
-      expect(inFlightRelayCount()).toBe(0);
-      expect(
-        readVerdictArtifact(busPaths(harness.home), steered.exchangeId, 'claude', sender.sessionId),
-      ).toBe('Steered answer\n');
-    });
+    await vi.waitFor(
+      () => {
+        expect(inFlightRelayCount()).toBe(0);
+        expect(
+          readVerdictArtifact(
+            busPaths(harness.home),
+            steered.exchangeId,
+            'claude',
+            sender.sessionId,
+          ),
+        ).toBe('Steered answer\n');
+      },
+      { timeout: 10_000 },
+    );
     // The withdrawn exchange stays cancelled: a late crash row for it cannot
     // make the board read it as work that will still happen.
     const late = harness.events().filter((event) => event.exchangeId === first.exchangeId);
@@ -434,10 +507,12 @@ describe('steering a linked agent (audit F2)', () => {
       showConversationNotice: vi.fn(),
     } as unknown as ForgeHostFacade;
     const deliverySignals: AbortSignal[] = [];
+    const deliveryStarted = deferred();
     const runtime = {
       isLive: vi.fn(async () => true),
       sendLive: vi.fn((_agent: unknown, _link: unknown, _prompt: unknown, signal: AbortSignal) => {
         deliverySignals.push(signal);
+        deliveryStarted.resolve();
         return new Promise<AskAgentResult>((resolve) => {
           signal.addEventListener(
             'abort',
@@ -459,7 +534,8 @@ describe('steering a linked agent (audit F2)', () => {
     const relay = makeAgentToAgentRelay(() => facade, busRoot, 'C:/workspace', runtime);
     const sent = await relay(sender, 'codex', 'Review the patch');
     if (!sent.ok || !sent.exchangeId) throw new Error('relay created no exchange');
-    await vi.waitFor(() => expect(runtime.sendLive).toHaveBeenCalledOnce());
+    await deliveryStarted.promise;
+    expect(runtime.sendLive).toHaveBeenCalledOnce();
     // Phase 2.0, fix 3: the delivery runs on the relay's controller, not on a
     // fresh controller nobody can ever abort. Same signal object means the
     // steer and the window's disposal can stop a hung delivery too.
@@ -468,13 +544,16 @@ describe('steering a linked agent (audit F2)', () => {
     // The abort is synchronous; the relay's continuation after it is not, so
     // wait for the line the withdrawal is supposed to leave behind rather than
     // reading the notices a tick too early.
-    await vi.waitFor(() => {
-      expect(deliverySignals[0]!.aborted).toBe(true);
-      expect(inFlightRelayCount()).toBe(0);
-      expect((facadeCalls(facade) as string[][]).map((call) => call[1]).join('\n')).toContain(
-        'was not seen live',
-      );
-    });
+    await vi.waitFor(
+      () => {
+        expect(deliverySignals[0]!.aborted).toBe(true);
+        expect(inFlightRelayCount()).toBe(0);
+        expect((facadeCalls(facade) as string[][]).map((call) => call[1]).join('\n')).toContain(
+          'was not seen live',
+        );
+      },
+      { timeout: 10_000 },
+    );
     const notices = (facadeCalls(facade) as string[][]).map((call) => call[1]).join('\n');
     // The answer is retained, so the honest line is the "not seen live" one;
     // neither a delivery-failure complaint nor a relay-failure notice applies
@@ -494,7 +573,7 @@ describe('steering a linked agent (audit F2)', () => {
     const harness = await steeringHarness(askAgent);
     const first = await harness.relay(sender, 'codex', 'Review the patch');
     if (!first.ok || !first.exchangeId) throw new Error('relay created no exchange');
-    await vi.waitFor(() => expect(inFlightRelayCount()).toBe(1));
+    await vi.waitFor(() => expect(inFlightRelayCount()).toBe(1), { timeout: 10_000 });
     await harness.steer(sender, 'copilot', 'ask something else');
     expect(signals[0]!.aborted).toBe(false);
     expect(
@@ -516,19 +595,23 @@ describe('steering a linked agent (audit F2)', () => {
     })) as unknown as ReturnType<typeof vi.fn>;
     const harness = await steeringHarness(askAgent);
     await harness.relay(sender, 'codex', 'Review the patch');
-    await vi.waitFor(() =>
-      expect(harness.events().some((event) => event.state === 'crashed')).toBe(true),
+    await vi.waitFor(
+      () => expect(harness.events().some((event) => event.state === 'crashed')).toBe(true),
+      { timeout: 10_000 },
     );
     expect(inFlightRelayCount()).toBe(0);
   });
 
   it('disposing the agent-bus wiring withdraws every relay still in flight', async () => {
-    const { askAgent, signals } = heldOpenAsk();
+    const { askAgent, signals, started } = heldOpenAsk();
     const harness = await steeringHarness(askAgent);
     await harness.relay(sender, 'codex', 'Review the patch');
-    await vi.waitFor(() => expect(inFlightRelayCount()).toBe(1));
+    await vi.waitFor(() => expect(inFlightRelayCount()).toBe(1), { timeout: 10_000 });
     abortInFlightRelays(); // what the window's disposal subscription now calls
     expect(inFlightRelayCount()).toBe(0);
-    await vi.waitFor(() => expect(signals[0]!.aborted).toBe(true));
+    // The abort itself is synchronous, but the ask can still be on its way, so
+    // await its arrival before reading the signal it was handed.
+    await started(0);
+    expect(signals[0]!.aborted).toBe(true);
   });
 });

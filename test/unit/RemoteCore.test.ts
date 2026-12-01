@@ -20,11 +20,64 @@ import { ForgeConfigSchema } from '../../src/config/schema';
 import type { ToolApprovalSink } from '../../src/sidebar/ToolApprovalService';
 
 const tempDirs: string[] = [];
+/** Every controller the tests here build, so the teardown can stop it. A test
+ *  that failed before its own `await controller.stop()` left the controller
+ *  draining, and the drain writes state: `src/remote/remoteStateFile.ts` `mkdir`s
+ *  the parent folder, so it re-created the temp folder this hook had already
+ *  deleted, and the temp guard then reported a leak (publish run 46717979326
+ *  attempt 2, `forge-remote-test-KCdq1P`). */
+const controllers: RemoteController[] = [];
+
+/** Builds a controller and registers it for teardown. `stop()` is wrapped so a
+ *  second call is a no-op: the test's own stop and this file's teardown both call
+ *  it. */
+function trackedController(
+  ...args: ConstructorParameters<typeof RemoteController>
+): RemoteController {
+  const controller = new RemoteController(...args);
+  const stop = controller.stop.bind(controller);
+  let stopped = false;
+  controller.stop = async (reason?: string): Promise<void> => {
+    if (stopped) return;
+    stopped = true;
+    await stop(reason);
+  };
+  controllers.push(controller);
+  return controller;
+}
 
 afterEach(async () => {
+  // Stop before removing: a draining controller recreates the folder below.
+  for (const controller of controllers.splice(0)) await controller.stop();
   for (const directory of tempDirs.splice(0))
     await fs.rm(directory, { recursive: true, force: true });
 });
+
+/** A predicate that resolves as soon as a fake reports a change, instead of on
+ *  `vi.waitFor`'s 1,000 ms clock — which a loaded runner can spend on the
+ *  controller's drain before the delivery lands. `when` also answers for a
+ *  predicate that already holds, so it can be called after the emit. */
+function whenReady(): {
+  fire: () => void;
+  when: (predicate: () => boolean) => Promise<void>;
+} {
+  const waiting: Array<{ predicate: () => boolean; resolve: () => void }> = [];
+  return {
+    fire: () => {
+      const stillWaiting = waiting.filter(({ predicate, resolve }) => {
+        if (!predicate()) return true;
+        resolve();
+        return false;
+      });
+      waiting.length = 0;
+      waiting.push(...stillWaiting);
+    },
+    when: (predicate) =>
+      predicate()
+        ? Promise.resolve()
+        : new Promise<void>((resolve) => waiting.push({ predicate, resolve })),
+  };
+}
 
 async function store(): Promise<RemoteRequestStore> {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'forge-remote-test-'));
@@ -119,7 +172,11 @@ describe('RemoteRequestStore', () => {
     secrets.values.set('forge.remote.fake.ownerId', 'owner');
     const auth = new RemoteAuth(secrets as unknown as vscode.SecretStorage);
     const channel = new FakeRemoteChannel();
-    const send = vi.fn(async () => ({ kind: 'completed' as const, finalText: 'done' }));
+    const delivered = whenReady();
+    const send = vi.fn(async () => {
+      delivered.fire();
+      return { kind: 'completed' as const, finalText: 'done' };
+    });
     const host = {
       createConversation: vi.fn(),
       restoreConversation: vi.fn(),
@@ -141,7 +198,7 @@ describe('RemoteRequestStore', () => {
       clankerMode: () => false,
       setClankerMode: vi.fn(),
     } as unknown as ForgeHostFacade;
-    const controller = new RemoteController(channel, state, auth, host, {
+    const controller = trackedController(channel, state, auth, host, {
       workspaceId: 'workspace',
       queueLimit: 5,
       maxMessageChars: 12_000,
@@ -154,7 +211,8 @@ describe('RemoteRequestStore', () => {
     await controller.start();
 
     // The drain should pick up the steer-priority record and deliver it.
-    await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(2));
+    await delivered.when(() => send.mock.calls.length >= 2);
+    expect(send).toHaveBeenCalledTimes(2);
     // The steer record runs first (priority ordering), then the normal one.
     expect(send.mock.calls.map((call) => call[1])).toEqual(['steer-legacy text', 'normal text']);
     await controller.stop();
@@ -365,7 +423,7 @@ describe('RemoteController with fake channel', () => {
         streamingConversationIds: [],
       }),
     } as unknown as ForgeHostFacade;
-    const controller = new RemoteController(channel, state, auth, host, {
+    const controller = trackedController(channel, state, auth, host, {
       workspaceId: 'workspace',
       queueLimit: 5,
       maxMessageChars: 12_000,
@@ -447,7 +505,7 @@ describe('RemoteController with fake channel', () => {
         streamingConversationIds: [],
       }),
     } as unknown as ForgeHostFacade;
-    const controller = new RemoteController(channel, state, auth, host, {
+    const controller = trackedController(channel, state, auth, host, {
       workspaceId: 'workspace',
       queueLimit: 5,
       maxMessageChars: 12_000,
@@ -538,7 +596,7 @@ describe('RemoteController with fake channel', () => {
       clankerMode: () => false,
       setClankerMode: vi.fn(),
     } as unknown as ForgeHostFacade;
-    const controller = new RemoteController(channel, state, auth, host, {
+    const controller = trackedController(channel, state, auth, host, {
       workspaceId: 'workspace',
       queueLimit: 5,
       maxMessageChars: 12_000,
@@ -614,7 +672,7 @@ describe('RemoteController with fake channel', () => {
       clankerMode: () => false,
       setClankerMode: vi.fn(),
     } as unknown as ForgeHostFacade;
-    const controller = new RemoteController(channel, state, auth, host, {
+    const controller = trackedController(channel, state, auth, host, {
       workspaceId: 'workspace',
       queueLimit: 5,
       maxMessageChars: 12_000,
@@ -652,6 +710,19 @@ describe('RemoteController with fake channel', () => {
     const secrets = new MemorySecrets();
     secrets.values.set('forge.remote.fake.ownerId', 'owner');
     const channel = new FakeRemoteChannel();
+    // The terminal edit is the event; the fake reports it, so the test below
+    // awaits it rather than polling `vi.waitFor`'s 1 s default.
+    const edited = whenReady();
+    const originalEditMessage = channel.editMessage.bind(channel);
+    channel.editMessage = async (
+      chatId: string,
+      messageId: string,
+      text: string,
+      options?: { stopButton?: boolean },
+    ): Promise<void> => {
+      await originalEditMessage(chatId, messageId, text, options);
+      edited.fire();
+    };
     const host = {
       createConversation: vi.fn(async () => ({
         id: 'c1',
@@ -672,7 +743,7 @@ describe('RemoteController with fake channel', () => {
         streamingConversationIds: [],
       }),
     } as unknown as ForgeHostFacade;
-    const controller = new RemoteController(
+    const controller = trackedController(
       channel,
       state,
       new RemoteAuth(secrets as unknown as vscode.SecretStorage),
@@ -697,9 +768,8 @@ describe('RemoteController with fake channel', () => {
       text: 'run it',
     });
 
-    await vi.waitFor(() =>
-      expect(channel.edits.some((item) => item.text === terminalText)).toBe(true),
-    );
+    await edited.when(() => channel.edits.some((item) => item.text === terminalText));
+    expect(channel.edits.some((item) => item.text === terminalText)).toBe(true);
     await controller.stop();
   });
 
@@ -713,7 +783,7 @@ describe('RemoteController with fake channel', () => {
       addQuestionSink: () => ({ dispose: () => undefined }),
       answerQuestion: () => false,
     } as unknown as ForgeHostFacade;
-    const controller = new RemoteController(channel, state, auth, host, {
+    const controller = trackedController(channel, state, auth, host, {
       workspaceId: 'workspace',
       queueLimit: 5,
       maxMessageChars: 100,
@@ -748,10 +818,12 @@ describe('RemoteController with fake channel', () => {
     const channel = new FakeRemoteChannel();
     let busy = true;
     const order: string[] = [];
+    const delivered = whenReady();
     const queueIntent = vi.fn();
     const host = {
       send: vi.fn(async (_conversationId: string, text: string) => {
         order.push(text);
+        delivered.fire();
         return { kind: 'completed' as const, finalText: `done ${text}` };
       }),
       queueIntent,
@@ -768,7 +840,7 @@ describe('RemoteController with fake channel', () => {
         streamingConversationIds: [],
       }),
     } as unknown as ForgeHostFacade;
-    const controller = new RemoteController(
+    const controller = trackedController(
       channel,
       state,
       new RemoteAuth(secrets as unknown as vscode.SecretStorage),
@@ -801,7 +873,8 @@ describe('RemoteController with fake channel', () => {
     });
     expect(queueIntent).toHaveBeenCalledWith('c1');
     busy = false;
-    await vi.waitFor(() => expect(order).toEqual(['first', 'second']));
+    await delivered.when(() => order.length === 2);
+    expect(order).toEqual(['first', 'second']);
     await controller.stop();
   });
 
@@ -829,7 +902,7 @@ describe('RemoteController with fake channel', () => {
         streamingConversationIds: [],
       }),
     } as unknown as ForgeHostFacade;
-    const controller = new RemoteController(
+    const controller = trackedController(
       channel,
       state,
       new RemoteAuth(secrets as unknown as vscode.SecretStorage),
@@ -932,7 +1005,7 @@ describe('RemoteController with fake channel', () => {
         finishApproval?.(approved);
       },
     } as unknown as ForgeHostFacade;
-    const controller = new RemoteController(
+    const controller = trackedController(
       channel,
       state,
       new RemoteAuth(secrets as unknown as vscode.SecretStorage),
@@ -1026,7 +1099,7 @@ describe('unsupported inbound media (Phase 3)', () => {
     const auth = new RemoteAuth(secrets as unknown as vscode.SecretStorage);
     const channel = new FakeRemoteChannel();
     const host = hostFacade();
-    const controller = new RemoteController(channel, state, auth, host, {
+    const controller = trackedController(channel, state, auth, host, {
       workspaceId: 'workspace',
       queueLimit: 5,
       maxMessageChars: 12_000,
@@ -1122,7 +1195,7 @@ describe('remote compaction progress notifications', () => {
     store: RemoteRequestStore,
     host: Partial<ForgeHostFacade>,
   ): RemoteController {
-    return new RemoteController(channel, store, authFixture(), host as unknown as ForgeHostFacade, {
+    return trackedController(channel, store, authFixture(), host as unknown as ForgeHostFacade, {
       workspaceId: 'workspace',
       queueLimit: 5,
       maxMessageChars: 4000,
