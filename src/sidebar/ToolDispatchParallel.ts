@@ -382,8 +382,8 @@ export async function dispatchWithParallelReads(
  * May this call be parked while its card waits? Only a call that changes nothing:
  * the permission tiers the loop guard already treats as read-only, and a tool that
  * declares no mutation. That is what makes the rule safe rather than guessed —
- * `shell`, `desktop_press` and `ask_local_agent` all sit outside those tiers, and
- * each can write a workspace file without saying so in its schema (review, 2026-11-13:
+ * `shell` and `desktop_press` sit outside those tiers, and each can write a
+ * workspace file without saying so in its schema (review, 2026-11-13:
  * parking a gated `shell` let a later read answer from BEFORE the command wrote).
  * The call must also be one that can actually raise a card, or parking a plain read
  * would run it early for no reason and reorder every existing round.

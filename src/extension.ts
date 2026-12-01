@@ -139,7 +139,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   }
 
   // ── Backend pool ──────────────────────────────────────────────────────────
-  // Created before the tool registry so LocalDelegationService can be injected.
+  // Created before the tool registry so the media tools' unload path and
+  // `shell`'s running-backend view can be injected.
   const backendSetup = setupBackendPool(context, config, () => config);
   const { pool, externalServers, sharedRegistry, remoteLeases, externalLifecycleLeaseId } =
     backendSetup;

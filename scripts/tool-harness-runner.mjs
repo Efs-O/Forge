@@ -66,7 +66,6 @@ const EXAMPLE_ARGS = {
       },
     ],
   },
-  ask_local_agent: { model: 'secondary-local-model', task: 'Review ToolRegistry permissions.' },
 };
 
 export async function discoverModel(baseUrl) {

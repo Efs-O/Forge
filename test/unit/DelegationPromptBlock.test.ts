@@ -2,7 +2,6 @@ import * as path from 'path';
 import * as vscode from 'vscode';
 import { describe, expect, it } from 'vitest';
 import type { ForgeConfig } from '../../src/config/types';
-import type { LocalDelegationService } from '../../src/delegation/LocalDelegationService';
 import type { IndexManager } from '../../src/search/IndexManager';
 import { UserNotificationService } from '../../src/sidebar/UserNotificationService';
 import { UserQuestionService } from '../../src/sidebar/UserQuestionService';
@@ -88,9 +87,6 @@ function registryWith(config: ForgeConfig): ToolRegistry {
   const workspaceState = { get: () => undefined, update: async () => undefined };
   const secrets = { get: async () => undefined };
   const indexManager = { search: async () => [], isEnabled: () => true };
-  const delegation = {
-    ask: async () => ({ text: 'ok', targetModel: 'm', bestEffort: false }),
-  } as unknown as LocalDelegationService;
   registerAllTools(
     registry,
     workspaceState as unknown as vscode.Memento,
@@ -99,7 +95,6 @@ function registryWith(config: ForgeConfig): ToolRegistry {
     indexManager as unknown as IndexManager,
     new UserQuestionService(),
     new UserNotificationService(),
-    delegation,
     () => config,
   );
   return registry;
@@ -111,38 +106,51 @@ const advertised = (config: ForgeConfig): string[] =>
     .map((definition) => definition.function.name);
 
 describe('hasDelegationTools', () => {
-  it('is true for either delegation tool and false for neither', () => {
+  it('is true for either hand-off tool and false for the retired names', () => {
     expect(hasDelegationTools([def('edit_file'), def('web_search')])).toBe(false);
     expect(hasDelegationTools([])).toBe(false);
     expect(hasDelegationTools([def('ask_agent')])).toBe(true);
-    expect(hasDelegationTools([def('ask_local_agent')])).toBe(true);
+    expect(hasDelegationTools([def('message_chat')])).toBe(true);
+    // 2026-12-01 (AGENT_HANDOFF_SIMPLIFY_PLAN.md D): these two retired into
+    // `message_chat` and `list_agent_targets`, so they must not light the block.
+    expect(hasDelegationTools([def('ask_local_agent')])).toBe(false);
     expect(hasDelegationTools([def('list_delegation_targets')])).toBe(false);
   });
 
   it('follows the advertise predicates of the real registry', () => {
-    // Nothing configured: no agent bus and no model anyone could delegate to.
+    // 2026-12-01 (plan D): `message_chat` is advertised on the `delegate`
+    // capability alone, so any config that allows it gets the hand-off rules.
+    // `ask_agent` still needs the bus. The permission tier is not what this
+    // measures: `definitions` is called with every permission, so only the
+    // tools' own `advertise` predicates can hide a tool, which is the point of
+    // reading the flag from this list.
     const nothing = advertised(configWith({ models: [] }));
+    expect(nothing).toContain('message_chat');
+    expect(nothing).not.toContain('list_agent_targets');
     expect(nothing).not.toContain('ask_agent');
-    expect(nothing).not.toContain('ask_local_agent');
-    expect(hasDelegationTools(nothing.map(def))).toBe(false);
-    // A configured local model is a target, so ask_local_agent is advertised and
-    // the block comes with it even though the agent bus stays off. The
-    // permission tier is not what this measures: `definitions` is called with
-    // every permission, so only the tools' own `advertise` predicates can hide
-    // a tool, which is the point of reading the flag from this list.
-    const localOnly = advertised(configWith({}));
-    expect(localOnly).toContain('ask_local_agent');
+    expect(hasDelegationTools(nothing.map(def))).toBe(true);
+    // A second configured model is what makes the one list worth advertising;
+    // the bus stays off, so `ask_agent` is still hidden.
+    const localOnly = advertised(
+      configWith({
+        models: [
+          { name: 'm', provider: 'ollama', endpoint: 'http://127.0.0.1:11434' },
+          { name: 'worker', gguf_path: '/worker.gguf' },
+        ],
+      }),
+    );
+    expect(localOnly).toContain('list_agent_targets');
     expect(localOnly).not.toContain('ask_agent');
     expect(hasDelegationTools(localOnly.map(def))).toBe(true);
     // The agent bus on with nothing local: ask_agent alone is enough.
     const busOnly = advertised(configWith({ agent_bus: { enabled: true }, models: [] }));
     expect(busOnly).toContain('ask_agent');
-    expect(busOnly).not.toContain('ask_local_agent');
     expect(hasDelegationTools(busOnly.map(def))).toBe(true);
-    const mesh = advertised(configWith({ agent_bus: { enabled: true } }));
-    expect(mesh).toContain('ask_agent');
-    expect(mesh).toContain('ask_local_agent');
-    expect(hasDelegationTools(mesh.map(def))).toBe(true);
+    // Neither retired name is registered any more, so no config advertises it.
+    for (const config of [nothing, localOnly, busOnly]) {
+      expect(config).not.toContain('ask_local_agent');
+      expect(config).not.toContain('list_delegation_targets');
+    }
   });
 });
 

@@ -1,6 +1,6 @@
 # Forge Tool Coverage Matrix
 
-Generated: 2026-11-14T01:35:30.606Z
+Generated: 2026-12-01T12:22:33.876Z
 
 This matrix covers native tools only; MCP servers are not started during generation. The inventory and permissions come from the live registry built by `registerAllTools.ts`. “Harness” means schema emission is available but not executed by default.
 
@@ -9,7 +9,6 @@ This matrix covers native tools only; MCP servers are not started during generat
 | apply_code_action | native | write | harness | automated | opt-in | write |
 | apply_line_edits | native | write | harness | automated | opt-in | write |
 | ask_agent | native | delegate | harness | automated | opt-in | delegate |
-| ask_local_agent | native | delegate | harness | automated | opt-in | delegate |
 | ask_user | native | read | harness | automated | opt-in | read-only |
 | browser_click | native | browser | harness | automated | opt-in | browser |
 | browser_close | native | browser | harness | automated | opt-in | browser |
@@ -54,7 +53,6 @@ This matrix covers native tools only; MCP servers are not started during generat
 | grep_search | native | read | harness | automated | opt-in | read-only |
 | image_search | native | search | harness | automated | opt-in | search |
 | list_agent_targets | native | delegate | harness | automated | opt-in | delegate |
-| list_delegation_targets | native | delegate | harness | automated | opt-in | delegate |
 | list_directory | native | read | harness | automated | opt-in | read-only |
 | list_executions | native | headless | harness | automated | opt-in | headless |
 | list_memories | native | read | harness | automated | opt-in | read-only |

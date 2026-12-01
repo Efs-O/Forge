@@ -34,7 +34,7 @@ export function makeAskAgentTool(options: {
       function: {
         name: 'ask_agent',
         description:
-          'Ask the Claude, Codex, or Copilot session linked to this chat; a missing link creates one. For a specific model/effort or session, call list_agent_targets and pass its target_id; never edit config to select an agent. Returns at once; reply arrives here as a message. Keep working; do not ask again. If blocked, end your turn; reply starts a new one. Do not edit files you asked it to change. For local/cloud models, use ask_local_agent.',
+          'Ask the Claude, Codex, or Copilot session linked to this chat; a missing link creates one. For a specific model/effort or session, call list_agent_targets and pass its target_id; never edit config to select an agent. Returns at once; reply arrives here as a message. Keep working; do not ask again. If blocked, end your turn; reply starts a new one. Do not edit files you asked it to change.',
         parameters: {
           type: 'object',
           properties: {

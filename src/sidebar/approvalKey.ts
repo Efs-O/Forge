@@ -122,8 +122,8 @@ export interface ApprovalKeyInput {
   mutationPaths?: readonly string[];
   /** The subset that lands outside the workspace: what a `write:` key must cover. */
   outsideMutationPaths?: readonly string[];
-  /** The agent this call hands its task to, lower-cased (`ask_local_agent`'s
-   *  `model`, `ask_agent`'s `agent`). Absent when the call names none. */
+  /** The agent this call hands its task to, lower-cased (`ask_agent`'s `agent`).
+   *  Absent when the call names none. */
   delegateTarget?: string;
 }
 
@@ -133,10 +133,10 @@ export interface ApprovalKeyInput {
  *
  *  `ask_agent` is declared `cross_chat`, so its key is `cross_chat` and this entry
  *  only matters for `delegation` exits; naming it anyway is what lets a later phase
- *  key a delegation by target for both tools without a new table. */
+ *  key a delegation by target for both tools without a new table.
+ *  `ask_local_agent`'s `model` row left with the tool (2026-12-01, plan D). */
 const DELEGATE_TARGET_ARGS: Readonly<Record<string, string>> = {
   ask_agent: 'agent',
-  ask_local_agent: 'model',
 };
 
 /** The target agent this call names, lower-cased, or undefined when it names none

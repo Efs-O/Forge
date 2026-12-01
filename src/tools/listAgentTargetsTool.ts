@@ -57,9 +57,9 @@ const EXTERNAL_NOTE =
  * `resolveDelegationTarget` uses, so aliases, `short_names` and `model@profile`
  * would resolve too; the canonical name is what the caller never has to guess.
  *
- * `listEligibleDelegationTargets` is the same source
- * `ask_local_agent`'s eligibility check used, so the list cannot name a model
- * the pool would then refuse to load.
+ * `listEligibleDelegationTargets` is the eligibility check the retired
+ * `ask_local_agent` used, so the list cannot name a model the pool would then
+ * refuse to load.
  */
 export function handoffModelLines(config: ForgeConfig): HandoffModelLine[] {
   // A config with no model entries at all (a test fixture, or a config still

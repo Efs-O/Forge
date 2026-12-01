@@ -24,7 +24,7 @@ export interface TemplateContext {
   forgeInstructions?: string;
   /** Set when web_search or web_fetch is in the request's tools. */
   webTools?: string;
-  /** Set when `ask_agent` or `ask_local_agent` is in the request's tools, so the
+  /** Set when `ask_agent` or `message_chat` is in the request's tools, so the
    *  delegation rules reach only a workspace that has someone to delegate to. */
   agentTools?: string;
   /**

@@ -146,7 +146,6 @@ describe('local tool harness canonical inventory', () => {
         'ask_agent',
         'message_chat',
         'apply_line_edits',
-        'ask_local_agent',
         'edit_notebook_cell',
         'read_tool_result',
         'forget',

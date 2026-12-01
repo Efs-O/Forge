@@ -119,7 +119,6 @@ async function buildRegistry(): Promise<void> {
     } as unknown as IndexManager,
     new UserQuestionService(),
     new UserNotificationService(),
-    undefined,
     () => ({
       permissions: { browser: { enabled: true }, desktop: { enabled: true } },
     }) as ForgeConfig,

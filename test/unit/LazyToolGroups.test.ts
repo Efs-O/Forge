@@ -420,10 +420,12 @@ describe('lazy tool groups', () => {
       'notebook',
       'halluscribe',
     ]);
-    // 2026-12-01 (AGENT_HANDOFF_SIMPLIFY_PLAN.md decision 3): only job
-    // scheduling and the two tools step D retires stay in `agents`.
-    for (const name of ['manage_jobs', 'ask_local_agent', 'list_delegation_targets']) {
-      expect(lazyGroupForTool(name)).toBe('agents');
+    // 2026-12-01 (AGENT_HANDOFF_SIMPLIFY_PLAN.md decision 3, step D): job
+    // scheduling is the only member left in `agents`. The two tools that used to
+    // sit here are retired names, so they belong to no group at all.
+    expect(lazyGroupForTool('manage_jobs')).toBe('agents');
+    for (const name of ['ask_local_agent', 'list_delegation_targets']) {
+      expect(lazyGroupForTool(name)).toBeUndefined();
     }
     for (const name of ['ask_agent', 'notify_user', 'message_chat', 'list_agent_targets']) {
       expect(lazyGroupForTool(name)).toBeUndefined();

@@ -1,6 +1,5 @@
 import type * as vscode from 'vscode';
 import type { ForgeConfig } from '../../src/config/types';
-import type { LocalDelegationService } from '../../src/delegation/LocalDelegationService';
 import type { IndexManager } from '../../src/search/IndexManager';
 import type { JobStore } from '../../src/jobs/JobStore';
 import { UserQuestionService } from '../../src/sidebar/UserQuestionService';
@@ -79,9 +78,6 @@ export function makeMaximalRegistry(): ToolRegistry {
     isEnabled: () => true,
   } as unknown as IndexManager;
   const config = maximalConfig();
-  const delegation = {
-    ask: async () => ({ text: 'ok', targetModel: 'worker', bestEffort: false }),
-  } as unknown as LocalDelegationService;
   const jobs = {
     store: { root: '/tmp/jobs' } as unknown as JobStore,
     hostFacade: () => undefined,
@@ -94,7 +90,6 @@ export function makeMaximalRegistry(): ToolRegistry {
     indexManager,
     new UserQuestionService(),
     new UserNotificationService(),
-    delegation,
     () => config,
     undefined,
     undefined,

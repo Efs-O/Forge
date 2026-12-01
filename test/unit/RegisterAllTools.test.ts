@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type * as vscode from 'vscode';
 import type { ForgeConfig } from '../../src/config/types';
-import type { LocalDelegationService } from '../../src/delegation/LocalDelegationService';
 import type { IndexManager } from '../../src/search/IndexManager';
 import { UserQuestionService } from '../../src/sidebar/UserQuestionService';
 import { UserNotificationService } from '../../src/sidebar/UserNotificationService';
@@ -23,7 +22,6 @@ const EXPECTED_NATIVE_NAMES = [
   'apply_code_action',
   'apply_line_edits',
   'ask_agent',
-  'ask_local_agent',
   'ask_user',
   'browser_click',
   'browser_close',
@@ -68,7 +66,6 @@ const EXPECTED_NATIVE_NAMES = [
   'grep_search',
   'image_search',
   'list_agent_targets',
-  'list_delegation_targets',
   'list_directory',
   'list_executions',
   'list_memories',
@@ -143,7 +140,8 @@ it('advertises ask_user with questions as its only required argument', () => {
 function makeRegistry(
   options: {
     search?: boolean;
-    delegation?: boolean;
+    /** The optional wiring is present: `getConfig` reaches `registerAllTools`. */
+    wired?: boolean;
     images?: boolean;
     agentBus?: boolean;
     /** Only meaningful with `images`: adds the optional `image_generation.upscale` block. */
@@ -205,12 +203,6 @@ function makeRegistry(
         }
       : {}),
   };
-  const delegation = options.delegation
-    ? ({
-        ask: async () => ({ text: 'ok', targetModel: 'worker', bestEffort: false }),
-      } as unknown as LocalDelegationService)
-    : undefined;
-
   registerAllTools(
     registry,
     workspaceState,
@@ -219,15 +211,14 @@ function makeRegistry(
     indexManager,
     new UserQuestionService(),
     new UserNotificationService(),
-    delegation,
-    options.delegation ? () => config : undefined,
+    options.wired ? () => config : undefined,
   );
   return registry;
 }
 
 describe('registerAllTools canonical coordinator catalog', () => {
   it('exposes the exact native catalog when all optional wiring is present', () => {
-    const registry = makeRegistry({ search: true, delegation: true });
+    const registry = makeRegistry({ search: true, wired: true });
     expect(registry.names().sort()).toEqual(EXPECTED_NATIVE_NAMES);
     for (const removed of ['run_terminal', 'run_workspace_task', 'list_workspace_tasks']) {
       expect(registry.names()).not.toContain(removed);
@@ -265,7 +256,7 @@ describe('registerAllTools canonical coordinator catalog', () => {
   });
 
   it('advertises every core tool present in this worktree and groups optional tools', () => {
-    const registry = makeRegistry({ search: true, delegation: true });
+    const registry = makeRegistry({ search: true, wired: true });
     const names = registry.definitions(ALL_PERMISSIONS).map((tool) => tool.function.name);
     expect(names.filter((name) => CORE_TOOL_NAMES.includes(name)).sort()).toEqual(
       // Every core tool is advertised on this config now: `message_chat` used to
@@ -280,11 +271,11 @@ describe('registerAllTools canonical coordinator catalog', () => {
       code_intel: ['rename_symbol', 'apply_code_action', 'format_file', 'search_codebase'],
       memory: ['remember', 'recall', 'list_memories', 'forget'],
       background: ['stop_execution', 'list_executions', 'wait'],
-      // 2026-12-01 (AGENT_HANDOFF_SIMPLIFY_PLAN.md decision 3): `ask_agent`,
+      // 2026-12-01 (AGENT_HANDOFF_SIMPLIFY_PLAN.md decision 3, step D): `ask_agent`,
       // `list_agent_targets` and `notify_user` left this group and are advertised
-      // on every request. `ask_local_agent` and `list_delegation_targets` are
-      // still here until step D retires them.
-      agents: ['ask_local_agent', 'list_delegation_targets', 'manage_jobs'],
+      // on every request; `ask_local_agent` and `list_delegation_targets` left the
+      // registry altogether. `manage_jobs` alone is in `agents`.
+      agents: ['manage_jobs'],
     };
     for (const [group, members] of Object.entries(groups)) {
       for (const member of members) expect(lazyGroupForTool(member)).toBe(group);
@@ -315,7 +306,7 @@ describe('registerAllTools canonical coordinator catalog', () => {
   });
 
   it('advertises generate_image once image_generation is configured', () => {
-    const registry = makeRegistry({ delegation: true, images: true });
+    const registry = makeRegistry({ wired: true, images: true });
     const names = registry.definitions(ALL_PERMISSIONS).map((tool) => tool.function.name);
     expect(names).toContain('generate_image');
   });
@@ -324,10 +315,10 @@ describe('registerAllTools canonical coordinator catalog', () => {
   // never sees the tool at all — not merely unadvertised, but unregistered, so
   // its schema costs no tokens and no cold re-prefill for that user.
   it('registers upscale_image only when image_generation.upscale is configured', () => {
-    const without = makeRegistry({ delegation: true, images: true });
+    const without = makeRegistry({ wired: true, images: true });
     expect(without.names()).not.toContain('upscale_image');
     const withoutNames = without.names();
-    const withBlock = makeRegistry({ delegation: true, images: true, upscale: true });
+    const withBlock = makeRegistry({ wired: true, images: true, upscale: true });
     expect(withBlock.names()).toContain('upscale_image');
     // The block is the ONLY difference: adding it registers exactly one tool and
     // changes nothing else in the catalog.
@@ -342,7 +333,7 @@ describe('registerAllTools canonical coordinator catalog', () => {
   // refuses a duplicate name — so "which one is registered" is decided here, and
   // a laptop that renders nothing of its own must not end up with both.
   it('hands generate_image and upscale_image to the desktop only for a laptop that asked', () => {
-    const laptop = makeRegistry({ delegation: true, remoteMedia: true });
+    const laptop = makeRegistry({ wired: true, remoteMedia: true });
     expect(laptop.names()).toContain('generate_image');
     expect(laptop.names()).toContain('upscale_image');
     // Nothing is advertised until the desktop answers its capabilities, so a
@@ -355,7 +346,7 @@ describe('registerAllTools canonical coordinator catalog', () => {
     ).toEqual([]);
     // A config that renders its own images keeps the local tools and gains
     // nothing: the same two names, one owner each.
-    const both = makeRegistry({ delegation: true, remoteMedia: true, images: true });
+    const both = makeRegistry({ wired: true, remoteMedia: true, images: true });
     expect(both.names()).toContain('generate_image');
     expect(both.names()).not.toContain('upscale_image');
     expect(
@@ -367,7 +358,7 @@ describe('registerAllTools canonical coordinator catalog', () => {
   });
 
   it('offers ask_agent and omits the retired ask and tell tools when the bus is enabled', () => {
-    const registry = makeRegistry({ delegation: true, agentBus: true });
+    const registry = makeRegistry({ wired: true, agentBus: true });
     const conversationId = 'ask-agent-contract';
     activateLazyGroup(conversationId, 'agents');
     const hidden = hiddenLazyToolNames(conversationId);
@@ -378,11 +369,9 @@ describe('registerAllTools canonical coordinator catalog', () => {
     expect(names).toContain('ask_agent');
   });
 
-  it('lets search and delegation wiring control only their documented tools', () => {
+  it('lets search wiring control only its documented tools', () => {
     const names = makeRegistry().names();
     expect(names).not.toContain('web_search');
-    expect(names).not.toContain('ask_local_agent');
-    expect(names).not.toContain('list_delegation_targets');
     expect(names).toHaveLength(55);
   });
 
@@ -391,7 +380,7 @@ describe('registerAllTools canonical coordinator catalog', () => {
   // and gets an unknown-tool error, the failure mode PermissionResolver exists
   // to prevent.
   it('advertises send_file only with the fetch permission', () => {
-    const registry = makeRegistry({ delegation: true });
+    const registry = makeRegistry({ wired: true });
     const withFetch = registry
       .definitions(new Set<ToolPermission>(['read', 'fetch']))
       .map((tool) => tool.function.name);
@@ -407,7 +396,7 @@ describe('registerAllTools canonical coordinator catalog', () => {
   // It writes a PNG and posts to api.telegram.org, so it needs fetch + write and
   // a profile with either off must not see it at all.
   it('advertises render_html_to_image on fetch+write, never on the browser permission', () => {
-    const registry = makeRegistry({ delegation: true });
+    const registry = makeRegistry({ wired: true });
     const namesFor = (permissions: ToolPermission[]) =>
       registry.definitions(new Set(permissions)).map((tool) => tool.function.name);
     expect(namesFor(['read', 'fetch', 'write'])).toContain('render_html_to_image');
@@ -440,7 +429,7 @@ describe('every tool that can reach the network is gated', () => {
   it('every tool with permission fetch declares an approval hook, or records why it does not need one', () => {
     const registry = makeRegistry({
       search: true,
-      delegation: true,
+      wired: true,
       images: true,
       upscale: true,
       agentBus: true,

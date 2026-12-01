@@ -185,7 +185,6 @@ function registryFor(media: Record<string, unknown> | undefined): ToolRegistry {
     indexManager,
     new UserQuestionService(),
     new UserNotificationService(),
-    undefined,
     () => configWith(media),
     undefined,
     undefined,

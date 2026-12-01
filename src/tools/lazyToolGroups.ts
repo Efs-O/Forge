@@ -157,10 +157,9 @@ const NATIVE_GROUP_BY_TOOL: ReadonlyMap<string, string> = new Map([
   // hidden hand-off tool usually means the model just did the work itself.
   // `manage_jobs` alone stays grouped — scheduling is a rare ask, and its
   // schema is the largest in the set. `ask_local_agent` and
-  // `list_delegation_targets` are still listed here until step D retires them.
-  ...['ask_local_agent', 'list_delegation_targets', 'manage_jobs'].map(
-    (name) => [name, 'agents'] as const,
-  ),
+  // `list_delegation_targets` left the registry with step D (2026-12-01), so
+  // they are not listed here at all.
+  ...['manage_jobs'].map((name) => [name, 'agents'] as const),
   ['get_system_status', 'system'],
 ]);
 

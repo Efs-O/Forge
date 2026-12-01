@@ -198,10 +198,9 @@ describe('CliAgentDriver start failures (pinned)', () => {
     // `buildCliProcessInvocation` can throw before any child exists: an npm
     // node-script shim with no `node.exe` beside it and none on the PATH. Every
     // caller of this driver catches the rejection and shows the message — a CLI
-    // chat turn (CliTurn's run-stage catch), a delegation (LocalDelegationService
-    // re-throws it as a DelegationError), ask_agent (askAgentRuntime returns it
-    // as a failed result) — so it has to arrive intact, and must not become
-    // `write EPIPE` or a hung turn.
+    // chat turn (CliTurn's run-stage catch) and ask_agent (askAgentRuntime
+    // returns it as a failed result) — so it has to arrive intact, and must not
+    // become `write EPIPE` or a hung turn.
     fake.startError = new CliAgentError(
       'Node.js not found, needed to run codex. Install Node ' +
         "(winget install OpenJS.NodeJS.LTS), or set `cli` to the CLI's own executable.",

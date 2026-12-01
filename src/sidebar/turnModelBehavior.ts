@@ -79,21 +79,24 @@ export function hasWebTools(definitions: readonly ToolDefinition[]): boolean {
 }
 
 /**
- * Whether this turn was offered the agent-delegation tools, so the template can
+ * Whether this turn was offered the hand-off tools, so the template can
  * say who to delegate to only when there is someone to delegate to.
  *
  * The condition is the tools' own `advertise` predicates — `agent_bus.enabled`
- * for `ask_agent`, a configured local or cloud target for `ask_local_agent`
- * (`src/tools/askAgentTool.ts`, `src/tools/localAgentTool.ts`). This reads the
- * definitions the registry has already filtered, exactly as `hasWebTools` above
- * does, so the prompt and the tool list change together and cost the same
- * re-prefill. A caller that re-read `config.agent_bus?.enabled` here would be a
- * second owner of that one decision, and the two would drift the first time an
- * advertise predicate gained a case.
+ * or `agent_bridge.enabled` for `ask_agent`, the `delegate` capability for
+ * `message_chat` (`src/tools/askAgentTool.ts`, `src/tools/messageChatTool.ts`).
+ * This reads the definitions the registry has already filtered, exactly as
+ * `hasWebTools` above does, so the prompt and the tool list change together and
+ * cost the same re-prefill. A caller that re-read `config.agent_bus?.enabled`
+ * here would be a second owner of that one decision, and the two would drift the
+ * first time an advertise predicate gained a case.
+ *
+ * 2026-12-01 (AGENT_HANDOFF_SIMPLIFY_PLAN.md D): this used to look for
+ * `ask_local_agent`, the tool that retired into `message_chat action:"new"`.
  */
 export function hasDelegationTools(definitions: readonly ToolDefinition[]): boolean {
   return definitions.some(
-    ({ function: { name } }) => name === 'ask_agent' || name === 'ask_local_agent',
+    ({ function: { name } }) => name === 'ask_agent' || name === 'message_chat',
   );
 }
 

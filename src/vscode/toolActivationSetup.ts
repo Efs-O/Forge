@@ -6,7 +6,6 @@ import { BackendPool } from '../backend/BackendPool';
 import type { ControlServer } from '../backend/ControlServer';
 import { EmbeddingBackend } from '../backend/EmbeddingBackend';
 import { CliSessionRegistry, cliSessionRegistryFromConfig } from '../agents/CliSessionRegistry';
-import { LocalDelegationService } from '../delegation/LocalDelegationService';
 import { IndexManager } from '../search/IndexManager';
 import { createSkillsService } from '../skills/createSkillsService';
 import { renderPdfPages } from '../documents/pdfRenderer';
@@ -95,14 +94,8 @@ export function setupToolActivation(options: ToolActivationOptions): ToolActivat
   const workspaceId = workspaceRoot
     ? workspaceIdFor(workspaceRoot)
     : createHash('sha256').update(`no-workspace:${activeConfigPath}`).digest('hex');
-  // Selected CLI chat models own resumable sessions; CLI delegation is one-shot.
+  // Selected CLI chat models own resumable sessions.
   const cliSessions = cliSessionRegistryFromConfig(config);
-  const delegationService = new LocalDelegationService({
-    getConfig,
-    backendPool: pool,
-    workspaceRoot,
-    secrets: context.secrets,
-  });
   // Skills: the three roots, the per-conversation frozen catalog and the reader
   // behind `load_skill`. Built here because it needs the install folder (the
   // shipped root), the live config, the live template engine and the current
@@ -147,7 +140,6 @@ export function setupToolActivation(options: ToolActivationOptions): ToolActivat
     indexManager,
     userQuestions,
     userNotifications,
-    delegationService,
     getConfig,
     () => pool.backendProcesses(),
     (relativePath) => chatAttachments.resolve(relativePath),

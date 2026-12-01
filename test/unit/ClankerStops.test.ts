@@ -111,16 +111,6 @@ const DROP_CASES: DropCase[] = [
   { source: 'imageSearchTool.ts:103 attached image upload', call: { toolName: 'image_search', dangerous: true } },
   { source: 'generateImageTool.ts:130 generation confirmation', call: { toolName: 'generate_image', dangerous: true } },
   {
-    source: 'localAgentTool.ts:191 local delegation gate',
-    call: {
-      toolName: 'ask_local_agent',
-      args: { model: 'local-model' },
-      dangerous: true,
-      reachesOut: 'delegation',
-      exitVerdict: { card: true, flaggedBy: 'content', gateKind: 'taintGate' },
-    },
-  },
-  {
     source: 'jobTools.ts:153 CLI-agent consent gate',
     call: { toolName: 'manage_jobs', dangerous: true },
   },
@@ -183,6 +173,11 @@ const DROP_CASES: DropCase[] = [
   },
   {
     source: 'untrustedExitPolicy.ts:content egress to delegation',
+    // The `delegation` exit kind is still answered by the policy layer, but no
+    // live tool declares it between the 2026-12-01 retirement of
+    // `ask_local_agent` (AGENT_HANDOFF_SIMPLIFY_PLAN.md D) and `message_chat`
+    // action:"new" with a `model` taking it on (C1). This row is a shape fixture
+    // for that exit, not a live gate.
     call: {
       toolName: 'ask_local_agent',
       args: { model: 'local-model' },

@@ -292,8 +292,11 @@ export interface RegisteredTool {
    */
   unknownEffects?: boolean;
   /** Which way this tool leaves the machine when the arguments do not decide:
-   *  `cross_chat` for `message_chat` and `ask_agent`, `delegation` for
-   *  `ask_local_agent`. A tool whose egress depends on the call (`shell`) reports
+   *  `cross_chat` for `message_chat` and `ask_agent`; `delegation` names the exit
+   *  a hand-off to another model takes, and no tool declares it between the
+   *  2026-12-01 retirement of `ask_local_agent` (plan D) and `message_chat`
+   *  action:"new" taking it on (plan C1). A tool whose egress depends on the
+   *  call (`shell`) reports
    *  it per call through `ToolApprovalMetadata.reachesOut`. Read by
    *  `src/sidebar/untrustedExitPolicy.ts`, which cards it only in a flagged chat.
    */

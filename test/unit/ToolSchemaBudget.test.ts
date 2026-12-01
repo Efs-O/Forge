@@ -279,7 +279,12 @@ import { makeMaximalRegistry } from '../support/maximalToolRegistry';
 // step B (+39): `list_agent_targets` is now the one list of everyone a chat can
 // hand work to, so its description names the current model, the cost tag and
 // the bus mark it prints (AGENT_HANDOFF_SIMPLIFY_PLAN.md B).
-const MEASURED_CHARS = 68_593;
+// 2026-12-01: 67,098 (-1,495) — step D retired `ask_local_agent` and
+// `list_delegation_targets`: both left the registry (their schemas were the
+// 1,461 chars this drop is most of), and with them left the `agents` group line
+// in `load_tool_group`'s description. The tools answer with
+// `retiredToolResult`'s text instead, which costs nothing on every round.
+const MEASURED_CHARS = 67_098;
 // 2026-11-09: 64,954 (+64) after read_tool_result clarified that message_index
 // reads tool results and tool_call_id accepts a unique prefix.
 // Phase 3 STOP: the historical full 88-tool wire schema was 67,128 chars.
@@ -337,7 +342,7 @@ describe('tool schema CI budget (TOOL_SCHEMA_GROWTH_PLAN.md Step 1)', () => {
       .map((d) => d.function.name)
       .sort();
     expect(names).toHaveLength(registry.names().length);
-    expect(names).toHaveLength(89);
+    expect(names).toHaveLength(87);
     expect(names.filter((name) => name.startsWith('browser_'))).toHaveLength(15);
     expect(names.filter((name) => name.startsWith('desktop_'))).toHaveLength(9);
     // Spot-check the six self-suppressing tools that only appear when their

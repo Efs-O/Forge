@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type * as vscode from 'vscode';
 import type { ForgeConfig } from '../../src/config/types';
-import type { LocalDelegationService } from '../../src/delegation/LocalDelegationService';
 import type { IndexManager } from '../../src/search/IndexManager';
 import type { JobStore } from '../../src/jobs/JobStore';
 import { UserQuestionService } from '../../src/sidebar/UserQuestionService';
@@ -65,9 +64,6 @@ describe('phase 0 text surface dump', () => {
     isEnabled: () => true,
   } as unknown as IndexManager;
     const config = maximalConfig();
-    const delegation = {
-      ask: async () => ({ text: 'ok', targetModel: 'worker', bestEffort: false }),
-    } as unknown as LocalDelegationService;
     registerAllTools(
       registry,
       workspaceState,
@@ -76,7 +72,6 @@ describe('phase 0 text surface dump', () => {
       indexManager,
       new UserQuestionService(),
       new UserNotificationService(),
-      delegation,
       () => config,
       undefined,
       undefined,

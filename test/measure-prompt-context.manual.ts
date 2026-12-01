@@ -30,7 +30,6 @@ import {
   recordLazyGroupTool,
   resetLazyToolGroups,
 } from '../src/tools/lazyToolGroups';
-import type { LocalDelegationService } from '../src/delegation/LocalDelegationService';
 import type { IndexManager } from '../src/search/IndexManager';
 import { ALL_TOOL_PERMISSIONS } from '../src/tools/ToolRegistry';
 
@@ -130,7 +129,6 @@ describe('prompt context measurement', () => {
       search: async () => [],
       isEnabled: () => true,
     } as unknown as IndexManager;
-    const delegation = { ask: async () => '' } as unknown as LocalDelegationService;
     registerAllTools(
       registry,
       workspaceState,
@@ -139,7 +137,6 @@ describe('prompt context measurement', () => {
       indexManager,
       new UserQuestionService(),
       new UserNotificationService(),
-      delegation,
       () => config,
     );
     const budget = new ToolBudget(model);

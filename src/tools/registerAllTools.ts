@@ -1,8 +1,6 @@
 import * as vscode from 'vscode';
 import type { RegisteredTool, ToolRegistry } from './ToolRegistry';
 import type { SearchConfig, ForgeConfig } from '../config/types';
-import type { LocalDelegationService } from '../delegation/LocalDelegationService';
-import { makeLocalAgentTool, makeListDelegationTargetsTool } from './localAgentTool';
 import { makeReadFileTool, makeWriteFileTool, makeGetEditorContextTool } from './builtinTools';
 import { makeFindFilesTool } from './dirTools';
 import { makeSearchCodeTool } from './searchCodeTool';
@@ -99,7 +97,6 @@ export function registerAllTools(
   indexManager: IndexManager,
   questions: UserQuestionService,
   notifications: UserNotificationService,
-  delegationService?: LocalDelegationService,
   getConfig?: () => ForgeConfig,
   backendProcesses?: () => readonly BackendProcess[],
   resolveChatAttachment?: (relativePath: string) => string,
@@ -303,12 +300,6 @@ export function registerAllTools(
   registry.register(makeStageTool());
   registry.register(makeCommitTool());
   registry.register(guarded(makeRestoreFileTool()));
-
-  // delegation — only registered when a LocalDelegationService is wired in
-  if (delegationService && getConfig) {
-    registry.register(makeLocalAgentTool(delegationService, getConfig));
-    registry.register(makeListDelegationTargetsTool(getConfig));
-  }
 
   // Self-suppressing until config.yaml has an image_generation block, so a
   // config without one keeps the tool list -- and the KV prefix -- unchanged.

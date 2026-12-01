@@ -170,6 +170,23 @@ describe('unknown tool name hints', () => {
     }
   });
 
+  // 2026-12-01 (AGENT_HANDOFF_SIMPLIFY_PLAN.md D): the two delegation tools
+  // retired the same way. A chat that reaches for either is sent to the tool
+  // that lists everyone it can hand work to; neither replacement sits in a lazy
+  // group any more, so there is no load step to name.
+  it('retires ask_local_agent and list_delegation_targets into the hand-off tools', async () => {
+    const registry = new ToolRegistry();
+    for (const name of ['message_chat', 'list_agent_targets']) registry.register(tool(name));
+    registry.register(tool('load_tool_group', { advertise: hasAvailableLazyGroup }));
+
+    expect(await dispatchUnknown({ name: 'ask_local_agent', registry })).toBe(
+      'Error: unknown tool "ask_local_agent"; it was replaced by "message_chat" (action: "new" with "model").',
+    );
+    expect(await dispatchUnknown({ name: 'list_delegation_targets', registry })).toBe(
+      'Error: unknown tool "list_delegation_targets"; it was replaced by "list_agent_targets" (every model and agent in one list).',
+    );
+  });
+
   it('keeps the load_tool_group instruction for a retired lazy-group tool', async () => {
     const registry = new ToolRegistry();
     registry.register(tool('git_read'));

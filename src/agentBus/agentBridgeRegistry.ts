@@ -60,7 +60,7 @@ export function bridgeToolRefusal(
     return 'Bridged work cannot address unrelated local chats. Use ask_agent with an explicitly discovered bridge target, or return the result.';
   if (name === 'message_chat' && args['window'] !== undefined)
     return 'Bridged work must use ask_agent for paired-machine tasks; unmarked cross-window chat creation is unavailable.';
-  if (['ask_local_agent', 'delegate_task'].includes(name))
+  if (name === 'delegate_task')
     return 'Bridged delegation must use a policy-approved new Codex task through ask_agent; owner sessions are unavailable.';
   if (name === 'manage_jobs' && !['list', 'get'].includes(String(args['action'])))
     return 'Bridged work cannot create or mutate jobs. Return the result through the bridge verdict; readonly job list/get remain available.';

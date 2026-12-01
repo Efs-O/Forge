@@ -239,6 +239,12 @@ describe('approvalKeysFor, the plan §2 table', () => {
     ).toEqual(['cross_chat']);
   });
 
+  // The three delegation cases below are shape fixtures for the `delegation`
+  // exit kind, which the key rules still answer. No live tool declares that exit
+  // between the 2026-12-01 retirement of `ask_local_agent`
+  // (AGENT_HANDOFF_SIMPLIFY_PLAN.md D) and `message_chat action:"new"` with a
+  // `model` taking it on (C1), so the tool name in them is incidental; what is
+  // pinned is the key the exit produces.
   it('keys a delegation by its target agent, lower-cased', () => {
     expect(
       keysOf(

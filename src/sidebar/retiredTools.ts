@@ -34,6 +34,16 @@ export const RETIRED_TOOLS: Readonly<
   // sent to the tool that names the file it writes.
   replace_selection: { tool: 'edit_file', note: 'file_path and old_string/new_string' },
   insert_code: { tool: 'edit_file', note: 'file_path and old_string/new_string' },
+  // The two delegation tools, retired 2026-12-01 (AGENT_HANDOFF_SIMPLIFY_PLAN.md D).
+  // One chat can hand work to a model with `message_chat action:"new"` and to a CLI
+  // agent with `ask_agent`; `list_agent_targets` names both, so a chat that reaches
+  // for either of the old names gets the call that lists everyone instead of an
+  // unknown-tool answer.
+  ask_local_agent: { tool: 'message_chat', note: 'action: "new" with "model"' },
+  list_delegation_targets: {
+    tool: 'list_agent_targets',
+    note: 'every model and agent in one list',
+  },
 };
 
 export function retiredToolResult(

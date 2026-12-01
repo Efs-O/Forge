@@ -7,7 +7,6 @@
 import { describe, expect, it } from 'vitest';
 import type * as vscode from 'vscode';
 import type { ForgeConfig } from '../../src/config/types';
-import type { LocalDelegationService } from '../../src/delegation/LocalDelegationService';
 import type { IndexManager } from '../../src/search/IndexManager';
 import { UserQuestionService } from '../../src/sidebar/UserQuestionService';
 import { UserNotificationService } from '../../src/sidebar/UserNotificationService';
@@ -101,7 +100,6 @@ describe('set_checkin registration follows the config block', () => {
       } as unknown as IndexManager,
       new UserQuestionService(),
       new UserNotificationService(),
-      undefined,
       () => config,
     );
     return registry;

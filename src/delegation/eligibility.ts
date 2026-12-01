@@ -68,8 +68,8 @@ export function resolveDelegationTarget(config: ForgeConfig, requested: string):
   if (isCloudProvider(provider)) {
     // Opt-in, user-configured cloud providers only (config.yaml entry + a key
     // in SecretStorage). The exclusion these targets used to hit was a VRAM
-    // capacity rule, and a cloud target occupies no local slot — it takes the
-    // no-hold path in LocalDelegationService instead.
+    // capacity rule, and a cloud target occupies no local slot, so it needs no
+    // hold on the pool at all.
     return { requested, resolvedId, baseModel: base, model, provider: 'cloud' };
   }
 
@@ -104,10 +104,10 @@ function targetUsesLocalWeights(route: ModelRoute): boolean {
 /**
  * Every configured model that can accept a delegation, with its kind.
  *
- * Exists so `ask_local_agent` can NAME its valid targets in its schema. Without
+ * Exists so `list_agent_targets` can NAME the models a worker may run. Without
  * it the model's only way to learn that `qwen/qwen3.8-max` is a legal value is
  * to read config.yaml — which costs ~23k tokens of context before the first
- * delegation and invites hallucinated model names.
+ * hand-off and invites hallucinated model names.
  */
 export function listEligibleDelegationTargets(config: ForgeConfig): EligibleDelegationTarget[] {
   const targets: EligibleDelegationTarget[] = [];
