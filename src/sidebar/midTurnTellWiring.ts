@@ -11,9 +11,8 @@ export function wireMidTurnTells(options: {
   midTurnInbox: MidTurnInbox;
   elapsedTimeNote: ElapsedTimeNote;
   post: (message: HostToWebview) => void;
-  setMidTurnTells: (services: MidTurnTellServices) => void;
-}): void {
-  const { tellDrain, midTurnInbox, elapsedTimeNote, post, setMidTurnTells } = options;
+}): MidTurnTellServices {
+  const { tellDrain, midTurnInbox, elapsedTimeNote, post } = options;
   // One composer for every door. The sidebar inbox registers first so its tells
   // drain ahead of any remote claim; the agent-bus source registers in
   // agentMessagingSetup.ts, and the remote source is added by extension.ts once
@@ -28,7 +27,7 @@ export function wireMidTurnTells(options: {
   // config at every drain, so switching the setting on or off takes effect on the
   // next round without a reload or a re-registration.
   tellDrain.registerSource('file-change', fileChangeSource);
-  setMidTurnTells({
+  return {
     onTaskStart: (conversationId) => elapsedTimeNote.taskStarted(conversationId),
     // `set_checkin`'s route to the clock. Bound per conversation by ModelTurn,
     // so the tool itself never handles a conversation id.
@@ -52,5 +51,5 @@ export function wireMidTurnTells(options: {
       return drained;
     },
     onTellArrived: (conversationId, callback) => tellDrain.onArrived(conversationId, callback),
-  });
+  };
 }

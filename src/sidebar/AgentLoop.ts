@@ -47,6 +47,50 @@ const log = getLogger();
 
 export type { SidebarProviderEvents } from './providerEvents';
 
+/** Construction options for `AgentLoop`. */
+export interface AgentLoopOptions {
+  // ── Core required services ───────────────────────────────────────────────
+  pool: IBackendPool;
+  getConfig: () => ForgeConfig;
+  toolRegistry: ToolRegistry;
+  checkpoints: CheckpointStack;
+  codeLens: KeepUndoCodeLensProvider;
+  diffDecorations: DiffDecorations;
+  failureTracker: ToolFailureTracker;
+  events: SidebarProviderEvents;
+  post: (msg: HostToWebview) => void;
+  getView: () => vscode.WebviewView | undefined;
+
+  // ── Optional services ────────────────────────────────────────────────────
+  templateEngine?: TemplateEngine | undefined;
+  forgeLoader?: ForgeInstructionsLoader | undefined;
+  secrets?: vscode.SecretStorage | undefined;
+  workspaceRoot?: string | undefined;
+  getConfigPath?: (() => string) | undefined;
+  cliDriver?: CliAgentDriver | undefined;
+  turnDeps?: AgentLoopTurnDependencies | undefined;
+
+  // ── Lifecycle & telemetry callbacks (wired at construction) ──────────────
+  /** Resolves a conversation id to its runtime object; without it the session timer is a no-op. */
+  conversationLookup?: ((id: string) => ConversationRuntime | undefined) | undefined;
+  /** Probes whether any remote transport is currently listening for this conversation. */
+  remoteReach?: ((conversationId: string) => number) | undefined;
+  /** Fired once per round on token usage and once at turn end (never per token). */
+  onContextChanged?: ((convId: string) => void) | undefined;
+  /** Mid-turn compaction hook invoked when a long turn nears its context budget. */
+  compactMidTurn?: TurnServices['compactMidTurn'] | undefined;
+  /** Mid-turn tell drain, check-in clock, and task-start hooks. */
+  midTurnTells?: MidTurnTellServices | undefined;
+  /** Snapshots transcript mutations while a turn is still in progress. */
+  onTranscriptChanged?: ((convId: string) => void) | undefined;
+  /** Reports the tool set offered to the model for session-log telemetry. */
+  onToolsOffered?: TurnServices['onToolsOffered'] | undefined;
+  /** Reports text-form tool calls detected in model output for session-log telemetry. */
+  onTextToolCalls?: TurnServices['onTextToolCalls'] | undefined;
+  /** Reports per-request timing/token stats for turn-speed and session-log tracking. */
+  onRequestStats?: TurnServices['onRequestStats'] | undefined;
+}
+
 export class AgentLoop {
   /** Streaming/cancellation state for every conversation. */
   private readonly lifecycle = new TurnLifecycle();
@@ -62,47 +106,12 @@ export class AgentLoop {
   private readonly contactGate: ContactPromptGate;
   private readonly sessionTimer = new SessionTimer();
   private readonly streamMeter = new LiveStreamMeter();
-  /**
-   * Resolves a conversation id to its runtime object. Set by the SidebarProvider
-   * after construction; without it the session timer is a no-op.
-   */
-  private conversationLookup: ((id: string) => ConversationRuntime | undefined) | null = null;
-  private remoteReach?: (conversationId: string) => number;
-  private onContextChanged?: (convId: string) => void;
-  private midTurnCompactor?: TurnServices['compactMidTurn'];
-  private midTurnTells?: MidTurnTellServices;
-  private onTranscriptChanged?: (convId: string) => void;
-  private onToolsOffered?: TurnServices['onToolsOffered'];
-  private onTextToolCalls?: TurnServices['onTextToolCalls'];
-  private onRequestStats?: TurnServices['onRequestStats'];
+  private readonly post: (msg: HostToWebview) => void;
+  private readonly getConfigPath: (() => string) | undefined;
+  private readonly conversationLookup: ((id: string) => ConversationRuntime | undefined) | null;
+  private readonly midTurnTells: MidTurnTellServices | undefined;
+  private readonly onTranscriptChanged: ((convId: string) => void) | undefined;
   private readonly progress = new AgentProgressBus();
-
-  /**
-   * Registers the mid-turn context listener. A setter rather than an 18th
-   * constructor parameter. Fired once per round, when the server reports that
-   * round's token usage, and once more when the turn ends — never per token,
-   * because publishing writes the HalluMeter bridge synchronously.
-   */
-  setContextChangedListener(listener: (convId: string) => void): void {
-    this.onContextChanged = listener;
-  }
-
-  /** Registers mid-turn compaction; it needs compaction deps built after this loop. */
-  setMidTurnCompactor(compactor: NonNullable<TurnServices['compactMidTurn']>): void {
-    this.midTurnCompactor = compactor;
-  }
-  setMidTurnTells(tells: MidTurnTellServices): void {
-    this.midTurnTells = tells;
-  }
-  setConversationLookup(lookup: (id: string) => ConversationRuntime | undefined): void {
-    this.conversationLookup = lookup;
-  }
-
-  /** Registers the remote-reach probe used to tell a turn whether anyone is
-   *  listening from a phone. A setter for the same reason as the two above. */
-  setRemoteReach(probe: (conversationId: string) => number): void {
-    this.remoteReach = probe;
-  }
 
   /** Total active agent time in ms for a conversation (including in-progress). */
   getSessionActiveMs(conv: ConversationRuntime): number {
@@ -117,24 +126,6 @@ export class AgentLoop {
   /** Restore unfinished intervals after a VS Code reload. Call once at startup. */
   restoreSessionTimers(session: SidebarRuntime): void {
     this.sessionTimer.restoreUnfinishedIntervals(session);
-  }
-
-  /** Snapshots transcript mutations while a turn is still in progress. */
-  setTranscriptChangedListener(listener: (convId: string) => void): void {
-    this.onTranscriptChanged = listener;
-  }
-
-  setToolsOfferedListener(listener: NonNullable<TurnServices['onToolsOffered']>): void {
-    this.onToolsOffered = listener;
-  }
-
-  /** Registers the text-form tool-call reporter used for the session-log row. */
-  setTextToolCallsListener(listener: NonNullable<TurnServices['onTextToolCalls']>): void {
-    this.onTextToolCalls = listener;
-  }
-
-  setRequestStatsListener(listener: NonNullable<TurnServices['onRequestStats']>): void {
-    this.onRequestStats = listener;
   }
 
   onAgentProgress(listener: AgentProgressListener): { dispose(): void } {
@@ -164,25 +155,31 @@ export class AgentLoop {
   }
   getModelDemandIds = (): ReadonlySet<string> => this.lifecycle.modelDemandIds();
 
-  constructor(
-    pool: IBackendPool,
-    getConfig: () => ForgeConfig,
-    toolRegistry: ToolRegistry,
-    checkpoints: CheckpointStack,
-    codeLens: KeepUndoCodeLensProvider,
-    diffDecorations: DiffDecorations,
-    failureTracker: ToolFailureTracker,
-    events: SidebarProviderEvents,
-    private readonly post: (msg: HostToWebview) => void,
-    getView: () => vscode.WebviewView | undefined,
-    templateEngine?: TemplateEngine,
-    forgeLoader?: ForgeInstructionsLoader,
-    secrets?: vscode.SecretStorage,
-    workspaceRoot?: string,
-    private readonly getConfigPath?: () => string,
-    cliDriver?: CliAgentDriver,
-    turnDeps?: AgentLoopTurnDependencies,
-  ) {
+  constructor(options: AgentLoopOptions) {
+    const {
+      pool,
+      getConfig,
+      toolRegistry,
+      checkpoints,
+      codeLens,
+      diffDecorations,
+      failureTracker,
+      events,
+      post,
+      getView,
+      templateEngine,
+      forgeLoader,
+      secrets,
+      workspaceRoot,
+      getConfigPath,
+      cliDriver,
+      turnDeps,
+    } = options;
+    this.post = post;
+    this.getConfigPath = getConfigPath;
+    this.conversationLookup = options.conversationLookup ?? null;
+    this.midTurnTells = options.midTurnTells;
+    this.onTranscriptChanged = options.onTranscriptChanged;
     this.workspaceRoot = workspaceRoot ?? forgeLoader?.root ?? '';
     this.cliSessions = turnDeps?.cliSessions ?? cliSessionRegistryFromConfig(getConfig());
     // Decision and storage share one key-rule seam beside the queue that settles clicks.
@@ -257,14 +254,14 @@ export class AgentLoop {
       ...(forgeLoader ? { forgeLoader } : {}),
       ...(cliDriver ? { cliDriver } : {}),
       ...(this.getConfigPath ? { getConfigPath: this.getConfigPath } : {}),
-      getOnContextChanged: () => this.onContextChanged,
-      getToolsOfferedListener: () => this.onToolsOffered,
-      getTextToolCallsListener: () => this.onTextToolCalls,
-      getRequestStatsListener: () => this.onRequestStats,
-      getRemoteReach: () => this.remoteReach,
+      onContextChanged: options.onContextChanged,
+      onToolsOffered: options.onToolsOffered,
+      onTextToolCalls: options.onTextToolCalls,
+      onRequestStats: options.onRequestStats,
+      remoteReach: options.remoteReach,
       ...(turnDeps?.listMemoryLines && { listMemoryLines: turnDeps.listMemoryLines }),
-      getMidTurnCompactor: () => this.midTurnCompactor,
-      getMidTurnTells: () => this.midTurnTells,
+      compactMidTurn: options.compactMidTurn,
+      midTurnTells: this.midTurnTells,
       warnOnce: (key, message) => this.warnOnce(key, message),
       recordTranscriptMutation: (conv) => this.recordTranscriptMutation(conv),
       emitAgentProgress: (event) => this.progress.emit(event),
@@ -330,6 +327,11 @@ export class AgentLoop {
     return this.lifecycle.waitForCancelledTurns();
   }
 
+  /**
+   * Runtime per-conversation toggle for Clanker (autonomous approval) mode.
+   * Kept as a method rather than a construction option because `/clanker`,
+   * remote commands, and new-chat arming mutate it dynamically at runtime.
+   */
   setClankerMode(conversationId: string, on: boolean): void {
     this.approvals.setClankerMode(conversationId, on);
   }

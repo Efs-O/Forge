@@ -224,42 +224,39 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   // ── Sidebar ───────────────────────────────────────────────────────────────
   const forgeLoader = createForgeInstructionsLoader();
   if (forgeLoader) context.subscriptions.push(forgeLoader);
-  let refreshSessionTime = (): void => {};
-  let followSessionTime: (conversationId: string | undefined) => void = () => {};
+  const sessionTimeBarRef: { current?: SessionTimeStatusBar } = {};
   const activeTurnModels = new Map<string, string>();
-  sidebarProvider = new SidebarProvider(
-    context.extensionUri,
+  sidebarProvider = new SidebarProvider({
+    extensionUri: context.extensionUri,
     pool,
     config,
     checkpoints,
     toolRegistry,
     indexManager,
-    userQuestions,
-    userNotifications,
-    context.workspaceState,
-    codeLensProvider,
+    questions: userQuestions,
+    notifications: userNotifications,
+    workspaceState: context.workspaceState,
+    codeLens: codeLensProvider,
     diffDecorations,
     templateEngine,
-    buildStatusBarTurnEvents({
+    events: buildStatusBarTurnEvents({
       statusBar,
       pool,
       userNotifications,
       activeTurnModels,
-      // Thunks, not values: both `let`s are reassigned later in activate(), and a
-      // captured value would freeze the no-op initialisation behind the bar.
-      followSessionTime: (conversationId) => followSessionTime(conversationId),
-      refreshSessionTime: () => refreshSessionTime(),
+      followSessionTime: (conversationId) => sessionTimeBarRef.current?.follow(conversationId),
+      refreshSessionTime: () => sessionTimeBarRef.current?.refresh(),
     }),
     forgeLoader,
-    context.secrets,
+    secrets: context.secrets,
     workspaceRoot,
-    () => activeConfigPath,
+    getConfigPath: () => activeConfigPath,
     cliSessions,
-    chatAttachments,
-    HistoryArchive.inStorageDir(context.storageUri?.fsPath, workspaceRoot),
+    attachmentStore: chatAttachments,
+    historyArchive: HistoryArchive.inStorageDir(context.storageUri?.fsPath, workspaceRoot),
     jobsStore,
-    context.globalState,
-  );
+    globalState: context.globalState,
+  });
   trackExternalModelLifecycle({
     pool,
     servers: externalServers,
@@ -322,8 +319,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   const sessionTimeBar = new SessionTimeStatusBar((followed) =>
     sidebarProvider.getSessionMetrics(followed),
   );
-  refreshSessionTime = () => sessionTimeBar.refresh();
-  followSessionTime = (conversationId) => sessionTimeBar.follow(conversationId);
+  sessionTimeBarRef.current = sessionTimeBar;
   context.subscriptions.push(sessionTimeBar);
   // Contributed in package.json since the setting was added, but read by
   // nothing until now -- unticking the box changed no behaviour. Same shape as

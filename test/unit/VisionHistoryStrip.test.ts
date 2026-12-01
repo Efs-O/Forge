@@ -131,26 +131,26 @@ function makeLoop(
     onGenerationFinished: vi.fn(),
   };
 
-  return new AgentLoop(
-    makePool(),
-    () => config,
+  return new AgentLoop({
+    pool: makePool(),
+    getConfig: () => config,
     toolRegistry,
     checkpoints,
-    { markPending: vi.fn(), clearPending: vi.fn() } as unknown as KeepUndoCodeLensProvider,
-    {} as DiffDecorations,
-    {
+    codeLens: { markPending: vi.fn(), clearPending: vi.fn() } as unknown as KeepUndoCodeLensProvider,
+    diffDecorations: {} as DiffDecorations,
+    failureTracker: {
       shouldStrip: vi.fn().mockReturnValue(false),
       reset: vi.fn(),
       record: vi.fn(),
     } as unknown as ToolFailureTracker,
     events,
     post,
-    () => undefined,
-    new TemplateEngine(path.join(__dirname, '..', '..', 'config', 'templates', 'builtin')),
-    undefined,
-    undefined,
-    process.cwd(),
-  );
+    getView: () => undefined,
+    templateEngine: new TemplateEngine(
+      path.join(__dirname, '..', '..', 'config', 'templates', 'builtin'),
+    ),
+    workspaceRoot: process.cwd(),
+  });
 }
 
 function replyOnce(sent?: ChatMessage[][]) {

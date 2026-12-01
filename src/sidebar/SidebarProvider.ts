@@ -65,8 +65,54 @@ import { createCheckpointActions, type CheckpointActions } from './checkpointAct
 export type { SidebarProviderEvents };
 const RESIDENCY_POLL_MS = 1500;
 
+/** Construction options for `SidebarProvider`. */
+export interface SidebarProviderOptions {
+  // ── Core required services ───────────────────────────────────────────────
+  extensionUri: vscode.Uri;
+  pool: IBackendPool;
+  config: ForgeConfig;
+  checkpoints: CheckpointStack;
+  toolRegistry: ToolRegistry;
+  indexManager: IndexManager;
+  questions: UserQuestionService;
+  notifications: UserNotificationService;
+  workspaceState: vscode.Memento;
+  codeLens: KeepUndoCodeLensProvider;
+  diffDecorations: DiffDecorations;
+
+  // ── Optional services & lifecycle hooks ──────────────────────────────────
+  templateEngine?: TemplateEngine | undefined;
+  events?: SidebarProviderEvents | undefined;
+  forgeLoader?: ForgeInstructionsLoader | undefined;
+  secrets?: vscode.SecretStorage | undefined;
+  workspaceRoot?: string | undefined;
+  getConfigPath?: (() => string) | undefined;
+  cliSessions?: CliSessionRegistry | undefined;
+  attachmentStore?: ChatAttachmentStore | undefined;
+  historyArchive?: HistoryArchive | undefined;
+  jobsStore?: JobStore | undefined;
+  /** The store the history panel's saved size lives in; see `HistoryPanelSize.ts`. */
+  globalState?: vscode.Memento | undefined;
+}
+
 export class SidebarProvider implements vscode.WebviewViewProvider {
   public static readonly viewId = 'forge.sidebar';
+
+  private readonly extensionUri: vscode.Uri;
+  private readonly pool: IBackendPool;
+  private config: ForgeConfig;
+  private readonly checkpoints: CheckpointStack;
+  private readonly indexManager: IndexManager;
+  private readonly questions: UserQuestionService;
+  private readonly workspaceState: vscode.Memento;
+  private readonly codeLens: KeepUndoCodeLensProvider;
+  private readonly events: SidebarProviderEvents;
+  private readonly workspaceRoot: string | undefined;
+  private readonly attachmentStore: ChatAttachmentStore | undefined;
+  private readonly historyArchive: HistoryArchive | undefined;
+  private readonly jobsStore: JobStore | undefined;
+  /** The store the history panel's saved size lives in; see `HistoryPanelSize.ts`. */
+  private readonly globalState: vscode.Memento | undefined;
 
   private view: vscode.WebviewView | undefined;
   private sidebar: SidebarRuntime;
@@ -101,31 +147,41 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
     () => this.pool.refreshExternalResidency(),
   );
 
-  constructor(
-    private readonly extensionUri: vscode.Uri,
-    private readonly pool: IBackendPool,
-    private config: ForgeConfig,
-    private readonly checkpoints: CheckpointStack,
-    toolRegistry: ToolRegistry,
-    private readonly indexManager: IndexManager,
-    private readonly questions: UserQuestionService,
-    notifications: UserNotificationService,
-    private readonly workspaceState: vscode.Memento,
-    private readonly codeLens: KeepUndoCodeLensProvider,
-    diffDecorations: DiffDecorations,
-    templateEngine?: TemplateEngine,
-    private readonly events: SidebarProviderEvents = {},
-    forgeLoader?: ForgeInstructionsLoader,
-    secrets?: vscode.SecretStorage,
-    private readonly workspaceRoot?: string,
-    getConfigPath?: () => string,
-    cliSessions?: CliSessionRegistry,
-    private readonly attachmentStore?: ChatAttachmentStore,
-    private readonly historyArchive?: HistoryArchive,
-    private readonly jobsStore?: JobStore,
-    /** The store the history panel's saved size lives in; see `HistoryPanelSize.ts`. */
-    private readonly globalState?: vscode.Memento,
-  ) {
+  constructor(options: SidebarProviderOptions) {
+    this.extensionUri = options.extensionUri;
+    this.pool = options.pool;
+    this.config = options.config;
+    this.checkpoints = options.checkpoints;
+    this.indexManager = options.indexManager;
+    this.questions = options.questions;
+    this.workspaceState = options.workspaceState;
+    this.codeLens = options.codeLens;
+    this.events = options.events ?? {};
+    this.workspaceRoot = options.workspaceRoot;
+    this.attachmentStore = options.attachmentStore;
+    this.historyArchive = options.historyArchive;
+    this.jobsStore = options.jobsStore;
+    this.globalState = options.globalState;
+
+    const {
+      pool,
+      checkpoints,
+      toolRegistry,
+      questions,
+      notifications,
+      workspaceState,
+      codeLens,
+      diffDecorations,
+      templateEngine,
+      forgeLoader,
+      secrets,
+      workspaceRoot,
+      getConfigPath,
+      cliSessions,
+      attachmentStore,
+      historyArchive,
+    } = options;
+    const events = this.events;
     this.checkpointActions = createCheckpointActions({
       checkpoints: this.checkpoints,
       codeLens: this.codeLens,

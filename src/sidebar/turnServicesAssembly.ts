@@ -3,8 +3,7 @@
  *
  * Extracted from the `AgentLoop` constructor (pure move — no behaviour change).
  * The constructor still owns the collaborators; this module only packages them
- * into the services object, including the late-bound wrappers for the listeners
- * that are registered after construction.
+ * into the services object.
  *
  * The new module imports `AgentLoop` only as a type (never as a value), so no
  * value-import cycle is introduced.
@@ -37,11 +36,7 @@ import type { AgentLoopTurnDependencies, TurnServices, MidTurnTellServices } fro
 import { listMemoryLines } from '../tools/memoryTools';
 import { runModelTurn } from './ModelTurn';
 
-/**
- * The slice of `AgentLoop` the services assembly needs. The lazily-registered
- * listeners are exposed as getters so the wrappers read the current value at
- * call time (they are wired after construction).
- */
+/** The slice of `AgentLoop` the services assembly needs. */
 export interface TurnServicesAssembly {
   pool: IBackendPool;
   getConfig: () => ForgeConfig;
@@ -63,16 +58,14 @@ export interface TurnServicesAssembly {
   forgeLoader?: ForgeInstructionsLoader;
   cliDriver?: CliAgentDriver;
   getConfigPath?: () => string;
-  /** Registered after construction — read at call time. */
-  getOnContextChanged: () => ((convId: string) => void) | undefined;
-  getToolsOfferedListener: () => TurnServices['onToolsOffered'];
-  getTextToolCallsListener: () => TurnServices['onTextToolCalls'];
-  getRequestStatsListener: () => TurnServices['onRequestStats'];
-  /** Registered after construction and only while a transport is running. */
-  getRemoteReach: () => ((conversationId: string) => number) | undefined;
+  onContextChanged?: ((convId: string) => void) | undefined;
+  onToolsOffered?: TurnServices['onToolsOffered'] | undefined;
+  onTextToolCalls?: TurnServices['onTextToolCalls'] | undefined;
+  onRequestStats?: TurnServices['onRequestStats'] | undefined;
+  remoteReach?: ((conversationId: string) => number) | undefined;
   listMemoryLines?: () => readonly string[];
-  getMidTurnCompactor: () => TurnServices['compactMidTurn'];
-  getMidTurnTells: () => MidTurnTellServices | undefined;
+  compactMidTurn?: TurnServices['compactMidTurn'] | undefined;
+  midTurnTells?: MidTurnTellServices | undefined;
   warnOnce: (key: string, message: string) => void;
   recordTranscriptMutation: (conv: ConversationRuntime) => void;
   emitAgentProgress: (event: AgentProgressEvent) => void;
@@ -123,33 +116,25 @@ export function buildTurnServices(d: TurnServicesAssembly): TurnServices {
     capabilities: (model, baseUrl) => d.capabilities.get(model, baseUrl),
     streamMeter: d.streamMeter,
     warnOnce: (key, message) => d.warnOnce(key, message),
-    // Wrapped rather than passed: both listeners are registered after
-    // construction, so a snapshot taken here would capture undefined.
-    onContextChanged: (convId) => d.getOnContextChanged()?.(convId),
+    onContextChanged: (convId) => d.onContextChanged?.(convId),
     onUsage: (conv, inputTokens, outputTokens) => {
       applyUsage(conv, inputTokens, outputTokens);
       d.recordTranscriptMutation(conv);
     },
     onTranscriptChanged: (conv) => d.recordTranscriptMutation(conv),
-    onToolsOffered: (convId, names, fingerprint) =>
-      d.getToolsOfferedListener()?.(convId, names, fingerprint),
-    onTextToolCalls: (convId, names, unlisted) =>
-      d.getTextToolCallsListener()?.(convId, names, unlisted),
-    onRequestStats: (convId, capture) => d.getRequestStatsListener()?.(convId, capture),
+    onToolsOffered: (convId, names, fingerprint) => d.onToolsOffered?.(convId, names, fingerprint),
+    onTextToolCalls: (convId, names, unlisted) => d.onTextToolCalls?.(convId, names, unlisted),
+    onRequestStats: (convId, capture) => d.onRequestStats?.(convId, capture),
     emitAgentProgress: (event) => d.emitAgentProgress(event),
-    // Wrapped, not snapshotted, for the reason above: the probe is
-    // registered after construction and only while a transport is running.
-    remoteReach: (conversationId) => d.getRemoteReach()?.(conversationId) ?? 0,
+    remoteReach: (conversationId) => d.remoteReach?.(conversationId) ?? 0,
     ...(d.listMemoryLines ? { listMemoryLines: d.listMemoryLines } : {}),
-    compactMidTurn: (conv, request) =>
-      d.getMidTurnCompactor()?.(conv, request) ?? Promise.resolve(false),
-    drainTells: (id) => d.getMidTurnTells()?.drainTells(id) ?? Promise.resolve({ messages: [] }),
-    // Wrapped for the same reason: the note is registered after construction.
-    // Returning undefined is the honest answer when it is not wired at all, and
+    compactMidTurn: (conv, request) => d.compactMidTurn?.(conv, request) ?? Promise.resolve(false),
+    drainTells: (id) => d.midTurnTells?.drainTells(id) ?? Promise.resolve({ messages: [] }),
+    // Returning undefined is the honest answer when no tell clock is wired, and
     // `set_checkin` turns that into its refusal rather than inventing a clock.
     setCheckin: (conversationId, minutes, byThen) =>
-      d.getMidTurnTells()?.setCheckin?.(conversationId, minutes, byThen),
-    onTellArrived: (id, callback) => d.getMidTurnTells()?.onTellArrived(id, callback) ?? (() => {}),
+      d.midTurnTells?.setCheckin?.(conversationId, minutes, byThen),
+    onTellArrived: (id, callback) => d.midTurnTells?.onTellArrived(id, callback) ?? (() => {}),
     // `options` is load-bearing and was missing here: a narrower function is
     // assignable, so dropping the 4th parameter type-checked while silently
     // discarding `internal: true`. Every Forge-authored prompt — the

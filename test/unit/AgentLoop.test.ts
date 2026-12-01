@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { AgentLoop, type SidebarProviderEvents } from '../../src/sidebar/AgentLoop';
+import { AgentLoop, type AgentLoopOptions, type SidebarProviderEvents } from '../../src/sidebar/AgentLoop';
 import type { IBackendPool } from '../../src/backend/BackendPool';
 import type { BackendController } from '../../src/backend/BackendController';
 import type { ForgeConfig, ModelConfig } from '../../src/config/types';
@@ -137,6 +137,7 @@ function makeLoop(
   registry: ToolRegistry = new ToolRegistry(),
   cliDriver?: CliAgentDriver,
   checkpointsOverride?: CheckpointStack,
+  overrides?: Partial<AgentLoopOptions>,
 ): AgentLoop {
   const checkpoint = {
     snapshotBefore: vi.fn(),
@@ -173,24 +174,24 @@ function makeLoop(
     onGenerationFinished: vi.fn(),
   };
 
-  return new AgentLoop(
+  return new AgentLoop({
     pool,
-    () => config,
-    registry,
+    getConfig: () => config,
+    toolRegistry: registry,
     checkpoints,
     codeLens,
     diffDecorations,
     failureTracker,
     events,
     post,
-    () => undefined,
-    new TemplateEngine(path.join(__dirname, '..', '..', 'config', 'templates', 'builtin')),
-    undefined,
-    undefined,
-    process.cwd(),
-    undefined,
+    getView: () => undefined,
+    templateEngine: new TemplateEngine(
+      path.join(__dirname, '..', '..', 'config', 'templates', 'builtin'),
+    ),
+    workspaceRoot: process.cwd(),
     cliDriver,
-  );
+    ...overrides,
+  });
 }
 
 function postedTypes(post: ReturnType<typeof vi.fn>): string[] {
@@ -413,6 +414,7 @@ describe('AgentLoop', () => {
         signal: AbortSignal,
       ) => {
         signal.addEventListener('abort', () => handlers.onDone('cancelled'), { once: true });
+        return Promise.resolve();
       },
     );
     const conv = makeConversation();
@@ -882,9 +884,10 @@ describe('AgentLoop', () => {
 
     const conv = makeConversation();
     const config = makeConfig();
-    const loop = makeLoop(makePool(), config, vi.fn(), registry);
     const ticks: string[] = [];
-    loop.setContextChangedListener((convId) => ticks.push(convId));
+    const loop = makeLoop(makePool(), config, vi.fn(), registry, undefined, undefined, {
+      onContextChanged: (convId) => ticks.push(convId),
+    });
 
     await loop.runTurn(conv, config.models[0]!, 'read two files');
 
@@ -915,8 +918,9 @@ describe('closing a chat drops what belonged to it', () => {
     const conversation = makeConversation();
     conversation.id = 'conv-close';
     conversation.latestPeerWriter = { id: 'peer-chat', title: 'peer Worker' };
-    const loop = makeLoop(makePool(), makeConfig());
-    loop.setConversationLookup((id) => (id === conversation.id ? conversation : undefined));
+    const loop = makeLoop(makePool(), makeConfig(), vi.fn(), new ToolRegistry(), undefined, undefined, {
+      conversationLookup: (id) => (id === conversation.id ? conversation : undefined),
+    });
     markHostApproved('conv-close', 'pypi.org');
     markConversationReadSecret('conv-close');
     expect(approvedHostsFor('conv-close')).toEqual(['pypi.org']);

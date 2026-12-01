@@ -357,13 +357,11 @@ describe('the wiring', () => {
   function wire(): { tellDrain: MidTurnTellDrain; post: ReturnType<typeof vi.fn> } {
     const tellDrain = new MidTurnTellDrain();
     const post = vi.fn();
-    const setMidTurnTells = vi.fn();
     wireMidTurnTells({
       tellDrain,
       midTurnInbox: new MidTurnInbox(),
       elapsedTimeNote: new ElapsedTimeNote(() => undefined),
       post,
-      setMidTurnTells,
     });
     return { tellDrain, post };
   }

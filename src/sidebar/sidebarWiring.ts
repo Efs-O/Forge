@@ -143,8 +143,27 @@ export interface SidebarRuntimeParts {
   turnSpeeds: TurnSpeedLedger;
 }
 
+/** Late-bound collaborators initialized in order during `wireSidebar()`. */
+interface WiredRefs {
+  budget?: ContextBudgetPublisher;
+  compactionDeps?: CompactionDeps;
+  slashHandler?: SlashCommandHandler;
+  send?: SendPipeline;
+  tabs?: ConversationTabs;
+  retention?: ConversationRetentionScheduler;
+  promptRouter?: SidebarPromptRouter;
+}
+
+function requireRef<T>(value: T | undefined, name: keyof WiredRefs): T {
+  if (value === undefined) {
+    throw new Error(`wireSidebar: "${name}" accessed before initialization`);
+  }
+  return value;
+}
+
 export function wireSidebar(host: SidebarHost, parts: SidebarParts): SidebarRuntimeParts {
   const { pool, checkpoints, toolRegistry, failureTracker, events, workspaceState } = parts;
+  const refs: WiredRefs = {};
   const requestChains = new RequestChainLifecycle();
   const compactionCounter = createCompactionCounter({
     getConfig: host.getConfig,
@@ -162,31 +181,74 @@ export function wireSidebar(host: SidebarHost, parts: SidebarParts): SidebarRunt
   // simply never get turned on (owner, 2026-11-20).
   setFileChangeReminderEnabled(() => fileChangedReminderEnabledFor(host.getConfig()));
 
-  const agentLoop = new AgentLoop(
-    pool,
-    host.getConfig,
-    toolRegistry,
-    checkpoints,
-    parts.codeLens,
-    parts.diffDecorations,
-    failureTracker,
-    events,
-    host.post,
-    host.getView,
-    parts.templateEngine,
-    parts.forgeLoader,
-    parts.secrets,
-    parts.workspaceRoot,
-    parts.getConfigPath,
-    undefined,
-    makeAgentLoopTurnDependencies(parts.workspaceState, parts.cliSessions),
-  );
-  wireMidTurnTells({
+  // One sum per conversation, opened and closed by `wireTurnMirror` below: the
+  // request-stats listener is where every model request of every turn already passes.
+  const turnSpeeds = createTurnSpeedLedger();
+  const midTurnTells = wireMidTurnTells({
     tellDrain,
     midTurnInbox,
     elapsedTimeNote,
     post: host.post,
-    setMidTurnTells: (services) => agentLoop.setMidTurnTells(services),
+  });
+
+  const agentLoop = new AgentLoop({
+    pool,
+    getConfig: host.getConfig,
+    toolRegistry,
+    checkpoints,
+    codeLens: parts.codeLens,
+    diffDecorations: parts.diffDecorations,
+    failureTracker,
+    events,
+    post: host.post,
+    getView: host.getView,
+    templateEngine: parts.templateEngine,
+    forgeLoader: parts.forgeLoader,
+    secrets: parts.secrets,
+    workspaceRoot: parts.workspaceRoot,
+    getConfigPath: parts.getConfigPath,
+    turnDeps: makeAgentLoopTurnDependencies(parts.workspaceState, parts.cliSessions),
+    // The session timer resolves conversation ids through this lookup.
+    conversationLookup: (id) => findConversation(host.getSidebar(), id),
+    // Lets a turn state, in its own context block, whether anyone is listening
+    // from a phone. Routed through the notification service rather than the
+    // remote controller: that class already owns "can I reach the user".
+    remoteReach: (id) => parts.notifications.reach(id),
+    midTurnTells,
+    // Keeps the ctx bar and HalluMeter bridge live per round, not frozen until the turn ends.
+    onContextChanged: (convId) => requireRef(refs.budget, 'budget').onTurnContextChanged(convId),
+    compactMidTurn: (conv, request) =>
+      compactMidTurn(
+        {
+          getConfig: host.getConfig,
+          snapshot: (c) => requireRef(refs.budget, 'budget').snapshot(c),
+          compact: (conversationId, decisionTokens) =>
+            runMidTurnCompaction(
+              requireRef(refs.compactionDeps, 'compactionDeps'),
+              conversationId,
+              decisionTokens,
+            ),
+        },
+        conv,
+        request,
+      ),
+    // Flushed per round too: a mesh run is one turn that can last an hour, and
+    // a log written only at turn end showed nothing of it while it ran.
+    onTranscriptChanged: (convId) => {
+      logDetachedRejection(host.persistSession(convId), 'save chat state');
+      host.postSessionSync();
+      requireRef(refs.send, 'send').sessionLogs.flushSessionLog(convId, true);
+    },
+    onToolsOffered: (conversationId, names, fingerprint) =>
+      requireRef(refs.send, 'send').sessionLogs.logToolsOffered(conversationId, names, fingerprint),
+    onTextToolCalls: (conversationId, names, unlisted) =>
+      requireRef(refs.send, 'send').sessionLogs.logTextToolCalls(conversationId, names, unlisted),
+    onRequestStats: (conversationId, capture) => {
+      // Every request of a turn already passes here, so this is where the turn's
+      // speed is built — not in the transport, which cannot see requests.
+      turnSpeeds.record(conversationId, capture);
+      requireRef(refs.send, 'send').sessionLogs.logRequestStats(conversationId, capture);
+    },
   });
 
   const budget = new ContextBudgetPublisher({
@@ -195,23 +257,30 @@ export function wireSidebar(host: SidebarHost, parts: SidebarParts): SidebarRunt
     post: host.post,
     baseOf: host.baseOf,
     admissionCompact: (conv) =>
-      slashHandler.compactConversation(conv.id, { auto: true, trigger: 'admission' }),
+      requireRef(refs.slashHandler, 'slashHandler').compactConversation(conv.id, {
+        auto: true,
+        trigger: 'admission',
+      }),
     autoCompact: (conv, chain) =>
       runAddressedAutoCompact(
         {
           post: host.post,
           requestChains,
           compact: (conversationId) =>
-            slashHandler.compactConversation(conversationId, { auto: true, trigger: 'auto' }),
+            requireRef(refs.slashHandler, 'slashHandler').compactConversation(conversationId, {
+              auto: true,
+              trigger: 'auto',
+            }),
           incompleteTurnReason: (conversationId) => agentLoop.incompleteTurnReason(conversationId),
           resumeEnabled: () => host.getConfig().auto_compact?.resume !== false,
         },
         conv,
         chain,
       ),
-    manualCompact: () => void slashHandler.handle('compact'),
+    manualCompact: () => void requireRef(refs.slashHandler, 'slashHandler').handle('compact'),
     incompleteTurnReason: (convId) => agentLoop.incompleteTurnReason(convId),
   });
+  refs.budget = budget;
 
   // One deps object for every compaction path: the slash command, the
   // post-turn trigger (through the slash handler) and mid-turn compaction.
@@ -223,10 +292,10 @@ export function wireSidebar(host: SidebarHost, parts: SidebarParts): SidebarRunt
     postSessionSync: host.postSessionSync,
     invalidateExactTokenBudget: (conv) => opResetReportedContext(conv),
     postTokenBudget: (conv) => budget.publish(conv),
-    // `send` is constructed below; this closure only runs after a compaction,
-    // which cannot happen before the pipeline exists.
-    logCompaction: (conv, entry) => send.sessionLogs.logCompaction(conv.id, entry),
-    logCompactionAttempt: (conv, entry) => send.sessionLogs.logCompactionAttempt(conv.id, entry),
+    logCompaction: (conv, entry) =>
+      requireRef(refs.send, 'send').sessionLogs.logCompaction(conv.id, entry),
+    logCompactionAttempt: (conv, entry) =>
+      requireRef(refs.send, 'send').sessionLogs.logCompactionAttempt(conv.id, entry),
     compactionMetrics: (conv) => {
       const { max } = budget.snapshot(conv);
       const config = host.getConfig();
@@ -252,13 +321,17 @@ export function wireSidebar(host: SidebarHost, parts: SidebarParts): SidebarRunt
     snapshotRepoState,
     listMemoryKeys: () => listMemoryKeys(workspaceState),
     emitCompactionEvent: (event) => {
-      for (const listener of slashHandler.compactionListeners) listener(event);
+      for (const listener of requireRef(refs.slashHandler, 'slashHandler').compactionListeners) {
+        listener(event);
+      }
     },
     // A compaction drops Forge's internal notes from the summary, so the
     // elapsed-time clock restarts from here or a long task could read for
     // another hour unnoticed. Only a COMMITTED compaction reaches this dep.
     onCompacted: (conversationId) => elapsedTimeNote.compacted(conversationId),
   };
+  refs.compactionDeps = compactionDeps;
+
   const slashHandler = new SlashCommandHandler({
     ...compactionDeps,
     getConfig: host.getConfig,
@@ -286,7 +359,7 @@ export function wireSidebar(host: SidebarHost, parts: SidebarParts): SidebarRunt
         {
           post: host.post,
           send: async (text, convId, options) => {
-            await send.send(text, undefined, convId, options);
+            await requireRef(refs.send, 'send').send(text, undefined, convId, options);
           },
         },
         conversationId,
@@ -303,36 +376,17 @@ export function wireSidebar(host: SidebarHost, parts: SidebarParts): SidebarRunt
       agentLoop.setClankerMode(conversationId, on);
       logDetachedRejection(host.persistSession(conversationId), 'save chat state');
     },
-    resetApprovals: (conversationId) => tabs.resetApprovals(conversationId),
+    resetApprovals: (conversationId) =>
+      requireRef(refs.tabs, 'tabs').resetApprovals(conversationId),
   });
-
-  // Keeps the ctx bar and HalluMeter bridge live per round, not frozen until the turn ends.
-  agentLoop.setContextChangedListener((convId) => budget.onTurnContextChanged(convId));
-  agentLoop.setMidTurnCompactor((conv, request) =>
-    compactMidTurn(
-      {
-        getConfig: host.getConfig,
-        snapshot: (c) => budget.snapshot(c),
-        compact: (conversationId, decisionTokens) =>
-          runMidTurnCompaction(compactionDeps, conversationId, decisionTokens),
-      },
-      conv,
-      request,
-    ),
-  );
-  // Flushed per round too: a mesh run is one turn that can last an hour, and
-  // a log written only at turn end showed nothing of it while it ran.
-  agentLoop.setTranscriptChangedListener((convId) => {
-    logDetachedRejection(host.persistSession(convId), 'save chat state');
-    host.postSessionSync();
-    send.sessionLogs.flushSessionLog(convId, true);
-  });
+  refs.slashHandler = slashHandler;
 
   registerWorkerChatWake({
     openConversations: () => host.getSidebar().conversations,
-    routeInternal: (text, id, origin) => promptRouter.routeInternal(text, id, origin),
+    routeInternal: (text, id, origin) =>
+      requireRef(refs.promptRouter, 'promptRouter').routeInternal(text, id, origin),
   });
-  const retentionRef: { current?: ConversationRetentionScheduler } = {};
+
   const send = new SendPipeline({
     getConfig: host.getConfig,
     getSidebar: host.getSidebar,
@@ -342,7 +396,7 @@ export function wireSidebar(host: SidebarHost, parts: SidebarParts): SidebarRunt
     events,
     post: host.post,
     persistSession: host.persistSession,
-    onConversationActivity: (id) => retentionRef.current?.markActivity(id),
+    onConversationActivity: (id) => refs.retention?.markActivity(id),
     postSessionSync: host.postSessionSync,
     evaluateAfterTurn: withResumedRunReconciliation(budget),
     evaluateAtAdmission: (conv) => budget.evaluateAtAdmission(conv),
@@ -350,21 +404,7 @@ export function wireSidebar(host: SidebarHost, parts: SidebarParts): SidebarRunt
     attachmentStore: parts.attachmentStore,
     midTurnInbox,
   });
-  // One sum per conversation, opened and closed by `wireTurnMirror` below: this
-  // listener is where every model request of every turn already passes.
-  const turnSpeeds = createTurnSpeedLedger();
-  agentLoop.setToolsOfferedListener((conversationId, names, fingerprint) =>
-    send.sessionLogs.logToolsOffered(conversationId, names, fingerprint),
-  );
-  agentLoop.setTextToolCallsListener((conversationId, names, unlisted) =>
-    send.sessionLogs.logTextToolCalls(conversationId, names, unlisted),
-  );
-  agentLoop.setRequestStatsListener((conversationId, capture) => {
-    // Every request of a turn already passes here, so this is where the turn's
-    // speed is built — not in the transport, which cannot see requests.
-    turnSpeeds.record(conversationId, capture);
-    send.sessionLogs.logRequestStats(conversationId, capture);
-  });
+  refs.send = send;
 
   // One reading of the eviction gate, shared by the yes/no decision and the
   // explanation of a refusal. Both come from the same object so a reason can
@@ -394,7 +434,8 @@ export function wireSidebar(host: SidebarHost, parts: SidebarParts): SidebarRunt
     workspaceState,
     evictionSignals,
   });
-  retentionRef.current = retention;
+  refs.tabs = tabs;
+  refs.retention = retention;
 
   // Wire last: this needs AgentLoop's events and slashHandler's listeners.
   wireTurnMirror(events, {
@@ -417,12 +458,6 @@ export function wireSidebar(host: SidebarHost, parts: SidebarParts): SidebarRunt
     isCliModel: (name) => isCliAgentModel(host.getConfig(), name),
   });
 
-  // The session timer resolves conversation ids through this lookup.
-  agentLoop.setConversationLookup((id) => findConversation(host.getSidebar(), id));
-  // Lets a turn state, in its own context block, whether anyone is listening
-  // from a phone. Routed through the notification service rather than the
-  // remote controller: that class already owns "can I reach the user".
-  agentLoop.setRemoteReach((id) => parts.notifications.reach(id));
   // Register the sidebar before the first turn; presentsLocally checks the view.
   parts.questions.addSink({
     asked: (event) => {
@@ -485,6 +520,7 @@ export function wireSidebar(host: SidebarHost, parts: SidebarParts): SidebarRunt
       ),
     isOpen: (id) => host.getSidebar().conversations.some((conversation) => conversation.id === id),
   });
+  refs.promptRouter = promptRouter;
   return {
     agentLoop,
     slashHandler,
