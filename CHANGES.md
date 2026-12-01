@@ -1,5 +1,22 @@
 # Forge — Recent Changes
 
+## 0.17.240
+
+**An approval nobody answers now ends the turn.** A card left open used to
+decline the call but keep the chat running, so a chat nobody was watching
+came back about ten minutes later and went on working the repo with the
+card still open. The calls already in flight still finish and their results
+land, and the notice the owner sees now says the turn stops here. Answered
+cards, declines and a Clanker-answered gate behave as before.
+
+**A config reload no longer cancels a running remote turn.** Changing
+`config.yaml` while a phone turn is streaming used to stop the transports
+at once and answer the owner with "request interrupted by a config reload",
+losing work already done. The reload now waits for the chats the host is
+still working on, and any later ask — a second config change, a replaced
+Telegram token, turning `remote.enabled` off — ends that wait at once and
+takes priority, even when several asks arrive back to back.
+
 ## 0.17.239
 
 **Agents stop recording tips on their own.** A refused or failing call no
