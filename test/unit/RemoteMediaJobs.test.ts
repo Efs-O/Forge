@@ -556,7 +556,7 @@ describe('remote media jobs: capabilities', () => {
         name: 'grok-imagine',
         paid: true,
         confirm_each: true,
-        cost: 'cloud · billed per image · openai · grok-imagine-image-2.0',
+        cost: 'cloud · billed per image',
         reference_images: false,
       },
     ]);

@@ -537,9 +537,7 @@ describe('generate_image with an sdcpp backend', () => {
     const { tool, startApproval } = localRig();
     expect(tool.approval?.({ prompt: 'a fox' })).toMatchObject({ dangerous: false });
     expect(tool.approval?.({ prompt: 'a fox' })?.cardTextOnly).toBe(true);
-    expect(tool.approval?.({ prompt: 'a fox' })?.detail).toContain(
-      'local · free · sdcpp · qwen_image_2.1-Q4_K',
-    );
+    expect(tool.approval?.({ prompt: 'a fox' })?.detail).toContain('local · free');
     expect(tool.approval?.({ prompt: 'a fox' })?.detail).not.toContain('billed per image');
     expect(tool.approval?.({ prompt: 'a fox', backend: 'grok-imagine' })).toMatchObject({
       dangerous: true,
@@ -575,11 +573,9 @@ describe('generate_image with an sdcpp backend', () => {
     )['backend'];
     expect(backend?.enum).toEqual(['qwen-local', 'grok-imagine']);
     expect(backend?.description).toContain(
-      'qwen-local (local · free · sdcpp · qwen_image_2.1-Q4_K; sizes: square 1328x1328, portrait 928x1664, landscape 1664x928)',
+      'qwen-local (local · free; sizes: square 1328x1328, portrait 928x1664, landscape 1664x928)',
     );
-    expect(backend?.description).toContain(
-      'grok-imagine (cloud · billed per image · openai · grok-imagine-image-2.0)',
-    );
+    expect(backend?.description).toContain('grok-imagine (cloud · billed per image)');
     expect(backend?.description).not.toContain('undefined');
   });
 
@@ -601,10 +597,10 @@ describe('generate_image with an sdcpp backend', () => {
     expect(cloud).toContain('The size argument applies to local backends only');
   });
 
-  it('tags each backend by provider alone', () => {
+  it('tags each backend by cost alone', () => {
     const [local, cloud] = localConfig().backends;
-    expect(backendCostTag(local!)).toBe('local · free · sdcpp · qwen_image_2.1-Q4_K');
-    expect(backendCostTag(cloud!)).toBe('cloud · billed per image · openai · grok-imagine-image-2.0');
+    expect(backendCostTag(local!)).toBe('local · free');
+    expect(backendCostTag(cloud!)).toBe('cloud · billed per image');
   });
 
   it('says the description no longer promises an approval for every call', () => {

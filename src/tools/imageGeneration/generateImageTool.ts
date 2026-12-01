@@ -110,7 +110,7 @@ export function makeGenerateImageTool(deps: GenerateImageDeps): RegisteredTool {
               type: 'array',
               items: { type: 'string' },
               description:
-                'Local backends only, and only when that backend sets vision_encoder: 1-4 image paths to condition the render on — an edit, a style, or a character to keep. Out-of-workspace paths are accepted (where phone uploads live). Each is downscaled to the configured long-edge cap; the result says so. Slow: ~175s per 768x768 image. Advice for local Qwen-Image: it usually keeps the first image as the base. For an edit, it often helps to describe the change to picture 1, e.g. "Replace the man in picture 1 with the man from picture 2", and to name what should carry over and what should stay. Describing the subject of picture 2 in the pose of picture 1 has ignored picture 1 in our tests.',
+                'Local backends that accept reference images only; the result or the error says when a backend does not. 1-4 image paths to condition the render on — an edit, a style, or a character to keep. Out-of-workspace paths are accepted (where phone uploads live). Each is downscaled to the configured long-edge cap; the result says so. Slow: ~175s per 768x768 image. Advice for local Qwen-Image: it usually keeps the first image as the base. For an edit, it often helps to describe the change to picture 1, e.g. "Replace the man in picture 1 with the man from picture 2", and to name what should carry over and what should stay. Describing the subject of picture 2 in the pose of picture 1 has ignored picture 1 in our tests.',
             },
             count: {
               type: 'integer',

@@ -31,15 +31,16 @@ export function pickBackend(
 }
 
 /**
- * The cost tag the model sees for each backend, derived from `provider` alone —
- * no new config field. An `sdcpp` entry has no `model`, so printing
- * `backend.model` here would advertise `undefined`.
+ * The cost tag the model sees for each backend. The billing fact is the whole
+ * payload: `provider` and `model` are config-side ids the model cannot act on,
+ * and an `sdcpp` entry has no `model` at all, so printing it advertised
+ * `undefined`.
  */
 export function backendCostTag(backend: ImageBackendConfig): string {
   if (backend.provider === 'sdcpp') {
-    return `local · free · sdcpp · ${modelLabel(backend.diffusion_model)}`;
+    return 'local · free';
   }
-  return `cloud · billed per image · ${backend.provider} · ${backend.model}`;
+  return 'cloud · billed per image';
 }
 
 export interface ResolvedImageSeeds {
@@ -85,13 +86,6 @@ export function localSeedDescription(seed: number, source: ResolvedImageSeeds['s
 
 function randomSeed(): number {
   return Math.floor(Math.random() * 2_147_483_648);
-}
-
-/** `V:/models/qwen_image_2.1-Q4_K.gguf` -> `qwen_image_2.1-Q4_K`. */
-function modelLabel(modelPath: string): string {
-  const base = path.win32.basename(modelPath);
-  const dot = base.lastIndexOf('.');
-  return dot > 0 ? base.slice(0, dot) : base;
 }
 
 /**
