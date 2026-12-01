@@ -173,7 +173,7 @@ describe('describePathMiss', () => {
         'for the project can still miss. Locate it with the shell (rg --files, or ls), or load_tool_group "files" for find_files, before retrying.' +
         ' It is not on the current branch (master), but commit ' +
         shortSha +
-        ' on lab-c4 has it: use git_read show to read it there, or switch_branch.';
+        ' on lab-c4 has it: use git_read show to read it there, or branch with action "switch".';
       let actual: string | undefined;
       try {
         await readRange(

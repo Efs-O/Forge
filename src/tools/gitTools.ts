@@ -21,69 +21,70 @@ const cwdParameter = {
     'Directory (or file) that selects the repository: absolute, or relative to the workspace root. Required when multiple repositories are open; the repo you are working in may be nested inside the workspace.',
 } as const;
 
-export function makeCreateBranchTool(): RegisteredTool {
+/**
+ * The two branch operations in one tool (AGENT_HANDOFF_SIMPLIFY_PLAN.md G,
+ * 2026-12-01): `create` made what `create_branch` did, `switch` what
+ * `switch_branch` did. Same `git-write` permission and no card of its own, and
+ * `from` is accepted for `create` only — switching to a branch takes no start
+ * point, and a `from` on `switch` would read as a branch name the user never
+ * asked for.
+ */
+export function makeBranchTool(): RegisteredTool {
   return {
     definition: {
       type: 'function',
       function: {
-        name: 'create_branch',
-        description: 'Create (and check out) a new git branch.',
+        name: 'branch',
+        description:
+          'Change which git branch the repository is on: `create` makes a new branch and ' +
+          'checks it out, `switch` checks out a branch that already exists.',
         parameters: {
           type: 'object',
           properties: {
-            name: { type: 'string', description: 'New branch name.' },
-            from: { type: 'string', description: 'Starting ref (branch, hash). Optional.' },
+            action: {
+              type: 'string',
+              enum: ['create', 'switch'],
+              description:
+                'create makes the named branch (and checks it out); switch checks out a branch that already exists.',
+            },
+            name: { type: 'string', description: 'The branch to create or check out.' },
+            from: {
+              type: 'string',
+              description:
+                'For create only: the starting ref (branch, hash). Optional; it defaults to the current branch.',
+            },
             cwd: cwdParameter,
           },
-          required: ['name'],
+          required: ['action', 'name'],
           additionalProperties: false,
         },
       },
     },
     permission: 'git-write',
     handler: async (args) => {
-      const { repo } = await resolveGitRequest('create_branch', args['cwd'] as string | undefined);
-      const name = validateBranchName('create_branch', args['name'] as string);
+      const action = args['action'];
+      const { repo } = await resolveGitRequest('branch', args['cwd'] as string | undefined);
+      const name = validateBranchName('branch', args['name'] as string);
       const from = args['from'] as string | undefined;
-      if (from !== undefined) validateStartPoint(from);
-      // `-b` makes <name> a branch by definition, and the trailing `--` with no
-      // pathspec after it stops <from> being read as a file to restore.
-      await runGit(repo, ['checkout', '-b', name, ...(from ? [from] : []), '--']);
-      return `Branch created: ${name}`;
-    },
-  };
-}
-
-// ── switch_branch ──────────────────────────────────────────────────────────────
-
-export function makeSwitchBranchTool(): RegisteredTool {
-  return {
-    definition: {
-      type: 'function',
-      function: {
-        name: 'switch_branch',
-        description: 'Check out an existing git branch.',
-        parameters: {
-          type: 'object',
-          properties: {
-            name: { type: 'string', description: 'Branch name to check out.' },
-            cwd: cwdParameter,
-          },
-          required: ['name'],
-          additionalProperties: false,
-        },
-      },
-    },
-    permission: 'git-write',
-    handler: async (args) => {
-      const { repo } = await resolveGitRequest('switch_branch', args['cwd'] as string | undefined);
-      const name = validateBranchName('switch_branch', args['name'] as string);
-      // The trailing `--` with nothing after it forces <name> to be read as a
-      // revision. Without it, `git checkout <name>` restores a *file* of that
-      // name from the index if one exists — silently discarding the user's
-      // edits instead of switching branch.
-      await runGit(repo, ['checkout', name, '--']);
-      return `Switched to ${name}`;
+      if (action === 'create') {
+        if (from !== undefined) validateStartPoint(from);
+        // `-b` makes <name> a branch by definition, and the trailing `--` with no
+        // pathspec after it stops <from> being read as a file to restore.
+        await runGit(repo, ['checkout', '-b', name, ...(from ? [from] : []), '--']);
+        return `Branch created: ${name}`;
+      }
+      if (action === 'switch') {
+        if (from !== undefined) {
+          throw new Error('branch: from is only valid with action "create".');
+        }
+        // The trailing `--` with nothing after it forces <name> to be read as a
+        // revision. Without it, `git checkout <name>` restores a *file* of that
+        // name from the index if one exists — silently discarding the user's
+        // edits instead of switching branch.
+        await runGit(repo, ['checkout', name, '--']);
+        return `Switched to ${name}`;
+      }
+      throw new Error(`branch: action must be create or switch (got ${JSON.stringify(action)}).`);
     },
   };
 }
@@ -376,7 +377,7 @@ function hasControlCharacter(value: string): boolean {
 }
 
 function validateStartPoint(from: string): void {
-  validateRef('create_branch', from, 'start point');
+  validateRef('branch', from, 'start point');
 }
 
 /**

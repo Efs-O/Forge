@@ -1,6 +1,6 @@
 # Forge Tool Coverage Matrix
 
-Generated: 2026-12-01T15:24:32.837Z
+Generated: 2026-12-01T15:34:11.793Z
 
 This matrix covers native tools only; MCP servers are not started during generation. The inventory and permissions come from the live registry built by `registerAllTools.ts`. “Harness” means schema emission is available but not executed by default.
 
@@ -10,6 +10,7 @@ This matrix covers native tools only; MCP servers are not started during generat
 | apply_line_edits | native | write | harness | automated | opt-in | write |
 | ask_agent | native | delegate | harness | automated | opt-in | delegate |
 | ask_user | native | read | harness | automated | opt-in | read-only |
+| branch | native | git-write | harness | automated | opt-in | git-write |
 | browser_click | native | browser | harness | automated | opt-in | browser |
 | browser_close | native | browser | harness | automated | opt-in | browser |
 | browser_drag | native | browser | harness | automated | opt-in | browser |
@@ -25,7 +26,6 @@ This matrix covers native tools only; MCP servers are not started during generat
 | code_intel | native | read | harness | automated | opt-in | read-only |
 | commit | native | git-write | harness | automated | opt-in | git-write |
 | copy_to_clipboard | native | read | harness | automated | opt-in | read-only |
-| create_branch | native | git-write | harness | automated | opt-in | git-write |
 | delete_file | native | delete | harness | automated | opt-in | delete |
 | desktop_capture | native | desktop | harness | automated | opt-in | desktop |
 | desktop_click | native | desktop | harness | automated | opt-in | desktop |
@@ -81,7 +81,6 @@ This matrix covers native tools only; MCP servers are not started during generat
 | sleep_computer | native | terminal | harness | automated | opt-in | terminal |
 | stage | native | git-write | harness | automated | opt-in | git-write |
 | stop_execution | native | headless | harness | automated | opt-in | headless |
-| switch_branch | native | git-write | harness | automated | opt-in | git-write |
 | update_plan | native | read | harness | automated | opt-in | read-only |
 | upscale_image | native | fetch | harness | automated | opt-in | fetch |
 | view_image | native | read | harness | automated | opt-in | read-only |

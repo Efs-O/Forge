@@ -208,6 +208,25 @@ describe('unknown tool name hints', () => {
     }
   });
 
+  // 2026-12-01 (AGENT_HANDOFF_SIMPLIFY_PLAN.md G): the two branch tools merged into
+  // `branch`, which sits in the lazy `git` group, so the hint has to carry the load
+  // step as well as the action.
+  it('retires create_branch and switch_branch into branch with the action that replaces each', async () => {
+    const registry = new ToolRegistry();
+    registry.register(tool('branch'));
+    registry.register(tool('load_tool_group', { advertise: hasAvailableLazyGroup }));
+
+    for (const [retired, action] of [
+      ['create_branch', 'create'],
+      ['switch_branch', 'switch'],
+    ] as const) {
+      expect(await dispatchUnknown({ name: retired, registry }), retired).toBe(
+        `Error: unknown tool "${retired}"; it was replaced by "branch" ` +
+          `(action: "${action}"); group "git" is unloaded; call load_tool_group with "git".`,
+      );
+    }
+  });
+
   it('keeps the load_tool_group instruction for a retired lazy-group tool', async () => {
     const registry = new ToolRegistry();
     registry.register(tool('git_read'));

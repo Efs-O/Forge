@@ -121,7 +121,7 @@ export async function describeReadFilePathMiss(
       '), but commit ' +
       shortSha +
       onRef +
-      ' has it: use git_read show to read it there, or switch_branch.'
+      ' has it: use git_read show to read it there, or branch with action "switch".'
     );
   } catch {
     // Git discovery/history is optional advice; preserve the existing file-miss answer.

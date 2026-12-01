@@ -51,6 +51,12 @@ export const RETIRED_TOOLS: Readonly<
   browser_select_tab: { tool: 'browser_tabs', note: 'action: "select"' },
   browser_new_tab: { tool: 'browser_tabs', note: 'action: "new"' },
   browser_close_tab: { tool: 'browser_tabs', note: 'action: "close"' },
+  // The two branch tools, merged into `branch` on 2026-12-01
+  // (AGENT_HANDOFF_SIMPLIFY_PLAN.md G). A saved approval rule for
+  // `tool:create_branch` or `tool:switch_branch` matches nothing after this: the
+  // widened key is `tool:branch`, and the owner allows that once.
+  create_branch: { tool: 'branch', note: 'action: "create"' },
+  switch_branch: { tool: 'branch', note: 'action: "switch"' },
 };
 
 export function retiredToolResult(

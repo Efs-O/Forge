@@ -51,8 +51,7 @@ const EXAMPLE_ARGS = {
     new_name: 'ToolRegistryRenamedForTest',
   },
   shell: { command: 'npm run type-check', cwd: '.' },
-  create_branch: { name: 'forge-tool-test-branch', from: 'HEAD' },
-  switch_branch: { name: 'main' },
+  branch: { action: 'create', name: 'forge-tool-test-branch', from: 'HEAD' },
   stage: { paths: ['src/tools/ToolRegistry.ts'] },
   commit: { message: 'Forge tool-call smoke test' },
   apply_line_edits: {

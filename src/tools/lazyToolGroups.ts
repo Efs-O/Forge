@@ -136,9 +136,7 @@ const NATIVE_GROUP_BY_TOOL: ReadonlyMap<string, string> = new Map([
     'find_files',
     'grep_search',
   ].map((name) => [name, 'files'] as const),
-  ...['git_read', 'stage', 'commit', 'create_branch', 'switch_branch'].map(
-    (name) => [name, 'git'] as const,
-  ),
+  ...['git_read', 'stage', 'commit', 'branch'].map((name) => [name, 'git'] as const),
   ...['rename_symbol', 'apply_code_action', 'format_file', 'search_codebase'].map(
     (name) => [name, 'code_intel'] as const,
   ),

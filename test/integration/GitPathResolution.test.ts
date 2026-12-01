@@ -6,11 +6,10 @@ import * as vscode from 'vscode';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { makeGitReadTool } from '../../src/tools/gitReadTool';
 import {
+  makeBranchTool,
   makeCommitTool,
-  makeCreateBranchTool,
   makeRestoreFileTool,
   makeStageTool,
-  makeSwitchBranchTool,
 } from '../../src/tools/gitTools';
 
 const env = {
@@ -62,8 +61,11 @@ describe('git cwd and path resolution', () => {
         () => makeRestoreFileTool().handler({ cwd: 'missing/dir', paths: ['config.txt'] }),
       ],
       ['commit', () => makeCommitTool().handler({ cwd: 'missing/dir', message: 'no' })],
-      ['create_branch', () => makeCreateBranchTool().handler({ cwd: 'missing/dir', name: 'next' })],
-      ['switch_branch', () => makeSwitchBranchTool().handler({ cwd: 'missing/dir', name: 'main' })],
+      [
+        'branch',
+        () =>
+          makeBranchTool().handler({ action: 'create', cwd: 'missing/dir', name: 'next' }),
+      ],
     ] as const;
     const expected =
       `cwd "missing/dir" does not exist (resolved to ${path.resolve(ws, 'missing/dir')}). ` +

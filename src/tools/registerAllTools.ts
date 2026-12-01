@@ -46,13 +46,7 @@ import { makeMessageChatTool, type MessageChatSidebar } from './messageChatTool'
 import { makeReadToolResultTool } from './toolResultTools';
 import { makeUpdatePlanTool } from './planTools';
 import { makeGitReadTool } from './gitReadTool';
-import {
-  makeCreateBranchTool,
-  makeSwitchBranchTool,
-  makeStageTool,
-  makeCommitTool,
-  makeRestoreFileTool,
-} from './gitTools';
+import { makeBranchTool, makeStageTool, makeCommitTool, makeRestoreFileTool } from './gitTools';
 import { makeSearchCodebaseTool } from './semanticSearchTool';
 import type { IndexManager } from '../search/IndexManager';
 import type { JobStore } from '../jobs/JobStore';
@@ -295,8 +289,7 @@ export function registerAllTools(
   registry.register(makeListExecutionsTool());
   registry.register(makeSystemStatusTool(backendProcesses ? { backendProcesses } : {}));
   registry.register(makeGitReadTool(secretDeps));
-  registry.register(makeCreateBranchTool());
-  registry.register(makeSwitchBranchTool());
+  registry.register(makeBranchTool());
   registry.register(makeStageTool());
   registry.register(makeCommitTool());
   registry.register(guarded(makeRestoreFileTool()));

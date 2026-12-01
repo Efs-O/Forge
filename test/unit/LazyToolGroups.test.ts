@@ -203,7 +203,7 @@ describe('lazy tool groups', () => {
   it('withholds git_read until the git group loads, and still dispatches it while hidden', async () => {
     const registry = new ToolRegistry();
     registry.register(makeLoadToolGroupTool());
-    for (const name of ['git_read', 'stage', 'commit', 'create_branch', 'switch_branch']) {
+    for (const name of ['git_read', 'stage', 'commit', 'branch']) {
       registry.register({
         definition: {
           type: 'function',

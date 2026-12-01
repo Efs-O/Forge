@@ -23,6 +23,7 @@ const EXPECTED_NATIVE_NAMES = [
   'apply_line_edits',
   'ask_agent',
   'ask_user',
+  'branch',
   'browser_click',
   'browser_close',
   'browser_drag',
@@ -38,7 +39,6 @@ const EXPECTED_NATIVE_NAMES = [
   'code_intel',
   'commit',
   'copy_to_clipboard',
-  'create_branch',
   'delete_file',
   'desktop_capture',
   'desktop_click',
@@ -96,7 +96,6 @@ const EXPECTED_NATIVE_NAMES = [
   'sleep_computer',
   'stage',
   'stop_execution',
-  'switch_branch',
   'update_plan',
   'view_image',
   'view_video',
@@ -264,7 +263,7 @@ describe('registerAllTools canonical coordinator catalog', () => {
     expect(CORE_TOOL_NAMES).toContain('shell');
     const groups: Record<string, string[]> = {
       files: ['move_file', 'apply_line_edits', 'restore_file'],
-      git: ['git_read', 'stage', 'commit', 'create_branch', 'switch_branch'],
+      git: ['git_read', 'stage', 'commit', 'branch'],
       code_intel: ['rename_symbol', 'apply_code_action', 'format_file', 'search_codebase'],
       memory: ['remember', 'recall', 'list_memories', 'forget'],
       background: ['stop_execution', 'list_executions', 'wait'],
@@ -369,7 +368,7 @@ describe('registerAllTools canonical coordinator catalog', () => {
   it('lets search wiring control only its documented tools', () => {
     const names = makeRegistry().names();
     expect(names).not.toContain('web_search');
-    expect(names).toHaveLength(55);
+    expect(names).toHaveLength(54);
   });
 
   // send_file's only outbound step is api.telegram.org, so a profile with

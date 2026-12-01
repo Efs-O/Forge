@@ -293,7 +293,11 @@ import { makeMaximalRegistry } from '../support/maximalToolRegistry';
 // measurement (computer_use is excluded pending the owner's decision), so the drop is
 // the three member names leaving `load_tool_group`'s `computer_use` line, plus the
 // step-C `message_chat` description that landed in HEAD between my two measurements.
-const MEASURED_CHARS = 67_771;
+// 2026-12-01: 67,584 (-187) — step G merge 2: `branch` took `create_branch` and
+// `switch_branch`. Here the merged schema is measured (the `git` group is not
+// excluded): one description and one `action` enum against two whole tool schemas,
+// plus the two member names that left the `git` line of `load_tool_group`.
+const MEASURED_CHARS = 67_584;
 // 2026-11-09: 64,954 (+64) after read_tool_result clarified that message_index
 // reads tool results and tool_call_id accepts a unique prefix.
 // Phase 3 STOP: the historical full 88-tool wire schema was 67,128 chars.
@@ -351,7 +355,7 @@ describe('tool schema CI budget (TOOL_SCHEMA_GROWTH_PLAN.md Step 1)', () => {
       .map((d) => d.function.name)
       .sort();
     expect(names).toHaveLength(registry.names().length);
-    expect(names).toHaveLength(84);
+    expect(names).toHaveLength(83);
     expect(names.filter((name) => name.startsWith('browser_'))).toHaveLength(12);
     expect(names.filter((name) => name.startsWith('desktop_'))).toHaveLength(9);
     // Spot-check the six self-suppressing tools that only appear when their

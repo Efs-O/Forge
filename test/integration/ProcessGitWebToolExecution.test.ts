@@ -34,10 +34,9 @@ function initializeGitRepo(root: string): void {
 }
 import { makeGitReadTool } from '../../src/tools/gitReadTool';
 import {
+  makeBranchTool,
   makeCommitTool,
-  makeCreateBranchTool,
   makeStageTool,
-  makeSwitchBranchTool,
 } from '../../src/tools/gitTools';
 import { makeWebSearchTool } from '../../src/tools/searchTool';
 
@@ -170,11 +169,11 @@ describe('isolated process, Git, and web tool execution', () => {
       /git show failed/,
     );
 
-    await expect(makeCreateBranchTool().handler({ name: 'feature', from: 'HEAD' })).resolves.toBe(
-      'Branch created: feature',
-    );
+    await expect(
+      makeBranchTool().handler({ action: 'create', name: 'feature', from: 'HEAD' }),
+    ).resolves.toBe('Branch created: feature');
     expect(currentBranch(root)).toBe('feature');
-    await expect(makeSwitchBranchTool().handler({ name: 'main' })).resolves.toBe(
+    await expect(makeBranchTool().handler({ action: 'switch', name: 'main' })).resolves.toBe(
       'Switched to main',
     );
     expect(currentBranch(root)).toBe('main');
@@ -275,7 +274,7 @@ describe('isolated process, Git, and web tool execution', () => {
     execFileSync('git', ['checkout', '-b', 'feature'], { cwd: root });
     fs.writeFileSync(path.join(root, 'main'), 'edited\n', 'utf8');
 
-    await expect(makeSwitchBranchTool().handler({ name: 'main' })).resolves.toBe(
+    await expect(makeBranchTool().handler({ action: 'switch', name: 'main' })).resolves.toBe(
       'Switched to main',
     );
     expect(currentBranch(root)).toBe('main');
@@ -285,15 +284,15 @@ describe('isolated process, Git, and web tool execution', () => {
     vi.spyOn(vscode.extensions, 'getExtension').mockReturnValue(undefined as never);
     execFileSync('git', ['init', '-b', 'main'], { cwd: root });
 
-    await expect(makeSwitchBranchTool().handler({ name: '--orphan' })).rejects.toThrow(
-      /looks like an option/u,
-    );
-    await expect(makeCreateBranchTool().handler({ name: 'ok', from: '--force' })).rejects.toThrow(
-      /looks like an option/u,
-    );
-    await expect(makeCreateBranchTool().handler({ name: 'bad\nname' })).rejects.toThrow(
-      /control characters/u,
-    );
+    await expect(
+      makeBranchTool().handler({ action: 'switch', name: '--orphan' }),
+    ).rejects.toThrow(/looks like an option/u);
+    await expect(
+      makeBranchTool().handler({ action: 'create', name: 'ok', from: '--force' }),
+    ).rejects.toThrow(/looks like an option/u);
+    await expect(
+      makeBranchTool().handler({ action: 'create', name: 'bad\nname' }),
+    ).rejects.toThrow(/control characters/u);
     await expect(makeGitReadTool().handler({ operation: 'log', max_entries: 0 })).rejects.toThrow(
       /max_entries must be an integer/u,
     );

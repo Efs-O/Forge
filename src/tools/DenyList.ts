@@ -257,7 +257,7 @@ export function getBuiltinDenyList(): ShellTokenRule[] {
     ),
     dangerous(
       'git branch -d/-D deletes a branch',
-      'Use switch_branch and confirm the intended branch first.',
+      'Use branch with action "switch" and confirm the intended branch first.',
       (t) =>
         commandIndexes(t, ['git']).some((i) => {
           const rest = lower(t.slice(i + 1));
