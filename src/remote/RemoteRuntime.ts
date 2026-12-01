@@ -67,6 +67,9 @@ export class RemoteRuntime {
   private appliedConfig: ForgeConfig | undefined;
   /** Retained even if transport startup fails, for later handoff recovery. */
   private requestedConfig: ForgeConfig | undefined;
+  /** The newest config asked for, recorded when the ask arrives (not when the
+   *  queued work runs), so a deferred reload can see a newer ask behind it. */
+  private newestConfigRequest: ForgeConfig | undefined;
   private readonly startRetry = new RemoteStartRetry({
     serialize: (task) => this.enqueue(task),
     wanted: (config) =>
@@ -152,6 +155,7 @@ export class RemoteRuntime {
 
   applyConfig(config: ForgeConfig): Promise<void> {
     this.startRetry.cancel();
+    this.newestConfigRequest = config;
     return this.enqueue(() => this.replaceWithRetry(config));
   }
 
@@ -161,6 +165,7 @@ export class RemoteRuntime {
    * detect a replaced Telegram token.
    */
   refreshTransport(name: 'telegram' | 'whatsapp', config: ForgeConfig): Promise<void> {
+    this.newestConfigRequest = config;
     return this.enqueue(async () => {
       if (this.disposed) return;
       // A remote window runs no transports, so there is no provider to rebuild;
@@ -336,6 +341,7 @@ export class RemoteRuntime {
 
   private async replace(config: ForgeConfig): Promise<void> {
     this.requestedConfig = config;
+    this.newestConfigRequest = config;
     if (this.options.hostedElsewhere) {
       // A VS Code Remote window: the desktop's own Forge window owns the
       // transports, so this window must not load the store, sweep attachments,
@@ -355,11 +361,8 @@ export class RemoteRuntime {
       this.appliedConfig = config;
       return;
     }
-    // A reload that needs the transports rebuilt must not cancel a running phone
-    // turn: the answer is thrown away and the request comes back "interrupted by a
-    // config reload". Wait, then restart with the config asked for last. Three
-    // stops still happen at once, because none is "same transports, new settings":
-    // `remote.enabled: false` (below), `hostedElsewhere` (above), and `dispose()`.
+    // A reload that needs the transports rebuilt waits for the running phone turn
+    // instead of cancelling it; `waitForRemoteTurns` says what ends that wait.
     if (config.remote?.enabled === true && this.manager.names().length > 0) {
       if ((await this.waitForRemoteTurns(config)) !== 'idle') return;
     }
@@ -415,9 +418,9 @@ export class RemoteRuntime {
   }
 
   /** Put off a transport restart until every remote turn this window serves has
-   *  ended. 'superseded' means do not restart here: a newer config is already
-   *  queued behind this one and will restart with its own, or this window is
-   *  going away and `dispose()` stops the transports itself. */
+   *  ended. 'superseded' means do not restart here: a newer ask (`newestConfigRequest`)
+   *  is queued behind this one and will restart with its own config, or this window
+   *  is going away and `dispose()` stops the transports itself. */
   private async waitForRemoteTurns(config: ForgeConfig): Promise<'idle' | 'superseded'> {
     return waitForRemoteTurnsToEnd({
       inFlight: () => {
@@ -430,7 +433,7 @@ export class RemoteRuntime {
         });
       },
       config,
-      latestRequested: () => this.requestedConfig,
+      latestRequested: () => this.newestConfigRequest,
       signal: this.lifecycleAbort.signal,
     });
   }

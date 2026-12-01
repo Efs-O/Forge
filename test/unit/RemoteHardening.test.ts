@@ -87,6 +87,14 @@ function host(overrides: Partial<ForgeHostFacade> = {}): ForgeHostFacade {
   } as ForgeHostFacade;
 }
 
+/** A parsed config carrying one model and the given `remote` block. */
+function remoteConfig(remote: Record<string, unknown>) {
+  return ForgeConfigSchema.parse({
+    models: [{ name: 'm', provider: 'ollama', endpoint: 'http://127.0.0.1:11434' }],
+    remote,
+  });
+}
+
 describe('remote authorization and privacy hardening', () => {
   it('blocks all owner routing while TOTP is locked, then drains only after authentication', async () => {
     const { store } = await newStore();
@@ -1032,13 +1040,10 @@ describe('remote runtime lifecycle', () => {
     }
   });
 
-  /**
-   * A config change that needs the transports rebuilt used to cancel whatever
-   * phone turn was running: the owner got "Forge: request interrupted by a config
-   * reload. Send your request again to continue." with the work already done lost.
-   * The restart now waits for the turn and then applies the latest config.
-   */
-  it('waits for a running remote turn before a reload rebuilds the transports', async () => {
+  /** A runtime holding one telegram transport that serves a bound chat, already
+   *  started, plus the two knobs a reload test needs: whether that chat is
+   *  streaming, and how many channels have really been built. */
+  async function streamingTelegramRuntime() {
     const { directory } = await newStore();
     const seed = new RemoteRequestStore(path.join(directory, 'remote-state-v2.json'));
     await seed.load();
@@ -1072,20 +1077,33 @@ describe('remote runtime lifecycle', () => {
       },
       notifyLocal: vi.fn(),
     });
-    const model = [{ name: 'm', provider: 'ollama', endpoint: 'http://127.0.0.1:11434' }];
-    await runtime.applyConfig(
-      ForgeConfigSchema.parse({ models: model, remote: { enabled: true, telegram: { enabled: true } } }),
-    );
+    await runtime.applyConfig(remoteConfig({ enabled: true, telegram: { enabled: true } }));
     expect(channels).toHaveLength(1);
+    return {
+      runtime,
+      channels,
+      forgeHost,
+      setStreaming: (ids: string[]) => {
+        streaming = ids;
+      },
+      streamingChats: () => streaming,
+    };
+  }
+
+  /**
+   * A config change that needs the transports rebuilt used to cancel whatever
+   * phone turn was running: the owner got "Forge: request interrupted by a config
+   * reload. Send your request again to continue." with the work already done lost.
+   * The restart now waits for the turn and then applies the latest config.
+   */
+  it('waits for a running remote turn before a reload rebuilds the transports', async () => {
+    const { runtime, channels, forgeHost, setStreaming } = await streamingTelegramRuntime();
 
     // The phone is mid-answer on c1, and enabling whatsapp changes the transport
     // set, so this reload cannot update the running transports in place.
-    streaming = ['c1'];
+    setStreaming(['c1']);
     const reload = runtime.applyConfig(
-      ForgeConfigSchema.parse({
-        models: model,
-        remote: { enabled: true, telegram: { enabled: true }, whatsapp: { enabled: true } },
-      }),
+      remoteConfig({ enabled: true, telegram: { enabled: true }, whatsapp: { enabled: true } }),
     );
 
     // Well inside the deferral's poll window: the turn is untouched and so are the
@@ -1096,10 +1114,59 @@ describe('remote runtime lifecycle', () => {
     expect(forgeHost.cancel).not.toHaveBeenCalled();
 
     // The turn ends, and the deferred restart goes ahead by itself.
-    streaming = [];
+    setStreaming([]);
     await reload;
     expect(channels).toHaveLength(2);
     expect(forgeHost.cancel).not.toHaveBeenCalled();
+    await runtime.dispose();
+  });
+
+  /**
+   * The deferral must not become a queue the owner cannot get ahead of. Turning
+   * remote off, or replacing a provider token, arrives as a newer ask while the
+   * first reload is still waiting on a phone turn, and both must take effect now,
+   * not when that turn happens to end.
+   */
+  it('ends a deferred reload at once when a newer config turns remote off', async () => {
+    const { runtime, channels, setStreaming, streamingChats } = await streamingTelegramRuntime();
+    setStreaming(['c1']);
+    const deferred = runtime.applyConfig(
+      remoteConfig({ enabled: true, telegram: { enabled: true }, whatsapp: { enabled: true } }),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(runtime.activeTransports()).toEqual(['telegram']);
+
+    // `remote.enabled: false` is a newer ask, and what it asks for is the phone
+    // stopping: the waiting reload gives up, and this one stops the transport
+    // while the turn is still streaming.
+    await runtime.applyConfig(remoteConfig({ enabled: false }));
+
+    expect(runtime.activeTransports()).toEqual([]);
+    expect(streamingChats()).toEqual(['c1']); // never allowed to end
+    expect(channels).toHaveLength(1); // the given-up reload started nothing
+    await expect(deferred).resolves.toBeUndefined();
+    await runtime.dispose();
+  });
+
+  it('ends a deferred reload at once when a provider token is refreshed', async () => {
+    const { runtime, channels, setStreaming, streamingChats } = await streamingTelegramRuntime();
+    setStreaming(['c1']);
+    const deferred = runtime.applyConfig(
+      remoteConfig({ enabled: true, telegram: { enabled: true }, whatsapp: { enabled: true } }),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(channels).toHaveLength(1);
+
+    // A replaced token is invisible to a config diff, so it arrives as its own
+    // ask; it must rebuild the provider now rather than behind the waiting reload.
+    const enabled = { enabled: true, telegram: { enabled: true } };
+    await runtime.refreshTransport('telegram', remoteConfig(enabled));
+
+    expect(channels).toHaveLength(2); // stopped and started again while the turn ran
+    expect(runtime.activeTransports()).toEqual(['telegram']);
+    expect(streamingChats()).toEqual(['c1']);
+    await expect(deferred).resolves.toBeUndefined();
+    expect(channels).toHaveLength(2); // and the given-up reload restarted nothing
     await runtime.dispose();
   });
 

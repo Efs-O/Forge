@@ -44,21 +44,29 @@ export function remoteTurnsInFlight(deps: {
  *
  * The owner's phone is mid-answer: stopping now throws away a turn that was
  * already working, and the request comes back as "interrupted by a config
- * reload" with the work lost. `dispose()` and a newer `applyConfig` both end the
- * wait early and for the right reason:
+ * reload" with the work lost. `dispose()` and a newer ask both end the wait
+ * early and for the right reason:
  *
  * - `superseded` on abort: this window is going away, and `dispose()`'s own
  *   serialized stop takes the transports down whatever this turn does.
- * - `superseded` when a newer config has been requested: that `applyConfig` is
+ * - `superseded` when a newer config has been asked for: that request is
  *   already queued behind this one on the same lifecycle chain, and it will do
- *   the restart with its own config — which is the config to apply.
+ *   the restart with its own config — which is the config to apply. Turning
+ *   `remote.enabled` off, or replacing a provider's token, is exactly such a
+ *   request, so it is never held behind a turn it was meant to interrupt.
+ *
+ * A stop that must be immediate — `remote.enabled: false`, `hostedElsewhere`,
+ * `dispose()` — does not wait here at all: none of them is "the same transports
+ * with new settings", so the caller decides that before reaching this function.
  */
 export async function waitForRemoteTurnsToEnd(deps: {
   /** The chats still being worked on, read fresh on every pass. */
   inFlight: () => string[];
   /** The config this reload was asked to apply. */
   config: ForgeConfig;
-  /** The latest config asked for; may be newer than `config`. */
+  /** The latest config asked for; may be newer than `config`. The caller must
+   *  record the ask when it arrives, not when its queued work runs: this wait
+   *  holds that chain, so a later request would otherwise stay invisible. */
   latestRequested: () => ForgeConfig | undefined;
   signal: AbortSignal;
   pollMs?: number;
