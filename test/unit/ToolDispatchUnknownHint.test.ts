@@ -230,9 +230,9 @@ describe('unknown tool name hints', () => {
   // 2026-12-01 (AGENT_HANDOFF_SIMPLIFY_PLAN.md G): the three background-job tools
   // merged into `execution`. `monitor_execution` is the name saved sessions and other
   // agents still write most, so the note has to name the action, not just the tool.
-  // `background` is eager, so the replacement is advertised on every request; the
-  // hint still names the load step because `isLazyGroupActive` only reports explicit
-  // activations, and loading an eager group is a no-op rather than a wrong answer.
+  // `background` is eager, so `execution` sits in every request: the row must not
+  // tell the model to load the group it already holds. This text is the fix — the
+  // hint now reads the request's own definition set, not `isLazyGroupActive`.
   it('retires the three background-job tools into execution with the action that replaces each', async () => {
     const registry = new ToolRegistry();
     registry.register(tool('execution'));
@@ -244,11 +244,27 @@ describe('unknown tool name hints', () => {
       ['stop_execution', 'stop'],
     ] as const) {
       expect(await dispatchUnknown({ name: retired, registry }), retired).toBe(
-        `Error: unknown tool "${retired}"; it was replaced by "execution" ` +
-          `(action: "${action}"); group "background" is unloaded; ` +
-          'call load_tool_group with "background".',
+        `Error: unknown tool "${retired}"; it was replaced by "execution" (action: "${action}").`,
       );
     }
+  });
+
+  // The same eager-group rule on the "did you mean" side: a truncated name for a
+  // tool this request already lists gets the suggestion, not a load step for a
+  // group that is never unloaded. The matcher is prefix and first-word only, so
+  // `executi` reaches `execution` while the nearer-looking typo `executon` reaches
+  // nothing; both are asserted so the next reader does not assume fuzzy matching.
+  it('suggests an eager tool by name, with no load step for its eager group', async () => {
+    const registry = new ToolRegistry();
+    registry.register(tool('execution'));
+    registry.register(tool('load_tool_group', { advertise: hasAvailableLazyGroup }));
+
+    expect(await dispatchUnknown({ name: 'executi', registry })).toBe(
+      'Error: unknown tool "executi"; did you mean "execution"?',
+    );
+    expect(await dispatchUnknown({ name: 'executon', registry })).toBe(
+      'Error: unknown tool "executon"',
+    );
   });
 
   it('keeps the load_tool_group instruction for a retired lazy-group tool', async () => {

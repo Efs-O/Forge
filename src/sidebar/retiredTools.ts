@@ -1,6 +1,6 @@
 import type { ToolBudget } from '../tools/ToolBudget';
 import type { ToolPermission, ToolRegistry } from '../tools/ToolRegistry';
-import { isLazyGroupActive, lazyGroupForTool, lazyGroupNames } from '../tools/lazyToolGroups';
+import { hiddenLazyToolNames, lazyGroupForTool, lazyGroupNames } from '../tools/lazyToolGroups';
 
 /** Known tool names from saved conversations and the consolidated tools that replace them. */
 export const RETIRED_TOOLS: Readonly<
@@ -66,6 +66,26 @@ export const RETIRED_TOOLS: Readonly<
   stop_execution: { tool: 'execution', note: 'action: "stop"' },
 };
 
+/**
+ * Whether this request already lists `name`, so a "load the group first" hint
+ * would be a false instruction. `isLazyGroupActive` cannot answer this: it
+ * records only explicit loads, so an eager group (`background`, `memory`) reads
+ * as unloaded and the model spends a round loading what it already holds.
+ * `hiddenLazyToolNames` is the predicate the request builder itself uses
+ * (`turnToolDefinitions.ts:52`), and `eligible` adds the permission,
+ * availability and budget cuts this round already applied.
+ */
+function advertisedInRequest(
+  name: string,
+  eligible: readonly { readonly function: { readonly name: string } }[],
+  conversationId: string | undefined,
+): boolean {
+  return (
+    eligible.some((definition) => definition.function.name === name) &&
+    !hiddenLazyToolNames(conversationId).has(name)
+  );
+}
+
 export function retiredToolResult(
   name: string,
   maxChars: number,
@@ -81,19 +101,14 @@ export function retiredToolResult(
   if (!retired) return undefined;
 
   const result = `Error: unknown tool "${name}"`;
-  const group = lazyGroupForTool(retired.tool);
-  const groupUnloaded =
-    group !== undefined &&
-    (!context.convId ||
-      (!isLazyGroupActive(context.convId, group) &&
-        !context.budget?.isExplicitlyAllowed(retired.tool)));
   const definitions = context.registry
     .definitions(context.allowed)
     .filter((definition) => !context.unavailableTools?.has(definition.function.name));
   const eligible = context.budget?.filterDefinitions(definitions) ?? definitions;
+  const group = lazyGroupForTool(retired.tool);
   const canLoadGroup =
     group !== undefined &&
-    groupUnloaded &&
+    !advertisedInRequest(retired.tool, eligible, context.convId) &&
     context.convId !== undefined &&
     lazyGroupNames().includes(group) &&
     eligible.some((definition) => definition.function.name === 'load_tool_group');
@@ -167,11 +182,8 @@ export function unknownToolResult(
     matches.length === 1 ? matches[0]?.function.name : firstWordToolName(eligible, name);
   if (!candidate) return result;
   const group = lazyGroupForTool(candidate);
-  const groupUnloaded =
-    group !== undefined &&
-    (!convId || (!isLazyGroupActive(convId, group) && !budget?.isExplicitlyAllowed(candidate)));
   let hint: string;
-  if (groupUnloaded && group) {
+  if (group && !advertisedInRequest(candidate, eligible, convId)) {
     const canLoadGroup =
       convId !== undefined &&
       lazyGroupNames().includes(group) &&
