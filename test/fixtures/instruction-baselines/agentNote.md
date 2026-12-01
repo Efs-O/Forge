@@ -25,7 +25,9 @@ Codex, Copilot), your job here is planning, advice and review; delegate the impl
   task itself and asks you before it messages chats, starts agents or touches models);
   Where (the only files it may write); Task; Read-only access; Gate (the exact command,
   and whether it may escalate to the full suite); Commit (files, message, no push);
-  Report (the commit sha and pasted gate output). Run the gate yourself first: it must
+  Report (the commit sha, pasted gate output, and "Brief corrections": every claim in
+  the brief the code showed wrong, what it did instead, or "None found"; read that part
+  first). Run the gate yourself first: it must
   pass on the untouched tree, or fail only for the defect the task fixes. When a lane
   comes back wrong, check whether your brief allowed that reading before you blame
   the model.
