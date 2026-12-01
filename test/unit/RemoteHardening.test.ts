@@ -1148,19 +1148,61 @@ describe('remote runtime lifecycle', () => {
     await runtime.dispose();
   });
 
+  /**
+   * A later ask has to end the wait even when it carries the very same config
+   * object. `remoteCommands.ts:197` asks for `getConfig()`, and `getConfig()` is
+   * the window's one current config object until a file reload replaces it, so
+   * "a newer ask" cannot be recognised by comparing configs at all.
+   */
+  it('ends a deferred reload when a later ask passes the same config object', async () => {
+    const { runtime, channels, setStreaming, streamingChats } = await streamingTelegramRuntime();
+    setStreaming(['c1']);
+    const cfg = remoteConfig({
+      enabled: true,
+      telegram: { enabled: true },
+      whatsapp: { enabled: true },
+    });
+    const deferred = runtime.applyConfig(cfg);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(runtime.activeTransports()).toEqual(['telegram']);
+
+    // The same object, asked for again: the first wait gives up, and this ask
+    // becomes the one holding the chain.
+    const second = runtime.applyConfig(cfg);
+    await expect(deferred).resolves.toBeUndefined();
+    expect(streamingChats()).toEqual(['c1']); // the turn was never allowed to end
+
+    // The ask left holding the chain still waits for the phone, and then does the
+    // restart the given-up reload skipped. This harness registers no whatsapp
+    // factory, so the visible effect is the telegram transport stopping and
+    // starting again (`startTransport` returns quietly, with a local notice).
+    expect(channels).toHaveLength(1);
+    setStreaming([]);
+    await second;
+    expect(channels).toHaveLength(2);
+    expect(runtime.activeTransports()).toEqual(['telegram']);
+    await runtime.dispose();
+  });
+
   it('ends a deferred reload at once when a provider token is refreshed', async () => {
     const { runtime, channels, setStreaming, streamingChats } = await streamingTelegramRuntime();
     setStreaming(['c1']);
-    const deferred = runtime.applyConfig(
-      remoteConfig({ enabled: true, telegram: { enabled: true }, whatsapp: { enabled: true } }),
-    );
+    // One object, asked for twice — which is what production does:
+    // `remoteCommands.ts:51` hands `refreshTransport` the result of `getConfig()`,
+    // and `getConfig()` is the window's one current config object until a file
+    // reload replaces it, so it is the very object the waiting `replace()` holds.
+    const cfg = remoteConfig({
+      enabled: true,
+      telegram: { enabled: true },
+      whatsapp: { enabled: true },
+    });
+    const deferred = runtime.applyConfig(cfg);
     await new Promise((resolve) => setTimeout(resolve, 100));
     expect(channels).toHaveLength(1);
 
     // A replaced token is invisible to a config diff, so it arrives as its own
     // ask; it must rebuild the provider now rather than behind the waiting reload.
-    const enabled = { enabled: true, telegram: { enabled: true } };
-    await runtime.refreshTransport('telegram', remoteConfig(enabled));
+    await runtime.refreshTransport('telegram', cfg);
 
     expect(channels).toHaveLength(2); // stopped and started again while the turn ran
     expect(runtime.activeTransports()).toEqual(['telegram']);

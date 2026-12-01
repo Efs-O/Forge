@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import type { ForgeConfig } from '../../src/config/types';
 import {
   remoteTurnsInFlight,
   waitForRemoteTurnsToEnd,
@@ -11,8 +10,6 @@ const binding = (channel: string, conversationId: string) => ({
   workspaceId: 'workspace',
   conversationId,
 });
-
-const config = { remote: { enabled: true } } as ForgeConfig;
 
 describe('which turns a config reload must wait for', () => {
   it('counts a chat bound to a transport this window runs, and nothing else', () => {
@@ -68,8 +65,7 @@ describe('the deferred reload wait', () => {
     let inFlight = ['c1'];
     const wait = waitForRemoteTurnsToEnd({
       inFlight: () => inFlight,
-      config,
-      latestRequested: () => config,
+      superseded: () => false,
       signal: new AbortController().signal,
       pollMs: 10,
     });
@@ -78,25 +74,40 @@ describe('the deferred reload wait', () => {
     await expect(wait).resolves.toBe('idle');
   });
 
-  it('gives up when a newer config has been asked for', async () => {
-    const newer = { remote: { enabled: true } } as ForgeConfig;
-    await expect(
-      waitForRemoteTurnsToEnd({
-        inFlight: () => ['c1'],
-        config,
-        latestRequested: () => newer,
-        signal: new AbortController().signal,
-        pollMs: 10,
-      }),
-    ).resolves.toBe('superseded');
+  it('gives up once any later ask has been made', async () => {
+    // A counter, because a later ask can carry the same config object the wait
+    // is working on; nothing that compares configs would see it.
+    let asks = 1;
+    const wait = waitForRemoteTurnsToEnd({
+      inFlight: () => ['c1'],
+      superseded: () => asks !== 1,
+      signal: new AbortController().signal,
+      pollMs: 10,
+    });
+    asks = 2;
+    await expect(wait).resolves.toBe('superseded');
+  });
+
+  it('keeps waiting while the count still names this ask', async () => {
+    let asks = 1;
+    let inFlight = ['c1'];
+    const wait = waitForRemoteTurnsToEnd({
+      inFlight: () => inFlight,
+      superseded: () => asks !== 1,
+      signal: new AbortController().signal,
+      pollMs: 10,
+    });
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(asks).toBe(1);
+    inFlight = [];
+    await expect(wait).resolves.toBe('idle');
   });
 
   it('gives up when the window is going away', async () => {
     const ctrl = new AbortController();
     const wait = waitForRemoteTurnsToEnd({
       inFlight: () => ['c1'],
-      config,
-      latestRequested: () => config,
+      superseded: () => false,
       signal: ctrl.signal,
       pollMs: 10,
     });
