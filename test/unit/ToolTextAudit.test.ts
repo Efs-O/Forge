@@ -20,10 +20,13 @@
  * that skips part of a schema makes its own gate pass on text it never read,
  * and the first version of the jargon walk did exactly that to every parameter.
  *
- * The `config.yaml` half of that acceptance line is step E's, not here.
+ * **No string that names a model sends the reader to `config.yaml`** — step E's
+ * half of the same line, in the third test below.
  */
 // @ts-expect-error -- the standalone catalog is a plain ESM script
 import { extractToolAuditSnapshot } from '../../scripts/tool-audit-catalog.mjs';
+import * as fs from 'fs';
+import * as path from 'path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { collectDescriptions, collectUndescribed } from '../support/toolTextWalkers';
 
@@ -36,21 +39,74 @@ const jargonIn = (texts: string[]): string[] =>
   );
 
 /**
- * Named parameters that still lack a description, each one removed by a step
- * that is not this one, so this gate can land while they are in flight:
- * - `message_chat.action` — lane 1 (plan steps A/D rewrite the hand-off tool
- *   descriptions, where `action` belongs);
- * - `ask_agent.message`, `ask_agent.subject` — lane 1 (plan step C5, the
- *   bridged-work description rewrite).
- *
- * Adding a name here is a decision, not a fix: it means a model is still
- * guessing at that parameter.
+ * Named parameters that still lack a description. All three this gate landed
+ * with are described now — `message_chat.action`, `ask_agent.message` and
+ * `ask_agent.subject` came in with the hand-off tool descriptions
+ * (AGENT_HANDOFF_SIMPLIFY_PLAN.md E). The list stays: adding a name here is a
+ * decision, not a fix, because it means a model is still guessing at that
+ * parameter.
  */
-const EXEMPT_UNDESCRIBED = new Set([
-  'message_chat.action',
-  'ask_agent.message',
-  'ask_agent.subject',
-]);
+const EXEMPT_UNDESCRIBED = new Set<string>([]);
+
+const root = path.resolve(__dirname, '../..');
+
+/**
+ * Text that tells a reader to go and pick a model must send them to
+ * `list_agent_targets`, the one list, not to a file they cannot read. Scoped to
+ * the hand-off path on purpose: elsewhere `config.yaml` is the right file to
+ * name — `extra_file_roots` is a setting, `ChatMode.ts:104` reports a model that
+ * vanished from the file, and the bus refusal at `messageChatPeers.ts:351` names
+ * both windows' config because that is the switch the owner has to flip.
+ */
+const HANDOFF_TEXT_SOURCES = [
+  'src/tools/messageChatSchema.ts',
+  'src/tools/messageChatTool.ts',
+  'src/tools/messageChatNewChat.ts',
+  'src/tools/messageChatPeers.ts',
+  'src/tools/messageChatPeerTarget.ts',
+  'src/tools/listAgentTargetsTool.ts',
+  'src/tools/askAgentTool.ts',
+  'config/templates/builtin/execute.njk',
+  'resources/instructions/FORGE.starter.md',
+  'resources/tips/CODING_TIPS.md',
+];
+
+/** Everything the hand-off answer can say back, plus the shipped prompt text. */
+function handoffSourceTexts(): string[] {
+  const files = [...HANDOFF_TEXT_SOURCES];
+  for (const entry of fs.readdirSync(path.join(root, 'src', 'agentLinks'))) {
+    if (entry.endsWith('.ts')) files.push(path.join('src', 'agentLinks', entry));
+  }
+  return files.flatMap((file) =>
+    fs
+      .readFileSync(path.join(root, file), 'utf8')
+      .split(/\r?\n/u)
+      // A comment is not what a model reads back, so it cannot be the offender.
+      .filter((line) => !/^\s*(\*|\/\/|\/\*)/u.test(line))
+      .map((line) => `${file}: ${line}`),
+  );
+}
+
+/**
+ * `config.yaml` in a string that also names a model. A negation right before it
+ * ("Never read config.yaml to find a name") is the list telling the model the
+ * opposite, so it is not a second home for the list.
+ */
+function configYamlModelOffenders(texts: string[]): string[] {
+  const offenders: string[] = [];
+  for (const text of texts) {
+    const lower = text.toLowerCase();
+    for (let at = lower.indexOf('config.yaml'); at >= 0; at = lower.indexOf('config.yaml', at + 1)) {
+      const before = text.slice(Math.max(0, at - 60), at);
+      const after = text.slice(at + 'config.yaml'.length, at + 'config.yaml'.length + 60);
+      if (/(never|do not|don.t|instead of reading|not read)\s*[`,;:]?\s*$/iu.test(before)) continue;
+      if (/\bmodels?\b|\baliases?\b/iu.test(before) || /\bmodels?\b|\baliases?\b/iu.test(after)) {
+        offenders.push(text.trim().slice(0, 140));
+      }
+    }
+  }
+  return offenders;
+}
 
 describe('advertised tool text (AGENT_HANDOFF_SIMPLIFY_PLAN.md step F)', () => {
   let definitions!: { function: { name: string; description: string; parameters: unknown } }[];
@@ -83,6 +139,19 @@ describe('advertised tool text (AGENT_HANDOFF_SIMPLIFY_PLAN.md step F)', () => {
       collectDescriptions(definition.function.parameters, parameterTexts);
       offenders.push(...jargonIn([definition.function.description, ...parameterTexts]));
     }
+    expect(offenders).toEqual([]);
+  });
+
+  it('never sends a reader to config.yaml to pick a model', () => {
+    const offenders: string[] = [];
+    for (const definition of definitions) {
+      const parameterTexts: string[] = [];
+      collectDescriptions(definition.function.parameters, parameterTexts);
+      offenders.push(...configYamlModelOffenders([definition.function.description, ...parameterTexts]));
+    }
+    // Result strings never reach the registry, so the sources that build them
+    // are read from disk as well.
+    offenders.push(...configYamlModelOffenders(handoffSourceTexts()));
     expect(offenders).toEqual([]);
   });
 });

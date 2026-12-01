@@ -155,7 +155,12 @@ describe('message_chat tool contract and handler', () => {
     expect(tool.definition.function.parameters).toEqual({
       type: 'object',
       properties: {
-        action: { type: 'string', enum: ['list', 'send', 'view'] },
+        action: {
+          type: 'string',
+          enum: ['list', 'send', 'view'],
+          description:
+            'What to do with another chat. It defaults to `send` when a `message` is given; `new` and `steer` must be said.',
+        },
         to: {
           type: 'string',
           maxLength: 200,

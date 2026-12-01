@@ -153,6 +153,10 @@ describe('shell/core-group refactor guards', () => {
   // carve-out the shipped tips row already states (each approval-gated call
   // raises its own card and waits the full approval timeout, so those go one
   // per round) — 113 bytes (the file is 10,187).
+  // 2026-12-01: the hand-off block came out 202 bytes NET (AGENT_HANDOFF_SIMPLIFY_PLAN.md E):
+  // the retired delegation tool, and the claim that a model target gets one completion
+  // with no tool channel, which is false for a `message_chat` worker (T10). The file is
+  // 9,985 bytes; the cap stands and nothing was cut to fit.
   it('config/templates/builtin/execute.njk is at most 10,200 bytes', () => {
     const file = path.join(root, 'config', 'templates', 'builtin', 'execute.njk');
     const size = fs.statSync(file).size;

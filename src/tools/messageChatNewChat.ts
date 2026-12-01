@@ -69,7 +69,7 @@ export function pickWorkerModel(input: {
       };
     if (!resolvesToConfiguredModel(config, requested))
       return {
-        refusal: `Error: "${requested}" does not name a model in config.yaml (configured: ${
+        refusal: `Error: "${requested}" is not in list_agent_targets (configured: ${
           config.models.map((model) => model.name).join(', ') || 'none'
         }). Nothing was created and no counter was used.`,
       };

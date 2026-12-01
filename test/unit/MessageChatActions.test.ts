@@ -13,11 +13,16 @@ const L1_DISABLED_DEFINITION = {
   function: {
     name: 'message_chat',
     description:
-      "Message another Forge chat. `to` is a chat id, `#N` from `list`, or words from its title — `#N` and title words mean this window's chats; a chat in another Forge window takes its id, or a unique prefix of 8 or more characters. An omitted `to` counts this window's other open chats: exactly one of them running gets the message, and with only one other open chat, running or not, that one gets it; two idle chats is a refusal, so pass `to`. An omitted `to` that matches nothing here goes to the chat in another window that last wrote to this one. No `list` needed first. A running chat reads it at its next tool round; an idle chat starts a turn; replies arrive the same way. `list`: show every chat in every window, open ones first. `action` defaults to `send` when a `message` is given, so a message alone is enough. A chat that has ingested untrusted content (a web page, a web search) is asked to approve an outgoing send, so a card may sit between the read and the send. `view`: read what one named chat has done — its last prompt/answer pairs, at most 10; `to` is required, and reading changes nothing. `view` also reads a closed chat by id or title, and marks the result `closed`.",
+      "Message another Forge chat. `to` is a chat id, `#N` from `list`, or words from its title — `#N` and title words mean this window's chats; a chat in another Forge window takes its id, or a unique prefix of 8 or more characters. An omitted `to` counts this window's other open chats: exactly one of them running gets the message, and with only one other open chat, running or not, that one gets it; two idle chats is a refusal, so pass `to`. An omitted `to` that matches nothing here goes to the chat in another window that last wrote to this one. No `list` needed first. A running chat reads it at its next tool round; an idle chat starts a turn; replies arrive the same way. `list`: show every chat in every window, open ones first. `action` defaults to `send` when a `message` is given, so a message alone is enough. A chat that has ingested untrusted content (a web page, a web search) is asked to approve an outgoing send, so a card may sit between the read and the send. `view`: read what one named chat has done — its last prompt/answer pairs, at most 10; `to` is required, and reading changes nothing. `view` also reads a closed chat by id or title, and marks the result `closed`. Use the agent or model the user named. If none: ask with `ask_user`, this chat's model recommended; if `ask_user` is not available or this chat runs in Clanker, use this chat's model.",
     parameters: {
       type: 'object',
       properties: {
-        action: { type: 'string', enum: ['list', 'send', 'view'] },
+        action: {
+          type: 'string',
+          enum: ['list', 'send', 'view'],
+          description:
+            'What to do with another chat. It defaults to `send` when a `message` is given; `new` and `steer` must be said.',
+        },
         to: {
           type: 'string',
           maxLength: 200,
@@ -211,6 +216,8 @@ describe('message_chat new and steer actions', () => {
     expect(noConfig.describe?.()?.function.parameters.properties.action).toEqual({
       type: 'string',
       enum: ['list', 'send', 'view', 'new'],
+      description:
+        'What to do with another chat. It defaults to `send` when a `message` is given; `new` and `steer` must be said.',
     });
     await expect(tool.handler({ action: 'new', message: 'hello' }, context())).resolves.toContain(
       'not enabled in this window',
@@ -226,6 +233,8 @@ describe('message_chat new and steer actions', () => {
     expect(definition?.function.parameters.properties.action).toEqual({
       type: 'string',
       enum: ['list', 'send', 'view', 'new', 'steer'],
+      description:
+        'What to do with another chat. It defaults to `send` when a `message` is given; `new` and `steer` must be said.',
     });
     expect(definition?.function.parameters.properties).not.toHaveProperty('title');
     // `model` is advertised only where it means something: `new` is the action
@@ -493,13 +502,13 @@ describe('message_chat new and steer actions', () => {
     expect(rig.sidebar.setConversationModel).toHaveBeenCalledWith('new-1', 'local-model');
   });
 
-  it('refuses a model config does not name before opening anything', async () => {
+  it('refuses a model the one list does not name before opening anything', async () => {
     const rig = makeRig({ actions: { new_chat: true }, models: ['local-model'] });
     const refused = await rig.tool.handler(
       { action: 'new', message: 'Take the build.', model: 'ghost-model' },
       context(),
     );
-    expect(refused).toContain('does not name a model in config.yaml');
+    expect(refused).toContain('is not in list_agent_targets');
     expect(refused).toContain('local-model');
     expect(refused).toContain('Nothing was created and no counter was used');
     expect(rig.sidebar.createConversation).not.toHaveBeenCalled();

@@ -284,7 +284,11 @@ import { makeMaximalRegistry } from '../support/maximalToolRegistry';
 // 1,461 chars this drop is most of), and with them left the `agents` group line
 // in `load_tool_group`'s description. The tools answer with
 // `retiredToolResult`'s text instead, which costs nothing on every round.
-const MEASURED_CHARS = 67_098;
+// 2026-12-01: 67,895 (+797) — step E: the `ask_user`-or-choose rule now rides in
+// both hand-off tool descriptions, `message_chat.action` and `ask_agent`'s
+// `message`/`subject` finally have descriptions of their own, and `model` sends
+// the reader to `list_agent_targets` instead of config.yaml.
+const MEASURED_CHARS = 67_895;
 // 2026-11-09: 64,954 (+64) after read_tool_result clarified that message_index
 // reads tool results and tool_call_id accepts a unique prefix.
 // Phase 3 STOP: the historical full 88-tool wire schema was 67,128 chars.

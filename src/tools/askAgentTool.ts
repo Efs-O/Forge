@@ -34,7 +34,7 @@ export function makeAskAgentTool(options: {
       function: {
         name: 'ask_agent',
         description:
-          'Ask the Claude, Codex, or Copilot session linked to this chat; a missing link creates one. For a specific model/effort or session, call list_agent_targets and pass its target_id; never edit config to select an agent. Returns at once; reply arrives here as a message. Keep working; do not ask again. If blocked, end your turn; reply starts a new one. Do not edit files you asked it to change.',
+          "Ask the Claude, Codex, or Copilot session linked to this chat; a missing link creates one. For a specific model/effort or session, call list_agent_targets and pass its target_id; never edit config to select an agent. Returns at once; reply arrives here as a message. Keep working; do not ask again. If blocked, end your turn; reply starts a new one. Do not edit files you asked it to change. Use the agent or model the user named. If none: ask with `ask_user`, this chat's model recommended; if `ask_user` is not available or this chat runs in Clanker, use this chat's model.",
         parameters: {
           type: 'object',
           properties: {
@@ -44,8 +44,23 @@ export function makeAskAgentTool(options: {
               description:
                 'Choose which linked CLI agent to ask: `claude` is Claude Code, `codex` is Codex CLI, and `copilot` is Copilot CLI. A missing link for the chosen agent creates one.',
             },
-            message: { type: 'string', minLength: 1, maxLength: MAX_QUESTION_CHARS },
-            subject: { type: 'string', minLength: 1, maxLength: 160 },
+            message: {
+              type: 'string',
+              minLength: 1,
+              maxLength: MAX_QUESTION_CHARS,
+              description:
+                'The task in full. The session you hand it to does not see this chat, so ' +
+                'everything it needs — the files, what to check, what to report — goes in ' +
+                'this text.',
+            },
+            subject: {
+              type: 'string',
+              minLength: 1,
+              maxLength: 160,
+              description:
+                'A short label for the task. It names the delegated session and is written ' +
+                'as `Subject:` above the message.',
+            },
             target_id: {
               type: 'string',
               description:

@@ -5,6 +5,7 @@
  */
 import * as vscode from 'vscode';
 import type { ConversationRuntime } from './sessionTypes';
+import { chatClankerOn } from './chatClanker';
 import type { ModelTurnContext } from './ModelTurn';
 import {
   freezeTurnContextAndConsumeResumeNote,
@@ -76,6 +77,10 @@ export function snapshotTurnPromptHead(
     // own tool rounds.
     ...(remoteChats > 0 ? { remoteChats } : {}),
     ...(unattended ? { unattended } : {}),
+    // Read with the rest of the snapshot, from the chat's own record: the
+    // approvals this chat raises answer themselves, so a question the model
+    // asks with `ask_user` has nobody behind it.
+    ...(chatClankerOn(conv) ? { clanker: true } : {}),
     compactionResume: formatCompactionResumeNote(conv.compaction?.resumeNote),
     ...(memoryIndex && memoryIndex.length > 0 ? { memoryIndex } : {}),
   };

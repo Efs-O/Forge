@@ -170,8 +170,15 @@ describe('the delegation block in the system prompt', () => {
     expect(rendered).toContain('You implement by default');
     expect(rendered).toContain('Delegate for thinking, not for typing');
     expect(rendered).toContain('Claude Code, Codex');
-    expect(rendered).toContain('one completion with no tool channel');
-    expect(rendered).toContain('`ask_agent` asks the session already linked to this chat');
+    // 2026-12-01 (AGENT_HANDOFF_SIMPLIFY_PLAN.md E): the block names the three
+    // hand-off tools, and says what a `message_chat` worker actually is — a full
+    // chat with its own tools, not one completion with none (T10). The retired
+    // delegation tool is gone from the shipped prompt.
+    expect(rendered).toContain(
+      'You can hand work to the other models and agents the user configured (`list_agent_targets`)',
+    );
+    expect(rendered).toContain('opens a full chat with its own tools');
+    expect(rendered).not.toContain('one completion with no tool channel');
     expect(rendered).toContain('goes to a NEW session');
     // The "shared board" line is gone: no tool writes a board line any more,
     // so the rule named something the model could not act on.

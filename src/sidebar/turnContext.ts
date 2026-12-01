@@ -60,6 +60,12 @@ export interface TurnContextState {
   remoteChats?: number | undefined;
   /** Nobody is present: a job run or an unattended agent-bus turn. */
   unattended?: boolean | undefined;
+  /**
+   * Clanker is armed for this chat: approvals answer themselves, so
+   * `ask_user` has nobody to answer it (`approvalAutoAnswer.ts`). Said to the
+   * model because a question it asks here is a turn that waits for nothing.
+   */
+  clanker?: boolean | undefined;
   /** One-shot note attached to the first request after compaction. */
   compactionResume?: string | undefined;
   /** FORGE.md changed since the system prompt was pinned (forgeInstructionsPin.ts). */
@@ -86,6 +92,7 @@ function renderTurnContext(state: TurnContextRenderState): string | undefined {
   }
   if (state.activeFile) parts.push(`Active file: ${state.activeFile}`);
   if (state.unattended) parts.push(UNATTENDED_NOTE);
+  if (state.clanker) parts.push(CLANKER_NOTE);
   if (state.compactionResume) parts.push(state.compactionResume);
   if (state.forgeInstructionsNote) parts.push(state.forgeInstructionsNote);
   const memoryIndex = state.memoryIndex ? renderMemoryIndexBlock(state.memoryIndex) : undefined;
@@ -161,6 +168,17 @@ const UNATTENDED_NOTE =
   '`git reset --hard`, force push, killing processes) are denied, not sent for approval. ' +
   'Recycle-bin delete_file calls are allowed. To remove files you created, send one ' +
   'delete_file call per file.';
+
+/**
+ * A Clanker chat never stops for an approval, and `ask_user` waits for a person
+ * who is not answering. Without this line the model asked, waited, and ended the
+ * turn with its own question open (AGENT_HANDOFF_SIMPLIFY_PLAN.md S6). Same
+ * reason as `UNATTENDED_NOTE` above: it is a runtime fact about this turn, not a
+ * rule that belongs in the system prompt.
+ */
+const CLANKER_NOTE =
+  'Clanker is on in this chat: approvals are answered for you and nobody answers ask_user. ' +
+  "Keep going without questions; when a choice is open, use this chat's model.";
 
 /** Newest command always; earlier ones only when they failed. */
 function renderUserTerminalCommands(

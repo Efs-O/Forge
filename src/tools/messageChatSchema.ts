@@ -141,11 +141,22 @@ export function messageChatDefinition(flags: MessageChatActionFlags): Registered
         ' `action` defaults to `send` when a `message` is given, so a message alone is enough.' +
         ' A chat that has ingested untrusted content (a web page, a web search) is asked to ' +
         'approve an outgoing send, so a card may sit between the read and the send.' +
-        (additions.length > 0 ? ` ${additions.join(' ')}` : ''),
+        (additions.length > 0 ? ` ${additions.join(' ')}` : '') +
+        // The same choice rule `ask_agent` carries: who to hand the work to is
+        // the owner's call, and a silent pick is a model they never chose.
+        " Use the agent or model the user named. If none: ask with `ask_user`, this chat's " +
+        'model recommended; if `ask_user` is not available or this chat runs in Clanker, ' +
+        "use this chat's model.",
       parameters: {
         type: 'object',
         properties: {
-          action: { type: 'string', enum: actions },
+          action: {
+            type: 'string',
+            enum: actions,
+            description:
+              'What to do with another chat. It defaults to `send` when a `message` is ' +
+              'given; `new` and `steer` must be said.',
+          },
           to: {
             type: 'string',
             maxLength: 200,
@@ -169,7 +180,7 @@ export function messageChatDefinition(flags: MessageChatActionFlags): Registered
                   minLength: 1,
                   maxLength: 200,
                   description:
-                    'The model to open the new chat on: a name or alias from config.yaml. Omit it to follow the model this chat is on, so a worker does not load a second engine.',
+                    'The model to open the new chat on: a name or alias from list_agent_targets. Omit it to follow the model this chat is on, so a worker does not load a second engine.',
                 },
                 window: {
                   type: 'string',
