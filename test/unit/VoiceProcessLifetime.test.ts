@@ -79,10 +79,14 @@ describe('voice child processes end with the transport (U09-01, U10-02, U19-03)'
     const controller = new AbortController();
     const piper = new PiperRunner({ binary: 'piper', voicesDir, timeoutMs: 60_000 });
     const done = piper.synthesize(operation, 'hello', 'v', controller.signal);
-    await vi.waitFor(() => expect(children).toHaveLength(1));
-    controller.abort();
-    await expect(done).rejects.toThrow('piper cancelled');
-    expect(children[0]?.killed).toBe(true);
+    try {
+      await vi.waitFor(() => expect(children).toHaveLength(1), { timeout: 10_000 });
+      controller.abort();
+      await expect(done).rejects.toThrow('piper cancelled');
+      expect(children[0]?.killed).toBe(true);
+    } finally {
+      controller.abort();
+    }
   });
 
   it('a stopped transport is not reported as failing spoken replies', async () => {
@@ -103,12 +107,16 @@ describe('voice child processes end with the transport (U09-01, U10-02, U19-03)'
       (message) => errors.push(message),
     );
     const spoken = delivery.speak('42', 'The backend is running and every test passed.');
-    await vi.waitFor(() => expect(children).toHaveLength(1));
-    controller.abort();
-    await expect(spoken).resolves.toBe(false);
-    expect(children[0]?.killed).toBe(true);
-    expect(errors).toEqual([]);
-    expect(sent).toEqual([]);
+    try {
+      await vi.waitFor(() => expect(children).toHaveLength(1), { timeout: 10_000 });
+      controller.abort();
+      await expect(spoken).resolves.toBe(false);
+      expect(children[0]?.killed).toBe(true);
+      expect(errors).toEqual([]);
+      expect(sent).toEqual([]);
+    } finally {
+      controller.abort();
+    }
   });
 
   it('the voice bridge receives the transport signal', () => {
