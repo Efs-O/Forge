@@ -36,6 +36,11 @@ export const requestShapeSchema = z
     /** Which OTHER window a `new` should open its chat in. Not a blob: it is
      *  matched against the closed set of windows answering on this machine. */
     window: z.string().min(1).max(200).optional(),
+    /** Only ever `false` (C4): Clanker is inherited from the parent chat, and
+     *  this is the one way to take it AWAY from a worker. Turning it on is the
+     *  owner's (`/clanker`, the prompt, or an `ask_user` card they answer), so
+     *  `true` is refused rather than ignored. */
+    clanker: z.boolean().optional(),
   })
   .strict();
 
@@ -118,6 +123,22 @@ export function requestSchema(flags: MessageChatActionFlags) {
         message: 'window is only for new: send, steer and view address a chat by its id.',
       });
     }
+    if (request.action !== 'new' && request.clanker !== undefined) {
+      context.addIssue({
+        code: 'custom',
+        path: ['clanker'],
+        message: 'clanker is only for new: a chat already open keeps its own Clanker setting.',
+      });
+    }
+    if (request.clanker === true) {
+      context.addIssue({
+        code: 'custom',
+        path: ['clanker'],
+        message:
+          'clanker takes false only: it opens the new chat with Clanker off. ' +
+          "Turning Clanker on is the owner's call (/clanker in that chat), never a tool argument.",
+      });
+    }
   });
 }
 
@@ -126,7 +147,7 @@ export function messageChatDefinition(flags: MessageChatActionFlags): Registered
   const additions = [
     '`view`: read what one named chat has done — its last prompt/answer pairs, at most 10; `to` is required, and reading changes nothing. `view` also reads a closed chat by id or title, and marks the result `closed`.',
     flags.newChat
-      ? '`new`: open a fresh chat and send its first message. `model` is optional (a configured model name or alias); without it the new chat follows the model this chat is on. A title cannot be set here — the new chat is named after you and the first words of your message.'
+      ? '`new`: open a fresh chat and send its first message. `model` is optional (a name from list_agent_targets); without it the new chat follows the model this chat is on, so no second engine loads. `clanker: false` opens it with Clanker off. A title cannot be set here — the new chat is named after you and the first words of your message.'
       : '',
     flags.steer
       ? '`steer`: send a message to a chat, interrupting its active turn when it is busy; an idle chat starts a turn.'
@@ -137,7 +158,12 @@ export function messageChatDefinition(flags: MessageChatActionFlags): Registered
     function: {
       name: 'message_chat',
       description:
-        "Message another Forge chat. `to` is a chat id, `#N` from `list`, or words from its title — `#N` and title words mean this window's chats; a chat in another Forge window takes its id, or a unique prefix of 8 or more characters. An omitted `to` counts this window's other open chats: exactly one of them running gets the message, and with only one other open chat, running or not, that one gets it; two idle chats is a refusal, so pass `to`. An omitted `to` that matches nothing here goes to the chat in another window that last wrote to this one. No `list` needed first. A running chat reads it at its next tool round; an idle chat starts a turn; replies arrive the same way. `list`: show every chat in every window, open ones first." +
+        'Message a Forge chat: start a new one on any configured model (`list_agent_targets`), ' +
+        'or talk to one already open. `to` is a chat id, `#N` from `list`, or words from its ' +
+        "title; an omitted `to` means this window's other open chat when exactly one fits, so " +
+        'pass `to` whenever there is any doubt. A running chat reads a send at its next tool ' +
+        'round; an idle chat starts a turn; replies arrive the same way. `list`: show every ' +
+        'chat in every window, open ones first.' +
         ' `action` defaults to `send` when a `message` is given, so a message alone is enough.' +
         ' A chat that has ingested untrusted content (a web page, a web search) is asked to ' +
         'approve an outgoing send, so a card may sit between the read and the send.' +
@@ -153,9 +179,12 @@ export function messageChatDefinition(flags: MessageChatActionFlags): Registered
           action: {
             type: 'string',
             enum: actions,
+            // C5: the list is drawn from `actionList` itself, so the words a
+            // model reads always match the enum it is choosing from — the static
+            // definition (no `new`, no `steer`) included.
             description:
-              'What to do with another chat. It defaults to `send` when a `message` is ' +
-              'given; `new` and `steer` must be said.',
+              `What to do: ${actions.join(' | ')}. ` +
+              'It defaults to `send` when a `message` is given; `new` and `steer` must be said.',
           },
           to: {
             type: 'string',
@@ -188,6 +217,11 @@ export function messageChatDefinition(flags: MessageChatActionFlags): Registered
                   maxLength: 200,
                   description:
                     'Open the new chat in ANOTHER Forge window on this machine: name it the way `list` prints it. Omit it to open the chat here.',
+                },
+                clanker: {
+                  type: 'boolean',
+                  description:
+                    'false opens the new chat with Clanker off; it can never be turned on here',
                 },
               }
             : {}),

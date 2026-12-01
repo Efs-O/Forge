@@ -68,6 +68,12 @@ export interface ForgeHostFacade {
   createConversation(options?: {
     activate?: boolean;
     openedBy?: string;
+    /** Only ever `false`: open the new chat with Clanker OFF even when the chat
+     *  that opened it has Clanker on. There is no `true` — turning Clanker on is
+     *  the owner's (`/clanker`, the prompt, or an `ask_user` card they answer),
+     *  so a tool can take the inherited flag away, never add it.
+     *  (`AGENT_HANDOFF_SIMPLIFY_PLAN.md` C4.) */
+    clanker?: false;
   }): Promise<ForgeConversationSummary>;
   restoreConversation(
     conversationId: string,
@@ -229,11 +235,12 @@ export class SidebarHostFacade implements ForgeHostFacade {
   constructor(private readonly deps: SidebarHostFacadeDeps) {}
 
   async createConversation(
-    options: { activate?: boolean; openedBy?: string } = { activate: false },
+    options: { activate?: boolean; openedBy?: string; clanker?: false } = { activate: false },
   ): Promise<ForgeConversationSummary> {
     const conv = this.deps.createConversation({
       activate: options.activate ?? false,
       ...(options.openedBy ? { openedBy: options.openedBy } : {}),
+      ...(options.clanker === false ? { clanker: false } : {}),
     });
     if (!conv) {
       const reasons = this.deps.capBlockers(options);

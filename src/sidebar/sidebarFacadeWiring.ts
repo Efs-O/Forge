@@ -57,7 +57,10 @@ export function createSidebarHostFacade(deps: SidebarFacadeDeps): ForgeHostFacad
         bridgeSurface()?.inherit(options.openedBy, conversation.id);
         conversation.opened_by = options.openedBy;
         // The worker runs under the rules of the chat that opened it; only an owner-armed chat can pass Clanker on.
-        if (agentLoop.getClankerMode(options.openedBy))
+        // `clanker: false` (C4) is the one way a tool takes that inheritance
+        // away: the chat is simply never armed, and `chatClanker.ts` reads an
+        // unarmed record as off, so there is no second flag to unwind.
+        if (options.clanker !== false && agentLoop.getClankerMode(options.openedBy))
           agentLoop.setClankerMode(conversation.id, true);
         deps.persistSession();
         deps.postSessionSync();

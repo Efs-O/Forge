@@ -8,6 +8,7 @@ import { makeMessageChatTool, type MessageChatSidebar } from '../../src/tools/me
 import type { ToolHandlerContext } from '../../src/tools/ToolRegistry';
 import type { ForgeConfig } from '../../src/config/types';
 import { unattendedConversations } from '../../src/sidebar/unattendedConversations';
+import { notifyConversationSettled } from '../../src/sidebar/workerChatWake';
 
 function conversation(
   id: string,
@@ -141,6 +142,13 @@ describe('message_chat tool contract and handler', () => {
         job: { jobId: 'nightly-job', jobName: 'Nightly review' },
       });
 
+      // C3: an unattended `new` now waits for the worker's first turn, so the fake
+      // settles the chat it opened. The answer text is not what this case is about.
+      sidebar.deliverChatMessage.mockImplementation(async (_text: string, id: string) => {
+        if (id === 'new-chat')
+          void notifyConversationSettled('new-chat', { kind: 'completed', finalText: 'done' });
+        return { kind: 'turn' } as ChatMessageDelivery;
+      });
       await tool.handler({ action: 'new', message: 'Start here.' }, context());
       expect(sidebar.deliverChatMessage.mock.calls[1]?.[3]).toEqual({
         job: { jobId: 'nightly-job', jobName: 'Nightly review' },
@@ -159,7 +167,7 @@ describe('message_chat tool contract and handler', () => {
           type: 'string',
           enum: ['list', 'send', 'view'],
           description:
-            'What to do with another chat. It defaults to `send` when a `message` is given; `new` and `steer` must be said.',
+            'What to do: list | send | view. It defaults to `send` when a `message` is given; `new` and `steer` must be said.',
         },
         to: {
           type: 'string',

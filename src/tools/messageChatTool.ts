@@ -47,6 +47,8 @@ import {
 import { resolvePeerTarget, type PeerTarget } from './messageChatPeerTarget';
 import { peerWorkerTitle, pickWorkerModel } from './messageChatNewChat';
 import { listRefusal, messageFrom } from './messageChatToolFormatting';
+import { newChatApproval, newChatLoadRefusal, senderModelOf } from './messageChatApproval';
+import { activeBackendPool } from '../backend/activeBackendPool';
 
 /** The sidebar seam the tool dispatches through, re-exported so the tests and
  *  the wiring name it from the tool that uses it. */
@@ -104,6 +106,21 @@ export function makeMessageChatTool(options: {
      *  that page may have chosen the message. */
     reachesOut: 'cross_chat',
     approval: (args, gateContext) => {
+      // C1: the GPU card that used to sit on `ask_local_agent`, now on the one
+      // path that can start a worker. Keyed per target, so "Allow for this chat"
+      // on one model never silences another model's card or the `steer` card.
+      if (args['action'] === 'new' && typeof args['model'] === 'string' && options.getConfig) {
+        const decision = newChatApproval({
+          config: options.getConfig(),
+          requestedModel: args['model'],
+          ...(gateContext?.conversationId ? { conversationId: gateContext.conversationId } : {}),
+          senderModel: senderModelOf(
+            options.getSidebar()?.getHostFacade(),
+            gateContext?.conversationId,
+          ),
+        });
+        if (decision.card) return { detail: decision.detail, approvalKey: decision.approvalKey };
+      }
       if (args['action'] !== 'steer' || !actionFlags(options.getConfig).steer) return undefined;
       const sidebar = options.getSidebar();
       if (!sidebar) return undefined;
@@ -337,6 +354,22 @@ export function makeMessageChatTool(options: {
         });
         if ('refusal' in model) return listRefusal(model.refusal, chats, selfId);
         const pinModel = model.pinModel;
+        // C2 then C1, before a chat exists: a worker opened to fail is a chat
+        // somebody has to close. The external-engine hold is machine-wide, so it
+        // is checked even for a chat that opens next door; the slot table is this
+        // window's own, so it is read only for a chat that opens here.
+        if (pinModel && pinModel !== sender.model && options.getConfig) {
+          const loadRefusal = newChatLoadRefusal({
+            config: options.getConfig(),
+            requestedModel: pinModel,
+            ...(sender.model ? { senderModel: sender.model } : {}),
+            // The slot table belongs to the window that will open the chat, so
+            // it is read only for a chat that opens here; the external-engine
+            // hold above is machine-wide and is checked either way.
+            pool: parsed.window === undefined ? activeBackendPool() : undefined,
+          });
+          if (loadRefusal) return loadRefusal;
+        }
         // A `window` names another window, and that one owns its own sidebar,
         // chat cap and prologue lock — so this window only asks, and burns the
         // same counters a local `new` would.
@@ -361,6 +394,7 @@ export function makeMessageChatTool(options: {
           message: workerMessage,
           steerAvailable: flags.steer,
           ...(pinModel ? { pinModel } : {}),
+          ...(parsed.clanker === false ? { clankerOff: true } : {}),
           formatMessage: () => messageFrom(sender, chats, workerMessage),
         };
         return actions.createNewChat(actionContext);

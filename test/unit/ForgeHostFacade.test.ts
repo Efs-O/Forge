@@ -268,6 +268,25 @@ describe('SidebarHostFacade', () => {
     expect(state.postSessionSync).toHaveBeenCalledOnce();
   });
 
+  it('clanker: false takes the inheritance away from an armed opener', async () => {
+    const opener = conversation('opener');
+    const state = clankerFacade([opener]);
+    state.approval.setClankerMode(opener.id, true);
+    state.posted.length = 0;
+
+    const worker = await state.facade.createConversation({
+      activate: false,
+      openedBy: opener.id,
+      clanker: false,
+    });
+
+    expect(state.facade.clankerMode(worker.id)).toBe(false);
+    expect(state.posted).toEqual([]);
+    // Taking it away from the child is not a switch on the parent: the opener keeps
+    // the flag the owner armed it with.
+    expect(state.facade.clankerMode(opener.id)).toBe(true);
+  });
+
   it('a worker from an unarmed opener starts with Clanker off', async () => {
     const state = clankerFacade([conversation('opener')]);
 

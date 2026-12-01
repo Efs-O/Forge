@@ -110,6 +110,11 @@ export interface MessageChatActionContext {
   pinModel?: string;
   /** Whether this window permits the caller to interrupt a worker with `steer`. */
   steerAvailable?: boolean;
+  /** C4: open the worker with Clanker OFF even when this chat has it on. Only
+   *  ever the "off" direction — turning Clanker on is the owner's call, never a
+   *  tool argument — so the field is a flag saying "do not inherit", not a
+   *  mirror of the child's flag. */
+  clankerOff?: boolean;
   signal?: AbortSignal;
   formatMessage: () => string;
   formatName: (chat: ChatRef) => string;

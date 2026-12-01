@@ -48,6 +48,9 @@ export interface SidebarHostFacadeDeps {
   createConversation: (options: {
     activate?: boolean;
     openedBy?: string;
+    /** `false` only: skip the Clanker inheritance from `openedBy` for this chat
+     *  (`sidebarFacadeWiring.ts`). See `ForgeHostFacade.createConversation`. */
+    clanker?: false;
   }) => ConversationRuntime | undefined;
   restoreConversation: (
     conversationId: string,
