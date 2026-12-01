@@ -60,8 +60,8 @@ export function makeManageJobsTool(deps: ManageJobsDeps): RegisteredTool {
           'For recurring work or work that must survive a restart; for one process exiting, use ' +
           "shell's `notify_on_exit` instead. " +
           '`update` takes a partial definition (for example only `schedule`), so "check at 08:00 instead" ' +
-          'is one call. `delete` asks the owner first. `run_now` runs the job soon, even when ' +
-          'another VS Code window owns the job scheduler.',
+          'is one call. `delete` needs approval; an unattended run cannot approve it for itself. ' +
+          '`run_now` runs the job soon, even when another VS Code window owns the job scheduler.',
         parameters: {
           type: 'object',
           properties: {
