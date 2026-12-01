@@ -309,7 +309,7 @@ export class JobsPanelBridge {
    * view is what makes the staleness guard mean anything.
    */
   private post(view: vscode.WebviewView, msg: HostToWebview): void {
-    view.webview.postMessage(msg);
+    void view.webview.postMessage(msg);
   }
 
   private postError(view: vscode.WebviewView, panelId: number, detail: string): void {

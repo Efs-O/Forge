@@ -314,7 +314,7 @@ export async function runPromptToMarkdown(
           },
           ctrl.signal,
           target.apiKey,
-        );
+        ).catch(reject);
       });
       // PromptRun has no conversation outcome; the stream resolved successfully.
       ctx.events.onGenerationFinished?.(target.loadedModel, undefined, undefined, 'completed');

@@ -1,5 +1,6 @@
 import { randomBytes } from 'crypto';
 import { getLogger } from '../util/logger';
+import { logDetachedRejection } from '../util/detachedPromise';
 import type { AgentSenderMetadata } from '../agentLinks/chatAgentLinks';
 import { deliveredPrompt, type BusTurnEnd } from './agentInboxPrompt';
 import { AgentInboxMidTurn, hostOptions, type QueuedMessage } from './agentInboxMidTurn';
@@ -187,7 +188,11 @@ export class AgentInbox {
       this.queue.splice(i, 1);
       // Taken back before it started, so its sender is told now, not at the bound.
       this.settle(item, { kind: 'refused', error: 'the message was withdrawn' });
-      if (item.options?.sender) this.host.onAgentTurnCancelled?.(item.options);
+      if (item.options?.sender)
+        logDetachedRejection(
+          this.host.onAgentTurnCancelled?.(item.options),
+          'report a cancelled agent turn',
+        );
       removed++;
     }
     if (removed > 0) {

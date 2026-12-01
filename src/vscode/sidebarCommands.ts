@@ -6,6 +6,7 @@ import { ModelManagerPanel } from '../sidebar/modelManager/ModelManagerPanel';
 import { MonitorPanel, type MonitorPanelOptions } from '../monitor/MonitorPanel';
 import { setModelServerReadyListener } from '../backend/modelServerReady';
 import type { ControlStats } from '../backend/controlStats';
+import { logDetachedRejection } from '../util/detachedPromise';
 
 export interface SidebarCommandDeps {
   pool: IBackendPool;
@@ -81,7 +82,7 @@ export function registerSidebarCommands(
     ),
 
     vscode.commands.registerCommand('forge.newChat', () => {
-      deps.sidebar.newConversation();
+      logDetachedRejection(deps.sidebar.newConversation(), 'open a new chat');
     }),
   );
 

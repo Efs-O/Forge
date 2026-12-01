@@ -14,6 +14,7 @@ import { listMemoryKeys } from '../tools/memoryTools';
 import { ConversationRetentionScheduler } from './ConversationRetentionScheduler';
 import { ConversationTabs } from './ConversationTabs';
 import type { SidebarHost, SidebarParts } from './sidebarWiring';
+import { logDetachedRejection } from '../util/detachedPromise';
 
 interface ConversationTabsWiringDeps {
   host: SidebarHost;
@@ -66,7 +67,8 @@ export function wireConversationTabs(deps: ConversationTabsWiringDeps): {
     baseOf: host.baseOf,
     refreshUi: (options) => {
       if (options?.pointerOnly) host.persistActiveId();
-      else if (!options?.sessionPersisted) host.persistSession();
+      else if (!options?.sessionPersisted)
+        logDetachedRejection(host.persistSession(), 'save chat state');
       host.postModels();
       host.postSessionSync();
       host.postTokenBudget();

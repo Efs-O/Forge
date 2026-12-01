@@ -36,6 +36,7 @@ import {
   type TellBatch,
 } from './undeliveredTells';
 import { getLogger } from '../util/logger';
+import { logDetachedRejection } from '../util/detachedPromise';
 
 const log = getLogger();
 
@@ -158,7 +159,7 @@ export async function runSendChain({
             nextOptions,
           );
         } finally {
-          deps.persistSession();
+          logDetachedRejection(deps.persistSession(), 'save chat state');
           deps.postSessionSync();
           sessionLogs.flushSessionLog(conv.id);
         }

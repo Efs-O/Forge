@@ -42,6 +42,7 @@ import { GateEventLog } from './gateEventLog';
 import { opResetReportedContext } from './ConversationOps';
 import { snapshotRepoState } from './repoSnapshot';
 import { listMemoryKeys } from '../tools/memoryTools';
+import { logDetachedRejection } from '../util/detachedPromise';
 import { resolveRequestModel } from '../config/ConfigResolver';
 import { createCompactionCounter } from './compactionCounter';
 import { reasoningReserve } from '../util/contextBudget';
@@ -295,12 +296,12 @@ export function wireSidebar(host: SidebarHost, parts: SidebarParts): SidebarRunt
       const on = !agentLoop.getClankerMode(conversationId);
       // The queue writes the chat's record; this save is the only one a toggle gets.
       agentLoop.setClankerMode(conversationId, on);
-      host.persistSession(conversationId);
+      logDetachedRejection(host.persistSession(conversationId), 'save chat state');
       return on;
     },
     setClankerMode: (conversationId, on) => {
       agentLoop.setClankerMode(conversationId, on);
-      host.persistSession(conversationId);
+      logDetachedRejection(host.persistSession(conversationId), 'save chat state');
     },
     resetApprovals: (conversationId) => tabs.resetApprovals(conversationId),
   });
@@ -322,7 +323,7 @@ export function wireSidebar(host: SidebarHost, parts: SidebarParts): SidebarRunt
   // Flushed per round too: a mesh run is one turn that can last an hour, and
   // a log written only at turn end showed nothing of it while it ran.
   agentLoop.setTranscriptChangedListener((convId) => {
-    host.persistSession(convId);
+    logDetachedRejection(host.persistSession(convId), 'save chat state');
     host.postSessionSync();
     send.sessionLogs.flushSessionLog(convId, true);
   });

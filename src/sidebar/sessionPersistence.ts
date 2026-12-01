@@ -341,7 +341,7 @@ export function loadSidebarSession(
       }
     }
 
-    persistMemento(workspaceState, HISTORY_KEY_LEGACY, undefined);
+    void persistMemento(workspaceState, HISTORY_KEY_LEGACY, undefined);
     archive?.overflow.list([
       ...conversations.map((conversation) => conversation.id),
       ...(d?.history ?? []).map((conversation) => conversation.id),
@@ -369,7 +369,7 @@ export function loadSidebarSession(
     const migrated = migrateLegacyHistory(legacy);
     // Preserve the legacy record until a later successful cleanup. Clearing it
     // here could erase the only durable copy when the replacement hits quota.
-    persistMemento(workspaceState, SESSION_KEY_V1, runtimeToPersisted(migrated));
+    void persistMemento(workspaceState, SESSION_KEY_V1, runtimeToPersisted(migrated));
     archive?.overflow.list(migrated.conversations.map((conversation) => conversation.id));
     return indexSession(migrated, archive);
   }
@@ -491,7 +491,7 @@ export function saveSidebarSession(
  * cost a visible second. See `docs/plans/SIDEBAR_SWITCH_LATENCY_PLAN.md`.
  */
 export function saveActiveConversationId(workspaceState: Memento, id: string): void {
-  persistMemento(workspaceState, ACTIVE_ID_KEY, id);
+  void persistMemento(workspaceState, ACTIVE_ID_KEY, id);
 }
 
 /** Tab list + transcripts for authoritative webview sync. */

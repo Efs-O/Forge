@@ -370,6 +370,6 @@ export class SessionContentSearch {
    * the staleness guard mean something.
    */
   private post(view: vscode.WebviewView, msg: HostToWebview): void {
-    view.webview.postMessage(msg);
+    void view.webview.postMessage(msg);
   }
 }

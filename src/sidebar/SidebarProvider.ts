@@ -8,6 +8,7 @@ import type { ConversationRuntime, SidebarRuntime } from './sessionTypes';
 import type { CliSessionRegistry } from '../agents/CliSessionRegistry';
 import type { HistoryArchive } from './HistoryArchive';
 import { loadSidebarSession, saveActiveConversationId, saveSidebarSession } from './sessionTypes';
+import { logDetachedRejection } from '../util/detachedPromise';
 import { CheckpointStack } from '../checkpoint/CheckpointStack';
 import { ToolRegistry } from '../tools/ToolRegistry';
 import type { KeepUndoCodeLensProvider } from './KeepUndoCodeLens';
@@ -256,7 +257,7 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
       ...(this.historyArchive ? { overflow: this.historyArchive.overflow } : {}),
     });
     this.agentLoop.restoreSessionTimers(this.sidebar);
-    this.persistSession();
+    logDetachedRejection(this.persistSession(), 'save chat state');
     this.webviewActions = createProviderWebviewActions({
       post: (out) => this.post(out),
       postModels: () => this.postModels(),
@@ -415,7 +416,7 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
   };
   private readonly webviewQueue = new WebviewQueueState();
   private post(msg: HostToWebview): void {
-    this.view?.webview.postMessage(msg);
+    void this.view?.webview.postMessage(msg);
     const row = statusRowProgress(msg, (id) => this.agentLoop.isStreamingConv(id));
     if (row) this.agentLoop.reportProgress(row);
   }
@@ -453,7 +454,7 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
   /** A forgotten workspace memory must also leave already-saved compaction snapshots. */
   forgetMemoryKey(_key: string): void {
     if (retainSessionMemoryKeys(this.sidebar, listMemoryKeys(this.workspaceState))) {
-      this.persistSession();
+      logDetachedRejection(this.persistSession(), 'save chat state');
       this.postSessionSync();
     }
   }

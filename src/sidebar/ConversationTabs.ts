@@ -36,6 +36,7 @@ import {
   type TitleSource,
 } from './sessionTypes';
 import { getLogger } from '../util/logger';
+import { logDetachedRejection } from '../util/detachedPromise';
 import type { ArchivedSessions } from './ArchivedSessions';
 import type { ConversationRetentionScheduler } from './ConversationRetentionScheduler';
 import { persistedToRuntime } from './sessionPersistence';
@@ -108,7 +109,7 @@ export class ConversationTabs {
     if (!conv) {
       const fresh = createDefaultSession();
       this.deps.setSidebar(fresh);
-      this.deps.persistSession();
+      logDetachedRejection(this.deps.persistSession(), 'save chat state');
       conv = fresh.conversations[0];
     }
     return conv;
@@ -144,7 +145,7 @@ export class ConversationTabs {
     this.deps.setSidebar(result.sidebar);
     this.deps.retention.refresh();
     if (options.activate === false) {
-      this.deps.persistSession();
+      logDetachedRejection(this.deps.persistSession(), 'save chat state');
       this.deps.postSessionSync();
     } else {
       this.deps.failureTracker.reset(result.newId);
@@ -189,7 +190,7 @@ export class ConversationTabs {
     if (!updated) return false;
     if (id === this.deps.getSidebar().activeConversationId) this.deps.refreshUi();
     else {
-      this.deps.persistSession();
+      logDetachedRejection(this.deps.persistSession(), 'save chat state');
       this.deps.postSessionSync();
     }
     return true;
@@ -453,7 +454,7 @@ export class ConversationTabs {
     this.deps.retention.markActivity(id);
     this.deps.retention.refresh();
     if (options.activate === false) {
-      this.deps.persistSession();
+      logDetachedRejection(this.deps.persistSession(), 'save chat state');
       this.deps.postSessionSync();
     } else {
       if (result.activeModelOverride) this.deps.setActiveModel(result.activeModelOverride);

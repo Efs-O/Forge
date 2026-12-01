@@ -215,7 +215,11 @@ export class BaileysWhatsAppChannel implements RemoteChannel {
     const socket = this.socket;
     this.socket = undefined;
     this.connected = false;
-    socket?.end(new Error('Forge WhatsApp transport stopped.'));
+    void socket?.end(new Error('Forge WhatsApp transport stopped.')).catch((err: unknown) => {
+      this.options.onError(
+        `Forge WhatsApp socket close failed: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    });
   }
 }
 

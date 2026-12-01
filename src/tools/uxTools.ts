@@ -315,11 +315,11 @@ export function makeShowNotificationTool(): RegisteredTool {
       const message = args['message'] as string;
       const level = (args['level'] as NotifLevel | undefined) ?? 'info';
       if (level === 'error') {
-        vscode.window.showErrorMessage(message);
+        void vscode.window.showErrorMessage(message);
       } else if (level === 'warning') {
-        vscode.window.showWarningMessage(message);
+        void vscode.window.showWarningMessage(message);
       } else {
-        vscode.window.showInformationMessage(message);
+        void vscode.window.showInformationMessage(message);
       }
       return 'Shown.';
     },
