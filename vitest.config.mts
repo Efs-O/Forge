@@ -33,6 +33,9 @@ const SERIAL_SUITES = [
   // Local Windows full CI run 2026-12-01: the cohort test whose member artifact
   // could not be persisted took 4.7 s against the 5 s default.
   'test/unit/AgentReplyBatch.test.ts',
+  // Local Windows full CI runs 2026-12-01 (twice): timed out at 5 s under
+  // parallel CPU load; passes in ~50 ms standalone.
+  'test/unit/ApprovalKeyWalls.test.ts',
   'test/unit/AgentToAgentRelay.test.ts',
   'test/unit/AtomicWrite.test.ts',
   'test/unit/AtomicWriteAsync.test.ts',

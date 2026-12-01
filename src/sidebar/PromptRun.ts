@@ -286,34 +286,36 @@ export async function runPromptToMarkdown(
       let finishReason: string | null = null;
       let toolCalls: ToolCall[] = [];
       await new Promise<void>((resolve, reject) => {
-        streamModelChatCompletion(
-          target.baseUrl,
-          request,
-          selectedModel,
-          {
-            onToken: (token) => {
-              content += token;
+        void Promise.resolve(
+          streamModelChatCompletion(
+            target.baseUrl,
+            request,
+            selectedModel,
+            {
+              onToken: (token) => {
+                content += token;
+              },
+              onReasoning: (token) => {
+                reasoningChars += token.length;
+              },
+              onDone: (reason) => {
+                finishReason = reason;
+                resolve();
+              },
+              onError: reject,
+              onToolCalls: (calls) => {
+                toolCalls = calls;
+              },
+              onToolCallProgress: (progress) => {
+                const msg = conversationId
+                  ? toolCallProgressMsg(progress, conversationId)
+                  : undefined;
+                if (msg) ctx.post?.(msg);
+              },
             },
-            onReasoning: (token) => {
-              reasoningChars += token.length;
-            },
-            onDone: (reason) => {
-              finishReason = reason;
-              resolve();
-            },
-            onError: reject,
-            onToolCalls: (calls) => {
-              toolCalls = calls;
-            },
-            onToolCallProgress: (progress) => {
-              const msg = conversationId
-                ? toolCallProgressMsg(progress, conversationId)
-                : undefined;
-              if (msg) ctx.post?.(msg);
-            },
-          },
-          ctrl.signal,
-          target.apiKey,
+            ctrl.signal,
+            target.apiKey,
+          ),
         ).catch(reject);
       });
       // PromptRun has no conversation outcome; the stream resolved successfully.
