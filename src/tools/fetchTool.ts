@@ -93,8 +93,7 @@ export function makeWebFetchTool(dependencies: WebFetchDependencies = {}): Regis
         name: 'web_fetch',
         description:
           'Fetch a public web page and return its text content (HTML stripped). ' +
-          'Refuses a host that resolves to a local, private or reserved address ' +
-          '(localhost, a LAN, an internal network).',
+          'Refuses hosts that resolve to a local or private address (localhost, a LAN).',
         parameters: {
           type: 'object',
           properties: {

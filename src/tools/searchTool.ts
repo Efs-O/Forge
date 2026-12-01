@@ -35,9 +35,7 @@ export function makeWebSearchTool(
       type: 'function',
       function: {
         name: 'web_search',
-        description:
-          'Search the web. Omit `provider` to use the configured one; if one provider returns ' +
-          'nothing, retry with the other.',
+        description: 'Search the web. If one provider returns nothing, retry with the other.',
         parameters: {
           type: 'object',
           properties: {
@@ -45,7 +43,7 @@ export function makeWebSearchTool(
             provider: {
               type: 'string',
               enum: SEARCH_PROVIDERS,
-              description: 'Provider for this search. Omit it to use the configured one.',
+              description: 'Provider for this search; omit to use the default.',
             },
           },
           required: ['query'],

@@ -283,8 +283,7 @@ describe('load_skill', () => {
         name: {
           type: 'string',
           minLength: 1,
-          description:
-            'The skill to open, exactly as spelled in the skill catalog in your prompt.',
+          description: 'The skill to open, exactly as the catalog names it.',
         },
       },
       required: ['name'],
