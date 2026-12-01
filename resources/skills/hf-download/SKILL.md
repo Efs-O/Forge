@@ -11,8 +11,8 @@ each file of 64 MiB or more into parallel HTTP range requests and reaches
 80-104 MB/s. It uses the Python standard library only, so any `python` runs it,
 and it needs no Forge window open.
 
-Run the script by the absolute path `load_skill` returned for it — the folder is
-inside Forge's install folder, so do not guess at it:
+Run the script by its absolute path: the scripts are in `scripts/` relative to the folder
+this `SKILL.md` lives in, so build that path from this file's folder rather than guessing:
 
 ```text
 python <skill folder>/scripts/hf_parallel_dl.py REPO [FILES...] --dest DIR [options]

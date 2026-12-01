@@ -45,16 +45,18 @@ const MESH_STATE_TOKEN = '__FORGE_MESH_STATE__';
 /**
  * The note body, before the markers and before substitution.
  *
- * Static on purpose: `test/unit/AgentBusVerbDocs.test.ts` reads it to check
- * that every verb `forge.sh` prints in its usage header is named here, the
- * same guard that already covers `BUS_README` and `README.md`. A note
- * generated at runtime from the header would always agree with itself and
- * prove nothing.
+ * Static on purpose: it is a constant, so `test/unit/ForgeInstructionsLoader.test.ts`
+ * can compare it with a fixture and say the note a workspace gets is the one the
+ * owner read.
  *
- * Contents are the F6 list: where the live reference is, the whole command
- * inventory, identity, model selection, accepted-vs-answered, the real state
- * and how to turn it off, the Windows prerequisite, and how to verify real
- * Forge execution instead of a model echo.
+ * Contents are the F6 list minus the bus how-to: the guard line, the workspace
+ * memories, one line pointing at the skill, the delegation policy, the real state
+ * and how to turn it off, and the approval rules. The command inventory, identity,
+ * accepted-vs-answered, the Windows prerequisite and the cross-machine bridge
+ * moved to `resources/agent-skills/forge-agent-bus/SKILL.md` on 2026-12-01, so an
+ * agent pays for them only when it intends to message Forge.
+ * `test/unit/AgentBusVerbDocs.test.ts` checks the verbs against that file, and
+ * `test/unit/ForgeAgentBusSkill.test.ts` pins it byte for byte.
  */
 export const AGENT_NOTE_TEMPLATE = agentNoteText;
 

@@ -67,6 +67,10 @@ skills-lab/**
 !resources/skills/**/SKILL.md
 !resources/skills/**/*.md
 !resources/skills/**/*.py
+# The CLI-agent-only skills (`resources/agent-skills/`): `forge-agent-bus` is the
+# how-to the workspace agent note points at, so an installed extension without it
+# leaves a CLI agent with a pointer to nothing. Same `**/*.md` strip as above.
+!resources/agent-skills/**/SKILL.md
 # The shipped coding-tips table (`resources/tips/`): `**/*.md` below the root strips
 # it, and an agent that cannot see the table re-makes the mistakes it lists. The VSIX
 # contents are checked by `test/unit/CodingTipsInjection.test.ts`.

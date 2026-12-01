@@ -12,8 +12,8 @@ because each stage prints numbers.
 
 Nothing in this folder knows a machine: no install path, no drive letter, no GPU
 name. Scripts next to this file are `scripts/find_blender.py`, `scripts/bkit.py`,
-`scripts/image_stats.py`, `scripts/smoke.py` — substitute the folder `load_skill`
-prints for `<skill>` below.
+`scripts/image_stats.py`, `scripts/smoke.py` — substitute the folder this `SKILL.md`
+lives in for `<skill>` below.
 
 ## The method
 

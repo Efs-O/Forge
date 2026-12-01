@@ -3,7 +3,8 @@
  * looks, or a session that follows the shipped instruction still cannot use
  * them. `README.md` is the store page; `BUS_README` is the text Forge writes
  * into `~/.forge/agent-bus`, and the optional agent note tells a session to
- * read that file first. Surface H of the 2026-10-26 laptop audit found
+ * load the `forge-agent-bus` skill, which holds the verb list itself. Surface H
+ * of the 2026-10-26 laptop audit found
  * `remote-ask` and `remote-notify` shipped in the client's own usage header
  * and named in neither place, so an agent told to "read the header" learned the
  * words and nothing about what they do, and `forge.sh wait` was in the store
@@ -29,9 +30,16 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { describe, expect, it } from 'vitest';
 import { BUS_README, CLIENT_SCRIPT } from '../../src/agentBus/busContent';
-import { AGENT_NOTE_TEMPLATE } from '../../src/agentBus/agentMeshNote';
 
 const root = path.resolve(__dirname, '..', '..');
+/** The `forge-agent-bus` skill. The bus how-to — the verb list, identity, the
+ *  Windows Git Bash rule — moved out of the workspace note into this file on
+ *  2026-12-01, so every check below that used to read the note for bus wording
+ *  reads the skill; the note keeps one line pointing at it. */
+const AGENT_BUS_SKILL = fs.readFileSync(
+  path.join(root, 'resources', 'agent-skills', 'forge-agent-bus', 'SKILL.md'),
+  'utf8',
+);
 
 /** The verbs `usage()` prints: the leading comment block up to its first
  *  non-comment line, read at test time because the client is rewritten on
@@ -100,14 +108,17 @@ describe('every client verb is named where a reader looks', () => {
     expect(missing.map((verb) => `README.md is silent about forge.sh ${verb}`)).toEqual([]);
   });
 
-  // The note Forge writes into a workspace's AGENTS.md / CLAUDE.md is the
-  // third place a reader looks, and the only one a *future* agent session
-  // reads by itself: the laptop audit's F9 finding was that a session with no
-  // prior knowledge could not discover the bridge at all. Same rule as the two
-  // above — the template is a constant, so this reads it exactly as written.
-  it('names every one of them in the workspace agent note', () => {
-    const missing = verbs.filter((verb) => !namesTheVerb(AGENT_NOTE_TEMPLATE, verb));
-    expect(missing.map((verb) => `the agent note is silent about forge.sh ${verb}`)).toEqual([]);
+  // The `forge-agent-bus` skill is the third place a reader looks: the note
+  // Forge writes into a workspace's AGENTS.md / CLAUDE.md no longer carries the
+  // verbs, it names the skill, and a session that follows that line loads this
+  // file. The laptop audit's F9 finding was that a session with no prior
+  // knowledge could not discover the bridge at all. Same rule as the two above —
+  // the skill is a shipped constant, so this reads it exactly as written.
+  it('names every one of them in the forge-agent-bus skill', () => {
+    const missing = verbs.filter((verb) => !namesTheVerb(AGENT_BUS_SKILL, verb));
+    expect(
+      missing.map((verb) => `the forge-agent-bus skill is silent about forge.sh ${verb}`),
+    ).toEqual([]);
   });
 });
 
@@ -136,7 +147,7 @@ describe('every client flag is named in the bus README', () => {
     );
   });
 
-  it('explains next-tool-round delivery and steer in the README and client header', () => {
+  it('explains next-tool-round delivery and steer in the README, client header and bus skill', () => {
     expect(BUS_README).toContain(
       'A `say` to a busy chat is read at its next tool round; its answer',
     );
@@ -144,16 +155,16 @@ describe('every client flag is named in the bus README', () => {
       'A say to a busy chat is read at its next tool round; its answer arrives when the turn ends;',
     );
     expect(CLIENT_SCRIPT).toContain('A chat you start with --new runs in Clanker mode');
-    expect(AGENT_NOTE_TEMPLATE).toContain(
+    expect(AGENT_BUS_SKILL).toContain(
       'A `say` to a busy chat is read at its next tool round; its answer arrives when',
     );
-    expect(AGENT_NOTE_TEMPLATE).toContain(
+    expect(AGENT_BUS_SKILL).toContain(
       'the turn ends; use `steer` only to stop the current work.',
     );
   });
 
-  it('keeps the agent-note reload verb exact', () => {
-    expect(AGENT_NOTE_TEMPLATE.split('\n').find((line) => line.includes('reload <your-name>'))).toBe(
+  it('keeps the bus-skill reload verb exact', () => {
+    expect(AGENT_BUS_SKILL.split('\n').find((line) => line.includes('reload <your-name>'))).toBe(
       '- `reload <your-name> --to <chat> [--reopen-claude <sessionId>]`: reload the VS Code window that holds that chat, so a newly installed VSIX takes effect; it refuses while a turn runs there unless you add `--force`; reopens that idle Claude Code session\'s tab after the reload; a watcher session must still message it awake.',
     );
   });

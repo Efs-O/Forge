@@ -110,7 +110,7 @@
     ],
     "general": [
       {
-        "file": "src/agentBus/agentNote.md",
+        "file": "resources/agent-skills/forge-agent-bus/SKILL.md",
         "anchor": "**Read before first use:**"
       },
       {

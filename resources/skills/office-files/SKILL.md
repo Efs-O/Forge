@@ -10,7 +10,7 @@ Three jobs this always repeats: **read** an Office file, **change** text in one,
 say when to touch the screen at all.
 
 Every command below spells its script path as `<skill folder>` — substitute the folder
-this `SKILL.md` lives in, which `load_skill` prints. Nothing in these scripts knows a
+this `SKILL.md` lives in. Nothing in these scripts knows a
 machine: no home folder, no drive letter, no user name.
 
 ## 1. Read it without opening it

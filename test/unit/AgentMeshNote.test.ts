@@ -57,26 +57,18 @@ describe('the agent note body', () => {
     expect(note).toContain('delete everything between them');
   });
 
-  it('says that an accepted message is not an answer', () => {
-    // The laptop audit's F8/F9 complaint was that a caller reported success on
-    // a 202 without reading the verdict back.
-    expect(note).toContain('Accepted is not answered');
-    expect(note).toContain('202');
-  });
-
-  it('explains Clanker for new chats and busy-chat turn-end behavior', () => {
-    expect(note).toContain('A chat you start with `--new` runs in Clanker');
+  // The bus how-to — the verbs, identity, accepted-vs-answered, the Clanker and
+  // next-tool-round rules, the Windows Git Bash rule and the cross-machine
+  // bridge — moved to `resources/agent-skills/forge-agent-bus/SKILL.md` on
+  // 2026-12-01. That file is pinned byte-for-byte by `ForgeAgentBusSkill.test.ts`
+  // and its verbs against the client's usage header by `AgentBusVerbDocs.test.ts`,
+  // so the note's own job here is the pointer line and nothing else.
+  it('points at the forge-agent-bus skill instead of carrying the bus how-to', () => {
     expect(note).toContain(
-      'A `say` to a busy chat is read at its next tool round; its answer arrives when',
+      '**Messaging Forge or another agent.** Load the `forge-agent-bus` skill before you run',
     );
-    expect(note).toContain('the turn ends; use `steer` only to stop the current work.');
-    expect(note).toContain('--caption-file` reads');
-    expect(note).toContain('the Telegram caption text from that file.');
-  });
-
-  it('names the Windows prerequisite instead of assuming bash', () => {
-    expect(note).toContain('Git');
-    expect(note).toContain('WSL');
+    expect(note).not.toContain('**Identity, not a name.**');
+    expect(note).not.toContain('## Cross-machine agent bridge');
   });
 
   it('tells a CLI agent to plan and review, and to delegate the implementing', () => {
@@ -111,12 +103,12 @@ describe('the agent note body', () => {
     expect(user).not.toContain('Who does what');
     expect(user).not.toContain('delegate the implementing');
     expect(user).toContain(NOTE_STATE_ANCHOR);
-    expect(user).toContain('**Windows.**');
+    expect(user).toContain('**Messaging Forge or another agent.**');
     // The workspace copy keeps the policy and everything around it.
     expect(note).toContain('Who does what');
     expect(note).toContain('delegate the implementing');
     expect(note).toContain(NOTE_STATE_ANCHOR);
-    expect(note).toContain('**Windows.**');
+    expect(note).toContain('**Messaging Forge or another agent.**');
   });
 
   it('refuses a user copy that kept any line of the delegation list', () => {
@@ -125,16 +117,16 @@ describe('the agent note body', () => {
     expect(buildAgentMeshNote(facts, 'user')).not.toContain('fresh Forge chat per');
   });
 
-  it('keeps every verb in the user-wide copy: cutting the policy cuts no commands', () => {
+  it('keeps the pointer and the approval rules in the user-wide copy: cutting the policy cuts nothing else', () => {
+    // The verbs themselves are in the `forge-agent-bus` skill now, pinned whole
+    // by `ForgeAgentBusSkill.test.ts`; what the cut must not lose is the line
+    // that points there and the approval text that follows the state paragraph.
     const user = buildAgentMeshNote(facts, 'user');
-    for (const verb of [
-      'say <your-name>',
-      'send <your-name>',
-      'reply <id>',
-      'steer <your-name>',
-      'stop <your-name>',
+    for (const text of [
+      'Load the `forge-agent-bus` skill before you run',
+      'Approval rules are separate from permission settings.',
     ]) {
-      expect(user).toContain(verb);
+      expect(user).toContain(text);
     }
   });
 

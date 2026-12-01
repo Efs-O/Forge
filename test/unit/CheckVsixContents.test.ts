@@ -39,6 +39,7 @@ const todaysFiles = [
   'resources/media/music_analyze.py',
   'resources/skills/video-clip/SKILL.md',
   'resources/skills/music-track/SKILL.md',
+  'resources/agent-skills/forge-agent-bus/SKILL.md',
   'resources/tips/CODING_TIPS.md',
   'resources/instructions/FORGE.starter.md',
 ];
@@ -67,11 +68,13 @@ describe('VSIX contents allow-list', () => {
         'ci-b.log',
         '.pytest_cache/v/cache/nodeids',
         'resources/skills/x/__pycache__/a.pyc',
+        'resources/agent-skills/x/__pycache__/a.pyc',
       ]),
     ).toEqual([
       'ci-b.log',
       '.pytest_cache/v/cache/nodeids',
       'resources/skills/x/__pycache__/a.pyc',
+      'resources/agent-skills/x/__pycache__/a.pyc',
     ]);
   });
 

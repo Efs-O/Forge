@@ -38,6 +38,7 @@ const ALLOW_LIST = [
   'resources/media/music_sa3.py',
   'resources/media/music_analyze.py',
   'resources/skills/**',
+  'resources/agent-skills/**',
   'resources/tips/CODING_TIPS.md',
   'resources/instructions/FORGE.starter.md',
 ];
@@ -56,6 +57,7 @@ const REQUIRED_VSIX_FILES = [
   'resources/skills/blender/SKILL.md',
   'resources/skills/video-clip/SKILL.md',
   'resources/skills/music-track/SKILL.md',
+  'resources/agent-skills/forge-agent-bus/SKILL.md',
   'resources/tips/CODING_TIPS.md',
   'resources/instructions/FORGE.starter.md',
 ];

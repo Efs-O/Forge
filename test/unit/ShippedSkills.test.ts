@@ -20,10 +20,11 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { describe, expect, it } from 'vitest';
-import { discoverSkills, parseSkillManifest } from '../../src/skills/discover';
+import { discoverSkills, MAX_SKILL_DESCRIPTION_CHARS, parseSkillManifest } from '../../src/skills/discover';
 
 const REPO_ROOT = path.resolve(__dirname, '..', '..');
 const SKILLS_ROOT = path.join(REPO_ROOT, 'resources', 'skills');
+const AGENT_SKILLS_ROOT = path.join(REPO_ROOT, 'resources', 'agent-skills');
 const LAB_SKILLS_ROOT = path.join(REPO_ROOT, 'skills-lab');
 // The account's own profile, not the throwaway home `tempGuard.setup.ts` gives a
 // test file: what this compares is the `hf-download` skill the operator installed
@@ -52,6 +53,14 @@ function labFolders(): string[] {
   if (!fs.existsSync(LAB_SKILLS_ROOT)) return [];
   return fs
     .readdirSync(LAB_SKILLS_ROOT, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => entry.name);
+}
+
+function agentSkillFolders(): string[] {
+  if (!fs.existsSync(AGENT_SKILLS_ROOT)) return [];
+  return fs
+    .readdirSync(AGENT_SKILLS_ROOT, { withFileTypes: true })
     .filter((entry) => entry.isDirectory())
     .map((entry) => entry.name);
 }
@@ -182,6 +191,7 @@ describe('resources/skills/ (the shipped skill folder)', () => {
     expect(ignore).toContain('!resources/skills/**/SKILL.md');
     expect(ignore).toContain('!resources/skills/**/*.py');
     expect(ignore).toContain('!resources/skills/**/*.md');
+    expect(ignore).toContain('!resources/agent-skills/**/SKILL.md');
   });
 
   it('the starter FORGE.md a new workspace gets points at skills, not the retired folder', () => {
@@ -203,6 +213,39 @@ describe('resources/skills/ (the shipped skill folder)', () => {
     expect(
       fs.existsSync(path.join(REPO_ROOT, 'test', 'unit', 'ShippedHelperScripts.test.ts')),
     ).toBe(false);
+  });
+});
+
+describe('resources/agent-skills/ (skills installed for the CLI agents, never for Forge)', () => {
+  it('holds forge-agent-bus, the skill the workspace agent note points at', () => {
+    // `src/agentBus/agentNote.md` says to load this skill before running
+    // `forge.sh`; a note that points at a folder the release does not ship would
+    // send every CLI agent to a file that is not there.
+    expect(agentSkillFolders()).toContain('forge-agent-bus');
+  });
+
+  it('every folder parses with the real loader, name equal to the folder name', () => {
+    // The same discovery check as the shipped root. `discover.ts` never reads this
+    // root for Forge's own model — that is the reason the folder is separate — so
+    // this test and the install path are the only things that keep a half-written
+    // CLI skill from shipping.
+    const discovered = discoverSkills([{ kind: 'shipped', directory: AGENT_SKILLS_ROOT }]);
+    expect(discovered.skipped.map((skip) => `${skip.name}: ${skip.reason}`)).toEqual([]);
+    const found = discovered.skills.map((entry) => entry.name).sort();
+    expect(found).toEqual(agentSkillFolders().sort());
+  });
+
+  it('every SKILL.md has frontmatter whose name matches its folder, and a description the catalog can carry', () => {
+    for (const folder of agentSkillFolders()) {
+      const manifestPath = path.join(AGENT_SKILLS_ROOT, folder, 'SKILL.md');
+      expect(fs.existsSync(manifestPath), `${folder}/SKILL.md missing`).toBe(true);
+      const parsed = parseSkillManifest(fs.readFileSync(manifestPath, 'utf8'), folder);
+      expect(parsed.ok, `${folder}: ${parsed.ok ? '' : parsed.reason}`).toBe(true);
+      if (!parsed.ok) continue;
+      // Claude Code and Codex list skills on one line each, so a longer
+      // description is cut off at the reader's end, not here.
+      expect(parsed.description.length).toBeLessThanOrEqual(MAX_SKILL_DESCRIPTION_CHARS);
+    }
   });
 });
 
