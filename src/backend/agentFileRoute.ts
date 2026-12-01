@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { codePointLength } from '../util/codePoints';
 import type { RemoteFileSendResult } from '../remote/types';
-import { agentSenderSchema, type AgentSender } from '../agentLinks/chatAgentLinks';
+import { agentSenderSchema, type AgentSender } from '../agentMesh/links/chatAgentLinks';
 import { ConversationIdSchema } from './agentMessageOptions';
 
 const AgentFileRequestSchema = z

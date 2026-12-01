@@ -1,4 +1,4 @@
-import type { AgentSender } from '../agentLinks/chatAgentLinks';
+import type { AgentSender } from '../agentMesh/links/chatAgentLinks';
 import { AgentRouteHttpError } from './agentRouteFields';
 import type { AgentRelayResult, AgentRoutesDeps } from './agentRoutesDeps';
 

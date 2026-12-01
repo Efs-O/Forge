@@ -10,9 +10,9 @@ import * as http from 'http';
 import * as os from 'os';
 import * as path from 'path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { setSelfWindow } from '../../src/agentBus/selfWindow';
-import { peerRequest } from '../../src/agentBus/peerHttp';
-import { writeWindowEndpoint } from '../../src/agentBus/windowEndpoints';
+import { setSelfWindow } from '../../src/agentMesh/bus/selfWindow';
+import { peerRequest } from '../../src/agentMesh/bus/peerHttp';
+import { writeWindowEndpoint } from '../../src/agentMesh/bus/windowEndpoints';
 import {
   chatLabel,
   discoverPeers,

@@ -11,14 +11,14 @@
  * `AgentRouteHttpError` thrown here still reaches the router's status mapping.
  */
 import type * as http from 'http';
-import { MAX_INBOUND_CHARS, forgeInboundPrompt } from '../agentBus/busContent';
-import type { AgentInbox, InboxMessageOptions } from '../agentBus/agentInbox';
+import { MAX_INBOUND_CHARS, forgeInboundPrompt } from '../agentMesh/bus/busContent';
+import type { AgentInbox, InboxMessageOptions } from '../agentMesh/bus/agentInbox';
 import {
   ADMISSION_WAIT_MS,
   createAdmissionReceiptWaiter,
   type AgentAdmissionReceipt,
-} from '../agentBus/agentAdmissionReceipt';
-import type { AgentSender } from '../agentLinks/chatAgentLinks';
+} from '../agentMesh/bridge/agentAdmissionReceipt';
+import type { AgentSender } from '../agentMesh/links/chatAgentLinks';
 import {
   AgentRouteHttpError as HttpError,
   requireText,

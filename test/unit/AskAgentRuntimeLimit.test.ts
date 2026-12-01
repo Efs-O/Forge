@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { makeAskAgentRuntime } from '../../src/agentLinks/askAgentRuntime';
-import { codexThreadIsLive } from '../../src/agentLinks/codexThreadLiveness';
+import { makeAskAgentRuntime } from '../../src/agentMesh/links/askAgentRuntime';
+import { codexThreadIsLive } from '../../src/agentMesh/links/codexThreadLiveness';
 import type { CliAgentDriver } from '../../src/agents/CliAgentDriver';
 import { AgentLinksConfigSchema } from '../../src/config/agentBusSchema';
 import type { ForgeConfig } from '../../src/config/types';
-import type { AgentLink } from '../../src/agentLinks/chatAgentLinks';
+import type { AgentLink } from '../../src/agentMesh/links/chatAgentLinks';
 
-vi.mock('../../src/agentBus/agentBus', () => ({
+vi.mock('../../src/agentMesh/bus/agentBus', () => ({
   busPaths: () => ({ root: '/bus', inbox: '/bus/inbox', outbox: '/bus/outbox', endpoint: '/bus/endpoint', script: '/bus/forge.sh' }),
   clearExchange: vi.fn(),
   ensureBus: vi.fn(),
@@ -16,11 +16,11 @@ vi.mock('../../src/agentBus/agentBus', () => ({
   withdrawQuestion: vi.fn(),
   writeQuestion: vi.fn(),
 }));
-vi.mock('../../src/agentBus/codexDelivery', () => ({
+vi.mock('../../src/agentMesh/bus/codexDelivery', () => ({
   codexMessage: vi.fn(() => 'message'),
   queueToCodex: vi.fn(async () => undefined),
 }));
-vi.mock('../../src/agentLinks/codexThreadLiveness', () => ({
+vi.mock('../../src/agentMesh/links/codexThreadLiveness', () => ({
   codexThreadIsLive: vi.fn(),
 }));
 

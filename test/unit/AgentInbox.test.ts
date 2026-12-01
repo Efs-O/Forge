@@ -8,8 +8,8 @@ import {
   type BusTurnEnd,
   type InboxHost,
   type InboxMessageOptions,
-} from '../../src/agentBus/agentInbox';
-import { parseForgeInboundPrompt } from '../../src/agentBus/busContent';
+} from '../../src/agentMesh/bus/agentInbox';
+import { parseForgeInboundPrompt } from '../../src/agentMesh/bus/busContent';
 
 const tick = (ms = 20): Promise<void> => new Promise((r) => setTimeout(r, ms));
 

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { makeAskAgentPanelOpener } from '../../src/agentLinks/askAgentRuntime';
+import { makeAskAgentPanelOpener } from '../../src/agentMesh/links/askAgentRuntime';
 
 const vscodeMock = vi.hoisted(() => ({ parse: vi.fn((value: string) => value) }));
 vi.mock('vscode', async (importOriginal) => ({

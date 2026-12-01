@@ -1,16 +1,16 @@
 import * as path from 'path';
-import { busPaths } from '../agentBus/agentBus';
+import { busPaths } from '../agentMesh/bus/agentBus';
 import type {
   BusTurnEnd,
   ChatTargetSelection,
   ForgeSteerResult,
   InboxMessageOptions,
-} from '../agentBus/agentInbox';
-import { BUS_TARGET_SCAN, busTargetConversation } from '../agentBus/busTarget';
-import { parseForgeInboundPrompt } from '../agentBus/busContent';
-import { EXCHANGES_LOG_NAME, readEvents } from '../agentMesh/exchangeLog';
-import { agentDisplayName, type AgentSenderMetadata } from '../agentLinks/chatAgentLinks';
-import { chatNotOpenHereMessage } from '../agentLinks/inboundAgentRouting';
+} from '../agentMesh/bus/agentInbox';
+import { BUS_TARGET_SCAN, busTargetConversation } from '../agentMesh/bus/busTarget';
+import { parseForgeInboundPrompt } from '../agentMesh/bus/busContent';
+import { EXCHANGES_LOG_NAME, readEvents } from '../agentMesh/state/exchangeLog';
+import { agentDisplayName, type AgentSenderMetadata } from '../agentMesh/links/chatAgentLinks';
+import { chatNotOpenHereMessage } from '../agentMesh/links/inboundAgentRouting';
 import { availableProfilesFor } from '../config/ConfigResolver';
 import type { ForgeConfig } from '../config/types';
 import type { ForgeHostFacade } from '../sidebar/ForgeHostFacade';

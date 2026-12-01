@@ -10,7 +10,7 @@ import {
   readClaudeSessions,
   sendPeerMessage,
   type ClaudeSession,
-} from '../../src/agentBus/claudePeer';
+} from '../../src/agentMesh/bus/claudePeer';
 
 let dir: string;
 let sockets: string[] = [];

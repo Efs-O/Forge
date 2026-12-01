@@ -3,7 +3,7 @@ import type { Memento } from 'vscode';
 import { repairInterruptedToolCalls } from './interruptedToolCalls';
 import type { CompactionState } from './compactionTypes';
 import type { ForgeInstructionsPin } from './forgeInstructionsPin';
-import { rebuildIndex } from '../agentLinks/chatAgentLinks';
+import { rebuildIndex } from '../agentMesh/links/chatAgentLinks';
 import type { HistoryArchive } from './HistoryArchive';
 import { persistedRetentionState, runtimeRetentionState } from './conversationRetentionState';
 import { seedChatHostApprovals } from './chatApprovalRules';

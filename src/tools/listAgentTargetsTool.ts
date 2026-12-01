@@ -1,12 +1,12 @@
 import { z } from 'zod';
-import { bridgeSurface } from '../agentBus/agentBridgeRegistry';
+import { bridgeSurface } from '../agentMesh/bridge/agentBridgeRegistry';
 import { effectiveParallelCapacity } from '../backend/parallelCapacity';
 import { isManagedExternalModel } from '../backend/ExternalModelServers';
 import * as vscode from 'vscode';
-import { agentTargetCatalog, discoverAgentTargets } from '../agentLinks/agentTargets';
+import { agentTargetCatalog, discoverAgentTargets } from '../agentMesh/links/agentTargets';
 import { REMOTE_MEDIA_GROUP } from '../config/remoteMediaSchema';
 import type { ForgeConfig } from '../config/types';
-import { listEligibleDelegationTargets } from '../delegation/eligibility';
+import { listEligibleDelegationTargets } from '../agentMesh/links/eligibility';
 import { isCloudModelRoute } from '../llm/ModelRouteClassifier';
 import type { RegisteredTool } from './ToolRegistry';
 

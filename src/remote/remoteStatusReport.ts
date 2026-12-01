@@ -4,8 +4,8 @@ import type { RemoteCommandContext } from './RemoteCommandHandler';
 import type { RemoteInboundDisposition, RemoteInboundEvent } from './types';
 import { telegramCommandButton } from './TelegramCommandButtons';
 import { telegramCloseButton } from './TelegramHelpButtons';
-import { getBoardContext } from '../agentMesh/meshContext';
-import { readEvents, type ExchangeEvent } from '../agentMesh/exchangeLog';
+import { getBoardContext } from '../agentMesh/state/meshContext';
+import { readEvents, type ExchangeEvent } from '../agentMesh/state/exchangeLog';
 
 type TextEvent = Extract<RemoteInboundEvent, { kind: 'text' }>;
 

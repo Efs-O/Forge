@@ -2,14 +2,14 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { busPaths, type BusPaths } from '../../src/agentBus/agentBus';
+import { busPaths, type BusPaths } from '../../src/agentMesh/bus/agentBus';
 import { AgentWindowEndpointRegistry } from '../../src/backend/agentWindowEndpointRegistry';
 import {
   removeDeadWindowEndpoints,
   removeWindowEndpoint,
   windowEndpointPath,
   writeWindowEndpoint,
-} from '../../src/agentBus/windowEndpoints';
+} from '../../src/agentMesh/bus/windowEndpoints';
 
 const windowId = '00000000-0000-4000-8000-000000000041';
 

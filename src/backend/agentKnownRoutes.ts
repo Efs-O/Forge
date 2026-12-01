@@ -15,7 +15,7 @@
  *  import back would tie the two modules together. Every field here is only ever
  *  tested for being set, never called, so the precise signature is not this
  *  gate's business. */
-import { bridgeSurface } from '../agentBus/agentBridgeRegistry';
+import { bridgeSurface } from '../agentMesh/bridge/agentBridgeRegistry';
 export interface AgentRouteAvailability {
   stopForge?: unknown;
   prepareReload?: unknown;

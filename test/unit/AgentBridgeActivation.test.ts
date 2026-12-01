@@ -4,7 +4,7 @@ import * as path from 'path';
 import { randomUUID } from 'crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ExtensionContext } from 'vscode';
-import type { AgentBridgeServerOptions } from '../../src/agentBus/AgentBridgeServer';
+import type { AgentBridgeServerOptions } from '../../src/agentMesh/bridge/AgentBridgeServer';
 import type { AgentBridgeActivationOptions } from '../../src/vscode/agentBridgeActivation';
 import { AgentBridgeConfigSchema } from '../../src/config/agentBridgeSchema';
 import {
@@ -13,9 +13,9 @@ import {
   childProof,
   createBridgePairing,
   rootProof,
-} from '../../src/agentBus/agentBridgeProtocol';
-import { AgentBridgeStore } from '../../src/agentBus/agentBridgeStore';
-import { bridgeSurface } from '../../src/agentBus/agentBridgeRegistry';
+} from '../../src/agentMesh/bridge/agentBridgeProtocol';
+import { AgentBridgeStore } from '../../src/agentMesh/bridge/agentBridgeStore';
+import { bridgeSurface } from '../../src/agentMesh/bridge/agentBridgeRegistry';
 import { activateAgentBridge } from '../../src/vscode/agentBridgeActivation';
 import { persistedToRuntime, runtimeToPersisted } from '../../src/sidebar/sessionPersistence';
 import type { ConversationRuntime } from '../../src/sidebar/sessionTypes';
@@ -35,11 +35,11 @@ vi.mock('vscode', () => ({
     showQuickPick: vi.fn(),
   },
 }));
-vi.mock('../../src/agentBus/agentBus', () => ({ busPaths: () => ({ root: state.root }) }));
+vi.mock('../../src/agentMesh/bus/agentBus', () => ({ busPaths: () => ({ root: state.root }) }));
 vi.mock('../../src/util/logger', () => ({
   getLogger: () => ({ info() {}, warn() {}, error: state.errors }),
 }));
-vi.mock('../../src/agentMesh/hostIdentity', () => ({
+vi.mock('../../src/agentMesh/state/hostIdentity', () => ({
   getHostIdentity: () => {
     state.host();
     return { pid: process.pid, startedAt: 1 };
@@ -60,7 +60,7 @@ vi.mock('../../src/vscode/agentBridgeWindowRuntime', () => ({
     dispose: vi.fn(),
   }),
 }));
-vi.mock('../../src/agentBus/AgentBridgeServer', () => ({
+vi.mock('../../src/agentMesh/bridge/AgentBridgeServer', () => ({
   createAgentBridgeServer: (options: AgentBridgeServerOptions) => {
     state.listeners.push(options);
     return { boundAddress: () => null, dispose: () => options.onBound?.(false) };

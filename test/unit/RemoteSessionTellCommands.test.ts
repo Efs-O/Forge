@@ -13,8 +13,8 @@ import { handleRemoteCommand } from '../../src/remote/RemoteCommandHandler';
 import { drainRemoteQueue, type RemoteQueueDrainDeps } from '../../src/remote/RemoteQueueDrain';
 import { RemoteAgentProgress, CLOCK_INTERVAL_MS } from '../../src/remote/RemoteAgentProgress';
 import { MAX_AGENT_SESSION_MESSAGE_CHARS } from '../../src/remote/remoteSessionTellCommands';
-import type { AskAgentResult } from '../../src/agentLinks/askAgentService';
-import type { AgentLink } from '../../src/agentLinks/chatAgentLinks';
+import type { AskAgentResult } from '../../src/agentMesh/links/askAgentService';
+import type { AgentLink } from '../../src/agentMesh/links/chatAgentLinks';
 import type { RemoteInboundEvent } from '../../src/remote/types';
 
 const dirs: string[] = [];

@@ -11,7 +11,7 @@ import { randomUUID } from 'crypto';
 import * as fs from 'fs/promises';
 import * as path from 'path';
 import { writeFileAtomic } from '../util/atomicWrite';
-import { reclaim, UNREADABLE_LOCK_GRACE_MS } from '../agentMesh/lock';
+import { reclaim, UNREADABLE_LOCK_GRACE_MS } from '../agentMesh/state/lock';
 import { isProcessAlive } from '../util/processLiveness';
 import { getLogger } from '../util/logger';
 import {

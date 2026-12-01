@@ -10,7 +10,7 @@ import { settleRemoteClaim } from './remoteClaimSettle';
 import { openProgressBubble } from './remoteProgressOpen';
 import type { RemoteRequestStore } from './RemoteRequestStore';
 import type { RemoteChannel } from './types';
-import { agentDisplayName } from '../agentLinks/chatAgentLinks';
+import { agentDisplayName } from '../agentMesh/links/chatAgentLinks';
 import { abortableSleep } from '../util/abortableSleep';
 
 const log = getLogger();

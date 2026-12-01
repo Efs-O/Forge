@@ -1,5 +1,5 @@
 import { randomUUID } from 'crypto';
-import { agentTargetCatalog, agentTargetIdentity } from '../agentLinks/agentTargets';
+import { agentTargetCatalog, agentTargetIdentity } from '../agentMesh/links/agentTargets';
 import type { CheckpointStack } from '../checkpoint/CheckpointStack';
 import { AgentLinksConfigSchema } from '../config/agentBusSchema';
 import type { ForgeConfig } from '../config/types';
@@ -7,15 +7,15 @@ import {
   makeAskAgentHandler,
   type AskAgentRequest,
   type AskAgentResult,
-} from '../agentLinks/askAgentService';
-import { makeAskAgentRuntime } from '../agentLinks/askAgentRuntime';
+} from '../agentMesh/links/askAgentService';
+import { makeAskAgentRuntime } from '../agentMesh/links/askAgentRuntime';
 import {
   renderAskAgentResult,
   renderAskQueued,
   renderAskReplyMessage,
   renderAskStarted,
   renderAskStillPending,
-} from '../agentLinks/askAgentResult';
+} from '../agentMesh/links/askAgentResult';
 import {
   addPendingAgentAsk,
   BACKGROUND_ASK_LIMIT_MS,
@@ -26,8 +26,8 @@ import {
   removePendingAgentAsk,
   type PendingAgentAsk,
   type StartAgentAsk,
-} from '../agentLinks/pendingAgentAsks';
-import type { AgentLink } from '../agentLinks/chatAgentLinks';
+} from '../agentMesh/links/pendingAgentAsks';
+import type { AgentLink } from '../agentMesh/links/chatAgentLinks';
 import { logger } from '../util/logger';
 import type { ChatMessageDelivery } from './backgroundExitNotice';
 import { findConversation, type SidebarRuntime } from './sessionTypes';

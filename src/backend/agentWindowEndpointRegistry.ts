@@ -1,7 +1,7 @@
 import * as fs from 'fs';
 import { randomBytes, randomUUID } from 'crypto';
-import type { BusPaths } from '../agentBus/agentBus';
-import { ensureBus } from '../agentBus/agentBus';
+import type { BusPaths } from '../agentMesh/bus/agentBus';
+import { ensureBus } from '../agentMesh/bus/agentBus';
 import {
   liveWindowEndpoints,
   processIsAlive,
@@ -10,7 +10,7 @@ import {
   removeWindowEndpoint,
   writeWindowEndpoint,
   type WindowEndpoint,
-} from '../agentBus/windowEndpoints';
+} from '../agentMesh/bus/windowEndpoints';
 import { writeFileAtomicSync } from '../util/atomicWrite';
 import { getLogger } from '../util/logger';
 

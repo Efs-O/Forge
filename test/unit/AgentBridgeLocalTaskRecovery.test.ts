@@ -6,23 +6,23 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { SidebarProvider } from '../../src/sidebar/SidebarProvider';
 import type { ConversationRuntime } from '../../src/sidebar/sessionTypes';
 import { AgentBridgeConfigSchema } from '../../src/config/agentBridgeSchema';
-import { AgentBridgeStore } from '../../src/agentBus/agentBridgeStore';
-import { AgentBridgeDispatch } from '../../src/agentBus/agentBridgeDispatch';
+import { AgentBridgeStore } from '../../src/agentMesh/bridge/agentBridgeStore';
+import { AgentBridgeDispatch } from '../../src/agentMesh/bridge/agentBridgeDispatch';
 import {
   BridgeSendSchema,
   createBridgePairing,
   rootProof,
   childProof,
-} from '../../src/agentBus/agentBridgeProtocol';
-import { markerFor } from '../../src/agentBus/agentBridgeRuntime';
+} from '../../src/agentMesh/bridge/agentBridgeProtocol';
+import { markerFor } from '../../src/agentMesh/bridge/agentBridgeRuntime';
 import {
   AgentBridgeWindowSurface,
   type WindowBridgeCore,
 } from '../../src/vscode/agentBridgeWindowSurface';
-import { discoverAgentTargets } from '../../src/agentLinks/agentTargets';
+import { discoverAgentTargets } from '../../src/agentMesh/links/agentTargets';
 
-vi.mock('../../src/agentLinks/agentTargets', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../src/agentLinks/agentTargets')>();
+vi.mock('../../src/agentMesh/links/agentTargets', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../src/agentMesh/links/agentTargets')>();
   return { ...actual, discoverAgentTargets: vi.fn() };
 });
 const roots: string[] = [];

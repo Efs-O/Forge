@@ -21,7 +21,7 @@ import {
   noteFilesRegistryPath,
   removeRecordedAgentNotes,
   type NoteRemovalResult,
-} from './agentBus/agentNoteRemoval';
+} from './agentMesh/bus/agentNoteRemoval';
 
 /** Remove the note from every file the registry under `home` names. Exported so
  *  a test can point it at a temporary home instead of the operator's own. */

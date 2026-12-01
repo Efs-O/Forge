@@ -12,7 +12,7 @@ import {
   unlink,
   type AgentKind,
   type AgentLink,
-} from '../../src/agentLinks/chatAgentLinks';
+} from '../../src/agentMesh/links/chatAgentLinks';
 import { HistoryArchive, HISTORY_ARCHIVE_FILE } from '../../src/sidebar/HistoryArchive';
 import { ConversationTabs, type ConversationTabsDeps } from '../../src/sidebar/ConversationTabs';
 import {
@@ -75,7 +75,7 @@ function sourceFiles(directory: string): string[] {
 describe('chat agent link ownership', () => {
   it('keeps agentLinks writes in the owner module', () => {
     const sourceRoot = path.resolve('src');
-    const owner = path.resolve('src/agentLinks/chatAgentLinks.ts');
+    const owner = path.resolve('src/agentMesh/links/chatAgentLinks.ts');
     const writes = /(?:\.agentLinks|\[['"]agentLinks['"]\])\s*=(?!=|>)/u;
     const violations = sourceFiles(sourceRoot).filter(
       (file) => file !== owner && writes.test(fs.readFileSync(file, 'utf8')),

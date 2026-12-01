@@ -3,7 +3,7 @@ import {
   agentDisplayName,
   type AgentLinks,
   type BusSenderKind,
-} from '../../../src/agentLinks/chatAgentLinks';
+} from '../../../src/agentMesh/links/chatAgentLinks';
 import { shortChatTitle } from '../../../src/sidebar/chatMessageText';
 
 interface Props {

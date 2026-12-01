@@ -1,13 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { AskAgentRunResult, AskAgentRuntime } from '../../src/agentLinks/askAgentService';
-import { isAskAgentRunning } from '../../src/agentLinks/askAgentService';
-import { agentTargetCatalog } from '../../src/agentLinks/agentTargets';
+import type { AskAgentRunResult, AskAgentRuntime } from '../../src/agentMesh/links/askAgentService';
+import { isAskAgentRunning } from '../../src/agentMesh/links/askAgentService';
+import { agentTargetCatalog } from '../../src/agentMesh/links/agentTargets';
 import {
   BACKGROUND_ASK_LIMIT_MS,
   pendingAgentAsksFor,
   pendingAgentAsksNotice,
-} from '../../src/agentLinks/pendingAgentAsks';
-import { rebuildIndex, type AgentKind, type AgentLink } from '../../src/agentLinks/chatAgentLinks';
+} from '../../src/agentMesh/links/pendingAgentAsks';
+import { rebuildIndex, type AgentKind, type AgentLink } from '../../src/agentMesh/links/chatAgentLinks';
 import type { CheckpointStack } from '../../src/checkpoint/CheckpointStack';
 import type { ForgeConfig } from '../../src/config/types';
 import type { ConversationRuntime, SidebarRuntime } from '../../src/sidebar/sessionTypes';
@@ -43,7 +43,7 @@ const runtime: AskAgentRuntime = {
 };
 
 const runtimeOptions: Array<{ waitLimitMs?: number }> = [];
-vi.mock('../../src/agentLinks/askAgentRuntime', () => ({
+vi.mock('../../src/agentMesh/links/askAgentRuntime', () => ({
   makeAskAgentRuntime: (options: { waitLimitMs?: number }) => {
     runtimeOptions.push(options);
     return runtime;

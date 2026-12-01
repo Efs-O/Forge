@@ -1,7 +1,7 @@
 import * as fs from 'fs/promises';
 import * as path from 'path';
-import { getBoardContext } from '../agentMesh/meshContext';
-import { agentDisplayName } from '../agentLinks/chatAgentLinks';
+import { getBoardContext } from '../agentMesh/state/meshContext';
+import { agentDisplayName } from '../agentMesh/links/chatAgentLinks';
 import { getLogger } from '../util/logger';
 import type { RemoteOutboxDelivery } from './RemoteOutboxDelivery';
 import type { RemoteRequestStore } from './RemoteRequestStore';

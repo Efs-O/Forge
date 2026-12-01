@@ -2,14 +2,14 @@ import type { SidebarProvider } from '../sidebar/SidebarProvider';
 import type { CheckpointStack } from '../checkpoint/CheckpointStack';
 import type { ForgeConfig } from '../config/types';
 import { expandAlias, splitModelProfile, mergeGroupsIntoModel } from '../config/ConfigResolver';
-import { makeAskAgentRuntime } from '../agentLinks/askAgentRuntime';
+import { makeAskAgentRuntime } from '../agentMesh/links/askAgentRuntime';
 import {
   AgentBridgeRuntime,
   type BridgeMarker,
   type BridgeNativeHooks,
-} from '../agentBus/agentBridgeRuntime';
-import { AgentBridgeNativeInbox } from '../agentBus/agentBridgeNativeInbox';
-import type { AgentBridgeStore } from '../agentBus/agentBridgeStore';
+} from '../agentMesh/bridge/agentBridgeRuntime';
+import { AgentBridgeNativeInbox } from '../agentMesh/bridge/agentBridgeNativeInbox';
+import type { AgentBridgeStore } from '../agentMesh/bridge/agentBridgeStore';
 
 export interface BridgeWindowRuntimeOptions {
   sidebar: SidebarProvider;

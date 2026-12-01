@@ -7,14 +7,14 @@ import {
   makeAgentToAgentSteer,
   inFlightRelayCount,
   abortInFlightRelays,
-} from '../../src/agentLinks/agentToAgentRelay';
-import { rebuildIndex } from '../../src/agentLinks/chatAgentLinks';
-import { isTerminal } from '../../src/agentMesh/deliveryState';
+} from '../../src/agentMesh/links/agentToAgentRelay';
+import { rebuildIndex } from '../../src/agentMesh/links/chatAgentLinks';
+import { isTerminal } from '../../src/agentMesh/state/deliveryState';
 import type { ForgeHostFacade } from '../../src/sidebar/ForgeHostFacade';
-import { busPaths } from '../../src/agentBus/agentBus';
-import { readVerdictArtifact } from '../../src/agentMesh/verdictArtifact';
-import type { AskAgentRuntime, AskAgentResult } from '../../src/agentLinks/askAgentService';
-import { readEvents } from '../../src/agentMesh/exchangeLog';
+import { busPaths } from '../../src/agentMesh/bus/agentBus';
+import { readVerdictArtifact } from '../../src/agentMesh/state/verdictArtifact';
+import type { AskAgentRuntime, AskAgentResult } from '../../src/agentMesh/links/askAgentService';
+import { readEvents } from '../../src/agentMesh/state/exchangeLog';
 
 const dirs: string[] = [];
 afterEach(async () => {

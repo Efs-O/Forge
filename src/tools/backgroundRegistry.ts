@@ -8,7 +8,7 @@ import {
   osProcessStartMsAsync,
   START_TIME_TOLERANCE_MS,
   type HostId,
-} from '../agentMesh/hostIdentity';
+} from '../agentMesh/state/hostIdentity';
 import { isProcessAlive } from '../util/processLiveness';
 import { writeFileAtomicSync } from '../util/atomicWrite';
 import { getLogger } from '../util/logger';

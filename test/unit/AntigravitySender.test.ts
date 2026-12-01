@@ -10,13 +10,13 @@ import {
   parseAgentIdentity,
   rebuildIndex,
   unlink,
-} from '../../src/agentLinks/chatAgentLinks';
-import { deliverAgentReply, type AskAgentRuntime } from '../../src/agentLinks/liveSessionDelivery';
+} from '../../src/agentMesh/links/chatAgentLinks';
+import { deliverAgentReply, type AskAgentRuntime } from '../../src/agentMesh/links/liveSessionDelivery';
 import { parseOptionalAgentSender } from '../../src/backend/agentSenderParsing';
 import { dispatchAgentRelay } from '../../src/backend/agentRelayDispatch';
 import { buildAgentRouteDeps } from '../../src/vscode/agentRouteDeps';
-import { BusTurnWatch } from '../../src/agentBus/busTurnWatch';
-import { PendingAgentReplies } from '../../src/agentLinks/pendingAgentReplies';
+import { BusTurnWatch } from '../../src/agentMesh/bus/busTurnWatch';
+import { PendingAgentReplies } from '../../src/agentMesh/links/pendingAgentReplies';
 import type { ForgeConfig } from '../../src/config/types';
 import type { ForgeHostFacade } from '../../src/sidebar/ForgeHostFacade';
 import type { ConversationRuntime } from '../../src/sidebar/sessionTypes';

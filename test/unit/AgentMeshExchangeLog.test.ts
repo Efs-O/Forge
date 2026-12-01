@@ -13,8 +13,8 @@ import {
   type ExchangeEvent,
   type ExchangeLogDeps,
   type ExchangeLogPaths,
-} from '../../src/agentMesh/exchangeLog';
-import type { HostId } from '../../src/agentMesh/hostIdentity';
+} from '../../src/agentMesh/state/exchangeLog';
+import type { HostId } from '../../src/agentMesh/state/hostIdentity';
 
 let root: string;
 let paths: ExchangeLogPaths;

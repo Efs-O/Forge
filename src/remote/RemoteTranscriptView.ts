@@ -1,4 +1,4 @@
-import { parseForgeInboundPrompt } from '../agentBus/busContent';
+import { parseForgeInboundPrompt } from '../agentMesh/bus/busContent';
 import { boldLineLabel, sendRichText } from './telegramHtml';
 import type { ForgeExchange } from '../sidebar/sessionProjections';
 import type { RemoteChannel } from './types';

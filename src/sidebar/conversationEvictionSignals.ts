@@ -11,7 +11,7 @@
  * obviously a read of a collaborator.
  */
 import { remoteEvictionSignals, type ConversationEvictionSignals } from './evictionGate';
-import { pendingAgentAsksFor } from '../agentLinks/pendingAgentAsks';
+import { pendingAgentAsksFor } from '../agentMesh/links/pendingAgentAsks';
 
 export interface EvictionSignalSources {
   isStreaming: (id: string) => boolean;

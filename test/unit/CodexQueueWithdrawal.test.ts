@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { queueToCodex } from '../../src/agentBus/codexDelivery';
+import { queueToCodex } from '../../src/agentMesh/bus/codexDelivery';
 
 /**
  * `codex queue` hands its message to the open Codex session and normally

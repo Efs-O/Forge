@@ -2,26 +2,26 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { BusPaths } from '../../src/agentBus/agentBus';
-import { deriveLatestState } from '../../src/agentMesh/deliveryState';
-import { EXCHANGES_LOG_NAME, readEvents } from '../../src/agentMesh/exchangeLog';
+import type { BusPaths } from '../../src/agentMesh/bus/agentBus';
+import { deriveLatestState } from '../../src/agentMesh/state/deliveryState';
+import { EXCHANGES_LOG_NAME, readEvents } from '../../src/agentMesh/state/exchangeLog';
 import {
   acknowledgeVerdict,
   readVerdictArtifact,
   waitingVerdictsForSession,
-} from '../../src/agentMesh/verdictArtifact';
+} from '../../src/agentMesh/state/verdictArtifact';
 import {
   makeAgentReplyLifecycle,
   recordAcceptedInboundReply,
-} from '../../src/agentLinks/agentReplyLifecycle';
+} from '../../src/agentMesh/links/agentReplyLifecycle';
 import {
   PENDING_AGENT_REPLY_TTL_MS,
   PendingAgentReplies,
   type PendingAgentReply,
-} from '../../src/agentLinks/pendingAgentReplies';
-import { ReplyCohorts } from '../../src/agentLinks/replyCohorts';
-import type { AgentLink, AgentSenderMetadata } from '../../src/agentLinks/chatAgentLinks';
-import type { AskAgentRuntime } from '../../src/agentLinks/askAgentService';
+} from '../../src/agentMesh/links/pendingAgentReplies';
+import { ReplyCohorts } from '../../src/agentMesh/links/replyCohorts';
+import type { AgentLink, AgentSenderMetadata } from '../../src/agentMesh/links/chatAgentLinks';
+import type { AskAgentRuntime } from '../../src/agentMesh/links/askAgentService';
 import type { ForgeHostFacade } from '../../src/sidebar/ForgeHostFacade';
 
 const WORKSPACE = '/workspace';
@@ -849,7 +849,7 @@ describe('batch settlement of claimed inbound replies', () => {
 /** The canonical authorization row, written the way the batch writes it, so the
  *  acknowledged member above is a real state a crash could leave. */
 async function appendAuthorizationRow(root: string, record: PendingAgentReply): Promise<void> {
-  const { appendEvent } = await import('../../src/agentMesh/exchangeLog');
+  const { appendEvent } = await import('../../src/agentMesh/state/exchangeLog');
   await appendEvent(
     { log: path.join(root, EXCHANGES_LOG_NAME), lock: path.join(root, 'exchanges.lock') },
     {

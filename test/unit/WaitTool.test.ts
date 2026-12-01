@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { MAX_WAIT_SECONDS, makeWaitTool } from '../../src/tools/waitTool';
-import { AgentInbox } from '../../src/agentBus/agentInbox';
+import { AgentInbox } from '../../src/agentMesh/bus/agentInbox';
 import { MidTurnTellDrain } from '../../src/agent/MidTurnTellDrain';
 import { MidTurnInbox } from '../../src/agent/MidTurnInbox';
 import { localTimeOfDay } from '../../src/util/localClock';

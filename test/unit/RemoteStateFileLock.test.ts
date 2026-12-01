@@ -107,7 +107,7 @@ describe('withRemoteStateLock', () => {
       // What a second window does when it judges this holder stale mid-write
       // (remoteStateFile.ts:80 reclaims a live holder once its mtime age passes
       // LOCK_STALE_MS, and the age is never refreshed): rename the record aside
-      // and publish its own, exactly as agentMesh/lock.ts `reclaim` does.
+      // and publish its own, exactly as agentMesh/state/lock.ts `reclaim` does.
       await fs.rename(lockPath, `${lockPath}.stale-taken-over`);
       await fs.writeFile(lockPath, foreign);
     });

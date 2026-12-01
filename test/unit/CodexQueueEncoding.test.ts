@@ -2,7 +2,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { codexMessage, queueToCodex } from '../../src/agentBus/codexDelivery';
+import { codexMessage, queueToCodex } from '../../src/agentMesh/bus/codexDelivery';
 
 const { resolveExecutable } = vi.hoisted(() => ({ resolveExecutable: vi.fn() }));
 

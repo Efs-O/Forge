@@ -14,9 +14,9 @@ import type { HostActivityEvent } from '../../src/sidebar/HostActivity';
 import type { ForgeConfig } from '../../src/config/types';
 import type { IBackendPool } from '../../src/backend/BackendPool';
 import type { ConversationRuntime } from '../../src/sidebar/sessionTypes';
-import { chatsForSession, rebuildIndex } from '../../src/agentLinks/chatAgentLinks';
-import type { ClaudeSession } from '../../src/agentBus/claudePeer';
-import type { DiscoveredThread } from '../../src/agentMesh/codexDiscovery';
+import { chatsForSession, rebuildIndex } from '../../src/agentMesh/links/chatAgentLinks';
+import type { ClaudeSession } from '../../src/agentMesh/bus/claudePeer';
+import type { DiscoveredThread } from '../../src/agentMesh/state/codexDiscovery';
 import { sameFolder } from '../../src/sidebar/linkAgentPicker';
 import { loadConfig } from '../../src/config/ConfigLoader';
 import {

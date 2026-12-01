@@ -1,7 +1,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { randomUUID } from 'crypto';
-import { busPaths } from '../agentBus/agentBus';
+import { busPaths } from '../agentMesh/bus/agentBus';
 import { writeFileAtomicSync } from '../util/atomicWrite';
 import type { RemoteAuth } from './RemoteAuth';
 import { appendHostNotification } from './remoteOutboxDraft';

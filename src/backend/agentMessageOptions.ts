@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { InboxMessageOptions } from '../agentBus/agentInbox';
+import type { InboxMessageOptions } from '../agentMesh/bus/agentInbox';
 import { AgentRouteHttpError, type AgentRouteFields } from './agentRouteFields';
 
 /** The one contract every bus conversation id has to meet, whether it comes

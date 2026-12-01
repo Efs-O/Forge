@@ -6,7 +6,7 @@ import { telegramQueueButton } from './TelegramQueueButtons';
 import type { RemoteInboundDisposition, RemoteInboundEvent } from './types';
 import { formatElapsed } from './remoteProgressRender';
 import { MAX_VIEW_COUNT, parseViewCount, sendTranscriptView } from './RemoteTranscriptView';
-import { isAskAgentRunning } from '../agentLinks/askAgentService';
+import { isAskAgentRunning } from '../agentMesh/links/askAgentService';
 import { formatRemoteRelativeDate } from './RemoteDateTime';
 import { telegramCloseButton } from './TelegramHelpButtons';
 

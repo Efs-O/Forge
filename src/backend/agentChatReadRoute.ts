@@ -1,6 +1,6 @@
 import type * as http from 'http';
-import type { AgentSender } from '../agentLinks/chatAgentLinks';
-import type { WaitingVerdict } from '../agentMesh/verdictArtifact';
+import type { AgentSender } from '../agentMesh/links/chatAgentLinks';
+import type { WaitingVerdict } from '../agentMesh/state/verdictArtifact';
 import type { ForgeExchange } from '../sidebar/sessionProjections';
 import { sendJson, sendText } from './controlHttp';
 import { AgentRouteHttpError as HttpError } from './agentRouteFields';

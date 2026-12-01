@@ -2,25 +2,25 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { describe, expect, it, vi } from 'vitest';
-import { readVerdictArtifact } from '../../src/agentMesh/verdictArtifact';
-import { deriveLatestState } from '../../src/agentMesh/deliveryState';
+import { readVerdictArtifact } from '../../src/agentMesh/state/verdictArtifact';
+import { deriveLatestState } from '../../src/agentMesh/state/deliveryState';
 import {
   EXCHANGES_LOG_NAME,
   readEvents,
-} from '../../src/agentMesh/exchangeLog';
+} from '../../src/agentMesh/state/exchangeLog';
 import {
   makeAgentReplyLifecycle,
   recordAcceptedInboundReply,
-} from '../../src/agentLinks/agentReplyLifecycle';
-import type { AskAgentRuntime } from '../../src/agentLinks/askAgentService';
+} from '../../src/agentMesh/links/agentReplyLifecycle';
+import type { AskAgentRuntime } from '../../src/agentMesh/links/askAgentService';
 import {
   PENDING_AGENT_REPLY_TTL_MS,
   PendingAgentReplies,
-} from '../../src/agentLinks/pendingAgentReplies';
+} from '../../src/agentMesh/links/pendingAgentReplies';
 import type { ForgeHostFacade } from '../../src/sidebar/ForgeHostFacade';
-import type { AgentLink, AgentSenderMetadata } from '../../src/agentLinks/chatAgentLinks';
+import type { AgentLink, AgentSenderMetadata } from '../../src/agentMesh/links/chatAgentLinks';
 import type { ChatMessage } from '../../src/llm/types';
-import type { RecoveryReplyRoute } from '../../src/agentLinks/pendingAgentReplies';
+import type { RecoveryReplyRoute } from '../../src/agentMesh/links/pendingAgentReplies';
 
 const sender: AgentSenderMetadata = {
   kind: 'claude',
@@ -39,7 +39,7 @@ const linked: AgentLink = {
 function fixture(root: string, live: boolean) {
   const pending = new PendingAgentReplies(root, () => 10_000, 90001);
   const notices: string[] = [];
-  let recoveryReplyRoute: import('../../src/agentLinks/pendingAgentReplies').RecoveryReplyRoute | undefined;
+  let recoveryReplyRoute: import('../../src/agentMesh/links/pendingAgentReplies').RecoveryReplyRoute | undefined;
   const sendLive = vi.fn(async (_kind, _link, _text, _signal, purpose) => {
     expect(purpose).toBe('reply');
     return { status: 'completed' as const, finalText: '' };

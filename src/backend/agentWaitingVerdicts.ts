@@ -1,4 +1,4 @@
-import type { WaitingVerdict } from '../agentMesh/verdictArtifact';
+import type { WaitingVerdict } from '../agentMesh/state/verdictArtifact';
 import { sendJson } from './controlHttp';
 import type { AgentRoutesDeps } from './agentRoutesDeps';
 

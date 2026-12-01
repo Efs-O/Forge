@@ -9,7 +9,7 @@
  */
 
 import { MAX_VIEW_COUNT } from '../remote/RemoteTranscriptView';
-import { renderBusView } from '../agentBus/busStatusView';
+import { renderBusView } from '../agentMesh/bus/busStatusView';
 import type { ForgeExchange } from '../sidebar/sessionProjections';
 import type { ChatRef } from './chatMessageResolver';
 import { createNewChat } from './messageChatNewChat';

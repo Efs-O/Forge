@@ -10,7 +10,12 @@
  * it, and the file it wrote waited for the 24 h sweep instead of an answer.
  */
 
-import { BUS_ID_PATTERN, questionIsWaiting, writeReply, type BusPaths } from '../agentBus/agentBus';
+import {
+  BUS_ID_PATTERN,
+  questionIsWaiting,
+  writeReply,
+  type BusPaths,
+} from '../agentMesh/bus/agentBus';
 import { AgentRouteHttpError, requireText, type AgentRouteFields } from './agentRouteFields';
 
 /** An answer may be longer than a new message: it is what Forge asked for. */

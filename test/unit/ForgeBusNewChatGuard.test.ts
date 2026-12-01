@@ -22,8 +22,8 @@ const C4_REFUSAL =
   'Clanker setting. forge.sh say --new is for agents outside Forge.';
 
 const DOCS_WITH_THE_NOTE = [
-  'src/agentBus/forge.sh',
-  'src/agentBus/busContent.ts',
+  'src/agentMesh/bus/forge.sh',
+  'src/agentMesh/bus/busContent.ts',
   'resources/agent-skills/forge-agent-bus/SKILL.md',
   // `CLAUDE.md` is the instruction source and is machine-local (gitignored): the
   // check runs where the file is there and says nothing where it is not.

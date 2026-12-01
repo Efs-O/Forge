@@ -15,8 +15,8 @@ import {
   waitingVerdictNoticeSentence,
   waitingVerdictsForSession,
   verdictArtifactPath,
-} from '../../src/agentMesh/verdictArtifact';
-import { EXCHANGES_LOG_NAME } from '../../src/agentMesh/exchangeLog';
+} from '../../src/agentMesh/state/verdictArtifact';
+import { EXCHANGES_LOG_NAME } from '../../src/agentMesh/state/exchangeLog';
 import {
   WAITING_VERDICT_TRAILER,
   noticesForSender,

@@ -11,7 +11,7 @@ import { parseConversationBody } from './conversationBodyParse';
 import { conversationPersistedSchema, type ConversationPersisted } from './sessionSchema';
 import type { SlimPersistMessage } from './slimPersist';
 import { screenshotDirectory } from '../tools/browser/screenshotPaths';
-import { agentLinksSchema } from '../agentLinks/chatAgentLinks';
+import { agentLinksSchema } from '../agentMesh/links/chatAgentLinks';
 
 /** One archive row. Named apart from the array so a single entry can be parsed
  *  against it (`carryableRows` below rebuilds from a damaged index). */

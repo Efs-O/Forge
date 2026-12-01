@@ -7,7 +7,7 @@
 
 import { z } from 'zod';
 import type { ChatMessage } from '../llm/types';
-import { agentSenderMetadataSchema } from '../agentLinks/chatAgentLinks';
+import { agentSenderMetadataSchema } from '../agentMesh/links/chatAgentLinks';
 import { midTurnTellOriginSchema } from '../agent/MidTurnInbox';
 import { stripImageParts } from './imageParts';
 

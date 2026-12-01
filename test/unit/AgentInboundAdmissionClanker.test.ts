@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import type { AgentSender } from '../../src/agentLinks/chatAgentLinks';
-import type { PendingAgentReplies } from '../../src/agentLinks/pendingAgentReplies';
-import type { BusPaths } from '../../src/agentBus/agentBus';
-import type { InboxMessageOptions } from '../../src/agentBus/agentInbox';
+import type { AgentSender } from '../../src/agentMesh/links/chatAgentLinks';
+import type { PendingAgentReplies } from '../../src/agentMesh/links/pendingAgentReplies';
+import type { BusPaths } from '../../src/agentMesh/bus/agentBus';
+import type { InboxMessageOptions } from '../../src/agentMesh/bus/agentInbox';
 import type { AgentRoutesDeps } from '../../src/backend/agentRoutesDeps';
 import { admitInboundMessage } from '../../src/backend/agentInboundAdmission';
 

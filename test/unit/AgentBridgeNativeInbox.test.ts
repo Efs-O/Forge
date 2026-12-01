@@ -1,6 +1,6 @@
 import { randomUUID } from 'crypto';
 import { describe, expect, it, vi } from 'vitest';
-import { AgentBridgeNativeInbox } from '../../src/agentBus/agentBridgeNativeInbox';
+import { AgentBridgeNativeInbox } from '../../src/agentMesh/bridge/agentBridgeNativeInbox';
 import { MidTurnTellDrain } from '../../src/agent/MidTurnTellDrain';
 import { notifyConversationSettled } from '../../src/sidebar/workerChatWake';
 import type { ForgeHostFacade } from '../../src/sidebar/ForgeHostFacade';

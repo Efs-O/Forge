@@ -20,7 +20,7 @@ import {
   AGENT_NOTE_START,
   buildAgentMeshNote,
   type AgentMeshNoteFacts,
-} from '../../src/agentBus/agentMeshNote';
+} from '../../src/agentMesh/bus/agentMeshNote';
 import {
   noteFilesRegistryPath,
   readNoteFiles,
@@ -28,7 +28,7 @@ import {
   removeNoteFromFile,
   removeRecordedAgentNotes,
   removeWorkspaceAgentNotes,
-} from '../../src/agentBus/agentNoteRemoval';
+} from '../../src/agentMesh/bus/agentNoteRemoval';
 import { runUninstall } from '../../src/uninstall';
 
 const facts: AgentMeshNoteFacts = {

@@ -21,7 +21,7 @@ import {
   ForgeInstructionsLoader,
 } from '../../src/llm/ForgeInstructionsLoader';
 import { MAX_INSTRUCTION_BYTES } from '../../src/llm/forgeInstructionsChain';
-import { AGENT_NOTE_TEMPLATE } from '../../src/agentBus/agentMeshNote';
+import { AGENT_NOTE_TEMPLATE } from '../../src/agentMesh/bus/agentMeshNote';
 
 const roots: string[] = [];
 

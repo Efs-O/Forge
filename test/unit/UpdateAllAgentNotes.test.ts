@@ -22,8 +22,8 @@ import {
   buildAgentMeshNote,
   countAgentMeshSections,
   type AgentMeshNoteFacts,
-} from '../../src/agentBus/agentMeshNote';
-import { noteFilesRegistryPath, recordNoteFiles } from '../../src/agentBus/agentNoteRemoval';
+} from '../../src/agentMesh/bus/agentMeshNote';
+import { noteFilesRegistryPath, recordNoteFiles } from '../../src/agentMesh/bus/agentNoteRemoval';
 import { describeUpdateAllNotes, updateAllAgentNotes } from '../../src/vscode/updateAllAgentNotes';
 import { userNoteFiles } from '../../src/vscode/agentUserNote';
 

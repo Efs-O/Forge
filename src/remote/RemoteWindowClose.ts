@@ -21,7 +21,7 @@
  */
 import * as fs from 'fs/promises';
 import * as path from 'path';
-import type { HostId } from '../agentMesh/hostIdentity';
+import type { HostId } from '../agentMesh/state/hostIdentity';
 import { writeFileAtomic } from '../util/atomicWrite';
 import {
   CloseRequestSchema,

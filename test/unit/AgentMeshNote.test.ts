@@ -6,7 +6,7 @@
  * noticed by hand: created when absent, added beside existing text without
  * touching it, and never duplicated by a second run.
  *
- * Everything exercised here is the pure writer in `src/agentBus/agentMeshNote.ts`
+ * Everything exercised here is the pure writer in `src/agentMesh/bus/agentMeshNote.ts`
  * — no workspace, no model — plus the one sentence it reports through
  * `describeAgentMeshNoteInstall` (the `vscode` import there is the test suite's
  * own stub).
@@ -31,7 +31,7 @@ import {
   NOTE_STATE_ANCHOR,
   WHO_DOES_WHAT_ANCHOR,
   type AgentMeshNoteFacts,
-} from '../../src/agentBus/agentMeshNote';
+} from '../../src/agentMesh/bus/agentMeshNote';
 
 const facts: AgentMeshNoteFacts = {
   busDir: 'C:/Users/tester/.forge/agent-bus',

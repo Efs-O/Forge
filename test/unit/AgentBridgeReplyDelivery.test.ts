@@ -4,7 +4,7 @@ import type { SidebarProvider } from '../../src/sidebar/SidebarProvider';
 import type { ConversationRuntime } from '../../src/sidebar/sessionTypes';
 import type { WindowBridgeCore } from '../../src/vscode/agentBridgeWindowSurface';
 import type { ForgeRequestOutcome } from '../../src/sidebar/turnOutcome';
-import { bridgeHash } from '../../src/agentBus/agentBridgeProtocol';
+import { bridgeHash } from '../../src/agentMesh/bridge/agentBridgeProtocol';
 import { deliverBridgeReply } from '../../src/vscode/agentBridgeReplyDelivery';
 
 function fixture() {

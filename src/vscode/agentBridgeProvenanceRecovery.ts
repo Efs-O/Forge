@@ -2,9 +2,9 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { randomUUID } from 'crypto';
 import type { SidebarProvider } from '../sidebar/SidebarProvider';
-import type { BridgeMarker } from '../agentBus/agentBridgeMarker';
-import { AgentBridgeStore } from '../agentBus/agentBridgeStore';
-import { BridgeId } from '../agentBus/agentBridgeProtocol';
+import type { BridgeMarker } from '../agentMesh/bridge/agentBridgeMarker';
+import { AgentBridgeStore } from '../agentMesh/bridge/agentBridgeStore';
+import { BridgeId } from '../agentMesh/bridge/agentBridgeProtocol';
 
 function namespaces(
   root: string,

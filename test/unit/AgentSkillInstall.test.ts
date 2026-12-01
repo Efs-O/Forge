@@ -23,13 +23,13 @@ import {
   describeSkillInstall,
   installCliSkills,
   type SkillInstallResult,
-} from '../../src/agentBus/agentSkillInstall';
+} from '../../src/agentMesh/bus/agentSkillInstall';
 import {
   noteFilesRegistryPath,
   readNoteFiles,
   recordNoteFiles,
   removeNoteFromFile,
-} from '../../src/agentBus/agentNoteRemoval';
+} from '../../src/agentMesh/bus/agentNoteRemoval';
 import { runUninstall } from '../../src/uninstall';
 
 const BUS_DIR = 'C:/Users/tester/.forge/agent-bus';

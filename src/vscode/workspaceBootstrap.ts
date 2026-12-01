@@ -22,8 +22,8 @@ import {
   noteFilesRegistryPath,
   recordNoteFiles,
   removeWorkspaceAgentNotes,
-} from '../agentBus/agentNoteRemoval';
-import { describeSkillInstall, installCliSkills } from '../agentBus/agentSkillInstall';
+} from '../agentMesh/bus/agentNoteRemoval';
+import { describeSkillInstall, installCliSkills } from '../agentMesh/bus/agentSkillInstall';
 import { registerDesktopConnectCommands } from './desktopConnect';
 import { registerDesktopShareCommands } from './desktopShare';
 import { registerDesktopCheckConnectionCommands } from './desktopCheckConnection';

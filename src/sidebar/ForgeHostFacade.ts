@@ -14,10 +14,13 @@ import type { ToolApprovalRequestEvent, ToolApprovalSink } from './ToolApprovalS
 import type { AgentProgressEvent } from './AgentProgress';
 import type { BackendProcess } from '../system/SystemReport';
 import { recentExchanges, type ForgeExchange } from './sessionProjections';
-import type { AgentLink, AgentSender, BusSenderKind } from '../agentLinks/chatAgentLinks';
-import type { InboundAgentSelection, InboundAgentTarget } from '../agentLinks/inboundAgentRouting';
+import type { AgentLink, AgentSender, BusSenderKind } from '../agentMesh/links/chatAgentLinks';
+import type {
+  InboundAgentSelection,
+  InboundAgentTarget,
+} from '../agentMesh/links/inboundAgentRouting';
 import type { StructuredAnswer } from '../util/questionAnswers';
-import type { RecoveryReplyRoute } from '../agentLinks/pendingAgentReplies';
+import type { RecoveryReplyRoute } from '../agentMesh/links/pendingAgentReplies';
 import type {
   AskAgentFacadeHandler,
   FacadeSendOptions,

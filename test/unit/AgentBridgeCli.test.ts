@@ -3,7 +3,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { CLIENT_SCRIPT } from '../../src/agentBus/busContent';
+import { CLIENT_SCRIPT } from '../../src/agentMesh/bus/busContent';
 import { TEST_BASH } from '../support/bash';
 
 const roots: string[] = [];

@@ -1,7 +1,7 @@
 import { randomUUID } from 'crypto';
 import { describe, expect, it, vi } from 'vitest';
-import { makeAskAgentRuntime } from '../../src/agentLinks/askAgentRuntime';
-import type { AgentKind, AgentLink } from '../../src/agentLinks/chatAgentLinks';
+import { makeAskAgentRuntime } from '../../src/agentMesh/links/askAgentRuntime';
+import type { AgentKind, AgentLink } from '../../src/agentMesh/links/chatAgentLinks';
 import type { CliAgentDriver, CliAgentRunOptions } from '../../src/agents/CliAgentDriver';
 import type { ForgeConfig } from '../../src/config/types';
 

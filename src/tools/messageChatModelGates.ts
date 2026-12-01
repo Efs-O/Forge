@@ -23,7 +23,7 @@ import { isManagedExternalModel } from '../backend/ExternalModelServers';
 import { mergeGroupsIntoModel } from '../config/ConfigResolver';
 import { resolvesToConfiguredModel } from '../config/modelReferences';
 import type { ForgeConfig } from '../config/types';
-import { listEligibleDelegationTargets } from '../delegation/eligibility';
+import { listEligibleDelegationTargets } from '../agentMesh/links/eligibility';
 
 /** One configured model the new chat could be pinned to. */
 export interface HandoffModelTarget {

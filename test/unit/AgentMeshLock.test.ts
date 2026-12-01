@@ -4,8 +4,8 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { UNREADABLE_LOCK_GRACE_MS, acquireLock, releaseLock } from '../../src/agentMesh/lock';
-import type { HostId, HostLivenessDeps } from '../../src/agentMesh/hostIdentity';
+import { UNREADABLE_LOCK_GRACE_MS, acquireLock, releaseLock } from '../../src/agentMesh/state/lock';
+import type { HostId, HostLivenessDeps } from '../../src/agentMesh/state/hostIdentity';
 
 /**
  * Regressions for audit A5 (2026-09-21): an empty or corrupt mesh lock used
@@ -80,7 +80,7 @@ describe('mesh lock recovery (audit A5)', () => {
     const counter = path.join(dir, 'counter.txt');
     const bundle = path.join(dir, 'lock.cjs');
     buildSync({
-      entryPoints: [path.resolve('src/agentMesh/lock.ts')],
+      entryPoints: [path.resolve('src/agentMesh/state/lock.ts')],
       bundle: true,
       platform: 'node',
       format: 'cjs',

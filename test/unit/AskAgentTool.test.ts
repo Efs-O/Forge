@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { makeAskAgentTool } from '../../src/tools/askAgentTool';
-import { MAX_QUESTION_CHARS } from '../../src/agentBus/liveSessionLimit';
+import { MAX_QUESTION_CHARS } from '../../src/agentMesh/bus/liveSessionLimit';
 import type { ForgeConfig } from '../../src/config/types';
 import { ToolRegistry, type ToolHandlerContext } from '../../src/tools/ToolRegistry';
 import { toolErrorText } from '../../src/tools/toolErrorText';
@@ -64,7 +64,7 @@ describe('ask_agent request boundary', () => {
     // The old ceiling was 6,000 and the chat c4dabce1 was refused three times in a
     // row under it (7,012 / 6,373 / 6,155 characters) before it shrank a brief
     // that a delegation needs in full. The two places that state the number —
-    // this tool's schema and `agentBus/liveSessionLimit.ts` — must agree, or the
+    // this tool's schema and `agentMesh/bus/liveSessionLimit.ts` — must agree, or the
     // model pays to write a message the service then throws away.
     const started = vi.fn(async () => 'Asked Claude (exchange ab12cd34).');
     const tool = makeAskAgentTool({

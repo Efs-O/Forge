@@ -8,7 +8,7 @@ import type {
 } from '../../src/sidebar/messageBridge';
 import type { AppMessage, MessageAttachment, PersistedRow } from './messageOps';
 import type { QuestionAnswerRecord } from '../../src/util/questionAnswers';
-import type { AgentSenderMetadata } from '../../src/agentLinks/chatAgentLinks';
+import type { AgentSenderMetadata } from '../../src/agentMesh/links/chatAgentLinks';
 import type { ActivityViewMode } from './activityRows';
 import type { ThinkingDisplayMode } from '../../src/sidebar/activityViewSetting';
 

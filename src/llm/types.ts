@@ -1,5 +1,5 @@
 export type Role = 'system' | 'user' | 'assistant' | 'tool';
-import type { AgentSenderMetadata } from '../agentLinks/chatAgentLinks';
+import type { AgentSenderMetadata } from '../agentMesh/links/chatAgentLinks';
 import type { MidTurnTellOrigin } from '../agent/MidTurnInbox';
 
 interface ContentPartText {

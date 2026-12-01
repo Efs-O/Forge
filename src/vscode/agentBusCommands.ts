@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import { readClaudeSessions } from '../agentBus/claudePeer';
+import { readClaudeSessions } from '../agentMesh/bus/claudePeer';
 
 /**
  * Copies the selected live Claude session id for use with `/link`.

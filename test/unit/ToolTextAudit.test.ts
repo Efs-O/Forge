@@ -74,8 +74,8 @@ const HANDOFF_TEXT_SOURCES = [
 /** Everything the hand-off answer can say back, plus the shipped prompt text. */
 function handoffSourceTexts(): string[] {
   const files = [...HANDOFF_TEXT_SOURCES];
-  for (const entry of fs.readdirSync(path.join(root, 'src', 'agentLinks'))) {
-    if (entry.endsWith('.ts')) files.push(path.join('src', 'agentLinks', entry));
+  for (const entry of fs.readdirSync(path.join(root, 'src', 'agentMesh', 'links'))) {
+    if (entry.endsWith('.ts')) files.push(path.join('src', 'agentMesh', 'links', entry));
   }
   return files.flatMap((file) =>
     fs

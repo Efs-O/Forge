@@ -1,9 +1,9 @@
-import type { AgentSender } from '../agentLinks/chatAgentLinks';
+import type { AgentSender } from '../agentMesh/links/chatAgentLinks';
 import {
   formatAlsoLinkedNotice,
   InboundAgentChatNotOpenError,
-} from '../agentLinks/inboundAgentRouting';
-import type { InboxMessageOptions, ChatTargetResult } from '../agentBus/agentInbox';
+} from '../agentMesh/links/inboundAgentRouting';
+import type { InboxMessageOptions, ChatTargetResult } from '../agentMesh/bus/agentInbox';
 import type { AgentRoutesDeps } from './agentRoutesDeps';
 import { AgentRouteHttpError } from './agentRouteFields';
 

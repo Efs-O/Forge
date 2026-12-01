@@ -8,7 +8,7 @@
  * `vscode/toolActivationSetup.ts`, which is not the seam that builds the tools,
  * and `registerAllTools.ts` already carries a long positional parameter list —
  * so this is the same "one window-wide object, reached from a tool" problem
- * `agentBus/agentBridgeRegistry.ts` solved with a registered accessor, and it
+ * `agentMesh/bridge/agentBridgeRegistry.ts` solved with a registered accessor, and it
  * follows that pattern rather than inventing a second shape.
  *
  * Unregistered means no pool — the benchmark host, the audit registry, a unit

@@ -2,7 +2,7 @@ import * as path from 'path';
 import type { ChildProcess } from 'node:child_process';
 import { describe, expect, it, vi } from 'vitest';
 import type { FakeCliChildBehaviour } from '../support/fakeCli';
-import { CodexDiscovery, matchThread } from '../../src/agentMesh/codexDiscovery';
+import { CodexDiscovery, matchThread } from '../../src/agentMesh/state/codexDiscovery';
 
 /** Faked `spawnCliProcess` for the outcome the fixture cannot produce: a
  *  program that is not there. `behaviour` unset means the real spawn, so the

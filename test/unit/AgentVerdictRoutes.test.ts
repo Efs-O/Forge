@@ -3,9 +3,9 @@ import * as http from 'http';
 import * as os from 'os';
 import * as path from 'path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { busPaths, type BusPaths } from '../../src/agentBus/agentBus';
-import { appendEvent, type ExchangeLogPaths } from '../../src/agentMesh/exchangeLog';
-import { verdictArtifactPath, type WaitingVerdict } from '../../src/agentMesh/verdictArtifact';
+import { busPaths, type BusPaths } from '../../src/agentMesh/bus/agentBus';
+import { appendEvent, type ExchangeLogPaths } from '../../src/agentMesh/state/exchangeLog';
+import { verdictArtifactPath, type WaitingVerdict } from '../../src/agentMesh/state/verdictArtifact';
 import { AgentRoutes } from '../../src/backend/agentRoutes';
 import { listenLoopback } from '../support/listenLoopback';
 

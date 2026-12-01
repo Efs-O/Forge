@@ -11,13 +11,13 @@ import {
   waitForReply,
   writeQuestion,
   type BusPaths,
-} from '../../src/agentBus/agentBus';
+} from '../../src/agentMesh/bus/agentBus';
 import { AgentRoutes } from '../../src/backend/agentRoutes';
 import type { AgentRelayResult } from '../../src/backend/agentRoutesDeps';
-import type { WaitingVerdict } from '../../src/agentMesh/verdictArtifact';
-import { InboundAgentChatNotOpenError } from '../../src/agentLinks/inboundAgentRouting';
-import { PendingAgentReplies } from '../../src/agentLinks/pendingAgentReplies';
-import { windowEndpointPath } from '../../src/agentBus/windowEndpoints';
+import type { WaitingVerdict } from '../../src/agentMesh/state/verdictArtifact';
+import { InboundAgentChatNotOpenError } from '../../src/agentMesh/links/inboundAgentRouting';
+import { PendingAgentReplies } from '../../src/agentMesh/links/pendingAgentReplies';
+import { windowEndpointPath } from '../../src/agentMesh/bus/windowEndpoints';
 import { TEST_BASH } from '../support/bash';
 import { listenLoopback } from '../support/listenLoopback';
 

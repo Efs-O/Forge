@@ -1,7 +1,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { describe, expect, it } from 'vitest';
-import { BUS_README } from '../../src/agentBus/busContent';
+import { BUS_README } from '../../src/agentMesh/bus/busContent';
 
 const root = path.resolve(__dirname, '..', '..');
 
@@ -38,7 +38,7 @@ function shippedInstructionFiles(): ShippedFile[] {
 
   const fixedFiles = [
     'AI_SETUP.md',
-    'src/agentBus/agentNote.md',
+    'src/agentMesh/bus/agentNote.md',
     'resources/instructions/FORGE.starter.md',
     'resources/tips/CODING_TIPS.md',
   ].map((name) => ({ name, text: fs.readFileSync(path.join(root, name), 'utf8') }));

@@ -9,7 +9,7 @@ import { backgroundExecutionManager } from '../tools/BackgroundExecutionManager'
 import { sigabrtNote } from '../tools/shellOutput';
 import { logger } from '../util/logger';
 import { randomUUID } from 'node:crypto';
-import { pendingAgentAsksNotice } from '../agentLinks/pendingAgentAsks';
+import { pendingAgentAsksNotice } from '../agentMesh/links/pendingAgentAsks';
 import { unattendedConversations, type UnattendedJobMeta } from './unattendedConversations';
 
 function formatBackgroundExitNotice(notice: BackgroundExecutionExitNotice): string {

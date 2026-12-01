@@ -8,7 +8,7 @@ import {
   stopForgeForSender,
   submitBusMessage,
 } from '../../src/vscode/agentBusSubmission';
-import { forgeInboundPrompt } from '../../src/agentBus/busContent';
+import { forgeInboundPrompt } from '../../src/agentMesh/bus/busContent';
 import type { ForgeConfig } from '../../src/config/types';
 import type { ForgeHostFacade } from '../../src/sidebar/ForgeHostFacade';
 import { unattendedConversations } from '../../src/sidebar/unattendedConversations';

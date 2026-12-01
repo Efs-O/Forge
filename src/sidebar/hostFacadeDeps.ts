@@ -14,13 +14,16 @@ import type { RequestChainStatus } from './RequestChainLifecycle';
 import type { ToolApprovalRequestEvent, ToolApprovalSink } from './ToolApprovalService';
 import type { AgentProgressEvent } from './AgentProgress';
 import type { BackendProcess } from '../system/SystemReport';
-import type { AgentLink, AgentSender, BusSenderKind } from '../agentLinks/chatAgentLinks';
-import type { InboundAgentSelection, InboundAgentTarget } from '../agentLinks/inboundAgentRouting';
-import type { AskAgentRequest, AskAgentResult } from '../agentLinks/askAgentService';
+import type { AgentLink, AgentSender, BusSenderKind } from '../agentMesh/links/chatAgentLinks';
+import type {
+  InboundAgentSelection,
+  InboundAgentTarget,
+} from '../agentMesh/links/inboundAgentRouting';
+import type { AskAgentRequest, AskAgentResult } from '../agentMesh/links/askAgentService';
 import type { StructuredAnswer } from '../util/questionAnswers';
 import type { UserQuestionSink } from './UserQuestionService';
 import type { UserNotificationSink } from './UserNotificationService';
-import type { RecoveryReplyRoute } from '../agentLinks/pendingAgentReplies';
+import type { RecoveryReplyRoute } from '../agentMesh/links/pendingAgentReplies';
 
 /** The ask-agent call a facade exposes, with its two progress callbacks. */
 export type AskAgentFacadeHandler = (
@@ -39,7 +42,7 @@ export type AskAgentFacadeHandler = (
  *  given. Both are `UserPromptOptions` fields; the facade forwards them as is. */
 export interface FacadeSendOptions {
   remoteRequestId?: string;
-  sender?: import('../agentLinks/chatAgentLinks').AgentSenderMetadata;
+  sender?: import('../agentMesh/links/chatAgentLinks').AgentSenderMetadata;
   origin?: import('../agent/MidTurnInbox').MidTurnTellOrigin;
   onStarted?: () => void;
 }

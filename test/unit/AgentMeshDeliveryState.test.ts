@@ -5,7 +5,7 @@ import {
   isTerminal,
   rendersAsQueued,
   type ExchangeState,
-} from '../../src/agentMesh/deliveryState';
+} from '../../src/agentMesh/state/deliveryState';
 
 describe('delivery state machine (§2)', () => {
   it('a transport exit advances only to accepted', () => {

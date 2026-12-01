@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import type { AgentLinks } from '../../src/agentLinks/chatAgentLinks';
+import type { AgentLinks } from '../../src/agentMesh/links/chatAgentLinks';
 import type { SessionHistoryMeta, SessionTabMeta } from '../../src/sidebar/messageBridge';
 import { Header } from '../../webview-ui/src/components/Header';
 import { ChatHeader } from '../../webview-ui/src/components/ChatHeader';

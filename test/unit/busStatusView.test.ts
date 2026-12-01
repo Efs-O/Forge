@@ -3,9 +3,9 @@ import {
   renderBusStatus,
   renderBusView,
   renderQueuedStatus,
-} from '../../src/agentBus/busStatusView';
+} from '../../src/agentMesh/bus/busStatusView';
 import { describeBudget } from '../../src/remote/RemoteSessionCommands';
-import type { TurnSnapshot } from '../../src/agentBus/busTurnWatch';
+import type { TurnSnapshot } from '../../src/agentMesh/bus/busTurnWatch';
 import type { ForgeExchange } from '../../src/sidebar/sessionProjections';
 
 const base = (extra: Partial<Parameters<typeof renderBusStatus>[0]> = {}) => ({

@@ -1,22 +1,22 @@
 import { randomUUID } from 'crypto';
 import { deliverBridgeReply } from './agentBridgeReplyDelivery';
-import type { AgentSender } from '../agentLinks/chatAgentLinks';
-import { discoverAgentTargets } from '../agentLinks/agentTargets';
+import type { AgentSender } from '../agentMesh/links/chatAgentLinks';
+import { discoverAgentTargets } from '../agentMesh/links/agentTargets';
 import type { SidebarProvider } from '../sidebar/SidebarProvider';
 import type { ForgeConfig } from '../config/types';
 import type { AgentBridgeConfig } from '../config/agentBridgeSchema';
-import type { BridgeSurface } from '../agentBus/agentBridgeRegistry';
-import { AgentBridgeStore, type BridgeSource } from '../agentBus/agentBridgeStore';
-import type { AgentBridgeClient, AgentBridgeSender } from '../agentBus/agentBridgeClient';
-import type { AgentBridgeDispatch } from '../agentBus/agentBridgeDispatch';
-import type { BridgeMarker } from '../agentBus/agentBridgeMarker';
-import { createSourceBridgeSend } from '../agentBus/agentBridgeSource';
+import type { BridgeSurface } from '../agentMesh/bridge/agentBridgeRegistry';
+import { AgentBridgeStore, type BridgeSource } from '../agentMesh/bridge/agentBridgeStore';
+import type { AgentBridgeClient, AgentBridgeSender } from '../agentMesh/bridge/agentBridgeClient';
+import type { AgentBridgeDispatch } from '../agentMesh/bridge/agentBridgeDispatch';
+import type { BridgeMarker } from '../agentMesh/bridge/agentBridgeMarker';
+import { createSourceBridgeSend } from '../agentMesh/bridge/agentBridgeSource';
 import {
   BridgeError,
   BridgeSendSchema,
   type BridgePairing,
   type BridgeTargetInfoSchema,
-} from '../agentBus/agentBridgeProtocol';
+} from '../agentMesh/bridge/agentBridgeProtocol';
 import type { z } from 'zod';
 import { handleAgentPeerRoute } from '../backend/agentPeerRoutes';
 import type { createBridgeWindowRuntime } from './agentBridgeWindowRuntime';

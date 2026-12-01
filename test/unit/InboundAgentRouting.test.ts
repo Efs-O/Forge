@@ -6,11 +6,11 @@ import {
   rebuildIndex,
   type AgentLink,
   type AgentSender,
-} from '../../src/agentLinks/chatAgentLinks';
+} from '../../src/agentMesh/links/chatAgentLinks';
 import {
   formatAlsoLinkedNotice,
   resolveInboundAgentTarget,
-} from '../../src/agentLinks/inboundAgentRouting';
+} from '../../src/agentMesh/links/inboundAgentRouting';
 import type { ConversationRuntime, SidebarRuntime } from '../../src/sidebar/sessionTypes';
 
 function chat(id: string, title = id): ConversationRuntime {
@@ -117,7 +117,7 @@ describe('inbound session routing', () => {
 
   it('refuses --to a chat whose link of this kind names a different session', () => {
     // The one refusal `--to` keeps. Revert the check in
-    // `src/agentLinks/inboundAgentRouting.ts` and this test fails.
+    // `src/agentMesh/links/inboundAgentRouting.ts` and this test fails.
     rebuildIndex([]);
     const mine = chat('mine', 'My chat');
     const theirs = chat('theirs', 'Their chat');

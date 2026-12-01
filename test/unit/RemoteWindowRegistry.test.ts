@@ -14,7 +14,7 @@ import * as fs from 'fs/promises';
 import * as os from 'os';
 import * as path from 'path';
 import { afterEach, describe, expect, it } from 'vitest';
-import type { HostId } from '../../src/agentMesh/hostIdentity';
+import type { HostId } from '../../src/agentMesh/state/hostIdentity';
 import { workspaceIdFor } from '../../src/remote/RemoteWorkspaceHandoff';
 import {
   CLOSE_TTL_MS,

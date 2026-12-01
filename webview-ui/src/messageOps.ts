@@ -3,7 +3,7 @@ import type {
   CompactionDividerMessage,
   DiffHunk,
 } from '../../src/sidebar/messageBridge';
-import type { AgentSenderMetadata } from '../../src/agentLinks/chatAgentLinks';
+import type { AgentSenderMetadata } from '../../src/agentMesh/links/chatAgentLinks';
 import type { QuestionAnswerRecord } from '../../src/util/questionAnswers';
 
 /**

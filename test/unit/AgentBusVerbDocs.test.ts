@@ -10,7 +10,7 @@
  * words and nothing about what they do, and `forge.sh wait` was in the store
  * page not at all.
  *
- * The expected set is derived at test time from `src/agentBus/forge.sh`'s
+ * The expected set is derived at test time from `src/agentMesh/bus/forge.sh`'s
  * leading comment block — exactly the range `usage()` prints — because Forge
  * rewrites that file on every start and a hand-typed list would freeze the
  * count while the client grew.
@@ -29,7 +29,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { describe, expect, it } from 'vitest';
-import { BUS_README, CLIENT_SCRIPT } from '../../src/agentBus/busContent';
+import { BUS_README, CLIENT_SCRIPT } from '../../src/agentMesh/bus/busContent';
 
 const root = path.resolve(__dirname, '..', '..');
 /** The `forge-agent-bus` skill. The bus how-to — the verb list, identity, the
@@ -46,7 +46,7 @@ const AGENT_BUS_SKILL = fs.readFileSync(
  *  every start. */
 function headerVerbs(): string[] {
   const lines = fs
-    .readFileSync(path.join(root, 'src', 'agentBus', 'forge.sh'), 'utf8')
+    .readFileSync(path.join(root, 'src', 'agentMesh', 'bus', 'forge.sh'), 'utf8')
     .split('\n')
     .slice(1);
   const found = new Set<string>();
@@ -61,7 +61,7 @@ function headerVerbs(): string[] {
 /** The flags in the usage header, derived from the same printed block. */
 function headerFlags(): string[] {
   const lines = fs
-    .readFileSync(path.join(root, 'src', 'agentBus', 'forge.sh'), 'utf8')
+    .readFileSync(path.join(root, 'src', 'agentMesh', 'bus', 'forge.sh'), 'utf8')
     .split('\n')
     .slice(1);
   const found = new Set<string>();

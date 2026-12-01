@@ -19,15 +19,15 @@ import {
   sendHash,
   verifyBridgeThread,
   type BridgeSend,
-} from '../../src/agentBus/agentBridgeProtocol';
-import { AgentBridgeStore, type BridgeSource } from '../../src/agentBus/agentBridgeStore';
-import { AgentBridgeDispatch } from '../../src/agentBus/agentBridgeDispatch';
-import { createSourceBridgeSend } from '../../src/agentBus/agentBridgeSource';
+} from '../../src/agentMesh/bridge/agentBridgeProtocol';
+import { AgentBridgeStore, type BridgeSource } from '../../src/agentMesh/bridge/agentBridgeStore';
+import { AgentBridgeDispatch } from '../../src/agentMesh/bridge/agentBridgeDispatch';
+import { createSourceBridgeSend } from '../../src/agentMesh/bridge/agentBridgeSource';
 import {
   refuseBridgeOwnerAccess,
   markerFor,
   type BridgeRuntime,
-} from '../../src/agentBus/agentBridgeRuntime';
+} from '../../src/agentMesh/bridge/agentBridgeRuntime';
 
 const directories: string[] = [];
 afterEach(() => {

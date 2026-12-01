@@ -15,7 +15,7 @@ import {
   createAdmissionReceiptWaiter,
   readPeerAcceptance,
   settleAdmissionFailure,
-} from '../../src/agentBus/agentAdmissionReceipt';
+} from '../../src/agentMesh/bridge/agentAdmissionReceipt';
 
 describe('the admission waiter', () => {
   beforeEach(() => vi.useFakeTimers());

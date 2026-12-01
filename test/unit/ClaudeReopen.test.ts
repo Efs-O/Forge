@@ -1,6 +1,6 @@
 import * as vscode from 'vscode';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { CLAUDE_REOPEN_KEY, consumeClaudeReopen } from '../../src/agentBus/claudeReopen';
+import { CLAUDE_REOPEN_KEY, consumeClaudeReopen } from '../../src/agentMesh/bus/claudeReopen';
 
 const SESSION_ID = '8635a8e0-0b34-4fd7-a12a-3f9a6a800000';
 

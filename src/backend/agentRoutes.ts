@@ -1,7 +1,7 @@
 import type * as http from 'http';
-import { bridgeSurface } from '../agentBus/agentBridgeRegistry';
-import { BridgeError } from '../agentBus/agentBridgeProtocol';
-import { MAX_INBOUND_CHARS } from '../agentBus/busContent';
+import { bridgeSurface } from '../agentMesh/bridge/agentBridgeRegistry';
+import { BridgeError } from '../agentMesh/bridge/agentBridgeProtocol';
+import { MAX_INBOUND_CHARS } from '../agentMesh/bus/busContent';
 import { sendJson, sendText, bearerTokenMatches } from './controlHttp';
 import { formatWhoText } from './agentWhoText';
 import { handleAgentFileRoute } from './agentFileRoute';
@@ -17,7 +17,7 @@ import {
 import { parseAgentMessageOptions, parseOriginConversation } from './agentMessageOptions';
 import { getLogger } from '../util/logger';
 import { dispatchAgentRelay } from './agentRelayDispatch';
-import { isClaudeSessionId } from '../agentBus/claudeReopen';
+import { isClaudeSessionId } from '../agentMesh/bus/claudeReopen';
 import { handleAgentRemoteSessionRoute } from './agentRemoteSessionRoute';
 import { handleAgentNotifyRoute } from './agentNotifyRoute';
 import { AgentWindowEndpointRegistry } from './agentWindowEndpointRegistry';
@@ -86,7 +86,7 @@ export class AgentRoutes {
       try {
         const fields =
           req.method === 'GET' ? Object.fromEntries(url.searchParams) : await readFields(req, url);
-        let sender: import('../agentLinks/chatAgentLinks').AgentSender | undefined;
+        let sender: import('../agentMesh/links/chatAgentLinks').AgentSender | undefined;
         if (route !== '/agent/peer/who') {
           sender = parseAgentSender({ kind: fields['kind'], sessionId: fields['sessionId'] });
           const valid = this.deps.validateAgentSender?.(sender);

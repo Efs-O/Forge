@@ -8,7 +8,7 @@ import * as atomicWrites from '../../src/util/atomicWrite';
 import { HistoryArchive, HISTORY_ARCHIVE_FILE } from '../../src/sidebar/HistoryArchive';
 import { OPEN_CONVERSATIONS_KEY_V2 } from '../../src/sidebar/openConversationsPersistence';
 import { loadSidebarSession, saveSidebarSession } from '../../src/sidebar/sessionPersistence';
-import { createBridgePairing, rootProof } from '../../src/agentBus/agentBridgeProtocol';
+import { createBridgePairing, rootProof } from '../../src/agentMesh/bridge/agentBridgeProtocol';
 import {
   ACTIVE_ID_KEY,
   runtimeToPersisted,

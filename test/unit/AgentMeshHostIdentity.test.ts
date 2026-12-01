@@ -6,7 +6,7 @@ import {
   START_TIME_TOLERANCE_MS,
   type HostId,
   type HostLivenessDeps,
-} from '../../src/agentMesh/hostIdentity';
+} from '../../src/agentMesh/state/hostIdentity';
 
 /** A deps object that models a pid→start-time table and a liveness set. */
 function deps(opts: {

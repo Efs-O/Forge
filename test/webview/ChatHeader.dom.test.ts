@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { ChatHeader } = await import('../../webview-ui/src/components/ChatHeader');
 const { Header } = await import('../../webview-ui/src/components/Header');
-import type { AgentLinks } from '../../src/agentLinks/chatAgentLinks';
+import type { AgentLinks } from '../../src/agentMesh/links/chatAgentLinks';
 const React = await import('react');
 
 let container: HTMLDivElement;

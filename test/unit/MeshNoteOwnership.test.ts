@@ -6,7 +6,7 @@
  * Phase A row C2: `README.md` said "Nothing needs to go into Claude's memory or
  * a user's `AGENTS.md` … Forge never edits either file" and called the agent
  * note an optional paragraph a user may add. It is not optional and Forge does
- * edit those files: `src/agentBus/agentMeshNote.ts:189-246` (`applyAgentMeshNote`,
+ * edit those files: `src/agentMesh/bus/agentMeshNote.ts:189-246` (`applyAgentMeshNote`,
  * `agentNoteTargetFiles`) and `src/vscode/agentMeshNoteSetup.ts:99-137`
  * (`installIntoOneFile`, `installAgentMeshNote`) write a marked section into
  * every `AGENTS.md` and `CLAUDE.md` a workspace has, creating `AGENTS.md` when
@@ -20,7 +20,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { describe, expect, it } from 'vitest';
-import { AGENT_NOTE_END, AGENT_NOTE_START } from '../../src/agentBus/agentMeshNote';
+import { AGENT_NOTE_END, AGENT_NOTE_START } from '../../src/agentMesh/bus/agentMeshNote';
 
 const readme = fs.readFileSync(path.join(__dirname, '..', '..', 'README.md'), 'utf8');
 

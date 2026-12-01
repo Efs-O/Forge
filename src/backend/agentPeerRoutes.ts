@@ -1,12 +1,12 @@
 import { z } from 'zod';
-import type { AgentBridgeClient, AgentBridgeSender } from '../agentBus/agentBridgeClient';
-import type { AgentBridgeStore, BridgeSource } from '../agentBus/agentBridgeStore';
+import type { AgentBridgeClient, AgentBridgeSender } from '../agentMesh/bridge/agentBridgeClient';
+import type { AgentBridgeStore, BridgeSource } from '../agentMesh/bridge/agentBridgeStore';
 import {
   BridgeDigest,
   BridgeError,
   BridgeId,
   BridgeSendSchema,
-} from '../agentBus/agentBridgeProtocol';
+} from '../agentMesh/bridge/agentBridgeProtocol';
 import { BridgeMachineSchema } from '../config/agentBridgeSchema';
 
 export const AGENT_PEER_ROUTES = [

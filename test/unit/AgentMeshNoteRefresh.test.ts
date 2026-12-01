@@ -8,7 +8,7 @@
  * `NOTE_INSTALLED_MARKER`), so a change to `AGENT_NOTE_TEMPLATE` reached only
  * workspaces that had never had the note. Proof from this repo: `CLAUDE.md` and
  * `AGENTS.md` still carried the pre-`23703708` note, missing the "Who does
- * what" block the template has at `src/agentBus/agentMeshNote.ts:107-124`.
+ * what" block the template has at `src/agentMesh/bus/agentMeshNote.ts:107-124`.
  *
  * These four cases are the criterion, and they are the ledger's cells for the
  * hash record (crash mid-write, owner-process death): the hash is stored only
@@ -29,7 +29,7 @@ import {
   AGENT_NOTE_START,
   buildAgentMeshNote,
   type AgentMeshNoteFacts,
-} from '../../src/agentBus/agentMeshNote';
+} from '../../src/agentMesh/bus/agentMeshNote';
 import {
   hashAgentMeshNote,
   installAgentMeshNote,

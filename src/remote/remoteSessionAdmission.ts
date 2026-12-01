@@ -7,7 +7,7 @@ import {
 } from './remoteSessionTellCommands';
 import { ephemeralRejection } from './RemoteEphemeralMessages';
 import { answerRemoteSessionQuestion, sessionQuestionForReply } from './RemoteSessionBridge';
-import { agentDisplayName } from '../agentLinks/chatAgentLinks';
+import { agentDisplayName } from '../agentMesh/links/chatAgentLinks';
 import { getLogger } from '../util/logger';
 
 const log = getLogger();

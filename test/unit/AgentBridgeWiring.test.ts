@@ -4,16 +4,16 @@ import * as path from 'path';
 import * as http from 'http';
 import { randomUUID } from 'crypto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { registerBridgeSurface, type BridgeSurface } from '../../src/agentBus/agentBridgeRegistry';
+import { registerBridgeSurface, type BridgeSurface } from '../../src/agentMesh/bridge/agentBridgeRegistry';
 import {
   createBridgePairing,
   rootProof,
   childProof,
   BridgeError,
-} from '../../src/agentBus/agentBridgeProtocol';
+} from '../../src/agentMesh/bridge/agentBridgeProtocol';
 import { ToolRegistry } from '../../src/tools/ToolRegistry';
 import { preflightToolCall } from '../../src/sidebar/toolCallPreflight';
-import { busPaths } from '../../src/agentBus/agentBus';
+import { busPaths } from '../../src/agentMesh/bus/agentBus';
 import { AgentRoutes } from '../../src/backend/agentRoutes';
 import { handleAgentPeerRoute } from '../../src/backend/agentPeerRoutes';
 import { runtimeToPersisted, persistedToRuntime } from '../../src/sidebar/sessionPersistence';

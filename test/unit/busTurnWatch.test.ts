@@ -7,8 +7,8 @@ import {
   reduceTurn,
   type ProgressSource,
   type TurnSnapshot,
-} from '../../src/agentBus/busTurnWatch';
-import { renderBusStatus } from '../../src/agentBus/busStatusView';
+} from '../../src/agentMesh/bus/busTurnWatch';
+import { renderBusStatus } from '../../src/agentMesh/bus/busStatusView';
 import type { AgentProgressEvent } from '../../src/sidebar/AgentProgress';
 
 const event = (kind: AgentProgressEvent['kind'], extra: Record<string, unknown> = {}): AgentProgressEvent =>

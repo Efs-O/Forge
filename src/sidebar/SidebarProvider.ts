@@ -50,7 +50,7 @@ import { ResidencyPoller } from './ResidencyPoller';
 import type { UserQuestionService } from './UserQuestionService';
 import type { UserNotificationService } from './UserNotificationService';
 import { createSidebarAgentAsk } from './sidebarAgentAsk';
-import type { StartAgentAsk } from '../agentLinks/pendingAgentAsks';
+import type { StartAgentAsk } from '../agentMesh/links/pendingAgentAsks';
 import type { MidTurnTellDrain } from '../agent/MidTurnTellDrain';
 import { HiddenChatAlerts } from './hiddenChatAlerts';
 import type { SidebarPromptRouter } from './backgroundExitNotice';

@@ -1,5 +1,5 @@
 import * as path from 'path';
-import { isHostAlive, type HostLivenessDeps } from '../agentMesh/hostIdentity';
+import { isHostAlive, type HostLivenessDeps } from '../agentMesh/state/hostIdentity';
 import { FileLease } from '../util/FileLease';
 import type { RemoteRequestRecord } from './types';
 import type { RemoteStoreState } from './RemoteStoreSchemas';

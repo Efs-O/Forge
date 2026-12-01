@@ -4,7 +4,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { execFile } from 'child_process';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { busPaths } from '../../src/agentBus/agentBus';
+import { busPaths } from '../../src/agentMesh/bus/agentBus';
 import { AgentRoutes } from '../../src/backend/agentRoutes';
 import { TEST_BASH } from '../support/bash';
 import { listenLoopback } from '../support/listenLoopback';
@@ -49,7 +49,7 @@ describe('agent bus remote session routes', () => {
     expect(dispatch).toHaveBeenCalledWith('codex', id, id, 'ask', 'Which file?');
     if (TEST_BASH) {
       const busRoot = busPaths(dir).root;
-      await fs.copyFile(path.join(process.cwd(), 'src', 'agentBus', 'forge.sh'), path.join(busRoot, 'forge.sh'));
+      await fs.copyFile(path.join(process.cwd(), 'src', 'agentMesh', 'bus', 'forge.sh'), path.join(busRoot, 'forge.sh'));
       await fs.mkdir(path.join(busRoot, 'remote-answers'));
       await fs.writeFile(path.join(busRoot, 'remote-answers', `${id}.md`), 'src/main.ts');
       const question = path.join(dir, 'question.txt');

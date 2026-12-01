@@ -1,8 +1,12 @@
 import * as vscode from 'vscode';
-import { CodexDiscovery, type DiscoveredThread } from '../agentMesh/codexDiscovery';
-import { readClaudeSessions, type ClaudeSession } from '../agentBus/claudePeer';
+import { CodexDiscovery, type DiscoveredThread } from '../agentMesh/state/codexDiscovery';
+import { readClaudeSessions, type ClaudeSession } from '../agentMesh/bus/claudePeer';
 import { resolveCliExecutable } from '../agents/resolveCliExecutable';
-import { findBySession, parseAgentIdentity, type AgentKind } from '../agentLinks/chatAgentLinks';
+import {
+  findBySession,
+  parseAgentIdentity,
+  type AgentKind,
+} from '../agentMesh/links/chatAgentLinks';
 import type { ForgeConfig } from '../config/types';
 
 /**

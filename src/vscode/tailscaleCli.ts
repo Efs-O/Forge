@@ -13,7 +13,7 @@
  *
  * - `execFile` with an argv array, never a shell command string: a peer name or
  *   a port read back from Tailscale cannot become a command line. This is the
- *   same shape `agentMesh/hostIdentity.ts` uses.
+ *   same shape `agentMesh/state/hostIdentity.ts` uses.
  * - Every call carries its own deadline and honours the caller's abort, so a
  *   machine where Tailscale is stopped, hung or not installed costs a fallback
  *   rather than a stuck command. Nothing here waits forever.

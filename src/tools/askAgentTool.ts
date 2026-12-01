@@ -1,10 +1,10 @@
 import { z } from 'zod';
-import { bridgeSurface } from '../agentBus/agentBridgeRegistry';
+import { bridgeSurface } from '../agentMesh/bridge/agentBridgeRegistry';
 import type { RegisteredTool, ToolHandlerContext } from './ToolRegistry';
 import type { ForgeConfig } from '../config/types';
-import { agentKindSchema } from '../agentLinks/chatAgentLinks';
-import type { StartAgentAsk } from '../agentLinks/pendingAgentAsks';
-import { MAX_QUESTION_CHARS } from '../agentBus/liveSessionLimit';
+import { agentKindSchema } from '../agentMesh/links/chatAgentLinks';
+import type { StartAgentAsk } from '../agentMesh/links/pendingAgentAsks';
+import { MAX_QUESTION_CHARS } from '../agentMesh/bus/liveSessionLimit';
 
 const bridgeRequestSchema = z
   .object({

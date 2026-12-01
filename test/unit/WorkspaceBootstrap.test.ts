@@ -58,9 +58,9 @@ const { bootstrapWorkspace } = await import('../../src/vscode/workspaceBootstrap
 const { NOTE_INSTALLED_MARKER, NOTE_HASH_MARKER } =
   await import('../../src/vscode/agentMeshNoteSetup');
 const { readNoteFiles, noteFilesRegistryPath } =
-  await import('../../src/agentBus/agentNoteRemoval');
+  await import('../../src/agentMesh/bus/agentNoteRemoval');
 const { countAgentMeshSections, buildAgentMeshNote } =
-  await import('../../src/agentBus/agentMeshNote');
+  await import('../../src/agentMesh/bus/agentMeshNote');
 const { SESSION_KEY_V1 } = await import('../../src/sidebar/sessionTypes');
 const vscodeMock = await import('vscode');
 // The five command ids `package.json` contributes, read from the modules that

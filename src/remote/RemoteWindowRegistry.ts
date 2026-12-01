@@ -22,8 +22,8 @@
 import * as fs from 'fs/promises';
 import * as path from 'path';
 import { z } from 'zod';
-import type { HostId } from '../agentMesh/hostIdentity';
-import { getHostIdentity, isHostAlive } from '../agentMesh/hostIdentity';
+import type { HostId } from '../agentMesh/state/hostIdentity';
+import { getHostIdentity, isHostAlive } from '../agentMesh/state/hostIdentity';
 import { isProcessAlive } from '../util/processLiveness';
 import { writeFileAtomic } from '../util/atomicWrite';
 import { workspaceIdFor } from './RemoteWorkspaceHandoff';

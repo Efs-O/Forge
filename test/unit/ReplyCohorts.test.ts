@@ -6,8 +6,8 @@ import {
   ReplyCohorts,
   assertReplyCohort,
   REPLY_COHORT_VERSION,
-} from '../../src/agentLinks/replyCohorts';
-import type { PendingAgentReply } from '../../src/agentLinks/pendingAgentReplies';
+} from '../../src/agentMesh/links/replyCohorts';
+import type { PendingAgentReply } from '../../src/agentMesh/links/pendingAgentReplies';
 
 const temporaryRoots: string[] = [];
 afterEach(() => {

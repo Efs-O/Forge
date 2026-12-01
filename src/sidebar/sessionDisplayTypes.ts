@@ -1,4 +1,4 @@
-import type { AgentSenderMetadata } from '../agentLinks/chatAgentLinks';
+import type { AgentSenderMetadata } from '../agentMesh/links/chatAgentLinks';
 import type { ChatAttachmentRef } from '../llm/types';
 import type { QuestionAnswerRecord } from '../util/questionAnswers';
 import type { DiffHunk } from './messageBridge';

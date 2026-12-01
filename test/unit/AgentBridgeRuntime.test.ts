@@ -1,6 +1,6 @@
 import { randomUUID } from 'crypto';
 import { describe, expect, it, vi } from 'vitest';
-import type { AskAgentContext, AskAgentServiceOptions } from '../../src/agentLinks/askAgentService';
+import type { AskAgentContext, AskAgentServiceOptions } from '../../src/agentMesh/links/askAgentService';
 import type { ForgeConfig } from '../../src/config/types';
 import { AgentBridgeConfigSchema } from '../../src/config/agentBridgeSchema';
 import {
@@ -8,19 +8,19 @@ import {
   markerFor,
   type BridgeCodexHooks,
   type BridgeNativeHooks,
-} from '../../src/agentBus/agentBridgeRuntime';
+} from '../../src/agentMesh/bridge/agentBridgeRuntime';
 import {
   BridgeSendSchema,
   childProof,
   createBridgePairing,
   rootProof,
   sendHash,
-} from '../../src/agentBus/agentBridgeProtocol';
-import type { BridgeRecord } from '../../src/agentBus/agentBridgeStore';
-import { discoverAgentTargets } from '../../src/agentLinks/agentTargets';
+} from '../../src/agentMesh/bridge/agentBridgeProtocol';
+import type { BridgeRecord } from '../../src/agentMesh/bridge/agentBridgeStore';
+import { discoverAgentTargets } from '../../src/agentMesh/links/agentTargets';
 
-vi.mock('../../src/agentLinks/agentTargets', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../src/agentLinks/agentTargets')>();
+vi.mock('../../src/agentMesh/links/agentTargets', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../src/agentMesh/links/agentTargets')>();
   return { ...actual, discoverAgentTargets: vi.fn() };
 });
 function fixture(target: 'forge' | 'codex' = 'forge') {

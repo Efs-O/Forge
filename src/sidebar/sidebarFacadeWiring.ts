@@ -12,14 +12,14 @@ import type { SidebarRuntimeParts } from './sidebarWiring';
 import type { UserQuestionService } from './UserQuestionService';
 import type { UserNotificationService } from './UserNotificationService';
 import { SidebarHostFacade, type ForgeHostFacade } from './ForgeHostFacade';
-import { get } from '../agentLinks/chatAgentLinks';
-import { resolveInboundAgentTarget } from '../agentLinks/inboundAgentRouting';
-import type { AskAgentRequest, AskAgentResult } from '../agentLinks/askAgentService';
-import type { AgentLink } from '../agentLinks/chatAgentLinks';
+import { get } from '../agentMesh/links/chatAgentLinks';
+import { resolveInboundAgentTarget } from '../agentMesh/links/inboundAgentRouting';
+import type { AskAgentRequest, AskAgentResult } from '../agentMesh/links/askAgentService';
+import type { AgentLink } from '../agentMesh/links/chatAgentLinks';
 import { reportedContextTokens, scaleContextParts } from '../util/contextBudget';
 import { appendDisplayNotice } from './transcriptMutations';
 import { armNewChatClanker, clankerNewChatsFor } from './chatClanker';
-import { bridgeSurface } from '../agentBus/agentBridgeRegistry';
+import { bridgeSurface } from '../agentMesh/bridge/agentBridgeRegistry';
 
 export interface SidebarFacadeDeps {
   runtime: SidebarRuntimeParts;

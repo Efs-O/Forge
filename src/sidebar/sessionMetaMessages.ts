@@ -12,7 +12,7 @@
  * decides what to show from them, never the host.
  */
 import type { TitleSource } from './conversationTitle';
-import type { AgentLinks } from '../agentLinks/chatAgentLinks';
+import type { AgentLinks } from '../agentMesh/links/chatAgentLinks';
 import type { MessagedChatRef } from './chatMessageText';
 import type { RemoteOriginChannel } from '../remote/remoteInboundSchema';
 

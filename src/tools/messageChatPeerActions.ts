@@ -20,7 +20,10 @@
  */
 
 import { clipMirroredPrompt } from '../sidebar/turnMirrorWiring';
-import { admissionStatusSentence, readPeerAcceptance } from '../agentBus/agentAdmissionReceipt';
+import {
+  admissionStatusSentence,
+  readPeerAcceptance,
+} from '../agentMesh/bridge/agentAdmissionReceipt';
 import {
   chatLabel,
   folderName,

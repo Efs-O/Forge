@@ -4,13 +4,13 @@ import {
   makeAskAgentHandler,
   renderAskAgentResult,
   type AskAgentRuntime,
-} from '../../src/agentLinks/askAgentService';
+} from '../../src/agentMesh/links/askAgentService';
 import {
   findBySession,
   rebuildIndex,
   type AgentKind,
   type AgentLink,
-} from '../../src/agentLinks/chatAgentLinks';
+} from '../../src/agentMesh/links/chatAgentLinks';
 import type { ForgeConfig } from '../../src/config/types';
 import type { ConversationRuntime } from '../../src/sidebar/sessionTypes';
 import type { CheckpointSession } from '../../src/checkpoint/CheckpointStack';

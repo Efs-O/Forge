@@ -11,20 +11,20 @@ import {
   countAgentMeshSections,
   hasAgentsMdImportLine,
   type AgentMeshNoteFacts,
-} from '../agentBus/agentMeshNote';
-import { busPaths } from '../agentBus/agentBus';
+} from '../agentMesh/bus/agentMeshNote';
+import { busPaths } from '../agentMesh/bus/agentBus';
 import {
   noteFilesRegistryPath,
   readNoteFiles,
   recordNoteFiles,
   removeWorkspaceAgentNotes,
-} from '../agentBus/agentNoteRemoval';
+} from '../agentMesh/bus/agentNoteRemoval';
 import {
   addExcludeLine,
   decideNoteWrite,
   NOTE_SKIP_IMPORT_PARENT,
   type NoteExcludeTarget,
-} from '../agentBus/agentNoteGit';
+} from '../agentMesh/bus/agentNoteGit';
 import { discoverWorkspaceRepositoryRoots } from '../llm/ForgeInstructionsLoader';
 import type { ForgeConfig } from '../config/types';
 import { writeFileAtomicSync } from '../util/atomicWrite';
@@ -33,7 +33,7 @@ import { writeFileAtomicSync } from '../util/atomicWrite';
  * The workspace side of the agent note (laptop audit F9 point 3): which files
  * get the marked section, the one-time disclosure, and the command that re-runs
  * the install. The section itself and its writer live in
- * `src/agentBus/agentMeshNote.ts`.
+ * `src/agentMesh/bus/agentMeshNote.ts`.
  *
  * The trigger is Forge, not the setup agent: `bootstrapWorkspace` writes the
  * section on the first start in a workspace whose mesh is on, and the same
@@ -46,7 +46,7 @@ import { writeFileAtomicSync } from '../util/atomicWrite';
  *
  * The mesh going off is the reverse of that trigger, here and in the bootstrap:
  * the note is removed, because it tells agents to message chats that are no
- * longer listening. `src/agentBus/agentNoteRemoval.ts` owns that removal, and
+ * longer listening. `src/agentMesh/bus/agentNoteRemoval.ts` owns that removal, and
  * `src/uninstall.ts` runs it over every recorded file when Forge is uninstalled.
  */
 

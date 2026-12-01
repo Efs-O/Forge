@@ -1,6 +1,6 @@
 import type { QuestionAnswerRecord, QuestionSpec, StructuredAnswer } from '../util/questionAnswers';
 import type { ChatAttachmentRef } from '../llm/types';
-import type { AgentSenderMetadata } from '../agentLinks/chatAgentLinks';
+import type { AgentSenderMetadata } from '../agentMesh/links/chatAgentLinks';
 import type { ActivityViewMode, ThinkingDisplayMode } from './activityViewSetting';
 import type { DisplayPersistMessage } from './sessionTypes';
 export type { ChatAttachmentRef };

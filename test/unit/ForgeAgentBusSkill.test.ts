@@ -17,7 +17,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { describe, expect, it } from 'vitest';
-import { AGENT_NOTE_TEMPLATE } from '../../src/agentBus/agentMeshNote';
+import { AGENT_NOTE_TEMPLATE } from '../../src/agentMesh/bus/agentMeshNote';
 
 const root = path.resolve(__dirname, '..', '..');
 const skill = fs.readFileSync(

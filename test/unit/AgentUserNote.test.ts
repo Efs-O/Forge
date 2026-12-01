@@ -22,7 +22,7 @@ import {
   AGENT_NOTE_START,
   buildAgentMeshNote,
   countAgentMeshSections,
-} from '../../src/agentBus/agentMeshNote';
+} from '../../src/agentMesh/bus/agentMeshNote';
 import {
   installUserNote,
   refreshUserNote,

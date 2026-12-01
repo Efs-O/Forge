@@ -14,20 +14,20 @@
  */
 
 import * as path from 'path';
-import { busPaths } from '../agentBus/agentBus';
-import type { AgentInbox } from '../agentBus/agentInbox';
-import { BUS_TARGET_SCAN, senderConversation } from '../agentBus/busTarget';
-import { renderBusStatus, renderBusView, renderQueuedStatus } from '../agentBus/busStatusView';
-import type { BusTurnWatch } from '../agentBus/busTurnWatch';
-import { waitingVerdictsForSession } from '../agentMesh/verdictArtifact';
+import { busPaths } from '../agentMesh/bus/agentBus';
+import type { AgentInbox } from '../agentMesh/bus/agentInbox';
+import { BUS_TARGET_SCAN, senderConversation } from '../agentMesh/bus/busTarget';
+import { renderBusStatus, renderBusView, renderQueuedStatus } from '../agentMesh/bus/busStatusView';
+import type { BusTurnWatch } from '../agentMesh/bus/busTurnWatch';
+import { waitingVerdictsForSession } from '../agentMesh/state/verdictArtifact';
 import type { ForgeConfig } from '../config/types';
-import { makeAgentToAgentRelay, makeAgentToAgentSteer } from '../agentLinks/agentToAgentRelay';
-import { chatNotOpenHereMessage } from '../agentLinks/inboundAgentRouting';
-import { recordAcceptedInboundReply } from '../agentLinks/agentReplyLifecycle';
-import { isAskAgentRunning, type AskAgentRuntime } from '../agentLinks/askAgentService';
-import { busSenderKindSchema, type AgentSender } from '../agentLinks/chatAgentLinks';
-import { findSessionChatIn } from '../agentLinks/chatAgentLinks';
-import { PendingAgentReplies } from '../agentLinks/pendingAgentReplies';
+import { makeAgentToAgentRelay, makeAgentToAgentSteer } from '../agentMesh/links/agentToAgentRelay';
+import { chatNotOpenHereMessage } from '../agentMesh/links/inboundAgentRouting';
+import { recordAcceptedInboundReply } from '../agentMesh/links/agentReplyLifecycle';
+import { isAskAgentRunning, type AskAgentRuntime } from '../agentMesh/links/askAgentService';
+import { busSenderKindSchema, type AgentSender } from '../agentMesh/links/chatAgentLinks';
+import { findSessionChatIn } from '../agentMesh/links/chatAgentLinks';
+import { PendingAgentReplies } from '../agentMesh/links/pendingAgentReplies';
 import type { AgentRoutesDeps } from '../backend/agentRoutesDeps';
 import { makeNotifyOwner } from '../backend/agentNotifyRoute';
 import { defaultOutboxDir } from '../jobs/JobOutbox';

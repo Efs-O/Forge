@@ -13,18 +13,24 @@
  * contract test `AgentRoutesProductionRoutes.test.ts` is what says a route can
  * never be advertised with no handler behind it.
  */
-import type { BusPaths } from '../agentBus/agentBus';
-import type { WaitingVerdict } from '../agentMesh/verdictArtifact';
+import type { BusPaths } from '../agentMesh/bus/agentBus';
+import type { WaitingVerdict } from '../agentMesh/state/verdictArtifact';
 import type {
   AgentInbox,
   ChatTargetResult,
   ChatTargetSelection,
   ForgeSteerResult,
-} from '../agentBus/agentInbox';
+} from '../agentMesh/bus/agentInbox';
 import type { BusReadResult, ChatsReport, PeerViewResult } from './agentChatReadRoute';
-import type { AgentSender, AgentSenderMetadata } from '../agentLinks/chatAgentLinks';
-import type { InboundAgentSelection, InboundAgentTarget } from '../agentLinks/inboundAgentRouting';
-import { PendingAgentReplies, type PendingAgentReply } from '../agentLinks/pendingAgentReplies';
+import type { AgentSender, AgentSenderMetadata } from '../agentMesh/links/chatAgentLinks';
+import type {
+  InboundAgentSelection,
+  InboundAgentTarget,
+} from '../agentMesh/links/inboundAgentRouting';
+import {
+  PendingAgentReplies,
+  type PendingAgentReply,
+} from '../agentMesh/links/pendingAgentReplies';
 import type { RemoteSessionActionResult } from '../remote/RemoteSessionBridge';
 import type { AgentNotifyResult } from './agentNotifyRoute';
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { forgeInboundPrompt } from '../../src/agentBus/busContent';
-import { busTargetConversation, senderConversation } from '../../src/agentBus/busTarget';
+import { forgeInboundPrompt } from '../../src/agentMesh/bus/busContent';
+import { busTargetConversation, senderConversation } from '../../src/agentMesh/bus/busTarget';
 import type { ForgeConversationSummary } from '../../src/sidebar/ForgeHostFacade';
 import type { ForgeExchange } from '../../src/sidebar/sessionProjections';
 import { appendUserPrompt } from '../../src/sidebar/transcriptMutations';

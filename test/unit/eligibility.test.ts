@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ForgeConfig } from '../../src/config/types';
-import { resolveDelegationTarget } from '../../src/delegation/eligibility';
+import { resolveDelegationTarget } from '../../src/agentMesh/links/eligibility';
 
 function config(models: ForgeConfig['models']): ForgeConfig {
   return { models, active_model: models[0]?.name ?? null, llama_server: {} };

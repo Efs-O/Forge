@@ -18,15 +18,15 @@
 import { z } from 'zod';
 import * as path from 'path';
 import type { ChatsReport, ChatsReportChat, PeerViewReport } from '../backend/agentChatReadRoute';
-import { MAX_INBOUND_CHARS } from '../agentBus/busContent';
-import { getSelfWindow } from '../agentBus/selfWindow';
-import { liveWindowEndpoints } from '../agentBus/windowEndpoints';
+import { MAX_INBOUND_CHARS } from '../agentMesh/bus/busContent';
+import { getSelfWindow } from '../agentMesh/bus/selfWindow';
+import { liveWindowEndpoints } from '../agentMesh/bus/windowEndpoints';
 import {
   PEER_READ_LIMIT_MS,
   PEER_WRITE_LIMIT_MS,
   peerRequest,
   type PeerAnswer,
-} from '../agentBus/peerHttp';
+} from '../agentMesh/bus/peerHttp';
 import type { ForgeConfig } from '../config/types';
 import type { ChatRef } from './chatMessageResolver';
 

@@ -218,7 +218,7 @@ describe('resources/skills/ (the shipped skill folder)', () => {
 
 describe('resources/agent-skills/ (skills installed for the CLI agents, never for Forge)', () => {
   it('holds forge-agent-bus, the skill the workspace agent note points at', () => {
-    // `src/agentBus/agentNote.md` says to load this skill before running
+    // `src/agentMesh/bus/agentNote.md` says to load this skill before running
     // `forge.sh`; a note that points at a folder the release does not ship would
     // send every CLI agent to a file that is not there.
     expect(agentSkillFolders()).toContain('forge-agent-bus');

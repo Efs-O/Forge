@@ -4,7 +4,7 @@ import { executeWindowReloadCommand } from './windowReload';
 import type { ForgeConfig } from '../config/types';
 import { loadConfig } from '../config/ConfigLoader';
 import { updateForgeKeyFile } from '../config/ConfigWriter';
-import { getHostIdentity } from '../agentMesh/hostIdentity';
+import { getHostIdentity } from '../agentMesh/state/hostIdentity';
 import { RemoteRuntime } from '../remote/RemoteRuntime';
 import { RemoteSetupIncompleteError } from '../remote/RemoteStartRetry';
 import { currentWorkspaceIdentity, workspaceAliases } from '../remote/remoteControllerOptions';
@@ -25,7 +25,7 @@ import { disposeLocalLlamaFetch } from '../llm/localLlamaFetch';
 import type { JobStore } from '../jobs/JobStore';
 import type { SidebarProvider } from '../sidebar/SidebarProvider';
 import { getLogger } from '../util/logger';
-import { consumeClaudeReopen } from '../agentBus/claudeReopen';
+import { consumeClaudeReopen } from '../agentMesh/bus/claudeReopen';
 import {
   clearOwnReloadReservation,
   reloadForTelegram,

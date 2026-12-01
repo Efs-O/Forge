@@ -1,7 +1,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
-import { acquireLock, releaseLock } from '../agentMesh/lock';
-import { getHostIdentity, type HostLivenessDeps } from '../agentMesh/hostIdentity';
+import { acquireLock, releaseLock } from '../agentMesh/state/lock';
+import { getHostIdentity, type HostLivenessDeps } from '../agentMesh/state/hostIdentity';
 import { RunRowSchema, type RunRow } from './jobSchema';
 import { getLogger } from '../util/logger';
 

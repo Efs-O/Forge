@@ -1,7 +1,7 @@
 import { randomUUID } from 'crypto';
 import { describe, expect, it, vi } from 'vitest';
 import { AgentBridgeConfigSchema } from '../../src/config/agentBridgeSchema';
-import { createBridgePairing, BRIDGE_PAIRING_KEY } from '../../src/agentBus/agentBridgeProtocol';
+import { createBridgePairing, BRIDGE_PAIRING_KEY } from '../../src/agentMesh/bridge/agentBridgeProtocol';
 import {
   AgentBridgePairingVault,
   importBridgePairing,

@@ -44,7 +44,7 @@ import { TabModelRelease } from './TabModelRelease';
 import { archiveExpiredConversation } from './ConversationTabRetention';
 import { retainLiveMemoryKeys } from './compactionWindow';
 import { deactivateLazyGroups } from '../tools/lazyToolGroups';
-import { forgetConversation, forgetIfDropped } from '../agentLinks/chatAgentLinks';
+import { forgetConversation, forgetIfDropped } from '../agentMesh/links/chatAgentLinks';
 import { deleteRequestDumps } from '../sessions/requestDump';
 import { confirmDraftClose, confirmDraftDeletion } from './conversationDraftDisposition';
 import { resetConversationTabApprovals } from './ConversationTabApprovals';

@@ -1,9 +1,9 @@
 import type * as http from 'http';
-import type { BusPaths } from '../agentBus/agentBus';
-import type { WaitingVerdict } from '../agentMesh/verdictArtifact';
-import { acknowledgeVerdict, readVerdictArtifact } from '../agentMesh/verdictArtifact';
+import type { BusPaths } from '../agentMesh/bus/agentBus';
+import type { WaitingVerdict } from '../agentMesh/state/verdictArtifact';
+import { acknowledgeVerdict, readVerdictArtifact } from '../agentMesh/state/verdictArtifact';
 import { sendJson } from './controlHttp';
-import { agentSenderSchema } from '../agentLinks/chatAgentLinks';
+import { agentSenderSchema } from '../agentMesh/links/chatAgentLinks';
 import { BUS_SENDER_NAME } from './agentSenderParsing';
 import {
   appendWaitingVerdictTrailer,

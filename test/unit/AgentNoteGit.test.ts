@@ -24,7 +24,7 @@ import {
   AGENT_NOTE_START,
   buildAgentMeshNote,
   type AgentMeshNoteFacts,
-} from '../../src/agentBus/agentMeshNote';
+} from '../../src/agentMesh/bus/agentMeshNote';
 import {
   addExcludeLine,
   classifyNoteTarget,
@@ -36,13 +36,13 @@ import {
   noteSkipGitUnreachable,
   removeExcludeLine,
   type NoteExcludeTarget,
-} from '../../src/agentBus/agentNoteGit';
+} from '../../src/agentMesh/bus/agentNoteGit';
 import {
   noteFilesRegistryPath,
   readNoteFiles,
   recordNoteFiles,
   removeWorkspaceAgentNotes,
-} from '../../src/agentBus/agentNoteRemoval';
+} from '../../src/agentMesh/bus/agentNoteRemoval';
 import { installAgentMeshNote, refreshAgentMeshNote } from '../../src/vscode/agentMeshNoteSetup';
 import { runUninstall } from '../../src/uninstall';
 import { removeTreeWhenFree } from '../support/removeTempTree';

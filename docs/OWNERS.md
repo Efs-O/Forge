@@ -110,7 +110,7 @@ overlaps with an existing owner, extend the owner instead.
 | Model residency polling timer                        | `src/sidebar/ResidencyPoller.ts`         |
 | Timed pause for the agent loop                       | `src/tools/waitTool.ts`                  |
 | Model-set elapsed-time check-in tool                 | `src/tools/setCheckinTool.ts`            |
-| Linked-agent question ceiling and report handoff      | `src/agentBus/liveSessionLimit.ts`       |
+| Linked-agent question ceiling and report handoff      | `src/agentMesh/bus/liveSessionLimit.ts`       |
 | LSP read operations + strict `code_intel` dispatch   | `src/tools/codeIntelTool.ts`             |
 | LSP code-action read/write handler                   | `src/tools/codeActionTools.ts`            |
 | Guarded apply + save of a language-server WorkspaceEdit | `src/tools/workspaceEditApply.ts`     |
@@ -166,22 +166,22 @@ overlaps with an existing owner, extend the owner instead.
 | Webview HTML builder                                 | `src/sidebar/WebviewBuilder.ts`          |
 | Multi-conversation session types + persist           | `src/sidebar/sessionTypes.ts`            |
 | Slim persisted message form (tool turns kept) and its ChatMessage conversion | `src/sidebar/slimPersist.ts` |
-| Agent links: one session may hold several chats, current = newest `lastUsedAt` (sole `agentLinks` writer) | `src/agentLinks/chatAgentLinks.ts` |
-| Linked-agent ask lifecycle and delivery policy | `src/agentLinks/askAgentService.ts` |
-| Linked-agent ask request shape and its validation (subject/message limits) | `src/agentLinks/askAgentRequest.ts` |
-| Live linked-session transport contract, the panel-came-up wait, and delivery through a live session | `src/agentLinks/liveSessionDelivery.ts` |
-| Structured linked-agent outcomes + tool rendering | `src/agentLinks/askAgentResult.ts` |
-| Agent-to-agent send through linked chats, the steer that withdraws one, and the in-flight relay registry | `src/agentLinks/agentToAgentRelay.ts` |
+| Agent links: one session may hold several chats, current = newest `lastUsedAt` (sole `agentLinks` writer) | `src/agentMesh/links/chatAgentLinks.ts` |
+| Linked-agent ask lifecycle and delivery policy | `src/agentMesh/links/askAgentService.ts` |
+| Linked-agent ask request shape and its validation (subject/message limits) | `src/agentMesh/links/askAgentRequest.ts` |
+| Live linked-session transport contract, the panel-came-up wait, and delivery through a live session | `src/agentMesh/links/liveSessionDelivery.ts` |
+| Structured linked-agent outcomes + tool rendering | `src/agentMesh/links/askAgentResult.ts` |
+| Agent-to-agent send through linked chats, the steer that withdraws one, and the in-flight relay registry | `src/agentMesh/links/agentToAgentRelay.ts` |
 | Sidebar-hosted linked-agent asks + checkpoint/cancel | `src/sidebar/sidebarAgentAsk.ts` |
-| Pending background ask_agent exchanges (memory-only registry, cancel, end-of-turn notice) | `src/agentLinks/pendingAgentAsks.ts` |
-| VS Code panel opening + linked-agent runtime | `src/agentLinks/askAgentRuntime.ts` |
-| Inbound linked-agent reply and crash recovery | `src/agentLinks/agentReplyLifecycle.ts` |
-| Bounded multi-reply settlement and cohort replay | `src/agentLinks/agentReplyBatch.ts` |
+| Pending background ask_agent exchanges (memory-only registry, cancel, end-of-turn notice) | `src/agentMesh/links/pendingAgentAsks.ts` |
+| VS Code panel opening + linked-agent runtime | `src/agentMesh/links/askAgentRuntime.ts` |
+| Inbound linked-agent reply and crash recovery | `src/agentMesh/links/agentReplyLifecycle.ts` |
+| Bounded multi-reply settlement and cohort replay | `src/agentMesh/links/agentReplyBatch.ts` |
 | Streaming/final next-message suffix grammar | `src/llm/NextSuggestionStripper.ts` |
-| Authoritative reply cohorts and atomic recovery claims | `src/agentLinks/replyCohorts.ts` |
-| Durable inbound pending-reply records | `src/agentLinks/pendingAgentReplies.ts` |
-| Inbound session-to-chat routing (`say` to the chat last addressed, `--to` any linked chat, `--new` adds one) | `src/agentLinks/inboundAgentRouting.ts` |
-| Per-window agent-bus endpoint files | `src/agentBus/windowEndpoints.ts` |
+| Authoritative reply cohorts and atomic recovery claims | `src/agentMesh/links/replyCohorts.ts` |
+| Durable inbound pending-reply records | `src/agentMesh/links/pendingAgentReplies.ts` |
+| Inbound session-to-chat routing (`say` to the chat last addressed, `--to` any linked chat, `--new` adds one) | `src/agentMesh/links/inboundAgentRouting.ts` |
+| Per-window agent-bus endpoint files | `src/agentMesh/bus/windowEndpoints.ts` |
 | Agent endpoint publication lifecycle | `src/backend/agentWindowEndpointRegistry.ts` |
 | Inbound agent message routing/admission | `src/backend/agentInboundAdmission.ts` |
 | Agent relay routing between linked chats | `src/backend/agentRelayDispatch.ts` |
@@ -201,8 +201,8 @@ overlaps with an existing owner, extend the owner instead.
 | Conversation runtime and persisted schema | `src/sidebar/sessionTypes.ts` |
 | Per-conversation AgentLoop disposal and runtime-state cleanup | `src/sidebar/agentConversationDisposal.ts` |
 | `message_chat` cross-window send/steer/new/view | `src/tools/messageChatPeerActions.ts` |
-| Bounded peer HTTP transport (one deadline, uncertain answers) | `src/agentBus/peerHttp.ts` |
-| This window's own bus identity (window id, bus root) | `src/agentBus/selfWindow.ts` |
+| Bounded peer HTTP transport (one deadline, uncertain answers) | `src/agentMesh/bus/peerHttp.ts` |
+| This window's own bus identity (window id, bus root) | `src/agentMesh/bus/selfWindow.ts` |
 | `AgentRoutesDeps` + `AgentRelayResult` (the route dependency contract) | `src/backend/agentRoutesDeps.ts` |
 | Copilot one-shot CLI argv and output parsing | `src/agents/adapters/copilotAdapter.ts` |
 | Conversation titles: placeholder + derive + `title_source` | `src/sidebar/conversationTitle.ts`       |
@@ -534,7 +534,7 @@ overlaps with an existing owner, extend the owner instead.
 | Concern                                       | Owner                                      |
 | --------------------------------------------- | ------------------------------------------ |
 | Delegation orchestration (local + cloud)      | `src/delegation/LocalDelegationService.ts` |
-| Delegation target eligibility                 | `src/delegation/eligibility.ts`            |
+| Delegation target eligibility                 | `src/agentMesh/links/eligibility.ts`            |
 | Delegation limits + prompt contract           | `src/delegation/limits.ts`                 |
 | `ask_local_agent` for `provider: cli` targets | `src/delegation/CliDelegationRunner.ts`    |
 
@@ -728,7 +728,7 @@ overlaps with an existing owner, extend the owner instead.
 | Language-server project priming and identifier text search | `src/tools/symbolSearch.ts` |
 | Local agent delegation tool                | `src/tools/localAgentTool.ts`         |
 | `list_delegation_targets` + target ranking | `src/tools/localAgentTool.ts`         |
-| Delegation target VRAM classification      | `src/delegation/eligibility.ts`       |
+| Delegation target VRAM classification      | `src/agentMesh/links/eligibility.ts`       |
 | Per-turn tool allowlist + call-budget      | `src/tools/ToolBudget.ts`             |
 | Plan rendering + `isPlanFinished` + `PLAN_GUIDANCE` | `src/tools/planTools.ts`              |
 | `view_image` tool                          | `src/tools/imageTool.ts`              |
@@ -827,8 +827,8 @@ overlaps with an existing owner, extend the owner instead.
 | `config.yaml` schema (Zod)                              | `src/config/schema.ts`               |
 | Top-level monitor UPS configuration schema             | `src/config/monitorSchema.ts`        |
 | Top-level video configuration schema                   | `src/config/videoSchema.ts`          |
-| Runtime CLI target discovery and expiring chat-scoped target ids | `src/agentLinks/agentTargets.ts` |
-| Explicit CLI target execution without changing links or defaults | `src/agentLinks/selectedAgentAsk.ts` |
+| Runtime CLI target discovery and expiring chat-scoped target ids | `src/agentMesh/links/agentTargets.ts` |
+| Explicit CLI target execution without changing links or defaults | `src/agentMesh/links/selectedAgentAsk.ts` |
 | Model-facing CLI target discovery tool | `src/tools/listAgentTargetsTool.ts` |
 | Model config schema (model/profile/active/group field)  | `src/config/modelSchema.ts`          |
 | Remote config schema (queue/auth/attachments/aliases)   | `src/config/remoteSchema.ts`         |
@@ -1011,25 +1011,25 @@ the configured override stays the existing `video.ffmpeg_path` key.
 | Production jobs wiring (home-window gate, scheduler + action deps) | `src/vscode/jobsSetup.ts`                              |
 | Telegram `/jobs` + `/job <n>` commands                     | `src/remote/RemoteJobCommands.ts`                              |
 | Outbox watcher (drains the outbox to the owner chat)       | `src/remote/JobOutboxWatcher.ts`                               |
-| Agent-bus files (ids, wait, replies, orphans, TTL)         | `src/agentBus/agentBus.ts`                                     |
-| Agent-bus shipped text (README, message bodies)            | `src/agentBus/busContent.ts`                                   |
-| Workspace agent note (the marked `AGENTS.md` / `CLAUDE.md` section: text, markers, writer) | `src/agentBus/agentMeshNote.ts`, `src/agentBus/agentNote.md` |
+| Agent-bus files (ids, wait, replies, orphans, TTL)         | `src/agentMesh/bus/agentBus.ts`                                     |
+| Agent-bus shipped text (README, message bodies)            | `src/agentMesh/bus/busContent.ts`                                   |
+| Workspace agent note (the marked `AGENTS.md` / `CLAUDE.md` section: text, markers, writer) | `src/agentMesh/bus/agentMeshNote.ts`, `src/agentMesh/bus/agentNote.md` |
 | Which file the agent note goes into, the one-time disclosure, `forge.agentMesh.installNote` | `src/vscode/agentMeshNoteSetup.ts` |
 | User-wide agent note (`~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`) | `src/vscode/agentUserNote.ts` |
-| Which files Forge wrote the agent note into (`~/.forge/agent-bus/note-files.json`), and removing its marked sections from them | `src/agentBus/agentNoteRemoval.ts` |
-| CLI-agent skill install into `~/.claude/skills` and `~/.agents/skills`; `CLI_AGENT_SKILLS` | `src/agentBus/agentSkillInstall.ts` |
+| Which files Forge wrote the agent note into (`~/.forge/agent-bus/note-files.json`), and removing its marked sections from them | `src/agentMesh/bus/agentNoteRemoval.ts` |
+| CLI-agent skill install into `~/.claude/skills` and `~/.agents/skills`; `CLI_AGENT_SKILLS` | `src/agentMesh/bus/agentSkillInstall.ts` |
 | `Forge: Update Agent Notes in All Workspaces`: rewrite the marked block in every file the note registry names | `src/vscode/updateAllAgentNotes.ts` |
-| Whether an agent-note file is committed by git, and Forge's block in .git/info/exclude | `src/agentBus/agentNoteGit.ts` |
+| Whether an agent-note file is committed by git, and Forge's block in .git/info/exclude | `src/agentMesh/bus/agentNoteGit.ts` |
 | The `vscode:uninstall` entry: takes the agent note out of every recorded file when Forge is uninstalled | `src/uninstall.ts` |
-| Agent-bus client script (`~/.forge/agent-bus/forge.sh`)    | `src/agentBus/forge.sh` (bundled as text by busContent.ts)     |
-| Claude session registry + peer-pipe delivery, transcript existence, liveness check | `src/agentBus/claudePeer.ts` |
-| One-shot Claude Code session reopen across a VS Code window reload | `src/agentBus/claudeReopen.ts`                                  |
-| Inbound agent messages → Forge turns (queue)               | `src/agentBus/agentInbox.ts`                                   |
-| Inbound queue mid-turn eligibility, release + arrival listeners | `src/agentBus/agentInboxMidTurn.ts`                          |
-| Inbound queue scan serialization and rescan scheduling      | `src/agentBus/agentInboxScanScheduler.ts`                     |
-| Bounded peer startup receipts and strict receipt validation | `src/agentBus/agentAdmissionReceipt.ts` |
-| Which chat an inbound bus message lands in (sender affinity) | `src/agentBus/busTarget.ts`                                    |
-| Plain-text bus status, queue and transcript answers      | `src/agentBus/busStatusView.ts`                                |
+| Agent-bus client script (`~/.forge/agent-bus/forge.sh`)    | `src/agentMesh/bus/forge.sh` (bundled as text by busContent.ts)     |
+| Claude session registry + peer-pipe delivery, transcript existence, liveness check | `src/agentMesh/bus/claudePeer.ts` |
+| One-shot Claude Code session reopen across a VS Code window reload | `src/agentMesh/bus/claudeReopen.ts`                                  |
+| Inbound agent messages → Forge turns (queue)               | `src/agentMesh/bus/agentInbox.ts`                                   |
+| Inbound queue mid-turn eligibility, release + arrival listeners | `src/agentMesh/bus/agentInboxMidTurn.ts`                          |
+| Inbound queue scan serialization and rescan scheduling      | `src/agentMesh/bus/agentInboxScanScheduler.ts`                     |
+| Bounded peer startup receipts and strict receipt validation | `src/agentMesh/bridge/agentAdmissionReceipt.ts` |
+| Which chat an inbound bus message lands in (sender affinity) | `src/agentMesh/bus/busTarget.ts`                                    |
+| Plain-text bus status, queue and transcript answers      | `src/agentMesh/bus/busStatusView.ts`                                |
 | `/agent/message` + `/agent/reply` routes, endpoint.json    | `src/backend/agentRoutes.ts`                                   |
 | A message addressed to Forge: admission, the steer chain, the 202 receipt | `src/backend/agentForgeSendRoute.ts` |
 | Which window an unlinked sender belongs to (workspace containment score) | `src/backend/agentCwdMatch.ts`         |
@@ -1044,7 +1044,7 @@ the configured override stays the existing `video.ffmpeg_path` key.
 | Which routes a window registers and what each does (`buildAgentRouteDeps`) | `src/vscode/agentRouteDeps.ts`                    |
 | Agent-bus chat targeting, steer/stop resolution, model ids       | `src/vscode/agentBusSubmission.ts`                            |
 | Agent-bus message submission (routes a bus message into its Forge chat) | `src/vscode/agentBusSubmission.ts` (shared owner with chat targeting) |
-| Agent-bus delivery to an open Codex (`codex queue`)        | `src/agentBus/codexDelivery.ts`                                |
+| Agent-bus delivery to an open Codex (`codex queue`)        | `src/agentMesh/bus/codexDelivery.ts`                                |
 | `jobs:` config schema + agent_task model default and pin   | `src/config/jobsSchema.ts`                                     |
 | `fetch:` config schema (`allowed_hosts`, the hosts a chat may reach without a card) | `src/config/fetchSchema.ts` |
 | `agent_bus:` config schema                                 | `src/config/agentBusSchema.ts`                                 |
@@ -1056,15 +1056,15 @@ the configured override stays the existing `video.ffmpeg_path` key.
 
 | Concern                                         | Owner                              |
 | ----------------------------------------------- | ---------------------------------- |
-| Host identity + process liveness                | `src/agentMesh/hostIdentity.ts`    |
-| Exchange state transitions                      | `src/agentMesh/deliveryState.ts`  |
-| Durable exchange event log and interprocess lock | `src/agentMesh/exchangeLog.ts`    |
-| Exchange file lock                              | `src/agentMesh/lock.ts`           |
-| Full verdict retention and acknowledgment        | `src/agentMesh/verdictArtifact.ts`|
-| Which retained answers are still waiting for a session, and the notice sentence | `src/agentMesh/verdictArtifact.ts`|
+| Host identity + process liveness                | `src/agentMesh/state/hostIdentity.ts`    |
+| Exchange state transitions                      | `src/agentMesh/state/deliveryState.ts`  |
+| Durable exchange event log and interprocess lock | `src/agentMesh/state/exchangeLog.ts`    |
+| Exchange file lock                              | `src/agentMesh/state/lock.ts`           |
+| Full verdict retention and acknowledgment        | `src/agentMesh/state/verdictArtifact.ts`|
+| Which retained answers are still waiting for a session, and the notice sentence | `src/agentMesh/state/verdictArtifact.ts`|
 | The waiting-answer trailer on a route response    | `src/backend/agentWaitingVerdicts.ts` |
-| Announcing a waiting answer when a window starts   | `src/agentLinks/agentReplyLifecycle.ts` |
-| Codex thread liveness for a linked session       | `src/agentLinks/codexThreadLiveness.ts` |
+| Announcing a waiting answer when a window starts   | `src/agentMesh/links/agentReplyLifecycle.ts` |
+| Codex thread liveness for a linked session       | `src/agentMesh/links/codexThreadLiveness.ts` |
 | Authenticated verdict read/ack HTTP handlers     | `src/backend/agentVerdictRoute.ts`|
 
 ## Build / packaging
@@ -1116,17 +1116,17 @@ the configured override stays the existing `video.ffmpeg_path` key.
 
 | Concern | Owner |
 | --- | --- |
-| Paired bridge listener: authentication and four bounded HTTP routes | `src/agentBus/AgentBridgeServer.ts` |
-| Bounded paired-peer transport and durable outgoing request/result custody | `src/agentBus/agentBridgeClient.ts` |
-| Durable inbound admission, execution ownership and cancellation | `src/agentBus/agentBridgeDispatch.ts` |
-| Persisted bridge provenance and reply-delivery marker schemas | `src/agentBus/agentBridgeMarker.ts` |
-| Bridge native submissions through the existing inbox and mid-turn drain | `src/agentBus/agentBridgeNativeInbox.ts` |
-| Bridge wire schemas, pairing identities, hashes and signed hop proofs | `src/agentBus/agentBridgeProtocol.ts` |
-| Durable bridge journal record and source-custody validation | `src/agentBus/agentBridgeRecords.ts` |
-| Per-window bridge capability seam and marked-source API guards | `src/agentBus/agentBridgeRegistry.ts` |
-| Native and configured new Codex task adapters with startup evidence | `src/agentBus/agentBridgeRuntime.ts` |
-| Trusted local provenance to signed outbound thread derivation | `src/agentBus/agentBridgeSource.ts` |
-| Atomic bridge journals, idempotency, retention and acknowledgement tombstones | `src/agentBus/agentBridgeStore.ts` |
+| Paired bridge listener: authentication and four bounded HTTP routes | `src/agentMesh/bridge/AgentBridgeServer.ts` |
+| Bounded paired-peer transport and durable outgoing request/result custody | `src/agentMesh/bridge/agentBridgeClient.ts` |
+| Durable inbound admission, execution ownership and cancellation | `src/agentMesh/bridge/agentBridgeDispatch.ts` |
+| Persisted bridge provenance and reply-delivery marker schemas | `src/agentMesh/bridge/agentBridgeMarker.ts` |
+| Bridge native submissions through the existing inbox and mid-turn drain | `src/agentMesh/bridge/agentBridgeNativeInbox.ts` |
+| Bridge wire schemas, pairing identities, hashes and signed hop proofs | `src/agentMesh/bridge/agentBridgeProtocol.ts` |
+| Durable bridge journal record and source-custody validation | `src/agentMesh/bridge/agentBridgeRecords.ts` |
+| Per-window bridge capability seam and marked-source API guards | `src/agentMesh/bridge/agentBridgeRegistry.ts` |
+| Native and configured new Codex task adapters with startup evidence | `src/agentMesh/bridge/agentBridgeRuntime.ts` |
+| Trusted local provenance to signed outbound thread derivation | `src/agentMesh/bridge/agentBridgeSource.ts` |
+| Atomic bridge journals, idempotency, retention and acknowledgement tombstones | `src/agentMesh/bridge/agentBridgeStore.ts` |
 | Authenticated local machine-target routes using the bridge service | `src/backend/agentPeerRoutes.ts` |
 | Owner-only bridge configuration and peer/control-port boundaries | `src/config/agentBridgeSchema.ts` |
 | Sidebar bridge persistence and machine-origin reply integration | `src/sidebar/bridgeSidebarHooks.ts` |

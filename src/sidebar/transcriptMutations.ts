@@ -10,8 +10,8 @@ import type { ChatAttachmentRef } from '../llm/types';
 import type { ConversationRuntime } from './sessionTypes';
 import { buildUserContent } from './ConversationOps';
 import { deriveTitle, stripHeadingMarker } from './sessionTypes';
-import { parseForgeInboundPrompt } from '../agentBus/busContent';
-import type { AgentSenderMetadata } from '../agentLinks/chatAgentLinks';
+import { parseForgeInboundPrompt } from '../agentMesh/bus/busContent';
+import type { AgentSenderMetadata } from '../agentMesh/links/chatAgentLinks';
 import type { MidTurnTellOrigin } from '../agent/MidTurnInbox';
 
 /** Presentation metadata for a prompt injected by Forge rather than authored by the user. */

@@ -15,14 +15,14 @@ import {
   writeQuestion,
   writeReply,
   type BusPaths,
-} from '../../src/agentBus/agentBus';
+} from '../../src/agentMesh/bus/agentBus';
 import {
   BUS_README,
   CLIENT_SCRIPT,
   claudeQuestion,
   forgeInboundPrompt,
-} from '../../src/agentBus/busContent';
-import { codexMessage } from '../../src/agentBus/codexDelivery';
+} from '../../src/agentMesh/bus/busContent';
+import { codexMessage } from '../../src/agentMesh/bus/codexDelivery';
 import { TEST_BASH } from '../support/bash';
 
 let home: string;
@@ -122,7 +122,7 @@ describe('CLIENT_SCRIPT usage block', () => {
 
 describe('forge.sh source usage block', () => {
   it('sends optional session identity on status, view, and wait reads', () => {
-    const source = fs.readFileSync(path.resolve(process.cwd(), 'src/agentBus/forge.sh'), 'utf8');
+    const source = fs.readFileSync(path.resolve(process.cwd(), 'src/agentMesh/bus/forge.sh'), 'utf8');
     expect(source).toContain('set_optional_sender_identity "$NAME"');
     expect(source).toContain('QUERY="$QUERY&kind=$SENDER_KIND&sessionId=$SENDER_ID"');
     expect(source).toContain('--data-urlencode "sessionId=$SENDER_ID"');
@@ -131,7 +131,7 @@ describe('forge.sh source usage block', () => {
   });
 
   it('says a verdict wakes the sending Forge chat when it is open', () => {
-    const source = fs.readFileSync(path.resolve(process.cwd(), 'src/agentBus/forge.sh'), 'utf8');
+    const source = fs.readFileSync(path.resolve(process.cwd(), 'src/agentMesh/bus/forge.sh'), 'utf8');
     const sendLine = source.split(/\r?\n/).find((line) => line.includes('forge.sh send '));
     expect(sendLine).toContain('verdict wakes the sending Forge chat when it is open');
   });

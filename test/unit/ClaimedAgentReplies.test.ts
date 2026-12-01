@@ -7,13 +7,13 @@ import {
   type BusTurnEnd,
   type InboxHost,
   type InboxMessageOptions,
-} from '../../src/agentBus/agentInbox';
-import { forgeInboundPrompt } from '../../src/agentBus/busContent';
-import { readVerdictArtifact } from '../../src/agentMesh/verdictArtifact';
-import { makeAgentReplyLifecycle } from '../../src/agentLinks/agentReplyLifecycle';
-import { PendingAgentReplies } from '../../src/agentLinks/pendingAgentReplies';
-import type { AgentSenderMetadata } from '../../src/agentLinks/chatAgentLinks';
-import type { AskAgentRuntime } from '../../src/agentLinks/askAgentService';
+} from '../../src/agentMesh/bus/agentInbox';
+import { forgeInboundPrompt } from '../../src/agentMesh/bus/busContent';
+import { readVerdictArtifact } from '../../src/agentMesh/state/verdictArtifact';
+import { makeAgentReplyLifecycle } from '../../src/agentMesh/links/agentReplyLifecycle';
+import { PendingAgentReplies } from '../../src/agentMesh/links/pendingAgentReplies';
+import type { AgentSenderMetadata } from '../../src/agentMesh/links/chatAgentLinks';
+import type { AskAgentRuntime } from '../../src/agentMesh/links/askAgentService';
 import type { ForgeHostFacade } from '../../src/sidebar/ForgeHostFacade';
 import type { ForgeRequestOutcome } from '../../src/sidebar/turnOutcome';
 import {
@@ -260,7 +260,7 @@ describe('claimed agent-bus replies', () => {
     const pending = new PendingAgentReplies(root);
     const record = pending.create(sender, 'chat-1', '/workspace');
     let recoveryReplyRoute:
-      | import('../../src/agentLinks/pendingAgentReplies').RecoveryReplyRoute
+      | import('../../src/agentMesh/links/pendingAgentReplies').RecoveryReplyRoute
       | undefined;
     const facade = {
       status: () => ({ conversations: [{ id: 'chat-1', title: 'Review chat' }] }),

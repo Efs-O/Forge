@@ -8,8 +8,8 @@ import {
   NOTE_STATE_ANCHOR,
   buildAgentMeshNote,
   type AgentMeshNoteFacts,
-} from '../agentBus/agentMeshNote';
-import { noteFilesRegistryPath, readNoteFiles } from '../agentBus/agentNoteRemoval';
+} from '../agentMesh/bus/agentMeshNote';
+import { noteFilesRegistryPath, readNoteFiles } from '../agentMesh/bus/agentNoteRemoval';
 import { refreshIntoOneFile } from './agentMeshNoteSetup';
 import { userNoteFiles } from './agentUserNote';
 

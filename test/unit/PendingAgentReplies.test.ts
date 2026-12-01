@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import {
   PendingAgentReplies,
   PENDING_AGENT_REPLY_TTL_MS,
-} from '../../src/agentLinks/pendingAgentReplies';
+} from '../../src/agentMesh/links/pendingAgentReplies';
 
 const sender = {
   kind: 'claude' as const,

@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const readThreadMock = vi.fn(async (_threadId: string): Promise<boolean> => false);
 const constructorMock = vi.fn();
 
-vi.mock('../../src/agentMesh/codexDiscovery', () => ({
+vi.mock('../../src/agentMesh/state/codexDiscovery', () => ({
   CodexDiscovery: class {
     constructor(options: unknown) {
       constructorMock(options);
@@ -17,7 +17,7 @@ vi.mock('../../src/agents/resolveCliExecutable', () => ({
   resolveCliExecutable: vi.fn(async () => '/usr/bin/codex'),
 }));
 
-import { codexThreadIsLive } from '../../src/agentLinks/codexThreadLiveness';
+import { codexThreadIsLive } from '../../src/agentMesh/links/codexThreadLiveness';
 
 beforeEach(() => {
   readThreadMock.mockReset().mockResolvedValue(false);

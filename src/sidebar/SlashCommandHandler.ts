@@ -27,7 +27,7 @@ import {
   link,
   parseAgentIdentity,
   unlink,
-} from '../agentLinks/chatAgentLinks';
+} from '../agentMesh/links/chatAgentLinks';
 import { pickAgentSession, type AgentSessionListers } from './linkAgentPicker';
 import { runCheckinReminderPicker } from './checkinReminderCommand';
 import { runChatModePicker } from './chatModeCommand';

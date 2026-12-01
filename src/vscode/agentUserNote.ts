@@ -2,9 +2,9 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import * as vscode from 'vscode';
-import { buildAgentMeshNote, type AgentMeshNoteFacts } from '../agentBus/agentMeshNote';
-import { noteFilesRegistryPath, recordNoteFiles } from '../agentBus/agentNoteRemoval';
-import { describeSkillInstall, installCliSkills } from '../agentBus/agentSkillInstall';
+import { buildAgentMeshNote, type AgentMeshNoteFacts } from '../agentMesh/bus/agentMeshNote';
+import { noteFilesRegistryPath, recordNoteFiles } from '../agentMesh/bus/agentNoteRemoval';
+import { describeSkillInstall, installCliSkills } from '../agentMesh/bus/agentSkillInstall';
 import {
   describeAgentMeshNoteInstall,
   installIntoOneFile,

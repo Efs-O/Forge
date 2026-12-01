@@ -1,29 +1,29 @@
 import * as path from 'path';
 import * as vscode from 'vscode';
-import { busPaths, removeLegacyAliasFiles } from '../agentBus/agentBus';
-import { rememberClaudeReopen } from '../agentBus/claudeReopen';
-import { claudeSessionIsLive } from '../agentBus/claudePeer';
-import { clearSelfWindow, setSelfWindow } from '../agentBus/selfWindow';
-import { EXCHANGES_LOG_NAME } from '../agentMesh/exchangeLog';
-import { setBoardContext } from '../agentMesh/meshContext';
-import { AgentInbox, type InboxMessageOptions } from '../agentBus/agentInbox';
+import { busPaths, removeLegacyAliasFiles } from '../agentMesh/bus/agentBus';
+import { rememberClaudeReopen } from '../agentMesh/bus/claudeReopen';
+import { claudeSessionIsLive } from '../agentMesh/bus/claudePeer';
+import { clearSelfWindow, setSelfWindow } from '../agentMesh/bus/selfWindow';
+import { EXCHANGES_LOG_NAME } from '../agentMesh/state/exchangeLog';
+import { setBoardContext } from '../agentMesh/state/meshContext';
+import { AgentInbox, type InboxMessageOptions } from '../agentMesh/bus/agentInbox';
 import { AgentRoutes } from '../backend/agentRoutes';
 import { expandAlias } from '../config/ConfigResolver';
 import type { ForgeConfig } from '../config/types';
 import type { ForgeHostFacade } from '../sidebar/ForgeHostFacade';
 import type { MidTurnTellDrain } from '../agent/MidTurnTellDrain';
 import type { MidTurnDrainResult } from '../agent/MidTurnInbox';
-import type { BusTurnEnd } from '../agentBus/agentInbox';
+import type { BusTurnEnd } from '../agentMesh/bus/agentInbox';
 import { busMessageActivityText, busTarget, submitBusMessage } from './agentBusSubmission';
 export { submitBusMessage } from './agentBusSubmission';
-import { BusTurnWatch } from '../agentBus/busTurnWatch';
+import { BusTurnWatch } from '../agentMesh/bus/busTurnWatch';
 import type { RemoteRuntime } from '../remote/RemoteRuntime';
-import { PendingAgentReplies } from '../agentLinks/pendingAgentReplies';
-import { makeAskAgentRuntime } from '../agentLinks/askAgentRuntime';
-import type { AskAgentRuntime } from '../agentLinks/askAgentService';
-import { makeAgentReplyLifecycle } from '../agentLinks/agentReplyLifecycle';
+import { PendingAgentReplies } from '../agentMesh/links/pendingAgentReplies';
+import { makeAskAgentRuntime } from '../agentMesh/links/askAgentRuntime';
+import type { AskAgentRuntime } from '../agentMesh/links/askAgentService';
+import { makeAgentReplyLifecycle } from '../agentMesh/links/agentReplyLifecycle';
 import { backgroundExecutionManager } from '../tools/BackgroundExecutionManager';
-import { abortInFlightRelays } from '../agentLinks/agentToAgentRelay';
+import { abortInFlightRelays } from '../agentMesh/links/agentToAgentRelay';
 import { buildAgentRouteDeps } from './agentRouteDeps';
 import type { ForgeRequestOutcome } from '../sidebar/turnOutcome';
 import { subscribeConversationSettled } from '../sidebar/workerChatWake';
@@ -208,7 +208,7 @@ export function setupAgentMessaging(
     getFacade: () => getSidebar().getHostFacade(),
     // The chat's own still-running jobs decide whether a settled bus turn keeps
     // a route for the answer its exit notice wakes. Injected here, because the
-    // manager is this window's singleton and `src/agentLinks` imports none.
+    // manager is this window's singleton and `src/agentMesh/links` imports none.
     hasRunningBackgroundJobs: (conversationId) =>
       backgroundExecutionManager.listRunningForConversation(conversationId).length > 0,
     showWarning: (message) => {

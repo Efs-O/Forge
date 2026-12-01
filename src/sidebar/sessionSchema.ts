@@ -7,15 +7,15 @@
  */
 
 import { z } from 'zod';
-import { BridgeMarkerSchema, BridgeDeliverySchema } from '../agentBus/agentBridgeMarker';
+import { BridgeMarkerSchema, BridgeDeliverySchema } from '../agentMesh/bridge/agentBridgeMarker';
 import type { CompactionState } from './compactionTypes';
 import { codingTipsPinSchema, forgeInstructionsPinSchema } from './pinSchemas';
 import type { CodingTipsPin } from './codingTipsPin';
 import type { ForgeInstructionsPin } from './forgeInstructionsPin';
 import type { ContextTrimState } from '../agent/toolResultContext';
 import type { PromptAnchor } from '../util/contextBudget';
-import { agentLinksSchema, type AgentLinks } from '../agentLinks/chatAgentLinks';
-import { recoveryReplyRouteSchema } from '../agentLinks/pendingAgentReplies';
+import { agentLinksSchema, type AgentLinks } from '../agentMesh/links/chatAgentLinks';
+import { recoveryReplyRouteSchema } from '../agentMesh/links/pendingAgentReplies';
 import { compactionPersistedSchema } from './compactionPersistedSchema';
 import { PLAN_STATUSES, canonicalPlanStatus } from './planStatus';
 import type { ChatMessage } from '../llm/types';

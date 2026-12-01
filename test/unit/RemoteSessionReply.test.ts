@@ -2,7 +2,7 @@ import * as fs from 'fs/promises';
 import * as os from 'os';
 import * as path from 'path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { setBoardContext } from '../../src/agentMesh/meshContext';
+import { setBoardContext } from '../../src/agentMesh/state/meshContext';
 import {
   remoteSessionAction,
   answerRemoteSessionQuestion,

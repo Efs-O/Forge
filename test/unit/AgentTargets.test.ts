@@ -3,8 +3,8 @@ import {
   AgentTargetCatalog,
   agentTargetCatalog,
   discoverAgentTargets,
-} from '../../src/agentLinks/agentTargets';
-import { makeAskAgentHandler, type AskAgentRuntime } from '../../src/agentLinks/askAgentService';
+} from '../../src/agentMesh/links/agentTargets';
+import { makeAskAgentHandler, type AskAgentRuntime } from '../../src/agentMesh/links/askAgentService';
 import { resolvesToConfiguredModel } from '../../src/config/modelReferences';
 import {
   NO_OTHER_HANDOFF_TARGET,
@@ -20,12 +20,12 @@ import type { CheckpointSession } from '../../src/checkpoint/CheckpointStack';
 import type { ToolHandlerContext } from '../../src/tools/ToolRegistry';
 
 const mocks = vi.hoisted(() => ({ discover: vi.fn(), claude: vi.fn() }));
-vi.mock('../../src/agentMesh/codexDiscovery', () => ({
+vi.mock('../../src/agentMesh/state/codexDiscovery', () => ({
   CodexDiscovery: class {
     discoverTargets = mocks.discover;
   },
 }));
-vi.mock('../../src/agentBus/claudePeer', () => ({ readClaudeSessions: mocks.claude }));
+vi.mock('../../src/agentMesh/bus/claudePeer', () => ({ readClaudeSessions: mocks.claude }));
 vi.mock('../../src/agents/resolveCliExecutable', () => ({
   resolveCliExecutable: async () => 'codex',
 }));

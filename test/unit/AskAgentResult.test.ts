@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { renderAskQueued, renderAskReplyMessage } from '../../src/agentLinks/askAgentResult';
-import type { AskAgentResult } from '../../src/agentLinks/askAgentResult';
+import { renderAskQueued, renderAskReplyMessage } from '../../src/agentMesh/links/askAgentResult';
+import type { AskAgentResult } from '../../src/agentMesh/links/askAgentResult';
 
 function completed(agent: 'claude' | 'codex', live: boolean): AskAgentResult {
   return {

@@ -1,6 +1,6 @@
 import type { SidebarProvider } from '../sidebar/SidebarProvider';
 import type { ForgeRequestOutcome } from '../sidebar/turnOutcome';
-import { bridgeHash } from '../agentBus/agentBridgeProtocol';
+import { bridgeHash } from '../agentMesh/bridge/agentBridgeProtocol';
 import type { WindowBridgeCore } from './agentBridgeWindowSurface';
 
 /** Pending is an attempt marker, NEVER proof that model history received the result. */

@@ -86,7 +86,7 @@
     ],
     "general": [
       {
-        "file": "src/agentBus/agentNote.md",
+        "file": "src/agentMesh/bus/agentNote.md",
         "anchor": "**Who does what.**"
       },
       {
@@ -200,7 +200,7 @@
     "copies": [],
     "general": [
       {
-        "file": "src/agentBus/agentNote.md",
+        "file": "src/agentMesh/bus/agentNote.md",
         "anchor": "Workspace memories are editable files"
       },
       {

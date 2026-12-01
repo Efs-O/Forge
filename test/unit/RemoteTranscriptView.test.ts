@@ -6,7 +6,7 @@ import {
   renderExchange,
   sendTranscriptView,
 } from '../../src/remote/RemoteTranscriptView';
-import { forgeInboundPrompt, parseForgeInboundPrompt } from '../../src/agentBus/busContent';
+import { forgeInboundPrompt, parseForgeInboundPrompt } from '../../src/agentMesh/bus/busContent';
 import { recentExchanges } from '../../src/sidebar/sessionProjections';
 import type { ChatMessage } from '../../src/llm/types';
 

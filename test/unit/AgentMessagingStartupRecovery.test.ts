@@ -1,15 +1,15 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { afterAll, describe, expect, it, vi } from 'vitest';
-import { busPaths } from '../../src/agentBus/agentBus';
-import { processIsAlive } from '../../src/agentBus/windowEndpoints';
-import { readVerdictArtifact } from '../../src/agentMesh/verdictArtifact';
+import { busPaths } from '../../src/agentMesh/bus/agentBus';
+import { processIsAlive } from '../../src/agentMesh/bus/windowEndpoints';
+import { readVerdictArtifact } from '../../src/agentMesh/state/verdictArtifact';
 import {
   recordAcceptedInboundReply,
-} from '../../src/agentLinks/agentReplyLifecycle';
-import { PendingAgentReplies } from '../../src/agentLinks/pendingAgentReplies';
-import { ReplyCohorts } from '../../src/agentLinks/replyCohorts';
-import type { AgentSenderMetadata } from '../../src/agentLinks/chatAgentLinks';
+} from '../../src/agentMesh/links/agentReplyLifecycle';
+import { PendingAgentReplies } from '../../src/agentMesh/links/pendingAgentReplies';
+import { ReplyCohorts } from '../../src/agentMesh/links/replyCohorts';
+import type { AgentSenderMetadata } from '../../src/agentMesh/links/chatAgentLinks';
 import type { ForgeConfig } from '../../src/config/types';
 import type { ForgeHostFacade } from '../../src/sidebar/ForgeHostFacade';
 import { setupAgentMessaging } from '../../src/vscode/agentMessagingSetup';
@@ -68,7 +68,7 @@ const sender: AgentSenderMetadata = {
 type WindowSidebar = Parameters<typeof setupAgentMessaging>[1];
 
 function fakeSidebar(chatId: string, title: string) {
-  let recoveryReplyRoute: import('../../src/agentLinks/pendingAgentReplies').RecoveryReplyRoute | undefined;
+  let recoveryReplyRoute: import('../../src/agentMesh/links/pendingAgentReplies').RecoveryReplyRoute | undefined;
   const facade = {
     status: () => ({
       activeConversationId: chatId,
