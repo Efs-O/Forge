@@ -517,13 +517,24 @@ If it is missing after startup, use the running mesh to reload the Forge
 window and check again. Say plainly what the section allows: local coding agents can now
 message, steer and stop this workspace's Forge chats; `agent_bus:
 { enabled: false }` turns that off; deleting everything between the two comment
-lines removes the note.
+lines removes the note. While the mesh is on, Forge also copies its CLI-agent
+skills (`forge-agent-bus`, `hf-download`) into `~/.claude/skills/` and
+`~/.agents/skills/`, so a Claude Code, Codex or Copilot session anywhere on this
+machine loads the bus verbs and the downloader instead of guessing; Forge only
+ever replaces or removes a folder carrying its own `.forge-managed` marker, and
+leaves a folder of the same name you wrote alone.
 
 When the user picked "Global note" in Step 0, tell the user to run **Forge:
 Add Agent Note to My User Files** (`forge.agentMesh.installUserNote`) and paste
 the message it shows. You do not write those files yourself. **Check:** the
 message names `~/.claude/CLAUDE.md` and `~/.codex/AGENTS.md`, each created,
 added, replaced or unchanged.
+
+To bring an older workspace's note up to date — one whose mesh is off, or that
+nobody has opened since the note text changed — tell the user to run **Forge:
+Update Agent Notes in All Workspaces** (`forge.agentMesh.updateAllNotes`) and
+paste the message it shows; it edits only the marked block in the files Forge
+wrote.
 
 Approval rules stay owner-controlled. Do not edit `~/.forge/policy.yaml`, do
 not use **Always in this project**, and do not enable Clanker for ordinary
@@ -1043,6 +1054,9 @@ Report to the user:
 - the Check results, pass or fail, with the output;
 - whether the agent note is in `AGENTS.md` and/or `CLAUDE.md` (step 7), and
   that the user's own lines in those files are untouched;
+- when the mesh is on, whether `~/.claude/skills/` and `~/.agents/skills/` each
+  hold Forge's skill folders with a `.forge-managed` file inside (step 7); name
+  any folder Forge reported leaving alone, since that one is the user's;
 - whether the git identity was set (Step 1), and if not, that no name or email
   was given;
 - one line per optional section not set up, each with why it was skipped and

@@ -4,6 +4,7 @@ import * as path from 'path';
 import * as vscode from 'vscode';
 import { buildAgentMeshNote, type AgentMeshNoteFacts } from '../agentBus/agentMeshNote';
 import { noteFilesRegistryPath, recordNoteFiles } from '../agentBus/agentNoteRemoval';
+import { describeSkillInstall, installCliSkills } from '../agentBus/agentSkillInstall';
 import {
   describeAgentMeshNoteInstall,
   installIntoOneFile,
@@ -113,28 +114,42 @@ export interface AgentUserNoteCommandDeps {
    *  owns that spelling (forward slashes on Windows), so the caller hands the
    *  value down rather than this module rebuilding it. */
   getBusDir: () => string;
+  /** The installed extension's own folder, where `resources/skills/` and
+   *  `resources/agent-skills/` live. Handed down for the same reason: this
+   *  module does not know the extension path, and guessing it would install
+   *  from the wrong place. */
+  getExtensionRoot: () => string;
 }
 
 /** `Forge: Add Agent Note to My User Files`: the user-wide install, on demand.
  *  Needs no folder, so it is registered above `bootstrapWorkspace`'s no-folder
- *  return, like the desktop-bridge commands. */
+ *  return, like the desktop-bridge commands. The CLI-agent skills travel with
+ *  the note (`docs/plans/AGENT_SKILLS_PLAN.md` § 3.6): the owner who ran this
+ *  command asked for the agent-mesh instructions, and the skill that holds the
+ *  verbs is the rest of them. */
 export function registerAgentUserNoteCommand(
   context: vscode.ExtensionContext,
   deps: AgentUserNoteCommandDeps,
 ): void {
   context.subscriptions.push(
     vscode.commands.registerCommand(USER_NOTE_COMMAND, async () => {
-      const results = installUserNote(os.homedir(), userNoteFacts(deps.getBusDir()));
+      const busDir = deps.getBusDir();
+      const results = installUserNote(os.homedir(), userNoteFacts(busDir));
       // Recorded so an uninstall can take the note out of the owner's own files:
       // no workspace start may do it, because another workspace's mesh may be on.
       recordNoteFiles(noteFilesRegistryPath(), results);
+      const skills = installCliSkills(os.homedir(), deps.getExtensionRoot(), busDir);
+      recordNoteFiles(noteFilesRegistryPath(), skills);
       const message = `${describeAgentMeshNoteInstall(results)} Files: ${results
         .map(
           (result) =>
             `${result.path} (${result.status}${result.reason ? `: ${result.reason}` : ''})`,
         )
-        .join('; ')}.`;
-      if (results.some((result) => result.status === 'error')) {
+        .join('; ')}. ${describeSkillInstall(skills)}`;
+      if (
+        results.some((result) => result.status === 'error') ||
+        skills.some((result) => result.status === 'error')
+      ) {
         void vscode.window.showWarningMessage(message);
       } else {
         void vscode.window.showInformationMessage(message);

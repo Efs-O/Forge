@@ -19,11 +19,14 @@
  *
  * Removal needs to know which files Forge wrote, because "delete the file" is
  * only safe when nothing else is in it and Forge is the one who put it there.
- * `note-files.json` under `~/.forge/agent-bus` records that, one entry per file,
- * written after every install or refresh. It is a convenience, not a promise:
- * a file Forge wrote before the registry existed is still cleaned up (its
- * section goes, its content stays), and a torn registry costs one missed
- * deletion rather than breaking anything.
+ * `note-files.json` under `~/.forge/agent-bus` records that, one entry per path,
+ * written after every install or refresh. It covers two kinds of thing: the
+ * instruction files the marked section went into, and — since the CLI-agent
+ * skills shipped (`agentSkillInstall.ts`) — the skill folders Forge copied into
+ * `~/.claude/skills/` and `~/.agents/skills/`, which are removed whole. It is a
+ * convenience, not a promise: a file Forge wrote before the registry existed is
+ * still cleaned up (its section goes, its content stays), and a torn registry
+ * costs one missed deletion rather than breaking anything.
  *
  * This module deliberately imports nothing that reaches `vscode`: the uninstall
  * script runs after the extension is gone, with no extension host to ask.
@@ -38,6 +41,7 @@ import {
   removeAgentMeshSections,
 } from './agentMeshNote';
 import { removeExcludeLine, type NoteExcludeTarget } from './agentNoteGit';
+import { SKILL_MARKER_FILE } from './agentSkillInstall';
 import { writeFileAtomicSync } from '../util/atomicWrite';
 
 /** One recorded file: where it is, whether Forge created it, and — when Forge
@@ -151,8 +155,16 @@ export function recordNoteFiles(
   }
 }
 
-/** What removing the note from one file did. */
-export type NoteRemovalStatus = 'removed' | 'deleted' | 'none' | 'skipped' | 'error';
+/** What removing the note from one file did. `skill-removed` is the folder case:
+ *  a skill folder Forge installed (`agentSkillInstall.ts`), marked as its own and
+ *  deleted whole rather than searched for a marked section. */
+export type NoteRemovalStatus =
+  | 'removed'
+  | 'deleted'
+  | 'skill-removed'
+  | 'none'
+  | 'skipped'
+  | 'error';
 
 export interface NoteRemovalResult {
   path: string;
@@ -161,15 +173,28 @@ export interface NoteRemovalResult {
 }
 
 /**
- * Take Forge's section out of one file.
+ * Take Forge's section out of one file, or delete one skill folder.
  *
  * Deleting is the narrow case: only a file Forge created, holding nothing but
  * Forge's text, goes away. Everything else is a rewrite of the same file, and a
  * file that never had a marker is not opened for writing at all.
+ *
+ * A folder is the other narrow case. `agentSkillInstall.ts` records the skill
+ * folders it copies into `~/.claude/skills/` and `~/.agents/skills/`, and a
+ * folder that carries its `.forge-managed` marker is Forge's to delete whole. A
+ * folder without the marker is somebody else's — the owner's, or another tool's —
+ * so it falls through to the non-file branch below, which never writes.
  */
 export function removeNoteFromFile(filePath: string, created: boolean): NoteRemovalResult {
   try {
     const stats = fs.lstatSync(filePath);
+    if (stats.isDirectory() && fs.existsSync(path.join(filePath, SKILL_MARKER_FILE))) {
+      // Forge's own skill folder, marker and all: `force: false` so an unexpected
+      // failure (a permission, a folder that vanished under us) is reported and
+      // the registry entry stays, rather than reading as "nothing to do".
+      fs.rmSync(filePath, { recursive: true, force: false });
+      return { path: filePath, status: 'skill-removed' };
+    }
     if (stats.isSymbolicLink() || !stats.isFile()) {
       // A link or a folder named AGENTS.md may hold no note at all, and the
       // mesh-off start warns on every `skipped`: read through it first, so only
@@ -214,7 +239,7 @@ export function removeNoteFromFile(filePath: string, created: boolean): NoteRemo
 }
 
 /** Outcomes that mean the registry entry is spent, whether or not the file went. */
-const SPENT_STATUSES = new Set<NoteRemovalStatus>(['removed', 'deleted', 'none']);
+const SPENT_STATUSES = new Set<NoteRemovalStatus>(['removed', 'deleted', 'skill-removed', 'none']);
 
 /** Rewrite the registry with `kept`, or remove the file when nothing is kept. */
 function rewriteRegistry(registryPath: string, kept: readonly NoteFileRecord[]): void {

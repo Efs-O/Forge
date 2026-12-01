@@ -23,6 +23,7 @@ import {
   recordNoteFiles,
   removeWorkspaceAgentNotes,
 } from '../agentBus/agentNoteRemoval';
+import { describeSkillInstall, installCliSkills } from '../agentBus/agentSkillInstall';
 import { registerDesktopConnectCommands } from './desktopConnect';
 import { registerDesktopShareCommands } from './desktopShare';
 import { registerDesktopCheckConnectionCommands } from './desktopCheckConnection';
@@ -31,6 +32,7 @@ import {
   registerDesktopRefreshCommands,
 } from './desktopRefreshService';
 import { registerAgentUserNoteCommand, refreshUserNote, userNoteFacts } from './agentUserNote';
+import { registerUpdateAllAgentNotesCommand } from './updateAllAgentNotes';
 import { wireDesktopKeepingUp } from './desktopKeepingUp';
 import type { ForgeConfig } from '../config/types';
 import { getLogger } from '../util/logger';
@@ -123,6 +125,14 @@ export async function bootstrapWorkspace(
   // owns how a path is spelled inside a note, so the bus folder comes from it.
   registerAgentUserNoteCommand(context, {
     getBusDir: () => agentMeshNoteFacts(getConfig(), configPath).busDir,
+    getExtensionRoot: () => context.extensionPath,
+  });
+  // `Forge: Update Agent Notes in All Workspaces` walks the note registry, not
+  // this window's folders, so it needs no workspace either: it is how a
+  // workspace whose mesh is off — which a start never refreshes — gets the
+  // current short note. Same facts, read from the running config.
+  registerUpdateAllAgentNotesCommand(context, {
+    getBusDir: () => agentMeshNoteFacts(getConfig(), configPath).busDir,
   });
   if (!workspaceRoot) return;
   const meshOn = config.agent_bus?.enabled === true;
@@ -175,6 +185,22 @@ export async function bootstrapWorkspace(
     if (refreshed.length) log.info(describeAgentMeshNoteInstall(refreshed));
     for (const failure of userResults.filter((result) => result.status === 'error')) {
       log.warn(`user agent note: ${failure.path} — ${failure.reason}`);
+    }
+    // The CLI-agent skills, under the same consent as the note: an owner who
+    // turned the mesh on asked for the agent-mesh instructions, and the skill
+    // that holds the verbs is the other half of them. Each folder is marked, so
+    // a same-named folder the owner wrote is reported and left alone, and each
+    // is recorded in the same registry, so the uninstall takes them back out.
+    const skillResults = installCliSkills(os.homedir(), context.extensionPath, noteFacts.busDir);
+    recordNoteFiles(noteFilesRegistryPath(), skillResults);
+    const changedSkills = skillResults.filter(
+      (result) => result.status === 'created' || result.status === 'replaced',
+    );
+    if (changedSkills.length) log.info(describeSkillInstall(changedSkills));
+    for (const failure of skillResults.filter(
+      (result) => result.status === 'skipped' || result.status === 'error',
+    )) {
+      log.warn(`CLI-agent skills: ${failure.path} — ${failure.reason}`);
     }
   }
   if (meshOn && noteAction !== 'none') {
