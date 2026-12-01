@@ -38,6 +38,10 @@ const HISTORICAL_EXEMPT = new Map([
     '2f8865afb8c8f1bc57daa705f49fce3fcfb30564',
     'plain `git revert` of the first v0.17.186 release (9a16d20c), re-released at 039a6181; 19 commits and two tags were built on it before the push check ran (owner, 2026-11-17)',
   ],
+  [
+    '93650483da62694e16b4bb9a1eb8c26a0579c94f',
+    'feat commit that also bumped the version to 0.17.235 (never tagged); 20 commits and tags v0.17.236-239 were built on it before the push check ran (owner, 2026-12-01)',
+  ],
 ]);
 const BANNED = [
   [/^fixup!/i, 'fixup! subject — fold it with `git rebase --autosquash` before pushing'],
