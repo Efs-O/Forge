@@ -22,9 +22,7 @@ vi.mock('../../src/tools/backgroundRegistry', async (importOriginal) => {
 import { BackgroundExecutionManager, backgroundExecutionManager } from '../../src/tools/BackgroundExecutionManager';
 import { makeShellTool } from '../../src/tools/shellTool';
 import {
-  makeListExecutionsTool,
-  makeMonitorExecutionTool,
-  makeStopExecutionTool,
+  makeExecutionTool,
   NOTIFY_ON_EXIT_DESCRIPTION,
 } from '../../src/tools/backgroundExecutionTools';
 import { runningBackgroundExecutionsNotice, deliverBackgroundExitNotice, routeSidebarPrompt } from '../../src/sidebar/backgroundExitNotice';
@@ -136,11 +134,15 @@ describe('background shell exit notification', () => {
       args: ['-e', 'setInterval(() => {}, 1000)'],
       cwd: process.cwd(),
     });
-    const listed = JSON.parse(String(await makeListExecutionsTool().handler({}))) as {
+    const listed = JSON.parse(
+      String(await makeExecutionTool().handler({ action: 'list' })),
+    ) as {
       executions: Array<{ execution_id: string }>;
     };
     expect(listed.executions.some((execution) => execution.execution_id === start.id)).toBe(true);
-    const stopped = JSON.parse(String(await makeStopExecutionTool().handler({ execution_id: start.id }))) as {
+    const stopped = JSON.parse(
+      String(await makeExecutionTool().handler({ action: 'stop', execution_id: start.id })),
+    ) as {
       status: string;
     };
     expect(stopped.status).toBe('terminated');
@@ -159,12 +161,19 @@ describe('background shell exit notification', () => {
       cwd: process.cwd(),
       env: { FORGE_CONVERSATION_ID: 'chat-b' },
     });
-    const tool = makeListExecutionsTool();
-    expect(tool.definition.function.description).toBe(
-      'List the background executions in this VS Code window, from every chat (this_chat marks yours), with id and status. Use it to recover a lost execution_id.',
+    const tool = makeExecutionTool();
+    // The scope claim carried over from `list_executions` (2026-12-01, plan G): a
+    // chat that cannot see another chat's job concludes its own job vanished.
+    expect(tool.definition.function.description).toContain(
+      'list shows every run in this window, from every chat (this_chat marks yours)',
     );
     const listed = JSON.parse(
-      String(await tool.handler({}, { beforeMutate: () => {}, conversationId: 'chat-a' })),
+      String(
+        await tool.handler(
+          { action: 'list' },
+          { beforeMutate: () => {}, conversationId: 'chat-a' },
+        ),
+      ),
     ) as { executions: Array<{ execution_id: string; this_chat: boolean }> };
     expect(
       listed.executions.find((execution) => execution.execution_id === current.id)?.this_chat,
@@ -325,7 +334,7 @@ describe('background shell exit notification', () => {
     }
   });
 
-  it('stays silent when monitor_execution already saw the end', async () => {
+  it('stays silent when an execution watch already saw the end', async () => {
     const listener = vi.fn();
     const subscription = backgroundExecutionManager.onNotifiedExit(listener);
     const started = backgroundExecutionManager.start({
@@ -336,7 +345,13 @@ describe('background shell exit notification', () => {
     });
     try {
       const observed = JSON.parse(
-        String(await makeMonitorExecutionTool().handler({ execution_id: started.id, wait_ms: 3_000 })),
+        String(
+          await makeExecutionTool().handler({
+            action: 'watch',
+            execution_id: started.id,
+            wait_ms: 3_000,
+          }),
+        ),
       ) as { status: string };
       expect(observed.status).not.toBe('running');
       await new Promise((resolve) => setTimeout(resolve, 100));
@@ -408,7 +423,7 @@ describe('background shell exit notification', () => {
     // run_in_background: true, or with no chat, is an error") read as one error
     // or as two. shellTool.ts throws once for each, so the text now states both.
     expect(NOTIFY_ON_EXIT_DESCRIPTION).toBe(
-      'On by default with run_in_background: true; pass false to opt out (a server you do not want to hear about, for example). Setting it true is an error in two cases: without run_in_background: true, and in a call that has no chat to notify; omitting it in either case is fine and arms nothing. On exit, Forge posts status and last output into this chat, starting a new turn if idle. For a job you do not need now, or a watcher script that exits when what it watches changes: start it, tell the user, end your turn instead of polling — but stop it before you finish unless keeping it running is what the user asked for. No notice if the window reloads, you stop the job, monitor_execution already saw it end, or the owner stopped the turn — a stopped chat is never restarted by a job finishing, though its jobs keep running and list_executions still shows them.',
+      'On by default with run_in_background: true; pass false to opt out (a server you do not want to hear about, for example). Setting it true is an error in two cases: without run_in_background: true, and in a call that has no chat to notify; omitting it in either case is fine and arms nothing. On exit, Forge posts status and last output into this chat, starting a new turn if idle. For a job you do not need now, or a watcher script that exits when what it watches changes: start it, tell the user, end your turn instead of polling — but stop it before you finish unless keeping it running is what the user asked for. No notice if the window reloads, you stop the job, an `execution` call with action "watch" already saw it end, or the owner stopped the turn — a stopped chat is never restarted by a job finishing, though its jobs keep running and action "list" still shows them.',
     );
   });
 
@@ -420,9 +435,12 @@ describe('background shell exit notification', () => {
     // waits forever, so every case that sends none has to stay named.
     expect(NOTIFY_ON_EXIT_DESCRIPTION).toMatch(/window reloads/u);
     expect(NOTIFY_ON_EXIT_DESCRIPTION).toMatch(/you stop the job/u);
-    expect(NOTIFY_ON_EXIT_DESCRIPTION).toMatch(/monitor_execution already saw it end/u);
+    expect(NOTIFY_ON_EXIT_DESCRIPTION).toMatch(
+      /an `execution` call with action "watch" already saw it end/u,
+    );
+    expect(NOTIFY_ON_EXIT_DESCRIPTION).toMatch(/action "list" still shows them/u);
     expect(NOTIFY_ON_EXIT_DESCRIPTION).not.toMatch(/^Only with run_in_background: true\./u);
-    expect(makeMonitorExecutionTool().definition.function.description).toMatch(
+    expect(makeExecutionTool().definition.function.description).toMatch(
       /wakes the chat on its own/u,
     );
   });

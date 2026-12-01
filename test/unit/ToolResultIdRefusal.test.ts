@@ -22,7 +22,7 @@ describe('a tool_call_id that misses', () => {
       context,
     )) as unknown as string;
     expect(missed).toMatch(/^Error: no text tool result with call ID "exec-bb3a0b1c"/);
-    expect(missed).toMatch(/list_executions/);
+    expect(missed).toMatch(/`execution` action "list"/);
     expect(missed).toMatch(/`query`/);
     expect(missed).toMatch(/re-run/);
   });

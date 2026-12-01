@@ -83,14 +83,14 @@ describe('every way a stream ends gets the same truncation check', () => {
 
   it('a tool that takes no arguments still dispatches exactly once', async () => {
     const h = await run([
-      chunk({ tool_calls: [{ index: 0, id: 'c1', function: { name: 'list_executions' } }] }),
+      chunk({ tool_calls: [{ index: 0, id: 'c1', function: { name: 'execution' } }] }),
       chunk({}, 'tool_calls'),
       'data: [DONE]',
     ]);
     expect(h.onError).not.toHaveBeenCalled();
     expect(h.onToolCalls).toHaveBeenCalledOnce();
     expect(h.onToolCalls.mock.calls[0]?.[0]).toEqual([
-      { id: 'c1', type: 'function', function: { name: 'list_executions', arguments: '' } },
+      { id: 'c1', type: 'function', function: { name: 'execution', arguments: '' } },
     ]);
 
     // Delivered is not the same as runnable: the call has to get through
@@ -101,7 +101,7 @@ describe('every way a stream ends gets the same truncation check', () => {
       definition: {
         type: 'function',
         function: {
-          name: 'list_executions',
+          name: 'execution',
           description: 'List background runs',
           parameters: { type: 'object' },
         },

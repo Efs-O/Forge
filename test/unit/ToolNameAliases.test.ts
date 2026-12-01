@@ -126,6 +126,51 @@ describe('the alias table', () => {
     expect(applyToolNameAlias(tc)).toBeUndefined();
   });
 
+  // 2026-12-01 (AGENT_HANDOFF_SIMPLIFY_PLAN.md G): `BashOutput` was a whole tool,
+  // and `execution` puts the verb in an argument. The alias has to add
+  // `action: "watch"`, or the call is refused for an argument the caller never
+  // had a chance to send. A call that already names an action keeps its own.
+  it('adds the action a merged tool needs to an alias that had none', () => {
+    const tc: ToolCall = {
+      id: 'call-alias',
+      type: 'function',
+      function: { name: 'BashOutput', arguments: '{"execution_id":"exec-1"}' },
+    };
+    expect(applyToolNameAlias(tc)).toEqual({ alias: 'BashOutput', tool: 'execution' });
+    expect(tc.function.name).toBe('execution');
+    expect(JSON.parse(tc.function.arguments)).toEqual({ execution_id: 'exec-1', action: 'watch' });
+
+    const empty: ToolCall = {
+      id: 'call-alias',
+      type: 'function',
+      function: { name: 'BashOutput', arguments: '' },
+    };
+    applyToolNameAlias(empty);
+    expect(JSON.parse(empty.function.arguments)).toEqual({ action: 'watch' });
+
+    const chosen: ToolCall = {
+      id: 'call-alias',
+      type: 'function',
+      function: { name: 'BashOutput', arguments: '{"action":"stop","execution_id":"exec-1"}' },
+    };
+    applyToolNameAlias(chosen);
+    expect(JSON.parse(chosen.function.arguments)).toEqual({
+      action: 'stop',
+      execution_id: 'exec-1',
+    });
+
+    // Unreadable payload: nothing is rewritten, so the registry's own parse
+    // refusal is what the model sees.
+    const broken: ToolCall = {
+      id: 'call-alias',
+      type: 'function',
+      function: { name: 'BashOutput', arguments: '{"execution_id":' },
+    };
+    applyToolNameAlias(broken);
+    expect(broken.function.name).toBe('execution');
+    expect(broken.function.arguments).toBe('{"execution_id":');
+  });
+
   it('adds no advertised characters: no alias is a tool, so none is in the catalog', async () => {
     const snapshot = await extractToolAuditSnapshot();
     const names = new Set<string>(snapshot.names as string[]);

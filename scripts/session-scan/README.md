@@ -80,7 +80,7 @@ window arguments — they share the raw rows and the frozen cutoff.
 * An identical repeat has the same tool and parsed arguments within eight tool
   calls in one user turn, the earlier result did not fail, and both result texts
   are identical. Shell repeats after an intervening edit or write to a file the
-  command reads are treated as reruns. `monitor_execution`, `wait` and
+  command reads are treated as reruns. `execution`, `wait` and
   `read_tool_result` are excluded because repeated polling is their purpose.
 * A detour is a failed call to X followed within the next three tool calls by a
   lookup call that did not fail. The report marks it `resolved` if X succeeds

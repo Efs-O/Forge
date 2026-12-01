@@ -169,7 +169,7 @@ describe('invalid tool-call JSON preflight', () => {
       definition: {
         type: 'function',
         function: {
-          name: 'list_executions',
+          name: 'execution',
           description: 'List background runs',
           parameters: { type: 'object' },
         },
@@ -184,7 +184,7 @@ describe('invalid tool-call JSON preflight', () => {
       const call: ToolCall = {
         id: 'call-list',
         type: 'function',
-        function: { name: 'list_executions', arguments: args as string },
+        function: { name: 'execution', arguments: args as string },
       };
       const messages: ChatMessage[] = [
         { role: 'assistant', content: null, tool_calls: [call] },

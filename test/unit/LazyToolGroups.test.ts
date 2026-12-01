@@ -99,9 +99,7 @@ describe('lazy tool groups', () => {
       'list_directory',
       'find_files',
       'grep_search',
-      'stop_execution',
-      'monitor_execution',
-      'list_executions',
+      'execution',
       'wait',
     ];
     for (const name of names) {
@@ -121,13 +119,11 @@ describe('lazy tool groups', () => {
 
     const firstRequest = modelFacingTools(registry, 'fresh-conversation');
     // `background` stays eager: a turn that backgrounded a command needs
-    // `monitor_execution` on the very next round, and a load round there costs
-    // more than the four schemas.
+    // `execution` action "watch" on the very next round, and a load round there
+    // costs more than the two schemas.
     expect(firstRequest).toEqual(
       expect.arrayContaining([
-        'stop_execution',
-        'monitor_execution',
-        'list_executions',
+        'execution',
         'wait',
       ]),
     );

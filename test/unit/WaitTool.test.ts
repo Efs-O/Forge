@@ -161,8 +161,8 @@ describe('wait tool', () => {
     expect(Object.keys((schema as { properties: object }).properties)).toEqual(['seconds']);
   });
 
-  it('points at monitor_execution for waiting on a command', () => {
-    expect(tool.definition.function.description).toContain('monitor_execution');
+  it('points at execution action "watch" for waiting on a command', () => {
+    expect(tool.definition.function.description).toContain('`execution` action "watch"');
   });
 
   // The 2026-09-05 miscount: two wait(360) calls reported as a 60-minute check.

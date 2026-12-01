@@ -65,7 +65,7 @@ export function runningBackgroundExecutionsNotice(
     return `- ${execution.id}: ${command} (running ${duration})`;
   });
   return [
-    'Background executions still running (stop them with stop_execution, or ask the agent to):',
+    'Background executions still running (stop them with `execution` action "stop", or ask the agent to):',
     ...lines,
     ...(asks ? [asks] : []),
   ].join('\n');

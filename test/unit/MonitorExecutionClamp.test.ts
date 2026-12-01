@@ -1,11 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { backgroundExecutionManager } from '../../src/tools/BackgroundExecutionManager';
 import type { BackgroundExecutionObservation } from '../../src/tools/BackgroundExecutionManager';
-import {
-  makeMonitorExecutionTool,
-} from '../../src/tools/backgroundExecutionTools';
+import { makeExecutionTool } from '../../src/tools/backgroundExecutionTools';
 
-describe('monitor_execution wait limit', () => {
+describe('execution watch wait limit', () => {
   afterEach(() => vi.restoreAllMocks());
 
   it('clamps wait_ms above 60000 and reports the clamp', async () => {
@@ -29,12 +27,32 @@ describe('monitor_execution wait limit', () => {
       stdoutDropped: 0,
       stderrDropped: 0,
     });
-    const result = await makeMonitorExecutionTool().handler({
+    const result = await makeExecutionTool().handler({
+      action: 'watch',
       execution_id: 'exec-clamp',
       wait_ms: 60_001,
     });
     expect(observe).toHaveBeenCalledWith('exec-clamp', 60_000, 0, 0, undefined);
     expect(result).toContain('wait_ms clamped to 60000');
+  });
+
+  // The id was required in `monitor_execution`'s schema, and a JSON Schema
+  // `required` list is per tool, so the merged tool refuses it in the handler.
+  it('refuses watch and stop without execution_id, and says how to find one', async () => {
+    const tool = makeExecutionTool();
+    await expect(tool.handler({ action: 'watch' })).rejects.toThrow(
+      'execution: watch needs execution_id, the id shell returned with run_in_background: true. ' +
+        'Call execution with action "list" to see the ids.',
+    );
+    await expect(tool.handler({ action: 'stop' })).rejects.toThrow(
+      'execution: stop needs execution_id',
+    );
+  });
+
+  it('refuses an action that is none of the three', async () => {
+    await expect(makeExecutionTool().handler({})).rejects.toThrow(
+      'execution: action must be list, watch or stop (got undefined).',
+    );
   });
 });
 
@@ -47,20 +65,21 @@ describe('monitor_execution wait limit', () => {
  * these strings are pinned whole (docs/plans/SESSION_SCAN_CAUSE_FIXES_PLAN.md
  * Phase 2): a rewording that drops the argument names fails here.
  */
-describe('monitor_execution advertised text', () => {
-  const monitor = makeMonitorExecutionTool().definition.function;
-  const properties = (monitor.parameters as { properties: Record<string, { description?: string }> })
-    .properties;
+describe('execution advertised text', () => {
+  const execution = makeExecutionTool().definition.function;
+  const properties = (execution.parameters as {
+    properties: Record<string, { description?: string }>;
+  }).properties;
 
   it('names the arguments to send back, not the result fields it returns', () => {
-    expect(monitor.description).toBe(
-      'Wait for a background shell command and return new output plus status when this turn must see the output: a background job wakes the chat on its own when it ends, so watching one does not have to hold a turn open. Send the returned next_stdout_cursor and next_stderr_cursor back as stdout_cursor and stderr_cursor, and the returned suggested_next_wait_ms value as wait_ms; *_dropped_chars means that output is gone. A running job with no output may be silent: inspect its artifact, including nearby or nested .part/.tmp files, instead of polling rapidly.',
+    expect(execution.description).toBe(
+      'Everything you can do with a background command this VS Code window is running, in one tool: list shows every run in this window, from every chat (this_chat marks yours), with its id and status; watch waits for new output and returns it with the status; and stop interrupts a run and returns its final status. A background job wakes the chat on its own when it ends, so watching one does not have to hold a turn open. For watch: send the returned next_stdout_cursor and next_stderr_cursor back as stdout_cursor and stderr_cursor, and the returned suggested_next_wait_ms value as wait_ms; *_dropped_chars means that output is gone. A running job with no output may be silent: inspect its artifact, including nearby or nested .part/.tmp files, instead of polling rapidly.',
     );
   });
 
   it('says where the suggested wait goes', () => {
     expect(properties['wait_ms']?.description).toBe(
-      "Max wait in ms (0 to 60000, default 10000). Set it to the last result's suggested_next_wait_ms value.",
+      "For watch only: max wait in ms (0 to 60000, default 10000). Set it to the last result's suggested_next_wait_ms value.",
     );
   });
 
@@ -92,7 +111,8 @@ describe('monitor_execution advertised text', () => {
     vi.spyOn(backgroundExecutionManager, 'observe').mockResolvedValue(
       silentObservation('exec-silent'),
     );
-    const raw = await makeMonitorExecutionTool().handler({
+    const raw = await makeExecutionTool().handler({
+      action: 'watch',
       execution_id: 'exec-silent',
       wait_ms: 20_000,
     });
@@ -117,7 +137,11 @@ describe('monitor_execution advertised text', () => {
     } as BackgroundExecutionObservation);
     const chatty = JSON.parse(
       String(
-        await makeMonitorExecutionTool().handler({ execution_id: 'exec-chatty', wait_ms: 20_000 }),
+        await makeExecutionTool().handler({
+          action: 'watch',
+          execution_id: 'exec-chatty',
+          wait_ms: 20_000,
+        }),
       ),
     ) as { silence_note?: string; suggested_next_wait_ms: number };
     expect(chatty.silence_note).toBeUndefined();

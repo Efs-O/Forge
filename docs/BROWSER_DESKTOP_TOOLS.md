@@ -186,7 +186,7 @@ is what the desktop tools are for.
   is still what asks for that.
 - The execution ID tracks the process Forge started, not any window or child GUI
   app it opens. A launcher such as `write.exe` can report `completed` while its
-  GUI stays open, and `stop_execution` will not close that GUI.
+  GUI stays open, and `execution` action "stop" will not close that GUI.
 
 Desktop text input is UTF-8 end to end. Text sent to `desktop_type` is decoded
 explicitly by the desktop driver, so accents, Greek, CJK, and emoji arrive as the

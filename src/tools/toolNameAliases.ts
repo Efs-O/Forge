@@ -33,11 +33,24 @@ export const TOOL_NAME_ALIASES: Readonly<Record<string, string>> = {
   file_search: 'find_files',
   glob: 'find_files',
   ls: 'list_directory',
-  // Claude Code's background-output reader.
-  BashOutput: 'monitor_execution',
+  // Claude Code's background-output reader. It was a whole tool, and 2026-12-01
+  // merged its job into `execution` (AGENT_HANDOFF_SIMPLIFY_PLAN.md G), whose verb
+  // lives in an argument — hence `ALIAS_ACTIONS` below.
+  BashOutput: 'execution',
   // The name this tool had until 2026-11-14. Kept so saved sessions, other
   // agents and models trained on the old dialect keep working after the rename.
   search_code: 'grep_search',
+};
+
+/**
+ * The `action` an alias has to add to the call, for a tool whose verbs live in an
+ * argument. `BashOutput` was a whole tool, so a call that arrives under it carries
+ * no action; without this it lands on `execution` and is refused for an argument
+ * the caller never had a chance to send. A call that already names an action keeps
+ * its own — the model meant something specific.
+ */
+export const ALIAS_ACTIONS: Readonly<Record<string, string>> = {
+  BashOutput: 'watch',
 };
 
 export type ToolNameAliasHit = { readonly alias: string; readonly tool: string };
@@ -57,7 +70,29 @@ export function applyToolNameAlias(call: ToolCall): ToolNameAliasHit | undefined
   if (!tool) return undefined;
   const alias = call.function.name;
   call.function.name = tool;
+  const action = ALIAS_ACTIONS[alias];
+  if (action !== undefined) addActionArgument(call, action);
   return { alias, tool };
+}
+
+/**
+ * Add the merged tool's `action` to a call that had none. Written on the raw
+ * `arguments` string, because this runs before anything parses it: a payload this
+ * cannot read is left exactly as it came, so the registry's own parse refusal is
+ * what the model sees rather than a silently rewritten call.
+ */
+function addActionArgument(call: ToolCall, action: string): void {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(call.function.arguments.trim() === '' ? '{}' : call.function.arguments);
+  } catch {
+    return;
+  }
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return;
+  const args = parsed as Record<string, unknown>;
+  if (typeof args['action'] === 'string' && args['action'].length > 0) return;
+  args['action'] = action;
+  call.function.arguments = JSON.stringify(args);
 }
 
 /**

@@ -108,7 +108,7 @@ function formatSize(bytes: number): string {
  * Age, not a timestamp. ISO timestamps are UTC and read as hours-wrong against
  * the user's clock, and "did this change just now" is the actual question — so
  * answer it directly rather than making the caller subtract. Mirrors the same
- * decision in `list_executions`.
+ * decision in `execution` action "list".
  */
 export function formatAge(ms: number): string {
   // Clock skew on a network share can date a file in the future.

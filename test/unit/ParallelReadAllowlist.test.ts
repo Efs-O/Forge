@@ -45,6 +45,7 @@ describe('parallel read allowlist', () => {
     'remember',
     'search_codebase',
     'read_tool_result',
+    'execution',
   ])('keeps %s serial', (name) => {
     expect(isParallelReadOnlyTool(name)).toBe(false);
   });

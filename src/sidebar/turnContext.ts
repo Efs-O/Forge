@@ -88,7 +88,9 @@ function renderTurnContext(state: TurnContextRenderState): string | undefined {
   const parts: string[] = [];
   if (state.nextSuggestion) parts.push(NEXT_SUGGESTION_RULE);
   if (state.currentDate) {
-    parts.push(`Today's date: ${state.currentDate} (monitor_execution reports the wall clock).`);
+    parts.push(
+      `Today's date: ${state.currentDate} (the \`execution\` tool reports the wall clock).`,
+    );
   }
   if (state.activeFile) parts.push(`Active file: ${state.activeFile}`);
   if (state.unattended) parts.push(UNATTENDED_NOTE);

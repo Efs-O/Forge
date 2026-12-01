@@ -21,7 +21,7 @@ import { KEEPER_SCRIPT } from '../../src/util/windowsJobKeeperScript';
 import { removeTreeWhenFree } from '../support/removeTempTree';
 
 /**
- * The protocol that makes `stop_execution` take a command's whole tree on
+ * The protocol that makes `execution` action "stop" take a command's whole tree on
  * Windows (lab BUG-27). The keeper itself is PowerShell speaking Win32, so the
  * OS half is proved in `WindowsJobObjectKill.test.ts`; what lives here is the
  * ordering the fix depends on, which has to hold on every OS.

@@ -139,10 +139,12 @@ function requiredOf(definitions: readonly ToolDefinition[], name: string): strin
 /**
  * The plan's first table, as of 2026-12-01
  * (`docs/plans/AGENT_HANDOFF_SIMPLIFY_PLAN.md` decision 3): `message_chat`,
- * `list_agent_targets` and `notify_user` joined the default offer, so it is 24
- * names. `grep_search`, `find_files` and `list_directory` are deliberately
- * absent: they load with a group. `monitor_execution` is present because
- * `background` is eager. `manage_jobs` is absent — the one tool left in
+ * `list_agent_targets` and `notify_user` joined the default offer, which made it
+ * 24 names; merging the three background-job tools into `execution` on
+ * 2026-12-01 brought it to 22. `grep_search`, `find_files` and `list_directory`
+ * are deliberately absent: they load with a group. `execution` is present because
+ * `background` is eager.
+ * `manage_jobs` is absent — the one tool left in
  * `agents`. `ask_agent` and `set_checkin` are ungrouped too, but this config
  * has neither `agent_bus` nor `elapsed_time_note`, so their own predicates
  * hide them.
@@ -152,21 +154,19 @@ const DEFAULT_TOOL_NAMES = [
   'code_intel',
   'delete_file',
   'edit_file',
+  'execution',
   'forget',
   'list_agent_targets',
-  'list_executions',
   'list_memories',
   'load_skill',
   'load_tool_group',
   'message_chat',
-  'monitor_execution',
   'notify_user',
   'read_file',
   'read_tool_result',
   'recall',
   'remember',
   'shell',
-  'stop_execution',
   'update_plan',
   'wait',
   'web_fetch',
@@ -188,13 +188,13 @@ beforeEach(() => {
 });
 
 describe('the default tool offer (STANDARD_TOOL_SHAPES_PLAN.md phase 1 task 7)', () => {
-  it('offers exactly the 24 default names', () => {
+  it('offers exactly the 22 default names', () => {
     const names = offeredNames(freshConfig(), 'default-offer-fresh').sort();
     expect(names).toEqual(DEFAULT_TOOL_NAMES);
-    expect(names).toHaveLength(24);
+    expect(names).toHaveLength(22);
     for (const hidden of ['grep_search', 'find_files', 'list_directory', 'manage_jobs'])
       expect(names, `${hidden} must not be in the default offer`).not.toContain(hidden);
-    expect(names).toContain('monitor_execution');
+    expect(names).toContain('execution');
   });
 
   it('offers the five hand-off tools without a load round, on the fresh install shape', () => {

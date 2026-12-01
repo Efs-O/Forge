@@ -1,15 +1,15 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { backgroundExecutionManager } from '../../src/tools/BackgroundExecutionManager';
-import { makeStopExecutionTool } from '../../src/tools/backgroundExecutionTools';
+import { makeExecutionTool } from '../../src/tools/backgroundExecutionTools';
 
 /**
- * A finished job answers `stop_execution` with its own outcome, and that outcome
+ * A finished job answers the stop with its own outcome, and that outcome
  * reads like the stop went wrong: `status: failed, exit_code: 1`. Only an
  * interruption reports `terminated` with a null exit code, so the result has to
  * say which of the two it is — the model acted on the difference before the
  * distinction existed anywhere but in a tips table.
  */
-describe('stop_execution on a job that already ended', () => {
+describe('execution action "stop" on a job that already ended', () => {
   afterEach(async () => {
     await backgroundExecutionManager.dispose();
   });
@@ -27,7 +27,8 @@ describe('stop_execution on a job that already ended', () => {
     );
 
     const text = String(
-      await makeStopExecutionTool().handler({
+      await makeExecutionTool().handler({
+        action: 'stop',
         execution_id: started.id,
       }),
     );
@@ -53,7 +54,8 @@ describe('stop_execution on a job that already ended', () => {
     );
 
     const text = String(
-      await makeStopExecutionTool().handler({
+      await makeExecutionTool().handler({
+        action: 'stop',
         execution_id: started.id,
       }),
     );

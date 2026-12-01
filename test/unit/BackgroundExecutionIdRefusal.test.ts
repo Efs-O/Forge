@@ -3,15 +3,15 @@ import { BackgroundExecutionManager } from '../../src/tools/BackgroundExecutionM
 
 /**
  * One session retried a dead `execution_id` across three calls because the
- * refusal said only `unknown execution id "…"`. `list_executions` is the tool
- * that recovers an id, and `pruneFinished` drops a finished job out of its list
+ * refusal said only `unknown execution id "…"`. `execution` action "list" is the
+ * call that recovers an id, and `pruneFinished` drops a finished job out of its list
  * after `FINISHED_EXECUTION_TTL_MS`, so both of those belong in the refusal.
  */
 describe('an execution id that misses', () => {
   it('states the TTL, capacity eviction and window scope without promising retention', async () => {
     const manager = new BackgroundExecutionManager();
     await expect(manager.stop('exec-does-not-exist')).rejects.toThrow(
-      'unknown execution id "exec-does-not-exist". Call `list_executions` for the jobs retained in this window, including jobs from its other chats. A finished job is retained for up to 10 minutes; it may be evicted earlier when the 32-job limit is reached. Reloading the window clears this in-memory list. Jobs from another window are not listed here.',
+      'unknown execution id "exec-does-not-exist". Call `execution` with action "list" for the jobs retained in this window, including jobs from its other chats. A finished job is retained for up to 10 minutes; it may be evicted earlier when the 32-job limit is reached. Reloading the window clears this in-memory list. Jobs from another window are not listed here.',
     );
   });
 
@@ -62,7 +62,7 @@ describe('an execution id that misses', () => {
 
     await expect(manager.stop('exec-aaaa')).rejects.toThrow(
       'execution id "exec-aaaa" is a prefix of 2 retained jobs (exec-aaaa1111-0000-0000-000000000000, ' +
-        'exec-aaaa2222-0000-0000-000000000000). Pass the full id from `list_executions`.',
+        'exec-aaaa2222-0000-0000-000000000000). Pass the full id from `execution` action "list".',
     );
   });
 });

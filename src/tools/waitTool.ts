@@ -4,7 +4,7 @@ import { localTimeOfDay } from '../util/localClock';
 /**
  * Longest single pause, in seconds.
  *
- * Deliberately NOT monitor_execution's 60s ceiling: that one is a polling
+ * Deliberately NOT `execution` action "watch"'s 60s ceiling: that one is a polling
  * interval on a wait that returns early the moment the process exits, so it
  * caps a check, not a duration. Nothing returns early here, so a low cap does
  * not prevent a long wait -- it just forces wait(60) ten times to sleep ten
@@ -18,7 +18,7 @@ export const MAX_WAIT_SECONDS = 900;
  * A plain timed pause.
  *
  * Forge already had a way to wait for a *process* -- shell with
- * background plus monitor_execution -- but nothing that produces a delay on
+ * background plus `execution` -- but nothing that produces a delay on
  * its own; that wait resolves the instant the process exits. Asked to ping on
  * an interval, the agent went looking for a sleep binary and burned two rounds
  * on it: `powershell -Command Start-Sleep` is banned, and Windows `timeout`
@@ -39,7 +39,7 @@ export function makeWaitTool(): RegisteredTool {
           'out, back off a rate limit, or let a server or watcher you just started ' +
           `catch up. Maximum ${MAX_WAIT_SECONDS} seconds per call; prefer one wait of ` +
           'the length you need over several short ones. To wait for a background ' +
-          'command, use monitor_execution instead. Each return reports the local ' +
+          'command, use `execution` action "watch" instead. Each return reports the local ' +
           'wall-clock time: time an interval against that clock, not by counting ' +
           `waits -- an hour is four calls of ${MAX_WAIT_SECONDS}s, not one. ` +
           'A background command says when it ends on its own; do not park a wait on one. ' +
@@ -92,7 +92,7 @@ export function makeWaitTool(): RegisteredTool {
         }
         if (signal?.aborted) finish('abort');
       });
-      // Measured, not requested -- the same rule monitor_execution follows. A
+      // Measured, not requested -- the same rule `execution` action "watch" follows. A
       // cancelled wait that reported the full duration would have the model
       // believe time passed that never did.
       const elapsedSeconds = Math.round((Date.now() - startedAt) / 1000);

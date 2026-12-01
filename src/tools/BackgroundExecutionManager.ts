@@ -215,7 +215,7 @@ export class BackgroundExecutionManager {
    * Silence the exit wake for every still-running execution of one chat, called
    * when that turn ends cancelled: the owner stopped it, so a job finishing
    * later must not start a turn there. The job itself keeps running —
-   * list_executions, monitor_execution and stop_execution still see it, its
+   * every `execution` action still sees it, its
    * output is still collected, and the end-of-turn notice still lists it,
    * because that reads `conversationId`, not this flag. Executions that have
    * already finished are left alone: their notice was decided in `finish()`,
@@ -332,14 +332,14 @@ export class BackgroundExecutionManager {
     if (matches.length > 1)
       throw new Error(
         `execution id "${id}" is a prefix of ${String(matches.length)} retained jobs (` +
-          `${matches.slice(0, 4).join(', ')}). Pass the full id from \`list_executions\`.`,
+          `${matches.slice(0, 4).join(', ')}). Pass the full id from \`execution\` action "list".`,
       );
     const execution = matches.length === 1 ? this.executions.get(matches[0] ?? '') : undefined;
     if (!execution)
       // A bare "unknown execution id" named nothing the agent could act on, so the
       // refusal says how an id dies and which tool lists the ids that do exist.
       throw new Error(
-        `unknown execution id "${id}". Call \`list_executions\` for the jobs retained in this window, including jobs from its other chats. A finished job is retained for up to 10 minutes; it may be evicted earlier when the 32-job limit is reached. Reloading the window clears this in-memory list. Jobs from another window are not listed here.`,
+        `unknown execution id "${id}". Call \`execution\` with action "list" for the jobs retained in this window, including jobs from its other chats. A finished job is retained for up to 10 minutes; it may be evicted earlier when the 32-job limit is reached. Reloading the window clears this in-memory list. Jobs from another window are not listed here.`,
       );
     return execution;
   }

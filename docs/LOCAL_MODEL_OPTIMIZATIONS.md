@@ -91,7 +91,7 @@ function that writes the marker — is how the rest of the codebase asks whether
 result was cut; matching the marker text anywhere in the body instead treats any
 file quoting it as truncated.
 
-`monitor_execution` bounds what it returns — `parseExecOutputOptions` in
+`execution` action "watch" bounds what it returns — `parseExecOutputOptions` in
 [`src/tools/execHelpers.ts`](../src/tools/execHelpers.ts), the default from
 [`src/tools/toolOutputLimits.ts`](../src/tools/toolOutputLimits.ts): 16,000
 characters per stream, `max_output_chars` up to 32,000, and less when the

@@ -29,10 +29,10 @@ from session_scan_common import (
 
 
 # These tools are intentionally called repeatedly while waiting or paging results.
-EXCLUDED_REPEAT_TOOLS = ('monitor_execution', 'wait', 'read_tool_result')
+EXCLUDED_REPEAT_TOOLS = ('execution', 'wait', 'read_tool_result')
 SEARCH_TOOLS = {'grep_search', 'find_files', 'list_directory', 'web_search'}
 LOOKUP_TOOLS = {
-    'list_executions', 'list_directory', 'find_files', 'grep_search',
+    'execution', 'list_directory', 'find_files', 'grep_search',
     'read_tool_result',
 }
 EMPTY_SEARCH_PREFIXES = {

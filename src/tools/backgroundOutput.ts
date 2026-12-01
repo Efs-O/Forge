@@ -4,7 +4,7 @@
  * cursor. Pure functions over strings — `BackgroundExecutionManager` keeps the
  * absolute positions, this owns the arithmetic that decides what is still
  * readable and what is gone for good. `MAX_BACKGROUND_OUTPUT_CHARS` has two
- * readers: the retention here, and `monitor_execution`, which has to tell the
+ * readers: the retention here, and `execution` action "watch", which has to tell the
  * agent how many characters the cap discarded before its cursor.
  */
 

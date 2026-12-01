@@ -288,16 +288,22 @@ import { makeMaximalRegistry } from '../support/maximalToolRegistry';
 // both hand-off tool descriptions, `message_chat.action` and `ask_agent`'s
 // `message`/`subject` finally have descriptions of their own, and `model` sends
 // the reader to `list_agent_targets` instead of config.yaml.
-// 2026-12-01: 67,771 — step G merge 1: `browser_tabs` took `browser_select_tab`,
+// 2026-12-01: 67,839 (-56) — step G merge 1: `browser_tabs` took `browser_select_tab`,
 // `browser_new_tab` and `browser_close_tab`. The three schemas are excluded from this
-// measurement (computer_use is excluded pending the owner's decision), so the drop is
-// the three member names leaving `load_tool_group`'s `computer_use` line, plus the
-// step-C `message_chat` description that landed in HEAD between my two measurements.
-// 2026-12-01: 67,584 (-187) — step G merge 2: `branch` took `create_branch` and
-// `switch_branch`. Here the merged schema is measured (the `git` group is not
-// excluded): one description and one `action` enum against two whole tool schemas,
-// plus the two member names that left the `git` line of `load_tool_group`.
-const MEASURED_CHARS = 67_584;
+// measurement (computer_use is excluded pending the owner's decision), so the whole
+// drop is the three member names leaving `load_tool_group`'s `computer_use` line.
+// 2026-12-01: 67,649 (-190) — step G merge 2: `branch` took `create_branch` and
+// `switch_branch`. The merged schema is one description plus one `action` enum
+// against two whole tool schemas, and the two member names that left the `git`
+// line of `load_tool_group`'s description are part of the drop.
+// 2026-12-01: 67,345 (-239) — step G merge 3: `execution` took `list_executions`,
+// `monitor_execution` and `stop_execution` (AGENT_HANDOFF_SIMPLIFY_PLAN.md G). Same
+// arithmetic as merge 2: one description and one `action` enum against three whole
+// schemas, plus the three member names that left `background`'s line in
+// `load_tool_group`. This merge is the one that changes the default request: the
+// `background` group is eager, so three schemas became one on every round. Step C's
+// `clanker` parameter (+2) is in HEAD by now, so it is inside this number.
+const MEASURED_CHARS = 67_345;
 // 2026-11-09: 64,954 (+64) after read_tool_result clarified that message_index
 // reads tool results and tool_call_id accepts a unique prefix.
 // Phase 3 STOP: the historical full 88-tool wire schema was 67,128 chars.
@@ -355,7 +361,7 @@ describe('tool schema CI budget (TOOL_SCHEMA_GROWTH_PLAN.md Step 1)', () => {
       .map((d) => d.function.name)
       .sort();
     expect(names).toHaveLength(registry.names().length);
-    expect(names).toHaveLength(83);
+    expect(names).toHaveLength(81);
     expect(names.filter((name) => name.startsWith('browser_'))).toHaveLength(12);
     expect(names.filter((name) => name.startsWith('desktop_'))).toHaveLength(9);
     // Spot-check the six self-suppressing tools that only appear when their

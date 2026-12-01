@@ -116,7 +116,7 @@ export interface BackgroundExecutionStartOptions {
   notifyConversationId?: string;
   /**
    * Output options (tail_lines and so on) given when the job started.
-   * monitor_execution applies them when its own call names none: CI started with tail_lines 200
+   * `execution` action "watch" applies them when its own call names none: CI started with tail_lines 200
    * used to come back as its first 16,000 characters, and the agent paged twice
    * to reach the test counts at the end.
    */

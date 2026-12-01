@@ -5,7 +5,7 @@
  * `InstructionSourceOverlap.test.ts` scores wording similarity, so it catches a
  * rule copied with light rewording. It cannot catch three things the 2026-11-23
  * audit found in the coding-chat prompt: a contradiction worded differently
- * ("follow a background command with `monitor_execution`" against the template's
+ * ("follow a background command with `execution` watch" against the template's
  * "do not poll a job that already wakes you"), a wrong number (`message_chat`
  * "at most 12000" while the schema says 16,000), and a rule sitting in an intro
  * paragraph the claim scan skips. Those are the checks here.
@@ -154,19 +154,19 @@ describe('instruction sources state the limits the code enforces', () => {
   });
 });
 
-describe('no source tells the model to follow a background command with monitor_execution', () => {
+describe('no source tells the model to follow a background command with execution watch', () => {
   /**
    * The template says a background command wakes the chat on its own and that
    * polling it is the mistake. `FORGE.md` and the starter said the opposite in
    * one line each (2026-11-23 audit, item 1), and the model obeyed the project
-   * file. The negations that belong ("do not poll with `monitor_execution`",
-   * "use it only when this turn must see the output") are not this claim, so the
-   * shapes below name the follow-on wording only.
+   * file. The negations that belong ("do not poll with `execution` action
+   * \"watch\"", "use it only when this turn must see the output") are not this
+   * claim, so the shapes below name the follow-on wording only.
    */
   const FOLLOW_SHAPES = [
-    /follow(?:ing)? (?:it|that|them|the call|your job)\s+with\s+`?monitor_execution/i,
-    /[,.]\s+then\s+`?monitor_execution`?/i,
-    /`?background:\s*true`?[^\n]{0,45}`?monitor_execution/i,
+    /follow(?:ing)? (?:it|that|them|the call|your job)\s+with\s+`?execution`? ?(?:action\s?)?"?watch/i,
+    /[,.]\s+then\s+`?execution`? ?(?:action\s?)?"?watch/i,
+    /`?background:\s*true`?[^\n]{0,45}`?execution`? ?(?:action\s?)?"?watch/i,
   ];
 
   it('never says to go poll a job that already wakes the chat', () => {
@@ -182,7 +182,7 @@ describe('no source tells the model to follow a background command with monitor_
   });
 
   it('still carries the template line that owns the rule', () => {
-    expect(read(PROMPT)).toContain('do not poll with `monitor_execution` a job that already wakes you');
+    expect(read(PROMPT)).toContain('do not poll with `execution` action "watch" a job that already wakes you');
   });
 });
 

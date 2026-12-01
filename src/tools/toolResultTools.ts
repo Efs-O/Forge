@@ -99,7 +99,7 @@ function readRange(args: Record<string, unknown>, context?: ToolHandlerContext):
     return (
       `Error: no text tool result with call ID "${toolCallId}" exists in this conversation. ` +
       'The id must be a `tool_call_id` from a result still in this conversation — a background ' +
-      'execution id (`exec-…`) is not one, use `list_executions` or `monitor_execution` for ' +
+      'execution id (`exec-…`) is not one, use `execution` action "list" for ' +
       'those. To find an earlier result, call `read_tool_result` with `query`, or re-run the ' +
       'tool you need.'
     );

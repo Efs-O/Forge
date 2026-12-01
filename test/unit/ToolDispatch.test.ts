@@ -646,7 +646,7 @@ describe('ToolDispatch', () => {
   it('never group-refuses an advertised native or MCP tool across model and eager settings', async () => {
     const names = [
       'browser_click', 'desktop_capture', 'view_image', 'open_file', 'get_power_info',
-      'read_notebook', 'move_file', 'stage', 'code_intel', 'remember', 'stop_execution',
+      'read_notebook', 'move_file', 'stage', 'code_intel', 'remember', 'execution',
       'ask_agent', 'search_sessions',
     ];
     for (const name of names) {

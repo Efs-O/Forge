@@ -57,6 +57,13 @@ export const RETIRED_TOOLS: Readonly<
   // widened key is `tool:branch`, and the owner allows that once.
   create_branch: { tool: 'branch', note: 'action: "create"' },
   switch_branch: { tool: 'branch', note: 'action: "switch"' },
+  // The three background-job tools, merged into `execution` on 2026-12-01
+  // (AGENT_HANDOFF_SIMPLIFY_PLAN.md G). `monitor_execution` is the name saved
+  // sessions and other agents still use most, so its note has to name the action
+  // and not just the tool.
+  list_executions: { tool: 'execution', note: 'action: "list"' },
+  monitor_execution: { tool: 'execution', note: 'action: "watch"' },
+  stop_execution: { tool: 'execution', note: 'action: "stop"' },
 };
 
 export function retiredToolResult(

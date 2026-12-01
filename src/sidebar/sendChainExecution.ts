@@ -243,7 +243,7 @@ export async function runSendChain({
     throw error;
   }
   // A cancelled chain (Stop, forge.sh stop, a remote Stop) keeps its jobs
-  // running and visible to monitor_execution; only their wake is cleared. An
+  // running and visible to `execution`; only their wake is cleared. An
   // interrupted chain is not disarmed: its steering turn still wants the notice.
   if (outcome.kind === 'cancelled') backgroundExecutionManager.disarmNotify(conv.id);
   const undeliveredAfterRelease = deps.midTurnInbox.takeUndelivered(conv.id);

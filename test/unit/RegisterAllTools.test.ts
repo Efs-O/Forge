@@ -51,6 +51,7 @@ const EXPECTED_NATIVE_NAMES = [
   'desktop_windows',
   'edit_file',
   'edit_notebook_cell',
+  'execution',
   'export_document',
   'find_files',
   'forget',
@@ -64,7 +65,6 @@ const EXPECTED_NATIVE_NAMES = [
   'image_search',
   'list_agent_targets',
   'list_directory',
-  'list_executions',
   'list_memories',
   // Skills: eager, and registered even when no skills exist, so the catalog in
   // the prompt has a tool behind it (`registerAllTools.ts`). Its own config block
@@ -72,7 +72,6 @@ const EXPECTED_NATIVE_NAMES = [
   'load_skill',
   'load_tool_group',
   'message_chat',
-  'monitor_execution',
   'move_file',
   'notify_user',
   'open_file',
@@ -95,7 +94,6 @@ const EXPECTED_NATIVE_NAMES = [
   'show_notification',
   'sleep_computer',
   'stage',
-  'stop_execution',
   'update_plan',
   'view_image',
   'view_video',
@@ -266,7 +264,7 @@ describe('registerAllTools canonical coordinator catalog', () => {
       git: ['git_read', 'stage', 'commit', 'branch'],
       code_intel: ['rename_symbol', 'apply_code_action', 'format_file', 'search_codebase'],
       memory: ['remember', 'recall', 'list_memories', 'forget'],
-      background: ['stop_execution', 'list_executions', 'wait'],
+      background: ['execution', 'wait'],
       // 2026-12-01 (AGENT_HANDOFF_SIMPLIFY_PLAN.md decision 3, step D): `ask_agent`,
       // `list_agent_targets` and `notify_user` left this group and are advertised
       // on every request; `ask_local_agent` and `list_delegation_targets` left the
@@ -368,7 +366,7 @@ describe('registerAllTools canonical coordinator catalog', () => {
   it('lets search wiring control only its documented tools', () => {
     const names = makeRegistry().names();
     expect(names).not.toContain('web_search');
-    expect(names).toHaveLength(54);
+    expect(names).toHaveLength(52);
   });
 
   // send_file's only outbound step is api.telegram.org, so a profile with

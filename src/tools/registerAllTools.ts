@@ -73,11 +73,7 @@ import type { MediaModelLifecycle } from './media/mediaGpuFreeing';
 import { makeImageSearchTool } from './imageSearch/imageSearchTool';
 import { makeBrowserTools } from './browser/browserTools';
 import { makeDesktopTools } from './desktop/desktopTools';
-import {
-  makeListExecutionsTool,
-  makeMonitorExecutionTool,
-  makeStopExecutionTool,
-} from './backgroundExecutionTools';
+import { makeExecutionTool } from './backgroundExecutionTools';
 
 import type { UserQuestionService } from '../sidebar/UserQuestionService';
 import { makeAllowCliAgents } from '../jobs/cliAgentGate';
@@ -284,9 +280,7 @@ export function registerAllTools(
       ownerOnly: () => ownerOnly().roots,
     }),
   );
-  registry.register(makeMonitorExecutionTool());
-  registry.register(makeStopExecutionTool());
-  registry.register(makeListExecutionsTool());
+  registry.register(makeExecutionTool());
   registry.register(makeSystemStatusTool(backendProcesses ? { backendProcesses } : {}));
   registry.register(makeGitReadTool(secretDeps));
   registry.register(makeBranchTool());

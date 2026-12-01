@@ -1,6 +1,6 @@
 # Forge Tool Coverage Matrix
 
-Generated: 2026-12-01T15:34:11.793Z
+Generated: 2026-12-01T15:40:57.356Z
 
 This matrix covers native tools only; MCP servers are not started during generation. The inventory and permissions come from the live registry built by `registerAllTools.ts`. “Harness” means schema emission is available but not executed by default.
 
@@ -38,6 +38,7 @@ This matrix covers native tools only; MCP servers are not started during generat
 | desktop_windows | native | desktop | harness | automated | opt-in | desktop |
 | edit_file | native | write | harness | automated | opt-in | write |
 | edit_notebook_cell | native | write | harness | automated | opt-in | write |
+| execution | native | headless | harness | automated | opt-in | headless |
 | export_document | native | write | harness | automated | opt-in | write |
 | find_files | native | read | harness | automated | opt-in | read-only |
 | forget | native | delete | harness | automated | opt-in | delete |
@@ -51,13 +52,11 @@ This matrix covers native tools only; MCP servers are not started during generat
 | image_search | native | search | harness | automated | opt-in | search |
 | list_agent_targets | native | delegate | harness | automated | opt-in | delegate |
 | list_directory | native | read | harness | automated | opt-in | read-only |
-| list_executions | native | headless | harness | automated | opt-in | headless |
 | list_memories | native | read | harness | automated | opt-in | read-only |
 | load_skill | native | read | harness | automated | opt-in | read-only |
 | load_tool_group | native | read | harness | automated | opt-in | read-only |
 | manage_jobs | native | read | harness | automated | opt-in | read-only |
 | message_chat | native | delegate | harness | automated | opt-in | delegate |
-| monitor_execution | native | headless | harness | automated | opt-in | headless |
 | move_file | native | write | harness | automated | opt-in | write |
 | notify_user | native | read | harness | automated | opt-in | read-only |
 | open_file | native | read | harness | automated | opt-in | read-only |
@@ -80,7 +79,6 @@ This matrix covers native tools only; MCP servers are not started during generat
 | show_notification | native | read | harness | automated | opt-in | read-only |
 | sleep_computer | native | terminal | harness | automated | opt-in | terminal |
 | stage | native | git-write | harness | automated | opt-in | git-write |
-| stop_execution | native | headless | harness | automated | opt-in | headless |
 | update_plan | native | read | harness | automated | opt-in | read-only |
 | upscale_image | native | fetch | harness | automated | opt-in | fetch |
 | view_image | native | read | harness | automated | opt-in | read-only |

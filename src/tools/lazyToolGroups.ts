@@ -141,9 +141,7 @@ const NATIVE_GROUP_BY_TOOL: ReadonlyMap<string, string> = new Map([
     (name) => [name, 'code_intel'] as const,
   ),
   ...['remember', 'recall', 'list_memories', 'forget'].map((name) => [name, 'memory'] as const),
-  ...['stop_execution', 'list_executions', 'wait', 'monitor_execution'].map(
-    (name) => [name, 'background'] as const,
-  ),
+  ...['execution', 'wait'].map((name) => [name, 'background'] as const),
   // 2026-12-01 (AGENT_HANDOFF_SIMPLIFY_PLAN.md decision 3): `ask_agent`,
   // `message_chat`, `list_agent_targets`, `notify_user` and `set_checkin` left
   // this group and are advertised on every request. They are the tools a chat
@@ -363,7 +361,7 @@ export function hiddenLazyToolNames(
   const hidden = new Set<string>();
   for (const [group, members] of membersByGroup) {
     // `background` and `memory` stay eager: `background` holds what a long turn
-    // needs without a load round (including `monitor_execution`, which a turn
+    // needs without a load round (including `execution`, which a turn
     // that backgrounded a command needs on the next round); `memory` joined on 2026-11-23, when it
     // was 38 of 51 group loads in 80 chats, each a cold re-read (`delete_file` is eager for
     // its own reason — it is ungrouped, and it is the alternative every rm /

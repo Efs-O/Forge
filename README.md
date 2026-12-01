@@ -181,8 +181,8 @@ refused outright. Output over 30K characters
 keeps its head and tail and spills the full text to a file the agent can read.
 
 **Background execution.** `shell` with `background: true` starts a
-long-running command and returns immediately; `monitor_execution` reads its output as it accumulates,
-`list_executions` recovers an id the agent lost, `stop_execution` ends it. Also
+long-running command and returns immediately; `execution` action "watch" reads its output as it accumulates,
+action "list" recovers an id the agent lost, action "stop" ends it. Also
 `wait`, for the gap nothing else covers: giving a dev server you just launched
 or a file you just wrote a moment to become observable, instead of retrying a
 check that cannot succeed yet.
@@ -193,9 +193,9 @@ instead of asking you to paste output it already has.
 
 **Git.** `git_read` handles status, diff, log, blame and show (including a file
 at any past commit). `restore_file` (brings a path back from a commit,
-checkpointed), `stage`, `commit` (including `amend`), `create_branch` and
-`switch_branch` remain separate tools. Git reads run the CLI directly; the VS
-Code Git extension is not required.
+checkpointed), `stage`, `commit` (including `amend`) and `branch` (which either
+creates a branch or switches to one) remain separate tools. Git reads run the
+CLI directly; the VS Code Git extension is not required.
 Its operation values are `status`, `log`, `diff`, `blame` and `show`.
 
 **Delegation.** `ask_local_agent` hands a task to another configured model or

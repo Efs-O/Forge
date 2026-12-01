@@ -8,7 +8,7 @@ import {
 } from '../../src/tools/backgroundRegistry';
 
 /**
- * `stop_execution` claims the job is stopped. Tonight (2026-11-14) a stopped CI
+ * `execution` action "stop" claims the job is stopped. Tonight (2026-11-14) a stopped CI
  * run reported `terminated` while its `npm`, `ci-lock` and `vitest` children kept
  * running for six more minutes, holding the CI lock and starving the retry. These
  * tests pin what the claim is allowed to mean: after `stop` returns, neither the
@@ -49,7 +49,7 @@ const PARENT_SCRIPT = [
   'setInterval(() => {}, 1000);',
 ].join('\n');
 
-describe('stop_execution kills the whole tree, not just the child', () => {
+describe('execution action "stop" kills the whole tree, not just the child', () => {
   afterEach(() => fs.rmSync(root, { recursive: true, force: true }));
 
   it('leaves no descendant running once stop returns', async () => {
@@ -78,11 +78,11 @@ describe('stop_execution kills the whole tree, not just the child', () => {
     // moment to release it before deciding the claim was false.
     await vi.waitFor(() => expect(alive(childPid as number)).toBe(false), {
       timeout: 10_000,
-      message: 'the direct child was still running after stop_execution',
+      message: 'the direct child was still running after execution stop',
     });
     await vi.waitFor(() => expect(alive(grandchildPid)).toBe(false), {
       timeout: 10_000,
-      message: 'a grandchild survived stop_execution',
+      message: 'a grandchild survived execution stop',
     });
   }, 60_000);
 
@@ -118,7 +118,7 @@ describe('stop_execution kills the whole tree, not just the child', () => {
 
     await vi.waitFor(() => expect(alive(descendant)).toBe(false), {
       timeout: 10_000,
-      message: `a descendant of the shell survived stop_execution (pid ${descendant})`,
+      message: `a descendant of the shell survived execution stop (pid ${descendant})`,
     });
   }, 90_000);
 });

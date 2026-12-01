@@ -1,4 +1,4 @@
-import type { RegisteredTool } from './ToolRegistry';
+import type { RegisteredTool, ToolHandlerContext } from './ToolRegistry';
 import { localTimeOfDay } from '../util/localClock';
 import {
   MAX_OUTPUT_CHARS,
@@ -13,7 +13,7 @@ import {
 } from './BackgroundExecutionManager';
 import { MAX_BACKGROUND_OUTPUT_CHARS } from './backgroundOutput';
 
-/** Default wait for a fresh monitor call, and the value backoff resets to. */
+/** Default wait for a fresh `watch` action, and the value backoff resets to. */
 const DEFAULT_MONITOR_WAIT_MS = 10_000;
 /** Schema ceiling for a single wait, and therefore the backoff ceiling. */
 const MAX_MONITOR_WAIT_MS = 60_000;
@@ -35,57 +35,83 @@ export const NOTIFY_ON_EXIT_DESCRIPTION =
   'you do not need now, or a watcher script that exits when what it watches ' +
   'changes: start it, tell the user, end your turn instead of polling — but stop it ' +
   'before you finish unless keeping it running is what the user asked for. No notice ' +
-  'if the window reloads, you stop the job, monitor_execution already saw it end, ' +
-  'or the owner stopped the turn — a stopped chat is never restarted by a job ' +
-  'finishing, though its jobs keep running and list_executions still shows them.';
+  'if the window reloads, you stop the job, an `execution` call with action "watch" already ' +
+  'saw it end, or the owner stopped the turn — a stopped chat is never restarted by a job ' +
+  'finishing, though its jobs keep running and action "list" still shows them.';
 
-export function makeMonitorExecutionTool(): RegisteredTool {
+/**
+ * The three background-job tools in one tool (AGENT_HANDOFF_SIMPLIFY_PLAN.md G,
+ * 2026-12-01): `list` did what `list_executions` did, `watch` what
+ * `monitor_execution` did, and `stop` what `stop_execution` did. Same
+ * `permission: 'headless'`, `autoApprove: true`, and no card of its own.
+ *
+ * It stays serial like the three it replaces: none of them was ever in
+ * `PARALLEL_READ_ONLY_TOOLS` (`ToolDispatchParallel.ts`), because a `watch` parks
+ * the round and a `stop` changes state, and `ParallelReadAllowlist.test.ts` pins
+ * that for `execution` now.
+ */
+export function makeExecutionTool(): RegisteredTool {
   return {
     definition: {
       type: 'function',
       function: {
-        name: 'monitor_execution',
+        name: 'execution',
         description:
-          'Wait for a background shell command and return new output plus status when this turn must see the output: a background job wakes the chat on its own when it ends, so watching one does not have to hold a turn open. Send the returned next_stdout_cursor and next_stderr_cursor back as stdout_cursor and stderr_cursor, and the returned suggested_next_wait_ms value as wait_ms; *_dropped_chars means that output is gone. A running job with no output may be silent: inspect its artifact, including nearby or nested .part/.tmp files, instead of polling rapidly.',
+          'Everything you can do with a background command this VS Code window is running, ' +
+          'in one tool: list shows every run in this window, from every chat (this_chat marks ' +
+          'yours), with its id and status; watch waits for new output and returns it with the ' +
+          'status; and stop interrupts a run and returns its final status. A background job ' +
+          'wakes the chat on its own when it ends, so watching one does not have to hold a turn ' +
+          'open. For watch: send the returned next_stdout_cursor and next_stderr_cursor back as ' +
+          'stdout_cursor and stderr_cursor, and the returned suggested_next_wait_ms value as ' +
+          'wait_ms; *_dropped_chars means that output is gone. A running job with no output may ' +
+          'be silent: inspect its artifact, including nearby or nested .part/.tmp files, instead ' +
+          'of polling rapidly.',
         parameters: {
           type: 'object',
           properties: {
+            action: {
+              type: 'string',
+              enum: ['list', 'watch', 'stop'],
+              description:
+                'What to do: list the background runs in this window, watch one for new output, or stop one.',
+            },
             execution_id: {
               type: 'string',
               description:
-                'ID returned by shell with run_in_background: true; a unique prefix of a retained id resolves to it.',
+                'ID returned by shell with run_in_background: true; a unique prefix of a retained id resolves to it. Required for watch and stop.',
             },
             wait_ms: {
               type: 'integer',
               minimum: 0,
               maximum: 60000,
               description:
-                "Max wait in ms (0 to 60000, default 10000). Set it to the last result's suggested_next_wait_ms value.",
+                "For watch only: max wait in ms (0 to 60000, default 10000). Set it to the last result's suggested_next_wait_ms value.",
             },
             stdout_cursor: {
               type: 'integer',
               minimum: 0,
-              description: 'Cursor returned as next_stdout_cursor. Default 0.',
+              description: 'For watch only: cursor returned as next_stdout_cursor. Default 0.',
             },
             stderr_cursor: {
               type: 'integer',
               minimum: 0,
-              description: 'Cursor returned as next_stderr_cursor. Default 0.',
+              description: 'For watch only: cursor returned as next_stderr_cursor. Default 0.',
             },
             max_output_chars: {
               type: 'integer',
               minimum: 1,
               maximum: MAX_OUTPUT_CHARS_CEILING,
               description:
-                "Maximum new characters per returned stream. Default scales with the model's context.",
+                "For watch only: maximum new characters per returned stream. Default scales with the model's context.",
             },
             output_stream: {
               type: 'string',
               enum: ['both', 'stdout', 'stderr'],
-              description: 'Which new output stream to return. Default both.',
+              description: 'For watch only: which new output stream to return. Default both.',
             },
           },
-          required: ['execution_id'],
+          required: ['action'],
           additionalProperties: false,
         },
       },
@@ -93,137 +119,135 @@ export function makeMonitorExecutionTool(): RegisteredTool {
     permission: 'headless',
     autoApprove: true,
     handler: async (args, context) => {
-      const requestedWaitMs = args['wait_ms'] === undefined ? 10_000 : (args['wait_ms'] as number);
-      if (!Number.isInteger(requestedWaitMs) || requestedWaitMs < 0) {
-        throw new Error('monitor_execution: wait_ms must be a non-negative integer.');
+      switch (args['action']) {
+        case 'list':
+          return listRuns(context);
+        case 'watch':
+          return watchRun(args, context);
+        case 'stop':
+          return stopRun(args);
+        default:
+          throw new Error(
+            `execution: action must be list, watch or stop (got ${JSON.stringify(args['action'])}).`,
+          );
       }
-      const waitMs = Math.min(requestedWaitMs, MAX_MONITOR_WAIT_MS);
-      const requested = parseExecOutputOptions(
-        args,
-        context?.outputLimits?.execOutputChars ?? DEFAULT_TOOL_OUTPUT_LIMITS.execOutputChars,
-      );
-      // Measured, not requested. The wait resolves the moment the process
-      // finishes or the turn is cancelled, so echoing wait_ms back reported a
-      // full-length wait for a call that returned in a fraction of it.
-      const startedWaitingAt = Date.now();
-      const observation = await backgroundExecutionManager.observe(
-        args['execution_id'] as string,
-        waitMs,
-        (args['stdout_cursor'] as number | undefined) ?? 0,
-        (args['stderr_cursor'] as number | undefined) ?? 0,
-        context?.abortSignal,
-      );
-      const formatted = formatBackgroundObservation(
-        observation,
-        Date.now() - startedWaitingAt,
-        namesOutputOptions(args) ? requested : (observation.outputOptions ?? requested),
-        waitMs,
-      );
-      if (requestedWaitMs <= MAX_MONITOR_WAIT_MS) return formatted;
-      const result = JSON.parse(formatted) as Record<string, unknown>;
-      result['note'] = `wait_ms clamped to ${String(MAX_MONITOR_WAIT_MS)}`;
-      return JSON.stringify(result);
     },
   };
 }
 
-export function makeStopExecutionTool(): RegisteredTool {
-  return {
-    definition: {
-      type: 'function',
-      function: {
-        name: 'stop_execution',
-        description: 'Stop a running background execution and return its final status.',
-        parameters: {
-          type: 'object',
-          properties: {
-            execution_id: {
-              type: 'string',
-              description:
-                'ID returned by shell with run_in_background: true; a unique prefix of a retained id resolves to it.',
-            },
-          },
-          required: ['execution_id'],
-          additionalProperties: false,
-        },
-      },
-    },
-    permission: 'headless',
-    // Stopping a job the agent itself started is less risky than starting it
-    // was — gating the stop harder than the start only adds friction.
-    autoApprove: true,
-    handler: async (args) => {
-      const id = args['execution_id'] as string;
-      const observation = await backgroundExecutionManager.stop(id);
-      // A job that had already ended answers with its own outcome, and that
-      // outcome reads like a stop went wrong: `status: failed, exit_code: 1` is
-      // how the job finished, not what this call did. Only an interruption
-      // reports `terminated` with a null exit code, so say which one this is.
-      const alreadyEnded =
-        observation.status !== 'terminated'
-          ? 'this job had already ended on its own (exit_code: ' +
-            `${String(observation.exitCode)}); stop_execution did not interrupt it. Only an ` +
-            'interrupted job reports status "terminated" with exit_code null.'
-          : undefined;
-      // The kill walks the OS process tree, and that walk has been observed to
-      // miss: a stopped CI run answered `terminated` while its npm, ci-lock and
-      // vitest children ran on for six more minutes and held the CI lock. The
-      // claim costs little to make checkable, so name the pid and the same kill
-      // in a form the agent can run itself.
-      const pid = observation.pid;
-      const interrupted =
-        observation.status === 'terminated' && pid !== undefined
-          ? `interrupted pid ${String(pid)}; its process tree was signalled as a tree. ` +
-            `If the command left anything running, the same kill is yours to repeat: ` +
-            `taskkill /PID ${String(pid)} /T /F on Windows, or kill -${String(pid)} to signal ` +
-            'the process group.'
-          : undefined;
-      const note = [alreadyEnded, interrupted].find((part) => part !== undefined);
-      return formatBackgroundObservation(observation, 0, {}, undefined, note);
-    },
-  };
+/** The `watch` action, which is what `monitor_execution` did. */
+async function watchRun(
+  args: Record<string, unknown>,
+  context: ToolHandlerContext | undefined,
+): Promise<string> {
+  const requestedWaitMs = args['wait_ms'] === undefined ? 10_000 : (args['wait_ms'] as number);
+  if (!Number.isInteger(requestedWaitMs) || requestedWaitMs < 0) {
+    throw new Error('execution: wait_ms must be a non-negative integer.');
+  }
+  const waitMs = Math.min(requestedWaitMs, MAX_MONITOR_WAIT_MS);
+  const requested = parseExecOutputOptions(
+    args,
+    context?.outputLimits?.execOutputChars ?? DEFAULT_TOOL_OUTPUT_LIMITS.execOutputChars,
+  );
+  // Measured, not requested. The wait resolves the moment the process
+  // finishes or the turn is cancelled, so echoing wait_ms back reported a
+  // full-length wait for a call that returned in a fraction of it.
+  const startedWaitingAt = Date.now();
+  const observation = await backgroundExecutionManager.observe(
+    requireExecutionId('watch', args),
+    waitMs,
+    (args['stdout_cursor'] as number | undefined) ?? 0,
+    (args['stderr_cursor'] as number | undefined) ?? 0,
+    context?.abortSignal,
+  );
+  const formatted = formatBackgroundObservation(
+    observation,
+    Date.now() - startedWaitingAt,
+    namesOutputOptions(args) ? requested : (observation.outputOptions ?? requested),
+    waitMs,
+  );
+  if (requestedWaitMs <= MAX_MONITOR_WAIT_MS) return formatted;
+  const result = JSON.parse(formatted) as Record<string, unknown>;
+  result['note'] = `wait_ms clamped to ${String(MAX_MONITOR_WAIT_MS)}`;
+  return JSON.stringify(result);
 }
 
-export function makeListExecutionsTool(): RegisteredTool {
-  return {
-    definition: {
-      type: 'function',
-      function: {
-        name: 'list_executions',
-        description:
-          'List the background executions in this VS Code window, from every chat (this_chat marks yours), with id and status. Use it to recover a lost execution_id.',
-        parameters: { type: 'object', properties: {}, required: [], additionalProperties: false },
-      },
-    },
-    permission: 'headless',
-    autoApprove: true,
-    handler: async (_args, context) => {
-      const executions = backgroundExecutionManager.list();
-      return JSON.stringify({
-        count: executions.length,
-        executions: executions.map((execution) => ({
-          execution_id: execution.id,
-          this_chat:
-            context?.conversationId !== undefined &&
-            execution.conversationId === context.conversationId,
-          command: [execution.command, ...execution.args].join(' '),
-          cwd: execution.cwd,
-          status: execution.status,
-          pid: execution.pid,
-          // ISO timestamps are UTC and read as hours-wrong against the user's
-          // clock, and "how long has this been running" is the actual question
-          // — so answer it directly rather than making the caller subtract.
-          ran_for_ms: (execution.finishedAt ?? Date.now()) - execution.startedAt,
-          started_at_utc: new Date(execution.startedAt).toISOString(),
-          finished_at_utc:
-            execution.finishedAt === undefined
-              ? null
-              : new Date(execution.finishedAt).toISOString(),
-          exit_code: execution.exitCode,
-        })),
-      });
-    },
-  };
+/**
+ * The `stop` action, which is what `stop_execution` did. Stopping a job the agent
+ * itself started is less risky than starting it was — gating the stop harder than
+ * the start only adds friction.
+ */
+async function stopRun(args: Record<string, unknown>): Promise<string> {
+  const id = requireExecutionId('stop', args);
+  const observation = await backgroundExecutionManager.stop(id);
+  // A job that had already ended answers with its own outcome, and that
+  // outcome reads like a stop went wrong: `status: failed, exit_code: 1` is
+  // how the job finished, not what this call did. Only an interruption
+  // reports `terminated` with a null exit code, so say which one this is.
+  const alreadyEnded =
+    observation.status !== 'terminated'
+      ? 'this job had already ended on its own (exit_code: ' +
+        `${String(observation.exitCode)}); execution action "stop" did not interrupt it. Only an ` +
+        'interrupted job reports status "terminated" with exit_code null.'
+      : undefined;
+  // The kill walks the OS process tree, and that walk has been observed to
+  // miss: a stopped CI run answered `terminated` while its npm, ci-lock and
+  // vitest children ran on for six more minutes and held the CI lock. The
+  // claim costs little to make checkable, so name the pid and the same kill
+  // in a form the agent can run itself.
+  const pid = observation.pid;
+  const interrupted =
+    observation.status === 'terminated' && pid !== undefined
+      ? `interrupted pid ${String(pid)}; its process tree was signalled as a tree. ` +
+        `If the command left anything running, the same kill is yours to repeat: ` +
+        `taskkill /PID ${String(pid)} /T /F on Windows, or kill -${String(pid)} to signal ` +
+        'the process group.'
+      : undefined;
+  const note = [alreadyEnded, interrupted].find((part) => part !== undefined);
+  return formatBackgroundObservation(observation, 0, {}, undefined, note);
+}
+
+/** The `list` action, which is what `list_executions` did. */
+function listRuns(context: ToolHandlerContext | undefined): string {
+  const executions = backgroundExecutionManager.list();
+  return JSON.stringify({
+    count: executions.length,
+    executions: executions.map((execution) => ({
+      execution_id: execution.id,
+      this_chat:
+        context?.conversationId !== undefined &&
+        execution.conversationId === context.conversationId,
+      command: [execution.command, ...execution.args].join(' '),
+      cwd: execution.cwd,
+      status: execution.status,
+      pid: execution.pid,
+      // ISO timestamps are UTC and read as hours-wrong against the user's
+      // clock, and "how long has this been running" is the actual question
+      // — so answer it directly rather than making the caller subtract.
+      ran_for_ms: (execution.finishedAt ?? Date.now()) - execution.startedAt,
+      started_at_utc: new Date(execution.startedAt).toISOString(),
+      finished_at_utc:
+        execution.finishedAt === undefined ? null : new Date(execution.finishedAt).toISOString(),
+      exit_code: execution.exitCode,
+    })),
+  });
+}
+
+/**
+ * `execution_id` is required for `watch` and `stop` and meaningless for `list`,
+ * and a JSON Schema `required` list is per tool, not per action, so the handler
+ * says it. Both tools this merged one required it in their schemas, so refusing
+ * here is the behaviour they had.
+ */
+function requireExecutionId(action: string, args: Record<string, unknown>): string {
+  const id = args['execution_id'];
+  if (typeof id !== 'string' || id.length === 0) {
+    throw new Error(
+      `execution: ${action} needs execution_id, the id shell returned with ` +
+        'run_in_background: true. Call execution with action "list" to see the ids.',
+    );
+  }
+  return id;
 }
 
 /**
