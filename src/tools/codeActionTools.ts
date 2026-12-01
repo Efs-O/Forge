@@ -243,7 +243,7 @@ export function makeApplyCodeActionTool(
       function: {
         name: 'apply_code_action',
         description:
-          'Apply an editable LSP code action identified by its exact title at a zero-based position. ' +
+          'Apply an editable code action identified by its exact title at a zero-based position. ' +
           'Use code_intel with operation "code_actions" first. Only actions that code_intel lists with "applies": true can be applied.',
         parameters: {
           type: 'object',

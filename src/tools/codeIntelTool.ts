@@ -65,7 +65,7 @@ export function makeCodeIntelTool(): RegisteredTool {
           'definition: Find the definition location(s) of the symbol at the given position. (needs: path, line, character)',
           'references: Find all references to the symbol at the given position (max 50). (needs: path, line, character)',
           'implementations: Find the implementations of the interface, abstract class, or abstract method at the given position (max 50). Prefer this over the references operation when you want the concrete types implementing something rather than every call site. (needs: path, line, character)',
-          'code_actions: List available LSP code actions at a zero-based position in a file. (needs: path, line, character)',
+          'code_actions: List available code actions at a zero-based position in a file. (needs: path, line, character)',
         ].join('\n'),
         parameters: {
           type: 'object',

@@ -230,7 +230,7 @@ export function makeRenameSymbolTool(
       function: {
         name: 'rename_symbol',
         description:
-          'Rename a symbol at the given position using the language server rename provider.',
+          'Rename a symbol everywhere it is used, in every file that references it; the edits are saved and shown as a diff.',
         parameters: {
           type: 'object',
           properties: {

@@ -135,7 +135,7 @@ describe('code_intel', () => {
       makeFindReferencesTool(),
       makeFindImplementationsTool(),
     ].map((tool) => tool.definition.function.description);
-    oldDescriptions.push('List available LSP code actions at a zero-based position in a file.');
+    oldDescriptions.push('List available code actions at a zero-based position in a file.');
     for (const description of oldDescriptions) {
       expect(merged).toContain(description);
     }
