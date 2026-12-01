@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { RemoteApprovalBridge } from '../../src/remote/RemoteApprovalBridge';
-import { FakeRemoteChannel } from '../../src/remote/FakeRemoteChannel';
+import { FakeRemoteChannel } from '../support/FakeRemoteChannel';
 import type { RemoteAuth } from '../../src/remote/RemoteAuth';
 import type { RemoteRequestStore } from '../../src/remote/RemoteRequestStore';
 import type { RemoteInboundEvent } from '../../src/remote/types';

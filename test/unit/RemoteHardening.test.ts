@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MemorySecrets } from '../support/memorySecrets';
 import type * as vscode from 'vscode';
 import { ForgeConfigSchema } from '../../src/config/schema';
-import { FakeRemoteChannel } from '../../src/remote/FakeRemoteChannel';
+import { FakeRemoteChannel } from '../support/FakeRemoteChannel';
 import { RemoteAuditLog } from '../../src/remote/RemoteAuditLog';
 import { RemoteAuth } from '../../src/remote/RemoteAuth';
 import { RemoteController } from '../../src/remote/RemoteController';

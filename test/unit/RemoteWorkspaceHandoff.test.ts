@@ -4,7 +4,7 @@ import * as fs from 'fs/promises';
 import * as os from 'os';
 import * as path from 'path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { FakeRemoteChannel } from '../../src/remote/FakeRemoteChannel';
+import { FakeRemoteChannel } from '../support/FakeRemoteChannel';
 import { RemoteRequestStore } from '../../src/remote/RemoteRequestStore';
 import { handoffMode } from '../../src/remote/RemoteHandoffState';
 import type { WorkspaceHandoff } from '../../src/remote/RemoteStoreSchemas';

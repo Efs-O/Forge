@@ -1,7 +1,7 @@
 import * as fs from 'fs/promises';
 import * as os from 'os';
 import { describe, expect, it } from 'vitest';
-import { FakeWhisperRunner } from '../../src/voice/FakeWhisperRunner';
+import { FakeWhisperRunner } from '../support/FakeWhisperRunner';
 import { PendingVoiceDraft } from '../../src/voice/PendingVoiceDraft';
 import {
   acceptTranscript,

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { callIndex, traceChatCalls, traceWorkingLine } from '../support/chatCalls';
-import { FakeRemoteChannel } from '../../src/remote/FakeRemoteChannel';
+import { FakeRemoteChannel } from '../support/FakeRemoteChannel';
 import { RemoteApprovalBridge } from '../../src/remote/RemoteApprovalBridge';
 import { RemoteAgentProgress } from '../../src/remote/RemoteAgentProgress';
 import type { CommandCleanupScheduler } from '../../src/remote/CommandCleanupScheduler';

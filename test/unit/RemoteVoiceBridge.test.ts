@@ -11,7 +11,7 @@ import type { PendingGate } from '../../src/voice/VoiceGrammar';
 import { PendingVoiceDraft } from '../../src/voice/PendingVoiceDraft';
 import { VoiceAuditLog, type VoiceAuditEvent } from '../../src/voice/VoiceAudit';
 import { VoiceAuditFileSink } from '../../src/voice/VoiceAuditFileSink';
-import { FakeWhisperRunner } from '../../src/voice/FakeWhisperRunner';
+import { FakeWhisperRunner } from '../support/FakeWhisperRunner';
 import type { RemoteChannel, RemoteInboundEvent } from '../../src/remote/types';
 import { passthroughNormalize } from '../support/voiceNormalize';
 import { silentPcmWav } from '../support/silentPcmWav';

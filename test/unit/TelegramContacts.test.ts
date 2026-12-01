@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { FakeRemoteChannel } from '../../src/remote/FakeRemoteChannel';
+import { FakeRemoteChannel } from '../support/FakeRemoteChannel';
 import {
   approveAndBind,
   cleanupTelegramContactFixtures,

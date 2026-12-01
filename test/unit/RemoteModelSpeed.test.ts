@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { ForgeConfigSchema } from '../../src/config/schema';
-import { FakeRemoteChannel } from '../../src/remote/FakeRemoteChannel';
+import { FakeRemoteChannel } from '../support/FakeRemoteChannel';
 import { handleRemoteModelCommand } from '../../src/remote/remoteModelCommands';
 import { createRemoteModelSpeedReader } from '../../src/remote/remoteModelSpeed';
 import type { RemoteCommandContext } from '../../src/remote/RemoteCommandHandler';

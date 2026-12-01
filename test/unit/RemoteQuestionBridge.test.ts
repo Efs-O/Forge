@@ -5,7 +5,7 @@ import { UserQuestionService } from '../../src/sidebar/UserQuestionService';
 import type { CommandCleanupScheduler } from '../../src/remote/CommandCleanupScheduler';
 import { RemoteQuestionBridge } from '../../src/remote/RemoteQuestionBridge';
 import { RemoteAgentProgress } from '../../src/remote/RemoteAgentProgress';
-import { FakeRemoteChannel } from '../../src/remote/FakeRemoteChannel';
+import { FakeRemoteChannel } from '../support/FakeRemoteChannel';
 import { RemoteAuth } from '../../src/remote/RemoteAuth';
 import { RemoteRequestStore } from '../../src/remote/RemoteRequestStore';
 import type { ForgeHostFacade } from '../../src/sidebar/ForgeHostFacade';

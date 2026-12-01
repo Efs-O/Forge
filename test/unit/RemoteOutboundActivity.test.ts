@@ -6,7 +6,7 @@ import { RemoteAgentProgress } from '../../src/remote/RemoteAgentProgress';
 import { RemoteRequestStore } from '../../src/remote/RemoteRequestStore';
 import { RemoteNotificationFanout } from '../../src/remote/RemoteNotificationFanout';
 import { RemoteOutboxDelivery } from '../../src/remote/RemoteOutboxDelivery';
-import { FakeRemoteChannel } from '../../src/remote/FakeRemoteChannel';
+import { FakeRemoteChannel } from '../support/FakeRemoteChannel';
 import { routeHostActivity } from '../../src/remote/remoteActivityRouting';
 import type { RemoteController } from '../../src/remote/RemoteController';
 import {

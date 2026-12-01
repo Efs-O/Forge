@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type * as vscode from 'vscode';
-import { FakeRemoteChannel } from '../../src/remote/FakeRemoteChannel';
+import { FakeRemoteChannel } from '../support/FakeRemoteChannel';
 import { handleRemoteCommand } from '../../src/remote/RemoteCommandHandler';
 import type { RemoteCommandContext } from '../../src/remote/RemoteCommandHandler';
 import { handleRemoteSessionCommand } from '../../src/remote/RemoteSessionCommands';

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { FakeRemoteChannel } from '../../src/remote/FakeRemoteChannel';
+import { FakeRemoteChannel } from '../support/FakeRemoteChannel';
 import { handleRemotePowerCommand, resetPendingSleeps } from '../../src/remote/RemotePowerCommands';
 import type { PowerControl } from '../../src/system/PowerControl';
 import type { WakeInfo } from '../../src/system/wakeInfo';

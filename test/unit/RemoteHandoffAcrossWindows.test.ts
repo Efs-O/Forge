@@ -14,7 +14,7 @@ import { MemorySecrets } from '../support/memorySecrets';
 import type * as vscode from 'vscode';
 import { ForgeConfigSchema } from '../../src/config/schema';
 import type { ForgeConfig } from '../../src/config/types';
-import { FakeRemoteChannel } from '../../src/remote/FakeRemoteChannel';
+import { FakeRemoteChannel } from '../support/FakeRemoteChannel';
 import { RemoteHandoffCoordinator } from '../../src/remote/RemoteHandoffCoordinator';
 import { RemoteRequestStore } from '../../src/remote/RemoteRequestStore';
 import { RemoteRuntime } from '../../src/remote/RemoteRuntime';

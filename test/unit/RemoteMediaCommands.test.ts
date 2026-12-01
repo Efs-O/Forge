@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { handleRemoteMediaCommand } from '../../src/remote/RemoteMediaCommands';
 import type { RemoteCommandContext } from '../../src/remote/RemoteCommandHandler';
-import { FakeRemoteChannel } from '../../src/remote/FakeRemoteChannel';
+import { FakeRemoteChannel } from '../support/FakeRemoteChannel';
 import type { RemoteInboundEvent } from '../../src/remote/types';
 
 type TextEvent = Extract<RemoteInboundEvent, { kind: 'text' }>;

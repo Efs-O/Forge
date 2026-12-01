@@ -4,7 +4,7 @@ import * as path from 'path';
 import { expect, vi } from 'vitest';
 import type * as vscode from 'vscode';
 import { ContactInstructionsLoader } from '../../src/remote/ContactInstructionsLoader';
-import { FakeRemoteChannel } from '../../src/remote/FakeRemoteChannel';
+import { FakeRemoteChannel } from './FakeRemoteChannel';
 import { RemoteAuth } from '../../src/remote/RemoteAuth';
 import { RemoteContactStore } from '../../src/remote/RemoteContactStore';
 import { RemoteRequestStore } from '../../src/remote/RemoteRequestStore';

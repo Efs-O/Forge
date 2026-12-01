@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { handleRemoteSessionCommand } from '../../src/remote/RemoteSessionCommands';
 import { TelegramChannel } from '../../src/remote/TelegramChannel';
 import { telegramUpdateToEvent } from '../../src/remote/TelegramInboundMapping';
-import { FakeRemoteChannel } from '../../src/remote/FakeRemoteChannel';
+import { FakeRemoteChannel } from '../support/FakeRemoteChannel';
 import type { RemoteCommandContext } from '../../src/remote/RemoteCommandHandler';
 import type { RemoteInboundEvent, RemoteChannel } from '../../src/remote/types';
 

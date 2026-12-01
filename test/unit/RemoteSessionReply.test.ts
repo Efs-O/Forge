@@ -14,7 +14,7 @@ import {
   admitRemoteSessionReply,
 } from '../../src/remote/remoteSessionAdmission';
 import { RemoteOutboxDelivery } from '../../src/remote/RemoteOutboxDelivery';
-import { FakeRemoteChannel } from '../../src/remote/FakeRemoteChannel';
+import { FakeRemoteChannel } from '../support/FakeRemoteChannel';
 import { drainRemoteQueue, type RemoteQueueDrainDeps } from '../../src/remote/RemoteQueueDrain';
 import { RemoteAgentProgress, CLOCK_INTERVAL_MS } from '../../src/remote/RemoteAgentProgress';
 import { startRemoteSessionRecovery } from '../../src/remote/RemoteSessionRecovery';

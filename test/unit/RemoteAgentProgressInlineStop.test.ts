@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FakeRemoteChannel } from '../../src/remote/FakeRemoteChannel';
+import { FakeRemoteChannel } from '../support/FakeRemoteChannel';
 import { RemoteAgentProgress } from '../../src/remote/RemoteAgentProgress';
 
 function rig(): {

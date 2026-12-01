@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { JobSchema, JobStateSchema, type JobFile } from '../../src/jobs/jobSchema';
-import { FakeRemoteChannel } from '../../src/remote/FakeRemoteChannel';
+import { FakeRemoteChannel } from '../support/FakeRemoteChannel';
 import type { RemoteCommandContext } from '../../src/remote/RemoteCommandHandler';
 import { handleRemoteSessionCommand } from '../../src/remote/RemoteSessionCommands';
 import {

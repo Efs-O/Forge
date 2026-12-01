@@ -85,6 +85,12 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
   private readonly jobsBridge: JobsPanelBridge | undefined;
   /** The panel's content search: panel-scoped and released the same way (`sessionContentSearch.ts`). */
   private readonly sessionSearch: SessionContentSearch;
+  /**
+   * The webview-action bundle, built once. Every entry is a thunk over `this`,
+   * so caching the object still reads live state on the message that needs it;
+   * allocating it per message only re-created the same closures.
+   */
+  private readonly webviewActions: ReturnType<typeof createProviderWebviewActions>;
   remoteEvictionQuery: ((conversationId: string) => boolean | undefined) | undefined;
   remoteOriginQuery: ((conversationId: string) => string | undefined) | undefined;
   private readonly residency = new ResidencyPoller(
@@ -251,6 +257,33 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
     });
     this.agentLoop.restoreSessionTimers(this.sidebar);
     this.persistSession();
+    this.webviewActions = createProviderWebviewActions({
+      post: (out) => this.post(out),
+      postModels: () => this.postModels(),
+      postSessionSync: () => this.postSessionSync(),
+      postTokenBudget: () => this.postTokenBudget(),
+      postWorkspaceInfo: () => this.postWorkspaceInfo(),
+      getView: () => this.view,
+      activeConversationId: () => this.sidebar.activeConversationId,
+      pool: this.pool,
+      tabs: this.tabs,
+      agentLoop: this.agentLoop,
+      questions: this.questions,
+      slashHandler: this.slashHandler,
+      promptRouter: this.promptRouter,
+      cancelAgentAsk: (id) => this.agentAsker.cancel(id),
+      webviewQueue: this.webviewQueue,
+      ...(this.attachmentStore ? { attachmentStore: this.attachmentStore } : {}),
+      hostFacade: () => this.hostFacade,
+      getRemoteStatus: () => this.remoteStatus,
+      jobsBridge: () => this.jobsBridge,
+      sessionSearch: () => this.sessionSearch,
+      globalState: () => this.globalState,
+      undo: () => this.undo(),
+      keep: () => this.keep(),
+      reviewCheckpoint: () => this.reviewCheckpoint(),
+      newConversation: () => void this.newConversation(),
+    });
   }
 
   startConversationRetention = (): void => this.tabs.startRetention();
@@ -451,36 +484,7 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
   }
 
   private handleMessage(msg: WebviewToHost): void {
-    routeWebviewMessage(
-      createProviderWebviewActions({
-        post: (out) => this.post(out),
-        postModels: () => this.postModels(),
-        postSessionSync: () => this.postSessionSync(),
-        postTokenBudget: () => this.postTokenBudget(),
-        postWorkspaceInfo: () => this.postWorkspaceInfo(),
-        getView: () => this.view,
-        activeConversationId: () => this.sidebar.activeConversationId,
-        pool: this.pool,
-        tabs: this.tabs,
-        agentLoop: this.agentLoop,
-        questions: this.questions,
-        slashHandler: this.slashHandler,
-        promptRouter: this.promptRouter,
-        cancelAgentAsk: (id) => this.agentAsker.cancel(id),
-        webviewQueue: this.webviewQueue,
-        ...(this.attachmentStore ? { attachmentStore: this.attachmentStore } : {}),
-        hostFacade: () => this.hostFacade,
-        getRemoteStatus: () => this.remoteStatus,
-        jobsBridge: () => this.jobsBridge,
-        sessionSearch: () => this.sessionSearch,
-        globalState: () => this.globalState,
-        undo: () => this.undo(),
-        keep: () => this.keep(),
-        reviewCheckpoint: () => this.reviewCheckpoint(),
-        newConversation: () => void this.newConversation(),
-      }),
-      msg,
-    );
+    routeWebviewMessage(this.webviewActions, msg);
   }
 
   async dispose(): Promise<void> {

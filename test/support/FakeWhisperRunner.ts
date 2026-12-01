@@ -3,7 +3,7 @@ import {
   type TranscribeOptions,
   type VoiceTranscript,
   type WhisperRunner,
-} from './VoiceTypes';
+} from '../../src/voice/VoiceTypes';
 
 /**
  * Tier A test double for `WhisperRunner`.

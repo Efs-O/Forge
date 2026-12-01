@@ -1,5 +1,5 @@
 import { expect } from 'vitest';
-import type { FakeRemoteChannel } from '../../src/remote/FakeRemoteChannel';
+import type { FakeRemoteChannel } from './FakeRemoteChannel';
 import type { RemoteAgentProgress } from '../../src/remote/RemoteAgentProgress';
 
 /**

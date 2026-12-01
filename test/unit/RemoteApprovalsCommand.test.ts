@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { ForgeHostFacade } from '../../src/sidebar/ForgeHostFacade';
 import type { RemoteCommandContext } from '../../src/remote/RemoteCommandHandler';
-import { FakeRemoteChannel } from '../../src/remote/FakeRemoteChannel';
+import { FakeRemoteChannel } from '../support/FakeRemoteChannel';
 import { handleRemoteSettingsCommand } from '../../src/remote/remoteSettingsCommands';
 import type { ConversationRuntime } from '../../src/sidebar/sessionTypes';
 

@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RemoteController } from '../../src/remote/RemoteController';
 import { RemoteAuth } from '../../src/remote/RemoteAuth';
 import { RemoteRequestStore } from '../../src/remote/RemoteRequestStore';
-import { FakeRemoteChannel } from '../../src/remote/FakeRemoteChannel';
+import { FakeRemoteChannel } from '../support/FakeRemoteChannel';
 import { admitRemoteSessionCommand } from '../../src/remote/remoteSessionAdmission';
 import { remoteSessionAskFromText } from '../../src/remote/remoteSessionTellCommands';
 import { handleRemoteCommand } from '../../src/remote/RemoteCommandHandler';

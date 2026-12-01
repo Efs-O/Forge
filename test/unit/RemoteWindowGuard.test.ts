@@ -29,7 +29,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MemorySecrets } from '../support/memorySecrets';
 import { ForgeConfigSchema } from '../../src/config/schema';
 import type { ForgeConfig } from '../../src/config/types';
-import { FakeRemoteChannel } from '../../src/remote/FakeRemoteChannel';
+import { FakeRemoteChannel } from '../support/FakeRemoteChannel';
 import { RemoteRuntime } from '../../src/remote/RemoteRuntime';
 import type { ForgeHostFacade } from '../../src/sidebar/ForgeHostFacade';
 import { startWakeRelay } from '../../src/vscode/wakeRelaySetup';

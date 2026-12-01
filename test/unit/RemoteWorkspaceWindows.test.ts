@@ -15,7 +15,7 @@ import type * as vscode from 'vscode';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MemorySecrets } from '../support/memorySecrets';
 import { createTelegramContactFixture, cleanupTelegramContactFixtures } from '../support/telegramContactFixture';
-import { FakeRemoteChannel } from '../../src/remote/FakeRemoteChannel';
+import { FakeRemoteChannel } from '../support/FakeRemoteChannel';
 import { handleRemoteCommand } from '../../src/remote/RemoteCommandHandler';
 import { handleRemoteSelectionAction } from '../../src/remote/RemoteSelectionPager';
 import { RemoteController } from '../../src/remote/RemoteController';

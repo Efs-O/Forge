@@ -4,7 +4,7 @@ import * as path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { JobStore } from '../../src/jobs/JobStore';
 import { JobSchema } from '../../src/jobs/jobSchema';
-import { FakeRemoteChannel } from '../../src/remote/FakeRemoteChannel';
+import { FakeRemoteChannel } from '../support/FakeRemoteChannel';
 import { handleRemoteJobCommand } from '../../src/remote/RemoteJobCommands';
 import { handleRemoteModelCommand } from '../../src/remote/remoteModelCommands';
 import { handleRemoteSessionCommand } from '../../src/remote/RemoteSessionCommands';
