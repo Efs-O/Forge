@@ -164,7 +164,7 @@ describe('local tool harness canonical inventory', () => {
     for (const definition of snapshot.definitions) {
       expect(definition.function).toEqual(registryByName.get(definition.function.name)?.function);
     }
-    expect(inventoryNames.filter((name) => name.startsWith('browser_'))).toHaveLength(15);
+    expect(inventoryNames.filter((name) => name.startsWith('browser_'))).toHaveLength(12);
     expect(inventoryNames.filter((name) => name.startsWith('desktop_'))).toHaveLength(9);
   });
 

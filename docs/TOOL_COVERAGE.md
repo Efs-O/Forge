@@ -1,6 +1,6 @@
 # Forge Tool Coverage Matrix
 
-Generated: 2026-12-01T12:22:33.876Z
+Generated: 2026-12-01T15:24:32.837Z
 
 This matrix covers native tools only; MCP servers are not started during generation. The inventory and permissions come from the live registry built by `registerAllTools.ts`. “Harness” means schema emission is available but not executed by default.
 
@@ -12,17 +12,14 @@ This matrix covers native tools only; MCP servers are not started during generat
 | ask_user | native | read | harness | automated | opt-in | read-only |
 | browser_click | native | browser | harness | automated | opt-in | browser |
 | browser_close | native | browser | harness | automated | opt-in | browser |
-| browser_close_tab | native | browser | harness | automated | opt-in | browser |
 | browser_drag | native | browser | harness | automated | opt-in | browser |
 | browser_hover | native | browser | harness | automated | opt-in | browser |
 | browser_inspect | native | browser | harness | automated | opt-in | browser |
 | browser_navigate | native | browser | harness | automated | opt-in | browser |
-| browser_new_tab | native | browser | harness | automated | opt-in | browser |
 | browser_open | native | browser | harness | automated | opt-in | browser |
 | browser_press | native | browser | harness | automated | opt-in | browser |
 | browser_screenshot | native | browser | harness | automated | opt-in | browser |
 | browser_scroll | native | browser | harness | automated | opt-in | browser |
-| browser_select_tab | native | browser | harness | automated | opt-in | browser |
 | browser_tabs | native | browser | harness | automated | opt-in | browser |
 | browser_type | native | browser | harness | automated | opt-in | browser |
 | code_intel | native | read | harness | automated | opt-in | read-only |

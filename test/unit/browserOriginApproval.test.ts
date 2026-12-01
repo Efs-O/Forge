@@ -5,7 +5,7 @@
  * lands on.
  */
 import { describe, it, expect } from 'vitest';
-import { buildBrowserToolContext } from '../../src/tools/browser/browserTools';
+import { buildBrowserToolContext, makeBrowserSessionTools } from '../../src/tools/browser/browserTools';
 import type { BrowserSessionManager } from '../../src/tools/browser/BrowserSessionManager';
 import type { ForgeConfig } from '../../src/config/types';
 
@@ -39,5 +39,31 @@ describe('browser input origin approval', () => {
     tabs.t1 = 'https://evil.test/'; // the click navigated
     expect([...approved]).toEqual(['https://a.test']);
     expect(ctx.inputApproval('browser_click')({})?.detail).toMatch(/evil\.test/);
+  });
+
+  // 2026-12-01 (AGENT_HANDOFF_SIMPLIFY_PLAN.md G acceptance): `browser_tabs` took
+  // the three tab tools, and the origin card has to ride on exactly one of its
+  // actions. `list` reads tabs that are already open, and `select`/`close` act on
+  // a tab whose origin was approved when it opened, so a card on those would ask
+  // the user about a page they had already seen. `new` without a `url` opens a
+  // blank tab, which reaches no origin at all.
+  it('raises the origin card for browser_tabs action "new" with a url, and nothing else', () => {
+    const { mgr, approved } = fakeMgr({ t1: 'https://a.test/' }, 't1');
+    approved.add('https://a.test');
+    const tabs = makeBrowserSessionTools(buildBrowserToolContext(cfg, mgr)).find(
+      (registered) => registered.definition.function.name === 'browser_tabs',
+    );
+    expect(tabs).toBeDefined();
+    const approval = tabs!.approval!;
+    expect(approval({ action: 'new', url: 'https://b.test/x' })?.detail).toMatch(/b\.test/);
+    for (const args of [
+      { action: 'new' }, // a blank tab reaches no origin
+      { action: 'list' },
+      { action: 'select', tab_id: 't1' },
+      { action: 'close', tab_id: 't1' },
+      {}, // no action at all: the handler refuses it, the gate does not fire
+    ]) {
+      expect(approval(args), JSON.stringify(args)).toBeUndefined();
+    }
   });
 });

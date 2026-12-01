@@ -288,7 +288,12 @@ import { makeMaximalRegistry } from '../support/maximalToolRegistry';
 // both hand-off tool descriptions, `message_chat.action` and `ask_agent`'s
 // `message`/`subject` finally have descriptions of their own, and `model` sends
 // the reader to `list_agent_targets` instead of config.yaml.
-const MEASURED_CHARS = 67_895;
+// 2026-12-01: 67,771 — step G merge 1: `browser_tabs` took `browser_select_tab`,
+// `browser_new_tab` and `browser_close_tab`. The three schemas are excluded from this
+// measurement (computer_use is excluded pending the owner's decision), so the drop is
+// the three member names leaving `load_tool_group`'s `computer_use` line, plus the
+// step-C `message_chat` description that landed in HEAD between my two measurements.
+const MEASURED_CHARS = 67_771;
 // 2026-11-09: 64,954 (+64) after read_tool_result clarified that message_index
 // reads tool results and tool_call_id accepts a unique prefix.
 // Phase 3 STOP: the historical full 88-tool wire schema was 67,128 chars.
@@ -346,8 +351,8 @@ describe('tool schema CI budget (TOOL_SCHEMA_GROWTH_PLAN.md Step 1)', () => {
       .map((d) => d.function.name)
       .sort();
     expect(names).toHaveLength(registry.names().length);
-    expect(names).toHaveLength(87);
-    expect(names.filter((name) => name.startsWith('browser_'))).toHaveLength(15);
+    expect(names).toHaveLength(84);
+    expect(names.filter((name) => name.startsWith('browser_'))).toHaveLength(12);
     expect(names.filter((name) => name.startsWith('desktop_'))).toHaveLength(9);
     // Spot-check the six self-suppressing tools that only appear when their
     // config block is present — these are the ones a bare config would drop.

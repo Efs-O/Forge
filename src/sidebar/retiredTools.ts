@@ -44,6 +44,13 @@ export const RETIRED_TOOLS: Readonly<
     tool: 'list_agent_targets',
     note: 'every model and agent in one list',
   },
+  // The three tab tools, merged into `browser_tabs` on 2026-12-01
+  // (AGENT_HANDOFF_SIMPLIFY_PLAN.md G): one tool per thing you do to the tabs, and
+  // the action names which. A chat that still writes the old name gets the call
+  // that does it, with the action spelled out.
+  browser_select_tab: { tool: 'browser_tabs', note: 'action: "select"' },
+  browser_new_tab: { tool: 'browser_tabs', note: 'action: "new"' },
+  browser_close_tab: { tool: 'browser_tabs', note: 'action: "close"' },
 };
 
 export function retiredToolResult(

@@ -181,7 +181,8 @@ export class BrowserSessionManager {
       if (!page) throw new Error(`browser: no tab "${tabId}" (see browser_tabs)`);
       return page;
     }
-    if (!this.activePage) throw new Error('browser: no active tab; call browser_new_tab');
+    if (!this.activePage)
+      throw new Error('browser: no active tab; call browser_tabs with action "new"');
     return this.activePage;
   }
 

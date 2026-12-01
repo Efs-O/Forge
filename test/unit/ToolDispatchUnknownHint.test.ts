@@ -187,6 +187,27 @@ describe('unknown tool name hints', () => {
     );
   });
 
+  // 2026-12-01 (AGENT_HANDOFF_SIMPLIFY_PLAN.md G): the three tab tools merged into
+  // `browser_tabs`. Each old name answers with the new call and the action that
+  // does the same thing, so a chat that replays an old call is not sent hunting.
+  it('retires the three tab tools into browser_tabs with the action that replaces each', async () => {
+    const registry = new ToolRegistry();
+    registry.register(tool('browser_tabs'));
+    registry.register(tool('load_tool_group', { advertise: hasAvailableLazyGroup }));
+
+    for (const [retired, action] of [
+      ['browser_select_tab', 'select'],
+      ['browser_new_tab', 'new'],
+      ['browser_close_tab', 'close'],
+    ] as const) {
+      expect(await dispatchUnknown({ name: retired, registry }), retired).toBe(
+        `Error: unknown tool "${retired}"; it was replaced by "browser_tabs" ` +
+          `(action: "${action}"); group "computer_use" is unloaded; ` +
+          'call load_tool_group with "computer_use".',
+      );
+    }
+  });
+
   it('keeps the load_tool_group instruction for a retired lazy-group tool', async () => {
     const registry = new ToolRegistry();
     registry.register(tool('git_read'));
