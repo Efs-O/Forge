@@ -1,5 +1,15 @@
 # Forge — Recent Changes
 
+## 0.17.241
+
+**0.17.239 and 0.17.240 were never published.** The 0.17.239 publish run failed
+in Quality gates: a voice test waited only the default one second for its child
+process to spawn, and on the runner the child came late, so the test threw before
+it could abort the transport and left its temp folder behind. 0.17.240 was
+committed but never pushed. This release carries both of their changes unchanged,
+plus the fix: the voice spawn wait now allows ten seconds and always aborts the
+transport, so a slow runner no longer throws before cleanup.
+
 ## 0.17.240
 
 **An approval nobody answers now ends the turn.** A card left open used to
