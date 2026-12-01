@@ -103,7 +103,7 @@ export function makeGitReadTool(
           'status: Show working tree and index status (modified, added, deleted files). Includes the current branch. (needs: cwd?)',
           'log: Show recent commit log. (needs: cwd?, max_entries?, branch?)',
           'diff: Show diff of working tree or staged changes. (needs: cwd?, path?, staged?)',
-          'blame: Show git blame for a file (line-porcelain format). Oversized answers are refused, not truncated. (needs: cwd?, path, start_line?, end_line?)',
+          'blame: Show git blame for a file. Oversized answers are refused, not truncated. (needs: cwd?, path, start_line?, end_line?)',
           'show: Show a commit or object (git show <ref>). The ref accepts the <ref>:<path> form, so "HEAD~1:src/app.ts" prints that file as it was in the previous commit — the way to read a past version of a file without checking anything out. (needs: cwd?, ref)',
         ].join('\n'),
         parameters: {

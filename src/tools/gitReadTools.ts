@@ -155,7 +155,7 @@ export function makeGitBlameTool(): RegisteredTool {
       type: 'function',
       function: {
         name: '__git_read_blame',
-        description: 'Show git blame for a file (line-porcelain format).',
+        description: 'Show git blame for a file.',
         parameters: {
           type: 'object',
           properties: {

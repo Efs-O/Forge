@@ -22,7 +22,7 @@ export function makeSystemStatusTool(deps: SystemReportDeps = {}): RegisteredToo
       function: {
         name: 'get_system_status',
         description:
-          "Report this machine's GPUs (name, VRAM used/total, utilisation, temperature), which processes are holding VRAM (PID, name, size; Forge's own llama-server backends are tagged with their model), system RAM, and free space per fixed drive. Reads performance counters only -- it changes nothing. GPU indices are nvidia-smi ordering, which is NOT llama.cpp's CUDA device ordering.",
+          "Report this machine's GPUs (name, VRAM used/total, utilisation, temperature), which processes are holding VRAM (PID, name, size; Forge's own llama-server backends are tagged with their model), system RAM, and free space per fixed drive. It changes nothing. GPU indices are nvidia-smi ordering, which is NOT llama.cpp's CUDA device ordering.",
         parameters: {
           type: 'object',
           properties: {},
