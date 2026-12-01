@@ -15,6 +15,11 @@
 import { deriveTitle } from '../sidebar/conversationTitle';
 import { shortChatTitle } from '../sidebar/chatMessageText';
 import { inNewChatPrologueLock } from '../sidebar/newChatPrologue';
+import {
+  awaitConversationSettled,
+  workerWakeSuppression,
+  type AwaitedWorkerTurn,
+} from '../sidebar/workerChatWake';
 import { firstMissingModelFile } from '../config/modelFileCheck';
 import { resolvesToConfiguredModel } from '../config/modelReferences';
 import type { ForgeConfig } from '../config/types';
@@ -115,7 +120,15 @@ async function openWorkerChat(
   facade: ReturnType<MessageChatActionSidebar['getHostFacade']>,
   input: MessageChatActionContext,
 ): Promise<WorkerChatOpening> {
-  const created = await facade.createConversation({ activate: false, openedBy: input.selfId });
+  const created = await facade.createConversation({
+    activate: false,
+    openedBy: input.selfId,
+    // C4: `clanker: false` is the one direction a tool may move this flag. The
+    // inheritance itself lives in `sidebarFacadeWiring.ts`; this only says "do
+    // not inherit", so a worker opened by a Clanker chat can still be a plain
+    // chat, and a worker opened by a plain chat is never a Clanker chat.
+    ...(input.clankerOff ? { clanker: false } : {}),
+  });
   const wantedTitle = workerTitle(input.sender, input.message);
   if (input.pinModel === undefined) {
     return {
@@ -139,6 +152,48 @@ async function openWorkerChat(
     title: facade.applyAutoTitle?.(created.id, wantedTitle) ? wantedTitle : created.title,
     model: input.pinModel,
   };
+}
+
+/** End a worker wait whose result will never be read: the settled listener goes
+ *  and the wake comes back, so a worker that does start still wakes its opener
+ *  the way it did before this wait existed. */
+function stopAwaitingWorker(
+  workerId: string,
+  awaited: { promise: Promise<AwaitedWorkerTurn>; dispose(): void } | undefined,
+): void {
+  if (!awaited) return;
+  awaited.dispose();
+  workerWakeSuppression.clear(workerId);
+}
+
+/** The awaited worker's turn, turned into the result of the `new` that opened it.
+ *  Every outcome kind ends the wait, and only `completed` with a non-empty answer
+ *  counts as an answer: `cancelled`, `interrupted`, `failed`, and a completed
+ *  turn that wrote nothing, all answer with the same sentence, the kind in it.
+ *  The worker's own transcript is the source — the same projection `view` reads —
+ *  so what the job gets is what the tab shows, compaction included. */
+async function workerAnswerText(
+  wait: Promise<AwaitedWorkerTurn>,
+  facade: ReturnType<MessageChatActionSidebar['getHostFacade']>,
+  target: ChatRef,
+  name: string,
+  deliveryResult: string,
+): Promise<string> {
+  const settled = await wait;
+  if (settled.kind === 'aborted') {
+    // The worker was never asked to stop: only this turn gave up on the wait.
+    return (
+      `${deliveryResult}\n` +
+      `Still running: ${name} (id ${target.id}) had not answered when this turn stopped waiting. ` +
+      `It is not a second send — read it later with \`view\` (id ${target.id}).`
+    );
+  }
+  if (settled.kind !== 'completed') {
+    return `the worker chat ${target.id} ended without an answer (${settled.kind})`;
+  }
+  const answer = facade.recentExchanges(target.id, 1)[0]?.answer?.trim();
+  if (!answer) return `the worker chat ${target.id} ended without an answer (completed)`;
+  return `${deliveryResult}\n\n${name} answered:\n${answer}`;
 }
 
 /** Preflight the chat cap, open the chat, then deliver its first message. Every
@@ -194,6 +249,15 @@ export async function createNewChat(input: MessageChatActionContext): Promise<st
     );
   }
 
+  // C3 (`AGENT_HANDOFF_SIMPLIFY_PLAN.md`): an unattended opener gets the worker's
+  // first answer as THIS tool result, so the settled listener goes in before the
+  // message is delivered — a worker that answers fast settles in front of a
+  // listener that does not exist yet, and the wait would then run to the parent's
+  // abort. While it waits, the wake to this opener is suppressed: the answer is
+  // already in its hands, and a job has no owner to read the second copy.
+  const awaited = input.unattended ? awaitConversationSettled(target.id, input.signal) : undefined;
+  if (awaited) workerWakeSuppression.suppress(target.id);
+
   let result: Awaited<ReturnType<typeof awaitMessageChatDelivery>>;
   try {
     result = await awaitMessageChatDelivery(
@@ -203,17 +267,25 @@ export async function createNewChat(input: MessageChatActionContext): Promise<st
       input.signal,
     );
   } catch (error) {
+    stopAwaitingWorker(target.id, awaited);
     rollbackAction(window, at, true, true, false);
     return input.refuse(
       `Error: message_chat could not route the first message: ${String(error)}. The empty chat ${name} remains open; you can close it.`,
     );
   }
   if (result.kind === 'refused') {
+    stopAwaitingWorker(target.id, awaited);
     rollbackAction(window, at, true, true, false);
     return input.refuse(
       `Error: ${name} did not accept the first message: ${result.error} Nothing was delivered; the empty chat remains open and can be closed.`,
     );
   }
+  // An unconfirmed delivery means the worker may never start, and the only bound
+  // on this wait is the parent turn's abort: waiting on a turn that was never
+  // admitted would hang a job for nothing. The opener gets today's text, and the
+  // wake if the turn does start after all.
+  const waitingForAnswer = awaited && result.kind !== 'unconfirmed' ? awaited : undefined;
+  if (awaited && !waitingForAnswer) stopAwaitingWorker(target.id, awaited);
 
   emitDeliveryActivity(input, target, result, false);
   // The model belongs in the result: not pinning a worker is what makes it load a
@@ -224,6 +296,18 @@ export async function createNewChat(input: MessageChatActionContext): Promise<st
     'new',
     `model ${target.model ?? 'the window default'}`,
   );
+  if (waitingForAnswer) {
+    try {
+      return await workerAnswerText(waitingForAnswer.promise, facade, target, name, deliveryResult);
+    } finally {
+      // Whatever ended the wait — an answer, any outcome kind, or the parent's
+      // abort — the listener goes and the wake comes back. A parent that dies
+      // mid-wait loses both in memory only, and the worker then wakes its
+      // opener as it always did: a duplicate at worst.
+      waitingForAnswer.dispose();
+      workerWakeSuppression.clear(target.id);
+    }
+  }
   if (!facade.clankerMode(opened.id)) return deliveryResult;
 
   const hint = input.steerAvailable

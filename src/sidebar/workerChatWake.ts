@@ -39,6 +39,68 @@ const NOTICE_PREFIX = '[Forge notice] Worker chat "';
 const NOTICE_MIDDLE = '" (';
 const NOTICE_SUFFIX = '. Read it with message_chat view.';
 
+/**
+ * Workers whose first answer is being read back as the tool result of the
+ * `message_chat action:new` that opened them (`AGENT_HANDOFF_SIMPLIFY_PLAN.md`
+ * C3). The wake exists to tell an opener "your worker has something for you";
+ * when the opener is already sitting on that answer, a second copy of it is a
+ * second turn for a job that has no owner to read it.
+ *
+ * In memory only — the ledger row for this artifact says so — and cleared when
+ * the wait ends by answer, by any outcome kind, or by the parent's abort, in a
+ * `finally`. A process that dies mid-wait loses the mark, and the worker then
+ * wakes its opener as today: a duplicate at worst, never a lost answer.
+ */
+const awaitedWorkers = new Set<string>();
+
+export const workerWakeSuppression = {
+  suppress(workerId: string): void {
+    awaitedWorkers.add(workerId);
+  },
+  clear(workerId: string): void {
+    awaitedWorkers.delete(workerId);
+  },
+  isSuppressed(workerId: string): boolean {
+    return awaitedWorkers.has(workerId);
+  },
+};
+
+/** What an awaited worker wait can end on: the settled outcome, or the parent's
+ *  abort, which is the one thing that can end it before the worker settles. */
+export type AwaitedWorkerTurn = ForgeRequestOutcome | { kind: 'aborted' };
+
+/**
+ * Resolve when this conversation's full request chain settles, or when the
+ * parent's abort signal fires — whichever happens first, with no timer of its
+ * own (`UnattendedJobMeta` has no timeout, and a relayed bus turn is unattended
+ * too, so the parent turn is the only bound there).
+ *
+ * `dispose()` must run whatever the outcome: an undisposed listener is a closure
+ * over this chat that outlives it.
+ */
+export function awaitConversationSettled(
+  conversationId: string,
+  signal?: AbortSignal,
+): { promise: Promise<AwaitedWorkerTurn>; dispose(): void } {
+  let finish: (value: AwaitedWorkerTurn) => void = () => {};
+  const promise = new Promise<AwaitedWorkerTurn>((resolve) => {
+    finish = resolve;
+  });
+  const subscription = subscribeConversationSettled((settledId, outcome) => {
+    if (settledId === conversationId) finish(outcome);
+  });
+  const onAbort = (): void => finish({ kind: 'aborted' });
+  if (signal?.aborted) onAbort();
+  else signal?.addEventListener('abort', onAbort, { once: true });
+  return {
+    promise,
+    dispose: () => {
+      subscription.dispose();
+      signal?.removeEventListener('abort', onAbort);
+    },
+  };
+}
+
 function wakeText(worker: ConversationRuntime, outcome: 'completed' | 'failed'): string {
   const workerId = worker.id.slice(0, 80);
   const fixedLength =
@@ -64,6 +126,9 @@ export function createWorkerChatWake(deps: {
     if (!worker) return;
     const openerId = worker.opened_by;
     if (!openerId || (outcome.kind !== 'completed' && outcome.kind !== 'failed')) return;
+    // C3: this worker's answer is already in its opener's hands as the result of
+    // the `new` that opened it, so the wake would be the same text twice.
+    if (workerWakeSuppression.isSuppressed(worker.id)) return;
     if (!conversations.some((conversation) => conversation.id === openerId)) {
       const message = `[worker-chat-wake] dropped worker ${worker.id}: opener ${openerId} is no longer open`;
       if (deps.logDrop) deps.logDrop(message);
