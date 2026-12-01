@@ -104,8 +104,18 @@ export function makeAskUserTool(
                     items: {
                       type: 'object',
                       properties: {
-                        label: { type: 'string', maxLength: 80 },
-                        description: { type: 'string', maxLength: 500 },
+                        label: {
+                          type: 'string',
+                          maxLength: 80,
+                          description:
+                            'The choice as the user sees it; their pick comes back as this text.',
+                        },
+                        description: {
+                          type: 'string',
+                          maxLength: 500,
+                          description:
+                            'What picking this option leads to, shown underneath the label.',
+                        },
                         exclusive: {
                           type: 'boolean',
                           description:

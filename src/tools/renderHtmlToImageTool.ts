@@ -130,8 +130,19 @@ export function makeRenderHtmlToImageTool(deps: RenderHtmlDeps): RegisteredTool 
               items: {
                 type: 'object',
                 properties: {
-                  key: { type: 'string', enum: [...PREVIEW_KEY_NAMES] },
-                  hold_ms: { type: 'integer', minimum: 0, maximum: 3000 },
+                  key: {
+                    type: 'string',
+                    enum: [...PREVIEW_KEY_NAMES],
+                    description:
+                      'The key to press, by name: a letter, Enter, Tab, ArrowDown, and so on.',
+                  },
+                  hold_ms: {
+                    type: 'integer',
+                    minimum: 0,
+                    maximum: 3000,
+                    description:
+                      'How long to hold the key down, in milliseconds; 0 is a quick press.',
+                  },
                 },
                 required: ['key', 'hold_ms'],
                 additionalProperties: false,
