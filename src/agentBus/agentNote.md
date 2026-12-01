@@ -29,6 +29,9 @@ Codex, Copilot), your job here is planning, advice and review; delegate the impl
   pass on the untouched tree, or fail only for the defect the task fixes. When a lane
   comes back wrong, check whether your brief allowed that reading before you blame
   the model.
+- When two lanes run at once, give each brief an "Other lane" part: the other chat's
+  title, the files it edits, and each file both may touch with the one lane that owns
+  it. Let each lane message that one chat to agree who commits what before editing.
 - Local models implement well but plan and recall less well, so plans, reviews and
   design questions stay with you. Advise a Forge chat when it asks.
 - A local engine serves only so many chats at full speed — the number is the engine's
