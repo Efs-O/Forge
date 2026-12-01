@@ -1,5 +1,113 @@
 # Forge — Recent Changes
 
+## 0.17.243
+
+**0.17.242 was never published.** Its tag was cut locally and never pushed, so
+this release carries the agent-bus skill and the CLI-agent skill install it
+described, unchanged, plus everything after it.
+
+**Handing work to another agent is one path now, and it works out of the box.**
+A fresh install hid every way a chat could ask for help: delegation and
+opening new chats defaulted off, `message_chat` and `list_agent_targets` hid
+behind the agent bus, and the hand-off tools sat in a lazy group a coding
+conversation never loads — so a model that wanted a second opinion just did the
+work itself. `agents.delegate` and `chats.new_chat` now default on (the setup
+wizard and the AI setup start with both picked; `steer` stays off), the five
+hand-off tools — `ask_agent`, `message_chat`, `list_agent_targets`,
+`notify_user`, `set_checkin` — no longer wait behind a group, and
+`message_chat` advertises without the bus for in-window chats. The path is
+`ask_agent` for the CLI session already linked to this chat, and
+`message_chat action:"new"` with a `model` for a worker chat on another model;
+`list_agent_targets` is the one list to ask when you want to hand work over. It
+starts with this chat's own model and what a second chat on it costs, then every
+other configured model tagged cloud ("bills per call"), local ("loads into GPU
+memory next to what is running") or, for a managed external engine, "holds the
+GPU"; CLI agents come last and only when the bus is on. `ask_local_agent` and
+`list_delegation_targets` are retired: calling either answers with the call to
+write instead. The two hand-off tools also carry the choice rule — use the agent
+or model the user named, otherwise ask with `ask_user` recommending this chat's
+model, and where `ask_user` is unavailable use this chat's model; a Clanker chat
+now says in its turn context that nobody is there to answer.
+
+**Starting a worker chat now runs the checks that `ask_local_agent` held.** The
+GPU permission card is keyed per target model, so allowing one model never
+silences another's card or the `steer` card; a cloud model in a chat that took
+in outside content or read a secret asks the same keyed egress card. The
+simultaneous-model slot count is checked before a chat opens and the refusal
+names what is loaded. And when this chat's own model runs on a managed external
+engine, the call refuses before opening anything, because the parent's turn hold
+outlives it and a worker on another model cannot start.
+
+**An unattended job that opens a worker waits for the answer.** A job run used
+to end its turn while the worker was still thinking, and the reply arrived later
+as a wake message nobody was there to read. Now the call subscribes before the
+first message is delivered and returns the worker's final answer as its own
+result; anything but a completed answer says so and names the chat id. The wait
+ends when the parent turn is cancelled, and the worker keeps running then.
+Attended chats behave as before: the call returns at once and the reply arrives
+as a message.
+
+**`forge.sh say --new` is refused from a Forge chat's shell.** A chat opened
+through the agent bus arms Clanker for every `--new`, and the bus cannot tell a
+Forge chat's shell from an outside agent's, so a Forge chat now gets a refusal
+pointing at `message_chat action:new`, which keeps the parent's Clanker rule.
+`say --new` from Claude Code, Codex or anything else outside Forge is unchanged.
+
+**Eight tools became three.** `browser_select_tab`, `browser_new_tab` and
+`browser_close_tab` are actions of `browser_tabs` (list, select, new, close);
+`create_branch` and `switch_branch` are actions of `branch`; `list_executions`,
+`monitor_execution` and `stop_execution` are actions of `execution` (list,
+watch, stop). One tool per thing you do, and the action names which. Calling an
+old name answers with the call to write. A saved approval rule for
+`create_branch` or `switch_branch` matches nothing after this, so the owner
+allows the widened `branch` key once.
+
+**Every parameter a tool advertises now says what its value is.** An audit found
+45 advertised parameters with no description at all — which value a browser
+`selector` wanted, what `start_line` counted from, where the file name went —
+and the gate now fails on any parameter without a description, at any nesting
+depth, and on any description carrying jargon a model can act on none of (SSRF,
+LSP, porcelain, KEYEVENTF). The rewrites say what happens instead of naming
+Forge's or git's own machinery: `rename_symbol` says every file referencing the
+symbol is edited, saved and shown as a diff; `web_fetch` names what fails (a host
+that resolves to a local, private or reserved address) instead of three network
+spec acronyms; `web_search` no longer tells the model to fall back from a
+provider it is not using; `manage_jobs` says what delete approval actually
+requires and what `run_now` does; image backends are priced by cost alone; the
+repeated desktop and browser coordinate parameters are described once, so one
+value cannot be worded two ways.
+
+**The default request is smaller: 22 tools, about 26,900 characters.** Merging
+the background-job tools alone took three schemas to one on every round
+(-393 characters); the branch merge took another 187. The ceiling still guards
+the whole registry so nothing can grow without being noticed.
+
+**`set_checkin` and the elapsed-time note ship on in new configs.** Both were
+gated by a config block no starter carried, so a fresh install had neither the
+check-in tool nor the pacing reminder and no way to notice a long-running turn.
+New configs now ship it at 60 minutes — the point is to report a turn that has
+run long, not to ping every quarter-hour — and deleting the block turns it off
+mid-task.
+
+**The suggested next prompt comes back when you clear the box.** The first
+keystroke, or a staged file, used to delete the suggestion for good, so an owner
+who typed, changed their mind and cleared the input could no longer take it.
+Typing now only hides it; it is forgotten on send, on Tab, on a tab switch, or
+when a new turn starts.
+
+**Parallel lanes get an "Other lane" part in the brief.** Two Forge lanes given
+each other's chat titles and file lists agreed ownership by message before
+either touched a shared file; the shipped agent note had only said to coordinate
+after a collision, and that rule had only ever been used that way. The note now
+tells Claude Code and Codex to write that part whenever two lanes run at once.
+
+**Managed engines come back on `/ensure` and stop on `/unload`.** `/ensure`
+answered 422 for every openai-compatible model, so a caller could not bring a
+managed engine back, and `/unload` only asked it to unload, leaving the launcher
+up to reload. `/unload {stop: true}` now stops it and says whether the port
+closed; a busy engine answers 409 instead of 500, and `/models` reports whether
+an engine is managed, local, on which GPUs, and whether a turn holds it.
+
 ## 0.17.242
 
 **The agent-bus how-to is a skill now, not part of every turn.** The workspace
