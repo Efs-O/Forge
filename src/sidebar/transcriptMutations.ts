@@ -23,7 +23,10 @@ export interface UserPromptOptions {
   /** Creation time shared with the optimistic webview row, when supplied. */
   createdAt?: number;
   internal?: boolean;
-  /** Non-user prompts never become editable drafts on refusal. */
+  /** Non-user prompts never become editable drafts on refusal, and are stamped
+   *  on the transcript so a later turn can tell who delivered them — the
+   *  agent-bus reply lifecycle reads `{ kind: 'background-exit' }` here to
+   *  recognise a background job's exit wake. */
   origin?: MidTurnTellOrigin;
   /** Transient delivery acknowledgement, after startup and prompt commit. */
   onStarted?: () => void;
@@ -57,6 +60,7 @@ export function appendUserPrompt(
     ...(options?.internal ? { internal: true } : {}),
     ...(options?.attachmentRefs?.length ? { attachments: options.attachmentRefs } : {}),
     ...(options?.sender ? { agentSender: options.sender } : {}),
+    ...(options?.origin ? { origin: options.origin } : {}),
   });
   // A chat named before its first prompt keeps that name: `message_chat`
   // `new_chat` names a worker after its task (`auto`), and the first prompt is

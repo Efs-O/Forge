@@ -16,6 +16,7 @@ import { getLogger } from '../util/logger';
 import { agentDisplayName, type AgentSenderMetadata } from './chatAgentLinks';
 import { deliverAgentReply, type AskAgentRuntime } from './askAgentService';
 import type { PendingAgentReply, PendingAgentReplies } from './pendingAgentReplies';
+import { withBackgroundJobPendingNotice } from './pendingAgentReplies';
 import type { ReplyCohort, ReplyCohortMember, ReplyCohorts } from './replyCohorts';
 
 const log = getLogger();
@@ -138,6 +139,10 @@ export interface AgentReplyBatchDeps {
   showWarning(message: string): void;
   /** The existing single-exchange path; never a persistence-error fallback. */
   settleOne(turn: SettlementTurn, end: BusTurnEnd): Promise<void>;
+  /** Arm the chat's `background-job` reply route for a settled exchange whose
+   *  chat still has a job running; true when armed, so the answer this group
+   *  delivers can promise the later one. Owned by `agentReplyLifecycle`. */
+  armBackgroundReply?(record: PendingAgentReply, end: BusTurnEnd): boolean;
 }
 
 export function makeAgentReplyBatch(deps: AgentReplyBatchDeps) {
@@ -292,17 +297,22 @@ export function makeAgentReplyBatch(deps: AgentReplyBatchDeps) {
   }
 
   /** One live send for the whole group, to the session the members name. */
-  async function deliverGroup(cohort: ReplyCohort, answer: string): Promise<boolean> {
+  async function deliverGroup(
+    cohort: ReplyCohort,
+    answer: string,
+    armed = false,
+  ): Promise<boolean> {
     const facade = deps.getFacade();
     const sender = cohort.members[0].pending.sender;
     const linked = facade.getAgentLink(cohort.conversationId, sender.kind);
     if (linked?.sessionId !== sender.sessionId) return false;
-    const message = groupedSettlementText(
+    const settled = groupedSettlementText(
       cohort.chatTitle,
       cohort.members.map((member) => member.exchangeId),
       cohort.end,
       answer,
     );
+    const message = armed ? withBackgroundJobPendingNotice(settled) : settled;
     try {
       if (
         await deliverAgentReply(
@@ -353,7 +363,7 @@ export function makeAgentReplyBatch(deps: AgentReplyBatchDeps) {
    * cohort that already knows its transport outcome does not send again, and the
    * cohort file is the last thing removed.
    */
-  async function settleCohort(cohort: ReplyCohort): Promise<void> {
+  async function settleCohort(cohort: ReplyCohort, armed = false): Promise<void> {
     const answer = turnAnswerText(cohort.chatTitle, cohort.end);
     for (const member of cohort.members) await expandMember(cohort, member, answer);
     let current = cohort;
@@ -374,7 +384,7 @@ export function makeAgentReplyBatch(deps: AgentReplyBatchDeps) {
       );
       for (const member of current.members) dispositions.set(member.exchangeId, false);
     } else {
-      const delivered = await deliverGroup(current, answer);
+      const delivered = await deliverGroup(current, answer, armed);
       for (const member of current.members) dispositions.set(member.exchangeId, delivered);
     }
     if (current.phase !== 'delivered' && current.phase !== 'cleaning') {
@@ -399,10 +409,13 @@ export function makeAgentReplyBatch(deps: AgentReplyBatchDeps) {
 
   async function settleGroup(records: PendingAgentReply[], end: BusTurnEnd): Promise<void> {
     const chatTitle = chatTitleFor(records[0].conversationId);
+    // Armed before the live attempt: a job that finishes during the delivery
+    // must already find the route. Newest member = the exchange the sender waits on.
+    const armed = deps.armBackgroundReply?.(records[records.length - 1], end) ?? false;
     // Before this succeeds the caller must retain the original logical outcome.
     const cohort = deps.cohorts.create({ members: records, chatTitle, end });
     try {
-      await settleCohort(cohort);
+      await settleCohort(cohort, armed);
     } catch (error) {
       deps.showWarning(
         `Forge could not finish the reply cohort ${cohort.cohortId}; it remains durable: ${messageOf(error)}`,

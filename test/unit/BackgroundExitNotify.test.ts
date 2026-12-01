@@ -26,6 +26,7 @@ import {
   NOTIFY_ON_EXIT_DESCRIPTION,
 } from '../../src/tools/backgroundExecutionTools';
 import { runningBackgroundExecutionsNotice, deliverBackgroundExitNotice, routeSidebarPrompt } from '../../src/sidebar/backgroundExitNotice';
+import type { MidTurnTellOrigin } from '../../src/agent/MidTurnInbox';
 import { unattendedConversations } from '../../src/sidebar/unattendedConversations';
 // SendPipeline logs every turn through SessionLogger; mock it so this file's
 // cancelled-turn test does not write session files.
@@ -112,6 +113,52 @@ describe('background shell exit notification', () => {
     deliverBackgroundExitNotice(notice, () => false, send, log);
     expect(send).toHaveBeenCalledTimes(1);
     expect(log).toHaveBeenCalledOnce();
+  });
+
+  // Decision 4 of `BUS_REPLY_AFTER_BACKGROUND_WAKE_PLAN.md`: the wake is marked
+  // where it is created, so nothing downstream has to recognise the notice by
+  // its wording. It reaches the prompt either way the chat is found — as the
+  // turn it starts, or as the tell that becomes one.
+  it('marks the notice it routes as this chat’s background job exiting', () => {
+    const notice = {
+      id: 'exec-marked', conversationId: 'chat', command: 'pwsh', args: ['-Command', 'Get-Date'],
+      status: 'completed' as const, exitCode: 0, error: undefined, durationMs: 1000,
+      stdoutTail: '', stderrTail: '',
+    };
+    const marker = { kind: 'background-exit' as const, jobId: 'exec-marked' };
+    const addTell = vi.fn();
+    const send = vi.fn();
+    let routed: MidTurnTellOrigin | undefined;
+    // Idle chat: the notice becomes a turn of its own.
+    deliverBackgroundExitNotice(notice, () => true, (text, id, echo, internal, origin) => {
+      routed = origin;
+      routeSidebarPrompt(text, { conversationId: id }, 'active', () => false, addTell, send, echo, internal, origin);
+    }, vi.fn());
+    expect(routed).toEqual(marker);
+    expect(send).toHaveBeenLastCalledWith(
+      expect.stringContaining('not a message from the user'),
+      undefined,
+      'chat',
+      false,
+      true,
+      undefined,
+      undefined,
+      marker,
+    );
+    // Busy chat: it waits as a tell, which carries the same marker onward.
+    send.mockClear();
+    deliverBackgroundExitNotice(notice, () => true, (text, id, echo, internal, origin) => {
+      routeSidebarPrompt(text, { conversationId: id }, 'active', () => true, addTell, send, echo, internal, origin);
+    }, vi.fn());
+    expect(send).not.toHaveBeenCalled();
+    expect(addTell).toHaveBeenLastCalledWith(
+      'chat',
+      expect.stringContaining('not a message from the user'),
+      true,
+      undefined,
+      undefined,
+      marker,
+    );
   });
 
   it('lists only this chat’s running execution ids, commands, and elapsed times', () => {

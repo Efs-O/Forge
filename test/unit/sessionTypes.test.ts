@@ -17,6 +17,7 @@ import {
   isUntitled,
   upsertHistoryConversation,
 } from '../../src/sidebar/sessionTypes';
+import { slimMsgSchema } from '../../src/sidebar/slimPersist';
 import {
   countDisplayMessages,
   displayPersistMessages,
@@ -438,6 +439,37 @@ describe('sessionTypes', () => {
       { role: 'tool', content: 'result', tool_call_id: 'call_1', name: 'ask_local_agent' },
     ];
     expect(chatMessagesFromSlim(slimPersistMessages(messages))).toEqual(messages);
+  });
+
+  // The background-job reply route recognises a job's exit wake by this marker,
+  // so it has to survive a reload: a chat that restarts between the notice and
+  // the wake must still answer the sender, not treat the turn as the owner's.
+  it('keeps the delivered-prompt origin of a user turn across the slim round trip', () => {
+    const messages: ChatMessage[] = [
+      {
+        role: 'user',
+        content: '[Forge notice — not a message from the user] Background job exec-1 finished.',
+        createdAt: 1_700_000_000_000,
+        internal: true,
+        origin: { kind: 'background-exit', jobId: 'exec-1' },
+      },
+    ];
+    const slim = slimPersistMessages(messages);
+    expect(slim).toEqual([expect.objectContaining({ origin: { kind: 'background-exit', jobId: 'exec-1' } })]);
+    expect(slimMsgSchema.safeParse(slim[0]).success).toBe(true);
+    expect(chatMessagesFromSlim(slim)).toEqual(messages);
+    // A chat message from another chat carries its own origin, and a typed turn
+    // carries none.
+    expect(
+      chatMessagesFromSlim(
+        slimPersistMessages([{ role: 'user', content: 'hi', origin: { kind: 'chat' } }]),
+      ),
+    ).toEqual([{ role: 'user', content: 'hi', origin: { kind: 'chat' } }]);
+    expect(
+      chatMessagesFromSlim(slimPersistMessages([{ role: 'user', content: 'typed by the owner' }]))
+        .at(-1)
+        ?.origin,
+    ).toBeUndefined();
   });
 
   it('closes an in-flight tool call as unknown when a session reloads', () => {

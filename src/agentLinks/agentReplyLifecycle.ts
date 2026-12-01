@@ -11,6 +11,11 @@ import {
 import { writeFileAtomicSync } from '../util/atomicWrite';
 import type { ForgeHostFacade } from '../sidebar/ForgeHostFacade';
 import type { PendingAgentReply, PendingAgentReplies } from './pendingAgentReplies';
+import {
+  backgroundJobReplyRoute,
+  recoveryReplyVerdict,
+  withBackgroundJobPendingNotice,
+} from './pendingAgentReplies';
 import type { AskAgentRuntime } from './askAgentService';
 import { deliverAgentReply } from './askAgentService';
 import {
@@ -59,8 +64,26 @@ export function makeAgentReplyLifecycle(options: {
   getFacade(): ForgeHostFacade;
   isOwnerAlive?: (pid: number) => boolean;
   showWarning: (message: string) => void;
+  /** True when one of this chat's background jobs is still running. Injected,
+   *  because the manager is a singleton in `src/tools` and `src/agentLinks`
+   *  imports none. Absent means "never", which is how every existing caller runs. */
+  hasRunningBackgroundJobs?: (conversationId: string) => boolean;
 }) {
   const logPaths = busLogPaths(options.root);
+  const jobsRunning = (conversationId: string): boolean =>
+    options.hasRunningBackgroundJobs?.(conversationId) ?? false;
+  /** A bus turn that settled `completed` while the chat still has a job running
+   *  promises that job's answer too, so the chat keeps a `background-job` route
+   *  for the turn its exit notice wakes; a cancelled or failed turn promises
+   *  nothing and arms nothing. Returns whether it armed, so the caller can end
+   *  the reply it sends with the sentence that promises the later answer. */
+  const armBackgroundReply = (record: PendingAgentReply, end: BusTurnEnd): boolean => {
+    if (end.kind !== 'completed' || !jobsRunning(record.conversationId)) return false;
+    options
+      .getFacade()
+      .setRecoveryReplyRoute(record.conversationId, backgroundJobReplyRoute(record));
+    return true;
+  };
   const handlers = {
     onConversationTurnFinished: async (conversationId: string, end: BusTurnEnd): Promise<void> => {
       const facade = options.getFacade();
@@ -83,13 +106,19 @@ export function makeAgentReplyLifecycle(options: {
         .slice()
         .reverse()
         .find((message) => message.role === 'user');
+      // A `background-job` route answers only the turn a finished job's exit
+      // notice started, and that prompt is Forge's own, so `internal` is
+      // expected there; a restart route answers the owner and never a notice.
+      const backgroundRoute = route.reason === 'background-job';
       if (
         !lastUserMessage ||
-        lastUserMessage.internal ||
         lastUserMessage.midTurn ||
         lastUserMessage.agentSender ||
         lastUserMessage.createdAt === undefined ||
-        lastUserMessage.createdAt <= route.createdAt
+        lastUserMessage.createdAt <= route.createdAt ||
+        (backgroundRoute
+          ? lastUserMessage.origin?.kind !== 'background-exit'
+          : lastUserMessage.internal)
       )
         return;
       const chatTitle = facade
@@ -132,22 +161,29 @@ export function makeAgentReplyLifecycle(options: {
             'Forge reply was not seen live; it is available with forge.sh read-verdict.',
           );
         }
+        const ts = Date.now();
+        const verdict = recoveryReplyVerdict(route, ts, delivered);
         await appendEvent(logPaths, {
-          eventId: `recovery-verdict-${route.exchangeId}`,
-          ts: Date.now(),
+          eventId: verdict.eventId,
+          ts,
           exchangeId: route.exchangeId,
           workspace: route.workspace,
           conversation: route.conversationId,
           from: route.sender.kind,
           type: 'verdict',
           state: 'completed',
-          detail: delivered
-            ? 'recovery reply delivered to the live sender session'
-            : 'recovery reply retained for read-verdict',
+          detail: verdict.detail,
         });
         recorded = true;
       } finally {
-        if (recorded) facade.setRecoveryReplyRoute(conversationId, undefined);
+        if (recorded) {
+          // Keep the route while the chat still has a job running, so the next
+          // wake answers too, counting the 24 hours from this delivery. A wake
+          // the owner stopped owes nothing further, and clears it.
+          if (backgroundRoute && end.kind !== 'cancelled' && jobsRunning(conversationId))
+            facade.setRecoveryReplyRoute(conversationId, { ...route, createdAt: Date.now() });
+          else facade.setRecoveryReplyRoute(conversationId, undefined);
+        }
       }
     },
     onAgentTurnStarted: (turn: {
@@ -191,15 +227,21 @@ export function makeAgentReplyLifecycle(options: {
           ? `Forge (chat "${chatTitle}") finished without a final answer.`
           : `Forge ${end.kind}: ${end.error ?? 'no final answer'}`);
       const record = options.pending.markFinished(turn.pendingReplyId, { kind: end.kind, text });
+      // Armed before the delivery: the sentence that promises the later answer
+      // goes with this reply, and a job finishing during it must find the route.
+      const armed = armBackgroundReply(record, end);
       const linked = facade.getAgentLink(record.conversationId, record.sender.kind);
       let delivered = false;
       if (linked?.sessionId === record.sender.sessionId) {
+        const payload = missingCompletedAnswer
+          ? text
+          : `Forge (chat "${chatTitle}") replied:\n\n${text}`;
         try {
           delivered = await deliverAgentReply(
             options.runtime,
             record.sender.kind,
             linked,
-            missingCompletedAnswer ? text : `Forge (chat "${chatTitle}") replied:\n\n${text}`,
+            armed ? withBackgroundJobPendingNotice(payload) : payload,
             new AbortController().signal,
           );
         } catch (error) {
@@ -305,6 +347,7 @@ export function makeAgentReplyLifecycle(options: {
     settleOne: async (turn, end) => {
       await handlers.onAgentTurnFinished(turn, end);
     },
+    armBackgroundReply,
   });
   return {
     ...handlers,

@@ -8,6 +8,7 @@
 import { z } from 'zod';
 import type { ChatMessage } from '../llm/types';
 import { agentSenderMetadataSchema } from '../agentLinks/chatAgentLinks';
+import { midTurnTellOriginSchema } from '../agent/MidTurnInbox';
 import { stripImageParts } from './imageParts';
 
 const toolCallSchema = z.object({
@@ -58,6 +59,9 @@ export const slimMsgSchema = z.object({
   internal: z.boolean().optional(),
   midTurn: z.boolean().optional(),
   agentSender: agentSenderMetadataSchema.optional(),
+  /** Who delivered a prompt this chat did not type. Optional, so records
+   *  written before 0.17.244 parse unchanged. */
+  origin: midTurnTellOriginSchema.optional(),
   attachments: z.array(attachmentRefSchema).optional(),
   turnContext: z.string().optional(),
 });
@@ -108,6 +112,7 @@ export function slimPersistMessages(messages: ChatMessage[]): SlimPersistMessage
       ...(m.internal ? { internal: true } : {}),
       ...(m.midTurn ? { midTurn: true } : {}),
       ...(m.agentSender ? { agentSender: m.agentSender } : {}),
+      ...(m.origin ? { origin: m.origin } : {}),
       ...(m.attachments?.length ? { attachments: m.attachments } : {}),
     });
   }
@@ -136,6 +141,7 @@ export function chatMessagesFromSlim(slim: SlimPersistMessage[]): ChatMessage[] 
     ...(m.internal ? { internal: true } : {}),
     ...(m.midTurn ? { midTurn: true } : {}),
     ...(m.agentSender ? { agentSender: m.agentSender } : {}),
+    ...(m.origin ? { origin: m.origin } : {}),
     ...(m.attachments?.length ? { attachments: m.attachments } : {}),
   }));
 }

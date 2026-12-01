@@ -4,6 +4,7 @@
  * second copy of a tell that could be delivered out of order.
  */
 
+import { z } from 'zod';
 import type { ChatMessage } from '../llm/types';
 
 export interface MidTurnTell {
@@ -18,7 +19,22 @@ export interface MidTurnTell {
   sendNow?: boolean;
 }
 
-export type MidTurnTellOrigin = { kind: 'chat' } | { kind: 'worker-wake'; workerId: string };
+/**
+ * Who delivered a prompt that this chat did not type. The schema is the type's
+ * only home: `slimPersist` validates the copy it writes for the transcript
+ * against this, so a variant added here cannot land in a chat that reloads as
+ * an unparseable session.
+ */
+export const midTurnTellOriginSchema = z.union([
+  z.object({ kind: z.literal('chat') }).strict(),
+  z.object({ kind: z.literal('worker-wake'), workerId: z.string().min(1) }).strict(),
+  // The chat's own background job finished, and its exit notice started (or
+  // queued) this turn. Carried to the stored user message, so the agent-bus
+  // reply lifecycle can tell a wake from an owner's message without matching
+  // the notice's text — see `BUS_REPLY_AFTER_BACKGROUND_WAKE_PLAN.md` decision 4.
+  z.object({ kind: z.literal('background-exit'), jobId: z.string().min(1) }).strict(),
+]);
+export type MidTurnTellOrigin = z.infer<typeof midTurnTellOriginSchema>;
 
 /**
  * What a drain at a tool-round gap returns: the messages to inject into the

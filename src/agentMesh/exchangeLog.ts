@@ -202,7 +202,23 @@ export function appendEvent(
           event.type === 'verdict' &&
           event.eventId === `recovery-verdict-${event.exchangeId}` &&
           event.state === 'completed';
-        if (isTerminal(current) && !isWakeAfterVerdict && !isRecoveryVerdict) return false; // terminal except its wake row and the one recovery-route verdict
+        // A `background-job` reply route answers once per job wake, each with
+        // its own `background-verdict-<exchange>-<ts>` row, after the settled
+        // bus turn already completed the exchange. Those rows are the record of
+        // which of those later replies reached its session, so the terminal gate
+        // must not swallow them.
+        const isBackgroundVerdict =
+          current === 'completed' &&
+          event.type === 'verdict' &&
+          event.state === 'completed' &&
+          event.eventId.startsWith(`background-verdict-${event.exchangeId}-`);
+        if (
+          isTerminal(current) &&
+          !isWakeAfterVerdict &&
+          !isRecoveryVerdict &&
+          !isBackgroundVerdict
+        )
+          return false; // terminal except its wake row and the route verdicts it answers
         // A `verdict` event completes an exchange whose answer is supplied by
         // an agent session, whether its progress reached started or stayed at
         // accepted/observed until the agent writes its verdict

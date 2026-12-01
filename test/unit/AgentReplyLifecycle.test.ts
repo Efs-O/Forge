@@ -19,6 +19,8 @@ import {
 } from '../../src/agentLinks/pendingAgentReplies';
 import type { ForgeHostFacade } from '../../src/sidebar/ForgeHostFacade';
 import type { AgentLink, AgentSenderMetadata } from '../../src/agentLinks/chatAgentLinks';
+import type { ChatMessage } from '../../src/llm/types';
+import type { RecoveryReplyRoute } from '../../src/agentLinks/pendingAgentReplies';
 
 const sender: AgentSenderMetadata = {
   kind: 'claude',
@@ -485,6 +487,360 @@ describe('inbound agent reply lifecycle', () => {
       ).resolves.toBeUndefined();
       expect(sendLive).toHaveBeenCalledTimes(1);
     } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// `BUS_REPLY_AFTER_BACKGROUND_WAKE_PLAN.md`: a bus turn that ends while the
+// chat still has a background job running keeps a `background-job` route, and
+// the answer the job's exit notice wakes is delivered to the same sender.
+// ---------------------------------------------------------------------------
+
+/** The sentence decision 3 appends to the first reply after arming, pinned once
+ *  here so each test can compare the whole delivered text. */
+const BACKGROUND_PROMISE =
+  'Forge: this chat still has a background job running. The answer it writes when the job finishes will be delivered here too.';
+
+/** The stored user turn a finished job's exit notice leaves behind, in the shape
+ *  `routeSidebarPrompt` → `appendUserPrompt` writes it: Forge's own notice, and
+ *  marked as such rather than recognised from its wording (decision 4). */
+function exitWake(jobId: string, createdAt: number): ChatMessage {
+  return {
+    role: 'user',
+    content: `[Forge notice — not a message from the user] Background job ${jobId} finished.`,
+    createdAt,
+    internal: true,
+    origin: { kind: 'background-exit', jobId },
+  };
+}
+
+/** The same window as `fixture`, plus the two things this feature needs and the
+ *  older fixture does not carry: the set of running job ids the lifecycle is
+ *  told about through its injected check, and a transcript the test writes, so
+ *  its last user message can be a job's exit wake or the owner's own turn. */
+function wakeFixture(
+  root: string,
+  options: { live?: boolean; clock?: () => number } = {},
+) {
+  const notices: string[] = [];
+  const running = new Set<string>();
+  let recoveryReplyRoute: RecoveryReplyRoute | undefined;
+  let messages: ChatMessage[] = [];
+  const sendLive = vi.fn(async (_kind, _link, _text, _signal, purpose) => {
+    expect(purpose).toBe('reply');
+    return { status: 'completed' as const, finalText: '' };
+  });
+  const live = options.live ?? true;
+  const runtime = {
+    isLive: vi.fn(async () => live),
+    sendLive,
+  } as unknown as AskAgentRuntime;
+  const facade = {
+    status: () => ({ conversations: [{ id: 'chat-1', title: 'Review chat' }] }),
+    getAgentLink: () => linked,
+    showConversationNotice: (_id: string, notice: string) => notices.push(notice),
+    getConversation: () => ({ id: 'chat-1', recoveryReplyRoute, messages }),
+    setRecoveryReplyRoute: (_id: string, route: RecoveryReplyRoute | undefined) => {
+      recoveryReplyRoute = route;
+      return true;
+    },
+  } as unknown as ForgeHostFacade;
+  const pending = new PendingAgentReplies(root, options.clock ?? Date.now, 90001);
+  const lifecycle = makeAgentReplyLifecycle({
+    root,
+    workspaceRoot: '/workspace',
+    pending,
+    runtime,
+    getFacade: () => facade,
+    hasRunningBackgroundJobs: (conversationId) => conversationId === 'chat-1' && running.size > 0,
+    showWarning: (message) => notices.push(message),
+  });
+  return {
+    pending,
+    lifecycle,
+    notices,
+    sendLive,
+    getRoute: () => recoveryReplyRoute,
+    setRoute: (route: RecoveryReplyRoute | undefined) => {
+      recoveryReplyRoute = route;
+    },
+    setMessages: (next: ChatMessage[]) => {
+      messages = next;
+    },
+    setRunning: (...ids: string[]) => {
+      running.clear();
+      for (const id of ids) running.add(id);
+    },
+    finishJob: (id: string) => running.delete(id),
+  };
+}
+
+/** Settle the bus turn that starts the job, through the single-exchange path. */
+async function settleBusTurn(
+  state: ReturnType<typeof wakeFixture>,
+  finalText = 'Started the run; I will report when it finishes.',
+) {
+  const record = state.pending.create(sender, 'chat-1', '/workspace');
+  await state.lifecycle.onAgentTurnFinished(
+    { pendingReplyId: record.exchangeId, targetConversationId: 'chat-1', sender },
+    { kind: 'completed', finalText },
+  );
+  return record;
+}
+
+describe('the background-job reply route', () => {
+  it('arms the route and ends the first reply with the promise of the later answer', async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-agent-reply-wake-arm-'));
+    try {
+      const state = wakeFixture(root);
+      state.setRunning('exec-1');
+      const record = await settleBusTurn(state);
+      expect(state.getRoute()).toEqual({
+        exchangeId: record.exchangeId,
+        sender,
+        conversationId: 'chat-1',
+        workspace: '/workspace',
+        createdAt: expect.any(Number),
+        reason: 'background-job',
+      });
+      // Whole text: this is what the sender reads, and the sentence is the only
+      // thing that tells it the exchange is not closed yet.
+      expect(state.sendLive.mock.calls[0]?.[2]).toBe(
+        'Forge (chat "Review chat") replied:\n\n' +
+          'Started the run; I will report when it finishes.\n\n' +
+          BACKGROUND_PROMISE,
+      );
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('delivers the answer a job exit wake writes to the same sender, and clears the route when nothing is left', async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-agent-reply-wake-deliver-'));
+    try {
+      const state = wakeFixture(root);
+      state.setRunning('exec-1');
+      const record = await settleBusTurn(state);
+      state.finishJob('exec-1');
+      state.setMessages([exitWake('exec-1', Date.now() + 60_000)]);
+      await state.lifecycle.onConversationTurnFinished('chat-1', {
+        kind: 'completed',
+        finalText: 'The run finished clean: 3 files changed.',
+      });
+      expect(state.sendLive.mock.calls[1]?.[2]).toBe(
+        'Forge (chat "Review chat") replied:\n\nThe run finished clean: 3 files changed.',
+      );
+      const events = eventsFor(root, record.exchangeId);
+      const background = events.filter(
+        (event) => event.type === 'verdict' && String(event.eventId).startsWith('background-verdict-'),
+      );
+      expect(background).toHaveLength(1);
+      expect(background[0]).toMatchObject({
+        exchangeId: record.exchangeId,
+        detail: 'background-job reply delivered to the live sender session',
+      });
+      expect(state.getRoute()).toBeUndefined();
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('keeps the route for a second job and clears it only after the last wake', async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-agent-reply-wake-two-jobs-'));
+    let clock = 1_000_000;
+    const now = vi.spyOn(Date, 'now').mockImplementation(() => clock);
+    try {
+      const state = wakeFixture(root, { clock: () => clock });
+      state.setRunning('exec-1', 'exec-2');
+      const record = await settleBusTurn(state);
+      const armedAt = state.getRoute()?.createdAt;
+      expect(armedAt).toBe(clock);
+      state.finishJob('exec-1');
+      clock += 5_000;
+      state.setMessages([exitWake('exec-1', clock)]);
+      await state.lifecycle.onConversationTurnFinished('chat-1', {
+        kind: 'completed',
+        finalText: 'First job done.',
+      });
+      // Still armed, and its 24-hour clock counts from this delivery (decision 6).
+      expect(state.getRoute()).toMatchObject({ reason: 'background-job', createdAt: clock });
+      expect(state.sendLive).toHaveBeenCalledTimes(2);
+      state.finishJob('exec-2');
+      clock += 5_000;
+      state.setMessages([exitWake('exec-2', clock)]);
+      await state.lifecycle.onConversationTurnFinished('chat-1', {
+        kind: 'completed',
+        finalText: 'Second job done.',
+      });
+      expect(state.getRoute()).toBeUndefined();
+      expect(state.sendLive.mock.calls.slice(1).map((call) => call[2])).toEqual([
+        'Forge (chat "Review chat") replied:\n\nFirst job done.',
+        'Forge (chat "Review chat") replied:\n\nSecond job done.',
+      ]);
+      // One row per delivery: a single event id per exchange would let the log's
+      // dedupe swallow the second answer.
+      const ids = eventsFor(root, record.exchangeId)
+        .filter((event) => String(event.eventId).startsWith('background-verdict-'))
+        .map((event) => event.eventId);
+      expect(new Set(ids).size).toBe(2);
+    } finally {
+      now.mockRestore();
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('does not send an owner-typed turn to the sender while the route is armed', async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-agent-reply-wake-owner-'));
+    try {
+      const state = wakeFixture(root);
+      state.setRunning('exec-1');
+      await settleBusTurn(state);
+      state.setMessages([
+        { role: 'user', content: 'Actually, stop watching it.', createdAt: Date.now() + 60_000 },
+      ]);
+      await state.lifecycle.onConversationTurnFinished('chat-1', {
+        kind: 'completed',
+        finalText: 'Stopped.',
+      });
+      expect(state.sendLive).toHaveBeenCalledTimes(1); // only the settled bus turn
+      expect(state.getRoute()?.reason).toBe('background-job');
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('retains a background wake for read-verdict when the sender is not live', async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-agent-reply-wake-offline-'));
+    try {
+      const state = wakeFixture(root, { live: false });
+      state.setRunning('exec-1');
+      const record = await settleBusTurn(state);
+      state.finishJob('exec-1');
+      state.setMessages([exitWake('exec-1', Date.now() + 60_000)]);
+      await state.lifecycle.onConversationTurnFinished('chat-1', {
+        kind: 'completed',
+        finalText: 'The run finished clean.',
+      });
+      expect(state.sendLive).not.toHaveBeenCalled();
+      const paths = { root, inbox: '', outbox: '', endpoint: '', script: '' };
+      expect(readVerdictArtifact(paths, record.exchangeId, 'claude')).toContain(
+        'The run finished clean.',
+      );
+      expect(
+        eventsFor(root, record.exchangeId).at(-1)?.detail,
+      ).toBe('background-job reply retained for read-verdict');
+      expect(state.notices.some((notice) => notice.includes('not seen live'))).toBe(true);
+      expect(state.getRoute()).toBeUndefined();
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('arms nothing and sends nothing extra when the chat has no running job', async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-agent-reply-wake-idle-'));
+    try {
+      const state = wakeFixture(root);
+      const record = await settleBusTurn(state, 'All done, nothing running.');
+      expect(state.getRoute()).toBeUndefined();
+      expect(state.sendLive.mock.calls[0]?.[2]).toBe(
+        'Forge (chat "Review chat") replied:\n\nAll done, nothing running.',
+      );
+      expect(
+        eventsFor(root, record.exchangeId).filter((event) =>
+          String(event.eventId).startsWith('background-verdict-'),
+        ),
+      ).toEqual([]);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it.each([
+    ['cancelled', { kind: 'cancelled' as const, error: 'stopped by the owner' }],
+    ['failed', { kind: 'failed' as const, error: 'provider failed' }],
+  ])('arms nothing for a %s bus turn, which promises no later answer', async (_kind, end) => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), `forge-agent-reply-wake-${_kind}-`));
+    try {
+      const state = wakeFixture(root);
+      state.setRunning('exec-1');
+      const record = state.pending.create(sender, 'chat-1', '/workspace');
+      await state.lifecycle.onAgentTurnFinished(
+        { pendingReplyId: record.exchangeId, targetConversationId: 'chat-1', sender },
+        end,
+      );
+      expect(state.getRoute()).toBeUndefined();
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('leaves a restart route to the owner: a job wake message does not answer it', async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-agent-reply-wake-restart-'));
+    try {
+      const state = wakeFixture(root);
+      state.setRunning('exec-1');
+      const record = await settleBusTurn(state);
+      // Downgrade to what restart recovery writes: the same route, no `reason`.
+      state.setRoute({ ...state.getRoute()!, reason: undefined });
+      state.setMessages([exitWake('exec-1', Date.now() + 60_000)]);
+      await state.lifecycle.onConversationTurnFinished('chat-1', {
+        kind: 'completed',
+        finalText: 'not for the sender',
+      });
+      expect(state.sendLive).toHaveBeenCalledTimes(1); // only the settled bus turn
+      expect(state.getRoute()?.reason).toBeUndefined();
+      // The owner's own newer turn is what a restart route answers, unchanged.
+      state.setMessages([
+        { role: 'user', content: 'Owner follow-up', createdAt: Date.now() + 90_000 },
+      ]);
+      await state.lifecycle.onConversationTurnFinished('chat-1', {
+        kind: 'completed',
+        finalText: 'for the sender',
+      });
+      expect(state.sendLive.mock.calls[1]?.[2]).toBe(
+        'Forge (chat "Review chat") replied:\n\nfor the sender',
+      );
+      expect(state.getRoute()).toBeUndefined();
+      expect(eventsFor(root, record.exchangeId).at(-1)?.detail).toBe(
+        'recovery reply delivered to the live sender session',
+      );
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('arms the route the same way through the batch/cohort settle path', async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-agent-reply-wake-cohort-'));
+    let clock = 1_000_000;
+    const now = vi.spyOn(Date, 'now').mockImplementation(() => clock);
+    try {
+      const state = wakeFixture(root, { clock: () => clock });
+      state.setRunning('exec-1');
+      const first = state.pending.create(sender, 'chat-1', '/workspace');
+      clock += 1_000;
+      const second = state.pending.create(sender, 'chat-1', '/workspace');
+      await state.lifecycle.onAgentTurnsFinished(
+        [
+          { pendingReplyId: first.exchangeId, targetConversationId: 'chat-1', sender },
+          { pendingReplyId: second.exchangeId, targetConversationId: 'chat-1', sender },
+        ],
+        { kind: 'completed', finalText: 'one answer for both' },
+      );
+      // The newest member is the exchange the sender is still waiting on, and
+      // every member of the group shares this chat and sender.
+      expect(state.getRoute()).toMatchObject({
+        exchangeId: second.exchangeId,
+        reason: 'background-job',
+      });
+      expect(state.sendLive.mock.calls[0]?.[2]).toBe(
+        `Forge (chat "Review chat") settled 2 exchanges (completed):\n` +
+          `${first.exchangeId}\n${second.exchangeId}\n\none answer for both\n\n` +
+          BACKGROUND_PROMISE,
+      );
+    } finally {
+      now.mockRestore();
       fs.rmSync(root, { recursive: true, force: true });
     }
   });

@@ -1,5 +1,6 @@
 export type Role = 'system' | 'user' | 'assistant' | 'tool';
 import type { AgentSenderMetadata } from '../agentLinks/chatAgentLinks';
+import type { MidTurnTellOrigin } from '../agent/MidTurnInbox';
 
 interface ContentPartText {
   type: 'text';
@@ -68,6 +69,15 @@ export interface ChatMessage {
   midTurn?: boolean;
   /** Session identity for a prompt received from an agent. */
   agentSender?: AgentSenderMetadata;
+  /**
+   * Who delivered this user turn when the chat's own owner did not type it:
+   * another chat, a worker wake, or this chat's finished background job.
+   * Forge-only presentation and routing metadata, like `agentSender`: no
+   * provider serializer reads it. The `{ kind: 'background-exit' }` form is
+   * what lets the agent-bus reply lifecycle recognise a job's exit wake turn
+   * without matching the notice's wording.
+   */
+  origin?: MidTurnTellOrigin;
   /** The Layer C block this user turn was sent with, rendered once at turn start. */
   turnContext?: string;
 }

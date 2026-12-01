@@ -399,7 +399,7 @@ export function forgeInboundPrompt(
     : sender.title;
   const title = bare.replaceAll('"', '\\"');
   const footer = deliverable
-    ? `From ${label} session "${title}". Your final answer is delivered to it automatically.`
+    ? `From ${label} session "${title}". Your final answer is delivered to it automatically, and so is the answer you write after a background job you started here finishes.`
     : `From ${label} session "${title}". That session is not running on this machine, so your final answer is kept for it to read later (forge.sh read-verdict).`;
   return `**${label} says:**\n\n${text.trim()}\n\n${footer}`;
 }

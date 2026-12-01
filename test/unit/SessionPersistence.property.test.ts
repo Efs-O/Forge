@@ -342,6 +342,44 @@ describe('property: session persistence round trip', () => {
         .recoveryReplyRoute,
     ).toEqual(conversation.recoveryReplyRoute);
   });
+  // A route armed by a still-running background job rather than a restart has
+  // to survive a reload with that reason, or the woken answer would be read as
+  // a restart route and wait for an owner message that never comes.
+  it('carries a background-job reply route reason across reload', () => {
+    const conversation: ConversationRuntime = {
+      id: 'chat-wake',
+      title: 'Review chat',
+      createdAt: 1,
+      updatedAt: 2,
+      messages: [],
+      recoveryReplyRoute: {
+        exchangeId: '00000000-0000-4000-8000-000000000303',
+        sender: {
+          kind: 'claude',
+          sessionId: '00000000-0000-4000-8000-000000000101',
+          title: 'Claude review',
+        },
+        conversationId: 'chat-wake',
+        workspace: '/workspace',
+        createdAt: 3,
+        reason: 'background-job',
+      },
+    };
+    const runtime: SidebarRuntime = {
+      activeConversationId: conversation.id,
+      conversations: [conversation],
+      history: [],
+    };
+    const persisted = runtimeToPersisted(runtime);
+    expect(persisted.conversations[0]?.recovery_reply_route).toMatchObject({
+      reason: 'background-job',
+    });
+    expect(
+      persistedToRuntime(conversationPersistedSchema.parse(persisted.conversations[0]!))
+        .recoveryReplyRoute,
+    ).toEqual(conversation.recoveryReplyRoute);
+  });
+
   it('what the writer produces, the reader schema accepts', () => {
     fc.assert(
       fc.property(runtimeArb, (runtime) => {

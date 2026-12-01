@@ -162,7 +162,13 @@ export function routeSidebarPrompt(
 export function deliverBackgroundExitNotice(
   notice: BackgroundExecutionExitNotice,
   isOpen: (conversationId: string) => boolean,
-  route: (text: string, conversationId: string, echoPrompt: boolean, internal: boolean) => void,
+  route: (
+    text: string,
+    conversationId: string,
+    echoPrompt: boolean,
+    internal: boolean,
+    origin: MidTurnTellOrigin,
+  ) => void,
   logDrop: (message: string) => void,
 ): void {
   if (!isOpen(notice.conversationId)) {
@@ -171,12 +177,25 @@ export function deliverBackgroundExitNotice(
     );
     return;
   }
-  route(formatBackgroundExitNotice(notice), notice.conversationId, false, true);
+  // The marker is the point of this call: the prompt that reaches the chat is
+  // Forge's own notice, and everything downstream that needs to know it — the
+  // agent-bus reply lifecycle, which answers a job's exit wake to the sender
+  // and never an owner's message — reads this, not the wording above.
+  route(formatBackgroundExitNotice(notice), notice.conversationId, false, true, {
+    kind: 'background-exit',
+    jobId: notice.id,
+  });
 }
 
 function subscribeBackgroundExitNotices(
   isOpen: (conversationId: string) => boolean,
-  route: (text: string, conversationId: string, echoPrompt: boolean, internal: boolean) => void,
+  route: (
+    text: string,
+    conversationId: string,
+    echoPrompt: boolean,
+    internal: boolean,
+    origin: MidTurnTellOrigin,
+  ) => void,
 ): { dispose(): void } {
   return backgroundExecutionManager.onNotifiedExit((notice) =>
     deliverBackgroundExitNotice(notice, isOpen, route, (message) => logger.info(message)),
@@ -348,8 +367,10 @@ export function createSidebarPromptRouter(options: {
       internal,
       origin,
     );
-  const subscription = subscribeBackgroundExitNotices(options.isOpen, (text, id, echo) =>
-    route(text, undefined, id, echo, true),
+  const subscription = subscribeBackgroundExitNotices(
+    options.isOpen,
+    (text, id, echo, internal, origin) =>
+      route(text, undefined, id, echo, internal, undefined, undefined, origin),
   );
   const sendQueuedNow = (conversationId: string, tellId?: string): boolean => {
     if (tellId && !options.markSendNow(conversationId, tellId)) return false;

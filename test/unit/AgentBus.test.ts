@@ -356,7 +356,10 @@ describe('messages', () => {
       sessionId: '00000000-0000-4000-8000-000000000081',
       title: 'Build review',
     });
-    expect(linked).toContain('From Codex session "Build review". Your final answer is delivered to it automatically.');
+    expect(linked).toContain(
+      'From Codex session "Build review". Your final answer is delivered to it automatically, ' +
+        'and so is the answer you write after a background job you started here finishes.',
+    );
   });
 
   // An unnamed inbound link is titled `Claude session ae960211`, which the
@@ -369,7 +372,8 @@ describe('messages', () => {
     };
     expect(forgeInboundPrompt('claude', 'hi', sender)).toBe(
       '**Claude says:**\n\nhi\n\n' +
-        'From Claude session "ae960211". Your final answer is delivered to it automatically.',
+        'From Claude session "ae960211". Your final answer is delivered to it automatically, ' +
+        'and so is the answer you write after a background job you started here finishes.',
     );
   });
 
@@ -391,7 +395,9 @@ describe('messages', () => {
     // Same title, same escaping, on the promise the live sender does get.
     expect(forgeInboundPrompt('claude', 'Review the patch.', sender)).toBe(
       '**Claude says:**\n\nReview the patch.\n\n' +
-        'From Claude session "Lane \\"A\\" comms". Your final answer is delivered to it automatically.',
+        'From Claude session "Lane \\"A\\" comms". Your final answer is delivered to it ' +
+        'automatically, and so is the answer you write after a background job you started ' +
+        'here finishes.',
     );
   });
 

@@ -464,6 +464,36 @@ describe('the routes a production window registers', () => {
     expect(fs.existsSync(verdictArtifactPath(paths.root, 'x1'))).toBe(false);
   });
 
+  // A reply route a newer agent message supersedes has to say whose later
+  // replies go where. It no longer mentions "the recovered session": a route can
+  // have been armed by a background job, not a restart, and the reader is the
+  // owner of that chat, who never saw either.
+  it('names the newer sender when it drops a chat reply route', () => {
+    const notices: string[] = [];
+    const dropped: string[] = [];
+    const routeDeps = buildAgentRouteDeps({
+      ...hosts(),
+      getFacade: () =>
+        ({
+          getConversation: (conversationId: string) =>
+            conversationId === 'c1'
+              ? ({ recoveryReplyRoute: { exchangeId: 'x1' } } as never)
+              : undefined,
+          setRecoveryReplyRoute: (conversationId: string) => (dropped.push(conversationId), true),
+          showConversationNotice: (_id: string, message: string) => notices.push(message),
+        }) as unknown as ForgeHostFacade,
+    });
+    routeDeps.dropRecoveryReplyRoute!('c1');
+    expect(dropped).toEqual(['c1']);
+    expect(notices).toEqual([
+      'A newer agent message arrived in this chat, so its later replies go to the newer sender.',
+    ]);
+    // A chat with no route gets neither the clear nor the notice.
+    routeDeps.dropRecoveryReplyRoute!('c2');
+    expect(dropped).toEqual(['c1']);
+    expect(notices).toHaveLength(1);
+  });
+
   it('registers every verb forge.sh advertises, and knows no verb it does not advertise', async () => {
     const advertised = advertisedVerbs(CLIENT_SCRIPT);
     expect(advertised.length).toBeGreaterThan(10);

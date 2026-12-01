@@ -163,6 +163,49 @@ describe('exchange log (M1/M8)', () => {
     );
   });
 
+  // The background-job reply route answers once per job wake, so it writes
+  // several verdict rows after the settled turn already completed the exchange.
+  // The terminal gate keeps those (each says whether that answer reached its
+  // session) and still refuses anything else for a finished exchange.
+  it('keeps every background-route verdict a completed exchange answers, and nothing else', async () => {
+    const d = makeHost(1, 1000, new Set([1]));
+    await appendEvent(paths, ev('x1', 'created', 1), d);
+    await appendEvent(paths, ev('x1', 'accepted', 2), d);
+    await appendEvent(
+      paths,
+      { ...ev('x1', 'completed', 3), eventId: 'verdict-x1', type: 'verdict' },
+      d,
+    );
+    const first = await appendEvent(
+      paths,
+      {
+        ...ev('x1', 'completed', 4),
+        eventId: 'background-verdict-x1-4',
+        type: 'verdict',
+        detail: 'background-job reply delivered to the live sender session',
+      },
+      d,
+    );
+    const second = await appendEvent(
+      paths,
+      {
+        ...ev('x1', 'completed', 5),
+        eventId: 'background-verdict-x1-5',
+        type: 'verdict',
+        detail: 'background-job reply delivered to the live sender session',
+      },
+      d,
+    );
+    expect([first, second]).toEqual([true, true]);
+    // A stray event that is not a route verdict is still refused by terminality.
+    expect(
+      await appendEvent(paths, { ...ev('x1', 'completed', 6), type: 'verdict' }, d),
+    ).toBe(false);
+    const rows = readEvents(paths.log);
+    expect(rows.filter((row) => row.eventId.startsWith('background-verdict-'))).toHaveLength(2);
+    expect(latestStates(rows).get('x1')).toBe('completed');
+  });
+
   it('gives a past-deadline non-terminal exchange a terminal timeout event (M8)', async () => {
     const d = makeHost(1, 1000, new Set([1]));
     await appendEvent(paths, ev('x1', 'created', 1), d);

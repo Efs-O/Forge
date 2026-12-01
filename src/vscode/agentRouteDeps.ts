@@ -199,7 +199,7 @@ export function buildAgentRouteDeps(hosts: AgentRouteDepsHosts): AgentRoutesDeps
       facade.setRecoveryReplyRoute(conversationId, undefined);
       facade.showConversationNotice(
         conversationId,
-        'A newer agent message arrived in this chat, so its reply will go to the newer sender instead of the recovered session.',
+        'A newer agent message arrived in this chat, so its later replies go to the newer sender.',
       );
     },
     isFocused,

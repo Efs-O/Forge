@@ -22,6 +22,7 @@ import { PendingAgentReplies } from '../agentLinks/pendingAgentReplies';
 import { makeAskAgentRuntime } from '../agentLinks/askAgentRuntime';
 import type { AskAgentRuntime } from '../agentLinks/askAgentService';
 import { makeAgentReplyLifecycle } from '../agentLinks/agentReplyLifecycle';
+import { backgroundExecutionManager } from '../tools/BackgroundExecutionManager';
 import { abortInFlightRelays } from '../agentLinks/agentToAgentRelay';
 import { buildAgentRouteDeps } from './agentRouteDeps';
 import type { ForgeRequestOutcome } from '../sidebar/turnOutcome';
@@ -205,6 +206,11 @@ export function setupAgentMessaging(
     pending: pendingReplies,
     runtime: askRuntime,
     getFacade: () => getSidebar().getHostFacade(),
+    // The chat's own still-running jobs decide whether a settled bus turn keeps
+    // a route for the answer its exit notice wakes. Injected here, because the
+    // manager is this window's singleton and `src/agentLinks` imports none.
+    hasRunningBackgroundJobs: (conversationId) =>
+      backgroundExecutionManager.listRunningForConversation(conversationId).length > 0,
     showWarning: (message) => {
       void vscode.window.showWarningMessage(message);
     },
