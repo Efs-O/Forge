@@ -54,3 +54,35 @@ export function pointArgs(
     space: coordSpace(args) ?? 'image_px',
   };
 }
+
+/**
+ * The two parameters every coordinate action takes, spelled once so the family
+ * cannot describe the same value two ways — the same pattern as `cwdParameter`
+ * in `gitReadTools.ts`. Spread into each tool's `properties`.
+ */
+export const captureTargetProperties = {
+  capture_id: {
+    type: 'string',
+    description:
+      'The capture_id desktop_capture printed. It binds this action to the capture you approved.',
+  },
+  coord_space: {
+    type: 'string',
+    enum: ['image_px', 'norm_1000'],
+    description:
+      'How to read the coordinates: image_px (default) means pixel positions in the captured image; norm_1000 means 0-1000 scaled across the whole capture.',
+  },
+};
+
+/** A point in a capture: the two pixels, read off the image, plus the capture they came from. */
+export const capturePointProperties = {
+  x: {
+    type: 'number',
+    description: 'X position of the spot inside the capture, read off the desktop_capture image.',
+  },
+  y: {
+    type: 'number',
+    description: 'Y position of the spot inside the capture, read off the desktop_capture image.',
+  },
+  ...captureTargetProperties,
+};

@@ -24,7 +24,15 @@ import {
   systemChordApproval,
 } from './desktopApprovals';
 import { clickResultLines } from './clickResultText';
-import { coordSpace, num, pointArgs, str, windowIdArg } from './desktopToolArgs';
+import {
+  capturePointProperties,
+  captureTargetProperties,
+  coordSpace,
+  num,
+  pointArgs,
+  str,
+  windowIdArg,
+} from './desktopToolArgs';
 
 type GetConfig = () => ForgeConfig;
 
@@ -242,16 +250,7 @@ export function makeDesktopTools(getConfig: GetConfig): RegisteredTool[] {
             'Requires a window capture (capture_id from desktop_capture of a window).',
           parameters: {
             type: 'object',
-            properties: {
-              x: { type: 'number', description: "X coordinate in the capture's coord_space." },
-              y: { type: 'number', description: "Y coordinate in the capture's coord_space." },
-              capture_id: { type: 'string', description: 'The capture_id from desktop_capture.' },
-              coord_space: {
-                type: 'string',
-                enum: ['image_px', 'norm_1000'],
-                description: 'Coordinate space (default image_px).',
-              },
-            },
+            properties: { ...capturePointProperties },
             required: ['x', 'y', 'capture_id'],
             additionalProperties: false,
           },
@@ -284,8 +283,7 @@ export function makeDesktopTools(getConfig: GetConfig): RegisteredTool[] {
           parameters: {
             type: 'object',
             properties: {
-              x: { type: 'number' },
-              y: { type: 'number' },
+              ...capturePointProperties,
               button: {
                 type: 'string',
                 enum: ['left', 'right', 'middle'],
@@ -296,8 +294,6 @@ export function makeDesktopTools(getConfig: GetConfig): RegisteredTool[] {
                 enum: [1, 2],
                 description: '1 = click, 2 = double-click (default 1).',
               },
-              capture_id: { type: 'string' },
-              coord_space: { type: 'string', enum: ['image_px', 'norm_1000'] },
               consequential: {
                 type: 'boolean',
                 description:
@@ -337,16 +333,27 @@ export function makeDesktopTools(getConfig: GetConfig): RegisteredTool[] {
           name: 'desktop_drag',
           description:
             "Drag from (from_x,from_y) to (to_x,to_y) in the capture_id's coordinate space. " +
-            "The button is released in the driver's finally block (B3).",
+            'The mouse button is let go even when the drag fails, so nothing is left half-pressed.',
           parameters: {
             type: 'object',
             properties: {
-              from_x: { type: 'number' },
-              from_y: { type: 'number' },
-              to_x: { type: 'number' },
-              to_y: { type: 'number' },
-              capture_id: { type: 'string' },
-              coord_space: { type: 'string', enum: ['image_px', 'norm_1000'] },
+              from_x: {
+                type: 'number',
+                description: 'X where the drag starts, read off the desktop_capture image.',
+              },
+              from_y: {
+                type: 'number',
+                description: 'Y where the drag starts, read off the desktop_capture image.',
+              },
+              to_x: {
+                type: 'number',
+                description: 'X where the drag ends, read off the desktop_capture image.',
+              },
+              to_y: {
+                type: 'number',
+                description: 'Y where the drag ends, read off the desktop_capture image.',
+              },
+              ...captureTargetProperties,
             },
             required: ['from_x', 'from_y', 'to_x', 'to_y', 'capture_id'],
             additionalProperties: false,
@@ -381,12 +388,15 @@ export function makeDesktopTools(getConfig: GetConfig): RegisteredTool[] {
           parameters: {
             type: 'object',
             properties: {
-              x: { type: 'number' },
-              y: { type: 'number' },
-              delta_x: { type: 'number', description: 'Horizontal scroll amount (default 0).' },
-              delta_y: { type: 'number', description: 'Vertical scroll amount (default 0).' },
-              capture_id: { type: 'string' },
-              coord_space: { type: 'string', enum: ['image_px', 'norm_1000'] },
+              ...capturePointProperties,
+              delta_x: {
+                type: 'number',
+                description: 'Horizontal scroll amount (default 0).',
+              },
+              delta_y: {
+                type: 'number',
+                description: 'Vertical scroll amount (default 0).',
+              },
             },
             required: ['x', 'y', 'capture_id'],
             additionalProperties: false,
@@ -416,7 +426,8 @@ export function makeDesktopTools(getConfig: GetConfig): RegisteredTool[] {
         function: {
           name: 'desktop_type',
           description:
-            'Type text into the approved target window (KEYEVENTF_UNICODE). ' +
+            'Type text into the approved target window: the text arrives as characters, so symbols ' +
+            'and accents land whatever keyboard layout that window uses. ' +
             'Set consequential=true if the text submits a form, sends a message, or deletes data.',
           parameters: {
             type: 'object',
