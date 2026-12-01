@@ -50,5 +50,10 @@ auto_compact:
   at: 0.85
   resume: true
 
+# Let the agent set its own long-task check-in. `after_minutes` is 5-240 and
+# `/checkin` writes this key; removing the block stops the note mid-task.
+elapsed_time_note:
+  after_minutes: 60
+
 defaults:
   sampling: { temperature: 0.6, top_p: 0.95, max_tokens: 200000 }

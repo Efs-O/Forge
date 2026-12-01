@@ -108,10 +108,14 @@ describe('starter config generation', () => {
       permissions: c['permissions'],
       forge_instructions: c['forge_instructions'],
       auto_compact: c['auto_compact'],
+      elapsed_time_note: c['elapsed_time_note'],
       defaults: c['defaults'],
     });
     expect(wizard.auto_compact).toEqual({ enabled: true, at: 0.85, resume: true });
     expect(wizard.forge_instructions).toEqual({ auto_create: true });
+    // The check-in ships on whichever route a new install takes; see the test
+    // below for the number.
+    expect(wizard.elapsed_time_note).toEqual({ after_minutes: 60 });
     // The built-in template carries the agent rules; a starter adds none.
     expect(wizard.defaults?.system_prompt).toBeUndefined();
     const dir = path.join(__dirname, '../../config/starter');
@@ -129,6 +133,26 @@ describe('starter config generation', () => {
       for (const key of ['control_server', 'agent_bus', 'remote', 'jobs'] as const) {
         expect(full[key], `${file} ${key}`).toEqual(wizardFull[key]);
       }
+    }
+  });
+
+  it('ships the elapsed-time check-in at 60 minutes, live in every starter and the example', () => {
+    // `set_checkin` and the long-task note are both gated by this block
+    // (`src/agent/elapsedTimeNote.ts`, `setCheckinTool.ts:88`), so the block is
+    // the switch: no block, no tool, no note. Reading it back out of the YAML
+    // rather than a typed list also proves the line is live, not commented —
+    // a commented key would parse to `undefined`.
+    const dir = path.join(__dirname, '../../config');
+    for (const file of [
+      'starter/llama-cpp.yaml',
+      'starter/ollama.yaml',
+      'starter/openai-compatible.yaml',
+      'config.example.yaml',
+    ]) {
+      const parsed = parseYaml(fs.readFileSync(path.join(dir, file), 'utf8')) as {
+        elapsed_time_note?: { after_minutes?: number };
+      };
+      expect(parsed.elapsed_time_note, file).toEqual({ after_minutes: 60 });
     }
   });
 

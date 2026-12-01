@@ -78,6 +78,14 @@ const STARTER_AGENT_SETTINGS = {
   jobs: { enabled: false, allowed_hosts: [], max_concurrent: 2, allow_cli_agents: false },
   forge_instructions: { auto_create: true },
   auto_compact: { enabled: true, at: 0.85, resume: true },
+  // The elapsed-time check-in ships ON (owner, 2026-12-01): `set_checkin` and
+  // the note that fires on a long task are both gated by this block
+  // (`elapsedTimeNote.ts`, `setCheckinTool.ts:88`), so without it a fresh
+  // install has no way to pace a long job. 60 minutes, not the example's 20:
+  // a turn that needs a check-in is one the owner wants told, not one that
+  // pings every quarter-hour. `/checkin` writes this key; deleting the block
+  // stops the note mid-task.
+  elapsed_time_note: { after_minutes: 60 },
   defaults: {
     sampling: { temperature: 0.6, top_p: 0.95, max_tokens: 200000 },
   },

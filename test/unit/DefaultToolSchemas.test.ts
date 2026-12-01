@@ -1,5 +1,9 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import * as fs from 'fs';
+import * as path from 'path';
+import { parse as parseYaml } from 'yaml';
 import type * as vscode from 'vscode';
+import { ForgeConfigSchema } from '../../src/config/schema';
 import type { ForgeConfig } from '../../src/config/types';
 import type { IndexManager } from '../../src/search/IndexManager';
 import { UserQuestionService } from '../../src/sidebar/UserQuestionService';
@@ -212,6 +216,21 @@ describe('the default tool offer (STANDARD_TOOL_SHAPES_PLAN.md phase 1 task 7)',
     ])
       expect(names, name).toContain(name);
     expect(names).not.toContain('manage_jobs');
+  });
+
+  it('offers set_checkin on the shipped starter config, with nothing added by the test', () => {
+    // The other route to a fresh install is the file itself: AI_SETUP.md Step 2
+    // says "Write the config from `config/starter/llama-cpp.yaml`". `set_checkin`
+    // hides behind the `elapsed_time_note` block, so the block has to be in the
+    // file for a real user to get the tool — reading the shipped YAML is what
+    // pins that, and a commented-out line would drop this test.
+    const template = ForgeConfigSchema.parse(
+      parseYaml(
+        fs.readFileSync(path.join(__dirname, '../../config/starter/llama-cpp.yaml'), 'utf8'),
+      ),
+    ) as ForgeConfig;
+    expect(template.elapsed_time_note).toEqual({ after_minutes: 60 });
+    expect(offeredNames(template, 'starter-offer')).toContain('set_checkin');
   });
 
   it('offers the reshaped tools with exactly their advertised properties and required list', () => {
