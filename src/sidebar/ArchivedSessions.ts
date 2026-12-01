@@ -8,11 +8,8 @@ import { getLogger } from '../util/logger';
 import { parseSessionLogRows, readSessionLogRows } from '../sessions/sessionLogRows';
 import { deriveTitle, type TitleSource } from './conversationTitle';
 import { parseConversationBody } from './conversationBodyParse';
-import {
-  conversationPersistedSchema,
-  type ConversationPersisted,
-  type SlimPersistMessage,
-} from './sessionTypes';
+import { conversationPersistedSchema, type ConversationPersisted } from './sessionSchema';
+import type { SlimPersistMessage } from './slimPersist';
 import { screenshotDirectory } from '../tools/browser/screenshotPaths';
 import { agentLinksSchema } from '../agentLinks/chatAgentLinks';
 

@@ -4,10 +4,10 @@ import type { Memento } from 'vscode';
 import { z } from 'zod';
 import { getLogger } from '../util/logger';
 import { ConversationBodyStore } from './ConversationBodyStore';
+import { UNTITLED_TITLE } from './conversationTitle';
 import {
   SESSION_KEY_V1,
   SESSION_KEY_V1_CORRUPT,
-  UNTITLED_TITLE,
   conversationPersistedSchema,
   newConversationId,
   sidebarSessionPersistedSchema,
@@ -15,7 +15,7 @@ import {
   type ConversationRuntime,
   type SidebarRuntime,
   type SidebarSessionPersisted,
-} from './sessionTypes';
+} from './sessionSchema';
 
 const log = getLogger();
 

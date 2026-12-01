@@ -1,15 +1,15 @@
 import type { AttachmentData } from './messageBridge';
 import type { ContentPart } from '../llm/types';
-import type { ConversationRuntime, SidebarRuntime, TitleSource } from './sessionTypes';
-import {
-  MAX_CONVERSATIONS,
-  UNTITLED_TITLE,
-  newConversationId,
-  upsertHistoryConversation,
-} from './sessionTypes';
+import type { ConversationRuntime, SidebarRuntime } from './sessionSchema';
+import { MAX_CONVERSATIONS, newConversationId, opResetReportedContext } from './sessionSchema';
+import { UNTITLED_TITLE, type TitleSource } from './conversationTitle';
+import { upsertHistoryConversation } from './sessionPersistence';
+import { fenceTextAttachment } from './imageParts';
 import { displayPersistMessages } from './sessionProjections';
 import { copyQuestionRecords } from './sessionQuestionRecords';
 import { resetContextTrimState } from '../agent/toolResultContext';
+
+export { fenceTextAttachment, opResetReportedContext };
 
 export type NewConvResult =
   | { atCap: true }
@@ -276,21 +276,6 @@ export function opClearMessages(conv: ConversationRuntime): void {
 }
 
 /**
- * Forget the last request's measured context.
- *
- * Called wherever the prompt the model will see stops matching the one that was
- * measured — clearing a conversation, or compacting it. The token bar, the
- * status bar and the HalluMeter bridge all read these two counters, so leaving
- * them in place after a /compact left every display insisting the window was
- * still full. They read 0 (bar shows `0 / max`) until the next response
- * reports real numbers; the session totals are cumulative and are not touched.
- */
-export function opResetReportedContext(conv: ConversationRuntime): void {
-  delete conv.last_input_tokens;
-  delete conv.last_output_tokens;
-}
-
-/**
  * Make the model picker selection apply to the current conversation as well
  * as the global default. Conversations deliberately retain their selected
  * model across tab switches, so changing only config.active_model would leave
@@ -343,9 +328,4 @@ export function buildUserContent(
     }
   }
   return parts.length === 1 && parts[0].type === 'text' ? parts[0].text : parts;
-}
-
-/** The transcript wrapper for an inlined text attachment. */
-export function fenceTextAttachment(name: string, data: string): string {
-  return `\`\`\`${name}\n${data}\n\`\`\``;
 }

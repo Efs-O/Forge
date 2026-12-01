@@ -13,7 +13,7 @@
  * rejects the body and the caller quarantines it as before.
  */
 
-import { conversationPersistedSchema, type ConversationPersisted } from './sessionTypes';
+import { conversationPersistedSchema, type ConversationPersisted } from './sessionSchema';
 
 /**
  * The result of validating one body. `issue` on a kept body is the message

@@ -18,8 +18,8 @@ const check = (script: string, seconds: number, code: number | null = 0): CheckR
 });
 
 describe('the ci-static step', () => {
-  it('runs the two type-checks and the lint, and nothing else', () => {
-    expect(STATIC_SCRIPTS).toEqual(['type-check:ext', 'type-check:webview', 'lint']);
+  it('runs the two type-checks, lint, and cycle check, and nothing else', () => {
+    expect(STATIC_SCRIPTS).toEqual(['type-check:ext', 'type-check:webview', 'lint', 'check:cycles']);
   });
 
   it('passes only when all three exited 0', () => {

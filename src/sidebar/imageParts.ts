@@ -10,7 +10,11 @@
  */
 
 import type { ChatMessage, ContentPart } from '../llm/types';
-import { fenceTextAttachment } from './ConversationOps';
+
+/** The transcript wrapper for an inlined text attachment. */
+export function fenceTextAttachment(name: string, data: string): string {
+  return `\`\`\`${name}\n${data}\n\`\`\``;
+}
 
 type TextAttachmentNoteMode = 'note' | { maxChars: number };
 

@@ -7,24 +7,22 @@ import { rebuildIndex } from '../agentLinks/chatAgentLinks';
 import type { HistoryArchive } from './HistoryArchive';
 import { persistedRetentionState, runtimeRetentionState } from './conversationRetentionState';
 import { seedChatHostApprovals } from './chatApprovalRules';
-import { opResetReportedContext } from './ConversationOps';
 import { openConversationsPersistenceFor, persistMemento } from './openConversationsPersistence';
 import { copyQuestionRecords } from './sessionQuestionRecords';
+import { UNTITLED_TITLE, deriveTitle } from './conversationTitle';
+import { chatMessagesFromSlim, slimPersistMessages } from './slimPersist';
 import {
   ACTIVE_ID_KEY,
   HISTORY_KEY_LEGACY,
   MAX_HISTORY_CONVERSATIONS,
   SESSION_KEY_V1,
-  chatMessagesFromSlim,
-  UNTITLED_TITLE,
-  deriveTitle,
   newConversationId,
-  slimPersistMessages,
+  opResetReportedContext,
   type ConversationPersisted,
   type ConversationRuntime,
   type SidebarRuntime,
   type SidebarSessionPersisted,
-} from './sessionTypes';
+} from './sessionSchema';
 
 function emptyConversation(id: string, now: number): ConversationRuntime {
   return {

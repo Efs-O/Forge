@@ -6,7 +6,7 @@ import { writeFileAtomicSync } from '../util/atomicWrite';
 import { getLogger } from '../util/logger';
 import { isSafeId } from './ArchivedSessions';
 import { parseConversationBody } from './conversationBodyParse';
-import { type ConversationPersisted, type ConversationRuntime } from './sessionTypes';
+import type { ConversationPersisted, ConversationRuntime } from './sessionSchema';
 
 const log = getLogger();
 
