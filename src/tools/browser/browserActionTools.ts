@@ -4,6 +4,37 @@ import { DEFAULT_INSPECT_MAX, MAX_INSPECT_ELEMENTS } from './browserInspect';
 import { saveScreenshot, tabLabel, visionRefusal, type BrowserToolContext } from './browserTools';
 
 /**
+ * The parameter schemas the six action tools repeat. One wording for all of
+ * them, so the family cannot disagree about where a value comes from — the same
+ * pattern as `cwdParameter` in `gitReadTools.ts`.
+ */
+const tabIdParameter = {
+  type: 'string',
+  description: 'Which tab to act on, by the id browser_tabs printed. Omit for the active tab.',
+} as const;
+
+const viewportXParameter = {
+  type: 'number',
+  description: 'Pixel x on the page, read off a viewport browser_screenshot image.',
+} as const;
+
+const viewportYParameter = {
+  type: 'number',
+  description: 'Pixel y on the page, read off a viewport browser_screenshot image.',
+} as const;
+
+const inspectIndexParameter = {
+  type: 'number',
+  description: 'The [n] number browser_inspect printed for the element you mean.',
+} as const;
+
+const consequentialParameter = {
+  type: 'boolean',
+  description:
+    'Set true when this action submits a form, makes a purchase, sends a message or deletes data; the user is asked to confirm it first.',
+} as const;
+
+/**
  * The browser interaction tools (plan §4.2): screenshot, inspect, click, type,
  * press, scroll, hover, drag. They share the `BrowserToolContext` built by
  * `makeBrowserTools`; the screenshot tool is the only `requiresVision` one in
@@ -132,12 +163,12 @@ export function makeBrowserActionTools(ctx: BrowserToolContext): RegisteredTool[
           parameters: {
             type: 'object',
             properties: {
-              tab_id: { type: 'string' },
-              selector: { type: 'string', description: 'CSS selector to click.' },
-              index: { type: 'number', description: 'Index from browser_inspect.' },
-              x: { type: 'number', description: 'Viewport x coordinate.' },
-              y: { type: 'number', description: 'Viewport y coordinate.' },
-              consequential: { type: 'boolean' },
+              tab_id: tabIdParameter,
+              selector: { type: 'string', description: 'CSS selector of the element to click.' },
+              index: inspectIndexParameter,
+              x: viewportXParameter,
+              y: viewportYParameter,
+              consequential: consequentialParameter,
             },
             additionalProperties: false,
           },
@@ -172,11 +203,14 @@ export function makeBrowserActionTools(ctx: BrowserToolContext): RegisteredTool[
           parameters: {
             type: 'object',
             properties: {
-              tab_id: { type: 'string' },
-              selector: { type: 'string' },
-              index: { type: 'number' },
+              tab_id: tabIdParameter,
+              selector: {
+                type: 'string',
+                description: 'CSS selector of the element to type into.',
+              },
+              index: inspectIndexParameter,
               text: { type: 'string', description: 'The text to type.' },
-              consequential: { type: 'boolean' },
+              consequential: consequentialParameter,
             },
             required: ['text'],
             additionalProperties: false,
@@ -213,10 +247,14 @@ export function makeBrowserActionTools(ctx: BrowserToolContext): RegisteredTool[
           parameters: {
             type: 'object',
             properties: {
-              tab_id: { type: 'string' },
+              tab_id: tabIdParameter,
               key: { type: 'string', description: 'Key or chord to press.' },
-              selector: { type: 'string' },
-              consequential: { type: 'boolean' },
+              selector: {
+                type: 'string',
+                description:
+                  'CSS selector of the field to send the key to; omit to send it to the page.',
+              },
+              consequential: consequentialParameter,
             },
             required: ['key'],
             additionalProperties: false,
@@ -250,21 +288,38 @@ export function makeBrowserActionTools(ctx: BrowserToolContext): RegisteredTool[
           parameters: {
             type: 'object',
             properties: {
-              tab_id: { type: 'string' },
-              selector: { type: 'string' },
+              tab_id: tabIdParameter,
+              selector: {
+                type: 'string',
+                description:
+                  'CSS selector of the element to scroll inside; omit to scroll the page.',
+              },
               into_view: {
                 type: 'object',
                 description: 'Element reference: provide exactly one of selector or index.',
                 properties: {
-                  selector: { type: 'string', description: 'CSS selector to bring into view.' },
-                  index: { type: 'number', description: 'Index from browser_inspect.' },
+                  selector: {
+                    type: 'string',
+                    description: 'CSS selector of the element to bring into view.',
+                  },
+                  index: {
+                    type: 'number',
+                    description:
+                      'The [n] number browser_inspect printed for the element to bring into view.',
+                  },
                 },
                 additionalProperties: false,
               },
-              x: { type: 'number' },
-              y: { type: 'number' },
-              delta_x: { type: 'number' },
-              delta_y: { type: 'number' },
+              x: viewportXParameter,
+              y: viewportYParameter,
+              delta_x: {
+                type: 'number',
+                description: 'How far to scroll sideways in pixels: positive right, negative left.',
+              },
+              delta_y: {
+                type: 'number',
+                description: 'How far to scroll in pixels: positive down, negative up.',
+              },
             },
             additionalProperties: false,
           },
@@ -332,11 +387,14 @@ export function makeBrowserActionTools(ctx: BrowserToolContext): RegisteredTool[
           parameters: {
             type: 'object',
             properties: {
-              tab_id: { type: 'string' },
-              selector: { type: 'string' },
-              index: { type: 'number' },
-              x: { type: 'number' },
-              y: { type: 'number' },
+              tab_id: tabIdParameter,
+              selector: {
+                type: 'string',
+                description: 'CSS selector of the element to hover over.',
+              },
+              index: inspectIndexParameter,
+              x: viewportXParameter,
+              y: viewportYParameter,
             },
             additionalProperties: false,
           },
@@ -368,11 +426,23 @@ export function makeBrowserActionTools(ctx: BrowserToolContext): RegisteredTool[
           parameters: {
             type: 'object',
             properties: {
-              tab_id: { type: 'string' },
-              from_x: { type: 'number' },
-              from_y: { type: 'number' },
-              to_x: { type: 'number' },
-              to_y: { type: 'number' },
+              tab_id: tabIdParameter,
+              from_x: {
+                type: 'number',
+                description: 'Pixel x where the drag starts, read off a viewport screenshot.',
+              },
+              from_y: {
+                type: 'number',
+                description: 'Pixel y where the drag starts, read off a viewport screenshot.',
+              },
+              to_x: {
+                type: 'number',
+                description: 'Pixel x where the drag ends, read off a viewport screenshot.',
+              },
+              to_y: {
+                type: 'number',
+                description: 'Pixel y where the drag ends, read off a viewport screenshot.',
+              },
             },
             required: ['from_x', 'from_y', 'to_x', 'to_y'],
             additionalProperties: false,

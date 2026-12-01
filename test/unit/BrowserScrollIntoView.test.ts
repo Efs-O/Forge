@@ -55,8 +55,14 @@ describe('browser_scroll into_view', () => {
       type: 'object',
       description: 'Element reference: provide exactly one of selector or index.',
       properties: {
-        selector: { type: 'string', description: 'CSS selector to bring into view.' },
-        index: { type: 'number', description: 'Index from browser_inspect.' },
+        selector: {
+          type: 'string',
+          description: 'CSS selector of the element to bring into view.',
+        },
+        index: {
+          type: 'number',
+          description: 'The [n] number browser_inspect printed for the element to bring into view.',
+        },
       },
       additionalProperties: false,
     });
