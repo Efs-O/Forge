@@ -12,7 +12,7 @@ import {
   type AgentLink,
 } from '../../src/agentMesh/links/chatAgentLinks';
 import type { ForgeConfig } from '../../src/config/types';
-import type { ConversationRuntime } from '../../src/sidebar/sessionTypes';
+import type { ConversationRuntime } from '../../src/sidebar/conversation/sessionTypes';
 import type { CheckpointSession } from '../../src/checkpoint/CheckpointStack';
 import { unattendedConversations } from '../../src/chat/unattendedConversations';
 

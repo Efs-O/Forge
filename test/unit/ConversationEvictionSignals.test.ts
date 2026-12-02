@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createConversationEvictionSignals } from '../../src/sidebar/conversationEvictionSignals';
+import { createConversationEvictionSignals } from '../../src/sidebar/conversation/conversationEvictionSignals';
 import { evictionBlockers, isConversationEvictable } from '../../src/sidebar/evictionGate';
 
 function signalReader(state: {

@@ -2,8 +2,8 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ConversationBodyStore } from '../../src/sidebar/ConversationBodyStore';
-import { createDefaultSession, runtimeToPersisted } from '../../src/sidebar/sessionTypes';
+import { ConversationBodyStore } from '../../src/sidebar/conversation/ConversationBodyStore';
+import { createDefaultSession, runtimeToPersisted } from '../../src/sidebar/conversation/sessionTypes';
 import { getLogger } from '../../src/util/logger';
 
 describe('display question record persistence', () => {

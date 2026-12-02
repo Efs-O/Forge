@@ -18,7 +18,7 @@ import type {
 import { filterChatRows, filterJobRows, noMatchMessage } from '../historyFilter';
 import { HistoryChatRow, HistoryOpenRow } from './HistoryChatRow';
 import { HistoryJobRow } from './HistoryJobRow';
-import type { SessionSearchHit } from '../../../src/sidebar/sessionSearchMessages';
+import type { SessionSearchHit } from '../../../src/sidebar/conversation/sessionSearchMessages';
 
 /** The three sections the panel shows as tabs rather than as three scroll boxes. */
 export type PanelTab = 'chats' | 'archived' | 'jobs';

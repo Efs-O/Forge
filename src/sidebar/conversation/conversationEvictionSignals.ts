@@ -10,8 +10,8 @@
  * that goes stale when the wiring around it is rebuilt, and a named source is
  * obviously a read of a collaborator.
  */
-import { remoteEvictionSignals, type ConversationEvictionSignals } from './evictionGate';
-import { pendingAgentAsksFor } from '../agentMesh/links/pendingAgentAsks';
+import { remoteEvictionSignals, type ConversationEvictionSignals } from '../evictionGate';
+import { pendingAgentAsksFor } from '../../agentMesh/links/pendingAgentAsks';
 
 export interface EvictionSignalSources {
   isStreaming: (id: string) => boolean;

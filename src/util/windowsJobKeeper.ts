@@ -142,7 +142,7 @@ function reportKeeperProblem(line: string): void {
   const text = line.trim().slice(0, 240);
   if (!text) return;
   if (!text.startsWith('err')) return; // the keeper's own echo, not a problem
-  void import('../util/logger')
+  void import('./logger')
     .then(({ getLogger }) => getLogger().warn(`[windows-job] keeper ${text}`))
     .catch(() => {
       /* No channel and no report: the kill still had its taskkill fallback. */

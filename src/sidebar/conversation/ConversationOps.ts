@@ -1,13 +1,13 @@
-import type { AttachmentData } from './messageBridge';
-import type { ContentPart } from '../llm/types';
+import type { AttachmentData } from '../messageBridge';
+import type { ContentPart } from '../../llm/types';
 import type { ConversationRuntime, SidebarRuntime } from './sessionSchema';
 import { MAX_CONVERSATIONS, newConversationId, opResetReportedContext } from './sessionSchema';
-import { UNTITLED_TITLE, type TitleSource } from '../chat/conversationTitle';
+import { UNTITLED_TITLE, type TitleSource } from '../../chat/conversationTitle';
 import { upsertHistoryConversation } from './sessionPersistence';
-import { fenceTextAttachment } from './imageParts';
+import { fenceTextAttachment } from '../imageParts';
 import { displayPersistMessages } from './sessionProjections';
 import { copyQuestionRecords } from './sessionQuestionRecords';
-import { resetContextTrimState } from '../agent/toolResultContext';
+import { resetContextTrimState } from '../../agent/toolResultContext';
 
 export { fenceTextAttachment, opResetReportedContext };
 

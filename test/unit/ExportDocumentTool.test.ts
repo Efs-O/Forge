@@ -10,7 +10,7 @@ vi.mock('vscode', () => {
 });
 
 import * as vscode from 'vscode';
-import { readDocument } from '../../src/documents';
+import { readDocument } from '../../src/documents/index';
 import { markdownToDocx } from '../../src/documents/docxFromMarkdown';
 import { unzipTextParts } from '../../src/documents/zipXml';
 import * as atomicWrite from '../../src/util/atomicWrite';

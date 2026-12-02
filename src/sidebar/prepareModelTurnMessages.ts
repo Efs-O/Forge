@@ -7,7 +7,7 @@
  * `test/unit/promptPrefixStability.test.ts`. Do not reorder.
  */
 import type { ForgeConfig, ModelConfig } from '../config/types';
-import type { ConversationRuntime } from './sessionTypes';
+import type { ConversationRuntime } from './conversation/sessionTypes';
 import type { TemplateEngine } from '../llm/TemplateEngine';
 import type { ForgeInstructionsLoader } from '../llm/ForgeInstructionsLoader';
 import type { ToolDefinition, ChatMessage } from '../llm/types';

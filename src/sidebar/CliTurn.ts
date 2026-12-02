@@ -9,7 +9,7 @@
 
 import type { ModelConfig } from '../config/types';
 import type { AttachmentData, HostToWebview } from './messageBridge';
-import type { ConversationRuntime } from './sessionTypes';
+import type { ConversationRuntime } from './conversation/sessionTypes';
 import type { CliAgentDriver } from '../cliAgents/CliAgentDriver';
 import type { CliSessionRegistry } from '../cliAgents/CliSessionRegistry';
 import { prepareCliChatAgent, runCliChat, runWarmCliChat } from '../cliAgents/CliChatRunner';

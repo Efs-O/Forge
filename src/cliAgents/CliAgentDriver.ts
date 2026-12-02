@@ -1,7 +1,7 @@
 import * as readline from 'readline';
 import type { ChildProcess } from 'node:child_process';
 import { getLogger } from '../util/logger';
-import { getCliAdapter } from './adapters';
+import { getCliAdapter } from './adapters/index';
 import { spawnCliProcess, terminateCliProcessTree, waitForCliProcessExit } from './cliProcess';
 import type { CliAgentEvent, CliAgentName, CliAgentRunResult, CliParseContext } from './types';
 

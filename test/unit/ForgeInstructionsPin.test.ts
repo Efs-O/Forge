@@ -7,8 +7,8 @@ import {
   runtimeToPersisted,
   sidebarSessionPersistedSchema,
   type ConversationRuntime,
-} from '../../src/sidebar/sessionTypes';
-import { persistedToRuntime } from '../../src/sidebar/sessionPersistence';
+} from '../../src/sidebar/conversation/sessionTypes';
+import { persistedToRuntime } from '../../src/sidebar/conversation/sessionPersistence';
 import type { ForgeConfig, ModelConfig } from '../../src/config/types';
 import type { ChatMessage } from '../../src/llm/types';
 import type { TemplateEngine } from '../../src/llm/TemplateEngine';

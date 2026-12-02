@@ -25,10 +25,10 @@ import {
   markHostApproved,
 } from '../../src/tools/fetchHostApprovals';
 import { clearChatClanker } from '../../src/sidebar/chatClanker';
-import { persistedToRuntime, runtimeToPersisted } from '../../src/sidebar/sessionPersistence';
-import { openConversationSignature } from '../../src/sidebar/openConversationsPersistence';
+import { persistedToRuntime, runtimeToPersisted } from '../../src/sidebar/conversation/sessionPersistence';
+import { openConversationSignature } from '../../src/sidebar/conversation/openConversationsPersistence';
 import type { ApprovalRequirement } from '../../src/approval/approvalKey';
-import type { ConversationRuntime } from '../../src/sidebar/sessionTypes';
+import type { ConversationRuntime } from '../../src/sidebar/conversation/sessionTypes';
 import type { ForgeConfig } from '../../src/config/types';
 import { openForgeFileRoots } from '../../src/tools/ownerPathsOpen';
 

@@ -12,7 +12,7 @@
 import type * as vscode from 'vscode';
 import type { ForgeConfig } from '../config/types';
 import type { HostToWebview } from './messageBridge';
-import type { ConversationRuntime } from './sessionTypes';
+import type { ConversationRuntime } from './conversation/sessionTypes';
 import type { IBackendPool } from '../backend/BackendPool';
 import type { CheckpointStack } from '../checkpoint/CheckpointStack';
 import type { ToolRegistry } from '../tools/ToolRegistry';

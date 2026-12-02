@@ -1,6 +1,6 @@
-import type { CheckpointStack } from '../checkpoint/CheckpointStack';
-import type { HostToWebview } from './messageBridge';
-import { checkpointReadyMessage } from './checkpointStats';
+import type { CheckpointStack } from '../../checkpoint/CheckpointStack';
+import type { HostToWebview } from '../messageBridge';
+import { checkpointReadyMessage } from '../checkpointStats';
 
 /** Repost the editor Keep/Undo affordance when a chat with pending changes returns. */
 export function repostPendingCheckpoint(

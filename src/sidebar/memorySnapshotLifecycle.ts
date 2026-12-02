@@ -1,4 +1,4 @@
-import type { SidebarRuntime } from './sessionTypes';
+import type { SidebarRuntime } from './conversation/sessionTypes';
 import { retainLiveMemoryKeys } from './compaction/compactionWindow';
 
 /** Reconcile every loaded chat with the current workspace memory index. */

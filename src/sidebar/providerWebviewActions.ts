@@ -13,7 +13,7 @@
  */
 import type { AgentLoop } from './AgentLoop';
 import type { ChatAttachmentStore } from './ChatAttachmentStore';
-import type { ConversationTabs } from './ConversationTabs';
+import type { ConversationTabs } from './conversation/ConversationTabs';
 import type { IBackendPool } from '../backend/BackendPool';
 import type { SlashCommandHandler } from './SlashCommandHandler';
 import type { SidebarPromptRouter } from './backgroundExitNotice';
@@ -23,7 +23,7 @@ import type { HostToWebview } from './messageBridge';
 import { storeHistoryPanelSize } from './historyPanelSizeStore';
 import type { WebviewQueueState } from './evictionGate';
 import type { JobsPanelBridge } from './jobPanelUpdates';
-import type { SessionContentSearch } from './sessionContentSearch';
+import type { SessionContentSearch } from './conversation/sessionContentSearch';
 import type * as vscode from 'vscode';
 import { createWebviewSendAction } from './turnMirrorWiring';
 import { openAttachment } from './attachmentAccess';

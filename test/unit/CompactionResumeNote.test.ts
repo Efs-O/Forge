@@ -12,7 +12,7 @@ import {
   injectTurnContext,
   type TurnContextState,
 } from '../../src/sidebar/turnContext';
-import type { ConversationRuntime } from '../../src/sidebar/sessionTypes';
+import type { ConversationRuntime } from '../../src/sidebar/conversation/sessionTypes';
 
 const firstNote = { generation: 3, usedTokens: 1_234, maxTokens: 8_192 };
 const summary =

@@ -1,5 +1,5 @@
 /** The asynchronous, persistence-checked archive boundary for idle chats. */
-import type { HostToWebview } from './messageBridge';
+import type { HostToWebview } from '../messageBridge';
 import { opCloseConversation } from './ConversationOps';
 import type { ConversationRetentionScheduler } from './ConversationRetentionScheduler';
 import type { ConversationRuntime, SidebarRuntime } from './sessionTypes';

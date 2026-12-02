@@ -32,18 +32,18 @@
  */
 import type * as vscode from 'vscode';
 import { z } from 'zod';
-import { getLogger } from '../util/logger';
-import type { ChatMessage } from '../llm/types';
+import { getLogger } from '../../util/logger';
+import type { ChatMessage } from '../../llm/types';
 import { textContent } from './sessionProjections';
 import type { SlimPersistMessage, SidebarRuntime } from './sessionTypes';
 import { ArchivedSessions, type ArchivedSessionMeta } from './ArchivedSessions';
-import { chatRowView, withOriginChannel, type ChatProvenance } from './chatProvenance';
+import { chatRowView, withOriginChannel, type ChatProvenance } from '../chatProvenance';
 import {
   matchSessionSearch,
   parseSessionSearchQuery,
   type SessionSearchQuery,
 } from './sessionSearchQuery';
-import type { HostToWebview } from './messageBridge';
+import type { HostToWebview } from '../messageBridge';
 import {
   SESSION_SEARCH_QUERY_MAX_CHARS,
   type SessionSearchQueryMsg,

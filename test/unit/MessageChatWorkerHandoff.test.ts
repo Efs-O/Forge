@@ -17,7 +17,7 @@ import type {
 } from '../../src/sidebar/ForgeHostFacade';
 import type { ChatMessageDelivery } from '../../src/sidebar/backgroundExitNotice';
 import type { ForgeRequestOutcome } from '../../src/sidebar/turnOutcome';
-import type { ConversationRuntime } from '../../src/sidebar/sessionTypes';
+import type { ConversationRuntime } from '../../src/sidebar/conversation/sessionTypes';
 import { unattendedConversations } from '../../src/chat/unattendedConversations';
 import {
   createWorkerChatWake,

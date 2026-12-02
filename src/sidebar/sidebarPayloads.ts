@@ -8,19 +8,19 @@
  */
 
 import type { ForgeConfig } from '../config/types';
-import type { ArchivedSessionMeta } from './ArchivedSessions';
+import type { ArchivedSessionMeta } from './conversation/ArchivedSessions';
 import { availableProfilesFor, mergeGroupsIntoModel } from '../config/ConfigResolver';
 import type { HostToWebview, ModelResidency, SessionSyncMsg } from './messageBridge';
 import type { HistoryPanelSize } from './historyPanelSize';
 import { withOriginChannel } from './chatProvenance';
 import { classifyModelRoute } from '../llm/ModelRouteClassifier';
 import { isManagedExternalModel } from '../backend/ExternalModelServers';
-import type { ConversationRuntime, SidebarRuntime } from './sessionTypes';
+import type { ConversationRuntime, SidebarRuntime } from './conversation/sessionTypes';
 import {
   historyMetasFromSession,
   displayTranscriptRowsById,
   tabMetasFromSession,
-} from './sessionProjections';
+} from './conversation/sessionProjections';
 import { describeModelPickerModel } from '../chat/modelPicker';
 import { reportedContextTokens } from '../util/contextBudget';
 import type { SessionTimeSnapshot } from '../vscode/SessionTimeStatusBar';

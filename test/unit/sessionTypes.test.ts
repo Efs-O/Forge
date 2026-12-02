@@ -16,13 +16,13 @@ import {
   UNTITLED_TITLE,
   isUntitled,
   upsertHistoryConversation,
-} from '../../src/sidebar/sessionTypes';
-import { slimMsgSchema } from '../../src/sidebar/slimPersist';
+} from '../../src/sidebar/conversation/sessionTypes';
+import { slimMsgSchema } from '../../src/sidebar/conversation/slimPersist';
 import {
   countDisplayMessages,
   displayPersistMessages,
   historyMetasFromSession,
-} from '../../src/sidebar/sessionProjections';
+} from '../../src/sidebar/conversation/sessionProjections';
 import type { ChatMessage } from '../../src/llm/types';
 import { collectCompactionUserMessages } from '../../src/sidebar/compaction/compactionUserContext';
 

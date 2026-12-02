@@ -6,10 +6,10 @@
  */
 
 import { z } from 'zod';
-import type { ChatMessage } from '../llm/types';
-import { agentSenderMetadataSchema } from '../agentMesh/links/chatAgentLinks';
-import { midTurnTellOriginSchema } from '../agent/MidTurnInbox';
-import { stripImageParts } from './imageParts';
+import type { ChatMessage } from '../../llm/types';
+import { agentSenderMetadataSchema } from '../../agentMesh/links/chatAgentLinks';
+import { midTurnTellOriginSchema } from '../../agent/MidTurnInbox';
+import { stripImageParts } from '../imageParts';
 
 const toolCallSchema = z.object({
   id: z.string(),

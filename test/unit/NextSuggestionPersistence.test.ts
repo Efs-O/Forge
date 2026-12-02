@@ -5,8 +5,8 @@ import {
   chatMessagesFromSlim,
   slimMsgSchema,
   slimPersistMessages,
-} from '../../src/sidebar/slimPersist';
-import { displayPersistMessages } from '../../src/sidebar/sessionProjections';
+} from '../../src/sidebar/conversation/slimPersist';
+import { displayPersistMessages } from '../../src/sidebar/conversation/sessionProjections';
 import { streamChatCompletion } from '../../src/llm/OpenAIClient';
 import { streamOllamaChatCompletion } from '../../src/llm/OllamaNativeClient';
 vi.mock('vscode', () => ({

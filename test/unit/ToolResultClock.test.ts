@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ChatMessage } from '../../src/llm/types';
 import { stampToolResultClocks } from '../../src/agent/toolResultClock';
-import { chatMessagesFromSlim, slimPersistMessages } from '../../src/sidebar/sessionTypes';
+import { chatMessagesFromSlim, slimPersistMessages } from '../../src/sidebar/conversation/sessionTypes';
 
 const at = (h: number, m: number): number => new Date(2026, 8, 9, h, m, 0).getTime();
 

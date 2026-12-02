@@ -10,7 +10,7 @@
  */
 
 import * as path from 'path';
-import type { ConversationRuntime } from './sessionTypes';
+import type { ConversationRuntime } from './conversation/sessionTypes';
 import type { SidebarProviderEvents } from './providerEvents';
 
 /** The note after an Undo that restored at least one path. */

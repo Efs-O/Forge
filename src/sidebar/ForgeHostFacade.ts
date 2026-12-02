@@ -4,7 +4,7 @@ import {
   MAX_CONVERSATIONS,
   type ConversationRuntime,
   type TitleSource,
-} from './sessionTypes';
+} from './conversation/sessionTypes';
 import { summarizeConversation } from './hostConversationSummary';
 import type { ForgeRequestOutcome } from './turnOutcome';
 import type {
@@ -17,7 +17,7 @@ import type { RequestChainStatus } from './RequestChainLifecycle';
 import type { ToolApprovalRequestEvent, ToolApprovalSink } from './approval/ToolApprovalService';
 import type { AgentProgressEvent } from './AgentProgress';
 import type { BackendProcess } from '../system/SystemReport';
-import { recentExchanges, type ForgeExchange } from './sessionProjections';
+import { recentExchanges, type ForgeExchange } from './conversation/sessionProjections';
 import type { AgentLink, AgentSender, BusSenderKind } from '../agentMesh/links/chatAgentLinks';
 import type {
   InboundAgentSelection,

@@ -8,9 +8,9 @@ import {
   opRestoreConversation,
   opSetActiveConversationModel,
   opSetConversationModel,
-} from '../../src/sidebar/ConversationOps';
-import type { SidebarRuntime } from '../../src/sidebar/sessionTypes';
-import { UNTITLED_TITLE } from '../../src/sidebar/sessionTypes';
+} from '../../src/sidebar/conversation/ConversationOps';
+import type { SidebarRuntime } from '../../src/sidebar/conversation/sessionTypes';
+import { UNTITLED_TITLE } from '../../src/sidebar/conversation/sessionTypes';
 import { applyCompactionWindow } from '../../src/sidebar/compaction/compactionWindow';
 import { freezeTurnContextAndConsumeResumeNote } from '../../src/sidebar/turnContext';
 import {

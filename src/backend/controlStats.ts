@@ -6,7 +6,7 @@ import { readSessionLogRows } from '../sessions/sessionLogRows';
 import type { ForgeConfig } from '../config/types';
 import { resolveRequestModel } from '../config/ConfigResolver';
 import { perSlotContext } from '../util/contextBudget';
-import { sessionsDirectory } from '../sidebar/SessionLogger';
+import { sessionsDirectory } from '../sidebar/conversation/SessionLogger';
 
 export const controlStatsSchema = z.object({
   forge_version: z.string(),

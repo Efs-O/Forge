@@ -10,7 +10,7 @@
 import type * as vscode from 'vscode';
 import type { ForgeConfig, ModelConfig } from '../config/types';
 import type { AttachmentData, HostToWebview } from './messageBridge';
-import type { ConversationRuntime } from './sessionTypes';
+import type { ConversationRuntime } from './conversation/sessionTypes';
 import type { MidTurnDrainResult } from '../agent/MidTurnInbox';
 import type { ModelTurnRequest } from './ModelTurn';
 import type { ToolCallingLoopResult } from '../agent/ToolCallingLoop';

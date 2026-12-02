@@ -10,7 +10,11 @@
 import type * as vscode from 'vscode';
 import type { ForgeConfig } from '../config/types';
 import type { HostToWebview } from './messageBridge';
-import { findConversation, type ConversationRuntime, type SidebarRuntime } from './sessionTypes';
+import {
+  findConversation,
+  type ConversationRuntime,
+  type SidebarRuntime,
+} from './conversation/sessionTypes';
 import type { UserQuestionService } from './UserQuestionService';
 import type { UserNotificationService } from './UserNotificationService';
 import { buildQuestionMessage } from './sidebarPayloads';
@@ -35,11 +39,11 @@ import { runManualCompactResume } from './compaction/compactionPolicy';
 import { compactMidTurn } from './compaction/midTurnCompaction';
 import { isContextExhaustionReason } from '../agent/truncationRecovery';
 import { ContextBudgetPublisher } from './ContextBudgetPublisher';
-import type { ConversationTabs } from './ConversationTabs';
+import type { ConversationTabs } from './conversation/ConversationTabs';
 import type { ChatAttachmentStore } from './ChatAttachmentStore';
 import { SendPipeline } from './SendPipeline';
 import { GateEventLog } from './gateEventLog';
-import { opResetReportedContext } from './ConversationOps';
+import { opResetReportedContext } from './conversation/ConversationOps';
 import { snapshotRepoState } from './repoSnapshot';
 import { listMemoryKeys } from '../tools/memoryTools';
 import { logDetachedRejection } from '../util/detachedPromise';
@@ -59,10 +63,10 @@ import { createSidebarPromptRouter, type SidebarPromptRouter } from './backgroun
 import { registerWorkerChatWake } from '../chat/workerChatWake';
 import { createTurnSpeedLedger, type TurnSpeedLedger } from '../sessions/turnSpeedTotals';
 import { unattendedConversations } from '../chat/unattendedConversations';
-import type { ArchivedSessions } from './ArchivedSessions';
-import { createConversationEvictionSignals } from './conversationEvictionSignals';
-import type { ConversationRetentionScheduler } from './ConversationRetentionScheduler';
-import { wireConversationTabs } from './conversationTabsWiring';
+import type { ArchivedSessions } from './conversation/ArchivedSessions';
+import { createConversationEvictionSignals } from './conversation/conversationEvictionSignals';
+import type { ConversationRetentionScheduler } from './conversation/ConversationRetentionScheduler';
+import { wireConversationTabs } from './conversation/conversationTabsWiring';
 import { withResumedRunReconciliation } from '../jobs/resumedRun';
 import { wireMidTurnTells } from './midTurnTellWiring';
 /** What the provider lends its collaborators. */

@@ -13,7 +13,7 @@ import { ToolApprovalService } from '../../src/sidebar/approval/ToolApprovalServ
 import type { HostActivityEvent } from '../../src/sidebar/HostActivity';
 import type { ForgeConfig } from '../../src/config/types';
 import type { IBackendPool } from '../../src/backend/BackendPool';
-import type { ConversationRuntime } from '../../src/sidebar/sessionTypes';
+import type { ConversationRuntime } from '../../src/sidebar/conversation/sessionTypes';
 import { chatsForSession, rebuildIndex } from '../../src/agentMesh/links/chatAgentLinks';
 import type { ClaudeSession } from '../../src/agentMesh/bus/claudePeer';
 import type { DiscoveredThread } from '../../src/agentMesh/state/codexDiscovery';

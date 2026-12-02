@@ -47,7 +47,7 @@ export {
   stripHeadingMarker,
   titleSourceOf,
   type TitleSource,
-} from '../chat/conversationTitle';
+} from '../../chat/conversationTitle';
 
 // The slim persisted message form lives in its own module; re-exported here for the same reason.
 export { type SlimPersistMessage, slimPersistMessages, chatMessagesFromSlim } from './slimPersist';

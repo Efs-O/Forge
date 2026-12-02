@@ -18,7 +18,7 @@ import {
   activeSelectionBlock,
   formatContextBlocks,
 } from '../vscode/editorContext';
-import { deriveTitle, isUntitled, type ConversationRuntime } from './sessionTypes';
+import { deriveTitle, isUntitled, type ConversationRuntime } from './conversation/sessionTypes';
 import { collectSystemReport } from '../system/SystemReport';
 import { formatSystemReport } from '../system/formatSystemReport';
 import {

@@ -4,10 +4,14 @@ import { restartModelBackend } from '../backend/restartBackend';
 import type { ForgeConfig } from '../config/types';
 import { expandAlias, splitModelProfile } from '../config/ConfigResolver';
 import type { HostToWebview, WebviewToHost, AttachmentData } from './messageBridge';
-import type { ConversationRuntime, SidebarRuntime } from './sessionTypes';
+import type { ConversationRuntime, SidebarRuntime } from './conversation/sessionTypes';
 import type { CliSessionRegistry } from '../cliAgents/CliSessionRegistry';
-import type { HistoryArchive } from './HistoryArchive';
-import { loadSidebarSession, saveActiveConversationId, saveSidebarSession } from './sessionTypes';
+import type { HistoryArchive } from './conversation/HistoryArchive';
+import {
+  loadSidebarSession,
+  saveActiveConversationId,
+  saveSidebarSession,
+} from './conversation/sessionTypes';
 import { logDetachedRejection } from '../util/detachedPromise';
 import { CheckpointStack } from '../checkpoint/CheckpointStack';
 import { ToolRegistry } from '../tools/ToolRegistry';
@@ -24,12 +28,12 @@ import type { ChatAttachmentStore } from './ChatAttachmentStore';
 import { wireSidebar } from './sidebarWiring';
 import { reindexCodebase } from './reindexCommand';
 import type { ContextBudgetPublisher } from './ContextBudgetPublisher';
-import type { ConversationTabs } from './ConversationTabs';
+import type { ConversationTabs } from './conversation/ConversationTabs';
 import type { SendPipeline } from './SendPipeline';
 import { routeWebviewMessage } from './webviewMessageRouter';
 import { createProviderWebviewActions } from './providerWebviewActions';
 import { JobsPanelBridge } from './jobPanelUpdates';
-import { SessionContentSearch } from './sessionContentSearch';
+import { SessionContentSearch } from './conversation/sessionContentSearch';
 import type { JobStore } from '../jobs/JobStore';
 import {
   modelsMessageFor,

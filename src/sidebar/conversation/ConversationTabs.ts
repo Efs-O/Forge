@@ -7,14 +7,14 @@
  */
 
 import * as vscode from 'vscode';
-import type { ForgeConfig } from '../config/types';
-import type { HostToWebview } from './messageBridge';
+import type { ForgeConfig } from '../../config/types';
+import type { HostToWebview } from '../messageBridge';
 import type { SidebarRuntime } from './sessionTypes';
-import type { CheckpointStack } from '../checkpoint/CheckpointStack';
-import type { IBackendPool } from '../backend/BackendPool';
-import type { ToolFailureTracker } from '../tools/StripTools';
-import type { AgentLoop, SidebarProviderEvents } from './AgentLoop';
-import type { RequestChainLifecycle } from './RequestChainLifecycle';
+import type { CheckpointStack } from '../../checkpoint/CheckpointStack';
+import type { IBackendPool } from '../../backend/BackendPool';
+import type { ToolFailureTracker } from '../../tools/StripTools';
+import type { AgentLoop, SidebarProviderEvents } from '../AgentLoop';
+import type { RequestChainLifecycle } from '../RequestChainLifecycle';
 import {
   opClearMessages,
   opArchiveLeastRecent,
@@ -35,19 +35,19 @@ import {
   type ConversationRuntime,
   type TitleSource,
 } from './sessionTypes';
-import { getLogger } from '../util/logger';
-import { logDetachedRejection } from '../util/detachedPromise';
+import { getLogger } from '../../util/logger';
+import { logDetachedRejection } from '../../util/detachedPromise';
 import type { ArchivedSessions } from './ArchivedSessions';
 import type { ConversationRetentionScheduler } from './ConversationRetentionScheduler';
 import { persistedToRuntime } from './sessionPersistence';
 import { TabModelRelease } from './TabModelRelease';
 import { archiveExpiredConversation } from './ConversationTabRetention';
-import { retainLiveMemoryKeys } from './compaction/compactionWindow';
-import { deactivateLazyGroups } from '../tools/lazyToolGroups';
-import { forgetConversation, forgetIfDropped } from '../agentMesh/links/chatAgentLinks';
-import { deleteRequestDumps } from '../sessions/requestDump';
+import { retainLiveMemoryKeys } from '../compaction/compactionWindow';
+import { deactivateLazyGroups } from '../../tools/lazyToolGroups';
+import { forgetConversation, forgetIfDropped } from '../../agentMesh/links/chatAgentLinks';
+import { deleteRequestDumps } from '../../sessions/requestDump';
 import { confirmDraftClose, confirmDraftDeletion } from './conversationDraftDisposition';
-import { resetConversationTabApprovals } from './approval/ConversationTabApprovals';
+import { resetConversationTabApprovals } from '../approval/ConversationTabApprovals';
 import { repostPendingCheckpoint } from './ConversationTabCheckpoints';
 
 const log = getLogger();

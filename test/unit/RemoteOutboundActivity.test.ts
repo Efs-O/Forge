@@ -16,7 +16,7 @@ import {
 } from '../../src/sidebar/turnMirrorWiring';
 import { HostProgressOpener } from '../../src/remote/remoteHostProgress';
 import type { HostActivityEvent } from '../../src/sidebar/HostActivity';
-import type { ConversationRuntime } from '../../src/sidebar/sessionTypes';
+import type { ConversationRuntime } from '../../src/sidebar/conversation/sessionTypes';
 import type { SidebarProviderEvents } from '../../src/sidebar/AgentLoop';
 import { createTurnSpeedLedger } from '../../src/sessions/turnSpeedTotals';
 

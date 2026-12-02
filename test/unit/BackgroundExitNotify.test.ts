@@ -30,7 +30,7 @@ import type { MidTurnTellOrigin } from '../../src/agent/MidTurnInbox';
 import { unattendedConversations } from '../../src/chat/unattendedConversations';
 // SendPipeline logs every turn through SessionLogger; mock it so this file's
 // cancelled-turn test does not write session files.
-vi.mock('../../src/sidebar/SessionLogger', () => ({
+vi.mock('../../src/sidebar/conversation/SessionLogger', () => ({
   SessionLogger: vi.fn().mockImplementation(function SessionLoggerMock() {
     return {
       flush: vi.fn(),
@@ -44,7 +44,7 @@ vi.mock('../../src/sidebar/SessionLogger', () => ({
 import { SendPipeline, type SendPipelineDeps } from '../../src/sidebar/SendPipeline';
 import { RequestChainLifecycle } from '../../src/sidebar/RequestChainLifecycle';
 import { MidTurnInbox } from '../../src/agent/MidTurnInbox';
-import type { ConversationRuntime, SidebarRuntime } from '../../src/sidebar/sessionTypes';
+import type { ConversationRuntime, SidebarRuntime } from '../../src/sidebar/conversation/sessionTypes';
 import type { ForgeConfig } from '../../src/config/types';
 import type { ForgeTurnOutcome } from '../../src/sidebar/turnOutcome';
 

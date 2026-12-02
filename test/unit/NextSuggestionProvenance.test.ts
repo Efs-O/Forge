@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ForgeConfig, ModelConfig } from '../../src/config/types';
-import type { ConversationRuntime } from '../../src/sidebar/sessionTypes';
+import type { ConversationRuntime } from '../../src/sidebar/conversation/sessionTypes';
 import type { UserPromptOptions } from '../../src/sidebar/transcriptMutations';
 import { nextSuggestionEligible } from '../../src/sidebar/nextSuggestionEligibility';
 import { unattendedConversations } from '../../src/chat/unattendedConversations';

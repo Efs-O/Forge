@@ -9,7 +9,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { ElapsedTimeNote } from '../../src/agent/elapsedTimeNote';
 import { runCompactionWithPolicy } from '../../src/sidebar/compaction/compactionAttemptPolicy';
 import type { CompactionDeps, CompactionOutcome } from '../../src/sidebar/compaction/CompactionService';
-import type { ConversationRuntime } from '../../src/sidebar/sessionTypes';
+import type { ConversationRuntime } from '../../src/sidebar/conversation/sessionTypes';
 import { ForgeConfigSchema } from '../../src/config/schema';
 
 const MINUTE = 60_000;

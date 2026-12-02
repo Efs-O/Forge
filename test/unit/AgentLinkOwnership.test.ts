@@ -13,19 +13,19 @@ import {
   type AgentKind,
   type AgentLink,
 } from '../../src/agentMesh/links/chatAgentLinks';
-import { HistoryArchive, HISTORY_ARCHIVE_FILE } from '../../src/sidebar/HistoryArchive';
-import { ConversationTabs, type ConversationTabsDeps } from '../../src/sidebar/ConversationTabs';
+import { HistoryArchive, HISTORY_ARCHIVE_FILE } from '../../src/sidebar/conversation/HistoryArchive';
+import { ConversationTabs, type ConversationTabsDeps } from '../../src/sidebar/conversation/ConversationTabs';
 import {
   loadSidebarSession,
   persistedToRuntime,
   saveSidebarSession,
-} from '../../src/sidebar/sessionPersistence';
+} from '../../src/sidebar/conversation/sessionPersistence';
 import {
   runtimeToPersisted,
   SESSION_KEY_V1,
   type ConversationRuntime,
   type SidebarRuntime,
-} from '../../src/sidebar/sessionTypes';
+} from '../../src/sidebar/conversation/sessionTypes';
 import type { Memento } from 'vscode';
 
 function conversation(id: string, title = id): ConversationRuntime {

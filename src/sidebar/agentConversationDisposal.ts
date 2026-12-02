@@ -5,8 +5,8 @@ import { clearConversationFileReads } from '../agent/fileChangeReminder';
 import type { ToolApprovalService } from './approval/ToolApprovalService';
 import { clearChatRules } from '../approval/chatApprovalRules';
 import type { LiveStreamMeter } from './LiveStreamMeter';
-import type { SessionTimer } from './SessionTimer';
-import type { ConversationRuntime } from './sessionTypes';
+import type { SessionTimer } from './conversation/SessionTimer';
+import type { ConversationRuntime } from './conversation/sessionTypes';
 
 /** Dispose state whose lifetime is one conversation runtime. */
 export function disposeAgentConversation(

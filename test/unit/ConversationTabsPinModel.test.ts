@@ -4,12 +4,12 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { CheckpointStack } from '../../src/checkpoint/CheckpointStack';
-import { ConversationTabs, type ConversationTabsDeps } from '../../src/sidebar/ConversationTabs';
+import { ConversationTabs, type ConversationTabsDeps } from '../../src/sidebar/conversation/ConversationTabs';
 import { RemoteStarterClient, setRemoteStarterClient } from '../../src/llm/RemoteStarterClient';
 import type { ForgeConfig } from '../../src/config/types';
 import type { HostToWebview } from '../../src/sidebar/messageBridge';
-import type { SidebarRuntime } from '../../src/sidebar/sessionTypes';
-import { MAX_CONVERSATIONS } from '../../src/sidebar/sessionTypes';
+import type { SidebarRuntime } from '../../src/sidebar/conversation/sessionTypes';
+import { MAX_CONVERSATIONS } from '../../src/sidebar/conversation/sessionTypes';
 import {
   activateLazyGroup,
   isLazyGroupActive,

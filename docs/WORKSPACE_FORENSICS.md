@@ -31,7 +31,7 @@ you attribute a hit, read that file's `session_start` row (`title`, `model`,
 The raw logs carry a title, but not necessarily the current one. Every
 `~/.forge/sessions/<chat-id>.jsonl` starts with a `session_start` row that
 holds `title` — the name the chat had **at the start of that run**: `updateTitle`
-(`src/sidebar/SessionLogger.ts:140-142`) refreshes it only for the _next_
+(`src/sidebar/conversation/SessionLogger.ts:140-142`) refreshes it only for the _next_
 `session_start` (`:150-162`), so a rename shows up in the log one run late. Use
 that log title when you want the name a chat went by at the time; use the store
 below for the name it has now. The logs are still the forensic record of every
@@ -55,7 +55,7 @@ titles.
 The old recipe (`forge.conversations.v1.activeConversationId`, then match it
 against `forge.conversations.v1.conversations[].title`) is dead, and reading it
 is how an agent gets `Untitled chat` for a chat that has a real name:
-`shrinkV1` (`src/sidebar/openConversationsPersistence.ts:307-322`) leaves `v1`
+`shrinkV1` (`src/sidebar/conversation/openConversationsPersistence.ts:307-322`) leaves `v1`
 one record. Measured 2026-10-27 against this workspace's live store: `v1` held
 `('1b20a7e5…', 'Untitled chat')` with an `activeConversationId` that was not
 the active chat, `v2.inline` was `[]`, and the path above printed the real

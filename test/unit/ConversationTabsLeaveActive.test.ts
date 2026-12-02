@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
-import { ConversationTabs, type ConversationTabsDeps } from '../../src/sidebar/ConversationTabs';
+import { ConversationTabs, type ConversationTabsDeps } from '../../src/sidebar/conversation/ConversationTabs';
 import type { ForgeConfig } from '../../src/config/types';
-import type { SidebarRuntime } from '../../src/sidebar/sessionTypes';
+import type { SidebarRuntime } from '../../src/sidebar/conversation/sessionTypes';
 import {
   isConversationEvictable,
   type ConversationEvictionSignals,

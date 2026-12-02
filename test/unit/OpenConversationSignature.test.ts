@@ -2,12 +2,12 @@ import { describe, expect, it } from 'vitest';
 import {
   conversationPersistedBaseSchema,
   type ConversationRuntime,
-} from '../../src/sidebar/sessionTypes';
+} from '../../src/sidebar/conversation/sessionTypes';
 import {
   openConversationSignature,
   openConversationSignatureFields,
   openConversationUpdatedAtOnlyFields,
-} from '../../src/sidebar/openConversationsPersistence';
+} from '../../src/sidebar/conversation/openConversationsPersistence';
 import { createBridgePairing, rootProof } from '../../src/agentMesh/bridge/agentBridgeProtocol';
 
 function marker() {

@@ -7,7 +7,7 @@ import {
   shedOptionalHostFacts,
   type OptionalHostFacts,
 } from '../../src/sidebar/compaction/compactionHostFit';
-import type { ConversationRuntime } from '../../src/sidebar/sessionTypes';
+import type { ConversationRuntime } from '../../src/sidebar/conversation/sessionTypes';
 import type { ChatMessage } from '../../src/llm/types';
 import { compactionBudget } from '../../src/sidebar/compaction/compactionBudget';
 import type { RecordedCompactionAction } from '../../src/sidebar/compaction/compactionTypes';

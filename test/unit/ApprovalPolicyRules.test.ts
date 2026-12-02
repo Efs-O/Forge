@@ -17,7 +17,7 @@ import { ToolApprovalPolicyDenied } from '../../src/sidebar/approval/toolApprova
 import { unattendedConversations } from '../../src/chat/unattendedConversations';
 import type { ChatRuleCall } from '../../src/sidebar/approval/chatRuleApproval';
 import type { HostToWebview } from '../../src/sidebar/messageBridge';
-import type { ConversationRuntime } from '../../src/sidebar/sessionTypes';
+import type { ConversationRuntime } from '../../src/sidebar/conversation/sessionTypes';
 
 const HOME = 'C:/Users/someone';
 /** A project folder, in the spelling every runner calls absolute: `policy.yaml` checks

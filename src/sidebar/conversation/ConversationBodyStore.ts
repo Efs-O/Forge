@@ -2,8 +2,8 @@
 
 import * as fs from 'fs';
 import * as path from 'path';
-import { writeFileAtomicSync } from '../util/atomicWrite';
-import { getLogger } from '../util/logger';
+import { writeFileAtomicSync } from '../../util/atomicWrite';
+import { getLogger } from '../../util/logger';
 import { isSafeId } from './ArchivedSessions';
 import { parseConversationBody } from './conversationBodyParse';
 import type { ConversationPersisted, ConversationRuntime } from './sessionSchema';

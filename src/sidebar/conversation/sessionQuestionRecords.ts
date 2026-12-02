@@ -1,6 +1,6 @@
 import type { ConversationPersisted, ConversationRuntime } from './sessionTypes';
-import { questionAnswerRecord } from '../util/questionAnswers';
-import type { QuestionAnswerRecord } from '../util/questionAnswers';
+import { questionAnswerRecord } from '../../util/questionAnswers';
+import type { QuestionAnswerRecord } from '../../util/questionAnswers';
 
 /** Copy display-only question records across the session persistence boundary. */
 export function copyQuestionRecords(

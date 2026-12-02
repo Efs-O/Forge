@@ -5,17 +5,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Memento } from 'vscode';
 import { getLogger } from '../../src/util/logger';
 import * as atomicWrites from '../../src/util/atomicWrite';
-import { HistoryArchive, HISTORY_ARCHIVE_FILE } from '../../src/sidebar/HistoryArchive';
-import { loadSidebarSession, saveSidebarSession } from '../../src/sidebar/sessionPersistence';
-import { opRestoreConversation } from '../../src/sidebar/ConversationOps';
-import { OPEN_CONVERSATIONS_KEY_V2 } from '../../src/sidebar/openConversationsPersistence';
+import { HistoryArchive, HISTORY_ARCHIVE_FILE } from '../../src/sidebar/conversation/HistoryArchive';
+import { loadSidebarSession, saveSidebarSession } from '../../src/sidebar/conversation/sessionPersistence';
+import { opRestoreConversation } from '../../src/sidebar/conversation/ConversationOps';
+import { OPEN_CONVERSATIONS_KEY_V2 } from '../../src/sidebar/conversation/openConversationsPersistence';
 import {
   runtimeToPersisted,
   SESSION_KEY_V1,
   type ConversationPersisted,
   type ConversationRuntime,
   type SidebarRuntime,
-} from '../../src/sidebar/sessionTypes';
+} from '../../src/sidebar/conversation/sessionTypes';
 
 function makeMemento(store: Record<string, unknown>): Memento {
   return {

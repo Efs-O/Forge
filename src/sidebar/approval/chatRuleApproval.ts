@@ -25,7 +25,7 @@ import {
   type ApprovalKeyInput,
 } from '../../approval/approvalKey';
 import { allowForChat, approvalEnvFor, coveredByChatRules } from '../../approval/chatApprovalRules';
-import type { ConversationRuntime } from '../sessionTypes';
+import type { ConversationRuntime } from '../conversation/sessionTypes';
 
 /**
  * Everything the chat-rule decision needs about one gated call — in the shape

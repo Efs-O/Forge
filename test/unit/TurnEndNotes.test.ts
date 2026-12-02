@@ -6,7 +6,7 @@ import {
   wireTurnEndNotes,
   type TurnEndNotesWiring,
 } from '../../src/sidebar/turnEndNotes';
-import type { ConversationRuntime } from '../../src/sidebar/sessionTypes';
+import type { ConversationRuntime } from '../../src/sidebar/conversation/sessionTypes';
 import type { SidebarProviderEvents } from '../../src/sidebar/providerEvents';
 
 /** The exact sentence the model is entitled to see after an Undo. */

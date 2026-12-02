@@ -9,9 +9,9 @@
  */
 
 import type { ChatMessage } from '../../llm/types';
-import type { CompactionAttemptLogEntry } from '../SessionLogger';
+import type { CompactionAttemptLogEntry } from '../conversation/SessionLogger';
 import type { CompactionDeps } from './compactionServiceTypes';
-import type { ConversationRuntime } from '../sessionTypes';
+import type { ConversationRuntime } from '../conversation/sessionTypes';
 import type { CompactionSplit } from './compactionSplit';
 import type { PromptRunOptions } from '../PromptRun';
 import {

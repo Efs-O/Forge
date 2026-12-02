@@ -15,7 +15,7 @@ vi.mock('vscode', () => ({
 }));
 
 import type { HostToWebview } from '../../src/sidebar/messageBridge';
-import type { ConversationRuntime } from '../../src/sidebar/sessionTypes';
+import type { ConversationRuntime } from '../../src/sidebar/conversation/sessionTypes';
 import {
   ToolApprovalPolicyDenied,
   type ApprovalGrantRecord,

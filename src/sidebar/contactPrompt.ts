@@ -12,7 +12,7 @@
  * (the sidebar facade) are unaffected.
  */
 
-import type { ConversationRuntime } from './sessionTypes';
+import type { ConversationRuntime } from './conversation/sessionTypes';
 import type { TurnServices } from './turnServices';
 import { resolveRequestModel } from '../config/ConfigResolver';
 import { createContactWebTools } from '../tools/contactWebTools';

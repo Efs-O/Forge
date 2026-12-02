@@ -10,7 +10,7 @@
  * chats may be renamed is decided from this field
  * (`src/jobs/retitleCandidates.ts`).
  */
-import type { ConversationRuntime } from './sessionTypes';
+import type { ConversationRuntime } from './conversation/sessionTypes';
 import type { ForgeConversationSummary } from './ForgeHostFacade';
 
 export function summarizeConversation(

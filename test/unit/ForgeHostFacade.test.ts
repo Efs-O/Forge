@@ -4,8 +4,8 @@ import {
   createSidebarHostFacade,
   type SidebarFacadeDeps,
 } from '../../src/sidebar/sidebarFacadeWiring';
-import type { ConversationRuntime } from '../../src/sidebar/sessionTypes';
-import { MAX_CONVERSATIONS } from '../../src/sidebar/sessionTypes';
+import type { ConversationRuntime } from '../../src/sidebar/conversation/sessionTypes';
+import { MAX_CONVERSATIONS } from '../../src/sidebar/conversation/sessionTypes';
 import { ToolApprovalService } from '../../src/sidebar/approval/ToolApprovalService';
 import { chatClankerRecords, NEW_CHAT_CLANKER_NOTICE } from '../../src/sidebar/chatClanker';
 

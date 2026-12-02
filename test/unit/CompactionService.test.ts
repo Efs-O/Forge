@@ -20,20 +20,20 @@ import {
 } from '../../src/sidebar/compaction/compactionLedger';
 import { applyCompactionWindow, messageCostChars } from '../../src/sidebar/compaction/compactionWindow';
 import type { ChatMessage } from '../../src/llm/types';
-import type { ConversationRuntime } from '../../src/sidebar/sessionTypes';
+import type { ConversationRuntime } from '../../src/sidebar/conversation/sessionTypes';
 import type { HostToWebview } from '../../src/sidebar/messageBridge';
 import type {
   CompactionAttemptLogEntry,
   CompactionLogEntry,
-} from '../../src/sidebar/SessionLogger';
+} from '../../src/sidebar/conversation/SessionLogger';
 import { PromptIncompleteError, type PromptRunOptions } from '../../src/sidebar/PromptRun';
 import {
   CompactionFailure,
   compactionFailureCategory,
   type CompactionFailureCategory,
 } from '../../src/sidebar/compaction/compactionFailure';
-import { opClearMessages } from '../../src/sidebar/ConversationOps';
-import { persistedToRuntime, runtimeToPersisted } from '../../src/sidebar/sessionPersistence';
+import { opClearMessages } from '../../src/sidebar/conversation/ConversationOps';
+import { persistedToRuntime, runtimeToPersisted } from '../../src/sidebar/conversation/sessionPersistence';
 import {
   activateLazyGroup,
   isLazyGroupActive,

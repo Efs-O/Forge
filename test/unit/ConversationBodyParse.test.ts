@@ -11,9 +11,9 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ConversationBodyStore } from '../../src/sidebar/ConversationBodyStore';
-import { ArchivedSessions } from '../../src/sidebar/ArchivedSessions';
-import { parseConversationBody } from '../../src/sidebar/conversationBodyParse';
+import { ConversationBodyStore } from '../../src/sidebar/conversation/ConversationBodyStore';
+import { ArchivedSessions } from '../../src/sidebar/conversation/ArchivedSessions';
+import { parseConversationBody } from '../../src/sidebar/conversation/conversationBodyParse';
 import { getLogger } from '../../src/util/logger';
 
 /** Longer than the reader's `FIRST_REQUEST_MAX_CHARS + 40` (12 040) cap. */

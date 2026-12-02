@@ -7,9 +7,9 @@
 
 import type { AttachmentData } from './messageBridge';
 import type { ChatAttachmentRef } from '../llm/types';
-import type { ConversationRuntime } from './sessionTypes';
-import { buildUserContent } from './ConversationOps';
-import { deriveTitle, stripHeadingMarker } from './sessionTypes';
+import type { ConversationRuntime } from './conversation/sessionTypes';
+import { buildUserContent } from './conversation/ConversationOps';
+import { deriveTitle, stripHeadingMarker } from './conversation/sessionTypes';
 import { parseForgeInboundPrompt } from '../agentMesh/bus/busContent';
 import type { AgentSenderMetadata } from '../agentMesh/links/chatAgentLinks';
 import type { MidTurnTellOrigin } from '../agent/MidTurnInbox';

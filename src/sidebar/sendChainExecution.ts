@@ -10,12 +10,12 @@
  */
 
 import type { AttachmentData } from './messageBridge';
-import type { ConversationRuntime } from './sessionTypes';
+import type { ConversationRuntime } from './conversation/sessionTypes';
 import type { ModelConfig } from '../config/types';
 import type { UserPromptOptions } from './transcriptMutations';
 import type { SendPipelineDeps, SendRequestMetadata } from './SendPipeline';
 import type { ChatAttachmentRef } from '../llm/types';
-import type { SessionLogCoordinator } from './SessionLogCoordinator';
+import type { SessionLogCoordinator } from './conversation/SessionLogCoordinator';
 import type { RequestChainContext } from './RequestChainLifecycle';
 import type { AdmissionDecision } from './ContextBudgetPublisher';
 import {

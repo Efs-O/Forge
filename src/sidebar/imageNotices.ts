@@ -14,7 +14,7 @@
 
 import type { HostToWebview } from './messageBridge';
 import type { ModelConfig } from '../config/types';
-import type { ConversationRuntime } from './sessionTypes';
+import type { ConversationRuntime } from './conversation/sessionTypes';
 import { applyCompactionWindow } from './compaction/compactionWindow';
 import { countImageParts, countReloadDroppedImages } from './imageParts';
 

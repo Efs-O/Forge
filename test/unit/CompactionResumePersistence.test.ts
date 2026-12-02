@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { persistedToRuntime, runtimeToPersisted } from '../../src/sidebar/sessionPersistence';
+import { persistedToRuntime, runtimeToPersisted } from '../../src/sidebar/conversation/sessionPersistence';
 import { compactionPersistedSchema } from '../../src/sidebar/compaction/compactionPersistedSchema';
-import type { ConversationRuntime, SidebarRuntime } from '../../src/sidebar/sessionTypes';
+import type { ConversationRuntime, SidebarRuntime } from '../../src/sidebar/conversation/sessionTypes';
 
 describe('persisted compaction resume note', () => {
   it.each([false, true])('repairs stale usage only with no post-cut response (later=%s)', (later) => {

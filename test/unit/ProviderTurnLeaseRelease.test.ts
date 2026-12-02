@@ -77,7 +77,7 @@ import { SystemPromptRenderError } from '../../src/llm/SystemPromptInjector';
 import * as cloudRequestResolver from '../../src/llm/CloudRequestResolver';
 import { BackendPool } from '../../src/backend/BackendPool';
 import type { ForgeConfig, ModelConfig } from '../../src/config/types';
-import type { ConversationRuntime } from '../../src/sidebar/sessionTypes';
+import type { ConversationRuntime } from '../../src/sidebar/conversation/sessionTypes';
 import type { HostToWebview } from '../../src/sidebar/messageBridge';
 
 function makeConfig(maxModels: number): ForgeConfig {

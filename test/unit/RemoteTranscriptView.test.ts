@@ -7,7 +7,7 @@ import {
   sendTranscriptView,
 } from '../../src/remote/RemoteTranscriptView';
 import { forgeInboundPrompt, parseForgeInboundPrompt } from '../../src/agentMesh/bus/busContent';
-import { recentExchanges } from '../../src/sidebar/sessionProjections';
+import { recentExchanges } from '../../src/sidebar/conversation/sessionProjections';
 import type { ChatMessage } from '../../src/llm/types';
 
 const signal = new AbortController().signal;

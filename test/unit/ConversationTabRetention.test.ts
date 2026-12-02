@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { HostToWebview } from '../../src/sidebar/messageBridge';
-import { archiveExpiredConversation } from '../../src/sidebar/ConversationTabRetention';
-import type { SidebarRuntime } from '../../src/sidebar/sessionTypes';
+import { archiveExpiredConversation } from '../../src/sidebar/conversation/ConversationTabRetention';
+import type { SidebarRuntime } from '../../src/sidebar/conversation/sessionTypes';
 
 function session(): SidebarRuntime {
   return {

@@ -5,11 +5,11 @@ import { describe, expect, it } from 'vitest';
 describe('request dump deletion wiring', () => {
   it('deletes a conversation’s request dumps from the permanent-delete owner', () => {
     const source = fs.readFileSync(
-      path.join(process.cwd(), 'src', 'sidebar', 'ConversationTabs.ts'),
+      path.join(process.cwd(), 'src', 'sidebar', 'conversation', 'ConversationTabs.ts'),
       'utf8',
     );
 
-    expect(source).toContain("import { deleteRequestDumps } from '../sessions/requestDump';");
+    expect(source).toContain("import { deleteRequestDumps } from '../../sessions/requestDump';");
     const methodStart = source.indexOf('async deleteConversation');
     const methodEnd = source.indexOf('capBlockers(', methodStart);
     const method = source.slice(methodStart, methodEnd);

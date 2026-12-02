@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-vi.mock('../../src/sidebar/SessionLogger', () => ({
+vi.mock('../../src/sidebar/conversation/SessionLogger', () => ({
   SessionLogger: vi.fn().mockImplementation(function SessionLoggerMock() {
     return {
       flush: vi.fn(),
@@ -15,7 +15,7 @@ vi.mock('../../src/sidebar/SessionLogger', () => ({
 import { SendPipeline, type SendPipelineDeps } from '../../src/sidebar/SendPipeline';
 import { ContextBudgetPublisher, type AdmissionDecision } from '../../src/sidebar/ContextBudgetPublisher';
 import type { ForgeConfig } from '../../src/config/types';
-import type { ConversationRuntime, SidebarRuntime } from '../../src/sidebar/sessionTypes';
+import type { ConversationRuntime, SidebarRuntime } from '../../src/sidebar/conversation/sessionTypes';
 import { RequestChainLifecycle } from '../../src/sidebar/RequestChainLifecycle';
 import { MidTurnInbox } from '../../src/agent/MidTurnInbox';
 

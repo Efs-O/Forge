@@ -13,7 +13,7 @@ vi.mock('vscode', () => ({
 import * as path from 'path';
 import { makeReadFileTool } from '../../src/tools/readFileTool';
 import { MAX_DOCUMENT_READ_CHARS, MAX_READ_FILE_CHARS } from '../../src/tools/resultCap';
-import type { PdfReadOptions } from '../../src/documents';
+import type { PdfReadOptions } from '../../src/documents/index';
 
 let dir: string;
 const signal = new AbortController().signal;

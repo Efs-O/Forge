@@ -4,7 +4,7 @@ import * as path from 'path';
 import { randomUUID } from 'crypto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { SidebarProvider } from '../../src/sidebar/SidebarProvider';
-import type { ConversationRuntime } from '../../src/sidebar/sessionTypes';
+import type { ConversationRuntime } from '../../src/sidebar/conversation/sessionTypes';
 import { AgentBridgeConfigSchema } from '../../src/config/agentBridgeSchema';
 import { AgentBridgeStore } from '../../src/agentMesh/bridge/agentBridgeStore';
 import { AgentBridgeDispatch } from '../../src/agentMesh/bridge/agentBridgeDispatch';

@@ -1,5 +1,5 @@
 import { CompactionFailure } from './compactionFailure';
-import type { ConversationRuntime } from '../sessionTypes';
+import type { ConversationRuntime } from '../conversation/sessionTypes';
 import type { CompactionBudget } from './compactionBudget';
 import { COMPACTION_CHARS_PER_TOKEN } from '../../util/tokenEstimate';
 import { getLogger } from '../../util/logger';

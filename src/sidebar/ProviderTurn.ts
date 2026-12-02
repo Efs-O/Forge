@@ -10,7 +10,7 @@
 import type { ForgeConfig, ModelConfig } from '../config/types';
 import { nextSuggestionEligible } from './nextSuggestionEligibility';
 import type { AttachmentData, HostToWebview } from './messageBridge';
-import type { ConversationRuntime } from './sessionTypes';
+import type { ConversationRuntime } from './conversation/sessionTypes';
 import type { BackendController } from '../backend/BackendController';
 import type { BackendTurnLease } from '../backend/poolTypes';
 import type { CheckpointStack, CheckpointSession } from '../checkpoint/CheckpointStack';

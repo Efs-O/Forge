@@ -2,22 +2,22 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { createHash } from 'crypto';
-import type { ChatMessage } from '../llm/types';
-import { requestPrefixRow, type RequestFingerprint } from '../sessions/requestFingerprint';
+import type { ChatMessage } from '../../llm/types';
+import { requestPrefixRow, type RequestFingerprint } from '../../sessions/requestFingerprint';
 import {
   requestStatsRow,
   type RequestStatsInput,
   type RequestStatsRow,
-} from '../sessions/requestStats';
-import type { ForgeTurnEndKind } from './turnOutcome';
+} from '../../sessions/requestStats';
+import type { ForgeTurnEndKind } from '../turnOutcome';
 import type {
   CompactionAttemptLogEntry,
   CompactionLogEntry,
-} from './compaction/compactionLogTypes';
-import { buildGateRefusalRow, type GateEventRow } from './gateEventLog';
-import { readResumeCursor } from '../sessions/sessionCursor';
-import { getLogger } from '../util/logger';
-import { describeError } from '../util/describeError';
+} from '../compaction/compactionLogTypes';
+import { buildGateRefusalRow, type GateEventRow } from '../gateEventLog';
+import { readResumeCursor } from '../../sessions/sessionCursor';
+import { getLogger } from '../../util/logger';
+import { describeError } from '../../util/describeError';
 
 const log = getLogger();
 
@@ -31,7 +31,7 @@ export function sessionsDirectory(): string {
 export type {
   CompactionAttemptLogEntry,
   CompactionLogEntry,
-} from './compaction/compactionLogTypes';
+} from '../compaction/compactionLogTypes';
 
 /**
  * Session-to-date token totals, as accumulated on the conversation by

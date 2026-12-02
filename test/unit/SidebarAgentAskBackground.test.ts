@@ -10,7 +10,7 @@ import {
 import { rebuildIndex, type AgentKind, type AgentLink } from '../../src/agentMesh/links/chatAgentLinks';
 import type { CheckpointStack } from '../../src/checkpoint/CheckpointStack';
 import type { ForgeConfig } from '../../src/config/types';
-import type { ConversationRuntime, SidebarRuntime } from '../../src/sidebar/sessionTypes';
+import type { ConversationRuntime, SidebarRuntime } from '../../src/sidebar/conversation/sessionTypes';
 import { runningBackgroundExecutionsNotice } from '../../src/sidebar/backgroundExitNotice';
 
 interface PendingRun {

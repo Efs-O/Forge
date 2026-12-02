@@ -11,7 +11,7 @@
  */
 
 import type { ChatMessage } from '../../llm/types';
-import type { PlanItem } from '../sessionTypes';
+import type { PlanItem } from '../conversation/sessionTypes';
 import { PLAN_MODEL_WORDS } from '../../tools/planTools';
 import { summarySource, truncateText } from './compactionSummarySource';
 

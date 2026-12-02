@@ -9,7 +9,7 @@
 import * as vscode from 'vscode';
 import type { ForgeConfig, ModelConfig } from '../config/types';
 import type { HostToWebview } from './messageBridge';
-import type { ConversationRuntime } from './sessionTypes';
+import type { ConversationRuntime } from './conversation/sessionTypes';
 import type { CheckpointSession } from '../checkpoint/CheckpointStack';
 import type { RuntimeModelCapabilities } from '../backend/ModelCapabilities';
 import type { TemplateEngine } from '../llm/TemplateEngine';

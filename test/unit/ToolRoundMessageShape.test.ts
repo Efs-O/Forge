@@ -20,7 +20,7 @@ import { createContextTrimState } from '../../src/agent/toolResultContext';
 import { injectTurnContext } from '../../src/sidebar/turnContext';
 import type { ForgeConfig, ModelConfig } from '../../src/config/types';
 import type { ChatMessage, ToolDefinition } from '../../src/llm/types';
-import type { ConversationPlan, PlanItem } from '../../src/sidebar/sessionTypes';
+import type { ConversationPlan, PlanItem } from '../../src/sidebar/conversation/sessionTypes';
 
 const ITEMS: PlanItem[] = [{ text: 'fix the lease release', status: 'active' }];
 const PLAN: ConversationPlan = { items: ITEMS, updatedAt: 1_000 };

@@ -2,7 +2,7 @@ import type { ReactElement } from 'react';
 import {
   parseSessionSearchQuery,
   sessionSearchSegments,
-} from '../../../src/sidebar/sessionSearchQuery';
+} from '../../../src/sidebar/conversation/sessionSearchQuery';
 
 /** Literal matches become text/mark nodes, never HTML from an archived chat. */
 export function SessionSearchText({ text, query }: { text: string; query: string }): ReactElement {

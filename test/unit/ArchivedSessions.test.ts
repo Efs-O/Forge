@@ -2,8 +2,8 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { ArchivedSessions } from '../../src/sidebar/ArchivedSessions';
-import { persistedToRuntime, TOOL_INTERRUPTED_RESULT } from '../../src/sidebar/sessionPersistence';
+import { ArchivedSessions } from '../../src/sidebar/conversation/ArchivedSessions';
+import { persistedToRuntime, TOOL_INTERRUPTED_RESULT } from '../../src/sidebar/conversation/sessionPersistence';
 
 describe('ArchivedSessions', () => {
   let root: string;

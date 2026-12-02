@@ -3,7 +3,7 @@ import * as path from 'path';
 import type { ForgeConfig } from '../../config/types';
 import { upscaleBlock, type ImageUpscaleConfig } from '../../config/imageUpscaleSchema';
 import type { GpuInfo } from '../../system/systemProbes';
-import { GENERATED_IMAGE_PREFIX } from '../../tools/toolResultView';
+import { GENERATED_IMAGE_PREFIX } from '../toolResultView';
 import type { UserNotificationService } from '../../sidebar/UserNotificationService';
 import { inspectFileForDelivery, MAX_FILE_DELIVERY_BYTES } from '../../util/fileDeliveryValidation';
 import { resolveRealWorkspacePath } from '../../util/WorkspacePaths';

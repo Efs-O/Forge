@@ -18,7 +18,7 @@ overlaps with an existing owner, extend the owner instead.
 | Active workspace root + folder-change watch          | `src/sidebar/workspaceInfo.ts`           |
 | Webview crash/diagnostic relay to host log           | `src/sidebar/webviewDiagnostics.ts`      |
 | Auto vs manual compaction resume policy              | `src/sidebar/compaction/compactionPolicy.ts`        |
-| Generation-event session timing                      | `src/sidebar/sessionTimerWiring.ts`      |
+| Generation-event session timing                      | `src/sidebar/conversation/sessionTimerWiring.ts`      |
 | Pure transcript/usage mutations                      | `src/sidebar/transcriptMutations.ts`     |
 | Sidebar transcript activity row folding               | `webview-ui/src/activityRows.ts`          |
 | Sidebar message timestamp formatting                  | `webview-ui/src/messageTimestamp.ts`       |
@@ -36,26 +36,26 @@ overlaps with an existing owner, extend the owner instead.
 | Sidebar collaborator construction                    | `src/sidebar/sidebarWiring.ts`           |
 | Sidebar inbox and elapsed-time tell composition | `src/sidebar/midTurnTellWiring.ts` |
 | Conversation eviction gate (signals, refusal labels) | `src/sidebar/evictionGate.ts`            |
-| Chat inactivity timestamp, Keep open and nearest-deadline scheduler | `src/sidebar/ConversationRetentionScheduler.ts` |
-| Final eligibility revalidation and persistence-checked idle archive | `src/sidebar/ConversationTabRetention.ts` |
-| Persisted retention fields and compatibility mapping | `src/sidebar/conversationRetentionState.ts` |
-| Retention scheduler and tab construction seam | `src/sidebar/conversationTabsWiring.ts` |
+| Chat inactivity timestamp, Keep open and nearest-deadline scheduler | `src/sidebar/conversation/ConversationRetentionScheduler.ts` |
+| Final eligibility revalidation and persistence-checked idle archive | `src/sidebar/conversation/ConversationTabRetention.ts` |
+| Persisted retention fields and compatibility mapping | `src/sidebar/conversation/conversationRetentionState.ts` |
+| Retention scheduler and tab construction seam | `src/sidebar/conversation/conversationTabsWiring.ts` |
 | Live open-conversation IDs for webview hydration | `src/sidebar/liveConversationIds.ts` |
-| Draft-discard confirmations for Close/Delete | `src/sidebar/conversationDraftDisposition.ts` |
-| Conversation eviction signals, gathered from named sources | `src/sidebar/conversationEvictionSignals.ts` |
+| Draft-discard confirmations for Close/Delete | `src/sidebar/conversation/conversationDraftDisposition.ts` |
+| Conversation eviction signals, gathered from named sources | `src/sidebar/conversation/conversationEvictionSignals.ts` |
 | Webview queue/draft retention state (including hydration unknown) | `src/sidebar/evictionGate.ts` |
 | Live streamed-token estimate (status bar)            | `src/sidebar/LiveStreamMeter.ts`         |
 | Host facade construction (remote/extension seam)     | `src/sidebar/sidebarFacadeWiring.ts`     |
 | What the host facade forwards to (its construction contract) | `src/sidebar/hostFacadeDeps.ts`   |
 | Ctx bar, HalluMeter bridge, thresholds               | `src/sidebar/ContextBudgetPublisher.ts`  |
 | Per-request usage effects (token bar, output budget, cache stats) | `src/sidebar/requestUsageReporting.ts` |
-| Chat create/switch/close/restore and capacity behavior | `src/sidebar/ConversationTabs.ts` |
+| Chat create/switch/close/restore and capacity behavior | `src/sidebar/conversation/ConversationTabs.ts` |
 | Resetting approval rules on open or archived conversation tabs | `src/sidebar/approval/ConversationTabApprovals.ts` |
-| Reposting a pending checkpoint affordance when a tab returns | `src/sidebar/ConversationTabCheckpoints.ts` |
+| Reposting a pending checkpoint affordance when a tab returns | `src/sidebar/conversation/ConversationTabCheckpoints.ts` |
 | Checkpoint actions (Review, Undo, Keep) and what Undo tells the model | `src/sidebar/checkpointActions.ts` |
 | Transcript notes for what the user did to the last turn (Undo, stop) | `src/sidebar/turnEndNotes.ts` |
-| A tab's model VRAM release (switch, close, `/unloadModel`) | `src/sidebar/TabModelRelease.ts` |
-| Chat-cap refusal wording (`chatCapMessage`) | `src/sidebar/sessionTypes.ts` |
+| A tab's model VRAM release (switch, close, `/unloadModel`) | `src/sidebar/conversation/TabModelRelease.ts` |
+| Chat-cap refusal wording (`chatCapMessage`) | `src/sidebar/conversation/sessionTypes.ts` |
 | Hidden conversation notifications                    | `src/sidebar/hiddenChatAlerts.ts`        |
 | Background process exit notice + end-of-turn still-running notice text | `src/sidebar/backgroundExitNotice.ts` |
 | Shared typed/background/tool prompt delivery router | `src/sidebar/backgroundExitNotice.ts` |
@@ -64,7 +64,7 @@ overlaps with an existing owner, extend the owner instead.
 | The two send refusal strings a remote caller answers back to the handset | `src/chat/chatErrors.ts` |
 | Running a reserved chain: turn loop, continuations, tell disposition, end-of-turn wake | `src/sidebar/sendChainExecution.ts` |
 | Per-conversation chain-settled listeners + worker-chat end-of-turn wake | `src/chat/workerChatWake.ts` |
-| Per-conversation session-log lifecycle, event routing and cursor flush | `src/sidebar/SessionLogCoordinator.ts` |
+| Per-conversation session-log lifecycle, event routing and cursor flush | `src/sidebar/conversation/SessionLogCoordinator.ts` |
 | /reindex progress interaction                        | `src/sidebar/reindexCommand.ts`          |
 | Primary turn + streaming lifecycle                   | `src/sidebar/AgentLoop.ts`               |
 | Contact-prompt capacity gate (ready-slot reservation) | `src/sidebar/contactPrompt.ts`          |
@@ -132,7 +132,7 @@ overlaps with an existing owner, extend the owner instead.
 | Grouping consecutive web fetches by distinct host    | `src/sidebar/toolDispatchWebGroup.ts`      |
 | Retired + unknown tool-name answers                  | `src/sidebar/retiredTools.ts`            |
 | Delete approval preview and bounded inventory        | `src/sidebar/approval/deletePreview.ts`           |
-| Conversation CRUD pure ops                           | `src/sidebar/ConversationOps.ts`         |
+| Conversation CRUD pure ops                           | `src/sidebar/conversation/ConversationOps.ts`         |
 | Slash command dispatch                               | `src/sidebar/SlashCommandHandler.ts`     |
 | `/link` session picker (Claude registry, Codex thread list, by-hand fallback) | `src/sidebar/linkAgentPicker.ts` |
 | `/chatMode` model picker and choice descriptions      | `src/sidebar/chatModeCommand.ts`          |
@@ -145,7 +145,7 @@ overlaps with an existing owner, extend the owner instead.
 | Summarizer transcript formatting + input shedding    | `src/sidebar/compaction/compactionSummarySource.ts` |
 | One compaction summarize stage (host fit → summary; floor-mode retry runs it twice) | `src/sidebar/compaction/compactionStage.ts` |
 | Compaction attempt hold/rearm + suppressed-attempt log row | `src/sidebar/compaction/compactionAttemptPolicy.ts` |
-| Compaction attempt log rows (`compaction_attempt`)   | `src/sidebar/SessionLogger.ts`           |
+| Compaction attempt log rows (`compaction_attempt`)   | `src/sidebar/conversation/SessionLogger.ts`           |
 | Compaction log row entry contracts                   | `src/sidebar/compaction/compactionLogTypes.ts`      |
 | Admission-time auto-compact check                    | `src/sidebar/ContextBudgetPublisher.ts`  |
 | Compaction error-to-category mapping (`compactionFailureCategory`) | `src/sidebar/compaction/compactionFailure.ts` |
@@ -167,8 +167,8 @@ overlaps with an existing owner, extend the owner instead.
 | Volatile turn context (file, plan, remote, compaction resume note)           | `src/sidebar/turnContext.ts`             |
 | Prompt KV-cache reuse stats from `usage`             | `src/llm/promptCacheStats.ts`            |
 | Webview HTML builder                                 | `src/sidebar/WebviewBuilder.ts`          |
-| Multi-conversation session types + persist           | `src/sidebar/sessionTypes.ts`            |
-| Slim persisted message form (tool turns kept) and its ChatMessage conversion | `src/sidebar/slimPersist.ts` |
+| Multi-conversation session types + persist           | `src/sidebar/conversation/sessionTypes.ts`            |
+| Slim persisted message form (tool turns kept) and its ChatMessage conversion | `src/sidebar/conversation/slimPersist.ts` |
 | Agent links: one session may hold several chats, current = newest `lastUsedAt` (sole `agentLinks` writer) | `src/agentMesh/links/chatAgentLinks.ts` |
 | Linked-agent ask lifecycle and delivery policy | `src/agentMesh/links/askAgentService.ts` |
 | Linked-agent ask request shape and its validation (subject/message limits) | `src/agentMesh/links/askAgentRequest.ts` |
@@ -201,7 +201,7 @@ overlaps with an existing owner, extend the owner instead.
 | `message_chat` peer windows: discovery, chat lists, limits, window/chat matching | `src/tools/messageChatPeers.ts` |
 | `message_chat` cross-window chat-id prefix resolution and ambiguity | `src/tools/messageChatPeerTarget.ts` |
 | `message_chat` refusal and local message formatting | `src/tools/messageChatToolFormatting.ts` |
-| Conversation runtime and persisted schema | `src/sidebar/sessionTypes.ts` |
+| Conversation runtime and persisted schema | `src/sidebar/conversation/sessionTypes.ts` |
 | Per-conversation AgentLoop disposal and runtime-state cleanup | `src/sidebar/agentConversationDisposal.ts` |
 | `message_chat` cross-window send/steer/new/view | `src/tools/messageChatPeerActions.ts` |
 | Bounded peer HTTP transport (one deadline, uncertain answers) | `src/agentMesh/bus/peerHttp.ts` |
@@ -213,15 +213,15 @@ overlaps with an existing owner, extend the owner instead.
 | Host-facing conversation summary (title, counts, `titleSource`) | `src/sidebar/hostConversationSummary.ts` (types in `ForgeHostFacade.ts`) |
 | Image content parts: count/strip/age out             | `src/sidebar/imageParts.ts`              |
 | Missing-image notices to the user                    | `src/sidebar/imageNotices.ts`            |
-| Session load/save/migrate (workspaceState; open-chat v2 delegated to `openConversationsPersistence`) | `src/sidebar/sessionPersistence.ts` |
-| Open-chat v2 memento, v1 merge/shrink, inline fallbacks, commit/prune ordering, `persistMemento` | `src/sidebar/openConversationsPersistence.ts` |
-| Atomic per-id conversation body files (load/quarantine, signatures, deferred removal) | `src/sidebar/ConversationBodyStore.ts` |
-| History legacy-list migration + overflow wiring (bodies via `ConversationBodyStore`) | `src/sidebar/HistoryArchive.ts` |
-| Overflow archived-session bodies and index           | `src/sidebar/ArchivedSessions.ts`        |
-| Body validation that keeps a chat whose only bad field is `compaction` | `src/sidebar/conversationBodyParse.ts` |
+| Session load/save/migrate (workspaceState; open-chat v2 delegated to `openConversationsPersistence`) | `src/sidebar/conversation/sessionPersistence.ts` |
+| Open-chat v2 memento, v1 merge/shrink, inline fallbacks, commit/prune ordering, `persistMemento` | `src/sidebar/conversation/openConversationsPersistence.ts` |
+| Atomic per-id conversation body files (load/quarantine, signatures, deferred removal) | `src/sidebar/conversation/ConversationBodyStore.ts` |
+| History legacy-list migration + overflow wiring (bodies via `ConversationBodyStore`) | `src/sidebar/conversation/HistoryArchive.ts` |
+| Overflow archived-session bodies and index           | `src/sidebar/conversation/ArchivedSessions.ts`        |
+| Body validation that keeps a chat whose only bad field is `compaction` | `src/sidebar/conversation/conversationBodyParse.ts` |
 | Shipped helper scripts for hand or agent use (`tools/user/`) | `tools/user/README.md` lists each; downloads **Forge** itself makes stay owned by `src/jobs/jobsFetch.ts` |
 | Starter `FORGE.md` text written into a new workspace | `src/llm/ForgeInstructionsLoader.ts` (`STARTER_CONTENT`), `resources/instructions/FORGE.starter.md` |
-| Session -> webview projections (rows, metas, counts) | `src/sidebar/sessionProjections.ts`      |
+| Session -> webview projections (rows, metas, counts) | `src/sidebar/conversation/sessionProjections.ts`      |
 | First-run setup wizard                               | `src/sidebar/FirstRunWizard.ts`          |
 | Wizard Q6 extras (web search, Telegram, other computer) and the blocks they write | `src/sidebar/wizardExtras.ts`            |
 | Post-wizard local-setup chat: its `globalState` marker and seed | `src/sidebar/localSetupChat.ts`          |
@@ -231,7 +231,7 @@ overlaps with an existing owner, extend the owner instead.
 | Keep/Undo CodeLens decorations                       | `src/sidebar/KeepUndoCodeLens.ts`        |
 | Typed webview ↔ host message contract                | `src/sidebar/messageBridge.ts`           |
 | Webview diagnostic message shapes                    | `src/sidebar/diagnosticMessages.ts`      |
-| Conversation-tab webview message shapes              | `src/sidebar/conversationMessages.ts`    |
+| Conversation-tab webview message shapes              | `src/sidebar/conversation/conversationMessages.ts`    |
 | "Open this in the editor" message shapes             | `src/sidebar/openMessages.ts`            |
 | Queued-chip message shapes (Cancel, Send now)        | `src/sidebar/tellMessages.ts`            |
 | Model-picker message shapes (labels, residency)      | `src/sidebar/modelMessages.ts`           |
@@ -242,7 +242,7 @@ overlaps with an existing owner, extend the owner instead.
 | In-editor green/red diff decorations                 | `src/sidebar/DiffDecorations.ts`         |
 | Diff computation + unified-diff parsing              | `src/util/DiffUtils.ts`               |
 | Per-call diff-card base (file before one tool call) | `src/sidebar/callDiffBase.ts`            |
-| Session transcript logging (~/.forge)                | `src/sidebar/SessionLogger.ts`           |
+| Session transcript logging (~/.forge)                | `src/sidebar/conversation/SessionLogger.ts`           |
 | The gate ledger: one `gate` row per card, timeout, guard refusal | `src/sidebar/gateEventLog.ts` |
 | Replay-aware session-log row reading                 | `src/sessions/sessionLogRows.ts`         |
 | Per-request prompt-head fingerprint (`request_prefix` rows: hashes and counts, no text) | `src/sessions/requestFingerprint.ts` |
@@ -285,14 +285,14 @@ overlaps with an existing owner, extend the owner instead.
 | History panel rows (chat, open tab, job) and their badges | `webview-ui/src/components/HistoryChatRow.tsx` (open rows, `relativeTime`), `HistoryJobRow.tsx` |
 | What one tab of the panel shows: rows, empty, no-match | `webview-ui/src/components/HistoryTabContent.tsx` |
 | Panel row display rules: search ranking and job status | `webview-ui/src/historyFilter.ts` (title/badge metadata plus scored host results for saved text) |
-| Sessions panel search box: when it asks, which answer is still current | `webview-ui/src/sessionContentSearch.ts` (hook); host walk: `src/sidebar/sessionContentSearch.ts`; wire shapes + query validation: `src/sidebar/sessionSearchMessages.ts` |
-| What a chat content search may match (message text, not tool output, reasoning or hidden turns) | `src/sidebar/sessionContentSearch.ts` (`transcriptSearchText`, `sessionLogSearchText`) |
-| Session search query language, relevance scoring and highlight spans | `src/sidebar/sessionSearchQuery.ts`; safe preview rendering: `webview-ui/src/components/SessionSearchPreview.tsx` |
+| Sessions panel search box: when it asks, which answer is still current | `webview-ui/src/sessionContentSearch.ts` (hook); host walk: `src/sidebar/conversation/sessionContentSearch.ts`; wire shapes + query validation: `src/sidebar/conversation/sessionSearchMessages.ts` |
+| What a chat content search may match (message text, not tool output, reasoning or hidden turns) | `src/sidebar/conversation/sessionContentSearch.ts` (`transcriptSearchText`, `sessionLogSearchText`) |
+| Session search query language, relevance scoring and highlight spans | `src/sidebar/conversation/sessionSearchQuery.ts`; safe preview rendering: `webview-ui/src/components/SessionSearchPreview.tsx` |
 | Shared chat title and sender-badge projection (host search + panel) | `src/sidebar/chatProvenance.ts` (`historyFilter.ts` re-exports it) |
-| Async, read-only archive reads for the search (`readForSearch`: never quarantines or deletes) | `src/sidebar/ArchivedSessions.ts` |
+| Async, read-only archive reads for the search (`readForSearch`: never quarantines or deletes) | `src/sidebar/conversation/ArchivedSessions.ts` |
 | Session-log line split + replay decode, from disk or from text in hand | `src/sessions/sessionLogRows.ts` (`readSessionLogRows`, `parseSessionLogRows`) |
 | Panel size contract (bounds, clamp) and its `globalState` half | `src/sidebar/historyPanelSize.ts`; stored and read back: `src/sidebar/historyPanelSizeStore.ts` |
-| Sessions panel row shapes, host + webview contract | `src/sidebar/sessionMetaMessages.ts` (mirrored through `src/sidebar/messageBridge.ts`) |
+| Sessions panel row shapes, host + webview contract | `src/sidebar/conversation/sessionMetaMessages.ts` (mirrored through `src/sidebar/messageBridge.ts`) |
 | Panel resize by pointer, arrow keys and reset (hook) | `webview-ui/src/useResizablePanel.ts` |
 | Single-chat header (title, history, new chat)   | `webview-ui/src/components/ChatHeader.tsx`      |
 | Empty-tab backend state (mark + residency line) | `webview-ui/src/components/EmptyState.tsx`      |
@@ -856,7 +856,7 @@ overlaps with an existing owner, extend the owner instead.
 | Which program a shell statement reaches a host through, and the key name it gets | `src/tools/shellNetworkPrograms.ts` |
 | Which arguments of a shell command read a secret file, and whether one file can be named | `src/tools/shellSecretReads.ts` |
 | Approval card timeout state, kept apart from the queue | `src/sidebar/approval/approvalTimeoutState.ts` |
-| Closing the tool calls a reload left running | `src/sidebar/interruptedToolCalls.ts` |
+| Closing the tool calls a reload left running | `src/sidebar/conversation/interruptedToolCalls.ts` |
 | `engines`/`model_hosts` schema (programs Forge runs, and the `gpus` a server occupies) | `src/config/engineSchema.ts` |
 | Policy migration YAML node utilities (vscode-free)      | `src/config/policyYamlNodes.ts`      |
 | `Forge: Move security settings to policy.yaml`          | `src/config/policyMigration.ts`      |
@@ -1139,6 +1139,6 @@ the configured override stays the existing `video.ffmpeg_path` key.
 | Memory-only active-chat suggestion state and stale DONE rejection | `webview-ui/src/nextSuggestionState.ts` |
 | Composer hint selection and chat-switch clearing | `webview-ui/src/components/useNextSuggestion.ts` |
 | Slash-menu keyboard precedence before composer hint acceptance | `webview-ui/src/components/slashMenuKeys.ts` |
-| Display-only persisted conversation message shapes | `src/sidebar/sessionDisplayTypes.ts` |
+| Display-only persisted conversation message shapes | `src/sidebar/conversation/sessionDisplayTypes.ts` |
 | Read-only historical bridge and controller provenance recovery | `src/vscode/agentBridgeProvenanceRecovery.ts` |
-| Persisted agent links, recovery routing and bridge custody projections | `src/sidebar/sessionAgentState.ts` |
+| Persisted agent links, recovery routing and bridge custody projections | `src/sidebar/conversation/sessionAgentState.ts` |

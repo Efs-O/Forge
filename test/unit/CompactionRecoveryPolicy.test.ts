@@ -3,7 +3,7 @@ import { runCompaction, type CompactionDeps } from '../../src/sidebar/compaction
 import { runAddressedAutoCompact } from '../../src/sidebar/compaction/autoCompactionPolicy';
 import { compactMidTurn } from '../../src/sidebar/compaction/midTurnCompaction';
 import type { ChatMessage } from '../../src/llm/types';
-import type { ConversationRuntime } from '../../src/sidebar/sessionTypes';
+import type { ConversationRuntime } from '../../src/sidebar/conversation/sessionTypes';
 import type { RequestChainContext } from '../../src/sidebar/RequestChainLifecycle';
 
 const successfulSummary =

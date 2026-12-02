@@ -7,7 +7,7 @@ import type { UserNotificationService } from '../../sidebar/UserNotificationServ
 import { resolveRealWorkspacePath } from '../../util/WorkspacePaths';
 import type { FfmpegTools } from '../ffmpegLocate';
 import type { RunFfmpeg } from './sdcppReferenceInput';
-import { GENERATED_IMAGE_PREFIX } from '../../tools/toolResultView';
+import { GENERATED_IMAGE_PREFIX } from '../toolResultView';
 import type { RegisteredTool, ToolHandlerContext } from '../ToolRegistry';
 import { MAX_IMAGE_VARIATIONS } from '../../config/imageGenerationSchema';
 import { generateCloudImage, type GeneratedImage } from './cloudImageBackend';

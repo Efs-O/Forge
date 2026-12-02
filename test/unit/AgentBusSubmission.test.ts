@@ -14,9 +14,9 @@ vi.mock('vscode', () => ({
 
 import type { HostToWebview } from '../../src/sidebar/messageBridge';
 import type { ForgeHostFacade, ForgeConversationSummary } from '../../src/sidebar/ForgeHostFacade';
-import type { ConversationRuntime, SidebarRuntime } from '../../src/sidebar/sessionTypes';
-import { displayTranscriptRows } from '../../src/sidebar/sessionProjections';
-import { persistedToRuntime, runtimeToPersisted } from '../../src/sidebar/sessionPersistence';
+import type { ConversationRuntime, SidebarRuntime } from '../../src/sidebar/conversation/sessionTypes';
+import { displayTranscriptRows } from '../../src/sidebar/conversation/sessionProjections';
+import { persistedToRuntime, runtimeToPersisted } from '../../src/sidebar/conversation/sessionPersistence';
 import { appendDisplayNotice } from '../../src/sidebar/transcriptMutations';
 import { ToolApprovalService } from '../../src/sidebar/approval/ToolApprovalService';
 import { chatClankerRecords } from '../../src/sidebar/chatClanker';

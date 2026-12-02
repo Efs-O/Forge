@@ -5,7 +5,7 @@ import {
   resetChatApprovals,
 } from '../../approval/chatApprovalRules';
 import { approvalPolicyLinesForWorkspace } from '../../approval/approvalPolicyRules';
-import type { ConversationRuntime } from '../sessionTypes';
+import type { ConversationRuntime } from '../conversation/sessionTypes';
 import type { ForgeConfig } from '../../config/types';
 
 interface ApprovalSlashCommandDeps {

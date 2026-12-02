@@ -6,7 +6,7 @@
  */
 import type { ForgeRequestOutcome } from '../sidebar/turnOutcome';
 import type { MidTurnTellOrigin } from '../agent/MidTurnInbox';
-import type { ConversationRuntime } from '../sidebar/sessionTypes';
+import type { ConversationRuntime } from '../sidebar/conversation/sessionTypes';
 import { getLogger } from '../util/logger';
 
 const logger = getLogger();

@@ -3,11 +3,11 @@ import * as fs from 'fs/promises';
 import * as os from 'os';
 import * as path from 'path';
 import * as atomicWrite from '../../src/util/atomicWrite';
-import { ArchivedSessions } from '../../src/sidebar/ArchivedSessions';
+import { ArchivedSessions } from '../../src/sidebar/conversation/ArchivedSessions';
 import { ChatAttachmentStore } from '../../src/sidebar/ChatAttachmentStore';
 import { SidebarProvider } from '../../src/sidebar/SidebarProvider';
-import { displayPersistMessages } from '../../src/sidebar/sessionProjections';
-import { chatMessagesFromSlim, slimPersistMessages } from '../../src/sidebar/sessionTypes';
+import { displayPersistMessages } from '../../src/sidebar/conversation/sessionProjections';
+import { chatMessagesFromSlim, slimPersistMessages } from '../../src/sidebar/conversation/sessionTypes';
 import type { ChatMessage } from '../../src/llm/types';
 
 const roots: string[] = [];

@@ -8,7 +8,7 @@ import {
   chatMessagesFromSlim,
   conversationPersistedSchema,
   displayPersistMessages,
-} from '../../src/sidebar/sessionTypes';
+} from '../../src/sidebar/conversation/sessionTypes';
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 

@@ -8,7 +8,7 @@
  * Clanker record rather than a flag a caller could forget to pass.
  */
 import { describe, expect, it } from 'vitest';
-import type { ConversationRuntime } from '../../src/sidebar/sessionTypes';
+import type { ConversationRuntime } from '../../src/sidebar/conversation/sessionTypes';
 import { snapshotTurnPromptHead } from '../../src/sidebar/turnPromptSnapshot';
 
 const CLANKER_LINE =

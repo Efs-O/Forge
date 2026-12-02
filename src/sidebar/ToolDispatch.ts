@@ -17,14 +17,14 @@ import type { DiffDecorations } from './DiffDecorations';
 import { resolveWorkspacePath } from '../util/WorkspacePaths';
 import { capDisplayText } from '../tools/resultCap';
 import { describeDelete } from './approval/deletePreview';
-import { rememberQuestionRecord } from './sessionQuestionRecords';
+import { rememberQuestionRecord } from './conversation/sessionQuestionRecords';
 import {
   isFailureResult,
   readPathArg,
   resultLabel,
   touchedFilePath,
 } from '../tools/toolResultView';
-import type { PlanItem } from './sessionTypes';
+import type { PlanItem } from './conversation/sessionTypes';
 import type { QuestionAnswerRecord } from '../util/questionAnswers';
 import type { ChatRuleApproval } from './approval/chatRuleApproval';
 import { getLogger } from '../util/logger';

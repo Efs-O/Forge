@@ -6,8 +6,8 @@ import {
 } from '../../src/sidebar/sidebarPayloads';
 import type { ForgeConfig } from '../../src/config/types';
 import type { ModelEntry } from '../../src/sidebar/messageBridge';
-import type { ConversationRuntime, SidebarRuntime } from '../../src/sidebar/sessionTypes';
-import type { ArchivedSessionMeta } from '../../src/sidebar/ArchivedSessions';
+import type { ConversationRuntime, SidebarRuntime } from '../../src/sidebar/conversation/sessionTypes';
+import type { ArchivedSessionMeta } from '../../src/sidebar/conversation/ArchivedSessions';
 
 const conv = (over: Partial<ConversationRuntime> = {}): ConversationRuntime =>
   ({ id: 'c1', messages: [], ...over }) as ConversationRuntime;

@@ -3,7 +3,7 @@ import type { ForgeHostFacade } from '../../src/sidebar/ForgeHostFacade';
 import type { RemoteCommandContext } from '../../src/remote/RemoteCommandHandler';
 import { FakeRemoteChannel } from '../support/FakeRemoteChannel';
 import { handleRemoteSettingsCommand } from '../../src/remote/remoteSettingsCommands';
-import type { ConversationRuntime } from '../../src/sidebar/sessionTypes';
+import type { ConversationRuntime } from '../../src/sidebar/conversation/sessionTypes';
 
 describe('remote /approvals command', () => {
   it('lists and resets the bound chat through the host facade', async () => {

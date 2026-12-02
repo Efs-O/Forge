@@ -7,7 +7,7 @@
 
 import type { IBackendPool } from '../backend/BackendPool';
 import type { ForgeConfig } from '../config/types';
-import { findConversation, type SidebarRuntime } from './sessionTypes';
+import { findConversation, type SidebarRuntime } from './conversation/sessionTypes';
 import type { SidebarRuntimeParts } from './sidebarWiring';
 import type { UserQuestionService } from './UserQuestionService';
 import type { UserNotificationService } from './UserNotificationService';

@@ -8,7 +8,7 @@ import { TelegramChannel } from '../../src/remote/TelegramChannel';
 import { wireTurnMirror } from '../../src/sidebar/turnMirrorWiring';
 import { createTurnSpeedLedger } from '../../src/sessions/turnSpeedTotals';
 import type { HostActivityEvent } from '../../src/sidebar/HostActivity';
-import type { ConversationRuntime } from '../../src/sidebar/sessionTypes';
+import type { ConversationRuntime } from '../../src/sidebar/conversation/sessionTypes';
 import type { RequestCapture } from '../../src/sessions/requestStats';
 
 const LINE = 'Speed: 535 tokens at 21.1 tok/s · read 19,160 at 725.4 tok/s';

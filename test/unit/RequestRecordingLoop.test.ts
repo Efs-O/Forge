@@ -35,8 +35,8 @@ vi.mock('../../src/llm/ChatClient', () => ({ streamModelChatCompletion }));
 
 import { ToolCallTruncatedError } from '../../src/llm/ToolCallTruncatedError';
 import { runToolCallingLoop } from '../../src/agent/ToolCallingLoop';
-import { SessionLogCoordinator } from '../../src/sidebar/SessionLogCoordinator';
-import type { ConversationRuntime, SidebarRuntime } from '../../src/sidebar/sessionTypes';
+import { SessionLogCoordinator } from '../../src/sidebar/conversation/SessionLogCoordinator';
+import type { ConversationRuntime, SidebarRuntime } from '../../src/sidebar/conversation/sessionTypes';
 
 interface FakeHandlers {
   onToken: (token: string) => void;

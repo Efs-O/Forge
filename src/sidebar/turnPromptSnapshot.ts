@@ -4,7 +4,7 @@
  * what is captured here is deliberately frozen for the whole turn.
  */
 import * as vscode from 'vscode';
-import type { ConversationRuntime } from './sessionTypes';
+import type { ConversationRuntime } from './conversation/sessionTypes';
 import { chatClankerOn } from './chatClanker';
 import type { ModelTurnContext } from './ModelTurn';
 import {

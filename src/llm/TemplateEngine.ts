@@ -1,6 +1,6 @@
 import * as nunjucks from 'nunjucks';
 import { localDate } from '../util/localClock';
-import type { ConversationRuntime } from '../sidebar/sessionTypes';
+import type { ConversationRuntime } from '../sidebar/conversation/sessionTypes';
 
 /**
  * Who can say what skills catalog a conversation should be shown.

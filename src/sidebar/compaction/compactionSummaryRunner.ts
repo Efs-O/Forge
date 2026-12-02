@@ -10,7 +10,7 @@ import {
   mergeMissingSummarySections,
 } from './compactionPrompt';
 import { CompactionFailure, compactionFailureCategory } from './compactionFailure';
-import type { PlanItem } from '../sessionTypes';
+import type { PlanItem } from '../conversation/sessionTypes';
 
 const REPLACEMENT_DELIMITER_RESERVE_CHARS = 256;
 

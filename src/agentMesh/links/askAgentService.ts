@@ -24,7 +24,7 @@ import { waitForLive, type AskAgentRunResult, type AskAgentRuntime } from './liv
 export { deliverAgentReply } from './liveSessionDelivery';
 export type { AskAgentRunResult, AskAgentRuntime } from './liveSessionDelivery';
 export type { AskAgentRequest } from './askAgentRequest';
-import type { ConversationRuntime } from '../../sidebar/sessionTypes';
+import type { ConversationRuntime } from '../../sidebar/conversation/sessionTypes';
 
 export interface AskAgentContext {
   conversation: ConversationRuntime;

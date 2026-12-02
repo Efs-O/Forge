@@ -6,7 +6,7 @@
  * already built — this is construction, not policy.
  */
 import type { AttachmentData } from './messageBridge';
-import type { ConversationRuntime } from './sessionTypes';
+import type { ConversationRuntime } from './conversation/sessionTypes';
 import type { ForgeRequestOutcome } from './turnOutcome';
 import type {
   CompactionEvent,

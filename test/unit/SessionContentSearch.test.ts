@@ -13,16 +13,16 @@ import * as os from 'os';
 import * as path from 'path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type * as vscode from 'vscode';
-import { ArchivedSessions, type ArchivedSessionMeta } from '../../src/sidebar/ArchivedSessions';
+import { ArchivedSessions, type ArchivedSessionMeta } from '../../src/sidebar/conversation/ArchivedSessions';
 import {
   SessionContentSearch,
   sessionLogSearchText,
   transcriptSearchText,
-} from '../../src/sidebar/sessionContentSearch';
-import { SESSION_SEARCH_QUERY_MAX_CHARS } from '../../src/sidebar/sessionSearchMessages';
+} from '../../src/sidebar/conversation/sessionContentSearch';
+import { SESSION_SEARCH_QUERY_MAX_CHARS } from '../../src/sidebar/conversation/sessionSearchMessages';
 import type { HostToWebview, SessionSearchQueryMsg } from '../../src/sidebar/messageBridge';
 import type { ChatMessage } from '../../src/llm/types';
-import type { ConversationRuntime, SidebarRuntime } from '../../src/sidebar/sessionTypes';
+import type { ConversationRuntime, SidebarRuntime } from '../../src/sidebar/conversation/sessionTypes';
 
 let posts: HostToWebview[];
 let view: vscode.WebviewView;

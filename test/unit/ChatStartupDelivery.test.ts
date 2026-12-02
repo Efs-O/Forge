@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-vi.mock('../../src/sidebar/SessionLogger', () => ({
+vi.mock('../../src/sidebar/conversation/SessionLogger', () => ({
   SessionLogger: vi.fn().mockImplementation(function () {
     return {
       flush: vi.fn(),
@@ -20,7 +20,7 @@ import { RequestChainLifecycle } from '../../src/sidebar/RequestChainLifecycle';
 import { MidTurnInbox } from '../../src/agent/MidTurnInbox';
 import type { ForgeConfig, ModelConfig } from '../../src/config/types';
 import type { CloudRequestTarget } from '../../src/llm/CloudRequestResolver';
-import type { ConversationRuntime, SidebarRuntime } from '../../src/sidebar/sessionTypes';
+import type { ConversationRuntime, SidebarRuntime } from '../../src/sidebar/conversation/sessionTypes';
 import type { UserPromptOptions } from '../../src/sidebar/transcriptMutations';
 import type { HostToWebview } from '../../src/sidebar/messageBridge';
 import type { BackendTurnLease } from '../../src/backend/poolTypes';

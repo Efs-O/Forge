@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { ConversationRuntime } from '../../sidebar/sessionTypes';
+import type { ConversationRuntime } from '../../sidebar/conversation/sessionTypes';
 
 export const agentKindSchema = z.enum(['claude', 'codex', 'copilot', 'antigravity']);
 export type AgentKind = z.infer<typeof agentKindSchema>;

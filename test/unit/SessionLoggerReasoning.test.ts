@@ -18,7 +18,7 @@ vi.mock('os', async (importOriginal) => {
   return { ...actual, default: actual, homedir: () => fakeHome.dir };
 });
 
-import { SessionLogger } from '../../src/sidebar/SessionLogger';
+import { SessionLogger } from '../../src/sidebar/conversation/SessionLogger';
 
 // The fake home is this file's own temp folder; nothing else removes it.
 afterAll(() => fs.rmSync(fakeHome.dir, { recursive: true, force: true }));

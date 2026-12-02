@@ -9,7 +9,7 @@ import { orderOpenItems } from '../openItemOrder';
 import { useResizablePanel } from '../useResizablePanel';
 import { failingJobCount } from '../historyFilter';
 import { useSessionContentSearch } from '../sessionContentSearch';
-import { SESSION_SEARCH_QUERY_MAX_CHARS } from '../../../src/sidebar/sessionSearchMessages';
+import { SESSION_SEARCH_QUERY_MAX_CHARS } from '../../../src/sidebar/conversation/sessionSearchMessages';
 import { HistoryTabContent, type PanelTab } from './HistoryTabContent';
 
 // The row-age wording is owned by the row that shows it; this re-export keeps

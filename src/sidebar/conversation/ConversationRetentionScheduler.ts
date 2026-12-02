@@ -2,9 +2,9 @@
 
 import * as vscode from 'vscode';
 import { z } from 'zod';
-import type { HostToWebview } from './messageBridge';
+import type { HostToWebview } from '../messageBridge';
 import type { ConversationRuntime, SidebarRuntime } from './sessionTypes';
-import { subscribeConversationSettled } from '../chat/workerChatWake';
+import { subscribeConversationSettled } from '../../chat/workerChatWake';
 
 export const DEFAULT_AUTO_ARCHIVE_MINUTES = 30;
 export const MAX_AUTO_ARCHIVE_MINUTES = 1440;

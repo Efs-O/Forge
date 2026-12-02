@@ -3,15 +3,15 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
 import { z } from 'zod';
-import { writeFileAtomicSync } from '../util/atomicWrite';
-import { getLogger } from '../util/logger';
-import { parseSessionLogRows, readSessionLogRows } from '../sessions/sessionLogRows';
-import { deriveTitle, type TitleSource } from '../chat/conversationTitle';
+import { writeFileAtomicSync } from '../../util/atomicWrite';
+import { getLogger } from '../../util/logger';
+import { parseSessionLogRows, readSessionLogRows } from '../../sessions/sessionLogRows';
+import { deriveTitle, type TitleSource } from '../../chat/conversationTitle';
 import { parseConversationBody } from './conversationBodyParse';
 import { conversationPersistedSchema, type ConversationPersisted } from './sessionSchema';
 import type { SlimPersistMessage } from './slimPersist';
-import { screenshotDirectory } from '../tools/browser/screenshotPaths';
-import { agentLinksSchema } from '../agentMesh/links/chatAgentLinks';
+import { screenshotDirectory } from '../../tools/browser/screenshotPaths';
+import { agentLinksSchema } from '../../agentMesh/links/chatAgentLinks';
 
 /** One archive row. Named apart from the array so a single entry can be parsed
  *  against it (`carryableRows` below rebuilds from a damaged index). */

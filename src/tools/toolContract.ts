@@ -12,7 +12,7 @@
  */
 import type { ChatMessage, ContentPart, ToolDefinition } from '../llm/types';
 import type { QuestionAnswerRecord } from '../util/questionAnswers';
-import type { PlanItem, ConversationRuntime } from '../sidebar/sessionTypes';
+import type { PlanItem, ConversationRuntime } from '../sidebar/conversation/sessionTypes';
 import type { CheckinStage } from '../agent/elapsedTimeNote';
 import type { ToolOutputLimits } from './toolOutputLimits';
 import type { CheckpointSession } from '../checkpoint/CheckpointStack';

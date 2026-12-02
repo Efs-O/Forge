@@ -20,7 +20,7 @@ import * as path from 'path';
 import * as vscode from 'vscode';
 import type { ForgeConfig } from '../config/types';
 import type { HostToWebview } from './messageBridge';
-import type { ConversationRuntime, SidebarRuntime } from './sessionTypes';
+import type { ConversationRuntime, SidebarRuntime } from './conversation/sessionTypes';
 import { perSlotContext, reportedContextTokens } from '../util/contextBudget';
 import { mergeGroupsIntoModel } from '../config/ConfigResolver';
 import { getLogger } from '../util/logger';

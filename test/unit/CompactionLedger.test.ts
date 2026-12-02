@@ -9,7 +9,7 @@ import {
   recordedActionsBlock,
   renderRecordedActionsBlock,
 } from '../../src/sidebar/compaction/compactionLedger';
-import { TOOL_INTERRUPTED_RESULT } from '../../src/sidebar/sessionPersistence';
+import { TOOL_INTERRUPTED_RESULT } from '../../src/sidebar/conversation/sessionPersistence';
 import { makeReadToolResultTool } from '../../src/tools/toolResultTools';
 import { compactionPersistedSchema } from '../../src/sidebar/compaction/compactionPersistedSchema';
 import type { ChatMessage } from '../../src/llm/types';

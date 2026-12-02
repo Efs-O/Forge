@@ -7,7 +7,7 @@ import {
   isPlanFinished,
   renderPlan,
 } from '../tools/planTools';
-import type { ConversationPlan } from './sessionTypes';
+import type { ConversationPlan } from './conversation/sessionTypes';
 
 export const TURN_CONTEXT_CLOSE = '[/Forge turn context]';
 

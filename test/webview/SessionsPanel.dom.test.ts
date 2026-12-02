@@ -2,7 +2,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { SESSION_SEARCH_DEBOUNCE_MS } from '../../src/sidebar/sessionSearchMessages';
+import { SESSION_SEARCH_DEBOUNCE_MS } from '../../src/sidebar/conversation/sessionSearchMessages';
 import type { HostToWebview, JobPanelMeta } from '../../src/sidebar/messageBridge';
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ChatMessage } from '../../src/llm/types';
-import { displayTranscriptRows } from '../../src/sidebar/sessionProjections';
+import { displayTranscriptRows } from '../../src/sidebar/conversation/sessionProjections';
 
 describe('compaction transcript dividers', () => {
   it('places every generation at its persisted fromIndex boundary', () => {

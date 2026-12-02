@@ -1,4 +1,4 @@
-import type { SidebarRuntime } from './sessionTypes';
+import type { SidebarRuntime } from './conversation/sessionTypes';
 
 /** IDs whose bytes or checkpoint data remain reachable from the open/archived UI. */
 export function liveConversationIds(

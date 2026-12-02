@@ -1,7 +1,7 @@
-import type { ConversationRuntime } from '../sessionTypes';
+import type { ConversationRuntime } from '../conversation/sessionTypes';
 import { randomUUID } from 'node:crypto';
 import * as vscode from 'vscode';
-import type { CompactionAttemptLogEntry } from '../SessionLogger';
+import type { CompactionAttemptLogEntry } from '../conversation/SessionLogger';
 import type { CompactionDeps, CompactionOptions, CompactionOutcome } from './CompactionService';
 import type { CompactionFailureCategory } from './compactionFailure';
 import { getLogger } from '../../util/logger';

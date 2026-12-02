@@ -303,7 +303,7 @@ export const FORBIDDEN_EDGES = [
         why: 'the summary call runs through the host prompt runner (runPrompt), and its options and PromptIncompleteError are declared there',
       },
       {
-        to: 'sidebar/sessionPersistence.ts',
+        to: 'sidebar/conversation/sessionPersistence.ts',
         why: 'TOOL_INTERRUPTED_RESULT, the sentinel that marks an interrupted tool call while the ledger classifies what the agent did',
       },
       {

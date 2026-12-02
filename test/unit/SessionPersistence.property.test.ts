@@ -3,12 +3,12 @@ import * as fc from 'fast-check';
 import {
   persistedToRuntime,
   runtimeToPersisted,
-} from '../../src/sidebar/sessionPersistence';
+} from '../../src/sidebar/conversation/sessionPersistence';
 import {
   conversationPersistedSchema,
   type ConversationRuntime,
   type SidebarRuntime,
-} from '../../src/sidebar/sessionTypes';
+} from '../../src/sidebar/conversation/sessionTypes';
 
 // ---------------------------------------------------------------------------
 // Generators for a SidebarRuntime whose persisted form the reader must accept.

@@ -2,7 +2,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { readDocument } from '../../src/documents';
+import { readDocument } from '../../src/documents/index';
 import { extractPdfPages, readPdf } from '../../src/documents/pdf';
 import { makeReadFileTool } from '../../src/tools/readFileTool';
 import {

@@ -23,8 +23,8 @@ import type {
   ToolApprovalResolvedEvent,
 } from '../../src/sidebar/approval/toolApprovalEvents';
 import { parseSessionLogRows } from '../../src/sessions/sessionLogRows';
-import { SessionLogCoordinator } from '../../src/sidebar/SessionLogCoordinator';
-import { SessionLogger, sessionsDirectory } from '../../src/sidebar/SessionLogger';
+import { SessionLogCoordinator } from '../../src/sidebar/conversation/SessionLogCoordinator';
+import { SessionLogger, sessionsDirectory } from '../../src/sidebar/conversation/SessionLogger';
 import type { ChatMessage } from '../../src/llm/types';
 
 const OWNER_ONLY_REFUSAL =

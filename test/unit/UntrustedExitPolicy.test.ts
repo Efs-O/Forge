@@ -15,8 +15,8 @@ import {
   markConversationReadUntrusted,
   syncConversationUntrustedFlag,
 } from '../../src/tools/exfilTaint';
-import { conversationPersistedSchema } from '../../src/sidebar/sessionTypes';
-import { persistedToRuntime, runtimeToPersisted } from '../../src/sidebar/sessionPersistence';
+import { conversationPersistedSchema } from '../../src/sidebar/conversation/sessionTypes';
+import { persistedToRuntime, runtimeToPersisted } from '../../src/sidebar/conversation/sessionPersistence';
 
 /** The input every case below shares: a call with no gate of its own, inside the
  *  workspace, that does not leave the machine. Each test changes one field. */

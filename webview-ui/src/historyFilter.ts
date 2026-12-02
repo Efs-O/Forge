@@ -7,8 +7,11 @@
  */
 import type { JobPanelMeta } from '../../src/sidebar/messageBridge';
 import { chatRowView, type ChatProvenance } from '../../src/sidebar/chatProvenance';
-import { matchSessionSearch, parseSessionSearchQuery } from '../../src/sidebar/sessionSearchQuery';
-import type { SessionSearchHit } from '../../src/sidebar/sessionSearchMessages';
+import {
+  matchSessionSearch,
+  parseSessionSearchQuery,
+} from '../../src/sidebar/conversation/sessionSearchQuery';
+import type { SessionSearchHit } from '../../src/sidebar/conversation/sessionSearchMessages';
 export { chatRowView, type ChatProvenance } from '../../src/sidebar/chatProvenance';
 
 /** Everything a job row says out loud, as one string to search. */

@@ -1,20 +1,20 @@
 import type * as vscode from 'vscode';
-import type { CheckpointStack } from '../checkpoint/CheckpointStack';
-import type { AgentLoop, SidebarProviderEvents } from './AgentLoop';
-import type { ToolFailureTracker } from '../tools/StripTools';
-import type { IBackendPool } from '../backend/BackendPool';
-import type { RequestChainLifecycle } from './RequestChainLifecycle';
+import type { CheckpointStack } from '../../checkpoint/CheckpointStack';
+import type { AgentLoop, SidebarProviderEvents } from '../AgentLoop';
+import type { ToolFailureTracker } from '../../tools/StripTools';
+import type { IBackendPool } from '../../backend/BackendPool';
+import type { RequestChainLifecycle } from '../RequestChainLifecycle';
 import {
   evictionBlockers,
   isConversationEvictable,
   retentionBlockState,
   type ConversationEvictionSignals,
-} from './evictionGate';
-import { listMemoryKeys } from '../tools/memoryTools';
+} from '../evictionGate';
+import { listMemoryKeys } from '../../tools/memoryTools';
 import { ConversationRetentionScheduler } from './ConversationRetentionScheduler';
 import { ConversationTabs } from './ConversationTabs';
-import type { SidebarHost, SidebarParts } from './sidebarWiring';
-import { logDetachedRejection } from '../util/detachedPromise';
+import type { SidebarHost, SidebarParts } from '../sidebarWiring';
+import { logDetachedRejection } from '../../util/detachedPromise';
 
 interface ConversationTabsWiringDeps {
   host: SidebarHost;

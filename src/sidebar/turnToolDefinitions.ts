@@ -9,7 +9,7 @@ import type { ForgeInstructionsLoader } from '../llm/ForgeInstructionsLoader';
 import type { ToolBudget } from '../tools/ToolBudget';
 import { hiddenLazyToolNames } from '../tools/lazyToolGroups';
 import type { ToolPermission, ToolRegistry } from '../tools/ToolRegistry';
-import type { ConversationRuntime } from './sessionTypes';
+import type { ConversationRuntime } from './conversation/sessionTypes';
 import { withPinnedToolTips } from './codingTipsPin';
 
 /** The registry and loader a turn reads its tool list from: the two fields of

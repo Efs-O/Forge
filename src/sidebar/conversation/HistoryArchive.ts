@@ -2,7 +2,7 @@
 
 import * as fs from 'fs';
 import * as path from 'path';
-import { getLogger } from '../util/logger';
+import { getLogger } from '../../util/logger';
 import { ArchivedSessions } from './ArchivedSessions';
 import { ConversationBodyStore } from './ConversationBodyStore';
 import { OpenConversationsPersistence } from './openConversationsPersistence';

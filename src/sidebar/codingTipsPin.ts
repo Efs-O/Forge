@@ -20,7 +20,7 @@
 
 import { z } from 'zod';
 
-import type { ConversationRuntime } from './sessionTypes';
+import type { ConversationRuntime } from './conversation/sessionTypes';
 import { compactionWindowStart } from './compaction/compactionWindow';
 import { codingTipsPinSchema } from './pinSchemas';
 import { loadCodingTips } from '../llm/codingTips';

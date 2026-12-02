@@ -27,14 +27,14 @@ import {
   workspaceShippedTipsPath,
 } from '../../src/llm/codingTips';
 import { pinCodingTips } from '../../src/sidebar/codingTipsPin';
-import { persistedToRuntime, runtimeToPersisted } from '../../src/sidebar/sessionPersistence';
-import { openConversationSignature } from '../../src/sidebar/openConversationsPersistence';
+import { persistedToRuntime, runtimeToPersisted } from '../../src/sidebar/conversation/sessionPersistence';
+import { openConversationSignature } from '../../src/sidebar/conversation/openConversationsPersistence';
 import { TIPS_PIN_TEXT_MAX_CHARS } from '../../src/llm/codingTipsBudget';
 import {
   conversationPersistedBaseSchema,
   sidebarSessionPersistedSchema,
   type ConversationRuntime,
-} from '../../src/sidebar/sessionTypes';
+} from '../../src/sidebar/conversation/sessionTypes';
 import { buildTemplateContext } from '../../src/sidebar/turnModelBehavior';
 import { prepareModelTurnMessages } from '../../src/sidebar/prepareModelTurnMessages';
 import { createContextTrimState } from '../../src/agent/toolResultContext';

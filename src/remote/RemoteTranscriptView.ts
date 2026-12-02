@@ -1,6 +1,6 @@
 import { parseForgeInboundPrompt } from '../agentMesh/bus/busContent';
 import { boldLineLabel, sendRichText } from './telegramHtml';
-import type { ForgeExchange } from '../sidebar/sessionProjections';
+import type { ForgeExchange } from '../sidebar/conversation/sessionProjections';
 import type { RemoteChannel } from './types';
 
 /** `/view` with no argument. Enough to remember an outcome, short enough to read. */

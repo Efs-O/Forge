@@ -12,7 +12,7 @@
 import { describe, expect, it } from 'vitest';
 import { NEW_CHAT_CLANKER_NOTICE } from '../../src/sidebar/chatClanker';
 import { SidebarProvider } from '../../src/sidebar/SidebarProvider';
-import type { ConversationRuntime } from '../../src/sidebar/sessionTypes';
+import type { ConversationRuntime } from '../../src/sidebar/conversation/sessionTypes';
 
 function providerFake(clankerNewChats: boolean, createReturnsChat = true) {
   const calls: unknown[] = [];

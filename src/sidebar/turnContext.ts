@@ -24,7 +24,7 @@
  */
 
 import type { ChatMessage } from '../llm/types';
-import type { ConversationPlan } from './sessionTypes';
+import type { ConversationPlan } from './conversation/sessionTypes';
 import {
   PLAN_GUIDANCE,
   PLAN_RENDER_MAX_CHARS,

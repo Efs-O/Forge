@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { forgeInboundPrompt } from '../../src/agentMesh/bus/busContent';
 import { busTargetConversation, senderConversation } from '../../src/agentMesh/bus/busTarget';
 import type { ForgeConversationSummary } from '../../src/sidebar/ForgeHostFacade';
-import type { ForgeExchange } from '../../src/sidebar/sessionProjections';
+import type { ForgeExchange } from '../../src/sidebar/conversation/sessionProjections';
 import { appendUserPrompt } from '../../src/sidebar/transcriptMutations';
-import type { ConversationRuntime } from '../../src/sidebar/sessionTypes';
+import type { ConversationRuntime } from '../../src/sidebar/conversation/sessionTypes';
 
 const conv = (
   id: string,

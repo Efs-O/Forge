@@ -1,4 +1,4 @@
-import type { ConversationRuntime } from '../sessionTypes';
+import type { ConversationRuntime } from '../conversation/sessionTypes';
 import type { HostToWebview } from '../messageBridge';
 import type { RequestChainContext, RequestChainLifecycle } from '../RequestChainLifecycle';
 import type { ContextThresholdAction } from '../ContextBudgetPublisher';

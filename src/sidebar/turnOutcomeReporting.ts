@@ -8,7 +8,7 @@
 import type { ModelConfig } from '../config/types';
 import { isTurnCutOffError, ROUND_CAP_INCOMPLETE_PREFIX } from '../agent/ToolCallingLoop';
 import type { ToolCallingLoopResult } from '../agent/ToolCallingLoop';
-import type { ConversationRuntime } from './sessionTypes';
+import type { ConversationRuntime } from './conversation/sessionTypes';
 import type { HostToWebview } from './messageBridge';
 import type { TurnLifecycle } from './TurnLifecycle';
 import type { ModelTurnContext } from './ModelTurn';

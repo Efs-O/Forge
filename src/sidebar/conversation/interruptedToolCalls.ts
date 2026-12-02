@@ -8,7 +8,7 @@
  * 500-line stop. `compactionLedger.ts` and the archive tests name the
  * synthesized result, so it is re-exported from where they already import it.
  */
-import type { ChatMessage } from '../llm/types';
+import type { ChatMessage } from '../../llm/types';
 
 /**
  * Result synthesized for a tool call that was still running when Forge was

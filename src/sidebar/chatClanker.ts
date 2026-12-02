@@ -15,7 +15,7 @@
  * because a record written before this field exists has none.
  */
 import type { ForgeConfig } from '../config/types';
-import type { ConversationRuntime } from './sessionTypes';
+import type { ConversationRuntime } from './conversation/sessionTypes';
 
 /** The queue's view of the flags: read what a chat's record says, and write it. */
 export interface ChatClankerRecords {

@@ -2,7 +2,7 @@ import * as fs from 'fs/promises';
 import * as vscode from 'vscode';
 import type { ForgeConfig, ImageSearchConfig } from '../../config/types';
 import type { ChatAttachmentRef, ChatMessage } from '../../llm/types';
-import { formatThumbnailLine } from '../../tools/toolResultView';
+import { formatThumbnailLine } from '../toolResultView';
 import type { UserNotificationService } from '../../sidebar/UserNotificationService';
 import { MAX_VIEW_IMAGE_BYTES, mimeFromHeader } from '../imageTool';
 import type { RegisteredTool, ToolHandlerContext } from '../ToolRegistry';

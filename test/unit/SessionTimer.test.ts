@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { SessionTimer } from '../../src/sidebar/SessionTimer';
-import type { ConversationRuntime, SidebarRuntime } from '../../src/sidebar/sessionTypes';
+import { SessionTimer } from '../../src/sidebar/conversation/SessionTimer';
+import type { ConversationRuntime, SidebarRuntime } from '../../src/sidebar/conversation/sessionTypes';
 
 function conversation(id = 'c1'): ConversationRuntime {
   return { id, title: id, createdAt: 0, updatedAt: 0, messages: [] };

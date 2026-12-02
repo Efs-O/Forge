@@ -2,7 +2,7 @@ import type { QuestionAnswerRecord, QuestionSpec, StructuredAnswer } from '../ut
 import type { ChatAttachmentRef } from '../llm/types';
 import type { AgentSenderMetadata } from '../agentMesh/links/chatAgentLinks';
 import type { ActivityViewMode, ThinkingDisplayMode } from './activityViewSetting';
-import type { DisplayPersistMessage } from './sessionTypes';
+import type { DisplayPersistMessage } from './conversation/sessionTypes';
 export type { ChatAttachmentRef };
 
 // Re-exported rather than moved out of reach, the way `conversationMessages.ts`
@@ -10,10 +10,16 @@ export type { ChatAttachmentRef };
 // message shape, and the declarations live where the row's own fields do. Both
 // rows carry `title_source` and `origin_agent`, because a panel row cannot tell
 // an agent's brief from a person's sentence without them.
-export type { SessionTabMeta, SessionHistoryMeta } from './sessionMetaMessages';
-import type { SessionTabMeta, SessionHistoryMeta } from './sessionMetaMessages';
-export type { SessionSearchQueryMsg, SessionSearchResultMsg } from './sessionSearchMessages';
-import type { SessionSearchQueryMsg, SessionSearchResultMsg } from './sessionSearchMessages';
+export type { SessionTabMeta, SessionHistoryMeta } from './conversation/sessionMetaMessages';
+import type { SessionTabMeta, SessionHistoryMeta } from './conversation/sessionMetaMessages';
+export type {
+  SessionSearchQueryMsg,
+  SessionSearchResultMsg,
+} from './conversation/sessionSearchMessages';
+import type {
+  SessionSearchQueryMsg,
+  SessionSearchResultMsg,
+} from './conversation/sessionSearchMessages';
 /** Slash commands from the sidebar input (`/` menu); kept in sync with `webview-ui/src/slashCommands.ts`. */
 export type ForgeSlashCommandId =
   | 'unloadModel'
@@ -422,7 +428,7 @@ export type {
   RenameConversationMsg,
   DraftBearingConversationIdsMsg,
   SetConversationKeepOpenMsg,
-} from './conversationMessages';
+} from './conversation/conversationMessages';
 
 import type {
   NewChatRequestMsg,
@@ -434,7 +440,7 @@ import type {
   RenameConversationMsg,
   DraftBearingConversationIdsMsg,
   SetConversationKeepOpenMsg,
-} from './conversationMessages';
+} from './conversation/conversationMessages';
 
 // v0.2+ additions
 /** The sidebar's answer or explicit skip for a pending question. */

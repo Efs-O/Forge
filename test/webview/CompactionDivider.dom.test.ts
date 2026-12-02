@@ -4,7 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { ChatMessage } from '../../src/llm/types';
 import type { SessionSyncMsg } from '../../src/sidebar/messageBridge';
-import { displayTranscriptRows } from '../../src/sidebar/sessionProjections';
+import { displayTranscriptRows } from '../../src/sidebar/conversation/sessionProjections';
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 (globalThis as unknown as { acquireVsCodeApi: () => unknown }).acquireVsCodeApi = () => ({

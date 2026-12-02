@@ -23,7 +23,7 @@
  * gate that checked only one of them would let the other walk out the same door.
  *
  * Where the value lives: the untrusted flag is CONVERSATION state, and a chat's
- * stored record carries `untrusted_since_ms` (`src/sidebar/sessionTypes.ts`), so
+ * stored record carries `untrusted_since_ms` (`src/sidebar/conversation/sessionTypes.ts`), so
  * a window reload cannot clear it while the page that brought it in is still in
  * context. This file holds the live copy as a Map rather than a store handle,
  * because every reader that asks — `fetchHostApprovals.ts`,

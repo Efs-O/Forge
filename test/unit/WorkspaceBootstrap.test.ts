@@ -62,7 +62,7 @@ const { readNoteFiles, noteFilesRegistryPath } =
 const { countAgentMeshSections, buildAgentMeshNote } =
   await import('../../src/agentMesh/bus/agentMeshNote');
 const { USER_NOTE_COMMAND } = await import('../../src/vscode/agentUserNote');
-const { SESSION_KEY_V1 } = await import('../../src/sidebar/sessionTypes');
+const { SESSION_KEY_V1 } = await import('../../src/sidebar/conversation/sessionTypes');
 const vscodeMock = await import('vscode');
 // The five command ids `package.json` contributes, read from the modules that
 // register them so this file cannot drift from what the extension really offers.

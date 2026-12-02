@@ -10,7 +10,7 @@
 
 import { MAX_VIEW_COUNT } from '../remote/RemoteTranscriptView';
 import { renderBusView } from '../agentMesh/bus/busStatusView';
-import type { ForgeExchange } from '../sidebar/sessionProjections';
+import type { ForgeExchange } from '../sidebar/conversation/sessionProjections';
 import type { ChatRef } from './chatMessageResolver';
 import { createNewChat } from './messageChatNewChat';
 import { createSteerAction, type SteerContext } from './messageChatSteer';

@@ -6,7 +6,7 @@ import {
 } from '../../src/agentMesh/bus/busStatusView';
 import { describeBudget } from '../../src/remote/RemoteSessionCommands';
 import type { TurnSnapshot } from '../../src/agentMesh/bus/busTurnWatch';
-import type { ForgeExchange } from '../../src/sidebar/sessionProjections';
+import type { ForgeExchange } from '../../src/sidebar/conversation/sessionProjections';
 
 const base = (extra: Partial<Parameters<typeof renderBusStatus>[0]> = {}) => ({
   conversation: { id: 'c1', title: 'Chat', activeModel: 'Qwen', requestCount: 2, toolCallCount: 3 },

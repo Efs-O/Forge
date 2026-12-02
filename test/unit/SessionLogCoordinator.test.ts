@@ -3,7 +3,7 @@ import * as path from 'path';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ChatMessage } from '../../src/llm/types';
 import type { ForgeConfig } from '../../src/config/types';
-import type { ConversationRuntime, SidebarRuntime } from '../../src/sidebar/sessionTypes';
+import type { ConversationRuntime, SidebarRuntime } from '../../src/sidebar/conversation/sessionTypes';
 import type { RequestCapture } from '../../src/sessions/requestStats';
 
 const { fakeHome } = vi.hoisted(() => {
@@ -25,7 +25,7 @@ vi.mock('vscode', () => ({
   },
 }));
 
-import { SessionLogCoordinator } from '../../src/sidebar/SessionLogCoordinator';
+import { SessionLogCoordinator } from '../../src/sidebar/conversation/SessionLogCoordinator';
 
 afterAll(() => fs.rmSync(fakeHome.dir, { recursive: true, force: true }));
 

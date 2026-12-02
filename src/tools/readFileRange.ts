@@ -13,7 +13,7 @@ import {
   LEGACY_OFFICE_EXTENSIONS,
   readDocument,
   type PdfPageRange,
-} from '../documents';
+} from '../documents/index';
 import { refuseOversize } from './readFileGuards';
 import { resolveWorkspacePath } from '../util/WorkspacePaths';
 

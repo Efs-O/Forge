@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { SlashCommandHandler, type SlashCommandDeps } from '../../src/sidebar/SlashCommandHandler';
 import type { HostToWebview } from '../../src/sidebar/messageBridge';
-import type { ConversationRuntime } from '../../src/sidebar/sessionTypes';
+import type { ConversationRuntime } from '../../src/sidebar/conversation/sessionTypes';
 import { reducer, initialState } from '../../webview-ui/src/reducer';
 import { hostMessageToAction } from '../../webview-ui/src/hostActions';
 

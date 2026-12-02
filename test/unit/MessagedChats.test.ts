@@ -11,8 +11,8 @@ import {
   formatChatMessage,
   messagedChatsByConversation,
 } from '../../src/chat/chatMessageText';
-import { tabMetasFromSession } from '../../src/sidebar/sessionProjections';
-import type { SidebarRuntime } from '../../src/sidebar/sessionTypes';
+import { tabMetasFromSession } from '../../src/sidebar/conversation/sessionProjections';
+import type { SidebarRuntime } from '../../src/sidebar/conversation/sessionTypes';
 
 /** The shape `message_chat` writes: 8 hex units plus the rest of the 8-4-4-4-12 id (36 chars). */
 function chatId(prefix: string, second = '0000'): string {

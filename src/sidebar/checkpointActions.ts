@@ -13,7 +13,7 @@ import type { CheckpointStack } from '../checkpoint/CheckpointStack';
 import type { CheckpointReview } from './CheckpointReview';
 import type { KeepUndoCodeLensProvider } from './KeepUndoCodeLens';
 import type { HostToWebview } from './messageBridge';
-import type { ConversationRuntime } from './sessionTypes';
+import type { ConversationRuntime } from './conversation/sessionTypes';
 import { undoNote } from './turnEndNotes';
 
 export interface CheckpointActionsDeps {

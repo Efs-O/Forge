@@ -1,6 +1,6 @@
 /** Plain-text status and transcript views for the agent bus. */
 
-import type { ForgeExchange } from '../../sidebar/sessionProjections';
+import type { ForgeExchange } from '../../sidebar/conversation/sessionProjections';
 import { describeBudget, describeWork } from '../../remote/RemoteSessionCommands';
 import { MAX_VIEW_COUNT, renderExchange } from '../../remote/RemoteTranscriptView';
 import { clip, MAX_TOOL_NAME_CHARS, type TurnSnapshot } from './busTurnWatch';

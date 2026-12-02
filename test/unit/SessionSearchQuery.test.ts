@@ -3,7 +3,7 @@ import {
   matchSessionSearch,
   parseSessionSearchQuery,
   sessionSearchSegments,
-} from '../../src/sidebar/sessionSearchQuery';
+} from '../../src/sidebar/conversation/sessionSearchQuery';
 
 const match = (query: string, body: string, title = '', badge = 'You') =>
   matchSessionSearch(parseSessionSearchQuery(query), { title, badge, body });

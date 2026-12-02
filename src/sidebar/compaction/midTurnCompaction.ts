@@ -8,7 +8,7 @@
  */
 
 import type { ForgeConfig } from '../../config/types';
-import type { ConversationRuntime } from '../sessionTypes';
+import type { ConversationRuntime } from '../conversation/sessionTypes';
 import type { CompactionOutcome } from './CompactionService';
 import { DEFAULT_AUTO_COMPACT_AT } from '../ContextBudgetPublisher';
 import { formatCompactionResumeNote } from './compactionTypes';

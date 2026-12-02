@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ConversationRuntime, SidebarRuntime } from '../../src/sidebar/sessionTypes';
+import type { ConversationRuntime, SidebarRuntime } from '../../src/sidebar/conversation/sessionTypes';
 import type { HostToWebview } from '../../src/sidebar/messageBridge';
 
 type ConfigListener = (event: { affectsConfiguration(section: string): boolean }) => void;
@@ -34,7 +34,7 @@ vi.mock('../../src/chat/workerChatWake', () => ({
 }));
 
 const { ConversationRetentionScheduler, isConversationExpired } = await import(
-  '../../src/sidebar/ConversationRetentionScheduler'
+  '../../src/sidebar/conversation/ConversationRetentionScheduler'
 );
 const GRACE_MS = 60_000;
 

@@ -4,7 +4,7 @@
  * Titles and sender badges are matched in `historyFilter.ts` from the rows the
  * webview already has. What it cannot do is read the saved chats — the archive
  * this machine holds is 211 bodies and 354 session logs, ~400 MB — so the box
- * asks the host, and the host walks them (`src/sidebar/sessionContentSearch.ts`).
+ * asks the host, and the host walks them (`src/sidebar/conversation/sessionContentSearch.ts`).
  * This file owns only the asking: when to ask, which reply is still current, and
  * what to show while the answer has not come back.
  *
@@ -26,7 +26,7 @@ import {
   SESSION_SEARCH_DEBOUNCE_MS,
   type SessionSearchTab,
   type SessionSearchHit,
-} from '../../src/sidebar/sessionSearchMessages';
+} from '../../src/sidebar/conversation/sessionSearchMessages';
 import { vscode } from './vscode';
 
 /** What the host has said about the text currently in the box. */

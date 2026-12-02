@@ -6,7 +6,7 @@
  * `getOutputRoom`, `drainTells`) stays with the request it shapes.
  */
 import type { ModelConfig } from '../config/types';
-import type { ConversationRuntime } from './sessionTypes';
+import type { ConversationRuntime } from './conversation/sessionTypes';
 import type { HostToWebview } from './messageBridge';
 import type { ModelTurnContext } from './ModelTurn';
 import type { ToolCallingLoopOptions } from '../agent/ToolCallingLoop';

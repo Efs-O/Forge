@@ -16,7 +16,7 @@ import { runCompaction, type CompactionDeps } from '../../src/sidebar/compaction
 import { compactMidTurn, MID_TURN_RESUME_NUDGE } from '../../src/sidebar/compaction/midTurnCompaction';
 import { prepareToolResultContext } from '../../src/agent/toolResultContext';
 import type { ForgeConfig } from '../../src/config/types';
-import type { ConversationRuntime } from '../../src/sidebar/sessionTypes';
+import type { ConversationRuntime } from '../../src/sidebar/conversation/sessionTypes';
 import type { HostToWebview } from '../../src/sidebar/messageBridge';
 
 interface Handlers {

@@ -31,9 +31,9 @@ import type { KeepUndoCodeLensProvider } from '../../src/sidebar/KeepUndoCodeLen
 import type { DiffDecorations } from '../../src/sidebar/DiffDecorations';
 import type { ToolFailureTracker } from '../../src/tools/StripTools';
 import type { ForgeConfig } from '../../src/config/types';
-import type { ConversationRuntime } from '../../src/sidebar/sessionTypes';
+import type { ConversationRuntime } from '../../src/sidebar/conversation/sessionTypes';
 import type { ToolApprovalCallOptions } from '../../src/sidebar/approval/toolApprovalOutcome';
-import { persistedToRuntime, runtimeToPersisted } from '../../src/sidebar/sessionPersistence';
+import { persistedToRuntime, runtimeToPersisted } from '../../src/sidebar/conversation/sessionPersistence';
 import { clearConversationHostApprovals } from '../../src/tools/fetchHostApprovals';
 import { clearConversationSecretState, markConversationReadSecret } from '../../src/tools/exfilTaint';
 

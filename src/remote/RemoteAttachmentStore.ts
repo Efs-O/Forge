@@ -13,7 +13,7 @@ import type { AttachmentData } from '../sidebar/messageBridge';
 import { isTextMediaType } from './TelegramInboundMapping';
 import { mimeFromHeader } from '../tools/imageTool';
 import type { RemoteAttachmentReference, RemoteInboundAttachment } from './types';
-import { extractPdfText as extractSharedPdfText } from '../documents';
+import { extractPdfText as extractSharedPdfText } from '../documents/index';
 
 const MAX_PDF_BYTES = 10 * 1024 * 1024;
 const MAX_REMOTE_AUDIO_BYTES = 20 * 1024 * 1024;

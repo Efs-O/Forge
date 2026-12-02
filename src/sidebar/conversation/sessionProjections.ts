@@ -7,14 +7,18 @@
  * transcripts a `sessionSync` carries. No mutation, no Memento, no posting.
  */
 
-import type { ChatMessage } from '../llm/types';
-import { messagedChatsByConversation } from '../chat/chatMessageText';
-import { capDisplayText } from '../tools/resultCap';
-import { isFailureResult, resultLabel } from '../tools/toolResultView';
-import { extractToolDetail } from './toolSummary';
-import { displayTitle } from '../chat/conversationTitle';
-import type { CompactionDividerMessage, SessionHistoryMeta, SessionTabMeta } from './messageBridge';
-import type { CompactionDivider, CompactionState } from './compaction/compactionTypes';
+import type { ChatMessage } from '../../llm/types';
+import { messagedChatsByConversation } from '../../chat/chatMessageText';
+import { capDisplayText } from '../../tools/resultCap';
+import { isFailureResult, resultLabel } from '../../tools/toolResultView';
+import { extractToolDetail } from '../toolSummary';
+import { displayTitle } from '../../chat/conversationTitle';
+import type {
+  CompactionDividerMessage,
+  SessionHistoryMeta,
+  SessionTabMeta,
+} from '../messageBridge';
+import type { CompactionDivider, CompactionState } from '../compaction/compactionTypes';
 import type {
   ConversationDisplayDiff,
   ConversationDisplayNotice,

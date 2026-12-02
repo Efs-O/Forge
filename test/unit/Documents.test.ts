@@ -1,6 +1,6 @@
 import { readFileSync } from 'fs';
 import { describe, expect, it } from 'vitest';
-import { readDocument } from '../../src/documents';
+import { readDocument } from '../../src/documents/index';
 import { sheetRowCells } from '../../src/documents/xlsx';
 
 const fixture = (name: string) =>

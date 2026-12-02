@@ -1,16 +1,16 @@
 import * as vscode from 'vscode';
-import type { ForgeConfig } from '../config/types';
-import type { RequestFingerprint } from '../sessions/requestFingerprint';
-import type { RequestCapture } from '../sessions/requestStats';
-import { RequestDumpWriter } from '../sessions/requestDump';
+import type { ForgeConfig } from '../../config/types';
+import type { RequestFingerprint } from '../../sessions/requestFingerprint';
+import type { RequestCapture } from '../../sessions/requestStats';
+import { RequestDumpWriter } from '../../sessions/requestDump';
 import {
   SessionLogger,
   type CompactionAttemptLogEntry,
   type CompactionLogEntry,
 } from './SessionLogger';
 import type { ConversationRuntime, SidebarRuntime } from './sessionTypes';
-import type { GateEventRow } from './gateEventLog';
-import type { ForgeTurnEndKind } from './turnOutcome';
+import type { GateEventRow } from '../gateEventLog';
+import type { ForgeTurnEndKind } from '../turnOutcome';
 
 /** Undefined outside a real host (tests, or an unresolvable extension id). */
 function forgeVersion(): string | undefined {

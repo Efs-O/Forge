@@ -19,7 +19,7 @@ import { BusTurnWatch } from '../../src/agentMesh/bus/busTurnWatch';
 import { PendingAgentReplies } from '../../src/agentMesh/links/pendingAgentReplies';
 import type { ForgeConfig } from '../../src/config/types';
 import type { ForgeHostFacade } from '../../src/sidebar/ForgeHostFacade';
-import type { ConversationRuntime } from '../../src/sidebar/sessionTypes';
+import type { ConversationRuntime } from '../../src/sidebar/conversation/sessionTypes';
 
 const ANTIGRAVITY_UUID = 'aa579f7d-5118-4e03-be95-4e53b37f3fb5';
 const CLAUDE_UUID = '8e395649-705e-47f9-b499-03a36e908f51';

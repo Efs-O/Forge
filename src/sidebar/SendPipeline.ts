@@ -10,9 +10,9 @@
 import * as vscode from 'vscode';
 import type { ForgeConfig } from '../config/types';
 import type { AttachmentData, HostToWebview } from './messageBridge';
-import type { ConversationRuntime, SidebarRuntime } from './sessionTypes';
+import type { ConversationRuntime, SidebarRuntime } from './conversation/sessionTypes';
 import type { AgentLoop, SidebarProviderEvents } from './AgentLoop';
-import { SessionLogCoordinator } from './SessionLogCoordinator';
+import { SessionLogCoordinator } from './conversation/SessionLogCoordinator';
 import { resolveRequestModel } from '../config/ConfigResolver';
 import { deriveStaticCapabilities } from '../config/ConfigResolver';
 import { getLogger } from '../util/logger';

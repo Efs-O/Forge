@@ -1,4 +1,4 @@
-import type { ConversationRuntime } from './sessionTypes';
+import type { ConversationRuntime } from './conversation/sessionTypes';
 import type { HostActivityEvent } from './HostActivity';
 import type { SidebarProviderEvents } from './AgentLoop';
 import type { TurnSpeedLedger } from '../sessions/turnSpeedTotals';

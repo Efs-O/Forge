@@ -42,7 +42,7 @@ import {
   type RunRow,
 } from '../../src/jobs/jobSchema';
 import type { RequestChainContext } from '../../src/sidebar/RequestChainLifecycle';
-import type { ConversationRuntime } from '../../src/sidebar/sessionTypes';
+import type { ConversationRuntime } from '../../src/sidebar/conversation/sessionTypes';
 import { unattendedConversations } from '../../src/chat/unattendedConversations';
 import type { ForgeTurnOutcome } from '../../src/sidebar/turnOutcome';
 import type { ChatMessage } from '../../src/llm/types';

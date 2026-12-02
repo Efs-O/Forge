@@ -5,7 +5,7 @@ import {
   type SidebarPromptRouter,
 } from '../../src/sidebar/backgroundExitNotice';
 import type { MidTurnTellOrigin } from '../../src/agent/MidTurnInbox';
-import type { ConversationRuntime } from '../../src/sidebar/sessionTypes';
+import type { ConversationRuntime } from '../../src/sidebar/conversation/sessionTypes';
 import { createWorkerChatWake } from '../../src/chat/workerChatWake';
 import type { ForgeRequestOutcome } from '../../src/sidebar/turnOutcome';
 

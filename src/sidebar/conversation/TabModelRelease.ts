@@ -5,10 +5,10 @@
  * question "does anything else still need this backend?".
  */
 import * as vscode from 'vscode';
-import { isLocalModel } from '../backend/ModelHeuristics';
-import { unloadModelOnRemote } from '../llm/RemoteStarterClient';
-import { resolveModelEntry } from '../config/ConfigResolver';
-import { getLogger } from '../util/logger';
+import { isLocalModel } from '../../backend/ModelHeuristics';
+import { unloadModelOnRemote } from '../../llm/RemoteStarterClient';
+import { resolveModelEntry } from '../../config/ConfigResolver';
+import { getLogger } from '../../util/logger';
 import type { ConversationTabsDeps } from './ConversationTabs';
 
 const log = getLogger();

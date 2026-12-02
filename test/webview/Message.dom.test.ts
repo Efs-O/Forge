@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
   .acquireVsCodeApi = () => ({ postMessage: () => undefined });
 
 const { Message } = await import('../../webview-ui/src/components/Message');
-const { displayPersistMessages } = await import('../../src/sidebar/sessionProjections');
+const { displayPersistMessages } = await import('../../src/sidebar/conversation/sessionProjections');
 const { mergeSyncedMessages } = await import('../../webview-ui/src/messageOps');
 const { formatChatMessage } = await import('../../src/chat/chatMessageText');
 const React = await import('react');

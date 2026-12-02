@@ -1,5 +1,5 @@
 import type { ForgeHostStatus } from '../../sidebar/ForgeHostFacade';
-import type { ForgeExchange } from '../../sidebar/sessionProjections';
+import type { ForgeExchange } from '../../sidebar/conversation/sessionProjections';
 import { busSenderKindSchema } from '../links/chatAgentLinks';
 import { parseForgeInboundPrompt } from './busContent';
 

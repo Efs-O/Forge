@@ -3,8 +3,8 @@ import * as vscode from 'vscode';
 import { runCompaction, type CompactionDeps } from '../../src/sidebar/compaction/CompactionService';
 import { PromptIncompleteError } from '../../src/sidebar/PromptRun';
 import { compactionRefusalNotice } from '../../src/sidebar/compaction/compactionRefusal';
-import type { CompactionAttemptLogEntry } from '../../src/sidebar/SessionLogger';
-import type { ConversationRuntime } from '../../src/sidebar/sessionTypes';
+import type { CompactionAttemptLogEntry } from '../../src/sidebar/conversation/SessionLogger';
+import type { ConversationRuntime } from '../../src/sidebar/conversation/sessionTypes';
 import type { ChatMessage } from '../../src/llm/types';
 import {
   renderCompactionUserMessages,

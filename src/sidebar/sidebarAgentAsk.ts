@@ -30,7 +30,7 @@ import {
 import type { AgentLink } from '../agentMesh/links/chatAgentLinks';
 import { logger } from '../util/logger';
 import type { ChatMessageDelivery } from './backgroundExitNotice';
-import { findConversation, type SidebarRuntime } from './sessionTypes';
+import { findConversation, type SidebarRuntime } from './conversation/sessionTypes';
 
 export function createSidebarAgentAsk(options: {
   getConfig: () => ForgeConfig;

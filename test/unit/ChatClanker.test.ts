@@ -23,13 +23,13 @@ import {
   persistedToRuntime,
   runtimeToPersisted,
   saveSidebarSession,
-} from '../../src/sidebar/sessionPersistence';
-import { openConversationSignature } from '../../src/sidebar/openConversationsPersistence';
+} from '../../src/sidebar/conversation/sessionPersistence';
+import { openConversationSignature } from '../../src/sidebar/conversation/openConversationsPersistence';
 import {
   conversationPersistedSchema,
   SESSION_KEY_V1,
   type ConversationRuntime,
-} from '../../src/sidebar/sessionTypes';
+} from '../../src/sidebar/conversation/sessionTypes';
 
 function conversation(id: string, clanker?: boolean): ConversationRuntime {
   return {

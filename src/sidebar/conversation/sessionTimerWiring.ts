@@ -8,7 +8,7 @@
  */
 
 import type { SessionTimer } from './SessionTimer';
-import type { SidebarProviderEvents } from './providerEvents';
+import type { SidebarProviderEvents } from '../providerEvents';
 import type { ConversationRuntime } from './sessionTypes';
 
 export interface SessionTimerWiring {

@@ -12,10 +12,10 @@ import * as os from 'os';
 import * as path from 'path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type * as vscode from 'vscode';
-import { ArchivedSessions, type ArchivedSessionMeta } from '../../src/sidebar/ArchivedSessions';
-import { SessionContentSearch } from '../../src/sidebar/sessionContentSearch';
+import { ArchivedSessions, type ArchivedSessionMeta } from '../../src/sidebar/conversation/ArchivedSessions';
+import { SessionContentSearch } from '../../src/sidebar/conversation/sessionContentSearch';
 import type { HostToWebview } from '../../src/sidebar/messageBridge';
-import type { ConversationRuntime, SidebarRuntime } from '../../src/sidebar/sessionTypes';
+import type { ConversationRuntime, SidebarRuntime } from '../../src/sidebar/conversation/sessionTypes';
 
 let root: string;
 let storageDir: string;

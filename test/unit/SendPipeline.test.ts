@@ -6,7 +6,7 @@ const logTurnError = vi.fn();
 const logTurnStopped = vi.fn();
 const logTurnEnd = vi.fn();
 // The real logger writes a transcript under ~/.forge on every finished turn.
-vi.mock('../../src/sidebar/SessionLogger', () => ({
+vi.mock('../../src/sidebar/conversation/SessionLogger', () => ({
   SessionLogger: vi.fn().mockImplementation(function SessionLoggerMock() {
     return { flush, updateTitle, logTurnError, logTurnStopped, logTurnEnd };
   }),
@@ -14,7 +14,7 @@ vi.mock('../../src/sidebar/SessionLogger', () => ({
 
 import { SendPipeline, type SendPipelineDeps } from '../../src/sidebar/SendPipeline';
 import type { ForgeConfig } from '../../src/config/types';
-import type { ConversationRuntime, SidebarRuntime } from '../../src/sidebar/sessionTypes';
+import type { ConversationRuntime, SidebarRuntime } from '../../src/sidebar/conversation/sessionTypes';
 import type { HostToWebview } from '../../src/sidebar/messageBridge';
 import type { ForgeTurnOutcome } from '../../src/sidebar/turnOutcome';
 import { RequestChainLifecycle } from '../../src/sidebar/RequestChainLifecycle';

@@ -1,7 +1,7 @@
 import { randomUUID } from 'crypto';
 import { describe, expect, it, vi } from 'vitest';
 import type { SidebarProvider } from '../../src/sidebar/SidebarProvider';
-import type { ConversationRuntime } from '../../src/sidebar/sessionTypes';
+import type { ConversationRuntime } from '../../src/sidebar/conversation/sessionTypes';
 import type { WindowBridgeCore } from '../../src/vscode/agentBridgeWindowSurface';
 import type { ForgeRequestOutcome } from '../../src/sidebar/turnOutcome';
 import { bridgeHash } from '../../src/agentMesh/bridge/agentBridgeProtocol';

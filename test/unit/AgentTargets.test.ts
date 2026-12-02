@@ -15,7 +15,7 @@ import {
 } from '../../src/tools/listAgentTargetsTool';
 import { makeAskAgentTool } from '../../src/tools/askAgentTool';
 import type { ForgeConfig } from '../../src/config/types';
-import type { ConversationRuntime } from '../../src/sidebar/sessionTypes';
+import type { ConversationRuntime } from '../../src/sidebar/conversation/sessionTypes';
 import type { CheckpointSession } from '../../src/checkpoint/CheckpointStack';
 import type { ToolHandlerContext } from '../../src/tools/ToolRegistry';
 

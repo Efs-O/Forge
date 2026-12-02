@@ -1,7 +1,7 @@
-import type { AgentSenderMetadata } from '../agentMesh/links/chatAgentLinks';
-import type { ChatAttachmentRef } from '../llm/types';
-import type { QuestionAnswerRecord } from '../util/questionAnswers';
-import type { DiffHunk } from './messageBridge';
+import type { AgentSenderMetadata } from '../../agentMesh/links/chatAgentLinks';
+import type { ChatAttachmentRef } from '../../llm/types';
+import type { QuestionAnswerRecord } from '../../util/questionAnswers';
+import type { DiffHunk } from '../messageBridge';
 
 /** Display-only projection, separate from the tool-complete slim history. */
 export type DisplayPersistMessage =

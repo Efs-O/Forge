@@ -19,7 +19,7 @@ import { compactionBudget } from '../../src/sidebar/compaction/compactionBudget'
 import { COMPACTION_CHARS_PER_TOKEN } from '../../src/util/tokenEstimate';
 import { contentPartCostChars, IMAGE_PART_TOKENS } from '../../src/util/contextBudget';
 import type { ChatMessage, ContentPart } from '../../src/llm/types';
-import type { ConversationRuntime } from '../../src/sidebar/sessionTypes';
+import type { ConversationRuntime } from '../../src/sidebar/conversation/sessionTypes';
 import type { HostToWebview } from '../../src/sidebar/messageBridge';
 
 const PAYLOAD_CHARS = 400_000;

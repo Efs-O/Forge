@@ -29,7 +29,7 @@ import {
 } from './secretPaths';
 import { markConversationReadSecret } from './exfilTaint';
 import { resolveWorkspacePath } from '../util/WorkspacePaths';
-import { readDocument } from '../documents';
+import { readDocument } from '../documents/index';
 import { capRead } from './readFileGuards';
 import { readRange } from './readFileRange';
 

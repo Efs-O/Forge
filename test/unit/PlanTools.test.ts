@@ -14,7 +14,7 @@ import {
   type ConversationPlan,
   type PlanItem,
   type SidebarRuntime,
-} from '../../src/sidebar/sessionTypes';
+} from '../../src/sidebar/conversation/sessionTypes';
 import { PLAN_ITEM_MAX_CHARS, PLAN_MAX_ITEMS } from '../../src/tools/planLimits';
 import type { ChatMessage } from '../../src/llm/types';
 import type { ToolHandlerContext } from '../../src/tools/ToolRegistry';

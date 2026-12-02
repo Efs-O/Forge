@@ -26,7 +26,7 @@ import {
   expandOrphanPlanMarkers,
   shouldUsePlanUnchangedNote,
 } from '../../src/sidebar/turnContextPlanDedup';
-import { slimPersistMessages, chatMessagesFromSlim } from '../../src/sidebar/sessionTypes';
+import { slimPersistMessages, chatMessagesFromSlim } from '../../src/sidebar/conversation/sessionTypes';
 import { PLAN_GUIDANCE, PLAN_UNCHANGED_NOTE, renderPlan } from '../../src/tools/planTools';
 import { renderMemoryIndexBlock } from '../../src/tools/memoryTools';
 import { annotateRereads } from '../../src/agent/staleReadSupersede';
@@ -38,7 +38,7 @@ import { ageOutImageParts } from '../../src/sidebar/imageParts';
 import { injectSystemPrompt } from '../../src/llm/SystemPromptInjector';
 import type { ChatMessage } from '../../src/llm/types';
 import type { ModelConfig, LlamaServerConfig } from '../../src/config/types';
-import type { ConversationPlan, PlanItem } from '../../src/sidebar/sessionTypes';
+import type { ConversationPlan, PlanItem } from '../../src/sidebar/conversation/sessionTypes';
 
 const ITEMS: PlanItem[] = [
   { text: 'inspect BackendPool', status: 'done' },

@@ -12,10 +12,13 @@
  */
 import * as fs from 'fs';
 import * as path from 'path';
-import { conversationPersistedSchema, type ConversationPersisted } from '../sidebar/sessionTypes';
+import {
+  conversationPersistedSchema,
+  type ConversationPersisted,
+} from '../sidebar/conversation/sessionTypes';
 import { readSessionLogRows } from '../sessions/sessionLogRows';
-import { OPEN_BODIES_DIR, HISTORY_BODIES_DIR } from '../sidebar/HistoryArchive';
-import { ARCHIVE_BODIES_DIR, ArchivedSessions } from '../sidebar/ArchivedSessions';
+import { OPEN_BODIES_DIR, HISTORY_BODIES_DIR } from '../sidebar/conversation/HistoryArchive';
+import { ARCHIVE_BODIES_DIR, ArchivedSessions } from '../sidebar/conversation/ArchivedSessions';
 import type { RetitleConversation } from './retitleCandidates';
 
 /** Where this workspace's conversation stores live. */

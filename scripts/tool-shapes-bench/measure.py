@@ -7,7 +7,7 @@ its session log does. For each chat id this prints how many model rounds the tas
 took, how much wall time, how big the tools array was that the model was shown, and
 how many of its tool calls errored — in total and per tool.
 
-Row shapes are Forge's own (`src/sidebar/SessionLogger.ts`): `session_start` carries
+Row shapes are Forge's own (`src/sidebar/conversation/SessionLogger.ts`): `session_start` carries
 the model and build, `request_prefix` carries `tools_chars`, `turn_end` carries
 `rounds`, and an assistant row's `tool_calls` list is paired, in order, with the
 `role: "tool"` rows that follow it. Logs written before 0.13.20 re-append whole rows,

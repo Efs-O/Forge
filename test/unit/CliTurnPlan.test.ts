@@ -35,7 +35,7 @@ vi.mock('../../src/util/logger', async (importOriginal) => {
 });
 
 import { runCliTurn, type CliTurnContext } from '../../src/sidebar/CliTurn';
-import type { ConversationRuntime } from '../../src/sidebar/sessionTypes';
+import type { ConversationRuntime } from '../../src/sidebar/conversation/sessionTypes';
 import { PLAN_UNCHANGED_NOTE, renderPlan } from '../../src/tools/planTools';
 
 describe('CLI turn plan context', () => {

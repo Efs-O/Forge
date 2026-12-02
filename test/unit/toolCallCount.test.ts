@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { applyToolCalls } from '../../src/sidebar/transcriptMutations';
-import type { ConversationRuntime } from '../../src/sidebar/sessionTypes';
+import type { ConversationRuntime } from '../../src/sidebar/conversation/sessionTypes';
 
 function conv(): ConversationRuntime {
   return {

@@ -17,7 +17,7 @@
  * re-read at each new conversation" ledger cell, made exact.
  */
 import * as os from 'os';
-import type { ConversationRuntime } from '../sidebar/sessionTypes';
+import type { ConversationRuntime } from '../sidebar/conversation/sessionTypes';
 import type { ForgeConfig } from '../config/types';
 import type { TemplateEngine } from '../llm/TemplateEngine';
 import { discoverSkills, skillRoots, type SkillEntry, type SkillRoot } from './discover';

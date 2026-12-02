@@ -1,4 +1,4 @@
-import type { ConversationTabsDeps } from '../ConversationTabs';
+import type { ConversationTabsDeps } from '../conversation/ConversationTabs';
 import { resetChatApprovals } from '../../approval/chatApprovalRules';
 import { clearConversationHostApprovals } from '../../tools/fetchHostApprovals';
 

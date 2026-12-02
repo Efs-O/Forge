@@ -24,11 +24,11 @@ vi.mock('os', async (importOriginal) => {
 vi.mock('../../src/llm/ChatClient', () => ({ streamModelChatCompletion }));
 
 import { runToolCallingLoop } from '../../src/agent/ToolCallingLoop';
-import { ArchivedSessions } from '../../src/sidebar/ArchivedSessions';
-import { SessionLogger } from '../../src/sidebar/SessionLogger';
+import { ArchivedSessions } from '../../src/sidebar/conversation/ArchivedSessions';
+import { SessionLogger } from '../../src/sidebar/conversation/SessionLogger';
 import { appendUserPrompt } from '../../src/sidebar/transcriptMutations';
 import { deliverBackgroundExitNotice } from '../../src/sidebar/backgroundExitNotice';
-import type { ConversationRuntime } from '../../src/sidebar/sessionTypes';
+import type { ConversationRuntime } from '../../src/sidebar/conversation/sessionTypes';
 
 const id = 'forensics-session';
 const sessions = path.join(fakeHome.dir, '.forge', 'sessions');

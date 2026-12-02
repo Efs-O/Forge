@@ -29,7 +29,7 @@ import {
   JOBS_REFRESH_DEBOUNCE_MS,
 } from '../../src/sidebar/jobPanelUpdates';
 import { ChatCapacityError, type ForgeHostFacade } from '../../src/sidebar/ForgeHostFacade';
-import { chatCapMessage } from '../../src/sidebar/sessionTypes';
+import { chatCapMessage } from '../../src/sidebar/conversation/sessionTypes';
 import type { HostToWebview, JobPanelMeta } from '../../src/sidebar/messageBridge';
 
 let root: string;

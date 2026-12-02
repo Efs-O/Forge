@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { runCompaction, type CompactionDeps } from '../../src/sidebar/compaction/CompactionService';
-import type { CompactionAttemptLogEntry } from '../../src/sidebar/SessionLogger';
-import type { ConversationRuntime } from '../../src/sidebar/sessionTypes';
+import type { CompactionAttemptLogEntry } from '../../src/sidebar/conversation/SessionLogger';
+import type { ConversationRuntime } from '../../src/sidebar/conversation/sessionTypes';
 import type { ChatMessage } from '../../src/llm/types';
 import { CompactionFailure } from '../../src/sidebar/compaction/compactionFailure';
 

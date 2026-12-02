@@ -8,7 +8,7 @@
 
 import * as vscode from 'vscode';
 import { randomUUID } from 'node:crypto';
-import type { CompactionAttemptLogEntry } from '../SessionLogger';
+import type { CompactionAttemptLogEntry } from '../conversation/SessionLogger';
 import type {
   CompactionDeps,
   CompactionOptions,

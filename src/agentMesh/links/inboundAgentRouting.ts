@@ -8,7 +8,7 @@ import {
   link,
   touch,
 } from './chatAgentLinks';
-import type { SidebarRuntime, ConversationRuntime } from '../../sidebar/sessionTypes';
+import type { SidebarRuntime, ConversationRuntime } from '../../sidebar/conversation/sessionTypes';
 import { isUntitled } from '../../chat/conversationTitle';
 
 /**

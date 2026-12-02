@@ -4,7 +4,7 @@ import { createCheckpointActions } from '../../src/sidebar/checkpointActions';
 import type { CheckpointStack } from '../../src/checkpoint/CheckpointStack';
 import type { CheckpointReview } from '../../src/sidebar/CheckpointReview';
 import type { KeepUndoCodeLensProvider } from '../../src/sidebar/KeepUndoCodeLens';
-import type { ConversationRuntime } from '../../src/sidebar/sessionTypes';
+import type { ConversationRuntime } from '../../src/sidebar/conversation/sessionTypes';
 
 const root = path.resolve('forge-checkpoint-root');
 const file = path.join(root, 'src', 'a.ts');

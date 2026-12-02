@@ -2,7 +2,7 @@ import * as path from 'path';
 import * as vscode from 'vscode';
 import { SidebarProvider } from './sidebar/SidebarProvider';
 import { openPendingLocalSetup } from './sidebar/localSetupChat';
-import { HistoryArchive } from './sidebar/HistoryArchive';
+import { HistoryArchive } from './sidebar/conversation/HistoryArchive';
 import { watchWorkspaceFolders } from './sidebar/workspaceInfo';
 import { buildStatusBarTurnEvents } from './sidebar/statusBarTurnEvents';
 import { setExternalRequestHook } from './backend/ExternalModelServers';

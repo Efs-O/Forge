@@ -19,7 +19,7 @@ import {
   loadSidebarSession,
   type PlanItem,
   type SidebarRuntime,
-} from '../../src/sidebar/sessionTypes';
+} from '../../src/sidebar/conversation/sessionTypes';
 import { injectTurnContext } from '../../src/sidebar/turnContext';
 import type { ChatMessage } from '../../src/llm/types';
 

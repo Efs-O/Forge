@@ -4,7 +4,7 @@ import * as path from 'path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { TemplateEngine } from '../../src/llm/TemplateEngine';
 import { SkillsService } from '../../src/skills/skillsService';
-import type { ConversationRuntime } from '../../src/sidebar/sessionTypes';
+import type { ConversationRuntime } from '../../src/sidebar/conversation/sessionTypes';
 import type { ForgeConfig } from '../../src/config/types';
 
 const REPO_ROOT = path.resolve(__dirname, '..', '..');
