@@ -303,7 +303,8 @@ import { makeMaximalRegistry } from '../support/maximalToolRegistry';
 // `load_tool_group`. This merge is the one that changes the default request: the
 // `background` group is eager, so three schemas became one on every round. Step C's
 // `clanker` parameter (+2) is in HEAD by now, so it is inside this number.
-const MEASURED_CHARS = 67_345;
+// Updated 2026-12-02 (Phase 5): adding 'antigravity' to ask_agent's enum/description (+61 chars).
+const MEASURED_CHARS = 67_406;
 // 2026-11-09: 64,954 (+64) after read_tool_result clarified that message_index
 // reads tool results and tool_call_id accepts a unique prefix.
 // Phase 3 STOP: the historical full 88-tool wire schema was 67,128 chars.

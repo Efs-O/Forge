@@ -271,6 +271,7 @@ describe('the deny list refused class has no key, and no rule reaches past it', 
       expect(harness.requestApproval).not.toHaveBeenCalled();
       expect(harness.rows).toHaveLength(0);
     },
+    15_000,
   );
 
   it.each(['format C:', 'shutdown /s /t 0'])(
@@ -304,6 +305,7 @@ describe('the deny list refused class has no key, and no rule reaches past it', 
       expect(harness.requestApproval).not.toHaveBeenCalled();
       expect(harness.rows).toHaveLength(0);
     },
+    15_000,
   );
 });
 

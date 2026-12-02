@@ -98,7 +98,7 @@ describe('bridge actual native dispatch and local route integration', () => {
     const remoteList = list.describe!();
     expect(remoteAsk.function.parameters.properties).toHaveProperty('machine');
     expect(remoteAsk.function.parameters.properties.agent).toMatchObject({
-      enum: ['claude', 'codex', 'copilot', 'forge'],
+      enum: ['claude', 'codex', 'copilot', 'antigravity', 'forge'],
     });
     expect(JSON.stringify(remoteAsk)).toContain('NEW unrestricted CLI task');
     expect(JSON.stringify(remoteAsk)).toContain('never address linked owner sessions');
