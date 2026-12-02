@@ -1,25 +1,7 @@
 /**
- * Skill discovery (TOOLS_EXPANSION_PLAN.md Part 2.1–2.2, lane F2).
- *
- * A skill is a folder with a `SKILL.md` whose frontmatter names it, plus tested
- * scripts the model runs through `shell`. The format is the one Claude Code and
- * Codex use, so a skill written for Forge works in them unchanged.
- *
- * Three roots are scanned, and a later one wins over an earlier one by name —
- * shipped, then the owner's `~/.forge/skills/`, then the open workspace's
- * `.forge/skills/`. That order is the whole shadowing rule, and the winner
- * carries a note naming what it shadowed so the catalog can say it out loud:
- * a workspace skill comes from whatever repo is open, so a user must be able to
- * see that the line they are reading came from the repo, not from Forge.
- *
- * Two rules here are load-bearing for trust (audit finding 3):
- * - a broken skill is skipped WITH a reason while its neighbours still load, so
- *   one half-written `SKILL.md` cannot take the catalog down (the ledger's
- *   "Crash mid-write" cell);
- * - symlinks are resolved before anything is read, and a file whose real path
- *   leaves its skill folder is skipped, so a link cannot smuggle instructions in
- *   from outside the folder — the same containment `ForgeInstructionsLoader.ts`
- *   applies to a symlinked `FORGE.md`.
+ * Discover skills from shipped, user and workspace roots in that order; later
+ * roots shadow earlier ones and the catalog identifies the winner. Skip broken
+ * skills with a reason, and reject symlinks that escape their skill folder.
  */
 import * as fs from 'fs';
 import * as path from 'path';

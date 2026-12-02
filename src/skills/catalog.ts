@@ -1,20 +1,7 @@
 /**
- * The skills catalog (plan §2.3): one line per skill, the root named on each
- * line, rendered from `config/templates/builtin/skills.njk`, capped at 4,000
- * characters, and built once per conversation.
- *
- * The cap is enforced here rather than trusted to the template, because the
- * budget is a property of the prompt, not of a file a user may replace: a user
- * template that lists every skill in full would otherwise blow past the cap and
- * cost every turn its own re-prefill. When lines have to go, the count that
- * were is said out loud — a catalog that quietly dropped skills would make the
- * model call `load_skill` for something it cannot see, which is worse than
- * telling it the list is short.
- *
- * The template owns the layout; this module owns the content — the header that
- * states the trust rule, and the line format. Both are passed in as context
- * functions so a user-edited `skills.njk` re-lays-out the same facts instead of
- * writing its own copy of them.
+ * Build a per-conversation skill catalog capped at 4,000 characters, independent
+ * of the user-editable template. Report omitted skills explicitly; the template
+ * controls layout while this module supplies trusted content and line format.
  */
 import { SKILL_ROOT_LABELS, type SkillEntry } from './discover';
 import type { TemplateContext, TemplateEngine } from '../llm/TemplateEngine';
