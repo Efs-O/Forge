@@ -1,28 +1,4 @@
-/**
- * The git half of the agent note: whether the file the note would go into is a
- * file the repository commits, and the marked block in `.git/info/exclude` that
- * keeps a file Forge created out of `git status`.
- *
- * The laptop audit of 0.17.206 found Forge writing its section into `AGENTS.md`
- * and `CLAUDE.md` of every repository it opened, including the ones the
- * repository commits — so the note ended up in other people's history, in a
- * file they had to review and delete. The owner rejected a per-workspace prompt
- * (2026-01-20): the rule is that Forge never writes into a file git would
- * commit, and never asks. So the writer needs one answer per file — tracked,
- * ignored, untracked, or outside a repository — and, for a file it is about to
- * create, a way to make git ignore it that it can undo.
- *
- * `info/exclude` is that way: it is per-clone and never committed, so Forge can
- * list its own files there without touching the owner's `.gitignore`. It lives
- * under `git rev-parse --git-path info/exclude`, which is also what makes a
- * linked worktree get its own copy instead of the main checkout's. Everything
- * Forge writes sits inside one marked block, so removal takes exactly Forge's
- * lines out and leaves the rest of the file byte for byte.
- *
- * This module imports nothing that reaches `vscode`: `src/uninstall.ts` bundles
- * it without an extension host, and removal uses no git at all (the exclude
- * target is already in the registry), so an uninstall works with no git on PATH.
- */
+/** Keeps Forge notes out of tracked files and owns the marked per-clone exclude block that hides files Forge creates. */
 import { execFileSync } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -320,27 +296,7 @@ function isFilePresent(root: string, name: string): boolean {
   }
 }
 
-/**
- * May Forge write its note into `<root>/<name>`, and does the write owe an
- * exclude line?
- *
- * A tracked file is in someone else's history the moment Forge writes it, so it
- * is left alone. An untracked file Forge did not create is the owner's, and one
- * `git add` away from being committed, so it is left alone too. An untracked
- * file the registry says Forge created — one an older Forge wrote before this
- * rule existed — is Forge's to keep, and it gets the exclude line first. A file
- * git ignores (by the owner's `.gitignore`, or by Forge's own line from an
- * earlier run) can never be committed, so it is written as before. Outside a
- * repository nothing changed: the same write as always.
- *
- * `wasCreated` is the one question this module cannot answer for itself — the
- * registry lives in `agentNoteRemoval.ts`, which imports this one — and it is
- * asked with the path Forge would write, resolved the way the registry stores it.
- *
- * `gitUnreachable` marks the one answer that is not a refusal but an unknown:
- * when git would not start, nothing about this file's result says anything about
- * the other note file, so the caller asks git about that one too.
- */
+/** Refuse tracked and owner-created files; write only ignored files or registry-confirmed Forge files, adding an exclude first. A git-unreachable result is unknown, so callers must check other note files independently. */
 export function decideNoteWrite(
   root: string,
   name: string,

@@ -1,26 +1,4 @@
-/**
- * Forge's skills in the folders the CLI agents read: `~/.claude/skills/` for
- * Claude Code, `~/.agents/skills/` for Codex, Copilot and Antigravity.
- *
- * Why this exists: a skill is instructions an agent loads on its own judgement,
- * and Forge already ships good ones (`hf-download`, and from this phase the
- * agent-mesh how-to as `forge-agent-bus`). An agent that never opened a Forge
- * workspace never sees them, so it re-derives the HF downloader or guesses a
- * `forge.sh` verb. Copying the folder is the only way to hand them over: neither
- * CLI reads a path inside the extension, and the extension folder is versioned,
- * so any path into it changes on the next update.
- *
- * The copy is marked, and the marker is what makes it safe. Forge overwrites or
- * deletes only a folder carrying `.forge-managed`; a same-named folder the owner
- * wrote, or another tool installed, is reported and left byte-for-byte as it is.
- * Removal is not forgotten either: every folder written here goes into the note
- * registry (`agentNoteRemoval.ts`), which is what the uninstall reads.
- *
- * Nothing here reaches `vscode`, so the module can sit behind `src/uninstall.ts`
- * in the bundle that runs with no extension host. `home` is a parameter, not
- * `os.homedir()` — the convention of `agentNoteRemoval.ts:53-55` — so every test
- * passes a folder it owns and a test that reached the real profile is visible.
- */
+/** Installs CLI-agent skills in their profile folders; only `.forge-managed` copies may be overwritten or removed, and each is registered for uninstall cleanup. */
 import * as fs from 'fs';
 import * as path from 'path';
 import { createHash } from 'crypto';
@@ -37,8 +15,8 @@ export const CLI_AGENT_SKILLS = ['hf-download'] as const;
 
 /** Where each CLI agent looks for skills a user installed, relative to the
  *  profile folder: `.claude/skills` (Claude Code) and `.agents/skills` (Codex
- *  0.166 and Copilot CLI, verified 2026-12-01; Antigravity's `agy` CLI and
- *  Antigravity IDE both discover the same folder, verified 2026-12-02, so
+ *  0.166 and Copilot CLI; Antigravity's `agy` CLI and IDE also discover this
+ *  folder, so
  *  Antigravity needs no home of its own and reads what Codex and Copilot get). */
 export const SKILL_HOMES = ['.claude/skills', '.agents/skills'] as const;
 

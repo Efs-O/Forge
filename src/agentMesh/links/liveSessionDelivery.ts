@@ -11,18 +11,7 @@ export type AskAgentOrigin = { kind: 'owner'; channel: 'telegram' };
  * The live half of a linked-agent ask: the transport contract, the wait for a
  * session Forge did not start to become reachable, and delivery through it.
  *
- * Kept apart from `askAgentService.ts` (the ask lifecycle and its policies)
- * because two other modules — the agent-to-agent relay and the inbound reply
- * lifecycle — need delivery through a live session without wanting the ask
- * policy, and because "can this session be reached live?" has its own failure
- * modes: for Codex the thread list is read by spawning a throwaway app-server,
- * and that process not answering in time is an error, not a "no"
- * (`codexThreadIsLive`). Reading that as "the session is gone" is what made a
- * laptop's Forge-started Codex link answer once and then fail the same way
- * every time (laptop audit F10, 2026-10-26).
- *
- * `askAgentService.ts` re-exports all of this, so its consumers keep importing
- * one module; this file is the implementation and the single owner.
+ * Kept separate from ask policy so relays and reply handling can deliver through linked sessions; a probe timeout is an error, not evidence that the session is gone.
  */
 
 /** What one linked-agent turn did, reported by whichever transport ran it. */

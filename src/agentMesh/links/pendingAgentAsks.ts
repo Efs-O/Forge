@@ -10,11 +10,7 @@ import { agentDisplayName, type AgentKind } from './chatAgentLinks';
 import type { AskAgentRequest } from './askAgentService';
 
 /** Starts an `ask_agent` ask that replies into its chat later; resolves to the tool result. */
-/**
- * How long a background ask may run before it settles as timed out (owner,
- * 2026-10-28). Longer than the blocking paths' 10 minutes: nothing waits on
- * it, and an audit routinely takes 5-15 minutes. Stop cancels it sooner.
- */
+/** Background asks may run longer than blocking asks because no caller waits; Stop can cancel one sooner. */
 export const BACKGROUND_ASK_LIMIT_MS = 30 * 60_000;
 
 export type StartAgentAsk = (conversationId: string, request: AskAgentRequest) => Promise<string>;

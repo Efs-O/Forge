@@ -1,24 +1,4 @@
-/**
- * The agent note: the one marked section Forge writes into a workspace's
- * `AGENTS.md` and `CLAUDE.md` when the agent mesh is on.
- *
- * Why this exists at all (laptop audit 2026-10-26, F9): the mesh lets Claude
- * Code, Codex and Copilot message, steer and stop Forge chats, but the next
- * agent session cannot discover it. On the laptop the owner had to point Codex
- * at the bridge repeatedly, and Codex wrote its own `AGENTS.md` afterwards.
- * Once the mesh is on, the note is part of the feature rather than an
- * optional extra: without it the bridge is effectively unusable by an agent
- * that was never told about it.
- *
- * Everything here is pure text, so the three guarantees the owner will check
- * on a fresh folder are testable without VS Code: created when absent, added
- * beside existing text without touching that text, and never duplicated by a
- * second run. `src/vscode/agentMeshNoteSetup.ts` decides *which* files and
- * *when*; this module owns the section and its markers. The user-wide copy
- * (`src/vscode/agentUserNote.ts`) is the same template without its
- * "Who does what" delegation policy, because that copy reaches sessions
- * outside any Forge workspace, where the policy does not apply.
- */
+/** Owns the marked agent-mesh note template; setup selects its destination and the user-wide copy omits workspace-only delegation rules. */
 
 import agentNoteText from './agentNote.md';
 
@@ -43,20 +23,7 @@ const CONFIG_PATH_TOKEN = '__FORGE_CONFIG__';
 const MESH_STATE_TOKEN = '__FORGE_MESH_STATE__';
 
 /**
- * The note body, before the markers and before substitution.
- *
- * Static on purpose: it is a constant, so `test/unit/ForgeInstructionsLoader.test.ts`
- * can compare it with a fixture and say the note a workspace gets is the one the
- * owner read.
- *
- * Contents are the F6 list minus the bus how-to: the guard line, the workspace
- * memories, one line pointing at the skill, the delegation policy, the real state
- * and how to turn it off, and the approval rules. The command inventory, identity,
- * accepted-vs-answered, the Windows prerequisite and the cross-machine bridge
- * moved to `resources/agent-skills/forge-agent-bus/SKILL.md` on 2026-12-01, so an
- * agent pays for them only when it intends to message Forge.
- * `test/unit/AgentBusVerbDocs.test.ts` checks the verbs against that file, and
- * `test/unit/ForgeAgentBusSkill.test.ts` pins it byte for byte.
+ * Static so the fixture can pin the text. The concise note links to the agent-bus skill for detailed commands and transport behavior.
  */
 export const AGENT_NOTE_TEMPLATE = agentNoteText;
 

@@ -1,37 +1,4 @@
-/**
- * Which files Forge wrote the agent note into, and how they get it back out.
- *
- * The note in a workspace's `AGENTS.md` / `CLAUDE.md` and the user-wide copy in
- * `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md` and `~/.gemini/config/GEMINI.md`
- * are instructions to a coding agent. Left behind they read as standing
- * instructions from a program that is gone: an agent follows `forge.sh`, waits
- * on an answer that never comes, or reports a bridge that no longer exists. So
- * Forge removes its sections in two situations an install cannot leave to the
- * owner:
- *
- * - the mesh is switched off (`agent_bus: { enabled: false }`) — the note tells
- *   agents to message chats that no longer listen;
- * - Forge is uninstalled — `vscode:uninstall` runs this module's
- *   `removeRecordedAgentNotes` through `src/uninstall.ts`.
- *
- * The user-wide copy can only be removed on uninstall: another workspace on the
- * machine may still have its mesh on, and that workspace's start is the only
- * thing that knows.
- *
- * Removal needs to know which files Forge wrote, because "delete the file" is
- * only safe when nothing else is in it and Forge is the one who put it there.
- * `note-files.json` under `~/.forge/agent-bus` records that, one entry per path,
- * written after every install or refresh. It covers two kinds of thing: the
- * instruction files the marked section went into, and — since the CLI-agent
- * skills shipped (`agentSkillInstall.ts`) — the skill folders Forge copied into
- * `~/.claude/skills/` and `~/.agents/skills/`, which are removed whole. It is a
- * convenience, not a promise: a file Forge wrote before the registry existed is
- * still cleaned up (its section goes, its content stays), and a torn registry
- * costs one missed deletion rather than breaking anything.
- *
- * This module deliberately imports nothing that reaches `vscode`: the uninstall
- * script runs after the extension is gone, with no extension host to ask.
- */
+/** Tracks Forge-owned instruction-note and skill paths for cleanup when the mesh is disabled or Forge is uninstalled. Removal edits only marked note sections and registry-owned skills; this module has no VS Code dependency. */
 
 import * as fs from 'fs';
 import * as os from 'os';

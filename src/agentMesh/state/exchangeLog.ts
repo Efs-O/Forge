@@ -99,31 +99,7 @@ function enqueue<T>(task: () => Promise<T>): Promise<T> {
 // Read (tolerant; never holds a handle)
 // ---------------------------------------------------------------------------
 
-/**
- * What a line of `exchanges.jsonl` has to carry before any reader will look at
- * it. The log has several writers — every VS Code window on this machine, one of
- * them possibly a different Forge build — so a line that parses but has no shape
- * a reader can use is dropped exactly like a torn one.
- *
- * The required set is one field per reader that dereferences it without a
- * guard today: `eventId` (deduplicated here and in `deriveLatestState`, and a
- * verdict row is looked up by it), `exchangeId` (the key every group, filter and
- * board row is built from), `seq` (`appendEvent` and `compact` take `Math.max`
- * over it, and `/status` sorts by it), `ts` (compaction's last-activity and TTL
- * measure), `state` (the derived latest state and its terminality), `workspace`
- * (`/status` scopes by it), `from` (`verdictArtifact` calls `.toLowerCase()` on
- * it — the one missing field that used to throw out of a read) and `type`
- * (never dereferenced, but it is how `waitingVerdictsForSession` finds the
- * verdict row at all: without it an answer is silently never announced).
- *
- * `to`, `conversation`, `senderSessionId`, `originConversation` and `detail` are
- * only ever compared or copied when present, so a row from an older or newer
- * build without them still parses. `state` is checked as a string, not against
- * `ExchangeState`, for the same reason: a newer build may record a state this
- * one has never seen, and dropping that row would erase an exchange's state from
- * the board rather than report it. Unknown keys pass through untouched — they
- * belong to the build that wrote the row.
- */
+/** Require fields dereferenced by readers (`eventId`, `exchangeId`, `seq`, `ts`, `state`, `workspace`, `from`, `type`) and tolerate optional or unknown fields across builds. Keep `state` as a string so older readers preserve newer states. */
 const ExchangeEventSchema = z
   .object({
     seq: z.number(),

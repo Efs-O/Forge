@@ -13,26 +13,7 @@ import {
   routeJsonRpcLine,
 } from '../../cliAgents/jsonRpcStdio';
 
-/**
- * Codex session discovery (AGENT_MESH_PLAN §0, P4).
- *
- * The scriptable equivalent of the `codex agents` TUI: a short-lived
- * `codex app-server --stdio` process we drive with `thread/list` or
- * `thread/read`, then dispose. The app-server is the daemon that owns the
- * live threads (the sidebar's `codex.exe app-server` IS it), so listing finds
- * every live session — not just the one Forge spawned — and reading checks one
- * thread without walking that list.
- *
- * The wire contract is the Codex app-server protocol, versioned by the CLI:
- * `codex app-server generate-json-schema` emits the JSON Schema bundle
- * (`codex_app_server_protocol.v2.schemas.json`). `thread/list` takes
- * `ThreadListParams` (an optional `cwd` filter) and returns
- * `ThreadListResponse` (`data: Thread[]` + pagination cursors). A `Thread`
- * carries `id` (a UUIDv7), `cwd`, `name`, `preview`, `status`, and timestamps.
- *
- * This is a v1 enhancement, separately tested (P4): it lands only when its own
- * compatibility test passes, and it does not block the owned-Codex path.
- */
+/** Discovers live Codex threads through a short-lived app-server using `thread/list` or `thread/read`. This independent path does not block the existing Forge-owned Codex flow. */
 
 export interface DiscoveredThread {
   /** The thread id (UUIDv7) — the resume identity. */

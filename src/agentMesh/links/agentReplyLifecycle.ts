@@ -438,23 +438,7 @@ export function makeAgentReplyLifecycle(options: {
       }
     },
     /**
-     * Tell a session, once, at this window's start-up, that an answer was kept
-     * for it while it was not live. `recover()` above only walks the replies
-     * this window was mid-way through; an answer retained earlier — for a
-     * session that was restarting at the time, and so never heard — is invisible
-     * to it, and that is the case that started this (2026-11-24: exchange
-     * `8a786a82` was kept while Claude session `6f94cb07` was itself coming
-     * back).
-     *
-     * Every waiting answer is listed with its own session, and this window can
-     * only reach the ones it holds a live link for: the exchange names the chat,
-     * and the link on that chat has to name the same session. That is the whole
-     * filter — an answer belonging to another window's session is left alone.
-     *
-     * One attempt, and nothing on failure. A session that is not live is the
-     * very reason the answer was retained, and the routes announce the same
-     * answer on every call the session makes, so a failed attempt here is not a
-     * loss and a retry loop here would be noise at start-up.
+     * Announce retained answers once at startup, only to the session matching the exchange's linked chat. Attempt once; the route announces the same answer when a future call arrives if startup delivery fails.
      */
     announceWaitingVerdicts: async (): Promise<void> => {
       const waiting = waitingVerdictsForSession(

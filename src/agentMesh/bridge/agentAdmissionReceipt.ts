@@ -1,32 +1,6 @@
 import { z } from 'zod';
 
-/**
- * One bounded question about a message another window accepted: did the turn
- * actually start there, and if not, why not?
- *
- * A `202` from `POST /agent/message` proves only that the receiving window put
- * the prompt in its inbox. The incident this exists for (STRATAONE_FORGE_INCIDENT_FIX_PLAN
- * Phase 2) was a cross-window wake that answered `202`, the sender read "idle,
- * so a turn starts there", and a scheduled job paused on the strength of a turn
- * that never started: the receiving chat had picked Solo while Multi held the
- * GPUs, and it failed before inference 80 ms after the acceptance.
- *
- * So this module carries exactly one bounded fact — startup evidence, with a
- * deadline — and never pretends to more:
- * - `admitted` comes from the accurate `UserPromptOptions.onStarted` hook, which
- *   runs after the backend was acquired and the prompt committed. The inbox's
- *   own `onAgentTurnStarted` fires BEFORE `submit` and is not admission.
- * - `claimed` comes from the mid-turn claim, where a running turn took the
- *   message at a tool-round gap and no new turn starts at all.
- * - `refused` comes from a startup failure or a withdrawal that happened before
- *   any of that, with the receiving window's own reason.
- * - `pending` means only "this call stopped looking". The turn may still start,
- *   or fail, after the bound; nothing here can say which, and the sender must
- *   not claim either way.
- *
- * There is no queue, no callback endpoint and no durable store behind it: one
- * waiter per in-flight request, dropped when the wait ends.
- */
+/** A `202` means inbox acceptance only; this bounded receipt distinguishes admitted, claimed, refused, and pending startup. Pending means the wait ended, not that the turn failed or started. */
 
 /** How long the receiving window holds its `202` waiting for startup evidence.
  *  Inside the sender's own 10-second peer deadline (`PEER_WRITE_LIMIT_MS`), so
