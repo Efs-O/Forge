@@ -35,6 +35,9 @@ and review; delegate the implementing:
 - When two lanes run at once, give each brief an "Other lane" part: the other chat's
   title, the files it edits, and each file both may touch with the one lane that owns
   it. Let each lane message that one chat to agree who commits what before editing.
+  Run the second lane in its own git worktree, opened in its own window, and start it
+  with `say --new` from that folder: a test run checks the whole working tree, so in a
+  shared one each lane's gate fails on the other's half-finished files.
 - Local models implement well but plan and recall less well, so plans, reviews and
   design questions stay with you. Advise a Forge chat when it asks.
 - A local engine serves only so many chats at full speed — the number is the engine's
