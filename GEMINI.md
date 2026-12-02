@@ -8,3 +8,4 @@ Antigravity auto-loads `AGENTS.md` (which may truncate) and does **not** auto-lo
 - **No fallbacks & tool errors:** `CLAUDE.md` § `## No Fallbacks Unless Requested` and § `## Tool errors: fix the cause (owner, 2026-11-09)`.
 - **Messaging Forge / Strata / peers:** activate the `forge-agent-bus` skill (`~/.agents/skills/forge-agent-bus/SKILL.md`). Always run `~/.forge/agent-bus/forge.sh` through Git Bash (`C:\Program Files\Git\bin\bash.exe`), never bare `bash` (WSL).
 - **Shared worktree:** check `git status` and `forge.sh who` before editing; never `git add -A` or touch files owned by a busy lane.
+- **Parallel CLI agents & worktrees:** CLI agents (Codex, `agy`) running alongside go in their own git worktree, and whoever creates a worktree removes it (`CLAUDE.md` § `## Git Worktrees — the creator removes them`).
