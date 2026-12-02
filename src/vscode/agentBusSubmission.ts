@@ -284,10 +284,13 @@ export function armBusChat(facade: ForgeHostFacade, conversationId: string, send
  *  the chat it left behind, which a throw loses. */
 export async function openBusChat(
   facade: ForgeHostFacade,
-  options: { sender: string; model?: string; title?: string },
+  options: { sender: string; model?: string; title?: string; workFolder?: string },
 ): Promise<{ ok: true; id: string; title: string } | { ok: false; id: string; error: string }> {
   return inNewChatPrologueLock(async () => {
-    const created = await facade.createConversation({ activate: true });
+    const created = await facade.createConversation({
+      activate: true,
+      ...(options.workFolder ? { workFolder: options.workFolder } : {}),
+    });
     if (options.model) {
       try {
         await facade.setConversationModel(created.id, options.model);

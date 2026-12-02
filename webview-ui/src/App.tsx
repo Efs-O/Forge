@@ -381,6 +381,9 @@ export function App(): React.ReactElement {
                 title={
                   state.tabs.find((tab) => tab.id === state.activeConversationId)?.title ?? 'Chat'
                 }
+                workFolder={
+                  state.tabs.find((tab) => tab.id === state.activeConversationId)?.workFolder
+                }
                 historyExpanded={historyExpanded}
                 agentLinks={
                   state.tabs.find((tab) => tab.id === state.activeConversationId)?.agentLinks

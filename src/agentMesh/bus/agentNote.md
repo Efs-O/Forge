@@ -19,6 +19,8 @@ and review; delegate the implementing:
 - Write the plan (task, files, acceptance criteria), send it to a fresh Forge chat per
   lane (`say <your-name> --new --model <name>`), then review the diff strictly. Send
   defects back with file and line rather than rewriting the code yourself.
+- A second lane in the same window starts with `say <your-name> --new --folder <worktree>`
+  after `git worktree add`; that chat reads, writes and runs commands only in that worktree.
 - Verify a brief before you send it: check every claim against the code, write out any
   exact text the result must produce, list what a changed check must still allow, and
   ask for pasted output rather than a description. Each vague direction costs a round.

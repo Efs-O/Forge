@@ -123,6 +123,7 @@ async function openWorkerChat(
   const created = await facade.createConversation({
     activate: false,
     openedBy: input.selfId,
+    ...(input.workFolder ? { workFolder: input.workFolder } : {}),
     // C4: `clanker: false` is the one direction a tool may move this flag. The
     // inheritance itself lives in `sidebarFacadeWiring.ts`; this only says "do
     // not inherit", so a worker opened by a Clanker chat can still be a plain

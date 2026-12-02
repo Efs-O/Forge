@@ -64,6 +64,7 @@ export interface AgentRoutesDeps {
   showAlsoLinkedNotice?: (conversationId: string, message: string) => void;
   pendingReplies?: PendingAgentReplies;
   workspaceRoot?: string;
+  windowWorkspaceRoot?: () => string | undefined;
   recordPendingAccepted?: (record: PendingAgentReply) => Promise<void>;
   isChatBusy?: (conversationId: string) => boolean;
   /**
@@ -228,6 +229,7 @@ export interface AgentRoutesDeps {
     sender: string;
     model?: string;
     title?: string;
+    workFolder?: string;
   }) => Promise<{ ok: true; id: string; title: string } | { ok: false; id: string; error: string }>;
   /** Arm Clanker and announce it for a chat a `--new` opened through the
    *  agent-link path, which opens the chat in the sidebar and so skips

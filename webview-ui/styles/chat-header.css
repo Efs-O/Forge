@@ -32,6 +32,20 @@
   font-weight: 600;
 }
 
+#work-folder-badge {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 40%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 1px 6px;
+  font-size: 11px;
+  color: var(--vscode-badge-foreground);
+  background: var(--vscode-badge-background);
+  border-radius: var(--forge-radius-sm);
+}
+
 button#chat-header-title {
   padding: 2px 4px;
   margin-left: -4px;

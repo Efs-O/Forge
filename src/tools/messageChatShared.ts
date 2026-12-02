@@ -115,6 +115,7 @@ export interface MessageChatActionContext {
    *  tool argument — so the field is a flag saying "do not inherit", not a
    *  mirror of the child's flag. */
   clankerOff?: boolean;
+  workFolder?: string;
   signal?: AbortSignal;
   formatMessage: () => string;
   formatName: (chat: ChatRef) => string;

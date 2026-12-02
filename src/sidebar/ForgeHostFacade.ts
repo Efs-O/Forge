@@ -81,6 +81,7 @@ export interface ForgeHostFacade {
      *  so a tool can take the inherited flag away, never add it.
      *  (`AGENT_HANDOFF_SIMPLIFY_PLAN.md` C4.) */
     clanker?: false;
+    workFolder?: string;
   }): Promise<ForgeConversationSummary>;
   restoreConversation(
     conversationId: string,
@@ -242,12 +243,18 @@ export class SidebarHostFacade implements ForgeHostFacade {
   constructor(private readonly deps: SidebarHostFacadeDeps) {}
 
   async createConversation(
-    options: { activate?: boolean; openedBy?: string; clanker?: false } = { activate: false },
+    options: {
+      activate?: boolean;
+      openedBy?: string;
+      clanker?: false;
+      workFolder?: string;
+    } = { activate: false },
   ): Promise<ForgeConversationSummary> {
     const conv = this.deps.createConversation({
       activate: options.activate ?? false,
       ...(options.openedBy ? { openedBy: options.openedBy } : {}),
       ...(options.clanker === false ? { clanker: false } : {}),
+      ...(options.workFolder ? { workFolder: options.workFolder } : {}),
     });
     if (!conv) {
       const reasons = this.deps.capBlockers(options);

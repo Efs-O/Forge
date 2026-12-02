@@ -271,6 +271,7 @@ export function tabMetasFromSession(
     return {
       id: c.id,
       title: displayTitle(c.title),
+      ...(c.workFolder ? { workFolder: c.workFolder } : {}),
       createdAt: c.createdAt,
       updatedAt: c.updatedAt,
       retention_activity_at: c.retention_activity_at ?? c.updatedAt,
@@ -297,6 +298,7 @@ export function historyMetasFromSession(session: SidebarRuntime): SessionHistory
       return {
         id: c.id,
         title: displayTitle(c.title),
+        ...(c.workFolder ? { workFolder: c.workFolder } : {}),
         createdAt: c.createdAt,
         updatedAt: c.updatedAt,
         retention_activity_at: c.retention_activity_at ?? c.updatedAt,

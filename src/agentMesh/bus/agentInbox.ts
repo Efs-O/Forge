@@ -23,6 +23,8 @@ export interface InboxMessageOptions {
   /** A name for the chat a `--new` opens, when the caller has one. The window
    *  applies it to the chat it creates; absent means the window's own title. */
   title?: string;
+  folder?: string;
+  workFolder?: string;
   sender?: AgentSenderMetadata;
   pendingReplyId?: string;
   /** The bus sender; the host routes its message to the chat it last wrote in. */

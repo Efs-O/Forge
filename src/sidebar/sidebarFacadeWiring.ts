@@ -56,9 +56,10 @@ export function createSidebarHostFacade(deps: SidebarFacadeDeps): ForgeHostFacad
   const { questions, notifications } = deps;
   return new SidebarHostFacade({
     createConversation: (options) => {
-      const conversation = tabs.create(
-        options.activate === undefined ? {} : { activate: options.activate },
-      );
+      const conversation = tabs.create({
+        ...(options.activate === undefined ? {} : { activate: options.activate }),
+        ...(options.workFolder ? { workFolder: options.workFolder } : {}),
+      });
       if (conversation && options.openedBy) {
         bridgeSurface()?.inherit(options.openedBy, conversation.id);
         conversation.opened_by = options.openedBy;
@@ -161,7 +162,11 @@ export function createSidebarHostFacade(deps: SidebarFacadeDeps): ForgeHostFacad
         sender,
         selection,
         ...(deps.workspaceRoot ? { workspaceRoot: deps.workspaceRoot } : {}),
-        createChat: () => tabs.create({ activate: false }),
+        createChat: () =>
+          tabs.create({
+            activate: false,
+            ...(selection.workFolder ? { workFolder: selection.workFolder } : {}),
+          }),
         restoreChat: (id) => tabs.restore(id, { activate: true }),
         persist: deps.persistSession,
       });

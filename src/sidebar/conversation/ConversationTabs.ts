@@ -115,7 +115,9 @@ export class ConversationTabs {
     return conv;
   }
 
-  create(options: { activate?: boolean } = {}): ConversationRuntime | undefined {
+  create(
+    options: { activate?: boolean; workFolder?: string } = {},
+  ): ConversationRuntime | undefined {
     const leavingId = this.deps.getSidebar().activeConversationId;
     if (options.activate !== false) this.deps.retention.markActivity(leavingId);
     // Pin the current selection onto the new tab. Left unpinned it tracked the

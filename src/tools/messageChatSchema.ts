@@ -36,6 +36,7 @@ export const requestShapeSchema = z
     /** Which OTHER window a `new` should open its chat in. Not a blob: it is
      *  matched against the closed set of windows answering on this machine. */
     window: z.string().min(1).max(200).optional(),
+    folder: z.string().min(1).max(4096).optional(),
     /** Only ever `false` (C4): Clanker is inherited from the parent chat, and
      *  this is the one way to take it AWAY from a worker. Turning it on is the
      *  owner's (`/clanker`, the prompt, or an `ask_user` card they answer), so
@@ -123,6 +124,16 @@ export function requestSchema(flags: MessageChatActionFlags) {
         message: 'window is only for new: send, steer and view address a chat by its id.',
       });
     }
+    if (request.action !== 'new' && request.folder !== undefined) {
+      context.addIssue({ code: 'custom', path: ['folder'], message: 'folder is only for new.' });
+    }
+    if (request.action === 'new' && request.folder !== undefined && request.window !== undefined) {
+      context.addIssue({
+        code: 'custom',
+        path: ['folder'],
+        message: 'folder cannot be used with window: a work folder belongs to this window.',
+      });
+    }
     if (request.action !== 'new' && request.clanker !== undefined) {
       context.addIssue({
         code: 'custom',
@@ -147,7 +158,7 @@ export function messageChatDefinition(flags: MessageChatActionFlags): Registered
   const additions = [
     '`view`: read what one named chat has done — its last prompt/answer pairs, at most 10; `to` is required, and reading changes nothing. `view` also reads a closed chat by id or title, and marks the result `closed`.',
     flags.newChat
-      ? '`new`: open a fresh chat and send its first message. `model` is optional (a name from list_agent_targets); without it the new chat follows the model this chat is on, so no second engine loads. `clanker: false` opens it with Clanker off. A title cannot be set here — the new chat is named after you and the first words of your message.'
+      ? '`new`: open a fresh chat and send its first message. `model` is optional (a name from list_agent_targets); without it the new chat follows the model this chat is on, so no second engine loads. `folder` optionally selects a git worktree of this repository, created with `git worktree add`; the new chat reads, writes and runs commands there. `clanker: false` opens it with Clanker off. A title cannot be set here — the new chat is named after you and the first words of your message.'
       : '',
     flags.steer
       ? '`steer`: send a message to a chat, interrupting its active turn when it is busy; an idle chat starts a turn.'
@@ -217,6 +228,13 @@ export function messageChatDefinition(flags: MessageChatActionFlags): Registered
                   maxLength: 200,
                   description:
                     'Open the new chat in ANOTHER Forge window on this machine: name it the way `list` prints it. Omit it to open the chat here.',
+                },
+                folder: {
+                  type: 'string',
+                  minLength: 1,
+                  maxLength: 4096,
+                  description:
+                    'A git worktree of this repository, created with `git worktree add`; the new chat reads, writes and runs commands there. Relative paths resolve from this chat’s workspace.',
                 },
                 clanker: {
                   type: 'boolean',

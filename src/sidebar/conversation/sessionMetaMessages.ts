@@ -20,6 +20,7 @@ import type { RemoteOriginChannel } from '../../remote/remoteInboundSchema';
 export interface SessionTabMeta {
   id: string;
   title: string;
+  workFolder?: string;
   createdAt: number;
   updatedAt: number;
   retention_activity_at?: number;
@@ -59,6 +60,7 @@ export interface SessionTabMeta {
 export interface SessionHistoryMeta {
   id: string;
   title: string;
+  workFolder?: string;
   createdAt: number;
   updatedAt: number;
   retention_activity_at?: number;

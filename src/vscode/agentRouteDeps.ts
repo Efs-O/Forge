@@ -14,6 +14,7 @@
  */
 
 import * as path from 'path';
+import { windowWorkspaceRoot as getWindowWorkspaceRoot } from '../util/WorkspacePaths';
 import { busPaths } from '../agentMesh/bus/agentBus';
 import type { AgentInbox } from '../agentMesh/bus/agentInbox';
 import { BUS_TARGET_SCAN, senderConversation } from '../agentMesh/bus/busTarget';
@@ -180,6 +181,7 @@ export function buildAgentRouteDeps(hosts: AgentRouteDepsHosts): AgentRoutesDeps
     inbox,
     pendingReplies,
     workspaceRoot,
+    windowWorkspaceRoot: getWindowWorkspaceRoot,
     recordPendingAccepted: (record) => recordAcceptedInboundReply(busAt().root, record),
     isChatBusy: (conversationId) =>
       getFacade().status().streamingConversationIds.includes(conversationId),

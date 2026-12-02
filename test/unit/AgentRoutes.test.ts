@@ -1814,6 +1814,13 @@ describe.skipIf(!TEST_BASH)('forge.sh against the routes', () => {
     expect(acceptedOptions[0]).toEqual({ model: 'alpha', newChat: true });
   }, 30_000);
 
+  it('refuses --folder without --new before contacting Forge', async (ctx) => {
+    if (!usable) ctx.skip();
+    const refused = await runClient(['say', 'codex', '--folder', 'worktree'], 'ignored');
+    expect(refused.code).toBe(2);
+    expect(refused.out).toBe('forge.sh: --folder requires --new\n');
+  }, 30_000);
+
   it('stop sends no turn text, accepts --to, and exits non-zero for a 409', async (ctx) => {
     if (!usable) ctx.skip();
     const stopped: Array<string | undefined> = [];

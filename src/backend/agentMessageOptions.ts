@@ -27,6 +27,7 @@ const AgentMessageOptionsSchema = z
   .object({
     model: z.string().trim().min(1).optional(),
     title: TitleSchema.optional(),
+    folder: z.string().trim().min(1).max(4096).optional(),
     new_chat: z.boolean().optional(),
     conversation_id: ConversationIdSchema.optional(),
     to_running: z.boolean().optional(),
@@ -76,6 +77,7 @@ export function parseAgentMessageOptions(fields: AgentRouteFields): InboxMessage
   const parsed = AgentMessageOptionsSchema.safeParse({
     model: fields['model'],
     title: fields['title'],
+    folder: fields['folder'],
     new_chat: fields['new_chat'],
     conversation_id: fields['conversation_id'],
     to_running: fields['to_running'],
@@ -88,6 +90,7 @@ export function parseAgentMessageOptions(fields: AgentRouteFields): InboxMessage
   return {
     ...(parsed.data.model !== undefined ? { model: parsed.data.model } : {}),
     ...(parsed.data.title !== undefined ? { title: parsed.data.title } : {}),
+    ...(parsed.data.folder !== undefined ? { folder: parsed.data.folder } : {}),
     ...(parsed.data.new_chat !== undefined ? { newChat: parsed.data.new_chat } : {}),
     ...(parsed.data.conversation_id !== undefined
       ? { conversationId: parsed.data.conversation_id }

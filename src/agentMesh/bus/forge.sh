@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 #   forge.sh reply <id> [file]        answer a question Forge is waiting on
-#   forge.sh say <your-name> [--model <name>] [--new] [--to <conversationId>|--to-running] [file]  message Forge (the chat this session last addressed; --to any chat this session is linked to, or an open chat that holds none; --new starts and links a second chat, the first keeps its link; --to-running selects the chat running a turn now; set at most one of --to, --to-running and --new, or the bus refuses the message)
+#   forge.sh say <your-name> [--model <name>] [--new] [--folder <path>] [--to <conversationId>|--to-running] [file]  message Forge (the chat this session last addressed; --to any chat this session is linked to, or an open chat that holds none; --new starts and links a second chat, the first keeps its link; --to-running selects the chat running a turn now; set at most one of --to, --to-running and --new, or the bus refuses the message)
+#   --folder with --new resolves from the caller's directory and selects a git worktree
 #   forge.sh send <your-name> <to> [--to <conversationId>|--to-running] [file]  relay (the verdict wakes the sending Forge chat when it is open), or target a Forge chat when <to> is forge
 #   forge.sh send-file <your-name> --to <conversationId> <workspace-relative-path> [--caption-file <file>]  send a file directly to its Telegram chat (no Forge model turn); --to is required, --caption-file holds the caption (1,024 code points)
 #   forge.sh remote-notify <claude|codex|copilot> <exchangeId> [file]  notify the Telegram chat that opened this exchange
@@ -749,7 +750,7 @@ if [ "$VERB" = "send-file" ]; then
   exit 0
 fi
 [ $# -ge 2 ] || usage
-ARG=""; SRC="-"; MODEL=""; NEW_CHAT=""; CONVERSATION_ID=""; TO_RUNNING=""; ORIGIN_CONVERSATION=""; FORCE=""
+ARG=""; SRC="-"; MODEL=""; NEW_CHAT=""; WORK_FOLDER=""; CONVERSATION_ID=""; TO_RUNNING=""; ORIGIN_CONVERSATION=""; FORCE=""
 if [ "$VERB" = "say" ]; then
   shift
   while [ $# -gt 0 ]; do
@@ -759,6 +760,7 @@ if [ "$VERB" = "say" ]; then
       # the shell tool's deny rule (src/tools/DenyList.ts); the bus itself still
       # takes --new for agents outside Forge.
       --new) NEW_CHAT=true; shift;;
+      --folder) [ $# -ge 2 ] && [ -z "$WORK_FOLDER" ] || usage; WORK_FOLDER="$2"; shift 2;;
       # Temporary (added 2026-11-16, v0.17.183): remove this --unattended line and its test
       # ("refuses the removed say --unattended flag", test/unit/AgentBus.test.ts) after
       # 2026-12-16, once old notes that still pass the flag have aged out. The --*) usage
@@ -771,6 +773,20 @@ if [ "$VERB" = "say" ]; then
     esac
   done
   [ -n "$ARG" ] || usage
+  if [ -n "$WORK_FOLDER" ] && [ -z "$NEW_CHAT" ]; then
+    echo "forge.sh: --folder requires --new" >&2
+    exit 2
+  fi
+  if [ -n "$WORK_FOLDER" ]; then
+    case "$WORK_FOLDER" in
+      [A-Za-z]:\\*|\\\\*) [ -x "$(command -v cygpath 2>/dev/null)" ] && WORK_FOLDER="$(cygpath -u "$WORK_FOLDER")";;
+    esac
+    case "$WORK_FOLDER" in
+      /*) ;;
+      *) WORK_FOLDER="$(cd "$WORK_FOLDER" 2>/dev/null && pwd -P)" || { echo "forge.sh: folder does not exist: $WORK_FOLDER" >&2; exit 2; };;
+    esac
+    if command -v cygpath >/dev/null 2>&1; then WORK_FOLDER="$(cygpath -w "$WORK_FOLDER")"; fi
+  fi
   set_sender_identity "$ARG"
 elif [ "$VERB" = "send" ] || [ "$VERB" = "steer" ]; then
   ARG="$2"
@@ -837,7 +853,7 @@ case "$VERB" in
          case "$CONVERSATION_ID" in ""|*[!A-Za-z0-9._-]*) [ -z "$CONVERSATION_ID" ] || { echo "forge.sh: bad conversation id '$CONVERSATION_ID'" >&2; exit 2; };; esac
          [ -z "$CONVERSATION_ID" ] || [ -z "$TO_RUNNING" ] || usage
          [ -z "$NEW_CHAT" ] || { [ -z "$CONVERSATION_ID" ] && [ -z "$TO_RUNNING" ]; } || usage
-         ROUTE=message; QUERY="from=$ARG$SENDER_QUERY"; [ -n "$MODEL" ] && QUERY="$QUERY&model=$MODEL"; [ -n "$NEW_CHAT" ] && QUERY="$QUERY&new_chat=true"; [ -n "$CONVERSATION_ID" ] && QUERY="$QUERY&conversation_id=$CONVERSATION_ID"; [ -n "$TO_RUNNING" ] && QUERY="$QUERY&to_running=true" ;;
+         ROUTE=message; QUERY="from=$ARG$SENDER_QUERY"; [ -n "$MODEL" ] && QUERY="$QUERY&model=$MODEL"; [ -n "$NEW_CHAT" ] && QUERY="$QUERY&new_chat=true"; [ -n "$WORK_FOLDER" ] && QUERY="$QUERY&folder=$(printf '%s' "$WORK_FOLDER" | sed 's/%/%25/g; s/ /%20/g; s/#/%23/g; s/?/%3F/g; s/&/%26/g; s/\\/%5C/g; s/:/%3A/g; s/+/%2B/g; s/=/%3D/g')"; [ -n "$CONVERSATION_ID" ] && QUERY="$QUERY&conversation_id=$CONVERSATION_ID"; [ -n "$TO_RUNNING" ] && QUERY="$QUERY&to_running=true" ;;
   send)  case "$ARG" in ""|*[!A-Za-z0-9._-]*) echo "forge.sh: a name is letters, digits, . _ - only" >&2; exit 2;; esac
          case "$CONVERSATION_ID" in ""|*[!A-Za-z0-9._-]*) [ -z "$CONVERSATION_ID" ] || { echo "forge.sh: bad conversation id '$CONVERSATION_ID'" >&2; exit 2; };; esac
          [ -z "$CONVERSATION_ID" ] || [ -z "$TO_RUNNING" ] || usage

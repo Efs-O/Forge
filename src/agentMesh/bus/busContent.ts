@@ -70,6 +70,8 @@ It requests tab-delimited text so titles may contain brackets or quotes; an
 older Forge window that only returns JSON is named on stderr and skipped.
 \`forge.sh say <name> --new\` opens and selects a new chat there;
 ordinary \`say\` follows that sender's previous chat without changing the view.
+After \`git worktree add\`, start a second lane in the same window with
+\`say --new --folder <worktree>\`; that chat works only in that worktree.
 Use \`say <name> --to <conversationId>\` to select a specific Forge chat, or
 \`say <name> --to-running\` to select the currently running chat. The same flags
 work with \`send <name> forge\`; \`send\` to another agent remains a relay.

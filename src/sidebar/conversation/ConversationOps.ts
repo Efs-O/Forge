@@ -37,7 +37,7 @@ export type RenameConvResult = { notFound: true } | { ok: true; sidebar: Sidebar
 export function opNewConversation(
   sidebar: SidebarRuntime,
   defaultModel?: string | null,
-  options: { activate?: boolean } = {},
+  options: { activate?: boolean; workFolder?: string } = {},
 ): NewConvResult {
   if (sidebar.conversations.length >= MAX_CONVERSATIONS) return { atCap: true };
   const id = newConversationId();
@@ -52,6 +52,7 @@ export function opNewConversation(
     clanker: false,
     messages: [],
     ...(defaultModel ? { active_model: defaultModel } : {}),
+    ...(options.workFolder ? { workFolder: options.workFolder } : {}),
   };
   const updated: SidebarRuntime = {
     ...sidebar,

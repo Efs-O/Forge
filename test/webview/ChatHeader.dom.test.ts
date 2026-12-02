@@ -25,7 +25,7 @@ afterEach(() => {
   container.remove();
 });
 
-function render(onRename?: (title: string) => void, agentLinks?: AgentLinks): void {
+function render(onRename?: (title: string) => void, agentLinks?: AgentLinks, workFolder?: string): void {
   act(() => {
     root.render(
       React.createElement(ChatHeader, {
@@ -35,6 +35,7 @@ function render(onRename?: (title: string) => void, agentLinks?: AgentLinks): vo
         onToggleHistory: vi.fn(),
         onUnlinkAgent: vi.fn(),
         agentLinks,
+        workFolder,
         onRename,
       }),
     );
@@ -66,6 +67,15 @@ function edit(value: string, key: string): void {
 }
 
 describe('ChatHeader title rename', () => {
+  it('shows the worktree basename with its full path tooltip and omits the badge without a folder', () => {
+    render(undefined, undefined, 'C:/repo/worktrees/agent-c');
+    expect(container.querySelector('#work-folder-badge')?.textContent).toBe('agent-c');
+    expect(container.querySelector('#work-folder-badge')?.getAttribute('title')).toBe('C:/repo/worktrees/agent-c');
+    act(() => root.render(React.createElement(ChatHeader, {
+      title: 'hello man', historyExpanded: false, onNew: vi.fn(), onToggleHistory: vi.fn(), onUnlinkAgent: vi.fn(),
+    })));
+    expect(container.querySelector('#work-folder-badge')).toBeNull();
+  });
   it('renames the chat when the clicked title is edited and Enter pressed', () => {
     const onRename = vi.fn();
     render(onRename);

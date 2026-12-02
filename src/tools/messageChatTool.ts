@@ -1,4 +1,7 @@
 import type { ForgeHostStatus } from '../sidebar/ForgeHostFacade';
+import * as path from 'node:path';
+import { validateWorkFolder } from '../util/workFolderValidation';
+import { defaultWorkspaceRoot, windowWorkspaceRoot } from '../util/WorkspacePaths';
 import type { ForgeConfig } from '../config/types';
 import type { RegisteredTool, ToolHandlerContext } from './ToolRegistry';
 import {
@@ -340,6 +343,17 @@ export function makeMessageChatTool(options: {
 
       if (parsed.action === 'new') {
         const workerMessage = parsed.message ?? '';
+        let workFolder: string | undefined;
+        if (parsed.folder !== undefined) {
+          const root = defaultWorkspaceRoot();
+          if (!root) return 'Error: an open workspace folder is required for folder.';
+          const windowRoot = windowWorkspaceRoot();
+          if (!windowRoot) return 'Error: an open workspace folder is required for folder.';
+          const resolved = path.resolve(root, parsed.folder);
+          const checked = await validateWorkFolder(resolved, windowRoot);
+          if (!checked.ok) return checked.message;
+          workFolder = checked.folder;
+        }
         // The default is the model this chat is already on, not the window's
         // active model: a supervisor's worker should reuse the engine its
         // supervisor is talking through, and anything else loads a second one.
@@ -392,6 +406,7 @@ export function makeMessageChatTool(options: {
           steerAvailable: flags.steer,
           ...(pinModel ? { pinModel } : {}),
           ...(parsed.clanker === false ? { clankerOff: true } : {}),
+          ...(workFolder ? { workFolder } : {}),
           formatMessage: () => messageFrom(sender, chats, workerMessage),
         };
         return actions.createNewChat(actionContext);

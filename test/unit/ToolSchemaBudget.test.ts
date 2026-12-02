@@ -304,7 +304,9 @@ import { makeMaximalRegistry } from '../support/maximalToolRegistry';
 // `background` group is eager, so three schemas became one on every round. Step C's
 // `clanker` parameter (+2) is in HEAD by now, so it is inside this number.
 // Updated 2026-12-02 (Phase 5): adding 'antigravity' to ask_agent's enum/description (+61 chars).
-const MEASURED_CHARS = 67_406;
+// 2026-12-02: 67,406 → 67,799. `message_chat new` now describes the optional
+// worktree folder and its schema field so the model can place a chat there.
+const MEASURED_CHARS = 67_799;
 // 2026-11-09: 64,954 (+64) after read_tool_result clarified that message_index
 // reads tool results and tool_call_id accepts a unique prefix.
 // Phase 3 STOP: the historical full 88-tool wire schema was 67,128 chars.

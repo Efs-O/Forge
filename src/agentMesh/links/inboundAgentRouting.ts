@@ -33,6 +33,7 @@ export interface InboundAgentSelection {
   conversationId?: string;
   runningConversationId?: string;
   newChat?: boolean;
+  workFolder?: string;
 }
 
 export interface InboundAgentTarget {

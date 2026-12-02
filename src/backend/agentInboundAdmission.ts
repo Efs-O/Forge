@@ -6,6 +6,9 @@ import {
 import type { InboxMessageOptions, ChatTargetResult } from '../agentMesh/bus/agentInbox';
 import type { AgentRoutesDeps } from './agentRoutesDeps';
 import { AgentRouteHttpError } from './agentRouteFields';
+import { validateWorkFolder } from '../util/workFolderValidation';
+import { windowWorkspaceRoot } from '../util/WorkspacePaths';
+import * as path from 'node:path';
 
 export async function admitInboundMessage(options: {
   from: string;
@@ -20,6 +23,16 @@ export async function admitInboundMessage(options: {
 }> {
   const { from, sender, deps } = options;
   let messageOptions = options.messageOptions;
+  if (messageOptions.folder !== undefined) {
+    if (!messageOptions.newChat)
+      throw new AgentRouteHttpError(400, 'folder is only accepted with new_chat=true');
+    const root = deps.windowWorkspaceRoot?.() ?? windowWorkspaceRoot();
+    if (!root) throw new AgentRouteHttpError(400, 'An open workspace folder is required.');
+    const resolved = path.resolve(root, messageOptions.folder);
+    const checked = await validateWorkFolder(resolved, root);
+    if (!checked.ok) throw new AgentRouteHttpError(400, checked.message);
+    messageOptions = { ...messageOptions, workFolder: checked.folder };
+  }
   let target: Extract<ChatTargetResult, { ok: true }> | undefined;
   if (sender) {
     if (!deps.resolveInboundAgent || !deps.pendingReplies)
@@ -36,6 +49,7 @@ export async function admitInboundMessage(options: {
         ...(messageOptions.conversationId ? { conversationId: messageOptions.conversationId } : {}),
         ...(running?.ok ? { runningConversationId: running.conversationId } : {}),
         ...(messageOptions.newChat ? { newChat: true } : {}),
+        ...(messageOptions.workFolder ? { workFolder: messageOptions.workFolder } : {}),
       });
     } catch (error) {
       if (error instanceof InboundAgentChatNotOpenError)
@@ -88,6 +102,7 @@ export async function admitInboundMessage(options: {
       sender: from,
       ...(messageOptions.model ? { model: messageOptions.model } : {}),
       ...(messageOptions.title ? { title: messageOptions.title } : {}),
+      ...(messageOptions.workFolder ? { workFolder: messageOptions.workFolder } : {}),
     });
     if (!opened.ok)
       throw new AgentRouteHttpError(

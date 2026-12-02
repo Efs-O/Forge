@@ -6,6 +6,13 @@ import type { ForgeConversationSummary, ForgeHostStatus } from '../../src/sideba
 import { createSidebarPromptRouter } from '../../src/sidebar/backgroundExitNotice';
 import type { ChatMessageDelivery } from '../../src/sidebar/backgroundExitNotice';
 import { makeMessageChatTool, type MessageChatSidebar } from '../../src/tools/messageChatTool';
+import { requestSchema } from '../../src/tools/messageChatSchema';
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import * as workspacePaths from '../../src/util/WorkspacePaths';
 import type { ToolHandlerContext } from '../../src/tools/ToolRegistry';
 
 const L1_DISABLED_DEFINITION = {
@@ -186,7 +193,57 @@ function context(conversationId = 'sender'): ToolHandlerContext {
   return { beforeMutate: vi.fn(), conversationId };
 }
 
+const execFileAsync = promisify(execFile);
+
+async function git(cwd: string, ...args: string[]): Promise<void> {
+  await execFileAsync('git', args, { cwd, shell: false, windowsHide: true });
+}
+
 describe('message_chat new and steer actions', () => {
+  it('stores the validator-returned worktree path and refuses a missing folder before creating a chat', async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-message-chat-work-folder-'));
+    const repo = path.join(root, 'repo');
+    const worktree = path.join(root, 'worktree');
+    fs.mkdirSync(repo);
+    try {
+      await git(repo, 'init');
+      await git(repo, 'config', 'user.email', 'work-folder-test@example.invalid');
+      await git(repo, 'config', 'user.name', 'Work Folder Test');
+      fs.writeFileSync(path.join(repo, 'README.md'), 'test\n');
+      await git(repo, 'add', 'README.md');
+      await git(repo, 'commit', '-m', 'initial');
+      await git(repo, 'worktree', 'add', '--detach', worktree);
+
+      vi.spyOn(workspacePaths, 'defaultWorkspaceRoot').mockReturnValue(repo);
+      vi.spyOn(workspacePaths, 'windowWorkspaceRoot').mockReturnValue(repo);
+      const rig = makeRig({ actions: { new_chat: true } });
+      await rig.tool.handler({ action: 'new', message: 'task', folder: worktree }, context());
+      expect(rig.sidebar.createConversation).toHaveBeenCalledWith({
+        activate: false, openedBy: 'sender', workFolder: await fs.promises.realpath(worktree),
+      });
+
+      const missing = path.join(root, 'missing');
+      const refused = await rig.tool.handler({ action: 'new', message: 'task', folder: missing }, context());
+      expect(refused).toBe(`Work folder ${missing} does not exist.`);
+      expect(rig.sidebar.createConversation).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.restoreAllMocks();
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+  it('accepts a work folder only for a local new chat and refuses folder with window exactly', () => {
+    const refused = requestSchema({ newChat: true, steer: false }).safeParse({
+      action: 'new', message: 'task', folder: '../worktree', window: 'other',
+    });
+    expect(refused.success).toBe(false);
+    if (!refused.success)
+      expect(refused.error.issues.find((issue) => issue.path[0] === 'folder')?.message).toBe(
+        'folder cannot be used with window: a work folder belongs to this window.',
+      );
+    expect(requestSchema({ newChat: true, steer: false }).parse({
+      action: 'new', message: 'task', folder: '../worktree',
+    }).folder).toBe('../worktree');
+  });
   it('ships new_chat on and steer off when the chats block is absent or empty', () => {
     const modelConfig = makeOllamaStarterConfig('http://127.0.0.1:11434', ['test-model']);
     delete modelConfig.permissions;

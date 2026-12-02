@@ -83,6 +83,7 @@ describe('CLIENT_SCRIPT usage block', () => {
     // `sed -n '2,7p'` range: a fixed range is exactly the bug this guards.
     expect(usage).toContain('The text comes from the file, or from stdin');
     expect(usage).toContain('--to <conversationId>|--to-running');
+    expect(usage).toContain('--folder <path>');
     expect(usage).toContain('forge.sh steer <your-name> <to> [--to <conversationId>] [file]');
     expect(usage).toContain('forge.sh stop <your-name> [--to <conversationId>]');
     expect(usage).toContain(
@@ -96,6 +97,7 @@ describe('CLIENT_SCRIPT usage block', () => {
     expect(BUS_README).toContain('say <name> --to-running');
     expect(BUS_README).toContain('read-verdict <name> <exchangeId>');
     expect(BUS_README).toContain('forge.sh stop <name> [--to <conversationId>]');
+    expect(BUS_README).toContain('say --new --folder <worktree>');
     expect(BUS_README).toContain('Queued messages are not withdrawn');
     // The bus README has to tell the truth about what `status` answers before a
     // sender's first turn starts (audit F3): it now reports the queue rather
@@ -121,6 +123,13 @@ describe('CLIENT_SCRIPT usage block', () => {
 });
 
 describe('forge.sh source usage block', () => {
+  it('resolves --folder and refuses it unless --new is set', () => {
+    const source = fs.readFileSync(path.resolve(process.cwd(), 'src/agentMesh/bus/forge.sh'), 'utf8');
+    expect(source).toContain('forge.sh: --folder requires --new');
+    expect(source).toContain('cygpath -w');
+    expect(source).toContain('cd "$WORK_FOLDER" 2>/dev/null && pwd -P');
+    expect(source).toContain('folder=$(printf');
+  });
   it('sends optional session identity on status, view, and wait reads', () => {
     const source = fs.readFileSync(path.resolve(process.cwd(), 'src/agentMesh/bus/forge.sh'), 'utf8');
     expect(source).toContain('set_optional_sender_identity "$NAME"');

@@ -8,6 +8,7 @@ import { shortChatTitle } from '../../../src/chat/chatMessageText';
 
 interface Props {
   title: string;
+  workFolder?: string;
   historyExpanded: boolean;
   onNew: () => void;
   onToggleHistory: () => void;
@@ -27,6 +28,7 @@ interface Props {
 
 export function ChatHeader({
   title,
+  workFolder,
   historyExpanded,
   onNew,
   onToggleHistory,
@@ -86,6 +88,11 @@ export function ChatHeader({
         ) : (
           <span id="chat-header-title" title={title}>
             {title}
+          </span>
+        )}
+        {workFolder && (
+          <span id="work-folder-badge" title={workFolder}>
+            {workFolder.split(/[\\/]/u).filter(Boolean).at(-1)}
           </span>
         )}
         {(links.length > 0 || chats.length > 0) && (

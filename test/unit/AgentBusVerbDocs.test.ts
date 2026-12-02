@@ -128,6 +128,7 @@ describe('every client flag is named in the bus README', () => {
   it('derives the say and send-file flags from the printed usage header', () => {
     expect(flags).toEqual([
       '--caption-file',
+      '--folder',
       '--force',
       '--machine',
       '--model',
