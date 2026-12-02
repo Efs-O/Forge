@@ -1,15 +1,15 @@
 #!/usr/bin/env node
 /**
- * Run the three static checks of `npm run ci` side by side, and cache them.
+ * Run the static checks (`STATIC_SCRIPTS`) of `npm run ci` side by side, and cache them.
  *
  * `type-check` and `lint` used to be the first two steps of `ci:steps`, run one
  * after another: `tsc` over `src` 8.8 s, `tsc` over `webview-ui` 4.9 s, `eslint`
  * 22.2 s, 36 s of a 268 s chain, paid again on every run because nothing was
  * cached. Measured 2026-11-26: docs/reports/ci-speed-2026-11-26.md.
  *
- * Three npm scripts in three child processes, so the wall time is the slowest
+ * One child process per npm script, so the wall time is the slowest
  * one (about 22 s) instead of the sum. Each child's output is buffered and
- * printed whole, when that child ends: interleaving three npm banners line by
+ * printed whole, when that child ends: interleaving npm banners line by
  * line would read as nothing. A failing check does not stop the others, so one
  * run reports every error instead of the first one.
  *
@@ -19,7 +19,7 @@
  *
  * `summarize` is the formatting and the exit code, with no child processes in
  * it, so `test/unit/CiStatic.test.ts` can check the header format and the
- * "one failure fails the step" rule without spawning npm three times.
+ * "one failure fails the step" rule without spawning npm.
  */
 import { spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
@@ -130,7 +130,7 @@ async function main() {
 }
 
 // Only run when this file is the entry point: importing `summarize` from a test
-// must not start three copies of npm.
+// must not start npm.
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   await main();
 }
