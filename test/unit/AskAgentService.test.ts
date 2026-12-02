@@ -218,6 +218,86 @@ describe('ask_agent session resolution', () => {
     expect(state.runtime.runHeadless).not.toHaveBeenCalled();
   });
 
+  // 2026-12-02: an Antigravity conversation the owner linked from the IDE with
+  // `forge.sh say antigravity` keeps its trajectory in the IDE's own store, so
+  // handing that session id to `agy --resume <id>` can only answer
+  // `not_found: trajectory not found`. The ask used to walk the whole
+  // resolution ladder anyway — liveness check, headless resume, and the
+  // unlink-and-start-a-new-session path that would have replaced the very link
+  // the owner is still using from the IDE. It now refuses at the top.
+  it.each(['first-inbound', 'user-set'] as const)(
+    'refuses an Antigravity IDE link (origin %s) without touching the CLI or the link',
+    async (origin) => {
+      const ideSession = 'aa579f7d-5118-4e03-be95-4e53b37f3fb5';
+      const state = setup({
+        isLive: vi.fn(async () => true),
+        runHeadless: vi.fn(async () => ({ status: 'completed', finalText: 'resumed' })),
+      });
+      state.conv.agentLinks = { antigravity: linked('antigravity', ideSession, origin) };
+      rebuildIndex([state.conv]);
+      const result = await state.handler(
+        { agent: 'antigravity', message: 'Continue' },
+        {
+          conversation: state.conv,
+          checkpoint: state.checkpoint,
+          signal: new AbortController().signal,
+          workspaceRoot: 'C:/repo',
+          persistConversation: state.persistConversation,
+        },
+      );
+      const rendered = renderAskAgentResult(result);
+      expect(result.status).toBe('failed');
+      expect(rendered).toContain(
+        `Antigravity IDE session (${ideSession}), which the agy CLI cannot resume`,
+      );
+      expect(rendered).toContain('Unlink this session in the chat header');
+      // Nothing was contacted: no liveness probe, no panel, no `agy` process.
+      expect(state.runtime.isLive).not.toHaveBeenCalled();
+      expect(state.runtime.openPanel).not.toHaveBeenCalled();
+      expect(state.runtime.sendLive).not.toHaveBeenCalled();
+      expect(state.runtime.runHeadless).not.toHaveBeenCalled();
+      // The owner's IDE link survives untouched — same id, same origin, and it
+      // was never rewritten, so `forge.sh say antigravity` still reaches the IDE.
+      expect(state.conv.agentLinks?.antigravity).toMatchObject({
+        sessionId: ideSession,
+        origin,
+      });
+      expect(state.persistConversation).not.toHaveBeenCalled();
+      expect(findBySession(ideSession)).toBe(id);
+    },
+  );
+
+  // A link Forge created with its own `agy` run IS a CLI session, so it still
+  // resumes. The refusal above must not swallow it.
+  it('still resumes a forge-created Antigravity session with --resume', async () => {
+    const state = setup({
+      runHeadless: vi.fn(async (options) => {
+        expect(options.createSessionId).toBeUndefined(); // a resume, not a new session
+        expect(options.startNew).toBeUndefined();
+        expect(options.link.sessionId).toBe(otherId);
+        return { status: 'completed', finalText: 'resumed answer' };
+      }),
+    });
+    state.conv.agentLinks = { antigravity: linked('antigravity') }; // the helper's default origin
+    rebuildIndex([state.conv]);
+    const result = await state.handler(
+      { agent: 'antigravity', message: 'Continue' },
+      {
+        conversation: state.conv,
+        checkpoint: state.checkpoint,
+        signal: new AbortController().signal,
+        workspaceRoot: 'C:/repo',
+        persistConversation: state.persistConversation,
+      },
+    );
+    expect(renderAskAgentResult(result)).toContain('resumed answer');
+    expect(result).toMatchObject({ status: 'completed', live: false });
+    expect(state.runtime.runHeadless).toHaveBeenCalledOnce();
+    expect(state.runtime.openPanel).not.toHaveBeenCalled();
+    // The link the resume ran on is left exactly where it was.
+    expect(state.conv.agentLinks?.antigravity?.sessionId).toBe(otherId);
+  });
+
   // Laptop audit F10 (2026-10-26): a linked Codex thread answered once, then
   // every later send failed with "the Codex panel did not come up …; the ask
   // was not sent", while `who` and the chat header still showed the link as

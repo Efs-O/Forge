@@ -43,8 +43,8 @@ export {
  * `setModelField`), then validates and atomically writes the result.
  * Hand-written comments, blank lines, and key order survive untouched for
  * every part of the document the mutation didn't touch. Read-only parsing
- * elsewhere keeps using js-yaml (ConfigLoader) — this module is the sole
- * write path. See docs/OWNERS.md.
+ * elsewhere goes through `PolicyLoader.readYamlMapFile` — this module is the
+ * sole write path. See docs/OWNERS.md.
  */
 
 /**

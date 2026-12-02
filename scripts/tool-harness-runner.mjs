@@ -1,5 +1,5 @@
 import fs from 'node:fs';
-import yaml from 'js-yaml';
+import { parse as parseYaml } from 'yaml';
 import {
   buildResultError,
   parseSseToolResult,
@@ -88,7 +88,7 @@ export async function discoverServerMetadata(baseUrl) {
 
 export function configuredCapabilities(configPath, model) {
   if (!fs.existsSync(configPath)) return { configAvailable: false };
-  const document = yaml.load(fs.readFileSync(configPath, 'utf8'));
+  const document = parseYaml(fs.readFileSync(configPath, 'utf8'));
   const baseName = model.split('@', 1)[0];
   const entry = Array.isArray(document?.models)
     ? document.models.find((candidate) => candidate?.name === baseName)

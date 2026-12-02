@@ -14,7 +14,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import yaml from "js-yaml";
+import { parse as parseYaml } from "yaml";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, "..");
@@ -139,7 +139,7 @@ async function main() {
     return;
   }
 
-  const doc = yaml.load(fs.readFileSync(configPath, "utf8"));
+  const doc = parseYaml(fs.readFileSync(configPath, "utf8"));
   const modelsBlock = doc?.models;
   if (!Array.isArray(modelsBlock)) {
     console.error("Forge: config.yaml has no models array (expected F6 models-vs-profiles shape)");

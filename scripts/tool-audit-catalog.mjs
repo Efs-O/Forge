@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import esbuild from 'esbuild';
-import yaml from 'js-yaml';
+import { parse as parseYaml } from 'yaml';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 
@@ -42,7 +42,7 @@ export async function extractToolDefinitions() {
 }
 
 export async function discoverMcpDefinitions(configPath, nativeNames) {
-  const document = yaml.load(fs.readFileSync(configPath, 'utf8'));
+  const document = parseYaml(fs.readFileSync(configPath, 'utf8'));
   const servers = Array.isArray(document?.mcp_servers) ? document.mcp_servers : [];
   const definitions = [];
   const clients = [];

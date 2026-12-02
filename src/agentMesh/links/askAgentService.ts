@@ -243,6 +243,31 @@ async function ask(
   const label = agentDisplayName(agent);
   const title = description(request, context.conversation.title);
   let linked = get(context.conversation, agent);
+  // An Antigravity IDE conversation — one the owner linked with `forge.sh say
+  // antigravity`, so `origin` is `first-inbound` or `user-set` and never
+  // `forge-created` — keeps its trajectory in the IDE's own store, which the
+  // `agy` CLI cannot read. Handing that session id to `agy --resume <id>` can
+  // only answer `not_found: trajectory not found`, and the ladder below made
+  // that worse rather than better: a liveness check, a headless resume, and —
+  // worst — the unlink-and-start-a-new-session path that would have replaced
+  // the link the owner is still using from the IDE. Refuse at the top instead,
+  // so the IDE link survives untouched for `forge.sh say`, and only a fresh
+  // chat (or an unlink in the chat header) gets an agy CLI session.
+  if (agent === 'antigravity' && linked && linked.origin !== 'forge-created')
+    return structuredResult(
+      agent,
+      title,
+      linked.title,
+      {
+        status: 'failed',
+        finalText: '',
+        error:
+          `This chat is linked to an Antigravity IDE session (${linked.sessionId}), ` +
+          'which the agy CLI cannot resume. Unlink this session in the chat header ' +
+          '(or open a fresh Forge chat) to start an agy CLI session here.',
+      },
+      false,
+    );
   // Forge-created exec threads have no panel reader; opening a panel would
   // also take their writer lock. Resume those headlessly, keeping panel-owned
   // user-set/first-inbound links on the live transport.

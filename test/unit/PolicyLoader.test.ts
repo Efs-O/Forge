@@ -3,7 +3,11 @@ import * as os from 'os';
 import * as path from 'path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { loadConfig } from '../../src/config/ConfigLoader';
-import { defaultPolicyPath } from '../../src/config/PolicyLoader';
+import {
+  defaultPolicyPath,
+  policyFileHasContent,
+  readYamlMapFile,
+} from '../../src/config/PolicyLoader';
 
 const showWarningMessage = vi.fn();
 
@@ -66,6 +70,47 @@ describe('policy.yaml beside config.yaml (phase 2 loads it, phase 3 enforces it)
     expect(path.basename(fallback)).toBe('policy.yaml');
     expect(fallback.startsWith(os.tmpdir())).toBe(true);
     expect(fallback).not.toBe(defaultPolicyPath(os.homedir()));
+  });
+
+  // `readYamlMapFile` parses with the `yaml` package, the one parser the rest of
+  // the codebase uses, rather than a second one (`js-yaml`) kept only for this
+  // file. The two parsers agree on every value a policy file can hold; they
+  // differ in exactly two places a policy file can land, and both are pinned
+  // here so a future swap stays honest about what it changed.
+  it('reads an empty policy file as an existing empty map, not as absent', () => {
+    // An empty string is `undefined` under js-yaml and `null` under yaml. The
+    // loader has always absorbed both into `{ exists: true, raw: {} }`, and the
+    // distinction that matters is the one the migration depends on: an empty
+    // file exists, and overwriting it is safe, while a file with content is not.
+    const { policyPath } = pair(BASE_CONFIG, '');
+    const state = readYamlMapFile(policyPath);
+    expect(state.exists).toBe(true);
+    expect(state.raw).toEqual({});
+    expect(policyFileHasContent(state)).toBe(false);
+  });
+
+  it('names the file when the YAML does not parse, not the parser', () => {
+    // A duplicate key is refused by both parsers, but each words its own message
+    // differently. The wrapped error the owner reads has to name the file they
+    // can go and fix; pinning the parser's wording here would only re-pin a
+    // dependency's phrasing and break on any bump.
+    const { policyPath } = pair(
+      BASE_CONFIG,
+      'permissions:\n  approval_timeout_minutes: 10\n  approval_timeout_minutes: 20\n',
+    );
+    let message = '';
+    try {
+      readYamlMapFile(policyPath);
+    } catch (error) {
+      message = error instanceof Error ? error.message : String(error);
+    }
+    expect(message).toContain('policy.yaml parse failed');
+    // The owner gets the offending key and where it sits, which is what makes a
+    // parse failure actionable; nothing here names the parser library, so the
+    // message survives any swap or bump of the YAML dependency.
+    expect(message).toContain('approval_timeout_minutes');
+    expect(message).toContain('line 3');
+    expect(message).not.toContain('js-yaml');
   });
 
   it('loads a policy key that lives only in policy.yaml', () => {

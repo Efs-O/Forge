@@ -1,7 +1,7 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import * as yaml from 'js-yaml';
+import { parse as parseYaml } from 'yaml';
 import {
   POLICY_KEYS,
   SHARED_ANCHOR_KEY,
@@ -78,7 +78,7 @@ export function readYamlMapFile(filePath: string): YamlFileState {
   const text = fs.readFileSync(filePath, 'utf8');
   let parsed: unknown;
   try {
-    parsed = yaml.load(text);
+    parsed = parseYaml(text);
   } catch (err) {
     throw new Error(
       `Forge: ${path.basename(filePath)} parse failed:\n  • ${err instanceof Error ? err.message : String(err)}`,
