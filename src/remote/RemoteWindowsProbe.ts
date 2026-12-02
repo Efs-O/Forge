@@ -88,6 +88,8 @@ public static class ForgeVsCodeWindows {
       string image;
       if (!byPid.TryGetValue(pid, out image)) {
         image = null;
+        // The pid may have exited or belong to another user: an image name that
+        // cannot be read just means this window is not one of ours.
         try { image = Process.GetProcessById((int)pid).ProcessName; } catch {}
         byPid[pid] = image;
       }

@@ -1,5 +1,9 @@
 import { remoteDedupKey } from './RemoteRequestStore';
 import type { RemoteChannel, RemoteInboundEvent } from './types';
+import { getLogger } from '../util/logger';
+import { describeError } from '../util/describeError';
+
+const log = getLogger();
 
 type TextEvent = Extract<RemoteInboundEvent, { kind: 'text' }>;
 
@@ -158,9 +162,10 @@ export class CommandCleanupScheduler {
         // as an unhandled rejection.
         try {
           this.deps.onError?.(message);
-        } catch {
-          // Best-effort: the delete already failed; a broken reporter is
-          // not a reason to crash the process.
+        } catch (err) {
+          // A broken reporter loses the auto-delete failure entirely: this log
+          // line is the only place the owner can still see it.
+          log.warn(`[CommandCleanupScheduler] auto-delete report failed: ${describeError(err)}`);
         }
       })();
     }, delaySeconds * 1000);

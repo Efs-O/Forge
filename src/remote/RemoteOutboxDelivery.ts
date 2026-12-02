@@ -12,6 +12,10 @@ import {
   fileDeliveryRefusal,
   validateWorkspaceFileForDelivery,
 } from '../util/fileDeliveryValidation';
+import { getLogger } from '../util/logger';
+import { describeError } from '../util/describeError';
+
+const log = getLogger();
 
 const MAX_ATTEMPTS = 10;
 type CanDeliver = (chatId: string) => boolean | Promise<boolean>;
@@ -243,9 +247,10 @@ export class RemoteOutboxDelivery {
               err instanceof Error ? err.message : String(err)
             }`,
           );
-        } catch {
-          // Best-effort: the item is already delivered; a broken reporter
-          // must not reject deliver() or disrupt subsequent deliveries.
+        } catch (err) {
+          // A broken reporter hides that ephemeral cleanup was never armed; this
+          // log line is the only place it can still be seen.
+          log.warn(`[RemoteOutboxDelivery] cleanup-failure report failed: ${describeError(err)}`);
         }
       }
     }
@@ -340,8 +345,10 @@ export class RemoteOutboxDelivery {
       if ((err as { code?: string }).code !== 'ENOENT') {
         try {
           this.onError?.(`Forge could not delete a Telegram preview: ${String(err)}`);
-        } catch {
-          // Best-effort: the item is delivered; a broken reporter must not requeue it.
+        } catch (err) {
+          // A broken reporter hides that the preview file is still on disk; this
+          // log line is the only place it can still be seen.
+          log.warn(`[RemoteOutboxDelivery] preview-delete report failed: ${describeError(err)}`);
         }
       }
     }
