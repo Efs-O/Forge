@@ -584,8 +584,8 @@ describe('remote durable boundaries', () => {
       ...first,
       id: 'second',
       dedupKey: 'second',
-      channel: 'whatsapp',
-      chatId: 'whatsapp-chat',
+      channel: 'fake',
+      chatId: 'fake-chat',
       providerMessageId: 'second',
       text: 'second',
       receivedAt: 1,
@@ -593,7 +593,7 @@ describe('remote durable boundaries', () => {
     });
     const claims = await Promise.all([
       store.claimNext('shared', 'telegram'),
-      store.claimNext('shared', 'whatsapp'),
+      store.claimNext('shared', 'fake'),
     ]);
     expect(claims.filter(Boolean)).toHaveLength(1);
     expect(claims.find(Boolean)?.id).toBe('first');

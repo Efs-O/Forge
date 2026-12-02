@@ -4,6 +4,7 @@ import { createHmac, randomBytes } from 'crypto';
 import { writeFileAtomic } from '../util/atomicWrite';
 import { z } from 'zod';
 import type * as vscode from 'vscode';
+import { dropRetiredChannelRows } from './RemoteStoreSchemas';
 import type { RemoteInboundEvent } from './types';
 
 const AuditEntrySchema = z.object({
@@ -52,7 +53,11 @@ export class RemoteAuditLog {
   private async load(): Promise<void> {
     if (this.loaded) return;
     try {
-      this.state = AuditSchema.parse(JSON.parse(await fs.readFile(this.filePath, 'utf8')));
+      // A retired transport's entries come out first: one row this build
+      // cannot name would otherwise throw and lose every entry in the file.
+      this.state = AuditSchema.parse(
+        dropRetiredChannelRows(JSON.parse(await fs.readFile(this.filePath, 'utf8'))),
+      );
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
     }

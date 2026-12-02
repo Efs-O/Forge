@@ -265,6 +265,62 @@ export const MAX_RECORDS = 1_000;
 export const MAX_OUTBOX_RECORDS = 1_000;
 export const RETENTION_MS = 30 * 24 * 60 * 60_000;
 
+/** Channel names a transport that no longer exists wrote into stored state. */
+const RETIRED_CHANNELS: ReadonlySet<string> = new Set(['whatsapp']);
+
+/**
+ * Whether a stored row was written by a transport this build no longer has.
+ * A row that carries no `channel` field is not such a row.
+ */
+function isRetiredChannelRow(entry: unknown): boolean {
+  if (typeof entry !== 'object' || entry === null) return false;
+  const channel = (entry as { channel?: unknown }).channel;
+  return typeof channel === 'string' && RETIRED_CHANNELS.has(channel);
+}
+
+/**
+ * Drop every row a retired transport wrote, before the stored document is
+ * parsed.
+ *
+ * Both stored files fail closed: a row this build cannot name makes `parse`
+ * throw, and the whole file then fails to load — for the remote state file
+ * that is no queue, no bindings and no outbox on a machine that had all
+ * three. So narrowing the channel enum alone would have turned a removed
+ * transport into data loss for everybody. The retired rows come out of the
+ * raw JSON first, and the schema keeps its strict shape.
+ *
+ * Which arrays carry a channel is a fact about the stored shape, not about
+ * the caller, so this walks every top-level array of the document and drops
+ * the elements naming a retired channel. That is `requests`,
+ * `sessionQuestions`, `outbox`, `bindings`, `selections` and
+ * `workspaceHandoffs` for v2, plus `requests`, `outbox` and `bindings` for
+ * v1, and `entries` for the audit log. `controlReceipts` and the contact
+ * arrays carry no channel field, and no channel field sits inside a nested
+ * array, so a walk that stops at the top level reaches all of them and
+ * nothing else. `cursors` keys are left alone: the only key ever written is
+ * `telegram:update-offset`, so no retired channel has ever appeared in one.
+ *
+ * Anything else passes through unchanged — a non-object included — so a file
+ * malformed in another way still fails to parse exactly as it did before.
+ * When nothing matched, the input comes back, so the ordinary path allocates
+ * nothing.
+ */
+export function dropRetiredChannelRows(raw: unknown): unknown {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return raw;
+  let dropped = false;
+  const copy: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(raw)) {
+    if (!Array.isArray(value)) {
+      copy[key] = value;
+      continue;
+    }
+    const kept = value.filter((entry) => !isRetiredChannelRow(entry));
+    if (kept.length !== value.length) dropped = true;
+    copy[key] = kept;
+  }
+  return dropped ? copy : raw;
+}
+
 /**
  * v1 → v2. Selections and workspace handoffs are window-lifetime concerns with
  * short expiries, so an upgrade starts them empty rather than inventing history.

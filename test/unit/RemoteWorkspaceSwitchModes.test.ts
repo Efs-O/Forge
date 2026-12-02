@@ -546,11 +546,11 @@ describe('/workspace while Forge is busy', () => {
    * the other channel is cut by a command that arrived on this one. A check
    * filtered to the asking channel would wave it through without a warning.
    */
-  it('a WhatsApp turn answering here stops a new-window switch asked from Telegram', async () => {
+  it('a Telegram turn answering here stops a new-window switch asked on this transport', async () => {
     const store = await requestStore();
     await store.setBinding({
-      channel: 'whatsapp',
-      chatId: 'wa-chat',
+      channel: 'telegram',
+      chatId: 'tg-chat',
       workspaceId: 'ws-forge',
       conversationId: 'c1',
     });
@@ -559,23 +559,23 @@ describe('/workspace while Forge is busy', () => {
     const modes: WorkspaceSwitchModeChoice[] = [];
     const ctx = commandContext(channel, store, busyHost(), switched, modes);
 
-    await handleRemoteCommand(textEvent('/workspace halluscribe new-window'), ctx, 'wa-busy');
+    await handleRemoteCommand(textEvent('/workspace halluscribe new-window'), ctx, 'tg-busy');
     expect(switched).toEqual([]);
     // It has to say what actually moves, not only the channel this command came
     // in on, or the owner agrees to the wrong thing.
     expect(channel.selectionChoiceSends[0]?.text).toContain('every channel this window is serving');
-    await handleRemoteCommand(textEvent('/workspace halluscribe new-window'), ctx, 'wa-yes');
+    await handleRemoteCommand(textEvent('/workspace halluscribe new-window'), ctx, 'tg-yes');
     expect(modes).toEqual(['new-window']);
   });
 
-  it('a queued WhatsApp prompt waits instead of being stopped, and says so', async () => {
+  it('a queued Telegram prompt waits instead of being stopped, and says so', async () => {
     const store = await requestStore();
     await store.enqueue({
       id: 'b0000000-0000-4000-8000-000000000002',
-      dedupKey: 'wa-queued',
-      channel: 'whatsapp',
-      chatId: 'wa-chat',
-      providerMessageId: 'p-wa-queued',
+      dedupKey: 'tg-queued',
+      channel: 'telegram',
+      chatId: 'tg-chat',
+      providerMessageId: 'p-tg-queued',
       conversationId: 'c1',
       text: 'do this later',
       receivedAt: Date.now(),
@@ -586,7 +586,7 @@ describe('/workspace while Forge is busy', () => {
     const switched: string[] = [];
     const ctx = commandContext(channel, store, idleHost(), switched);
 
-    await handleRemoteCommand(textEvent('/workspace halluscribe new-window'), ctx, 'wa-queued');
+    await handleRemoteCommand(textEvent('/workspace halluscribe new-window'), ctx, 'tg-queued');
     expect(switched).toEqual([]);
     const keyboard = channel.selectionChoiceSends[0];
     expect(keyboard?.text).toContain('queued prompt(s) waiting until someone switches back');

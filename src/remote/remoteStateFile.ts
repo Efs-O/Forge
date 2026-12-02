@@ -15,6 +15,7 @@ import { reclaim, UNREADABLE_LOCK_GRACE_MS } from '../agentMesh/state/lock';
 import { isProcessAlive } from '../util/processLiveness';
 import { getLogger } from '../util/logger';
 import {
+  dropRetiredChannelRows,
   EMPTY_REMOTE_STATE,
   LegacyRemoteStateSchema,
   migrateLegacyState,
@@ -205,7 +206,9 @@ export async function openRemoteState(
     if (legacyFilePath) {
       try {
         state = migrateLegacyState(
-          LegacyRemoteStateSchema.parse(JSON.parse(await fs.readFile(legacyFilePath, 'utf8'))),
+          LegacyRemoteStateSchema.parse(
+            dropRetiredChannelRows(JSON.parse(await fs.readFile(legacyFilePath, 'utf8'))),
+          ),
         );
       } catch (err) {
         if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
@@ -219,7 +222,9 @@ export async function openRemoteState(
 /** The parsed state file, or undefined when it does not exist yet. */
 export async function readRemoteState(filePath: string): Promise<RemoteStoreState | undefined> {
   try {
-    return RemoteStateSchema.parse(JSON.parse(await fs.readFile(filePath, 'utf8')));
+    return RemoteStateSchema.parse(
+      dropRetiredChannelRows(JSON.parse(await fs.readFile(filePath, 'utf8'))),
+    );
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
     return undefined;
