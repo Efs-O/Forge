@@ -2,7 +2,7 @@ import { randomBytes } from 'crypto';
 import type {
   ToolApprovalRequestEvent,
   ToolApprovalResolvedEvent,
-} from '../sidebar/ToolApprovalService';
+} from '../sidebar/approval/ToolApprovalService';
 import type { ForgeHostFacade } from '../sidebar/ForgeHostFacade';
 import type { CommandCleanupScheduler } from './CommandCleanupScheduler';
 import type { RemoteAuth } from './RemoteAuth';

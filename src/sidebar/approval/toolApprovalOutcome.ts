@@ -10,7 +10,7 @@
  */
 
 import type { ApprovalOffer } from './approvalMessages';
-import { ToolApprovalRefusal } from '../tools/toolContract';
+import { ToolApprovalRefusal } from '../../tools/toolContract';
 
 export type ToolApprovalOutcome =
   | 'approved'

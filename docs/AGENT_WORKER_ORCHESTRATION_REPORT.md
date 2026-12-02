@@ -222,7 +222,7 @@ primary control.
 | Local/direct-cloud/Ollama-cloud route classification | `src/llm/ModelRouteClassifier.ts` |
 | Cloud base-URL + credential resolution | `src/llm/CloudRequestResolver.ts` |
 | Reusable model/tool round loop | `src/agent/ToolCallingLoop.ts` |
-| Confirmation lifecycle + FIFO queue | `src/sidebar/ToolApprovalService.ts` |
+| Confirmation lifecycle + FIFO queue | `src/sidebar/approval/ToolApprovalService.ts` |
 | Worker types (incl. `WorkerRunContext`), limits, prompt contract | `src/workers/types.ts`, `src/workers/limits.ts` |
 | Worker read/list/write access policy | `src/workers/WorkerAccessPolicy.ts` |
 | One worker's scoped execution | `src/workers/WorkerLoop.ts` |

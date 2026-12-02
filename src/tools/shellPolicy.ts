@@ -56,7 +56,7 @@ export interface ShellClassification {
    * True when something in this command reaches a host outside this machine:
    * `curl`, `wget`, `Invoke-WebRequest`, `ssh`, `scp`, a `git push`, a package
    * install or publish. Additive — it never changes the classification, only
-   * what the card rule does with it: `src/sidebar/untrustedExitPolicy.ts` puts a
+   * what the card rule does with it: `src/sidebar/approval/untrustedExitPolicy.ts` puts a
    * card on a network-reaching command only in a chat that has outside content
    * or a secret in it, and lets a clean chat run it asking nothing, because a
    * clean chat has nothing there for an outside page to have chosen to send.

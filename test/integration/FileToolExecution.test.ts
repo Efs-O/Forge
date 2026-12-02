@@ -10,7 +10,7 @@ import { makeDeleteFileTool, makeMoveFileTool } from '../../src/tools/fileEditTo
 import { makeEditFileTool } from '../../src/tools/editFileTool';
 import { makeApplyLineEditsTool } from '../../src/tools/structuredEditTool';
 import { MAX_READ_FILE_CHARS } from '../../src/tools/resultCap';
-import { describeDelete } from '../../src/sidebar/deletePreview';
+import { describeDelete } from '../../src/sidebar/approval/deletePreview';
 import * as trashRefusal from '../../src/tools/trashRefusal';
 
 function extendedPath(targetPath: string): string {

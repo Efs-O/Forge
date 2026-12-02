@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { normalizeQuestions } from '../../src/util/questionAnswers';
 import { routeWebviewMessage, type WebviewActions } from '../../src/sidebar/webviewMessageRouter';
 import type { UserQuestionRequestEvent } from '../../src/sidebar/UserQuestionService';
-import type { ToolApprovalRequestEvent } from '../../src/sidebar/ToolApprovalService';
+import type { ToolApprovalRequestEvent } from '../../src/sidebar/approval/ToolApprovalService';
 import type { HostToWebview } from '../../src/sidebar/messageBridge';
 
 function makeActions(overrides: Partial<WebviewActions> = {}): WebviewActions {

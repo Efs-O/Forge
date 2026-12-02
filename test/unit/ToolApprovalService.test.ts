@@ -19,8 +19,8 @@ import type { ConversationRuntime } from '../../src/sidebar/sessionTypes';
 import {
   ToolApprovalPolicyDenied,
   type ApprovalGrantRecord,
-} from '../../src/sidebar/toolApprovalOutcome';
-import { ToolApprovalService } from '../../src/sidebar/ToolApprovalService';
+} from '../../src/sidebar/approval/toolApprovalOutcome';
+import { ToolApprovalService } from '../../src/sidebar/approval/ToolApprovalService';
 import { chatClankerRecords } from '../../src/sidebar/chatClanker';
 import { chatRules } from '../../src/approval/chatApprovalRules';
 import { unattendedConversations } from '../../src/chat/unattendedConversations';

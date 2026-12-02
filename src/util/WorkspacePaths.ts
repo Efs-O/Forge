@@ -31,7 +31,7 @@ export function defaultWorkspaceRoot(): string | undefined {
  * A separate question from `resolveWorkspacePath`'s `mustBeInsideWorkspace`, and
  * it needs its own answer: that one throws for a path outside the workspace —
  * which is a tool's refusal — while a path in `extra_file_roots` is allowed and
- * still not ordinary. The card rule (`src/sidebar/untrustedExitPolicy.ts`) asks
+ * still not ordinary. The card rule (`src/sidebar/approval/untrustedExitPolicy.ts`) asks
  * THIS one, because the plan keeps a write outside the workspace exactly as it is
  * today: allowed by the owner's root list, and still needing the owner's approval.
  */

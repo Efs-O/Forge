@@ -18,7 +18,7 @@ import type { ConversationRuntime, SidebarRuntime } from '../../src/sidebar/sess
 import { displayTranscriptRows } from '../../src/sidebar/sessionProjections';
 import { persistedToRuntime, runtimeToPersisted } from '../../src/sidebar/sessionPersistence';
 import { appendDisplayNotice } from '../../src/sidebar/transcriptMutations';
-import { ToolApprovalService } from '../../src/sidebar/ToolApprovalService';
+import { ToolApprovalService } from '../../src/sidebar/approval/ToolApprovalService';
 import { chatClankerRecords } from '../../src/sidebar/chatClanker';
 import { armBusChat, openBusChat, submitBusMessage } from '../../src/vscode/agentBusSubmission';
 

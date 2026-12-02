@@ -17,7 +17,7 @@ import type { RemoteInboundEvent, RemoteRequestRecord } from '../../src/remote/t
 import type { CompactionOutcome } from '../../src/sidebar/compaction/CompactionService';
 import type { ForgeHostFacade } from '../../src/sidebar/ForgeHostFacade';
 import { ForgeConfigSchema } from '../../src/config/schema';
-import type { ToolApprovalSink } from '../../src/sidebar/ToolApprovalService';
+import type { ToolApprovalSink } from '../../src/sidebar/approval/ToolApprovalService';
 
 const tempDirs: string[] = [];
 /** Every controller the tests here build, so the teardown can stop it. A test

@@ -30,13 +30,13 @@
  * as an opaque record (`sessionLogRows.ts`), so a `kind` it no longer writes
  * is a row it does not understand, never a parse failure.
  */
-import { SECRET_TAINT_REFUSAL_REASON } from './toolApprovalOutcome';
+import { SECRET_TAINT_REFUSAL_REASON } from './approval/toolApprovalOutcome';
 import type {
   ToolApprovalAutoApprovedEvent,
   ToolApprovalRequestEvent,
   ToolApprovalResolvedEvent,
   ToolApprovalSink,
-} from './toolApprovalEvents';
+} from './approval/toolApprovalEvents';
 
 /** Which wall stopped the call. `card` is left out: a card is its own `kind`. */
 export type GateEventCause =

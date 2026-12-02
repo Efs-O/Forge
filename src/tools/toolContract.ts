@@ -94,7 +94,7 @@ export interface ToolApprovalMetadata {
    * handed to a different chat, `delegation` for a task given to another model.
    *
    * Set by the gate that knows — `shellTool.ts` for a command whose program
-   * reaches the network — and read by `src/sidebar/untrustedExitPolicy.ts`, which
+   * reaches the network — and read by `src/sidebar/approval/untrustedExitPolicy.ts`, which
    * turns it into a card only when this chat has outside content or a secret in
    * it. A chat with neither runs the same command with no card, because it has
    * nothing there for an outside page to have chosen to send.
@@ -298,7 +298,7 @@ export interface RegisteredTool {
    *  action:"new" taking it on (plan C1). A tool whose egress depends on the
    *  call (`shell`) reports
    *  it per call through `ToolApprovalMetadata.reachesOut`. Read by
-   *  `src/sidebar/untrustedExitPolicy.ts`, which cards it only in a flagged chat.
+   *  `src/sidebar/approval/untrustedExitPolicy.ts`, which cards it only in a flagged chat.
    */
   reachesOut?: 'cross_chat' | 'delegation';
   /**

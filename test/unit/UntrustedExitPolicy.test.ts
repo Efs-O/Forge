@@ -5,7 +5,7 @@ import {
   UNTRUSTED_EXIT_REFUSAL_REASON,
   decideUntrustedExit,
   refusalReasonForGate,
-} from '../../src/sidebar/untrustedExitPolicy';
+} from '../../src/sidebar/approval/untrustedExitPolicy';
 import { classifyShellCommand } from '../../src/tools/shellPolicy';
 import {
   carriesUntrustedContent,

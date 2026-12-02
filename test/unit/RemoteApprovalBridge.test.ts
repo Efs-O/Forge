@@ -7,7 +7,7 @@ import type { CommandCleanupScheduler } from '../../src/remote/CommandCleanupSch
 import type { RemoteAuth } from '../../src/remote/RemoteAuth';
 import type { RemoteRequestStore } from '../../src/remote/RemoteRequestStore';
 import type { ForgeHostFacade } from '../../src/sidebar/ForgeHostFacade';
-import type { ToolApprovalSink } from '../../src/sidebar/ToolApprovalService';
+import type { ToolApprovalSink } from '../../src/sidebar/approval/ToolApprovalService';
 import type { RemoteChannel } from '../../src/remote/types';
 import { correlateGate, recordingWindow } from '../../src/voice/VoiceGrammar';
 

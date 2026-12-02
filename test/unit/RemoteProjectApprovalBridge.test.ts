@@ -5,7 +5,7 @@ import type { RemoteAuth } from '../../src/remote/RemoteAuth';
 import type { RemoteRequestStore } from '../../src/remote/RemoteRequestStore';
 import type { RemoteInboundEvent } from '../../src/remote/types';
 import type { ForgeHostFacade } from '../../src/sidebar/ForgeHostFacade';
-import type { ToolApprovalRequestEvent, ToolApprovalSink } from '../../src/sidebar/ToolApprovalService';
+import type { ToolApprovalRequestEvent, ToolApprovalSink } from '../../src/sidebar/approval/ToolApprovalService';
 
 describe('remote Always in this project approval', () => {
   it('offers the project button, resolves it as alwaysProject, and returns the save notice', async () => {

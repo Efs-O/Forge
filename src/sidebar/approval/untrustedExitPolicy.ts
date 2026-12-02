@@ -26,7 +26,7 @@
  */
 import { SECRET_TAINT_REFUSAL_REASON } from './toolApprovalOutcome';
 import type { ToolApprovalCallOptions } from './toolApprovalOutcome';
-import { hasConversationReadSecret, hasConversationReadUntrusted } from '../tools/exfilTaint';
+import { hasConversationReadSecret, hasConversationReadUntrusted } from '../../tools/exfilTaint';
 
 /** Which way a call leaves this machine. `none` is the common case, and the
  *  default: a tool that does not declare an exit does not have one. */

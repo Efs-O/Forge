@@ -13,7 +13,7 @@ import type { ForgeHostFacade } from '../../src/sidebar/ForgeHostFacade';
 import type {
   ToolApprovalRequestEvent,
   ToolApprovalResolvedEvent,
-} from '../../src/sidebar/ToolApprovalService';
+} from '../../src/sidebar/approval/ToolApprovalService';
 import type {
   UserQuestionAnsweredEvent,
   UserQuestionRequestEvent,

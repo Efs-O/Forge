@@ -1,4 +1,4 @@
-import type { ToolApprovalRequestEvent } from '../sidebar/ToolApprovalService';
+import type { ToolApprovalRequestEvent } from '../sidebar/approval/ToolApprovalService';
 import { escapeTelegramHtml } from './telegramHtml';
 import { codePointLength } from '../util/codePoints';
 

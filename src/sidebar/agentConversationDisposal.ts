@@ -2,7 +2,7 @@ import type { CliSessionRegistry } from '../cliAgents/CliSessionRegistry';
 import { clearConversationHostApprovals } from '../tools/fetchHostApprovals';
 import { clearConversationExfilState } from '../tools/exfilTaint';
 import { clearConversationFileReads } from '../agent/fileChangeReminder';
-import type { ToolApprovalService } from './ToolApprovalService';
+import type { ToolApprovalService } from './approval/ToolApprovalService';
 import { clearChatRules } from '../approval/chatApprovalRules';
 import type { LiveStreamMeter } from './LiveStreamMeter';
 import type { SessionTimer } from './SessionTimer';

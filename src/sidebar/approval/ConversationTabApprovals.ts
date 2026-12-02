@@ -1,6 +1,6 @@
-import type { ConversationTabsDeps } from './ConversationTabs';
-import { resetChatApprovals } from '../approval/chatApprovalRules';
-import { clearConversationHostApprovals } from '../tools/fetchHostApprovals';
+import type { ConversationTabsDeps } from '../ConversationTabs';
+import { resetChatApprovals } from '../../approval/chatApprovalRules';
+import { clearConversationHostApprovals } from '../../tools/fetchHostApprovals';
 
 /** Reset an open or archived conversation by id, then persist its new state. */
 export async function resetConversationTabApprovals(

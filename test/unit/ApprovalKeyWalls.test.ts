@@ -29,7 +29,7 @@ import { allowForChat } from '../../src/approval/chatApprovalRules';
 import {
   createChatRuleApproval,
   type ChatRuleApproval,
-} from '../../src/sidebar/chatRuleApproval';
+} from '../../src/sidebar/approval/chatRuleApproval';
 import { GateEventLog, type GateEventRow } from '../../src/sidebar/gateEventLog';
 import { ToolDispatch } from '../../src/sidebar/ToolDispatch';
 import type { CheckpointStack } from '../../src/checkpoint/CheckpointStack';

@@ -17,12 +17,12 @@ vi.mock('vscode', () => ({
 }));
 
 import type { ForgeConfig } from '../../src/config/types';
-import { createChatRuleApproval } from '../../src/sidebar/chatRuleApproval';
-import type { ChatRuleCall } from '../../src/sidebar/chatRuleApproval';
+import { createChatRuleApproval } from '../../src/sidebar/approval/chatRuleApproval';
+import type { ChatRuleCall } from '../../src/sidebar/approval/chatRuleApproval';
 import type { ConversationRuntime } from '../../src/sidebar/sessionTypes';
-import { ToolApprovalService } from '../../src/sidebar/ToolApprovalService';
+import { ToolApprovalService } from '../../src/sidebar/approval/ToolApprovalService';
 import { chatClankerRecords } from '../../src/sidebar/chatClanker';
-import { approvalCallOptions } from '../../src/sidebar/approvalCallOptions';
+import { approvalCallOptions } from '../../src/sidebar/approval/approvalCallOptions';
 import { unattendedConversations } from '../../src/chat/unattendedConversations';
 import { makeShellTool } from '../../src/tools/shellTool';
 import { TEST_BASH } from '../support/bash';

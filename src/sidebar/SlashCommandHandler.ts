@@ -35,7 +35,7 @@ import { resetChatApprovals } from '../approval/chatApprovalRules';
 import {
   handleApprovalsSlashCommand,
   resetApprovalsForConversation,
-} from './approvalSlashCommands';
+} from './approval/approvalSlashCommands';
 import { armNewChatClanker, clearChatClanker, clankerNewChatsFor } from './chatClanker';
 import { clearConversationExfilState } from '../tools/exfilTaint';
 import { clearConversationFileReads } from '../agent/fileChangeReminder';

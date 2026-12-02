@@ -136,13 +136,13 @@ interface NewChatMsg {
 // `confirmResponse`, the offers the card carries and the ways it may be
 // answered — live in `approvalMessages.ts`, because the card is one concern that
 // the sidebar, the Telegram mirror and the gate ledger all read the same way.
-export type { ApprovalOffer, ApprovalDecision } from './approvalMessages';
+export type { ApprovalOffer, ApprovalDecision } from './approval/approvalMessages';
 import type {
   ConfirmRequestMsg,
   ConfirmResolvedMsg,
   ConfirmResponseMsg,
   ResetApprovalsMsg,
-} from './approvalMessages';
+} from './approval/approvalMessages';
 /**
  * An agent question raised by `ask_user`.
  *

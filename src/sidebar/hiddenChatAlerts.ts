@@ -1,6 +1,6 @@
 import * as vscode from 'vscode';
 import type { SidebarProviderEvents } from './providerEvents';
-import type { ToolApprovalRequestEvent, ToolApprovalSink } from './ToolApprovalService';
+import type { ToolApprovalRequestEvent, ToolApprovalSink } from './approval/ToolApprovalService';
 import type { UserQuestionSink } from './UserQuestionService';
 import { displayTitle } from '../chat/conversationTitle';
 

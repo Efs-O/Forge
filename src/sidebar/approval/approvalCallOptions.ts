@@ -12,7 +12,7 @@
  * Pure: it decides nothing, reads nothing and calls nothing. A card's reason, its
  * gate kind, its alternative and its offer all arrive from outside.
  */
-import type { ToolApprovalMetadata } from '../tools/toolContract';
+import type { ToolApprovalMetadata } from '../../tools/toolContract';
 import type { ExitKind, UntrustedExitVerdict } from './untrustedExitPolicy';
 import type { ToolApprovalCallOptions } from './toolApprovalOutcome';
 import type { ChatRuleDecision } from './chatRuleApproval';

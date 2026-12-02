@@ -11,7 +11,7 @@
  * did not choose — a model can be told what to do by the text it is reading,
  * which is prompt injection. Once any of it has entered, everything this chat
  * sends out may have been chosen by that text rather than by the owner, so
- * `src/sidebar/untrustedExitPolicy.ts` puts a card on the ways out: network
+ * `src/sidebar/approval/untrustedExitPolicy.ts` puts a card on the ways out: network
  * egress, a message to another chat, a delegation. A chat with neither flag has
  * nothing in it that an outside page could have steered, so its shell, edits and
  * builds run with no card at all.

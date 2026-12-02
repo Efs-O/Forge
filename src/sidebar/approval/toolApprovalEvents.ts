@@ -10,7 +10,7 @@
  * re-exports all four, so every existing import keeps resolving to this file.
  */
 
-import type { HostToWebview } from './messageBridge';
+import type { HostToWebview } from '../messageBridge';
 import type { ApprovalAnswerSource, ApprovalDecision, ApprovalOffer } from './approvalMessages';
 
 /**

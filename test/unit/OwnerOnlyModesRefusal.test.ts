@@ -4,7 +4,7 @@ import * as path from 'path';
 import * as vscode from 'vscode';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { HostToWebview } from '../../src/sidebar/messageBridge';
-import { ToolApprovalService } from '../../src/sidebar/ToolApprovalService';
+import { ToolApprovalService } from '../../src/sidebar/approval/ToolApprovalService';
 import { unattendedConversations } from '../../src/chat/unattendedConversations';
 import { ownerOnlySetFor } from '../../src/tools/ownerPaths';
 import { applyOwnerOnlyWriteGuard } from '../../src/tools/ownerPathsWriteGuard';

@@ -16,7 +16,7 @@ import type { ToolBudget } from '../tools/ToolBudget';
 import type { DiffDecorations } from './DiffDecorations';
 import { resolveWorkspacePath } from '../util/WorkspacePaths';
 import { capDisplayText } from '../tools/resultCap';
-import { describeDelete } from './deletePreview';
+import { describeDelete } from './approval/deletePreview';
 import { rememberQuestionRecord } from './sessionQuestionRecords';
 import {
   isFailureResult,
@@ -26,7 +26,7 @@ import {
 } from '../tools/toolResultView';
 import type { PlanItem } from './sessionTypes';
 import type { QuestionAnswerRecord } from '../util/questionAnswers';
-import type { ChatRuleApproval } from './chatRuleApproval';
+import type { ChatRuleApproval } from './approval/chatRuleApproval';
 import { getLogger } from '../util/logger';
 import {
   approvalGrantNote,
@@ -35,9 +35,9 @@ import {
   type ApprovalGrantRecord,
   type ToolApprovalCallOptions,
   type ToolApprovalOutcome,
-} from './toolApprovalOutcome';
+} from './approval/toolApprovalOutcome';
 import { toolErrorText } from '../tools/toolErrorText';
-import { approvalCallOptions } from './approvalCallOptions';
+import { approvalCallOptions } from './approval/approvalCallOptions';
 import { markConversationReadUntrusted } from '../tools/exfilTaint';
 import { noteToolCall } from '../agent/fileChangeReminder';
 import { unattendedConversations } from '../chat/unattendedConversations';
@@ -50,7 +50,7 @@ import {
   evaluateToolApproval,
   readToolApprovalMetadata,
   type CachedToolApproval,
-} from './toolApprovalEvaluation';
+} from './approval/toolApprovalEvaluation';
 import {
   toolResultContent,
   toolResultMessage,

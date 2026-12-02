@@ -11,11 +11,11 @@ import {
   writeApprovalAlways,
 } from '../../src/approval/approvalPolicyRules';
 import { approvalEnvFor } from '../../src/approval/chatApprovalRules';
-import { createChatRuleApproval } from '../../src/sidebar/chatRuleApproval';
-import { handleApprovalsSlashCommand } from '../../src/sidebar/approvalSlashCommands';
-import { ToolApprovalPolicyDenied } from '../../src/sidebar/toolApprovalOutcome';
+import { createChatRuleApproval } from '../../src/sidebar/approval/chatRuleApproval';
+import { handleApprovalsSlashCommand } from '../../src/sidebar/approval/approvalSlashCommands';
+import { ToolApprovalPolicyDenied } from '../../src/sidebar/approval/toolApprovalOutcome';
 import { unattendedConversations } from '../../src/chat/unattendedConversations';
-import type { ChatRuleCall } from '../../src/sidebar/chatRuleApproval';
+import type { ChatRuleCall } from '../../src/sidebar/approval/chatRuleApproval';
 import type { HostToWebview } from '../../src/sidebar/messageBridge';
 import type { ConversationRuntime } from '../../src/sidebar/sessionTypes';
 

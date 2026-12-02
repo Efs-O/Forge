@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState } from 'react';
 import type { HostToWebview } from '../../src/sidebar/messageBridge';
-import type { ApprovalOffer } from '../../src/sidebar/approvalMessages';
+import type { ApprovalOffer } from '../../src/sidebar/approval/approvalMessages';
 import type { StructuredAnswer } from '../../src/util/questionAnswers';
 import { vscode } from './vscode';
 

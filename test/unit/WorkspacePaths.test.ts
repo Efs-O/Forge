@@ -9,7 +9,7 @@ import { foldDrivePath } from '../../src/util/drivePath';
 import { resolveWorkspacePath } from '../../src/util/WorkspacePaths';
 import { openForgeFileRoots } from '../../src/tools/ownerPathsOpen';
 import { ownerOnlySetFor } from '../../src/tools/ownerPaths';
-import { isMutationPathOutsideWorkspace } from '../../src/sidebar/toolApprovalEvaluation';
+import { isMutationPathOutsideWorkspace } from '../../src/sidebar/approval/toolApprovalEvaluation';
 
 describe('workspace path containment', () => {
   // Platform-native paths: a hard-coded `C:/` is relative on the Linux and

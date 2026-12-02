@@ -1,5 +1,5 @@
 import type * as vscode from 'vscode';
-import type { ApprovalDecision } from '../sidebar/approvalMessages';
+import type { ApprovalDecision } from '../sidebar/approval/approvalMessages';
 import type { ForgeHostFacade } from '../sidebar/ForgeHostFacade';
 import type { RemoteRequestStore } from './RemoteRequestStore';
 import type { RemoteInboundAttachment, RemoteInboundEvent } from './remoteInboundSchema';

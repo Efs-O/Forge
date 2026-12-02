@@ -1,12 +1,12 @@
-import type { HostToWebview } from './messageBridge';
+import type { HostToWebview } from '../messageBridge';
 import {
   approvalLinesForChat,
   approvalEnvFor,
   resetChatApprovals,
-} from '../approval/chatApprovalRules';
-import { approvalPolicyLinesForWorkspace } from '../approval/approvalPolicyRules';
-import type { ConversationRuntime } from './sessionTypes';
-import type { ForgeConfig } from '../config/types';
+} from '../../approval/chatApprovalRules';
+import { approvalPolicyLinesForWorkspace } from '../../approval/approvalPolicyRules';
+import type { ConversationRuntime } from '../sessionTypes';
+import type { ForgeConfig } from '../../config/types';
 
 interface ApprovalSlashCommandDeps {
   getActiveConv: () => ConversationRuntime;

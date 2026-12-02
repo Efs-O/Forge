@@ -15,7 +15,7 @@ import type {
 } from './compaction/CompactionService';
 import type { HostActivityEvent, HostActivityListener } from './HostActivity';
 import type { RequestChainStatus } from './RequestChainLifecycle';
-import type { ToolApprovalRequestEvent, ToolApprovalSink } from './ToolApprovalService';
+import type { ToolApprovalRequestEvent, ToolApprovalSink } from './approval/ToolApprovalService';
 import type { AgentProgressEvent } from './AgentProgress';
 import type { BackendProcess } from '../system/SystemReport';
 import type { AgentLink, AgentSender, BusSenderKind } from '../agentMesh/links/chatAgentLinks';
@@ -83,8 +83,8 @@ export interface SidebarHostFacadeDeps {
   hasPendingQuestion: (conversationId: string) => boolean;
   resolveApproval: (
     id: string,
-    decision: import('./approvalMessages').ApprovalDecision,
-    source: import('./approvalMessages').ApprovalAnswerSource,
+    decision: import('./approval/approvalMessages').ApprovalDecision,
+    source: import('./approval/approvalMessages').ApprovalAnswerSource,
   ) => void;
   resetApprovals?: (conversationId: string) => Promise<boolean>;
   addQuestionSink: (sink: UserQuestionSink) => { dispose(): void };

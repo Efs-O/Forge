@@ -24,7 +24,7 @@ vi.mock('vscode', () => ({
 }));
 
 import type { HostToWebview } from '../../src/sidebar/messageBridge';
-import { ToolApprovalService } from '../../src/sidebar/ToolApprovalService';
+import { ToolApprovalService } from '../../src/sidebar/approval/ToolApprovalService';
 import { GateEventLog, type GateEventRow } from '../../src/sidebar/gateEventLog';
 import { createProviderWebviewActions } from '../../src/sidebar/providerWebviewActions';
 import { routeWebviewMessage, type WebviewActions } from '../../src/sidebar/webviewMessageRouter';

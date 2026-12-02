@@ -11,7 +11,7 @@ import {
   readToolApprovalMetadata,
   type CachedToolApproval,
   type ToolApprovalEvaluation,
-} from './toolApprovalEvaluation';
+} from './approval/toolApprovalEvaluation';
 import type { ToolDispatchRoundContext } from './toolDispatchTypes';
 import { getLogger } from '../util/logger';
 import { describeError } from '../util/describeError';

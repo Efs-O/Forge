@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import type { HostToWebview } from './messageBridge';
+import type { HostToWebview } from '../messageBridge';
 import {
   buildApprovalRequestMessage,
   type ToolApprovalAutoApprovedEvent,
@@ -9,13 +9,13 @@ import {
 } from './toolApprovalEvents';
 import type { ApprovalAnswerSource, ApprovalDecision, ApprovalOffer } from './approvalMessages';
 import type { ChatRuleApproval } from './chatRuleApproval';
-import type { AlwaysApprovalWriteResult } from '../approval/approvalPolicyRules';
+import type { AlwaysApprovalWriteResult } from '../../approval/approvalPolicyRules';
 import { applyAlwaysProjectApproval } from './approvalProjectWriter';
 import { applyChatApprovalRule } from './approvalChatWriter';
 import {
   unattendedConversations,
   type UnattendedConversationRegistry,
-} from '../chat/unattendedConversations';
+} from '../../chat/unattendedConversations';
 import {
   approvalCarryKey,
   type ApprovalGrantRecord,
@@ -25,7 +25,7 @@ import {
 import { answerBeforeCard } from './approvalAutoAnswer';
 import { ApprovalTimeoutState } from './approvalTimeoutState';
 import { approvalEventForConversation } from './approvalEventLookup';
-import type { ChatClankerRecords } from './chatClanker';
+import type { ChatClankerRecords } from '../chatClanker';
 
 /**
  * The card contract lives in `toolApprovalEvents.ts` — the webview bridge, the

@@ -1,19 +1,19 @@
 import * as os from 'os';
-import type { ToolCall } from '../llm/types';
-import type { RegisteredTool, ToolApprovalMetadata, ToolRegistry } from '../tools/ToolRegistry';
-import { carriesUntrustedContent, hasConversationReadSecret } from '../tools/exfilTaint';
+import type { ToolCall } from '../../llm/types';
+import type { RegisteredTool, ToolApprovalMetadata, ToolRegistry } from '../../tools/ToolRegistry';
+import { carriesUntrustedContent, hasConversationReadSecret } from '../../tools/exfilTaint';
 import { isDangerousDelete } from './deletePreview';
-import { resolveWorkspacePath, pathIsInWorkspace } from '../util/WorkspacePaths';
-import type { OwnerOnlySet } from '../tools/ownerPaths';
+import { resolveWorkspacePath, pathIsInWorkspace } from '../../util/WorkspacePaths';
+import type { OwnerOnlySet } from '../../tools/ownerPaths';
 import {
   isOpenForgeWriteTarget,
   isForgeSkillsWriteTarget,
   SKILL_WRITE_REASON,
-} from '../tools/ownerPathsOpen';
-import { normalizePathForMatch } from '../tools/secretPaths';
+} from '../../tools/ownerPathsOpen';
+import { normalizePathForMatch } from '../../tools/secretPaths';
 import { decideUntrustedExit, type UntrustedExitInput } from './untrustedExitPolicy';
-import { unattendedConversations } from '../chat/unattendedConversations';
-import type { ToolDispatchRoundContext } from './toolDispatchTypes';
+import { unattendedConversations } from '../../chat/unattendedConversations';
+import type { ToolDispatchRoundContext } from '../toolDispatchTypes';
 
 export type CachedToolApproval =
   | { kind: 'value'; metadata: ToolApprovalMetadata | undefined }

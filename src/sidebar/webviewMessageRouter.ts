@@ -17,7 +17,10 @@ import type {
 } from './messageBridge';
 import type { AttachmentData } from './messageBridge';
 import type { StructuredAnswer } from '../util/questionAnswers';
-import { buildApprovalRequestMessage, type ToolApprovalRequestEvent } from './ToolApprovalService';
+import {
+  buildApprovalRequestMessage,
+  type ToolApprovalRequestEvent,
+} from './approval/ToolApprovalService';
 import { buildQuestionMessage } from './sidebarPayloads';
 import type { UserQuestionRequestEvent } from './UserQuestionService';
 
@@ -68,8 +71,8 @@ export interface WebviewActions {
   openAttachment: (relativePath: string) => Promise<void>;
   resolveConfirmation: (
     id: string,
-    decision: import('./approvalMessages').ApprovalDecision,
-    source: import('./approvalMessages').ApprovalAnswerSource,
+    decision: import('./approval/approvalMessages').ApprovalDecision,
+    source: import('./approval/approvalMessages').ApprovalAnswerSource,
   ) => void;
   answerQuestion: (id: string, answer: StructuredAnswer) => void;
   skipQuestion: (id: string) => void;

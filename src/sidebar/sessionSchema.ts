@@ -219,7 +219,7 @@ export const conversationPersistedBaseSchema = z.object({
    */
   approval_rules: z.array(z.string().min(1).max(400)).max(200).optional(),
   /**
-   * Whether THIS chat has Clanker on (`src/sidebar/ToolApprovalService.ts`).
+   * Whether THIS chat has Clanker on (`src/sidebar/approval/ToolApprovalService.ts`).
    * Optional so every record written before it parses unchanged, and stored here
    * rather than in a window-wide `workspaceState` key because the mode is a
    * property of one conversation: a window that kept it for every tab let a chat
@@ -385,7 +385,7 @@ export interface ConversationRuntime {
   tool_call_count?: number;
   /**
    * Epoch ms when outside content first entered this chat, and the reason its
-   * next egress costs an approval card (`src/sidebar/untrustedExitPolicy.ts`).
+   * next egress costs an approval card (`src/sidebar/approval/untrustedExitPolicy.ts`).
    * Persisted, unlike the secret flag, because a reload clears an in-memory flag
    * while the page it came from stays in context. Stamped by `AgentLoop` from
    * the stored number, the live mark and the transcript — see `exfilTaint.ts`.

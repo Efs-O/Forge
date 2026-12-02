@@ -47,7 +47,7 @@ import { deactivateLazyGroups } from '../tools/lazyToolGroups';
 import { forgetConversation, forgetIfDropped } from '../agentMesh/links/chatAgentLinks';
 import { deleteRequestDumps } from '../sessions/requestDump';
 import { confirmDraftClose, confirmDraftDeletion } from './conversationDraftDisposition';
-import { resetConversationTabApprovals } from './ConversationTabApprovals';
+import { resetConversationTabApprovals } from './approval/ConversationTabApprovals';
 import { repostPendingCheckpoint } from './ConversationTabCheckpoints';
 
 const log = getLogger();

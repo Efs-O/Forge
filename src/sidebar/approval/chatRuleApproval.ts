@@ -2,20 +2,20 @@
  * The chat-rule DECISION: what one gated call gets, read from the rules this chat
  * already holds, and the two writes that follow the owner's click (`allow`,
  * `always`). The rules themselves — what may be stored, the fetch-store split for
- * `net:`, what clears them — stay in `../approval/chatApprovalRules`, which this
+ * `net:`, what clears them — stay in `../../approval/chatApprovalRules`, which this
  * module reads and never answers to; the split is storage vs. the per-call verdict
  * that reads it.
  */
-import { unattendedConversations } from '../chat/unattendedConversations';
-import { describeApprovalKeys } from '../approval/approvalKeyWords';
+import { unattendedConversations } from '../../chat/unattendedConversations';
+import { describeApprovalKeys } from '../../approval/approvalKeyWords';
 import {
   approvalPolicyDecision,
   type AlwaysApprovalWriteResult,
-} from '../approval/approvalPolicyRules';
+} from '../../approval/approvalPolicyRules';
 import { createApprovalPolicySession } from './approvalPolicySession';
 import type { ApprovalOffer } from './approvalMessages';
-import type { ForgeConfig } from '../config/types';
-import type { ToolApprovalMetadata } from '../tools/toolContract';
+import type { ForgeConfig } from '../../config/types';
+import type { ToolApprovalMetadata } from '../../tools/toolContract';
 import type { ToolApprovalAutoApprovedEvent } from './toolApprovalEvents';
 import type { UntrustedExitVerdict, ExitKind } from './untrustedExitPolicy';
 import {
@@ -23,9 +23,9 @@ import {
   approvalKeysText,
   delegateTargetFor,
   type ApprovalKeyInput,
-} from '../approval/approvalKey';
-import { allowForChat, approvalEnvFor, coveredByChatRules } from '../approval/chatApprovalRules';
-import type { ConversationRuntime } from './sessionTypes';
+} from '../../approval/approvalKey';
+import { allowForChat, approvalEnvFor, coveredByChatRules } from '../../approval/chatApprovalRules';
+import type { ConversationRuntime } from '../sessionTypes';
 
 /**
  * Everything the chat-rule decision needs about one gated call — in the shape

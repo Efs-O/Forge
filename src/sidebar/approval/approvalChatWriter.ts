@@ -1,7 +1,7 @@
 /** Applies an owner's chat-rule card decision and reports a failed save. */
-import type { HostToWebview } from './messageBridge';
+import type { HostToWebview } from '../messageBridge';
 import type { ApprovalOffer } from './approvalMessages';
-import { getLogger } from '../util/logger';
+import { getLogger } from '../../util/logger';
 
 /** The queue supplies the offered keys and the one chat that owns the card. */
 export function applyChatApprovalRule(options: {

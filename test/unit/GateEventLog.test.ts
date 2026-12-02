@@ -15,13 +15,13 @@ import {
   type GateEventCause,
   type GateEventRow,
 } from '../../src/sidebar/gateEventLog';
-import { SECRET_TAINT_REFUSAL_REASON } from '../../src/sidebar/toolApprovalOutcome';
+import { SECRET_TAINT_REFUSAL_REASON } from '../../src/sidebar/approval/toolApprovalOutcome';
 import { ownerOnlySetFor, ownerOnlyToolRefusal, ownerOnlyWriteTargetFor } from '../../src/tools/ownerPaths';
 import { resolveWorkspacePath } from '../../src/util/WorkspacePaths';
 import type {
   ToolApprovalRequestEvent,
   ToolApprovalResolvedEvent,
-} from '../../src/sidebar/toolApprovalEvents';
+} from '../../src/sidebar/approval/toolApprovalEvents';
 import { parseSessionLogRows } from '../../src/sessions/sessionLogRows';
 import { SessionLogCoordinator } from '../../src/sidebar/SessionLogCoordinator';
 import { SessionLogger, sessionsDirectory } from '../../src/sidebar/SessionLogger';
@@ -284,7 +284,7 @@ describe('the gate ledger', () => {
       ['../../src/tools/ownerPaths.ts', "is part of Forge's own files"],
       ['../../src/util/WorkspacePaths.ts', 'Path is outside the workspace'],
       ['../../src/tools/fetchHostApprovals.ts', 'a host not approved in this chat'],
-      ['../../src/sidebar/toolApprovalOutcome.ts', 'dangerous tool denied by policy'],
+      ['../../src/sidebar/approval/toolApprovalOutcome.ts', 'dangerous tool denied by policy'],
     ];
     for (const [rel, wording] of sources) {
       const source = fs.readFileSync(new URL(rel, import.meta.url), 'utf8');

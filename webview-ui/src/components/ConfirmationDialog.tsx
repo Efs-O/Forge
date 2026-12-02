@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import type { ApprovalOffer } from '../../../src/sidebar/approvalMessages';
+import type { ApprovalOffer } from '../../../src/sidebar/approval/approvalMessages';
 
 interface Props {
   toolName: string;

@@ -1,5 +1,5 @@
 /** Keeps an owner-clicked policy rule effective in the current window immediately. */
-import type { ForgeConfig } from '../config/types';
+import type { ForgeConfig } from '../../config/types';
 
 export function createApprovalPolicySession(options: {
   workspaceRoot?: string;

@@ -19,7 +19,7 @@ import type { MidTurnDrainResult } from '../agent/MidTurnInbox';
 import type { CheckinStage } from '../agent/elapsedTimeNote';
 import { createContextTrimState } from '../agent/toolResultContext';
 import type { ToolDispatch } from './ToolDispatch';
-import type { ToolApprovalService } from './ToolApprovalService';
+import type { ToolApprovalService } from './approval/ToolApprovalService';
 import { stripDecision, type ToolFailureTracker } from '../tools/StripTools';
 import type { TurnLifecycle } from './TurnLifecycle';
 import { createOutputBudgetTracker } from '../util/contextBudget';

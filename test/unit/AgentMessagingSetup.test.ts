@@ -14,7 +14,7 @@ import type { ForgeHostFacade } from '../../src/sidebar/ForgeHostFacade';
 import { unattendedConversations } from '../../src/chat/unattendedConversations';
 import { approvalPolicyDecision } from '../../src/approval/approvalPolicyRules';
 import { approvalEnvFor } from '../../src/approval/chatApprovalRules';
-import { ToolApprovalPolicyDenied } from '../../src/sidebar/toolApprovalOutcome';
+import { ToolApprovalPolicyDenied } from '../../src/sidebar/approval/toolApprovalOutcome';
 
 describe('agent bus conversation targeting', () => {
   it('steers the active conversation for an agent sender', async () => {

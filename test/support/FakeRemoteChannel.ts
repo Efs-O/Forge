@@ -6,7 +6,7 @@ import type {
   RemoteSelectionChoice,
   RemoteSelectionControls,
 } from '../../src/remote/types';
-import type { ApprovalDecision } from '../../src/sidebar/approvalMessages';
+import type { ApprovalDecision } from '../../src/sidebar/approval/approvalMessages';
 import { TelegramHelpMessages } from '../../src/remote/TelegramHelpMessages';
 
 export class FakeRemoteChannel implements RemoteChannel {

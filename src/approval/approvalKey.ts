@@ -51,7 +51,7 @@ import {
   type ApprovalKeyContext,
   type ApprovalRequirement,
 } from './approvalKeyGrammar';
-import type { ExitKind } from '../sidebar/untrustedExitPolicy';
+import type { ExitKind } from '../sidebar/approval/untrustedExitPolicy';
 
 /** The rule grammar, re-exported so `chatApprovalRules.ts`, phase 4's policy
  *  loader and the tests all read the key rules through this one module. */

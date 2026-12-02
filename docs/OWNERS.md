@@ -50,7 +50,7 @@ overlaps with an existing owner, extend the owner instead.
 | Ctx bar, HalluMeter bridge, thresholds               | `src/sidebar/ContextBudgetPublisher.ts`  |
 | Per-request usage effects (token bar, output budget, cache stats) | `src/sidebar/requestUsageReporting.ts` |
 | Chat create/switch/close/restore and capacity behavior | `src/sidebar/ConversationTabs.ts` |
-| Resetting approval rules on open or archived conversation tabs | `src/sidebar/ConversationTabApprovals.ts` |
+| Resetting approval rules on open or archived conversation tabs | `src/sidebar/approval/ConversationTabApprovals.ts` |
 | Reposting a pending checkpoint affordance when a tab returns | `src/sidebar/ConversationTabCheckpoints.ts` |
 | Checkpoint actions (Review, Undo, Keep) and what Undo tells the model | `src/sidebar/checkpointActions.ts` |
 | Transcript notes for what the user did to the last turn (Undo, stop) | `src/sidebar/turnEndNotes.ts` |
@@ -93,13 +93,13 @@ overlaps with an existing owner, extend the owner instead.
 | One-shot prompt (compaction, /review)                | `src/sidebar/PromptRun.ts`               |
 | Thinking kwargs, strip, template context             | `src/sidebar/turnModelBehavior.ts`       |
 | Collaborator set handed to turn modules              | `src/sidebar/turnServices.ts`            |
-| Confirmation FIFO, the per-chat Clanker flag's live copy and its announcement | `src/sidebar/ToolApprovalService.ts` |
-| First pending approval event for a conversation (read-through selection) | `src/sidebar/approvalEventLookup.ts` |
-| Approval key and policy details passed to the confirmation queue | `src/sidebar/approvalCallOptions.ts` |
-| Plain-language approval-card offer text | `src/sidebar/approvalMessages.ts` |
-| `/approvals` listing and reset command | `src/sidebar/approvalSlashCommands.ts` |
-| What a non-user approval means (outcome shape, decline text, denial errors) | `src/sidebar/toolApprovalOutcome.ts` |
-| The approval card contract (request/resolved events, sink, the confirmRequest message) | `src/sidebar/toolApprovalEvents.ts` |
+| Confirmation FIFO, the per-chat Clanker flag's live copy and its announcement | `src/sidebar/approval/ToolApprovalService.ts` |
+| First pending approval event for a conversation (read-through selection) | `src/sidebar/approval/approvalEventLookup.ts` |
+| Approval key and policy details passed to the confirmation queue | `src/sidebar/approval/approvalCallOptions.ts` |
+| Plain-language approval-card offer text | `src/sidebar/approval/approvalMessages.ts` |
+| `/approvals` listing and reset command | `src/sidebar/approval/approvalSlashCommands.ts` |
+| What a non-user approval means (outcome shape, decline text, denial errors) | `src/sidebar/approval/toolApprovalOutcome.ts` |
+| The approval card contract (request/resolved events, sink, the confirmRequest message) | `src/sidebar/approval/toolApprovalEvents.ts` |
 | Which chats have read a secret (the flag a later fetch pays for) | `src/tools/exfilTaint.ts` |
 | Unattended conversation registry                      | `src/chat/unattendedConversations.ts` |
 | Agent question: local box + remote answer            | `src/sidebar/UserQuestionService.ts`     |
@@ -126,12 +126,12 @@ overlaps with an existing owner, extend the owner instead.
 | Tool call execution + result formatting              | `src/sidebar/ToolDispatch.ts`            |
 | The one file's diff card after a write (before/after content, hunks, new/deleted) | `src/sidebar/postFileDiff.ts` |
 | Early refusals that stop a tool call before approval (cancelled, bad args, unknown/withheld tool, budget) | `src/sidebar/toolCallPreflight.ts` |
-| Approval gate inputs and verdict for one tool call (shared by serial dispatch and parallel-read preflight) | `src/sidebar/toolApprovalEvaluation.ts` |
+| Approval gate inputs and verdict for one tool call (shared by serial dispatch and parallel-read preflight) | `src/sidebar/approval/toolApprovalEvaluation.ts` |
 | Tool dispatch context and result-message types/helpers | `src/sidebar/toolDispatchTypes.ts`       |
 | Ordered batching of independent read-only tool calls | `src/sidebar/ToolDispatchParallel.ts`     |
 | Grouping consecutive web fetches by distinct host    | `src/sidebar/toolDispatchWebGroup.ts`      |
 | Retired + unknown tool-name answers                  | `src/sidebar/retiredTools.ts`            |
-| Delete approval preview and bounded inventory        | `src/sidebar/deletePreview.ts`           |
+| Delete approval preview and bounded inventory        | `src/sidebar/approval/deletePreview.ts`           |
 | Conversation CRUD pure ops                           | `src/sidebar/ConversationOps.ts`         |
 | Slash command dispatch                               | `src/sidebar/SlashCommandHandler.ts`     |
 | `/link` session picker (Claude registry, Codex thread list, by-hand fallback) | `src/sidebar/linkAgentPicker.ts` |
@@ -709,7 +709,7 @@ overlaps with an existing owner, extend the owner instead.
 | Power tools (sleep, wake timer, WoL info)  | `src/tools/powerTools.ts`             |
 | Denylist (dangerous command filter)        | `src/tools/DenyList.ts`               |
 | Shell command-string extraction and control statement normalization | `src/tools/shellCommandStrings.ts` |
-| User confirmation request + response flow  | `src/sidebar/ToolApprovalService.ts`  |
+| User confirmation request + response flow  | `src/sidebar/approval/ToolApprovalService.ts`  |
 | Tool strip (remove tools from request)     | `src/tools/StripTools.ts`             |
 | Structured output / fallback tool parser   | `src/tools/StructuredOutputParser.ts` |
 | Tool call JSON-fence fallback converter    | `src/tools/ToolCallFallback.ts`       |
@@ -839,7 +839,7 @@ overlaps with an existing owner, extend the owner instead.
 | Policy file read + "one key, one file" rule             | `src/config/PolicyLoader.ts`         |
 | Phase 3 enforcement: policy keys, program names and unapproved hosts config.yaml may no longer hold | `src/config/PolicyLoader.ts` |
 | `Forge: Lock policy.yaml` / `Unlock policy.yaml` — the lock state, read back from the file | `src/config/policyLock.ts` |
-| The card rule: which call leaves the machine, which chat is flagged, and the refusal wording per flag | `src/sidebar/untrustedExitPolicy.ts` |
+| The card rule: which call leaves the machine, which chat is flagged, and the refusal wording per flag | `src/sidebar/approval/untrustedExitPolicy.ts` |
 | Both chat flags (a secret read, outside content) and the transcript re-derivation that fails CLOSED | `src/tools/exfilTaint.ts` |
 | The tool contract: what a registered tool declares (`untrustedResult`, `reachesOut`, `cardTextOnly`, `approvalKey`) | `src/tools/toolContract.ts` |
 | Which shell command reaches a host (`networkReaching`, additive to the classification) | `src/tools/shellPolicy.ts` |
@@ -847,15 +847,15 @@ overlaps with an existing owner, extend the owner instead.
 | The key grammar: how a path compares, what a rule is allowed to name, whether a rule covers a requirement | `src/approval/approvalKeyGrammar.ts` |
 | Human-readable names for approval keys | `src/approval/approvalKeyWords.ts` |
 | The chat's approval rules: what may be stored, the fetch-store split for `net:`, and what clears them | `src/approval/chatApprovalRules.ts` |
-| The chat-rule decision: one gated call in, one verdict out, and the `allow`/`always` writes that follow the owner's click | `src/sidebar/chatRuleApproval.ts` |
-| Chat approval write result and owner-facing message | `src/sidebar/approvalChatWriter.ts` |
+| The chat-rule decision: one gated call in, one verdict out, and the `allow`/`always` writes that follow the owner's click | `src/sidebar/approval/chatRuleApproval.ts` |
+| Chat approval write result and owner-facing message | `src/sidebar/approval/approvalChatWriter.ts` |
 | Owner policy approval matching, unattended allow lists and `/approvals` policy rows | `src/approval/approvalPolicyRules.ts` |
-| Current-window policy rules after an owner click | `src/sidebar/approvalPolicySession.ts` |
-| “Always in this project” write and locked-policy behavior | `src/sidebar/approvalProjectWriter.ts` |
+| Current-window policy rules after an owner click | `src/sidebar/approval/approvalPolicySession.ts` |
+| “Always in this project” write and locked-policy behavior | `src/sidebar/approval/approvalProjectWriter.ts` |
 | Where a chat's Clanker flag lives (its record), the pair the queue reads and writes, and what `/clear` clears | `src/sidebar/chatClanker.ts` |
 | Which program a shell statement reaches a host through, and the key name it gets | `src/tools/shellNetworkPrograms.ts` |
 | Which arguments of a shell command read a secret file, and whether one file can be named | `src/tools/shellSecretReads.ts` |
-| Approval card timeout state, kept apart from the queue | `src/sidebar/approvalTimeoutState.ts` |
+| Approval card timeout state, kept apart from the queue | `src/sidebar/approval/approvalTimeoutState.ts` |
 | Closing the tool calls a reload left running | `src/sidebar/interruptedToolCalls.ts` |
 | `engines`/`model_hosts` schema (programs Forge runs, and the `gpus` a server occupies) | `src/config/engineSchema.ts` |
 | Policy migration YAML node utilities (vscode-free)      | `src/config/policyYamlNodes.ts`      |

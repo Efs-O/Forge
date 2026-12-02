@@ -1,8 +1,8 @@
 import * as fs from 'fs';
 import * as path from 'path';
-import { resolveWorkspacePath } from '../util/WorkspacePaths';
-import { describeGitLineForDelete } from '../tools/gitTrackedStatus';
-import { trashRefusalForPath } from '../tools/trashRefusal';
+import { resolveWorkspacePath } from '../../util/WorkspacePaths';
+import { describeGitLineForDelete } from '../../tools/gitTrackedStatus';
+import { trashRefusalForPath } from '../../tools/trashRefusal';
 
 const DELETE_PREVIEW_LIMIT = 8;
 const DELETE_SCAN_LIMIT = 2_000;

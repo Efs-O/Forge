@@ -9,7 +9,7 @@ import {
   chatClankerRecords,
   NEW_CHAT_CLANKER_NOTICE,
 } from '../../src/sidebar/chatClanker';
-import { ToolApprovalService } from '../../src/sidebar/ToolApprovalService';
+import { ToolApprovalService } from '../../src/sidebar/approval/ToolApprovalService';
 import type { HostActivityEvent } from '../../src/sidebar/HostActivity';
 import type { ForgeConfig } from '../../src/config/types';
 import type { IBackendPool } from '../../src/backend/BackendPool';

@@ -4,7 +4,7 @@ import {
   SECRET_TAINT_REFUSAL_REASON,
   ToolApprovalPolicyDenied,
   toolApprovalResult,
-} from '../../src/sidebar/toolApprovalOutcome';
+} from '../../src/sidebar/approval/toolApprovalOutcome';
 import { isFailureResult, neverRanResult } from '../../src/tools/toolResultView';
 import { getBuiltinDenyList } from '../../src/tools/DenyList';
 import { fetchApprovalFor } from '../../src/tools/fetchHostApprovals';

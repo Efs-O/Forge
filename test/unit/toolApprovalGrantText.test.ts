@@ -4,7 +4,7 @@ import {
   approvalGrantNote,
   formatApprovalWait,
   toolApprovalResult,
-} from '../../src/sidebar/toolApprovalOutcome';
+} from '../../src/sidebar/approval/toolApprovalOutcome';
 
 /**
  * What a gated call says about the human it waited for (BUG-14). The lab's student

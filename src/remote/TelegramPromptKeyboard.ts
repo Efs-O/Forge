@@ -11,7 +11,7 @@
  */
 import { describeError } from '../util/describeError';
 import { resolvedApprovalButton, telegramApprovalKeyboard } from './telegramApprovalKeyboard';
-import type { ApprovalDecision } from '../sidebar/approvalMessages';
+import type { ApprovalDecision } from '../sidebar/approval/approvalMessages';
 
 /**
  * correlationId -> message_id of the prompt that carries its keyboard. Bounded:

@@ -1,5 +1,5 @@
 import { TELEGRAM_CALLBACK_DATA_LIMIT_BYTES } from './telegramInlineKeyboard';
-import type { ApprovalDecision } from '../sidebar/approvalMessages';
+import type { ApprovalDecision } from '../sidebar/approval/approvalMessages';
 
 /**
  * The buttons under a Telegram approval card, and the one button a resolved card

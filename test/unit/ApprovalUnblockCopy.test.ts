@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 const filesThatTeachApprovalPolicy = [
   'src/sidebar/turnContext.ts',
-  'src/sidebar/ToolApprovalService.ts',
+  'src/sidebar/approval/ToolApprovalService.ts',
   'src/sidebar/SlashCommandHandler.ts',
   'src/tools/fileEditTools.ts',
   'config/templates/builtin/execute.njk',
