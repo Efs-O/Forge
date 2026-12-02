@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { isOllamaCloudModel } from '../llm/ModelRouteClassifier';
 import { mergeGroupsIntoModel } from './ConfigResolver';
-import type { ForgeConfig, ModelConfig } from './types';
+import type { ForgeConfig } from './types';
 
 /** What this desktop will render for a laptop (docs/plans/LAPTOP_REMOTE_MEDIA_PLAN.md).
  *  Absent means the five media routes answer 404: a paid backend is served only
@@ -67,7 +67,7 @@ export function validateCloudRelayConfig(
     // but is not a keyed cloud model (or a non-loopback Ollama cloud model)
     // still refuses the whole config.
     if (!entry) continue;
-    const model = mergeGroupsIntoModel(config, entry as unknown as ModelConfig);
+    const model = mergeGroupsIntoModel(config, entry);
     if (model.provider === 'ollama') {
       const host = model.endpoint ? endpointHost(model.endpoint) : '';
       if (!isOllamaCloudModel(model) || !isLoopbackHost(host)) {

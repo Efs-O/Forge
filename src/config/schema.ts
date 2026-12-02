@@ -9,7 +9,6 @@ import { ModelStarterConfigSchema, validateModelStarterConfig } from './modelSta
 import { EnginesSchema, ModelHostsSchema } from './engineSchema';
 import { CloudRelayConfigSchema, validateCloudRelayConfig } from './cloudRelaySchema';
 import { RemoteMediaConfigSchema, validateRemoteMediaConfig } from './remoteMediaSchema';
-import type { ForgeConfig } from './types';
 import { AgentBusConfigSchema, AgentLinksConfigSchema } from './agentBusSchema';
 import { AgentBridgeConfigSchema, refineBridgeControlPort } from './agentBridgeSchema';
 import { ImageSearchConfigSchema } from './imageSearchSchema';
@@ -625,6 +624,6 @@ export const ForgeConfigSchema = z.object(ForgeConfigShape).superRefine((cfg, ct
     DEFAULT_CONTROL_SERVER_PORT,
     ctx,
   );
-  validateCloudRelayConfig(cfg as unknown as ForgeConfig, DEFAULT_CONTROL_SERVER_PORT, ctx);
-  validateRemoteMediaConfig(cfg as unknown as ForgeConfig, ctx);
+  validateCloudRelayConfig(cfg, DEFAULT_CONTROL_SERVER_PORT, ctx);
+  validateRemoteMediaConfig(cfg, ctx);
 });

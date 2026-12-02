@@ -73,7 +73,7 @@ export function splitFlatKey(flatKey: string): { prefix: string; rest: string } 
  *  actually defines it. */
 function flattenCandidateFields(model: ModelConfig): Record<string, unknown> {
   const flat: Record<string, unknown> = {};
-  const asRecord = model as unknown as Record<string, unknown>;
+  const asRecord = model as Record<string, unknown>;
   for (const key of SCALAR_GROUP_KEYS) {
     const value = asRecord[key];
     if (value !== undefined) flat[`scalar.${key}`] = value;
@@ -242,7 +242,7 @@ function stripFlatFields(model: ModelConfig, flatKeys: string[]): ModelConfig {
     if (Object.keys(nextSub).length === 0) delete next[prefix];
     else next[prefix] = nextSub;
   }
-  return next as unknown as ModelConfig;
+  return next as ModelConfig;
 }
 
 /** Build the fully-resolved in-memory config the migration would produce, for

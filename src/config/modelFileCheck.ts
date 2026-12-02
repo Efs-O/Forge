@@ -72,7 +72,7 @@ export function firstMissingModelFile(
   if (!modelName) return undefined;
   const entry = config.models.find((model) => model.name === modelName);
   if (!entry) return undefined;
-  const resolved = mergeGroupsIntoModel(config, entry) as unknown as Record<string, unknown>;
+  const resolved = mergeGroupsIntoModel(config, entry) as Record<string, unknown>;
   const candidates: { field: string; file: string }[] = [];
   for (const field of ['gguf_path', 'llama_server_binary']) {
     const file = resolved[field];

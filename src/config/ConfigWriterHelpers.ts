@@ -271,7 +271,7 @@ export function reconcileModels(doc: YAML.Document, nextModels: ModelConfig[]): 
       continue;
     }
     if (deepEqual(current, model)) continue;
-    const modelObj = model as unknown as Record<string, unknown>;
+    const modelObj = model as Record<string, unknown>;
     const currentKeys = new Set(Object.keys(current));
     for (const key of Object.keys(modelObj)) {
       if (!deepEqual(current[key], modelObj[key]))

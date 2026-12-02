@@ -219,13 +219,15 @@ function withKeyValue(
  * user asked for and never got.
  */
 export function applyTrustPicks(config: ForgeConfig, pickedIds: readonly string[]): ForgeConfig {
-  let next = { ...config } as unknown as Record<string, unknown>;
+  // A switch names its key as a dot-path string, so the copy is walked as an
+  // untyped record and asserted back to `ForgeConfig` on the way out.
+  let next = { ...config } as Record<string, unknown>;
   for (const id of pickedIds) {
     const switch_ = TRUST_SWITCHES.find((entry) => entry.id === id);
     if (!switch_) throw new Error(`unknown trust switch: ${id}`);
     for (const key of switch_.configKeys) next = withKeyValue(next, key.split('.'), true);
   }
-  return next as unknown as ForgeConfig;
+  return next as ForgeConfig;
 }
 
 /**
@@ -245,7 +247,8 @@ export function applyTrustDeclines(
   offeredIds: readonly string[],
   pickedIds: readonly string[],
 ): ForgeConfig {
-  let next = { ...config } as unknown as Record<string, unknown>;
+  // Same dot-path walk as `applyTrustPicks`: untyped in, asserted out.
+  let next = { ...config } as Record<string, unknown>;
   const picked = new Set(pickedIds);
   for (const id of offeredIds) {
     if (picked.has(id)) continue;
@@ -253,5 +256,5 @@ export function applyTrustDeclines(
     if (!switch_ || switch_.defaultOn !== true) continue;
     for (const key of switch_.configKeys) next = withKeyValue(next, key.split('.'), false);
   }
-  return next as unknown as ForgeConfig;
+  return next as ForgeConfig;
 }

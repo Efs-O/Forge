@@ -144,7 +144,10 @@ export function updateConfigFile(
     const targetBefore = (doc.toJS() ?? {}) as Record<string, unknown>;
     const otherState = readYamlMapFile(otherPath);
     const otherBefore = otherState.raw;
-    const before = { ...otherBefore, ...targetBefore } as unknown as ForgeConfig;
+    // Read below only for model names and model references; this pre-write view of
+    // the pair is asserted, not validated, because the pair after the write is
+    // parsed properly by `ForgeConfigSchema.parse` further down.
+    const before = { ...otherBefore, ...targetBefore } as ForgeConfig;
     // Names this file already mentioned: its model entries plus every field that
     // points at a model. A write may re-mention a name it already knew — that is
     // exactly what deleting a model does to `active_model` and
@@ -307,10 +310,8 @@ export function writeConfigSafely(
   // a block the caller named: `agent_links` has a schema default, so a wizard
   // starter that never mentioned it would otherwise replace the owner's
   // `agent_links` in policy.yaml with a default nobody asked for (BL-048 review).
-  const passedKeys = new Set(Object.keys(config as unknown as Record<string, unknown>));
-  const { models, ...rest } = validated as unknown as Record<string, unknown> & {
-    models: ForgeConfig['models'];
-  };
+  const passedKeys = new Set(Object.keys(config));
+  const { models, ...rest } = validated;
   const toPolicy: Record<string, unknown> = {};
   const toConfig: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(rest)) {
