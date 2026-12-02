@@ -43,6 +43,10 @@ import {
 import { removeExcludeLine, type NoteExcludeTarget } from './agentNoteGit';
 import { SKILL_MARKER_FILE } from './agentSkillInstall';
 import { writeFileAtomicSync } from '../../util/atomicWrite';
+import { getLogger } from '../../util/logger';
+import { describeError } from '../../util/describeError';
+
+const log = getLogger();
 
 /** One recorded file: where it is, whether Forge created it, and — when Forge
  *  made git ignore it — the exclude line to take back out with it. */
@@ -149,9 +153,10 @@ export function recordNoteFiles(
   try {
     fs.mkdirSync(path.dirname(registryPath), { recursive: true });
     writeFileAtomicSync(registryPath, registryText(files));
-  } catch {
-    // A registry Forge could not write costs one file left undeleted later; it
-    // is not a reason to fail the note write that just succeeded.
+  } catch (err) {
+    // The registry write is what is lost: without it the next removal does not
+    // know this file is Forge's, so it is left undeleted.
+    log.warn(`[agentNoteRemoval] note registry write failed: ${describeError(err)}`);
   }
 }
 
@@ -249,9 +254,10 @@ function rewriteRegistry(registryPath: string, kept: readonly NoteFileRecord[]):
       return;
     }
     writeFileAtomicSync(registryPath, registryText(kept));
-  } catch {
-    // A registry left behind by a failed cleanup names files Forge already
-    // tried; the removals themselves have all happened by now.
+  } catch (err) {
+    // The registry is left stale: it still names files Forge has already
+    // removed, so a later reader believes work remains.
+    log.warn(`[agentNoteRemoval] note registry rewrite failed: ${describeError(err)}`);
   }
 }
 

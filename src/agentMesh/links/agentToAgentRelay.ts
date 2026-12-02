@@ -13,6 +13,7 @@ import { appendEvent, EXCHANGES_LOG_NAME } from '../state/exchangeLog';
 import { retainVerdict, verdictEventId } from '../state/verdictArtifact';
 import { writeFileAtomicSync } from '../../util/atomicWrite';
 import { getLogger } from '../../util/logger';
+import { describeError } from '../../util/describeError';
 import type { AskAgentRuntime } from './askAgentService';
 import { deliverAgentReply } from './askAgentService';
 
@@ -381,9 +382,10 @@ async function completeRelay(options: {
           detail:
             'the ask was aborted before it answered (withdrawn by a steer, or the window that ran it closed)',
         });
-      } catch {
-        // Nothing the withdrawal can undo: the abort already happened, and a
-        // log failure here must not resurrect the failure notice it replaces.
+      } catch (err) {
+        // The withdrawn row is what is lost: the board can keep this exchange as
+        // `started` until the non-terminal deadline.
+        log.warn(`[agentToAgentRelay] withdrawn terminal row failed: ${describeError(err)}`);
       }
       return;
     }

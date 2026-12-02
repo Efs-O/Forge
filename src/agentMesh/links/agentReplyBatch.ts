@@ -334,7 +334,7 @@ export function makeAgentReplyBatch(deps: AgentReplyBatchDeps) {
           try {
             deps.showWarning(message);
           } catch {
-            /* Transport truth is already known. */
+            // Presentation only, and nothing is hidden: the warn above logged it.
           }
         }
         return true;

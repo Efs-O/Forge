@@ -122,7 +122,8 @@ export function listEligibleDelegationTargets(config: ForgeConfig): EligibleDele
         localWeights: targetUsesLocalWeights(route),
       });
     } catch {
-      // not an eligible delegation target
+      // Eligibility is a probe: a model whose route cannot be resolved is simply
+      // not offered as a delegation target, and the list stays correct.
     }
   }
   return targets;
