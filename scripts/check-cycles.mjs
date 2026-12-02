@@ -281,7 +281,10 @@ export function buildRuntimeImportGraph(rootDir) {
  * the host calls, and the four host files it may still reach are named here.
  * The fourth is phase 4's approval fence: measured by AST the approval group has
  * no runtime edge into the rest of `sidebar/` at all, so it needs no exception
- * beyond importing itself.
+ * beyond importing itself. The fifth is phase 5's conversation fence: measured
+ * by AST the conversation store has thirteen runtime edges into the rest of
+ * `sidebar/`, and all thirteen go through the eleven targets named below — the
+ * two fenced folders and eight root files that own a decision the store needs.
  *
  * @type {{ from: string, to: string, why: string, except?: { to: string, why: string }[] }[]}
  */
@@ -321,6 +324,54 @@ export const FORBIDDEN_EDGES = [
     to: 'sidebar/',
     why: 'the approval service is called by the host and never reaches back into it',
     except: [{ to: 'sidebar/approval/', why: 'the group imports itself' }],
+  },
+  {
+    from: 'sidebar/conversation/',
+    to: 'sidebar/',
+    why: 'the conversation store is called by the host; it reaches the host only through the files named here',
+    except: [
+      { to: 'sidebar/conversation/', why: 'the group imports itself' },
+      {
+        to: 'sidebar/approval/',
+        why: 'resetConversationTabApprovals, which clears the pending approval cards a closing or switching tab leaves behind',
+      },
+      {
+        to: 'sidebar/compaction/',
+        why: 'retainLiveMemoryKeys, the memory keys a closing tab must keep, and compactionPersistedSchema, the compaction shape embedded in a persisted conversation body',
+      },
+      {
+        to: 'sidebar/imageParts.ts',
+        why: 'fenceTextAttachment wraps a pasted text attachment for the transcript, and stripImageParts drops image parts from the slim persisted form',
+      },
+      {
+        to: 'sidebar/checkpointStats.ts',
+        why: 'checkpointReadyMessage, the Keep/Undo affordance reposted when a chat with pending changes returns',
+      },
+      {
+        to: 'sidebar/gateEventLog.ts',
+        why: 'buildGateRefusalRow and GateEventRow, the approval-card rows the session log writes',
+      },
+      {
+        to: 'sidebar/evictionGate.ts',
+        why: 'the eviction rule itself — evictionBlockers, isConversationEvictable, retentionBlockState and remoteEvictionSignals — so gathering the signals and deciding what they mean stay one file each',
+      },
+      {
+        to: 'sidebar/chatProvenance.ts',
+        why: 'chatRowView, withOriginChannel and ChatProvenance, the origin-channel badges a history or search row carries',
+      },
+      {
+        to: 'sidebar/toolSummary.ts',
+        why: 'extractToolDetail, the tool-call detail the webview shows on a transcript row',
+      },
+      {
+        to: 'sidebar/pinSchemas.ts',
+        why: 'codingTipsPinSchema and forgeInstructionsPinSchema, the pinned-instruction shapes the conversation schema embeds; they stay in this leaf module so the pin modules do not cycle back through sessionTypes',
+      },
+      {
+        to: 'sidebar/planStatus.ts',
+        why: 'PLAN_STATUSES and canonicalPlanStatus, which validate the plan status a conversation persists',
+      },
+    ],
   },
 ];
 
