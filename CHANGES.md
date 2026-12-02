@@ -1,5 +1,52 @@
 # Forge — Recent Changes
 
+## 0.17.244
+
+**A chat can work in its own git worktree.** Two agents in one window no longer
+share one folder. Create a worktree with `git worktree add`, then open a chat
+in it: `forge.sh say <name> --new --folder <worktree>` from outside Forge, or
+`message_chat action:"new"` with `folder` from a Forge chat. A chat opened from
+a work-folder chat stays in that folder. The chat's reads, writes, searches,
+`shell` commands, git tools, FORGE.md, prompt and session log all use the
+worktree. A write, a `shell` cwd, or a `stage`/`commit`/`branch` aimed at the
+window's folder is refused before any approval card, including through a
+junction or symlink inside the worktree and a `/n/...` path spelling. The folder
+is checked when the chat opens, and again at every turn. A chat whose worktree
+was removed refuses its next turn and says to start a new chat. The
+code-intelligence tools (`code_intel`, `search_codebase`, `rename_symbol`,
+`apply_code_action`, `format_file`) follow the window's folder, so a
+work-folder chat does not offer them. Its prompt points to `grep_search`,
+`find_files`, and `tsc`/`eslint` through `shell` instead. The chat header shows
+the worktree's name, with its full path as a tooltip. Chats without a work
+folder behave exactly as before.
+
+**An owner switch opens every new chat in Clanker.** Set
+`approvals.clanker_new_chats` in `~/.forge/policy.yaml`. It covers every chat you
+open: the new-chat button, `/new`, and the chat `/clear` empties. A chat that a
+tool opens keeps its parent's rule. Without the key, nothing changes.
+
+**Antigravity is a peer agent.** `ask_agent` can ask the Antigravity CLI
+(`agy`), configured with `agent_bus.antigravity_cli`, `agent_bus.antigravity_model` and
+`agent_bus.antigravity_effort`. `forge.sh` accepts `antigravity` as a sender,
+and the agent note and bus README name it. A chat that holds an IDE-origin
+link refuses an Antigravity resume, which would otherwise overwrite the link.
+
+**Bus fixes.**
+- The answer a chat writes when a background job it started finishes now
+  reaches the agent that asked. Before, it stayed in the chat.
+- `forge.sh` no longer treats a busy Forge window as closed. Before, a window
+  that was too slow for the probe could make `say --new` open its chat in
+  another window. The client now refuses and names the silent window.
+
+**Removed: the experimental WhatsApp transport**, with its `baileys`
+dependency. Stored remote state that still holds WhatsApp rows loads with
+those rows dropped, instead of failing as a whole. `js-yaml` is gone too:
+policy loading uses `yaml`.
+
+**Write failures are logged.** Writes that empty `catch` blocks used to hide
+now reach the log: across sessions, remote, jobs, the agent mesh, the backend
+and the sidebar.
+
 ## 0.17.243
 
 **0.17.242 was never published.** Its tag was cut locally and never pushed, so
