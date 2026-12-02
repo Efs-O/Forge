@@ -1,35 +1,8 @@
 /**
- * The two path rewrites a remote media job's result text goes through
- * (docs/plans/LAPTOP_REMOTE_MEDIA_PLAN.md phase 2, criterion 8: no desktop path
- * crosses to the laptop).
- *
- * The desktop's own tool writes the result text, and the text is worth keeping:
- * the size, the backend, the time. What is not worth keeping is the path it
- * names. `<globalStorage>/remote-media/<id>/out/fox.png` lives under the
- * desktop's user folder: it does not exist on the laptop, it leaks the desktop's
- * user name, and "To inspect it, call view_image on that path" sends the
- * laptop's model to a file it cannot read. So the desktop rewrites its paths to
- * bare file names on the way out (`desktopPathsToNames`, called in
- * `remoteMediaJobs.ts`), and the laptop rewrites those names back to its own
- * paths on the way in (`namesToLaptopPaths`, called in `remoteMediaTools.ts`).
- *
- * Both are pure string rewrites: no file system, no configuration, no imports.
- * That is why they live in one file — each side of the relay can be tested
- * without the other, and the pair of rules is the whole contract. `toolResultText`
- * belongs to the same step: the desktop's side reads a handler's answer, which is
- * not always a string, before it can rewrite the paths in it.
- *
- * Why the rules are the way they are:
- *
- * - **The job folder is matched literally; only what follows it is scanned.**
- *   A job folder contains spaces (`C:/Users/efso office/AppData/...`), so a path
- *   cannot be found by scanning a word. `jobDir` is compared as text (any case,
- *   either separator), and the match runs on to the first character a path
- *   cannot contain.
- * - **A name is only rewritten where it stands alone.** `myfox.png` and
- *   `fox.pngx` are not the file `fox.png`, and a name inside a laptop path this
- *   function already wrote (`smoke-195/fox.png`) must not be rewritten twice.
- * - **A sentence-final period is punctuation, not part of a file name.**
+ * Rewrite remote media result paths at each relay boundary: desktop paths become
+ * bare names, then the laptop restores its local paths. These pure string
+ * rewrites retain result details without leaking desktop paths; names must stand
+ * alone, and job-directory matching must handle spaces and either separator.
  */
 
 /**
