@@ -71,10 +71,7 @@ export function editModelField(
  * with it, in ONE atomic write — no disk deletion here. The panel's native
  * confirm prompt is built from `referenceRemovalNote` and must be shown first.
  *
- * The references used to survive this delete silently: an entry of the laptop
- * cloud list or an alias key left pointing at a model that no longer exists
- * then refused every later config write, which is how the 2026-10-27 llama.cpp
- * switch failed at 08:04. `active_model` and `jobs.default_model` are
+ * Remove aliases and cloud-list references with the entry to keep future config writes valid. `active_model` and `jobs.default_model` are
  * deliberately NOT rewritten — a delete must not guess a replacement model — and
  * a config that still names the removed model there loads with a warning
  * instead of failing.
