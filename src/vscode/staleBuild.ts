@@ -6,18 +6,10 @@ import { getLogger } from '../util/logger';
 /**
  * "This window is running an older Forge than the one on disk."
  *
- * VS Code swaps a newly installed extension in only at a window reload, so a
- * window that has been open since before an upgrade keeps executing the old
- * build while the machine has the new one. On 2026-10-27 that was the real
- * cause of a failed 08:04 job: the config was fine for the installed build
- * (0.17.87, which had the fix), but the window running the job had loaded
- * 0.17.86 the night before and nothing said so. The job reported a config
- * validation error, and the owner spent the morning on the wrong thing.
- *
- * The check is recomputed at every call and never stored (the versions change
- * under a running window): at a scheduled job start, and when a config load or
- * write fails. Those are the two moments where a stale build explains a failure
- * that would otherwise be blamed on the config.
+ * VS Code activates an updated extension only after reload, so an open window
+ * can run an older build than the files on disk. Recompute this check at job
+ * start and after config load/write failures; do not cache versions that can
+ * change under a running window. (see 249415a4)
  */
 
 /** The extension id Forge is installed under; its folder name in the VS Code

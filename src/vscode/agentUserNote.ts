@@ -18,19 +18,14 @@ import {
 
 /**
  * The user-wide copy of the agent note: the same marked section, in the three
- * places a coding agent reads before any workspace is in play — `~/.claude/
- * CLAUDE.md` for Claude Code, `~/.codex/AGENTS.md` for Codex, and
- * `~/.gemini/config/GEMINI.md` for Antigravity (verified 2026-12-02: both the
- * `agy` CLI and the Antigravity IDE load that file; `~/.gemini/GEMINI.md` is
- * Gemini CLI's own and Forge never reads or writes it).
+ * places a coding agent reads before a workspace is in play: Claude's
+ * `~/.claude/CLAUDE.md`, Codex's `~/.codex/AGENTS.md`, and Antigravity's
+ * `~/.gemini/config/GEMINI.md`. Gemini CLI uses the separate
+ * `~/.gemini/GEMINI.md`, which Forge never reads or writes.
  *
- * Why it exists: the workspace note only reaches an agent that opens a Forge
- * workspace. A Claude Code, Codex or Antigravity session started somewhere else
- * (a scratch folder, a home directory, a clone Forge never bootstrapped) never
- * sees it and so never learns it can message, steer or stop a Forge chat. All
- * three files get the section — they are different agents' user files, so the
- * `@AGENTS.md` import trick that keeps a workspace's `CLAUDE.md` from holding
- * the text twice has nothing to do here.
+ * Installs the note in user-scoped files so sessions outside a Forge workspace
+ * can learn about the agent mesh. These files belong to separate agents, so
+ * workspace `@AGENTS.md` imports cannot share the text.
  *
  * One of the three is a guest. `~/.claude/` and `~/.codex/` are created when
  * missing, because running this command is the consent; `~/.gemini/config/` is
