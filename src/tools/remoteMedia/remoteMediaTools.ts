@@ -1,31 +1,4 @@
-/**
- * The laptop's `generate_image` and `upscale_image`, aimed at the desktop
- * (docs/plans/LAPTOP_REMOTE_MEDIA_PLAN.md phase 2).
- *
- * These are not copies of the desktop tools. The desktop builds each job from
- * its own factory and hands the laptop the resulting **definition** in
- * capabilities `tools[]`, so the argument schema this laptop shows its model has
- * exactly one owner: the desktop tool that runs the job. A desktop upgrade that
- * adds an argument reaches the laptop's model with no laptop edit and no second
- * schema to keep in sync.
- *
- * What lives here, and why it has to be here:
- *
- * - **The capabilities cache is memory-only.** A stale cache would advertise a
- *   tool the desktop stopped serving, and the cost of getting it wrong is a GPU
- *   render the owner did not ask for. It is filled on activation and re-read
- *   whenever the config's relay changes; `enabled: false` clears it.
- * - **Inputs are read on this laptop and uploaded by name**
- *   (`remoteMediaInputs.ts`). The desktop never sees a laptop path: it gets bare
- *   file names in `inputs[]`, and the same bare names in the arguments, so a
- *   desktop workspace path can never be invented from the laptop side (and vice
- *   versa, which is what criterion 8 tests). The names are made unique per job,
- *   and an output that would overwrite one of its own references is refused
- *   before the job is sent: those two are collisions only this laptop can see.
- * - **The saved file is the laptop's.** Every destination goes through
- *   `beforeMutate`, so Keep/Undo covers a desktop render exactly as it covers a
- *   local one.
- */
+/** Registers laptop `generate_image` and `upscale_image` from desktop-provided schemas. Inputs upload by unique filename, capabilities remain memory-only, and output writes go through `beforeMutate` for Keep/Undo. */
 import * as fs from 'fs/promises';
 import * as path from 'path';
 import {

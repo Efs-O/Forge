@@ -1,27 +1,4 @@
-/**
- * The laptop side of a remote media job's paths
- * (docs/plans/LAPTOP_REMOTE_MEDIA_PLAN.md phase 2, criteria 7 and 8).
- *
- * Everything here is the boundary between this machine's files and a desktop
- * that cannot see them: which arguments are files, what they are called on the
- * wire, what a rendered file may overwrite here, and where it lands. It lives
- * apart from the tool registration because it is the half that can destroy the
- * owner's work — a reference image replaced by the render that read it — and a
- * refusal the laptop raises costs nothing, while the same one on the desktop
- * costs a finished render.
- *
- * Two rules the desktop cannot enforce for us:
- *
- * - **One name is one file.** The desktop keys the inputs it receives by name,
- *   so `a/x.png` and `b/x.png` would both arrive as `x.png`, collapse into one
- *   file, and cost the model a reference it asked for without saying so. Names
- *   are made unique per job instead: `x.png`, `x-2.png`, `x-3.png`.
- * - **An edit never overwrites its source.** The desktop's own tool refuses an
- *   output that is one of its references (A22 in `generateImageTool.ts`), but it
- *   cannot see that collision over the relay: there the reference is a bare name
- *   in `inputs[]` and the output is a path in the laptop's workspace, and only
- *   this laptop knows they are the same file.
- */
+/** Resolves laptop-side relay paths and file inputs; names are unique per job, and an output that aliases a source file is refused before upload. */
 import * as fs from 'fs/promises';
 import * as path from 'path';
 import {

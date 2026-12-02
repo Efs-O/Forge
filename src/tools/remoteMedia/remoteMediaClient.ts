@@ -1,22 +1,4 @@
-/**
- * The laptop's half of the desktop media relay
- * (docs/plans/LAPTOP_REMOTE_MEDIA_PLAN.md phase 2): the five calls the contract
- * in `src/media/remoteMediaContract.ts` defines, and nothing else.
- *
- * Three rules hold the file together, because the other end is another machine
- * that may be asleep, offline, or a Forge build without these routes:
- *
- * - **One attempt, no retry.** A job POST costs the desktop a GPU spin-up, so a
- *   transport failure is reported, never re-sent: a retry loop here could pay
- *   for the same render twice. The owner re-asks; `remoteMediaTools.ts` does not
- *   fall back to a local engine either, because a laptop has none.
- * - **A desktop that refused says so in its own words.** Any non-2xx with a JSON
- *   `error` is surfaced verbatim — the queue-full text, the not-listed
- *   approval text, `media relay is off` — so the laptop never paraphrases a
- *   policy it cannot see.
- * - **A cancelled caller is not a dead desktop.** An abort propagates unchanged;
- *   only a failure with no abort behind it is the unreachable text.
- */
+/** Laptop client for the desktop media relay. Job requests are attempted once with no local fallback; desktop refusals and caller aborts are surfaced unchanged. */
 import * as fs from 'fs/promises';
 import * as path from 'path';
 import {
