@@ -48,26 +48,9 @@ interface Bubble {
 type BlockState = 'none' | 'streaming' | 'finished' | 'narrated';
 
 /**
- * A turn's chat bubbles: the agent's words, one bubble per text block, with the
- * status footer and any inline Stop button only on the newest.
- *
- * Telegram never moves a message, so a separate status message was left
- * stranded above every bubble sent after it. The footer instead travels with
- * the newest bubble: when a new bubble starts, the old one is edited to its
- * words alone, which also takes its keyboard away.
- *
- * Every send is rendered from a bubble's own fields at send time, and the
- * target message id is read off that same object. A block boundary replaces
- * the current bubble object rather than clearing it, so an update composed for
- * the old bubble can only ever land on the old message: there is no shared
- * buffer for the next bubble to inherit.
- *
- * A question board or an approval card stops the turn while the owner reads it.
- * `suspend()` takes the working line off the newest bubble and draws nothing
- * until `resume()` reopens it below the board, because Telegram never moves a
- * message: a footer left where it was would sit above the buttons, out of
- * sight, and an edit in place would put it back under them while the owner is
- * still answering.
+ * Render each text block as its own bubble and keep status and Stop controls on
+ * the newest. Bubble-local state prevents delayed edits from landing on a new
+ * message; suspend/resume keeps status below question and approval boards.
  */
 export class RemoteLiveBubble {
   private current: Bubble;

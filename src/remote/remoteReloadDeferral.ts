@@ -39,29 +39,9 @@ export function remoteTurnsInFlight(deps: {
 }
 
 /**
- * Put off a transport restart until every remote turn ends.
- *
- * The owner's phone is mid-answer: stopping now throws away a turn that was
- * already working, and the request comes back as "interrupted by a config
- * reload" with the work lost. `dispose()` and any later ask both end the wait
- * early and for the right reason:
- *
- * - `superseded` on abort: this window is going away, and `dispose()`'s own
- *   serialized stop takes the transports down whatever this turn does.
- * - `superseded` once `superseded()` answers true: a later ask is already queued
- *   behind this one on the same lifecycle chain, and it will do the restart with
- *   its own config — which is the config to apply. Turning `remote.enabled` off,
- *   or replacing a provider's token, is exactly such an ask, so it is never held
- *   behind a turn it was meant to interrupt.
- *
- * The caller decides what counts as "later", and it cannot decide it by
- * comparing configs: production asks twice with the one object `getConfig()`
- * returns, so only a request counter tells a later ask from the one being
- * waited on.
- *
- * A stop that must be immediate — `remote.enabled: false`, `hostedElsewhere`,
- * `dispose()` — does not wait here at all: none of them is "the same transports
- * with new settings", so the caller decides that before reaching this function.
+ * Defer transport restarts until remote turns finish, unless disposal or a
+ * superseding request requires an immediate stop. The caller identifies later
+ * requests with a counter, since config objects may be reused.
  */
 export async function waitForRemoteTurnsToEnd(deps: {
   /** The chats still being worked on, read fresh on every pass. */

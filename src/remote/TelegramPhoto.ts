@@ -48,10 +48,8 @@ export async function sendTelegramPhoto(
   const post = async (method: 'sendPhoto' | 'sendDocument'): Promise<Response> => {
     const form = new FormData();
     form.append('chat_id', chatId);
-    // Trim in code points, not UTF-16 units: `.slice(0, 1024)` can cut an
-    // emoji pair and send a lone surrogate, which arrives as U+FFFD. The
-    // sender and `send_file`'s caption guard must count the same way
-    // (audit F5, 2026-10-03).
+    // Match `send_file`'s code-point limit so trimming cannot split an emoji.
+    // (see 3c093fc5)
     form.append('caption', sliceCodePoints(caption, MAX_CAPTION_CHARS));
     form.append(
       method === 'sendPhoto' ? 'photo' : 'document',

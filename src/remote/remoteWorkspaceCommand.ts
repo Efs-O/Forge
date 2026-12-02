@@ -246,12 +246,8 @@ export async function switchWorkspaceCommand(
   const refused = context.workspacePreflight?.(alias, event.channel);
   if (refused) return { kind: 'rejected', reason: refused };
   if (!blocked && wanted) {
-    // A mode typed by hand, and nothing this switch would cut: one command and
-    // it happens, exactly as it always has. With no typed mode the owner has
-    // not said which of the two moves they want, so the keyboard asks — idle or
-    // busy alike. The owner's own run on 2026-10-30 is why: they picked a
-    // workspace from the list while nothing was running, got `replace` at once,
-    // and never saw the new-window choice that would have kept their window.
+    // Honor an explicit mode. Without one, ask which switch behavior the owner
+    // wants, even when idle.
     return runWorkspaceSwitch(alias, event.channel, event.chatId, context, mode);
   }
   // No mode typed, so the owner is asked — and asked about what each answer

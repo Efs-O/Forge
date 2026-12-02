@@ -1,23 +1,8 @@
 /**
- * Closing a VS Code window from the phone.
- *
- * Two files in `remote-windows/`, and no more: the phone writes
- * `<windowId>.close-request.json`, the window it names reads its **own** file on
- * its own 5 s watch, and the outcome lands in `<windowId>.close-result.json` for
- * the window holding the lease to report — because a window that is not serving
- * cannot message the phone. They are files rather than fields of
- * `remote-state-v2.json` so a state write by any build cannot reach them.
- *
- * Every refusal is a fact only the target knows: whether it holds the lease
- * (closing it would leave the phone dark until someone reloads), whether it has
- * unsaved editors (`workbench.action.closeWindow` would open a modal save prompt
- * and leave the window open while the phone thinks it closed), and whether it is
- * busy — a running turn, a job, a delegated CLI agent or a pending approval.
- *
- * **Forge never closes a window on its own initiative and never force-closes.**
- * Both files expire at 60 s: a request nobody consumed never closes a window
- * late, and a result nobody could deliver dies with the tap that caused it
- * instead of arriving minutes later.
+ * The phone writes a close request for the target window; that window checks its
+ * own lease, unsaved editors and activity before acting. Forge never closes a
+ * window on its own initiative or force-closes it. Requests and results expire
+ * after 60 s; the serving window reports the outcome to the phone.
  */
 import * as fs from 'fs/promises';
 import * as path from 'path';

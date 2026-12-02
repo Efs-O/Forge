@@ -54,29 +54,9 @@ export class TelegramPromptKeyboard {
   }
 
   /**
-   * Replace a resolved prompt's Approve/Deny row with a single disabled button
-   * naming the outcome, so the row stays visible instead of vanishing.
-   *
-   * `keyboardMessageIds` is what the approval bridge recorded from every send
-   * that carried a keyboard for this correlation id — a republished gate leaves
-   * more than one, and a keyboard Telegram never takes back is a button that
-   * still looks pressable. The id remembered here for the correlation id is
-   * folded in as well, so a bridge that lost track of one chunk still gets it
-   * greyed out.
-   *
-   * The remembered correlation entry is dropped either way: this is the method
-   * that clears it for a resolved prompt, and it must not blank the button it
-   * just resolved.
-   *
-   * `decision` is the answer as the four choices every surface uses, carried
-   * down from the bridge that has it. Without it a card allowed for the chat
-   * reads `Approved ✓`, which says nothing was remembered when a rule was just
-   * written.
-   *
-   * Throws when an edit failed, naming both the resolved-button failure and the
-   * empty-keyboard fallback's failure when that failed too — a swallowed
-   * failure here means the user keeps staring at a live Approve button with no
-   * sign that anything went wrong.
+   * Replace all resolved Approve/Deny keyboards with a disabled outcome button,
+   * then clear the remembered correlation. Throws if both the resolved-button
+   * edit and its empty-keyboard fallback fail; never hide a still-pressable card.
    */
   async resolve(
     chatId: string,

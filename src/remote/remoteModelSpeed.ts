@@ -73,11 +73,8 @@ function parseSpeedSnapshot(value: unknown, expectedModel: string): ModelSpeedSn
   const timings = status['last_timings'];
   if (typeof timings !== 'object' || timings === null) return undefined;
   const fields = timings as Record<string, unknown>;
-  // The measurement time belongs with the numbers it describes, so it is read
-  // from inside `last_timings` and nowhere else. Strata 0.1.50 has no
-  // top-level `at` at all — that is why `/speed` answered "unavailable" on
-  // 2026-10-27 while the engine was up and serving: the fixture had invented a
-  // top-level field the real `/v1/status` never sends.
+  // Read the measurement time from `last_timings`; Strata does not send a
+  // top-level `at`. (see 249415a4)
   const at = normalizeTimestamp(fields['at']);
   if (at === undefined) return undefined;
   const predictedPerSecond = positiveFinite(fields['predicted_per_second']);

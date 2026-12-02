@@ -1,16 +1,7 @@
 /**
- * The two halves of a workspace switch that the departure record alone cannot
- * cover, both learned from one silent failure: `/new` recorded the handoff,
- * stopped this window's transports, and called `vscode.openFolder` — which
- * *focused the window that already had that folder open* instead of reloading
- * this one. Nothing reloaded, so nothing ran the activation-time claim, and the
- * transport lease had already been released. No window served the chat, and the
- * chat was told only "switching…".
- *
- * So: a running window watches for a handoff addressed to it and claims it
- * without a restart, and the window that started the switch undoes it if
- * nobody claims. One of the two always fires — the chat is never left in the
- * silence between two windows.
+ * A running target window claims its handoff without restarting; the source
+ * window rolls back if no target claims it. This keeps the chat served across
+ * workspace switches. (see 5f55b6be)
  */
 
 import * as fs from 'fs/promises';
@@ -23,13 +14,9 @@ import type { RemoteRequestStore } from './RemoteRequestStore';
  * a new window may not exist yet, so a 20 s timer used to fire while the target
  * was still starting and the source took the chat back out from under it.
  *
- * 90 s is the floor, not a guess: the worst open→activation measured
- * 2026-10-29 was 73 s on a project this machine had not opened recently
- * (`docs/reports/WORKSPACE_SWITCH_PHASE0_TIMINGS.md`), and activation happens
- * **before** the remote store loads, the lease is taken and the handoff is
- * claimed. The same run produced `TAKEOVER_CLAIM_DEADLINE_MS`, which is derived
- * from the same numbers; phase 2's live two-window run measures open→claim end
- * to end and finalises both.
+ * 90 s covers the measured 73 s worst-case open-to-activation delay. Activation
+ * precedes store load, lease acquisition and claim, so this deadline must cover
+ * the full startup path. `TAKEOVER_CLAIM_DEADLINE_MS` uses the same bound.
  */
 export const NEW_WINDOW_ROLLBACK_MS = 90_000;
 

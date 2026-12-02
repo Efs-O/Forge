@@ -1,24 +1,7 @@
 /**
- * The phone's half of the window files: `/workspace windows`, its `✕` per row,
- * `/workspace cap`, and `/workspace close <n>` for a transport without choice
- * buttons.
- *
- * All three live under `/workspace` rather than as new commands, so the help
- * inventory `DocClaimsDrift.test.ts` compares against `remoteHelpText.ts` gains
- * no new command word — and that also means the words `windows`, `cap` and
- * `close` cannot name a workspace alias, the same way `list` already cannot.
- *
- * **Owner-only, and only for an unlocked session**: this module is reached from
- * `handleRemoteCommand`, which runs behind `applyRemoteAuthGate` — a locked chat
- * is challenged before any command executes, and a contact never reaches it at
- * all (`TelegramContactService.handleNonOwner` answers every non-owner text
- * before the command list). The list is never offered to a contact, so a contact
- * cannot even learn which projects the owner has open.
- *
- * Close is a *request*, never an act: this writes a file and says so. The target
- * window decides for itself on its own 5 s watch (see `RemoteWindowClose.ts`),
- * because only it knows whether it holds the lease, has unsaved editors, or has
- * something running.
+ * Owner-only workspace window list, cap and close-request commands. Close only
+ * writes a request; the target window checks its lease, unsaved editors and
+ * activity before acting. Locked chats and contacts cannot reach this surface.
  */
 import { isWindowListSelection, type RemoteWindowSurface } from './RemoteWindowRegistry';
 import type { RemoteRequestStore } from './RemoteRequestStore';

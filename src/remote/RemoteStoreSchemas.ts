@@ -280,31 +280,9 @@ function isRetiredChannelRow(entry: unknown): boolean {
 }
 
 /**
- * Drop every row a retired transport wrote, before the stored document is
- * parsed.
- *
- * Both stored files fail closed: a row this build cannot name makes `parse`
- * throw, and the whole file then fails to load — for the remote state file
- * that is no queue, no bindings and no outbox on a machine that had all
- * three. So narrowing the channel enum alone would have turned a removed
- * transport into data loss for everybody. The retired rows come out of the
- * raw JSON first, and the schema keeps its strict shape.
- *
- * Which arrays carry a channel is a fact about the stored shape, not about
- * the caller, so this walks every top-level array of the document and drops
- * the elements naming a retired channel. That is `requests`,
- * `sessionQuestions`, `outbox`, `bindings`, `selections` and
- * `workspaceHandoffs` for v2, plus `requests`, `outbox` and `bindings` for
- * v1, and `entries` for the audit log. `controlReceipts` and the contact
- * arrays carry no channel field, and no channel field sits inside a nested
- * array, so a walk that stops at the top level reaches all of them and
- * nothing else. `cursors` keys are left alone: the only key ever written is
- * `telegram:update-offset`, so no retired channel has ever appeared in one.
- *
- * Anything else passes through unchanged — a non-object included — so a file
- * malformed in another way still fails to parse exactly as it did before.
- * When nothing matched, the input comes back, so the ordinary path allocates
- * nothing.
+ * Remove retired-channel rows from top-level stored arrays before strict
+ * parsing; otherwise one obsolete row would reject the entire state file. Keep
+ * unrelated and malformed values unchanged so other schema errors still fail.
  */
 export function dropRetiredChannelRows(raw: unknown): unknown {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return raw;

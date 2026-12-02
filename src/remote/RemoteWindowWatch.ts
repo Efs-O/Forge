@@ -1,29 +1,8 @@
 /**
- * This window's own 5 s watch — the timer that keeps a window honest about a
- * handoff it was meant to serve.
- *
- * The coordinator's poll fires only when the shared state file's modified time
- * changes (`RemoteHandoffCoordinator.ts`), so a window that lost the lease race
- * once would never look again: releasing a lease does not touch that file. This
- * watch is per window rather than per state file, and it re-attempts the lease
- * take and the claim while a handoff addressed to this workspace is still
- * pending and this window is not serving the phone.
- *
- * It arrives with phase 2 of `docs/plans/TELEGRAM_WORKSPACE_SWITCH_SAFETY_PLAN.md`
- * because phase 2 depends on it: without it a window that cannot get the lease
- * at activation leaves its chat silent until somebody reloads. Phase 3 adds the
- * `remote-windows/<windowId>.close-request.json` read to this same interval, so
- * a window has exactly one watch to dispose of, and the close-result read the
- * serving window owes the phone rides on the same tick.
- *
- * Phase 3's come-back rides on the same tick: when nothing was handed to this
- * window and it is not serving, the watch tries to take the transports back, in
- * case the window that was answering the phone closed and nobody else is still
- * trying. It says nothing while it is waiting for a window it asked to be
- * opened, so a switch's target keeps its whole claim window.
- *
- * Single-flight on purpose: `takeOver` now runs past the 20 s stale horizon, so
- * 5 s ticks would otherwise stack overlapping retry loops inside one window.
+ * A per-window 5 s watch retries handoff claims and transport recovery after a
+ * lease race, and handles close requests and results on the same tick. It stays
+ * quiet while waiting for a target window; retries are single-flight because
+ * takeover may outlast the tick interval.
  */
 import { globalBusyReason } from './remoteCommandShared';
 import { windowDirectory } from './RemoteWindowRegistry';

@@ -1,28 +1,8 @@
 /**
- * How many VS Code windows this machine has open, on Windows.
- *
- * The window files in `remote-windows/` only list windows that have Forge in
- * them, so a cap built from them alone can be undercut by every plain VS Code
- * window the owner has open — and those windows cannot be closed from the phone
- * at all, so the refuse message has to say how many Forge counted and how many
- * it merely saw. On Windows that second number comes from the OS: `EnumWindows`
- * with `GetWindowThreadProcessId`, filtered to the Electron window class
- * `Chrome_WidgetWin_1`, visible, with no owner window, and belonging to
- * `Code.exe` **or** `Code - Insiders.exe` — counting only one image name would
- * report the wrong number on an Insiders install.
- *
- * There is no join by pid: every top-level window of one VS Code instance
- * belongs to the same main process, so the OS count cannot be matched to a
- * window file window by window. The files supply the names and the Close
- * buttons; the OS supplies the total.
- *
- * The enumeration runs in a spawned `pwsh` (with `powershell` as the fallback
- * for a machine that has Windows PowerShell but not PowerShell 7), because
- * `Add-Type` is the only way to reach the Win32 calls. A spawn that hangs is
- * killed by `spawnAndWait`'s timeout, and `dispose()` aborts one that is still
- * running, so nothing outlives the window that started it. A hung or failed
- * probe is not an error the phone sees: the caller degrades to the window files
- * and says that is what it counted.
+ * Count visible Windows VS Code windows through Win32, including Insiders, so
+ * the remote window cap also accounts for windows without Forge. Window files
+ * provide Forge identities; the OS provides the total. The timed, abortable
+ * probe degrades to the file count on failure and reports that limitation.
  */
 import { ExecCommandError, spawnAndWait, type SpawnResult } from '../util/processSpawn';
 

@@ -18,10 +18,8 @@ const RATE_LIMIT_STATUS = 429;
 const MAX_RATE_LIMIT_RETRIES = 3;
 const MAX_RETRY_AFTER_MS = 60_000;
 /**
- * A call that has not answered by then is on a dead connection, not a slow
- * server. Without a bound, a socket that dropped silently held `getUpdates`
- * for minutes (2026-10-05, 17:02-17:06): nothing the user sent, Stop
- * included, reached Forge until the OS gave up on it.
+ * Bound calls so a dead connection cannot stall polling and block messages,
+ * including Stop. (see 44304619)
  */
 const TELEGRAM_CALL_TIMEOUT_MS = 30_000;
 /** A long poll is answered after its own `timeout`; this is the margin past it. */

@@ -252,31 +252,9 @@ async function everyEnabledLeaseIsHeld(
 }
 
 /**
- * Come back into service (plan phase 3, named by the review of `64562cb5`).
- *
- * A window that lost the lease race and whose handoff record went away had no
- * transports and no way back except a reload or a new switch, because
- * `RemoteStartRetry` has always answered a lease refusal with "another window
- * serves this chat" and never retried one. When the window that **was** serving
- * closes, its lease goes stale at the 20 s horizon and any window that is
- * **still trying** can take it — and only this window's own 5 s watch is still
- * trying, because the watch stops with the record and this is the one timer a
- * window keeps whatever a switch or a claim did to the others. The watch does
- * not call this while it is waiting for a window it asked to be opened
- * (`WindowWatchDeps.waitingForTargetWindow`), so a `new-window` target keeps its
- * whole claim window instead of having the phone taken back a tick after it was
- * promised.
- *
- * It goes through `takeTransportsForActivation`, so a `RemoteLeaseError` is
- * swallowed here: a window whose lease is live elsewhere is not serving and is
- * not wrong, and reporting it every tick is the log spam the plan's second pass
- * asks to avoid — nothing reaches the phone either way. It asks `FileLease.isHeld`
- * first (`everyEnabledLeaseIsHeld`), so the ordinary case — a live window signing
- * its lease — returns before any lease attempt, and therefore before
- * `startTransport`'s `reconcileDeadClaims` write: a window that is merely waiting
- * writes nothing, logs nothing and says nothing every tick. `dispose()` aborts the
- * wait, and `TAKEOVER_RACE_DEADLINE_MS` bounds an attempt that does run to one
- * retry, so a tick that gets nothing costs two seconds and starts nothing.
+ * Retry transport takeover after a lost lease or departed handoff. Do nothing
+ * while another window holds the lease or this window awaits a requested target;
+ * abort on disposal and bound each attempt to one retry. (see 64562cb5)
  */
 export async function comeBackIntoService(
   deps: WorkspaceHandoffRuntimeDeps,

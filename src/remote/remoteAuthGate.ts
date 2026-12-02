@@ -99,11 +99,8 @@ export async function applyRemoteAuthGate(
     );
     return deps.rehandle(heldPrompt);
   }
-  // A code that reaches a chat which is already unlocked answers nothing, and
-  // it is not work for the agent either. On 2026-10-27 the owner sent 095190 to
-  // an unlocked chat: the log shows `update 931343637 text(6 chars) -> accepted`
-  // and a turn started with the number as its prompt, so the model answered a
-  // TOTP code. It is answered here instead and never admitted.
+  // Never admit a code-shaped message to an already-unlocked chat: it is not a
+  // question and must not become a model prompt. (see 249415a4)
   //
   // Only the code-shaped message is held out — `Order 123456` is a sentence and
   // still reaches the model. A number a waiting question asked for is still an

@@ -44,15 +44,9 @@ export interface ActiveTransport {
 }
 
 /**
- * How long a window keeps trying for the transport lease when a chat has been
- * handed to it. It has to outlast the 20 s stale horizon, because the window
- * that released the lease may still be shutting down, and because a cold VS
- * Code window on a project this machine has not opened recently reached its
- * remote endpoint 11.7 s after it opened — 73 s after the other window asked
- * for it in the worst case measured 2026-10-29 (`docs/reports/
- * WORKSPACE_SWITCH_PHASE0_TIMINGS.md`), which is also where the rollback delay
- * comes from. Giving up earlier would strand a chat whose window is merely
- * slow, and two windows that both give up leave nothing serving the phone.
+ * How long a target keeps trying for the lease after a handoff. The 90 s bound
+ * covers the measured 73 s worst-case activation delay and must exceed the 20 s
+ * stale horizon; an earlier timeout could strand a slow target. (see 249415a4)
  */
 export const TAKEOVER_CLAIM_DEADLINE_MS = 90_000;
 
