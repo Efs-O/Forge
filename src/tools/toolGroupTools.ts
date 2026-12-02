@@ -1,6 +1,7 @@
 import type { NATIVE_LAZY_GROUP_NAMES } from '../config/toolGroupNames';
 import type { ToolDefinition } from '../llm/types';
 import type { RegisteredTool } from './ToolRegistry';
+import { currentWorkFolder } from '../util/workFolderScope';
 import {
   activateLazyGroup,
   hasAvailableLazyGroup,
@@ -57,8 +58,8 @@ const GROUP_PURPOSE: Readonly<Record<(typeof NATIVE_LAZY_GROUP_NAMES)[number], s
   system: 'this PC: power, sleep/wake, status',
 };
 
-function describeGroups(): string {
-  return lazyGroupNames()
+function describeGroups(groups: readonly string[] = lazyGroupNames()): string {
+  return groups
     .map((group) => {
       const purpose = (GROUP_PURPOSE as Readonly<Record<string, string>>)[group];
       const members = lazyGroupMembers(group).join(', ');
@@ -80,7 +81,7 @@ function buildDefinition(groups?: string[]): ToolDefinition {
       name: 'load_tool_group',
       description:
         'Load a tool group; the result says how to call its tools. Available groups:\n' +
-        describeGroups(),
+        describeGroups(groups),
       parameters: {
         type: 'object',
         properties: { group: groupSchema },
@@ -159,7 +160,14 @@ export function makeLoadToolGroupTool(
         },
       },
     },
-    describe: () => buildDefinition(lazyGroupNames()),
+    describe: () =>
+      buildDefinition(
+        currentWorkFolder()
+          ? lazyGroupNames().filter((group) =>
+              lazyGroupMembers(group).some((name) => (isAdvertised ?? (() => true))(name)),
+            )
+          : lazyGroupNames(),
+      ),
     permission: 'read',
     // Structurally bounded: one group name, and the only effect is which
     // schemas the next request advertises. Nothing is read, written, or spawned.

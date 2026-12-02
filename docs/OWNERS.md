@@ -1102,6 +1102,7 @@ the configured override stays the existing `video.ffmpeg_path` key.
 | Path containment test (vscode-free)         | `src/util/pathContainment.ts` |
 | Per-conversation async work-folder scope     | `src/util/workFolderScope.ts` |
 | Work-folder git repository validation       | `src/util/workFolderValidation.ts` |
+| Work-folder write isolation guard            | `src/tools/workFolderWriteGuard.ts` |
 | The drive fold `/n/x` → `N:/x` (vscode-free) | `src/util/drivePath.ts`       |
 | The path API of the OS being judged, so a Windows-shaped path on a Linux runner is judged the Windows way (`pathApiFor`) | `src/util/drivePath.ts` |
 | Real path of the nearest existing ancestor (8.3 names, junctions; sync), or the path itself when resolution must not throw (`realOrSelf`) | `src/util/realPath.ts` |

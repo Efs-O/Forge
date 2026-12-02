@@ -128,7 +128,10 @@ export function makeGenerateImageTool(deps: GenerateImageDeps): RegisteredTool {
     additionalPermissions: ['write'],
     // Paths are only known once the provider says which format it returned,
     // so the handler snapshots through `beforeMutate` instead.
-    mutation: { paths: () => [], showDiff: false },
+    mutation: {
+      paths: (args) => (typeof args['path'] === 'string' ? [args['path']] : []),
+      showDiff: false,
+    },
     advertise: () => imageConfig() !== undefined,
     describe: () => describeWithBackends(tool.definition, imageConfig()),
     approval: (args) => {

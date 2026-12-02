@@ -43,6 +43,7 @@ export function asRelativePath(
       ? vscode.workspace.asRelativePath(value)
       : vscode.workspace.asRelativePath(value, includeWorkspaceFolder);
   }
+  if (!isPathInside(workFolder, absolute)) return absolute;
   const relative = path.relative(workFolder, absolute);
   return relative.split(path.sep).join('/');
 }

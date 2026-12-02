@@ -13,6 +13,7 @@ import * as path from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import * as workspacePaths from '../../src/util/WorkspacePaths';
+import { runInWorkFolder } from '../../src/util/workFolderScope';
 import type { ToolHandlerContext } from '../../src/tools/ToolRegistry';
 
 const L1_DISABLED_DEFINITION = {
@@ -222,10 +223,54 @@ describe('message_chat new and steer actions', () => {
         activate: false, openedBy: 'sender', workFolder: await fs.promises.realpath(worktree),
       });
 
+      rig.sidebar.createConversation.mockClear();
+      await runInWorkFolder(worktree, async () => {
+        await rig.tool.handler({ action: 'new', message: 'child inherits scope' }, context());
+      });
+      expect(rig.sidebar.createConversation).toHaveBeenCalledWith({
+        activate: false, openedBy: 'sender', workFolder: await fs.promises.realpath(worktree),
+      });
+
       const missing = path.join(root, 'missing');
       const refused = await rig.tool.handler({ action: 'new', message: 'task', folder: missing }, context());
-      expect(refused).toBe(`Work folder ${missing} does not exist.`);
+      expect(refused).toBe(`Error: Work folder ${missing} does not exist.`);
       expect(rig.sidebar.createConversation).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.restoreAllMocks();
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('creates a new chat without a work folder outside a work-folder scope', async () => {
+    const rig = makeRig({ actions: { new_chat: true } });
+    await rig.tool.handler({ action: 'new', message: 'ordinary child' }, context());
+    expect(rig.sidebar.createConversation).toHaveBeenCalledTimes(1);
+    expect(rig.sidebar.createConversation.mock.calls[0]?.[0]).not.toHaveProperty('workFolder');
+  });
+
+  it.skipIf(process.platform !== 'win32')('folds a drive-style spelling for an explicit folder', async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-message-chat-drive-folder-'));
+    const repo = path.join(root, 'repo');
+    const worktree = path.join(root, 'worktree');
+    fs.mkdirSync(repo);
+    try {
+      await git(repo, 'init');
+      await git(repo, 'config', 'user.email', 'work-folder-test@example.invalid');
+      await git(repo, 'config', 'user.name', 'Work Folder Test');
+      fs.writeFileSync(path.join(repo, 'README.md'), 'test\n');
+      await git(repo, 'add', 'README.md');
+      await git(repo, 'commit', '-m', 'initial');
+      await git(repo, 'worktree', 'add', '--detach', worktree);
+      vi.spyOn(workspacePaths, 'defaultWorkspaceRoot').mockReturnValue(repo);
+      vi.spyOn(workspacePaths, 'windowWorkspaceRoot').mockReturnValue(repo);
+      const rig = makeRig({ actions: { new_chat: true } });
+      const driveStyle = `/${worktree[0]!.toLowerCase()}${worktree.slice(2).replace(/\\/gu, '/')}`;
+
+      await rig.tool.handler({ action: 'new', message: 'task', folder: driveStyle }, context());
+
+      expect(rig.sidebar.createConversation).toHaveBeenCalledWith({
+        activate: false, openedBy: 'sender', workFolder: await fs.promises.realpath(worktree),
+      });
     } finally {
       vi.restoreAllMocks();
       fs.rmSync(root, { recursive: true, force: true });

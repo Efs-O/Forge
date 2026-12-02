@@ -13,7 +13,8 @@ import type { SlashCommandDeps } from './SlashCommandHandler';
  * through the confirmation gate and the turn checkpoint like any other.
  */
 export async function runInitForgeCommand(deps: SlashCommandDeps): Promise<void> {
-  const root = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+  const root =
+    deps.getActiveConv().workFolder ?? vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
   if (!root) {
     void vscode.window.showWarningMessage(
       'Forge: no workspace folder open — cannot set up FORGE.md.',

@@ -33,6 +33,8 @@ import {
   type SdcppImageRequest,
 } from '../../src/tools/imageGeneration/sdcppImageBackend';
 import { UserNotificationService } from '../../src/sidebar/UserNotificationService';
+import { applyWorkFolderWriteGuard } from '../../src/tools/workFolderWriteGuard';
+import { runInWorkFolder } from '../../src/util/workFolderScope';
 
 const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]);
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
@@ -136,6 +138,26 @@ describe('image_generation config schema', () => {
 });
 
 describe('generate_image', () => {
+  it('refuses a window-folder output before calling the provider in a work-folder chat', async () => {
+    const windowRoot = path.join(root, 'window');
+    const workFolder = path.join(root, 'worktree');
+    fs.mkdirSync(windowRoot);
+    fs.mkdirSync(workFolder);
+    (vscode.workspace as unknown as { workspaceFolders: unknown }).workspaceFolders = [
+      { uri: { fsPath: windowRoot } },
+    ];
+    const { tool, generate } = rig();
+    const guarded = applyWorkFolderWriteGuard(tool);
+    const target = path.join(windowRoot, 'output.png');
+
+    await runInWorkFolder(workFolder, async () => {
+      expect(guarded.refuseBeforeApproval?.({ prompt: 'a cat', path: target })).toBe(
+        `Error: This chat works in ${workFolder}; ${target} is in the window's folder, which belongs to another agent.`,
+      );
+    });
+    expect(generate).not.toHaveBeenCalled();
+  });
+
   it('is not advertised without an image_generation block', () => {
     expect(makeTool(undefined, new UserNotificationService()).tool.advertise?.()).toBe(false);
     expect(rig().tool.advertise?.()).toBe(true);

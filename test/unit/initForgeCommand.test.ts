@@ -31,7 +31,10 @@ describe('/init', () => {
     root = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-init-'));
     workspace.folders = [{ uri: { fsPath: root } }];
     submitPrompt = vi.fn(async () => undefined);
-    deps = { submitPrompt } as unknown as SlashCommandDeps;
+    deps = {
+      submitPrompt,
+      getActiveConv: () => ({}),
+    } as unknown as SlashCommandDeps;
   });
 
   afterEach(() => {
@@ -60,6 +63,23 @@ describe('/init', () => {
     expect(fs.readFileSync(path.join(root, 'FORGE.md'), 'utf8')).toBe(existing);
     expect(vscode.window.showWarningMessage).not.toHaveBeenCalled();
     expect(submitPrompt).toHaveBeenCalledTimes(1);
+  });
+
+  it('creates FORGE.md in the active conversation work folder', async () => {
+    const workFolder = path.join(root, 'chat-worktree');
+    fs.mkdirSync(workFolder);
+    const windowRoot = root;
+    workspace.folders = [{ uri: { fsPath: windowRoot } }];
+    deps = {
+      ...deps,
+      getActiveConv: () => ({ workFolder }) as ReturnType<SlashCommandDeps['getActiveConv']>,
+    } as SlashCommandDeps;
+
+    await runInitForgeCommand(deps);
+
+    expect(fs.existsSync(path.join(workFolder, 'FORGE.md'))).toBe(true);
+    expect(fs.existsSync(path.join(windowRoot, 'FORGE.md'))).toBe(false);
+    expect(submitPrompt.mock.calls[0]?.[0]).toContain('`FORGE.md`');
   });
 
   it('starts no turn without a workspace folder', async () => {

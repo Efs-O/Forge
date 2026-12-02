@@ -9,6 +9,7 @@ import { AgentRouteHttpError } from './agentRouteFields';
 import { validateWorkFolder } from '../util/workFolderValidation';
 import { windowWorkspaceRoot } from '../util/WorkspacePaths';
 import * as path from 'node:path';
+import { foldDrivePath } from '../util/drivePath';
 
 export async function admitInboundMessage(options: {
   from: string;
@@ -28,7 +29,7 @@ export async function admitInboundMessage(options: {
       throw new AgentRouteHttpError(400, 'folder is only accepted with new_chat=true');
     const root = deps.windowWorkspaceRoot?.() ?? windowWorkspaceRoot();
     if (!root) throw new AgentRouteHttpError(400, 'An open workspace folder is required.');
-    const resolved = path.resolve(root, messageOptions.folder);
+    const resolved = path.resolve(root, foldDrivePath(messageOptions.folder));
     const checked = await validateWorkFolder(resolved, root);
     if (!checked.ok) throw new AgentRouteHttpError(400, checked.message);
     messageOptions = { ...messageOptions, workFolder: checked.folder };

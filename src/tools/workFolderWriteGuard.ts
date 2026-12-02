@@ -2,6 +2,9 @@ import * as path from 'path';
 import { currentWorkFolder } from '../util/workFolderScope';
 import { defaultWorkspaceRoot, windowWorkspaceRoot } from '../util/WorkspacePaths';
 import { isPathInside } from '../util/pathContainment';
+import { foldDrivePath } from '../util/drivePath';
+import { expandLeadingUserToken } from './secretPaths';
+import { realPathLike } from './gitDiscovery';
 import type { RegisteredTool } from './ToolRegistry';
 
 /** Return the work-folder refusal when a supplied path targets the window's folder. */
@@ -15,10 +18,16 @@ export function workFolderPathRefusal(
   if (!workFolder || !windowRoot || !base) return undefined;
   const requested = supplied.trim();
   if (!requested) return undefined;
-  const resolved = resolvedOverride
-    ? path.resolve(resolvedOverride)
-    : path.resolve(base, requested);
-  if (!isPathInside(windowRoot, resolved) || isPathInside(workFolder, resolved)) return undefined;
+  const normalized = foldDrivePath(expandLeadingUserToken(requested));
+  const resolved = realPathLike(
+    resolvedOverride
+      ? path.resolve(foldDrivePath(resolvedOverride))
+      : path.resolve(base, normalized),
+  );
+  const realWindowRoot = realPathLike(windowRoot);
+  const realWorkFolder = realPathLike(workFolder);
+  if (!isPathInside(realWindowRoot, resolved) || isPathInside(realWorkFolder, resolved))
+    return undefined;
   return `This chat works in ${workFolder}; ${supplied} is in the window's folder, which belongs to another agent.`;
 }
 

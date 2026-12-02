@@ -1,6 +1,8 @@
 import type { ForgeHostStatus } from '../sidebar/ForgeHostFacade';
 import * as path from 'node:path';
 import { validateWorkFolder } from '../util/workFolderValidation';
+import { currentWorkFolder } from '../util/workFolderScope';
+import { foldDrivePath } from '../util/drivePath';
 import { defaultWorkspaceRoot, windowWorkspaceRoot } from '../util/WorkspacePaths';
 import type { ForgeConfig } from '../config/types';
 import type { RegisteredTool, ToolHandlerContext } from './ToolRegistry';
@@ -344,14 +346,15 @@ export function makeMessageChatTool(options: {
       if (parsed.action === 'new') {
         const workerMessage = parsed.message ?? '';
         let workFolder: string | undefined;
-        if (parsed.folder !== undefined) {
+        const requestedFolder = parsed.folder ?? currentWorkFolder();
+        if (requestedFolder !== undefined) {
           const root = defaultWorkspaceRoot();
           if (!root) return 'Error: an open workspace folder is required for folder.';
           const windowRoot = windowWorkspaceRoot();
           if (!windowRoot) return 'Error: an open workspace folder is required for folder.';
-          const resolved = path.resolve(root, parsed.folder);
+          const resolved = path.resolve(root, foldDrivePath(requestedFolder));
           const checked = await validateWorkFolder(resolved, windowRoot);
-          if (!checked.ok) return checked.message;
+          if (!checked.ok) return `Error: ${checked.message}`;
           workFolder = checked.folder;
         }
         // The default is the model this chat is already on, not the window's
