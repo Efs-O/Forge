@@ -4,21 +4,7 @@ import { terminateProcessTree } from '../../cliAgents/cliProcess';
 import { RollingOutputCap } from '../../util/outputCap';
 import { normalizeSpawnCwd } from '../../util/processSpawn';
 
-/**
- * The one-shot `sd-cli -M upscale` child behind `upscale_image`.
- *
- * Owned apart from the tool so the process lifecycle — spawn env, the abort and
- * timeout paths, and the promise that the child is actually gone before the
- * caller deletes a partial output — can be tested against a real process, on
- * any platform, without a GPU. The rule that makes that testable (and is the
- * whole point of the design): Forge kills the PID **it** spawned, never a
- * process matched by name, and it waits for the exit before resolving, so a
- * caller that deletes the output afterwards cannot race a still-writing child.
- *
- * argv construction lives here too, exported as its own function, because a
- * wrong flag in a one-shot GPU job is invisible in the result — the image just
- * comes back at the wrong size or not at all.
- */
+/** Owns the one-shot upscaler child lifecycle and argv; it kills only the PID it spawned and waits for exit before resolving so output cleanup cannot race the child. */
 
 /** `sd-cli` argv for one ×4 pass. Split out so the flag mapping is assertable. */
 export function upscaleArgv(model: string, inputPath: string, outputPath: string): string[] {
@@ -61,15 +47,7 @@ export type UpscaleRun = (spec: UpscaleSpawnSpec) => Promise<UpscaleRunResult>;
 /** Bound on retained stderr. sd-cli prints per-tile diagnostics on some builds. */
 const STDERR_BUDGET_CHARS = 4_000;
 
-/**
- * Spawn one upscaler pass and collect its output.
- *
- * `cwd` is the binary's own folder: `sd-cli` loads its CUDA DLLs from beside
- * the executable, and the same choice `spawnAndWait` makes for every other
- * Forge child. `shell: false`, always, and the CUDA device is pinned through
- * the environment rather than a flag, so the process cannot drift onto the card
- * the display is using.
- */
+/** Spawns one pass without a shell, from the binary directory, with CUDA pinned through the environment. */
 export function runUpscale(spec: UpscaleSpawnSpec): Promise<UpscaleRunResult> {
   return new Promise((resolve) => {
     const stderrCap = new RollingOutputCap(STDERR_BUDGET_CHARS);

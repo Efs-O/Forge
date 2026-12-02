@@ -5,21 +5,7 @@ import { ExecCommandError, spawnAndWait } from '../../util/processSpawn';
 import { FfmpegMissingError, type FfmpegTools } from '../ffmpegLocate';
 import { mimeFromHeader } from '../imageTool';
 
-/**
- * Reference-image input for a reference-conditioned render: read a user-supplied
- * picture, prove it is an image, and shrink it before it is sent.
- *
- * The shrink is the whole reason this module exists. Measured on this machine:
- * one reference downscaled to 768 px took 3 min; two at full size took 20 min,
- * because the engine ran out of VRAM for its prefix cache and re-streamed the
- * weights on every step. So the resize rule is the highest-value,
- * most-likely-to-regress logic in reference editing, and it lives here where it
- * can be tested without a server, a GPU, or a port.
- *
- * Deliberately free of any `vscode` import: every dependency is Node, so the
- * module is unit-testable outside the extension host. Path resolution and the
- * tool's own voice belong to the caller.
- */
+/** Validates and downscales reference images before GPU work; the pure Node module keeps resize rules testable without a server or VS Code. */
 
 /**
  * Formats the pipeline actually accepts, and therefore the formats a refusal
@@ -93,17 +79,7 @@ export const REFERENCE_SHAPE_TOLERANCE = 0.01;
 /** The long edge may shrink to this share of the cap while searching for a true shape. */
 const MIN_LONG_EDGE_SHARE = 0.75;
 
-/**
- * Longest-edge fit with both dimensions on sd.cpp's mod-32 grid, keeping the
- * source's shape. Flooring each edge on its own squashed a 1536x864 picture to
- * 768x416 (3.8 % off), and build 929 then stretched that reference to
- * 1568x832 for a 1536x864 canvas. So this walks the long edge down one
- * multiple at a time, rounds the short edge to the nearest multiple, and takes
- * the first pair within `REFERENCE_SHAPE_TOLERANCE` (1536x864 -> 736x416).
- * Below `MIN_LONG_EDGE_SHARE` of the cap it stops and takes the closest pair seen.
- * Returns undefined when the source already fits, exactly like
- * `computeScale`, so the caller can tell "unchanged" from "rescaled".
- */
+/** Fits the longest edge to sd.cpp's mod-32 grid while preserving aspect ratio within `REFERENCE_SHAPE_TOLERANCE`; returns `undefined` when no resize is needed. */
 export function computeReferenceScale(
   width: number,
   height: number,
@@ -235,14 +211,7 @@ async function readImageDimensions(
   return { width: stream.width, height: stream.height };
 }
 
-/**
- * Read, validate, and downscale every reference, in order, returning them
- * base64-encoded for the request body.
- *
- * Every refusal happens **before** any GPU work: the caller prepares references
- * before it asks the server for anything, so a bad path, an oversized file, or
- * an unsupported format costs no render.
- */
+/** Reads, validates, and downscales references in order before GPU work, returning base64 input or refusing invalid paths, sizes, and formats. */
 export async function prepareReferences(
   filePaths: readonly string[],
   backend: string,

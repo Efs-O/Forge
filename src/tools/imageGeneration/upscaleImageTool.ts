@@ -16,20 +16,7 @@ import { probeImageArgv, defaultRunFfmpeg, type RunFfmpeg } from './sdcppReferen
 import { assertDeviceVramAvailable } from './sdcppVramGate';
 import { runUpscale, upscaleArgv, type UpscaleRun, type UpscaleRunResult } from './upscaleRunner';
 
-/**
- * `upscale_image` — one ESRGAN ×4 pass over an existing picture
- * (docs/plans/LOCAL_IMAGE_TURBO_3060_PLAN.md §4c).
- *
- * A separate tool rather than a `generate_image` option, so it works on ANY
- * image: a render, a screenshot, a phone photo. It runs `sd-cli` as a one-shot
- * child (not the resident `sd-server`), which frees its VRAM when it exits —
- * measured 864x1536 → 3456x6144 in 47 s using ~0.6 GB on the 3060.
- *
- * The order of the steps is load-bearing: every cheap check (config, path,
- * input size, output name) runs BEFORE the VRAM probe and the spawn, so a
- * refusal costs no GPU time, and the output name is claimed before the child
- * starts so nothing else can take it while the child is writing.
- */
+/** `upscale_image` runs one ESRGAN ×4 pass on any existing picture; validates inputs and claims the output path before probing VRAM or spawning. */
 
 /** ffprobe is a metadata read; longer than this means it is hung, not slow. */
 const PROBE_TIMEOUT_MS = 30_000;
@@ -156,11 +143,7 @@ async function runUpscaleImage(
   }
 }
 
-/**
- * Resolve the input. Workspace-only for now (owner's call, 2026-10-12): a phone
- * attachment under `.forge/remote-inbox/` is refused with the fix named rather
- * than silently written to outside the write sandbox.
- */
+/** Resolves workspace-only input paths; remote-inbox attachments are refused rather than written outside the workspace. */
 async function resolveInput(deps: UpscaleImageDeps, requested: unknown): Promise<string> {
   const raw = typeof requested === 'string' ? requested.trim() : '';
   if (!raw) {

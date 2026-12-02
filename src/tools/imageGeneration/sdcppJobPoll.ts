@@ -9,26 +9,7 @@ import type { SdServerHandle, SdcppFetch } from './sdcppImageBackend';
 import { assertVramAvailable } from './sdcppVramGate';
 import { abortableSleep } from '../../util/abortableSleep';
 
-/**
- * The asynchronous `POST /sdcpp/v1/img_gen` job path — the ONLY shape measured
- * to condition a render on a reference image.
- *
- * Measured 2026-10-06 on `sd-server` build 929, RTX 3060, Qwen-Image-2.1 Q4_K:
- * - `POST /sdapi/v1/txt2img` + `ref_images`: HTTP 200, valid image, output
- *   **byte-identical** to the same-seed render with no reference. The field is
- *   silently discarded. An HTTP 200 is therefore NOT evidence of conditioning.
- * - `POST /sdapi/v1/img2img` + `init_images`: honours the init image as a
- *   **latent** starting point only. A solid magenta block as init still renders
- *   magenta at `denoising_strength: 0.75` against an apple prompt — no vision
- *   conditioning.
- * - `POST /sdcpp/v1/img_gen` + `ref_images`: server logs `Using 'qwen' preset
- *   for reference images`, and the output genuinely depends on the reference
- *   (mean pixel difference 47.7 against the same-seed no-reference render).
- *
- * So editing needs the job loop, and this module owns it: submit, poll, fetch.
- * It lives apart from `sdcppImageBackend.ts` because the loop is new state with
- * its own failure modes, and because that file is already 276 lines.
- */
+/** Owns the asynchronous `sdcpp/v1/img_gen` reference-conditioned job loop: submit, poll, and fetch. The synchronous endpoints do not provide equivalent reference conditioning. */
 
 /** Job contract observed on build 929. Unknown fields are tolerated, not assumed. */
 interface JobSubmission {
@@ -85,30 +66,7 @@ const SUCCESS = 'completed';
  */
 const JOB_POLL_INTERVAL_MS = 3_000;
 
-/**
- * One submit → poll → fetch cycle.
- *
- * Timeout semantics, which the ledger demands be stated rather than inherited:
- * `request_timeout_ms` bounds **the whole job** — spawn, submit, every poll and
- * every wait between polls — not each poll. It is enforced by ONE timeout signal
- * on every request, as on the sync path: a deadline checked only between polls
- * let a hung submit or poll run on to `localLlamaFetch`'s 30-minute headers
- * timeout. The abort semantics are the shipped ones: dropping the HTTP
- * connection does not cancel a running render (`cancel_generating: false`), so
- * the caller keeps the existing rule of stopping the owned server. A job that
- * outlives the deadline is documented, not resumed — see the plan's async-job
- * ledger row.
- *
- * The whole loop — submit AND every poll — runs inside ONE `withActivity`, so
- * `activeUses` stays above zero for the life of the job. That is not cosmetic:
- * a warm edit measured 174–606 s and `idle_timeout_ms` defaults to 600 s, so a
- * poll loop that sat outside that guard would let the idle timer stop Forge's own
- * server **mid-render**, killing the job. An adopter touches the owner record
- * only when the activity starts and ends; that is enough only because the job
- * is bounded by `request_timeout_ms` and the schema makes `idle_timeout_ms`
- * exceed it by a minute, so the owner's shared deadline cannot pass mid-job.
- * Remove the timeout signal and that guarantee goes with it.
- */
+/** Bounds spawn, submit, polls, and waits with one request timeout, and holds one `withActivity` for the whole job so idle shutdown cannot stop it mid-render. Aborting the HTTP request does not cancel the render; the owned server is stopped by the caller. */
 export async function runSdcppImageJob(request: SdcppImageJobRequest): Promise<SdcppJobResult> {
   const { backend, server } = request;
   const fetchImpl: SdcppFetch = request.fetchImpl ?? localLlamaFetch;

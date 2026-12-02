@@ -99,17 +99,7 @@ export function displayPath(absolute: string): string {
   return relative.split(path.sep).join('/');
 }
 
-/**
- * Workspace-relative save path, with the extension taken from the real bytes.
- *
- * `variationIndex` exists because `targetPath` returns `requested` unchanged
- * whenever `path` is given: with `count: 2` and an explicit path, both
- * variations would land on the same file and the second would overwrite the
- * first. So the suffix is applied on BOTH branches, default name and explicit
- * path alike, and a defined index always numbers the file — `count: 2` gives
- * `name-1` and `name-2`, never `name` plus `name-2`. `undefined` keeps the
- * historical single-image name byte-identical.
- */
+/** Builds a workspace-relative path using the actual image extension; variation indices number both generated and explicit paths to prevent overwrites. */
 export function targetPath(
   config: ImageGenerationConfig,
   requested: unknown,

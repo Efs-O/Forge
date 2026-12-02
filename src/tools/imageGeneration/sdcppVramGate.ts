@@ -3,18 +3,7 @@ import type { SdcppImageBackendConfig } from '../../config/types';
 import { describeProbeFailure, probeGpus, type GpuInfo } from '../../system/systemProbes';
 import { alternativeText } from './sdcppErrors';
 
-/**
- * The VRAM gate, shared by both `sd-server` request shapes.
- *
- * Refuse before anything is loaded when the configured card cannot hold the
- * model. Fails closed: a probe that cannot see the GPU never waves a render
- * through — the same rule `JOB_GPU_GATE_PLAN.md` states for scheduled jobs.
- *
- * Owned here rather than inside `sdcppImageBackend.ts` because the gate belongs
- * to the *spawn*, and the spawn can now be reached by two callers (the sync
- * `txt2img` render and the async `img_gen` job). Two copies of a fail-closed
- * gate is how one of them ends up open.
- */
+/** Shared fail-closed VRAM gate for both sd-server request paths; an unavailable probe refuses, and the gate runs before spawn. */
 export interface VramGateRequest {
   backend: SdcppImageBackendConfig;
   /** Named in every refusal (refusals name the alternative). */
@@ -23,15 +12,7 @@ export interface VramGateRequest {
   probe?: () => Promise<GpuInfo[]>;
 }
 
-/**
- * The gate's subject, once the shape behind the spawn stops being an
- * `sdcpp` backend. `assertVramAvailable` fills these from the backend and
- * keeps its refusal wording byte-identical (tests assert on it); the other
- * caller in this folder — `upscale_image`'s one-shot `sd-cli` — fills the same
- * fields from `image_generation.upscale`. Two copies of a fail-closed gate is
- * how one of them ends up open, so the probe, the GPU lookup and the free-MB
- * arithmetic live here once.
- */
+/** Common VRAM-gate inputs let sd-server and the one-shot upscaler share one fail-closed probe, GPU lookup, and free-memory calculation. */
 export interface VramGateSubject {
   /** Names the subject at the head of every refusal. */
   label: string;

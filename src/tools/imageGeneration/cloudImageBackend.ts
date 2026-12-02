@@ -33,14 +33,7 @@ interface ImagesResponse {
   data?: { url?: string; b64_json?: string; revised_prompt?: string }[];
 }
 
-/**
- * One image from an OpenAI-style `POST /v1/images/generations`.
- *
- * `response_format` is not sent: gpt-image models reject it (they only return
- * base64) while some providers return a URL by default, so both shapes are
- * accepted on the way back instead. A URL is fetched immediately — providers
- * serve these from short-lived temporary storage.
- */
+/** Requests one image without `response_format`; accepts either base64 or URL results and fetches temporary URLs immediately. */
 export async function generateCloudImage(request: CloudImageRequest): Promise<GeneratedImage> {
   const { backend, prompt } = request;
   const fetchImpl = request.fetchImpl ?? fetch;

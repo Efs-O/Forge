@@ -88,28 +88,10 @@ interface Txt2ImgResponse {
   images?: unknown;
 }
 
-/**
- * One image from the local `sd-server`, over `POST /sdapi/v1/txt2img` — the
- * endpoint Phase 0b chose because it honours `seed`, `width`/`height`, `steps`
- * and `cfg_scale` (the OpenAI-shaped endpoint ignored the seed and used cfg 7).
- *
- * The VRAM gate is handed to `withActivity` as `beforeSpawn`, which the backend
- * runs only when this call is about to spawn its own server, after any orphan
- * reaping. That is the gate's one correct position: models load lazily (0b: 0 MB
- * until the first render), so gating a spawn gates the first request; gating an
- * adopter would refuse the very VRAM the other window's owned server is already
- * holding, and gating after the spawn would let an over-budget model load first.
- */
+/** Calls local `sd-server` txt2img, which honors the configured seed and sampling fields; the VRAM gate runs only before this call spawns its own server. */
 export async function generateSdcppImage(request: SdcppImageRequest): Promise<SdcppGeneratedImage> {
   const { backend, server } = request;
-  // The default is `localLlamaFetch`, not global `fetch`. `sd-server` sends no
-  // response headers until the render finishes — the same shape llama.cpp has —
-  // so a cold first render (lazy weights plus a CPU-resident text encoder) sits
-  // past undici's default 300 s headers timeout and dies as a bare
-  // `fetch failed: Headers Timeout Error`. That transport limit has no knob on
-  // global fetch; the shared local Agent raises it to 30 min, which stays above
-  // `request_timeout_ms`, so the request's own deadline below remains the one
-  // that decides when a render is given up on.
+  // Use the shared local fetch agent: `sd-server` sends headers after rendering, so its timeout must exceed `request_timeout_ms` and leave that request deadline authoritative.
   const fetchImpl: SdcppFetch = request.fetchImpl ?? localLlamaFetch;
   const { width, height } = sdcppSizeFor(request.size, backend);
   const seed = request.seed?.() ?? randomSeed();
