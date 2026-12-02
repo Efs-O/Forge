@@ -33,6 +33,20 @@ function fixture(files: Record<string, string>) {
 const TOOLS_TO_SIDEBAR = { from: 'tools/', to: 'sidebar/', why: 'tools must not load sidebar' };
 const SIDEBAR_RULES = [TOOLS_TO_SIDEBAR];
 
+/** A fenced group: it may reach the rest of `sidebar/` only through one file
+ *  and one folder, and it always imports itself. Built here, never shipped. */
+const FENCED_RULE = {
+  from: 'sidebar/compaction/',
+  to: 'sidebar/',
+  why: 'the group reaches the host only through the files named here',
+  except: [
+    { to: 'sidebar/compaction/', why: 'the group imports itself' },
+    { to: 'sidebar/PromptRun.ts', why: 'the host prompt runner' },
+    { to: 'sidebar/allowed/', why: 'a folder the group may use' },
+  ],
+};
+const FENCED_RULES = [FENCED_RULE];
+
 afterEach(() => {
   while (tempDirs.length > 0) {
     const dir = tempDirs.pop();
@@ -137,6 +151,26 @@ describe('check-cycles forbidden edges', () => {
     ]);
   });
 
+  it('reports a forbidden require() inside a function body, and keeps it out of the cycle check', () => {
+    const { dir, graphs } = fixture({
+      'tools/x.ts':
+        "export function x(): number {\n" +
+        "  const { y } = require('../sidebar/y') as { y: () => number };\n" +
+        '  return y();\n' +
+        '}\n',
+      'sidebar/y.ts': 'export function y(): number { return 1; }\n',
+    });
+    // `require()` is a lazy load under another name (`seededBrowser.ts:83` uses
+    // it for exactly that), so it is a real edge for the direction rules and
+    // still not one the cycle check may use.
+    expect(graphs.static.get('tools/x.ts')).toEqual([]);
+    expect(graphs.dynamic.get('tools/x.ts')).toEqual(['sidebar/y.ts']);
+    expect(findForbiddenEdges(graphs, SIDEBAR_RULES)).toEqual([
+      { fromFile: 'tools/x.ts', toFile: 'sidebar/y.ts', rule: TOOLS_TO_SIDEBAR },
+    ]);
+    expect(findRuntimeCycles(dir)).toEqual([]);
+  });
+
   it('does not let a dynamic import create a cycle', () => {
     const { dir, graphs } = fixture({
       'a.ts': "import { b } from './b';\nexport const a = () => b();\n",
@@ -186,5 +220,59 @@ describe('check-cycles forbidden edges', () => {
     ].join('\n');
     expect(extractDynamicRelativeImports(source)).toEqual(['./real']);
     expect(extractRuntimeRelativeImports(source)).toEqual([]);
+  });
+});
+
+describe('check-cycles except', () => {
+  it('does not report an edge to an excepted file', () => {
+    const { graphs } = fixture({
+      'sidebar/compaction/x.ts': "import { run } from '../PromptRun';\nexport const x = run;\n",
+      'sidebar/PromptRun.ts': 'export const run = () => 1;\n',
+    });
+    // The edge is there; the rule's `except` is what makes it not a violation.
+    expect(graphs.static.get('sidebar/compaction/x.ts')).toEqual(['sidebar/PromptRun.ts']);
+    expect(findForbiddenEdges(graphs, FENCED_RULES)).toEqual([]);
+  });
+
+  it('does not report an edge to a file inside an excepted folder', () => {
+    const { graphs } = fixture({
+      'sidebar/compaction/x.ts': "import { helper } from '../allowed/helper';\nexport const x = helper;\n",
+      'sidebar/allowed/helper.ts': 'export const helper = () => 1;\n',
+    });
+    expect(graphs.static.get('sidebar/compaction/x.ts')).toEqual(['sidebar/allowed/helper.ts']);
+    expect(findForbiddenEdges(graphs, FENCED_RULES)).toEqual([]);
+  });
+
+  it('does not let an excepted file excuse a longer name that starts with it', () => {
+    const { graphs } = fixture({
+      'sidebar/compaction/x.ts': "import { run } from '../PromptRunner';\nexport const x = run;\n",
+      'sidebar/PromptRunner.ts': 'export const run = () => 1;\n',
+    });
+    expect(findForbiddenEdges(graphs, FENCED_RULES)).toEqual([
+      {
+        fromFile: 'sidebar/compaction/x.ts',
+        toFile: 'sidebar/PromptRunner.ts',
+        rule: FENCED_RULE,
+      },
+    ]);
+  });
+
+  it('still reports an edge no except entry covers', () => {
+    const { graphs } = fixture({
+      'sidebar/compaction/x.ts': "import { other } from '../other';\nexport const x = other;\n",
+      'sidebar/other.ts': 'export const other = () => 1;\n',
+    });
+    expect(findForbiddenEdges(graphs, FENCED_RULES)).toEqual([
+      { fromFile: 'sidebar/compaction/x.ts', toFile: 'sidebar/other.ts', rule: FENCED_RULE },
+    ]);
+  });
+
+  it('does not report the group importing itself', () => {
+    const { graphs } = fixture({
+      'sidebar/compaction/x.ts': "import { y } from './y';\nexport const x = y;\n",
+      'sidebar/compaction/y.ts': 'export const y = () => 1;\n',
+    });
+    expect(graphs.static.get('sidebar/compaction/x.ts')).toEqual(['sidebar/compaction/y.ts']);
+    expect(findForbiddenEdges(graphs, FENCED_RULES)).toEqual([]);
   });
 });

@@ -8,14 +8,15 @@
  * `export type`, and all-type named imports/re-exports), and runs Tarjan's SCC
  * algorithm. Exits 1 if any strongly connected component has size > 1.
  *
- * The same parse also collects relative dynamic `import('./x')` calls, and
- * `FORBIDDEN_EDGES` states which layers may not import which. The two checks
- * deliberately read different edge lists:
+ * The same parse also collects relative dynamic `import('./x')` calls and
+ * relative `require('./x')` calls, and `FORBIDDEN_EDGES` states which layers
+ * may not import which. The two checks deliberately read different edge lists:
  * - Cycles run on **static** imports only. A dynamic `import()` is often
  *   exactly how code breaks a load-time cycle on purpose, so counting it would
  *   report cycles that are not real.
- * - Direction rules run on **static and dynamic** edges. A layer that may not
- *   import another may not load it lazily either.
+ * - Direction rules run on **static, dynamic and `require()`** edges. A layer
+ *   that may not import another may not load it lazily either, and `require()`
+ *   is only a lazy load under another name.
  */
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
@@ -40,8 +41,11 @@ function isRelativeSpecifier(spec) {
  * using the TypeScript AST, as two lists kept apart on purpose:
  *
  * - `static`: `import ... from './x'` and `export ... from './x'` statements.
- * - `dynamic`: relative string-literal `import('./x')` **calls**, anywhere in
- *   the file, including inside a function body.
+ * - `dynamic`: relative string-literal `import('./x')` **calls** and
+ *   `require('./x')` **calls**, anywhere in the file, including inside a
+ *   function body. `src/tools/browser/seededBrowser.ts:83` uses `require()` for
+ *   a lazy load in a graph that must not pull `vscode` in, so that edge is real
+ *   and the checker must see it.
  *
  * Ignores, in the static list:
  * - `import type ...`
@@ -112,6 +116,17 @@ function extractRelativeImportSpecifiers(sourceText, fileName = 'module.ts') {
       // Nothing below an `import()` call's own argument holds imports.
       return;
     }
+    if (
+      ts.isCallExpression(node) &&
+      ts.isIdentifier(node.expression) &&
+      node.expression.text === 'require' &&
+      node.arguments.length === 1 &&
+      ts.isStringLiteral(node.arguments[0]) &&
+      isRelativeSpecifier(node.arguments[0].text)
+    ) {
+      dynamicSpecifiers.push(node.arguments[0].text);
+      return;
+    }
     ts.forEachChild(node, visitDynamic);
   };
   visitDynamic(sourceFile);
@@ -133,9 +148,9 @@ export function extractRuntimeRelativeImports(sourceText, fileName = 'module.ts'
 }
 
 /**
- * The relative dynamic `import('./x')` **call** specifiers of one source file,
- * kept apart from the static list: they count for the direction rules and never
- * for the cycle check.
+ * The relative dynamic `import('./x')` and `require('./x')` **call** specifiers
+ * of one source file, kept apart from the static list: they count for the
+ * direction rules and never for the cycle check.
  *
  * @param {string} sourceText
  * @param {string} [fileName='module.ts']
@@ -250,14 +265,22 @@ export function buildRuntimeImportGraph(rootDir) {
 /**
  * Import direction rules: `{ from, to, why }`, prefixes relative to `src/`. A
  * file whose path starts with `from` may not import a file whose path starts
- * with `to` — statically or dynamically.
+ * with `to` — statically, dynamically, or through `require()`.
  *
- * The two rules below are phase 1a of docs/plans/MAINTAINABILITY_PLAN.md: the
- * host drives the tools and the remote controller, so neither may reach back
- * into `sidebar/` at runtime. Anything from `sidebar/` that both directions
- * need moves out — `src/chat/`, `src/approval/`, `src/util/`, `src/tools/`.
+ * A rule may carry `except: [{ to, why }]`. An edge whose target matches an
+ * `except` entry is not a violation: it is a dependency the rule author has
+ * read and allowed, each with its reason written down beside the rule. An entry
+ * ending in `/` matches that folder prefix; any other entry names one file
+ * exactly, so `sidebar/PromptRun.ts` never excuses `sidebar/PromptRunner.ts`.
  *
- * @type {{ from: string, to: string, why: string }[]}
+ * The first two rules below are phase 1a of docs/plans/MAINTAINABILITY_PLAN.md:
+ * the host drives the tools and the remote controller, so neither may reach
+ * back into `sidebar/` at runtime. Anything from `sidebar/` that both
+ * directions need moves out — `src/chat/`, `src/approval/`, `src/util/`,
+ * `src/tools/`. The third is phase 3's compaction fence: the group is a service
+ * the host calls, and the four host files it may still reach are named here.
+ *
+ * @type {{ from: string, to: string, why: string, except?: { to: string, why: string }[] }[]}
  */
 export const FORBIDDEN_EDGES = [
   { from: 'tools/', to: 'sidebar/', why: 'the host uses the tools, never the reverse' },
@@ -265,6 +288,30 @@ export const FORBIDDEN_EDGES = [
     from: 'remote/',
     to: 'sidebar/',
     why: 'remote drives the host through its facade, never its internals',
+  },
+  {
+    from: 'sidebar/compaction/',
+    to: 'sidebar/',
+    why: 'compaction is a service the host calls; it reaches the host only through the files named here',
+    except: [
+      { to: 'sidebar/compaction/', why: 'the group imports itself' },
+      {
+        to: 'sidebar/PromptRun.ts',
+        why: 'the summary call runs through the host prompt runner (runPrompt), and its options and PromptIncompleteError are declared there',
+      },
+      {
+        to: 'sidebar/sessionPersistence.ts',
+        why: 'TOOL_INTERRUPTED_RESULT, the sentinel that marks an interrupted tool call while the ledger classifies what the agent did',
+      },
+      {
+        to: 'sidebar/imageParts.ts',
+        why: 'textWithImageNotes, which renders a message with a note per image for the summarizer transcript and the kept user messages',
+      },
+      {
+        to: 'sidebar/ContextBudgetPublisher.ts',
+        why: 'DEFAULT_AUTO_COMPACT_AT, the shared auto-compact threshold the mid-turn trigger compares against',
+      },
+    ],
   },
 ];
 
@@ -277,12 +324,33 @@ function rulePrefix(prefix) {
 }
 
 /**
+ * Does one of the rule's `except` entries cover this target? An entry ending in
+ * `/` excuses everything under that folder; any other entry excuses exactly one
+ * file, so `sidebar/PromptRun.ts` never excuses `sidebar/PromptRunner.ts`.
+ *
+ * @param {{ except?: { to: string, why: string }[] }} rule
+ * @param {string} toFile
+ * @returns {boolean}
+ */
+function isExceptedEdge(rule, toFile) {
+  for (const entry of rule.except ?? []) {
+    if (entry.to.endsWith('/')) {
+      if (toFile.startsWith(entry.to)) return true;
+    } else if (toFile === entry.to) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
  * The edges that break a direction rule, each with the rule it breaks. An edge
- * carried in both lists is reported once, not twice.
+ * carried in both lists is reported once, not twice. An edge the rule's
+ * `except` list covers is not an edge at all.
  *
  * @param {{ static: Map<string, string[]>, dynamic: Map<string, string[]> }} graphs
- * @param {{ from: string, to: string, why: string }[]} [rules]
- * @returns {{ fromFile: string, toFile: string, rule: { from: string, to: string, why: string } }[]}
+ * @param {{ from: string, to: string, why: string, except?: { to: string, why: string }[] }[]} [rules]
+ * @returns {{ fromFile: string, toFile: string, rule: { from: string, to: string, why: string, except?: { to: string, why: string }[] } }[]}
  */
 export function findForbiddenEdges(graphs, rules = FORBIDDEN_EDGES) {
   const violations = [];
@@ -297,6 +365,7 @@ export function findForbiddenEdges(graphs, rules = FORBIDDEN_EDGES) {
         if (!fromFile.startsWith(from)) continue;
         for (const toFile of targets) {
           if (!toFile.startsWith(to)) continue;
+          if (isExceptedEdge(rule, toFile)) continue;
           const key = `${rule.from}|${rule.to}|${fromFile}|${toFile}`;
           if (seen.has(key)) continue;
           seen.add(key);
