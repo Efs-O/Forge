@@ -41,7 +41,8 @@ export function getProviderDisplayName(model: ModelConfig): string {
       const label = host.replace(/^(api|www)\./, '').split('.')[0];
       if (label) return label;
     } catch {
-      /* fall through to the generic label */
+      // A malformed endpoint yields no host label, and the generic provider label
+      // below is the correct answer, not a failure worth reporting.
     }
   }
   if (isCloudProvider(model.provider)) return getCloudProviderLabel(model.provider);
