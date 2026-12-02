@@ -5,9 +5,8 @@ import * as path from 'path';
  * Real-path the nearest existing ancestor and re-append the missing tail, so a
  * target that does not exist yet — or has just been deleted — lands on the same
  * spelling the file system uses for it. On Windows `realpathSync.native` also
- * expands 8.3 short names (`EFSOOF~1`) and follows junctions and symlinks, which
- * is why the owner-only guard asks this as well as comparing text: the
- * The owner-only guard compares real paths as well as text. (see 249415a4)
+ * expands 8.3 short names (`EFSOOF~1`) and follows junctions and symlinks, so
+ * the owner-only guard compares real paths as well as text. (see 249415a4)
  *
  * Throws only for errors other than a missing path (a permission error, a
  * symlink loop); the caller decides what an uninspectable path means.
