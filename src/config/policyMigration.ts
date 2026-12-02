@@ -21,7 +21,6 @@ import {
   scalarText,
   stringListOf,
 } from './policyYamlNodes';
-import type { ForgeConfig } from './types';
 
 /**
  * `Forge: Move security settings to policy.yaml`, as a pure function so it can be
@@ -193,7 +192,7 @@ function migrateLocked(
         `Nothing was written; ${configPath} and ${policyPath} are unchanged.`,
     );
   }
-  const leftovers = checkConfigCrossRefs(validated.data as ForgeConfig);
+  const leftovers = checkConfigCrossRefs(validated.data);
   if (leftovers.length > 0) {
     throw new Error(
       `Forge: the policy split would leave ${leftovers

@@ -23,11 +23,13 @@ import { globToRegExp, normalizePathForMatch } from './secretPaths';
  * this cannot read simply gets no line.
  */
 
-/** `tools.file_length_warning` as config.yaml states it. Absent means off. */
+/** `tools.file_length_warning` as config.yaml states it. Absent means off. `warn_at`
+ *  and `max` are schema defaults, so a parsed block always holds them; `globs` is
+ *  optional there and can therefore arrive as an explicit `undefined` here. */
 export interface FileLengthWarningSettings {
   warn_at: number;
   max: number;
-  globs?: readonly string[];
+  globs?: readonly string[] | undefined;
 }
 
 /** Read live, so editing config.yaml changes the threshold without re-registering the tools. */

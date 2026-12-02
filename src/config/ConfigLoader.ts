@@ -97,7 +97,7 @@ export function loadConfig(storagePath: string, options: LoadConfigOptions = {})
     throw new Error(`Forge: ${path.basename(failingFile)} validation failed:\n${lines.join('\n')}`);
   }
 
-  const config = result.data as ForgeConfig;
+  const config = result.data;
   assertEnginesExist(config, policyPath);
   assertModelEndpoints(config, policyState);
   // An absent policy file is not an error: the owner has simply not run the

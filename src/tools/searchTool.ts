@@ -76,6 +76,14 @@ export function makeWebSearchTool(
         );
       }
 
+      // The schema admits `"brave"` only so its superRefine can refuse it with the
+      // removal message, so a parsed `search.provider` is never `"brave"`, and the
+      // argument check above rejects it for an explicit request. Narrowing here
+      // rather than casting keeps every helper below on the providers that exist.
+      if (provider !== 'tavily') {
+        throw new Error(`Unsupported web_search provider: ${provider}`);
+      }
+
       const apiKey = await readApiKey(provider, cfg, secrets);
       return wrapUntrusted(
         formatResults(provider, await searchTavily(query, apiKey, maxResults, signal)),
@@ -114,13 +122,17 @@ async function searchDuckDuckGoWithFallback(
       ? 'DuckDuckGo was blocked'
       : 'DuckDuckGo returned no results';
 
-  if (!cfg.fallback) {
+  // Same narrowing as the provider above: `"brave"` parses only so the schema can
+  // name it in the load error, so a parsed fallback is always `"tavily"`. A stale
+  // `"brave"` in a hand-built config behaves as if no fallback were set.
+  const fallback = cfg.fallback === 'tavily' ? cfg.fallback : undefined;
+
+  if (!fallback) {
     return duckDuckGoError
       ? `Results via DuckDuckGo (request failed)\n\n${reason}. ${retry}`
       : unconfirmedEmptyResult(reason, retry);
   }
 
-  const fallback = cfg.fallback;
   const fallbackKeyName = secretKeyNameFor(fallback, cfg);
   let fallbackKey: string | undefined;
   try {

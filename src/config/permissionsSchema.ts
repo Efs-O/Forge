@@ -18,6 +18,14 @@ import { BrowserPermissionSchema, DesktopPermissionSchema } from './browserSchem
  * and policy.yaml (`policySchema.ts` reuses this schema), so one refusal here
  * covers both files.
  */
+/** `permissions.net` — the two outbound-network switches. Named so a caller that
+ *  turns one of them on can fill the schema's own defaults for the other instead
+ *  of restating them (`wizardExtras.ts`). */
+export const NetPermissionSchema = z.object({
+  search: z.boolean().default(false),
+  fetch: z.boolean().default(false),
+});
+
 const PermissionsShape = z.object({
   /** How long an approval card may sit unanswered before it resolves as a
    *  timeout. Absent means FOREVER — the behaviour of every config written
@@ -66,9 +74,7 @@ const PermissionsShape = z.object({
       delete: z.boolean().default(false),
     })
     .optional(),
-  net: z
-    .object({ search: z.boolean().default(false), fetch: z.boolean().default(false) })
-    .optional(),
+  net: NetPermissionSchema.optional(),
   exec: z
     .object({
       terminal: z.boolean().default(false),

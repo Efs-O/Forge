@@ -3,7 +3,8 @@ import * as path from 'path';
 import { resolvesToConfiguredModel } from './modelReferences';
 import type { ForgeConfig } from './types';
 
-const GpuGateConfigSchema = z.object({
+/** `jobs.gpu_gate` — the sampled probe that keeps an agent task off a busy card. */
+export const GpuGateConfigSchema = z.object({
   /** nvidia-smi indices of the GPUs local models use. */
   gpus: z.array(z.number().int().nonnegative()).min(1),
   max_util_percent: z.number().min(0).max(100).default(1),

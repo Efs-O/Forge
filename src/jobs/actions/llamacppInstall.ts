@@ -36,8 +36,10 @@ export interface LlamacppInstallEnv {
     currentBinary: string | undefined;
     /** Every model's own `llama_server_binary`; a build one names is never pruned. */
     modelBinaries: readonly string[];
-    embeddings: { enabled?: boolean; model_path?: string } | undefined;
-    llama_server: { host?: string; port?: number } | undefined;
+    // Every key here is optional in its schema block, so a parsed config can hand
+    // over an explicit `undefined` for any of it.
+    embeddings: { enabled?: boolean | undefined; model_path?: string | undefined } | undefined;
+    llama_server: { host?: string | undefined; port?: number | undefined } | undefined;
   };
   /** Run a command, returning {code, stdout, stderr}. */
   runCommand: (

@@ -51,23 +51,40 @@ const ToolPermissionSchema = z.enum(
 /** `control_server.port` when the block names none; mirrors ControlServer's DEFAULT_PORT. */
 const DEFAULT_CONTROL_SERVER_PORT = 8799;
 
-const LlamaServerConfigSchema = z.object({
+/** `llama_server:` — the defaults every llama.cpp model inherits unless it overrides. */
+export const LlamaServerConfigSchema = z.object({
+  /** Path to the llama-server binary. Required when any model uses provider: llama.cpp. */
   binary: z.string().min(1).optional(),
+  /** Arguments passed to every llama-server process before model-specific arguments. */
   extra_llama_server_args: z.array(z.string()).optional(),
+  /** Default GPU layers when the model doesn't override. Defaults to 999 (every
+   *  layer). NOT -1: on llama.cpp b10430+ that means auto-fit, which silently
+   *  leaves part of the model on the CPU. */
   n_gpu_layers: z.number().int().optional(),
+  /** Default context size when the model doesn't override. */
   default_num_ctx: z.number().int().positive().optional(),
+  /** Batch size default. */
   n_batch: z.number().int().positive().optional(),
+  /** Number of parallel request slots. */
   n_parallel: z.number().int().positive().optional(),
+  /** KV-cache K quantization default (legacy int or llama.cpp string like q8_0). */
   type_k: CacheTypeSchema.optional(),
+  /** KV-cache V quantization default (legacy int or llama.cpp string like q8_0). */
   type_v: CacheTypeSchema.optional(),
+  /** Flash attention default. */
   flash_attn_default: z.boolean().optional(),
+  /** CPU thread count (0 = auto). */
   n_threads: z.number().int().min(0).optional(),
+  /** CPU thread count for batch processing. */
   n_threads_batch: z.number().int().min(0).optional(),
+  /** Host to bind llama-server. Defaults to 127.0.0.1. */
   host: z.string().optional(),
+  /** Port to bind llama-server. Defaults to 8080. */
   port: z.number().int().min(1).max(65535).optional(),
 });
 
-const SharedRuntimeSchema = z.object({ enabled: z.boolean() }).optional();
+/** Opt-in machine-wide reuse for compatible direct llama.cpp servers. */
+export const SharedRuntimeSchema = z.object({ enabled: z.boolean() }).optional();
 
 /**
  * Brave was removed (owner's decision, 2026-11-05): no key is stored on this
@@ -77,7 +94,7 @@ const SharedRuntimeSchema = z.object({ enabled: z.boolean() }).optional();
  * what lets the refine NAME it, so a config that still names Brave fails the
  * load with that sentence instead of a bare enum error.
  */
-const SearchConfigSchema = z
+export const SearchConfigSchema = z
   .object({
     provider: z.enum(['duckduckgo', 'tavily', 'brave']),
     fallback: z.enum(['tavily', 'brave']).optional(),
@@ -99,7 +116,8 @@ const SearchConfigSchema = z
     }
   });
 
-const EmbeddingsConfigSchema = z
+/** `embeddings:` — the local embedding server the code search index uses. */
+export const EmbeddingsConfigSchema = z
   .object({
     enabled: z.boolean().optional(),
     model_path: z.string().min(1).optional(),
@@ -164,75 +182,172 @@ const ApprovalsConfigSchema = z
   .strict()
   .optional();
 
+/**
+ * One external MCP stdio server to spawn and bridge tools from. Named so
+ * `types.ts` can derive `McpServerConfig` from it instead of restating the shape.
+ */
+export const McpServerConfigSchema = z.object({
+  /** Display name, used as a log/warning label. Does not prefix tool names. */
+  name: z.string().min(1),
+  /** Executable to spawn (absolute path recommended). */
+  command: z.string().min(1),
+  /** Command-line arguments passed to the executable. */
+  args: z.array(z.string()).optional(),
+  /**
+   * Cap on each tool result's length in chars before it enters the
+   * conversation; oversized results are truncated with a visible marker.
+   * Defaults to DEFAULT_MAX_RESULT_CHARS in mcpBridge.
+   */
+  max_result_chars: z.number().int().positive().optional(),
+  /**
+   * Per-tool capability classification; unlisted MCP tools default to read.
+   * Narrower than `ToolPermission`: the two desktop/browser permissions are
+   * Forge-internal tiers an MCP tool cannot be given.
+   */
+  tool_permissions: z.record(z.string(), ToolPermissionSchema).optional(),
+  /**
+   * Advertise this server's tools on every request instead of holding them
+   * behind `load_tool_group` (a group named after the server). Default false:
+   * the 2026-11-14 lab logs put 9 of the 11 tools of the one always-eager
+   * server here at zero calls in 10 days, while every conversation paid its
+   * 11,913 characters of schemas.
+   */
+  eager: z.boolean().optional(),
+});
+
 /** The top-level shape, kept as a value so `policySchema.ts` can pick the blocks
  *  that belong in `~/.forge/policy.yaml` without restating any of them. */
 export const ForgeConfigShape = {
   models: z.array(ModelConfigSchema).default([]),
   active_model: ActiveModelSchema.default(null),
+  /** Named shared config bundles ("boards") models opt into via `group`/`groups`. */
   groups: z.record(z.string(), GroupSchema).optional(),
+  /** Shared request-time defaults applied beneath base facts and profiles (F6). */
   defaults: DefaultsSchema.optional(),
+  /** Named request-time role presets (F6). Referenced via `model@profile`. */
   profiles: z.record(z.string(), ProfileSchema).optional(),
+  /** Migration shim: old suffixed model name → `base@profile` (F6). */
   aliases: z.record(z.string(), z.string().min(1)).optional(),
+  /** Global llama.cpp defaults every model inherits unless it overrides. */
   llama_server: LlamaServerConfigSchema.default({}),
   shared_runtime: SharedRuntimeSchema,
   search: SearchConfigSchema.optional(),
   embeddings: EmbeddingsConfigSchema,
+  /** `view_video` frame extraction. Top-level only: tools are registered once
+   *  at activation and never see the per-turn resolved model. */
   video: TopLevelVideoConfigSchema,
+  /** Optional local NUT UPS and LibreHardwareMonitor CPU sensors to show in the
+   *  Monitor panel, plus whether the panel opens itself when a model server starts. */
   monitor: MonitorConfigSchema,
+  /** Speech-to-text ingress. Off unless `enabled`. */
   voice: VoiceConfigSchema,
+  /** `generate_image` backends. Absent means the tool is not advertised. */
   image_generation: ImageGenerationConfigSchema,
+  /** Local video and music engines. Absent or disabled means no media generation tools. */
   media: MediaConfigSchema.optional(),
+  /** Persistent agent jobs. Absent means no scheduler, no lease, no tool. */
   jobs: JobsConfigSchema,
+  /**
+   * The laptop-facing model starter (`127.0.0.1:<port>`), validated by
+   * modelStarterSchema.ts. Absent means no listener: nothing is bound and no
+   * remote client can start or load a desktop model. Reached over Tailscale
+   * only through `tailscale serve`, which forwards to loopback.
+   */
   model_starter: ModelStarterConfigSchema,
+  /** Desktop cloud relay allowlist; absent or disabled means no listener. */
   cloud_relay: CloudRelayConfigSchema,
-  remote_media: RemoteMediaConfigSchema, // absent = off; the relay is groups['desktop-relay'].endpoint
+  /**
+   * The laptop half of the desktop media relay (`remoteMediaSchema.ts`): ask the
+   * desktop that already serves this laptop's models to render images. Absent
+   * means off, and the block carries no address — the relay is
+   * `groups['desktop-relay'].endpoint`'s origin.
+   */
+  remote_media: RemoteMediaConfigSchema,
   agent_bus: AgentBusConfigSchema,
+  /** Opt-in paired-machine agent bridge; policy.yaml only. */
   agent_bridge: AgentBridgeConfigSchema.optional(),
   agent_links: AgentLinksConfigSchema.default({
     open_panel: 'every_ask',
     panel_live_timeout_ms: 20_000,
     codex_liveness_timeout_ms: 15_000,
   }),
+  /** Reverse image search. Absent means `image_search` is not advertised. */
   image_search: ImageSearchConfigSchema,
   log_level: z.enum(['trace', 'debug', 'info', 'warn', 'error']).optional(),
-  // v0.3 additions
+  /** Extra directories to scan for GGUF files (used by first-run wizard). */
   model_dirs: z.array(z.string()).optional(),
+  /** Absolute folders outside the workspace that delete_file and the file-writing tools may reach (read_file reads anywhere). */
   extra_file_roots: z.array(z.string().refine(isAbsolute, 'must be an absolute path')).optional(),
+  /** Path to a directory containing user-defined Nunjucks template overrides. */
   templates_dir: z.string().optional(),
+  /** Text injected into every system prompt via the template engine. */
   custom_instructions: z.string().optional(),
+  /** Workspace instruction-file behavior for native Forge agents. */
   forge_instructions: z
     .object({
+      /** Create FORGE.md in each discovered repository when it is absent. */
       auto_create: z.boolean().optional(),
     })
     .optional(),
+  /** Default thinking/channel stripping behavior, overridable per model. */
   strip_thinking_channels: z.boolean().optional(),
+  /** Maximum number of llama-server processes to keep alive simultaneously. Default: 1. */
   max_simultaneous_models: z.number().int().min(1).max(8).optional(),
+  /** Maximum warm direct-chat CLI processes. Default: 4. */
   max_cli_agents: z.number().int().min(1).max(32).optional(),
+  /** Dispose an idle direct-chat CLI process after this many milliseconds. Default: 900000. */
   cli_idle_timeout_ms: z.number().int().min(1000).optional(),
+  /** Ollama daemon supervision. When a model's local Ollama endpoint refuses
+   *  connection, Forge can start `ollama serve` itself (default: on). */
   ollama: z
     .object({
+      /** Auto-start `ollama serve` when a local endpoint is down. Default: true. */
       auto_start: z.boolean().optional(),
+      /** Explicit path to the ollama executable. Default: `ollama` on PATH,
+       *  then the standard install location under %LOCALAPPDATA% on Windows. */
       executable: z.string().min(1).optional(),
     })
     .optional(),
+  /** Automatic context compaction. Off by default — compaction is the user's
+   *  call, and it changes what the model can still see. */
   auto_compact: z
     .object({
+      /** Run /compact automatically when the context passes `at`. Default: false. */
       enabled: z.boolean().optional(),
-      // Upper bound below 1: the summarization call still needs context to run.
+      /** Fraction of the context window that triggers it. Default: 0.85.
+       *  Deliberately not ~0.95: the summarization request sends the transcript,
+       *  so it needs room left to run. Upper bound below 1: the summarization
+       *  call still needs context to run. */
       at: z.number().min(0.5).max(0.95).optional(),
+      /** After an automatic compaction, continue the active task from its summary
+       *  and retained tail. Default: true. A user-typed /compact always resumes. */
       resume: z.boolean().optional(),
     })
     .optional(),
-  // Absent block = off; the floor of 5 keeps a "nag every minute" setting impossible.
+  /**
+   * The elapsed-time check-in. The block is the switch: present, it advertises
+   * the `set_checkin` tool (the model estimates its own task length) and
+   * `after_minutes` is the fallback note for a model that sets none. Absent
+   * block = off: no tool, no note, no schema tokens. 5–240; read live at every
+   * drain, so removing it stops the note mid-task. The floor of 5 keeps a "nag
+   * every minute" setting impossible.
+   */
   elapsed_time_note: z
     .object({
       after_minutes: z.number().int().min(5).max(240),
     })
     .optional(),
+  /** Forge's own event reminders (phase 1: "the file changed on disk since you
+   *  read it", `src/agent/fileChangeReminder.ts`). ON by default: an absent
+   *  block or an absent key means on, and only `file_changed: false` turns it
+   *  off. Read live at every record and every drain, so switching it off mid-task
+   *  takes effect on the next tool round with no reload. */
   event_reminders: z.object({ file_changed: z.boolean().optional() }).optional(),
-  // Both features are off unless explicitly enabled; absence preserves old configs.
+  /** Optional next-message hints; off unless explicitly true. */
   prompt_suggestions: z.boolean().optional(),
+  /** Desktop inventory refresh; automatic writes are opt-in. */
   remote_models: z.object({ auto_refresh: z.boolean().optional() }).strict().optional(),
+  /** Exact agent-loop request bodies, retained only when explicitly enabled. */
   record_requests: z
     .object({
       enabled: z.boolean(),
@@ -240,17 +355,29 @@ export const ForgeConfigShape = {
       keep_hours: z.number().int().min(1).max(720),
     })
     .optional(),
+  /** Optional localhost model-control API so an external orchestrator can ask
+   *  Forge to load the right model on demand and discover its endpoint. */
   control_server: z
     .object({
       enabled: z.boolean().optional(),
+      /** Port for the localhost control API. Default: 8799. */
       port: z.number().int().min(1).max(65535).optional(),
     })
     .optional(),
+  /** Remote behavior only. Tokens and owner IDs live in SecretStorage. */
   remote: RemoteConfigSchema,
+  /** Tool permission gates. Defaults to read-only fs, no net/exec/git-write. */
   permissions: PermissionsSchema,
+  /** Owner-only approval policy from `~/.forge/policy.yaml` (or, before the
+   *  policy migration, the owner-only config file). Missing lists allow nothing. */
   approvals: ApprovalsConfigSchema,
+  /** Non-permission browser knobs (channel, headless, allowed_origins). */
   browser: BrowserConfigSchema,
+  /** Hosts `web_fetch` may reach without a card: exact hostnames or `*.suffix`
+   *  wildcards. An empty list (the default) means every new host asks once per
+   *  chat; see `src/tools/fetchHostApprovals.ts`. */
   fetch: FetchConfigSchema,
+  /** Execution sandbox settings. */
   exec: ExecConfigSchema,
   /** Tool-layer settings; absent means every tool behaves as it always has. */
   tools: ToolsConfigSchema,
@@ -260,21 +387,23 @@ export const ForgeConfigShape = {
    * (`toolsSchema.ts`).
    */
   skills: SkillsConfigSchema,
+  /**
+   * Named engine definitions from `~/.forge/policy.yaml` (`policySchema.ts`).
+   * A model says `engine: <name>` and `ConfigResolver.mergeGroupsIntoModel`
+   * folds that engine's `start_command`, `stop_command`, `unload_path` and
+   * `llama_server_binary` beneath the model's own fields, so every consumer sees
+   * the same flat `ModelConfig` it always did. An unknown engine name is a load
+   * error naming the model and the engine.
+   */
   engines: EnginesSchema,
+  /**
+   * Hosts a `config.yaml` model `endpoint` may name besides loopback. Defined
+   * and loaded in phase 2; enforced (a non-loopback host outside this list is a
+   * load error) in phase 3, when config.yaml opens to agents.
+   */
   model_hosts: ModelHostsSchema,
-  mcp_servers: z
-    .array(
-      z.object({
-        name: z.string().min(1),
-        command: z.string().min(1),
-        args: z.array(z.string()).optional(),
-        max_result_chars: z.number().int().positive().optional(),
-        tool_permissions: z.record(z.string(), ToolPermissionSchema).optional(),
-        // Advertise on every request instead of behind `load_tool_group`; see McpServerConfig.eager.
-        eager: z.boolean().optional(),
-      }),
-    )
-    .optional(),
+  /** External MCP stdio servers whose tools are bridged into the tool registry. */
+  mcp_servers: z.array(McpServerConfigSchema).optional(),
 };
 
 export const ForgeConfigSchema = z.object(ForgeConfigShape).superRefine((cfg, ctx) => {

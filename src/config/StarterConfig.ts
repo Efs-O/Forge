@@ -1,5 +1,6 @@
 import type { ModelSuggestion } from '../backend/ModelHeuristics';
 import { AgentBusConfigSchema } from './agentBusSchema';
+import { PermissionsSchema } from './permissionsSchema';
 import { RemoteConfigSchema } from './remoteSchema';
 import type { ForgeConfig } from './types';
 
@@ -30,17 +31,24 @@ export interface StarterLlamaCppModel {
 // seven of them never answered. An existing config with no key still waits
 // forever; deleting the line from a new one restores that.
 const APPROVAL_TIMEOUT_MINUTES_FOR_NEW_INSTALLS = 10;
-const DEFAULT_PERMISSIONS: NonNullable<ForgeConfig['permissions']> = {
-  approval_timeout_minutes: APPROVAL_TIMEOUT_MINUTES_FOR_NEW_INSTALLS,
-  fs: { read: true, write: true, delete: false },
-  net: { search: false, fetch: true },
-  exec: { headless: true },
-  git: { read: true, write: false },
-  agents: { delegate: true },
-  chats: { new_chat: true, steer: false, new_chats_per_hour: 100 },
-  browser: { enabled: false },
-  desktop: { enabled: false },
-};
+// Parsed through its own schema, the same way `agent_bus` and `remote` below are:
+// `permissions` is a schema block whose sub-fields carry defaults, so the literal
+// states only the switches this file chooses and the schema fills the rest. The
+// starter config is run through `ForgeConfigSchema` before it is written, so those
+// defaults were always part of what landed on disk; spelling them here only makes
+// the value this constant holds match what `ForgeConfig['permissions']` promises.
+const DEFAULT_PERMISSIONS: NonNullable<ForgeConfig['permissions']> =
+  PermissionsSchema.unwrap().parse({
+    approval_timeout_minutes: APPROVAL_TIMEOUT_MINUTES_FOR_NEW_INSTALLS,
+    fs: { read: true, write: true, delete: false },
+    net: { search: false, fetch: true },
+    exec: { headless: true },
+    git: { read: true, write: false },
+    agents: { delegate: true },
+    chats: { new_chat: true, steer: false, new_chats_per_hour: 100 },
+    browser: { enabled: false },
+    desktop: { enabled: false },
+  });
 
 /**
  * Remote's schema defaults, with no transport enabled. `wake_relay` has no

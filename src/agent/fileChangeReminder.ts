@@ -61,7 +61,7 @@ let isEnabled: () => boolean = () => false;
  *  an absent key means on — an opt-in would simply never get turned on (owner,
  *  2026-11-20) — and the answer is re-read at every record and every drain. */
 export function fileChangedReminderEnabledFor(
-  config: { event_reminders?: { file_changed?: boolean } } | undefined,
+  config: { event_reminders?: { file_changed?: boolean | undefined } | undefined } | undefined,
 ): boolean {
   return config?.event_reminders?.file_changed !== false;
 }

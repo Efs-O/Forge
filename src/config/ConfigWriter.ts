@@ -200,7 +200,7 @@ export function updateConfigFile(
     const validated = ForgeConfigSchema.parse({
       ...otherBefore,
       ...targetAfter,
-    }) as ForgeConfig;
+    });
     // The checks `loadConfig` runs after the schema, so a write can never
     // produce a file the loader would refuse. A reference naming a deleted model
     // passes when the file already knew that name (load tolerates it with a
@@ -299,7 +299,7 @@ export function writeConfigSafely(
   config: ForgeConfig,
   options: ForgeWriteOptions = {},
 ): void {
-  const validated = ForgeConfigSchema.parse(config) as ForgeConfig;
+  const validated = ForgeConfigSchema.parse(config);
   const policyPath = options.policyPath ?? defaultPolicyPath();
   const policyState = readYamlMapFile(policyPath);
   // Which top-level keys this caller actually handed over, before zod filled in

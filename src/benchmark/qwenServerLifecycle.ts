@@ -31,7 +31,7 @@ function readConfig(configPath: string): ForgeConfig {
   if (!fs.existsSync(configPath)) throw new Error(`Forge config not found: ${configPath}`);
   const parsed = ForgeConfigSchema.safeParse(parseYaml(fs.readFileSync(configPath, 'utf8')));
   if (!parsed.success) throw new Error(`Invalid Forge config: ${parsed.error.message}`);
-  return parsed.data as ForgeConfig;
+  return parsed.data;
 }
 
 function modelProvider(config: ForgeConfig, model: ModelConfig): string {

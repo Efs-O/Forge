@@ -51,9 +51,9 @@ export const ProfileSchema = z.object({
  * `tool_groups`, all optional (F6). Named so `modelTypes.ts` can derive
  * `DefaultsConfig` from it; `ForgeConfigShape.defaults` uses it unchanged.
  */
-export const DefaultsSchema = ProfileSchema
-  .partial()
-  .extend({ tool_groups: ToolGroupsSchema.optional() });
+export const DefaultsSchema = ProfileSchema.partial().extend({
+  tool_groups: ToolGroupsSchema.optional(),
+});
 
 /**
  * `remote_start:` — a laptop entry whose model is served by ANOTHER machine's

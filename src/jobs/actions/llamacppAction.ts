@@ -16,14 +16,9 @@ import type { JobStore } from '../JobStore';
 export interface LlamacppActionDeps {
   /** The `%LOCALAPPDATA%\Forge` root the builds and staging live under. */
   localRoot: string;
-  /** The config slice the action reads (current binary, embeddings, host). */
-  getLlamacppConfig: () => {
-    currentBinary: string | undefined;
-    /** Every model's own `llama_server_binary`; a build one names is never pruned. */
-    modelBinaries: readonly string[];
-    embeddings: { enabled?: boolean; model_path?: string } | undefined;
-    llama_server: { host?: string; port?: number } | undefined;
-  };
+  /** The config slice the action reads (current binary, embeddings, host), typed
+   *  as the pipeline's own getter so the two copies of that shape cannot drift. */
+  getLlamacppConfig: LlamacppUpdateEnv['getConfig'];
   runCommand: LlamacppUpdateEnv['runCommand'];
   sha256File: LlamacppUpdateEnv['sha256File'];
   extractZip: LlamacppUpdateEnv['extractZip'];

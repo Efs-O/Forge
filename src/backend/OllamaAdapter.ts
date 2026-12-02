@@ -6,9 +6,11 @@ import { getLogger } from '../util/logger';
 
 const log = getLogger();
 
+/** The `ollama:` block, as a parsed config leaves it: both keys are optional in
+ *  the schema, so either can arrive here as an explicit `undefined`. */
 export interface OllamaSuperviseOptions {
-  auto_start?: boolean;
-  executable?: string;
+  auto_start?: boolean | undefined;
+  executable?: string | undefined;
 }
 
 export function normalizeOllamaEndpoint(endpoint: string): string {

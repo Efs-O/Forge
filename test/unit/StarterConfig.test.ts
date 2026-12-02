@@ -105,7 +105,6 @@ describe('starter config generation', () => {
   it('gives every starter, wizard or template, the same tested agent setup', () => {
     const wizard = makeOllamaStarterConfig('http://127.0.0.1:11434', ['m']);
     const pick = (c: Record<string, unknown>) => ({
-      permissions: c['permissions'],
       forge_instructions: c['forge_instructions'],
       auto_compact: c['auto_compact'],
       elapsed_time_note: c['elapsed_time_note'],
@@ -126,11 +125,12 @@ describe('starter config generation', () => {
       >;
       const parsed = pick(template);
       expect(parsed, file).toEqual(pick(wizard as unknown as Record<string, unknown>));
-      // The 0.17.5 blocks: the wizard spells out schema defaults the templates
-      // leave implicit, so both sides are compared after parsing.
+      // The 0.17.5 blocks, plus `permissions` now that the wizard fills that
+      // block through its own schema: the wizard spells out schema defaults the
+      // templates leave implicit, so both sides are compared after parsing.
       const full = ForgeConfigSchema.parse(template);
       const wizardFull = ForgeConfigSchema.parse(wizard);
-      for (const key of ['control_server', 'agent_bus', 'remote', 'jobs'] as const) {
+      for (const key of ['control_server', 'agent_bus', 'remote', 'jobs', 'permissions'] as const) {
         expect(full[key], `${file} ${key}`).toEqual(wizardFull[key]);
       }
     }

@@ -33,11 +33,12 @@ import { markDiagnosticsPending, vscodeDiagnosticsSource } from './editDiagnosti
 import { describeProblems } from './editDiagnosticsNotes';
 export { diffProblems } from './editDiagnosticsNotes';
 
-/** `tools.edit_diagnostics` as config.yaml states it. */
+/** `tools.edit_diagnostics` as config.yaml states it. Every field is optional in
+ *  the schema, so a parsed block can hold an explicit `undefined` for any of them. */
 export interface EditDiagnosticsSettings {
-  enabled?: boolean;
-  settle_ms?: number;
-  max_items?: number;
+  enabled?: boolean | undefined;
+  settle_ms?: number | undefined;
+  max_items?: number | undefined;
 }
 
 /** Read live, so editing config.yaml changes the behaviour without re-registering the tools. */

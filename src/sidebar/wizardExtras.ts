@@ -12,6 +12,7 @@
  * No `vscode` import: the module is data plus plain object copies, so
  * `test/unit/WizardExtras.test.ts` runs it without an extension host.
  */
+import { NetPermissionSchema } from '../config/permissionsSchema';
 import { RemoteConfigSchema } from '../config/remoteSchema';
 import type { ForgeConfig } from '../config/types';
 
@@ -49,7 +50,10 @@ function withWebSearch(config: ForgeConfig): ForgeConfig {
     search: { provider: 'duckduckgo', max_results: 20 },
     permissions: {
       ...config.permissions,
-      net: { ...config.permissions?.net, search: true },
+      // Parsed, not spread: `fetch` is a schema default, so a config carrying no
+      // `net` block would otherwise arrive with `fetch` missing. On a config that
+      // does hold one this is a no-op — it already came out of `ForgeConfigSchema`.
+      net: NetPermissionSchema.parse({ ...config.permissions?.net, search: true }),
     },
   };
 }
