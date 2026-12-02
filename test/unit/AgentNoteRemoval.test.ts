@@ -95,6 +95,48 @@ describe('the registry of files Forge wrote the note into', () => {
     recordNoteFiles(registry, [{ path: target, status: 'created' }]);
     expect(readNoteFiles(registry)).toEqual([{ path: target, created: true }]);
   });
+
+  it('reads a registry that is JSON but not this shape as empty too', () => {
+    // Every one of these parses. A `created` of "yes", a `path` that is a
+    // number, an `exclude` missing its `line`, an entry that is not an object,
+    // a `files` that is not an array, and a file that is not an object at all:
+    // none is a record a removal could act on, so the whole file reads as no
+    // registry — the same answer a torn file gives — rather than half-trusting
+    // the entries that did look right.
+    const foreign: unknown[] = [
+      { version: 1, files: [{ path: '/a/AGENTS.md', created: 'yes' }] },
+      { version: 1, files: [{ path: 42, created: true }] },
+      { version: 1, files: [{ path: '/a/AGENTS.md', created: true, exclude: { file: 'x' } }] },
+      { version: 1, files: [{ path: '/a/AGENTS.md', created: true, exclude: 'AGENTS.md' }] },
+      { version: 1, files: ['AGENTS.md'] },
+      { version: 1 },
+    ];
+    for (const body of foreign) {
+      write(registry, `${JSON.stringify(body, null, 2)}\n`);
+      expect(readNoteFiles(registry)).toEqual([]);
+    }
+    for (const body of ['[]', '"AGENTS.md"', 'null', '42']) {
+      write(registry, body);
+      expect(readNoteFiles(registry)).toEqual([]);
+    }
+    // A key this build never named is another build's to keep: the entry still
+    // reads, and the unknown key is dropped rather than carried into a removal.
+    write(
+      registry,
+      JSON.stringify({
+        version: 1,
+        written_by: '0.99.99',
+        files: [{ path: '/a/AGENTS.md', created: true, from_next_build: true }],
+      }),
+    );
+    expect(readNoteFiles(registry)).toEqual([{ path: '/a/AGENTS.md', created: true }]);
+    const target = path.resolve(path.join(home, 'AGENTS.md'));
+    recordNoteFiles(registry, [{ path: target, status: 'created' }]);
+    expect(readNoteFiles(registry)).toEqual([
+      { path: '/a/AGENTS.md', created: true },
+      { path: target, created: true },
+    ]);
+  });
 });
 
 describe('a registry Forge cannot write', () => {

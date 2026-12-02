@@ -24,6 +24,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { createHash } from 'crypto';
+import { z } from 'zod';
 
 /**
  * The `resources/skills/` folders that also go to the CLI agents. This is the
@@ -154,6 +155,15 @@ function forgeVersionOf(extensionRoot: string): string {
   }
 }
 
+/** The one field of the marker any decision reads. Written by `writeMarker`
+ *  below, but read from a folder another VS Code window — possibly another
+ *  Forge build — may have written, so it is validated rather than cast: a
+ *  marker that parses as JSON but carries no usable `source_hash` answers
+ *  exactly like one that is not JSON at all, because a hash Forge cannot read
+ *  is a hash Forge cannot prove is its own. Unknown keys are left alone; they
+ *  belong to the build that wrote the marker. */
+const MarkerSchema = z.object({ source_hash: z.string() }).passthrough();
+
 /** Whether Forge owns this folder, and with what hash. A folder Forge must not
  *  write comes back with the reason the log and the toast show: no marker at all
  *  (the owner's folder, or another tool's), or a marker this build cannot read
@@ -172,8 +182,8 @@ function readMarker(
     return { owned: false, reason: `not Forge's: ${SKILL_MARKER_FILE} could not be read` };
   }
   try {
-    const parsed = JSON.parse(raw) as { source_hash?: unknown };
-    if (typeof parsed.source_hash === 'string') return { owned: true, hash: parsed.source_hash };
+    const parsed = MarkerSchema.safeParse(JSON.parse(raw));
+    if (parsed.success) return { owned: true, hash: parsed.data.source_hash };
   } catch {
     // A marker that is not JSON says Forge wrote the folder but its record is
     // lost: same answer as a missing record, and the reason says so.

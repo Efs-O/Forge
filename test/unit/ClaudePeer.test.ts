@@ -178,4 +178,24 @@ describe('sendPeerMessage', () => {
       /Could not write to `s`'s message pipe/,
     );
   });
+
+  it('refuses a key file that is JSON but holds no token of that shape', async () => {
+    // The key file is Claude Code's bytes, not Forge's, so a wrong shape is
+    // read exactly like a torn one: `sendPeerMessage` rejects with the reason
+    // and never opens the pipe. A number, a token one character short, upper
+    // case hex, and the token under a name this build does not read — all four
+    // parse as JSON, so only the schema tells them apart from a real key.
+    const pipe = pipePath();
+    for (const body of [
+      { peerToken: 4242 },
+      { peerToken: 'b'.repeat(31) },
+      { peerToken: 'B'.repeat(32) },
+      { token: 'b'.repeat(32) },
+    ]) {
+      fs.writeFileSync(peerKeyFile(dir, 4242, pipe), JSON.stringify(body));
+      await expect(sendPeerMessage(live('s', pipe), 'Forge', 'x', dir)).rejects.toThrow(
+        /`s`'s message key has an unexpected shape/,
+      );
+    }
+  });
 });

@@ -36,6 +36,7 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+import { z } from 'zod';
 import {
   AGENTS_MD_IMPORT_FILE_CONTENT,
   AGENT_INSTRUCTION_FILE_NAMES,
@@ -56,6 +57,31 @@ export interface NoteFileRecord {
 
 const REGISTRY_VERSION = 1;
 
+/**
+ * The shape a registry entry has to carry before any reader will use the file.
+ *
+ * `note-files.json` is written by every VS Code window on this machine, and the
+ * one that reads it may be another Forge build — or the uninstall script, run
+ * with no extension host after an update. So the record is validated, not cast:
+ * a file that parses as JSON but holds a `created` of `"yes"`, a `path` of a
+ * number, or an `exclude` half-written by a crash, is read exactly like one that
+ * is not JSON at all — no registry, and the next install rebuilds it. Unknown
+ * keys are allowed and dropped; they belong to the build that wrote them.
+ */
+const NoteExcludeSchema = z.object({ file: z.string(), line: z.string() });
+
+const NoteFileRecordSchema = z.object({
+  path: z.string(),
+  created: z.boolean(),
+  /** `undefined` and `null` both mean "Forge never git-ignored this file". */
+  exclude: NoteExcludeSchema.nullish(),
+});
+
+const RegistrySchema = z.object({
+  version: z.literal(REGISTRY_VERSION),
+  files: z.array(NoteFileRecordSchema),
+});
+
 /** Where the registry lives. `home` is a parameter rather than `os.homedir()` so
  *  a test can point the whole feature at a temporary folder — and so a test that
  *  reached the real home is visible instead of quietly editing the owner's file. */
@@ -68,34 +94,26 @@ function registryText(files: readonly NoteFileRecord[]): string {
 }
 
 /** Parse the registry, or say it is no registry at all. A torn file (a crash
- *  between the temp write and the rename, a hand edit) reads as empty: the next
- *  install rebuilds it, and the cost is one file left undeleted. */
+ *  between the temp write and the rename, a hand edit) reads as empty, and so
+ *  does one that parses as JSON but carries a shape this build cannot use: the
+ *  next install rebuilds it, and the cost is one file left undeleted. */
 function parseRegistry(raw: string): NoteFileRecord[] | undefined {
+  let candidate: unknown;
   try {
-    const parsed = JSON.parse(raw) as { version?: unknown; files?: unknown };
-    if (parsed.version !== REGISTRY_VERSION || !Array.isArray(parsed.files)) return undefined;
-    const files: NoteFileRecord[] = [];
-    for (const entry of parsed.files) {
-      const record = entry as {
-        path?: unknown;
-        created?: unknown;
-        exclude?: { file?: unknown; line?: unknown } | null;
-      };
-      if (typeof record.path !== 'string' || typeof record.created !== 'boolean') return undefined;
-      if (record.exclude === undefined || record.exclude === null) {
-        files.push({ path: record.path, created: record.created });
-        continue;
-      }
-      // A half-written `exclude` is as much a foreign shape as a half-written
-      // `created`: the whole file is unreadable, and the next install rebuilds it.
-      const { file, line } = record.exclude;
-      if (typeof file !== 'string' || typeof line !== 'string') return undefined;
-      files.push({ path: record.path, created: record.created, exclude: { file, line } });
-    }
-    return files;
+    candidate = JSON.parse(raw);
   } catch {
     return undefined;
   }
+  const parsed = RegistrySchema.safeParse(candidate);
+  if (!parsed.success) return undefined;
+  // Rebuilt field by field instead of handed through: an entry from another
+  // Forge build may carry keys this one has never seen, and every caller below
+  // expects a `NoteFileRecord`, nothing more.
+  return parsed.data.files.map((entry) =>
+    entry.exclude === undefined || entry.exclude === null
+      ? { path: entry.path, created: entry.created }
+      : { path: entry.path, created: entry.created, exclude: entry.exclude },
+  );
 }
 
 /** The recorded files, or none: a missing file, invalid JSON or a shape this

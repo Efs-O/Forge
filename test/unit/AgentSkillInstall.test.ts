@@ -181,6 +181,28 @@ describe('installing the CLI-agent skills', () => {
     expect(mine.get(targetsFor('forge-agent-bus')[0])?.status).toBe('created');
   });
 
+  it('treats a marker that parses as JSON but has no usable hash as unreadable', () => {
+    // The bytes another process wrote: a newer Forge build's marker, or one a
+    // hand edit turned the hash into a number. It parses, so the reader cannot
+    // tell "not mine" from "mine, and I lost the hash" — and since it cannot
+    // prove the folder is its own, it takes the same path a torn marker takes:
+    // skipped, with the reason, and the folder left byte for byte.
+    for (const target of targetsFor('hf-download')) {
+      writeFile(path.join(target, 'SKILL.md'), '# My own hf-download\n');
+      writeFile(
+        path.join(target, SKILL_MARKER_FILE),
+        `${JSON.stringify({ forge_version: '0.99.99', source_hash: 4242 }, null, 2)}\n`,
+      );
+    }
+    const results = byPath(installCliSkills(home, extensionRoot, BUS_DIR));
+    for (const target of targetsFor('hf-download')) {
+      expect(results.get(target)?.status).toBe('skipped');
+      expect(results.get(target)?.reason).toBe("not Forge's: .forge-managed is not readable");
+      expect(read(path.join(target, 'SKILL.md'))).toBe('# My own hf-download\n');
+      expect(read(path.join(target, SKILL_MARKER_FILE))).toContain('4242');
+    }
+  });
+
   it('removes a leftover .tmp-<pid> folder before installing', () => {
     const skillHome = path.join(home, '.claude', 'skills');
     const leftover = path.join(skillHome, 'forge-agent-bus.tmp-4242');

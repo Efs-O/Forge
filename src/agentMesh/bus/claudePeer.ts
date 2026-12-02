@@ -34,6 +34,15 @@ const RegistryEntrySchema = z
   })
   .passthrough();
 
+/**
+ * What Claude Code writes in `<pid>.<hash>.key`: the 32-hex token the auth line
+ * has to carry. Undocumented and written by another process, so it is validated
+ * rather than cast — a file that parses as JSON but holds no token of that shape
+ * is refused exactly like the hand-checked one is today, and never reaches the
+ * pipe as an auth line built from `undefined`.
+ */
+const PeerKeySchema = z.object({ peerToken: z.string().regex(/^[0-9a-f]{32}$/u) });
+
 export interface ClaudeSession {
   pid: number;
   /** The conversation id: stable across a resume, which gets a new pid. */
@@ -156,11 +165,14 @@ function readPeerToken(dir: string, session: ClaudeSession, pipe: string): strin
         'Its Claude Code may be too old or too new for Forge.',
     );
   }
-  const token = (JSON.parse(raw) as { peerToken?: unknown }).peerToken;
-  if (typeof token !== 'string' || !/^[0-9a-f]{32}$/.test(token)) {
+  // A key file that is not JSON at all still throws the parser's own error, as
+  // it did before the schema: `sendPeerMessage` rejects either way, and the
+  // caller already reports that as "this session's key is unreadable".
+  const parsed = PeerKeySchema.safeParse(JSON.parse(raw));
+  if (!parsed.success) {
     throw new Error(`\`${session.name}\`'s message key has an unexpected shape.`);
   }
-  return token;
+  return parsed.data.peerToken;
 }
 
 /** Keep the body from closing the envelope early. */

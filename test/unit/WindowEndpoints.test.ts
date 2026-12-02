@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { busPaths, type BusPaths } from '../../src/agentMesh/bus/agentBus';
 import { AgentWindowEndpointRegistry } from '../../src/backend/agentWindowEndpointRegistry';
 import {
+  readWindowEndpoint,
   removeDeadWindowEndpoints,
   removeWindowEndpoint,
   windowEndpointPath,
@@ -27,6 +28,42 @@ describe('per-window agent-bus endpoints', () => {
       expect(fs.existsSync(windowEndpointPath(root, windowId))).toBe(true);
       removeWindowEndpoint(root, windowId, endpoint.token);
       expect(fs.existsSync(windowEndpointPath(root, windowId))).toBe(false);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('reads an endpoint file that is JSON but not an endpoint as absent', () => {
+    // The file is another window's bytes, possibly another Forge build's. This
+    // pins the path rather than changing it: `readWindowEndpoint` already
+    // validates what it parsed, so a wrong shape answers exactly as a torn file
+    // does — undefined, and the caller skips the window.
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-window-endpoint-shape-'));
+    try {
+      const file = windowEndpointPath(root, windowId);
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      const base = { windowId, url: 'http://127.0.0.1:43121', token: 'x'.repeat(32) };
+      for (const body of [
+        { ...base, pid: 'twelve' },
+        { ...base, pid: 1234, url: 'not a url' },
+        { ...base, pid: 1234, windowId: 'not-a-uuid' },
+        { ...base, pid: 1234, token: 'short' },
+        // A key this build never named: the endpoint schema is strict, so a
+        // newer build's file is refused rather than believed.
+        { ...base, pid: 1234, startedAt: 1 },
+        [],
+        '"http://127.0.0.1:43121"',
+      ]) {
+        fs.writeFileSync(file, `${JSON.stringify(body)}\n`);
+        expect(readWindowEndpoint(file)).toBeUndefined();
+      }
+      // Nothing is deleted: a file this window cannot read is no proof its
+      // owner is gone, so the dead-owner sweep leaves it for its writer.
+      expect(removeDeadWindowEndpoints(root, () => false)).toEqual([]);
+      expect(fs.existsSync(file)).toBe(true);
+      // A torn file answers the same way, which is the other half of one path.
+      fs.writeFileSync(file, '{ "windowId": ');
+      expect(readWindowEndpoint(file)).toBeUndefined();
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
