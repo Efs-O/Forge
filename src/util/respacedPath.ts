@@ -6,10 +6,8 @@ import * as path from 'path';
  * the model wrote a separator where the real folder name has a space:
  * `N:/vs code/apps/Forge` for `N:/vs code apps/Forge`.
  *
- * Measured 2026-11-27 over 14 days of session logs: 10 refusals for a `cwd`
- * that did not exist, every one this same slip. The tips table and the tool
- * description both say the folder has a space, and the model writes the slash
- * anyway, so the tool resolves it instead of refusing.
+ * The tool description and tips explain the space, but models still sometimes
+ * write the separator; this recognises that specific path slip.
  *
  * Walks from the root: a segment that exists is taken as it stands; otherwise
  * it is joined with the following segments, one space per join, and the first

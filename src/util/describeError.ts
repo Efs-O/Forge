@@ -9,13 +9,8 @@
  * alone therefore collapses several unrelated faults into four words that name
  * none of them.
  *
- * That cost a real diagnosis. A turn died on 2026-09-09 with `fetch failed`
- * after llama-server had been up for nineteen hours and never restarted, which
- * ruled out the dead-port cause a previous fix had addressed — and left nothing
- * to identify what had actually happened, because the cause chain had already
- * been discarded at the point the message was built. It is the same shape as
- * llama-server answering a cut-off tool call and a malformed one with the same
- * HTTP 500: one string for two faults means neither can be acted on.
+ * Keeping the cause distinguishes transport failures that share the wrapper
+ * message `fetch failed`, so the user can act on the actual fault. (see f8825469)
  *
  * Errors are joined outermost-first, so the familiar wrapper still leads and
  * the specific reason follows: `fetch failed: read ECONNRESET`.

@@ -12,13 +12,8 @@
  *   is appended after everything already cached, so a clock there costs no
  *   re-evaluation, and it arrives at the one moment it is true.
  *
- * Why a clock reaches the model at all: on 2026-09-05 an agent asked to report
- * hourly on a benchmark chained `wait` calls and posted a "60-min check" seven
- * minutes in. It had called `wait(360)` twice and had nothing to check its
- * count against -- `Waited 360s.` is a duration, not a position in time, and
- * the prompt told it not to ask the shell for the clock. Counting your own
- * sleeps is the only way to keep time when nothing reports it, and a model
- * that miscounts once has no way to notice.
+ * The model needs local time to report clock-based schedules accurately;
+ * durations alone do not identify the current time.
  */
 
 const pad = (value: number): string => String(value).padStart(2, '0');

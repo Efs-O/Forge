@@ -37,9 +37,7 @@ import { KEEPER_SCRIPT } from './windowsJobKeeperScript';
  *    is what Windows users had before this module existed.
  *  - A stop is two calls, not one. `beginTreeStop` spends the token and leaves
  *    the job open so `taskkill /T` can still walk from a live parent; only
- *    `finishStoppedTree` closes it. Closing it first killed the parent instantly
- *    and orphaned exactly the grandchildren this module exists for (the first
- *    version of it, caught by `StopExecutionTree.test.ts` on 2026-11-14).
+ *    `finishStoppedTree` closes it. Closing it first can orphan grandchildren.
  */
 
 /**
@@ -73,15 +71,12 @@ function writeKeeperScript(dir: string): string | undefined {
  * How to start the keeper.
  *
  * `-File` and `-EncodedCommand` are the same script at wildly different cost:
- * measured 2026-11-27 on this machine, `spawn()` of `powershell.exe
+ * `spawn()` of `powershell.exe
  * -EncodedCommand <base64>` does not return for about 830 ms — and the payload
  * size is irrelevant, an eight-character command costs the same — while the same
  * script handed over as `-File <path>` returns in 13 ms. `protectProcessTree`
- * runs on the extension host's thread, so the encoded form stalls the first
- * background command of every window for that long. It also broke
- * `BackgroundRegistry.test.ts` on the machine where 830 ms is longer than the
- * test's child lives: the registry entry was written and then removed by the
- * child's own exit inside 8 ms, and `vi.waitFor` never saw it.
+ * runs on the extension host's thread, so use `-File` to avoid stalling the
+ * first background command. (see d505b026)
  */
 function keeperInvocation(scratchDir: string | undefined): { file: string; args: string[] } {
   const script = scratchDir ? writeKeeperScript(scratchDir) : undefined;
@@ -173,16 +168,8 @@ function scheduleIdleShutdown(): void {
   idleTimer.unref?.();
 }
 
-/** The keeper's first line out is `ready`; after that every line is a report.
- *  A line from a keeper this module has already replaced is dropped.
- *  `forget()` runs on the child's `exit` event, so between a retire and that
- *  event the old process can still write, and its `ready` would mark the NEW
- *  keeper ready before the new one had compiled: the next command then spawns
- *  against a keeper that is ready on paper and not in fact, which is the leak
- *  the warm-up exists to prevent. Measured 2026-11-15 as a full-suite failure of
- *  the warm-up ceiling test — `expected 471 to be greater than or equal to
- *  2500`, the wait ending 2.5 s early because a dead keeper answered for the
- *  live one. */
+/** Drop output from a replaced keeper; its stale `ready` must not mark the new
+ *  process ready before it finishes compiling. */
 function handleKeeperLine(from: ChildProcess, line: string): void {
   if (keeper !== from) return;
   if (line.trim() !== 'ready') {
@@ -276,13 +263,8 @@ const KEEPER_WARM_CEILING_MS = 3_000;
 /**
  * Ask for the job-keeping helper and resolve once it can actually create a job.
  *
- * A caller that spawns a command it may later have to stop awaits this BEFORE
- * the spawn, because of a measured race: the helper costs about 274 ms the first
- * time, and Git Bash reaches its first fork 141 ms after a spawn. A command
- * started while the helper is still compiling has no job to join, so its
- * children outlive the stop — measured on 2026-11-14 in a freshly opened window,
- * where the first background `sleep 150 && echo late` leaked its sleep and the
- * second one in the same window did not.
+ * Await this before spawning a stoppable command: the helper's first compile
+ * can outlast the command's first fork, leaving its children outside the job.
  *
  * It never blocks a command indefinitely: past `KEEPER_WARM_CEILING_MS` it
  * resolves anyway, and the stop keeps its `taskkill` fallback.

@@ -3,8 +3,8 @@ import type { ChatMessage, ContentPart } from '../llm/types';
 /**
  * Chars-per-token used for prompt estimates.
  *
- * Was 4, which is the English-prose figure and far too generous for this
- * workload. Measured 2026-08-19 against the live llama-server tokenizer
+ * The English-prose figure 4 is too generous for this workload. Measured
+ * against the live llama-server tokenizer
  * (Qwen3.8-27B): 200,000 chars of real Forge transcript — tool-call JSON, tool
  * results, source excerpts — tokenized to 63,403 tokens, i.e. 3.15 chars/token.
  * At 4 the bar read ~21% under, and since `auto_compact.at` and the 75% warning
@@ -25,7 +25,7 @@ export const COMPACTION_CHARS_PER_TOKEN = 2.5;
  * `CHARS_PER_TOKEN` was measured over a whole mixed transcript, but tool
  * results are not the same text as the model's own prose: source excerpts,
  * `git grep` output and JSON payloads carry long runs the BPE merges well.
- * Measured 2026-09-09 against the live llama-server tokenizer
+ * Measured against the live llama-server tokenizer
  * (Qwen3.8-Flash-Next) over the 138,571 chars of tool results from session
  * 3c073ca7: 38,155 tokens, i.e. 3.63 chars/token. Assistant `tool_calls` JSON
  * from the same session measured 3.20, close enough to the general figure to
@@ -44,7 +44,7 @@ const TOOL_RESULT_CHARS_PER_TOKEN = 3.4;
  * The system prompt is the reason this is not small. `injectSystemPrompt`
  * builds it into a NEW array at request time, so it never reaches the
  * `conv.messages` that `estimateTokens` walks — it is invisible to the estimate
- * and has to be carried here. Measured 2026-08-19 on the live tokenizer: the
+ * and has to be carried here. Measured on the live tokenizer: the
  * rendered `execute` template plus FORGE.md is 659 tokens before any per-turn
  * context (open-file lists, workspace facts) the template also renders in.
  *

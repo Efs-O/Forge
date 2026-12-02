@@ -17,9 +17,7 @@
 /** Number of code points in `text` — what an API means by "characters". */
 export function codePointLength(text: string): number {
   // `Array.from` iterates by code point, surrogate pairs included. A `/./gu`
-  // match count is NOT equivalent: `.` never matches a line terminator, so
-  // `a\nb` counted 2 instead of 3 and a multi-line caption passed a guard it
-  // should have failed (audit F8, 2026-10-03).
+  // match count is not equivalent because `.` skips line terminators. (see 3c093fc5)
   return Array.from(text).length;
 }
 

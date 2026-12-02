@@ -41,18 +41,10 @@ export function reasoningReserve(model: ModelConfig): number {
 /**
  * The smallest output budget a round can succeed with.
  *
- * Thinking and the answer share ONE budget, so a round needs the whole
- * reasoning reserve PLUS room to say something afterwards. Sizing the reserve
- * at `MIN_ROUND_HEADROOM_TOKENS` alone is what killed session 3c073ca7 on
- * 2026-09-09: the excerptor trimmed the prompt until exactly 4,000 output
- * tokens remained, `applyOutputCap` took its 512-token margin, and the request
- * went out with `max_tokens: 3488` against a `--reasoning-budget 4096`. The
- * model could not reach the budget, so llama.cpp never injected
- * `--reasoning-budget-message`, never closed the thinking block, and the turn
- * died at `finish_reason: length` with no content and no tool call after 13.5
- * minutes. Every later round in that conversation got the identical 3,488 —
- * once a transcript is big enough to engage the excerptor, the failure is
- * permanent, not intermittent.
+ * Thinking and the answer share one budget, so reserve the full reasoning
+ * budget plus room for a response. Reserving only `MIN_ROUND_HEADROOM_TOKENS`
+ * can leave `max_tokens` below `--reasoning-budget`, causing an empty turn
+ * with `finish_reason: length`. (see 2fa9d450)
  *
  * Returns `MIN_ROUND_HEADROOM_TOKENS` for a model with no reasoning budget.
  */
