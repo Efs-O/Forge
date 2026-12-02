@@ -50,7 +50,8 @@ export async function probeServedModel(baseUrl: string): Promise<string | null> 
       if (id) return id;
     }
   } catch {
-    // fall through to /props
+    // A probe of one endpoint only: /props below is the documented fallback, so
+    // a server that never offers /v1/models is expected to land here.
   }
   try {
     const res = await fetch(`${baseUrl}/props`, { signal: AbortSignal.timeout(2000) });
@@ -59,7 +60,9 @@ export async function probeServedModel(baseUrl: string): Promise<string | null> 
       return body.model_path ?? body.default_generation_settings?.model ?? null;
     }
   } catch {
-    // unavailable
+    // Both probes failed or offered no identifier. Returning null is the
+    // documented "no identifier" answer; the caller decides whether that is a
+    // problem, and says so in its own words.
   }
   return null;
 }

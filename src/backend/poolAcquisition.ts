@@ -15,6 +15,7 @@ import type { SharedRuntimeRegistry } from './SharedRuntimeRegistry';
 import type { PoolSlot } from './poolSlots';
 import { ExternalServerBusyError } from './ExternalModelServers';
 import { getLogger } from '../util/logger';
+import { describeError } from '../util/describeError';
 
 const log = getLogger();
 
@@ -146,8 +147,10 @@ export async function stopAllSlots(ctx: StopAllContext): Promise<void> {
   const ollamaStops = [...ctx.ollamaSlots.values()].map(async (backend) => {
     try {
       await backend.stop();
-    } catch {
-      /* best-effort */
+    } catch (err) {
+      // The pool is gone either way, but a backend that will not stop leaves its
+      // server and its port resident with nothing else to report it.
+      log.warn(`[poolAcquisition] ollama backend stop failed: ${describeError(err)}`);
     }
   });
   try {

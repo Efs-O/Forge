@@ -19,6 +19,8 @@ const [leaseDir, graceMs, command, ...args] = process.argv.slice(1);
 setTimeout(() => {
   const fs = require('fs'), path = require('path'), cp = require('child_process');
   let names = [];
+  // No lease folder, or an unreadable one, means no window is left alive: the
+  // deferred stop is what the closing window asked for, so it runs.
   try { names = fs.readdirSync(leaseDir).filter((n) => n.endsWith('.json')); } catch {}
   const live = names.some((name) => {
     try {
