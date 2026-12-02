@@ -19,7 +19,7 @@ import { InboundAgentChatNotOpenError } from '../../src/agentMesh/links/inboundA
 import { PendingAgentReplies } from '../../src/agentMesh/links/pendingAgentReplies';
 import { windowEndpointPath } from '../../src/agentMesh/bus/windowEndpoints';
 import { TEST_BASH } from '../support/bash';
-import { listenLoopback } from '../support/listenLoopback';
+import { findFreeLoopbackPort, listenLoopback } from '../support/listenLoopback';
 
 const TOKEN = 'f'.repeat(64);
 
@@ -2410,26 +2410,83 @@ describe.skipIf(!TEST_BASH)('forge.sh against the routes', () => {
     cwdMatch: number;
     /** Answered only when the query carries `conversation_id`. */
     holdsChat?: (conversationId: string) => boolean;
+    /** Rows for `/agent/who?format=text`, one entry per row, tab-separated as
+     *  Forge writes them; absent means that route 404s. */
+    whoRows?: string[];
+    /** The status `/agent/who` answers with, e.g. 401 after a token change. */
+    whoStatus?: number;
   }
   /**
    * Every window named in `answers`, each in `endpoints/`, each answering
    * `/agent/holds-link` for itself and recording every POST to `/agent/message`
-   * it receives, so a case can see which window the client chose.
-   * `endpoint.json` names a dead port: a run that fell back to the focused
-   * window would reach none of them and fail.
+   * or `/agent/reload` it receives, so a case can see which window the client
+   * chose. `endpoint.json` names a dead port: a run that fell back to the
+   * focused window would reach none of them and fail.
+   *
+   * `silent` adds the two windows a routing decision has to tell apart.
+   * `unanswered` accepts the connection and never answers `/agent/holds-link`:
+   * a Forge window that is open but too busy to reply within the client's 3s.
+   * `closed` writes an endpoint file whose port has nothing listening on it:
+   * the stale file a window that has gone leaves behind. Both record the
+   * requests they do see in `requests`, so a case can prove the message reached
+   * neither of them, and both carry an endpoint file the client can name.
    */
-  async function fakeWindows(answers: Partial<Record<RoutingWindow, WindowAnswers>>) {
+  async function fakeWindows(
+    answers: Partial<Record<RoutingWindow, WindowAnswers>>,
+    silent: { unanswered?: RoutingWindow[]; closed?: RoutingWindow[] } = {},
+  ) {
     routes.dispose();
     const messages: RoutingWindow[] = [];
+    const reloads: RoutingWindow[] = [];
     const holdQueries: string[] = [];
+    /** Every request the named window saw, as `METHOD /path`. */
+    const seen: Partial<Record<RoutingWindow, string[]>> = {};
     const windows: http.Server[] = [];
     const urls: Partial<Record<RoutingWindow, string>> = {};
-    for (const [name, own] of Object.entries(answers) as [RoutingWindow, WindowAnswers][]) {
+    /** The windowId written into that window's endpoint file. */
+    const windowId = (name: RoutingWindow): string =>
+      `00000000-0000-4000-8000-0000000000e${name.slice(-1)}`;
+    const startWindow = async (
+      name: RoutingWindow,
+      onHold: (res: http.ServerResponse, conversationId: string | null) => void,
+      who?: { rows?: string[]; status?: number },
+    ) => {
       const windowServer = http.createServer((req, res) => {
         const requestUrl = new URL(req.url ?? '/', 'http://localhost');
+        (seen[name] ??= []).push(`${req.method} ${requestUrl.pathname}`);
         if (requestUrl.pathname === '/agent/holds-link') {
           holdQueries.push(requestUrl.search);
-          const conversationId = requestUrl.searchParams.get('conversation_id');
+          onHold(res, requestUrl.searchParams.get('conversation_id'));
+          return;
+        }
+        if (requestUrl.pathname === '/agent/who' && who) {
+          if (who.status && who.status !== 200) {
+            res.writeHead(who.status).end('{"error":"authorization failed"}');
+            return;
+          }
+          res.end((who.rows ?? []).join('\n'));
+          return;
+        }
+        if (requestUrl.pathname === '/agent/message' && req.method === 'POST') {
+          messages.push(name);
+          res.end(JSON.stringify({ accepted: true, id: `m${messages.length}`, reached: name }));
+          return;
+        }
+        if (requestUrl.pathname === '/agent/reload' && req.method === 'POST') {
+          reloads.push(name);
+          res.end('{"reloaded":true}');
+          return;
+        }
+        res.writeHead(404).end('{"error":"not found"}');
+      });
+      const port = await listenLoopback(windowServer);
+      windows.push(windowServer);
+      urls[name] = `http://127.0.0.1:${port}`;
+    };
+    for (const [name, own] of Object.entries(answers) as [RoutingWindow, WindowAnswers][]) {
+      await startWindow(
+        name,
+        (res, conversationId) => {
           res.end(
             JSON.stringify({
               holdsLink: own.holdsLink,
@@ -2439,23 +2496,26 @@ describe.skipIf(!TEST_BASH)('forge.sh against the routes', () => {
                 : { holdsChat: own.holdsChat ? own.holdsChat(conversationId) : false }),
             }),
           );
-          return;
-        }
-        if (requestUrl.pathname === '/agent/message' && req.method === 'POST') {
-          messages.push(name);
-          res.end(JSON.stringify({ accepted: true, id: `m${messages.length}`, reached: name }));
-          return;
-        }
-        res.writeHead(404).end('{"error":"not found"}');
-      });
-      const port = await listenLoopback(windowServer);
-      windows.push(windowServer);
-      urls[name] = `http://127.0.0.1:${port}`;
+        },
+        own.whoRows || own.whoStatus ? { rows: own.whoRows, status: own.whoStatus } : undefined,
+      );
+    }
+    for (const name of silent.unanswered ?? []) {
+      // The busy window: it takes the probe, records it, and never answers, so
+      // the client's 3s total runs out and curl reports exit 28.
+      await startWindow(name, () => {});
+    }
+    for (const name of silent.closed ?? []) {
+      // A port that was listened on and handed back: the endpoint file of a
+      // closed window. The client never connects to it — curl gives exit 7 with
+      // a 0 connect time on some builds and exit 28 with a 0 connect time on
+      // the Git Bash one — and `window_was_reached` reads both as closed.
+      urls[name] = `http://127.0.0.1:${await findFreeLoopbackPort()}`;
     }
     fs.rmSync(path.join(paths.root, 'endpoints'), { recursive: true, force: true });
     fs.mkdirSync(path.join(paths.root, 'endpoints'), { recursive: true });
-    const endpoint = (windowId: string, url: string) =>
-      JSON.stringify({ windowId, url, token: TOKEN, pid: process.pid }, null, 2);
+    const endpoint = (id: string, url: string) =>
+      JSON.stringify({ windowId: id, url, token: TOKEN, pid: process.pid }, null, 2);
     fs.writeFileSync(
       paths.endpoint,
       endpoint('00000000-0000-4000-8000-0000000000e0', 'http://127.0.0.1:1'),
@@ -2463,14 +2523,22 @@ describe.skipIf(!TEST_BASH)('forge.sh against the routes', () => {
     for (const [name, url] of Object.entries(urls) as [RoutingWindow, string][]) {
       fs.writeFileSync(
         path.join(paths.root, 'endpoints', `${name}.json`),
-        endpoint(`00000000-0000-4000-8000-0000000000e${name.slice(-1)}`, url),
+        endpoint(windowId(name), url),
       );
     }
     return {
       /** Which window each POST to `/agent/message` reached, in arrival order. */
       messages,
+      /** Which window each POST to `/agent/reload` reached, in arrival order. */
+      reloads,
       /** The query of every `/agent/holds-link` GET, in arrival order. */
       holdQueries,
+      /** Every request the named window saw — the silent ones prove nothing was sent there. */
+      requests: (name: RoutingWindow): string[] => seen[name] ?? [],
+      /** The url in that window's endpoint file. */
+      url: (name: RoutingWindow): string => urls[name] ?? '',
+      /** The windowId in that window's endpoint file. */
+      windowId,
       run: (args: string[], env: Record<string, string> = {}, cwd?: string) =>
         runClientDetailed(args, 'hello two windows\n', env, 20_000, cwd ?? home),
       close: async () => {
@@ -2478,11 +2546,34 @@ describe.skipIf(!TEST_BASH)('forge.sh against the routes', () => {
         await Promise.all(
           windows.map(
             (windowServer) =>
-              new Promise<void>((resolve) => windowServer.close(() => resolve())),
+              new Promise<void>((resolve) => {
+                // The timed-out probe leaves its connection open; without this
+                // the close would wait for a client that is already gone.
+                windowServer.closeAllConnections?.();
+                windowServer.close(() => resolve());
+              }),
           ),
         );
       },
     };
+  }
+
+  /** The exact stderr `resolve_endpoint` and `resolve_reload_endpoint` print
+   *  while a live window does not answer: one line per such window, in
+   *  endpoint-file order, then the line that says nothing was sent. */
+  function unansweredRefusal(
+    client: Awaited<ReturnType<typeof fakeWindows>>,
+    names: RoutingWindow[],
+  ): string {
+    return (
+      names
+        .map(
+          (name) =>
+            `forge.sh: Forge window ${client.windowId(name)} at ${client.url(name)} did not answer within 3s.\n`,
+        )
+        .join('') +
+      'forge.sh: nothing was sent: the target window is not certain while a window does not answer. Send again, or close that window.\n'
+    );
   }
 
   const LINKED_SESSION = { CLAUDE_CODE_SESSION_ID: '00000000-0000-4000-8000-0000000000e3' };
@@ -2588,6 +2679,222 @@ describe.skipIf(!TEST_BASH)('forge.sh against the routes', () => {
       const said = await client.run(['say', 'claude'], LINKED_SESSION);
       expect(said.code, said.stdout + said.stderr).toBe(0);
       expect(client.messages).toEqual(['window-c']);
+    } finally {
+      await client.close();
+    }
+  }, 30_000);
+
+  it('refuses say --new while a live window does not answer', async (ctx) => {
+    if (!usable) ctx.skip();
+    // The fault measured on 2026-12-02: window A was open, but its extension
+    // host took longer than the client's 3s, and the old client read that as
+    // "no such window" and opened the new chat in window B. A new chat has no
+    // link to follow, so while A stays silent its workspace cannot be ruled
+    // out, and the only honest answer is to send nothing.
+    const client = await fakeWindows(
+      { 'window-b': { holdsLink: false, cwdMatch: 0 } },
+      { unanswered: ['window-a'] },
+    );
+    try {
+      const said = await client.run(['say', 'claude', '--new'], LINKED_SESSION);
+      expect(said.code, said.stdout + said.stderr).toBe(1);
+      expect(said.stdout).toBe('');
+      expect(said.stderr).toBe(unansweredRefusal(client, ['window-a']));
+      expect(client.messages).toEqual([]);
+      expect(client.requests('window-a')).toEqual(['GET /agent/holds-link']);
+      expect(client.requests('window-b')).toEqual(['GET /agent/holds-link']);
+    } finally {
+      await client.close();
+    }
+  }, 30_000);
+
+  it('refuses say --new rather than open the chat in a folder-matching window while another is silent', async (ctx) => {
+    if (!usable) ctx.skip();
+    // The same fault with its wrong answer in place: window B does match the
+    // sender's folder, so the old client sent the new chat there. That is the
+    // message that landed in the wrong VS Code window.
+    const client = await fakeWindows(
+      { 'window-b': { holdsLink: false, cwdMatch: '/repo/clone-b'.length } },
+      { unanswered: ['window-a'] },
+    );
+    try {
+      const said = await client.run(['say', 'claude', '--new'], LINKED_SESSION);
+      expect(said.code, said.stdout + said.stderr).toBe(1);
+      expect(said.stderr).toBe(unansweredRefusal(client, ['window-a']));
+      expect(client.messages).toEqual([]);
+    } finally {
+      await client.close();
+    }
+  }, 30_000);
+
+  it('refuses a plain say while a live window does not answer, even with one holder', async (ctx) => {
+    if (!usable) ctx.skip();
+    // A holder is only the whole answer when every live window gave one: the
+    // silent window may hold the link too, and then this message belongs there.
+    const client = await fakeWindows(
+      { 'window-b': { holdsLink: true, cwdMatch: 0 } },
+      { unanswered: ['window-a'] },
+    );
+    try {
+      const said = await client.run(['say', 'claude'], LINKED_SESSION);
+      expect(said.code, said.stdout + said.stderr).toBe(1);
+      expect(said.stdout).toBe('');
+      expect(said.stderr).toBe(unansweredRefusal(client, ['window-a']));
+      expect(client.messages).toEqual([]);
+    } finally {
+      await client.close();
+    }
+  }, 30_000);
+
+  it('sends to the holder when the other endpoint file names a closed window', async (ctx) => {
+    if (!usable) ctx.skip();
+    // The other half of the split: a refused connection is a stale file from a
+    // window that is gone, so it must stay silent and not hold the route back.
+    const client = await fakeWindows(
+      { 'window-b': { holdsLink: true, cwdMatch: 0 } },
+      { closed: ['window-a'] },
+    );
+    try {
+      const said = await client.run(['say', 'claude'], LINKED_SESSION);
+      expect(said.code, said.stdout + said.stderr).toBe(0);
+      expect(said.stderr).toBe('');
+      expect(client.messages).toEqual(['window-b']);
+      expect(client.requests('window-a')).toEqual([]);
+    } finally {
+      await client.close();
+    }
+  }, 30_000);
+
+  it('sends --to the window holding that chat while another live window is silent', async (ctx) => {
+    if (!usable) ctx.skip();
+    // The one case that stays certain: a chat lives in one window, so when
+    // exactly one answering window says it holds the chat named by --to, that
+    // is the target, silent window or not.
+    const client = await fakeWindows(
+      { 'window-b': { holdsLink: true, cwdMatch: 0, holdsChat: (id) => id === 'chat-b' } },
+      { unanswered: ['window-a'] },
+    );
+    try {
+      const said = await client.run(['say', 'claude', '--to', 'chat-b'], LINKED_SESSION);
+      expect(said.code, said.stdout + said.stderr).toBe(0);
+      expect(said.stderr).toBe('');
+      expect(client.messages).toEqual(['window-b']);
+    } finally {
+      await client.close();
+    }
+  }, 30_000);
+
+  it('refuses reload while a live window does not answer, and reloads the holder when there is one', async (ctx) => {
+    if (!usable) ctx.skip();
+    // "No open Forge window holds this chat" would be a lie while one never
+    // got to answer, so the reload refuses with the same lines as every verb —
+    // and still reloads the window that does hold it when there is one.
+    let holdsChat = false;
+    const client = await fakeWindows(
+      { 'window-b': { holdsLink: true, cwdMatch: 0, holdsChat: () => holdsChat } },
+      { unanswered: ['window-a'] },
+    );
+    try {
+      const refused = await client.run(
+        ['reload', 'claude', '--to', 'chat-reload'],
+        LINKED_SESSION,
+      );
+      expect(refused.code, refused.stdout + refused.stderr).toBe(1);
+      expect(refused.stdout).toBe('');
+      expect(refused.stderr).toBe(unansweredRefusal(client, ['window-a']));
+      expect(client.reloads).toEqual([]);
+      holdsChat = true;
+      const reloaded = await client.run(['reload', 'claude', '--to', 'chat-reload'], LINKED_SESSION);
+      expect(reloaded.code, reloaded.stdout + reloaded.stderr).toBe(0);
+      expect(reloaded.stdout).toContain('{"reloaded":true}');
+      expect(client.reloads).toEqual(['window-b']);
+    } finally {
+      await client.close();
+    }
+  }, 30_000);
+
+  it('who lists the windows that answer and names the one that did not', async (ctx) => {
+    if (!usable) ctx.skip();
+    // who only lists, so a silent window cannot make it refuse: the rows it
+    // would have added are missing, and the reader is told whose. A file whose
+    // connection is refused names a closed window and stays silent.
+    routes.dispose();
+    const windowId = (label: string): string => `00000000-0000-4000-8000-0000000000f${label}`;
+    const notice = (label: string, url: string): string =>
+      `forge.sh: Forge window ${windowId(label)} at ${url} did not answer within 3s; its sessions are not listed.`;
+    const windows: http.Server[] = [];
+    const urls: Record<string, string> = {};
+    const startWindow = async (label: string, answer: boolean): Promise<void> => {
+      const windowServer = http.createServer((req, res) => {
+        const requestUrl = new URL(req.url ?? '/', 'http://localhost');
+        if (requestUrl.pathname === '/agent/who' && requestUrl.searchParams.get('format') === 'text') {
+          if (!answer) return; // the busy window: it takes the probe and never answers it
+          res.end([`claude · ${label}`, 'linked', 'idle', `${label} chat`].join('\t'));
+          return;
+        }
+        res.writeHead(404).end('{"error":"not found"}');
+      });
+      const port = await listenLoopback(windowServer);
+      windows.push(windowServer);
+      urls[label] = `http://127.0.0.1:${port}`;
+    };
+    const endpointDir = path.join(paths.root, 'endpoints');
+    try {
+      await startWindow('a', true);
+      await startWindow('b', false);
+      await startWindow('c', false);
+      fs.rmSync(endpointDir, { recursive: true, force: true });
+      fs.mkdirSync(endpointDir, { recursive: true });
+      const endpoint = (label: string, url: string) =>
+        JSON.stringify({ windowId: windowId(label), url, token: TOKEN, pid: process.pid }, null, 2);
+      // `closed` sorts first and `dead` last, so the two notices that follow
+      // must arrive in endpoint-file order.
+      fs.writeFileSync(path.join(endpointDir, 'closed.json'), endpoint('z', 'http://127.0.0.1:1'));
+      for (const label of ['a', 'b', 'c'])
+        fs.writeFileSync(path.join(endpointDir, `window-${label}.json`), endpoint(label, urls[label]));
+      fs.writeFileSync(path.join(endpointDir, 'zz-dead.json'), endpoint('y', 'http://127.0.0.1:2'));
+
+      const who = await runClientDetailed(['who'], '', {}, 40_000);
+      expect(who.code, who.stdout + who.stderr).toBe(0);
+      expect(who.stdout).toContain('a chat');
+      expect(who.stdout).not.toContain('b chat');
+      expect(who.stdout).not.toContain('c chat');
+      expect(who.stderr).toBe(`${notice('b', urls.b)}\n${notice('c', urls.c)}\n`);
+    } finally {
+      fs.rmSync(endpointDir, { recursive: true, force: true });
+      await Promise.all(
+        windows.map(
+          (windowServer) =>
+            new Promise<void>((resolve) => {
+              windowServer.closeAllConnections?.();
+              windowServer.close(() => resolve());
+            }),
+        ),
+      );
+    }
+  }, 45_000);
+
+  it('who says a window answered HTTP instead of calling it silent', async (ctx) => {
+    if (!usable) ctx.skip();
+    // A window whose token changed answers 401: it did answer, so the notice
+    // must not claim it went quiet for 3s — that sends the reader off to close
+    // a window that is not the problem, and hides the real reason.
+    const client = await fakeWindows({
+      'window-a': {
+        holdsLink: false,
+        cwdMatch: 0,
+        whoRows: [['claude · A', 'linked', 'idle', 'a chat'].join('\t')],
+      },
+      'window-b': { holdsLink: false, cwdMatch: 0, whoStatus: 401 },
+    });
+    try {
+      const who = await client.run(['who'], {});
+      expect(who.code, who.stdout + who.stderr).toBe(0);
+      expect(who.stdout).toContain('a chat');
+      expect(who.stdout).not.toContain('authorization failed');
+      expect(who.stderr).toBe(
+        `forge.sh: Forge window ${client.windowId('window-b')} at ${client.url('window-b')} answered HTTP 401; its sessions are not listed.\n`,
+      );
     } finally {
       await client.close();
     }

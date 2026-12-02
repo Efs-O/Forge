@@ -60,6 +60,34 @@ set_optional_sender_identity() {
     antigravity) [ -n "${ANTIGRAVITY_CONVERSATION_ID:-}" ] && set_sender_identity "$1";;
   esac
 }
+# Did the client reach this window at all? Its exit status alone cannot say on
+# every curl build: the Git Bash curl this client runs under on Windows reports
+# a refused loopback connection as exit 28 after the connect timeout, not exit
+# 7 (measured 2026-12-02: exit 28 with time_connect 0.000000, where Windows'
+# own curl gives exit 7 and the same 0). `--write-out %{time_connect}` answers
+# it on every build: 0 when the socket never came up, positive once it did.
+# So a never-connected window is a closed one with a stale endpoint file, and a
+# window that was reached and then went silent is open and busy.
+window_was_reached() {
+  local status="$1" connect_time="$2"
+  [ "$status" -eq 0 ] && return 0
+  [ "$status" -eq 7 ] && return 1
+  awk -v t="$connect_time" 'BEGIN { exit !(t + 0 > 0) }'
+}
+# Windows that were live but did not answer, in endpoint-file order: their ids
+# and urls, read from the endpoint file. resolve_endpoint and
+# resolve_reload_endpoint fill these and refuse while they are not empty; `who`
+# prints one notice per entry and carries on listing the windows that answered.
+UNANSWERED_IDS=()
+UNANSWERED_URLS=()
+refuse_unanswered_window() {
+  local I
+  for I in "${!UNANSWERED_IDS[@]}"; do
+    echo "forge.sh: Forge window ${UNANSWERED_IDS[$I]} at ${UNANSWERED_URLS[$I]} did not answer within 3s." >&2
+  done
+  echo "forge.sh: nothing was sent: the target window is not certain while a window does not answer. Send again, or close that window." >&2
+  exit 1
+}
 # Pick the window this request should go to, and set EP. A chat started with
 # --new has no link to follow yet, so it goes to the window whose workspace
 # holds the sender's folder (longest root), holder or not: with two windows
@@ -67,26 +95,45 @@ set_optional_sender_identity() {
 # Otherwise the window holding this session's link wins. When more than one
 # window holds it, the chat named by --to decides, then a strictly longer
 # folder match, and only a tie is refused — nothing is sent. With no holder:
-# the nearest folder match, else endpoint.json, the last focused window. A
-# window that does not answer within 1s is skipped.
+# the nearest folder match, else endpoint.json, the last focused window.
+# A window the client never connected to is closed and its endpoint file is
+# stale, so it is skipped (window_was_reached says how that is told). A window
+# the client did reach and that then stayed silent — past the 3s total
+# (--max-time 3), an empty reply, a reset — is open and busy, and while one
+# stands the target window is not certain, so the verb sends nothing and
+# refuses. The one case that stays certain: --to named a chat and exactly one
+# answering window holds it, because a chat lives in one window.
 # Every verb that knows the sender's identity calls this — reads included — so a
 # read never lands on a window that never held the session.
 resolve_endpoint() {
   [ -n "$SENDER_KIND" ] || return 0
   local HOLDERS=() HOLDER_MATCHES=() CHAT_HOLDERS=() HOLD_QUERY=()
-  local NEAREST="" NEAREST_LEN=0 SENDER_CWD="$PWD" WINDOW_EP WINDOW_URL WINDOW_TOKEN HELD MATCH BEST BEST_LEN TIE I
+  local NEAREST="" NEAREST_LEN=0 SENDER_CWD="$PWD" WINDOW_EP WINDOW_URL WINDOW_TOKEN WINDOW_ID HELD_RAW HELD HELD_STATUS CONNECT_TIME MATCH BEST BEST_LEN TIE I
   if command -v cygpath >/dev/null 2>&1; then SENDER_CWD="$(cygpath -w "$PWD")"
   elif [ -n "${WSL_DISTRO_NAME:-}" ] && command -v wslpath >/dev/null 2>&1; then SENDER_CWD="$(wslpath -w "$PWD" 2>/dev/null || printf '%s' "$PWD")"; fi
   HOLD_QUERY=(--data-urlencode "kind=$SENDER_KIND" --data-urlencode "sessionId=$SENDER_ID" --data-urlencode "cwd=$SENDER_CWD")
   # --to names a chat, so the answer also says whether this window holds it; the
   # route refuses an empty conversation_id, so ask only when one is set.
   [ -n "${CONVERSATION_ID:-}" ] && HOLD_QUERY+=(--data-urlencode "conversation_id=$CONVERSATION_ID")
+  UNANSWERED_IDS=(); UNANSWERED_URLS=()
   for WINDOW_EP in "$ROOT"/endpoints/*.json; do
     [ -f "$WINDOW_EP" ] || continue
     WINDOW_URL="$(grep '"url"' "$WINDOW_EP" | cut -d'"' -f4)"
     WINDOW_TOKEN="$(grep '"token"' "$WINDOW_EP" | cut -d'"' -f4)"
+    WINDOW_ID="$(grep '"windowId"' "$WINDOW_EP" | cut -d'"' -f4)"
     [ -n "$WINDOW_URL" ] && [ -n "$WINDOW_TOKEN" ] || continue
-    HELD="$(curl -sS --connect-timeout 1 --max-time 3 -G -H "Authorization: Bearer $WINDOW_TOKEN" "${HOLD_QUERY[@]}" "$WINDOW_URL/agent/holds-link" 2>/dev/null)" || continue
+    HELD_RAW="$(curl -sS --connect-timeout 1 --max-time 3 -G -H "Authorization: Bearer $WINDOW_TOKEN" "${HOLD_QUERY[@]}" --write-out $'\n%{time_connect}' "$WINDOW_URL/agent/holds-link" 2>/dev/null)"
+    HELD_STATUS=$?
+    CONNECT_TIME="${HELD_RAW##*$'\n'}"
+    HELD="${HELD_RAW%$'\n'*}"
+    if ! window_was_reached "$HELD_STATUS" "$CONNECT_TIME"; then continue; fi
+    if [ "$HELD_STATUS" -ne 0 ]; then
+      # Reached, and the call still failed — the 3s ran out, the reply came
+      # back empty, the socket reset. This window is open and busy, and its
+      # answer would have decided the route, so it is recorded below.
+      UNANSWERED_IDS+=("$WINDOW_ID"); UNANSWERED_URLS+=("$WINDOW_URL")
+      continue
+    fi
     MATCH="$(printf '%s' "$HELD" | sed -n 's/.*"cwdMatch":\([0-9][0-9]*\).*/\1/p')"
     [ -n "$MATCH" ] || MATCH=0
     if [ "$MATCH" -gt "$NEAREST_LEN" ]; then NEAREST="$WINDOW_EP"; NEAREST_LEN="$MATCH"; fi
@@ -95,6 +142,14 @@ resolve_endpoint() {
       case "$HELD" in *'"holdsChat":true'*) CHAT_HOLDERS+=("$WINDOW_EP");; esac;;
     esac
   done
+  # While a live window did not answer, the only target that is still certain
+  # is the window holding the chat named by --to: a chat lives in one window, so
+  # exactly one answering window must have said holdsChat:true. A --new whose
+  # folder match could sit in the silent window, and a holder chosen from a
+  # partial answer, are both refused: nothing is sent.
+  if [ "${#UNANSWERED_IDS[@]}" -gt 0 ] && [ "${#CHAT_HOLDERS[@]}" -ne 1 ]; then
+    refuse_unanswered_window
+  fi
   # A new chat has no link to follow, so the sender's folder decides.
   if [ -n "${NEW_CHAT:-}" ] && [ -n "$NEAREST" ]; then EP="$NEAREST"; return 0; fi
   case "${#HOLDERS[@]}" in
@@ -118,16 +173,30 @@ resolve_endpoint() {
 }
 # Reload is addressed to a chat rather than the sender's linked chat. The chat
 # may be held by a different Forge window, so ask every live endpoint directly.
+# A window the client never connected to is closed and is skipped; a window it
+# reached and that then went silent is open but not answering, and while one
+# stands "no window holds this chat" would be a guess: with no answering holder,
+# the reload refuses like every other verb.
 resolve_reload_endpoint() {
-  local HOLDER="" SENDER_CWD="$PWD" WINDOW_EP WINDOW_URL WINDOW_TOKEN HELD
+  local HOLDER="" SENDER_CWD="$PWD" WINDOW_EP WINDOW_URL WINDOW_TOKEN WINDOW_ID HELD_RAW HELD HELD_STATUS CONNECT_TIME
   if command -v cygpath >/dev/null 2>&1; then SENDER_CWD="$(cygpath -w "$PWD")"
   elif [ -n "${WSL_DISTRO_NAME:-}" ] && command -v wslpath >/dev/null 2>&1; then SENDER_CWD="$(wslpath -w "$PWD" 2>/dev/null || printf '%s' "$PWD")"; fi
+  UNANSWERED_IDS=(); UNANSWERED_URLS=()
   for WINDOW_EP in "$ROOT"/endpoints/*.json; do
     [ -f "$WINDOW_EP" ] || continue
     WINDOW_URL="$(grep '"url"' "$WINDOW_EP" | cut -d'"' -f4)"
     WINDOW_TOKEN="$(grep '"token"' "$WINDOW_EP" | cut -d'"' -f4)"
+    WINDOW_ID="$(grep '"windowId"' "$WINDOW_EP" | cut -d'"' -f4)"
     [ -n "$WINDOW_URL" ] && [ -n "$WINDOW_TOKEN" ] || continue
-    HELD="$(curl -sS --connect-timeout 1 --max-time 3 -G -H "Authorization: Bearer $WINDOW_TOKEN" --data-urlencode "kind=$SENDER_KIND" --data-urlencode "sessionId=$SENDER_ID" --data-urlencode "cwd=$SENDER_CWD" --data-urlencode "conversation_id=$CONVERSATION_ID" "$WINDOW_URL/agent/holds-link" 2>/dev/null)" || continue
+    HELD_RAW="$(curl -sS --connect-timeout 1 --max-time 3 -G -H "Authorization: Bearer $WINDOW_TOKEN" --data-urlencode "kind=$SENDER_KIND" --data-urlencode "sessionId=$SENDER_ID" --data-urlencode "cwd=$SENDER_CWD" --data-urlencode "conversation_id=$CONVERSATION_ID" --write-out $'\n%{time_connect}' "$WINDOW_URL/agent/holds-link" 2>/dev/null)"
+    HELD_STATUS=$?
+    CONNECT_TIME="${HELD_RAW##*$'\n'}"
+    HELD="${HELD_RAW%$'\n'*}"
+    if ! window_was_reached "$HELD_STATUS" "$CONNECT_TIME"; then continue; fi
+    if [ "$HELD_STATUS" -ne 0 ]; then
+      UNANSWERED_IDS+=("$WINDOW_ID"); UNANSWERED_URLS+=("$WINDOW_URL")
+      continue
+    fi
     case "$HELD" in *'"holdsChat":true'*)
       [ -z "$HOLDER" ] || { echo "forge.sh: more than one live Forge window holds chat \"$CONVERSATION_ID\"." >&2; exit 1; }
       HOLDER="$WINDOW_EP";;
@@ -135,6 +204,10 @@ resolve_reload_endpoint() {
   done
   if [ -n "$HOLDER" ]; then
     EP="$HOLDER"
+  elif [ "${#UNANSWERED_IDS[@]}" -gt 0 ]; then
+    # Not today's "no open Forge window holds it", which a window that never
+    # got to answer cannot support.
+    refuse_unanswered_window
   else
     echo "forge.sh: no open Forge window holds chat \"$CONVERSATION_ID\"." >&2
     exit 1
@@ -342,8 +415,14 @@ if [ "$VERB" = "who" ]; then
   [ $# -le 1 ] || usage
   # Ask every window, not the focused one: endpoint.json is a single window's
   # url, so `who` used to list one window's sessions while other windows held
-  # sessions of their own. A window that does not answer within 1s is skipped
-  # (the holder search skips it the same way). A row is printed once — keyed on
+  # sessions of their own. A window the client never connected to is closed and
+  # its endpoint file is stale, so it is skipped silently. A window it reached
+  # and that then went silent — past the 3s total (--max-time 3), an empty
+  # reply, a reset — is open but not answering, and `who` only lists: it prints
+  # one notice per such window on stderr, says whose sessions are missing, and
+  # keeps going. A window that answered with an HTTP error (--fail-with-body
+  # makes 401, 404 or 500 exit 22) is not silent: its notice names the status,
+  # because closing that window is not the fix. A row is printed once — keyed on
   # the whole printed line, not on the session column, because one agent session
   # can hold several Forge chats (977ffbed) and each linked chat is its own row
   # with a different chat title; keying on the session column would hide every
@@ -362,7 +441,27 @@ if [ "$VERB" = "who" ]; then
     TOKEN="$(grep '"token"' "$WHO_EP" | cut -d'"' -f4)"
     WINDOW_ID="$(grep '"windowId"' "$WHO_EP" | cut -d'"' -f4)"
     [ -n "$URL" ] && [ -n "$TOKEN" ] || continue
-    BODY="$(curl -sS --connect-timeout 1 --max-time 3 --fail-with-body -X GET -H "Authorization: Bearer $TOKEN" "$URL/agent/who?format=text" 2>/dev/null)" || continue
+    BODY_RAW="$(curl -sS --connect-timeout 1 --max-time 3 --fail-with-body -X GET -H "Authorization: Bearer $TOKEN" --write-out $'\n%{http_code} %{time_connect}' "$URL/agent/who?format=text" 2>/dev/null)"
+    WHO_STATUS=$?
+    LAST_LINE="${BODY_RAW##*$'\n'}"
+    HTTP_CODE="${LAST_LINE%% *}"
+    CONNECT_TIME="${LAST_LINE##* }"
+    BODY="${BODY_RAW%$'\n'*}"
+    if ! window_was_reached "$WHO_STATUS" "$CONNECT_TIME"; then continue; fi
+    if [ "$WHO_STATUS" -ne 0 ]; then
+      # Reached, and still no rows. Exit 22 is --fail-with-body: the window
+      # answered, with an HTTP error (401 after a token change, 404, 500), so
+      # the notice names the status — "did not answer" would send the reader to
+      # close a window that is not the problem. Any other status is the window
+      # going quiet past the 3s. A listing is never refused for one window that
+      # gave no rows.
+      if [ "$WHO_STATUS" -eq 22 ]; then
+        echo "forge.sh: Forge window $WINDOW_ID at $URL answered HTTP ${HTTP_CODE:-000}; its sessions are not listed." >&2
+      else
+        echo "forge.sh: Forge window $WINDOW_ID at $URL did not answer within 3s; its sessions are not listed." >&2
+      fi
+      continue
+    fi
     WHO_REACHED=1
     case "$BODY" in
       \{*) echo "forge.sh: window $WINDOW_ID runs an older Forge; update it to list its sessions" >&2; continue ;;
