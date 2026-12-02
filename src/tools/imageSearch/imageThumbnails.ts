@@ -2,17 +2,7 @@ import * as fs from 'fs/promises';
 import * as path from 'path';
 import { mimeFromHeader } from '../imageTool';
 
-/**
- * Saves the top match thumbnails of a reverse image search into the workspace
- * so the sidebar can show them (workspace files are already a webview resource
- * root, as for `generate_image`) and a remote chat can receive them as photos.
- *
- * Downloaded rather than hot-linked: the webview CSP stays closed to remote
- * images, and a restored session still has the files after the provider's
- * links expire. Measured 2026-09-15: 1.5-9 KB JPEGs, keyless, under 0.7 s.
- * No provider serves more than ~170×320; the full-size image is only ever
- * opened in the user's browser (`original`), never fetched by Forge.
- */
+/** Saves match thumbnails locally for the sidebar and remote delivery; hot-linking would violate CSP and provider links can expire. Forge downloads thumbnails only, never the full-size original. */
 
 /** Workspace-relative; `.forge/` already holds Forge's remote inbox. */
 const THUMBNAIL_DIR = '.forge/image-search';

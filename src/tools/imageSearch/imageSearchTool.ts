@@ -127,9 +127,7 @@ async function runImageSearch(
     throw new Error(
       'image_search: not set up on this machine: config.yaml has no image_search block (a reverse image search through SerpApi; see config.example.yaml for the block and the SerpApi key it needs). Do not retry; tell the user it needs setting up.',
     );
-  // Yandex is the default engine: it answers in ~5 s against Lens's 18-52 s, and
-  // it kept answering on 2026-10-03 when Lens returned HTTP 200 with zero
-  // matches. Lens stays reachable for identification and product queries.
+  // Yandex is the default for speed; Lens remains available for identification and product queries.
   const engine = parseEnum(args['engine'], IMAGE_SEARCH_ENGINES, 'yandex', 'engine');
   const type = parseEnum(args['type'], LENS_SEARCH_TYPES, 'all', 'type');
   if (engine === 'yandex' && args['type'] !== undefined) {
@@ -200,18 +198,7 @@ async function runEngine(
   };
 }
 
-/**
- * Saves thumbnails for the sidebar and sends them to a watching remote chat.
- * Returns the lines the model reads, which state exactly what happened: a
- * claimed send with no chat watching would repeat ask_user's lie.
- *
- * Delivery is budgeted as one decision over the whole result set, not one per
- * thumbnail: `confirm_upload` gates a local file leaving the machine, never the
- * photos coming back, so these sends are unapproved by definition and each one
- * must spend a slot of the conversation's per-turn file budget. The schema
- * allows up to 8 thumbnails against a 5-slot turn, so a partial grant is a
- * normal outcome and is named in the captions the phone actually sees.
- */
+/** Saves thumbnails and delivers them to a watching remote chat; each photo consumes the conversation's per-turn file budget, and the result reports exactly what was sent. */
 async function saveAndDeliverThumbnails(
   deps: ImageSearchDeps,
   thumbnails: readonly ThumbnailCandidate[],

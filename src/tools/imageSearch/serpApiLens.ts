@@ -1,12 +1,4 @@
-/**
- * SerpApi's Google Lens engine: a public image URL in, parsed matches out.
- * Every response field is treated as optional — SerpApi's shape varies by
- * `type`, and a missing field must drop a detail, not the whole result.
- *
- * Shapes measured live 2026-09-15: `exact_matches` returns only that array;
- * `all` returns `visual_matches`, `organic_results`, `related_content` (what
- * the image shows, e.g. "Eiffel Tower"), `short_videos` and `ai_overview`.
- */
+/** Parses SerpApi Google Lens results from a public image URL; fields are optional because response shapes vary by search type. */
 
 import type { ThumbnailCandidate } from './imageThumbnails';
 import {

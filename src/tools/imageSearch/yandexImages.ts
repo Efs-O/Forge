@@ -1,13 +1,4 @@
-/**
- * SerpApi's Yandex Images engine in reverse mode (`url`), same key and quota
- * as Google Lens.
- *
- * Measured live 2026-09-15 on the Eiffel test photo: 4.3 s (Lens: 18-52 s),
- * 162 KB. Sections: `image_results` (108 pages carrying the image — mostly
- * Pinterest), `similar_images` (40, thumbnail + Yandex link, no titles),
- * `image_sizes` (other copies by size — the largest was 2900×5367, the best
- * lead to an original), `image_tags` (what it shows, several languages).
- */
+/** Parses SerpApi Yandex Images reverse-search results; it shares Google Lens's key and quota and returns image, similar-image, size, and tag sections. */
 
 import type { ThumbnailCandidate } from './imageThumbnails';
 import { capResultText } from './serpApiLens';

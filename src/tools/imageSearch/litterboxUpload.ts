@@ -1,11 +1,4 @@
-/**
- * Temporary public hosting for a local image, so a URL-only search provider
- * can fetch it. Litterbox (catbox.moe's temporary tier) needs no key and deletes
- * the file itself after the requested lifetime; it has no delete API.
- *
- * Litterbox does NOT validate content — an HTML page named `.jpg` uploads fine
- * (seen live 2026-09-15) — so the caller must sniff magic bytes first.
- */
+/** Temporarily hosts a local image for URL-only providers; callers must sniff magic bytes because Litterbox does not validate content. */
 
 const LITTERBOX_ENDPOINT = 'https://litterbox.catbox.moe/resources/internals/api.php';
 /** Lifetime requested per upload. Callers cache the URL for less than this. */
