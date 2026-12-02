@@ -291,6 +291,12 @@ export function buildRuntimeImportGraph(rootDir) {
  * own a decision a turn consumes. The group has no runtime edge into
  * `sidebar/conversation/` or `sidebar/approval/` at all: every import of the
  * conversation store and of the approval service is `import type`.
+ * The seventh is phase 6b's dispatch fence: measured by AST the tool dispatch
+ * group has six runtime edges into the rest of `sidebar/`, and all six go
+ * through the two targets named below — the approval service it raises and
+ * answers cards through, and the one record an answered `ask_user` leaves in
+ * the session. The group is what `AgentLoop` runs; the rule fences only its
+ * imports out of the folder, not the host's imports into it.
  *
  * @type {{ from: string, to: string, why: string, except?: { to: string, why: string }[] }[]}
  */
@@ -424,6 +430,22 @@ export const FORBIDDEN_EDGES = [
       {
         to: 'sidebar/toolCallProgress.ts',
         why: 'toolCallProgressMsg, the progress row a running tool call streams to the webview',
+      },
+    ],
+  },
+  {
+    from: 'sidebar/toolDispatch/',
+    to: 'sidebar/',
+    why: 'tool dispatch is run by the host loop; it reaches the host only through the files named here',
+    except: [
+      { to: 'sidebar/toolDispatch/', why: 'the group imports itself' },
+      {
+        to: 'sidebar/approval/',
+        why: 'the approval seam: approvalCallOptions assembles the options of the card a gated call opens, describeDelete builds the text of a delete card, evaluateToolApproval and readToolApprovalMetadata decide the call, and toolApprovalOutcome turns the answer into the refusal text, the grant note and the policy-denied refusal',
+      },
+      {
+        to: 'sidebar/conversation/sessionQuestionRecords.ts',
+        why: 'rememberQuestionRecord, the display-only record of an answered ask_user that the session store keeps beside the conversation and off the transcript',
       },
     ],
   },
