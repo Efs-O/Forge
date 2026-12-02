@@ -117,11 +117,25 @@ export default defineConfig({
     globalSetup: ['test/support/tempGuard.global.ts'],
     coverage: {
       provider: 'v8',
-      include: ['src/**/*.ts'],
+      // `src/**/*.ts` plus the webview source: webview code IS counted, and it
+      // said so only by accident before 2026-12-02. @vitest/coverage-v8 4.1.11
+      // filters the finished map by file existence alone (`excludeAfterRemap`
+      // defaults to false, provider.js:58-64), so every file a test executes
+      // lands in the report whatever `include` says; `include` only decides
+      // which NEVER-executed files are added at 0% (provider.js:52-55, and only
+      // when the whole suite runs). The 42 `test/webview/*.dom.test.ts` suites
+      // import `webview-ui/src/**`, so those files were in the totals with
+      // nothing in this config to say they should be. Naming the glob here also
+      // puts the never-executed webview files in the denominator, the way `src`
+      // files already are — measured 2026-12-02, that is 27 statements, 17
+      // branches, 7 functions and 23 lines, because 91 of the 95 files there
+      // are executed.
+      include: ['src/**/*.ts', 'webview-ui/src/**/*.{ts,tsx}'],
       exclude: ['src/extension.ts'],
       // Measured on this Windows PC on 2026-12-02 by
-      // `node scripts/ci-lock.mjs npm run test:coverage` (908 files, 10953 tests):
-      // statements 82.97, branches 76.87, functions 81.21, lines 85.16. Each
+      // `node scripts/ci-lock.mjs npm run test:coverage` (909 files, 10969
+      // tests): statements 82.94, branches 76.85, functions 81.19, lines 85.14.
+      // (Before the webview glob was named: 82.97, 76.87, 81.23, 85.16.) Each
       // floor is that value rounded down to a whole percent, minus 2 for the
       // Linux and macOS runs, where the Windows and Git Bash tests skip.
       // `npm run ci` now runs `test:coverage` (package.json `ci:steps`), so
