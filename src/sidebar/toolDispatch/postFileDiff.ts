@@ -1,5 +1,5 @@
 import * as fs from 'fs';
-import * as vscode from 'vscode';
+import { asRelativePath } from '../../util/WorkspacePaths';
 import type { HostToWebview } from '../messageBridge';
 import { diffContents } from '../../util/DiffUtils';
 import { isExistingDirectory } from './callDiffBase';
@@ -38,7 +38,7 @@ export function postFileDiff(
   const afterContent = isDeleted ? '' : fs.readFileSync(resolvedPath, 'utf8');
   const isNew = base === null;
   const hunks = isDeleted ? null : diffContents(base ?? '', afterContent);
-  const relPath = vscode.workspace.asRelativePath(resolvedPath);
+  const relPath = asRelativePath(resolvedPath);
   if (toolCallId) {
     recordFileDiff?.({ toolCallId, filePath: relPath, hunks, isNew, isDeleted });
   }

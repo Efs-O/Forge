@@ -2,6 +2,7 @@ import * as path from 'path';
 import { createHash } from 'crypto';
 import type { spawn } from 'child_process';
 import * as vscode from 'vscode';
+import { defaultWorkspaceRoot } from '../util/WorkspacePaths';
 import type { RegisteredTool } from './ToolRegistry';
 import { resolveWorkspaceUri } from '../util/WorkspacePaths';
 import { NOTIFY_IDLE_RESET_MS, NOTIFY_TURN_LIMIT } from '../chat/notifyLimits';
@@ -395,7 +396,7 @@ export function makeOpenUrlTool(
         throw new Error(
           'open_url_in_browser: URL must start with http:// or https://, or be a workspace file path.',
         );
-      const root = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+      const root = defaultWorkspaceRoot();
       if (!root) throw new Error('open_url_in_browser: no workspace folder is open.');
       const roots = deps.extraRoots?.() ?? [];
       const secret = secretPatternForTaint(url, deps.getConfig?.(), (value) => {

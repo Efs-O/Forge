@@ -9,7 +9,7 @@
  * secrets, or renders text.
  */
 import { spawn } from 'child_process';
-import * as vscode from 'vscode';
+import { defaultWorkspaceRoot } from '../util/WorkspacePaths';
 import type { SearchCodeMatch, SearchCodeOutputMode } from './searchCodeOutput';
 import type { RipgrepResolution } from './RipgrepResolver';
 import { capSnippetLine } from './searchSnippet';
@@ -159,14 +159,14 @@ export async function searchWorkspaceText(
   signal?: AbortSignal,
 ): Promise<SearchCodeFound> {
   signal?.throwIfAborted();
-  const folder = vscode.workspace.workspaceFolders?.[0];
+  const folder = defaultWorkspaceRoot();
   if (!folder) throw new Error('No workspace folder open.');
 
   const { include, maxResults, offset } = options;
   const { scope, gitignoredRoot } = await scopeGitignoredGlobPrefix(
     include,
-    folder.uri.fsPath,
-    resolveSearchCodeScope(include, folder.uri.fsPath),
+    folder,
+    resolveSearchCodeScope(include, folder),
   );
   // Asked once here and again in `rgScopeArgs`, both from the same pure
   // function, so the args ripgrep received and the note the caller is given
@@ -186,7 +186,7 @@ export async function searchWorkspaceText(
     let moreRemains = false;
 
     const child = spawn(resolution.command, [...(resolution.argsPrefix ?? []), ...args], {
-      cwd: folder.uri.fsPath,
+      cwd: folder,
       shell: false,
       stdio: ['ignore', 'pipe', 'pipe'],
     });
@@ -206,7 +206,7 @@ export async function searchWorkspaceText(
           matches: Array.from(matches.values()),
           moreRemains,
           rootDir: scope.rootDir,
-          workspaceRoot: folder.uri.fsPath,
+          workspaceRoot: folder,
           skippedExcludes,
           ...(gitignoredRoot ? { gitignoredRoot } : {}),
         });
@@ -324,7 +324,7 @@ export async function searchWorkspaceText(
           matches: Array.from(matches.values()),
           moreRemains,
           rootDir: scope.rootDir,
-          workspaceRoot: folder.uri.fsPath,
+          workspaceRoot: folder,
           skippedExcludes,
         });
         return;

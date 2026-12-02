@@ -23,6 +23,7 @@ import { ShellOutputCollector, sigabrtNote } from './shellOutput';
 import { DEFAULT_TOOL_OUTPUT_LIMITS } from './toolOutputLimits';
 import type { RegisteredTool } from './ToolRegistry';
 import { markConversationReadSecret } from './exfilTaint';
+import { workFolderPathRefusal } from './workFolderWriteGuard';
 import { shellTimeoutPlan, TIMEOUT_HINT } from './shellToolTimeout';
 import { appendElevationResultNote } from './shellScriptFiles';
 import { andChainHint, gitIdentityHint, pwshHint } from './commandHints';
@@ -295,6 +296,12 @@ export function makeShellTool(options: ShellToolOptions = {}): RegisteredTool {
     },
     describe: () => definition(platform === 'win32', shellFor(undefined)),
     permission: 'headless',
+    refuseBeforeApproval: (args) => {
+      const supplied = typeof args['cwd'] === 'string' ? args['cwd'] : undefined;
+      const preview = execCwdPreview(supplied);
+      const refusal = supplied && preview ? workFolderPathRefusal(supplied, preview) : undefined;
+      return refusal ? `Error: ${refusal}` : undefined;
+    },
     approval: (args, approvalContext) => {
       const shell = shellFor(args['shell']);
       const result = classifyShellCall(args, shell, checkFor(args));
@@ -402,6 +409,11 @@ export function makeShellTool(options: ShellToolOptions = {}): RegisteredTool {
         notifyOnExit !== false &&
         (notifyOnExit === true || !isAgentTaskTurn(context?.conversationId));
       const resolvedCwd = resolveExecCwd(typeof args['cwd'] === 'string' ? args['cwd'] : undefined);
+      const suppliedCwd = typeof args['cwd'] === 'string' ? args['cwd'] : undefined;
+      const workFolderRefusal = suppliedCwd
+        ? workFolderPathRefusal(suppliedCwd, resolvedCwd.cwd)
+        : undefined;
+      if (workFolderRefusal) throw new Error(workFolderRefusal);
       const cwd = resolvedCwd.cwd;
       const timeout = typeof args['timeout'] === 'number' ? args['timeout'] : 120_000;
       const resolved = invocation(shell, command, options);

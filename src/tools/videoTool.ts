@@ -1,8 +1,7 @@
 import * as path from 'path';
-import * as vscode from 'vscode';
 import type { VideoConfig } from '../config/types';
 import type { ContentPart } from '../llm/types';
-import { resolveRealWorkspacePath } from '../util/WorkspacePaths';
+import { defaultWorkspaceRoot, resolveRealWorkspacePath } from '../util/WorkspacePaths';
 import { extractFrames, probeVideo, resolveFfmpeg, type VideoOptions } from './videoExtract';
 import type { MultimodalToolResult, RegisteredTool } from './ToolRegistry';
 
@@ -121,7 +120,7 @@ export function applyRequestedWindow(
 }
 
 function workspaceRoot(): string {
-  const root = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+  const root = defaultWorkspaceRoot();
   if (!root) throw new Error('view_video: no workspace folder is open.');
   return root;
 }

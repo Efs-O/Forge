@@ -2,6 +2,7 @@
 import { spawn } from 'child_process';
 import * as path from 'path';
 import * as vscode from 'vscode';
+import { defaultWorkspaceRoot } from '../util/WorkspacePaths';
 import { resolveRipgrep } from './RipgrepResolver';
 import { SEARCH_EXCLUDES } from './searchScope';
 
@@ -63,9 +64,8 @@ export async function describePosition(
 
 /** Search with grep_search's ripgrep executable and ignore policy. */
 export async function searchSymbolFiles(name: string): Promise<string[]> {
-  const folder = vscode.workspace.workspaceFolders?.[0];
-  if (!folder) return [];
-  const root = folder.uri.fsPath;
+  const root = defaultWorkspaceRoot();
+  if (!root) return [];
   const resolution = resolveRipgrep(vscode.env.appRoot);
   const args = [
     '--files-with-matches',

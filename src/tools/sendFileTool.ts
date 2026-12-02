@@ -1,7 +1,7 @@
 import * as fs from 'fs/promises';
 import * as os from 'os';
 import * as path from 'path';
-import * as vscode from 'vscode';
+import { defaultWorkspaceRoot } from '../util/WorkspacePaths';
 import { DEFAULT_IMAGE_OUTPUT_DIR } from '../config/imageGenerationSchema';
 import type { ForgeConfig } from '../config/types';
 import type { UserNotificationService } from '../sidebar/UserNotificationService';
@@ -182,7 +182,7 @@ async function missingWorkspaceFile(
       const code = (error as NodeJS.ErrnoException).code;
       if (code !== 'ENOENT' && code !== 'ENOTDIR') return undefined;
     }
-    const root = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+    const root = defaultWorkspaceRoot();
     if (!root) return undefined;
     const realRoot = await fs.realpath(root);
     const relativePath = path.relative(realRoot, candidate).split(path.sep).join('/');

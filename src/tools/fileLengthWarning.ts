@@ -1,6 +1,7 @@
 import * as fs from 'fs';
 import * as vscode from 'vscode';
 import { globToRegExp, normalizePathForMatch } from './secretPaths';
+import { asRelativePath } from '../util/WorkspacePaths';
 
 /**
  * `tools.file_length_warning`, and the ONE place a write result gains the
@@ -118,7 +119,7 @@ function matchesAnyGlob(writtenPath: string, globs: readonly string[]): boolean 
 /** Workspace-relative spelling, or '' when there is no open workspace. */
 function relativeToWorkspace(writtenPath: string): string {
   try {
-    const relative = vscode.workspace.asRelativePath(vscode.Uri.file(writtenPath), false);
+    const relative = asRelativePath(vscode.Uri.file(writtenPath), false);
     return relative === writtenPath ? '' : relative;
   } catch {
     // The tool host may have no workspace, or a stub `asRelativePath`; the

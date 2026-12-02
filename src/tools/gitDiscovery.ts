@@ -27,6 +27,9 @@ import { execFile } from 'child_process';
 import { promisify } from 'util';
 import * as vscode from 'vscode';
 import { logger } from '../util/logger';
+import { defaultWorkspaceRoot } from '../util/WorkspacePaths';
+import { currentWorkFolder } from '../util/workFolderScope';
+import { isPathInside } from '../util/pathContainment';
 
 const execFileAsync = promisify(execFile);
 
@@ -100,7 +103,8 @@ export function containsPath(root: string, target: string): boolean {
 // ── location resolution ───────────────────────────────────────────────────────
 
 function workspaceRoots(): string[] {
-  return (vscode.workspace.workspaceFolders ?? []).map((folder) => folder.uri.fsPath);
+  const root = defaultWorkspaceRoot();
+  return root ? [root] : [];
 }
 
 export function workspaceRoot(): string {
@@ -309,7 +313,12 @@ export async function repoRootForLocation(
   if (!isProbeFailure(probed)) return probed;
 
   if (probed.kind === 'git-missing') {
-    const fromApi = deepestContaining(await apiRepoRoots(), resolvedLocation);
+    const workFolder = currentWorkFolder();
+    const apiRoots = await apiRepoRoots();
+    const fromApi = deepestContaining(
+      workFolder ? apiRoots.filter((root) => isPathInside(workFolder, root)) : apiRoots,
+      resolvedLocation,
+    );
     if (fromApi) return fromApi;
   }
   throw probeFailureError(location, resolvedLocation, probed, options.cwd);
@@ -335,7 +344,7 @@ export async function repoRootForWorkspace(): Promise<string> {
     if (isProbeFailure(probed)) lastFailure = probed;
     else candidates.push(probed);
   }
-  candidates.push(...(await apiRepoRoots()));
+  if (!currentWorkFolder()) candidates.push(...(await apiRepoRoots()));
 
   const distinct = dedupe(candidates);
   if (distinct.length === 1) return distinct[0];

@@ -31,7 +31,7 @@
 
 import * as fs from 'fs';
 import * as path from 'path';
-import * as vscode from 'vscode';
+import { asRelativePath } from '../util/WorkspacePaths';
 import type { ChatMessage } from '../llm/types';
 import type { MidTurnDrainResult } from './MidTurnInbox';
 import { resolveWorkspacePath } from '../util/WorkspacePaths';
@@ -252,7 +252,7 @@ export function clearConversationFileReads(conversationId?: string): void {
 /** Workspace-relative with `/` inside the workspace, absolute outside it — the
  *  spelling the model can hand straight back to a tool either way. */
 function displayPath(absolutePath: string): string {
-  const relative = vscode.workspace.asRelativePath(absolutePath);
+  const relative = asRelativePath(absolutePath);
   if (relative === absolutePath || path.isAbsolute(relative)) return absolutePath;
   return relative.replace(/\\/g, '/');
 }

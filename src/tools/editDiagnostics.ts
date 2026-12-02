@@ -29,6 +29,7 @@
  * (the forge-bench tool host), where the whole feature is a no-op.
  */
 import * as fs from 'fs';
+import { currentWorkFolder } from '../util/workFolderScope';
 import { markDiagnosticsPending, vscodeDiagnosticsSource } from './editDiagnosticsSource';
 import { describeProblems } from './editDiagnosticsNotes';
 export { diffProblems } from './editDiagnosticsNotes';
@@ -177,6 +178,7 @@ export function makeProblemWatcher(deps: {
   // for as long as the tool lives.
   let clearingInstalled = false;
   return async (writtenPath: string) => {
+    if (currentWorkFolder()) return undefined;
     const configured = deps.settings();
     const source = sourceOf();
     if (!source) return undefined;

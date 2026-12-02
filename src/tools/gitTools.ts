@@ -6,6 +6,9 @@
  */
 
 import type { RegisteredTool } from './ToolRegistry';
+import * as path from 'path';
+import { defaultWorkspaceRoot } from '../util/WorkspacePaths';
+import { workFolderPathRefusal } from './workFolderWriteGuard';
 import {
   readLiveGitStatus,
   resolveGitPath,
@@ -20,6 +23,28 @@ const cwdParameter = {
   description:
     'Directory (or file) that selects the repository: absolute, or relative to the workspace root. Required when multiple repositories are open; the repo you are working in may be nested inside the workspace.',
 } as const;
+
+function workFolderGitRefusal(args: Record<string, unknown>): string | undefined {
+  const rawCwd = typeof args['cwd'] === 'string' ? args['cwd'] : undefined;
+  const cwd = rawCwd?.trim();
+  const root = defaultWorkspaceRoot();
+  const cwdPath = cwd && root ? path.resolve(root, cwd) : undefined;
+  if (cwd) {
+    const refusal = workFolderPathRefusal(rawCwd ?? '', cwdPath);
+    if (refusal) return refusal;
+  }
+  const paths = args['paths'];
+  if (Array.isArray(paths)) {
+    for (const candidate of paths) {
+      if (typeof candidate !== 'string') continue;
+      const trimmed = candidate.trim();
+      const resolved = path.resolve(cwdPath ?? root ?? process.cwd(), trimmed);
+      const refusal = workFolderPathRefusal(candidate, resolved);
+      if (refusal) return refusal;
+    }
+  }
+  return undefined;
+}
 
 /**
  * The two branch operations in one tool (AGENT_HANDOFF_SIMPLIFY_PLAN.md G,
@@ -61,7 +86,13 @@ export function makeBranchTool(): RegisteredTool {
       },
     },
     permission: 'git-write',
+    refuseBeforeApproval: (args) => {
+      const refusal = workFolderGitRefusal(args);
+      return refusal ? `Error: ${refusal}` : undefined;
+    },
     handler: async (args) => {
+      const refusal = workFolderGitRefusal(args);
+      if (refusal) throw new Error(refusal);
       const action = args['action'];
       const { repo } = await resolveGitRequest('branch', args['cwd'] as string | undefined);
       const name = validateBranchName('branch', args['name'] as string);
@@ -120,7 +151,13 @@ export function makeStageTool(): RegisteredTool {
       },
     },
     permission: 'git-write',
+    refuseBeforeApproval: (args) => {
+      const refusal = workFolderGitRefusal(args);
+      return refusal ? `Error: ${refusal}` : undefined;
+    },
     handler: async (args) => {
+      const refusal = workFolderGitRefusal(args);
+      if (refusal) throw new Error(refusal);
       const requestedPaths = args['paths'] as string[];
       if (requestedPaths.length === 0) throw new Error('git_stage: at least one path is required');
       const cwd = args['cwd'] as string | undefined;
@@ -295,7 +332,13 @@ export function makeCommitTool(): RegisteredTool {
       },
     },
     permission: 'git-write',
+    refuseBeforeApproval: (args) => {
+      const refusal = workFolderGitRefusal(args);
+      return refusal ? `Error: ${refusal}` : undefined;
+    },
     handler: async (args) => {
+      const refusal = workFolderGitRefusal(args);
+      if (refusal) throw new Error(refusal);
       const cwd = args['cwd'] as string | undefined;
       const { repo } = await resolveGitRequest('commit', cwd);
       const message = args['message'] as string;

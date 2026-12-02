@@ -1,6 +1,6 @@
 import { spawn } from 'child_process';
 import * as path from 'path';
-import * as vscode from 'vscode';
+import { defaultWorkspaceRoot } from '../util/WorkspacePaths';
 import { terminateCliProcessTree } from '../cliAgents/cliProcess';
 import { respacedExistingDir } from '../util/respacedPath';
 import { protectProcessTree, warmWindowsJobKeeper } from '../util/windowsJobKeeper';
@@ -90,7 +90,7 @@ export function parseExecOutputOptions(
  * reporting the wrong thing for the wrong reason.
  */
 export function execCwdPreview(cwd: string | undefined): string | undefined {
-  const root = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+  const root = defaultWorkspaceRoot();
   if (!root) return undefined;
   const requested = cwd?.trim();
   return normalizeSpawnCwd(

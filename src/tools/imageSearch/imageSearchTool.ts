@@ -7,6 +7,7 @@ import type { UserNotificationService } from '../../sidebar/UserNotificationServ
 import { MAX_VIEW_IMAGE_BYTES, mimeFromHeader } from '../imageTool';
 import type { RegisteredTool, ToolHandlerContext } from '../ToolRegistry';
 import { PER_COMPUTER_SECRET_HINT } from '../../util/secretHint';
+import { defaultWorkspaceRoot as getDefaultWorkspaceRoot } from '../../util/WorkspacePaths';
 import { downloadThumbnails, pickThumbnails, type ThumbnailCandidate } from './imageThumbnails';
 import { uploadTemporaryImage } from './litterboxUpload';
 import {
@@ -303,7 +304,7 @@ async function saveAndDeliverThumbnails(
 }
 
 function defaultWorkspaceRoot(): string | undefined {
-  return vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+  return getDefaultWorkspaceRoot();
 }
 
 function parseEnum<T extends string>(

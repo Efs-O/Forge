@@ -8,7 +8,6 @@
  * which is how the phase 3 tests start no ComfyUI, no GPU job and no network
  * call while still exercising the real lease and unload ordering.
  */
-import * as vscode from 'vscode';
 import type { ForgeConfig } from '../../config/types';
 import type { MediaMusicEngineConfig, MediaVideoEngineConfig } from '../../config/mediaSchema';
 import type { SdServerHandle } from '../imageGeneration/sdcppImageBackend';
@@ -22,6 +21,7 @@ import { renderMediaStill } from './mediaStill';
 import type { MediaModelLifecycle } from './mediaGpuFreeing';
 import type { MediaRenderDeps } from './mediaRenderRunner';
 import type { ToolHandlerContext } from '../ToolRegistry';
+import { defaultWorkspaceRoot } from '../../util/WorkspacePaths';
 
 export interface MediaToolDeps {
   /** Read live per call, so a config reload changes behaviour with no re-registration. */
@@ -113,7 +113,7 @@ export async function defaultProbeDuration(
  */
 
 export function toolWorkspaceRoot(deps: MediaToolDeps): string {
-  const root = deps.workspaceRoot ?? vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? '';
+  const root = deps.workspaceRoot ?? defaultWorkspaceRoot() ?? '';
   if (!root) {
     throw new Error(
       'media: no workspace folder is open, so a run folder cannot be created. ' +

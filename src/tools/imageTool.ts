@@ -1,9 +1,8 @@
 import * as fs from 'fs/promises';
 import * as path from 'path';
-import * as vscode from 'vscode';
 import type { ContentPart } from '../llm/types';
 import { isPathInside } from '../util/pathContainment';
-import { resolveWorkspacePath } from '../util/WorkspacePaths';
+import { defaultWorkspaceRoot, resolveWorkspacePath } from '../util/WorkspacePaths';
 import type { MultimodalToolResult, RegisteredTool } from './ToolRegistry';
 import type { ForgeConfig } from '../config/types';
 import { MAX_PDF_BYTES } from '../documents/pdfRenderer';
@@ -87,7 +86,7 @@ export function mimeFromHeader(bytes: Uint8Array): string | undefined {
 }
 
 function workspaceRoot(): string {
-  const root = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+  const root = defaultWorkspaceRoot();
   if (!root) throw new Error('view_image: no workspace folder is open.');
   return root;
 }

@@ -31,6 +31,22 @@ export function windowWorkspaceRoot(): string | undefined {
   return vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
 }
 
+/** Render a file path relative to the active chat's root when scoped. */
+export function asRelativePath(
+  value: vscode.Uri | string,
+  includeWorkspaceFolder?: boolean,
+): string {
+  const absolute = typeof value === 'string' ? value : value.fsPath;
+  const workFolder = currentWorkFolder();
+  if (!workFolder) {
+    return includeWorkspaceFolder === undefined
+      ? vscode.workspace.asRelativePath(value)
+      : vscode.workspace.asRelativePath(value, includeWorkspaceFolder);
+  }
+  const relative = path.relative(workFolder, absolute);
+  return relative.split(path.sep).join('/');
+}
+
 /**
  * Is a resolved path inside the open workspace folder?
  *

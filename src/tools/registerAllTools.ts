@@ -54,7 +54,10 @@ import type { ForgeHostFacade } from '../sidebar/ForgeHostFacade';
 import { makeApplyLineEditsTool } from './structuredEditTool';
 import { ownerOnlySetFor, type OwnerOnlySet } from './ownerPaths';
 import { applyOwnerOnlyWriteGuard } from './ownerPathsWriteGuard';
+import { applyWorkFolderWriteGuard } from './workFolderWriteGuard';
 import { openForgeFileRoots } from './ownerPathsOpen';
+import { windowWorkspaceRoot } from '../util/WorkspacePaths';
+import { currentWorkFolder, WORK_FOLDER_EXCLUDED_TOOLS } from '../util/workFolderScope';
 import { makeViewImageTool } from './imageTool';
 import type { PdfPageRenderer } from './imageTool';
 import { makeExportDocumentTool } from './exportDocumentTool';
@@ -78,6 +81,10 @@ import { makeExecutionTool } from './backgroundExecutionTools';
 import type { UserQuestionService } from '../sidebar/UserQuestionService';
 import { makeAllowCliAgents } from '../jobs/cliAgentGate';
 import type { UserNotificationService } from '../sidebar/UserNotificationService';
+
+export function isToolAdvertisedInCurrentWorkFolder(name: string): boolean {
+  return !(currentWorkFolder() && WORK_FOLDER_EXCLUDED_TOOLS.has(name));
+}
 
 export function registerAllTools(
   registry: ToolRegistry,
@@ -160,14 +167,14 @@ export function registerAllTools(
    * and nothing cached between decisions.
    */
   const ownerOnly = (): OwnerOnlySet => {
-    const root = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+    const root = windowWorkspaceRoot();
     return ownerOnlySetFor({
       ...(jobs?.configPath ? { configPath: jobs.configPath } : {}),
       ...(root ? { workspaceRoot: root } : {}),
     });
   };
   const guarded = (tool: RegisteredTool): RegisteredTool =>
-    applyOwnerOnlyWriteGuard(tool, ownerOnly);
+    applyWorkFolderWriteGuard(applyOwnerOnlyWriteGuard(tool, ownerOnly));
   // v0.1 builtins
   registry.register(makeReadFileTool(secretDeps));
   registry.register(makeViewImageTool(getConfig, pdfPageRenderer));
@@ -446,7 +453,11 @@ export function registerAllTools(
   registry.register(
     makeLoadToolGroupTool((name) => {
       const tool = registry.get(name);
-      return tool !== undefined && (tool.advertise === undefined || tool.advertise());
+      return (
+        tool !== undefined &&
+        isToolAdvertisedInCurrentWorkFolder(name) &&
+        (tool.advertise === undefined || tool.advertise())
+      );
     }),
   );
   return sdServers;

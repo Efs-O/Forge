@@ -16,6 +16,7 @@ import { makeEditFileTool } from '../../src/tools/editFileTool';
 import { makeWriteFileTool } from '../../src/tools/builtinTools';
 import { makeApplyLineEditsTool } from '../../src/tools/structuredEditTool';
 import { hasPendingDiagnostics } from '../../src/tools/editDiagnosticsSource';
+import { runInWorkFolder } from '../../src/util/workFolderScope';
 
 /**
  * `tools.edit_diagnostics` (tools-expansion lane F1, item 1.3).
@@ -139,6 +140,16 @@ describe('written path casing on Windows', () => {
 });
 
 describe('the note a write result appends', () => {
+  it('does not watch or mark edits made inside a work folder', async () => {
+    const source = new FakeSource([]);
+    const watcher = watcherFor(source);
+    await runInWorkFolder('/chat-worktree', async () => {
+      expect(await watcher(FILE)).toBeUndefined();
+    });
+    expect(source.reportedCalls).toBe(0);
+    expect(source.opened).toEqual([]);
+  });
+
   it('names the problem an edit introduced, in the same format the diagnostics tool uses', async () => {
     const source = new FakeSource([[FILE, []]]);
     const watch = await watcherFor(source, { settle_ms: 0 })(FILE)!;

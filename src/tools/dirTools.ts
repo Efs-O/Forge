@@ -8,6 +8,7 @@ import { spawn } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as vscode from 'vscode';
+import { defaultWorkspaceRoot } from '../util/WorkspacePaths';
 import type { RegisteredTool } from './ToolRegistry';
 import { resolveRipgrep, type RipgrepResolution } from './RipgrepResolver';
 import {
@@ -91,27 +92,23 @@ async function listWorkspaceFiles(
   signal?: AbortSignal,
 ): Promise<{ matches: string[]; gitignoredRoot?: string }> {
   signal?.throwIfAborted();
-  const folder = vscode.workspace.workspaceFolders?.[0];
-  if (!folder) throw new Error('No workspace folder open.');
+  const root = defaultWorkspaceRoot();
+  if (!root) throw new Error('No workspace folder open.');
 
   // `--hidden` so dot-directories (.forge, .vscode, .github) are crawled at
   // all; ignore files still filter them, which is the behaviour that keeps
   // node_modules out.
-  const named = namedExistingPath(pattern, folder.uri.fsPath);
+  const named = namedExistingPath(pattern, root);
   const initialScope = named
-    ? namedPathScope(named, folder.uri.fsPath)
+    ? namedPathScope(named, root)
     : {
         target: '.',
         glob: pattern,
         explicitPath: false,
         applyExcludes: true,
-        rootDir: path.resolve(folder.uri.fsPath).replace(/\\/gu, '/'),
+        rootDir: path.resolve(root).replace(/\\/gu, '/'),
       };
-  const { scope, gitignoredRoot } = await scopeGitignoredGlobPrefix(
-    pattern,
-    folder.uri.fsPath,
-    initialScope,
-  );
+  const { scope, gitignoredRoot } = await scopeGitignoredGlobPrefix(pattern, root, initialScope);
   const scopeArgs = rgScopeArgs(scope);
   const ignoreArgs =
     includeIgnored && !scopeArgs.includes('--no-ignore-vcs') ? ['--no-ignore-vcs'] : [];
@@ -124,7 +121,7 @@ async function listWorkspaceFiles(
     let settled = false;
 
     const child = spawn(resolution.command, [...(resolution.argsPrefix ?? []), ...args], {
-      cwd: folder.uri.fsPath,
+      cwd: root,
       shell: false,
       stdio: ['ignore', 'pipe', 'pipe'],
     });

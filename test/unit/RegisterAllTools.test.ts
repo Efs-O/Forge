@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import type * as vscode from 'vscode';
+import * as path from 'node:path';
+import * as vscode from 'vscode';
 import type { ForgeConfig } from '../../src/config/types';
 import type { IndexManager } from '../../src/search/IndexManager';
 import { UserQuestionService } from '../../src/sidebar/UserQuestionService';
 import { UserNotificationService } from '../../src/sidebar/UserNotificationService';
 import { registerAllTools } from '../../src/tools/registerAllTools';
+import { runInWorkFolder } from '../../src/util/workFolderScope';
 import {
   ALL_TOOL_PERMISSIONS,
   ToolRegistry,
@@ -143,6 +145,7 @@ function makeRegistry(
     /** A laptop: `remote_media.enabled`, and no `image_generation` block of its own. */
     remoteMedia?: boolean;
     relay?: string;
+    extraRoots?: string[];
   } = {},
 ): ToolRegistry {
   const registry = new ToolRegistry();
@@ -162,6 +165,7 @@ function makeRegistry(
       { name: 'primary', gguf_path: '/primary.gguf' },
       { name: 'worker', gguf_path: '/worker.gguf' },
     ],
+    ...(options.extraRoots ? { extra_file_roots: options.extraRoots } : {}),
     ...(options.agentBus ? { agent_bus: { enabled: true } } : {}),
     ...(options.remoteMedia
       ? {
@@ -211,6 +215,32 @@ function makeRegistry(
 }
 
 describe('registerAllTools canonical coordinator catalog', () => {
+  it('refuses a registered write into the window folder even when its parent is an extra root', async () => {
+    const windowRoot = path.resolve('window-project');
+    const workFolder = path.resolve('chat-worktree');
+    const workspace = vscode.workspace as unknown as {
+      workspaceFolders: Array<{ uri: { fsPath: string } }>;
+    };
+    workspace.workspaceFolders.splice(0, Infinity, { uri: { fsPath: windowRoot } });
+    const registry = makeRegistry({ wired: true, extraRoots: [path.dirname(windowRoot)] });
+    const target = path.join(windowRoot, 'source.txt');
+    const expected = `Error: This chat works in ${workFolder}; ${target} is in the window's folder, which belongs to another agent.`;
+    try {
+      await runInWorkFolder(workFolder, async () => {
+        const write = registry.get('write_file');
+        expect(write?.refuseBeforeApproval?.({ file_path: target, content: 'blocked' })).toBe(expected);
+        expect(
+          write?.refuseBeforeApproval?.({ file_path: path.join(workFolder, 'source.txt'), content: 'ok' }),
+        ).toBeUndefined();
+      });
+      expect(
+        registry.get('write_file')?.refuseBeforeApproval?.({ file_path: target, content: 'same as before' }),
+      ).toBeUndefined();
+    } finally {
+      workspace.workspaceFolders.splice(0);
+    }
+  });
+
   it('exposes the exact native catalog when all optional wiring is present', () => {
     const registry = makeRegistry({ search: true, wired: true });
     expect(registry.names().sort()).toEqual(EXPECTED_NATIVE_NAMES);

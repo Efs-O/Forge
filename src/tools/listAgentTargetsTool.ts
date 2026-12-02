@@ -2,13 +2,13 @@ import { z } from 'zod';
 import { bridgeSurface } from '../agentMesh/bridge/agentBridgeRegistry';
 import { effectiveParallelCapacity } from '../backend/parallelCapacity';
 import { isManagedExternalModel } from '../backend/ExternalModelServers';
-import * as vscode from 'vscode';
 import { agentTargetCatalog, discoverAgentTargets } from '../agentMesh/links/agentTargets';
 import { REMOTE_MEDIA_GROUP } from '../config/remoteMediaSchema';
 import type { ForgeConfig } from '../config/types';
 import { listEligibleDelegationTargets } from '../agentMesh/links/eligibility';
 import { isCloudModelRoute } from '../llm/ModelRouteClassifier';
 import type { RegisteredTool } from './ToolRegistry';
+import { defaultWorkspaceRoot } from '../util/WorkspacePaths';
 
 /**
  * Whether there is anyone this chat could hand work to besides itself: the
@@ -128,7 +128,7 @@ export const NO_OTHER_HANDOFF_TARGET = 'Only this chat\u2019s model is configure
 
 export function makeListAgentTargetsTool(
   getConfig: () => ForgeConfig,
-  getWorkspaceRoot = () => vscode.workspace.workspaceFolders?.[0]?.uri.fsPath,
+  getWorkspaceRoot = defaultWorkspaceRoot,
 ): RegisteredTool {
   const tool: RegisteredTool = {
     definition: {

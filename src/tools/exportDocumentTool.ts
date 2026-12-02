@@ -1,11 +1,14 @@
 import * as fs from 'fs';
 import * as path from 'path';
-import * as vscode from 'vscode';
 import type { ForgeConfig } from '../config/types';
 import { markdownToDocx } from '../documents/docxFromMarkdown';
 import { localMarkdownImageResolver, markdownToHtml } from '../documents/markdownToHtml';
 import { printHtmlToPdf } from '../documents/pdfExport';
-import { resolveRealWorkspacePath, resolveWorkspacePath } from '../util/WorkspacePaths';
+import {
+  defaultWorkspaceRoot,
+  resolveRealWorkspacePath,
+  resolveWorkspacePath,
+} from '../util/WorkspacePaths';
 import { agentWriteOptions, writeFileAtomic } from '../util/atomicWrite';
 import { secretPatternForTaint } from './secretPaths';
 import type { RegisteredTool } from './ToolRegistry';
@@ -109,7 +112,7 @@ export function makeExportDocumentTool(deps: ExportDocumentDeps = {}): Registere
           `export_document: output matches secret path rule ${secret}; choose a non-secret path.`,
         );
       const roots = deps.extraRoots?.() ?? [];
-      const workspaceRoot = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+      const workspaceRoot = defaultWorkspaceRoot();
       if (!workspaceRoot) throw new Error('export_document: no workspace folder is open.');
       const sourcePath = await resolveRealWorkspacePath(source, workspaceRoot, {
         extraRoots: roots,

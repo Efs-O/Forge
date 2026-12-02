@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import { defaultWorkspaceRoot } from '../util/WorkspacePaths';
 import * as path from 'path';
 import { execFile, spawnSync } from 'child_process';
 import { promisify } from 'util';
@@ -50,7 +51,7 @@ function uniqueSameNamePath(
 }
 
 export function describePathMiss(tool: string, requestedPath: string, err: unknown): string {
-  const workspaceRoot = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+  const workspaceRoot = defaultWorkspaceRoot();
   return formatPathMiss(
     tool,
     requestedPath,

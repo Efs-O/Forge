@@ -2,7 +2,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as vscode from 'vscode';
 import type { RegisteredTool } from './ToolRegistry';
-import { resolveRealWorkspacePath } from '../util/WorkspacePaths';
+import { asRelativePath, resolveRealWorkspacePath } from '../util/WorkspacePaths';
 import {
   agentWriteOptions,
   delayedWriteNote,
@@ -224,7 +224,7 @@ export function makeGetEditorContextTool(): RegisteredTool {
         lines.push('Active editor: (none)');
       } else {
         const doc = editor.document;
-        const rel = vscode.workspace.asRelativePath(doc.uri);
+        const rel = asRelativePath(doc.uri);
         const sel = editor.selection;
         lines.push(`Active editor: ${rel} (${doc.languageId}, ${doc.lineCount} lines)`);
         // One-based to match every other position the user sees in the UI and
@@ -254,7 +254,7 @@ export function makeGetEditorContextTool(): RegisteredTool {
       for (const group of vscode.window.tabGroups?.all ?? []) {
         for (const tab of group.tabs) {
           const input = tab.input as { uri?: vscode.Uri } | undefined;
-          if (input?.uri) tabs.push(vscode.workspace.asRelativePath(input.uri));
+          if (input?.uri) tabs.push(asRelativePath(input.uri));
         }
       }
       const unique = [...new Set(tabs)];

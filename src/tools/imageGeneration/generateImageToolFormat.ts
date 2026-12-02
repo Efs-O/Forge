@@ -1,5 +1,5 @@
 import * as path from 'path';
-import * as vscode from 'vscode';
+import { defaultWorkspaceRoot } from '../../util/WorkspacePaths';
 import type { ToolDefinition } from '../../llm/types';
 import type { ImageBackendConfig, ImageGenerationConfig } from '../../config/types';
 import type { GeneratedImage } from './cloudImageBackend';
@@ -94,7 +94,7 @@ function randomSeed(): number {
  * an absolute path inside the workspace; the result still reports it relative.
  */
 export function displayPath(absolute: string): string {
-  const root = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+  const root = defaultWorkspaceRoot();
   const relative = root ? path.relative(root, absolute) : absolute;
   return relative.split(path.sep).join('/');
 }
