@@ -95,14 +95,7 @@ export interface ApprovalKeyInput {
   delegateTarget?: string;
 }
 
-/** The two tools that hand a task to another model, and the argument that names
- *  which one. Kept here rather than in `ToolDispatch.ts` so the dispatch stays a
- *  lookup and the knowledge of tool shapes stays with the key rules.
- *
- *  `ask_agent` is declared `cross_chat`, so its key is `cross_chat` and this entry
- *  only matters for `delegation` exits; naming it anyway is what lets a later phase
- *  key a delegation by target for both tools without a new table.
- *  `ask_local_agent`'s `model` row left with the tool (2026-12-01, plan D). */
+/** Delegation target arguments, consulted only for delegation exits; `ask_agent` uses the whole-call `cross_chat` key. */
 const DELEGATE_TARGET_ARGS: Readonly<Record<string, string>> = {
   ask_agent: 'agent',
 };
