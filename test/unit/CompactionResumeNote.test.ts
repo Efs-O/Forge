@@ -11,7 +11,7 @@ import {
   freezeTurnContext,
   injectTurnContext,
   type TurnContextState,
-} from '../../src/sidebar/turnContext';
+} from '../../src/sidebar/turn/turnContext';
 import type { ConversationRuntime } from '../../src/sidebar/conversation/sessionTypes';
 
 const firstNote = { generation: 3, usedTokens: 1_234, maxTokens: 8_192 };

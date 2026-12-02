@@ -2,18 +2,18 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ForgeConfig, ModelConfig } from '../../src/config/types';
 import type { ConversationRuntime } from '../../src/sidebar/conversation/sessionTypes';
 import type { UserPromptOptions } from '../../src/sidebar/transcriptMutations';
-import { nextSuggestionEligible } from '../../src/sidebar/nextSuggestionEligibility';
+import { nextSuggestionEligible } from '../../src/sidebar/turn/nextSuggestionEligibility';
 import { unattendedConversations } from '../../src/chat/unattendedConversations';
-import { runLocalProviderTurn, type ProviderTurnContext } from '../../src/sidebar/ProviderTurn';
-import { runCloudProviderTurn } from '../../src/sidebar/cloudProviderTurn';
+import { runLocalProviderTurn, type ProviderTurnContext } from '../../src/sidebar/turn/ProviderTurn';
+import { runCloudProviderTurn } from '../../src/sidebar/turn/cloudProviderTurn';
 import { createSidebarPromptRouter } from '../../src/sidebar/backgroundExitNotice';
 import { createWebviewSendAction } from '../../src/sidebar/turnMirrorWiring';
 import { routeWebviewMessage, type WebviewActions } from '../../src/sidebar/webviewMessageRouter';
 import { groupTellBatches } from '../../src/sidebar/undeliveredTells';
-import { injectTurnContext, NEXT_SUGGESTION_RULE } from '../../src/sidebar/turnContext';
-import { snapshotTurnPromptHead } from '../../src/sidebar/turnPromptSnapshot';
-import { makeRunModelTurn, type TurnServices } from '../../src/sidebar/turnServices';
-import { buildTurnStreamHandlers } from '../../src/sidebar/turnStreamHandlers';
+import { injectTurnContext, NEXT_SUGGESTION_RULE } from '../../src/sidebar/turn/turnContext';
+import { snapshotTurnPromptHead } from '../../src/sidebar/turn/turnPromptSnapshot';
+import { makeRunModelTurn, type TurnServices } from '../../src/sidebar/turn/turnServices';
+import { buildTurnStreamHandlers } from '../../src/sidebar/turn/turnStreamHandlers';
 vi.mock('vscode', () => ({
   window: {
     createOutputChannel: () => ({ appendLine() {}, show() {}, dispose() {} }),

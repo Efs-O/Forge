@@ -8,7 +8,7 @@ import {
   type AskAgentServiceOptions,
 } from '../links/askAgentService';
 import type { FacadeSendOptions } from '../../sidebar/hostFacadeDeps';
-import type { ForgeRequestOutcome } from '../../sidebar/turnOutcome';
+import type { ForgeRequestOutcome } from '../../sidebar/turn/turnOutcome';
 import type { AgentBridgeConfig } from '../../config/agentBridgeSchema';
 import {
   BridgeError,

@@ -17,7 +17,7 @@ import * as path from 'path';
 import { describe, expect, it } from 'vitest';
 import { TemplateEngine } from '../../src/llm/TemplateEngine';
 import { injectSystemPrompt } from '../../src/llm/SystemPromptInjector';
-import { buildTemplateContext } from '../../src/sidebar/turnModelBehavior';
+import { buildTemplateContext } from '../../src/sidebar/turn/turnModelBehavior';
 import type { ForgeConfig } from '../../src/config/types';
 
 const REPO_ROOT = path.resolve(__dirname, '..', '..');

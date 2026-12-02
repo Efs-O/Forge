@@ -10,30 +10,30 @@
  */
 
 import type * as vscode from 'vscode';
-import type { ForgeConfig } from '../config/types';
-import type { HostToWebview } from './messageBridge';
-import type { ConversationRuntime } from './conversation/sessionTypes';
-import type { IBackendPool } from '../backend/BackendPool';
-import type { CheckpointStack } from '../checkpoint/CheckpointStack';
-import type { ToolRegistry } from '../tools/ToolRegistry';
-import type { ToolFailureTracker } from '../tools/StripTools';
-import type { TemplateEngine } from '../llm/TemplateEngine';
-import type { ForgeInstructionsLoader } from '../llm/ForgeInstructionsLoader';
-import type { CliAgentDriver } from '../cliAgents/CliAgentDriver';
-import type { CliSessionRegistry } from '../cliAgents/CliSessionRegistry';
-import type { ToolApprovalService } from './approval/ToolApprovalService';
-import type { ToolDispatch } from './ToolDispatch';
+import type { ForgeConfig } from '../../config/types';
+import type { HostToWebview } from '../messageBridge';
+import type { ConversationRuntime } from '../conversation/sessionTypes';
+import type { IBackendPool } from '../../backend/BackendPool';
+import type { CheckpointStack } from '../../checkpoint/CheckpointStack';
+import type { ToolRegistry } from '../../tools/ToolRegistry';
+import type { ToolFailureTracker } from '../../tools/StripTools';
+import type { TemplateEngine } from '../../llm/TemplateEngine';
+import type { ForgeInstructionsLoader } from '../../llm/ForgeInstructionsLoader';
+import type { CliAgentDriver } from '../../cliAgents/CliAgentDriver';
+import type { CliSessionRegistry } from '../../cliAgents/CliSessionRegistry';
+import type { ToolApprovalService } from '../approval/ToolApprovalService';
+import type { ToolDispatch } from '../ToolDispatch';
 import type { TurnLifecycle } from './TurnLifecycle';
-import type { SidebarProviderEvents } from './providerEvents';
-import type { CapabilityCache } from './CapabilityCache';
+import type { SidebarProviderEvents } from '../providerEvents';
+import type { CapabilityCache } from '../CapabilityCache';
 import type { AgentProgressEvent } from './AgentProgress';
-import type { LiveStreamMeter } from './LiveStreamMeter';
-import type { AttachmentData } from './messageBridge';
-import type { UserPromptOptions } from './transcriptMutations';
-import { applyUsage } from './transcriptMutations';
+import type { LiveStreamMeter } from '../LiveStreamMeter';
+import type { AttachmentData } from '../messageBridge';
+import type { UserPromptOptions } from '../transcriptMutations';
+import { applyUsage } from '../transcriptMutations';
 import { makeRunModelTurn } from './turnServices';
 import type { AgentLoopTurnDependencies, TurnServices, MidTurnTellServices } from './turnServices';
-import { listMemoryLines } from '../tools/memoryTools';
+import { listMemoryLines } from '../../tools/memoryTools';
 import { runModelTurn } from './ModelTurn';
 
 /** The slice of `AgentLoop` the services assembly needs. */

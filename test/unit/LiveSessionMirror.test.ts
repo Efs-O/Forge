@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { AgentProgressEvent } from '../../src/sidebar/AgentProgress';
-import { mirrorLiveSessionAnswers } from '../../src/sidebar/liveSessionMirror';
+import type { AgentProgressEvent } from '../../src/sidebar/turn/AgentProgress';
+import { mirrorLiveSessionAnswers } from '../../src/sidebar/turn/liveSessionMirror';
 
 const call = (id: string, name: string, args: unknown) => ({
   id,

@@ -25,7 +25,7 @@ import { makeAgentReplyLifecycle } from '../agentMesh/links/agentReplyLifecycle'
 import { backgroundExecutionManager } from '../tools/BackgroundExecutionManager';
 import { abortInFlightRelays } from '../agentMesh/links/agentToAgentRelay';
 import { buildAgentRouteDeps } from './agentRouteDeps';
-import type { ForgeRequestOutcome } from '../sidebar/turnOutcome';
+import type { ForgeRequestOutcome } from '../sidebar/turn/turnOutcome';
 import { subscribeConversationSettled } from '../chat/workerChatWake';
 import { getLogger } from '../util/logger';
 import { unattendedConversations } from '../chat/unattendedConversations';

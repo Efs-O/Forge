@@ -12,7 +12,7 @@ import {
 import type { SidebarRuntime } from '../../src/sidebar/conversation/sessionTypes';
 import { UNTITLED_TITLE } from '../../src/sidebar/conversation/sessionTypes';
 import { applyCompactionWindow } from '../../src/sidebar/compaction/compactionWindow';
-import { freezeTurnContextAndConsumeResumeNote } from '../../src/sidebar/turnContext';
+import { freezeTurnContextAndConsumeResumeNote } from '../../src/sidebar/turn/turnContext';
 import {
   evictionBlockers,
   isConversationEvictable,

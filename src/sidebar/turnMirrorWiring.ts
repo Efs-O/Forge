@@ -4,7 +4,7 @@ import type { SidebarProviderEvents } from './AgentLoop';
 import type { TurnSpeedLedger } from '../sessions/turnSpeedTotals';
 import type { HostToWebview } from './messageBridge';
 import type { WebviewActions } from './webviewMessageRouter';
-import type { AgentProgressEvent } from './AgentProgress';
+import type { AgentProgressEvent } from './turn/AgentProgress';
 import { clipMirroredPrompt } from '../chat/mirroredPrompt';
 
 /** Telegram's own cap is 4096; leave room for the prefix and an ellipsis. */

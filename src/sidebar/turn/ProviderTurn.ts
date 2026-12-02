@@ -7,25 +7,25 @@
  * waits for `llama-server` — and share the checkpoint/lifecycle unwind.
  */
 
-import type { ForgeConfig, ModelConfig } from '../config/types';
+import type { ForgeConfig, ModelConfig } from '../../config/types';
 import { nextSuggestionEligible } from './nextSuggestionEligibility';
-import type { AttachmentData, HostToWebview } from './messageBridge';
-import type { ConversationRuntime } from './conversation/sessionTypes';
-import type { BackendController } from '../backend/BackendController';
-import type { BackendTurnLease } from '../backend/poolTypes';
-import type { CheckpointStack, CheckpointSession } from '../checkpoint/CheckpointStack';
-import type { IBackendPool } from '../backend/BackendPool';
+import type { AttachmentData, HostToWebview } from '../messageBridge';
+import type { ConversationRuntime } from '../conversation/sessionTypes';
+import type { BackendController } from '../../backend/BackendController';
+import type { BackendTurnLease } from '../../backend/poolTypes';
+import type { CheckpointStack, CheckpointSession } from '../../checkpoint/CheckpointStack';
+import type { IBackendPool } from '../../backend/BackendPool';
 import type { TurnLifecycle } from './TurnLifecycle';
-import type { SidebarProviderEvents } from './AgentLoop';
-import { getLogger } from '../util/logger';
+import type { SidebarProviderEvents } from '../AgentLoop';
+import { getLogger } from '../../util/logger';
 import type * as vscode from 'vscode';
-import type { UserPromptOptions } from './transcriptMutations';
-import type { ToolCallingLoopResult } from '../agent/ToolCallingLoop';
-import type { QuestionWaitRunner } from '../tools/toolContract';
+import type { UserPromptOptions } from '../transcriptMutations';
+import type { ToolCallingLoopResult } from '../../agent/ToolCallingLoop';
+import type { QuestionWaitRunner } from '../../tools/toolContract';
 import { abortedTurnOutcome, type ForgeTurnOutcome } from './turnOutcome';
 import type { AgentProgressEvent } from './AgentProgress';
-import { describeError } from '../util/describeError';
-import { checkpointReadyMessage } from './checkpointStats';
+import { describeError } from '../../util/describeError';
+import { checkpointReadyMessage } from '../checkpointStats';
 import {
   isLocalCapacityRefusal,
   retryResumeAcquire,

@@ -46,7 +46,7 @@ import { RequestChainLifecycle } from '../../src/sidebar/RequestChainLifecycle';
 import { MidTurnInbox } from '../../src/agent/MidTurnInbox';
 import type { ConversationRuntime, SidebarRuntime } from '../../src/sidebar/conversation/sessionTypes';
 import type { ForgeConfig } from '../../src/config/types';
-import type { ForgeTurnOutcome } from '../../src/sidebar/turnOutcome';
+import type { ForgeTurnOutcome } from '../../src/sidebar/turn/turnOutcome';
 
 describe('background shell exit notification', () => {
   const manager = new BackgroundExecutionManager();

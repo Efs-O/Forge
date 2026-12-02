@@ -8,7 +8,7 @@ import type { AttachmentData } from './messageBridge';
 import { appendUserPrompt, type UserPromptOptions } from './transcriptMutations';
 import type { TemplateEngine } from '../llm/TemplateEngine';
 import type { ForgeInstructionsLoader } from '../llm/ForgeInstructionsLoader';
-import { visionTurnPreflight } from './turnPreflight';
+import { visionTurnPreflight } from './turn/turnPreflight';
 import { CheckpointStack } from '../checkpoint/CheckpointStack';
 import { ToolRegistry } from '../tools/ToolRegistry';
 import type { KeepUndoCodeLensProvider } from './KeepUndoCodeLens';
@@ -20,14 +20,18 @@ import type { SidebarProviderEvents } from './providerEvents';
 import { getLogger } from '../util/logger';
 import { CapabilityCache } from './CapabilityCache';
 import { ToolDispatch, type OpenFileOptions } from './ToolDispatch';
-import { TurnLifecycle } from './TurnLifecycle';
-import { runCliTurn } from './CliTurn';
-import type { AgentLoopTurnDependencies, MidTurnTellServices, TurnServices } from './turnServices';
-import { buildTurnServices } from './turnServicesAssembly';
+import { TurnLifecycle } from './turn/TurnLifecycle';
+import { runCliTurn } from './turn/CliTurn';
+import type {
+  AgentLoopTurnDependencies,
+  MidTurnTellServices,
+  TurnServices,
+} from './turn/turnServices';
+import { buildTurnServices } from './turn/turnServicesAssembly';
 import { runPromptToMarkdown, type PromptRunOptions } from './PromptRun';
-import { runLocalProviderTurn } from './ProviderTurn';
-import { runCloudProviderTurn } from './cloudProviderTurn';
-import type { ForgeTurnOutcome } from './turnOutcome';
+import { runLocalProviderTurn } from './turn/ProviderTurn';
+import { runCloudProviderTurn } from './turn/cloudProviderTurn';
+import type { ForgeTurnOutcome } from './turn/turnOutcome';
 import type { DiffDecorations } from './DiffDecorations';
 import { ToolApprovalService } from './approval/ToolApprovalService';
 import { createChatRuleApproval } from './approval/chatRuleApproval';
@@ -38,7 +42,7 @@ import { disposeAgentConversation } from './agentConversationDisposal';
 import type { ApprovalAnswerSource, ApprovalDecision } from './approval/approvalMessages';
 import type { ToolApprovalSink, ToolApprovalRequestEvent } from './approval/ToolApprovalService';
 import { recordModelUsage } from './modelManager/usageTracker';
-import type { AgentProgressEvent, AgentProgressListener } from './AgentProgress';
+import type { AgentProgressEvent, AgentProgressListener } from './turn/AgentProgress';
 import { CliAgentDriver } from '../cliAgents/CliAgentDriver';
 import { CliSessionRegistry, cliSessionRegistryFromConfig } from '../cliAgents/CliSessionRegistry';
 import { ContactPromptGate } from './contactPrompt';

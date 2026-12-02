@@ -2,7 +2,7 @@ import type { HostToWebview } from './messageBridge';
 import type { ElapsedTimeNote } from '../agent/elapsedTimeNote';
 import type { MidTurnInbox } from '../agent/MidTurnInbox';
 import type { MidTurnTellDrain } from '../agent/MidTurnTellDrain';
-import type { MidTurnTellServices } from './turnServices';
+import type { MidTurnTellServices } from './turn/turnServices';
 import { fileChangeSource } from '../agent/fileChangeReminder';
 
 /** Compose the sidebar inbox and elapsed-time notes into AgentLoop's tell path. */

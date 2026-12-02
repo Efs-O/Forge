@@ -3,13 +3,13 @@
  * admit the tool calls a model writes as text. Both live here so `ModelTurn.ts`
  * stays under its line cap and the two lists cannot drift apart.
  */
-import type { ModelConfig } from '../config/types';
-import type { ToolDefinition } from '../llm/types';
-import type { ForgeInstructionsLoader } from '../llm/ForgeInstructionsLoader';
-import type { ToolBudget } from '../tools/ToolBudget';
-import { hiddenLazyToolNames } from '../tools/lazyToolGroups';
-import type { ToolPermission, ToolRegistry } from '../tools/ToolRegistry';
-import type { ConversationRuntime } from './conversation/sessionTypes';
+import type { ModelConfig } from '../../config/types';
+import type { ToolDefinition } from '../../llm/types';
+import type { ForgeInstructionsLoader } from '../../llm/ForgeInstructionsLoader';
+import type { ToolBudget } from '../../tools/ToolBudget';
+import { hiddenLazyToolNames } from '../../tools/lazyToolGroups';
+import type { ToolPermission, ToolRegistry } from '../../tools/ToolRegistry';
+import type { ConversationRuntime } from '../conversation/sessionTypes';
 import { withPinnedToolTips } from './codingTipsPin';
 
 /** The registry and loader a turn reads its tool list from: the two fields of

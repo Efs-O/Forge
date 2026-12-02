@@ -8,7 +8,7 @@ import { FakeRemoteChannel } from '../support/FakeRemoteChannel';
 import { RemoteAuth } from '../../src/remote/RemoteAuth';
 import { RemoteController } from '../../src/remote/RemoteController';
 import { RemoteRequestStore } from '../../src/remote/RemoteRequestStore';
-import type { AgentProgressEvent } from '../../src/sidebar/AgentProgress';
+import type { AgentProgressEvent } from '../../src/sidebar/turn/AgentProgress';
 import type { ForgeHostFacade } from '../../src/sidebar/ForgeHostFacade';
 import type {
   ToolApprovalRequestEvent,

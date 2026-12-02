@@ -13,7 +13,7 @@
  */
 
 import type { ConversationRuntime } from './conversation/sessionTypes';
-import type { TurnServices } from './turnServices';
+import type { TurnServices } from './turn/turnServices';
 import { resolveRequestModel } from '../config/ConfigResolver';
 import { createContactWebTools } from '../tools/contactWebTools';
 import { runPromptToMarkdown } from './PromptRun';

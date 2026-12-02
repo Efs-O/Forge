@@ -9,7 +9,7 @@ import {
   type RequestStatsInput,
   type RequestStatsRow,
 } from '../../sessions/requestStats';
-import type { ForgeTurnEndKind } from '../turnOutcome';
+import type { ForgeTurnEndKind } from '../turn/turnOutcome';
 import type {
   CompactionAttemptLogEntry,
   CompactionLogEntry,

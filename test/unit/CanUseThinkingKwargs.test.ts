@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canUseThinkingKwargs } from '../../src/sidebar/turnModelBehavior';
+import { canUseThinkingKwargs } from '../../src/sidebar/turn/turnModelBehavior';
 import type { RuntimeModelCapabilities } from '../../src/backend/ModelCapabilities';
 import type { ModelConfig } from '../../src/config/types';
 

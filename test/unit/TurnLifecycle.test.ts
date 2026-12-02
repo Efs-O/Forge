@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { BackendController } from '../../src/backend/BackendController';
-import { TurnLifecycle } from '../../src/sidebar/TurnLifecycle';
+import { TurnLifecycle } from '../../src/sidebar/turn/TurnLifecycle';
 
 function backend(stop: () => Promise<void>): BackendController {
   return {

@@ -67,7 +67,7 @@ describe('web_fetch status text in a refusal', () => {
     // The 404 guidance lives in the result (pinned above) and in the tool's own
     // tips row — `resources/tips/CODING_TIPS.md` FORGE_TOOLS row 5, which
     // `splitToolTips`/`withToolTips` (src/llm/toolTips.ts, wired at
-    // src/sidebar/codingTipsPin.ts:78) append to this tool's description at
+    // src/sidebar/turn/codingTipsPin.ts:78) append to this tool's description at
     // request time. A second copy in the schema changed nothing in the session
     // where the model guessed five paths, so it is gone.
     const properties = makeWebFetchTool().definition.function.parameters['properties'] as Record<

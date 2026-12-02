@@ -5,14 +5,14 @@
  * one concern — the loop *throws* on the round cap and on exhausted context,
  * and only `finish_reason: length` comes back through a normal return.
  */
-import type { ModelConfig } from '../config/types';
-import { isTurnCutOffError, ROUND_CAP_INCOMPLETE_PREFIX } from '../agent/ToolCallingLoop';
-import type { ToolCallingLoopResult } from '../agent/ToolCallingLoop';
-import type { ConversationRuntime } from './conversation/sessionTypes';
-import type { HostToWebview } from './messageBridge';
+import type { ModelConfig } from '../../config/types';
+import { isTurnCutOffError, ROUND_CAP_INCOMPLETE_PREFIX } from '../../agent/ToolCallingLoop';
+import type { ToolCallingLoopResult } from '../../agent/ToolCallingLoop';
+import type { ConversationRuntime } from '../conversation/sessionTypes';
+import type { HostToWebview } from '../messageBridge';
 import type { TurnLifecycle } from './TurnLifecycle';
 import type { ModelTurnContext } from './ModelTurn';
-import { runningBackgroundExecutionsNotice } from './backgroundExitNotice';
+import { runningBackgroundExecutionsNotice } from '../backgroundExitNotice';
 
 /**
  * Records turns that ended for want of room. `runToolCallingLoop` *throws* on

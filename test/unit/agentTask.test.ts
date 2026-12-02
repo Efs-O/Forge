@@ -38,7 +38,7 @@ import type { IBackendPool } from '../../src/backend/poolTypes';
 import { userQuietGate, USER_QUIET_MS, deferBusyTask } from '../../src/jobs/agentTaskAdmission';
 import { ChatCapacityError, type ForgeHostFacade } from '../../src/sidebar/ForgeHostFacade';
 import { chatCapMessage } from '../../src/sidebar/conversation/sessionTypes';
-import type { ForgeRequestOutcome } from '../../src/sidebar/turnOutcome';
+import type { ForgeRequestOutcome } from '../../src/sidebar/turn/turnOutcome';
 import { readOutboxItem } from '../../src/jobs/JobOutbox';
 import { JobDelivery } from '../../src/jobs/JobDelivery';
 import { recoverInterruptedRuns, startTaskRunHeartbeat } from '../../src/jobs/agentTaskState';

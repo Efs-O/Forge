@@ -1,4 +1,4 @@
-import type { AgentProgressEvent } from '../sidebar/AgentProgress';
+import type { AgentProgressEvent } from '../sidebar/turn/AgentProgress';
 import type { RemoteAgentProgress } from './RemoteAgentProgress';
 import type { RemoteChannel } from './types';
 import { openProgressBubble } from './remoteProgressOpen';

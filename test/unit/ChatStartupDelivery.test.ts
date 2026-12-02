@@ -12,10 +12,10 @@ vi.mock('../../src/sidebar/conversation/SessionLogger', () => ({
 }));
 import { createSidebarPromptRouter } from '../../src/sidebar/backgroundExitNotice';
 import { SendPipeline, type SendPipelineDeps } from '../../src/sidebar/SendPipeline';
-import { runLocalProviderTurn, type ProviderTurnContext } from '../../src/sidebar/ProviderTurn';
-import { runCloudProviderTurn } from '../../src/sidebar/cloudProviderTurn';
+import { runLocalProviderTurn, type ProviderTurnContext } from '../../src/sidebar/turn/ProviderTurn';
+import { runCloudProviderTurn } from '../../src/sidebar/turn/cloudProviderTurn';
 import * as cloudResolver from '../../src/llm/CloudRequestResolver';
-import { TurnLifecycle } from '../../src/sidebar/TurnLifecycle';
+import { TurnLifecycle } from '../../src/sidebar/turn/TurnLifecycle';
 import { RequestChainLifecycle } from '../../src/sidebar/RequestChainLifecycle';
 import { MidTurnInbox } from '../../src/agent/MidTurnInbox';
 import type { ForgeConfig, ModelConfig } from '../../src/config/types';

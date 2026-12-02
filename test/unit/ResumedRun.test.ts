@@ -44,7 +44,7 @@ import {
 import type { RequestChainContext } from '../../src/sidebar/RequestChainLifecycle';
 import type { ConversationRuntime } from '../../src/sidebar/conversation/sessionTypes';
 import { unattendedConversations } from '../../src/chat/unattendedConversations';
-import type { ForgeTurnOutcome } from '../../src/sidebar/turnOutcome';
+import type { ForgeTurnOutcome } from '../../src/sidebar/turn/turnOutcome';
 import type { ChatMessage } from '../../src/llm/types';
 import { logger } from '../../src/util/logger';
 

@@ -1,6 +1,6 @@
-import type { ModelConfig } from '../config/types';
-import type { UserPromptOptions } from './transcriptMutations';
-import { unattendedConversations } from '../chat/unattendedConversations';
+import type { ModelConfig } from '../../config/types';
+import type { UserPromptOptions } from '../transcriptMutations';
+import { unattendedConversations } from '../../chat/unattendedConversations';
 
 /** Trusted transient provenance, decided before a provider commits the prompt. */
 export function nextSuggestionEligible(

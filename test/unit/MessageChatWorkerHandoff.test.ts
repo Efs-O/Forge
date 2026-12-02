@@ -16,7 +16,7 @@ import type {
   ForgeHostStatus,
 } from '../../src/sidebar/ForgeHostFacade';
 import type { ChatMessageDelivery } from '../../src/sidebar/backgroundExitNotice';
-import type { ForgeRequestOutcome } from '../../src/sidebar/turnOutcome';
+import type { ForgeRequestOutcome } from '../../src/sidebar/turn/turnOutcome';
 import type { ConversationRuntime } from '../../src/sidebar/conversation/sessionTypes';
 import { unattendedConversations } from '../../src/chat/unattendedConversations';
 import {

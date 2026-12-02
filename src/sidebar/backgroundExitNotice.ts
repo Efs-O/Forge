@@ -3,7 +3,7 @@ import type {
   BackgroundExecutionManager,
 } from '../tools/BackgroundExecutionManager';
 import type { AttachmentData } from './messageBridge';
-import type { ForgeRequestOutcome } from './turnOutcome';
+import type { ForgeRequestOutcome } from './turn/turnOutcome';
 import type { MidTurnTellOrigin } from '../agent/MidTurnInbox';
 import { backgroundExecutionManager } from '../tools/BackgroundExecutionManager';
 import { sigabrtNote } from '../tools/shellOutput';

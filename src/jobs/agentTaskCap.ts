@@ -1,5 +1,5 @@
 import type { ForgeHostFacade } from '../sidebar/ForgeHostFacade';
-import type { ForgeRequestOutcome } from '../sidebar/turnOutcome';
+import type { ForgeRequestOutcome } from '../sidebar/turn/turnOutcome';
 import { sleepOrThrow } from '../util/abortableSleep';
 
 /** The job runner's default timer: resolves after `ms`, or rejects early if `signal` aborts. */

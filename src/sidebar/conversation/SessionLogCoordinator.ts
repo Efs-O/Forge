@@ -10,7 +10,7 @@ import {
 } from './SessionLogger';
 import type { ConversationRuntime, SidebarRuntime } from './sessionTypes';
 import type { GateEventRow } from '../gateEventLog';
-import type { ForgeTurnEndKind } from '../turnOutcome';
+import type { ForgeTurnEndKind } from '../turn/turnOutcome';
 
 /** Undefined outside a real host (tests, or an unresolvable extension id). */
 function forgeVersion(): string | undefined {

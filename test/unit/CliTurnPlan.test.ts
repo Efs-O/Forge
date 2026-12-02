@@ -34,7 +34,7 @@ vi.mock('../../src/util/logger', async (importOriginal) => {
   };
 });
 
-import { runCliTurn, type CliTurnContext } from '../../src/sidebar/CliTurn';
+import { runCliTurn, type CliTurnContext } from '../../src/sidebar/turn/CliTurn';
 import type { ConversationRuntime } from '../../src/sidebar/conversation/sessionTypes';
 import { PLAN_UNCHANGED_NOTE, renderPlan } from '../../src/tools/planTools';
 

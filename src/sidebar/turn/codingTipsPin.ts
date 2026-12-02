@@ -20,12 +20,12 @@
 
 import { z } from 'zod';
 
-import type { ConversationRuntime } from './conversation/sessionTypes';
-import { compactionWindowStart } from './compaction/compactionWindow';
-import { codingTipsPinSchema } from './pinSchemas';
-import { loadCodingTips } from '../llm/codingTips';
-import { splitToolTips, withToolTips } from '../llm/toolTips';
-import type { ToolDefinition } from '../llm/types';
+import type { ConversationRuntime } from '../conversation/sessionTypes';
+import { compactionWindowStart } from '../compaction/compactionWindow';
+import { codingTipsPinSchema } from '../pinSchemas';
+import { loadCodingTips } from '../../llm/codingTips';
+import { splitToolTips, withToolTips } from '../../llm/toolTips';
+import type { ToolDefinition } from '../../llm/types';
 
 export type CodingTipsPin = z.infer<typeof codingTipsPinSchema>;
 

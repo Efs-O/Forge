@@ -26,7 +26,7 @@ import {
   SHIPPED_TIPS_ALLOWANCE,
   workspaceShippedTipsPath,
 } from '../../src/llm/codingTips';
-import { pinCodingTips } from '../../src/sidebar/codingTipsPin';
+import { pinCodingTips } from '../../src/sidebar/turn/codingTipsPin';
 import { persistedToRuntime, runtimeToPersisted } from '../../src/sidebar/conversation/sessionPersistence';
 import { openConversationSignature } from '../../src/sidebar/conversation/openConversationsPersistence';
 import { TIPS_PIN_TEXT_MAX_CHARS } from '../../src/llm/codingTipsBudget';
@@ -35,8 +35,8 @@ import {
   sidebarSessionPersistedSchema,
   type ConversationRuntime,
 } from '../../src/sidebar/conversation/sessionTypes';
-import { buildTemplateContext } from '../../src/sidebar/turnModelBehavior';
-import { prepareModelTurnMessages } from '../../src/sidebar/prepareModelTurnMessages';
+import { buildTemplateContext } from '../../src/sidebar/turn/turnModelBehavior';
+import { prepareModelTurnMessages } from '../../src/sidebar/turn/prepareModelTurnMessages';
 import { createContextTrimState } from '../../src/agent/toolResultContext';
 import type { TemplateEngine } from '../../src/llm/TemplateEngine';
 import type { ForgeInstructionsLoader } from '../../src/llm/ForgeInstructionsLoader';

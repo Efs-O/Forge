@@ -5,7 +5,7 @@ import type { ForgeConfig } from '../../src/config/types';
 import type { IndexManager } from '../../src/search/IndexManager';
 import { UserNotificationService } from '../../src/sidebar/UserNotificationService';
 import { UserQuestionService } from '../../src/sidebar/UserQuestionService';
-import { hasDelegationTools } from '../../src/sidebar/turnModelBehavior';
+import { hasDelegationTools } from '../../src/sidebar/turn/turnModelBehavior';
 import { TemplateEngine } from '../../src/llm/TemplateEngine';
 import { registerAllTools } from '../../src/tools/registerAllTools';
 import { ALL_TOOL_PERMISSIONS, ToolRegistry } from '../../src/tools/ToolRegistry';

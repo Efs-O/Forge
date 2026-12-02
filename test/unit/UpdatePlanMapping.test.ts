@@ -20,7 +20,7 @@ import {
   type PlanItem,
   type SidebarRuntime,
 } from '../../src/sidebar/conversation/sessionTypes';
-import { injectTurnContext } from '../../src/sidebar/turnContext';
+import { injectTurnContext } from '../../src/sidebar/turn/turnContext';
 import type { ChatMessage } from '../../src/llm/types';
 
 /**

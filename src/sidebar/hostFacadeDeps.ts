@@ -7,7 +7,7 @@
  */
 import type { AttachmentData } from './messageBridge';
 import type { ConversationRuntime } from './conversation/sessionTypes';
-import type { ForgeRequestOutcome } from './turnOutcome';
+import type { ForgeRequestOutcome } from './turn/turnOutcome';
 import type {
   CompactionEvent,
   CompactionOutcome,
@@ -16,7 +16,7 @@ import type {
 import type { HostActivityEvent, HostActivityListener } from './HostActivity';
 import type { RequestChainStatus } from './RequestChainLifecycle';
 import type { ToolApprovalRequestEvent, ToolApprovalSink } from './approval/ToolApprovalService';
-import type { AgentProgressEvent } from './AgentProgress';
+import type { AgentProgressEvent } from './turn/AgentProgress';
 import type { BackendProcess } from '../system/SystemReport';
 import type { AgentLink, AgentSender, BusSenderKind } from '../agentMesh/links/chatAgentLinks';
 import type {

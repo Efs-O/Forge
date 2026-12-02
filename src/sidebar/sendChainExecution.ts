@@ -23,7 +23,7 @@ import {
   type ForgeRequestOutcome,
   type ForgeTurnEndKind,
   type ForgeTurnOutcome,
-} from './turnOutcome';
+} from './turn/turnOutcome';
 import { isContextExhaustionReason } from '../agent/truncationRecovery';
 import { backgroundExecutionManager } from '../tools/BackgroundExecutionManager';
 import { notifyConversationSettled } from '../chat/workerChatWake';

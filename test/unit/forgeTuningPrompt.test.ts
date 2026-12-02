@@ -5,8 +5,8 @@ import * as path from 'path';
 import { TemplateEngine } from '../../src/llm/TemplateEngine';
 import type { ForgeConfig } from '../../src/config/types';
 import type { ForgeInstructionsLoader } from '../../src/llm/ForgeInstructionsLoader';
-import { buildTemplateContext } from '../../src/sidebar/turnModelBehavior';
-import { injectTurnContext } from '../../src/sidebar/turnContext';
+import { buildTemplateContext } from '../../src/sidebar/turn/turnModelBehavior';
+import { injectTurnContext } from '../../src/sidebar/turn/turnContext';
 import { withUnattendedRefusals } from '../../src/chat/unattendedConversations';
 import { PLAN_GUIDANCE } from '../../src/tools/planTools';
 

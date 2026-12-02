@@ -6,14 +6,14 @@
 
 import * as fs from 'fs';
 import * as path from 'path';
-import { templatePreserveThinking } from '../agent/preserveThinking';
-import type { ForgeConfig, ModelConfig } from '../config/types';
-import type { RuntimeModelCapabilities } from '../backend/ModelCapabilities';
-import type { ForgeInstructionsLoader } from '../llm/ForgeInstructionsLoader';
-import type { ChatCompletionRequest, ToolDefinition } from '../llm/types';
-import { stripThinkingFromFullText } from '../llm/ThinkingChannelStripper';
-import { stripHtmlDocumentBoilerplateFromFullText } from '../llm/HtmlDocumentBoilerplateStripper';
-import { stripStructuredOutputFromFullText } from '../tools/StructuredOutputParser';
+import { templatePreserveThinking } from '../../agent/preserveThinking';
+import type { ForgeConfig, ModelConfig } from '../../config/types';
+import type { RuntimeModelCapabilities } from '../../backend/ModelCapabilities';
+import type { ForgeInstructionsLoader } from '../../llm/ForgeInstructionsLoader';
+import type { ChatCompletionRequest, ToolDefinition } from '../../llm/types';
+import { stripThinkingFromFullText } from '../../llm/ThinkingChannelStripper';
+import { stripHtmlDocumentBoilerplateFromFullText } from '../../llm/HtmlDocumentBoilerplateStripper';
+import { stripStructuredOutputFromFullText } from '../../tools/StructuredOutputParser';
 
 export function canUseThinkingKwargs(
   model: ModelConfig | undefined,

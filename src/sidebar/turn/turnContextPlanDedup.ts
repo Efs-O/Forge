@@ -1,4 +1,4 @@
-import type { ChatMessage } from '../llm/types';
+import type { ChatMessage } from '../../llm/types';
 import {
   PLAN_GUIDANCE,
   PLAN_RENDER_HEADER,
@@ -6,8 +6,8 @@ import {
   PLAN_UNCHANGED_NOTE,
   isPlanFinished,
   renderPlan,
-} from '../tools/planTools';
-import type { ConversationPlan } from './conversation/sessionTypes';
+} from '../../tools/planTools';
+import type { ConversationPlan } from '../conversation/sessionTypes';
 
 export const TURN_CONTEXT_CLOSE = '[/Forge turn context]';
 

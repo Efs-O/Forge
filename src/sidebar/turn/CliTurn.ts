@@ -7,18 +7,18 @@
  * registry to advertise, and the agent owns its own loop.
  */
 
-import type { ModelConfig } from '../config/types';
-import type { AttachmentData, HostToWebview } from './messageBridge';
-import type { ConversationRuntime } from './conversation/sessionTypes';
-import type { CliAgentDriver } from '../cliAgents/CliAgentDriver';
-import type { CliSessionRegistry } from '../cliAgents/CliSessionRegistry';
-import { prepareCliChatAgent, runCliChat, runWarmCliChat } from '../cliAgents/CliChatRunner';
-import { recordModelUsage } from './modelManager/usageTracker';
-import type { SidebarProviderEvents } from './AgentLoop';
+import type { ModelConfig } from '../../config/types';
+import type { AttachmentData, HostToWebview } from '../messageBridge';
+import type { ConversationRuntime } from '../conversation/sessionTypes';
+import type { CliAgentDriver } from '../../cliAgents/CliAgentDriver';
+import type { CliSessionRegistry } from '../../cliAgents/CliSessionRegistry';
+import { prepareCliChatAgent, runCliChat, runWarmCliChat } from '../../cliAgents/CliChatRunner';
+import { recordModelUsage } from '../modelManager/usageTracker';
+import type { SidebarProviderEvents } from '../AgentLoop';
 import type { TurnLifecycle } from './TurnLifecycle';
-import { getLogger } from '../util/logger';
-import type { UserPromptOptions } from './transcriptMutations';
-import { isPlanFinished, renderPlan } from '../tools/planTools';
+import { getLogger } from '../../util/logger';
+import type { UserPromptOptions } from '../transcriptMutations';
+import { isPlanFinished, renderPlan } from '../../tools/planTools';
 import { freezeTurnContext, injectTurnContext, isNewChatFirstTurn } from './turnContext';
 import type { ForgeTurnOutcome } from './turnOutcome';
 import { summarizeCliProgress, type AgentProgressEvent } from './AgentProgress';

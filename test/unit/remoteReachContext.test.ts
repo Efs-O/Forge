@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { injectTurnContext } from '../../src/sidebar/turnContext';
+import { injectTurnContext } from '../../src/sidebar/turn/turnContext';
 
 const user = [{ role: 'user' as const, content: 'run the benchmark overnight' }];
 

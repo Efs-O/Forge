@@ -6,7 +6,7 @@ import {
   formatLastActivity,
   renderProgressFooter,
 } from '../../src/remote/remoteProgressRender';
-import { summarizeCliProgress } from '../../src/sidebar/AgentProgress';
+import { summarizeCliProgress } from '../../src/sidebar/turn/AgentProgress';
 
 afterEach(() => {
   vi.useRealTimers();

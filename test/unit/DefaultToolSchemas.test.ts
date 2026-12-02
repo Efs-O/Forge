@@ -26,7 +26,7 @@ import type { ToolDefinition } from '../../src/llm/types';
  * `docs/plans/STANDARD_TOOL_SHAPES_PLAN.md` cut the default list from 27 tools
  * to 21 by moving the search and listing tools into the `files` group and two
  * coordination tools into `agents`. Hidden tools are dropped from the request
- * (`src/sidebar/turnToolDefinitions.ts`), so a name that quietly joins or leaves
+ * (`src/sidebar/turn/turnToolDefinitions.ts`), so a name that quietly joins or leaves
  * this set changes what every conversation pays — and a model-facing text that
  * still points at a now-hidden tool is a round the model spends discovering
  * that. This file is the gate for the offer; `RetiredArgumentWording.test.ts` is
@@ -35,7 +35,7 @@ import type { ToolDefinition } from '../../src/llm/types';
  * The pipeline is the real one: `registerAllTools` → `resolveToolPermissions` on
  * a config with no `permissions` block → `hiddenLazyToolNames` →
  * `ToolBudget.filterDefinitions` → `holdSchemaPropertiesUntilTruncation` with the
- * rule `src/sidebar/ModelTurn.ts` passes. Descriptions are not snapshotted here;
+ * rule `src/sidebar/turn/ModelTurn.ts` passes. Descriptions are not snapshotted here;
  * `ToolSchemaBudget.test.ts` prices those.
  */
 

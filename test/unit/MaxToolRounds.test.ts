@@ -5,7 +5,7 @@ import {
   MAX_CONFIGURABLE_TOOL_ROUNDS,
   MAX_TOOL_ROUNDS,
   resolveMaxToolRounds,
-} from '../../src/sidebar/ModelTurn';
+} from '../../src/sidebar/turn/ModelTurn';
 
 const model = (over: Partial<ModelConfig> = {}): ModelConfig =>
   ({ name: 'test', ...over }) as ModelConfig;

@@ -1,4 +1,4 @@
-import type { ForgeTurnOutcome } from './turnOutcome';
+import type { ForgeTurnOutcome } from './turn/turnOutcome';
 
 /**
  * Host-side notifications the sidebar raises as a turn progresses.

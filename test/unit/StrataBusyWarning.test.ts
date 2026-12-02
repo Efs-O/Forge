@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { ModelConfig } from '../../src/config/types';
-import { startStrataBusyWarning } from '../../src/sidebar/strataBusyWarning';
+import { startStrataBusyWarning } from '../../src/sidebar/turn/strataBusyWarning';
 import type { HostToWebview } from '../../src/sidebar/messageBridge';
 
 const strataModel: ModelConfig = {

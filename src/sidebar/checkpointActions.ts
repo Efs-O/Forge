@@ -14,7 +14,7 @@ import type { CheckpointReview } from './CheckpointReview';
 import type { KeepUndoCodeLensProvider } from './KeepUndoCodeLens';
 import type { HostToWebview } from './messageBridge';
 import type { ConversationRuntime } from './conversation/sessionTypes';
-import { undoNote } from './turnEndNotes';
+import { undoNote } from './turn/turnEndNotes';
 
 export interface CheckpointActionsDeps {
   checkpoints: CheckpointStack;

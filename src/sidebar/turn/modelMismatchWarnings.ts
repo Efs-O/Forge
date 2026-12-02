@@ -10,9 +10,9 @@
  * `warnOnce` is passed as a sink rather than the whole turn context, so this
  * module does not import `ModelTurn` — the two must not form a cycle.
  */
-import type { ForgeConfig, ModelConfig } from '../config/types';
-import type { RuntimeModelCapabilities } from '../backend/ModelCapabilities';
-import { perSlotContext } from '../util/contextBudget';
+import type { ForgeConfig, ModelConfig } from '../../config/types';
+import type { RuntimeModelCapabilities } from '../../backend/ModelCapabilities';
+import { perSlotContext } from '../../util/contextBudget';
 
 export interface ModelMismatchWarningSink {
   /** Shows a warning at most once per key, for the life of the session. */

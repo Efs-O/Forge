@@ -1,5 +1,5 @@
 import type { SidebarProvider } from '../sidebar/SidebarProvider';
-import type { ForgeRequestOutcome } from '../sidebar/turnOutcome';
+import type { ForgeRequestOutcome } from '../sidebar/turn/turnOutcome';
 import { bridgeHash } from '../agentMesh/bridge/agentBridgeProtocol';
 import type { WindowBridgeCore } from './agentBridgeWindowSurface';
 

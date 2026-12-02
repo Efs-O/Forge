@@ -4,8 +4,8 @@
  * what is captured here is deliberately frozen for the whole turn.
  */
 import * as vscode from 'vscode';
-import type { ConversationRuntime } from './conversation/sessionTypes';
-import { chatClankerOn } from './chatClanker';
+import type { ConversationRuntime } from '../conversation/sessionTypes';
+import { chatClankerOn } from '../chatClanker';
 import type { ModelTurnContext } from './ModelTurn';
 import {
   freezeTurnContextAndConsumeResumeNote,
@@ -13,9 +13,9 @@ import {
   type TurnContextState,
 } from './turnContext';
 import { pinForgeInstructions, type PinnedTurnInstructions } from './forgeInstructionsPin';
-import { formatCompactionResumeNote } from './compaction/compactionTypes';
-import { localDate } from '../util/localClock';
-import { terminalCommandTracker } from '../tools/TerminalCommandTracker';
+import { formatCompactionResumeNote } from '../compaction/compactionTypes';
+import { localDate } from '../../util/localClock';
+import { terminalCommandTracker } from '../../tools/TerminalCommandTracker';
 
 /** The three turn services a prompt head reads: the fields of
  *  `ModelTurnContext` this snapshot needs, so the turn passes itself. */

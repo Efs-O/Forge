@@ -13,9 +13,9 @@
  * with the notice the owner should see plus the outcome the turn should return
  * instead of running. It sends nothing and starts nothing.
  */
-import { deriveStaticCapabilities } from '../config/ConfigResolver';
-import type { ModelConfig } from '../config/types';
-import type { HostToWebview } from './messageBridge';
+import { deriveStaticCapabilities } from '../../config/ConfigResolver';
+import type { ModelConfig } from '../../config/types';
+import type { HostToWebview } from '../messageBridge';
 import type { ForgeTurnOutcome } from './turnOutcome';
 
 /** The refusal for an image sent to a model with no vision capability, or

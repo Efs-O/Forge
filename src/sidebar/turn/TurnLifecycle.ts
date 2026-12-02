@@ -7,9 +7,9 @@
  * block or abort another.
  */
 
-import type { BackendController } from '../backend/BackendController';
-import { getLogger } from '../util/logger';
-import { describeError } from '../util/describeError';
+import type { BackendController } from '../../backend/BackendController';
+import { getLogger } from '../../util/logger';
+import { describeError } from '../../util/describeError';
 import type { ForgeTurnOutcome } from './turnOutcome';
 
 const log = getLogger();

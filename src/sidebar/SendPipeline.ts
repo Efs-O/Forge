@@ -22,7 +22,7 @@ import { validateAttachments } from './attachmentValidation';
 import type { ModelConfig } from '../config/types';
 import type { RequestChainLifecycle } from './RequestChainLifecycle';
 import type { RequestChainContext } from './RequestChainLifecycle';
-import type { ForgeRequestOutcome, ForgeTurnOutcome } from './turnOutcome';
+import type { ForgeRequestOutcome, ForgeTurnOutcome } from './turn/turnOutcome';
 import type { AdmissionDecision, ContextThresholdAction } from './ContextBudgetPublisher';
 import type { ChatAttachmentStore } from './ChatAttachmentStore';
 import type { ChatAttachmentRef } from '../llm/types';

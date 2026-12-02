@@ -7,31 +7,31 @@
  * sent and what comes back.
  */
 import * as vscode from 'vscode';
-import type { ForgeConfig, ModelConfig } from '../config/types';
-import type { HostToWebview } from './messageBridge';
-import type { ConversationRuntime } from './conversation/sessionTypes';
-import type { CheckpointSession } from '../checkpoint/CheckpointStack';
-import type { RuntimeModelCapabilities } from '../backend/ModelCapabilities';
-import type { TemplateEngine } from '../llm/TemplateEngine';
-import type { ForgeInstructionsLoader } from '../llm/ForgeInstructionsLoader';
-import type { ToolRegistry } from '../tools/ToolRegistry';
-import type { MidTurnDrainResult } from '../agent/MidTurnInbox';
-import type { CheckinStage } from '../agent/elapsedTimeNote';
-import { createContextTrimState } from '../agent/toolResultContext';
-import type { ToolDispatch } from './ToolDispatch';
-import type { ToolApprovalService } from './approval/ToolApprovalService';
-import { stripDecision, type ToolFailureTracker } from '../tools/StripTools';
+import type { ForgeConfig, ModelConfig } from '../../config/types';
+import type { HostToWebview } from '../messageBridge';
+import type { ConversationRuntime } from '../conversation/sessionTypes';
+import type { CheckpointSession } from '../../checkpoint/CheckpointStack';
+import type { RuntimeModelCapabilities } from '../../backend/ModelCapabilities';
+import type { TemplateEngine } from '../../llm/TemplateEngine';
+import type { ForgeInstructionsLoader } from '../../llm/ForgeInstructionsLoader';
+import type { ToolRegistry } from '../../tools/ToolRegistry';
+import type { MidTurnDrainResult } from '../../agent/MidTurnInbox';
+import type { CheckinStage } from '../../agent/elapsedTimeNote';
+import { createContextTrimState } from '../../agent/toolResultContext';
+import type { ToolDispatch } from '../ToolDispatch';
+import type { ToolApprovalService } from '../approval/ToolApprovalService';
+import { stripDecision, type ToolFailureTracker } from '../../tools/StripTools';
 import type { TurnLifecycle } from './TurnLifecycle';
-import { createOutputBudgetTracker } from '../util/contextBudget';
+import { createOutputBudgetTracker } from '../../util/contextBudget';
 import { announceMissingImages } from './imageNotices';
 import { prepareModelTurnMessages } from './prepareModelTurnMessages';
-import { resolveToolPermissions } from '../tools/PermissionResolver';
-import { ToolBudget } from '../tools/ToolBudget';
-import { setSchemasInResult, setTextCallCatalog } from '../tools/lazyToolGroups';
-import { deriveStaticCapabilities } from '../config/ConfigResolver';
-import { applyToolCalls } from './transcriptMutations';
+import { resolveToolPermissions } from '../../tools/PermissionResolver';
+import { ToolBudget } from '../../tools/ToolBudget';
+import { setSchemasInResult, setTextCallCatalog } from '../../tools/lazyToolGroups';
+import { deriveStaticCapabilities } from '../../config/ConfigResolver';
+import { applyToolCalls } from '../transcriptMutations';
 import { mirrorLiveSessionAnswers } from './liveSessionMirror';
-import { extractToolDetail, activityToolName } from './toolSummary';
+import { extractToolDetail, activityToolName } from '../toolSummary';
 import { snapshotTurnPromptHead } from './turnPromptSnapshot';
 import { buildTurnStreamHandlers } from './turnStreamHandlers';
 import { pinCodingTips } from './codingTipsPin';
@@ -40,19 +40,22 @@ import {
   buildTextCallDefinitions,
   buildToolDefinitions,
 } from './turnToolDefinitions';
-import { toolOutputLimits } from '../tools/toolOutputLimits';
+import { toolOutputLimits } from '../../tools/toolOutputLimits';
 import { buildVisionRefusals } from './visionGate';
-import { unattendedConversations, withUnattendedRefusals } from '../chat/unattendedConversations';
-import { runToolCallingLoop, type ToolCallingLoopResult } from '../agent/ToolCallingLoop';
+import {
+  unattendedConversations,
+  withUnattendedRefusals,
+} from '../../chat/unattendedConversations';
+import { runToolCallingLoop, type ToolCallingLoopResult } from '../../agent/ToolCallingLoop';
 import { publishTurnOutcome, trackTurnCompletion } from './turnOutcomeReporting';
 import { canUseThinkingKwargs, isProjectRoot, shouldStripThinking } from './turnModelBehavior';
 import { warnAboutModel } from './modelMismatchWarnings';
 import type { AgentProgressEvent } from './AgentProgress';
-import type { LiveStreamMeter } from './LiveStreamMeter';
-import { writeChunkLimit } from '../tools/writeChunking';
-import type { RequestOfferedListener } from '../sessions/requestFingerprint';
-import type { RequestCapture } from '../sessions/requestStats';
-import { isMutatingTool, type QuestionWaitRunner } from '../tools/toolContract';
+import type { LiveStreamMeter } from '../LiveStreamMeter';
+import { writeChunkLimit } from '../../tools/writeChunking';
+import type { RequestOfferedListener } from '../../sessions/requestFingerprint';
+import type { RequestCapture } from '../../sessions/requestStats';
+import { isMutatingTool, type QuestionWaitRunner } from '../../tools/toolContract';
 import { startStrataBusyWarning } from './strataBusyWarning';
 
 /** Tool rounds per sidebar turn when the model does not set `max_tool_rounds`. */

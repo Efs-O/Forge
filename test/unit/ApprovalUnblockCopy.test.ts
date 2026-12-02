@@ -3,7 +3,7 @@ import * as path from 'path';
 import { describe, expect, it } from 'vitest';
 
 const filesThatTeachApprovalPolicy = [
-  'src/sidebar/turnContext.ts',
+  'src/sidebar/turn/turnContext.ts',
   'src/sidebar/approval/ToolApprovalService.ts',
   'src/sidebar/SlashCommandHandler.ts',
   'src/tools/fileEditTools.ts',

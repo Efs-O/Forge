@@ -39,7 +39,7 @@ refusal. `DenyListEntry.alternative` exists for this.
 **One round per tool call is the scarcest resource.** Prefer batch-capable tool
 shapes (`edit_file`'s `edits[]`) over one-call-per-change. `max_tool_rounds`
 (defaults/group/model, **default 1000** — `MAX_TOOL_ROUNDS` in
-`src/sidebar/ModelTurn.ts:66`) bounds a runaway loop — it is not a judgement
+`src/sidebar/turn/ModelTurn.ts:66`) bounds a runaway loop — it is not a judgement
 about how large a task may be.
 
 **VS Code API shapes vary at runtime.** `executeDefinitionProvider` is typed

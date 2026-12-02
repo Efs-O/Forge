@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { prepareModelTurnMessages } from '../../src/sidebar/prepareModelTurnMessages';
+import { prepareModelTurnMessages } from '../../src/sidebar/turn/prepareModelTurnMessages';
 import { createContextTrimState } from '../../src/agent/toolResultContext';
 import type { ForgeConfig, ModelConfig } from '../../src/config/types';
 import type { ToolDefinition } from '../../src/llm/types';

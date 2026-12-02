@@ -5,7 +5,7 @@ import {
   undoNote,
   wireTurnEndNotes,
   type TurnEndNotesWiring,
-} from '../../src/sidebar/turnEndNotes';
+} from '../../src/sidebar/turn/turnEndNotes';
 import type { ConversationRuntime } from '../../src/sidebar/conversation/sessionTypes';
 import type { SidebarProviderEvents } from '../../src/sidebar/providerEvents';
 

@@ -15,7 +15,7 @@ import { PendingAgentReplies } from '../../src/agentMesh/links/pendingAgentRepli
 import type { AgentSenderMetadata } from '../../src/agentMesh/links/chatAgentLinks';
 import type { AskAgentRuntime } from '../../src/agentMesh/links/askAgentService';
 import type { ForgeHostFacade } from '../../src/sidebar/ForgeHostFacade';
-import type { ForgeRequestOutcome } from '../../src/sidebar/turnOutcome';
+import type { ForgeRequestOutcome } from '../../src/sidebar/turn/turnOutcome';
 import {
   notifyConversationSettled,
   subscribeConversationSettled,

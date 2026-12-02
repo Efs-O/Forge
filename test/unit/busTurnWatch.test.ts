@@ -9,7 +9,7 @@ import {
   type TurnSnapshot,
 } from '../../src/agentMesh/bus/busTurnWatch';
 import { renderBusStatus } from '../../src/agentMesh/bus/busStatusView';
-import type { AgentProgressEvent } from '../../src/sidebar/AgentProgress';
+import type { AgentProgressEvent } from '../../src/sidebar/turn/AgentProgress';
 
 const event = (kind: AgentProgressEvent['kind'], extra: Record<string, unknown> = {}): AgentProgressEvent =>
   ({ conversationId: 'c', kind, ...extra }) as AgentProgressEvent;

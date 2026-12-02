@@ -11,7 +11,7 @@ import { extractTextCalls } from '../../src/tools/textCallDefinitions';
 import { makeLoadToolGroupTool } from '../../src/tools/toolGroupTools';
 import { ToolBudget } from '../../src/tools/ToolBudget';
 import { ToolRegistry, type ToolPermission } from '../../src/tools/ToolRegistry';
-import { buildTextCallDefinitions } from '../../src/sidebar/turnToolDefinitions';
+import { buildTextCallDefinitions } from '../../src/sidebar/turn/turnToolDefinitions';
 import type { ConversationRuntime } from '../../src/sidebar/conversation/sessionTypes';
 import type { ModelConfig } from '../../src/config/types';
 import type { ToolDefinition } from '../../src/llm/types';

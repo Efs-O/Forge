@@ -1,6 +1,6 @@
 import type { TurnLifecycle } from './TurnLifecycle';
-import type { IBackendPool } from '../backend/poolTypes';
-import type { HostToWebview } from './messageBridge';
+import type { IBackendPool } from '../../backend/poolTypes';
+import type { HostToWebview } from '../messageBridge';
 
 const RESUME_RETRY_MS = 250;
 const RESUME_NOTICE_MS = 500;

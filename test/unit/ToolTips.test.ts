@@ -30,7 +30,7 @@ import {
   pinCodingTips,
   withPinnedToolTips,
   type CodingTipsPin,
-} from '../../src/sidebar/codingTipsPin';
+} from '../../src/sidebar/turn/codingTipsPin';
 import { clearCodingTipsCache } from '../../src/llm/codingTips';
 import type { ToolDefinition } from '../../src/llm/types';
 

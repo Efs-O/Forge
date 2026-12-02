@@ -5,7 +5,7 @@ import {
 } from '../../src/agent/brokenToolCallMarkup';
 import { MID_TURN_WIRE_LABEL, wireMessageContent } from '../../src/llm/wireRequest';
 import type { ChatMessage } from '../../src/llm/types';
-import { injectTurnContext } from '../../src/sidebar/turnContext';
+import { injectTurnContext } from '../../src/sidebar/turn/turnContext';
 
 /** Layer C's delimiter, `turnContext.ts`'s `OPEN`. */
 const BLOCK_OPEN = '[Forge turn context, as of this message]';

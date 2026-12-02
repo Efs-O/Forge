@@ -8,32 +8,32 @@
  */
 
 import type * as vscode from 'vscode';
-import type { ForgeConfig, ModelConfig } from '../config/types';
-import type { AttachmentData, HostToWebview } from './messageBridge';
-import type { ConversationRuntime } from './conversation/sessionTypes';
-import type { MidTurnDrainResult } from '../agent/MidTurnInbox';
+import type { ForgeConfig, ModelConfig } from '../../config/types';
+import type { AttachmentData, HostToWebview } from '../messageBridge';
+import type { ConversationRuntime } from '../conversation/sessionTypes';
+import type { MidTurnDrainResult } from '../../agent/MidTurnInbox';
 import type { ModelTurnRequest } from './ModelTurn';
-import type { ToolCallingLoopResult } from '../agent/ToolCallingLoop';
-import type { IBackendPool } from '../backend/BackendPool';
-import type { CheckpointStack, CheckpointSession } from '../checkpoint/CheckpointStack';
-import type { RuntimeModelCapabilities } from '../backend/ModelCapabilities';
-import type { ToolRegistry } from '../tools/ToolRegistry';
-import type { ToolFailureTracker } from '../tools/StripTools';
-import type { TemplateEngine } from '../llm/TemplateEngine';
-import type { ForgeInstructionsLoader } from '../llm/ForgeInstructionsLoader';
-import type { CliAgentDriver } from '../cliAgents/CliAgentDriver';
-import type { CliSessionRegistry } from '../cliAgents/CliSessionRegistry';
-import type { ToolApprovalService } from './approval/ToolApprovalService';
-import type { ToolDispatch } from './ToolDispatch';
+import type { ToolCallingLoopResult } from '../../agent/ToolCallingLoop';
+import type { IBackendPool } from '../../backend/BackendPool';
+import type { CheckpointStack, CheckpointSession } from '../../checkpoint/CheckpointStack';
+import type { RuntimeModelCapabilities } from '../../backend/ModelCapabilities';
+import type { ToolRegistry } from '../../tools/ToolRegistry';
+import type { ToolFailureTracker } from '../../tools/StripTools';
+import type { TemplateEngine } from '../../llm/TemplateEngine';
+import type { ForgeInstructionsLoader } from '../../llm/ForgeInstructionsLoader';
+import type { CliAgentDriver } from '../../cliAgents/CliAgentDriver';
+import type { CliSessionRegistry } from '../../cliAgents/CliSessionRegistry';
+import type { ToolApprovalService } from '../approval/ToolApprovalService';
+import type { ToolDispatch } from '../ToolDispatch';
 import type { TurnLifecycle } from './TurnLifecycle';
-import type { SidebarProviderEvents } from './AgentLoop';
-import type { UserPromptOptions } from './transcriptMutations';
+import type { SidebarProviderEvents } from '../AgentLoop';
+import type { UserPromptOptions } from '../transcriptMutations';
 import type { AgentProgressEvent } from './AgentProgress';
-import type { LiveStreamMeter } from './LiveStreamMeter';
-import type { CheckinStage } from '../agent/elapsedTimeNote';
-import type { RequestOfferedListener } from '../sessions/requestFingerprint';
-import type { RequestCapture } from '../sessions/requestStats';
-import type { QuestionWaitRunner } from '../tools/toolContract';
+import type { LiveStreamMeter } from '../LiveStreamMeter';
+import type { CheckinStage } from '../../agent/elapsedTimeNote';
+import type { RequestOfferedListener } from '../../sessions/requestFingerprint';
+import type { RequestCapture } from '../../sessions/requestStats';
+import type { QuestionWaitRunner } from '../../tools/toolContract';
 
 export interface AgentLoopTurnDependencies {
   cliSessions?: CliSessionRegistry;

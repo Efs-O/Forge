@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { TurnServices } from '../../src/sidebar/turnServices';
+import type { TurnServices } from '../../src/sidebar/turn/turnServices';
 import { ContactPromptGate } from '../../src/sidebar/contactPrompt';
 import { runPromptToMarkdown } from '../../src/sidebar/PromptRun';
 

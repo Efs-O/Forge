@@ -1,7 +1,7 @@
-import type { ModelConfig } from '../config/types';
-import { sharedModelSlots } from '../backend/strataStatus';
-import type { HostToWebview } from './messageBridge';
-import { getLogger } from '../util/logger';
+import type { ModelConfig } from '../../config/types';
+import { sharedModelSlots } from '../../backend/strataStatus';
+import type { HostToWebview } from '../messageBridge';
+import { getLogger } from '../../util/logger';
 
 /** Start a turn-scoped hint without putting the Strata status read on its path. */
 export function startStrataBusyWarning(

@@ -18,7 +18,7 @@ import {
 import { PLAN_ITEM_MAX_CHARS, PLAN_MAX_ITEMS } from '../../src/tools/planLimits';
 import type { ChatMessage } from '../../src/llm/types';
 import type { ToolHandlerContext } from '../../src/tools/ToolRegistry';
-import { injectTurnContext } from '../../src/sidebar/turnContext';
+import { injectTurnContext } from '../../src/sidebar/turn/turnContext';
 
 function makeMemento(store: Record<string, unknown>): Memento {
   return {

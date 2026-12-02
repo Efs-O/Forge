@@ -2,7 +2,7 @@ import { AgentInbox, type InboxMessageOptions } from '../bus/agentInbox';
 import type { MidTurnTellDrain } from '../../agent/MidTurnTellDrain';
 import type { ForgeHostFacade } from '../../sidebar/ForgeHostFacade';
 import type { FacadeSendOptions } from '../../sidebar/hostFacadeDeps';
-import type { ForgeRequestOutcome } from '../../sidebar/turnOutcome';
+import type { ForgeRequestOutcome } from '../../sidebar/turn/turnOutcome';
 import { subscribeConversationSettled } from '../../chat/workerChatWake';
 import { submitBusMessage } from '../../vscode/agentBusSubmission';
 

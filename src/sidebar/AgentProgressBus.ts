@@ -7,7 +7,7 @@
  * `reportProgress` as one-line delegates so existing callers are unaffected.
  */
 
-import type { AgentProgressEvent, AgentProgressListener } from './AgentProgress';
+import type { AgentProgressEvent, AgentProgressListener } from './turn/AgentProgress';
 import { getLogger } from '../util/logger';
 
 const log = getLogger();

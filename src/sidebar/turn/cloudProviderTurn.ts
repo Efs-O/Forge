@@ -7,9 +7,9 @@
  * only at the front.
  */
 
-import { resolveCloudRequestTarget } from '../llm/CloudRequestResolver';
-import { getLogger } from '../util/logger';
-import { describeError } from '../util/describeError';
+import { resolveCloudRequestTarget } from '../../llm/CloudRequestResolver';
+import { getLogger } from '../../util/logger';
+import { describeError } from '../../util/describeError';
 import { abortedTurnOutcome, type ForgeTurnOutcome } from './turnOutcome';
 import { finishTurn, type ProviderTurnContext, type ProviderTurnRequest } from './ProviderTurn';
 import { nextSuggestionEligible } from './nextSuggestionEligibility';

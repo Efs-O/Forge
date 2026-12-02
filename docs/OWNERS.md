@@ -48,12 +48,12 @@ overlaps with an existing owner, extend the owner instead.
 | Host facade construction (remote/extension seam)     | `src/sidebar/sidebarFacadeWiring.ts`     |
 | What the host facade forwards to (its construction contract) | `src/sidebar/hostFacadeDeps.ts`   |
 | Ctx bar, HalluMeter bridge, thresholds               | `src/sidebar/ContextBudgetPublisher.ts`  |
-| Per-request usage effects (token bar, output budget, cache stats) | `src/sidebar/requestUsageReporting.ts` |
+| Per-request usage effects (token bar, output budget, cache stats) | `src/sidebar/turn/requestUsageReporting.ts` |
 | Chat create/switch/close/restore and capacity behavior | `src/sidebar/conversation/ConversationTabs.ts` |
 | Resetting approval rules on open or archived conversation tabs | `src/sidebar/approval/ConversationTabApprovals.ts` |
 | Reposting a pending checkpoint affordance when a tab returns | `src/sidebar/conversation/ConversationTabCheckpoints.ts` |
 | Checkpoint actions (Review, Undo, Keep) and what Undo tells the model | `src/sidebar/checkpointActions.ts` |
-| Transcript notes for what the user did to the last turn (Undo, stop) | `src/sidebar/turnEndNotes.ts` |
+| Transcript notes for what the user did to the last turn (Undo, stop) | `src/sidebar/turn/turnEndNotes.ts` |
 | A tab's model VRAM release (switch, close, `/unloadModel`) | `src/sidebar/conversation/TabModelRelease.ts` |
 | Chat-cap refusal wording (`chatCapMessage`) | `src/sidebar/conversation/sessionTypes.ts` |
 | Hidden conversation notifications                    | `src/sidebar/hiddenChatAlerts.ts`        |
@@ -69,30 +69,30 @@ overlaps with an existing owner, extend the owner instead.
 | Primary turn + streaming lifecycle                   | `src/sidebar/AgentLoop.ts`               |
 | Contact-prompt capacity gate (ready-slot reservation) | `src/sidebar/contactPrompt.ts`          |
 | Shared Strata status read and serving-slot capacity    | `src/backend/strataStatus.ts`            |
-| TurnServices object assembly (ctor extraction)       | `src/sidebar/turnServicesAssembly.ts`    |
+| TurnServices object assembly (ctor extraction)       | `src/sidebar/turn/turnServicesAssembly.ts`    |
 | Out-of-band agent-progress pub/sub (safe dispatch)   | `src/sidebar/AgentProgressBus.ts`        |
 | Sidebar attachment access (root URI + open)          | `src/sidebar/attachmentAccess.ts`        |
 | Composer draft/attachment retention report           | `webview-ui/src/components/InputRow.tsx` + `useConversationDrafts.ts` + `useAttachments.ts` + `webview-ui/src/sessionRetentionMessages.ts` |
-| Per-conversation streaming/cancel state              | `src/sidebar/TurnLifecycle.ts`           |
-| Provider question wait suspension and resumption     | `src/sidebar/providerQuestionWait.ts`     |
-| Model-endpoint turn: preflight + request             | `src/sidebar/ModelTurn.ts`               |
-| A finished turn's outcome: incomplete marks and the owner-facing notices | `src/sidebar/turnOutcomeReporting.ts` |
-| The once-per-turn prompt-head snapshot (Layer C, its side effects in order) | `src/sidebar/turnPromptSnapshot.ts` |
-| A turn's live output: stream callbacks, meters and progress | `src/sidebar/turnStreamHandlers.ts` |
-| A turn's tool list and its text-call definitions     | `src/sidebar/turnToolDefinitions.ts`      |
-| Vision-only turn preflight and its owner-facing refusal | `src/sidebar/turnPreflight.ts` |
-| Vision gate: single source of truth (advertise + refuse) | `src/sidebar/visionGate.ts`    |
-| Model-facing message preparation for a turn (window, images, system prompt, turn context, tool-result excerpts) | `src/sidebar/prepareModelTurnMessages.ts` |
+| Per-conversation streaming/cancel state              | `src/sidebar/turn/TurnLifecycle.ts`           |
+| Provider question wait suspension and resumption     | `src/sidebar/turn/providerQuestionWait.ts`     |
+| Model-endpoint turn: preflight + request             | `src/sidebar/turn/ModelTurn.ts`               |
+| A finished turn's outcome: incomplete marks and the owner-facing notices | `src/sidebar/turn/turnOutcomeReporting.ts` |
+| The once-per-turn prompt-head snapshot (Layer C, its side effects in order) | `src/sidebar/turn/turnPromptSnapshot.ts` |
+| A turn's live output: stream callbacks, meters and progress | `src/sidebar/turn/turnStreamHandlers.ts` |
+| A turn's tool list and its text-call definitions     | `src/sidebar/turn/turnToolDefinitions.ts`      |
+| Vision-only turn preflight and its owner-facing refusal | `src/sidebar/turn/turnPreflight.ts` |
+| Vision gate: single source of truth (advertise + refuse) | `src/sidebar/turn/visionGate.ts`    |
+| Model-facing message preparation for a turn (window, images, system prompt, turn context, tool-result excerpts) | `src/sidebar/turn/prepareModelTurnMessages.ts` |
 | Context-trim policy and per-conversation hysteresis state | `src/agent/toolResultContext.ts` |
 | Per-round chat request assembly (native vs fallback tools, thinking kwargs, sampling, output cap) | `src/agent/buildRoundRequest.ts` |
 | Tool-calling loop input and result contracts | `src/agent/toolCallingLoopTypes.ts` |
 | Once-per-run nudge when a round's answer is unparsed tool-call markup | `src/agent/brokenToolCallMarkup.ts` |
-| Local backend startup turn                           | `src/sidebar/ProviderTurn.ts`            |
-| Cloud provider turn: token resolve and direct API call | `src/sidebar/cloudProviderTurn.ts` |
-| Turn served by a local CLI agent                     | `src/sidebar/CliTurn.ts`                 |
+| Local backend startup turn                           | `src/sidebar/turn/ProviderTurn.ts`            |
+| Cloud provider turn: token resolve and direct API call | `src/sidebar/turn/cloudProviderTurn.ts` |
+| Turn served by a local CLI agent                     | `src/sidebar/turn/CliTurn.ts`                 |
 | One-shot prompt (compaction, /review)                | `src/sidebar/PromptRun.ts`               |
-| Thinking kwargs, strip, template context             | `src/sidebar/turnModelBehavior.ts`       |
-| Collaborator set handed to turn modules              | `src/sidebar/turnServices.ts`            |
+| Thinking kwargs, strip, template context             | `src/sidebar/turn/turnModelBehavior.ts`       |
+| Collaborator set handed to turn modules              | `src/sidebar/turn/turnServices.ts`            |
 | Confirmation FIFO, the per-chat Clanker flag's live copy and its announcement | `src/sidebar/approval/ToolApprovalService.ts` |
 | First pending approval event for a conversation (read-through selection) | `src/sidebar/approval/approvalEventLookup.ts` |
 | Approval key and policy details passed to the confirmation queue | `src/sidebar/approval/approvalCallOptions.ts` |
@@ -156,7 +156,7 @@ overlaps with an existing owner, extend the owner instead.
 | Compaction tokenizer selection and per-model counter cache | `src/sidebar/compaction/compactionCounter.ts` |
 | Applying the compaction window to a request          | `src/sidebar/compaction/compactionWindow.ts`        |
 | Compaction message cost used by window measurement and split selection | `src/sidebar/compaction/compactionWindow.ts` |
-| Frozen plan de-duplication and orphan-marker repair | `src/sidebar/turnContextPlanDedup.ts` |
+| Frozen plan de-duplication and orphan-marker repair | `src/sidebar/turn/turnContextPlanDedup.ts` |
 | Host-recorded summary facts (from messages)          | `src/sidebar/compaction/compactionLedger.ts`        |
 | Ledger merge, retention cap, omission count          | `src/sidebar/compaction/compactionRecordedState.ts` |
 | Agent's last reply carried past a compaction         | `src/sidebar/compaction/compactionLastReply.ts`     |
@@ -164,7 +164,7 @@ overlaps with an existing owner, extend the owner instead.
 | Working-tree snapshot for a compaction               | `src/sidebar/repoSnapshot.ts`            |
 | Agent task plan tool + plan rendering                | `src/tools/planTools.ts`                 |
 | Plan item bounds (`PLAN_MAX_ITEMS`, `PLAN_ITEM_MAX_CHARS`) | `src/tools/planLimits.ts` |
-| Volatile turn context (file, plan, remote, compaction resume note)           | `src/sidebar/turnContext.ts`             |
+| Volatile turn context (file, plan, remote, compaction resume note)           | `src/sidebar/turn/turnContext.ts`             |
 | Prompt KV-cache reuse stats from `usage`             | `src/llm/promptCacheStats.ts`            |
 | Webview HTML builder                                 | `src/sidebar/WebviewBuilder.ts`          |
 | Multi-conversation session types + persist           | `src/sidebar/conversation/sessionTypes.ts`            |
@@ -212,7 +212,7 @@ overlaps with an existing owner, extend the owner instead.
 | Conversation titles: placeholder + derive + `title_source` | `src/chat/conversationTitle.ts`       |
 | Host-facing conversation summary (title, counts, `titleSource`) | `src/sidebar/hostConversationSummary.ts` (types in `ForgeHostFacade.ts`) |
 | Image content parts: count/strip/age out             | `src/sidebar/imageParts.ts`              |
-| Missing-image notices to the user                    | `src/sidebar/imageNotices.ts`            |
+| Missing-image notices to the user                    | `src/sidebar/turn/imageNotices.ts`            |
 | Session load/save/migrate (workspaceState; open-chat v2 delegated to `openConversationsPersistence`) | `src/sidebar/conversation/sessionPersistence.ts` |
 | Open-chat v2 memento, v1 merge/shrink, inline fallbacks, commit/prune ordering, `persistMemento` | `src/sidebar/conversation/openConversationsPersistence.ts` |
 | Atomic per-id conversation body files (load/quarantine, signatures, deferred removal) | `src/sidebar/conversation/ConversationBodyStore.ts` |
@@ -253,7 +253,7 @@ overlaps with an existing owner, extend the owner instead.
 | Tool visibility and shell-workaround audit (daily files in ~/.forge/tool-usage/) | `src/sessions/toolUsage.ts` |
 | Tool-call argument summary labels                    | `src/sidebar/toolSummary.ts`             |
 | Runtime capability memo + warn-once ledger           | `src/sidebar/CapabilityCache.ts`         |
-| Model/config mismatch warnings a turn reports (thinking toggle, chat template, per-slot `max_tokens`) | `src/sidebar/modelMismatchWarnings.ts` |
+| Model/config mismatch warnings a turn reports (thinking toggle, chat template, per-slot `max_tokens`) | `src/sidebar/turn/modelMismatchWarnings.ts` |
 | Status-bar and turn-counter events `extension.ts` hands the sidebar | `src/sidebar/statusBarTurnEvents.ts` |
 
 ## Chat webview transcript
@@ -582,7 +582,7 @@ overlaps with an existing owner, extend the owner instead.
 | Buffered in-host chat for POST /chat         | `src/llm/ControlChatProxy.ts`                |
 | FORGE.md workspace instructions loader       | `src/llm/ForgeInstructionsLoader.ts`         |
 | FORGE.md chain assembly + byte budget        | `src/llm/forgeInstructionsChain.ts`          |
-| Per-chat pinned FORGE.md text + change note  | `src/sidebar/forgeInstructionsPin.ts`        |
+| Per-chat pinned FORGE.md text + change note  | `src/sidebar/turn/forgeInstructionsPin.ts`        |
 | Coding-tips loading, budgets, shipped/project tables | `src/llm/codingTips.ts` |
 | Coding-tips review mark (which project tips a review kept) | `src/llm/tipsReviewed.ts` |
 | Forge-tool tips split from the table into tool descriptions | `src/llm/toolTips.ts` |
@@ -1130,7 +1130,7 @@ the configured override stays the existing `video.ffmpeg_path` key.
 | Authenticated local machine-target routes using the bridge service | `src/backend/agentPeerRoutes.ts` |
 | Owner-only bridge configuration and peer/control-port boundaries | `src/config/agentBridgeSchema.ts` |
 | Sidebar bridge persistence and machine-origin reply integration | `src/sidebar/bridgeSidebarHooks.ts` |
-| Trusted owner-input provenance for next-prompt eligibility | `src/sidebar/nextSuggestionEligibility.ts` |
+| Trusted owner-input provenance for next-prompt eligibility | `src/sidebar/turn/nextSuggestionEligibility.ts` |
 | Bridge workspace ownership, listener generation and lifecycle assembly | `src/vscode/agentBridgeActivation.ts` |
 | Crash-aware machine-result representation and reply admission | `src/vscode/agentBridgeReplyDelivery.ts` |
 | Owner pairing UI and SecretStorage generation fencing | `src/vscode/agentBridgeSetup.ts` |

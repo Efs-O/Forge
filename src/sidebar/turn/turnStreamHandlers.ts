@@ -5,12 +5,12 @@
  * callbacks (`prepareMessages`, `dispatchToolCalls`, `isMutatingTool`,
  * `getOutputRoom`, `drainTells`) stays with the request it shapes.
  */
-import type { ModelConfig } from '../config/types';
-import type { ConversationRuntime } from './conversation/sessionTypes';
-import type { HostToWebview } from './messageBridge';
+import type { ModelConfig } from '../../config/types';
+import type { ConversationRuntime } from '../conversation/sessionTypes';
+import type { HostToWebview } from '../messageBridge';
 import type { ModelTurnContext } from './ModelTurn';
-import type { ToolCallingLoopOptions } from '../agent/ToolCallingLoop';
-import { toolCallProgressMsg } from './toolCallProgress';
+import type { ToolCallingLoopOptions } from '../../agent/ToolCallingLoop';
+import { toolCallProgressMsg } from '../toolCallProgress';
 import { reportRequestUsage } from './requestUsageReporting';
 
 /** The observation half of `ToolCallingLoopOptions`, as one returnable object. */

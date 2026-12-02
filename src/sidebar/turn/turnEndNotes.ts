@@ -10,8 +10,8 @@
  */
 
 import * as path from 'path';
-import type { ConversationRuntime } from './conversation/sessionTypes';
-import type { SidebarProviderEvents } from './providerEvents';
+import type { ConversationRuntime } from '../conversation/sessionTypes';
+import type { SidebarProviderEvents } from '../providerEvents';
 
 /** The note after an Undo that restored at least one path. */
 export function undoNote(paths: readonly string[], workspaceRoot?: string): string {

@@ -9,7 +9,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import type { ConversationRuntime } from '../../src/sidebar/conversation/sessionTypes';
-import { snapshotTurnPromptHead } from '../../src/sidebar/turnPromptSnapshot';
+import { snapshotTurnPromptHead } from '../../src/sidebar/turn/turnPromptSnapshot';
 
 const CLANKER_LINE =
   'Clanker is on in this chat: approvals are answered for you and nobody answers ask_user. ' +

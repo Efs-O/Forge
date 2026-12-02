@@ -1,4 +1,4 @@
-import type { AgentProgressEvent } from '../sidebar/AgentProgress';
+import type { AgentProgressEvent } from '../sidebar/turn/AgentProgress';
 import type { RemoteChannel } from './types';
 import { QUEUED_ACK_DELETE_SECONDS } from './TelegramAcknowledgement';
 import { DEFAULT_STATUS, renderProgressFooter } from './remoteProgressRender';

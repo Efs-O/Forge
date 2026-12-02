@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { SidebarProvider } from '../../src/sidebar/SidebarProvider';
 import type { ConversationRuntime } from '../../src/sidebar/conversation/sessionTypes';
 import type { WindowBridgeCore } from '../../src/vscode/agentBridgeWindowSurface';
-import type { ForgeRequestOutcome } from '../../src/sidebar/turnOutcome';
+import type { ForgeRequestOutcome } from '../../src/sidebar/turn/turnOutcome';
 import { bridgeHash } from '../../src/agentMesh/bridge/agentBridgeProtocol';
 import { deliverBridgeReply } from '../../src/vscode/agentBridgeReplyDelivery';
 

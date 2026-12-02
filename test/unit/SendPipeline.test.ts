@@ -16,7 +16,7 @@ import { SendPipeline, type SendPipelineDeps } from '../../src/sidebar/SendPipel
 import type { ForgeConfig } from '../../src/config/types';
 import type { ConversationRuntime, SidebarRuntime } from '../../src/sidebar/conversation/sessionTypes';
 import type { HostToWebview } from '../../src/sidebar/messageBridge';
-import type { ForgeTurnOutcome } from '../../src/sidebar/turnOutcome';
+import type { ForgeTurnOutcome } from '../../src/sidebar/turn/turnOutcome';
 import { RequestChainLifecycle } from '../../src/sidebar/RequestChainLifecycle';
 import { CONTEXT_EXHAUSTED_MESSAGE } from '../../src/agent/truncationRecovery';
 import { MidTurnInbox } from '../../src/agent/MidTurnInbox';

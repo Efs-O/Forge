@@ -6,24 +6,24 @@
  * The ORDER of the transformations is behaviour — see
  * `test/unit/promptPrefixStability.test.ts`. Do not reorder.
  */
-import type { ForgeConfig, ModelConfig } from '../config/types';
-import type { ConversationRuntime } from './conversation/sessionTypes';
-import type { TemplateEngine } from '../llm/TemplateEngine';
-import type { ForgeInstructionsLoader } from '../llm/ForgeInstructionsLoader';
-import type { ToolDefinition, ChatMessage } from '../llm/types';
-import { estimateContextParts, estimateToolTokens } from '../util/contextBudget';
-import { stampToolResultClocks } from '../agent/toolResultClock';
-import { prepareToolResultContext, type ContextTrimState } from '../agent/toolResultContext';
-import { annotateRereads } from '../agent/staleReadSupersede';
-import { nudgeTruncatedResults } from '../agent/truncatedResultNudge';
-import { applyCompactionWindow, compactionWindowStart } from './compaction/compactionWindow';
-import { ageOutImageParts, stripImageParts } from './imageParts';
-import { injectSystemPrompt } from '../llm/SystemPromptInjector';
+import type { ForgeConfig, ModelConfig } from '../../config/types';
+import type { ConversationRuntime } from '../conversation/sessionTypes';
+import type { TemplateEngine } from '../../llm/TemplateEngine';
+import type { ForgeInstructionsLoader } from '../../llm/ForgeInstructionsLoader';
+import type { ToolDefinition, ChatMessage } from '../../llm/types';
+import { estimateContextParts, estimateToolTokens } from '../../util/contextBudget';
+import { stampToolResultClocks } from '../../agent/toolResultClock';
+import { prepareToolResultContext, type ContextTrimState } from '../../agent/toolResultContext';
+import { annotateRereads } from '../../agent/staleReadSupersede';
+import { nudgeTruncatedResults } from '../../agent/truncatedResultNudge';
+import { applyCompactionWindow, compactionWindowStart } from '../compaction/compactionWindow';
+import { ageOutImageParts, stripImageParts } from '../imageParts';
+import { injectSystemPrompt } from '../../llm/SystemPromptInjector';
 import { injectTurnContext, type TurnContextState } from './turnContext';
 import { expandOrphanPlanMarkers } from './turnContextPlanDedup';
 import { buildTemplateContext, hasDelegationTools, hasWebTools } from './turnModelBehavior';
-import { attachReasoning, preservesThinking } from '../agent/preserveThinking';
-import { restoreNextSuggestions } from '../llm/NextSuggestionStripper';
+import { attachReasoning, preservesThinking } from '../../agent/preserveThinking';
+import { restoreNextSuggestions } from '../../llm/NextSuggestionStripper';
 
 export interface PrepareModelTurnMessagesInput {
   compaction: ConversationRuntime['compaction'];

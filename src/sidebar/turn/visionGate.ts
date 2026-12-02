@@ -1,4 +1,4 @@
-import type { ToolRegistry } from '../tools/ToolRegistry';
+import type { ToolRegistry } from '../../tools/ToolRegistry';
 
 /**
  * `requiresVision` is the dispatch refusal source of truth. ModelTurn leaves

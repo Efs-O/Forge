@@ -31,7 +31,7 @@ import {
   sanitizeText,
   shouldStripThinking,
   thinkingOffFields,
-} from './turnModelBehavior';
+} from './turn/turnModelBehavior';
 import { reasoningReserve } from '../util/contextBudget';
 import { getLogger } from '../util/logger';
 import { isJsonObject, parseJson } from '../tools/jsonInput';

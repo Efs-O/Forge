@@ -23,20 +23,20 @@
  * `foldInto` below for why that shape is not available to us.
  */
 
-import type { ChatMessage } from '../llm/types';
-import type { ConversationPlan } from './conversation/sessionTypes';
+import type { ChatMessage } from '../../llm/types';
+import type { ConversationPlan } from '../conversation/sessionTypes';
 import {
   PLAN_GUIDANCE,
   PLAN_RENDER_MAX_CHARS,
   PLAN_UNCHANGED_NOTE,
   renderPlan,
-} from '../tools/planTools';
-import type { UserTerminalCommand } from '../tools/TerminalCommandTracker';
-import { formatCompactionResumeNote, type CompactionState } from './compaction/compactionTypes';
-import { compactionWindowStart } from './compaction/compactionWindow';
+} from '../../tools/planTools';
+import type { UserTerminalCommand } from '../../tools/TerminalCommandTracker';
+import { formatCompactionResumeNote, type CompactionState } from '../compaction/compactionTypes';
+import { compactionWindowStart } from '../compaction/compactionWindow';
 import { shouldUsePlanUnchangedNote, TURN_CONTEXT_CLOSE } from './turnContextPlanDedup';
-import { isPlanFinished } from '../tools/planTools';
-import { renderMemoryIndexBlock } from '../tools/memoryTools';
+import { isPlanFinished } from '../../tools/planTools';
+import { renderMemoryIndexBlock } from '../../tools/memoryTools';
 
 const OPEN = '[Forge turn context, as of this message]';
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { pinForgeInstructions } from '../../src/sidebar/forgeInstructionsPin';
-import { freezeTurnContext, injectTurnContext } from '../../src/sidebar/turnContext';
-import { prepareModelTurnMessages } from '../../src/sidebar/prepareModelTurnMessages';
+import { pinForgeInstructions } from '../../src/sidebar/turn/forgeInstructionsPin';
+import { freezeTurnContext, injectTurnContext } from '../../src/sidebar/turn/turnContext';
+import { prepareModelTurnMessages } from '../../src/sidebar/turn/prepareModelTurnMessages';
 import { createContextTrimState } from '../../src/agent/toolResultContext';
 import {
   runtimeToPersisted,

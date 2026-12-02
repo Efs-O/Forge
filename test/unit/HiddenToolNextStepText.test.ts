@@ -11,7 +11,7 @@ import { makeApplyLineEditsTool } from '../../src/tools/structuredEditTool';
  * Every refusal that points at a tool the default offer no longer holds has to
  * name a route the model can actually take.
  *
- * Hidden tools are dropped from the request (`src/sidebar/turnToolDefinitions.ts`), so
+ * Hidden tools are dropped from the request (`src/sidebar/turn/turnToolDefinitions.ts`), so
  * after phase 1 moved `move_file`, `restore_file`, `apply_line_edits`, `list_directory`,
  * `find_files` and `grep_search` into the `files` group, a refusal that says only "use
  * find_files" sends the model to a tool it cannot call. Each such text must either name

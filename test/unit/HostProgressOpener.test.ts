@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { FakeRemoteChannel } from '../support/FakeRemoteChannel';
 import { RemoteAgentProgress } from '../../src/remote/RemoteAgentProgress';
 import { HostProgressOpener } from '../../src/remote/remoteHostProgress';
-import type { AgentProgressEvent } from '../../src/sidebar/AgentProgress';
+import type { AgentProgressEvent } from '../../src/sidebar/turn/AgentProgress';
 
 afterEach(() => {
   vi.useRealTimers();

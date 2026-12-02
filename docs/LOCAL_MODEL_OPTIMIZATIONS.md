@@ -71,7 +71,7 @@ model's normal thinking setting is restored as soon as a round completes.
 ## 3. Lazy tool groups
 
 **Owner:** [`src/tools/lazyToolGroups.ts`](../src/tools/lazyToolGroups.ts), applied
-per round by [`src/sidebar/ModelTurn.ts`](../src/sidebar/ModelTurn.ts). Measurements: [`docs/plans/LAZY_TOOL_GROUPS_EXPERIMENT.md`](plans/LAZY_TOOL_GROUPS_EXPERIMENT.md).
+per round by [`src/sidebar/turn/ModelTurn.ts`](../src/sidebar/turn/ModelTurn.ts). Measurements: [`docs/plans/LAZY_TOOL_GROUPS_EXPERIMENT.md`](plans/LAZY_TOOL_GROUPS_EXPERIMENT.md).
 
 Every advertised tool schema costs prompt tokens on every turn. Rarely used
 groups are replaced by a single small `load_tool_group` tool that the model calls
@@ -102,7 +102,7 @@ what keeps one build log from costing tens of thousands of tokens.
 
 ## 5. Prompt-prefix stability
 
-**Owner:** [`src/sidebar/turnModelBehavior.ts`](../src/sidebar/turnModelBehavior.ts).
+**Owner:** [`src/sidebar/turn/turnModelBehavior.ts`](../src/sidebar/turn/turnModelBehavior.ts).
 Rationale: [`docs/plans/PROMPT_PREFIX_STABILITY_PLAN.md`](plans/PROMPT_PREFIX_STABILITY_PLAN.md).
 
 Volatile state is kept **out of the head of the system prompt**. Rendering the

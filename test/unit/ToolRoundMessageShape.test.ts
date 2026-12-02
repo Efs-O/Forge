@@ -15,9 +15,9 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { prepareModelTurnMessages } from '../../src/sidebar/prepareModelTurnMessages';
+import { prepareModelTurnMessages } from '../../src/sidebar/turn/prepareModelTurnMessages';
 import { createContextTrimState } from '../../src/agent/toolResultContext';
-import { injectTurnContext } from '../../src/sidebar/turnContext';
+import { injectTurnContext } from '../../src/sidebar/turn/turnContext';
 import type { ForgeConfig, ModelConfig } from '../../src/config/types';
 import type { ChatMessage, ToolDefinition } from '../../src/llm/types';
 import type { ConversationPlan, PlanItem } from '../../src/sidebar/conversation/sessionTypes';

@@ -21,11 +21,11 @@ import {
   freezeTurnContext,
   freezeTurnContextAndConsumeResumeNote,
   isNewChatFirstTurn,
-} from '../../src/sidebar/turnContext';
+} from '../../src/sidebar/turn/turnContext';
 import {
   expandOrphanPlanMarkers,
   shouldUsePlanUnchangedNote,
-} from '../../src/sidebar/turnContextPlanDedup';
+} from '../../src/sidebar/turn/turnContextPlanDedup';
 import { slimPersistMessages, chatMessagesFromSlim } from '../../src/sidebar/conversation/sessionTypes';
 import { PLAN_GUIDANCE, PLAN_UNCHANGED_NOTE, renderPlan } from '../../src/tools/planTools';
 import { renderMemoryIndexBlock } from '../../src/tools/memoryTools';

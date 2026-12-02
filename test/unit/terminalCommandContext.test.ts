@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { injectTurnContext } from '../../src/sidebar/turnContext';
+import { injectTurnContext } from '../../src/sidebar/turn/turnContext';
 
 describe('user terminal commands in turn context', () => {
   it('shows the newest command and any earlier failures, with the correction instruction', () => {

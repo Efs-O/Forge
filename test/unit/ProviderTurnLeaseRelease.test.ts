@@ -70,9 +70,9 @@ vi.mock('../../src/backend/DirectBackend', () => {
   return { DirectBackend: FakeDirectBackend };
 });
 
-import { runLocalProviderTurn, type ProviderTurnContext } from '../../src/sidebar/ProviderTurn';
-import { runCloudProviderTurn } from '../../src/sidebar/cloudProviderTurn';
-import { TurnLifecycle } from '../../src/sidebar/TurnLifecycle';
+import { runLocalProviderTurn, type ProviderTurnContext } from '../../src/sidebar/turn/ProviderTurn';
+import { runCloudProviderTurn } from '../../src/sidebar/turn/cloudProviderTurn';
+import { TurnLifecycle } from '../../src/sidebar/turn/TurnLifecycle';
 import { SystemPromptRenderError } from '../../src/llm/SystemPromptInjector';
 import * as cloudRequestResolver from '../../src/llm/CloudRequestResolver';
 import { BackendPool } from '../../src/backend/BackendPool';

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { resolveRequestModel } from '../../src/config/ConfigResolver';
-import { assertTextCallsReadable } from '../../src/sidebar/turnToolDefinitions';
+import { assertTextCallsReadable } from '../../src/sidebar/turn/turnToolDefinitions';
 import type { DefaultsConfig, ForgeConfig, ModelConfig } from '../../src/config/types';
 
 const CONFLICT =

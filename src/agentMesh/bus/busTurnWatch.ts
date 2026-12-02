@@ -1,6 +1,6 @@
 /** The bus's in-memory view of agent progress (docs/plans/AGENT_BUS_STATUS_VIEW_PLAN.md §5.2). */
 
-import type { AgentProgressEvent } from '../../sidebar/AgentProgress';
+import type { AgentProgressEvent } from '../../sidebar/turn/AgentProgress';
 
 /** Per-turn caps. Local to the bus: RemoteAgentProgress's caps are private to Telegram. */
 export const MAX_TOOL_NAME_CHARS = 80;
