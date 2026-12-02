@@ -382,8 +382,6 @@ export interface RemoteChannel {
     decision?: ApprovalDecision,
   ): Promise<void>;
   start(signal: AbortSignal): Promise<void>;
-  requestPairingCode?(phoneNumber: string): Promise<string>;
-  unlink?(): Promise<void>;
   healthCheck?(): Promise<RemoteTransportHealth>;
 }
 
@@ -425,7 +423,7 @@ export interface RemoteRuntimeOptions {
   workspaceId: string;
   host: ForgeHostFacade;
   secrets: vscode.SecretStorage;
-  channelFactories?: Partial<Record<'telegram' | 'whatsapp', RemoteChannelFactory>>;
+  channelFactories?: Partial<Record<'telegram', RemoteChannelFactory>>;
   /** A VS Code Remote window: the desktop's own Forge window owns every transport, so this runtime starts none. The value is the reason a remote command shows. */
   hostedElsewhere?: string;
   notifyLocal: (message: string) => void;
@@ -477,7 +475,7 @@ export interface RemoteRuntimeOptions {
 export interface RemoteValidationStatus {
   enabled: boolean;
   transports: Array<{
-    name: 'telegram' | 'whatsapp';
+    name: 'telegram';
     configured: boolean;
     active: boolean;
     ownerPaired: boolean;

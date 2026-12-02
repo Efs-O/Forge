@@ -249,7 +249,6 @@ describe('remote configuration and lease', () => {
       // out-of-range value a load error rather than a surprise at switch time.
       workspace_switch: { max_open_windows: 5 },
       telegram: { enabled: true },
-      whatsapp: { enabled: false },
     });
     expect(
       ForgeConfigSchema.safeParse({

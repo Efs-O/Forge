@@ -1038,7 +1038,7 @@ image_search:
   timeout_ms: 90000       # type "all" measured ~52 s
 
 # ===========================================================================
-# D. REMOTE SURFACES  (voice = TTS/STT; remote = Telegram/WhatsApp)
+# D. REMOTE SURFACES  (voice = TTS/STT; remote = Telegram)
 # ===========================================================================
 
 voice:
@@ -1076,8 +1076,6 @@ remote:
     port: 8742
     relay_ip: 0.0.0.0
   telegram:
-    enabled: false
-  whatsapp:
     enabled: false
   auth:
     inactivity_timeout_minutes: 500

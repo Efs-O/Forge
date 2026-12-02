@@ -88,12 +88,21 @@ function host(overrides: Partial<ForgeHostFacade> = {}): ForgeHostFacade {
 }
 
 /** A parsed config carrying one model and the given `remote` block. */
-function remoteConfig(remote: Record<string, unknown>) {
+function remoteConfig(remote: Record<string, unknown>, extra: Record<string, unknown> = {}) {
   return ForgeConfigSchema.parse({
     models: [{ name: 'm', provider: 'ollama', endpoint: 'http://127.0.0.1:11434' }],
+    ...extra,
     remote,
   });
 }
+
+/**
+ * The smallest change a running transport cannot absorb on its own: voice
+ * runners capture their settings at construction, so a new `voice` block means
+ * the transports have to be stopped and started again. Used by the deferred
+ * reload tests, which need a reload that cannot update in place.
+ */
+const NEEDS_REBUILD = { voice: { enabled: true, whisper_binary: 'w', whisper_model: 'm' } };
 
 describe('remote authorization and privacy hardening', () => {
   it('blocks all owner routing while TOTP is locked, then drains only after authentication', async () => {
@@ -808,21 +817,26 @@ describe('remote runtime lifecycle', () => {
     }
   });
 
-  it('serializes configuration changes behind WhatsApp unlink', async () => {
+  /**
+   * Every lifecycle operation runs on one tail, so a config change cannot stop
+   * and restart a transport while an earlier operation is still inside it. The
+   * long operation here is a `channel.start()` that resolves only when the test
+   * lets it — the shape a slow provider handshake has in production.
+   */
+  it('serializes configuration changes behind a slow transport start', async () => {
     const { directory } = await newStore();
-    let finishUnlink!: () => void;
-    const unlink = vi.fn(
+    let finishStart!: () => void;
+    const stop = vi.fn(async () => {});
+    const start = vi.fn(
       () =>
         new Promise<void>((resolve) => {
-          finishUnlink = resolve;
+          finishStart = resolve;
         }),
     );
-    const stop = vi.fn(async () => {});
     const channel: RemoteChannel = {
-      name: 'whatsapp',
+      name: 'telegram',
       onEvent: () => ({ dispose: stop }),
-      start: async () => {},
-      unlink,
+      start,
       send: async () => {},
       retractPrompt: async () => {},
     };
@@ -831,16 +845,15 @@ describe('remote runtime lifecycle', () => {
       workspaceId: 'workspace',
       host: host(),
       secrets: new MemorySecrets() as unknown as vscode.SecretStorage,
-      channelFactories: { whatsapp: () => channel },
+      channelFactories: { telegram: () => channel },
       notifyLocal: vi.fn(),
     });
     const config = ForgeConfigSchema.parse({
       models: [{ name: 'm', provider: 'ollama', endpoint: 'http://127.0.0.1:11434' }],
-      remote: { enabled: true, whatsapp: { enabled: true } },
+      remote: { enabled: true, telegram: { enabled: true } },
     });
-    await runtime.applyConfig(config);
-    const unlinking = runtime.unlinkWhatsApp();
-    await vi.waitFor(() => expect(unlink).toHaveBeenCalledOnce());
+    const starting = runtime.applyConfig(config);
+    await vi.waitFor(() => expect(start).toHaveBeenCalledOnce());
     const changing = runtime.applyConfig({
       ...config,
       remote: { ...config.remote!, enabled: false },
@@ -856,8 +869,8 @@ describe('remote runtime lifecycle', () => {
       expect(changeSettled).toBe(false);
       expect(stop).not.toHaveBeenCalled();
     } finally {
-      finishUnlink();
-      await Promise.all([unlinking, changing]);
+      finishStart();
+      await Promise.all([starting, changing]);
       await runtime.dispose();
     }
     expect(stop).toHaveBeenCalledOnce();
@@ -1000,7 +1013,6 @@ describe('remote runtime lifecycle', () => {
           ownerPaired: false,
           providerOk: true,
         },
-        { name: 'whatsapp', configured: false, active: false, leaseOwned: false },
       ],
     });
     await runtime.applyConfig(enabled);
@@ -1099,11 +1111,11 @@ describe('remote runtime lifecycle', () => {
   it('waits for a running remote turn before a reload rebuilds the transports', async () => {
     const { runtime, channels, forgeHost, setStreaming } = await streamingTelegramRuntime();
 
-    // The phone is mid-answer on c1, and enabling whatsapp changes the transport
-    // set, so this reload cannot update the running transports in place.
+    // The phone is mid-answer on c1, and a new voice block cannot be absorbed by
+    // the runners already built, so this reload cannot update in place.
     setStreaming(['c1']);
     const reload = runtime.applyConfig(
-      remoteConfig({ enabled: true, telegram: { enabled: true }, whatsapp: { enabled: true } }),
+      remoteConfig({ enabled: true, telegram: { enabled: true } }, NEEDS_REBUILD),
     );
 
     // Well inside the deferral's poll window: the turn is untouched and so are the
@@ -1131,7 +1143,7 @@ describe('remote runtime lifecycle', () => {
     const { runtime, channels, setStreaming, streamingChats } = await streamingTelegramRuntime();
     setStreaming(['c1']);
     const deferred = runtime.applyConfig(
-      remoteConfig({ enabled: true, telegram: { enabled: true }, whatsapp: { enabled: true } }),
+      remoteConfig({ enabled: true, telegram: { enabled: true } }, NEEDS_REBUILD),
     );
     await new Promise((resolve) => setTimeout(resolve, 100));
     expect(runtime.activeTransports()).toEqual(['telegram']);
@@ -1150,18 +1162,15 @@ describe('remote runtime lifecycle', () => {
 
   /**
    * A later ask has to end the wait even when it carries the very same config
-   * object. `remoteCommands.ts:197` asks for `getConfig()`, and `getConfig()` is
+   * object. `refreshTransport` is handed the result of `getConfig()`, and
+   * `getConfig()` is
    * the window's one current config object until a file reload replaces it, so
    * "a newer ask" cannot be recognised by comparing configs at all.
    */
   it('ends a deferred reload when a later ask passes the same config object', async () => {
     const { runtime, channels, setStreaming, streamingChats } = await streamingTelegramRuntime();
     setStreaming(['c1']);
-    const cfg = remoteConfig({
-      enabled: true,
-      telegram: { enabled: true },
-      whatsapp: { enabled: true },
-    });
+    const cfg = remoteConfig({ enabled: true, telegram: { enabled: true } }, NEEDS_REBUILD);
     const deferred = runtime.applyConfig(cfg);
     await new Promise((resolve) => setTimeout(resolve, 100));
     expect(runtime.activeTransports()).toEqual(['telegram']);
@@ -1173,9 +1182,8 @@ describe('remote runtime lifecycle', () => {
     expect(streamingChats()).toEqual(['c1']); // the turn was never allowed to end
 
     // The ask left holding the chain still waits for the phone, and then does the
-    // restart the given-up reload skipped. This harness registers no whatsapp
-    // factory, so the visible effect is the telegram transport stopping and
-    // starting again (`startTransport` returns quietly, with a local notice).
+    // restart the given-up reload skipped: the telegram transport stops and
+    // starts again, which is what builds the second fake channel.
     expect(channels).toHaveLength(1);
     setStreaming([]);
     await second;
@@ -1197,7 +1205,7 @@ describe('remote runtime lifecycle', () => {
     // Something else holds the chain: a reload that needs a restart, waiting on
     // the phone.
     const holder = runtime.applyConfig(
-      remoteConfig({ enabled: true, telegram: { enabled: true }, whatsapp: { enabled: true } }),
+      remoteConfig({ enabled: true, telegram: { enabled: true } }, NEEDS_REBUILD),
     );
     await new Promise((resolve) => setTimeout(resolve, 100));
     expect(runtime.activeTransports()).toEqual(['telegram']);
@@ -1206,7 +1214,7 @@ describe('remote runtime lifecycle', () => {
     // restart too; the second turns remote off, and that is the one the owner
     // means now.
     const second = runtime.applyConfig(
-      remoteConfig({ enabled: true, telegram: { enabled: true }, whatsapp: { enabled: true } }),
+      remoteConfig({ enabled: true, telegram: { enabled: true } }, NEEDS_REBUILD),
     );
     const last = runtime.applyConfig(remoteConfig({ enabled: false }));
 
@@ -1222,14 +1230,10 @@ describe('remote runtime lifecycle', () => {
     const { runtime, channels, setStreaming, streamingChats } = await streamingTelegramRuntime();
     setStreaming(['c1']);
     // One object, asked for twice — which is what production does:
-    // `remoteCommands.ts:51` hands `refreshTransport` the result of `getConfig()`,
+    // `forge.remote.setTelegramToken` hands `refreshTransport` the result of `getConfig()`,
     // and `getConfig()` is the window's one current config object until a file
     // reload replaces it, so it is the very object the waiting `replace()` holds.
-    const cfg = remoteConfig({
-      enabled: true,
-      telegram: { enabled: true },
-      whatsapp: { enabled: true },
-    });
+    const cfg = remoteConfig({ enabled: true, telegram: { enabled: true } }, NEEDS_REBUILD);
     const deferred = runtime.applyConfig(cfg);
     await new Promise((resolve) => setTimeout(resolve, 100));
     expect(channels).toHaveLength(1);
@@ -1332,10 +1336,15 @@ describe('remote runtime lifecycle', () => {
     await runtime.dispose();
   });
 
-  it('recreates only the requested transport after its credential changes', async () => {
+  /**
+   * `refreshTransport` is the out-of-band credential path: a replaced bot token
+   * is invisible to a config diff, so it arrives as its own ask. It must stop
+   * and start that transport, retire the instance it stopped (an event from it
+   * re-queues rather than being answered), and leave the new one serving.
+   */
+  it('recreates the requested transport after its credential changes', async () => {
     const { directory } = await newStore();
     const telegramChannels: FakeRemoteChannel[] = [];
-    const whatsappChannels: FakeRemoteChannel[] = [];
     const runtime = new RemoteRuntime({
       storageDirectory: directory,
       workspaceId: 'workspace',
@@ -1347,31 +1356,20 @@ describe('remote runtime lifecycle', () => {
           telegramChannels.push(channel);
           return channel;
         },
-        whatsapp: () => {
-          const channel = new FakeRemoteChannel();
-          whatsappChannels.push(channel);
-          return channel;
-        },
       },
       notifyLocal: vi.fn(),
     });
     const enabled = ForgeConfigSchema.parse({
       models: [{ name: 'm', provider: 'ollama', endpoint: 'http://127.0.0.1:11434' }],
-      remote: {
-        enabled: true,
-        telegram: { enabled: true },
-        whatsapp: { enabled: true },
-      },
+      remote: { enabled: true, telegram: { enabled: true } },
     });
 
     await runtime.applyConfig(enabled);
     await runtime.refreshTransport('telegram', enabled);
 
     expect(telegramChannels).toHaveLength(2);
-    expect(whatsappChannels).toHaveLength(1);
     await expect(telegramChannels[0]!.emit(event())).resolves.toMatchObject({ kind: 'retry' });
     await expect(telegramChannels[1]!.emit(event())).resolves.toMatchObject({ kind: 'rejected' });
-    await expect(whatsappChannels[0]!.emit(event())).resolves.toMatchObject({ kind: 'rejected' });
     await runtime.dispose();
   });
 });

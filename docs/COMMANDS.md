@@ -82,9 +82,6 @@ These commands are currently contributed by the extension.
 | `Forge: Disable Telegram Authenticator`          | Remove TOTP session locking                                     |
 | `Forge: Set Remote Inactivity Timeout`           | Set when an unlocked remote session re-locks                    |
 | `Forge: Generate WakeSleep Relay Secret`         | Create the HMAC secret shared with an always-on wake relay      |
-| `Forge: Link WhatsApp Device (Experimental)`     | Link the experimental WhatsApp adapter                          |
-| `Forge: Pair WhatsApp Remote Owner (Experimental)` | Pair the WhatsApp owner                                       |
-| `Forge: Unlink WhatsApp Device (Experimental)`   | Unlink the WhatsApp device                                      |
 
 ### Editor and review helpers
 

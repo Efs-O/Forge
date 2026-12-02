@@ -127,7 +127,7 @@ export class RemoteTransportManager {
     return this.active.has(name);
   }
 
-  async startTransport(channelName: 'telegram' | 'whatsapp', config: ForgeConfig): Promise<void> {
+  async startTransport(channelName: 'telegram', config: ForgeConfig): Promise<void> {
     if (config.remote?.enabled !== true || config.remote[channelName].enabled !== true) return;
     const factory = this.options.channelFactories?.[channelName];
     if (!factory) {
@@ -283,7 +283,7 @@ export class RemoteTransportManager {
   /** Starts every configured transport, or none: a partial start is stopped again. */
   async startAll(config: ForgeConfig): Promise<void> {
     try {
-      for (const channelName of ['telegram', 'whatsapp'] as const) {
+      for (const channelName of ['telegram'] as const) {
         await this.startTransport(channelName, config);
       }
     } catch (err) {

@@ -165,7 +165,7 @@ export class RemoteRuntime {
    * intentionally absent from ForgeConfig, so an ordinary config diff cannot
    * detect a replaced Telegram token.
    */
-  refreshTransport(name: 'telegram' | 'whatsapp', config: ForgeConfig): Promise<void> {
+  refreshTransport(name: 'telegram', config: ForgeConfig): Promise<void> {
     const ask = ++this.configAsks;
     return this.enqueue(async () => {
       if (this.disposed) return;
@@ -216,22 +216,6 @@ export class RemoteRuntime {
 
   disableTotp(channel: 'telegram' | 'whatsapp'): Promise<void> {
     return this.auth.disableTotp(channel);
-  }
-
-  requestWhatsAppPairingCode(phoneNumber: string): Promise<string> {
-    const channel = this.manager.get('whatsapp')?.channel;
-    if (!channel?.requestPairingCode) throw new Error('Forge remote WhatsApp is not running.');
-    return channel.requestPairingCode(phoneNumber);
-  }
-
-  unlinkWhatsApp(): Promise<void> {
-    return this.enqueue(async () => {
-      const transport = this.manager.get('whatsapp');
-      if (!transport?.channel.unlink) throw new Error('Forge remote WhatsApp is not running.');
-      await transport.channel.unlink();
-      await this.manager.stopTransport('whatsapp');
-      await this.auth.unpair('whatsapp');
-    });
   }
 
   activeTransports(): string[] {

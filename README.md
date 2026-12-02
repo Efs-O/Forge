@@ -313,8 +313,6 @@ SecretStorage.
 The audit log is metadata only — timestamps, channel, action, request id, and
 truncated identity hashes. No prompt text, no responses, no secrets, no paths.
 
-WhatsApp exists as a separately opt-in experimental linked-device adapter.
-
 ## Forge Monitor
 
 Run `Forge: Open Monitor` to see local GPU readings, llama.cpp or Strata engine
@@ -1168,7 +1166,6 @@ Outbound traffic is limited to the endpoints you explicitly use:
 - user-approved fetch targets
 - an authenticated Claude Code or Codex CLI agent you explicitly invoke; that CLI uses its own tools and network configuration
 - Telegram's Bot API (`api.telegram.org`) when you turn on Telegram remote control
-- WhatsApp's servers when you turn on the experimental WhatsApp channel. It uses Baileys, an unofficial WhatsApp Web client, which in Forge's use talks only to WhatsApp
 
 Configured MCP servers run as local stdio child processes — Forge sends them no network traffic.
 

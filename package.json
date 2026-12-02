@@ -300,18 +300,6 @@
         "title": "Forge: Set Remote Inactivity Timeout"
       },
       {
-        "command": "forge.remote.linkWhatsApp",
-        "title": "Forge: Link WhatsApp Device (Experimental)"
-      },
-      {
-        "command": "forge.remote.pairWhatsApp",
-        "title": "Forge: Pair WhatsApp Remote Owner (Experimental)"
-      },
-      {
-        "command": "forge.remote.unlinkWhatsApp",
-        "title": "Forge: Unlink WhatsApp Device (Experimental)"
-      },
-      {
         "command": "forge.setupWizard",
         "title": "Forge: Setup Wizard"
       },
@@ -611,7 +599,6 @@
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.30.0",
     "@mozilla/readability": "^0.6.0",
-    "@whiskeysockets/baileys": "7.0.0-rc14",
     "docx": "^9.15.0",
     "highlight.js": "^11.11.1",
     "marked": "^18.1.2",
@@ -631,9 +618,7 @@
   },
   "allowScripts": {
     "@vscode/vsce-sign": true,
-    "@whiskeysockets/baileys": true,
     "esbuild": true,
-    "keytar": true,
-    "protobufjs": true
+    "keytar": true
   }
 }

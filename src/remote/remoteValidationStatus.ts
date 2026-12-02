@@ -11,7 +11,7 @@ export async function buildRemoteValidationStatus(
   store: RemoteRequestStore,
 ): Promise<RemoteValidationStatus> {
   const transports: RemoteValidationStatus['transports'] = [];
-  for (const name of ['telegram', 'whatsapp'] as const) {
+  for (const name of ['telegram'] as const) {
     const configured = config.remote?.enabled === true && config.remote[name].enabled === true;
     const active = manager.get(name);
     const leaseOwned = active ? await active.lease.verify() : false;

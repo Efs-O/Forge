@@ -215,7 +215,7 @@ describe('which remote kinds mean this window is hosted elsewhere', () => {
 });
 
 const HOSTED_ELSEWHERE =
-  "Telegram, WhatsApp and the wake relay run in the desktop's own Forge window, " +
+  "Telegram and the wake relay run in the desktop's own Forge window, " +
   'not in this VS Code Remote window.';
 
 describe('a VS Code Remote window runs no transports', () => {

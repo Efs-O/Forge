@@ -316,7 +316,6 @@ export interface ForgeConfig {
     /** Private-LAN receiver for a paired always-on WakeSleep relay. */
     wake_relay?: { enabled: boolean; host: string; port: number; relay_ip: string };
     telegram: { enabled: boolean };
-    whatsapp: { enabled: boolean };
   };
   /** Tool permission gates. Defaults to read-only fs, no net/exec/git-write. */
   permissions?: {

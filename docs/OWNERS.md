@@ -430,7 +430,6 @@ overlaps with an existing owner, extend the owner instead.
 | Telegram HTML escaping + line markup helpers  | `src/remote/telegramHtml.ts`                    |
 | Telegram notice emoji + blockquote styling   | `src/remote/telegramNoticeStyle.ts`             |
 | /help command map text + its markup           | `src/remote/remoteHelpText.ts`                  |
-| WhatsApp linked-device transport              | `src/remote/whatsapp/BaileysWhatsAppChannel.ts` |
 | Local setup/validation commands               | `src/vscode/remoteCommands.ts`                  |
 
 ## CLI agent lifecycle

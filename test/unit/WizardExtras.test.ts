@@ -91,7 +91,6 @@ describe('applyWizardExtras', () => {
     const result = applyWizardExtras(input, ['telegram']);
     expect(result.remote?.enabled).toBe(true);
     expect(result.remote?.telegram.enabled).toBe(true);
-    expect(result.remote?.whatsapp).toEqual(input.remote?.whatsapp);
     expect(result.remote?.queue_limit).toBe(input.remote?.queue_limit);
     expect(result.remote?.auth).toEqual(input.remote?.auth);
     // Telegram does not imply web search.

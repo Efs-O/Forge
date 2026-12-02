@@ -27,10 +27,11 @@ import type { ForgeConfig } from '../config/types';
 export interface WorkspacePreflightDeps {
   /** The alias's configured path — a folder, or a `.code-workspace` file. */
   targetPath: string;
-  /** The channel this chat is on: remote on but this channel off still cannot
-   *  answer, and that is the owner's whole reason for switching. `fake` is the
-   *  test channel and has no config of its own, so it is not a switch target. */
-  channel: 'telegram' | 'whatsapp';
+  /** The channel this chat is on — Telegram, the only transport left: remote on
+   *  but this channel off still cannot answer, and that is the owner's whole
+   *  reason for switching. `fake` is the test channel and has no config of its
+   *  own, so it is not a switch target. */
+  channel: 'telegram';
   globalStoragePath: string;
   /** The user-scope `forge.configFile`, read by the vscode layer: the target
    *  window reads the same user settings this window does, and nothing else

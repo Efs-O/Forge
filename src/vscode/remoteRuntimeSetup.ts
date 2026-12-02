@@ -37,7 +37,7 @@ const RELOAD_NOTICE_KEY = 'forge.remote.telegramReloadNotice';
 
 /**
  * Build and start the remote runtime: the channel factories (Telegram from
- * SecretStorage, WhatsApp lazy-imported), the config setters, the wake relay,
+ * SecretStorage), the config setters, the wake relay,
  * the initial applyConfig, and the remote command registrations. Returns the
  * runtime so the caller (activate) can assign the module-level
  * `activeRemoteRuntime` (deactivate reads it) and wire `onReloaded`.
@@ -74,7 +74,7 @@ export async function setupRemoteRuntime(
   // The reason is logged once and handed to the runtime, so every remote command
   // that would have started or paired a transport says it too.
   const hostedElsewhere = thisWindowHostedElsewhere()
-    ? "Telegram, WhatsApp and the wake relay run in the desktop's own Forge window, " +
+    ? "Telegram and the wake relay run in the desktop's own Forge window, " +
       'not in this VS Code Remote window.'
     : undefined;
   if (hostedElsewhere) log.info(hostedElsewhere);
@@ -137,24 +137,6 @@ export async function setupRemoteRuntime(
           token,
           ...cursor,
           onError: (message) => void vscode.window.showErrorMessage(message),
-        });
-      },
-      whatsapp: async () => {
-        const [{ BaileysWhatsAppChannel }, { WhatsAppAuthStore }] = await Promise.all([
-          import('../remote/whatsapp/BaileysWhatsAppChannel'),
-          import('../remote/whatsapp/WhatsAppAuthStore'),
-        ]);
-        return new BaileysWhatsAppChannel({
-          authStore: new WhatsAppAuthStore(
-            path.join(context.globalStorageUri.fsPath, 'whatsapp-auth-v1.enc.json'),
-            context.secrets,
-          ),
-          onError: (message) => void vscode.window.showErrorMessage(message),
-          onPairingCode: (code) =>
-            void vscode.window.showInformationMessage(
-              `Forge WhatsApp pairing code: ${code}. Enter it in WhatsApp Linked Devices.`,
-              { modal: true },
-            ),
         });
       },
     },

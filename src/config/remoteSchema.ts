@@ -85,6 +85,5 @@ export const RemoteConfigSchema = z
       })
       .optional(),
     telegram: z.object({ enabled: z.boolean().default(false) }).default({ enabled: false }),
-    whatsapp: z.object({ enabled: z.boolean().default(false) }).default({ enabled: false }),
   })
   .optional();

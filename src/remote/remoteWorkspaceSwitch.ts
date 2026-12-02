@@ -172,7 +172,10 @@ export function switchWorkspacePreflight(
   if (!target) return `workspace “${request.alias}” was not found.`;
   const outcome = preflightRemoteWorkspaceSwitch({
     targetPath: target.path,
-    channel: request.channel === 'whatsapp' ? 'whatsapp' : 'telegram',
+    // Telegram is the only transport, so it is the one the target window must
+    // have on. A handoff record from the retired `whatsapp` channel has no
+    // config key of its own to check.
+    channel: 'telegram',
     globalStoragePath: deps.globalStoragePath,
     ...(deps.userConfigFileSetting ? { userConfigFileSetting: deps.userConfigFileSetting() } : {}),
   });
@@ -240,7 +243,7 @@ async function everyEnabledLeaseIsHeld(
   config: ForgeConfig,
 ): Promise<boolean> {
   const directory = path.join(deps.globalStoragePath, 'remote-leases');
-  for (const channelName of ['telegram', 'whatsapp'] as const) {
+  for (const channelName of ['telegram'] as const) {
     if (config.remote?.[channelName].enabled !== true) continue;
     if (await reservedForAnotherWorkspace(directory, channelName, deps.workspaceId)) continue;
     if (!(await RemoteTransportLease.isHeld({ directory, key: channelName }))) return false;

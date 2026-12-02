@@ -19,10 +19,8 @@ describe('package.json allowScripts', () => {
     ) as unknown as { allowScripts?: Record<string, boolean> };
     expect(Object.keys(pkg.allowScripts ?? {}).sort()).toEqual([
       '@vscode/vsce-sign',
-      '@whiskeysockets/baileys',
       'esbuild',
       'keytar',
-      'protobufjs',
     ]);
   });
 });

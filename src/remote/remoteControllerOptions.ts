@@ -122,9 +122,7 @@ export function currentWorkspaceIdentity(
 /** Enabled transport names for a config; empty when remote is off. */
 export function transportNames(config: ForgeConfig): string[] {
   if (config.remote?.enabled !== true) return [];
-  return (['telegram', 'whatsapp'] as const).filter(
-    (name) => config.remote?.[name].enabled === true,
-  );
+  return (['telegram'] as const).filter((name) => config.remote?.[name].enabled === true);
 }
 
 /**

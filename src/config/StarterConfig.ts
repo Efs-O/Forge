@@ -70,7 +70,7 @@ const STARTER_AGENT_SETTINGS = {
   // on, because it is loopback only and the setup checks use it. The config
   // types are the parsed shapes, so agent_bus and remote take their schema
   // defaults here and the starter file spells them out. Remote is disabled with
-  // no transport: Telegram/WhatsApp still need a bot token and pairing. Jobs
+  // no transport: Telegram still needs a bot token and pairing. Jobs
   // with none defined are inert.
   control_server: { enabled: true },
   agent_bus: AgentBusConfigSchema.unwrap().parse({ enabled: false }),
