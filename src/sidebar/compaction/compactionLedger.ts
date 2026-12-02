@@ -122,9 +122,7 @@ function pathsFrom(args: Record<string, unknown>): string[] {
     const value = args[key];
     if (typeof value === 'string' && value.trim()) found.push(value.trim().split('\\').join('/'));
   }
-  // `delete_file` took a `paths` batch until 2026-11-28 and a saved chat still
-  // holds those calls. Among `WRITE_TOOLS` it was the only tool that ever named
-  // a `paths` array, so reading it here cannot name anything else.
+  // Read the legacy `paths` batch for saved calls; current write tools use the keys above.
   const batch = args['paths'];
   if (Array.isArray(batch)) {
     for (const value of batch) {

@@ -57,11 +57,7 @@ export const compactionPersistedSchema = z
           .strict(),
       )
       .optional(),
-    // The first entry has its own 12k allowance (`FIRST_REQUEST_MAX_CHARS`), so
-    // the bound is the largest the writer can produce, not the per-message cap.
-    // A reader stricter than its writer quarantines the whole chat on reload:
-    // 1fead540 widened the writer and not this line, and four compacted
-    // scheduled-job chats were thrown aside as corrupt (2026-10-29..11-17).
+    // Match the writer's first-entry allowance; a stricter reader quarantines a valid chat on reload.
     userMessages: z
       .array(
         z
