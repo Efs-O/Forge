@@ -53,6 +53,11 @@ const SERIAL_SUITES = [
   'test/unit/ModelManagerSnapshot.test.ts',
   'test/unit/SdServerIdle.test.ts',
   'test/unit/WindowsJobObjectKill.test.ts',
+  // 2026-12-02 coverage runs (all three): its registry-write failure test burns
+  // the 2.5 s rename-retry budget in `src/util/atomicWrite.ts` and then a
+  // synchronous PowerShell holder probe, and the pair crosses the 5 s default
+  // under parallel load. Green alone in 4.5 s, with and without coverage.
+  'test/unit/AgentNoteRemoval.test.ts',
 ];
 
 // Mirrors esbuild's text loaders: scripts and shipped Markdown imports are
@@ -119,10 +124,18 @@ export default defineConfig({
       provider: 'v8',
       include: ['src/**/*.ts'],
       exclude: ['src/extension.ts'],
+      // Measured on this Windows PC on 2026-12-02 by
+      // `node scripts/ci-lock.mjs npm run test:coverage` (908 files, 10953 tests):
+      // statements 82.97, branches 76.87, functions 81.21, lines 85.16. Each
+      // floor is that value rounded down to a whole percent, minus 2 for the
+      // Linux and macOS runs, where the Windows and Git Bash tests skip.
+      // `npm run ci` now runs `test:coverage` (package.json `ci:steps`), so
+      // these floors are enforced rather than decorative.
       thresholds: {
-        lines: 80,
-        functions: 80,
-        branches: 75,
+        statements: 80,
+        lines: 83,
+        functions: 79,
+        branches: 74,
       },
     },
     // Vitest does not run this file as a project of its own, so both halves of

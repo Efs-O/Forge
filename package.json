@@ -562,7 +562,7 @@
     "package": "node scripts/check-vsix-version.mjs && npm run build:release && node scripts/sync-changelog.mjs && node scripts/check-vsix-contents.mjs && vsce package --no-dependencies",
     "publish": "npm run build:release && node scripts/sync-changelog.mjs && vsce publish --no-dependencies",
     "ci": "node scripts/ci-lock.mjs npm run ci:steps",
-    "ci:steps": "node scripts/ci-static.mjs && npm test && npm run build && npm run check:bundle && node scripts/record-ci-pass.mjs",
+    "ci:steps": "node scripts/ci-static.mjs && npm run test:coverage && npm run build && npm run check:bundle && node scripts/record-ci-pass.mjs",
     "check:bundle": "node scripts/bundle-load-check.js",
     "check:cycles": "node scripts/check-cycles.mjs",
     "check:mocks": "node scripts/check-mocks.mjs",
