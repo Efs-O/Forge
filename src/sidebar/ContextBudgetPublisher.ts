@@ -24,6 +24,7 @@ import type { ConversationRuntime, SidebarRuntime } from './sessionTypes';
 import { perSlotContext, reportedContextTokens } from '../util/contextBudget';
 import { mergeGroupsIntoModel } from '../config/ConfigResolver';
 import { getLogger } from '../util/logger';
+import { describeError } from '../util/describeError';
 import { isContextExhaustionReason } from '../agent/truncationRecovery';
 import type { RequestChainContext } from './RequestChainLifecycle';
 import type { UserPromptOptions } from './transcriptMutations';
@@ -54,8 +55,10 @@ function writeForgeBridge(model: string, usedTokens: number, maxTokens: number):
       timestamp_ms: Date.now(),
     });
     fs.writeFileSync(path.join(dir, 'hallumeter-bridge.json'), payload, 'utf8');
-  } catch {
-    // non-fatal — HalluMeter will simply show stale/unavailable
+  } catch (err) {
+    // The bridge file is all HalluMeter reads: a lost write leaves it showing
+    // the previous turn's numbers with nothing to say why.
+    log.warn(`[ContextBudgetPublisher] bridge write failed: ${describeError(err)}`);
   }
 }
 

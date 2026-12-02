@@ -125,8 +125,10 @@ export function finishTurn(
     // A webview post must not be what leaves the conversation unsettled.
     try {
       postC({ type: 'notice', severity: 'warning', message });
-    } catch {
-      /* the reply and the settlement matter more than this row */
+    } catch (err) {
+      // What is lost is the notice itself: the chat never learns that Undo will
+      // not cover this turn, although the log above already says so.
+      log.warn(`[ProviderTurn] undo notice post failed: ${describeError(err)}`);
     }
   }
   try {

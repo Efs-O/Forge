@@ -13,6 +13,10 @@ import {
   type ToolApprovalEvaluation,
 } from './toolApprovalEvaluation';
 import type { ToolDispatchRoundContext } from './toolDispatchTypes';
+import { getLogger } from '../util/logger';
+import { describeError } from '../util/describeError';
+
+const log = getLogger();
 
 /** Only these built-in local reads may join a parallel run; this is deliberately not a name pattern. */
 const PARALLEL_READ_ONLY_TOOLS: ReadonlySet<string> = new Set([
@@ -235,8 +239,10 @@ export async function dispatchWithParallelReads(
       if (!head.settled) await head.promise;
       try {
         commitHead();
-      } catch {
-        /* the caller's error outranks this one */
+      } catch (err) {
+        // The caller's error still outranks this one, but the tool result this
+        // commit dropped is a loss worth reading about.
+        log.warn(`[ToolDispatchParallel] drain commit failed: ${describeError(err)}`);
       }
     }
   };

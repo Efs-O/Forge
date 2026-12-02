@@ -13,6 +13,10 @@ import type { ForgeTurnEndKind } from './turnOutcome';
 import type { CompactionAttemptLogEntry, CompactionLogEntry } from './compactionLogTypes';
 import { buildGateRefusalRow, type GateEventRow } from './gateEventLog';
 import { readResumeCursor } from '../sessions/sessionCursor';
+import { getLogger } from '../util/logger';
+import { describeError } from '../util/describeError';
+
+const log = getLogger();
 
 const SESSIONS_DIR = path.join(os.homedir(), '.forge', 'sessions');
 
@@ -70,8 +74,10 @@ export class SessionLogger {
   ) {
     try {
       fs.mkdirSync(sessionsDirectory(), { recursive: true });
-    } catch {
-      /* non-fatal */
+    } catch (err) {
+      // Without the sessions directory the log file cannot be created at all,
+      // so every row this conversation would write is at risk.
+      log.warn(`[SessionLogger] sessions directory create failed: ${describeError(err)}`);
     }
     this.filePath = path.join(sessionsDirectory(), `${sessionId}.jsonl`);
     // A reload builds a fresh logger over the *same* file, since the path comes
@@ -472,8 +478,10 @@ export class SessionLogger {
   private append(obj: Record<string, unknown>): void {
     try {
       fs.appendFileSync(this.filePath, JSON.stringify(obj) + '\n', 'utf8');
-    } catch {
-      /* non-fatal */
+    } catch (err) {
+      // The row is gone: this append is the only record of the turn, the gate
+      // card, or the usage that failed to land.
+      log.warn(`[SessionLogger] session log append failed: ${describeError(err)}`);
     }
   }
 }

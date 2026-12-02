@@ -9,6 +9,7 @@
 
 import type { BackendController } from '../backend/BackendController';
 import { getLogger } from '../util/logger';
+import { describeError } from '../util/describeError';
 import type { ForgeTurnOutcome } from './turnOutcome';
 
 const log = getLogger();
@@ -166,8 +167,10 @@ export class TurnLifecycle {
       if (stopBackend) {
         try {
           await this.activeBackends.get(convId)?.stop();
-        } catch {
-          /* abort is authoritative */
+        } catch (err) {
+          // The abort stands; what is lost is the stop, so the served model may
+          // still be resident and holding the port after the cancel.
+          log.warn(`[TurnLifecycle] backend stop during abort failed: ${describeError(err)}`);
         }
       }
       await this.settledMap.get(convId);

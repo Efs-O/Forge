@@ -112,7 +112,9 @@ function deleteFileBestEffort(target: string): void {
   try {
     fs.rmSync(target, { force: true });
   } catch {
-    // best-effort
+    // Cleanup of a sibling after the config entry is already gone: a missing or
+    // locked file must not abort the rest of the purge, and a leftover weights
+    // file costs disk space, not correctness.
   }
 }
 

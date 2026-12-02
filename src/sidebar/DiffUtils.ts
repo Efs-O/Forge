@@ -143,12 +143,14 @@ function gitDiffLarge(before: string, after: string): DiffHunk[] | null {
     try {
       fs.unlinkSync(beforePath);
     } catch {
-      /* ignore */
+      // Temp-file cleanup: the diff is already in hand, and the file may
+      // already be gone or held by the git process that just read it.
     }
     try {
       fs.unlinkSync(afterPath);
     } catch {
-      /* ignore */
+      // Temp-file cleanup: the diff is already in hand, and the file may
+      // already be gone or held by the git process that just read it.
     }
   }
 }
