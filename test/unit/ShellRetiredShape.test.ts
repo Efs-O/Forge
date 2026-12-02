@@ -8,7 +8,7 @@ import { retiredShapeRefusal } from '../../src/tools/argumentAliases';
 import { ALL_TOOL_PERMISSIONS, ToolRegistry } from '../../src/tools/ToolRegistry';
 import { makeShellTool } from '../../src/tools/shellTool';
 import { BackgroundExecutionManager } from '../../src/tools/BackgroundExecutionManager';
-import { preflightToolCall } from '../../src/sidebar/toolCallPreflight';
+import { preflightToolCall } from '../../src/sidebar/toolDispatch/toolCallPreflight';
 import { TEST_BASH } from '../support/bash';
 
 // `shell` named its wait `timeout_ms` and its background switch `background`

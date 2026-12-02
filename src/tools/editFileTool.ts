@@ -25,7 +25,7 @@ import { guardNulFreeText } from './writeTextGuard';
 // One edit per call, in the argument names every agent tool set uses
 // (`docs/plans/STANDARD_TOOL_SHAPES_PLAN.md`, rule 1 and note F). The batch
 // form (`edits[]`) is gone: several edits are several calls, and file
-// mutations already execute in call order (`sidebar/ToolDispatchParallel.ts`),
+// mutations already execute in call order (`sidebar/toolDispatch/ToolDispatchParallel.ts`),
 // so a dependent edit sees what its predecessor wrote. An old-shape call is
 // refused before anything else runs (`argumentAliases.ts`
 // `retiredShapeRefusal`), so nothing here reads `path`, `old_str`, `new_str`

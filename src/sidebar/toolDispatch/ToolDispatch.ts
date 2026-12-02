@@ -1,33 +1,33 @@
 import * as vscode from 'vscode';
-import type { HostToWebview } from './messageBridge';
+import type { HostToWebview } from '../messageBridge';
 import { isExistingDirectory, readCallDiffBase } from './callDiffBase';
 import { postFileDiff } from './postFileDiff';
-import type { ChatMessage, ToolCall } from '../llm/types';
-import type { CheckpointStack } from '../checkpoint/CheckpointStack';
-import type { CheckpointSession } from '../checkpoint/CheckpointStack';
-import type { KeepUndoCodeLensProvider } from './KeepUndoCodeLens';
-import type { RegisteredTool, ToolHandlerResult, ToolPermission } from '../tools/ToolRegistry';
-import { ToolApprovalRefusal } from '../tools/toolContract';
-import { ToolRegistry } from '../tools/ToolRegistry';
-import { repairTrailingPathSpace, trailingPathSpaceNote } from '../tools/pathArgTrim';
-import { jsonArgumentRepairNote } from '../tools/jsonArgumentRepair';
-import { ToolFailureTracker } from '../tools/StripTools';
-import type { ToolBudget } from '../tools/ToolBudget';
-import type { DiffDecorations } from './DiffDecorations';
-import { resolveWorkspacePath } from '../util/WorkspacePaths';
-import { capDisplayText } from '../tools/resultCap';
-import { describeDelete } from './approval/deletePreview';
-import { rememberQuestionRecord } from './conversation/sessionQuestionRecords';
+import type { ChatMessage, ToolCall } from '../../llm/types';
+import type { CheckpointStack } from '../../checkpoint/CheckpointStack';
+import type { CheckpointSession } from '../../checkpoint/CheckpointStack';
+import type { KeepUndoCodeLensProvider } from '../KeepUndoCodeLens';
+import type { RegisteredTool, ToolHandlerResult, ToolPermission } from '../../tools/ToolRegistry';
+import { ToolApprovalRefusal } from '../../tools/toolContract';
+import { ToolRegistry } from '../../tools/ToolRegistry';
+import { repairTrailingPathSpace, trailingPathSpaceNote } from '../../tools/pathArgTrim';
+import { jsonArgumentRepairNote } from '../../tools/jsonArgumentRepair';
+import { ToolFailureTracker } from '../../tools/StripTools';
+import type { ToolBudget } from '../../tools/ToolBudget';
+import type { DiffDecorations } from '../DiffDecorations';
+import { resolveWorkspacePath } from '../../util/WorkspacePaths';
+import { capDisplayText } from '../../tools/resultCap';
+import { describeDelete } from '../approval/deletePreview';
+import { rememberQuestionRecord } from '../conversation/sessionQuestionRecords';
 import {
   isFailureResult,
   readPathArg,
   resultLabel,
   touchedFilePath,
-} from '../tools/toolResultView';
-import type { PlanItem } from './conversation/sessionTypes';
-import type { QuestionAnswerRecord } from '../util/questionAnswers';
-import type { ChatRuleApproval } from './approval/chatRuleApproval';
-import { getLogger } from '../util/logger';
+} from '../../tools/toolResultView';
+import type { PlanItem } from '../conversation/sessionTypes';
+import type { QuestionAnswerRecord } from '../../util/questionAnswers';
+import type { ChatRuleApproval } from '../approval/chatRuleApproval';
+import { getLogger } from '../../util/logger';
 import {
   approvalGrantNote,
   ToolApprovalPolicyDenied,
@@ -35,12 +35,12 @@ import {
   type ApprovalGrantRecord,
   type ToolApprovalCallOptions,
   type ToolApprovalOutcome,
-} from './approval/toolApprovalOutcome';
-import { toolErrorText } from '../tools/toolErrorText';
-import { approvalCallOptions } from './approval/approvalCallOptions';
-import { markConversationReadUntrusted } from '../tools/exfilTaint';
-import { noteToolCall } from '../agent/fileChangeReminder';
-import { unattendedConversations } from '../chat/unattendedConversations';
+} from '../approval/toolApprovalOutcome';
+import { toolErrorText } from '../../tools/toolErrorText';
+import { approvalCallOptions } from '../approval/approvalCallOptions';
+import { markConversationReadUntrusted } from '../../tools/exfilTaint';
+import { noteToolCall } from '../../agent/fileChangeReminder';
+import { unattendedConversations } from '../../chat/unattendedConversations';
 import {
   dispatchWithParallelReads,
   type BufferedToolDispatchEffects,
@@ -50,7 +50,7 @@ import {
   evaluateToolApproval,
   readToolApprovalMetadata,
   type CachedToolApproval,
-} from './approval/toolApprovalEvaluation';
+} from '../approval/toolApprovalEvaluation';
 import {
   toolResultContent,
   toolResultMessage,

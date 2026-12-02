@@ -1,9 +1,9 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ToolDispatch } from '../../src/sidebar/ToolDispatch';
-import { buildWebFetchGroup } from '../../src/sidebar/toolDispatchWebGroup';
-import type { ToolDispatchModelContext } from '../../src/sidebar/toolDispatchTypes';
+import { ToolDispatch } from '../../src/sidebar/toolDispatch/ToolDispatch';
+import { buildWebFetchGroup } from '../../src/sidebar/toolDispatch/toolDispatchWebGroup';
+import type { ToolDispatchModelContext } from '../../src/sidebar/toolDispatch/toolDispatchTypes';
 import type { ChatMessage, ToolCall } from '../../src/llm/types';
 import type { CheckpointStack } from '../../src/checkpoint/CheckpointStack';
 import type { KeepUndoCodeLensProvider } from '../../src/sidebar/KeepUndoCodeLens';

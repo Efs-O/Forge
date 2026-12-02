@@ -168,12 +168,12 @@ describe('tool names in model-facing text', () => {
    * Names that may appear in model-facing text without being a live tool: the
    * argument and config names the prose legitimately talks about
    * (`max_output_chars` is an argument of `monitor_execution`, not a tool).
-   * The retired names read from `src/sidebar/retiredTools.ts` are allowed only
-   * in prose, not in a description — see the two tests below.
+   * The retired names read from `src/sidebar/toolDispatch/retiredTools.ts` are
+   * allowed only in prose, not in a description — see the two tests below.
    */
   const retiredNames = new Set<string>(
     Array.from(
-      read('src/sidebar/retiredTools.ts').matchAll(
+      read('src/sidebar/toolDispatch/retiredTools.ts').matchAll(
         /^\s\s([a-z][a-z0-9]+(?:_[a-z0-9]+)+): \{ tool:/gm,
       ),
       (match) => match[1]!,

@@ -286,9 +286,10 @@ export interface RegisteredTool {
    * because Forge cannot know what it does (`src/tools/mcpBridge.ts`).
    *
    * So the tier is not evidence that the call changes nothing, and that is what
-   * `src/sidebar/ToolDispatchParallel.ts` needs: parking a gated call STARTS it
-   * while its card waits, which may only be done to a call that changes nothing.
-   * A tool with this flag keeps its position in the round and is awaited.
+   * `src/sidebar/toolDispatch/ToolDispatchParallel.ts` needs: parking a gated
+   * call STARTS it while its card waits, which may only be done to a call that
+   * changes nothing. A tool with this flag keeps its position in the round and
+   * is awaited.
    */
   unknownEffects?: boolean;
   /** Which way this tool leaves the machine when the arguments do not decide:

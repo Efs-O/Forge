@@ -1,20 +1,20 @@
-import type { HostToWebview } from './messageBridge';
-import { applyToolNameAlias, recordToolNameAliasHit } from '../tools/toolNameAliases';
-import type { ChatMessage, ToolCall } from '../llm/types';
-import type { ToolRegistry } from '../tools/ToolRegistry';
-import type { ToolFailureTracker } from '../tools/StripTools';
-import { isJsonObject, parseJson } from '../tools/jsonInput';
-import { READ_ONLY_PERMISSIONS } from '../tools/toolContract';
+import type { HostToWebview } from '../messageBridge';
+import { applyToolNameAlias, recordToolNameAliasHit } from '../../tools/toolNameAliases';
+import type { ChatMessage, ToolCall } from '../../llm/types';
+import type { ToolRegistry } from '../../tools/ToolRegistry';
+import type { ToolFailureTracker } from '../../tools/StripTools';
+import { isJsonObject, parseJson } from '../../tools/jsonInput';
+import { READ_ONLY_PERMISSIONS } from '../../tools/toolContract';
 import { buildWebFetchGroup } from './toolDispatchWebGroup';
 import {
   evaluateToolApproval,
   readToolApprovalMetadata,
   type CachedToolApproval,
   type ToolApprovalEvaluation,
-} from './approval/toolApprovalEvaluation';
+} from '../approval/toolApprovalEvaluation';
 import type { ToolDispatchRoundContext } from './toolDispatchTypes';
-import { getLogger } from '../util/logger';
-import { describeError } from '../util/describeError';
+import { getLogger } from '../../util/logger';
+import { describeError } from '../../util/describeError';
 
 const log = getLogger();
 

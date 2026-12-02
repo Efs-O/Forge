@@ -12,7 +12,7 @@ import {
   makeUpdatePlanTool,
   renderPlan,
 } from '../../src/tools/planTools';
-import { preflightToolCall } from '../../src/sidebar/toolCallPreflight';
+import { preflightToolCall } from '../../src/sidebar/toolDispatch/toolCallPreflight';
 import { buildSummaryPrompt } from '../../src/sidebar/compaction/compactionPrompt';
 import {
   SESSION_KEY_V1,

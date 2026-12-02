@@ -25,7 +25,7 @@ import { makeReadFileTool, makeWriteFileTool } from '../../src/tools/builtinTool
 import { makeEditFileTool } from '../../src/tools/editFileTool';
 import { makeDeleteFileTool } from '../../src/tools/fileEditTools';
 import { openForgeFileRoots, SKILL_WRITE_REASON } from '../../src/tools/ownerPathsOpen';
-import { ToolDispatch } from '../../src/sidebar/ToolDispatch';
+import { ToolDispatch } from '../../src/sidebar/toolDispatch/ToolDispatch';
 import { ToolApprovalService } from '../../src/sidebar/approval/ToolApprovalService';
 import { createChatRuleApproval } from '../../src/sidebar/approval/chatRuleApproval';
 import { unattendedConversations } from '../../src/chat/unattendedConversations';

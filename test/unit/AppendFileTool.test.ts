@@ -13,7 +13,7 @@ vi.mock('vscode', () => ({
   },
 }));
 
-import { retiredToolResult } from '../../src/sidebar/retiredTools';
+import { retiredToolResult } from '../../src/sidebar/toolDispatch/retiredTools';
 import { ToolRegistry, type ToolPermission } from '../../src/tools/ToolRegistry';
 import { makeWriteFileTool } from '../../src/tools/builtinTools';
 

@@ -31,7 +31,7 @@ import {
   type ChatRuleApproval,
 } from '../../src/sidebar/approval/chatRuleApproval';
 import { GateEventLog, type GateEventRow } from '../../src/sidebar/gateEventLog';
-import { ToolDispatch } from '../../src/sidebar/ToolDispatch';
+import { ToolDispatch } from '../../src/sidebar/toolDispatch/ToolDispatch';
 import type { CheckpointStack } from '../../src/checkpoint/CheckpointStack';
 import type { KeepUndoCodeLensProvider } from '../../src/sidebar/KeepUndoCodeLens';
 import type { DiffDecorations } from '../../src/sidebar/DiffDecorations';

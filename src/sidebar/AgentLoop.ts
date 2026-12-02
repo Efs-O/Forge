@@ -19,7 +19,7 @@ import { wireSessionTimer } from './conversation/sessionTimerWiring';
 import type { SidebarProviderEvents } from './providerEvents';
 import { getLogger } from '../util/logger';
 import { CapabilityCache } from './CapabilityCache';
-import { ToolDispatch, type OpenFileOptions } from './ToolDispatch';
+import { ToolDispatch, type OpenFileOptions } from './toolDispatch/ToolDispatch';
 import { TurnLifecycle } from './turn/TurnLifecycle';
 import { runCliTurn } from './turn/CliTurn';
 import type {

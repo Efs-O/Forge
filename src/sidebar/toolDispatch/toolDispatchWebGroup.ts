@@ -1,6 +1,6 @@
-import type { ToolCall } from '../llm/types';
-import { isJsonObject, parseJson } from '../tools/jsonInput';
-import { normalizedHostname } from '../tools/fetchHostApprovals';
+import type { ToolCall } from '../../llm/types';
+import { isJsonObject, parseJson } from '../../tools/jsonInput';
+import { normalizedHostname } from '../../tools/fetchHostApprovals';
 
 const MAX_PARALLEL_WEB_FETCHES = 3;
 

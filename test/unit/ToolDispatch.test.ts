@@ -4,7 +4,7 @@ import * as os from 'os';
 import * as vscode from 'vscode';
 import { z } from 'zod';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ToolDispatch, resolveToolPath } from '../../src/sidebar/ToolDispatch';
+import { ToolDispatch, resolveToolPath } from '../../src/sidebar/toolDispatch/ToolDispatch';
 import { ToolApprovalPolicyDenied } from '../../src/sidebar/approval/toolApprovalOutcome';
 import { createChatRuleApproval } from '../../src/sidebar/approval/chatRuleApproval';
 import { unattendedConversations } from '../../src/chat/unattendedConversations';

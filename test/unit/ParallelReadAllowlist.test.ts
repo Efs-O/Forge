@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   isParallelReadOnlyTool,
   parallelReadOnlyToolNames,
-} from '../../src/sidebar/ToolDispatchParallel';
+} from '../../src/sidebar/toolDispatch/ToolDispatchParallel';
 import { makeMaximalRegistry } from '../support/maximalToolRegistry';
 
 describe('parallel read allowlist', () => {

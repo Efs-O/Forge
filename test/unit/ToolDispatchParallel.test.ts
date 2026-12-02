@@ -1,8 +1,8 @@
 import * as vscode from 'vscode';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ToolDispatch } from '../../src/sidebar/ToolDispatch';
-import { dispatchWithParallelReads } from '../../src/sidebar/ToolDispatchParallel';
-import type { ToolDispatchRoundContext } from '../../src/sidebar/toolDispatchTypes';
+import { ToolDispatch } from '../../src/sidebar/toolDispatch/ToolDispatch';
+import { dispatchWithParallelReads } from '../../src/sidebar/toolDispatch/ToolDispatchParallel';
+import type { ToolDispatchRoundContext } from '../../src/sidebar/toolDispatch/toolDispatchTypes';
 import type { ChatMessage, ToolCall } from '../../src/llm/types';
 import type { CheckpointStack } from '../../src/checkpoint/CheckpointStack';
 import type { KeepUndoCodeLensProvider } from '../../src/sidebar/KeepUndoCodeLens';

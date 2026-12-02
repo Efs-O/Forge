@@ -22,7 +22,7 @@ const SCAN_EXTENSIONS = new Set(['.ts', '.tsx', '.njk', '.yaml', '.json', '.md']
 const ALLOWED_EXCEPTIONS = [
   'src/cliAgents/adapters/codexAdapter.ts',
   'src/sidebar/compaction/compactionLedger.ts',
-  'src/sidebar/retiredTools.ts',
+  'src/sidebar/toolDispatch/retiredTools.ts',
 ];
 
 function walk(dir: string): string[] {

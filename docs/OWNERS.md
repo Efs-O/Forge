@@ -123,14 +123,14 @@ overlaps with an existing owner, extend the owner instead.
 | Owner-only wall attached to a file tool (`refuseBeforeApproval` + handler, before any card) | `src/tools/ownerPathsWriteGuard.ts` |
 | Recycle-bin refusal diagnosis + short-lived path cache | `src/tools/trashRefusal.ts`             |
 | Argument names a model reached for that a tool does not declare (rewrites + refusal hints) | `src/tools/argumentAliases.ts` |
-| Tool call execution + result formatting              | `src/sidebar/ToolDispatch.ts`            |
-| The one file's diff card after a write (before/after content, hunks, new/deleted) | `src/sidebar/postFileDiff.ts` |
-| Early refusals that stop a tool call before approval (cancelled, bad args, unknown/withheld tool, budget) | `src/sidebar/toolCallPreflight.ts` |
+| Tool call execution + result formatting              | `src/sidebar/toolDispatch/ToolDispatch.ts`            |
+| The one file's diff card after a write (before/after content, hunks, new/deleted) | `src/sidebar/toolDispatch/postFileDiff.ts` |
+| Early refusals that stop a tool call before approval (cancelled, bad args, unknown/withheld tool, budget) | `src/sidebar/toolDispatch/toolCallPreflight.ts` |
 | Approval gate inputs and verdict for one tool call (shared by serial dispatch and parallel-read preflight) | `src/sidebar/approval/toolApprovalEvaluation.ts` |
-| Tool dispatch context and result-message types/helpers | `src/sidebar/toolDispatchTypes.ts`       |
-| Ordered batching of independent read-only tool calls | `src/sidebar/ToolDispatchParallel.ts`     |
-| Grouping consecutive web fetches by distinct host    | `src/sidebar/toolDispatchWebGroup.ts`      |
-| Retired + unknown tool-name answers                  | `src/sidebar/retiredTools.ts`            |
+| Tool dispatch context and result-message types/helpers | `src/sidebar/toolDispatch/toolDispatchTypes.ts`       |
+| Ordered batching of independent read-only tool calls | `src/sidebar/toolDispatch/ToolDispatchParallel.ts`     |
+| Grouping consecutive web fetches by distinct host    | `src/sidebar/toolDispatch/toolDispatchWebGroup.ts`      |
+| Retired + unknown tool-name answers                  | `src/sidebar/toolDispatch/retiredTools.ts`            |
 | Delete approval preview and bounded inventory        | `src/sidebar/approval/deletePreview.ts`           |
 | Conversation CRUD pure ops                           | `src/sidebar/conversation/ConversationOps.ts`         |
 | Slash command dispatch                               | `src/sidebar/SlashCommandHandler.ts`     |
@@ -241,7 +241,7 @@ overlaps with an existing owner, extend the owner instead.
 | Chat attachment bytes on disk (thumbnails)           | `src/sidebar/ChatAttachmentStore.ts`     |
 | In-editor green/red diff decorations                 | `src/sidebar/DiffDecorations.ts`         |
 | Diff computation + unified-diff parsing              | `src/util/DiffUtils.ts`               |
-| Per-call diff-card base (file before one tool call) | `src/sidebar/callDiffBase.ts`            |
+| Per-call diff-card base (file before one tool call) | `src/sidebar/toolDispatch/callDiffBase.ts`            |
 | Session transcript logging (~/.forge)                | `src/sidebar/conversation/SessionLogger.ts`           |
 | The gate ledger: one `gate` row per card, timeout, guard refusal | `src/sidebar/gateEventLog.ts` |
 | Replay-aware session-log row reading                 | `src/sessions/sessionLogRows.ts`         |

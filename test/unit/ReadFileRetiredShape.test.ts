@@ -8,7 +8,7 @@ import type { ToolPermission } from '../../src/tools/ToolRegistry';
 import { makeEditFileTool } from '../../src/tools/editFileTool';
 import { makeReadFileTool } from '../../src/tools/readFileTool';
 import { repairTrailingPathSpace } from '../../src/tools/pathArgTrim';
-import { preflightToolCall } from '../../src/sidebar/toolCallPreflight';
+import { preflightToolCall } from '../../src/sidebar/toolDispatch/toolCallPreflight';
 import { annotateRereads } from '../../src/agent/staleReadSupersede';
 import type { ChatMessage } from '../../src/llm/types';
 

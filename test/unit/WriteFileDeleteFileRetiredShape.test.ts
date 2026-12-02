@@ -15,7 +15,7 @@ import {
   truncationGuidance,
 } from '../../src/agent/truncationRecovery';
 import { ToolCallTruncatedError } from '../../src/llm/ToolCallTruncatedError';
-import { preflightToolCall } from '../../src/sidebar/toolCallPreflight';
+import { preflightToolCall } from '../../src/sidebar/toolDispatch/toolCallPreflight';
 import { describeDelete } from '../../src/sidebar/approval/deletePreview';
 import { collectWrittenFiles } from '../../src/sidebar/compaction/compactionLedger';
 import { annotateRereads } from '../../src/agent/staleReadSupersede';

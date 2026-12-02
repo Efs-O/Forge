@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ChatMessage, ToolCall } from '../../src/llm/types';
-import { ToolDispatch } from '../../src/sidebar/ToolDispatch';
-import { invalidJsonAdvice } from '../../src/sidebar/toolCallPreflight';
+import { ToolDispatch } from '../../src/sidebar/toolDispatch/ToolDispatch';
+import { invalidJsonAdvice } from '../../src/sidebar/toolDispatch/toolCallPreflight';
 import type { CheckpointStack } from '../../src/checkpoint/CheckpointStack';
 import type { DiffDecorations } from '../../src/sidebar/DiffDecorations';
 import type { KeepUndoCodeLensProvider } from '../../src/sidebar/KeepUndoCodeLens';

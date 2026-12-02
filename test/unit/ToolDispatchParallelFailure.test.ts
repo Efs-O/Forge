@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ToolDispatch } from '../../src/sidebar/ToolDispatch';
+import { ToolDispatch } from '../../src/sidebar/toolDispatch/ToolDispatch';
 import {
   commitBufferedToolDispatchEffects,
   createBufferedToolDispatchEffects,
   dispatchWithParallelReads,
-} from '../../src/sidebar/ToolDispatchParallel';
-import type { ToolDispatchRoundContext } from '../../src/sidebar/toolDispatchTypes';
+} from '../../src/sidebar/toolDispatch/ToolDispatchParallel';
+import type { ToolDispatchRoundContext } from '../../src/sidebar/toolDispatch/toolDispatchTypes';
 import type { ChatMessage, ToolCall } from '../../src/llm/types';
 import type { CheckpointStack } from '../../src/checkpoint/CheckpointStack';
 import type { KeepUndoCodeLensProvider } from '../../src/sidebar/KeepUndoCodeLens';

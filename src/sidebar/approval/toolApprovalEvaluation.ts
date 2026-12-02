@@ -13,7 +13,7 @@ import {
 import { normalizePathForMatch } from '../../tools/secretPaths';
 import { decideUntrustedExit, type UntrustedExitInput } from './untrustedExitPolicy';
 import { unattendedConversations } from '../../chat/unattendedConversations';
-import type { ToolDispatchRoundContext } from '../toolDispatchTypes';
+import type { ToolDispatchRoundContext } from '../toolDispatch/toolDispatchTypes';
 
 export type CachedToolApproval =
   | { kind: 'value'; metadata: ToolApprovalMetadata | undefined }

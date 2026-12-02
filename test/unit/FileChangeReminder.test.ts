@@ -57,7 +57,7 @@ import { wireMidTurnTells } from '../../src/sidebar/midTurnTellWiring';
 import { MidTurnInbox } from '../../src/agent/MidTurnInbox';
 import { MidTurnTellDrain } from '../../src/agent/MidTurnTellDrain';
 import { ElapsedTimeNote } from '../../src/agent/elapsedTimeNote';
-import { ToolDispatch } from '../../src/sidebar/ToolDispatch';
+import { ToolDispatch } from '../../src/sidebar/toolDispatch/ToolDispatch';
 import { ToolRegistry, type ToolPermission } from '../../src/tools/ToolRegistry';
 import type { CheckpointStack } from '../../src/checkpoint/CheckpointStack';
 import type { KeepUndoCodeLensProvider } from '../../src/sidebar/KeepUndoCodeLens';

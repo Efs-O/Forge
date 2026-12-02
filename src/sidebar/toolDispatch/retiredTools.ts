@@ -1,6 +1,6 @@
-import type { ToolBudget } from '../tools/ToolBudget';
-import type { ToolPermission, ToolRegistry } from '../tools/ToolRegistry';
-import { hiddenLazyToolNames, lazyGroupForTool, lazyGroupNames } from '../tools/lazyToolGroups';
+import type { ToolBudget } from '../../tools/ToolBudget';
+import type { ToolPermission, ToolRegistry } from '../../tools/ToolRegistry';
+import { hiddenLazyToolNames, lazyGroupForTool, lazyGroupNames } from '../../tools/lazyToolGroups';
 
 /** Known tool names from saved conversations and the consolidated tools that replace them. */
 export const RETIRED_TOOLS: Readonly<

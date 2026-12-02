@@ -1,13 +1,13 @@
 /** Checks that decide a tool call never runs, before approval. */
-import type { ToolCall } from '../llm/types';
-import { bridgeToolRefusal } from '../agentMesh/bridge/agentBridgeRegistry';
-import type { ToolBudget } from '../tools/ToolBudget';
-import type { RegisteredTool, ToolHandlerResult, ToolPermission } from '../tools/ToolRegistry';
-import type { ToolRegistry } from '../tools/ToolRegistry';
-import type { JsonArgumentRepairReport } from '../tools/jsonArgumentRepair';
+import type { ToolCall } from '../../llm/types';
+import { bridgeToolRefusal } from '../../agentMesh/bridge/agentBridgeRegistry';
+import type { ToolBudget } from '../../tools/ToolBudget';
+import type { RegisteredTool, ToolHandlerResult, ToolPermission } from '../../tools/ToolRegistry';
+import type { ToolRegistry } from '../../tools/ToolRegistry';
+import type { JsonArgumentRepairReport } from '../../tools/jsonArgumentRepair';
 import { unknownToolResult } from './retiredTools';
-import { retiredShapeRefusal } from '../tools/argumentAliases';
-import { applyToolNameAlias, recordToolNameAliasHit } from '../tools/toolNameAliases';
+import { retiredShapeRefusal } from '../../tools/argumentAliases';
+import { applyToolNameAlias, recordToolNameAliasHit } from '../../tools/toolNameAliases';
 
 /** Suggests a correction that matches the JSON parser's reported failure. */
 export function invalidJsonAdvice(raw: string, parserMessage: string): string {

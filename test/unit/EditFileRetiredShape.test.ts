@@ -8,7 +8,7 @@ import type { ToolPermission } from '../../src/tools/ToolRegistry';
 import { makeEditFileTool } from '../../src/tools/editFileTool';
 import { repairTrailingPathSpace } from '../../src/tools/pathArgTrim';
 import { partialToolPath } from '../../src/sidebar/toolCallProgress';
-import { preflightToolCall } from '../../src/sidebar/toolCallPreflight';
+import { preflightToolCall } from '../../src/sidebar/toolDispatch/toolCallPreflight';
 import { collectWrittenFiles } from '../../src/sidebar/compaction/compactionLedger';
 import { touchedFilePath } from '../../src/tools/toolResultView';
 import { annotateRereads } from '../../src/agent/staleReadSupersede';

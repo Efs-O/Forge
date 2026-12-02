@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ToolDispatch } from '../../src/sidebar/ToolDispatch';
+import { ToolDispatch } from '../../src/sidebar/toolDispatch/ToolDispatch';
 import type { CheckpointStack } from '../../src/checkpoint/CheckpointStack';
 import type { DiffDecorations } from '../../src/sidebar/DiffDecorations';
 import type { KeepUndoCodeLensProvider } from '../../src/sidebar/KeepUndoCodeLens';
 import type { ChatMessage, ToolCall } from '../../src/llm/types';
 import { ToolBudget } from '../../src/tools/ToolBudget';
 import { ToolRegistry } from '../../src/tools/ToolRegistry';
-import { RETIRED_TOOLS } from '../../src/sidebar/retiredTools';
+import { RETIRED_TOOLS } from '../../src/sidebar/toolDispatch/retiredTools';
 import {
   hasAvailableLazyGroup,
   resetLazyToolGroups,

@@ -18,7 +18,7 @@ import type { ToolRegistry } from '../../tools/ToolRegistry';
 import type { MidTurnDrainResult } from '../../agent/MidTurnInbox';
 import type { CheckinStage } from '../../agent/elapsedTimeNote';
 import { createContextTrimState } from '../../agent/toolResultContext';
-import type { ToolDispatch } from '../ToolDispatch';
+import type { ToolDispatch } from '../toolDispatch/ToolDispatch';
 import type { ToolApprovalService } from '../approval/ToolApprovalService';
 import { stripDecision, type ToolFailureTracker } from '../../tools/StripTools';
 import type { TurnLifecycle } from './TurnLifecycle';

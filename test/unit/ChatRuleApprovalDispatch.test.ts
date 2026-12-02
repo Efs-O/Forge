@@ -21,7 +21,7 @@ import { ToolRegistry } from '../../src/tools/ToolRegistry';
 import { makeShellTool } from '../../src/tools/shellTool';
 import { makeMessageChatTool } from '../../src/tools/messageChatTool';
 import { makeWebFetchTool } from '../../src/tools/fetchTool';
-import { ToolDispatch } from '../../src/sidebar/ToolDispatch';
+import { ToolDispatch } from '../../src/sidebar/toolDispatch/ToolDispatch';
 import { resetChatApprovals } from '../../src/approval/chatApprovalRules';
 import { createChatRuleApproval } from '../../src/sidebar/approval/chatRuleApproval';
 import { unattendedConversations } from '../../src/chat/unattendedConversations';

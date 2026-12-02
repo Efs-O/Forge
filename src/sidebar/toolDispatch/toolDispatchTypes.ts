@@ -1,13 +1,13 @@
-import type { DiffHunk } from './messageBridge';
-import type { ChatMessage, ToolCall } from '../llm/types';
-import type { CheckpointSession } from '../checkpoint/CheckpointStack';
-import type { ToolBudget } from '../tools/ToolBudget';
-import type { ToolHandlerResult, ToolPermission } from '../tools/ToolRegistry';
-import type { ToolOutputLimits } from '../tools/toolOutputLimits';
-import type { CheckinStage } from '../agent/elapsedTimeNote';
-import type { ConversationRuntime, PlanItem } from './conversation/sessionTypes';
-import type { QuestionAnswerRecord } from '../util/questionAnswers';
-import type { QuestionWaitRunner } from '../tools/toolContract';
+import type { DiffHunk } from '../messageBridge';
+import type { ChatMessage, ToolCall } from '../../llm/types';
+import type { CheckpointSession } from '../../checkpoint/CheckpointStack';
+import type { ToolBudget } from '../../tools/ToolBudget';
+import type { ToolHandlerResult, ToolPermission } from '../../tools/ToolRegistry';
+import type { ToolOutputLimits } from '../../tools/toolOutputLimits';
+import type { CheckinStage } from '../../agent/elapsedTimeNote';
+import type { ConversationRuntime, PlanItem } from '../conversation/sessionTypes';
+import type { QuestionAnswerRecord } from '../../util/questionAnswers';
+import type { QuestionWaitRunner } from '../../tools/toolContract';
 
 export interface RecordedFileDiff {
   toolCallId: string;

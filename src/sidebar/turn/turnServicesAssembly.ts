@@ -22,7 +22,7 @@ import type { ForgeInstructionsLoader } from '../../llm/ForgeInstructionsLoader'
 import type { CliAgentDriver } from '../../cliAgents/CliAgentDriver';
 import type { CliSessionRegistry } from '../../cliAgents/CliSessionRegistry';
 import type { ToolApprovalService } from '../approval/ToolApprovalService';
-import type { ToolDispatch } from '../ToolDispatch';
+import type { ToolDispatch } from '../toolDispatch/ToolDispatch';
 import type { TurnLifecycle } from './TurnLifecycle';
 import type { SidebarProviderEvents } from '../providerEvents';
 import type { CapabilityCache } from '../CapabilityCache';

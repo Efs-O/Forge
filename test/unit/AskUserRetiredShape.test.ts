@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { retiredShapeRefusal } from '../../src/tools/argumentAliases';
 import { ToolRegistry, type ToolPermission } from '../../src/tools/ToolRegistry';
 import { UserQuestionService } from '../../src/sidebar/UserQuestionService';
-import { preflightToolCall } from '../../src/sidebar/toolCallPreflight';
+import { preflightToolCall } from '../../src/sidebar/toolDispatch/toolCallPreflight';
 import { makeAskUserTool } from '../../src/tools/askUserTool';
 
 // `ask_user` took two shapes until 2026-11-28: a top-level `prompt` with

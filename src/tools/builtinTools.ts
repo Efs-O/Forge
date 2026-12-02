@@ -179,8 +179,9 @@ export function makeWriteFileTool(
 // `editAndSave` helper were retired on 2026-11-13: across the whole session
 // archive they had been called 19 and 13 times, every call from a tool harness
 // probe, against 10,969 uses of `edit_file`. Both names now resolve through
-// `sidebar/retiredTools.ts`, so a saved conversation still replays and a model
-// that calls one is pointed at `edit_file`, which takes an explicit path.
+// `sidebar/toolDispatch/retiredTools.ts`, so a saved conversation still
+// replays and a model that calls one is pointed at `edit_file`, which takes an
+// explicit path.
 //
 // What is lost with them is the ability to write the file the USER has focused
 // without knowing its path — `get_editor_context` reads that picture, and
