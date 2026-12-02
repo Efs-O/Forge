@@ -1,11 +1,21 @@
 #!/usr/bin/env node
 /**
- * AST-based static runtime circular-dependency checker for `src/`.
+ * AST-based static runtime circular-dependency checker and import direction
+ * checker for `src/`.
  *
  * Parses every `.ts` / `.tsx` file under `src/` with TypeScript's compiler API,
  * collects relative runtime imports and re-exports (ignoring `import type`,
  * `export type`, and all-type named imports/re-exports), and runs Tarjan's SCC
  * algorithm. Exits 1 if any strongly connected component has size > 1.
+ *
+ * The same parse also collects relative dynamic `import('./x')` calls, and
+ * `FORBIDDEN_EDGES` states which layers may not import which. The two checks
+ * deliberately read different edge lists:
+ * - Cycles run on **static** imports only. A dynamic `import()` is often
+ *   exactly how code breaks a load-time cycle on purpose, so counting it would
+ *   report cycles that are not real.
+ * - Direction rules run on **static and dynamic** edges. A layer that may not
+ *   import another may not load it lazily either.
  */
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
@@ -20,29 +30,43 @@ function toPosix(filePath) {
   return filePath.replace(/\\/g, '/');
 }
 
+/** Is this a relative module specifier (`./x` or `../x`)? */
+function isRelativeSpecifier(spec) {
+  return spec.startsWith('./') || spec.startsWith('../');
+}
+
 /**
- * Extract relative runtime module specifiers (`./...` or `../...`) from a
- * TypeScript source string using the TypeScript AST.
+ * Extract relative runtime module specifiers from a TypeScript source string
+ * using the TypeScript AST, as two lists kept apart on purpose:
  *
- * Ignores:
+ * - `static`: `import ... from './x'` and `export ... from './x'` statements.
+ * - `dynamic`: relative string-literal `import('./x')` **calls**, anywhere in
+ *   the file, including inside a function body.
+ *
+ * Ignores, in the static list:
  * - `import type ...`
  * - `import { type A, type B } from './x'` (all-type named imports without default)
  * - `export type ... from './x'`
  * - `export { type A, type B } from './x'` (all-type named re-exports)
  *
+ * A dynamic import of a *type* (`x: import('./y').T`) parses as an
+ * `ImportTypeNode`, not a call expression, so it lands in neither list: it
+ * creates no runtime edge, in either direction.
+ *
  * @param {string} sourceText
  * @param {string} [fileName='module.ts']
- * @returns {string[]}
+ * @returns {{ static: string[], dynamic: string[] }}
  */
-export function extractRuntimeRelativeImports(sourceText, fileName = 'module.ts') {
+function extractRelativeImportSpecifiers(sourceText, fileName = 'module.ts') {
   const sourceFile = ts.createSourceFile(fileName, sourceText, ts.ScriptTarget.Latest, true);
-  const specifiers = [];
+  const staticSpecifiers = [];
+  const dynamicSpecifiers = [];
 
   for (const stmt of sourceFile.statements) {
     if (ts.isImportDeclaration(stmt)) {
       if (!stmt.moduleSpecifier || !ts.isStringLiteral(stmt.moduleSpecifier)) continue;
       const spec = stmt.moduleSpecifier.text;
-      if (!spec.startsWith('./') && !spec.startsWith('../')) continue;
+      if (!isRelativeSpecifier(spec)) continue;
 
       const clause = stmt.importClause;
       if (clause) {
@@ -57,11 +81,11 @@ export function extractRuntimeRelativeImports(sourceText, fileName = 'module.ts'
           continue;
         }
       }
-      specifiers.push(spec);
+      staticSpecifiers.push(spec);
     } else if (ts.isExportDeclaration(stmt)) {
       if (!stmt.moduleSpecifier || !ts.isStringLiteral(stmt.moduleSpecifier)) continue;
       const spec = stmt.moduleSpecifier.text;
-      if (!spec.startsWith('./') && !spec.startsWith('../')) continue;
+      if (!isRelativeSpecifier(spec)) continue;
 
       if (stmt.isTypeOnly) continue;
       if (
@@ -72,11 +96,53 @@ export function extractRuntimeRelativeImports(sourceText, fileName = 'module.ts'
       ) {
         continue;
       }
-      specifiers.push(spec);
+      staticSpecifiers.push(spec);
     }
   }
 
-  return specifiers;
+  /** @param {ts.Node} node */
+  const visitDynamic = (node) => {
+    if (
+      ts.isCallExpression(node) &&
+      node.expression.kind === ts.SyntaxKind.ImportKeyword &&
+      node.arguments.length === 1 &&
+      ts.isStringLiteral(node.arguments[0])
+    ) {
+      if (isRelativeSpecifier(node.arguments[0].text)) dynamicSpecifiers.push(node.arguments[0].text);
+      // Nothing below an `import()` call's own argument holds imports.
+      return;
+    }
+    ts.forEachChild(node, visitDynamic);
+  };
+  visitDynamic(sourceFile);
+
+  return { static: staticSpecifiers, dynamic: dynamicSpecifiers };
+}
+
+/**
+ * The static runtime relative import specifiers of one source file. This is the
+ * list the cycle check runs on, and the return value `extractRuntimeRelativeImports`
+ * has always had.
+ *
+ * @param {string} sourceText
+ * @param {string} [fileName='module.ts']
+ * @returns {string[]}
+ */
+export function extractRuntimeRelativeImports(sourceText, fileName = 'module.ts') {
+  return extractRelativeImportSpecifiers(sourceText, fileName).static;
+}
+
+/**
+ * The relative dynamic `import('./x')` **call** specifiers of one source file,
+ * kept apart from the static list: they count for the direction rules and never
+ * for the cycle check.
+ *
+ * @param {string} sourceText
+ * @param {string} [fileName='module.ts']
+ * @returns {string[]}
+ */
+export function extractDynamicRelativeImports(sourceText, fileName = 'module.ts') {
+  return extractRelativeImportSpecifiers(sourceText, fileName).dynamic;
 }
 
 /** Recursively collect `.ts` and `.tsx` files (excluding `.d.ts`) under `dir`. */
@@ -128,45 +194,123 @@ function resolveRelativeImport(fromFile, specifier, rootDir) {
 }
 
 /**
- * Build a directed adjacency list of relative runtime imports for all `.ts`/`.tsx`
- * files under `rootDir`. Keys and targets are POSIX paths relative to `rootDir`.
+ * Build the two directed adjacency lists of relative runtime imports for all
+ * `.ts`/`.tsx` files under `rootDir`, in one parse pass. Keys and targets are
+ * POSIX paths relative to `rootDir`.
+ *
+ * - `static`: import/export statements — what the cycle check runs on.
+ * - `dynamic`: string-literal `import()` calls — direction rules only.
+ *
+ * @param {string} rootDir
+ * @returns {{ static: Map<string, string[]>, dynamic: Map<string, string[]> }}
+ */
+export function buildRuntimeImportGraphs(rootDir) {
+  const normalizedRoot = resolve(rootDir);
+  const files = collectSourceFiles(normalizedRoot).sort();
+  /** @type {{ static: Map<string, string[]>, dynamic: Map<string, string[]> }} */
+  const graphs = { static: new Map(), dynamic: new Map() };
+
+  for (const file of files) {
+    const relFrom = toPosix(relative(normalizedRoot, file));
+    const sourceText = readFileSync(file, 'utf8');
+    const { static: staticSpecs, dynamic: dynamicSpecs } = extractRelativeImportSpecifiers(
+      sourceText,
+      file,
+    );
+    const edgeLists = [
+      [graphs.static, staticSpecs],
+      [graphs.dynamic, dynamicSpecs],
+    ];
+    for (const [graph, specs] of edgeLists) {
+      const targets = new Set();
+      for (const spec of specs) {
+        const resolved = resolveRelativeImport(file, spec, normalizedRoot);
+        if (resolved && resolved !== relFrom) {
+          targets.add(resolved);
+        }
+      }
+      graph.set(relFrom, [...targets].sort());
+    }
+  }
+
+  return graphs;
+}
+
+/**
+ * The static adjacency list of relative runtime imports under `rootDir` — the
+ * graph the cycle check runs on.
  *
  * @param {string} rootDir
  * @returns {Map<string, string[]>}
  */
 export function buildRuntimeImportGraph(rootDir) {
-  const normalizedRoot = resolve(rootDir);
-  const files = collectSourceFiles(normalizedRoot).sort();
-  /** @type {Map<string, string[]>} */
-  const graph = new Map();
-
-  for (const file of files) {
-    const relFrom = toPosix(relative(normalizedRoot, file));
-    const sourceText = readFileSync(file, 'utf8');
-    const specs = extractRuntimeRelativeImports(sourceText, file);
-    const targets = new Set();
-    for (const spec of specs) {
-      const resolved = resolveRelativeImport(file, spec, normalizedRoot);
-      if (resolved && resolved !== relFrom) {
-        targets.add(resolved);
-      }
-    }
-    graph.set(relFrom, [...targets].sort());
-  }
-
-  return graph;
+  return buildRuntimeImportGraphs(rootDir).static;
 }
 
 /**
- * Run Tarjan's strongly connected components algorithm and return all SCCs
- * of size > 1, sorted deterministically.
+ * Import direction rules: `{ from, to, why }`, prefixes relative to `src/`. A
+ * file whose path starts with `from` may not import a file whose path starts
+ * with `to` — statically or dynamically.
  *
- * @param {string} rootDir
+ * It ships empty on purpose. The `tools/` -> `sidebar/` and `remote/` ->
+ * `sidebar/` rules land with phase 1a, once those files have moved out of
+ * `sidebar/`; writing them here first would fail CI between the two lanes.
+ *
+ * @type {{ from: string, to: string, why: string }[]}
+ */
+export const FORBIDDEN_EDGES = [];
+
+/**
+ * A rule prefix always names a folder, so a rule written `sidebar` is read as
+ * `sidebar/` and can never match a sibling file called `sidebarHelpers.ts`.
+ */
+function rulePrefix(prefix) {
+  return prefix.endsWith('/') ? prefix : `${prefix}/`;
+}
+
+/**
+ * The edges that break a direction rule, each with the rule it breaks. An edge
+ * carried in both lists is reported once, not twice.
+ *
+ * @param {{ static: Map<string, string[]>, dynamic: Map<string, string[]> }} graphs
+ * @param {{ from: string, to: string, why: string }[]} [rules]
+ * @returns {{ fromFile: string, toFile: string, rule: { from: string, to: string, why: string } }[]}
+ */
+export function findForbiddenEdges(graphs, rules = FORBIDDEN_EDGES) {
+  const violations = [];
+  /** @type {Set<string>} */
+  const seen = new Set();
+
+  for (const edgeList of [graphs.static ?? new Map(), graphs.dynamic ?? new Map()]) {
+    for (const [fromFile, targets] of edgeList) {
+      for (const rule of rules) {
+        const from = rulePrefix(rule.from);
+        const to = rulePrefix(rule.to);
+        if (!fromFile.startsWith(from)) continue;
+        for (const toFile of targets) {
+          if (!toFile.startsWith(to)) continue;
+          const key = `${rule.from}|${rule.to}|${fromFile}|${toFile}`;
+          if (seen.has(key)) continue;
+          seen.add(key);
+          violations.push({ fromFile, toFile, rule });
+        }
+      }
+    }
+  }
+
+  return violations.sort(
+    (a, b) => a.fromFile.localeCompare(b.fromFile) || a.toFile.localeCompare(b.toFile),
+  );
+}
+
+/**
+ * Run Tarjan's strongly connected components algorithm on a static adjacency
+ * list and return all SCCs of size > 1, sorted deterministically.
+ *
+ * @param {Map<string, string[]>} graph
  * @returns {string[][]}
  */
-export function findRuntimeCycles(rootDir) {
-  const graph = buildRuntimeImportGraph(rootDir);
-
+export function findCyclesInGraph(graph) {
   let nextIndex = 0;
   /** @type {Map<string, number>} */
   const indexMap = new Map();
@@ -220,24 +364,57 @@ export function findRuntimeCycles(rootDir) {
   return cycles.sort((a, b) => a[0].localeCompare(b[0]));
 }
 
+/**
+ * The runtime cycles under `rootDir`: build the static graph, then run Tarjan
+ * on it. Dynamic `import()` calls are never part of this.
+ *
+ * @param {string} rootDir
+ * @returns {string[][]}
+ */
+export function findRuntimeCycles(rootDir) {
+  return findCyclesInGraph(buildRuntimeImportGraph(rootDir));
+}
+
 function main() {
   const targetDir = process.argv[2] ? resolve(process.argv[2]) : DEFAULT_SRC_DIR;
-  const cycles = findRuntimeCycles(targetDir);
+  const shownDir = toPosix(relative(REPO_ROOT, targetDir) || '.');
+  // One parse pass feeds both checks: the cycle check reads `static`, the
+  // direction rules read `static` and `dynamic`.
+  const graphs = buildRuntimeImportGraphs(targetDir);
+  const cycles = findCyclesInGraph(graphs.static);
+  const violations = findForbiddenEdges(graphs);
 
-  if (cycles.length === 0) {
-    process.stdout.write(`check-cycles: 0 runtime circular dependencies in ${toPosix(relative(REPO_ROOT, targetDir) || '.')}\n`);
+  if (cycles.length === 0 && violations.length === 0) {
+    process.stdout.write(
+      `check-cycles: 0 runtime circular dependencies, 0 forbidden edges in ${shownDir}\n`,
+    );
     process.exitCode = 0;
     return;
   }
 
-  process.stderr.write(`check-cycles: found ${cycles.length} runtime circular dependency SCC(s):\n`);
-  for (let i = 0; i < cycles.length; i += 1) {
-    const scc = cycles[i];
-    process.stderr.write(`\nSCC #${i + 1} (${scc.length} files):\n`);
-    for (const file of scc) {
-      process.stderr.write(`  - ${file}\n`);
+  if (cycles.length > 0) {
+    process.stderr.write(
+      `check-cycles: found ${cycles.length} runtime circular dependency SCC(s):\n`,
+    );
+    for (let i = 0; i < cycles.length; i += 1) {
+      const scc = cycles[i];
+      process.stderr.write(`\nSCC #${i + 1} (${scc.length} files):\n`);
+      for (const file of scc) {
+        process.stderr.write(`  - ${file}\n`);
+      }
     }
   }
+
+  if (violations.length > 0) {
+    process.stderr.write(`check-cycles: found ${violations.length} forbidden import edge(s):\n`);
+    for (const violation of violations) {
+      process.stderr.write(
+        `${violation.fromFile} -> ${violation.toFile}: ` +
+          `${violation.rule.from} may not import ${violation.rule.to} (${violation.rule.why})\n`,
+      );
+    }
+  }
+
   process.exitCode = 1;
 }
 

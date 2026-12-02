@@ -533,10 +533,7 @@ overlaps with an existing owner, extend the owner instead.
 
 | Concern                                       | Owner                                      |
 | --------------------------------------------- | ------------------------------------------ |
-| Delegation orchestration (local + cloud)      | `src/delegation/LocalDelegationService.ts` |
 | Delegation target eligibility                 | `src/agentMesh/links/eligibility.ts`            |
-| Delegation limits + prompt contract           | `src/delegation/limits.ts`                 |
-| `ask_local_agent` for `provider: cli` targets | `src/delegation/CliDelegationRunner.ts`    |
 
 ## CLI Agents (`provider: cli` — F7/§2.4)
 
@@ -726,8 +723,7 @@ overlaps with an existing owner, extend the owner instead.
 | Tool-result size capping                   | `src/tools/resultCap.ts`              |
 | Bundled ripgrep executable resolution      | `src/tools/RipgrepResolver.ts`        |
 | Language-server project priming and identifier text search | `src/tools/symbolSearch.ts` |
-| Local agent delegation tool                | `src/tools/localAgentTool.ts`         |
-| `list_delegation_targets` + target ranking | `src/tools/localAgentTool.ts`         |
+| `list_agent_targets` tool (models + CLI targets) | `src/tools/listAgentTargetsTool.ts` |
 | Delegation target VRAM classification      | `src/agentMesh/links/eligibility.ts`       |
 | Per-turn tool allowlist + call-budget      | `src/tools/ToolBudget.ts`             |
 | Plan rendering + `isPlanFinished` + `PLAN_GUIDANCE` | `src/tools/planTools.ts`              |

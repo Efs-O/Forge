@@ -33,6 +33,7 @@ export const STATIC_SCRIPTS = [
   'lint',
   'check:cycles',
   'check:mocks',
+  'check:owners',
 ];
 
 /** Where the cache files go; created before the children start. */
