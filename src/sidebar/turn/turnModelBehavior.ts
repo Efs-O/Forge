@@ -91,8 +91,7 @@ export function hasWebTools(definitions: readonly ToolDefinition[]): boolean {
  * here would be a second owner of that one decision, and the two would drift the
  * first time an advertise predicate gained a case.
  *
- * 2026-12-01 (AGENT_HANDOFF_SIMPLIFY_PLAN.md D): this used to look for
- * `ask_local_agent`, the tool that retired into `message_chat action:"new"`.
+ * Delegation is available through `ask_agent` or `message_chat`.
  */
 export function hasDelegationTools(definitions: readonly ToolDefinition[]): boolean {
   return definitions.some(

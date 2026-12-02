@@ -1,15 +1,4 @@
-/**
- * Model/config mismatch warnings for a turn.
- *
- * Extracted from `ModelTurn.ts` (2026-10-29, lane F2: that file had reached the
- * 500-line gate this repo lints, and adding the skills-catalog snapshot to it
- * needed a real seam first). These are the checks that change *how the request is
- * built* rather than what is sent, and they are all `warnOnce`-keyed: they are
- * properties of the model, so repeating them every turn would be noise.
- *
- * `warnOnce` is passed as a sink rather than the whole turn context, so this
- * module does not import `ModelTurn` — the two must not form a cycle.
- */
+/** Emits model/config request-building warnings once per session without depending on `ModelTurn`. */
 import type { ForgeConfig, ModelConfig } from '../../config/types';
 import type { RuntimeModelCapabilities } from '../../backend/ModelCapabilities';
 import { perSlotContext } from '../../util/contextBudget';

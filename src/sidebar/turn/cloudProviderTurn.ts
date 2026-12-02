@@ -151,10 +151,7 @@ export async function runCloudProviderTurn(
     if (ctrl.signal.aborted) {
       postC({ type: 'done', finishReason: 'cancelled' });
     } else {
-      // describeError, not `.message`: undici reports a refused connection, a
-      // reset socket and a headers timeout all as "fetch failed" and keeps the
-      // reason in `cause`. This is the line that produced the bare "fetch
-      // failed" a remote user saw on 2026-09-09, with nothing left to diagnose.
+      // Use `describeError` to include the cause; undici collapses connection refusal, reset, and timeout into "fetch failed" at the top level.
       const rawMessage = describeError(err);
       const message =
         model.unload_path && isManagedServerInterruption(rawMessage)

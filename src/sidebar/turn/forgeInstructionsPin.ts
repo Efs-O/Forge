@@ -1,21 +1,4 @@
-/**
- * Keeps a chat's system prompt byte-identical when FORGE.md changes.
- *
- * FORGE.md is rendered into the system prompt, the head of the KV prefix. The
- * loader reloads it on every edit, so one edit used to rewrite the head of
- * every open chat and force a full re-read of each: on Strata, 2026-10-27, three
- * edits cost two 200K-token chats 46-115 s apiece (see
- * docs/reports/STRATA_FORGE_PERF_AUDIT_2026-10-27.md). Cloud providers bill
- * the same miss as uncached input.
- *
- * So each chat pins the text its system prompt was rendered with. A later
- * change reaches the model as a note in the turn context of the next turn's
- * opening message, which is appended at the tail and then frozen in place
- * (`freezeTurnContext`), so the prefix before it survives. The pin is renewed
- * only when compaction moves the window start: that request re-reads
- * everything after the system prompt anyway, and the note may have been
- * windowed out.
- */
+/** Pins the system-prompt FORGE.md text per chat to preserve the cached prefix; changes are appended as turn context and repinned after compaction. */
 
 import { z } from 'zod';
 
