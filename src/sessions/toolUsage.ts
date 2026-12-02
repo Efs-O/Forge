@@ -154,12 +154,7 @@ function workaroundTargets(command: unknown, scripts: Map<string, string>): stri
   return [...targets];
 }
 
-/** Whether this result says the call did not do its work. The prefixes have one
- *  owner, `isFailureResult` in `src/tools/toolResultView.ts`, so a refusal this
- *  file does not know yet — the `unattended:` policy denial added 2026-11-03 —
- *  cannot be counted as a success here while the transcript counts it as a
- *  failure there. The `exit N` branch stays here: a zero-exit command is a
- *  success whatever its text says, and only `shell` reports exit codes. */
+/** Use the shared failure prefixes; only shell adds exit-code handling because other tools do not report exit codes. */
 function countFailure(result: UsageRow | undefined, name: string): boolean {
   const content = result?.['content'];
   return (
@@ -265,10 +260,7 @@ function reportDay(
         // reconstruct the file the agent built across calls.
         const append =
           call.name === 'append_file' || (call.name === 'write_file' && input['mode'] === 'append');
-        // `write_file` named its target `path` until 2026-11-28 and `file_path`
-        // after, and the logs hold both spellings, so a rebuilt script reads
-        // either. Only the ledger's own history reader does this: a new call
-        // carrying `path` is refused at the registry.
+        // Read both persisted spellings for history; the registry still refuses new calls using `path`.
         const writtenPath = input['file_path'] ?? input['path'];
         if (
           ['write_file', 'append_file'].includes(String(call.name)) &&
@@ -346,8 +338,7 @@ export function computeToolUsageReports(
   sessionDirectory: string,
   endDay: string,
 ): ToolUsageReport[] {
-  // A log last written before the window holds no row inside it. Skipping those keeps the
-  // synchronous read to the last 30 days of logs, not the whole archive (263 MB on 2026-10-09).
+  // Logs older than the report window cannot contain matching rows, so avoid reading them synchronously.
   const windowStart = new Date(dayStart(endDay));
   windowStart.setDate(windowStart.getDate() - (MAX_DAYS - 1));
   const files = fs.existsSync(sessionDirectory)

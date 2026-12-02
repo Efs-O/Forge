@@ -9,14 +9,7 @@ export interface TurnSpeedTotals {
   readMs: number;
 }
 
-/**
- * Per-conversation turn speed state, owned by the turn runner.
- *
- * The turn runner is where every model request of a turn already passes
- * (`onRequestStats`), so it is where the sums are built: the Telegram code
- * cannot see requests, and a collector in the transport would have to be told
- * which request belongs to which turn.
- */
+/** Per-conversation speed totals belong in the turn runner, where every model request is observed. */
 export interface TurnSpeedLedger {
   /** One request settled. Only its numbers are read; nothing is stored per request. */
   record(conversationId: string, capture: RequestCapture): void;
@@ -38,16 +31,7 @@ export interface TurnSpeedLedger {
   takeLine(conversationId: string): string | undefined;
 }
 
-/**
- * The one line a Telegram reply ends with, or undefined when there is nothing
- * honest to say. A wall-clock estimate is never shown: without server timings
- * there is no line at all.
- *
- * Example: `Speed: 1,830 tokens at 41.7 tok/s · read 12,400 at 820.0 tok/s`.
- * Each half appears only when that side reported; a turn that reported only
- * generation says only generation. Rates carry one decimal, like `/speed`
- * already does, and token counts carry thousands separators.
- */
+/** Formats reported server timings only; omit unavailable sides rather than estimating from wall-clock time. */
 export function formatSpeedLine(totals: TurnSpeedTotals): string | undefined {
   const parts: string[] = [];
   const generated = generationPart(totals);

@@ -5,17 +5,7 @@ import { getLogger } from '../util/logger';
 
 const log = getLogger();
 
-/**
- * Read complete JSON object rows, skipping torn lines and collapsing transcript
- * replays from both legacy append-on-resume logs and cursor-based logs.
- *
- * The file is read synchronously here because every caller that restores or
- * analyses a transcript needs the whole log at once. A reader that must not
- * block the extension host — the sessions panel's content search walks hundreds
- * of these logs during one debounced query — reads with `fs.promises` and hands
- * the text to `parseSessionLogRows`, so the torn-line and replay rules below
- * stay in this one owner instead of being reimplemented per reader.
- */
+/** Parses complete JSONL rows, skips torn lines, and collapses transcript replays; async readers pass text to the same parser. */
 export function readSessionLogRows(file: string): Array<Record<string, unknown>> {
   return parseSessionLogRows(fs.readFileSync(file, 'utf8'), file);
 }

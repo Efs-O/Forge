@@ -205,9 +205,7 @@ export class RequestDumpWriter {
         return;
       }
       await fs.promises.mkdir(directory, { recursive: true });
-      // The shared writer: it flushes the temp file through the same handle
-      // before renaming, which this file's own temp-plus-rename did not, so a
-      // power loss cannot leave a dump whose size is right and body is NUL.
+      // Flush the temporary file before rename so a power loss cannot leave a correctly sized but empty dump.
       await writeFileAtomic(target, content);
     } catch (error) {
       this.disabledConversations.add(id);

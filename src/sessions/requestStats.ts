@@ -69,9 +69,7 @@ export interface RequestCapture {
 
 export type RequestStatsHandler = (capture: RequestCapture) => void;
 
-/** Live readers that want every finished request without being the session-log writer
- *  (today: the Monitor panel's request table). A Set, so one reader cannot displace
- *  another, and a no-op when nothing is subscribed. */
+/** Independent live readers receive finished requests without replacing the session-log writer. */
 const captureSinks = new Set<RequestStatsHandler>();
 
 /** Subscribe to finished requests; the returned function unsubscribes. */
@@ -89,8 +87,7 @@ function notifyRequestCaptures(capture: RequestCapture): void {
     try {
       sink(capture);
     } catch (err) {
-      // The request's own row is safe, but this reader missed the capture, so
-      // whatever it aggregates (the control server's stats) silently loses it.
+      // Reader failure loses only its aggregate capture; the session-log row is independent.
       log.warn(`[requestStats] capture reader failed: ${describeError(err)}`);
     }
   }

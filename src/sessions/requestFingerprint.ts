@@ -2,16 +2,7 @@ import { createHash } from 'crypto';
 import { toWireRequest } from '../llm/wireRequest';
 import type { ChatCompletionRequest } from '../llm/types';
 
-/**
- * What a model request looked like at its head, as hashes and counts only.
- *
- * Strata keeps a root checkpoint at the end of the system prompt that it never
- * evicts, and renders the tool block before the system text. A request that
- * reuses 0 tokens right after a long reuse therefore changed its first ~16K
- * tokens, and these fields say which part did. They carry no message or tool
- * text, so the row is safe in every chat, private ones included.
- * See docs/plans/REQUEST_PREFIX_LOG_PLAN.md.
- */
+/** Records request-head hashes and counts to diagnose prefix changes without logging message or tool text. */
 export interface RequestFingerprint {
   toolsHash: string;
   toolsChars: number;
@@ -67,11 +58,7 @@ export function fingerprintRequest(request: ChatCompletionRequest): RequestFinge
   };
 }
 
-/**
- * The session-log row for `next`. `first_changed` is the first message that
- * differs from the previous request's; it is absent when the previous request
- * is an unchanged prefix (the normal append) or there is none in this run.
- */
+/** Session-log summary for `next`; `first_changed` is absent for an unchanged prefix or the first request. */
 export function requestPrefixRow(
   previous: RequestFingerprint | undefined,
   next: RequestFingerprint,
