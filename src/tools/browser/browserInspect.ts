@@ -1,25 +1,6 @@
 import type { ElementHandle } from 'playwright-core';
 
-/**
- * The DOM side of `browser_inspect` (docs/plans/DESKTOP_BROWSER_TOOL_FIX_PLAN.md
- * Phase 1). Two modules carry this fix, so `BrowserSessionManager.ts` — which
- * sits at the 500-line `max-lines` limit — keeps owning the session and the
- * snapshot while neither helper duplicates transport or state:
- *
- *  - THIS file: the page callbacks plus the pure rules that turn the facts they
- *    report into a `role`, a `text`, an "is it fillable" answer, or an index
- *    refusal. No state, no browser needed to test it.
- *  - `browserInspectionStore.ts`: the per-tab snapshot and its element handles.
- *
- * The page callbacks report FACTS (attributes, geometry, visibility) only; every
- * comparison happens here in TypeScript so each rule has exactly one
- * implementation.
- *
- * Playwright serializes a callback's source and runs it in the page. This file
- * is compiled against the Node lib (no DOM lib in the extension build), so the
- * page-side shape is declared locally and reached through `globalThis` — the
- * pattern `src/tools/renderHtml/renderEngine.ts` already uses.
- */
+/** DOM callbacks and pure `browser_inspect` rules live here; snapshots and element handles belong to `browserInspectionStore.ts`. Callbacks report facts only, with page types declared locally because the extension build has no DOM lib. */
 
 /**
  * Heuristic interactive-element selector (plan §4.2): a numbered target list,
@@ -67,14 +48,7 @@ export function clampInspectMax(max: unknown): number {
 export interface InspectPageArgs {
   selector: string;
   limit: number;
-  /**
-   * When set, the callback also stores the matched nodes as an array on
-   * `globalThis[nodeKey]`, in the same order as the returned entries. The
-   * manager reads that array back as element handles, so an entry's handle is
-   * the SAME node its facts came from. Re-querying the document in a second
-   * call could otherwise land on a different node if a page timer mutated the
-   * DOM between the two round trips.
-   */
+  /** Stores matched nodes in result order so the manager keeps handles to the exact nodes whose facts were reported. */
   nodeKey?: string;
 }
 
@@ -189,15 +163,7 @@ export function textFromFacts(f: ElementFacts): string {
   return '';
 }
 
-/**
- * How `browser_type` can put text into a node — decided in exactly ONE place.
- *
- * `fill` is Playwright's text-entry primitive and it refuses a `<select>`
- * outright, so "can this take text?" is not one question but two: a text field
- * to fill, or a dropdown whose value is chosen from its options. Collapsing them
- * (the original bug) let the guard wave a `<select>` through and then fail 5
- * seconds later inside `fill` with Playwright's own wording.
- */
+/** Chooses one input mode: text fields use `fill`, while `<select>` elements choose among their options. */
 export type InputMode = 'fill' | 'select' | 'none';
 
 /**
@@ -305,28 +271,13 @@ interface PageWindow {
   [key: string]: unknown;
 }
 
-/**
- * Enumerate interactive elements: `{index, selector, bbox, facts}` per element,
- * capped at `args.limit`. An empty page returns `[]`.
- *
- * This is a REAL callback, not a stringified one. `page.evaluate` evaluates a
- * string argument as an *expression*, so the old `` `(obj) => {…}` `` form
- * resolved to an unserializable function object, came back `undefined`, and the
- * DOM code never ran (report §3.2; microsoft/playwright#26851).
- */
+/** Enumerates interactive elements up to `args.limit`; pass this callback directly because `page.evaluate` treats a string as an expression. */
 export function collectInteractiveElements(args: InspectPageArgs): InspectedDomEntry[] {
   const win = globalThis as unknown as PageWindow;
   const doc = win.document;
   const css = win.CSS;
 
-  /**
-   * A CSS path that identifies this node in the CURRENT document: every
-   * ancestor's `tag:nth-of-type(n)`, from `html` down. A bare leaf
-   * `nth-of-type` is not unique — it says nothing about which parent it sits
-   * under, and an identical sibling inserted before the target shifts it onto a
-   * different node. An ID is used only when it is genuinely unique in the
-   * document (duplicate ids are legal HTML and `#id` would then be ambiguous).
-   */
+  /** Builds a full ancestor path; uses an ID only when unique, since duplicate IDs are legal HTML. */
   const uniquePath = (el: PageElement): string => {
     if (el.id && doc.querySelectorAll('#' + css.escape(el.id)).length === 1) {
       return '#' + css.escape(el.id);
@@ -392,16 +343,7 @@ export function collectInteractiveElements(args: InspectPageArgs): InspectedDomE
   });
 }
 
-/**
- * The page-side recheck of ONE node: still attached, and (when attached) visible
- * plus its current facts. The node arrives as the callback's first argument —
- * the manager passes the ORIGINAL handle it kept, so this runs against that
- * node whatever the document looks like now.
- *
- * This is why a selector plus a role/text comparison is not enough: an
- * identical sibling inserted before the target moves a `nth-of-type` selector
- * onto the new node and both halves of the comparison still match.
- */
+/** Rechecks the original node handle for attachment, visibility, and current facts before input; a selector comparison alone can resolve to a different matching node. */
 export function recheckNode(target: PageElement): NodeRecheck {
   const win = globalThis as unknown as PageWindow;
   if (!target || target.nodeType !== 1 || !target.isConnected) return { attached: false };

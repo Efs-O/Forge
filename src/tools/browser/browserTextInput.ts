@@ -1,33 +1,4 @@
-/**
- * Putting text into an inspected node — the one place that decides *how*.
- *
- * `browser_type` has two ways to set a node's value and Playwright's `fill`
- * implements only one of them. A `<select>` is editable in every human sense —
- * it has a value you can set — but `fill` refuses it outright. The editability
- * rule used to count a `<select>` as fillable, so the guard waved a dropdown
- * through and the call then died 5 seconds later inside Playwright with its own
- * wording ("Element is not an <input>, <textarea> or [contenteditable]
- * element"), while the refusal three lines earlier had claimed the opposite.
- *
- * This module owns that branch. `browserInspect.inputModeFor` decides the mode
- * once (fill / select / none) and the index recheck carries it here, so no
- * second copy of the rule exists to drift. `BrowserSessionManager` remains the
- * sole owner of sessions, tabs, and inspection snapshots: this file receives an
- * already-resolved, already-rechecked target and performs one action on it.
- *
- * The dropdown path reads the options BEFORE selecting anything. That makes a
- * bad choice an instant, honest refusal that lists what was actually available,
- * instead of spending the 5-second bound inside a Playwright attempt whose error
- * the model cannot act on. It also avoids Playwright's plain-string form, where
- * `selectOption('2')` can mean value `'2'` or index 2: selecting by the option's
- * own position in the `options` collection is unambiguous, and the result is
- * read back rather than assumed.
- *
- * Both target shapes (a retained `ElementHandle` from an index action, and a
- * `Locator` from a selector action) run through one flow via the two adapters at
- * the bottom, so the matching rule, the refusal text, and the read-back check
- * exist exactly once.
- */
+/** Applies text or a dropdown choice to an already-resolved, rechecked target. Dropdown options are read first, matched by position, and read back so invalid choices refuse before action. */
 import type { Locator } from 'playwright-core';
 import type { IndexTarget } from './browserInspect';
 import {
@@ -51,14 +22,7 @@ interface SelectState {
   selectedIndex: number;
 }
 
-/**
- * Page callback: read a `<select>`'s options and current selection.
- *
- * Reports FACTS only — the matching rule and the refusal text live in TypeScript
- * below, so each has exactly one implementation. `selectedIndex` is the position
- * in `options`, which is also what `selectOption({ index })` means, so the
- * number read here and the number used to choose are the same number.
- */
+/** Reads option facts only; `selectedIndex` uses the same position as `selectOption({ index })`. */
 export function readSelectState(target: unknown): SelectState {
   const sel = target as {
     multiple?: boolean;
@@ -210,16 +174,7 @@ export async function typeIntoTarget(
   );
 }
 
-/**
- * The selector form of the same decision. The snapshot machinery is index-based,
- * so a selector target has no recheck to carry a mode; the tag name is the whole
- * distinction here, and a `<select>` gets the dropdown flow while anything else
- * keeps Playwright's `fill`.
- *
- * The tag read is itself a locator action and is bounded and named like one: an
- * unbounded `locator.evaluate` waits on Playwright's 30-second default, which
- * would restore exactly the latency Phase 3 removed for a typo in a selector.
- */
+/** Selector targets use the tag to choose `fill` or the dropdown flow; the tag read shares the action timeout and refusal formatting. */
 export async function typeIntoLocator(
   locator: Locator,
   text: string,

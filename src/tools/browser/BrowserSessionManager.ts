@@ -47,17 +47,7 @@ const VIEWPORT_WIDTH = 1280;
 const VIEWPORT_HEIGHT = 800;
 const MAX_SCREENSHOT_BYTES = 10 * 1024 * 1024;
 
-/**
- * Owns the one explicit browser session (plan §4.5): a fresh ephemeral
- * `BrowserContext` on a system channel — never the user's Chrome profile, never
- * attached to existing tabs, never `connectOverCDP` to a running browser.
- *
- * The manager is the single owner of the Playwright objects; the tool handlers
- * are thin wrappers that validate args, do origin-approval bookkeeping, and
- * format the (multimodal) result. It is `vscode`-free on purpose: the smoke
- * bundles this entry with the extension's esbuild options and runs it under
- * plain node, where `vscode` is not provided.
- */
+/** Owns one fresh ephemeral browser context, never the user's profile or existing tabs. Tool handlers wrap it; this module stays `vscode`-free so its smoke bundle runs under plain Node. */
 export class BrowserSessionManager {
   private session: SeededBrowser | null = null;
   private context: BrowserContext | null = null;

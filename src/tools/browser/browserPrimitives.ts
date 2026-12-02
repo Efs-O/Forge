@@ -1,14 +1,4 @@
-/**
- * The shared, stateless browser primitives: the channel type, the lazy
- * Playwright require, origin classification, and PNG header reading.
- *
- * These live apart from `BrowserSessionManager` for two reasons. They carry no
- * session state, and they are consumed by code that never opens a browsing
- * session — `render_html_to_image` needs the same lazy require and the same PNG
- * reader without touching the session at all. `BrowserSessionManager` re-exports
- * every name here, so existing import sites (and the `vi.mock` seam the render
- * tests use on that module) keep working unchanged.
- */
+/** Shared stateless browser primitives; `render_html_to_image` uses them without opening a session, and `BrowserSessionManager` re-exports them for existing imports. */
 
 /**
  * The configured system browser channel (plan §4.1). Used as-is — no silent
@@ -25,19 +15,7 @@ export interface BrowserScreenshot {
   height: number;
 }
 
-/**
- * Lazily load playwright-core. It is 12.8 MB and external (shipped intact in
- * dist/node_modules, NOT inlined by esbuild — B4: inlining breaks its runtime
- * file lookups). Requiring it at module top would load it on every activation,
- * even for users who never enable the browser; it loads only when a session is
- * launched. Node caches the require, so repeat calls are cheap.
- *
- * Exported because `render_html_to_image` needs the same lazy require without
- * duplicating the 12.8 MB import rule — a second copy is a second place to get
- * B4 wrong. It does NOT imply the `permissions.browser.enabled` gate: that gate
- * is for interactive browsing, and the render tool is exempt by owner decision
- * (docs/plans/SEND_FILE_AND_RENDER_HTML_PLAN.md).
- */
+/** Loads `playwright-core` only when needed; `render_html_to_image` shares this import, and it does not apply the interactive `permissions.browser.enabled` gate. */
 export function getPlaywright(): typeof import('playwright-core') {
   // Deliberate lazy require: playwright-core is external (shipped intact in
   // dist/node_modules) and must not load at module top (12.8 MB on every

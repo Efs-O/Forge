@@ -1,16 +1,4 @@
-/**
- * The leaf module under the browser tool family: the screenshot writer, the tab
- * label, the vision refusal, and the shared `BrowserToolContext` shape.
- *
- * Both `browserTools.ts` (the session/tab tools) and `browserActionTools.ts`
- * (screenshot, inspect, click, type, …) need these four. They used to live in
- * `browserTools.ts`, so `browserActionTools.ts` imported that file while
- * `browserTools.ts` imported `makeBrowserActionTools` back — the 2-file runtime
- * cycle of CODEBASE_CLEANUP_AND_STABILIZATION_PLAN.md Phase 2C-1. Nothing here
- * imports either of them, so the family points one way: both tool files import
- * this one, and this one imports neither. `buildBrowserToolContext` stays in
- * `browserTools.ts` with the tools it builds, so it is not part of this leaf.
- */
+/** Shared screenshot, tab-label, vision-refusal, and context helpers; both browser tool modules import this leaf, which imports neither. */
 import * as fs from 'fs/promises';
 import * as path from 'path';
 import { writeFileAtomic } from '../../util/atomicWrite';
@@ -18,17 +6,7 @@ import type { ToolApprovalMetadata } from '../ToolRegistry';
 import type { BrowserChannel, BrowserSessionManager, BrowserTab } from './BrowserSessionManager';
 import { screenshotDirectory } from './screenshotPaths';
 
-/**
- * Screenshots live under the user's home Forge dir, never the workspace's
- * `.forge/` (plan §4.3): desktop captures can hold secrets, and a repo's
- * `.forge/` is gitignored in Forge but not in other repos the agent works in.
- * The path itself, the `FORGE_SCREENSHOT_DIR` override that keeps the
- * integration tests out of it, and the delete that takes a chat's captures
- * with the chat are all in `screenshotPaths.ts` — the webview's image roots,
- * `send_file` and the chat purge read that file, not this one.
- *
- * Written atomically so a failed write never leaves a torn PNG (ledger row).
- */
+/** Writes screenshots atomically under the home Forge directory, outside workspaces, so captures containing secrets are not exposed in a repository. */
 export async function saveScreenshot(
   conversationId: string | undefined,
   png: Buffer,

@@ -1,16 +1,4 @@
-/**
- * The inspection snapshot an index action is bound to
- * (docs/plans/DESKTOP_BROWSER_TOOL_FIX_PLAN.md Phase 1, item 3).
- *
- * `BrowserSessionManager` owns the one instance of this, per page — it is the
- * manager's data structure, not a second state owner. What lives here is the
- * bookkeeping that makes an inspect index mean the same thing twice: enumerate
- * the elements, keep a handle on the exact node each entry came from, and on
- * request re-check that node against the live DOM before any input lands.
- *
- * The page-side facts and the rules that turn them into a refusal live in
- * `browserInspect.ts`; this module only moves handles.
- */
+/** Snapshot helpers for `BrowserSessionManager`: they retain and recheck the exact nodes behind inspection indices. Page facts and refusal rules live in `browserInspect.ts`. */
 import type { ElementHandle, Page } from 'playwright-core';
 import {
   INTERACTIVE_SELECTOR,

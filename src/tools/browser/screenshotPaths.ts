@@ -1,26 +1,4 @@
-/**
- * Where Forge's screenshots live, and what happens to them when their chat goes.
- *
- * `browser_screenshot` and `desktop_capture` write one PNG per capture under
- * `<root>/<conversationId>/`, outside every workspace: a desktop capture can
- * hold secrets, and a repo's `.forge/` is gitignored in Forge but not in the
- * other repos the agent works in. Nothing else may compute that path — the
- * webview's image roots, `send_file`'s per-chat directory and the purge that
- * deletes a chat's captures all read it here, so they cannot drift apart.
- *
- * `FORGE_SCREENSHOT_DIR` overrides the root and is read **at call time**, not
- * at import. It exists because the browser integration tests wrote into the
- * owner's real folder for a month under a conversation id that is not a chat —
- * 2,604 PNGs, 28.8 MB, measured by the 2026-10-30 hunt (BL-011) — and a test
- * that writes there is invisible to `test/support/tempGuard.global.ts`, which
- * only watches `os.tmpdir()`.
- *
- * A capture is deleted with the chat that made it (BL-012): these files can
- * hold secrets, so they must not outlive the conversation that produced them,
- * and `ArchivedSessions.purge` is what carries that out. `docs/
- * BROWSER_DESKTOP_TOOLS.md` says where they live; this file is what makes that
- * location one decision instead of three.
- */
+/** Centralizes per-chat screenshot paths outside workspaces and deletes captures with their chat because they may contain secrets. `FORGE_SCREENSHOT_DIR` is read at call time for test isolation. */
 import * as os from 'os';
 import * as path from 'path';
 

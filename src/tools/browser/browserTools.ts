@@ -9,15 +9,7 @@ import {
 import { makeBrowserActionTools } from './browserActionTools';
 import { tabLabel, type BrowserToolContext } from './browserToolHelpers';
 
-/**
- * The screenshot writer, the tab label, the vision refusal and the shared
- * context shape live in `browserToolHelpers.ts` (plan Phase 2C-1): this file
- * and `browserActionTools.ts` both need them, and importing them from here
- * while this file imports `makeBrowserActionTools` back was the runtime cycle.
- * Re-exported so every existing import site keeps resolving unchanged —
- * `desktopTools.ts`, the screenshot/vision-refusal unit tests, and the
- * `vi.mock('…/browserTools')` seams the desktop capture tests install.
- */
+/** Re-exports shared browser helpers for existing tool, test, and mock import sites; their implementation lives in `browserToolHelpers.ts` to keep dependencies one-way. */
 export { saveScreenshot, tabLabel, visionRefusal } from './browserToolHelpers';
 export type { BrowserToolContext } from './browserToolHelpers';
 

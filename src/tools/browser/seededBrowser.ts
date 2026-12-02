@@ -5,30 +5,7 @@ import type { Dirent } from 'fs';
 import type { BrowserContext, BrowserContextOptions, BrowserType } from 'playwright-core';
 import { getPlaywright, type BrowserChannel } from './browserPrimitives';
 
-/**
- * One throwaway Chromium profile per launch, plus the one thing that makes a
- * throwaway profile cheap on Windows.
- *
- * On Windows, launching Chromium with a brand-new profile asks the system
- * whether the account password is blank, and Chromium answers it by calling
- * `LogonUser(user, "")` — a sign-in attempt with an empty password that Windows
- * logs as a FAILED sign-in (event 4625, sub-status 0xc000006a). Chromium caches
- * the answer only inside that profile, in `Local State` under
- * `password_manager.os_password_blank` and `os_password_last_changed`, so a
- * throwaway profile pays the failure every single time. Forge makes a throwaway
- * profile for every browser tool call, render and PDF export, and Windows 11
- * locks the account after 10 failures in 15 minutes: a test run locked the
- * owner's laptop that way on 2026-11-20.
- *
- * The fix follows Chromium's own cache. At close, the block Chromium wrote into
- * the throwaway profile is kept per channel (`%LOCALAPPDATA%\forge-llm\
- * browser-seed\<channel>.json`), and every new throwaway profile is seeded with
- * it before launch. Measured on that laptop: a profile carrying the block
- * Chromium itself wrote costs 0 failures, a fresh profile costs 1, and a
- * hand-made "now" timestamp still costs 1 — so only a value Chromium produced
- * is reused, and only until the password changes (which changes the timestamp
- * inside the block, so the stale seed stops matching).
- */
+/** Seeds each throwaway Chromium profile with Chromium's own cached blank-password answer on Windows; the cache is channel-specific and stops matching when the password changes. */
 
 /** Chromium's cached blank-password answer, exactly as it writes it. The
  *  int64 timestamp arrives as a STRING; a boolean as a string is not it. */
@@ -218,14 +195,7 @@ async function sweepStaleProfiles(deps: SeededBrowserDeps): Promise<void> {
   }
 }
 
-/**
- * Launch a throwaway profile, seeded with Chromium's own blank-password answer
- * when this platform has one. The caller owns the returned `context` and must
- * `close()` it; the profile directory is gone by the time that resolves.
- *
- * A launch failure is rethrown unchanged (the callers wrap it in their own
- * message naming the config fix) after the profile directory is removed.
- */
+/** Launches a seeded throwaway profile. The caller must close the returned context; its directory is removed before close resolves or a launch failure is rethrown. */
 export async function launchSeededBrowser(
   opts: LaunchSeededBrowserOptions,
   deps: SeededBrowserDeps = defaultSeededBrowserDeps(),
