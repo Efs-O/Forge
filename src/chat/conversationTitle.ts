@@ -1,12 +1,4 @@
-/**
- * What a conversation is called: the untitled placeholder, and the rules for
- * deriving a name from the first user message.
- *
- * Split out of `sessionTypes.ts`, which owns the session schema and its
- * persistence. Naming is a separate concern with no dependency on either — this
- * module imports nothing, so both the ops layer and the persistence layer can
- * take it without pulling the schema in behind it.
- */
+/** Conversation title placeholders, derivation, and provenance. */
 
 const TITLE_MAX_LEN = 160;
 /** Titles saved before the wider sessions panel retained only this many units. */
@@ -31,36 +23,15 @@ export function isUntitled(title: string): boolean {
   return title === UNTITLED_TITLE || UNTITLED_TITLES_LEGACY.has(title);
 }
 
-/**
- * The title the webview shows. Sessions written before this rename keep their
- * stored placeholder — rewriting them would mean a migration pass over every
- * file in ~/.forge/sessions/ to change a string that is only ever displayed, so
- * the translation happens at the meta builders that feed the webview instead.
- */
+/** Translate legacy placeholders for display without rewriting saved sessions. */
 export function displayTitle(title: string): string {
   return isUntitled(title) ? UNTITLED_TITLE : title;
 }
 
-/**
- * Who a title came from, so a name a person chose is never overwritten by an
- * automatic one. The daily retitle job (`src/jobs/retitleRun.ts`) proposes names
- * only for chats still marked `prompt`, so a typed name, and a name the job
- * already gave, are both left alone from then on.
- *
- * `title_source` is optional on every record: chats written before the field
- * still parse, and `titleSourceOf` below resolves them.
- */
+/** Title provenance prevents automatic retitling of user-named chats; legacy records omit it. */
 export type TitleSource = 'prompt' | 'user' | 'auto';
 
-/**
- * The source of a title, resolving records written before the field existed.
- *
- * An old record has no field to read, so it is judged the way the field would
- * have been written at the time: a title equal to `deriveTitle` of its first
- * user line is the automatic one, anything else came from a person. A record
- * whose first line is not at hand is treated as `user`, because that is the
- * direction that cannot rename something the owner named themselves.
- */
+/** Infer legacy provenance from the first user line; missing context defaults to `user` to prevent retitling. */
 export function titleSourceOf(
   record: { title_source?: TitleSource | undefined; title: string },
   firstUserLine?: string,

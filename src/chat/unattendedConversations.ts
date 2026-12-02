@@ -1,19 +1,4 @@
-/**
- * Conversation-local unattended markers.
- *
- * This file holds live module state (the marker set and its job-meta map), so
- * it must stay a single module instance for the whole process.
- *
- * A job owns its marker for exactly one turn. This is deliberately separate
- * from clanker mode: unattended work may bypass only its own non-dangerous
- * confirmations, while an attended conversation keeps its normal gate.
- *
- * The marker carries the job's id and name (when the unattended conversation
- * is a job run), so `notify_user` can write its outbox item under the job id
- * with the job name — one coalesced outbox item per job (AC10) — instead of
- * under the conversation id with a "Unattended conversation <uuid>" name, which
- * is what Telegram would have shown the owner.
- */
+/** Conversation-local unattended markers; only the job's own turn may bypass non-dangerous confirmations. */
 export interface UnattendedJobMeta {
   /** The job id — the outbox key. */
   jobId: string;
@@ -60,10 +45,7 @@ export const unattendedConversations: UnattendedConversationRegistry = {
   },
 };
 
-/**
- * Tools withheld from an unattended turn, with the refusal a blind call gets.
- * `ask_user` waits with no timeout, and nobody is present to answer it.
- */
+/** Unattended turns cannot use tools that require a human response, including unbounded `ask_user`. */
 const UNATTENDED_REFUSALS: ReadonlyMap<string, string> = new Map([
   [
     'ask_user',

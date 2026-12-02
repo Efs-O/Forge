@@ -1,9 +1,4 @@
-/**
- * Chat-wake plumbing shared by the host and the tools. This file holds live
- * module state (the settled-listener set and the awaited-worker set behind
- * `workerWakeSuppression`), so it must stay a single module instance for the
- * whole process.
- */
+/** Shared settled listeners and worker wake suppression state for chat turns. */
 import type { ForgeRequestOutcome } from '../sidebar/turn/turnOutcome';
 import type { MidTurnTellOrigin } from '../agent/MidTurnInbox';
 import type { ConversationRuntime } from '../sidebar/conversation/sessionTypes';
