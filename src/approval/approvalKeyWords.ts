@@ -1,20 +1,4 @@
-/**
- * What an approval key says in plain words: the line the owner reads on the card
- * (`Allow for this chat covers: any request to huggingface.co.`), the same words
- * `/approvals` lists, and the same words the Telegram card and its receipt carry.
- *
- * One table for three surfaces, because a key is only worth having if the owner
- * can see what they allowed. The card, the chat rule, the `gate` row and
- * `/approvals` all name the same string; this is the only place that turns it
- * back into language a person reads, so a card cannot promise "any request to
- * huggingface.co" while the rule the click stored said something wider, and a
- * later reader cannot be shown a sentence the owner never saw.
- *
- * Pure and table-driven: the words follow the key, and a key that is not in the
- * table prints ITSELF rather than a guess, so a key a later phase adds (or one
- * typed into `policy.yaml` by hand) still shows up truthfully before anything
- * here knows what it means.
- */
+/** Renders approval keys consistently across cards, `/approvals`, Telegram receipts, and gate logs. Unknown keys print verbatim rather than being guessed. */
 import {
   DELEGATE_KEY,
   JOB_DELETE_KEY,

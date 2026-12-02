@@ -1,38 +1,6 @@
 /**
- * The approval key: one string that says what a gated call actually does, so the
- * owner can answer that once instead of answering the same card again for every
- * call that does the same thing.
- *
- * Why this exists is a measured fact, not a preference. `gateEventLog.ts` was
- * added first because the weekend sweep over the session logs could not count a
- * single approval card (20,045 rows, none of them a card), and
- * `docs/plans/ASK_ONCE_APPROVALS_PLAN.md` §2 orders the card removals by that
- * cost. A key is what makes "ask once per thing, not once per call" possible: the
- * card, the chat rule and the `gate` row all name the same string, so an owner who
- * allows `rdelete:D:/Downloads` can see exactly what they allowed, and a later
- * reader can see exactly what answered.
- *
- * The two rules this file is built around, both from §2:
- *
- * - **A key never widens past what the card showed.** A path the gate could not
- *   read when it raised the card (built at run time, expanded by a glob, produced
- *   by a nested shell) has no key, so the call asks. Anything that cannot be
- *   checked is refused a key rather than given a guessed one: a key that was
- *   guessed wrong is an approval the owner never made.
- * - **The walls run before any key is looked up.** The owner-only wall
- *   (`ownerPaths.ts`) and the deny list's `refused` class are checked here even
- *   though the tool already refused those calls before this point, so a later
- *   phase that lets a key, Clanker or a policy rule reach past a wall has to
- *   notice it changed this file. `test/unit/ApprovalKeyWalls.test.ts` is the CI
- *   row that pins it.
- *
- * Everything is pure: no `vscode`, no store, no config read, no timer. The
- * environment (home, platform, workspace root, owner-only roots,
- * `extra_file_roots`) arrives in `ApprovalKeyContext`, so the table below is
- * testable without a window, and the same answers serve a chat rule (this phase)
- * and `policy.yaml` (phase 4) without a second copy of the rules. The path and
- * rule-grammar half lives in `approvalKeyGrammar.ts` and is re-exported here, so
- * every reader keeps one import path.
+ * Builds the approval key shown on a card and reused by chat rules and gate logs.
+ * Unreadable targets receive no key, and owner-only/deny-list walls are checked before a key can answer a call.
  */
 import {
   DELEGATE_KEY,

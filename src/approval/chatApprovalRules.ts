@@ -1,29 +1,4 @@
-/**
- * The chat's approval rules: what THIS conversation has been allowed to do, and the
- * one place that decides whether that covers what a call needs.
- *
- * A rule is a key string (`approvalKey.ts` validates it), stored on the
- * conversation record as `approval_rules` — persisted exactly the way
- * `untrusted_since_ms` is, because a rule that a window reload lost would silently
- * put the card back, and a rule that outlived its chat would answer a card for a
- * chat that never earned it. `docs/plans/ASK_ONCE_APPROVALS_PLAN.md` §7 is the
- * lifecycle ledger for it: created by an "Allow for this chat" click, deleted by
- * Reset, `/clear`, a new chat or deleting the chat, never by turning Clanker off.
- *
- * One source of truth per key, and two readers of it. `net:<host>` is answered
- * live from `fetchHostApprovals.ts` (which `fetch.allowed_hosts` also feeds, so a
- * second copy of "this chat may reach huggingface.co" would be a rule one module
- * knows about and the fetch gate does not), but an "Allow for this chat" click on
- * a host now ALSO records the key here, because the fetch store is in memory and
- * a reload would otherwise forget an approval the owner made — `seedChatHostApprovals`
- * puts the live set back from this record wherever a conversation is loaded, so the
- * record is the durable copy and the store stays the one live source. Everything
- * else — `net:prog:`, `cross_chat`, `delegate:`, `write:`, `secret:`, `tool:`,
- * `rdelete:` — lives here and nowhere else.
- *
- * `allowForChat` had no UI caller until phase 3b added the card button; its tests
- * were its callers for now, and Claude commits the phases together.
- */
+/** Stores per-chat approval rules on the conversation; host approvals are rehydrated into the live fetch store after reload. */
 import * as os from 'os';
 import {
   approvedHostsFor,

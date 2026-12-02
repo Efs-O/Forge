@@ -1,20 +1,4 @@
-/**
- * The approval-key grammar: what a path means, what a rule is allowed to say, and
- * whether a rule covers what a call needs.
- *
- * Split out of `approvalKey.ts` at the seam that was already there: one question
- * is "what does this call have to be allowed to do" (`approvalKeysFor`), the other
- * is "is this a key a chat may hold, and does it cover that requirement". They
- * change for different reasons — the first when a gate changes what it knows, the
- * second when the plan's key list or its folder exclusions change — and phase 4
- * (`policy.yaml`) consumes only this half, so a policy-rule loader can validate a
- * key string without building a fake tool call.
- *
- * Pure, like its parent: no `vscode`, no store, no config read. `~` forms come
- * from `secretPaths.ts` and the drive fold from `util/drivePath.ts` — the same two
- * helpers the secret gate and the owner-only wall use, so one file on disk is one
- * path to all three of them.
- */
+/** Validates approval-key syntax, protected paths, and whether a rule covers a call's requirements. */
 import * as path from 'path';
 import { expandUserTokens } from '../tools/secretPaths';
 import { foldDrivePath, pathApiFor } from '../util/drivePath';
