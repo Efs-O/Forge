@@ -49,7 +49,8 @@ export function readResumeCursor(filePath: string): number {
       try {
         fs.closeSync(fd);
       } catch {
-        /* non-fatal */
+        // Closing a read handle in `finally`: the count is already in hand (or
+        // the read failed), so a handle the platform closed loses nothing.
       }
     }
   }

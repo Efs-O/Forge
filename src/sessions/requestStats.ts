@@ -1,5 +1,9 @@
 import { performance } from 'perf_hooks';
 import { readCachedPromptTokens } from '../llm/promptCacheStats';
+import { getLogger } from '../util/logger';
+import { describeError } from '../util/describeError';
+
+const log = getLogger();
 
 export type RequestOutcome = 'ok' | 'error' | 'aborted' | 'truncated';
 
@@ -84,8 +88,10 @@ function notifyRequestCaptures(capture: RequestCapture): void {
   for (const sink of captureSinks) {
     try {
       sink(capture);
-    } catch {
-      // A reader's failure is its own; the request already finished.
+    } catch (err) {
+      // The request's own row is safe, but this reader missed the capture, so
+      // whatever it aggregates (the control server's stats) silently loses it.
+      log.warn(`[requestStats] capture reader failed: ${describeError(err)}`);
     }
   }
 }
