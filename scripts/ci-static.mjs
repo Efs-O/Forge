@@ -27,7 +27,13 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 /** The npm scripts to run, in the order they are started. */
-export const STATIC_SCRIPTS = ['type-check:ext', 'type-check:webview', 'lint', 'check:cycles'];
+export const STATIC_SCRIPTS = [
+  'type-check:ext',
+  'type-check:webview',
+  'lint',
+  'check:cycles',
+  'check:mocks',
+];
 
 /** Where the cache files go; created before the children start. */
 export const CACHE_DIR = '.forge/tmp';

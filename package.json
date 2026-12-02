@@ -565,6 +565,7 @@
     "ci:steps": "node scripts/ci-static.mjs && npm test && npm run build && npm run check:bundle && node scripts/record-ci-pass.mjs",
     "check:bundle": "node scripts/bundle-load-check.js",
     "check:cycles": "node scripts/check-cycles.mjs",
+    "check:mocks": "node scripts/check-mocks.mjs",
     "check:changed": "node scripts/check-changed.mjs",
     "check:push": "node scripts/check-push.mjs",
     "canary": "node scripts/canary.mjs",
