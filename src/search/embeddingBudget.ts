@@ -1,17 +1,7 @@
 /**
- * Single source of truth for the embedding model's physical batch, in tokens.
- *
- * llama.cpp's /v1/embeddings combines every string in the `input` array into
- * one physical batch per slot, and in --embeddings + pooling mode the whole
- * batch must fit --ubatch-size (which composeEmbeddingServerArgs pins to
- * embeddings.n_ctx). There is no auto-splitting, so two things must both stay
- * under the window:
- *
- *   1. each individual chunk (a single chunk in a 1-chunk request still
- *      overflows if it is bigger than the window), and
- *   2. the combined estimate of all chunks packed into one request.
- *
- * Both are bounded here so they cannot drift apart.
+ * Bound both each chunk and the combined chunks in an embeddings request:
+ * llama.cpp packs the entire `input` array into one physical batch and does not
+ * split it automatically. This is the shared source of the token window.
  */
 
 /** Fallback physical batch when embeddings.n_ctx is not configured. */

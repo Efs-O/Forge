@@ -5,23 +5,10 @@ import type { TokenCounter } from './embeddingBudget';
 const CountTokensResponseSchema = z.object({ input_tokens: z.number().int().nonnegative() });
 
 /**
- * Measures token counts via llama-server's `/tokenize` endpoint, which uses the
- * SAME vocab as the embedding path — so the count is authoritative, not another
- * estimate. This is the fix for the recurring "input too large" 500s: the old
- * chars-per-token heuristic undercounted dense content (minified JS, base64,
- * CJK via byte fallback), so a chunk estimated to fit overflowed once the real
- * tokenizer ran.
- *
- * Two traps this handles:
- *   - `add_special` defaults to `false` on the server; the embedding path adds
- *     BOS (+EOS for Gemma), so we pass `add_special: true` or the count is
- *     short by 1-2 tokens exactly at the boundary.
- *   - the endpoint does NOT batch per-item: an array `content` is concatenated
- *     into one flat token list. So this is one request per text measured.
- *
- * It is CPU-only, does no decode, occupies no slot, and returns in ~1-3 ms for
- * a few KB — cheap in a way `/v1/embeddings` is not. A sha1 cache dedupes
- * repeat lookups (the chunker and the request layer measure the same texts).
+ * Count with llama-server's `/tokenize` vocabulary rather than a character
+ * estimate. Include special tokens to match embedding inputs; the endpoint
+ * concatenates content arrays, so send one text per request. A SHA-1 cache
+ * deduplicates repeat counts without occupying a model slot.
  */
 export class ServerTokenCounter implements TokenCounter {
   private readonly cache = new Map<string, number>();
