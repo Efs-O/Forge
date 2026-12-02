@@ -86,12 +86,9 @@ export const LlamaServerConfigSchema = z.object({
 export const SharedRuntimeSchema = z.object({ enabled: z.boolean() }).optional();
 
 /**
- * Brave was removed (owner's decision, 2026-11-05): no key is stored on this
- * machine, and 2 of 11 audited `web_search` calls died asking for one. It is
- * still listed in the enums below because an unlisted value fails the enum
- * with Zod's generic "Invalid enum value" before a refine runs — listing it is
- * what lets the refine NAME it, so a config that still names Brave fails the
- * load with that sentence instead of a bare enum error.
+ * `brave` remains in the enum so the refine can name the removed provider and
+ * give an actionable replacement; otherwise Zod rejects it with a generic enum
+ * error first.
  */
 export const SearchConfigSchema = z
   .object({
@@ -206,10 +203,8 @@ export const McpServerConfigSchema = z.object({
   tool_permissions: z.record(z.string(), ToolPermissionSchema).optional(),
   /**
    * Advertise this server's tools on every request instead of holding them
-   * behind `load_tool_group` (a group named after the server). Default false:
-   * the 2026-11-14 lab logs put 9 of the 11 tools of the one always-eager
-   * server here at zero calls in 10 days, while every conversation paid its
-   * 11,913 characters of schemas.
+   * behind `load_tool_group`. Defaults to false to avoid paying schema cost for
+   * tools that are not used.
    */
   eager: z.boolean().optional(),
 });

@@ -44,10 +44,8 @@ export const FileLengthWarningSchema = z
  * file's own "absent means off" rule, and it is a deliberate exception: the
  * tools-expansion plan priced the cost (up to `settle_ms` per edit, two seconds
  * by default) against the shell rounds it replaces — 271 `tsc`/`eslint` rounds
- * in the audit window, each of them answering the question this note answers in
- * the round the edit already spent. `enabled: false` restores the results every
- * write tool produced before 2026-10-29, which is the escape hatch for a user
- * who does not want two seconds per edit.
+ * in the audit window, each answering the question this note answers in the
+ * round the edit already spent. Set `enabled: false` to disable the diagnostics.
  *
  * `settle_ms` is the whole wait, not a sleep: a matching diagnostics event
  * shortens it to a 300 ms quiet period, so the default is a ceiling rather than

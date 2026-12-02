@@ -21,8 +21,7 @@ import { EnginesSchema, ModelHostsSchema } from './engineSchema';
  * (`test/unit/ConfigPolicyKeyCensus.test.ts` keeps them out for good).
  */
 
-/** Top-level keys that belong in policy.yaml. The rule that produced this list
- *  (plan §3, widened by the owner on 2026-11-02): a block goes to policy if it
+/** Top-level keys that belong in policy.yaml: a block goes there if it
  *  changes what an agent may do — widening OR narrowing — or names a program Forge
  *  runs (`binary`, `executable`, `command`, `start_command`, `stop_command`,
  *  `*_binary`). An agent that can edit `exec.denylist_extra` can delete the

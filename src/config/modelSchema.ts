@@ -312,12 +312,8 @@ export interface RemoteStartEntryShape {
  * server. Everything that would make this window manage it has to be absent:
  * with `unload_path` present the entry becomes a managed external here, so
  * `freeVramForExternal` tries to unload the other desktop entries before every
- * request — and through `tailscale serve` a stopped server RESETS the
- * connection instead of refusing it, so that unload throws and the request
- * never goes out (found 2026-10-26, LAPTOP_MODEL_STARTER_PLAN problem 4). The
- * desktop's starter starts, unloads and stops these servers; the laptop only
- * asks, and `isManagedExternalModel` stays false for them because there is no
- * `unload_path` to make them managed.
+ * request. Keep it absent: the desktop manages these servers, while the laptop
+ * only sends requests. (see 249415a4)
  *
  * `provider` and `endpoint` are passed in rather than read from the entry
  * because either may be inherited from a referenced group, which only the

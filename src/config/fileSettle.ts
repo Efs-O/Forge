@@ -3,23 +3,9 @@ import * as fs from 'fs';
 /**
  * Wait for a watched file to stop changing before anything reads it.
  *
- * A save is not one atomic write. An editor truncates the file and flushes it in
- * chunks, and the file-system watcher fires on the first chunk. The config reload
- * that follows can therefore read a half-written file — and a half-written YAML
- * file is not always a parse error, because a mapping simply ends where the file
- * does. The 2026-11-13 lab caught this for real: the owner changed
- * `permissions.approval_timeout_minutes` from 15 to 10, the reload read the file
- * mid-flush, the line came through as `approval_timeout_minutes: 1`, `1` is a
- * valid value under `permissionsSchema.ts`, and both windows then expired every
- * approval card after one minute for the next eight hours. VS Code's own history
- * for that file shows the saved content was `10` before and after, so nothing
- * wrong was ever saved: the read was torn, and nothing re-read it until the next
- * save. That is a defect for any setting, not just this one — a dropped model
- * entry or a flipped permission is the same accident.
- *
- * So: watch the bytes, not the event. Take a snapshot, wait, take another, and
- * only read once two snapshots agree. A file still being written never gets read.
- * Bounded, because a config load that hangs is worse than one that races.
+ * Editors flush saves in chunks and file watchers fire on the first chunk, so a
+ * reload can parse valid but incomplete YAML. Read only after two snapshots
+ * agree; bound the wait so config loading cannot hang. (see d646e565)
  */
 
 /** How long the watched files must be unchanged before they are considered stable. */

@@ -56,15 +56,10 @@ export {
  * the exact original bytes with a second atomic write. Throws on a YAML parse
  * error, schema error, cross-reference error, or atomic-write failure.
  *
- * A reference naming a model that has been deleted is NOT refused here: it was
- * already in the file, and refusing it would let one stale name block every
- * unrelated config change (the 2026-10-27 `llama-updates` failure — a leftover
- * `cloud_relay.models` entry refused the whole file, so the llama.cpp binary
- * switch could not run). What IS refused is a write that INTRODUCES such a
- * name, so the writer can never leave behind what the loader only tolerates
- * with a warning. A name the file already mentioned is not introduced, which is
- * what lets a model delete leave `active_model` and `jobs.default_model` behind
- * instead of guessing a replacement model.
+ * Existing references to deleted models remain loadable with a warning so one
+ * stale name cannot block unrelated config edits. A write that introduces a
+ * dangling reference is refused; deleting a model leaves its references intact
+ * rather than guessing replacements. (see 249415a4)
  *
  * A mutate that only changes existing scalars should return them as
  * `ScalarEdit`s instead of setting them: those are spliced into the source
@@ -153,8 +148,7 @@ export function updateConfigFile(
     // exactly what deleting a model does to `active_model` and
     // `jobs.default_model`, which a delete must leave in place rather than guess
     // a replacement for. What a write may NOT do is introduce a name that points
-    // at nothing: that is how a stale reference gets into a config file, and on
-    // 2026-10-27 one of them blocked every config write.
+    // at nothing: that is how a stale reference gets into a config file.
     const knownBefore = new Set<string>([
       ...(Array.isArray(before.models) ? before.models.map((model) => model.name) : []),
       ...everyModelRef(before).map((row) => row.value),

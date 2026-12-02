@@ -14,9 +14,7 @@ import type { ForgeConfig } from './types';
  * A reference that names a model which is gone is NOT an error: the config
  * loads and Forge shows one warning naming every path. Only a write that
  * CREATES such a reference is refused (`ConfigWriter.updateConfigFile`), so a
- * stale name can never block an unrelated config change — that was the 2026-10-27
- * `llama-updates` failure: one leftover `cloud_relay.models` entry refused the
- * whole file, so the llama.cpp binary switch could not run.
+ * stale name cannot block unrelated config changes. (see 249415a4)
  *
  * Adding a config field that names a model means adding it to
  * {@link MODEL_REF_FIELDS} here AND to the fixture in

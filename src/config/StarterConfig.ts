@@ -10,26 +10,12 @@ export interface StarterLlamaCppModel {
   suggestion: ModelSuggestion;
 }
 
-// A coding agent needs to run builds and tests, so a new install can; every
-// such action still goes through the confirmation gate. Most trust switches are
-// off until the user picks them in setup (owner's call, 2026-11-20; the browser,
-// desktop control, deletes and git commits shipped on from 0.17.5):
-// `trustSwitches.ts` holds each switch's label and the config keys it turns on,
-// and AI_SETUP.md Step 0 asks for them one by one. Search stays off until setup
-// adds it, as do the visible terminal and shell scripts. Existing configs are
-// unchanged: an absent key still means off.
-// Two switches ship ON (owner, 2026-12-01, AGENT_HANDOFF_SIMPLIFY_PLAN.md
-// decision 2): `agents.delegate` and `chats.new_chat`. Handing work to another
-// model is what an agent does most, and a fresh install that hid every
-// hand-off tool answered "ask another model" with a silent no. `chats.steer`
-// stays off: it interrupts a running turn. Both are still asked about in setup,
-// and either can be turned off there or by hand.
-// `approval_timeout_minutes` ships ON (owner, 0.17.171): a card nobody answers
-// is declined after 10 minutes instead of holding the turn open forever. A new
-// user's first session is the one place nobody is guaranteed to be watching —
-// the 2026-11-13 lab measured 12 cards and 67 minutes of waiting in five runs,
-// seven of them never answered. An existing config with no key still waits
-// forever; deleting the line from a new one restores that.
+// Actions remain behind the confirmation gate. Trust switches default off and
+// setup asks about them; existing configs with absent keys remain unchanged.
+// Delegation and new chats default on for hand-offs; steering defaults off
+// because it interrupts a running turn. New installs decline unanswered
+// approval cards after 10 minutes; existing configs without the key wait
+// indefinitely, and deleting it restores that behavior.
 const APPROVAL_TIMEOUT_MINUTES_FOR_NEW_INSTALLS = 10;
 // Parsed through its own schema, the same way `agent_bus` and `remote` below are:
 // `permissions` is a schema block whose sub-fields carry defaults, so the literal
@@ -86,13 +72,8 @@ const STARTER_AGENT_SETTINGS = {
   jobs: { enabled: false, allowed_hosts: [], max_concurrent: 2, allow_cli_agents: false },
   forge_instructions: { auto_create: true },
   auto_compact: { enabled: true, at: 0.85, resume: true },
-  // The elapsed-time check-in ships ON (owner, 2026-12-01): `set_checkin` and
-  // the note that fires on a long task are both gated by this block
-  // (`elapsedTimeNote.ts`, `setCheckinTool.ts:88`), so without it a fresh
-  // install has no way to pace a long job. 60 minutes, not the example's 20:
-  // a turn that needs a check-in is one the owner wants told, not one that
-  // pings every quarter-hour. `/checkin` writes this key; deleting the block
-  // stops the note mid-task.
+  // Enables `set_checkin` and long-task notes on new installs. `/checkin` writes
+  // this key; deleting it stops notes mid-task.
   elapsed_time_note: { after_minutes: 60 },
   defaults: {
     sampling: { temperature: 0.6, top_p: 0.95, max_tokens: 200000 },

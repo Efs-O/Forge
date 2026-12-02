@@ -2,10 +2,9 @@
  * The trust switches a fresh install asks for — the one place their labels,
  * their Step 0 question and the config keys they turn on are written down.
  *
- * Owner's decision (2026-11-20, partly reversed 2026-12-01): these ship off in
- * the starter configs (`StarterConfig.ts`, `config/starter/*.yaml`), and the
- * setup agent (AI_SETUP.md Step 0) asks for each one and turns on exactly what
- * the user picks. A switch marked `defaultOn` is the exception: it ships `true`
+ * These ship off in the starter configs (`StarterConfig.ts`, `config/starter/*.yaml`),
+ * and setup asks for each one and enables only what the user picks. A switch
+ * marked `defaultOn` ships `true`
  * and setup writes `false` only when the user was offered it and left it
  * unticked. `control_server` is not here: it stays on, loopback-only and
  * token-protected, because the setup checks themselves use it.
