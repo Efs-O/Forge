@@ -59,7 +59,7 @@ export interface CompactionDeps {
   listMemoryKeys?: () => readonly string[];
   /**
    * Host-originated compaction progress, consumed by the remote layer so a
-   * Telegram/WhatsApp user sees "compacting…" for work they did not start.
+   * phone user sees "compacting…" for work they did not start.
    * Optional: sidebar-only callers (and tests) omit it.
    */
   emitCompactionEvent?: (event: CompactionEvent) => void;

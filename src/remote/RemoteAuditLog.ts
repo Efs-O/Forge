@@ -9,7 +9,7 @@ import type { RemoteInboundEvent } from './types';
 
 const AuditEntrySchema = z.object({
   timestamp: z.number().int().nonnegative(),
-  channel: z.enum(['fake', 'telegram', 'whatsapp']),
+  channel: z.enum(['fake', 'telegram']),
   action: z.string().min(1).max(80),
   senderHash: z.string().length(12),
   chatHash: z.string().length(12),

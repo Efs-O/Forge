@@ -289,13 +289,12 @@ describe('the in-memory half: open tabs and recent history', () => {
 
   it('uses live remote bindings for cross-field and excluded badge terms', async () => {
     const chat = conversation('phone', 'Server', 1, [{ role: 'user', content: 'model loaded' }]);
-    let channel = 'telegram';
+    const channel = 'telegram';
     const bridge = makeSearch(session([], [chat]), { originChannelOf: () => channel });
     query(bridge, { query: 'telegram model' });
     await waitFor(() => latestResult()?.complete === true, 'badge search never finished');
     expect(latestResult()?.ids).toEqual(['phone']);
-    channel = 'whatsapp';
-    query(bridge, { query: 'server -whatsapp', requestId: 2 });
+    query(bridge, { query: 'server -telegram', requestId: 2 });
     await waitFor(() => latestResult()?.requestId === 2 && latestResult()?.complete === true, 'badge exclusion never finished');
     expect(latestResult()?.ids).toEqual([]);
   });

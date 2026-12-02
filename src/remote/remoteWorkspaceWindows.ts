@@ -177,9 +177,9 @@ async function workspaceCapCommand(
 }
 
 /**
- * `/workspace close <n>`: the same request a `✕` tap writes, for WhatsApp and
- * any transport without choice buttons. The number is the row the person just
- * read off `/workspace windows`, so an expired list is named as the problem.
+ * `/workspace close <n>`: the same request a `✕` tap writes, for any transport
+ * without choice buttons. The number is the row the person just read off
+ * `/workspace windows`, so an expired list is named as the problem.
  */
 async function closeWindowByNumber(
   argument: string | undefined,

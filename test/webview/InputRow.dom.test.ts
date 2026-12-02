@@ -175,16 +175,16 @@ describe('remote-control chip', () => {
   // The distinction the chip exists to make: a running transport with nobody
   // paired answers /pair and nothing else, so it must not claim to be reachable.
   it('reads waiting while a running transport has no owner', () => {
-    renderInput(false, vi.fn(), { transports: ['whatsapp'], paired: false });
+    renderInput(false, vi.fn(), { transports: ['fake'], paired: false });
     expect(chip()?.textContent).toBe('Remote');
     expect(chip()?.className).toContain('is-unpaired');
     expect(chip()?.getAttribute('title')).toContain('no owner is paired');
   });
 
   it('names every running transport in one chip, not one chip each', () => {
-    renderInput(false, vi.fn(), { transports: ['telegram', 'whatsapp'], paired: true });
+    renderInput(false, vi.fn(), { transports: ['telegram', 'fake'], paired: true });
     expect(container.querySelectorAll('#remote-chip')).toHaveLength(1);
-    expect(chip()?.getAttribute('title')).toContain('telegram · whatsapp');
+    expect(chip()?.getAttribute('title')).toContain('telegram · fake');
   });
 });
 

@@ -35,7 +35,7 @@ export const NEW_WINDOW_ROLLBACK_MS = 90_000;
 
 export interface HandoffRollbackContext {
   handoffId: string;
-  channel: 'telegram' | 'whatsapp';
+  channel: 'telegram';
   chatId: string;
   /** Display names, for a message that says where the chat actually is. */
   targetName: string;
@@ -67,7 +67,7 @@ export interface HandoffCoordinatorDeps {
   /** Gives back a lease this rollback grabbed but will not use, so the window
    *  that actually claimed the chat can have the transports. */
   releaseTransports: () => Promise<void>;
-  sendToChat: (channel: 'telegram' | 'whatsapp', chatId: string, text: string) => Promise<void>;
+  sendToChat: (channel: 'telegram', chatId: string, text: string) => Promise<void>;
   notifyLocal: (message: string) => void;
   pollIntervalMs?: number;
   /** How long the target window gets to claim before the source takes the chat

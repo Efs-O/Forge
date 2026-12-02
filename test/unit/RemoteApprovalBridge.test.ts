@@ -597,8 +597,8 @@ describe('RemoteApprovalBridge', () => {
   });
 
   /**
-   * A transport with no button affordance (WhatsApp) keeps the old behaviour:
-   * the keyboard is retracted, not greyed out.
+   * A transport with no button affordance keeps the old behaviour: the keyboard
+   * is retracted, not greyed out.
    */
   it('falls back to retracting the keyboard on a channel that cannot grey a button', async () => {
     const retracted: Array<{ chatId: string; correlationId: string }> = [];

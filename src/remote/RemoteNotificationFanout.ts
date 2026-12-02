@@ -6,8 +6,8 @@ import type { RemoteOutboxDelivery } from './RemoteOutboxDelivery';
 
 export interface NotificationFanoutDeps {
   store: RemoteRequestStore;
-  /** This transport's name. Filtering by it is what keeps a Telegram+WhatsApp
-   *  setup from double-delivering: each controller reaches only its own chats. */
+  /** This transport's name. Filtering by it is what keeps two transports from
+   *  double-delivering: each controller reaches only its own chats. */
   channelName: RemoteBinding['channel'];
   workspaceId: string;
   /** `notifyOutbox` is a durable write only; without this an idle outbox would

@@ -336,7 +336,7 @@ describe('/workspace windows', () => {
 
   it('answers /workspace close <row> for a transport without choice buttons', async () => {
     const store = await requestStore();
-    // A channel with no `selectionPages` at all: WhatsApp gets the typed form.
+    // A channel with no `selectionPages` at all: it gets the typed form.
     const plain = new FakeRemoteChannel();
     (plain as unknown as { selectionPages?: unknown }).selectionPages = undefined;
     const surface = fakeSurface();

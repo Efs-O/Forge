@@ -54,8 +54,9 @@ export function globalBusyReason(context: {
  * window reload does kill everything in the window.
  *
  * It is **not** filtered to the channel the command came from: `stopActive()`
- * stops every transport this window runs, so a WhatsApp turn is cut by a switch
- * asked from Telegram, and an unfiltered check is the only way to warn about it.
+ * stops every transport this window runs, so a turn answering on one transport
+ * is cut by a switch asked on another, and an unfiltered check is the only way
+ * to warn about it.
  */
 export function transportsBusyReason(context: {
   host: ForgeHostFacade;

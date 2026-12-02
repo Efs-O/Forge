@@ -35,12 +35,12 @@ describe('which turns a config reload must wait for', () => {
   });
 
   it('ignores a chat bound to a channel this window does not run', () => {
-    // The sidebar is working on a chat that happens to have a whatsapp binding.
-    // This window runs no whatsapp transport, so there is nothing here to restart
+    // The sidebar is working on a chat that happens to have a `fake` binding.
+    // This window runs no fake transport, so there is nothing here to restart
     // and no phone turn of its own to wait for.
     expect(
       remoteTurnsInFlight({
-        bindings: () => [binding('whatsapp', 'c1')],
+        bindings: () => [binding('fake', 'c1')],
         streamingConversationIds: ['c1'],
         requestChains: [],
         activeChannels: ['telegram'],

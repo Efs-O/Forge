@@ -328,10 +328,6 @@ describe('a chat bound to a phone conversation', () => {
     expect(row.title).toBe('Maya engine status');
   });
 
-  it('badges WhatsApp its own way', () => {
-    expect(chatRowView({ title: 'x', origin_channel: 'whatsapp' }).badge.label).toBe('WhatsApp');
-  });
-
   it('a channel the panel does not show leaves the row as You', () => {
     // `fake` is the test transport. The host drops a value like this before it
     // reaches a row, and a row that did receive one still says You: nothing

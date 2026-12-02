@@ -84,7 +84,7 @@ export async function prepareRemoteWorkspaceSwitch(
   );
   const rollback = {
     handoffId,
-    channel: deps.channel as 'telegram' | 'whatsapp',
+    channel: deps.channel as 'telegram',
     chatId: deps.chatId,
     mode: deps.mode,
     targetName: target.display_name,
@@ -173,8 +173,8 @@ export function switchWorkspacePreflight(
   const outcome = preflightRemoteWorkspaceSwitch({
     targetPath: target.path,
     // Telegram is the only transport, so it is the one the target window must
-    // have on. A handoff record from the retired `whatsapp` channel has no
-    // config key of its own to check.
+    // have on. A handoff record an older build wrote for a retired transport
+    // never reaches this check: the store drops those rows when it loads.
     channel: 'telegram',
     globalStoragePath: deps.globalStoragePath,
     ...(deps.userConfigFileSetting ? { userConfigFileSetting: deps.userConfigFileSetting() } : {}),

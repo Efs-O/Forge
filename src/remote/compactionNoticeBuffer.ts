@@ -15,8 +15,8 @@ import type { RemoteController } from './RemoteController';
  *   ahead of the answer it would otherwise overtake.
  *
  * The buffer is per-controller (per transport) and per-conversation within it:
- * Telegram and WhatsApp can observe the same conversation concurrently, and two
- * conversations on one transport must not merge their counts.
+ * two conversations on one transport must not merge their counts, and a second
+ * transport observing the same chat must not report it twice either.
  *
  * Disposal drops any pending count: the buffer is a display convenience, not a
  * durable obligation. If the transport stops with a count still buffered, the

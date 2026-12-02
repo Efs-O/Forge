@@ -342,10 +342,8 @@ export function createRemoteWindowWatch(input: RemoteWindowWatchInput): RemoteWi
         send: async (channel, chatId, text) => {
           // An aborted watch is not a window that can still message anybody.
           if (signal.aborted) throw new Error('this window is closing');
-          const transport =
-            channel === 'whatsapp'
-              ? handoff.manager.get('whatsapp')
-              : handoff.manager.get('telegram');
+          // Telegram is the only transport a close result can be reported on.
+          const transport = handoff.manager.get('telegram');
           if (!transport) throw new Error(`no ${channel} transport to report on`);
           await transport.channel.send(chatId, text);
         },

@@ -57,7 +57,7 @@ export const CloseRequestSchema = z.object({
   windowId: z.string().regex(/^\d+-\d+$/u),
   /** Who asked, so the target can prune this once the asking window is gone. */
   requester: z.object({ pid: z.number().int(), startedAt: z.number() }),
-  channel: z.enum(['fake', 'telegram', 'whatsapp']),
+  channel: z.enum(['fake', 'telegram']),
   chatId: z.string().min(1),
   requestedAt: z.number(),
 });
@@ -68,7 +68,7 @@ export const CloseResultSchema = z.object({
   /** `unknown` is the honest answer for a window Forge could not confirm; it is never written as success. */
   outcome: z.enum(['closed', 'refused', 'unknown']),
   detail: z.string().min(1).max(400).optional(),
-  channel: z.enum(['fake', 'telegram', 'whatsapp']),
+  channel: z.enum(['fake', 'telegram']),
   chatId: z.string().min(1),
   writtenAt: z.number(),
 });

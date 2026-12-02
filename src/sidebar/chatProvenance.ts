@@ -72,18 +72,19 @@ export function chatRowView(item: ChatProvenance): { title: string; badge: RowBa
   // opened it — and it is not an agent chat either, so it names the channel
   // rather than a model. The tooltip says what the badge actually means: a row
   // a person picked with `/chat` is bound too, so the badge may not claim the
-  // phone started it. An unknown channel (`fake` is the test transport's) falls
-  // through to `You`, because nothing here proves otherwise.
-  if (item.origin_channel === 'telegram' || item.origin_channel === 'whatsapp') {
-    const channel = item.origin_channel;
-    const label = channel === 'telegram' ? 'Telegram' : 'WhatsApp';
+  // phone started it. Telegram is the only channel that can badge, and a
+  // binding an older build wrote for a retired transport is gone before this
+  // is asked, so such a row reads `You`. An unknown channel (`fake` is the
+  // test transport's) falls through for the same reason: nothing here proves
+  // otherwise.
+  if (item.origin_channel === 'telegram') {
     return {
       title: item.title,
       badge: {
-        label,
+        label: 'Telegram',
         kind: 'agent',
-        agentClass: `history-row-badge-${channel}`,
-        tooltip: `Bound to a ${label} chat`,
+        agentClass: 'history-row-badge-telegram',
+        tooltip: 'Bound to a Telegram chat',
       },
     };
   }
@@ -104,8 +105,6 @@ export function withOriginChannel<T extends { id: string }>(
   if (!originChannelOf) return rows;
   return rows.map((row): T & { origin_channel?: RemoteOriginChannel } => {
     const channel = originChannelOf(row.id);
-    return channel === 'telegram' || channel === 'whatsapp'
-      ? { ...row, origin_channel: channel }
-      : row;
+    return channel === 'telegram' ? { ...row, origin_channel: channel } : row;
   });
 }

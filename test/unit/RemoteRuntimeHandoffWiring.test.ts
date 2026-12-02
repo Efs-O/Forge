@@ -128,8 +128,8 @@ describe('buildRemoteRuntimeHandoff', () => {
 
     // A transport started after the build is visible, so `activeTransports` is
     // the manager and not a name list copied at construction.
-    names.push('whatsapp');
-    expect(bundle.handoff.activeTransports()).toEqual(['telegram', 'whatsapp']);
+    names.push('fake');
+    expect(bundle.handoff.activeTransports()).toEqual(['telegram', 'fake']);
 
     expect(await bundle.handoff.stopTransports()).toBeUndefined();
     expect(stopActive).toHaveBeenCalledTimes(1);

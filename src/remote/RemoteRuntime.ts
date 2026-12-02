@@ -188,7 +188,7 @@ export class RemoteRuntime {
     });
   }
 
-  beginPairing(channel: 'telegram' | 'whatsapp'): string {
+  beginPairing(channel: 'telegram'): string {
     if (this.options.hostedElsewhere) throw new Error(this.options.hostedElsewhere);
     if (!this.manager.has(channel)) {
       throw new Error(`Forge remote ${channel} is not running.`);
@@ -196,25 +196,21 @@ export class RemoteRuntime {
     return this.auth.beginPairing(channel);
   }
 
-  async unpair(channel: 'telegram' | 'whatsapp'): Promise<void> {
+  async unpair(channel: 'telegram'): Promise<void> {
     await this.auth.unpair(channel);
     this.manager.get(channel)?.controller.forgetChannel(channel);
   }
 
-  createTotpEnrollmentSecret(channel: 'telegram' | 'whatsapp'): Promise<string> {
+  createTotpEnrollmentSecret(channel: 'telegram'): Promise<string> {
     if (!this.manager.has(channel)) throw new Error(`Forge remote ${channel} is not running.`);
     return this.auth.createTotpEnrollmentSecret(channel);
   }
 
-  confirmTotpEnrollment(
-    channel: 'telegram' | 'whatsapp',
-    secret: string,
-    code: string,
-  ): Promise<void> {
+  confirmTotpEnrollment(channel: 'telegram', secret: string, code: string): Promise<void> {
     return this.auth.confirmTotpEnrollment(channel, secret, code);
   }
 
-  disableTotp(channel: 'telegram' | 'whatsapp'): Promise<void> {
+  disableTotp(channel: 'telegram'): Promise<void> {
     return this.auth.disableTotp(channel);
   }
 

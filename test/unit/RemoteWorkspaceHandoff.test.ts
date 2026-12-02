@@ -298,7 +298,8 @@ describe('records one build writes and another reads', () => {
    * The record shape a window that has not reloaded yet still parses: the same
    * fields with no `mode`. Written out here rather than derived from the live
    * schema, because the point of the test is what the *other* build accepts,
-   * not what this one exports.
+   * not what this one exports — its channel enum included, which still names
+   * the transport this build retired.
    */
   const olderWindowRecordSchema = z.object({
     id: z.string(),

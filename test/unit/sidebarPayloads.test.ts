@@ -253,10 +253,10 @@ describe('buildSessionSyncMessage phone badge', () => {
   });
 
   it('badges only the conversation the binding names, never its neighbours', () => {
-    const msg = syncWith((id) => (id === 'h' ? 'whatsapp' : undefined));
+    const msg = syncWith((id) => (id === 'h' ? 'telegram' : undefined));
     expect(msg.tabs.map((row) => row.origin_channel)).toEqual([undefined, undefined, undefined]);
     expect(msg.archived.map((row) => row.origin_channel)).toEqual([undefined]);
-    expect(msg.history.map((row) => row.origin_channel)).toEqual(['whatsapp']);
+    expect(msg.history.map((row) => row.origin_channel)).toEqual(['telegram']);
   });
 
   it('drops a channel the panel cannot show, and badges nothing when no reader was given', () => {

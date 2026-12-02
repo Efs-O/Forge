@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
-const ChannelSchema = z.enum(['fake', 'telegram', 'whatsapp']);
+/** The channels live code knows: `fake` is the test transport. */
+const ChannelSchema = z.enum(['fake', 'telegram']);
 
 const RequestSchema = z.object({
   id: z.string(),

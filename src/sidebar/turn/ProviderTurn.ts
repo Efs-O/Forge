@@ -42,7 +42,7 @@ export interface ProviderTurnContext {
   checkpoints: CheckpointStack;
   events: SidebarProviderEvents;
   secrets?: vscode.SecretStorage;
-  /** Mirrors visible progress to remote surfaces (Telegram, WhatsApp). */
+  /** Mirrors visible progress to remote surfaces (Telegram). */
   emitAgentProgress: (event: AgentProgressEvent) => void;
   commitUserPrompt: (
     conv: ConversationRuntime,

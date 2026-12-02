@@ -227,8 +227,9 @@ export async function switchWorkspaceCommand(
   // window, so it is blocked by anything running in it (`globalBusyReason`:
   // typed-in turns, jobs, delegated agents). `new-window` only stops the
   // transports, which cancel the conversations bound to this workspace and
-  // nothing else — but they stop **every** channel, so a WhatsApp turn is cut
-  // by a switch asked from Telegram and must be warned about here too.
+  // nothing else — but they stop **every** channel, so a turn answering on one
+  // transport is cut by a switch asked on another and must be warned about here
+  // too.
   const blocked =
     mode === 'new-window'
       ? transportsBusyReason({

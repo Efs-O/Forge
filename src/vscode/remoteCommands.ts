@@ -167,7 +167,7 @@ export function registerRemoteCommands(
 
 async function enrollTotp(
   runtime: RemoteRuntime,
-  channel: 'telegram' | 'whatsapp',
+  channel: 'telegram',
   reset: boolean,
 ): Promise<void> {
   let panel: vscode.WebviewPanel | undefined;

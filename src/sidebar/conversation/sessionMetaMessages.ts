@@ -49,7 +49,7 @@ export interface SessionTabMeta {
    * The remote chat this conversation is bound to, read from the binding list
    * the eviction gate already consults — not a field of the conversation, and
    * never written anywhere. It answers "did this chat arrive on a phone", and
-   * the panel badges it Telegram or WhatsApp. A chat a person later picked with
+   * the panel badges it Telegram. A chat a person later picked with
    * `/chat` is bound too, so the badge says what is bound, not how it began.
    */
   origin_channel?: RemoteOriginChannel;

@@ -80,8 +80,8 @@ describe('window-scoped fan-out', () => {
       conversationId: 'conv-1',
     });
     await state.setBinding({
-      channel: 'whatsapp',
-      chatId: 'chat-w',
+      channel: 'fake',
+      chatId: 'chat-f',
       workspaceId: 'ws',
       conversationId: 'conv-1',
     });

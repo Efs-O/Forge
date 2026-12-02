@@ -363,7 +363,7 @@ export class RemoteTransportManager {
       try {
         await transport.lease.release();
       } finally {
-        this.store.setClaimOwner(name as 'telegram' | 'whatsapp', undefined);
+        this.store.setClaimOwner(name as 'telegram', undefined);
       }
     }
   }
