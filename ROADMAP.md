@@ -11,7 +11,7 @@ in the code.
 
 1. **CLI delegation has no rollback checkpoint.** Direct CLI chat snapshots the
    workspace before the CLI starts (`snapshotWorkspaceBefore` in
-   `src/agents/WorkspaceCheckpoint.ts`, called only from
+   `src/cliAgents/WorkspaceCheckpoint.ts`, called only from
    `src/agentLinks/askAgentService.ts`). `runCliDelegation` in
    `src/delegation/CliDelegationRunner.ts` does not, even though the delegate
    runs unrestricted and `ask_local_agent` encourages handing it

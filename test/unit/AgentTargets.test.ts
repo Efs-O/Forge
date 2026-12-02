@@ -26,7 +26,7 @@ vi.mock('../../src/agentMesh/state/codexDiscovery', () => ({
   },
 }));
 vi.mock('../../src/agentMesh/bus/claudePeer', () => ({ readClaudeSessions: mocks.claude }));
-vi.mock('../../src/agents/resolveCliExecutable', () => ({
+vi.mock('../../src/cliAgents/resolveCliExecutable', () => ({
   resolveCliExecutable: async () => 'codex',
 }));
 

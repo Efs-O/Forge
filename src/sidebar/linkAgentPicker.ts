@@ -1,7 +1,7 @@
 import * as vscode from 'vscode';
 import { CodexDiscovery, type DiscoveredThread } from '../agentMesh/state/codexDiscovery';
 import { readClaudeSessions, type ClaudeSession } from '../agentMesh/bus/claudePeer';
-import { resolveCliExecutable } from '../agents/resolveCliExecutable';
+import { resolveCliExecutable } from '../cliAgents/resolveCliExecutable';
 import {
   findBySession,
   parseAgentIdentity,

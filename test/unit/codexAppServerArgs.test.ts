@@ -3,7 +3,7 @@ import {
   codexAppServerArgs,
   codexThreadResumeParams,
   codexThreadStartParams,
-} from '../../src/agents/codexAppServerArgs';
+} from '../../src/cliAgents/codexAppServerArgs';
 
 describe('codexAppServerArgs', () => {
   it('is byte-identical to today when no effort is set (Side change A)', () => {

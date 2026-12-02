@@ -1,7 +1,7 @@
 import * as childProcess from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
-import { withWindowsPath } from '../agents/windowsUserPath';
+import { withWindowsPath } from '../cliAgents/windowsUserPath';
 
 /** Injectable PATH probe for locating Git Bash without ever resolving System32\bash.exe. */
 export interface RunnerProbe {
@@ -16,7 +16,7 @@ export interface RunnerProbe {
 
 /** The repo's only synchronous `where.exe` probe. Both consumers take it from
  *  here: `resolveGitBash` below, and `defaultWhichOnPath` in
- *  `src/agents/windowsCmdShim.ts` for the Node that runs an npm shim's script.
+ *  `src/cliAgents/windowsCmdShim.ts` for the Node that runs an npm shim's script.
  *  `INFO:` lines are dropped because `where` prints them on stdout when it finds
  *  nothing (exit 1, `INFO: Could not find files for the given pattern(s).`,
  *  verified against the real program 2026-10-26) and they are not matches. */

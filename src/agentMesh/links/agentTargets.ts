@@ -2,7 +2,7 @@ import { randomUUID } from 'crypto';
 import * as path from 'path';
 import { CodexDiscovery } from '../state/codexDiscovery';
 import { readClaudeSessions } from '../bus/claudePeer';
-import { resolveCliExecutable } from '../../agents/resolveCliExecutable';
+import { resolveCliExecutable } from '../../cliAgents/resolveCliExecutable';
 import type { ForgeConfig } from '../../config/types';
 import type { AgentKind } from './chatAgentLinks';
 

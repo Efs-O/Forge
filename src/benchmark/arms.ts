@@ -4,8 +4,8 @@ import { injectSystemPrompt } from '../llm/SystemPromptInjector';
 import { TemplateEngine } from '../llm/TemplateEngine';
 import { mergeSampling } from '../llm/SamplingMerge';
 import type { ChatMessage, ToolCall, ToolDefinition } from '../llm/types';
-import { CliAgentDriver } from '../agents/CliAgentDriver';
-import type { CliAgentName, CliAgentRunStatus } from '../agents/types';
+import { CliAgentDriver } from '../cliAgents/CliAgentDriver';
+import type { CliAgentName, CliAgentRunStatus } from '../cliAgents/types';
 import type { BenchmarkToolHost } from './toolHost';
 
 export interface QwenUsage {

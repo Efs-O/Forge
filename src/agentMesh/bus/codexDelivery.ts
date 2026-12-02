@@ -3,8 +3,8 @@ import {
   spawnCliProcess,
   terminateProcessTree,
   waitForCliProcessExit,
-} from '../../agents/cliProcess';
-import { resolveCliExecutable } from '../../agents/resolveCliExecutable';
+} from '../../cliAgents/cliProcess';
+import { resolveCliExecutable } from '../../cliAgents/resolveCliExecutable';
 
 /** `codex queue` only hands the message to the open session; it returns fast. */
 const QUEUE_TIMEOUT_MS = 30_000;

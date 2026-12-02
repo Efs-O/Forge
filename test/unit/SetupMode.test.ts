@@ -4,7 +4,7 @@ import {
   setupPlaceholderHtml,
   SETUP_AGENT_LABELS,
 } from '../../src/sidebar/SetupMode';
-import type { CliAgentName } from '../../src/agents/types';
+import type { CliAgentName } from '../../src/cliAgents/types';
 
 describe('setup placeholder webview', () => {
   it('uses its single acquired VS Code API instance for both buttons', () => {

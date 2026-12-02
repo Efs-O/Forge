@@ -1,6 +1,6 @@
 import * as os from 'os';
 import { describe, expect, it, vi } from 'vitest';
-import { spawnCliProcess, terminateProcessTree } from '../../src/agents/cliProcess';
+import { spawnCliProcess, terminateProcessTree } from '../../src/cliAgents/cliProcess';
 import { TEST_BASH } from '../support/bash';
 
 /**

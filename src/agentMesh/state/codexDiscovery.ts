@@ -1,13 +1,17 @@
 import * as readline from 'readline';
 import { z } from 'zod';
-import { collectStderrTail } from '../../agents/CliAgentDriver';
+import { collectStderrTail } from '../../cliAgents/CliAgentDriver';
 import {
   spawnCliProcess,
   terminateProcessTree,
   waitForCliProcessExit,
-} from '../../agents/cliProcess';
-import { codexAppServerArgs } from '../../agents/codexAppServerArgs';
-import { JsonRpcPending, JsonRpcResponseError, routeJsonRpcLine } from '../../agents/jsonRpcStdio';
+} from '../../cliAgents/cliProcess';
+import { codexAppServerArgs } from '../../cliAgents/codexAppServerArgs';
+import {
+  JsonRpcPending,
+  JsonRpcResponseError,
+  routeJsonRpcLine,
+} from '../../cliAgents/jsonRpcStdio';
 
 /**
  * Codex session discovery (AGENT_MESH_PLAN §0, P4).

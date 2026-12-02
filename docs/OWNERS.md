@@ -204,8 +204,8 @@ overlaps with an existing owner, extend the owner instead.
 | Bounded peer HTTP transport (one deadline, uncertain answers) | `src/agentMesh/bus/peerHttp.ts` |
 | This window's own bus identity (window id, bus root) | `src/agentMesh/bus/selfWindow.ts` |
 | `AgentRoutesDeps` + `AgentRelayResult` (the route dependency contract) | `src/backend/agentRoutesDeps.ts` |
-| Copilot one-shot CLI argv and output parsing | `src/agents/adapters/copilotAdapter.ts` |
-| Antigravity (`agy`) one-shot CLI argv and JSON output parsing | `src/agents/adapters/antigravityAdapter.ts` |
+| Copilot one-shot CLI argv and output parsing | `src/cliAgents/adapters/copilotAdapter.ts` |
+| Antigravity (`agy`) one-shot CLI argv and JSON output parsing | `src/cliAgents/adapters/antigravityAdapter.ts` |
 | Conversation titles: placeholder + derive + `title_source` | `src/sidebar/conversationTitle.ts`       |
 | Host-facing conversation summary (title, counts, `titleSource`) | `src/sidebar/hostConversationSummary.ts` (types in `ForgeHostFacade.ts`) |
 | Image content parts: count/strip/age out             | `src/sidebar/imageParts.ts`              |
@@ -434,22 +434,22 @@ overlaps with an existing owner, extend the owner instead.
 
 ## CLI agent lifecycle
 
-| Concern                                              | Owner                                 |
-| ---------------------------------------------------- | ------------------------------------- |
-| Shared CLI spawn and process-tree cleanup            | `src/agents/cliProcess.ts`            |
-| One-shot delegation CLI execution                    | `src/agents/CliAgentDriver.ts`        |
-| Warm direct-chat CLI process lifecycle               | `src/agents/CliAgentSession.ts`       |
-| Warm CLI start gating and failure reporting          | `src/agents/cliStartFailure.ts`      |
-| Codex app-server JSON-RPC session                    | `src/agents/CodexAppServerSession.ts` |
-| JSON-RPC-over-stdio framing + correlation            | `src/agents/jsonRpcStdio.ts`          |
-| Codex turn text assembly + de-duplication            | `src/agents/codexTurnText.ts`         |
-| Codex app-server sandbox launch flags                | `src/agents/codexAppServerArgs.ts`    |
-| Conversation/model ownership, cap, and idle eviction | `src/agents/CliSessionRegistry.ts`    |
-| Direct-chat CLI run (cold + warm) and task text      | `src/agents/CliChatRunner.ts`         |
-| Codex approval decisions (bounded autonomy)          | `src/agents/CodexApprovalPolicy.ts`   |
-| Pre-run disk checkpoint for full-access CLIs         | `src/agents/WorkspaceCheckpoint.ts`   |
-| Windows `.cmd` shim quoting + Node launcher          | `src/agents/windowsCmdShim.ts`        |
-| Windows PATH refresh for CLI spawns                  | `src/agents/windowsUserPath.ts`       |
+| Concern                                              | Owner                                    |
+| ---------------------------------------------------- | ---------------------------------------- |
+| Shared CLI spawn and process-tree cleanup            | `src/cliAgents/cliProcess.ts`            |
+| One-shot delegation CLI execution                    | `src/cliAgents/CliAgentDriver.ts`        |
+| Warm direct-chat CLI process lifecycle               | `src/cliAgents/CliAgentSession.ts`       |
+| Warm CLI start gating and failure reporting          | `src/cliAgents/cliStartFailure.ts`      |
+| Codex app-server JSON-RPC session                    | `src/cliAgents/CodexAppServerSession.ts` |
+| JSON-RPC-over-stdio framing + correlation            | `src/cliAgents/jsonRpcStdio.ts`          |
+| Codex turn text assembly + de-duplication            | `src/cliAgents/codexTurnText.ts`         |
+| Codex app-server sandbox launch flags                | `src/cliAgents/codexAppServerArgs.ts`    |
+| Conversation/model ownership, cap, and idle eviction | `src/cliAgents/CliSessionRegistry.ts`    |
+| Direct-chat CLI run (cold + warm) and task text      | `src/cliAgents/CliChatRunner.ts`         |
+| Codex approval decisions (bounded autonomy)          | `src/cliAgents/CodexApprovalPolicy.ts`   |
+| Pre-run disk checkpoint for full-access CLIs         | `src/cliAgents/WorkspaceCheckpoint.ts`   |
+| Windows `.cmd` shim quoting + Node launcher          | `src/cliAgents/windowsCmdShim.ts`        |
+| Windows PATH refresh for CLI spawns                  | `src/cliAgents/windowsUserPath.ts`       |
 
 ## Backend
 
@@ -540,15 +540,15 @@ overlaps with an existing owner, extend the owner instead.
 
 ## CLI Agents (`provider: cli` — F7/§2.4)
 
-| Concern                                              | Owner                                  |
-| ---------------------------------------------------- | -------------------------------------- |
-| Shared types (adapter contract, event/result shapes) | `src/agents/types.ts`                  |
-| Spawn/stream/cancel/timeout lifecycle                | `src/agents/CliAgentDriver.ts`         |
-| PATH/absolute-path executable resolution             | `src/agents/resolveCliExecutable.ts`   |
-| Structured driver error type                         | `src/agents/CliAgentError.ts`          |
-| Per-CLI adapter registry                             | `src/agents/adapters/index.ts`         |
-| Claude Code stream-json adapter                      | `src/agents/adapters/claudeAdapter.ts` |
-| Codex JSONL adapter                                  | `src/agents/adapters/codexAdapter.ts`  |
+| Concern                                              | Owner                                     |
+| ---------------------------------------------------- | ----------------------------------------- |
+| Shared types (adapter contract, event/result shapes) | `src/cliAgents/types.ts`                  |
+| Spawn/stream/cancel/timeout lifecycle                | `src/cliAgents/CliAgentDriver.ts`         |
+| PATH/absolute-path executable resolution             | `src/cliAgents/resolveCliExecutable.ts`   |
+| Structured driver error type                         | `src/cliAgents/CliAgentError.ts`          |
+| Per-CLI adapter registry                             | `src/cliAgents/adapters/index.ts`         |
+| Claude Code stream-json adapter                      | `src/cliAgents/adapters/claudeAdapter.ts` |
+| Codex JSONL adapter                                  | `src/cliAgents/adapters/codexAdapter.ts`  |
 
 ## LLM / Inference
 

@@ -1,6 +1,6 @@
 import { spawn, type ChildProcess } from 'child_process';
 import { access } from 'fs/promises';
-import { terminateProcessTree } from '../agents/cliProcess';
+import { terminateProcessTree } from '../cliAgents/cliProcess';
 import type { WhisperCppOptions } from './WhisperCppRunner';
 import { abortableSleep } from '../util/abortableSleep';
 

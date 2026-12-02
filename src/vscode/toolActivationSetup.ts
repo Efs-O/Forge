@@ -6,7 +6,7 @@ import { registerActiveBackendPool } from '../backend/activeBackendPool';
 import { BackendPool } from '../backend/BackendPool';
 import type { ControlServer } from '../backend/ControlServer';
 import { EmbeddingBackend } from '../backend/EmbeddingBackend';
-import { CliSessionRegistry, cliSessionRegistryFromConfig } from '../agents/CliSessionRegistry';
+import { CliSessionRegistry, cliSessionRegistryFromConfig } from '../cliAgents/CliSessionRegistry';
 import { IndexManager } from '../search/IndexManager';
 import { createSkillsService } from '../skills/createSkillsService';
 import { renderPdfPages } from '../documents/pdfRenderer';

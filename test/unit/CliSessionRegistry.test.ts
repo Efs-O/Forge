@@ -1,13 +1,13 @@
 import * as path from 'path';
 import { describe, expect, it, vi } from 'vitest';
-import { CliAgentSession } from '../../src/agents/CliAgentSession';
+import { CliAgentSession } from '../../src/cliAgents/CliAgentSession';
 import {
   CliSessionCapacityError,
   CliSessionRegistry,
   cliSessionRegistryFromConfig,
   type WarmCliSession,
-} from '../../src/agents/CliSessionRegistry';
-import type { CliAgentRunResult } from '../../src/agents/types';
+} from '../../src/cliAgents/CliSessionRegistry';
+import type { CliAgentRunResult } from '../../src/cliAgents/types';
 
 const fixture = path.resolve(__dirname, '../fixtures/fake-claude-cli.mjs');
 const options = {

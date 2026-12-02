@@ -3,8 +3,8 @@ import { askSelectedAgent } from './selectedAgentAsk';
 import type { ForgeConfig } from '../../config/types';
 import type { AgentLinksConfig } from '../../config/agentBusSchema';
 import type { CheckpointSession } from '../../checkpoint/CheckpointStack';
-import { snapshotWorkspaceBefore } from '../../agents/WorkspaceCheckpoint';
-import { DEFAULT_MAX_CLI_AGENTS } from '../../agents/CliSessionRegistry';
+import { snapshotWorkspaceBefore } from '../../cliAgents/WorkspaceCheckpoint';
+import { DEFAULT_MAX_CLI_AGENTS } from '../../cliAgents/CliSessionRegistry';
 import { unattendedCliRefusal } from '../../jobs/cliAgentGate';
 import { MAX_SUBJECT_CHARS, validateRequest, type AskAgentRequest } from './askAgentRequest';
 import {

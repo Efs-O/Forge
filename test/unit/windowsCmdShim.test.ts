@@ -7,14 +7,14 @@ import {
   spawnCliProcess,
   waitForCliProcessExit,
   type CliInvocationDeps,
-} from '../../src/agents/cliProcess';
+} from '../../src/cliAgents/cliProcess';
 import {
   buildWindowsCmdShellInvocation,
   needsWindowsCmdShellWrap,
   quoteWindowsArg,
   resolveShimNodeExecutable,
   unwrapNpmCmdShim,
-} from '../../src/agents/windowsCmdShim';
+} from '../../src/cliAgents/windowsCmdShim';
 
 describe('needsWindowsCmdShellWrap', () => {
   it('flags .cmd and .bat shims', () => {

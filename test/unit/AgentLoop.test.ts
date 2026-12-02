@@ -12,7 +12,7 @@ import { ToolRegistry } from '../../src/tools/ToolRegistry';
 import { makeWebFetchTool } from '../../src/tools/fetchTool';
 import { unattendedConversations } from '../../src/sidebar/unattendedConversations';
 import { partialToolPath } from '../../src/sidebar/toolCallProgress';
-import type { CliAgentDriver } from '../../src/agents/CliAgentDriver';
+import type { CliAgentDriver } from '../../src/cliAgents/CliAgentDriver';
 import type { AgentProgressEvent } from '../../src/sidebar/AgentProgress';
 import { fakeClaudeCli } from '../support/fakeCli';
 import * as path from 'path';

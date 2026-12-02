@@ -10,9 +10,9 @@
 import type { ModelConfig } from '../config/types';
 import type { AttachmentData, HostToWebview } from './messageBridge';
 import type { ConversationRuntime } from './sessionTypes';
-import type { CliAgentDriver } from '../agents/CliAgentDriver';
-import type { CliSessionRegistry } from '../agents/CliSessionRegistry';
-import { prepareCliChatAgent, runCliChat, runWarmCliChat } from '../agents/CliChatRunner';
+import type { CliAgentDriver } from '../cliAgents/CliAgentDriver';
+import type { CliSessionRegistry } from '../cliAgents/CliSessionRegistry';
+import { prepareCliChatAgent, runCliChat, runWarmCliChat } from '../cliAgents/CliChatRunner';
 import { recordModelUsage } from './modelManager/usageTracker';
 import type { SidebarProviderEvents } from './AgentLoop';
 import type { TurnLifecycle } from './TurnLifecycle';

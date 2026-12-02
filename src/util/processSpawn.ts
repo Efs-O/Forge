@@ -1,6 +1,6 @@
 import * as child_process from 'child_process';
 import * as fs from 'fs';
-import { terminateCliProcessTree } from '../agents/cliProcess';
+import { terminateCliProcessTree } from '../cliAgents/cliProcess';
 import { protectProcessTree } from './windowsJobKeeper';
 import { RollingOutputCap } from './outputCap';
 

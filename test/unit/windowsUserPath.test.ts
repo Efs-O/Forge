@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { refreshWindowsPath, withWindowsPath } from '../../src/agents/windowsUserPath';
+import { refreshWindowsPath, withWindowsPath } from '../../src/cliAgents/windowsUserPath';
 
 /**
  * Windows builds a logon PATH from two registry keys, machine then user. These

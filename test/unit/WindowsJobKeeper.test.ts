@@ -3,7 +3,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { spawn, type ChildProcess } from 'child_process';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { signalWindowsTree } from '../../src/agents/cliProcess';
+import { signalWindowsTree } from '../../src/cliAgents/cliProcess';
 import { BackgroundExecutionManager } from '../../src/tools/BackgroundExecutionManager';
 import { BackgroundRegistry } from '../../src/tools/backgroundRegistry';
 import {

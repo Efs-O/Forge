@@ -13,11 +13,11 @@ import { queueToCodex } from '../../src/agentMesh/bus/codexDelivery';
  */
 const spawned = vi.hoisted(() => vi.fn());
 
-vi.mock('../../src/agents/resolveCliExecutable', () => ({
+vi.mock('../../src/cliAgents/resolveCliExecutable', () => ({
   resolveCliExecutable: async () => 'codex',
 }));
 
-vi.mock('../../src/agents/cliProcess', () => ({
+vi.mock('../../src/cliAgents/cliProcess', () => ({
   spawnCliProcess: (options: { args: readonly string[] }) => {
     spawned(options);
     // A `codex queue` that never returns: the process is up, the daemon has

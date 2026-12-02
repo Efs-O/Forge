@@ -1,7 +1,7 @@
 import { spawn } from 'child_process';
 import * as path from 'path';
 import * as vscode from 'vscode';
-import { terminateCliProcessTree } from '../agents/cliProcess';
+import { terminateCliProcessTree } from '../cliAgents/cliProcess';
 import { respacedExistingDir } from '../util/respacedPath';
 import { protectProcessTree, warmWindowsJobKeeper } from '../util/windowsJobKeeper';
 import { ShellOutputCollector } from './shellOutput';

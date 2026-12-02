@@ -13,7 +13,7 @@ vi.mock('../../src/agentMesh/state/codexDiscovery', () => ({
   },
 }));
 
-vi.mock('../../src/agents/resolveCliExecutable', () => ({
+vi.mock('../../src/cliAgents/resolveCliExecutable', () => ({
   resolveCliExecutable: vi.fn(async () => '/usr/bin/codex'),
 }));
 

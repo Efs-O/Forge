@@ -2,8 +2,8 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { buildCliChatTask, buildCliResumeTask, runCliChat } from '../../src/agents/CliChatRunner';
-import type { CliAgentDriver } from '../../src/agents/CliAgentDriver';
+import { buildCliChatTask, buildCliResumeTask, runCliChat } from '../../src/cliAgents/CliChatRunner';
+import type { CliAgentDriver } from '../../src/cliAgents/CliAgentDriver';
 
 const roots: string[] = [];
 

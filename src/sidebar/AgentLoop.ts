@@ -39,8 +39,8 @@ import type { ApprovalAnswerSource, ApprovalDecision } from './approvalMessages'
 import type { ToolApprovalSink, ToolApprovalRequestEvent } from './ToolApprovalService';
 import { recordModelUsage } from './modelManager/usageTracker';
 import type { AgentProgressEvent, AgentProgressListener } from './AgentProgress';
-import { CliAgentDriver } from '../agents/CliAgentDriver';
-import { CliSessionRegistry, cliSessionRegistryFromConfig } from '../agents/CliSessionRegistry';
+import { CliAgentDriver } from '../cliAgents/CliAgentDriver';
+import { CliSessionRegistry, cliSessionRegistryFromConfig } from '../cliAgents/CliSessionRegistry';
 import { ContactPromptGate } from './contactPrompt';
 import { AgentProgressBus } from './AgentProgressBus';
 const log = getLogger();

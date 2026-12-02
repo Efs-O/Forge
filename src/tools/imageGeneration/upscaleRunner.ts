@@ -1,6 +1,6 @@
 import * as path from 'path';
 import { spawn, type ChildProcess } from 'child_process';
-import { terminateProcessTree } from '../../agents/cliProcess';
+import { terminateProcessTree } from '../../cliAgents/cliProcess';
 import { RollingOutputCap } from '../../util/outputCap';
 import { normalizeSpawnCwd } from '../../util/processSpawn';
 

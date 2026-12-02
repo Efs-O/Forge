@@ -2,7 +2,7 @@ import { randomUUID } from 'crypto';
 import { describe, expect, it, vi } from 'vitest';
 import { makeAskAgentRuntime } from '../../src/agentMesh/links/askAgentRuntime';
 import type { AgentKind, AgentLink } from '../../src/agentMesh/links/chatAgentLinks';
-import type { CliAgentDriver, CliAgentRunOptions } from '../../src/agents/CliAgentDriver';
+import type { CliAgentDriver, CliAgentRunOptions } from '../../src/cliAgents/CliAgentDriver';
 import type { ForgeConfig } from '../../src/config/types';
 
 // The stderr tail Codex printed twice on the owner's machine (2026-11-06) when

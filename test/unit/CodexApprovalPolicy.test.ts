@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { decideCodexApproval } from '../../src/agents/CodexApprovalPolicy';
+import { decideCodexApproval } from '../../src/cliAgents/CodexApprovalPolicy';
 
 describe('decideCodexApproval', () => {
   it('answers a permissions request with the requested profile, not a decision (U03-03)', () => {

@@ -1,9 +1,9 @@
 import * as path from 'path';
 import { describe, expect, it, vi } from 'vitest';
 import type { FakeCliChildBehaviour } from '../support/fakeCli';
-import { CliAgentError } from '../../src/agents/CliAgentError';
-import { CliAgentDriver } from '../../src/agents/CliAgentDriver';
-import type { CliAgentEvent } from '../../src/agents/types';
+import { CliAgentError } from '../../src/cliAgents/CliAgentError';
+import { CliAgentDriver } from '../../src/cliAgents/CliAgentDriver';
+import type { CliAgentEvent } from '../../src/cliAgents/types';
 
 /** Faked `spawnCliProcess` for the one outcome the `process.execPath` fixtures
  *  cannot produce: a program that is not there. `behaviour` unset means the
@@ -24,8 +24,8 @@ const logged = vi.hoisted(() => ({
   error: [] as string[],
 }));
 
-vi.mock('../../src/agents/cliProcess', async (importOriginal) => {
-  const real = await importOriginal<typeof import('../../src/agents/cliProcess')>();
+vi.mock('../../src/cliAgents/cliProcess', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../../src/cliAgents/cliProcess')>();
   const { fakeCliChild } = await import('../support/fakeCli');
   return {
     ...real,

@@ -1,4 +1,4 @@
-import type { CliSessionRegistry } from '../agents/CliSessionRegistry';
+import type { CliSessionRegistry } from '../cliAgents/CliSessionRegistry';
 import { clearConversationHostApprovals } from '../tools/fetchHostApprovals';
 import { clearConversationExfilState } from '../tools/exfilTaint';
 import { clearConversationFileReads } from '../agent/fileChangeReminder';

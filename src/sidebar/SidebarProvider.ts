@@ -5,7 +5,7 @@ import type { ForgeConfig } from '../config/types';
 import { expandAlias, splitModelProfile } from '../config/ConfigResolver';
 import type { HostToWebview, WebviewToHost, AttachmentData } from './messageBridge';
 import type { ConversationRuntime, SidebarRuntime } from './sessionTypes';
-import type { CliSessionRegistry } from '../agents/CliSessionRegistry';
+import type { CliSessionRegistry } from '../cliAgents/CliSessionRegistry';
 import type { HistoryArchive } from './HistoryArchive';
 import { loadSidebarSession, saveActiveConversationId, saveSidebarSession } from './sessionTypes';
 import { logDetachedRejection } from '../util/detachedPromise';

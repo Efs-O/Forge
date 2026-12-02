@@ -11,8 +11,8 @@ const fake = vi.hoisted(() => ({
   behaviour: undefined as FakeCliChildBehaviour | undefined,
 }));
 
-vi.mock('../../src/agents/cliProcess', async (importOriginal) => {
-  const real = await importOriginal<typeof import('../../src/agents/cliProcess')>();
+vi.mock('../../src/cliAgents/cliProcess', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../../src/cliAgents/cliProcess')>();
   const { fakeCliChild } = await import('../support/fakeCli');
   return {
     ...real,

@@ -23,7 +23,7 @@ Both diagnoses were correct. This plan fixes the causes.
 
 ## F1 — Codex delegation fails in every non-git workspace
 
-**Where:** `src/agents/adapters/codexAdapter.ts` → `buildArgs`
+**Where:** `src/cliAgents/adapters/codexAdapter.ts` → `buildArgs`
 
 `buildArgs` emits `exec`, the task, `--json`, `--sandbox <level>`, and an optional
 `--model`. It never emits `--skip-git-repo-check`. `codex exec` refuses to start
@@ -41,7 +41,7 @@ is meaningless for a programmatic, sandboxed, non-interactive spawn.
 
 ## F2 — Claude Code delegation can never complete (deadlock by construction)
 
-**Where:** `src/agents/adapters/claudeAdapter.ts` → `buildArgs`, and
+**Where:** `src/cliAgents/adapters/claudeAdapter.ts` → `buildArgs`, and
 `src/tools/localAgentTool.ts` → tool schema
 
 Two facts collide:
@@ -113,7 +113,7 @@ array speak for itself.
 
 ## F4 — Delegation failures are invisible
 
-**Where:** `src/agents/CliAgentDriver.ts`
+**Where:** `src/cliAgents/CliAgentDriver.ts`
 
 The driver returns structured errors (`failed to start`, non-zero exit, timeout,
 adapter-reported error) but logs none of them. Two consecutive delegation failures

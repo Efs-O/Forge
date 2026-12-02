@@ -1,6 +1,6 @@
 import * as vscode from 'vscode';
-import { resolveCliExecutable } from '../../agents/resolveCliExecutable';
-import { CliAgentDriver } from '../../agents/CliAgentDriver';
+import { resolveCliExecutable } from '../../cliAgents/resolveCliExecutable';
+import { CliAgentDriver } from '../../cliAgents/CliAgentDriver';
 import { codexThreadIsLive } from './codexThreadLiveness';
 import {
   readClaudeSessions,

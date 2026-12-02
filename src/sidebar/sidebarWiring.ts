@@ -22,7 +22,7 @@ import type { KeepUndoCodeLensProvider } from './KeepUndoCodeLens';
 import type { DiffDecorations } from './DiffDecorations';
 import type { TemplateEngine } from '../llm/TemplateEngine';
 import type { ForgeInstructionsLoader } from '../llm/ForgeInstructionsLoader';
-import type { CliSessionRegistry } from '../agents/CliSessionRegistry';
+import type { CliSessionRegistry } from '../cliAgents/CliSessionRegistry';
 import { AgentLoop, type SidebarProviderEvents } from './AgentLoop';
 import { makeAgentLoopTurnDependencies } from './turnServicesAssembly';
 import { SlashCommandHandler } from './SlashCommandHandler';

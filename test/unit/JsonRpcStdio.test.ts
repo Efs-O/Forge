@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { JsonRpcPending, routeJsonRpcLine } from '../../src/agents/jsonRpcStdio';
+import { JsonRpcPending, routeJsonRpcLine } from '../../src/cliAgents/jsonRpcStdio';
 
 describe('JsonRpcPending', () => {
   it('preserves the numeric code and exact message from an error response', async () => {

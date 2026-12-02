@@ -16,7 +16,7 @@ const logged = vi.hoisted(() => ({
   error: [] as string[],
 }));
 
-vi.mock('../../src/agents/CliChatRunner', () => ({
+vi.mock('../../src/cliAgents/CliChatRunner', () => ({
   prepareCliChatAgent,
   runCliChat,
   runWarmCliChat,
@@ -155,8 +155,8 @@ describe('CLI turn plan context', () => {
     );
 
     const modelText = cliMessages.map((message) => String(message.content)).join('\n');
-    const cliRunner = await vi.importActual<typeof import('../../src/agents/CliChatRunner')>(
-      '../../src/agents/CliChatRunner',
+    const cliRunner = await vi.importActual<typeof import('../../src/cliAgents/CliChatRunner')>(
+      '../../src/cliAgents/CliChatRunner',
     );
     const resumeTask = cliRunner.buildCliResumeTask(cliMessages, planPrompt);
     expect(modelText).not.toContain(renderPlan(items));

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { antigravityAdapter } from '../../src/agents/adapters/antigravityAdapter';
-import { getCliAdapter } from '../../src/agents/adapters';
-import { CliAgentDriver } from '../../src/agents/CliAgentDriver';
-import { inferCliAgentName, type CliParseContext } from '../../src/agents/types';
+import { antigravityAdapter } from '../../src/cliAgents/adapters/antigravityAdapter';
+import { getCliAdapter } from '../../src/cliAgents/adapters';
+import { CliAgentDriver } from '../../src/cliAgents/CliAgentDriver';
+import { inferCliAgentName, type CliParseContext } from '../../src/cliAgents/types';
 import { AgentBusConfigSchema } from '../../src/config/agentBusSchema';
 
 function fakeContext() {

@@ -3,7 +3,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { execFileSync, spawn, type ChildProcess } from 'child_process';
 import { afterAll, describe, expect, it, vi } from 'vitest';
-import { terminateProcessTree } from '../../src/agents/cliProcess';
+import { terminateProcessTree } from '../../src/cliAgents/cliProcess';
 import { runShellInForeground } from '../../src/tools/execHelpers';
 import { ShellOutputCollector } from '../../src/tools/shellOutput';
 import {

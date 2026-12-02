@@ -10,8 +10,8 @@ import {
   type SweTaskRecord,
   readManifest,
 } from './task';
-import { inferCliAgentName } from '../agents/types';
-import { resolveCliExecutable } from '../agents/resolveCliExecutable';
+import { inferCliAgentName } from '../cliAgents/types';
+import { resolveCliExecutable } from '../cliAgents/resolveCliExecutable';
 import { BENCHMARK_TOOL_NAMES } from './toolHost';
 
 export interface BenchmarkOptions {

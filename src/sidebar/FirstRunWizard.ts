@@ -41,7 +41,7 @@ import {
   type WizardExtra,
 } from './wizardExtras';
 import { markPendingLocalSetup } from './localSetupChat';
-import { resolveCliExecutable } from '../agents/resolveCliExecutable';
+import { resolveCliExecutable } from '../cliAgents/resolveCliExecutable';
 import type { ForgeConfig } from '../config/types';
 
 const OLLAMA_ENDPOINT = 'http://127.0.0.1:11434';

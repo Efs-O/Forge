@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { claudeAdapter } from '../../src/agents/adapters/claudeAdapter';
-import { codexAdapter } from '../../src/agents/adapters/codexAdapter';
-import { copilotAdapter } from '../../src/agents/adapters/copilotAdapter';
-import { inferCliAgentName } from '../../src/agents/types';
-import type { CliParseContext } from '../../src/agents/types';
+import { claudeAdapter } from '../../src/cliAgents/adapters/claudeAdapter';
+import { codexAdapter } from '../../src/cliAgents/adapters/codexAdapter';
+import { copilotAdapter } from '../../src/cliAgents/adapters/copilotAdapter';
+import { inferCliAgentName } from '../../src/cliAgents/types';
+import type { CliParseContext } from '../../src/cliAgents/types';
 
 function fakeContext() {
   const text: string[] = [];

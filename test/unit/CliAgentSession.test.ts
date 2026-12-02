@@ -1,9 +1,9 @@
 import * as path from 'path';
 import { describe, expect, it, vi } from 'vitest';
 import type { FakeCliChildBehaviour } from '../support/fakeCli';
-import { CliAgentError } from '../../src/agents/CliAgentError';
-import { CliAgentSession } from '../../src/agents/CliAgentSession';
-import type { CliAgentEvent, CliAgentRunResult } from '../../src/agents/types';
+import { CliAgentError } from '../../src/cliAgents/CliAgentError';
+import { CliAgentSession } from '../../src/cliAgents/CliAgentSession';
+import type { CliAgentEvent, CliAgentRunResult } from '../../src/cliAgents/types';
 
 /** When `on`: a kill of a live child lingers so its exit event lands first,
  *  and a kill of an already-dead child (a stale stop) waits for `gate`. */
@@ -37,8 +37,8 @@ const logged = vi.hoisted(() => ({
   error: [] as string[],
 }));
 
-vi.mock('../../src/agents/cliProcess', async (importOriginal) => {
-  const real = await importOriginal<typeof import('../../src/agents/cliProcess')>();
+vi.mock('../../src/cliAgents/cliProcess', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../../src/cliAgents/cliProcess')>();
   const { fakeCliChild } = await import('../support/fakeCli');
   return {
     ...real,

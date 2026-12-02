@@ -1,5 +1,5 @@
 import { CodexDiscovery } from '../state/codexDiscovery';
-import { resolveCliExecutable } from '../../agents/resolveCliExecutable';
+import { resolveCliExecutable } from '../../cliAgents/resolveCliExecutable';
 
 /**
  * Check that a linked Codex thread is still present before Forge queues work.

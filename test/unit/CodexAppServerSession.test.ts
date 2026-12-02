@@ -1,7 +1,7 @@
 import * as path from 'path';
 import { describe, expect, it, vi } from 'vitest';
 import type { FakeCliChildBehaviour } from '../support/fakeCli';
-import { CodexAppServerSession } from '../../src/agents/CodexAppServerSession';
+import { CodexAppServerSession } from '../../src/cliAgents/CodexAppServerSession';
 
 /** Faked `spawnCliProcess` for the outcomes a `process.execPath` fixture cannot
  *  produce: a program that is not there, and one that starts and then exits
@@ -21,8 +21,8 @@ const logged = vi.hoisted(() => ({
   error: [] as string[],
 }));
 
-vi.mock('../../src/agents/cliProcess', async (importOriginal) => {
-  const real = await importOriginal<typeof import('../../src/agents/cliProcess')>();
+vi.mock('../../src/cliAgents/cliProcess', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../../src/cliAgents/cliProcess')>();
   const { fakeCliChild } = await import('../support/fakeCli');
   return {
     ...real,

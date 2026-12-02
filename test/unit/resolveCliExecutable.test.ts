@@ -1,6 +1,6 @@
 import * as path from 'path';
 import { describe, expect, it, vi } from 'vitest';
-import { pickExecutable, resolveCliExecutable } from '../../src/agents/resolveCliExecutable';
+import { pickExecutable, resolveCliExecutable } from '../../src/cliAgents/resolveCliExecutable';
 
 // Paths must be absolute on the *running* platform: production uses the
 // platform's path.isAbsolute, so a hardcoded `C:\...` is not absolute on POSIX

@@ -3,7 +3,7 @@ import {
   cliProcessFailureLine,
   cliSpawnFailureMessage,
   waitForCliSpawn,
-} from '../../src/agents/cliStartFailure';
+} from '../../src/cliAgents/cliStartFailure';
 import { fakeCliChild } from '../support/fakeCli';
 
 /** The message both warm sessions must produce for a child that never started.

@@ -3,8 +3,8 @@ import type { BackendStatusBar } from '../vscode/BackendStatusBar';
 import { runFirstRunWizard } from './FirstRunWizard';
 import { SidebarProvider } from './SidebarProvider';
 import { SETUP_WITH_AGENT_COMMAND } from '../vscode/agentSetupCommand';
-import { resolveCliExecutable } from '../agents/resolveCliExecutable';
-import type { CliAgentName } from '../agents/types';
+import { resolveCliExecutable } from '../cliAgents/resolveCliExecutable';
+import type { CliAgentName } from '../cliAgents/types';
 
 export type SetupAgentName = Exclude<CliAgentName, 'antigravity'>;
 

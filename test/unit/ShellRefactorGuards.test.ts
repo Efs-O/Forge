@@ -20,7 +20,7 @@ const REMOVED_TOOL_NAMES = [
 const SCAN_EXTENSIONS = new Set(['.ts', '.tsx', '.njk', '.yaml', '.json', '.md']);
 
 const ALLOWED_EXCEPTIONS = [
-  'src/agents/adapters/codexAdapter.ts',
+  'src/cliAgents/adapters/codexAdapter.ts',
   'src/sidebar/compactionLedger.ts',
   'src/sidebar/retiredTools.ts',
 ];

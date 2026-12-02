@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { makeAskAgentRuntime } from '../../src/agentMesh/links/askAgentRuntime';
 import { codexThreadIsLive } from '../../src/agentMesh/links/codexThreadLiveness';
-import type { CliAgentDriver } from '../../src/agents/CliAgentDriver';
+import type { CliAgentDriver } from '../../src/cliAgents/CliAgentDriver';
 import { AgentLinksConfigSchema } from '../../src/config/agentBusSchema';
 import type { ForgeConfig } from '../../src/config/types';
 import type { AgentLink } from '../../src/agentMesh/links/chatAgentLinks';

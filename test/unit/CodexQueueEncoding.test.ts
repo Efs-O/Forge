@@ -6,7 +6,7 @@ import { codexMessage, queueToCodex } from '../../src/agentMesh/bus/codexDeliver
 
 const { resolveExecutable } = vi.hoisted(() => ({ resolveExecutable: vi.fn() }));
 
-vi.mock('../../src/agents/resolveCliExecutable', () => ({
+vi.mock('../../src/cliAgents/resolveCliExecutable', () => ({
   resolveCliExecutable: resolveExecutable,
 }));
 
