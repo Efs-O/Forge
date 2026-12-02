@@ -53,11 +53,6 @@ const SERIAL_SUITES = [
   'test/unit/ModelManagerSnapshot.test.ts',
   'test/unit/SdServerIdle.test.ts',
   'test/unit/WindowsJobObjectKill.test.ts',
-  // 2026-12-02 coverage runs (all three): its registry-write failure test burns
-  // the 2.5 s rename-retry budget in `src/util/atomicWrite.ts` and then a
-  // synchronous PowerShell holder probe, and the pair crosses the 5 s default
-  // under parallel load. Green alone in 4.5 s, with and without coverage.
-  'test/unit/AgentNoteRemoval.test.ts',
 ];
 
 // Mirrors esbuild's text loaders: scripts and shipped Markdown imports are

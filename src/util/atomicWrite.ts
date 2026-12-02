@@ -20,13 +20,16 @@ export interface AtomicWriteOptions {
   expected?: ExpectedFileState | null;
   /** Permission bits for the new file, e.g. 0o600 for tokens; POSIX only. */
   mode?: number;
+  /** Total retry window for a contended rename. Both writers — the synchronous
+   *  one and the async one — keep the 2.5 s budget unless a caller opts into
+   *  another. A caller that only needs to prove the write can fail (a test)
+   *  asks for a short window instead of paying the whole 2.5 s. */
+  retryBudgetMs?: number;
 }
 
 export interface AsyncAtomicWriteOptions extends AtomicWriteOptions {
   /** Cancels a pending retry wait and removes the attempt's temporary file. */
   signal?: AbortSignal;
-  /** Total retry window. Existing callers keep the 2.5 s budget unless opted in. */
-  retryBudgetMs?: number;
   onDelayedSuccess?: (report: DelayedWriteReport) => void;
 }
 
@@ -232,6 +235,8 @@ function reportContended(target: string, elapsed: number, attempt: number): void
  * destination open. The synchronous sleep blocks the extension host only
  * while the OS reports transient rename contention. `rename` is injectable so
  * the retry can be tested without holding a real file open across processes.
+ * `budgetMs` is the same window the async writer takes: the 2.5 s default, or
+ * a shorter one when a caller only needs the write to fail.
  */
 export function renameContendedSync(
   temporary: string,
@@ -239,6 +244,7 @@ export function renameContendedSync(
   rename: (from: string, to: string) => void = fs.renameSync,
   now: () => number = Date.now,
   sleep: (ms: number) => void = sleepSync,
+  budgetMs: number = RENAME_BUDGET_MS,
 ): void {
   const startedAt = now();
   for (let attempt = 0; ; attempt += 1) {
@@ -247,9 +253,9 @@ export function renameContendedSync(
       reportContended(target, now() - startedAt, attempt);
       return;
     } catch (error) {
-      const delay = retryDelay(error, target, now() - startedAt, attempt);
+      const delay = retryDelay(error, target, now() - startedAt, attempt, budgetMs);
       if (delay === undefined)
-        throw isContended(error) ? contentionGiveUpError(target, error) : error;
+        throw isContended(error) ? contentionGiveUpError(target, error, budgetMs) : error;
       sleep(delay);
     }
   }
@@ -299,7 +305,18 @@ export function writeFileAtomicSync(
   try {
     writeAndSync(temporary, content, options.mode);
     if (options.expected !== undefined) assertUnchanged(target, options.expected);
-    renameContendedSync(temporary, target);
+    // The production fakes are spelled out because the retry window is the
+    // sixth positional argument: `rename`, `now` and `sleep` exist so the retry
+    // itself is testable, and a caller that wants a shorter window than
+    // `RENAME_BUDGET_MS` has to reach them to ask.
+    renameContendedSync(
+      temporary,
+      target,
+      fs.renameSync,
+      Date.now,
+      sleepSync,
+      options.retryBudgetMs ?? RENAME_BUDGET_MS,
+    );
     syncDirectory(path.dirname(target));
   } catch (error) {
     discardTemporary(temporary);

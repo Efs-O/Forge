@@ -144,22 +144,35 @@ describe('a registry Forge cannot write', () => {
   // fail, the way a locked or read-only ~/.forge would make them fail.
   beforeEach(() => fs.mkdirSync(registry, { recursive: true }));
 
+  // Renaming onto that folder is transient contention as far as the atomic
+  // writer knows, so it retries through its whole window and then probes for a
+  // holder. This file only needs the write to fail, so it asks for a short
+  // window: 2.5 s of blocking retries here was what put the suite on the
+  // serial-suites list, and nothing else about the failure changes.
+  const RETRY_BUDGET_MS = 50;
+
   it('hands the record failure back to the caller instead of dropping it', () => {
     const target = path.resolve(path.join(home, 'AGENTS.md'));
-    const error = recordNoteFiles(registry, [{ path: target, status: 'created' }]);
+    const error = recordNoteFiles(registry, [{ path: target, status: 'created' }], RETRY_BUDGET_MS);
     expect(error).toMatch(/^could not record agent note files in /);
     expect(error).toContain(registry);
+    if (process.platform === 'win32') {
+      // The budget reached the writer: the give-up sentence names the window it
+      // actually retried for, not the 2.5 s default. POSIX rename onto a folder
+      // fails outright, so there is no retry sentence to check there.
+      expect(error).toContain('retried for 50 ms');
+    }
   });
 
   it('ends a removal with a registry-error result the uninstall prints', () => {
-    const results = removeRecordedAgentNotes(registry);
+    const results = removeRecordedAgentNotes(registry, RETRY_BUDGET_MS);
     expect(results).toHaveLength(1);
     expect(results[0]).toMatchObject({ path: registry, status: 'registry-error' });
     expect(results[0]?.reason).toBeTruthy();
   });
 
   it('adds the registry-error after the per-file results of a workspace clean', () => {
-    const results = removeWorkspaceAgentNotes([path.join(home, 'repo')], registry);
+    const results = removeWorkspaceAgentNotes([path.join(home, 'repo')], registry, RETRY_BUDGET_MS);
     expect(results.at(-1)).toMatchObject({ path: registry, status: 'registry-error' });
     expect(results.slice(0, -1).every((r) => r.status === 'none')).toBe(true);
   });

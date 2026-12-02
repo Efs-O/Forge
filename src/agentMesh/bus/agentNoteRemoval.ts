@@ -44,7 +44,7 @@ import {
 } from './agentMeshNote';
 import { removeExcludeLine, type NoteExcludeTarget } from './agentNoteGit';
 import { SKILL_MARKER_FILE } from './agentSkillInstall';
-import { writeFileAtomicSync } from '../../util/atomicWrite';
+import { writeFileAtomicSync, type AtomicWriteOptions } from '../../util/atomicWrite';
 import { describeError } from '../../util/describeError';
 
 /** One recorded file: where it is, whether Forge created it, and — when Forge
@@ -91,6 +91,18 @@ export function noteFilesRegistryPath(home: string = os.homedir()): string {
 
 function registryText(files: readonly NoteFileRecord[]): string {
   return `${JSON.stringify({ version: REGISTRY_VERSION, files }, null, 2)}\n`;
+}
+
+/**
+ * Options for a registry write. Production passes nothing and keeps the
+ * writer's 2.5 s rename-retry budget; a caller that only needs to prove the
+ * registry can fail to be written asks for a short window instead of waiting
+ * the whole one out. On Windows, renaming onto a folder a locked `~/.forge`
+ * left behind is transient contention, so without this the failure path costs
+ * 2.5 s of blocking retries plus a holder probe every time it is exercised.
+ */
+function registryWriteOptions(retryBudgetMs: number | undefined): AtomicWriteOptions {
+  return retryBudgetMs === undefined ? {} : { retryBudgetMs };
 }
 
 /** Parse the registry, or say it is no registry at all. A torn file (a crash
@@ -145,10 +157,16 @@ const RECORDED_STATUSES = new Set(['created', 'appended', 'replaced', 'unchanged
  * Returns why the registry write failed, or undefined when it was written (or
  * needed no write). The caller reports it: this module also runs in the
  * uninstall bundle, which may not import the vscode-bound logger.
+ *
+ * `retryBudgetMs` shortens the rename-retry window of this one write. Production
+ * passes nothing and keeps the writer's 2.5 s; a caller that only needs to prove
+ * the registry can fail to be written passes a short budget so the failure path
+ * is not a 2.5 s wait.
  */
 export function recordNoteFiles(
   registryPath: string,
   results: readonly { path: string; status: string; exclude?: NoteExcludeTarget }[],
+  retryBudgetMs?: number,
 ): string | undefined {
   const existing = readNoteFiles(registryPath);
   const byPath = new Map(existing.map((record) => [record.path, record]));
@@ -172,7 +190,7 @@ export function recordNoteFiles(
   if (JSON.stringify(before) === JSON.stringify(files)) return undefined;
   try {
     fs.mkdirSync(path.dirname(registryPath), { recursive: true });
-    writeFileAtomicSync(registryPath, registryText(files));
+    writeFileAtomicSync(registryPath, registryText(files), registryWriteOptions(retryBudgetMs));
     return undefined;
   } catch (error) {
     // The registry write is lost: the next removal will not know this file is
@@ -270,14 +288,18 @@ export function removeNoteFromFile(filePath: string, created: boolean): NoteRemo
 const SPENT_STATUSES = new Set<NoteRemovalStatus>(['removed', 'deleted', 'skill-removed', 'none']);
 
 /** Rewrite the registry with `kept`, or remove the file when nothing is kept.
- *  A failure comes back as a `registry-error` result for the caller to report. */
+ *  A failure comes back as a `registry-error` result for the caller to report.
+ *  `retryBudgetMs` is the removal path's copy of the same option `recordNoteFiles`
+ *  takes: production passes nothing, a test that only needs this write to fail
+ *  passes a short budget. */
 function rewriteRegistry(
   registryPath: string,
   kept: readonly NoteFileRecord[],
+  retryBudgetMs?: number,
 ): NoteRemovalResult[] {
   try {
     if (!kept.length) fs.rmSync(registryPath, { force: true });
-    else writeFileAtomicSync(registryPath, registryText(kept));
+    else writeFileAtomicSync(registryPath, registryText(kept), registryWriteOptions(retryBudgetMs));
     return [];
   } catch (error) {
     // The registry is left stale: it still names files Forge has already
@@ -332,10 +354,14 @@ function withExcludeRemovals(
  * older Forge that had no registry, or by another tool entirely — loses its
  * section but keeps its file. A file that is not here is a `none`, which is just
  * as spent: the workspace is clean either way.
+ *
+ * `retryBudgetMs` reaches only the registry rewrite at the end; production
+ * passes nothing and keeps the writer's 2.5 s rename-retry budget.
  */
 export function removeWorkspaceAgentNotes(
   roots: readonly string[],
   registryPath: string,
+  retryBudgetMs?: number,
 ): NoteRemovalResult[] {
   const records = readNoteFiles(registryPath);
   const createdByPath = new Map(records.map((record) => [record.path, record.created]));
@@ -348,7 +374,10 @@ export function removeWorkspaceAgentNotes(
     ),
     records,
   );
-  return [...results, ...rewriteRegistry(registryPath, remainingRecords(records, results))];
+  return [
+    ...results,
+    ...rewriteRegistry(registryPath, remainingRecords(records, results), retryBudgetMs),
+  ];
 }
 
 /**
@@ -358,12 +387,21 @@ export function removeWorkspaceAgentNotes(
  * A file Forge could not touch (a symlink, a permission it was not given) stays
  * in the registry with its reason, so the next uninstall — or a human reading
  * the file — can see what is still outstanding.
+ *
+ * `retryBudgetMs` reaches only the registry rewrite at the end; `runUninstall`
+ * passes nothing, so a real uninstall keeps the writer's 2.5 s budget.
  */
-export function removeRecordedAgentNotes(registryPath: string): NoteRemovalResult[] {
+export function removeRecordedAgentNotes(
+  registryPath: string,
+  retryBudgetMs?: number,
+): NoteRemovalResult[] {
   const records = readNoteFiles(registryPath);
   const results = withExcludeRemovals(
     records.map((record) => removeNoteFromFile(record.path, record.created)),
     records,
   );
-  return [...results, ...rewriteRegistry(registryPath, remainingRecords(records, results))];
+  return [
+    ...results,
+    ...rewriteRegistry(registryPath, remainingRecords(records, results), retryBudgetMs),
+  ];
 }
