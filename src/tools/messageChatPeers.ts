@@ -17,7 +17,7 @@
  */
 import { z } from 'zod';
 import * as path from 'path';
-import type { ChatsReport, ChatsReportChat, PeerViewReport } from '../backend/agentChatReadRoute';
+import type { ChatsReportChat } from '../backend/agentChatReadRoute';
 import { MAX_INBOUND_CHARS } from '../agentMesh/bus/busContent';
 import { getSelfWindow } from '../agentMesh/bus/selfWindow';
 import { liveWindowEndpoints } from '../agentMesh/bus/windowEndpoints';
@@ -90,11 +90,13 @@ function normalizeFolder(value: string): string {
   return process.platform === 'win32' ? trimmed.toLowerCase() : trimmed;
 }
 
-/** A peer's `GET /agent/chats` answer, checked before it is trusted. A peer on
- *  another Forge build can answer anything at all, and one missing field would
- *  otherwise throw halfway through discovery and take every other window with
- *  it; a peer whose report cannot be read is reported, not crashed on. */
-const ChatsReportSchema = z.object({
+/** A peer's `GET /agent/chats` answer, checked before it is trusted — and the
+ *  schema `peerRequest` validates the body against, so the wire type below has
+ *  one source. A peer on another Forge build can answer anything at all, and one
+ *  missing field would otherwise throw halfway through discovery and take every
+ *  other window with it; a peer whose report cannot be read is reported, not
+ *  crashed on. */
+export const ChatsReportSchema = z.object({
   windowId: z.string().default(''),
   // A window with no folder open reports an empty workspace. `.min(1)` used to
   // reject that whole report, so such a window showed up as "answered with a chat
@@ -139,28 +141,22 @@ export async function discoverPeers(
   const unreachable: UnreachableWindow[] = [];
   await Promise.all(
     endpoints.map(async (endpoint) => {
-      const answer = await peerRequest<ChatsReport>(
+      const answer = await peerRequest(
         'GET',
         endpoint,
         '/agent/chats',
         undefined,
         PEER_READ_LIMIT_MS,
+        ChatsReportSchema,
         signal,
       );
       if (!answer.ok) {
+        // This covers a body that parsed but was not a chat list — another
+        // build's answer, or a proxy's — which is reported, not trusted.
         unreachable.push({ windowId: endpoint.windowId, url: endpoint.url, reason: answer.error });
         return;
       }
-      const parsed = ChatsReportSchema.safeParse(answer.value);
-      if (!parsed.success) {
-        unreachable.push({
-          windowId: endpoint.windowId,
-          url: endpoint.url,
-          reason: 'answered with a chat list this Forge could not read',
-        });
-        return;
-      }
-      const report = parsed.data;
+      const report = answer.value;
       // Two windows on one folder share one chat store, so that one is dropped.
       // A window with no folder shares no chat store with anything, so it is kept
       // even though this window's own folder is a real one (BUG-26).
@@ -221,21 +217,20 @@ export async function refreshPeerChat(
   conversationId: string,
   signal?: AbortSignal,
 ): Promise<PeerChatRef | undefined> {
-  const answer = await peerRequest<ChatsReport>(
+  const answer = await peerRequest(
     'GET',
     peer,
     '/agent/chats',
     undefined,
     PEER_READ_LIMIT_MS,
+    ChatsReportSchema,
     signal,
   );
   if (!answer.ok) return undefined;
-  const parsed = ChatsReportSchema.safeParse(answer.value);
-  if (!parsed.success) return undefined;
   const needle = conversationId.toLowerCase();
-  const chat = parsed.data.chats.find((candidate) => candidate.id.toLowerCase() === needle);
+  const chat = answer.value.chats.find((candidate) => candidate.id.toLowerCase() === needle);
   if (!chat) return undefined;
-  return peerChatRef({ ...peer, workspace: parsed.data.workspace }, chat);
+  return peerChatRef({ ...peer, workspace: answer.value.workspace }, chat);
 }
 
 /** The `from` a peer request carries. The prefix keeps a chat's label out of the
@@ -354,6 +349,13 @@ export async function peerWindowTarget(
   return 'peer' in match ? { peer: match.peer, selfWorkspace: ctx.workspaceRoot } : match;
 }
 
+/** What `/agent/message` answers: an object holding whatever that window chose
+ *  to name (`id`, `admission`, `steered`). Reading those names strictly is
+ *  `readPeerAcceptance`'s job; this only proves the body is an object at all, so
+ *  a proxy's HTML page or a bare `null` is a failed send, not a success with an
+ *  empty receipt. */
+const PeerMessageBodySchema = z.record(z.string(), z.unknown());
+
 /** Post to a peer's inbox. A request that does not name a chat is refused here,
  *  in code, rather than relying on a caller to remember: without an id the
  *  receiving window falls back to routing by sender name, which is how a steer
@@ -372,12 +374,13 @@ export async function postPeerMessage(
     };
   }
   const search = new URLSearchParams(query).toString();
-  return peerRequest<Record<string, unknown>>(
+  return peerRequest(
     'POST',
     peer,
     `/agent/message?${search}`,
     body,
     PEER_WRITE_LIMIT_MS,
+    PeerMessageBodySchema,
     signal,
   );
 }
@@ -387,8 +390,10 @@ export async function postPeerMessage(
  *  travel raw so the sender renders them with the same function it renders its
  *  own chats with — one format whoever answered. They are checked before they
  *  are rendered: a window that answers with something else is reported as a
- *  failed read, not thrown at the caller as an unhandled error mid-turn. */
-const PeerViewReportSchema = z.object({
+ *  failed read, not thrown at the caller as an unhandled error mid-turn. This is
+ *  also the schema `peerRequest` validates the body against, so the wire type
+ *  below has one source. */
+export const PeerViewReportSchema = z.object({
   windowId: z.string().default(''),
   // Same as the chat list above: a window with no folder open reports an empty
   // workspace, and `view` must still read its transcript (BUG-26).
@@ -406,38 +411,36 @@ const PeerViewReportSchema = z.object({
   exchanges: z.array(z.object({ prompt: z.string(), answer: z.string() })),
 });
 
+/** One chat's transcript as this window read it off a peer's wire: the schema's
+ *  own shape, so the wire type has one source. */
+type PeerTranscript = z.infer<typeof PeerViewReportSchema>;
+
 export async function getPeerView(
   peer: PeerWindow,
   conversationId: string,
   count: number,
   signal?: AbortSignal,
-): Promise<PeerAnswer<PeerViewReport>> {
-  const answer = await peerRequest<PeerViewReport>(
+): Promise<PeerAnswer<PeerTranscript>> {
+  const answer = await peerRequest(
     'GET',
     peer,
     `/agent/peer-view?conversation_id=${encodeURIComponent(conversationId)}&count=${count}`,
     undefined,
     PEER_READ_LIMIT_MS,
+    PeerViewReportSchema,
     signal,
   );
   if (!answer.ok || answer.status !== 200) return answer;
-  const parsed = PeerViewReportSchema.safeParse(answer.value);
-  if (!parsed.success)
-    return {
-      ok: false,
-      status: 200,
-      error: 'it answered with a transcript this Forge could not read',
-    };
   // The id comes back because it is the only proof the transcript is for the chat
   // this was asked about: a window that answered for another chat would render
   // someone else's answers under this chat's name.
-  if (parsed.data.conversationId.toLowerCase() !== conversationId.toLowerCase())
+  if (answer.value.conversationId.toLowerCase() !== conversationId.toLowerCase())
     return {
       ok: false,
       status: 200,
-      error: `it answered for a different chat (${parsed.data.conversationId})`,
+      error: `it answered for a different chat (${answer.value.conversationId})`,
     };
-  return { ...answer, value: parsed.data };
+  return answer;
 }
 
 /** The cap a peer message must fit inside. Local sends allow more; the bus does

@@ -1,5 +1,6 @@
 import { randomUUID } from 'crypto';
 import * as fs from 'fs';
+import { z } from 'zod';
 import type { HostId, HostLivenessDeps } from './hostIdentity';
 import { isHostAlive } from './hostIdentity';
 
@@ -14,10 +15,20 @@ import { isHostAlive } from './hostIdentity';
  * waited on, never raced into a duplicate.
  */
 
-interface LockRecord {
-  host_pid: number;
-  host_started_at: number;
-}
+/**
+ * The holder record a lock file carries: who holds it and when that host
+ * started, so a recycled pid is caught rather than waited on forever. A record
+ * that parses but is not this shape is read as an unreadable lock — waited on
+ * until the grace passes, then reclaimed — exactly like a torn one, because a
+ * holder this window cannot identify is a holder it cannot prove alive.
+ */
+const LockRecordSchema = z.object({
+  host_pid: z.number(),
+  host_started_at: z.number(),
+});
+
+/** The record `tryPublish` writes, in the shape the schema above defines. */
+type LockRecord = z.infer<typeof LockRecordSchema>;
 
 /**
  * How long an unreadable lock must sit untouched before it counts as an orphan.
@@ -53,10 +64,8 @@ function unlinkQuiet(file: string): void {
  */
 function tryPublish(lockPath: string, holder: HostId): boolean {
   const tmp = `${lockPath}.${holder.pid}.${randomUUID()}.tmp`;
-  fs.writeFileSync(
-    tmp,
-    JSON.stringify({ host_pid: holder.pid, host_started_at: holder.startedAt }),
-  );
+  const record: LockRecord = { host_pid: holder.pid, host_started_at: holder.startedAt };
+  fs.writeFileSync(tmp, JSON.stringify(record));
   try {
     fs.linkSync(tmp, lockPath);
     return true;
@@ -146,14 +155,16 @@ function readIfPresent(file: string): string | undefined {
 }
 
 function parseHolder(raw: string): HostId | undefined {
+  let candidate: unknown;
   try {
-    const rec = JSON.parse(raw) as LockRecord;
-    return Number.isFinite(rec.host_pid) && Number.isFinite(rec.host_started_at)
-      ? { pid: rec.host_pid, startedAt: rec.host_started_at }
-      : undefined;
+    candidate = JSON.parse(raw);
   } catch {
     return undefined;
   }
+  const parsed = LockRecordSchema.safeParse(candidate);
+  return parsed.success
+    ? { pid: parsed.data.host_pid, startedAt: parsed.data.host_started_at }
+    : undefined;
 }
 
 /**
@@ -199,7 +210,11 @@ export function acquireLock(
 /** Release `lockPath` only if we still hold it (never unlink someone else's). */
 export function releaseLock(lockPath: string, holder: HostId): void {
   try {
-    const rec = JSON.parse(fs.readFileSync(lockPath, 'utf8')) as LockRecord;
+    const parsed = LockRecordSchema.safeParse(JSON.parse(fs.readFileSync(lockPath, 'utf8')));
+    // A body this window cannot identify is not a record of this holder, so it
+    // is left alone exactly as a torn one is.
+    if (!parsed.success) return;
+    const rec = parsed.data;
     if (rec.host_pid === holder.pid && rec.host_started_at === holder.startedAt) {
       unlinkQuiet(lockPath);
     }

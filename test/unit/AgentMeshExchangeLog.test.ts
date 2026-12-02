@@ -83,6 +83,62 @@ describe('exchange log (M1/M8)', () => {
     expect(events).toHaveLength(1);
   });
 
+  it('round-trips every field the writer puts on a row', async () => {
+    const d = makeHost(1, 1000, new Set([1]));
+    const written = {
+      ...ev('x9', 'accepted', 7),
+      conversation: 'chat-1',
+      originConversation: 'chat-0',
+      senderSessionId: 'sess-7',
+      detail: 'queued for the idle chat',
+    };
+    await appendEvent(paths, written, d);
+    const [read] = readEvents(paths.log);
+    expect(read).toEqual({ ...written, seq: 1 });
+  });
+
+  /**
+   * A line another window wrote: it parses, so a torn-line reader would have
+   * trusted it, but the fields this build's readers dereference are missing or
+   * of the wrong type. It has to go the same way a torn line goes — dropped,
+   * never pushed onto the caller as an event.
+   */
+  it('drops a line that parses but has no shape a reader can use', async () => {
+    const d = makeHost(1, 1000, new Set([1]));
+    await appendEvent(paths, ev('x1', 'created', 1), d);
+    // No exchangeId, workspace, from or type: the grouping key and the fields
+    // `verdictArtifact` reads would all have been undefined.
+    await fs.promises.appendFile(
+      paths.log,
+      '{"seq":2,"eventId":"e2","ts":2,"state":"accepted"}\n',
+      'utf8',
+    );
+    // Everything there, but `seq` is a string: `Math.max` over it would have
+    // made the next event's seq NaN.
+    await fs.promises.appendFile(
+      paths.log,
+      '{"seq":"2","eventId":"e3","ts":3,"exchangeId":"x2","workspace":"/ws","from":"codex","type":"state","state":"accepted"}\n',
+      'utf8',
+    );
+    // A whole JSON document that is not even an object.
+    await fs.promises.appendFile(paths.log, '[1,2,3]\n', 'utf8');
+    const events = readEvents(paths.log);
+    expect(events).toHaveLength(1);
+    expect(events[0]!.exchangeId).toBe('x1');
+  });
+
+  it('keeps a row carrying a field this build has never seen (a newer writer)', async () => {
+    const d = makeHost(1, 1000, new Set([1]));
+    await appendEvent(paths, ev('x1', 'created', 1), d);
+    const [row] = readEvents(paths.log);
+    const fromANewerBuild = { ...row, seq: 2, eventId: 'e-new', queueDepth: 4 };
+    await fs.promises.appendFile(paths.log, `${JSON.stringify(fromANewerBuild)}\n`, 'utf8');
+    const events = readEvents(paths.log);
+    expect(events).toHaveLength(2);
+    expect(events[1]!.exchangeId).toBe('x1');
+    expect((events[1] as unknown as Record<string, unknown>).queueDepth).toBe(4);
+  });
+
   it('skips duplicate event ids on read', async () => {
     const d = makeHost(1, 1000, new Set([1]));
     const id = newEventId();

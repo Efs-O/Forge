@@ -59,6 +59,35 @@ describe('mesh lock recovery (audit A5)', () => {
     expect(record()).toEqual({ host_pid: 111, host_started_at: 1 });
   });
 
+  /**
+   * A whole JSON document that is not a holder record — another window's build,
+   * or some other program that put its own file at this path. It parses, so a
+   * `JSON.parse as` reader would have trusted it, but a holder this window
+   * cannot identify is a holder it cannot prove alive: it is treated exactly
+   * like the unreadable lock above, waited on while fresh and reclaimed once
+   * past the grace.
+   */
+  it('reclaims a lock holding well-formed JSON with the wrong shape, past the grace', () => {
+    fs.writeFileSync(lockPath, JSON.stringify({ host_pid: '222', host_started_at: 2 }));
+    age(lockPath, UNREADABLE_LOCK_GRACE_MS + 1_000);
+    acquireLock(lockPath, me, allAlive, Date.now() + 100);
+    expect(record()).toEqual({ host_pid: 111, host_started_at: 1 });
+  });
+
+  it('does not steal a fresh lock whose holder record it cannot identify', () => {
+    fs.writeFileSync(lockPath, JSON.stringify({ host_pid: 222 })); // host_started_at missing
+    expect(() => acquireLock(lockPath, me, allAlive, Date.now() + 60)).toThrow('unreadable record');
+    expect(fs.readFileSync(lockPath, 'utf8')).toBe('{"host_pid":222}');
+  });
+
+  it('releaseLock leaves a lock whose record it cannot identify', () => {
+    // `host_pid` as a string would have compared unequal to the pid anyway, but
+    // a record the reader cannot type-check is not a record of this holder.
+    fs.writeFileSync(lockPath, JSON.stringify({ host_pid: '111', host_started_at: 1 }));
+    releaseLock(lockPath, me);
+    expect(fs.existsSync(lockPath)).toBe(true);
+  });
+
   it('does not steal a fresh unreadable lock a legacy creator may still be writing', () => {
     fs.writeFileSync(lockPath, '');
     expect(() => acquireLock(lockPath, me, allAlive, Date.now() + 60)).toThrow('unreadable record');

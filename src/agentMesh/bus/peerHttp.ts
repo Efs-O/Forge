@@ -15,6 +15,7 @@
  * says not to resend). Getting that wrong costs the owner a second paid turn.
  */
 import * as http from 'http';
+import { z } from 'zod';
 import type { WindowEndpoint } from './windowEndpoints';
 
 export type PeerAnswer<T> =
@@ -26,6 +27,20 @@ export type PeerAnswer<T> =
    *  same report twice, in a chat the owner is paying for either way. */
   | { ok: false; status: number; error: string; uncertain?: boolean };
 
+/** What a peer's non-2xx body may carry: the reason it refused, as a string.
+ *  A body that is not that shape leaves the raw first lines as the reason,
+ *  exactly as a body that is not JSON does. */
+const PeerErrorBodySchema = z.object({ error: z.string().optional() });
+
+/** How a rejected body is named in a refusal: the first thing that did not
+ *  match, clipped. Enough to diagnose a peer on another Forge build, short
+ *  enough not to turn a tool result into a stack dump. */
+function schemaFailureReason(error: z.ZodError): string {
+  const issue = error.issues[0];
+  const where = issue && issue.path.length > 0 ? issue.path.join('.') : 'the body';
+  return `${where}: ${issue?.message ?? 'unexpected shape'}`.slice(0, 200);
+}
+
 /** A window that is not answering is a report, not a hang: one timer bounds the
  *  whole call — connect, send and read — and the turn's abort signal stops it
  *  mid-flight. Reads are fast because they only list chats; writes get longer
@@ -33,14 +48,23 @@ export type PeerAnswer<T> =
 export const PEER_READ_LIMIT_MS = 5_000;
 export const PEER_WRITE_LIMIT_MS = 10_000;
 
-export function peerRequest<T>(
+/**
+ * Ask one window for one route, and get back either its body, validated against
+ * `schema`, or the failure that stopped it. The body is another process's bytes
+ * — possibly another Forge build's — so it is never trusted on shape: a body
+ * that parses but does not match is refused exactly like one that is not JSON
+ * at all, and stays `uncertain` for the same reason (a POST that got this far
+ * may already be in that window's inbox).
+ */
+export function peerRequest<S extends z.ZodTypeAny>(
   method: 'GET' | 'POST',
   endpoint: Pick<WindowEndpoint, 'url' | 'token'>,
   route: string,
   body: string | undefined,
   limitMs: number,
+  schema: S,
   signal?: AbortSignal,
-): Promise<PeerAnswer<T>> {
+): Promise<PeerAnswer<z.infer<S>>> {
   return new Promise((resolve) => {
     let settled = false;
     // The abort listener is only removable once it exists, so `settle` says
@@ -54,7 +78,7 @@ export function peerRequest<T>(
     // counters burned and says do not resend.
     let responseStarted = false;
     const mayHaveArrived = (): boolean => responseStarted || request.writableFinished;
-    const settle = (answer: PeerAnswer<T>): void => {
+    const settle = (answer: PeerAnswer<z.infer<S>>): void => {
       if (settled) return;
       settled = true;
       clearTimeout(deadline);
@@ -115,7 +139,8 @@ export function peerRequest<T>(
           if (status < 200 || status >= 300) {
             let reason = text.slice(0, 200);
             try {
-              reason = String((JSON.parse(text) as { error?: string }).error ?? reason);
+              const body = PeerErrorBodySchema.safeParse(JSON.parse(text));
+              if (body.success && body.data.error !== undefined) reason = body.data.error;
             } catch {
               // Not JSON: the raw first lines are the most useful thing to say.
             }
@@ -130,8 +155,9 @@ export function peerRequest<T>(
             });
             return;
           }
+          let candidate: unknown;
           try {
-            settle({ ok: true, status, value: JSON.parse(text) as T });
+            candidate = JSON.parse(text);
           } catch {
             settle({
               ok: false,
@@ -139,7 +165,26 @@ export function peerRequest<T>(
               error: 'the peer answered with something that is not JSON',
               uncertain: true,
             });
+            return;
           }
+          const parsed = schema.safeParse(candidate);
+          if (!parsed.success) {
+            // It answered, with bytes that are not the body this caller asked
+            // for: another Forge build, a proxy, or an error page that came
+            // back 200. Refused like a body that is not JSON, and just as
+            // uncertain — for a POST the message may already be queued.
+            settle({
+              ok: false,
+              status,
+              error:
+                'the peer answered with something this Forge could not read (' +
+                schemaFailureReason(parsed.error) +
+                ')',
+              uncertain: true,
+            });
+            return;
+          }
+          settle({ ok: true, status, value: parsed.data });
         });
       },
     );

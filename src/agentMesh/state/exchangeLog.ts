@@ -1,6 +1,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { randomUUID } from 'crypto';
+import { z } from 'zod';
 import { getHostIdentity, type HostId, type HostLivenessDeps } from './hostIdentity';
 import { acquireLock, releaseLock } from './lock';
 import { writeFileAtomicSync } from '../../util/atomicWrite';
@@ -99,6 +100,59 @@ function enqueue<T>(task: () => Promise<T>): Promise<T> {
 // ---------------------------------------------------------------------------
 
 /**
+ * What a line of `exchanges.jsonl` has to carry before any reader will look at
+ * it. The log has several writers — every VS Code window on this machine, one of
+ * them possibly a different Forge build — so a line that parses but has no shape
+ * a reader can use is dropped exactly like a torn one.
+ *
+ * The required set is one field per reader that dereferences it without a
+ * guard today: `eventId` (deduplicated here and in `deriveLatestState`, and a
+ * verdict row is looked up by it), `exchangeId` (the key every group, filter and
+ * board row is built from), `seq` (`appendEvent` and `compact` take `Math.max`
+ * over it, and `/status` sorts by it), `ts` (compaction's last-activity and TTL
+ * measure), `state` (the derived latest state and its terminality), `workspace`
+ * (`/status` scopes by it), `from` (`verdictArtifact` calls `.toLowerCase()` on
+ * it — the one missing field that used to throw out of a read) and `type`
+ * (never dereferenced, but it is how `waitingVerdictsForSession` finds the
+ * verdict row at all: without it an answer is silently never announced).
+ *
+ * `to`, `conversation`, `senderSessionId`, `originConversation` and `detail` are
+ * only ever compared or copied when present, so a row from an older or newer
+ * build without them still parses. `state` is checked as a string, not against
+ * `ExchangeState`, for the same reason: a newer build may record a state this
+ * one has never seen, and dropping that row would erase an exchange's state from
+ * the board rather than report it. Unknown keys pass through untouched — they
+ * belong to the build that wrote the row.
+ */
+const ExchangeEventSchema = z
+  .object({
+    seq: z.number(),
+    eventId: z.string(),
+    ts: z.number(),
+    exchangeId: z.string(),
+    workspace: z.string(),
+    from: z.string(),
+    type: z.string(),
+    state: z.string(),
+  })
+  .passthrough();
+
+/** One log line, or undefined when it is torn or has no shape a reader can use. */
+function parseEventLine(line: string): ExchangeEvent | undefined {
+  let candidate: unknown;
+  try {
+    candidate = JSON.parse(line);
+  } catch {
+    return undefined; // torn or malformed: dropped on read (tolerant parse)
+  }
+  const parsed = ExchangeEventSchema.safeParse(candidate);
+  // The assertion widens `state` from `string` to `ExchangeState` and re-adds
+  // the keys the row carried beyond the required set; every field a reader
+  // dereferences has been checked to be there and of the right type.
+  return parsed.success ? (parsed.data as ExchangeEvent) : undefined;
+}
+
+/**
  * Read all events, dropping malformed lines (a torn last line on crash) and
  * duplicate event ids. Opens, reads and closes — it never keeps a handle, so a
  * compaction rename can never hit a held file (M1).
@@ -115,13 +169,9 @@ export function readEvents(logPath: string): ExchangeEvent[] {
   const out: ExchangeEvent[] = [];
   for (const line of raw.split('\n')) {
     if (line.trim() === '') continue;
-    let parsed: ExchangeEvent;
-    try {
-      parsed = JSON.parse(line) as ExchangeEvent;
-    } catch {
-      continue; // torn or malformed: dropped on read (tolerant parse)
-    }
-    if (typeof parsed.eventId !== 'string' || seen.has(parsed.eventId)) continue;
+    const parsed = parseEventLine(line);
+    if (parsed === undefined) continue; // torn, or a shape no reader can use
+    if (seen.has(parsed.eventId)) continue;
     seen.add(parsed.eventId);
     out.push(parsed);
   }

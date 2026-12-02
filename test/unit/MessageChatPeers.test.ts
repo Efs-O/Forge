@@ -10,8 +10,9 @@ import * as http from 'http';
 import * as os from 'os';
 import * as path from 'path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { z } from 'zod';
 import { setSelfWindow } from '../../src/agentMesh/bus/selfWindow';
-import { peerRequest } from '../../src/agentMesh/bus/peerHttp';
+import { peerRequest, type PeerAnswer } from '../../src/agentMesh/bus/peerHttp';
 import { writeWindowEndpoint } from '../../src/agentMesh/bus/windowEndpoints';
 import {
   chatLabel,
@@ -25,6 +26,7 @@ import {
   windowLabel,
   peerWindowTarget,
   postPeerMessage,
+  ChatsReportSchema,
   type PeerWindow,
 } from '../../src/tools/messageChatPeers';
 import { findPeerChat } from '../../src/tools/messageChatPeerTarget';
@@ -36,6 +38,11 @@ const WINDOW_DEAD = '33333333-3333-4333-8333-333333333333';
 const WINDOW_SILENT = '44444444-4444-4444-8444-444444444444';
 const WINDOW_TRICKLE = '55555555-5555-4555-8555-555555555555';
 const WINDOW_JUNK = '66666666-6666-4666-8666-666666666666';
+
+/** What a `POST /agent/message` caller asks the peer's body to be: an object,
+ *  holding whatever that window chose to name. Strict reads of those names are
+ *  `readPeerAcceptance`'s, not the transport's. */
+const AnyObjectBody = z.record(z.string(), z.unknown());
 
 let busRoot: string;
 const servers: http.Server[] = [];
@@ -393,6 +400,7 @@ describe('peer requests', () => {
       '/agent/message?new_chat=true',
       'text',
       5_000,
+      AnyObjectBody,
       cancelled.signal,
     );
     setTimeout(() => cancelled.abort(), 200);
@@ -402,6 +410,109 @@ describe('peer requests', () => {
     expect(answer.error).toContain('cancelled');
     expect(answer.uncertain).toBe(true);
   }, 10_000);
+
+  /**
+   * The body a peer sends is another process's bytes — another Forge build, a
+   * proxy, or this route answering something else — so `peerRequest` validates
+   * it against the schema its caller names. A body that parses but does not
+   * match has to be refused the same way a body that is not JSON is, and stay
+   * `uncertain`: for a POST the message may already be queued over there.
+   */
+  describe('a body checked against the schema the caller asked for', () => {
+    let schemaPort = 0;
+
+    beforeAll(async () => {
+      const answering = http.createServer((req, res) => {
+        const route = req.url ?? '';
+        if (route.startsWith('/500-error-body')) {
+          res.writeHead(500, { 'Content-Type': 'application/json' });
+          res.end('{"error":"that window is mid-turn"}');
+          return;
+        }
+        if (route.startsWith('/500-error-not-a-string')) {
+          res.writeHead(500, { 'Content-Type': 'application/json' });
+          res.end('{"error":42}');
+          return;
+        }
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        if (route.startsWith('/not-json')) {
+          res.end('<html>a proxy answered for the window</html>');
+        } else if (route.startsWith('/wrong-shape')) {
+          // Parses as JSON; `id` is not a string, and the report's own identity
+          // fields are missing.
+          res.end('{"chats":[{"id":12}]}');
+        } else {
+          res.end(
+            JSON.stringify({
+              windowId: WINDOW_A,
+              workspace: 'N:/repo-a',
+              models: [],
+              chats: [],
+            }),
+          );
+        }
+      });
+      schemaPort = await listen(answering);
+      servers.push(answering);
+    });
+
+    const ask = (route: string): Promise<PeerAnswer<z.infer<typeof ChatsReportSchema>>> =>
+      peerRequest(
+        'GET',
+        { url: `http://127.0.0.1:${schemaPort}`, token: TOKEN },
+        route,
+        undefined,
+        5_000,
+        ChatsReportSchema,
+      );
+
+    it('accepts the body the real report type writes, defaults filled in', async () => {
+      const answer = await ask('/agent/chats');
+      expect(answer.ok).toBe(true);
+      if (!answer.ok) throw new Error('unreachable');
+      expect(answer.value).toEqual({
+        windowId: WINDOW_A,
+        workspace: 'N:/repo-a',
+        models: [],
+        chats: [],
+      });
+    });
+
+    it('refuses a body that parses but has the wrong shape, and names the field', async () => {
+      const answer = await ask('/wrong-shape');
+      expect(answer.ok).toBe(false);
+      if (answer.ok) throw new Error('unreachable');
+      // Still a 200 from that window: what failed is the shape, not the call.
+      expect(answer.status).toBe(200);
+      expect(answer.error).toContain('could not read');
+      expect(answer.error).toContain('chats.0.id');
+      // A POST that got this far may already be queued, so the counters stay.
+      expect(answer.uncertain).toBe(true);
+    });
+
+    it('keeps saying the body is not JSON when it is not JSON', async () => {
+      const answer = await ask('/not-json');
+      expect(answer.ok).toBe(false);
+      if (answer.ok) throw new Error('unreachable');
+      expect(answer.error).toBe('the peer answered with something that is not JSON');
+    });
+
+    it('reads the reason out of an error body shaped { error?: string }', async () => {
+      const answer = await ask('/500-error-body');
+      expect(answer.ok).toBe(false);
+      if (answer.ok) throw new Error('unreachable');
+      expect(answer.status).toBe(500);
+      expect(answer.error).toBe('that window is mid-turn');
+      expect(answer.uncertain).toBe(true);
+    });
+
+    it('falls back to the raw body when the error field is not a string', async () => {
+      const answer = await ask('/500-error-not-a-string');
+      expect(answer.ok).toBe(false);
+      if (answer.ok) throw new Error('unreachable');
+      expect(answer.error).toBe('{"error":42}');
+    });
+  });
 });
 
 describe('the window a `new` is aimed at', () => {
