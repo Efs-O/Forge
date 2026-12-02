@@ -51,6 +51,7 @@ describe('validateWorkFolder', () => {
     const missing = path.join(root, 'missing');
     expect(await validateWorkFolder(missing, repo)).toEqual({
       ok: false,
+      missing: true,
       message: `Work folder ${missing} does not exist.`,
     });
   });

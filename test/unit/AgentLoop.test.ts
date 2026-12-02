@@ -830,6 +830,7 @@ describe('AgentLoop', () => {
     const folder = 'C:/removed-worktree';
     vi.mocked(validateWorkFolder).mockResolvedValueOnce({
       ok: false,
+      missing: true,
       message: `Work folder ${folder} does not exist.`,
     });
     const acquire = vi.fn(async () => makeBackend());

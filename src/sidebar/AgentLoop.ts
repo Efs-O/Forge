@@ -387,8 +387,7 @@ export class AgentLoop {
     if (conv.workFolder) {
       const validation = await validateWorkFolder(conv.workFolder, windowWorkspaceRoot() ?? '');
       if (!validation.ok) {
-        const missing = validation.message === `Work folder ${conv.workFolder} does not exist.`;
-        const error = missing
+        const error = validation.missing
           ? `This chat works in ${conv.workFolder}, which no longer exists. Start a new chat.`
           : validation.message;
         postC({ type: 'error', message: error });

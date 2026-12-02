@@ -6,7 +6,9 @@ import { canonicalPath } from '../tools/gitDiscovery';
 
 const execFileAsync = promisify(execFile);
 
-export type WorkFolderCheck = { ok: true; folder: string } | { ok: false; message: string };
+export type WorkFolderCheck =
+  | { ok: true; folder: string }
+  | { ok: false; message: string; missing?: true };
 
 interface GitRoots {
   commonDir: string;
@@ -36,10 +38,10 @@ export async function validateWorkFolder(
   try {
     stat = await fs.stat(folder);
   } catch {
-    return { ok: false, message: `Work folder ${folder} does not exist.` };
+    return { ok: false, missing: true, message: `Work folder ${folder} does not exist.` };
   }
   if (!stat.isDirectory()) {
-    return { ok: false, message: `Work folder ${folder} does not exist.` };
+    return { ok: false, missing: true, message: `Work folder ${folder} does not exist.` };
   }
 
   const folderGit = await gitRoots(folder);
