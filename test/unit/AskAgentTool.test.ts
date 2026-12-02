@@ -106,7 +106,12 @@ describe('ask_agent request boundary', () => {
     expect(description).toContain('Returns at once; reply arrives here as a message');
     expect(description).toContain('do not ask again');
     expect(description).not.toContain('background CLI process');
-    const agent = tool.definition.function.parameters?.properties['agent'];
+    const agent = (
+      tool.definition.function.parameters?.properties as Record<
+        string,
+        { enum?: string[]; description?: string }
+      >
+    )?.['agent'];
     expect(agent?.enum).toEqual(['claude', 'codex', 'copilot', 'antigravity']);
     expect(agent?.description).toContain('`claude` is Claude Code');
     expect(agent?.description).toContain('`codex` is Codex CLI');

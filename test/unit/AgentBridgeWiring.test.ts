@@ -81,13 +81,12 @@ describe('bridge actual native dispatch and local route integration', () => {
     const list = makeListAgentTargetsTool(getConfig);
     const originalAsk = structuredClone(ask.definition);
     const originalList = structuredClone(list.definition);
-    expect(Object.keys(ask.definition.function.parameters.properties)).toEqual([
-      'agent',
-      'message',
-      'subject',
-      'target_id',
-    ]);
-    expect(Object.keys(list.definition.function.parameters.properties)).toEqual(['kind']);
+    // `ToolDefinition.function.parameters` is `Record<string, unknown>`, so the schema
+    // fields a test reads off `properties` are widened once, here.
+    const askProps = ask.definition.function.parameters.properties as Record<string, unknown>;
+    const listProps = list.definition.function.parameters.properties as Record<string, unknown>;
+    expect(Object.keys(askProps)).toEqual(['agent', 'message', 'subject', 'target_id']);
+    expect(Object.keys(listProps)).toEqual(['kind']);
     expect(ask.describe?.()).toEqual(originalAsk);
     expect(list.describe?.()).toEqual(originalList);
     await expect(
@@ -96,8 +95,9 @@ describe('bridge actual native dispatch and local route integration', () => {
     enabled = true;
     const remoteAsk = ask.describe!();
     const remoteList = list.describe!();
-    expect(remoteAsk.function.parameters.properties).toHaveProperty('machine');
-    expect(remoteAsk.function.parameters.properties.agent).toMatchObject({
+    const remoteAskProps = remoteAsk.function.parameters.properties as Record<string, unknown>;
+    expect(remoteAskProps).toHaveProperty('machine');
+    expect(remoteAskProps.agent).toMatchObject({
       enum: ['claude', 'codex', 'copilot', 'antigravity', 'forge'],
     });
     expect(JSON.stringify(remoteAsk)).toContain('NEW unrestricted CLI task');
@@ -140,6 +140,9 @@ describe('bridge actual native dispatch and local route integration', () => {
           toolRegistry: registry,
           allowed: new Set(['delegate']),
           convId,
+          signal: undefined,
+          budget: undefined,
+          unavailableTools: undefined,
           clankerMode: true,
         },
       );
@@ -168,6 +171,9 @@ describe('bridge actual native dispatch and local route integration', () => {
         toolRegistry: new ToolRegistry(),
         allowed: new Set(['delegate']),
         convId: f.chatId,
+        signal: undefined,
+        budget: undefined,
+        unavailableTools: undefined,
         clankerMode: true,
       },
     );
@@ -240,7 +246,7 @@ describe('bridge actual native dispatch and local route integration', () => {
     const routes = new AgentRoutes({
       paths: () => busPaths(directory),
       token,
-      inbox: { accept: () => undefined, cancel: () => 0 },
+      inbox: { accept: () => undefined, cancel: () => 0, release: () => false },
       validateAgentSender: validate,
       notifyOwner: async () => {
         throw new Error('Notification must never be reached');

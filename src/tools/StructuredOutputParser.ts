@@ -345,8 +345,7 @@ function parseJsonArguments(
 }
 
 function parseJsonObject(raw: string): Record<string, unknown> | null {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- runtime parse; validated below
-  let parsed: any;
+  let parsed: unknown;
   try {
     parsed = JSON.parse(raw);
   } catch {

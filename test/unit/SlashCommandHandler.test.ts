@@ -72,6 +72,10 @@ vi.mock('vscode', () => ({
   workspace: { workspaceFolders: [{ uri: { fsPath: '/workspace' } }] },
 }));
 
+/** A pick carries the handler's own fields beside the label: `QuickPickItem` has no
+ *  room for `choice` or `command`, so the fixtures assert them through this type. */
+type HandlerPick = vscode.QuickPickItem & { choice?: string; command?: string };
+
 describe('SlashCommandHandler', () => {
   it('offers two chat-mode choices with the current mode checked and reports its write', async () => {
     const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-strata-slash-'));
@@ -83,14 +87,14 @@ describe('SlashCommandHandler', () => {
       label: 'multi',
       choice: 'multi',
       description: 'Allow two chats at once.',
-    });
+    } as HandlerPick);
     try {
       await new SlashCommandHandler({
         getConfigPath: () => configPath,
         getConfig: () => ({ active_model: 'strata' }) as ForgeConfig,
         getActiveConv: () => ({ id: 'chat-1', active_model: 'strata' }) as ConversationRuntime,
         getConversations: () => [{ id: 'chat-1' }, { id: 'chat-2' }] as ConversationRuntime[],
-        isStreamingConv: (conversationId) => conversationId === 'chat-2',
+        isStreamingConv: (conversationId: string) => conversationId === 'chat-2',
         pool: { isLoaded } as unknown as IBackendPool,
         post,
       } as unknown as SlashCommandDeps).handle('chatMode');
@@ -214,7 +218,9 @@ describe('SlashCommandHandler', () => {
     const before = fs.readFileSync(configPath, 'utf8');
     let validation: string | undefined;
     vi.mocked(vscode.window.showInputBox).mockImplementationOnce(async (options) => {
-      validation = options?.validateInput?.('4');
+      // The handler's `validateInput` answers with a string synchronously; the VS Code
+      // signature also allows a message object or a thenable, so the fixture narrows it.
+      validation = options?.validateInput?.('4') as string | undefined;
       return undefined;
     });
     try {
@@ -243,7 +249,7 @@ describe('SlashCommandHandler', () => {
       label: 'Selection',
       description: 'Use the current editor selection as context.',
       command: 'forge.useSelection',
-    });
+    } as HandlerPick);
 
     await new SlashCommandHandler({} as unknown as SlashCommandDeps).handle('context');
 
@@ -581,7 +587,7 @@ describe('linking an agent session from a list', () => {
   }
 
   /** Capture what each QuickPick was offered, and pick the first real session. */
-  function recordPicks(captured: { items: unknown[]; options?: unknown }[][]): unknown {
+  function recordPicks(captured: { items: unknown[]; options?: unknown }[]): unknown {
     return async (items: unknown, options?: unknown) => {
       const list = items as { sessionId?: string }[];
       captured.push({ items: list as unknown[], options });
@@ -639,7 +645,9 @@ describe('linking an agent session from a list', () => {
         return 'claude' as never;
       })
       .mockImplementationOnce(async (items) => {
-        const list = items as { sessionId?: string }[];
+        // The mocked `showQuickPick` hands over the union of its overloads' first
+        // parameter, so the item list is widened through `unknown`.
+        const list = items as unknown as { sessionId?: string }[];
         captured.push({ items: list as unknown[] });
         return list.find((item) => item.sessionId === CLAUDE_OLD) as vscode.QuickPickItem;
       });

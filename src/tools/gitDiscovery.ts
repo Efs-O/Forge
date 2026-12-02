@@ -242,6 +242,11 @@ function probeFailureError(
 
 // ── VS Code Git extension ─────────────────────────────────────────────────────
 
+/** The part of VS Code's untyped `vscode.git` extension API this module reads. */
+interface GitExtensionApi {
+  getAPI?(version: 1): { repositories?: Array<{ rootUri?: { fsPath?: string } }> };
+}
+
 /**
  * Roots VS Code's Git extension currently knows about.
  *
@@ -251,8 +256,7 @@ function probeFailureError(
  */
 async function apiRepoRoots(): Promise<string[]> {
   try {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- vscode.git API is untyped
-    const extension = vscode.extensions.getExtension<any>('vscode.git');
+    const extension = vscode.extensions.getExtension<GitExtensionApi>('vscode.git');
     if (!extension) return [];
     // A workspace that opens without a repository leaves the Git extension
     // inactive; its API is unavailable until it is.
@@ -260,7 +264,7 @@ async function apiRepoRoots(): Promise<string[]> {
       await extension.activate();
     }
     const api = extension.exports?.getAPI?.(1);
-    const repositories = api?.repositories as Array<{ rootUri?: { fsPath?: string } }> | undefined;
+    const repositories = api?.repositories;
     return (repositories ?? [])
       .map((repo) => repo.rootUri?.fsPath)
       .filter((root): root is string => typeof root === 'string' && root.length > 0)

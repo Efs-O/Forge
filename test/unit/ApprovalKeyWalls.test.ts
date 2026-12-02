@@ -103,13 +103,19 @@ function conversation(rules: string[]): ConversationRuntime {
 /** The dispatch, with the shell tool and a write tool wrapped in the real owner-only\n * guard, and the chat-rule answer wired exactly as `AgentLoop` wires it.\n */
 /** `shellPlatform` defaults to the faked `win32` every key-level case uses. The one case
  *  that runs a shell call through to the wall passes the runner's own OS: built for
- *  `win32` on Linux or macOS, the tool looks for Git Bash first and refuses with that. */
-function buildDispatch(rules: string[], shellPlatform: NodeJS.Platform = 'win32') {
+ *  `win32` on Linux or macOS, the tool looks for Git Bash first and refuses with that.
+ *  The rules are named `_rules` because the dispatch path never consults them: they used
+ *  to ride in on the `internal` argument, which has no conversation field, so they were
+ *  inert here before this file was typed as well. */
+function buildDispatch(_rules: string[], shellPlatform: NodeJS.Platform = 'win32') {
   const registry = new ToolRegistry();
   // `permissions.exec.shell: bash` keeps the classification deterministic whatever
   // Git Bash this runner happens to have, so the deny-list rows below mean the same
   // thing on every platform CI runs on.
-  const config: ForgeConfig = {
+  // The fixture carries only the fields the walls read; `models`, `active_model`,
+  // `llama_server` and `agent_links` stay unset exactly as they were when the object
+  // was typed `ForgeConfig` outright, so nothing the dispatch does changes.
+  const config = {
     extra_file_roots: [],
     permissions: { exec: { shell: 'bash' } },
     approvals: {
@@ -121,7 +127,7 @@ function buildDispatch(rules: string[], shellPlatform: NodeJS.Platform = 'win32'
       jobs: { 'wall-test': { allow: ['tool:shell', `write:${REAL_FORGE_DIR}`] } },
       unattended_bus: { allow: ['tool:shell', `write:${REAL_FORGE_DIR}`] },
     },
-  };
+  } as unknown as ForgeConfig;
   registry.register(
     makeShellTool({
       home: REAL_HOME,
@@ -200,7 +206,11 @@ function buildDispatch(rules: string[], shellPlatform: NodeJS.Platform = 'win32'
         undefined,
         undefined,
         undefined,
-        { modelName: 'test-model', isVisionModel: false, conversation: conversation(rules) },
+        // `internal` carries only `skipParallel`, `cachedApproval` and `effects`: the model
+        // and conversation belong to the `modelContext` slot above, which this fixture
+        // leaves unset, so the rules this harness still threads in never reach the rule
+        // check on this path. `skipParallel: false` is the parallel path the call took before.
+        { skipParallel: false },
       );
       return String((messages[0] as { content: string }).content);
     },

@@ -244,21 +244,23 @@ function samePath(a: string, b: string): boolean {
     : path.resolve(a) === path.resolve(b);
 }
 
+/** The part of VS Code's untyped `vscode.git` extension API this module reads. */
+interface GitExtensionApi {
+  getAPI(version: 1): { repositories?: Array<{ rootUri?: vscode.Uri }> } | undefined;
+}
+
 /** Git repositories currently discovered inside the workspace. */
 export async function discoverWorkspaceRepositoryRoots(workspaceRoot: string): Promise<string[]> {
   const roots = new Set<string>();
   if (fs.existsSync(path.join(workspaceRoot, '.git'))) roots.add(path.resolve(workspaceRoot));
   try {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- vscode.git API is untyped
-    const extension = vscode.extensions.getExtension<any>('vscode.git');
+    const extension = vscode.extensions.getExtension<GitExtensionApi>('vscode.git');
     const exports = extension
       ? extension.isActive
         ? extension.exports
         : await extension.activate()
       : undefined;
-    const repositories = exports?.getAPI(1)?.repositories as
-      | Array<{ rootUri?: vscode.Uri }>
-      | undefined;
+    const repositories = exports?.getAPI(1)?.repositories;
     for (const repository of repositories ?? []) {
       const root = repository.rootUri?.fsPath;
       if (root && containsPath(workspaceRoot, root)) roots.add(path.resolve(root));
