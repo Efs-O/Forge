@@ -632,6 +632,26 @@ describe('linking an agent session from a list', () => {
     expect(harness.postSessionSync).toHaveBeenCalledOnce();
   });
 
+  it('lists and links sessions from the active conversation work folder', async () => {
+    const captured: { items: unknown[]; options?: unknown }[] = [];
+    const harness = linkHarness([
+      claudeRow(21, CLAUDE_NEW, 'worktree chat', '/worktree', false, Date.now()),
+    ]);
+    harness.conversation.workFolder = '/worktree';
+    vi.mocked(vscode.window.showQuickPick)
+      .mockReset()
+      .mockImplementationOnce(async () => 'claude' as never)
+      .mockImplementationOnce(recordPicks(captured) as never);
+
+    await new SlashCommandHandler(harness.deps).handle('linkAgent');
+
+    expect((captured[0]?.items as { label: string }[] | undefined)?.map((item) => item.label)).toEqual([
+      'worktree chat',
+      BY_HAND,
+    ]);
+    expect(harness.conversation.agentLinks?.claude).toMatchObject({ cwd: '/worktree' });
+  });
+
   it('says which chat already holds a session, and links this chat beside it', async () => {
     const captured: { items: unknown[]; options?: unknown }[] = [];
     const now = Date.now();

@@ -61,6 +61,7 @@ export interface SessionUsage {
 export interface SessionContext {
   workspaceName?: string;
   workspacePath?: string;
+  workFolder?: string;
   forgeVersion?: string;
 }
 
@@ -111,7 +112,7 @@ export class SessionLogger {
    */
   private ensureHeader(model: string): void {
     if (this.headerWritten) return;
-    const { workspaceName, workspacePath, forgeVersion } = this.context;
+    const { workspaceName, workspacePath, workFolder, forgeVersion } = this.context;
     this.append({
       type: 'session_start',
       session_id: this.sessionId,
@@ -120,6 +121,7 @@ export class SessionLogger {
       timestamp_ms: Date.now(),
       ...(workspaceName ? { workspace_name: workspaceName } : {}),
       ...(workspacePath ? { workspace_path: workspacePath } : {}),
+      ...(workFolder ? { work_folder: workFolder } : {}),
       ...(forgeVersion ? { forge_version: forgeVersion } : {}),
     });
     this.headerWritten = true;

@@ -135,6 +135,34 @@ describe('approval policy decisions', () => {
     });
   });
 
+  it('validates a card-click path rule against the conversation work folder', () => {
+    const workFolder = path.resolve('/ws/worktree').replace(/\\/gu, '/');
+    const conversation: ConversationRuntime = {
+      id: 'chat-work-folder',
+      title: 'Worktree',
+      createdAt: 1,
+      updatedAt: 2,
+      messages: [],
+      workFolder,
+    };
+    const approval = createChatRuleApproval({
+      getConfig: () => configFor(),
+      workspaceRoot: WORKSPACE,
+      lookup: () => conversation,
+      persist: vi.fn(),
+      home: HOME,
+      platform: 'win32',
+      recordAutoGate: vi.fn(),
+    });
+
+    expect(approval.allow(conversation.id, [`write:${workFolder}/src`])).toEqual([]);
+    expect(conversation.approval_rules).toEqual([`write:${workFolder}/src`]);
+    expect(approval.allow(conversation.id, [`write:${workFolder}/.forge/config.yaml`])).toEqual([
+      expect.objectContaining({ reason: expect.stringContaining("Forge's own files") }),
+    ]);
+    expect(conversation.approval_rules).toEqual([`write:${workFolder}/src`]);
+  });
+
   it('limits project rules to their workspace and allows an unscoped owner rule everywhere', () => {
     const approvals: ForgeConfig['approvals'] = {
       always: [

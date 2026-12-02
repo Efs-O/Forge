@@ -9,7 +9,7 @@
 import type { ForgeConfig, ModelConfig } from '../../config/types';
 import type { ConversationRuntime } from '../conversation/sessionTypes';
 import type { TemplateEngine } from '../../llm/TemplateEngine';
-import type { ForgeInstructionsLoader } from '../../llm/ForgeInstructionsLoader';
+import type { ForgeInstructionsSource } from '../../llm/ForgeInstructionsLoader';
 import type { ToolDefinition, ChatMessage } from '../../llm/types';
 import { estimateContextParts, estimateToolTokens } from '../../util/contextBudget';
 import { stampToolResultClocks } from '../../agent/toolResultClock';
@@ -32,7 +32,7 @@ export interface PrepareModelTurnMessagesInput {
   model: ModelConfig;
   templateEngine: TemplateEngine | undefined;
   config: ForgeConfig;
-  forgeLoader: ForgeInstructionsLoader | undefined;
+  forgeLoader: ForgeInstructionsSource | undefined;
   activeFile: string | undefined;
   /** The chat's pinned FORGE.md text (forgeInstructionsPin.ts), not the live file. */
   forgeInstructions: string | undefined;
@@ -50,6 +50,8 @@ export interface PrepareModelTurnMessagesInput {
    * would rewrite the prompt head on the next tool round.
    */
   codingTips?: string | undefined;
+  workFolder?: string;
+  windowRoot?: string;
   turnContext: TurnContextState;
   getToolDefinitions: () => ToolDefinition[];
 }
@@ -85,6 +87,8 @@ export function prepareModelTurnMessages(
     input.workspaceIsProjectRoot,
     input.skillsCatalog,
     input.codingTips,
+    input.workFolder,
+    input.windowRoot,
   );
   // The live file would rewrite the prompt head on every FORGE.md edit.
   delete templateContext['forgeInstructions'];

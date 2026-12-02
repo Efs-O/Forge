@@ -11,10 +11,19 @@ import { extractTextCalls } from '../../src/tools/textCallDefinitions';
 import { makeLoadToolGroupTool } from '../../src/tools/toolGroupTools';
 import { ToolBudget } from '../../src/tools/ToolBudget';
 import { ToolRegistry, type ToolPermission } from '../../src/tools/ToolRegistry';
-import { buildTextCallDefinitions } from '../../src/sidebar/turn/turnToolDefinitions';
+import {
+  buildTextCallDefinitions,
+  buildToolDefinitions,
+} from '../../src/sidebar/turn/turnToolDefinitions';
 import type { ConversationRuntime } from '../../src/sidebar/conversation/sessionTypes';
 import type { ModelConfig } from '../../src/config/types';
 import type { ToolDefinition } from '../../src/llm/types';
+import { WORK_FOLDER_EXCLUDED_TOOLS } from '../../src/util/workFolderScope';
+import { ToolDispatch } from '../../src/sidebar/toolDispatch/ToolDispatch';
+import type { CheckpointStack } from '../../src/checkpoint/CheckpointStack';
+import type { KeepUndoCodeLensProvider } from '../../src/sidebar/KeepUndoCodeLens';
+import type { DiffDecorations } from '../../src/sidebar/DiffDecorations';
+import type { ToolFailureTracker } from '../../src/tools/StripTools';
 
 const ALL_PERMISSIONS = new Set<ToolPermission>(['read']);
 
@@ -96,6 +105,63 @@ describe('buildTextCallDefinitions', () => {
         new ToolBudget(normal),
       ),
     ).toEqual([]);
+  });
+
+  it('omits excluded tools from both builders and refuses a direct call with alternatives', async () => {
+    const registry = new ToolRegistry();
+    registry.register({ definition: def('read_file'), permission: 'read', handler: async () => 'ok' });
+    for (const name of WORK_FOLDER_EXCLUDED_TOOLS) {
+      registry.register({ definition: def(name), permission: 'read', handler: async () => 'bad' });
+    }
+    const folderConversation = { ...conv, workFolder: 'C:/repo-wt' };
+    const source = { toolRegistry: registry };
+    const listed = buildToolDefinitions(
+      folderConversation,
+      flagged,
+      source,
+      ALL_PERMISSIONS,
+      undefined,
+      new ToolBudget(flagged),
+    );
+    const textCalls = buildTextCallDefinitions(
+      folderConversation,
+      flagged,
+      source,
+      ALL_PERMISSIONS,
+      undefined,
+      new ToolBudget(flagged),
+    );
+    for (const name of WORK_FOLDER_EXCLUDED_TOOLS) {
+      expect(listed.map((definition) => definition.function.name)).not.toContain(name);
+      expect(textCalls.map((definition) => definition.function.name)).not.toContain(name);
+    }
+    expect(listed.map((definition) => definition.function.name)).toContain('read_file');
+
+    const dispatch = new ToolDispatch(
+      registry,
+      {} as CheckpointStack,
+      {} as KeepUndoCodeLensProvider,
+      { record: () => undefined, reset: () => undefined } as unknown as ToolFailureTracker,
+      () => undefined,
+      async () => 'approved',
+      {} as DiffDecorations,
+    );
+    const messages = [] as import('../../src/llm/types').ChatMessage[];
+    await dispatch.dispatch(
+      [{ id: 'excluded', type: 'function', function: { name: 'code_intel', arguments: '{}' } }],
+      ALL_PERMISSIONS,
+      messages,
+      folderConversation.id,
+      undefined,
+      undefined,
+      new ToolBudget(flagged),
+      undefined,
+      new Map([['code_intel', 'Use grep_search/find_files and tsc/eslint through shell.']]),
+      undefined,
+      undefined,
+      { modelName: 'm', isVisionModel: true },
+    );
+    expect(String(messages[0]?.content)).toContain('grep_search/find_files');
   });
 });
 

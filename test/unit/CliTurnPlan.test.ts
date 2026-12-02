@@ -101,6 +101,50 @@ describe('CLI turn plan context', () => {
     expect(modelText).not.toContain(PLAN_UNCHANGED_NOTE);
   });
 
+  it('uses the conversation work folder for CLI preparation and execution', async () => {
+    let executionRoot = '';
+    runCliChat.mockImplementationOnce(async (options: { workspaceRoot: string }) => {
+      executionRoot = options.workspaceRoot;
+      return { status: 'completed', finalText: 'Done.', assistantText: 'Done.' };
+    });
+    const conv = {
+      id: 'cli-folder',
+      title: 'CLI folder',
+      createdAt: 0,
+      updatedAt: 0,
+      messages: [{ role: 'user', content: 'continue' }],
+      workFolder: '/repo-worktree',
+    } as ConversationRuntime;
+    const context = {
+      workspaceRoot: '/repo-window',
+      lifecycle: {
+        register: vi.fn(),
+        markStreaming: vi.fn(),
+        clearStreaming: vi.fn(),
+        settle: vi.fn(),
+        terminationKind: vi.fn(),
+      },
+      events: {},
+      cliSessions: {},
+      cliDriver: {},
+      commitUserPrompt: vi.fn(),
+      onTranscriptChanged: vi.fn(),
+      emitAgentProgress: vi.fn(),
+    } as unknown as CliTurnContext;
+
+    await runCliTurn(
+      context,
+      conv,
+      { name: 'codex', provider: 'cli', cli: 'codex' } as never,
+      'continue',
+      undefined,
+      vi.fn(),
+    );
+
+    expect(prepareCliChatAgent).toHaveBeenCalledWith(expect.anything(), '/repo-worktree');
+    expect(executionRoot).toBe('/repo-worktree');
+  });
+
   it('omits a finished plan from CLI messages and the warm resume task', async () => {
     let cliMessages: ChatMessage[] = [];
     let planPrompt: string | undefined;

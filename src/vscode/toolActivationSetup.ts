@@ -1,6 +1,7 @@
 import * as path from 'path';
 import { createHash } from 'crypto';
 import * as vscode from 'vscode';
+import { defaultWorkspaceRoot } from '../util/WorkspacePaths';
 import type { ForgeConfig } from '../config/types';
 import { registerActiveBackendPool } from '../backend/activeBackendPool';
 import { BackendPool } from '../backend/BackendPool';
@@ -111,7 +112,7 @@ export function setupToolActivation(options: ToolActivationOptions): ToolActivat
     extensionPath: context.extensionPath,
     getConfig,
     getTemplateEngine: () => templateEngine,
-    getWorkspaceRoot: () => vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? '',
+    getWorkspaceRoot: () => defaultWorkspaceRoot() ?? '',
   });
   context.subscriptions.push(skills);
   // The catalog reaches the prompt through the engine, the one object that

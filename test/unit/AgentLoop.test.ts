@@ -1,4 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import * as os from 'os';
+import * as vscode from 'vscode';
 import { AgentLoop, type AgentLoopOptions, type SidebarProviderEvents } from '../../src/sidebar/AgentLoop';
 import type { IBackendPool } from '../../src/backend/BackendPool';
 import type { BackendController } from '../../src/backend/BackendController';
@@ -30,12 +32,14 @@ import {
 
 const FAKE_CLAUDE_CLI = fakeClaudeCli();
 
-const { streamModelChatCompletion, inspectRuntimeModelCapabilities } = vi.hoisted(() => ({
+const { streamModelChatCompletion, inspectRuntimeModelCapabilities, validateWorkFolder } = vi.hoisted(() => ({
   streamModelChatCompletion: vi.fn(),
   inspectRuntimeModelCapabilities: vi.fn().mockResolvedValue({}),
+  validateWorkFolder: vi.fn(async (folder: string) => ({ ok: true as const, folder })),
 }));
 
 vi.mock('vscode', () => ({
+  workspace: { workspaceFolders: undefined },
   window: {
     activeTextEditor: undefined,
     createOutputChannel: vi.fn(() => ({
@@ -59,6 +63,8 @@ vi.mock('../../src/llm/ChatClient', () => ({
 vi.mock('../../src/backend/ModelCapabilities', () => ({
   inspectRuntimeModelCapabilities,
 }));
+
+vi.mock('../../src/util/workFolderValidation', () => ({ validateWorkFolder }));
 
 function makeConfig(model: Partial<ModelConfig> = {}): ForgeConfig {
   return {
@@ -767,6 +773,163 @@ describe('AgentLoop', () => {
     await loop.runTurn(conv, config.models[0]!, 'list allowed tools');
 
     expect(capturedTools?.map((t) => t.function.name)).toEqual(['read_file']);
+  });
+
+  it('keeps the work-folder scope active while a turn tool handler runs', async () => {
+    const { currentWorkFolder } = await import('../../src/util/workFolderScope');
+    const observed: string[] = [];
+    let round = 0;
+    streamModelChatCompletion.mockImplementation(
+      (
+        _baseUrl: string,
+        _request: unknown,
+        _model: ModelConfig,
+        handlers: {
+          onToolCalls: (calls: unknown[] | null) => void;
+          onDone: (reason: string | null) => void;
+        },
+      ) => {
+        round += 1;
+        if (round === 1) {
+          handlers.onToolCalls([
+            {
+              id: 'folder-call',
+              type: 'function',
+              function: { name: 'probe_folder', arguments: '{}' },
+            },
+          ]);
+          handlers.onDone('tool_calls');
+        } else {
+          handlers.onToolCalls(null);
+          handlers.onDone('stop');
+        }
+      },
+    );
+    const registry = new ToolRegistry();
+    registry.register({
+      definition: {
+        type: 'function',
+        function: { name: 'probe_folder', description: 'probe', parameters: { type: 'object' } },
+      },
+      permission: 'read',
+      handler: async () => {
+        observed.push(currentWorkFolder() ?? 'none');
+        return 'scoped';
+      },
+    });
+    const conv = { ...makeConversation(), workFolder: 'C:/repo-worktree' };
+    const config = makeConfig({ tools: ['probe_folder'] });
+
+    await makeLoop(makePool(), config, vi.fn(), registry).runTurn(conv, config.models[0]!, 'probe');
+
+    expect(validateWorkFolder).toHaveBeenCalledWith('C:/repo-worktree', '');
+    expect(observed).toEqual(['C:/repo-worktree']);
+  });
+
+  it('refuses a removed work folder before starting the turn with the exact message', async () => {
+    const folder = 'C:/removed-worktree';
+    vi.mocked(validateWorkFolder).mockResolvedValueOnce({
+      ok: false,
+      message: `Work folder ${folder} does not exist.`,
+    });
+    const acquire = vi.fn(async () => makeBackend());
+    const post = vi.fn();
+    const conv = { ...makeConversation(), workFolder: folder };
+    const outcome = await makeLoop(makePool(acquire), makeConfig(), post).runTurn(
+      conv,
+      makeConfig().models[0]!,
+      'hello',
+    );
+
+    expect(outcome).toEqual({
+      kind: 'failed',
+      error: `This chat works in ${folder}, which no longer exists. Start a new chat.`,
+      finalText: '',
+    });
+    expect(post).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'error',
+        message: `This chat works in ${folder}, which no longer exists. Start a new chat.`,
+      }),
+    );
+    expect(acquire).not.toHaveBeenCalled();
+  });
+
+  it('drops the window active file from a work-folder turn prompt', async () => {
+    const windowRoot = path.join(os.tmpdir(), 'forge-window-root');
+    const workFolder = path.join(os.tmpdir(), 'forge-work-folder');
+    const activeFile = path.join(windowRoot, 'src', 'window-only.ts');
+    (vscode.window as unknown as { activeTextEditor: unknown }).activeTextEditor = {
+      document: { uri: { fsPath: activeFile } },
+    };
+    let requestMessages = '';
+    streamModelChatCompletion.mockImplementation(
+      (
+        _baseUrl: string,
+        request: { messages?: unknown[] },
+        _model: ModelConfig,
+        handlers: { onToolCalls: (calls: unknown[] | null) => void; onDone: (reason: string | null) => void },
+      ) => {
+        requestMessages = JSON.stringify(request.messages ?? []);
+        handlers.onToolCalls(null);
+        handlers.onDone('stop');
+      },
+    );
+    const conv = { ...makeConversation(), workFolder };
+
+    try {
+      await makeLoop(makePool(), makeConfig(), vi.fn()).runTurn(conv, makeConfig().models[0]!, 'hello');
+      expect(requestMessages).not.toContain(activeFile);
+    } finally {
+      (vscode.window as unknown as { activeTextEditor: unknown }).activeTextEditor = undefined;
+    }
+  });
+
+  it('omits excluded tools and refuses their direct calls with the alternatives', async () => {
+    let advertised: string[] = [];
+    let round = 0;
+    streamModelChatCompletion.mockImplementation(
+      (
+        _baseUrl: string,
+        request: { tools?: Array<{ function: { name: string } }> },
+        _model: ModelConfig,
+        handlers: {
+          onToolCalls: (calls: unknown[] | null) => void;
+          onDone: (reason: string | null) => void;
+        },
+      ) => {
+        advertised = request.tools?.map((tool) => tool.function.name) ?? [];
+        round += 1;
+        if (round === 1) {
+          handlers.onToolCalls([
+            { id: 'excluded-call', type: 'function', function: { name: 'code_intel', arguments: '{}' } },
+          ]);
+          handlers.onDone('tool_calls');
+        } else {
+          handlers.onToolCalls(null);
+          handlers.onDone('stop');
+        }
+      },
+    );
+    const handler = vi.fn(async () => 'should not execute');
+    const registry = new ToolRegistry();
+    registry.register({
+      definition: {
+        type: 'function',
+        function: { name: 'code_intel', description: 'code intelligence', parameters: { type: 'object' } },
+      },
+      permission: 'read',
+      handler,
+    });
+    const conv = { ...makeConversation(), workFolder: path.join(os.tmpdir(), 'forge-worktree') };
+    const config = makeConfig({ tools: ['code_intel'] });
+
+    await makeLoop(makePool(), config, vi.fn(), registry).runTurn(conv, config.models[0]!, 'inspect');
+
+    expect(advertised).not.toContain('code_intel');
+    expect(handler).not.toHaveBeenCalled();
+    expect(conv.messages.some((message) => String(message.content).includes('grep_search/find_files')))
+      .toBe(true);
   });
 
   it('blocks non-allowlisted dispatch and returns the wrap-up message once a per-turn budget is spent', async () => {

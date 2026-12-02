@@ -5,18 +5,19 @@
  */
 import type { ModelConfig } from '../../config/types';
 import type { ToolDefinition } from '../../llm/types';
-import type { ForgeInstructionsLoader } from '../../llm/ForgeInstructionsLoader';
+import type { ForgeInstructionsSource } from '../../llm/ForgeInstructionsLoader';
 import type { ToolBudget } from '../../tools/ToolBudget';
 import { hiddenLazyToolNames } from '../../tools/lazyToolGroups';
 import type { ToolPermission, ToolRegistry } from '../../tools/ToolRegistry';
 import type { ConversationRuntime } from '../conversation/sessionTypes';
 import { withPinnedToolTips } from './codingTipsPin';
+import { WORK_FOLDER_EXCLUDED_TOOLS } from '../../util/workFolderScope';
 
 /** The registry and loader a turn reads its tool list from: the two fields of
  *  `ModelTurnContext` both builders below need, so the turn passes itself. */
 export interface TurnToolDefinitionSource {
   toolRegistry: ToolRegistry;
-  forgeLoader?: ForgeInstructionsLoader;
+  forgeLoader?: ForgeInstructionsSource;
 }
 
 /**
@@ -57,7 +58,10 @@ export function buildToolDefinitions(
   const advertised = ctx.toolRegistry
     .definitions(allowed)
     .filter(
-      ({ function: { name } }) => !hiddenLazyTools.has(name) && !unattendedRefusals?.has(name),
+      ({ function: { name } }) =>
+        !hiddenLazyTools.has(name) &&
+        !unattendedRefusals?.has(name) &&
+        !(conv.workFolder && WORK_FOLDER_EXCLUDED_TOOLS.has(name)),
     );
   return withPinnedToolTips(conv, ctx.forgeLoader?.root, budget.filterDefinitions(advertised));
 }
@@ -89,6 +93,11 @@ export function buildTextCallDefinitions(
   );
   const extra = ctx.toolRegistry
     .definitions(allowed)
-    .filter(({ function: { name } }) => !listed.has(name) && !unattendedRefusals?.has(name));
+    .filter(
+      ({ function: { name } }) =>
+        !listed.has(name) &&
+        !unattendedRefusals?.has(name) &&
+        !(conv.workFolder && WORK_FOLDER_EXCLUDED_TOOLS.has(name)),
+    );
   return budget.filterDefinitions(extra);
 }

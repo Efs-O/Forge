@@ -127,11 +127,23 @@ describe('SessionLogger usage capture', () => {
     });
   });
 
+  it('records a work folder separately while retaining the window workspace path', () => {
+    const logger = new SessionLogger('u10', 't', 'm', {
+      workspaceName: 'Window',
+      workspacePath: 'C:/repo',
+      workFolder: 'C:/repo-wt',
+    });
+    logger.flush(turn, 'm');
+    const header = readRows('u10').find((r) => r['type'] === 'session_start');
+    expect(header).toMatchObject({ workspace_path: 'C:/repo', work_folder: 'C:/repo-wt' });
+  });
+
   it('omits workspace keys entirely when there is no folder open', () => {
     const logger = new SessionLogger('u9', 't', 'm');
     logger.flush(turn, 'm');
     const header = readRows('u9').find((r) => r['type'] === 'session_start')!;
     expect(header).not.toHaveProperty('workspace_name');
+    expect(header).not.toHaveProperty('work_folder');
     expect(header).not.toHaveProperty('forge_version');
   });
 

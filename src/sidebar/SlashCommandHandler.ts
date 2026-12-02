@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import { windowWorkspaceRoot } from '../util/WorkspacePaths';
 import type { IBackendPool } from '../backend/BackendPool';
 import { restartBackend } from '../backend/restartBackend';
 import type { ForgeConfig } from '../config/types';
@@ -325,7 +326,7 @@ export class SlashCommandHandler {
       let sessionId: unknown = input?.sessionId;
       let sessionTitle: string | undefined;
       const conversation = this.deps.getActiveConv();
-      const cwd = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+      const cwd = conversation.workFolder ?? windowWorkspaceRoot();
       if (!cwd) throw new Error('Open a workspace folder before linking a session.');
       if (kind === undefined && sessionId === undefined) {
         const picked = await vscode.window.showQuickPick(agentKindSchema.options, {

@@ -9,7 +9,7 @@ import * as path from 'path';
 import { templatePreserveThinking } from '../../agent/preserveThinking';
 import type { ForgeConfig, ModelConfig } from '../../config/types';
 import type { RuntimeModelCapabilities } from '../../backend/ModelCapabilities';
-import type { ForgeInstructionsLoader } from '../../llm/ForgeInstructionsLoader';
+import type { ForgeInstructionsSource } from '../../llm/ForgeInstructionsLoader';
 import type { ChatCompletionRequest, ToolDefinition } from '../../llm/types';
 import { stripThinkingFromFullText } from '../../llm/ThinkingChannelStripper';
 import { stripHtmlDocumentBoilerplateFromFullText } from '../../llm/HtmlDocumentBoilerplateStripper';
@@ -102,7 +102,7 @@ export function hasDelegationTools(definitions: readonly ToolDefinition[]): bool
 
 export function buildTemplateContext(
   config: ForgeConfig,
-  forgeLoader: ForgeInstructionsLoader | undefined,
+  forgeLoader: ForgeInstructionsSource | undefined,
   activeFile: string | undefined,
   /** A full turn passes its turn-start snapshot; omitted, it is read now. */
   projectRoot?: boolean,
@@ -114,6 +114,8 @@ export function buildTemplateContext(
    * would rewrite the prompt head on the next tool round.
    */
   codingTips?: string,
+  workFolder?: string,
+  windowRoot?: string,
 ): Record<string, string> {
   const ctx: Record<string, string> = {};
   // `activeFile` is deliberately NOT a template variable any more. Rendering it
@@ -127,6 +129,10 @@ export function buildTemplateContext(
   if (forgeLoader?.root) {
     ctx['workspaceRoot'] = forgeLoader.root;
     if (projectRoot ?? isProjectRoot(forgeLoader.root)) ctx['workspaceIsProjectRoot'] = 'true';
+  }
+  if (workFolder && windowRoot) {
+    ctx['workFolder'] = workFolder;
+    ctx['windowRoot'] = windowRoot;
   }
   const projectInstructions = forgeLoader?.instructionsFor(activeFile);
   if (projectInstructions) ctx['forgeInstructions'] = projectInstructions;

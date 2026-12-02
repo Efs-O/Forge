@@ -13,7 +13,10 @@ import type { ConversationRuntime } from '../conversation/sessionTypes';
 import type { CheckpointSession } from '../../checkpoint/CheckpointStack';
 import type { RuntimeModelCapabilities } from '../../backend/ModelCapabilities';
 import type { TemplateEngine } from '../../llm/TemplateEngine';
-import type { ForgeInstructionsLoader } from '../../llm/ForgeInstructionsLoader';
+import {
+  loadForgeInstructionsForRoot,
+  type ForgeInstructionsSource,
+} from '../../llm/ForgeInstructionsLoader';
 import type { ToolRegistry } from '../../tools/ToolRegistry';
 import type { MidTurnDrainResult } from '../../agent/MidTurnInbox';
 import type { CheckinStage } from '../../agent/elapsedTimeNote';
@@ -57,6 +60,8 @@ import type { RequestOfferedListener } from '../../sessions/requestFingerprint';
 import type { RequestCapture } from '../../sessions/requestStats';
 import { isMutatingTool, type QuestionWaitRunner } from '../../tools/toolContract';
 import { startStrataBusyWarning } from './strataBusyWarning';
+import { WORK_FOLDER_EXCLUDED_TOOLS } from '../../util/workFolderScope';
+import { windowWorkspaceRoot } from '../../util/WorkspacePaths';
 
 /** Tool rounds per sidebar turn when the model does not set `max_tool_rounds`. */
 export const MAX_TOOL_ROUNDS = 1000;
@@ -85,7 +90,7 @@ export interface ModelTurnContext {
   failureTracker: ToolFailureTracker;
   lifecycle: TurnLifecycle;
   templateEngine?: TemplateEngine;
-  forgeLoader?: ForgeInstructionsLoader;
+  forgeLoader?: ForgeInstructionsSource;
   /** Cached runtime probe of the served model. */
   capabilities: (model: ModelConfig, baseUrl: string) => Promise<RuntimeModelCapabilities>;
   /** Shows a warning at most once per key, for the life of the session. */
@@ -150,6 +155,9 @@ export async function runModelTurn(
   }: ModelTurnRequest,
 ): Promise<ToolCallingLoopResult> {
   const config = ctx.getConfig();
+  const turnRoot = conv.workFolder ?? ctx.forgeLoader?.root;
+  const turnLoader =
+    conv.workFolder && turnRoot ? loadForgeInstructionsForRoot(turnRoot) : ctx.forgeLoader;
   startStrataBusyWarning(model, conv.id, ctx.lifecycle.streamingIds(), postC, ctrl.signal);
   // A cancelled request never reports usage; its leftover estimate must not
   // carry into this turn's first request.
@@ -175,10 +183,21 @@ export async function runModelTurn(
   // models, so a call receives a clear capability explanation.
   const unattended = unattendedConversations.has(conv.id);
   const unattendedRefusals = withUnattendedRefusals(undefined, unattended);
-  const unavailableTools = withUnattendedRefusals(
+  const baseUnavailableTools = withUnattendedRefusals(
     isVisionModel ? undefined : buildVisionRefusals(ctx.toolRegistry, model.name),
     unattended,
   );
+  const unavailableTools = conv.workFolder
+    ? new Map(baseUnavailableTools ?? [])
+    : baseUnavailableTools;
+  if (conv.workFolder && unavailableTools instanceof Map) {
+    for (const name of WORK_FOLDER_EXCLUDED_TOOLS) {
+      unavailableTools.set(
+        name,
+        `${name} is unavailable in a work-folder chat. Use grep_search/find_files and tsc/eslint through shell; code-intelligence tools are not available here.`,
+      );
+    }
+  }
   // Config-derived, never per round: that would change the list mid-turn, cold prefill each time.
   const provider = model.provider ?? 'llama.cpp';
   const writeLimit = writeChunkLimit(model, config.llama_server, config.auto_compact, provider);
@@ -186,9 +205,23 @@ export async function runModelTurn(
   // Rebuilt on every round, not snapshotted once: `load_tool_group` activates a lazy
   // group mid-turn and its schemas must reach the request that follows.
   const getToolDefinitions = () =>
-    buildToolDefinitions(conv, model, ctx, allowed, unattendedRefusals, budget);
+    buildToolDefinitions(
+      conv,
+      model,
+      turnLoader ? { ...ctx, forgeLoader: turnLoader } : ctx,
+      allowed,
+      unattendedRefusals,
+      budget,
+    );
   const getTextCallDefinitions = () =>
-    buildTextCallDefinitions(conv, model, ctx, allowed, unattendedRefusals, budget);
+    buildTextCallDefinitions(
+      conv,
+      model,
+      turnLoader ? { ...ctx, forgeLoader: turnLoader } : ctx,
+      allowed,
+      unattendedRefusals,
+      budget,
+    );
   assertTextCallsReadable(model);
   setSchemasInResult(conv.id, model.tool_groups?.schemas_in_result === true);
   setTextCallCatalog(conv.id, getTextCallDefinitions());
@@ -204,15 +237,13 @@ export async function runModelTurn(
 
   // The prompt head, snapshotted once per turn: turnPromptSnapshot.ts.
   const { turnContext, instructions } = snapshotTurnPromptHead(
-    ctx,
+    turnLoader ? { ...ctx, forgeLoader: turnLoader } : ctx,
     conv,
     activeFile,
     unattended,
     nextSuggestion,
   );
-  const workspaceIsProjectRoot = ctx.forgeLoader?.root
-    ? isProjectRoot(ctx.forgeLoader.root)
-    : false;
+  const workspaceIsProjectRoot = turnRoot ? isProjectRoot(turnRoot) : false;
   // Read once per turn, beside the other prompt-head snapshots. The service
   // freezes the catalog for the conversation, so a skill installed between this
   // turn's rounds cannot rewrite the system prompt and cost the rest of the turn
@@ -253,13 +284,17 @@ export async function runModelTurn(
           model,
           templateEngine: ctx.templateEngine,
           config,
-          forgeLoader: ctx.forgeLoader,
+          forgeLoader: turnLoader,
           activeFile,
           forgeInstructions: instructions.system,
           workspaceIsProjectRoot,
           ...(skillsCatalog !== undefined ? { skillsCatalog } : {}),
           // Re-evaluated every round: compaction can move the window mid-turn (codingTipsPin.ts).
-          codingTips: pinCodingTips(conv, ctx.forgeLoader?.root),
+          codingTips: pinCodingTips(conv, turnRoot),
+          ...(conv.workFolder ? { workFolder: conv.workFolder } : {}),
+          ...(conv.workFolder && windowWorkspaceRoot()
+            ? { windowRoot: windowWorkspaceRoot()! }
+            : {}),
           turnContext,
           getToolDefinitions,
         });

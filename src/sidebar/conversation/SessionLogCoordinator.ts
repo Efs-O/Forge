@@ -132,6 +132,7 @@ export class SessionLogCoordinator {
     const folder = vscode.workspace.workspaceFolders?.[0];
     const logger = new SessionLogger(conv.id, conv.title, conv.active_model ?? '', {
       ...(folder ? { workspaceName: folder.name, workspacePath: folder.uri.fsPath } : {}),
+      ...(conv.workFolder ? { workFolder: conv.workFolder } : {}),
       ...(forgeVersion() ? { forgeVersion: forgeVersion()! } : {}),
     });
     this.sessionLoggers.set(conv.id, logger);

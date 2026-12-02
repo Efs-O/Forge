@@ -30,6 +30,7 @@ import { openAttachment } from './attachmentAccess';
 import { logWebviewDiagnostic } from './webviewDiagnostics';
 import { postActivityViewSetting } from './activityViewSetting';
 import type { WebviewActions } from './webviewMessageRouter';
+import { runInWorkFolder } from '../util/workFolderScope';
 
 /** Everything the webview actions close over — the provider's internals, by reference. */
 export interface ProviderWebviewCapabilities {
@@ -142,7 +143,10 @@ export function createProviderWebviewActions(caps: ProviderWebviewCapabilities):
     renameConversation: (id, title) => caps.tabs.rename(id, title),
     resetApprovals: (conversationId) => void caps.slashHandler.resetApprovals(conversationId),
     runSlashCommand: (id, agent) => void caps.slashHandler.handle(id, agent),
-    openFile: (path, line, beside) => caps.agentLoop.openFile(path, { line, beside }),
+    openFile: (path, line, beside) =>
+      runInWorkFolder(caps.hostFacade().getConversation(activeId())?.workFolder, () =>
+        caps.agentLoop.openFile(path, { line, beside }),
+      ),
     openAttachment: (relativePath) =>
       openAttachment({ store: caps.attachmentStore, view: caps.getView }, relativePath),
     resolveConfirmation: (id, decision, source) => {

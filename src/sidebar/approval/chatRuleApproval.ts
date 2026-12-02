@@ -166,10 +166,10 @@ export function createChatRuleApproval(options: {
    *  config edit, a changed workspace folder or a rotated policy lock has to be seen
    *  by the next decision, not baked into the seam built at startup.
    */
-  const env = () =>
+  const env = (workspaceRoot = options.workspaceRoot) =>
     approvalEnvFor({
       ...(options.getConfig ? { getConfig: options.getConfig } : {}),
-      ...(options.workspaceRoot !== undefined ? { workspaceRoot: options.workspaceRoot } : {}),
+      ...(workspaceRoot !== undefined ? { workspaceRoot } : {}),
       ...(options.configPath !== undefined ? { configPath: options.configPath } : {}),
       ...(options.home !== undefined ? { home: options.home } : {}),
       ...(options.platform !== undefined ? { platform: options.platform } : {}),
@@ -181,7 +181,7 @@ export function createChatRuleApproval(options: {
   return {
     isClankerEnabled: (conversationId) => options.clankerMode?.(conversationId) === true,
     decide: (call) => {
-      const { ctx, config } = env();
+      const { ctx, config } = env(call.conversation?.workFolder ?? options.workspaceRoot);
       const keyInput = keyInputFor(call);
       const keys = approvalKeysFor(keyInput, ctx);
       const approvalKey = keys.kind === 'keyed' ? approvalKeysText(keys.requirements) : undefined;
@@ -271,7 +271,7 @@ export function createChatRuleApproval(options: {
           reason: 'this window has no record for this chat, so the rule was not stored',
         }));
       }
-      const { ctx } = env();
+      const { ctx } = env(conversation.workFolder ?? options.workspaceRoot);
       const failures: ChatRuleAllowFailure[] = [];
       for (const key of offeredKeys) {
         const reason = allowForChat(conversation, conversationId, key, ctx);

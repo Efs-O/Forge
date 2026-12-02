@@ -16,6 +16,8 @@ export type SkillsCatalogGetter = (
 export interface TemplateContext {
   workspaceName?: string;
   workspaceRoot?: string;
+  workFolder?: string;
+  windowRoot?: string;
   /** Set when the root holds `.git` or `package.json`, i.e. no nested project. */
   workspaceIsProjectRoot?: string;
   activeFile?: string;

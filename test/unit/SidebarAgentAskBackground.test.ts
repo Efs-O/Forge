@@ -16,6 +16,7 @@ import { runningBackgroundExecutionsNotice } from '../../src/sidebar/backgroundE
 interface PendingRun {
   agent: AgentKind;
   signal: AbortSignal;
+  cwd?: string;
   settle(result: AskAgentRunResult): void;
   fail(error: Error): void;
 }
@@ -26,11 +27,12 @@ const runtime: AskAgentRuntime = {
   isLive: vi.fn(async () => false),
   sendLive: vi.fn(async () => ({ status: 'failed' as const, finalText: '' })),
   runHeadless: vi.fn(
-    (request: { agent: AgentKind; signal: AbortSignal }) =>
+    (request: { agent: AgentKind; signal: AbortSignal; link?: { cwd?: string } }) =>
       new Promise<AskAgentRunResult>((resolve, reject) => {
         const run: PendingRun = {
           agent: request.agent,
           signal: request.signal,
+          ...(request.link?.cwd ? { cwd: request.link.cwd } : {}),
           settle: resolve,
           fail: reject,
         };
@@ -208,6 +210,23 @@ describe('ask_agent background asks', () => {
     expect(pendingAgentAsksFor(chatId)).toEqual([]);
     expect(onPendingChanged).toHaveBeenLastCalledWith(chatId);
     expect(onPendingChanged).toHaveBeenCalledTimes(2);
+  });
+
+  it('uses the work folder for a queued ask after the active ask settles', async () => {
+    const { asker, sidebar } = setup();
+    const conversation = sidebar.conversations[0]!;
+    delete conversation.agentLinks;
+    conversation.workFolder = 'C:/repo-worktree';
+    await asker.start(chatId, { agent: 'claude', message: 'First task' });
+    const first = runs.at(-1)!;
+    const queued = await asker.start(chatId, { agent: 'claude', message: 'Queued task' });
+    expect(queued).toContain('starts when exchange');
+
+    first.settle({ status: 'completed', finalText: 'First done' });
+    await vi.waitFor(() => expect(runs).toHaveLength(2));
+
+    expect(runs[1]?.cwd).toBe('C:/repo-worktree');
+    asker.cancel(chatId);
   });
 
   it('gives the background ask a 30-minute limit and leaves the remote ask on the defaults', () => {

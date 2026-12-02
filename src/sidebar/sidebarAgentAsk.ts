@@ -119,7 +119,7 @@ export function createSidebarAgentAsk(options: {
           conversation,
           checkpoint,
           signal: entry.controller.signal,
-          workspaceRoot: options.workspaceRoot ?? '',
+          workspaceRoot: conversation.workFolder ?? options.workspaceRoot ?? '',
           persistConversation: options.persist,
           onStarted: () => {
             started = true;
@@ -170,7 +170,7 @@ export function createSidebarAgentAsk(options: {
         const selected = agentTargetCatalog.pin(
           queuedRequest,
           conversationId,
-          options.workspaceRoot ?? '',
+          conversation.workFolder ?? options.workspaceRoot ?? '',
           request.targetId,
         );
         if (selected.agent !== request.agent)
@@ -237,7 +237,7 @@ export function createSidebarAgentAsk(options: {
           conversation,
           checkpoint,
           signal: controller.signal,
-          workspaceRoot: options.workspaceRoot ?? '',
+          workspaceRoot: conversation.workFolder ?? options.workspaceRoot ?? '',
           persistConversation: options.persist,
           ...(onSessionLinked ? { onSessionLinked } : {}),
           ...(onAccepted ? { onAccepted } : {}),

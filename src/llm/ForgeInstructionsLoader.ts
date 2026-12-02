@@ -216,6 +216,38 @@ export class ForgeInstructionsLoader implements vscode.Disposable {
   }
 }
 
+export interface ForgeInstructionsSource {
+  readonly root: string;
+  instructionsFor(target?: string): string | undefined;
+}
+
+/** Load the per-chat instruction chain from disk without a window watcher/cache. */
+export function loadForgeInstructionsForRoot(root: string): ForgeInstructionsSource {
+  const workspaceRoot = path.resolve(root);
+  return {
+    root: workspaceRoot,
+    instructionsFor(target?: string): string | undefined {
+      const chainRoot = resolveInstructionScopeRoot(workspaceRoot, target);
+      const targetDirectory = resolveTargetDirectory(workspaceRoot, target);
+      const files: ChainFile[] = [];
+      for (const directory of collectChainDirectories(chainRoot, targetDirectory)) {
+        const filePath = path.join(directory, FORGE_MD);
+        const loaded = readInstructionFileFromDisk(filePath, workspaceRoot);
+        if (loaded.state === 'absent') continue;
+        files.push({
+          path: filePath,
+          displayPath: displayPathFor(workspaceRoot, filePath),
+          scope: path.relative(chainRoot, directory).split(path.sep).join('/'),
+          ...(loaded.state === 'loaded'
+            ? { content: loaded.content ?? '' }
+            : { readError: loaded.error ?? 'unknown error' }),
+        });
+      }
+      return renderInstructionChain(files, MAX_INSTRUCTION_BYTES)?.text;
+    },
+  };
+}
+
 /** Nearest repository root for a target, bounded by the workspace root. */
 export function resolveInstructionScopeRoot(workspaceRoot: string, target?: string): string {
   const boundary = path.resolve(workspaceRoot);

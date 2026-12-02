@@ -47,6 +47,10 @@ import { CliAgentDriver } from '../cliAgents/CliAgentDriver';
 import { CliSessionRegistry, cliSessionRegistryFromConfig } from '../cliAgents/CliSessionRegistry';
 import { ContactPromptGate } from './contactPrompt';
 import { AgentProgressBus } from './AgentProgressBus';
+import { runInWorkFolder } from '../util/workFolderScope';
+import { windowWorkspaceRoot } from '../util/WorkspacePaths';
+import { validateWorkFolder } from '../util/workFolderValidation';
+import { isPathInside } from '../util/pathContainment';
 const log = getLogger();
 
 export type { SidebarProviderEvents } from './providerEvents';
@@ -377,14 +381,40 @@ export class AgentLoop {
     attachments?: AttachmentData[],
     promptOptions?: UserPromptOptions,
   ): Promise<ForgeTurnOutcome> {
+    const convId = conv.id;
+    const postC = (msg: HostToWebview): void =>
+      this.post({ ...msg, conversationId: convId } as HostToWebview);
+    if (conv.workFolder) {
+      const validation = await validateWorkFolder(conv.workFolder, windowWorkspaceRoot() ?? '');
+      if (!validation.ok) {
+        const missing = validation.message === `Work folder ${conv.workFolder} does not exist.`;
+        const error = missing
+          ? `This chat works in ${conv.workFolder}, which no longer exists. Start a new chat.`
+          : validation.message;
+        postC({ type: 'error', message: error });
+        postC({ type: 'done', finishReason: 'error' });
+        return { kind: 'failed', error, finalText: '' };
+      }
+    }
+    return runInWorkFolder(conv.workFolder, () =>
+      this.runTurnInWorkFolder(conv, model, text, attachments, promptOptions, postC),
+    );
+  }
+
+  private async runTurnInWorkFolder(
+    conv: ConversationRuntime,
+    model: ModelConfig,
+    text: string,
+    attachments: AttachmentData[] | undefined,
+    promptOptions: UserPromptOptions | undefined,
+    postC: (msg: HostToWebview) => void,
+  ): Promise<ForgeTurnOutcome> {
     await this.waitForCancelledTurns();
     const convId = conv.id;
     if (!promptOptions?.internal) this.approvals.beginTurn(convId);
     // A new turn supersedes whatever the previous one ended as; auto-compact
     // resume reads this and must never act on a stale verdict.
     this.lifecycle.clearIncomplete(convId);
-    const postC = (msg: HostToWebview): void =>
-      this.post({ ...msg, conversationId: convId } as HostToWebview);
     const hasImage = attachments?.some((attachment) => attachment.mediaType.startsWith('image/'));
     const preflight = visionTurnPreflight(model, hasImage === true);
     if (preflight) {
@@ -421,7 +451,11 @@ export class AgentLoop {
     conv.active_model ??= model.name;
     conv.updatedAt = Date.now();
 
-    const activeFile = vscode.window.activeTextEditor?.document.uri.fsPath;
+    const editorFile = vscode.window.activeTextEditor?.document.uri.fsPath;
+    const activeFile =
+      conv.workFolder && editorFile && !isPathInside(conv.workFolder, editorFile)
+        ? undefined
+        : editorFile;
     log.debug(`[AgentLoop] runTurn model=${model.name} conv=${convId}`);
     // Usage tracking (F7/2.3): single choke point for every provider — fire
     // and forget, debounced, never throws into the request path.

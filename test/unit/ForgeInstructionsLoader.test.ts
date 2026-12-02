@@ -22,6 +22,7 @@ import {
   discoverWorkspaceRepositoryRoots,
   ensureForgeInstructionsFile,
   ForgeInstructionsLoader,
+  loadForgeInstructionsForRoot,
 } from '../../src/llm/ForgeInstructionsLoader';
 import { MAX_INSTRUCTION_BYTES } from '../../src/llm/forgeInstructionsChain';
 import { AGENT_NOTE_TEMPLATE } from '../../src/agentMesh/bus/agentMeshNote';
@@ -147,6 +148,17 @@ describe('ensureForgeInstructionsFile', () => {
     expect(result.status).toBe('created');
     expect(fs.readFileSync(agents, 'utf8')).toBe('# Codex instructions\n');
     expect(result.path).toBe(path.join(root, 'FORGE.md'));
+  });
+});
+
+describe('stateless work-folder instructions', () => {
+  it('reads the work-folder FORGE.md without creating a watcher or using the window loader', () => {
+    const root = makeRoot();
+    fs.writeFileSync(path.join(root, 'FORGE.md'), 'work-folder rules');
+    const source = loadForgeInstructionsForRoot(root);
+    expect(source.root).toBe(root);
+    expect(source.instructionsFor()).toContain('work-folder rules');
+    expect(vscode.workspace.createFileSystemWatcher).not.toHaveBeenCalled();
   });
 });
 

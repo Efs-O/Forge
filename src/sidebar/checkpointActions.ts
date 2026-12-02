@@ -57,7 +57,7 @@ export function createCheckpointActions(deps: CheckpointActionsDeps): Checkpoint
       if (conversation) {
         conversation.messages.push({
           role: 'user',
-          content: undoNote(restored, deps.workspaceRoot),
+          content: undoNote(restored, conversation.workFolder ?? deps.workspaceRoot),
           internal: true,
         });
         deps.persist(conversationId);

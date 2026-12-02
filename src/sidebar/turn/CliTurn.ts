@@ -55,13 +55,14 @@ export async function runCliTurn(
   promptOptions?: UserPromptOptions,
 ): Promise<ForgeTurnOutcome> {
   const convId = conv.id;
+  const turnRoot = conv.workFolder ?? ctx.workspaceRoot;
   // Only the first prompt in a conversation actually starts the CLI agent;
   // later turns resume the warm session, so suppress the start/ready chatter.
   const firstCliPrompt = !conv.cli_sessions?.[model.name];
   let prepared;
   try {
     if (firstCliPrompt) postC({ type: 'backendStarting', message: `Starting ${model.name}…` });
-    prepared = await prepareCliChatAgent(model, ctx.workspaceRoot);
+    prepared = await prepareCliChatAgent(model, turnRoot);
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     // The cloud turn has this line (ProviderTurn.ts:109); the CLI turn was
@@ -109,7 +110,7 @@ export async function runCliTurn(
         ...(memoryIndex?.length ? { memoryIndex } : {}),
       }),
       ...(planPrompt ? { planPrompt } : {}),
-      workspaceRoot: ctx.workspaceRoot,
+      workspaceRoot: turnRoot,
       signal: ctrl.signal,
       onText: (chunk: string) => {
         assistantCreatedAt ??= Date.now();
