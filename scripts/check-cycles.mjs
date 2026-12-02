@@ -285,6 +285,12 @@ export function buildRuntimeImportGraph(rootDir) {
  * by AST the conversation store has thirteen runtime edges into the rest of
  * `sidebar/`, and all thirteen go through the eleven targets named below — the
  * two fenced folders and eight root files that own a decision the store needs.
+ * The sixth is phase 6's turn fence: measured by AST the turn group has nineteen
+ * runtime edges into the rest of `sidebar/`, and all nineteen go through the
+ * eleven targets named below — the two fenced folders and eight root files that
+ * own a decision a turn consumes. The group has no runtime edge into
+ * `sidebar/conversation/` or `sidebar/approval/` at all: every import of the
+ * conversation store and of the approval service is `import type`.
  *
  * @type {{ from: string, to: string, why: string, except?: { to: string, why: string }[] }[]}
  */
@@ -370,6 +376,54 @@ export const FORBIDDEN_EDGES = [
       {
         to: 'sidebar/planStatus.ts',
         why: 'PLAN_STATUSES and canonicalPlanStatus, which validate the plan status a conversation persists',
+      },
+    ],
+  },
+  {
+    from: 'sidebar/turn/',
+    to: 'sidebar/',
+    why: 'a turn is run by the host; it reaches the host only through the files named here',
+    except: [
+      { to: 'sidebar/turn/', why: 'the group imports itself' },
+      {
+        to: 'sidebar/compaction/',
+        why: 'compactionWindowStart and applyCompactionWindow, the window boundary the two prompt pins compare against and the messages a turn sends get cut to, plus formatCompactionResumeNote and CompactionState, the note a compaction leaves for the next turn',
+      },
+      {
+        to: 'sidebar/modelManager/',
+        why: 'recordModelUsage, which files the token counts of a CLI turn into the per-model usage tracker',
+      },
+      {
+        to: 'sidebar/toolSummary.ts',
+        why: 'extractToolDetail and activityToolName, the tool-call detail and activity label a turn posts alongside its tool rows',
+      },
+      {
+        to: 'sidebar/transcriptMutations.ts',
+        why: 'applyToolCalls and applyUsage, which fold a round of tool results and token usage into the transcript, and UserPromptOptions, the trusted-input provenance next-prompt eligibility reads',
+      },
+      {
+        to: 'sidebar/checkpointStats.ts',
+        why: 'checkpointReadyMessage, the Keep/Undo affordance reposted when a provider turn ends on a chat with pending checkpoint changes',
+      },
+      {
+        to: 'sidebar/pinSchemas.ts',
+        why: 'codingTipsPinSchema and forgeInstructionsPinSchema, the shapes a chat stores its pinned tips and FORGE.md text in',
+      },
+      {
+        to: 'sidebar/imageParts.ts',
+        why: 'ageOutImageParts and stripImageParts, which drop aged-out images from the window a turn sends, and countImageParts with countReloadDroppedImages, which count them for the notice the user gets',
+      },
+      {
+        to: 'sidebar/backgroundExitNotice.ts',
+        why: 'runningBackgroundExecutionsNotice, the warning a turn posts before it closes while background executions are still running',
+      },
+      {
+        to: 'sidebar/chatClanker.ts',
+        why: 'chatClankerOn, read by the prompt-head snapshot so a turn records whether Clanker was on for its chat',
+      },
+      {
+        to: 'sidebar/toolCallProgress.ts',
+        why: 'toolCallProgressMsg, the progress row a running tool call streams to the webview',
       },
     ],
   },
