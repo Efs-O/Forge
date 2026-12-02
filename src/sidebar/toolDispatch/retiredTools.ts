@@ -29,12 +29,11 @@ export const RETIRED_TOOLS: Readonly<
   go_to_definition: { tool: 'code_intel', note: 'operation="definition"' },
   find_references: { tool: 'code_intel', note: 'operation="references"' },
   find_implementations: { tool: 'code_intel', note: 'operation="implementations"' },
-  // The two active-editor writers, retired 2026-11-13 (19 and 13 calls in the whole
-  // archive, all of them harness probes). A model that still reaches for one is
+  // A model that still reaches for an old active-editor writer is
   // sent to the tool that names the file it writes.
   replace_selection: { tool: 'edit_file', note: 'file_path and old_string/new_string' },
   insert_code: { tool: 'edit_file', note: 'file_path and old_string/new_string' },
-  // The two delegation tools, retired 2026-12-01 (AGENT_HANDOFF_SIMPLIFY_PLAN.md D).
+  // The two delegation tools were replaced by these unified tools.
   // One chat can hand work to a model with `message_chat action:"new"` and to a CLI
   // agent with `ask_agent`; `list_agent_targets` names both, so a chat that reaches
   // for either of the old names gets the call that lists everyone instead of an
@@ -44,21 +43,18 @@ export const RETIRED_TOOLS: Readonly<
     tool: 'list_agent_targets',
     note: 'every model and agent in one list',
   },
-  // The three tab tools, merged into `browser_tabs` on 2026-12-01
-  // (AGENT_HANDOFF_SIMPLIFY_PLAN.md G): one tool per thing you do to the tabs, and
+  // Tab operations share `browser_tabs`, with the action naming the operation.
   // the action names which. A chat that still writes the old name gets the call
   // that does it, with the action spelled out.
   browser_select_tab: { tool: 'browser_tabs', note: 'action: "select"' },
   browser_new_tab: { tool: 'browser_tabs', note: 'action: "new"' },
   browser_close_tab: { tool: 'browser_tabs', note: 'action: "close"' },
-  // The two branch tools, merged into `branch` on 2026-12-01
-  // (AGENT_HANDOFF_SIMPLIFY_PLAN.md G). A saved approval rule for
+  // Branch operations share `branch`; a saved approval rule for
   // `tool:create_branch` or `tool:switch_branch` matches nothing after this: the
   // widened key is `tool:branch`, and the owner allows that once.
   create_branch: { tool: 'branch', note: 'action: "create"' },
   switch_branch: { tool: 'branch', note: 'action: "switch"' },
-  // The three background-job tools, merged into `execution` on 2026-12-01
-  // (AGENT_HANDOFF_SIMPLIFY_PLAN.md G). `monitor_execution` is the name saved
+  // Background-job operations share `execution`. `monitor_execution` is the name saved
   // sessions and other agents still use most, so its note has to name the action
   // and not just the tool.
   list_executions: { tool: 'execution', note: 'action: "list"' },
@@ -71,8 +67,7 @@ export const RETIRED_TOOLS: Readonly<
  * would be a false instruction. `isLazyGroupActive` cannot answer this: it
  * records only explicit loads, so an eager group (`background`, `memory`) reads
  * as unloaded and the model spends a round loading what it already holds.
- * `hiddenLazyToolNames` is the predicate the request builder itself uses
- * (`turnToolDefinitions.ts:52`), and `eligible` adds the permission,
+ * `hiddenLazyToolNames` is the predicate the request builder itself uses, and `eligible` adds the permission,
  * availability and budget cuts this round already applied.
  */
 function advertisedInRequest(
@@ -127,8 +122,7 @@ const UNKNOWN_TOOL_HINT_MIN_PREFIX_CHARS = 5;
  *
  * The prefix rule below stays silent here: no live tool starts with the whole
  * name the model typed, so it has nothing to compare against and the row comes
- * back bare. Measured 2026-11-16: one such call, answered with no suggestion at
- * all. Only the first underscore-separated word counts, and only when it is
+ * back bare. Only the first underscore-separated word counts, and only when it is
  * exactly one live tool's name — `file` on its own matches a dozen tools, and a
  * guess that wide is one the model should not follow.
  */

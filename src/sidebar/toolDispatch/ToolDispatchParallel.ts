@@ -195,15 +195,7 @@ interface HeldDispatch {
   error?: unknown;
 }
 
-/** Runs the maximal consecutive native-read runs, dispatching every boundary call in place.
- *
- *  A gated call that touches no workspace file is PARKED: its card opens and its
- *  dispatch runs on while the round carries on with the local reads behind it, so
- *  a read never waits for an owner who may be minutes away (2026-11-13 lab: one
- *  ungated call waited 12 min behind someone else's card). A call that mutates is
- *  never parked, and a call that must keep its position waits for everything
- *  parked ahead of it — so a write still runs before the read of the file it wrote.
- */
+/** Runs consecutive native reads while eligible no-write approval calls wait; mutations and order-dependent calls remain serialized. */
 export async function dispatchWithParallelReads(
   calls: readonly ToolCall[],
   context: ToolDispatchRoundContext,
@@ -385,18 +377,7 @@ export async function dispatchWithParallelReads(
 }
 
 /**
- * May this call be parked while its card waits? Only a call that changes nothing:
- * the permission tiers the loop guard already treats as read-only, and a tool that
- * declares no mutation. That is what makes the rule safe rather than guessed —
- * `shell` and `desktop_press` sit outside those tiers, and each can write a
- * workspace file without saying so in its schema (review, 2026-11-13:
- * parking a gated `shell` let a later read answer from BEFORE the command wrote).
- * The call must also be one that can actually raise a card, or parking a plain read
- * would run it early for no reason and reorder every existing round.
- * Up to three consecutive web_fetch calls to different hosts may park together;
- * other gated calls keep today's behaviour. A tool that cannot promise it changes
- * nothing (`unknownEffects`, an MCP server's tool) is never parked whatever its
- * tier says, because that tier is the bridge's guess and not a declaration.
+ * Park only calls that can raise a card and declare no mutation within a read-only permission tier; never park `unknownEffects` tools. This excludes `shell` and `desktop_press`, and preserves write/read ordering while allowing up to three distinct-host `web_fetch` calls together.
  */
 function canParkForApproval(
   call: ToolCall,
