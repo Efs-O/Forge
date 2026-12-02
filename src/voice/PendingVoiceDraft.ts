@@ -1,22 +1,9 @@
 import * as crypto from 'crypto';
 
 /**
- * The one unconfirmed transcript per chat, held while its sender reads it back
- * and either sends, discards, or types a correction.
- *
- * Shaped after `src/remote/RemotePendingPrompt.ts`, which solves the identical
- * problem for TOTP-held prompts: one held item per chat, a TTL, memory-only,
- * hold/take/clear. Memory-only is right here too -- a window reload should drop
- * an unconfirmed transcript, not resurrect it against a workspace that has
- * moved on.
- *
- * This type CANNOT hold audio. There is no `VoiceAudioHandle` field and no path,
- * because `VoiceOperation.dispose()` runs before a draft is constructed. That
- * makes the retention rule structural: no confirmation path is capable of
- * extending audio lifetime, since by the time a draft exists there is nothing
- * left to retain.
- *
- * Plan: docs/VOICE_STT_TTS_IMPLEMENTATION_PLAN.md §9.6, R8.
+ * Hold one unconfirmed transcript per chat in memory with a TTL; reload drops
+ * it. Drafts are created after `VoiceOperation.dispose()`, so they cannot retain
+ * audio.
  */
 
 /** Matches `RemotePendingPrompt`: long enough to read, short enough to forget. */

@@ -1,21 +1,7 @@
 /**
- * Agent reply -> something worth hearing.
- *
- * A coding assistant's reply is mostly things that are unbearable read aloud:
- * fenced code, file paths, markdown scaffolding, tables. Piper will happily
- * pronounce every backtick and slash of it, and the result is not a degraded
- * version of the feature -- it is a reason to turn the feature off.
- *
- * So the rule here is SUMMARIZE, NOT NARRATE: keep the prose, replace the
- * machinery with a short spoken placeholder that says it exists. The written
- * message is already in the chat; speech is a second channel for the gist, not
- * a substitute for reading it.
- *
- * Deliberately deterministic -- no model. The §14 pronunciation lexicon
- * (`applyLexicon`) runs as the last step; §15's raw-phoneme injection is not
- * built.
- *
- * Plan: docs/VOICE_STT_TTS_IMPLEMENTATION_PLAN.md §12, §13.
+ * Turn agent replies into deterministic spoken summaries: preserve prose and
+ * replace code, paths and markdown machinery with short placeholders. The
+ * pronunciation lexicon runs last; no model or raw-phoneme injection is used.
  */
 
 import { applyLexicon } from './SpeechLexicon';

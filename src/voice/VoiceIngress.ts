@@ -54,20 +54,9 @@ export class VoiceIngress {
   ) {}
 
   /**
-   * Runs normalize -> transcribe -> admission-rule for one operation.
-   *
-   * The operation is disposed before this returns on EVERY path. Audio dies
-   * here, which is what lets `PendingVoiceDraft` be incapable of extending its
-   * lifetime (R8): by the time a draft exists there is nothing left to retain.
-   *
-   * Emits `started`, and on failure the `rejected` terminal row.
-   *
-   * It does NOT emit `admitted`: `auto_submitted` and `edited_before_submit`
-   * are only known once the draft resolves (§9.6), which happens after ingress
-   * has returned and disposed. So the one-terminal-row invariant spans ingress
-   * and the draft: a successful ingress whose draft later expires terminates as
-   * `draft_expired`, and the caller owns that row. `VoiceAuditLog` enforces the
-   * invariant across both halves.
+   * Normalize, transcribe and apply admission for one operation, disposing it
+   * on every path. Emits `started` and failures; draft resolution owns the
+   * terminal admitted/expired row because it happens after disposal.
    */
   async run(
     operation: VoiceOperation,

@@ -1,28 +1,9 @@
 import table from './lexicon.json';
 
 /**
- * How a technical token should be SAID.
- *
- * `SpeechRenderer` handles structure -- fences, paths, tables, links. This
- * handles vocabulary, which is the half that made a 41-second reply out of four
- * sentences: `b10733`, `a15...bdc`, `Q3_K_XL.gguf` and `GGUF` have no natural
- * spoken form, and espeak will attempt every one of them as a word.
- *
- * Two ideas, in priority order:
- *
- * 1. A curated lexicon (`lexicon.json`) for terms whose pronunciation is simply
- *    known -- CUDA, npm, YAML, Qwen.
- * 2. Generic token classes for everything else, because a lexicon can never
- *    cover build ids and hashes. Long opaque tokens are REPLACED by a category
- *    word, short ones are spelled out. Saying "a hash" costs one second and
- *    loses nothing: the exact value is in the written message, which is where
- *    anyone would read it from anyway.
- *
- * Deliberately NOT phoneme-based. §15's `[[ phonemes ]]` escape is not honored
- * by piper 1.2.0 -- measured, see `lexicon.json`. The entry schema carries
- * optional phoneme fields for a runtime that supports them; nothing emits them.
- *
- * Plan: docs/VOICE_STT_TTS_IMPLEMENTATION_PLAN.md §14, §15.
+ * Convert technical vocabulary to speech: use curated pronunciations, then
+ * spell short unknown tokens and replace long opaque ones with categories.
+ * Phoneme fields are not emitted because Piper does not honor the escape form.
  */
 
 interface LexiconEntry {

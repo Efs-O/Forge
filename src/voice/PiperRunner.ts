@@ -8,7 +8,7 @@ import type { VoiceOperation } from './VoiceOperation';
  * Text -> a WAV file, via one Piper process per utterance.
  *
  * One-shot rather than resident, decided by measurement rather than by default:
- * a short reply synthesizes in 611-1995 ms on this machine (2026-09-03), which
+ * a short reply synthesizes in 611–1995 ms, which
  * is inside the latency §11.3 set as the threshold for keeping a process alive.
  * Piper is small and CPU-side, so if that changes a resident server is allowed
  * here in a way it is not for Whisper -- it competes for nothing the chat model
