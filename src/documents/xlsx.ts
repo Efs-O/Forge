@@ -7,11 +7,7 @@ import {
   xmlText,
 } from './zipXml';
 
-/** The `<c>` cells of one `<row>`, as their attribute text and inner XML. A
- *  self-closing `<c r="A2" s="1"/>` — what Excel and LibreOffice write for an
- *  empty formatted cell — is skipped, not paired with the cell after it: the old
- *  pattern let its `/` sit inside the attribute group, so the empty cell ate the
- *  next cell's body and that value disappeared from the sheet. */
+/** Match paired cells only; self-closing empty cells must not consume the next cell's body. */
 export function sheetRowCells(row: string): Array<{ attributes: string; body: string }> {
   const cells: Array<{ attributes: string; body: string }> = [];
   for (const match of row.matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {

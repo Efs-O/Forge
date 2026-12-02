@@ -46,11 +46,7 @@ function entriesFrom(bytes: Buffer): ZipEntry[] {
   const entries: ZipEntry[] = [];
   let total = 0;
   for (let index = 0; index < count; index++) {
-    // Every offset below comes from the archive, so a truncated or crafted one
-    // has to be refused here, by name: read past the end and Node answers with
-    // its own "outside buffer bounds" RangeError instead, which tells the model
-    // nothing about the file and how to get a readable one. Checking the 46-byte
-    // fixed header once covers every read below it.
+    // Validate archive offsets before reading so malformed files get a named error, not an out-of-bounds read.
     if (offset + 46 > bytes.length)
       throw new Error(`ZIP central directory: truncated entry ${index + 1}.`);
     if (bytes.readUInt32LE(offset) !== 0x02014b50)
@@ -94,9 +90,7 @@ export function unzipTextParts(
     const name = entry.name.replace(/\\/g, '/');
     if (!include(name)) continue;
     const offset = entry.localOffset;
-    // The offset is the archive's promise, not a fact: a central entry can name
-    // a position past the end of the file, and reading its signature there is
-    // the RangeError again. Same reason as in `entriesFrom`.
+    // Central-directory offsets are untrusted; reject out-of-file entries before reading their signatures.
     if (offset + 30 > bytes.length)
       throw new Error(`ZIP part "${entry.name}": local header is past the end of the file.`);
     if (bytes.readUInt32LE(offset) !== 0x04034b50)

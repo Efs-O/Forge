@@ -9,19 +9,7 @@ export interface PdfPageRange {
   last: number;
 }
 
-/**
- * What a document read is allowed to do. `read_file` sets one or the other: a
- * page range, so the parse touches the pages it was asked for and nothing
- * else, or a character budget, so an 8,000-page PDF does not parse all 8,000
- * pages for a read whose result the tool would then cut anyway. `readDocument`
- * passes them for every format, and only the PDF reader acts on them — the
- * Office readers parse the whole archive either way, so their caller slices
- * the slides and sheets it asked for out of the text. A reader given a budget
- * never returns more than `maxTextChars` characters, its own note included:
- * the caller caps what it prints, and it caps from the END, so a reader that
- * filled the budget to the last character had its note cut off first — the one
- * part of a capped read the model cannot act on without.
- */
+/** PDF parsing honors the requested page range or character budget; the budget includes the continuation note. */
 export interface PdfReadOptions {
   pages?: PdfPageRange;
   maxTextChars?: number;
@@ -36,23 +24,11 @@ export interface ExtractedPdfDocument {
   notRead?: PdfPageRange[];
   /** True when `maxTextChars` stopped the parse before the last page it was asked for. */
   stoppedByCap?: boolean;
-  /**
-   * Set when the FIRST page it printed is alone longer than `maxTextChars`: how
-   * many characters of its body the read could print. Without it a document
-   * whose first page is a wall of text would answer with nothing, and the model
-   * could not tell a page it never got from a page cut short.
-   */
+  /** Body characters retained when the first requested page alone exceeds the budget. */
   cutPage?: { page: number; keptChars: number };
 }
 
-/**
- * Characters held back for the "pages not read" note, so the model always sees
- * it. Sized on the longest note this file can print — a cut page, two page
- * ranges and six-digit page numbers, `(page 1 cut at 119728 chars; pages
- * 2-100000 of 100000 not read; read them with pages: "2-41")`, 93 characters —
- * so `maxTextChars` is the ceiling on what the read returns, not just on the
- * page bodies it holds.
- */
+/** Reserve enough budget for the longest continuation note so the returned text stays within the requested cap. */
 const OMISSION_NOTE_RESERVE_CHARS = 128;
 /** How many pages the note suggests reading next, because the model cannot tell how many fit. */
 const SUGGESTED_PAGE_WINDOW = 40;
@@ -113,10 +89,7 @@ export async function extractPdfPages(
     /** Exact length of what `readPdf` will print for the pages kept, note excluded. */
     let printedChars = 0;
     let stoppedByCap = false;
-    // The note is printed AFTER the last page, so a budget the pages alone fill
-    // leaves nothing for it. Hold its room back up front and keep a page only
-    // while it fits inside what is left, and the budget really is the ceiling on
-    // the result instead of something the result overruns by a page.
+    // Reserve room for the trailing note before accepting pages, so the cap includes the full result.
     const bodyBudget =
       options.maxTextChars === undefined
         ? undefined
@@ -132,11 +105,7 @@ export async function extractPdfPages(
       const printed = pagePrinted(page, text).length;
       if (bodyBudget !== undefined && printedChars + separator + printed > bodyBudget) {
         stoppedByCap = true;
-        // A page that does not fit is left out WHOLE, so the window the note
-        // suggests starts at it: a partial page would overrun the cap and lose
-        // the note that says where to continue. The first page is the exception
-        // — a read that printed nothing at all would answer nothing — so it is
-        // printed as far as the budget reaches, and the note says it was cut.
+        // Omit pages that do not fit so the note can direct the next read; truncate only the first page to avoid an empty answer.
         const headerLength = `--- page ${page} ---\n`.length;
         if (pages.length === 0 && bodyBudget > headerLength) {
           const body = pageBody(page, text).slice(0, bodyBudget - headerLength);

@@ -8,14 +8,7 @@ import { extractPdfPages, type PdfReadOptions } from './pdf';
 
 export type { PdfPageRange, PdfReadOptions } from './pdf';
 
-/**
- * The Telegram PDF text facade: every page, because a phone attachment has no
- * page range asked for and its own 2 MB slice happens after the parse. It does
- * not stop early the way a capped `read_file` does — the parse-everything cost
- * is the same shape, but this input is already bounded by the 10 MiB
- * attachment limit in `RemoteAttachmentStore`, and nothing here is thrown away
- * before the 2 MB mark that would justify cutting the parse short.
- */
+/** Telegram reads every page; attachments are already size-bounded and the caller slices the parsed text. */
 export async function extractPdfText(bytes: Buffer): Promise<string> {
   const { pages } = await extractPdfPages(bytes);
   const text = pages

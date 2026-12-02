@@ -18,13 +18,7 @@ import { secretPatternForTaint } from '../tools/secretPaths';
 import type { ForgeConfig } from '../config/types';
 
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
-/**
- * Total image bytes one DOCX export may embed. The PDF path is bounded by
- * `printHtmlToPdf`'s 2 MiB HTML cap and allows 512 KB of images; a DOCX carries
- * its images inside the file with no such cap, so its budget can be larger.
- * 20 MB is what a report of screenshots actually needs, and keeps a Markdown
- * file that links a hundred of them from becoming a 200 MB export.
- */
+/** DOCX image-byte cap; the larger budget suits screenshot reports while bounding embedded output size. */
 const MAX_TOTAL_IMAGE_BYTES = 20 * 1024 * 1024;
 
 export interface MarkdownDocxOptions {
