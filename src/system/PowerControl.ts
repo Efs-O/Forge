@@ -40,10 +40,8 @@ export const SCHEDULED_WAKE_TASK_NAME = 'ForgeScheduledWake';
 
 /**
  * How long before a scheduled trigger the machine must be awake for the server
- * to be ready. Measured 2026-09-15: resident server healthy ~112 s after RTC
- * fire (upper bound, human round-trip dominates). 120 s covers the OS thaw +
- * network + process thaw with margin. A cold server (model not loaded) needs
- * far more; the scheduler must keep the server warm or raise this value.
+ * to be ready. 120 s covers the measured ~112 s resident-server startup plus
+ * OS, network and process thaw; a cold server needs more.
  */
 export const WAKE_LEAD_MS = 120_000;
 

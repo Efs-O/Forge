@@ -5,12 +5,8 @@
  * Split from `SystemReport.ts` so the parsers can be unit-tested against
  * captured output without an extension host or a GPU.
  *
- * Why two sources: on this machine (WDDM, verified 2026-09-04)
- * `nvidia-smi --query-compute-apps` reports `[N/A]` for every process's memory
- * AND lists graphics clients such as explorer.exe, so it can answer neither
- * "how much" nor "which process". The WDDM performance counters — the same ones
- * Task Manager reads — answer both. nvidia-smi keeps the per-GPU totals, name,
- * utilisation and temperature, which the counters do not carry.
+ * WDDM counters provide per-process VRAM; `nvidia-smi` provides per-GPU totals,
+ * name, utilisation and temperature.
  */
 
 import * as os from 'os';
