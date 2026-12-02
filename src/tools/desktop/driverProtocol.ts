@@ -1,18 +1,4 @@
-/**
- * Protocol readers for the desktop driver's JSON-line responses (plan §4.5).
- *
- * These exist as one module because they share a single rule the driver cannot
- * enforce from inside its own logic: a REQUIRED driver field is validated, never
- * defaulted. `num(v) => 0` cannot tell "the driver said 0" from "the driver said
- * nothing", and every consumer downstream — the coordinate transform, the
- * target-window gate, the text the model reads — treats the difference as real.
- * That is exactly how `desktop_windows` came to report every window as
- * `(0,0 0×0)` (report §3.1): the reader looked for `w.x`, the driver emits
- * `w.rect.x`, and the default filled the gap silently.
- *
- * So each reader here returns a validated value or throws a named error, and the
- * caller never has to know which field was missing.
- */
+/** Validates required desktop-driver response fields instead of defaulting missing values, returning a parsed value or a named error. */
 import type { CaptureFrame, PhysicalPoint } from './coordinateTransform';
 import type { DesktopClickResult, DesktopFocusTarget, DesktopWindow } from './DesktopDriver';
 
@@ -51,19 +37,7 @@ export function readCaptureFrame(r: Record<string, unknown>): CaptureFrame {
   return frame;
 }
 
-/**
- * Read the nested `rect` the driver actually returns for a window
- * (`Get-WindowInfo` emits `rect = @{x;y;width;height}`), validating rather than
- * defaulting. The old code read top-level `w.x`/`w.width` — fields that do not
- * exist — and `num()` turned every one of them into `0`, so `desktop_windows`
- * reported every window as `(0,0 0×0)` (report §3.1). A `0` from a missing
- * field is indistinguishable from a real coordinate, which is why required
- * driver fields are validated instead of defaulted.
- *
- * Origins may legitimately be negative (a monitor left of the primary); size
- * must be positive. Returns undefined for a malformed item, which the caller
- * drops rather than rendering as a plausible zero.
- */
+/** Reads the nested window rectangle; origins may be negative but sizes must be positive, and malformed entries are dropped rather than defaulted. */
 export function readWindowRect(raw: unknown): DesktopWindow['rect'] | undefined {
   const rect = raw as { x?: unknown; y?: unknown; width?: unknown; height?: unknown } | undefined;
   const x = rect?.x;
@@ -100,18 +74,7 @@ export function requireTargetRect(raw: unknown, title: string): DesktopWindow['r
   );
 }
 
-/**
- * Read the monitor metadata the driver reports for a monitor capture, and
- * refuse a response that cannot say WHICH display it took.
- *
- * A monitor capture is the one capture whose result the model cannot check for
- * itself: it sees pixels, not a window title. If `monitor_index` is missing, or
- * names a display other than the one requested, or the count does not contain
- * the index, then "monitor 0" could have returned the virtual desktop or a
- * different screen while the text claimed otherwise. Defaulting those fields
- * (an absent index becoming `?`, an absent count becoming `0`) would turn a
- * protocol break into an apparently successful capture of the wrong region.
- */
+/** Requires reported monitor metadata to match the requested display and available count; missing or inconsistent fields refuse instead of implying a successful capture. */
 export function readMonitorMetadata(
   r: Record<string, unknown>,
   requested: number,

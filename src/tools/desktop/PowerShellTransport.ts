@@ -1,14 +1,4 @@
-/**
- * The real desktop transport (plan §4.5, §9). Writes the bundled
- * `desktopDriver.ps1` to a temp file and spawns `pwsh -File <temp>` (falling
- * back to Windows PowerShell 5.1). No script-text interpolation — requests are
- * JSON lines on stdin to the fixed script; responses are JSON lines on stdout,
- * correlated by `id`.
- *
- * B3: `dispose()` sends the `dispose` op (the driver treats it as release-all),
- * waits ~500 ms for the ack, kills the child, and spawns a one-shot `-ReleaseAll`
- * if the child never acked — so a held key/button is released on teardown.
- */
+/** Spawns the fixed desktop driver script and exchanges id-correlated JSON lines without script interpolation; disposal releases held inputs before child exit. */
 import { spawn, type ChildProcess } from 'child_process';
 import { randomBytes } from 'crypto';
 import * as fs from 'fs/promises';

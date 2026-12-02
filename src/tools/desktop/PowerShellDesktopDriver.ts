@@ -1,21 +1,4 @@
-/**
- * The long-lived Windows desktop driver (plan §4.5, §9). Spawns the bundled
- * `desktopDriver.ps1` (SendInput + GDI, per-monitor-DPI-aware, physical pixels)
- * and speaks one JSON object per line over stdin/stdout.
- *
- * Division of labor (Claude's Phase-2 sign-off, B2/B3/B6):
- *  - THIS wrapper owns the B2 gate: it holds the approval (HWND + pid + process
- *    start time) bound to a capture, applies the coordinate transform
- *    (image_px / norm_1000 -> physical px), and runs the pure TargetWindowGate
- *    BEFORE sending input. The PS script re-checks at SendInput time as the
- *    atomic backstop (the TS check goes stale across the IPC hop).
- *  - B3: the PS `finally` releases a held button mid-drag; THIS wrapper sends a
- *    `release_all` on dispose/abort, waits ~500 ms for the ack, then kills the
- *    child, and spawns a one-shot `-ReleaseAll` if the child never acked.
- *
- * The transport is injectable so the Phase-3 gate tests (B2 foreground check,
- * B3 abort-mid-drag) drive a fake without a real mouse or a PowerShell process.
- */
+/** Long-lived desktop driver wrapper: binds approvals to captures, transforms coordinates, and checks targets before IPC; PowerShell rechecks before input. On teardown it releases held inputs before killing the child. */
 import {
   toPhysical,
   type CaptureFrame,
@@ -65,16 +48,7 @@ interface CaptureRecord {
   approved?: ApprovedWindow;
 }
 
-/**
- * The desktop driver. Owns the B2 gate (approval + per-input check) and the
- * coordinate transform; the transport does the Windows calls.
- *
- * The desktop POLICY (plan Phase 3) arrives as a getter, never as a captured
- * Boolean: `permissions.desktop.allow_vscode` can change while the extension
- * host runs, and an input that lands after the change must see it. The driver
- * is the only owner of the approval and the capture records, so revocation is
- * reconciled here rather than in a second gate.
- */
+/** Owns the desktop approval gate and coordinate transform; policy stays a live getter so revocation is applied on the next input. */
 export class PowerShellDesktopDriver implements DesktopDriver {
   private readonly gate = new TargetWindowGate();
   private readonly captures = new Map<string, CaptureRecord>();
@@ -110,14 +84,7 @@ export class PowerShellDesktopDriver implements DesktopDriver {
     return policy;
   }
 
-  /**
-   * Read-only view of the approved target, for the tool-layer approval
-   * predicates. They must ask the driver rather than keep their own copy of
-   * gate state, or the prompt and the gate can disagree.
-   *
-   * Reconciles the live policy first, so a confirmation prompt can never name a
-   * window the gate would refuse a moment later.
-   */
+  /** Returns the driver-owned approved target after reconciling live policy, so approval prompts match the gate's current decision. */
   approvedTarget(): ApprovedWindow | undefined {
     this.currentPolicy();
     return this.approved;
@@ -477,14 +444,7 @@ export class PowerShellDesktopDriver implements DesktopDriver {
 
 let singleton: PowerShellDesktopDriver | undefined;
 
-/**
- * The extension-host singleton (the PowerControl pattern).
- *
- * `policy` is a getter, not a value: `makeDesktopTools` binds it to the live
- * config on every registration, and the driver calls it per input. Passing it
- * here (rather than reading config inside the driver) keeps the driver free of
- * `vscode` and of `.forge/config.yaml`, and keeps exactly one gate.
- */
+/** Extension-host singleton; receives live policy as a getter so the driver stays free of VS Code and config access while keeping one gate. */
 export function getDesktopDriver(policy?: () => DesktopPolicy): PowerShellDesktopDriver {
   if (!singleton) singleton = new PowerShellDesktopDriver();
   if (policy) singleton.setPolicySource(policy);

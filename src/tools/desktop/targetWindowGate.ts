@@ -1,26 +1,4 @@
-/**
- * The target-window gate (plan §4.2, B2). Pure and process-free so the Phase 3
- * gate tests can drive the refusals directly without a real mouse or a driver.
- *
- * Two responsibilities:
- *  1. **Approval** — `approve()` binds the control target to a window's HWND +
- *     process id, and refuses the secure desktop / UAC, the taskbar, and every
- *     editor whose process name is on the never-allowed list. VS Code's own
- *     `code` process is refused unless the caller's `DesktopPolicy` opts in
- *     (`permissions.desktop.allow_vscode`) — the one policy change plan Phase 3
- *     makes, and it is still not a licence to type: every input to a Code
- *     window carries its own confirmation at the tool layer.
- *  2. **Per-input check** — `check()` / `checkAgainst()` run before every input
- *     call: the policy is re-applied (so revoking the opt-in lands on the next
- *     input, including one through a capture taken earlier), the foreground
- *     window must be the approved HWND, and (for a coordinate action) the
- *     physical point must be inside the approved rect. Otherwise it refuses and
- *     names the fix (re-focus the target, or re-capture).
- *
- * The gate does NOT do the Windows calls — the driver supplies the foreground
- * HWND and the point; the gate only decides allow/refuse. It also never reads
- * config: the policy arrives as an argument from the driver's live getter.
- */
+/** Pure target-window gate: binds approval to HWND and process, refuses secure desktop/UAC, taskbar, and disallowed editors, then rechecks live policy and bounds before each input. Windows calls and config access remain in the driver. */
 import { inRect, type DesktopRect } from './coordinateTransform';
 
 export interface ApprovedWindow {
@@ -163,24 +141,7 @@ export function focusDisabledRefusal(
   );
 }
 
-/**
- * Revocation of the editor opt-in, applied to a driver's held state.
- *
- * Narrower than `clear()`: only Code targets the policy now refuses go. Every
- * capture record bound to one is deleted from `captures` in place; an
- * unrelated window's approval and its captures survive, so revoking the
- * editor opt-in cannot silently unlock a Notepad target the user still means
- * to use, and re-enabling does not resurrect a dropped approval, because the
- * capture records that made it addressable are gone too.
- *
- * Every record is scanned, not just the current approval's: a Code window
- * captured earlier, then superseded by another target, still holds records a
- * `capture_id` can reach. `checkAgainst` would refuse input through them, but
- * the plan asks that the records themselves go away.
- *
- * Returns true when `approved` must be dropped: it is a refused Code window,
- * or it shares an hwnd with a refused capture.
- */
+/** Drops refused Code approvals and all their capture records while preserving unrelated targets; returns whether the active approval must be cleared. */
 export function revokeRefusedCodeTargets(
   approved: ApprovedWindow | undefined,
   captures: Map<string, { approved?: ApprovedWindow }>,
@@ -229,18 +190,7 @@ export class TargetWindowGate {
     return { ok: true };
   }
 
-  /**
-   * Check an input against a SPECIFIC approved window (pure — no internal
-   * state). The driver uses this so a coordinate action is checked against the
-   * window its own capture bound, not merely the last-approved one. `foregroundHwnd`
-   * is the current foreground window (from the driver); `point` (physical px) is
-   * required for coordinate actions and checked against the approved rect.
-   *
-   * The policy is re-checked here as well as at approve time: an approval bound
-   * while `allow_vscode` was on must not survive its revocation, and a capture
-   * made before the change is exactly the stale handle that would otherwise
-   * still resolve (plan Phase 3 item 3).
-   */
+  /** Checks against the capture's specific approved window, current foreground HWND, and coordinate bounds; live policy is re-applied so revoked access cannot survive. */
   checkAgainst(
     approved: ApprovedWindow,
     foregroundHwnd: string,

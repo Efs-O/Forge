@@ -1,26 +1,4 @@
-/**
- * The contract for the Windows desktop input/capture driver (plan §4.2, §4.5).
- *
- * The implementation is `PowerShellDesktopDriver.ts`: a long-lived PowerShell
- * process (SendInput + GDI, per-monitor-DPI-aware, physical pixels). A native
- * `SendInput` driver is the documented future swap-in behind this interface.
- *
- * Invariants the implementation MUST uphold (the gate tests in Phase 2/3 sign
- * against these):
- * - All coordinates are PHYSICAL pixels. The transform is
- *   `image px × (capture px / image px) + capture origin`; the DPI scale is
- *   reported, not a term in the transform (B6).
- * - The target-window gate (B2): before every input call the driver checks the
- *   foreground window is the approved HWND and the point is inside its rect,
- *   and refuses (`policyRefusalFor`) the UAC prompt by title, the taskbar, VS
- *   Code forks always, and VS Code itself unless
- *   `permissions.desktop.allow_vscode` is on (then each input asks).
- *   `press` is never auto-approved for system chords (`win+*`, `alt+f4`,
- *   `ctrl+alt+*`).
- * - OS input state (B3): a held key / mouse button is released in the driver's
- *   `finally`; on abort, timeout, or driver death a "release all" is sent so no
- *   key/button is left held on the live desktop.
- */
+/** Contract for desktop capture and input: coordinates are physical pixels; every input rechecks the approved foreground HWND and bounds; UAC, taskbar, editor forks, and system chords remain guarded. Held inputs are released on completion, abort, timeout, or driver death. */
 
 import type { CoordSpace } from './coordinateTransform';
 
@@ -46,17 +24,7 @@ export interface DesktopWindow {
 
 type DesktopCaptureTarget = { kind: 'window'; title: string } | { kind: 'monitor'; index: number };
 
-/**
- * Validate a monitor ordinal at the boundary that receives it.
- *
- * The index selects WHICH display is captured, and the PowerShell driver casts
- * its request value to `[int]` — so `0.5`, `-1`, `Infinity` or `NaN` arriving
- * unvalidated could silently select a different display than the caller asked
- * for, or the capture the user approved would not be the one taken. Both the
- * tool layer and the driver call this, so a direct driver call cannot skip it.
- * Valid integers past the last display are a different case: they are refused
- * by the driver, which knows the count.
- */
+/** Requires a finite non-negative integer monitor ordinal; the driver separately refuses indices beyond the available display count. */
 export function assertMonitorIndex(index: unknown): number {
   if (typeof index !== 'number' || !Number.isSafeInteger(index) || index < 0) {
     throw new Error(
@@ -68,16 +36,7 @@ export function assertMonitorIndex(index: unknown): number {
   return index;
 }
 
-/**
- * System chords that are never AUTO-approved (B2): any `win` key, `alt+f4`, or
- * any `ctrl+alt+*` chord. The tool layer returns a `dangerous` approval for
- * these so the user must explicitly confirm; the driver itself does not refuse
- * them — an explicitly approved system chord on the approved target window is
- * allowed (the B2 target-window gate is the real protection).
- *
- * Lives on the contract module beside `assertMonitorIndex` for the same reason:
- * a pure rule both the tool layer and the driver need, with one implementation.
- */
+/** System chords (`win+*`, `alt+f4`, `ctrl+alt+*`) always require explicit approval; after approval, the target-window gate still applies. */
 export function isSystemChord(keys: readonly string[]): boolean {
   const set = new Set(keys.map((k) => k.toLowerCase()));
   if (set.has('win')) return true;
@@ -86,16 +45,7 @@ export function isSystemChord(keys: readonly string[]): boolean {
   return false;
 }
 
-/**
- * A capture frame: the explicit pixel space a coordinate action references.
- * `captureId` binds the size, DPI scale, origin offset, AND the approved
- * HWND+pid (B2). There is no implicit global screen.
- *
- * A discriminated union, not one interface of optionals: the fields that make a
- * capture truthful about what it captured (the approved HWND for a window, the
- * selected display for a monitor) are REQUIRED on the branch that has them, so
- * a caller cannot render `?` for a monitor index the driver failed to report.
- */
+/** Capture frame bound to its dimensions, origin, and approved target; the union requires window or monitor metadata for the matching capture type. */
 interface DesktopCaptureBase {
   captureId: string;
   /** PNG bytes (the tool wraps these into a MultimodalToolResult). */
@@ -165,14 +115,7 @@ export interface DesktopClickOptions {
   clicks?: number;
 }
 
-/**
- * What a click actually did. A click is only honest when the tool can say what
- * it changed: a click on a label, a border or a stale coordinate lands inside
- * the window and moves nothing, and the tool used to report `Clicked` anyway
- * (measured 2026-11-16 on Word 2010's Find and Replace: the caret stayed in the
- * field above, so the next `desktop_type` appended there). Keyboard focus before
- * and after, plus where the cursor really landed, are the only proof available.
- */
+/** Click result facts; reports a successful click only when focus or cursor movement confirms the action. */
 export interface DesktopClickResult {
   /** The focused control's window class before the click ('' when unreadable). */
   focusBefore: string;
@@ -201,17 +144,7 @@ export interface DesktopDriver {
    * unreadable geometry instead of being shown a list that quietly lost it.
    */
   listWindows(): Promise<WindowListing>;
-  /**
-   * Capture a window (by title) or a monitor. Binds the approved HWND+pid to
-   * the returned frame. A window capture is always allowed; a monitor capture
-   * is gated by the cloud-model rule (plan §4.7) at the tool layer.
-   *
-   * `index` is the display ordinal, NOT a pixel offset: 0 is the PRIMARY
-   * monitor, and the rest follow a deterministic order (physical left, top,
-   * device name) re-enumerated per request. An index past the end is refused
-   * with the available range — never silently widened to the whole virtual
-   * desktop, which is what the driver used to do.
-   */
+  /** Captures a window or monitor and binds the approved target; monitor indices are ordinals and out-of-range values are refused, never widened to the virtual desktop. */
   capture(target: DesktopCaptureTarget): Promise<DesktopCapture>;
   /**
    * Resolve a target to exactly one window without focusing it. A title that

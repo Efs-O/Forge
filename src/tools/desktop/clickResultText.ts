@@ -1,20 +1,4 @@
-/**
- * The text the desktop input tools report, kept out of `desktopTools.ts` so the
- * tool family stays inside the 500-line gate — one implementation per concern,
- * not a second copy of the rules.
- *
- * A click is only honest when the tool can say what it changed. Measured
- * 2026-11-16 on Word 2010's Find and Replace: a click on the "Replace with"
- * combo reported `Clicked (left, 1×)` and left the caret in the field above, so
- * the next `desktop_type` appended there and the model read its own text back as
- * `27/724/12`. The driver now reads which control holds keyboard focus before
- * and after the click, and where the cursor really landed.
- *
- * Focus is compared by HWND, never by class: Word's "Find what" and "Replace
- * with" are both `Edit` controls, so a caret that DID move between them would
- * read as "did not move" if the class were the only signal. The class is what
- * the line calls the control by; the HWND is what decides.
- */
+/** Formats desktop click results; focus movement is compared by HWND because distinct controls can share the same class. */
 import type { DesktopClickResult } from './DesktopDriver';
 
 /** Whether the caret went to a different control, as far as the driver can tell. */

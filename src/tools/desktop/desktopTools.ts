@@ -1,13 +1,4 @@
-/**
- * The Windows desktop tool family (plan §4.2). All tools are `permission:
- * 'desktop'` (deny-by-default) and `advertise: () => process.platform ===
- * 'win32'` (B7: refused at dispatch on other platforms). `desktop_capture`
- * carries `requiresVision` (B8 single source). Coordinate actions require a
- * `capture_id` — there is no implicit global screen.
- *
- * Cloud-model capture gate (§4.7): a monitor capture on a cloud vision model
- * sends the user's screen to that provider; the approval names it.
- */
+/** Windows-only, deny-by-default desktop tools; coordinate actions require a capture id, and cloud monitor captures require approval. */
 import type { ForgeConfig } from '../../config/types';
 import type { ContentPart } from '../../llm/types';
 import type { MultimodalToolResult, RegisteredTool } from '../ToolRegistry';
@@ -38,15 +29,7 @@ type GetConfig = () => ForgeConfig;
 
 const isWin = () => process.platform === 'win32';
 
-/**
- * Factory for the whole desktop tool family (plan §4.2). One
- * `PowerShellDesktopDriver` (the singleton) is shared by every tool.
- * `advertise: isWin` keeps the family invisible on non-Windows platforms (B7).
- *
- * `getConfig` is passed to the driver as a live getter, not read once: the
- * `permissions.desktop.allow_vscode` opt-in must take effect on the next input,
- * including one through a capture taken before the change (plan Phase 3).
- */
+/** Creates the desktop tool family around one shared driver; its live config getter applies `allow_vscode` changes on the next input. */
 export function makeDesktopTools(getConfig: GetConfig): RegisteredTool[] {
   const driver = getDesktopDriver(() => ({
     allowVsCode: getConfig().permissions?.desktop?.allow_vscode ?? false,

@@ -1,23 +1,4 @@
-/**
- * The pure coordinate transform for the desktop tools (plan §4.3, §4.5, B6).
- *
- * All Windows input is in PHYSICAL pixels. The model reads a screenshot in one
- * of two spaces (`coord_space`):
- *   - `image_px`:  the returned image's own pixel grid.
- *   - `norm_1000`: a 0–1000 grid (the Qwen3-VL family grounds on this, not raw
- *     pixels — verified against the live model in Phase 5).
- *
- * The transform maps a model coordinate to a physical pixel:
- *   image px   = coord (image_px)  or  (coord / 1000) * image size (norm_1000)
- *   physical   = image px * (capture px / image px) + capture origin
- *
- * The DPI scale is reported for information only — it is NOT a term in the
- * transform (B6): the capture is already in physical pixels, so the scale from
- * image→capture→physical is fully captured by the two ratios above.
- *
- * This module is pure (no I/O, no Windows) so the Phase 2 gate test can drive
- * it with a negative-x second monitor and a downscaled image without a mouse.
- */
+/** Converts `image_px` or `norm_1000` coordinates to physical pixels: `image × (capture size / image size) + capture origin`. DPI is informational because captured coordinates already use physical pixels. */
 
 export type CoordSpace = 'image_px' | 'norm_1000';
 

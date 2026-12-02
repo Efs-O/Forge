@@ -15,15 +15,7 @@ type Approval = (args: Record<string, unknown>) => ToolApprovalMetadata | undefi
 
 type GetConfig = () => ForgeConfig;
 
-/**
- * Cloud-model monitor-capture gate (§4.7). Returns an approval metadata if the
- * active model is a cloud provider (the screen would be sent to that provider);
- * undefined for local models, including an `openai-compatible` server on a
- * loopback endpoint (Strata): the provider type names the wire protocol, not
- * where the screen goes, and gating it made every capture a dangerous prompt
- * that clanker mode cannot skip. Window captures go through
- * `windowCaptureApproval` instead.
- */
+/** Requires approval for monitor capture only when screen content goes to a cloud model; window capture uses `windowCaptureApproval`. */
 export function cloudMonitorApproval(
   getConfig: GetConfig,
 ): (args: Record<string, unknown>) => ToolApprovalMetadata | undefined {
@@ -101,16 +93,7 @@ export function consequentialApproval(
   };
 }
 
-/**
- * Combine several approval predicates for one tool (plan Phase 3 item 4).
- *
- * A Code-target confirmation and a consequential / system-chord warning can
- * both apply to the same call. Composing them keeps the STRONGER warning — the
- * result is `dangerous` if any part is — and shows every reason, so confirming
- * a `ctrl+alt+delete` into a VS Code window names both the chord and the
- * window. Returning only the first match would let the Code prompt mask the
- * chord warning, or the reverse.
- */
+/** Combines applicable approvals, retaining the strongest risk and every reason so one warning cannot mask another. */
 export function composeApprovals(...approvals: readonly Approval[]): Approval {
   return (args) => {
     const fired = approvals
@@ -127,24 +110,7 @@ export function composeApprovals(...approvals: readonly Approval[]): Approval {
   };
 }
 
-/**
- * Per-call confirmation for input aimed at a VS Code window (plan Phase 3 item
- * 4). The `allow_vscode` opt-in makes a Code window APPROVABLE; it must not make
- * it silently TYPEABLE — otherwise the opt-in alone would let a model drive
- * Forge's own chat input, one keystroke at a time, on the strength of a capture
- * taken minutes earlier.
- *
- * So every one of the six input tools asks again, per call, when its target is
- * Code — even the two that are `autoApprove: true` (`desktop_move_mouse`,
- * `desktop_scroll`) and `desktop_drag`, which no write-permission rule catches
- * because `desktop` is not a write permission. The binding approval from
- * `desktop_focus_window` / `desktop_capture` is NOT a substitute.
- *
- * The target is resolved the way the handler will resolve it: a coordinate tool
- * from its `capture_id`, type/press from the current approved target. The driver
- * is the only source — these predicates must not keep their own copy of gate
- * state, or the prompt and the gate can disagree about which window is meant.
- */
+/** Requires per-call confirmation for every input to VS Code, even when `allow_vscode` is enabled; capture approval is not a substitute. Resolves the target from the same driver-owned state the handler uses. */
 export function codeInputApproval(
   driver: Pick<PowerShellDesktopDriver, 'approvedTarget' | 'captureTarget'>,
   action: string,

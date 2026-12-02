@@ -1,13 +1,4 @@
-/**
- * Argument reading for the Windows desktop tool family, kept out of
- * `desktopTools.ts` so the family stays inside the 500-line gate — one
- * implementation per concern, not a second copy of the rules.
- *
- * `num` and `str` here are deliberately NOT `driverProtocol`'s: those read the
- * driver's replies and default a missing field to `0` / `''`, which is exactly
- * the mistake that made `desktop_windows` report every window as `(0,0 0×0)`.
- * These read the MODEL's arguments, where "absent" must stay absent.
- */
+/** Reads model arguments for desktop tools; missing values stay absent, unlike protocol readers that validate driver replies. */
 import type { CoordSpace } from './coordinateTransform';
 
 export const num = (args: Record<string, unknown>, key: string): number | undefined =>
