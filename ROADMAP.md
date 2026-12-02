@@ -38,7 +38,7 @@ in the code.
 ## Gated: open, but not queued until the gate is met
 
 - **Parallel tool dispatch** (MEDIUM). `ToolDispatch.dispatch()` still runs
-  calls one at a time (`src/sidebar/ToolDispatch.ts`). The design is in
+  calls one at a time (`src/sidebar/toolDispatch/ToolDispatch.ts`). The design is in
   Section E of `docs/plans/REVIEW_FOLLOWUP_2026-09-05_PLAN.md`, which is local
   history and not in the repo.
   *Gate:* measured Forge sessions where tool execution, not token generation,
@@ -52,7 +52,7 @@ in the code.
 
 | Former item | Where it lives now |
 | --- | --- |
-| Structured build/test tools are npm-only (`run_tests`, `run_build`, `detectTestRunner`) | Retired into `shell` (`src/sidebar/retiredTools.ts`); no npm-only structured runner remains in `src/tools/**` |
+| Structured build/test tools are npm-only (`run_tests`, `run_build`, `detectTestRunner`) | Retired into `shell` (`src/sidebar/toolDispatch/retiredTools.ts`); no npm-only structured runner remains in `src/tools/**` |
 | Persistent agent jobs, Part A (a repeating wake timer) | Shipped: `src/jobs/**`, `docs/JOBS.md`, `manage_jobs`, `/jobs` and `/job` on Telegram |
 
 ## Removed on 2026-09-14: already implemented
