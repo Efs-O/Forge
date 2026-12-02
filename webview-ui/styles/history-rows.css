@@ -388,6 +388,13 @@
     currentColor
   );
 }
+.history-row-badge-antigravity {
+  --badge-fg: color-mix(
+    in srgb,
+    var(--vscode-charts-green, #89d185) 75%,
+    currentColor
+  );
+}
 /* A chat bound to a phone conversation is not an agent chat, but it was not
    opened at this machine either, so it wears the same outlined shape in the
    remote accent. The badge answers "who is this chat answering", and a phone is
