@@ -1,4 +1,4 @@
-import type { CompactionOutcome } from '../sidebar/CompactionService';
+import type { CompactionOutcome } from '../sidebar/compaction/CompactionService';
 import type { ForgeHostFacade } from '../sidebar/ForgeHostFacade';
 import { describeBudget, handleRemoteSessionCommand } from './RemoteSessionCommands';
 import { sendConversationSelection, sendWorkspaceSelection } from './RemoteSelectionPager';

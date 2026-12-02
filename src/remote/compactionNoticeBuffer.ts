@@ -1,5 +1,5 @@
 import { compactionAggregationText, remoteCompactionNotice } from './remoteCompactionNotice';
-import type { CompactionEvent } from '../sidebar/CompactionService';
+import type { CompactionEvent } from '../sidebar/compaction/CompactionService';
 import type { RemoteController } from './RemoteController';
 
 /**

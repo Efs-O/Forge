@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
-import { runCompaction, type CompactionDeps } from '../../src/sidebar/CompactionService';
-import { runAddressedAutoCompact } from '../../src/sidebar/autoCompactionPolicy';
-import { compactMidTurn } from '../../src/sidebar/midTurnCompaction';
+import { runCompaction, type CompactionDeps } from '../../src/sidebar/compaction/CompactionService';
+import { runAddressedAutoCompact } from '../../src/sidebar/compaction/autoCompactionPolicy';
+import { compactMidTurn } from '../../src/sidebar/compaction/midTurnCompaction';
 import type { ChatMessage } from '../../src/llm/types';
 import type { ConversationRuntime } from '../../src/sidebar/sessionTypes';
 import type { RequestChainContext } from '../../src/sidebar/RequestChainLifecycle';

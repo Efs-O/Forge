@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { CompactionEvent } from '../../src/sidebar/CompactionService';
+import type { CompactionEvent } from '../../src/sidebar/compaction/CompactionService';
 import { CompactionNoticeBuffer } from '../../src/remote/compactionNoticeBuffer';
 import {
   compactionAggregationText,

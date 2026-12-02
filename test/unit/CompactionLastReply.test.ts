@@ -5,7 +5,7 @@ import {
   LAST_REPLY_MAX_CHARS,
   renderLastReplyBlock,
   toolActivityFollowedLastReply,
-} from '../../src/sidebar/compactionLastReply';
+} from '../../src/sidebar/compaction/compactionLastReply';
 
 describe('compaction last reply', () => {
   it('takes the agent’s closing words, not the tool-call turn that followed them', () => {

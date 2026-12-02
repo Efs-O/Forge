@@ -7,12 +7,12 @@
  * an automatic resume contradicting both. See docs/plans/MID_TURN_COMPACTION_PLAN.md.
  */
 
-import type { ForgeConfig } from '../config/types';
-import type { ConversationRuntime } from './sessionTypes';
+import type { ForgeConfig } from '../../config/types';
+import type { ConversationRuntime } from '../sessionTypes';
 import type { CompactionOutcome } from './CompactionService';
-import { DEFAULT_AUTO_COMPACT_AT } from './ContextBudgetPublisher';
+import { DEFAULT_AUTO_COMPACT_AT } from '../ContextBudgetPublisher';
 import { formatCompactionResumeNote } from './compactionTypes';
-import { getLogger } from '../util/logger';
+import { getLogger } from '../../util/logger';
 
 const log = getLogger();
 

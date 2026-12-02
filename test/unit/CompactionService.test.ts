@@ -6,19 +6,19 @@ import {
   runMidTurnCompaction,
   selectCompactionSplit,
   type CompactionDeps,
-} from '../../src/sidebar/CompactionService';
+} from '../../src/sidebar/compaction/CompactionService';
 import {
   buildSummaryPrompt,
   COMPACTION_SUMMARY_MAX_CHARS,
   SUMMARY_PROMPT_CLOSING,
   unusableSummaryReason,
-} from '../../src/sidebar/compactionPrompt';
+} from '../../src/sidebar/compaction/compactionPrompt';
 import {
   collectWrittenFiles,
   recordedActionsBlock,
   renderRecordedActionsBlock,
-} from '../../src/sidebar/compactionLedger';
-import { applyCompactionWindow, messageCostChars } from '../../src/sidebar/compactionWindow';
+} from '../../src/sidebar/compaction/compactionLedger';
+import { applyCompactionWindow, messageCostChars } from '../../src/sidebar/compaction/compactionWindow';
 import type { ChatMessage } from '../../src/llm/types';
 import type { ConversationRuntime } from '../../src/sidebar/sessionTypes';
 import type { HostToWebview } from '../../src/sidebar/messageBridge';
@@ -31,7 +31,7 @@ import {
   CompactionFailure,
   compactionFailureCategory,
   type CompactionFailureCategory,
-} from '../../src/sidebar/compactionFailure';
+} from '../../src/sidebar/compaction/compactionFailure';
 import { opClearMessages } from '../../src/sidebar/ConversationOps';
 import { persistedToRuntime, runtimeToPersisted } from '../../src/sidebar/sessionPersistence';
 import {

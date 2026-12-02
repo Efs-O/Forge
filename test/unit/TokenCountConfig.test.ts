@@ -1,6 +1,6 @@
 import { describe, expect, it, vi, afterEach } from 'vitest';
 import { ForgeConfigSchema } from '../../src/config/schema';
-import { createCompactionCounter } from '../../src/sidebar/compactionCounter';
+import { createCompactionCounter } from '../../src/sidebar/compaction/compactionCounter';
 import type { IBackendPool } from '../../src/backend/BackendPool';
 import type { ConversationRuntime } from '../../src/sidebar/sessionTypes';
 

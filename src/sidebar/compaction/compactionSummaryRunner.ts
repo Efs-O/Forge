@@ -1,5 +1,5 @@
-import type { ChatMessage } from '../llm/types';
-import { PromptIncompleteError, type PromptRunOptions } from './PromptRun';
+import type { ChatMessage } from '../../llm/types';
+import { PromptIncompleteError, type PromptRunOptions } from '../PromptRun';
 import { fitSummaryPrompt, planOutput, type CompactionBudget } from './compactionBudget';
 import {
   buildSummaryPrompt,
@@ -10,7 +10,7 @@ import {
   mergeMissingSummarySections,
 } from './compactionPrompt';
 import { CompactionFailure, compactionFailureCategory } from './compactionFailure';
-import type { PlanItem } from './sessionTypes';
+import type { PlanItem } from '../sessionTypes';
 
 const REPLACEMENT_DELIMITER_RESERVE_CHARS = 256;
 

@@ -1,5 +1,5 @@
 import type { ForgeHostFacade } from '../sidebar/ForgeHostFacade';
-import type { CompactionEvent } from '../sidebar/CompactionService';
+import type { CompactionEvent } from '../sidebar/compaction/CompactionService';
 import type { HostActivityEvent } from '../sidebar/HostActivity';
 import type { RemoteController } from './RemoteController';
 import { routeHostActivity } from './remoteActivityRouting';

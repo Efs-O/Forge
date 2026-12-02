@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
-import { runCompaction, type CompactionDeps } from '../../src/sidebar/CompactionService';
+import { runCompaction, type CompactionDeps } from '../../src/sidebar/compaction/CompactionService';
 import type { CompactionAttemptLogEntry } from '../../src/sidebar/SessionLogger';
 import type { ConversationRuntime } from '../../src/sidebar/sessionTypes';
 import type { ChatMessage } from '../../src/llm/types';
-import { CompactionFailure } from '../../src/sidebar/compactionFailure';
+import { CompactionFailure } from '../../src/sidebar/compaction/compactionFailure';
 
 const HEAD = 'Goal: g\nState: s\nNext: n\nFiles: f\nConstraints: c\nErrors: e\nReference: r\n';
 

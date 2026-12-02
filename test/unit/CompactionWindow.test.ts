@@ -3,7 +3,7 @@ import {
   applyCompactionWindow,
   retainLiveMemoryKeys,
   SUMMARY_PREAMBLE,
-} from '../../src/sidebar/compactionWindow';
+} from '../../src/sidebar/compaction/compactionWindow';
 import type { ChatMessage } from '../../src/llm/types';
 
 const transcript = (): ChatMessage[] => [

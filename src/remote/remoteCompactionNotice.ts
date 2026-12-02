@@ -1,4 +1,4 @@
-import type { CompactionEvent } from '../sidebar/CompactionService';
+import type { CompactionEvent } from '../sidebar/compaction/CompactionService';
 
 /**
  * Delivery policy for host-originated compaction events:

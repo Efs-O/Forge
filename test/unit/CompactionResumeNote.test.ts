@@ -3,9 +3,9 @@ import type { ChatMessage } from '../../src/llm/types';
 import {
   formatCompactionResumeNote,
   type CompactionState,
-} from '../../src/sidebar/compactionTypes';
-import { RESUME_PROMPT, runCompaction, type CompactionDeps } from '../../src/sidebar/CompactionService';
-import { compactMidTurn, MID_TURN_RESUME_NUDGE } from '../../src/sidebar/midTurnCompaction';
+} from '../../src/sidebar/compaction/compactionTypes';
+import { RESUME_PROMPT, runCompaction, type CompactionDeps } from '../../src/sidebar/compaction/CompactionService';
+import { compactMidTurn, MID_TURN_RESUME_NUDGE } from '../../src/sidebar/compaction/midTurnCompaction';
 import {
   freezeTurnContextAndConsumeResumeNote,
   freezeTurnContext,

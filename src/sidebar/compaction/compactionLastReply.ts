@@ -20,7 +20,7 @@
  * has them is never duplicated.
  */
 
-import type { ChatMessage } from '../llm/types';
+import type { ChatMessage } from '../../llm/types';
 
 /** Enough for a closing report; short of a second summary. */
 export const LAST_REPLY_MAX_CHARS = 1200;

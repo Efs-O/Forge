@@ -12,7 +12,7 @@ import {
   type CompactionEvent,
   type CompactionOutcome,
   type CompactionTrigger,
-} from './CompactionService';
+} from './compaction/CompactionService';
 import {
   activeFileBlock,
   activeSelectionBlock,

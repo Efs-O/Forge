@@ -1,20 +1,20 @@
 import { describe, expect, it, vi } from 'vitest';
-import { runCompaction, type CompactionDeps } from '../../src/sidebar/CompactionService';
+import { runCompaction, type CompactionDeps } from '../../src/sidebar/compaction/CompactionService';
 import {
   fitCompactionHostBlock,
   COMPACTION_USER_REQUEST_FLOOR_CHARS,
   REPO_STATE_SHED_MARKER,
   shedOptionalHostFacts,
   type OptionalHostFacts,
-} from '../../src/sidebar/compactionHostFit';
+} from '../../src/sidebar/compaction/compactionHostFit';
 import type { ConversationRuntime } from '../../src/sidebar/sessionTypes';
 import type { ChatMessage } from '../../src/llm/types';
-import { compactionBudget } from '../../src/sidebar/compactionBudget';
-import type { RecordedCompactionAction } from '../../src/sidebar/compactionTypes';
-import { renderCompactionHostBlock } from '../../src/sidebar/compactionHostFit';
-import { replacementHostMessages } from '../../src/sidebar/compactionWindow';
-import { CompactionHostContext } from '../../src/sidebar/compactionHostContext';
-import { renderCompactionUserMessages } from '../../src/sidebar/compactionUserContext';
+import { compactionBudget } from '../../src/sidebar/compaction/compactionBudget';
+import type { RecordedCompactionAction } from '../../src/sidebar/compaction/compactionTypes';
+import { renderCompactionHostBlock } from '../../src/sidebar/compaction/compactionHostFit';
+import { replacementHostMessages } from '../../src/sidebar/compaction/compactionWindow';
+import { CompactionHostContext } from '../../src/sidebar/compaction/compactionHostContext';
+import { renderCompactionUserMessages } from '../../src/sidebar/compaction/compactionUserContext';
 
 const summary = `Goal: complete the request.\nState: recorded. ${'detail. '.repeat(40)}\nNext: continue.\nFiles: src/a.ts.\nConstraints: none.\nErrors: none.\nReference: none recorded.`;
 

@@ -1,7 +1,7 @@
 import * as path from 'path';
 import { randomUUID } from 'crypto';
 import type { ForgeConfig } from '../config/types';
-import type { CompactionEvent } from '../sidebar/CompactionService';
+import type { CompactionEvent } from '../sidebar/compaction/CompactionService';
 import { RemoteAuth } from './RemoteAuth';
 import { RemoteController } from './RemoteController';
 import { buildVoiceBridge, type VoiceBridgeBundle } from './RemoteVoiceBridge';

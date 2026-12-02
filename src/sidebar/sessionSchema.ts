@@ -8,7 +8,7 @@
 
 import { z } from 'zod';
 import { BridgeMarkerSchema, BridgeDeliverySchema } from '../agentMesh/bridge/agentBridgeMarker';
-import type { CompactionState } from './compactionTypes';
+import type { CompactionState } from './compaction/compactionTypes';
 import { codingTipsPinSchema, forgeInstructionsPinSchema } from './pinSchemas';
 import type { CodingTipsPin } from './codingTipsPin';
 import type { ForgeInstructionsPin } from './forgeInstructionsPin';
@@ -16,7 +16,7 @@ import type { ContextTrimState } from '../agent/toolResultContext';
 import type { PromptAnchor } from '../util/contextBudget';
 import { agentLinksSchema, type AgentLinks } from '../agentMesh/links/chatAgentLinks';
 import { recoveryReplyRouteSchema } from '../agentMesh/links/pendingAgentReplies';
-import { compactionPersistedSchema } from './compactionPersistedSchema';
+import { compactionPersistedSchema } from './compaction/compactionPersistedSchema';
 import { PLAN_STATUSES, canonicalPlanStatus } from './planStatus';
 import { PLAN_ITEM_MAX_CHARS, PLAN_MAX_ITEMS } from '../tools/planLimits';
 import type { ChatMessage } from '../llm/types';

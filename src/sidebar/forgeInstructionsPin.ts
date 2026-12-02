@@ -21,7 +21,7 @@ import { z } from 'zod';
 
 import type { ChatMessage } from '../llm/types';
 import type { ConversationRuntime } from './sessionTypes';
-import { compactionWindowStart } from './compactionWindow';
+import { compactionWindowStart } from './compaction/compactionWindow';
 import { forgeInstructionsPinSchema } from './pinSchemas';
 
 export type ForgeInstructionsPin = z.infer<typeof forgeInstructionsPinSchema>;

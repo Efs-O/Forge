@@ -31,8 +31,8 @@ export async function loadForgeCompaction(outDir) {
   fs.writeFileSync(
     entry,
     [
-      `export { selectCompactionSplit, RETAINED_TAIL_MAX_CHARS } from '${spec('src/sidebar/CompactionService.ts')}';`,
-      `export { buildSummaryPrompt, COMPACTION_SUMMARY_MAX_CHARS } from '${spec('src/sidebar/compactionPrompt.ts')}';`,
+      `export { selectCompactionSplit, RETAINED_TAIL_MAX_CHARS } from '${spec('src/sidebar/compaction/CompactionService.ts')}';`,
+      `export { buildSummaryPrompt, COMPACTION_SUMMARY_MAX_CHARS } from '${spec('src/sidebar/compaction/compactionPrompt.ts')}';`,
       `export { estimateTokens, CHARS_PER_TOKEN } from '${spec('src/util/contextBudget.ts')}';`,
       `export { injectSystemPrompt } from '${spec('src/llm/SystemPromptInjector.ts')}';`,
     ].join('\n'),

@@ -23,7 +23,7 @@ import type {
   RemoteInboundEvent,
   RemoteRequestRecord,
 } from '../../src/remote/types';
-import type { CompactionEvent } from '../../src/sidebar/CompactionService';
+import type { CompactionEvent } from '../../src/sidebar/compaction/CompactionService';
 import type { ForgeHostFacade } from '../../src/sidebar/ForgeHostFacade';
 import { CONVERSATION_BUSY_ERROR } from '../../src/chat/chatErrors';
 

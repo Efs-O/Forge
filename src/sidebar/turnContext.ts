@@ -32,8 +32,8 @@ import {
   renderPlan,
 } from '../tools/planTools';
 import type { UserTerminalCommand } from '../tools/TerminalCommandTracker';
-import { formatCompactionResumeNote, type CompactionState } from './compactionTypes';
-import { compactionWindowStart } from './compactionWindow';
+import { formatCompactionResumeNote, type CompactionState } from './compaction/compactionTypes';
+import { compactionWindowStart } from './compaction/compactionWindow';
 import { shouldUsePlanUnchangedNote, TURN_CONTEXT_CLOSE } from './turnContextPlanDedup';
 import { isPlanFinished } from '../tools/planTools';
 import { renderMemoryIndexBlock } from '../tools/memoryTools';

@@ -1,8 +1,8 @@
-import type { HostToWebview } from './messageBridge';
-import type { ConversationRuntime } from './sessionTypes';
+import type { HostToWebview } from '../messageBridge';
+import type { ConversationRuntime } from '../sessionTypes';
 import type { CompactionFailureCategory } from './compactionFailure';
-import type { PromptRunOptions } from './PromptRun';
-import type { CompactionAttemptLogEntry, CompactionLogEntry } from './SessionLogger';
+import type { PromptRunOptions } from '../PromptRun';
+import type { CompactionAttemptLogEntry, CompactionLogEntry } from '../SessionLogger';
 import type { CompactionCounterName } from './compactionHostFit';
 
 export interface CompactionDeps {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ChatMessage } from '../../src/llm/types';
-import { compactionBudget, withFirstRequestAllowance } from '../../src/sidebar/compactionBudget';
-import { compactionSummaryAllowance } from '../../src/sidebar/compactionSummaryRunner';
+import { compactionBudget, withFirstRequestAllowance } from '../../src/sidebar/compaction/compactionBudget';
+import { compactionSummaryAllowance } from '../../src/sidebar/compaction/compactionSummaryRunner';
 import {
   collectCompactionUserMessages,
   FIRST_REQUEST_MAX_CHARS,
@@ -10,7 +10,7 @@ import {
   USER_CONTEXT_MAX_CHARS,
   USER_CONTEXT_MAX_MESSAGES,
   USER_CONTEXT_MESSAGE_MAX_CHARS,
-} from '../../src/sidebar/compactionUserContext';
+} from '../../src/sidebar/compaction/compactionUserContext';
 
 describe('compaction user context', () => {
   it('keeps user-authored decisions but excludes Forge continuation prompts', () => {

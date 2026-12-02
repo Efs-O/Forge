@@ -17,7 +17,7 @@ overlaps with an existing owner, extend the owner instead.
 | Transcript view setting parse + validation           | `src/sidebar/activityViewSetting.ts`     |
 | Active workspace root + folder-change watch          | `src/sidebar/workspaceInfo.ts`           |
 | Webview crash/diagnostic relay to host log           | `src/sidebar/webviewDiagnostics.ts`      |
-| Auto vs manual compaction resume policy              | `src/sidebar/compactionPolicy.ts`        |
+| Auto vs manual compaction resume policy              | `src/sidebar/compaction/compactionPolicy.ts`        |
 | Generation-event session timing                      | `src/sidebar/sessionTimerWiring.ts`      |
 | Pure transcript/usage mutations                      | `src/sidebar/transcriptMutations.ts`     |
 | Sidebar transcript activity row folding               | `webview-ui/src/activityRows.ts`          |
@@ -138,29 +138,29 @@ overlaps with an existing owner, extend the owner instead.
 | `/chatMode` model picker and choice descriptions      | `src/sidebar/chatModeCommand.ts`          |
 | `/checkin` reminder input box and its value check    | `src/sidebar/checkinReminderCommand.ts`  |
 | `/init` (`/initForge`) agent turn that fills in FORGE.md | `src/sidebar/initForgeCommand.ts`      |
-| Compaction: cut point, run, resume                   | `src/sidebar/CompactionService.ts`       |
-| Compaction host-context assembly (preserved facts + candidate state) | `src/sidebar/compactionHostContext.ts` |
-| Compaction between rounds of a running turn (policy) | `src/sidebar/midTurnCompaction.ts`       |
-| Summary prompt text + summary validation             | `src/sidebar/compactionPrompt.ts`        |
-| Summarizer transcript formatting + input shedding    | `src/sidebar/compactionSummarySource.ts` |
-| One compaction summarize stage (host fit → summary; floor-mode retry runs it twice) | `src/sidebar/compactionStage.ts` |
-| Compaction attempt hold/rearm + suppressed-attempt log row | `src/sidebar/compactionAttemptPolicy.ts` |
+| Compaction: cut point, run, resume                   | `src/sidebar/compaction/CompactionService.ts`       |
+| Compaction host-context assembly (preserved facts + candidate state) | `src/sidebar/compaction/compactionHostContext.ts` |
+| Compaction between rounds of a running turn (policy) | `src/sidebar/compaction/midTurnCompaction.ts`       |
+| Summary prompt text + summary validation             | `src/sidebar/compaction/compactionPrompt.ts`        |
+| Summarizer transcript formatting + input shedding    | `src/sidebar/compaction/compactionSummarySource.ts` |
+| One compaction summarize stage (host fit → summary; floor-mode retry runs it twice) | `src/sidebar/compaction/compactionStage.ts` |
+| Compaction attempt hold/rearm + suppressed-attempt log row | `src/sidebar/compaction/compactionAttemptPolicy.ts` |
 | Compaction attempt log rows (`compaction_attempt`)   | `src/sidebar/SessionLogger.ts`           |
-| Compaction log row entry contracts                   | `src/sidebar/compactionLogTypes.ts`      |
+| Compaction log row entry contracts                   | `src/sidebar/compaction/compactionLogTypes.ts`      |
 | Admission-time auto-compact check                    | `src/sidebar/ContextBudgetPublisher.ts`  |
-| Compaction error-to-category mapping (`compactionFailureCategory`) | `src/sidebar/compactionFailure.ts` |
-| Host-fact fit (shed optional, then required to floors) | `src/sidebar/compactionHostFit.ts`       |
-| Compaction service contract types (deps/options)     | `src/sidebar/compactionServiceTypes.ts`  |
-| Summary run, one request, output cap                 | `src/sidebar/compactionSummaryRunner.ts` |
-| Compaction budget math, `planOutput`, prompt fit     | `src/sidebar/compactionBudget.ts`        |
-| Compaction tokenizer selection and per-model counter cache | `src/sidebar/compactionCounter.ts` |
-| Applying the compaction window to a request          | `src/sidebar/compactionWindow.ts`        |
-| Compaction message cost used by window measurement and split selection | `src/sidebar/compactionWindow.ts` |
+| Compaction error-to-category mapping (`compactionFailureCategory`) | `src/sidebar/compaction/compactionFailure.ts` |
+| Host-fact fit (shed optional, then required to floors) | `src/sidebar/compaction/compactionHostFit.ts`       |
+| Compaction service contract types (deps/options)     | `src/sidebar/compaction/compactionServiceTypes.ts`  |
+| Summary run, one request, output cap                 | `src/sidebar/compaction/compactionSummaryRunner.ts` |
+| Compaction budget math, `planOutput`, prompt fit     | `src/sidebar/compaction/compactionBudget.ts`        |
+| Compaction tokenizer selection and per-model counter cache | `src/sidebar/compaction/compactionCounter.ts` |
+| Applying the compaction window to a request          | `src/sidebar/compaction/compactionWindow.ts`        |
+| Compaction message cost used by window measurement and split selection | `src/sidebar/compaction/compactionWindow.ts` |
 | Frozen plan de-duplication and orphan-marker repair | `src/sidebar/turnContextPlanDedup.ts` |
-| Host-recorded summary facts (from messages)          | `src/sidebar/compactionLedger.ts`        |
-| Ledger merge, retention cap, omission count          | `src/sidebar/compactionRecordedState.ts` |
-| Agent's last reply carried past a compaction         | `src/sidebar/compactionLastReply.ts`     |
-| Compaction state contract and one-shot resume-note text | `src/sidebar/compactionTypes.ts` |
+| Host-recorded summary facts (from messages)          | `src/sidebar/compaction/compactionLedger.ts`        |
+| Ledger merge, retention cap, omission count          | `src/sidebar/compaction/compactionRecordedState.ts` |
+| Agent's last reply carried past a compaction         | `src/sidebar/compaction/compactionLastReply.ts`     |
+| Compaction state contract and one-shot resume-note text | `src/sidebar/compaction/compactionTypes.ts` |
 | Working-tree snapshot for a compaction               | `src/sidebar/repoSnapshot.ts`            |
 | Agent task plan tool + plan rendering                | `src/tools/planTools.ts`                 |
 | Plan item bounds (`PLAN_MAX_ITEMS`, `PLAN_ITEM_MAX_CHARS`) | `src/tools/planLimits.ts` |

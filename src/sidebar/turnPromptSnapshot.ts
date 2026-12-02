@@ -13,7 +13,7 @@ import {
   type TurnContextState,
 } from './turnContext';
 import { pinForgeInstructions, type PinnedTurnInstructions } from './forgeInstructionsPin';
-import { formatCompactionResumeNote } from './compactionTypes';
+import { formatCompactionResumeNote } from './compaction/compactionTypes';
 import { localDate } from '../util/localClock';
 import { terminalCommandTracker } from '../tools/TerminalCommandTracker';
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { persistedToRuntime, runtimeToPersisted } from '../../src/sidebar/sessionPersistence';
-import { compactionPersistedSchema } from '../../src/sidebar/compactionPersistedSchema';
+import { compactionPersistedSchema } from '../../src/sidebar/compaction/compactionPersistedSchema';
 import type { ConversationRuntime, SidebarRuntime } from '../../src/sidebar/sessionTypes';
 
 describe('persisted compaction resume note', () => {

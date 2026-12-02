@@ -8,14 +8,14 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { runCompaction, type CompactionDeps } from '../../src/sidebar/CompactionService';
+import { runCompaction, type CompactionDeps } from '../../src/sidebar/compaction/CompactionService';
 import {
   applyCompactionWindow,
   compactionWindowChars,
   messageCostChars,
-} from '../../src/sidebar/compactionWindow';
-import { selectCompactionSplit } from '../../src/sidebar/compactionSplit';
-import { compactionBudget } from '../../src/sidebar/compactionBudget';
+} from '../../src/sidebar/compaction/compactionWindow';
+import { selectCompactionSplit } from '../../src/sidebar/compaction/compactionSplit';
+import { compactionBudget } from '../../src/sidebar/compaction/compactionBudget';
 import { COMPACTION_CHARS_PER_TOKEN } from '../../src/util/tokenEstimate';
 import { contentPartCostChars, IMAGE_PART_TOKENS } from '../../src/util/contextBudget';
 import type { ChatMessage, ContentPart } from '../../src/llm/types';

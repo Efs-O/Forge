@@ -7,8 +7,8 @@
  * from being paraphrased away on each generation.
  */
 
-import type { ChatMessage } from '../llm/types';
-import { textWithImageNotes } from './imageParts';
+import type { ChatMessage } from '../../llm/types';
+import { textWithImageNotes } from '../imageParts';
 
 export const USER_CONTEXT_MAX_MESSAGES = 24;
 export const USER_CONTEXT_MESSAGE_MAX_CHARS = 4000;

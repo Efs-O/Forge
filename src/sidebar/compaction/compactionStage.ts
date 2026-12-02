@@ -8,18 +8,18 @@
  * is done with the result; this file owns producing a summary for one split.
  */
 
-import type { ChatMessage } from '../llm/types';
-import type { CompactionAttemptLogEntry } from './SessionLogger';
+import type { ChatMessage } from '../../llm/types';
+import type { CompactionAttemptLogEntry } from '../SessionLogger';
 import type { CompactionDeps } from './compactionServiceTypes';
-import type { ConversationRuntime } from './sessionTypes';
+import type { ConversationRuntime } from '../sessionTypes';
 import type { CompactionSplit } from './compactionSplit';
-import type { PromptRunOptions } from './PromptRun';
+import type { PromptRunOptions } from '../PromptRun';
 import {
   compactionBudget,
   withFirstRequestAllowance,
   type CompactionBudget,
 } from './compactionBudget';
-import { COMPACTION_CHARS_PER_TOKEN } from '../util/tokenEstimate';
+import { COMPACTION_CHARS_PER_TOKEN } from '../../util/tokenEstimate';
 import { fitCompactionHostBlock } from './compactionHostFit';
 import { CompactionHostContext } from './compactionHostContext';
 import {
@@ -28,9 +28,9 @@ import {
   summarizeCompaction,
 } from './compactionSummaryRunner';
 import { messageCostChars } from './compactionWindow';
-import { reportedContextTokens } from '../util/contextBudget';
-import { getLogger } from '../util/logger';
-import { isPlanFinished } from '../tools/planTools';
+import { reportedContextTokens } from '../../util/contextBudget';
+import { getLogger } from '../../util/logger';
+import { isPlanFinished } from '../../tools/planTools';
 
 const log = getLogger();
 

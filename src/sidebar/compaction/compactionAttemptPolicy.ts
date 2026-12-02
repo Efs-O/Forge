@@ -1,11 +1,11 @@
-import type { ConversationRuntime } from './sessionTypes';
+import type { ConversationRuntime } from '../sessionTypes';
 import { randomUUID } from 'node:crypto';
 import * as vscode from 'vscode';
-import type { CompactionAttemptLogEntry } from './SessionLogger';
+import type { CompactionAttemptLogEntry } from '../SessionLogger';
 import type { CompactionDeps, CompactionOptions, CompactionOutcome } from './CompactionService';
 import type { CompactionFailureCategory } from './compactionFailure';
-import { getLogger } from '../util/logger';
-import { reportedContextTokens } from '../util/contextBudget';
+import { getLogger } from '../../util/logger';
+import { reportedContextTokens } from '../../util/contextBudget';
 
 const FIRST_TRANSIENT_RETRY_MS = 30_000;
 const MAX_TRANSIENT_RETRY_MS = 5 * 60_000;

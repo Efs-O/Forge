@@ -1,11 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { ChatMessage } from '../../src/llm/types';
-import { compactionBudget, planOutput } from '../../src/sidebar/compactionBudget';
-import { fitSummaryToChars, missingSummarySections } from '../../src/sidebar/compactionPrompt';
+import { compactionBudget, planOutput } from '../../src/sidebar/compaction/compactionBudget';
+import { fitSummaryToChars, missingSummarySections } from '../../src/sidebar/compaction/compactionPrompt';
 import {
   compactionSummaryAllowance,
   summarizeCompaction,
-} from '../../src/sidebar/compactionSummaryRunner';
+} from '../../src/sidebar/compaction/compactionSummaryRunner';
 import { PromptIncompleteError } from '../../src/sidebar/PromptRun';
 import type { PromptRunOptions } from '../../src/sidebar/PromptRun';
 

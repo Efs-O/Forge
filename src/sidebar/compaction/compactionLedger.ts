@@ -16,12 +16,12 @@
  * have named them. This block is derived from ALL the summarized messages.
  */
 
-import type { ChatMessage } from '../llm/types';
-import { isJsonObject, parseJson } from '../tools/jsonInput';
+import type { ChatMessage } from '../../llm/types';
+import { isJsonObject, parseJson } from '../../tools/jsonInput';
 import { RECORDED_ACTION_KEY_MAX_CHARS, type RecordedCompactionAction } from './compactionTypes';
 import { renderRecordedActionsBlock } from './compactionRecordedState';
-import { isFailureResult } from '../tools/toolResultView';
-import { TOOL_INTERRUPTED_RESULT } from './sessionPersistence';
+import { isFailureResult } from '../../tools/toolResultView';
+import { TOOL_INTERRUPTED_RESULT } from '../sessionPersistence';
 
 /**
  * Tools that MODIFY a file, and the argument keys that carry the path.

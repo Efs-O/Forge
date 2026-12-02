@@ -8,7 +8,7 @@
 
 import * as vscode from 'vscode';
 import { randomUUID } from 'node:crypto';
-import type { CompactionAttemptLogEntry } from './SessionLogger';
+import type { CompactionAttemptLogEntry } from '../SessionLogger';
 import type {
   CompactionDeps,
   CompactionOptions,
@@ -19,25 +19,25 @@ import { logAttemptSafely, runCompactionWithPolicy } from './compactionAttemptPo
 import { compactionRefusalNotice } from './compactionRefusal';
 import { capSummary, unusableSummaryReason } from './compactionPrompt';
 import { compactionBudget } from './compactionBudget';
-import { COMPACTION_CHARS_PER_TOKEN } from '../util/tokenEstimate';
+import { COMPACTION_CHARS_PER_TOKEN } from '../../util/tokenEstimate';
 import {
   CompactionFailure,
   compactionFailureCategory,
   type CompactionFailureCategory,
   type InvalidSummaryDetail,
 } from './compactionFailure';
-import { PromptIncompleteError, type PromptRunOptions } from './PromptRun';
-import { getLogger } from '../util/logger';
+import { PromptIncompleteError, type PromptRunOptions } from '../PromptRun';
+import { getLogger } from '../../util/logger';
 import { floorModeSplit, selectCompactionSplit } from './compactionSplit';
-import { reportedContextTokens } from '../util/contextBudget';
+import { reportedContextTokens } from '../../util/contextBudget';
 import { compactionWindowChars } from './compactionWindow';
 import {
   MIN_WINDOW_CHARS_FOR_FIT_GUARD,
   runCompactionStage,
   type CompactionStageResult,
 } from './compactionStage';
-import { resetContextTrimState } from '../agent/toolResultContext';
-import { forgetResultSchemaGroups } from '../tools/lazyToolGroups';
+import { resetContextTrimState } from '../../agent/toolResultContext';
+import { forgetResultSchemaGroups } from '../../tools/lazyToolGroups';
 
 const log = getLogger();
 

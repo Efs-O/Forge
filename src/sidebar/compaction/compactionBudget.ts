@@ -1,7 +1,7 @@
 /** One percentage policy for summarization and the replacement window. */
 
-import { CHARS_PER_TOKEN } from '../util/contextBudget';
-import { COMPACTION_CHARS_PER_TOKEN } from '../util/tokenEstimate';
+import { CHARS_PER_TOKEN } from '../../util/contextBudget';
+import { COMPACTION_CHARS_PER_TOKEN } from '../../util/tokenEstimate';
 import { CompactionFailure } from './compactionFailure';
 
 const SMALL_WINDOW_FLOOR_TOKENS = 20_000;

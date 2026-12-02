@@ -28,7 +28,7 @@ import { describeError } from '../util/describeError';
 import { isContextExhaustionReason } from '../agent/truncationRecovery';
 import type { RequestChainContext } from './RequestChainLifecycle';
 import type { UserPromptOptions } from './transcriptMutations';
-import type { CompactionOutcome } from './compactionServiceTypes';
+import type { CompactionOutcome } from './compaction/compactionServiceTypes';
 
 /** Result of the pre-turn context check; `blocked` means no model request may be made. */
 export type AdmissionDecision = { kind: 'proceed' } | { kind: 'blocked'; reason: string };

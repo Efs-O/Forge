@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { describe, expect, it, vi } from 'vitest';
 import { ToolRegistry, type RegisteredTool } from '../../src/tools/ToolRegistry';
 import { isFailureResult } from '../../src/tools/toolResultView';
-import { classifyResult } from '../../src/sidebar/compactionLedger';
+import { classifyResult } from '../../src/sidebar/compaction/compactionLedger';
 import { makeApplyLineEditsTool } from '../../src/tools/structuredEditTool';
 import { toolErrorText, describeToolIssues } from '../../src/tools/toolErrorText';
 import { JobSchema } from '../../src/jobs/jobSchema';

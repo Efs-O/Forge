@@ -42,7 +42,7 @@ import type { ConversationRetentionScheduler } from './ConversationRetentionSche
 import { persistedToRuntime } from './sessionPersistence';
 import { TabModelRelease } from './TabModelRelease';
 import { archiveExpiredConversation } from './ConversationTabRetention';
-import { retainLiveMemoryKeys } from './compactionWindow';
+import { retainLiveMemoryKeys } from './compaction/compactionWindow';
 import { deactivateLazyGroups } from '../tools/lazyToolGroups';
 import { forgetConversation, forgetIfDropped } from '../agentMesh/links/chatAgentLinks';
 import { deleteRequestDumps } from '../sessions/requestDump';

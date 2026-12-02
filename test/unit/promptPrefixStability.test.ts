@@ -33,7 +33,7 @@ import { annotateRereads } from '../../src/agent/staleReadSupersede';
 import { nudgeTruncatedResults } from '../../src/agent/truncatedResultNudge';
 import { stampToolResultClocks } from '../../src/agent/toolResultClock';
 import { prepareToolResultContext } from '../../src/agent/toolResultContext';
-import { applyCompactionWindow, compactionWindowStart } from '../../src/sidebar/compactionWindow';
+import { applyCompactionWindow, compactionWindowStart } from '../../src/sidebar/compaction/compactionWindow';
 import { ageOutImageParts } from '../../src/sidebar/imageParts';
 import { injectSystemPrompt } from '../../src/llm/SystemPromptInjector';
 import type { ChatMessage } from '../../src/llm/types';

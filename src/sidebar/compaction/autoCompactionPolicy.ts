@@ -1,7 +1,7 @@
-import type { ConversationRuntime } from './sessionTypes';
-import type { HostToWebview } from './messageBridge';
-import type { RequestChainContext, RequestChainLifecycle } from './RequestChainLifecycle';
-import type { ContextThresholdAction } from './ContextBudgetPublisher';
+import type { ConversationRuntime } from '../sessionTypes';
+import type { HostToWebview } from '../messageBridge';
+import type { RequestChainContext, RequestChainLifecycle } from '../RequestChainLifecycle';
+import type { ContextThresholdAction } from '../ContextBudgetPublisher';
 import {
   MAX_CONSECUTIVE_AUTO_CONTINUES,
   RESUME_PROMPT,

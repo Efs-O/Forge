@@ -1,16 +1,16 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { ChatMessage } from '../../src/llm/types';
-import { compactionBudget } from '../../src/sidebar/compactionBudget';
+import { compactionBudget } from '../../src/sidebar/compaction/compactionBudget';
 import {
   buildSummaryPrompt,
   LENGTH_CUT_MARKER,
   missingSummarySections,
   salvageCutSummary,
-} from '../../src/sidebar/compactionPrompt';
+} from '../../src/sidebar/compaction/compactionPrompt';
 import {
   summarizeCompaction,
   summaryOutputTokens,
-} from '../../src/sidebar/compactionSummaryRunner';
+} from '../../src/sidebar/compaction/compactionSummaryRunner';
 import { PromptIncompleteError, type PromptRunOptions } from '../../src/sidebar/PromptRun';
 
 const head = `Goal: finish the audit.

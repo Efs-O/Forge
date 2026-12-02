@@ -8,9 +8,9 @@
  * summarizer knows what it is not seeing.
  */
 
-import type { ChatMessage } from '../llm/types';
+import type { ChatMessage } from '../../llm/types';
 import { CompactionFailure } from './compactionFailure';
-import { textWithImageNotes } from './imageParts';
+import { textWithImageNotes } from '../imageParts';
 
 /** Small direct-call defaults; the service supplies percentage budgets. */
 const TOOL_RESULT_MAX_CHARS = 2000;

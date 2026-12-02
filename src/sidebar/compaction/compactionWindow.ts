@@ -6,9 +6,9 @@
  * This applies that record at request time.
  */
 
-import type { ChatMessage } from '../llm/types';
-import { contentPartCostChars } from '../util/contextBudget';
-import { COMPACTION_CHARS_PER_TOKEN } from '../util/tokenEstimate';
+import type { ChatMessage } from '../../llm/types';
+import { contentPartCostChars } from '../../util/contextBudget';
+import { COMPACTION_CHARS_PER_TOKEN } from '../../util/tokenEstimate';
 import { renderLastReplyBlock } from './compactionLastReply';
 import { renderRecordedActionsBlock } from './compactionRecordedState';
 import { renderCompactionUserMessages } from './compactionUserContext';

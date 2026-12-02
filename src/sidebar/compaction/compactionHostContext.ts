@@ -1,6 +1,6 @@
 /** Builds the host-owned context carried into and preserved across compaction. */
 
-import type { ChatMessage } from '../llm/types';
+import type { ChatMessage } from '../../llm/types';
 import { collectLastReply, toolActivityFollowedLastReply } from './compactionLastReply';
 import {
   collectRecordedActions,

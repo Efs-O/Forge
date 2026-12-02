@@ -16,7 +16,7 @@ import { stampToolResultClocks } from '../agent/toolResultClock';
 import { prepareToolResultContext, type ContextTrimState } from '../agent/toolResultContext';
 import { annotateRereads } from '../agent/staleReadSupersede';
 import { nudgeTruncatedResults } from '../agent/truncatedResultNudge';
-import { applyCompactionWindow, compactionWindowStart } from './compactionWindow';
+import { applyCompactionWindow, compactionWindowStart } from './compaction/compactionWindow';
 import { ageOutImageParts, stripImageParts } from './imageParts';
 import { injectSystemPrompt } from '../llm/SystemPromptInjector';
 import { injectTurnContext, type TurnContextState } from './turnContext';

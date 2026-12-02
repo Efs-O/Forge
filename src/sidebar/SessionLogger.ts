@@ -10,7 +10,10 @@ import {
   type RequestStatsRow,
 } from '../sessions/requestStats';
 import type { ForgeTurnEndKind } from './turnOutcome';
-import type { CompactionAttemptLogEntry, CompactionLogEntry } from './compactionLogTypes';
+import type {
+  CompactionAttemptLogEntry,
+  CompactionLogEntry,
+} from './compaction/compactionLogTypes';
 import { buildGateRefusalRow, type GateEventRow } from './gateEventLog';
 import { readResumeCursor } from '../sessions/sessionCursor';
 import { getLogger } from '../util/logger';
@@ -25,7 +28,10 @@ export function sessionsDirectory(): string {
   return SESSIONS_DIR;
 }
 
-export type { CompactionAttemptLogEntry, CompactionLogEntry } from './compactionLogTypes';
+export type {
+  CompactionAttemptLogEntry,
+  CompactionLogEntry,
+} from './compaction/compactionLogTypes';
 
 /**
  * Session-to-date token totals, as accumulated on the conversation by

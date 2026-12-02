@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyCompactionWindow } from '../../src/sidebar/compactionWindow';
+import { applyCompactionWindow } from '../../src/sidebar/compaction/compactionWindow';
 import {
   computeContextBudget,
   estimateTokens,

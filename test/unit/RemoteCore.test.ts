@@ -14,7 +14,7 @@ import type { RemoteControllerOptions } from '../../src/remote/remoteControllerO
 import { RemoteRequestStore, remoteDedupKey } from '../../src/remote/RemoteRequestStore';
 import { RemoteLeaseError, RemoteTransportLease } from '../../src/remote/RemoteTransportLease';
 import type { RemoteInboundEvent, RemoteRequestRecord } from '../../src/remote/types';
-import type { CompactionOutcome } from '../../src/sidebar/CompactionService';
+import type { CompactionOutcome } from '../../src/sidebar/compaction/CompactionService';
 import type { ForgeHostFacade } from '../../src/sidebar/ForgeHostFacade';
 import { ForgeConfigSchema } from '../../src/config/schema';
 import type { ToolApprovalSink } from '../../src/sidebar/ToolApprovalService';

@@ -1,6 +1,6 @@
 /** Select the summarized prefix and safe, complete recent protocol tail. */
 
-import type { ChatMessage } from '../llm/types';
+import type { ChatMessage } from '../../llm/types';
 import { messageCostChars } from './compactionWindow';
 
 /** Cap on the model-facing tail, measured with the window's own message cost. */

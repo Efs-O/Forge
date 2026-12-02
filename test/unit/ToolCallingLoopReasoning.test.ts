@@ -2,8 +2,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ChatMessage, ToolCall } from '../../src/llm/types';
 import { chatMessagesFromSlim, slimPersistMessages } from '../../src/sidebar/sessionTypes';
 import { displayPersistMessages } from '../../src/sidebar/sessionProjections';
-import { applyCompactionWindow } from '../../src/sidebar/compactionWindow';
-import type { CompactionState } from '../../src/sidebar/compactionTypes';
+import { applyCompactionWindow } from '../../src/sidebar/compaction/compactionWindow';
+import type { CompactionState } from '../../src/sidebar/compaction/compactionTypes';
 import { mergeSyncedMessages } from '../../webview-ui/src/messageOps';
 
 const { streamModelChatCompletion } = vi.hoisted(() => ({

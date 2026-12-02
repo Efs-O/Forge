@@ -1,18 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { buildSummaryPrompt, SUMMARY_PROMPT_CLOSING } from '../../src/sidebar/compactionPrompt';
-import { CompactionFailure, compactionFailureCategory } from '../../src/sidebar/compactionFailure';
+import { buildSummaryPrompt, SUMMARY_PROMPT_CLOSING } from '../../src/sidebar/compaction/compactionPrompt';
+import { CompactionFailure, compactionFailureCategory } from '../../src/sidebar/compaction/compactionFailure';
 import {
   compactionBudget,
   fitSummaryPrompt,
   SummaryPromptFitError,
-} from '../../src/sidebar/compactionBudget';
-import { summarySource } from '../../src/sidebar/compactionSummarySource';
+} from '../../src/sidebar/compaction/compactionBudget';
+import { summarySource } from '../../src/sidebar/compaction/compactionSummarySource';
 import {
   compactionResumeNote,
   compactionSummaryAllowance,
   summarizeCompaction,
   type CompactionSummaryInput,
-} from '../../src/sidebar/compactionSummaryRunner';
+} from '../../src/sidebar/compaction/compactionSummaryRunner';
 import type { ChatMessage } from '../../src/llm/types';
 
 describe('compaction summary content', () => {

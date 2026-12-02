@@ -24,7 +24,7 @@ import {
   historyMetasFromSession,
 } from '../../src/sidebar/sessionProjections';
 import type { ChatMessage } from '../../src/llm/types';
-import { collectCompactionUserMessages } from '../../src/sidebar/compactionUserContext';
+import { collectCompactionUserMessages } from '../../src/sidebar/compaction/compactionUserContext';
 
 function makeMemento(store: Record<string, unknown>): Memento {
   return {

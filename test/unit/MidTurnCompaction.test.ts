@@ -12,8 +12,8 @@ import {
   runToolCallingLoop,
 } from '../../src/agent/ToolCallingLoop';
 import { ToolCallTruncatedError } from '../../src/llm/ToolCallTruncatedError';
-import { runCompaction, type CompactionDeps } from '../../src/sidebar/CompactionService';
-import { compactMidTurn, MID_TURN_RESUME_NUDGE } from '../../src/sidebar/midTurnCompaction';
+import { runCompaction, type CompactionDeps } from '../../src/sidebar/compaction/CompactionService';
+import { compactMidTurn, MID_TURN_RESUME_NUDGE } from '../../src/sidebar/compaction/midTurnCompaction';
 import { prepareToolResultContext } from '../../src/agent/toolResultContext';
 import type { ForgeConfig } from '../../src/config/types';
 import type { ConversationRuntime } from '../../src/sidebar/sessionTypes';

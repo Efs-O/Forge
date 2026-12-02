@@ -17,7 +17,7 @@ import {
 import { ToolCallTruncatedError } from '../../src/llm/ToolCallTruncatedError';
 import { preflightToolCall } from '../../src/sidebar/toolCallPreflight';
 import { describeDelete } from '../../src/sidebar/deletePreview';
-import { collectWrittenFiles } from '../../src/sidebar/compactionLedger';
+import { collectWrittenFiles } from '../../src/sidebar/compaction/compactionLedger';
 import { annotateRereads } from '../../src/agent/staleReadSupersede';
 import {
   clearConversationFileReads,

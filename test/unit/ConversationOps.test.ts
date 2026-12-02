@@ -11,7 +11,7 @@ import {
 } from '../../src/sidebar/ConversationOps';
 import type { SidebarRuntime } from '../../src/sidebar/sessionTypes';
 import { UNTITLED_TITLE } from '../../src/sidebar/sessionTypes';
-import { applyCompactionWindow } from '../../src/sidebar/compactionWindow';
+import { applyCompactionWindow } from '../../src/sidebar/compaction/compactionWindow';
 import { freezeTurnContextAndConsumeResumeNote } from '../../src/sidebar/turnContext';
 import {
   evictionBlockers,

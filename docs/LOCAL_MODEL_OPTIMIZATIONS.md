@@ -134,9 +134,9 @@ flushed as a completed call.
 
 ## 7. The compaction ledger
 
-**Owners:** [`src/sidebar/compactionLedger.ts`](../src/sidebar/compactionLedger.ts),
-[`src/sidebar/compactionRecordedState.ts`](../src/sidebar/compactionRecordedState.ts),
-[`src/sidebar/compactionWindow.ts`](../src/sidebar/compactionWindow.ts).
+**Owners:** [`src/sidebar/compaction/compactionLedger.ts`](../src/sidebar/compaction/compactionLedger.ts),
+[`src/sidebar/compaction/compactionRecordedState.ts`](../src/sidebar/compaction/compactionRecordedState.ts),
+[`src/sidebar/compaction/compactionWindow.ts`](../src/sidebar/compaction/compactionWindow.ts).
 
 When a conversation is compacted, the model-written summary is only half of the
 replacement context. The other half is **derived by Forge from the tool calls

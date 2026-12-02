@@ -10,9 +10,9 @@
  *   against the automatic continuation cap.
  */
 
-import type { HostToWebview } from './messageBridge';
+import type { HostToWebview } from '../messageBridge';
 import { RESUME_PROMPT } from './CompactionService';
-import type { UserPromptOptions } from './transcriptMutations';
+import type { UserPromptOptions } from '../transcriptMutations';
 
 export interface CompactionPolicyDeps {
   post: (msg: HostToWebview) => void;

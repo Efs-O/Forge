@@ -9,7 +9,7 @@ import { makeEditFileTool } from '../../src/tools/editFileTool';
 import { repairTrailingPathSpace } from '../../src/tools/pathArgTrim';
 import { partialToolPath } from '../../src/sidebar/toolCallProgress';
 import { preflightToolCall } from '../../src/sidebar/toolCallPreflight';
-import { collectWrittenFiles } from '../../src/sidebar/compactionLedger';
+import { collectWrittenFiles } from '../../src/sidebar/compaction/compactionLedger';
 import { touchedFilePath } from '../../src/tools/toolResultView';
 import { annotateRereads } from '../../src/agent/staleReadSupersede';
 import type { ChatMessage } from '../../src/llm/types';

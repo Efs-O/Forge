@@ -9,7 +9,7 @@ import { ToolApprovalPolicyDenied } from '../../src/sidebar/toolApprovalOutcome'
 import { createChatRuleApproval } from '../../src/sidebar/chatRuleApproval';
 import { unattendedConversations } from '../../src/chat/unattendedConversations';
 import { isFailureResult } from '../../src/tools/toolResultView';
-import { classifyResult } from '../../src/sidebar/compactionLedger';
+import { classifyResult } from '../../src/sidebar/compaction/compactionLedger';
 import type { ChatMessage, ToolCall } from '../../src/llm/types';
 import type { CheckpointStack } from '../../src/checkpoint/CheckpointStack';
 import type { KeepUndoCodeLensProvider } from '../../src/sidebar/KeepUndoCodeLens';

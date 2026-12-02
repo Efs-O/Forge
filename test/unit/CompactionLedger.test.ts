@@ -8,12 +8,12 @@ import {
   mergeRecordedActions,
   recordedActionsBlock,
   renderRecordedActionsBlock,
-} from '../../src/sidebar/compactionLedger';
+} from '../../src/sidebar/compaction/compactionLedger';
 import { TOOL_INTERRUPTED_RESULT } from '../../src/sidebar/sessionPersistence';
 import { makeReadToolResultTool } from '../../src/tools/toolResultTools';
-import { compactionPersistedSchema } from '../../src/sidebar/compactionPersistedSchema';
+import { compactionPersistedSchema } from '../../src/sidebar/compaction/compactionPersistedSchema';
 import type { ChatMessage } from '../../src/llm/types';
-import { shedRecordedActions, shortenActionEvidence } from '../../src/sidebar/compactionRecordedState';
+import { shedRecordedActions, shortenActionEvidence } from '../../src/sidebar/compaction/compactionRecordedState';
 
 function call(id: string, name: string, args: Record<string, unknown>): ChatMessage {
   return {

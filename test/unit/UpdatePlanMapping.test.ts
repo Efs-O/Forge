@@ -13,7 +13,7 @@ import {
   renderPlan,
 } from '../../src/tools/planTools';
 import { preflightToolCall } from '../../src/sidebar/toolCallPreflight';
-import { buildSummaryPrompt } from '../../src/sidebar/compactionPrompt';
+import { buildSummaryPrompt } from '../../src/sidebar/compaction/compactionPrompt';
 import {
   SESSION_KEY_V1,
   loadSidebarSession,

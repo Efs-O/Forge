@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { compactionBudget, fitSummaryPrompt } from '../../src/sidebar/compactionBudget';
-import { buildSummaryPrompt, capSummary } from '../../src/sidebar/compactionPrompt';
+import { compactionBudget, fitSummaryPrompt } from '../../src/sidebar/compaction/compactionBudget';
+import { buildSummaryPrompt, capSummary } from '../../src/sidebar/compaction/compactionPrompt';
 import type { ChatMessage } from '../../src/llm/types';
 
 describe('percentage compaction policy', () => {

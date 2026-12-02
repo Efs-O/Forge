@@ -8,7 +8,11 @@
 import type { AttachmentData } from './messageBridge';
 import type { ConversationRuntime } from './sessionTypes';
 import type { ForgeRequestOutcome } from './turnOutcome';
-import type { CompactionEvent, CompactionOutcome, CompactionTrigger } from './CompactionService';
+import type {
+  CompactionEvent,
+  CompactionOutcome,
+  CompactionTrigger,
+} from './compaction/CompactionService';
 import type { HostActivityEvent, HostActivityListener } from './HostActivity';
 import type { RequestChainStatus } from './RequestChainLifecycle';
 import type { ToolApprovalRequestEvent, ToolApprovalSink } from './ToolApprovalService';

@@ -21,7 +21,7 @@
 import { z } from 'zod';
 
 import type { ConversationRuntime } from './sessionTypes';
-import { compactionWindowStart } from './compactionWindow';
+import { compactionWindowStart } from './compaction/compactionWindow';
 import { codingTipsPinSchema } from './pinSchemas';
 import { loadCodingTips } from '../llm/codingTips';
 import { splitToolTips, withToolTips } from '../llm/toolTips';
