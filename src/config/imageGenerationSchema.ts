@@ -27,7 +27,7 @@ const SdcppSizeSchema = z.object({
  * chat completions with `modalities`, not this endpoint, so listing it here
  * would advertise a backend that fails on every call.
  */
-const CloudImageBackendSchema = z.object({
+export const CloudImageBackendSchema = z.object({
   name: BackendNameSchema,
   provider: z.enum(['openai', 'openai-compatible'], {
     error: (iss: { input: unknown }): string | undefined =>
@@ -68,7 +68,7 @@ const RemovedXaiImageBackendSchema = z
     throw new Error(XAI_REMOVED_MESSAGE);
   });
 
-const SdcppImageBackendSchema = z.object({
+export const SdcppImageBackendSchema = z.object({
   name: BackendNameSchema,
   provider: z.literal('sdcpp'),
   binary: z.string().min(1),

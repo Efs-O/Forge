@@ -82,14 +82,14 @@ function whisperCompute(compute: VoiceConfig['compute']): Partial<WhisperCppOpti
 }
 
 function voiceSettings(config: ForgeConfig): VoiceBridgeSettings {
-  const voice = config.voice ?? {};
+  const voice = config.voice;
   return {
-    enabled: voice.enabled === true,
-    language: voice.language ?? 'auto',
-    maxBytes: voice.input?.max_bytes ?? 25 * 1024 * 1024,
-    maxSeconds: voice.input?.max_seconds ?? 300,
-    biasPrompt: voice.bias_prompt ?? '',
-    trimSilence: voice.trim_silence !== false,
+    enabled: voice?.enabled === true,
+    language: voice?.language ?? 'auto',
+    maxBytes: voice?.input?.max_bytes ?? 25 * 1024 * 1024,
+    maxSeconds: voice?.input?.max_seconds ?? 300,
+    biasPrompt: voice?.bias_prompt ?? '',
+    trimSilence: voice?.trim_silence !== false,
     ...(config.video?.ffmpeg_path ? { ffmpegPath: config.video.ffmpeg_path } : {}),
   };
 }
