@@ -61,6 +61,7 @@ const { readNoteFiles, noteFilesRegistryPath } =
   await import('../../src/agentMesh/bus/agentNoteRemoval');
 const { countAgentMeshSections, buildAgentMeshNote } =
   await import('../../src/agentMesh/bus/agentMeshNote');
+const { USER_NOTE_COMMAND } = await import('../../src/vscode/agentUserNote');
 const { SESSION_KEY_V1 } = await import('../../src/sidebar/sessionTypes');
 const vscodeMock = await import('vscode');
 // The five command ids `package.json` contributes, read from the modules that
@@ -342,6 +343,32 @@ describe('the agent note on workspace bootstrap', () => {
     // Codex's user file is not created by a start: only the command writes a
     // home folder, so an owner who never ran it stays untouched.
     expect(fs.existsSync(path.join(fakeHome.dir, '.codex', 'AGENTS.md'))).toBe(false);
+    // Antigravity's is a guest twice over: a start never creates the file, and
+    // it never creates `~/.gemini/config/` (or `~/.gemini/`) to put it in.
+    expect(fs.existsSync(path.join(fakeHome.dir, '.gemini'))).toBe(false);
+  });
+
+  it('refreshes an Antigravity user note that already holds a marked section', async () => {
+    // The one case where a start may write here: the owner ran the command on a
+    // machine that has Antigravity, so `~/.gemini/config/` is theirs and the
+    // section inside it is Forge's to update.
+    const geminiMd = path.join(fakeHome.dir, '.gemini', 'config', 'GEMINI.md');
+    fs.mkdirSync(path.dirname(geminiMd), { recursive: true });
+    fs.writeFileSync(
+      geminiMd,
+      `My Antigravity rules.\n\n${buildAgentMeshNote({
+        busDir: '/bus',
+        configPath: 'config.yaml',
+        meshState: 'STALE-STATE',
+      })}\n`,
+    );
+    const { context } = fakeContext();
+    await bootstrapWorkspace(context, scratch, meshOn as never, 'C:/Users/x/config.yaml', getMeshOn);
+    const content = fs.readFileSync(geminiMd, 'utf8');
+    expect(content.startsWith('My Antigravity rules.\n')).toBe(true);
+    expect(content).toContain("this is the user-wide copy; each workspace's own note");
+    expect(content).not.toContain('STALE-STATE');
+    expect(countAgentMeshSections(content)).toBe(1);
   });
 
   it('a failed write is reported and leaves the workspace retryable', async () => {
@@ -393,5 +420,45 @@ describe('the desktop bridge on workspace bootstrap', () => {
     expect(workspace.get(MARKER)).toBe(true);
     expect(workspace.get(NOTE_INSTALLED_MARKER)).toBeUndefined();
     expect(fs.existsSync(path.join(scratch, 'AGENTS.md'))).toBe(false);
+  });
+});
+
+describe('the user-note command a window with no folder still offers', () => {
+  /**
+   * `Forge: Add Agent Note to My User Files` run for real, against the fake
+   * home this file already redirects `os.homedir()` to. The point is the toast:
+   * a machine with no `~/.gemini/config/` — which is every machine that has
+   * Gemini CLI but not Antigravity — is the ordinary case, so the command
+   * finishes with an information message naming the skipped path, not a warning.
+   */
+  it('reports a skipped Antigravity install as information, not a warning', async () => {
+    // Start from the state this test is about: a home with no `~/.gemini/` at
+    // all. The shared fake home still holds what the tests above wrote there.
+    for (const name of ['.claude', '.codex', '.gemini']) {
+      fs.rmSync(path.join(fakeHome.dir, name), {
+        recursive: true,
+        force: true,
+        maxRetries: 10,
+        retryDelay: 200,
+      });
+    }
+    const { context } = fakeContext();
+    await bootstrapWorkspace(context, '', meshOn as never, 'C:/Users/x/config.yaml', getMeshOn);
+    const handler = (
+      vscodeMock.commands.registerCommand as unknown as ReturnType<typeof vi.fn>
+    ).mock.calls.find((call) => String(call[0]) === USER_NOTE_COMMAND)?.[1] as () => Promise<void>;
+    const infoBefore = infoMock().mock.calls.length;
+    const warnBefore = warnMock().mock.calls.length;
+    await handler();
+    expect(warnMock().mock.calls.length).toBe(warnBefore);
+    expect(infoMock().mock.calls.length).toBe(infoBefore + 1);
+    const message = String(infoMock().mock.calls.at(-1)?.[0]);
+    expect(message).toContain('skipped: Antigravity not installed');
+    expect(message).toContain(path.join(fakeHome.dir, '.gemini', 'config', 'GEMINI.md'));
+    // Nothing was created under `~/.gemini/`, and the two files Forge may
+    // create really were written — under the fake home, never the operator's.
+    expect(fs.existsSync(path.join(fakeHome.dir, '.gemini'))).toBe(false);
+    const claudeMd = fs.readFileSync(path.join(fakeHome.dir, '.claude', 'CLAUDE.md'), 'utf8');
+    expect(countAgentMeshSections(claudeMd)).toBe(1);
   });
 });

@@ -31,8 +31,9 @@ export const CLIENT_SCRIPT = clientScriptSource.replace(/\r\n/g, '\n');
 
 export const BUS_README = `# Forge agent bus
 
-Written by Forge; edits are overwritten. Lets Forge, Claude Code, Codex and
-Copilot sessions message each other, each message shown in the receiving window.
+Written by Forge; edits are overwritten. Lets Forge, Claude Code, Codex, Copilot
+and Antigravity sessions message each other, each message shown in the receiving
+window.
 
     endpoint.json   url + token of the focused Forge window, or of any open one when none has focus
     forge.sh        the client: answer Forge, or send Forge a message
@@ -47,6 +48,10 @@ Copilot sessions message each other, each message shown in the receiving window.
   session in bypass-permissions mode holds a Forge message for approval unless
   \`"crossSessionInbound": "accept"\` is set in ~/.claude/settings.json.
 - **Codex**: \`codex queue --thread <id> --message <text>\`.
+- **Antigravity**: \`agy -p <task> --resume <id>\` for CLI sessions Forge
+  started. An Antigravity IDE session has no external push pipe (\`ask_agent\`
+  refuses IDE-linked chats rather than clobbering their link); use
+  \`forge.sh\` from the IDE session to message Forge or read verdicts.
 - **Forge**: \`forge.sh\`, or HTTP (below). An idle Forge starts a turn at
   once. A \`say\` to a busy chat is read at its next tool round; its answer
   arrives when the turn ends; use \`steer\` only to stop the current work. A

@@ -8,12 +8,12 @@
  * failing the uninstall on the owner's machine.
  *
  * This is the only place Forge removes the user-wide copies of the agent note
- * (`~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`). A workspace start cannot do
- * it: another workspace on the machine may still have `agent_bus` on, and its
- * note is the same file. Uninstalling is the one event that says no workspace
- * is listening any more, so the removal of everything the registry names —
- * every workspace's `AGENTS.md` / `CLAUDE.md` still holding the section, and
- * both user files — happens here and nowhere else.
+ * (`~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`, `~/.gemini/config/GEMINI.md`).
+ * A workspace start cannot do it: another workspace on the machine may still
+ * have `agent_bus` on, and its note is the same file. Uninstalling is the one
+ * event that says no workspace is listening any more, so the removal of
+ * everything the registry names — every workspace's `AGENTS.md` / `CLAUDE.md`
+ * still holding the section, and the user files — happens here and nowhere else.
  */
 
 import * as os from 'os';

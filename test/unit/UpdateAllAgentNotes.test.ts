@@ -109,7 +109,7 @@ describe('rewriting the marked block in every recorded file', () => {
   });
 
   it('reuses the user scope for the two user files, so the delegation cut survives', () => {
-    const claudeMd = userNoteFiles(home)[0];
+    const claudeMd = userNoteFiles(home)[0].path;
     writeFile(claudeMd, `${buildAgentMeshNote(OLD_FACTS, 'user')}\n`);
     recordNoteFiles(registry, [{ path: claudeMd, status: 'created' }]);
 
@@ -190,7 +190,7 @@ describe('rewriting the marked block in every recorded file', () => {
 
   it('rewrites every recorded file in one run', () => {
     const workspace = writeWorkspaceNote(path.join(home, 'repo', 'AGENTS.md'), 'workspace');
-    const userFile = userNoteFiles(home)[1];
+    const userFile = userNoteFiles(home)[1].path;
     writeFile(userFile, `${buildAgentMeshNote(OLD_FACTS, 'user')}\n`);
     recordNoteFiles(registry, [
       { path: workspace, status: 'created' },

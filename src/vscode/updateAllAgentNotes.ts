@@ -88,7 +88,7 @@ export function updateAllAgentNotes(
   home: string,
   busDir: string,
 ): UpdateAllNotesResult[] {
-  const userFiles = new Set(userNoteFiles(home).map((filePath) => path.resolve(filePath)));
+  const userFiles = new Set(userNoteFiles(home).map((target) => path.resolve(target.path)));
   const results: UpdateAllNotesResult[] = [];
   for (const record of readNoteFiles(registryPath)) {
     let content: string;

@@ -1015,9 +1015,9 @@ the configured override stays the existing `video.ffmpeg_path` key.
 | Agent-bus shipped text (README, message bodies)            | `src/agentMesh/bus/busContent.ts`                                   |
 | Workspace agent note (the marked `AGENTS.md` / `CLAUDE.md` section: text, markers, writer) | `src/agentMesh/bus/agentMeshNote.ts`, `src/agentMesh/bus/agentNote.md` |
 | Which file the agent note goes into, the one-time disclosure, `forge.agentMesh.installNote` | `src/vscode/agentMeshNoteSetup.ts` |
-| User-wide agent note (`~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`) | `src/vscode/agentUserNote.ts` |
+| User-wide agent note (`~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`, `~/.gemini/config/GEMINI.md` — that last only when Antigravity's folder exists) | `src/vscode/agentUserNote.ts` |
 | Which files Forge wrote the agent note into (`~/.forge/agent-bus/note-files.json`), and removing its marked sections from them | `src/agentMesh/bus/agentNoteRemoval.ts` |
-| CLI-agent skill install into `~/.claude/skills` and `~/.agents/skills`; `CLI_AGENT_SKILLS` | `src/agentMesh/bus/agentSkillInstall.ts` |
+| CLI-agent skill install into `~/.claude/skills` (Claude Code) and `~/.agents/skills` (Codex, Copilot and Antigravity all read that one); `CLI_AGENT_SKILLS` | `src/agentMesh/bus/agentSkillInstall.ts` |
 | `Forge: Update Agent Notes in All Workspaces`: rewrite the marked block in every file the note registry names | `src/vscode/updateAllAgentNotes.ts` |
 | Whether an agent-note file is committed by git, and Forge's block in .git/info/exclude | `src/agentMesh/bus/agentNoteGit.ts` |
 | The `vscode:uninstall` entry: takes the agent note out of every recorded file when Forge is uninstalled | `src/uninstall.ts` |

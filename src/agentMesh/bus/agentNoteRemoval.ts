@@ -2,11 +2,12 @@
  * Which files Forge wrote the agent note into, and how they get it back out.
  *
  * The note in a workspace's `AGENTS.md` / `CLAUDE.md` and the user-wide copy in
- * `~/.claude/CLAUDE.md` / `~/.codex/AGENTS.md` are instructions to a coding
- * agent. Left behind they read as standing instructions from a program that is
- * gone: an agent follows `forge.sh`, waits on an answer that never comes, or
- * reports a bridge that no longer exists. So Forge removes its sections in two
- * situations an install cannot leave to the owner:
+ * `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md` and `~/.gemini/config/GEMINI.md`
+ * are instructions to a coding agent. Left behind they read as standing
+ * instructions from a program that is gone: an agent follows `forge.sh`, waits
+ * on an answer that never comes, or reports a bridge that no longer exists. So
+ * Forge removes its sections in two situations an install cannot leave to the
+ * owner:
  *
  * - the mesh is switched off (`agent_bus: { enabled: false }`) — the note tells
  *   agents to message chats that no longer listen;

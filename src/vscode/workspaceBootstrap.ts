@@ -118,11 +118,13 @@ export async function bootstrapWorkspace(
       log.warn(`desktop refresh at start-up: ${error instanceof Error ? error.message : error}`),
     );
   // `Forge: Add Agent Note to My User Files` writes the user-wide copy of the
-  // agent note into `~/.claude/CLAUDE.md` and `~/.codex/AGENTS.md`. Registered
-  // here, above the no-folder return, for the same reason as the four desktop
-  // commands: neither the command nor the files it writes belong to a workspace,
-  // so a window with no folder open must still offer it. `agentMeshNoteFacts`
-  // owns how a path is spelled inside a note, so the bus folder comes from it.
+  // agent note into `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md` and
+  // `~/.gemini/config/GEMINI.md` (that last only when Antigravity's folder is
+  // already there). Registered here, above the no-folder return, for the same
+  // reason as the four desktop commands: neither the command nor the files it
+  // writes belong to a workspace, so a window with no folder open must still
+  // offer it. `agentMeshNoteFacts` owns how a path is spelled inside a note, so
+  // the bus folder comes from it.
   registerAgentUserNoteCommand(context, {
     getBusDir: () => agentMeshNoteFacts(getConfig(), configPath).busDir,
     getExtensionRoot: () => context.extensionPath,

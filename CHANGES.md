@@ -108,6 +108,17 @@ up to reload. `/unload {stop: true}` now stops it and says whether the port
 closed; a busy engine answers 409 instead of 500, and `/models` reports whether
 an engine is managed, local, on which GPUs, and whether a turn holds it.
 
+**Antigravity is a first-class agent for the user-wide note.** `Forge: Add
+Agent Note to My User Files` now also writes the marked section into
+`~/.gemini/config/GEMINI.md`, the file both the `agy` CLI and the Antigravity
+IDE load — but only when that folder already exists, so a machine with Gemini
+CLI alone gets a `skipped: Antigravity not installed` line and nothing written,
+and Gemini CLI's own `~/.gemini/GEMINI.md` is never touched. Its skills needed
+no new home: `~/.agents/skills/` is already discovered by both. The shipped
+agent note and the bus README now name Antigravity and `agy -p` beside Claude
+Code, Codex and Copilot, including that an Antigravity IDE session has no push
+pipe and reaches the bus with `forge.sh` instead.
+
 ## 0.17.242
 
 **The agent-bus how-to is a skill now, not part of every turn.** The workspace

@@ -62,8 +62,9 @@ export const AGENT_NOTE_TEMPLATE = agentNoteText;
 
 /** Which copy of the note is being built. `workspace` is the marked section in
  *  a workspace's `AGENTS.md` / `CLAUDE.md`; `user` is the copy in the owner's
- *  own `~/.claude/CLAUDE.md` and `~/.codex/AGENTS.md`, which reaches agent
- *  sessions in folders Forge never bootstrapped. */
+ *  own `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md` and
+ *  `~/.gemini/config/GEMINI.md`, which reaches agent sessions in folders Forge
+ *  never bootstrapped. */
 export type AgentMeshNoteScope = 'workspace' | 'user';
 
 /** The two lines the user-wide cut runs between, as anchors rather than

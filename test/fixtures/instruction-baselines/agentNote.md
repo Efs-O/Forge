@@ -12,8 +12,9 @@ turn it off.
 **Messaging Forge or another agent.** Load the `forge-agent-bus` skill before you run `__FORGE_BUS_DIR__/forge.sh`: it holds the verbs, how Forge identifies you, how to read an answer, and the Windows Git Bash rule. Do not guess a verb; there is no `join`.
 
 **Who does what.** Forge exists so that the bulk of the work runs on the owner's local
-model instead of Claude or Codex subscription usage. If you are a CLI agent (Claude Code,
-Codex, Copilot), your job here is planning, advice and review; delegate the implementing:
+model instead of Claude or Codex subscription usage. If you are a CLI agent
+(Claude Code, Codex, Copilot, Antigravity), your job here is planning, advice
+and review; delegate the implementing:
 
 - Write the plan (task, files, acceptance criteria), send it to a fresh Forge chat per
   lane (`say <your-name> --new --model <name>`), then review the diff strictly. Send
@@ -40,14 +41,15 @@ Codex, Copilot), your job here is planning, advice and review; delegate the impl
   parallel slot count (`n_parallel` for llama.cpp), and your config rarely says it, so
   ask the owner what it is; one chat beyond that number slows every lane.
 - When the Forge lanes are full, hand the next implementation to another CLI agent (for
-  example `codex exec`) in its own git worktree. An extra Forge lane is for something
-  very small only. You own a worktree you created: when its branch is merged or
-  abandoned, remove it then, not at the end — `git worktree remove "<path>"` one call
-  at a time with a timeout of at least 600 s, then `git branch -d` and
-  `git worktree prune`; never `--force`, and ask the owner if it holds uncommitted work.
+  example `codex exec` or `agy -p`) in its own git worktree. An extra Forge lane
+  is for something very small only. You own a worktree you created: when its
+  branch is merged or abandoned, remove it then, not at the end —
+  `git worktree remove "<path>"` one call at a time with a timeout of at least
+  600 s, then `git branch -d` and `git worktree prune`; never `--force`, and ask
+  the owner if it holds uncommitted work.
 - Implement yourself only a trivial fix, or when the owner asks you to.
 - These rules are for the agent the owner talks to. If another agent handed you the
-  task (a Forge chat, or a `codex exec` or `claude -p` it started), you are the
+  task (a Forge chat, or a `codex exec`, `claude -p` or `agy -p` it started), you are the
   implementer: do the work yourself. Ask that agent before you open or message a Forge
   chat, start another agent, or load or stop a model. When you cannot ask, skip the
   operation and say so in your report.

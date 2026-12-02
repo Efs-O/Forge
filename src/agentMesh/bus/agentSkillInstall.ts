@@ -1,6 +1,6 @@
 /**
  * Forge's skills in the folders the CLI agents read: `~/.claude/skills/` for
- * Claude Code, `~/.agents/skills/` for Codex and Copilot.
+ * Claude Code, `~/.agents/skills/` for Codex, Copilot and Antigravity.
  *
  * Why this exists: a skill is instructions an agent loads on its own judgement,
  * and Forge already ships good ones (`hf-download`, and from this phase the
@@ -36,7 +36,9 @@ export const CLI_AGENT_SKILLS = ['hf-download'] as const;
 
 /** Where each CLI agent looks for skills a user installed, relative to the
  *  profile folder: `.claude/skills` (Claude Code) and `.agents/skills` (Codex
- *  0.166 and Copilot CLI, both verified 2026-12-01). */
+ *  0.166 and Copilot CLI, verified 2026-12-01; Antigravity's `agy` CLI and
+ *  Antigravity IDE both discover the same folder, verified 2026-12-02, so
+ *  Antigravity needs no home of its own and reads what Codex and Copilot get). */
 export const SKILL_HOMES = ['.claude/skills', '.agents/skills'] as const;
 
 /** The file that makes a folder Forge's to rewrite or remove. Written last, so a
