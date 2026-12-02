@@ -279,6 +279,9 @@ export function buildRuntimeImportGraph(rootDir) {
  * directions need moves out — `src/chat/`, `src/approval/`, `src/util/`,
  * `src/tools/`. The third is phase 3's compaction fence: the group is a service
  * the host calls, and the four host files it may still reach are named here.
+ * The fourth is phase 4's approval fence: measured by AST the approval group has
+ * no runtime edge into the rest of `sidebar/` at all, so it needs no exception
+ * beyond importing itself.
  *
  * @type {{ from: string, to: string, why: string, except?: { to: string, why: string }[] }[]}
  */
@@ -312,6 +315,12 @@ export const FORBIDDEN_EDGES = [
         why: 'DEFAULT_AUTO_COMPACT_AT, the shared auto-compact threshold the mid-turn trigger compares against',
       },
     ],
+  },
+  {
+    from: 'sidebar/approval/',
+    to: 'sidebar/',
+    why: 'the approval service is called by the host and never reaches back into it',
+    except: [{ to: 'sidebar/approval/', why: 'the group imports itself' }],
   },
 ];
 
