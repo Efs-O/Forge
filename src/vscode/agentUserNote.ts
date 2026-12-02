@@ -137,16 +137,22 @@ export function registerAgentUserNoteCommand(
       const results = installUserNote(os.homedir(), userNoteFacts(busDir));
       // Recorded so an uninstall can take the note out of the owner's own files:
       // no workspace start may do it, because another workspace's mesh may be on.
-      recordNoteFiles(noteFilesRegistryPath(), results);
+      const noteRecordError = recordNoteFiles(noteFilesRegistryPath(), results);
       const skills = installCliSkills(os.homedir(), deps.getExtensionRoot(), busDir);
-      recordNoteFiles(noteFilesRegistryPath(), skills);
+      const skillRecordError = recordNoteFiles(noteFilesRegistryPath(), skills);
+      const recordErrors = [noteRecordError, skillRecordError].filter(
+        (error): error is string => error !== undefined,
+      );
       const message = `${describeAgentMeshNoteInstall(results)} Files: ${results
         .map(
           (result) =>
             `${result.path} (${result.status}${result.reason ? `: ${result.reason}` : ''})`,
         )
-        .join('; ')}. ${describeSkillInstall(skills)}`;
+        .join(
+          '; ',
+        )}. ${describeSkillInstall(skills)}${recordErrors.map((error) => ` Forge ${error}.`).join('')}`;
       if (
+        recordErrors.length ||
         results.some((result) => result.status === 'error') ||
         skills.some((result) => result.status === 'error')
       ) {

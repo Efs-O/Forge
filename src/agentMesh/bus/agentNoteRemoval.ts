@@ -43,6 +43,7 @@ import {
 import { removeExcludeLine, type NoteExcludeTarget } from './agentNoteGit';
 import { SKILL_MARKER_FILE } from './agentSkillInstall';
 import { writeFileAtomicSync } from '../../util/atomicWrite';
+import { describeError } from '../../util/describeError';
 
 /** One recorded file: where it is, whether Forge created it, and — when Forge
  *  made git ignore it — the exclude line to take back out with it. */
@@ -121,11 +122,15 @@ const RECORDED_STATUSES = new Set(['created', 'appended', 'replaced', 'unchanged
  * same holds for `exclude`: a run that did not need to write the line (because
  * git already ignores the file) keeps the line the earlier run recorded, so
  * there is always exactly one owner of the pattern to take it out again.
+ *
+ * Returns why the registry write failed, or undefined when it was written (or
+ * needed no write). The caller reports it: this module also runs in the
+ * uninstall bundle, which may not import the vscode-bound logger.
  */
 export function recordNoteFiles(
   registryPath: string,
   results: readonly { path: string; status: string; exclude?: NoteExcludeTarget }[],
-): void {
+): string | undefined {
   const existing = readNoteFiles(registryPath);
   const byPath = new Map(existing.map((record) => [record.path, record]));
   for (const result of results) {
@@ -145,16 +150,15 @@ export function recordNoteFiles(
   const before = existing
     .slice()
     .sort((left, right) => (left.path === right.path ? 0 : left.path < right.path ? -1 : 1));
-  if (JSON.stringify(before) === JSON.stringify(files)) return;
+  if (JSON.stringify(before) === JSON.stringify(files)) return undefined;
   try {
     fs.mkdirSync(path.dirname(registryPath), { recursive: true });
     writeFileAtomicSync(registryPath, registryText(files));
-  } catch {
+    return undefined;
+  } catch (error) {
     // The registry write is lost: the next removal will not know this file is
-    // Forge's, so it is left undeleted. Silence here is forced, not chosen —
-    // this module also runs inside `src/uninstall.ts`, whose bundle keeps
-    // `external: []` so nothing in that graph may import the vscode-bound
-    // logger (esbuild.config.mjs). A vscode-free reporter would be the fix.
+    // Forge's, so it is left undeleted.
+    return `could not record agent note files in ${registryPath}: ${describeError(error)}`;
   }
 }
 
@@ -167,7 +171,9 @@ export type NoteRemovalStatus =
   | 'skill-removed'
   | 'none'
   | 'skipped'
-  | 'error';
+  | 'error'
+  /** The registry itself could not be rewritten; `path` is the registry. */
+  | 'registry-error';
 
 export interface NoteRemovalResult {
   path: string;
@@ -244,18 +250,20 @@ export function removeNoteFromFile(filePath: string, created: boolean): NoteRemo
 /** Outcomes that mean the registry entry is spent, whether or not the file went. */
 const SPENT_STATUSES = new Set<NoteRemovalStatus>(['removed', 'deleted', 'skill-removed', 'none']);
 
-/** Rewrite the registry with `kept`, or remove the file when nothing is kept. */
-function rewriteRegistry(registryPath: string, kept: readonly NoteFileRecord[]): void {
+/** Rewrite the registry with `kept`, or remove the file when nothing is kept.
+ *  A failure comes back as a `registry-error` result for the caller to report. */
+function rewriteRegistry(
+  registryPath: string,
+  kept: readonly NoteFileRecord[],
+): NoteRemovalResult[] {
   try {
-    if (!kept.length) {
-      fs.rmSync(registryPath, { force: true });
-      return;
-    }
-    writeFileAtomicSync(registryPath, registryText(kept));
-  } catch {
+    if (!kept.length) fs.rmSync(registryPath, { force: true });
+    else writeFileAtomicSync(registryPath, registryText(kept));
+    return [];
+  } catch (error) {
     // The registry is left stale: it still names files Forge has already
-    // removed, so a later reader believes work remains. Same forced silence as
-    // the write above — no vscode import may reach this graph.
+    // removed, so a later reader believes work remains.
+    return [{ path: registryPath, status: 'registry-error', reason: describeError(error) }];
   }
 }
 
@@ -321,8 +329,7 @@ export function removeWorkspaceAgentNotes(
     ),
     records,
   );
-  rewriteRegistry(registryPath, remainingRecords(records, results));
-  return results;
+  return [...results, ...rewriteRegistry(registryPath, remainingRecords(records, results))];
 }
 
 /**
@@ -339,6 +346,5 @@ export function removeRecordedAgentNotes(registryPath: string): NoteRemovalResul
     records.map((record) => removeNoteFromFile(record.path, record.created)),
     records,
   );
-  rewriteRegistry(registryPath, remainingRecords(records, results));
-  return results;
+  return [...results, ...rewriteRegistry(registryPath, remainingRecords(records, results))];
 }

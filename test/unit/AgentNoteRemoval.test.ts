@@ -59,7 +59,7 @@ function write(filePath: string, content: string): string {
 describe('the registry of files Forge wrote the note into', () => {
   it('keeps a file Forge created deletable through every later refresh', () => {
     const target = path.resolve(path.join(home, 'AGENTS.md'));
-    recordNoteFiles(registry, [{ path: target, status: 'created' }]);
+    expect(recordNoteFiles(registry, [{ path: target, status: 'created' }])).toBeUndefined();
     recordNoteFiles(registry, [{ path: target, status: 'replaced' }]);
     expect(readNoteFiles(registry)).toEqual([{ path: target, created: true }]);
   });
@@ -94,6 +94,32 @@ describe('the registry of files Forge wrote the note into', () => {
     const target = path.resolve(path.join(home, 'AGENTS.md'));
     recordNoteFiles(registry, [{ path: target, status: 'created' }]);
     expect(readNoteFiles(registry)).toEqual([{ path: target, created: true }]);
+  });
+});
+
+describe('a registry Forge cannot write', () => {
+  // A folder where the registry file should be: the write and the delete both
+  // fail, the way a locked or read-only ~/.forge would make them fail.
+  beforeEach(() => fs.mkdirSync(registry, { recursive: true }));
+
+  it('hands the record failure back to the caller instead of dropping it', () => {
+    const target = path.resolve(path.join(home, 'AGENTS.md'));
+    const error = recordNoteFiles(registry, [{ path: target, status: 'created' }]);
+    expect(error).toMatch(/^could not record agent note files in /);
+    expect(error).toContain(registry);
+  });
+
+  it('ends a removal with a registry-error result the uninstall prints', () => {
+    const results = removeRecordedAgentNotes(registry);
+    expect(results).toHaveLength(1);
+    expect(results[0]).toMatchObject({ path: registry, status: 'registry-error' });
+    expect(results[0]?.reason).toBeTruthy();
+  });
+
+  it('adds the registry-error after the per-file results of a workspace clean', () => {
+    const results = removeWorkspaceAgentNotes([path.join(home, 'repo')], registry);
+    expect(results.at(-1)).toMatchObject({ path: registry, status: 'registry-error' });
+    expect(results.slice(0, -1).every((r) => r.status === 'none')).toBe(true);
   });
 });
 

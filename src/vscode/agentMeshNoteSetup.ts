@@ -466,9 +466,10 @@ export function registerAgentMeshNoteCommand(
         agentMeshNoteFacts(config, deps.getConfigPath()),
         noteFilesRegistryPath(),
       );
-      recordNoteFiles(noteFilesRegistryPath(), results);
+      const recordError = recordNoteFiles(noteFilesRegistryPath(), results);
       const message = describeAgentMeshNoteInstall(results);
       const failures = results.filter((r) => r.status === 'error');
+      if (recordError) void vscode.window.showWarningMessage(`Forge: ${recordError}`);
       if (failures.length) {
         void vscode.window.showWarningMessage(
           `${message} Could not write: ${failures.map((f) => `${path.basename(f.path)} (${f.reason})`).join('; ')}`,

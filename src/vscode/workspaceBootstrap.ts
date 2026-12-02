@@ -180,7 +180,8 @@ export async function bootstrapWorkspace(
   // be told about on every start.
   if (meshOn) {
     const userResults = refreshUserNote(os.homedir(), userNoteFacts(noteFacts.busDir));
-    recordNoteFiles(noteFilesRegistryPath(), userResults);
+    const userRecordError = recordNoteFiles(noteFilesRegistryPath(), userResults);
+    if (userRecordError) log.warn(`user agent note: ${userRecordError}`);
     const refreshed = userResults.filter((result) => result.status === 'replaced');
     if (refreshed.length) log.info(describeAgentMeshNoteInstall(refreshed));
     for (const failure of userResults.filter((result) => result.status === 'error')) {
@@ -192,7 +193,8 @@ export async function bootstrapWorkspace(
     // a same-named folder the owner wrote is reported and left alone, and each
     // is recorded in the same registry, so the uninstall takes them back out.
     const skillResults = installCliSkills(os.homedir(), context.extensionPath, noteFacts.busDir);
-    recordNoteFiles(noteFilesRegistryPath(), skillResults);
+    const skillRecordError = recordNoteFiles(noteFilesRegistryPath(), skillResults);
+    if (skillRecordError) log.warn(`agent skills: ${skillRecordError}`);
     const changedSkills = skillResults.filter(
       (result) => result.status === 'created' || result.status === 'replaced',
     );
@@ -213,7 +215,8 @@ export async function bootstrapWorkspace(
         : refreshAgentMeshNote(repositoryRoots, noteFacts, noteFilesRegistryPath());
     // Which files Forge wrote, so a later mesh-off start or an uninstall can
     // find them again — including the ones this run only found already there.
-    recordNoteFiles(noteFilesRegistryPath(), results);
+    const recordError = recordNoteFiles(noteFilesRegistryPath(), results);
+    if (recordError) log.warn(`agent note: ${recordError}`);
     const failures = results.filter((r) => r.status === 'error');
     for (const failure of failures) log.warn(`agent note: ${failure.path} — ${failure.reason}`);
     // Only mark it done when something was actually written or found: an all-
@@ -290,6 +293,9 @@ export async function bootstrapWorkspace(
         '(agent_bus: { enabled: false }).';
       log.info(message);
       void vscode.window.showInformationMessage(message);
+    }
+    for (const failure of removed.filter((r) => r.status === 'registry-error')) {
+      log.warn(`agent note registry: ${failure.path} — ${failure.reason}`);
     }
     const stuck = removed.filter((r) => r.status === 'error' || r.status === 'skipped');
     for (const failure of stuck) log.warn(`agent note: ${failure.path} — ${failure.reason}`);
