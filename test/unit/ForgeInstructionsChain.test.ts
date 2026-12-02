@@ -11,7 +11,10 @@ vi.mock('vscode', () => ({
     RelativePattern: vi.fn(),
   },
   extensions: { getExtension: vi.fn() },
-  window: { showWarningMessage: vi.fn() },
+  window: {
+    showWarningMessage: vi.fn(),
+    createOutputChannel: () => ({ appendLine: vi.fn(), show: vi.fn(), dispose: vi.fn() }),
+  },
 }));
 
 import { ForgeInstructionsLoader } from '../../src/llm/ForgeInstructionsLoader';

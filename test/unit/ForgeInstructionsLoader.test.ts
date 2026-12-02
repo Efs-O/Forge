@@ -12,7 +12,10 @@ vi.mock('vscode', () => ({
     RelativePattern: vi.fn(),
   },
   extensions: { getExtension: vi.fn() },
-  window: { showWarningMessage: vi.fn() },
+  window: {
+    showWarningMessage: vi.fn(),
+    createOutputChannel: () => ({ appendLine: vi.fn(), show: vi.fn(), dispose: vi.fn() }),
+  },
 }));
 
 import {
@@ -120,7 +123,9 @@ describe('ensureForgeInstructionsFile', () => {
     // (d) and (e): plan documents that disagree with the code, and durable state.
     expect(content).toContain('acceptance criteria disagree with the code');
     expect(content).toMatch(/outlives its turn/u);
-    expect(content).toMatch(/create, delete, pause or disable, crash mid-write, owner-process death, and expiry/u);
+    expect(content).toMatch(
+      /create, delete, pause or disable, crash mid-write, owner-process death, and expiry/u,
+    );
     expect(content).toContain('a file, a registry entry, a config field, a lease, a queue item');
     // (f), (g), (h): one owner per concern, an audit's scope, and "reply only".
     expect(content).toContain('already owns a concern');
@@ -129,9 +134,7 @@ describe('ensureForgeInstructionsFile', () => {
     expect(content).toMatch(/"reply only".*no tool calls/u);
     // The changelog line is a blank to fill in, not a rule: it ends at its
     // colon, so a new workspace still has to say which file its changelog is.
-    expect(content).toContain(
-      '\n- Changelog (update it in the same change as a version bump):\n',
-    );
+    expect(content).toContain('\n- Changelog (update it in the same change as a version bump):\n');
   });
 
   it('creates FORGE.md beside an AGENTS.md and leaves the AGENTS.md alone', () => {
