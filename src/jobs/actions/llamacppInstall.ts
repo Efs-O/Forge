@@ -283,7 +283,8 @@ async function waitHealthy(baseUrl: string, timeoutMs: number): Promise<boolean>
       const res = await fetch(`${baseUrl}/v1/models`, { signal: AbortSignal.timeout(2000) });
       if (res.ok) return true;
     } catch {
-      // not ready yet
+      // A probe in a retry loop: a server still booting answers nothing at all,
+      // and the deadline below, not this miss, is what decides the outcome.
     }
     if (Date.now() >= deadline) return false;
     await new Promise((r) => setTimeout(r, 500));

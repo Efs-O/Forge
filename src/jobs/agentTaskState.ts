@@ -110,8 +110,10 @@ export function startTaskRunHeartbeat(
         { conversation_id: conversationId(), heartbeat_at: now() },
         startedAt,
       );
-    } catch {
-      // A missed beat only ages the marker; the next one retries.
+    } catch (err) {
+      // The heartbeat write is what is lost: the marker ages, and a reader can
+      // believe a live run has stopped before the next beat retries.
+      getLogger().warn(`[AgentTask] heartbeat write failed: ${describeError(err)}`);
     }
   };
   const timer = setInterval(() => void beat(), TASK_RUN_HEARTBEAT_MS);

@@ -3,6 +3,8 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { writeFileAtomicSync } from '../util/atomicWrite';
+import { getLogger } from '../util/logger';
+import { describeError } from '../util/describeError';
 
 /**
  * The coalescing file outbox (D2).
@@ -23,6 +25,8 @@ import { writeFileAtomicSync } from '../util/atomicWrite';
  * these files while the scheduler writes them, so a torn read must be
  * impossible.
  */
+
+const log = getLogger();
 
 /** One pending notification for a job. At most one file per job id. */
 export interface OutboxItem {
@@ -263,8 +267,10 @@ export async function readOutboxItems(dir: string): Promise<OutboxItem[]> {
     if (!raw) continue;
     try {
       items.push(JSON.parse(raw) as OutboxItem);
-    } catch {
-      // A torn or corrupt item is skipped; the next write replaces it.
+    } catch (err) {
+      // The pending notification is skipped, not deferred: this drain is the
+      // only thing that reads the file, so the item's delivery is lost.
+      log.warn(`[JobOutbox] unreadable outbox item ${entry.name}: ${describeError(err)}`);
     }
   }
   return items.sort((a, b) => a.first_undelivered_at - b.first_undelivered_at);

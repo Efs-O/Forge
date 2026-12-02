@@ -14,6 +14,7 @@ import { clearStaged } from './actions/stagedBuild';
 import { deleteOutboxItem } from './JobOutbox';
 import { removeConfigBackup } from './agentTaskState';
 import { getLogger } from '../util/logger';
+import { describeError } from '../util/describeError';
 import { nextDue } from './schedule';
 import {
   JobSchema,
@@ -193,8 +194,10 @@ export class JobStore {
     for (const listener of [...this.localChangeListeners]) {
       try {
         listener();
-      } catch {
-        // ignore: the write already succeeded
+      } catch (err) {
+        // The write landed, but this listener's refresh did not, so whatever it
+        // shows (a panel, a watcher) can go stale without anything saying why.
+        getLogger().warn(`[JobStore] local change listener failed: ${describeError(err)}`);
       }
     }
   }

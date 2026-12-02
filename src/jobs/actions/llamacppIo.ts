@@ -2,6 +2,10 @@ import { spawn } from 'child_process';
 import { createHash } from 'crypto';
 import { createReadStream } from 'fs';
 import { updateForgeKeyFile, setNestedField } from '../../config/ConfigWriter';
+import { getLogger } from '../../util/logger';
+import { describeError } from '../../util/describeError';
+
+const log = getLogger();
 
 /**
  * The real (machine-touching) I/O for the `llamacpp_update` action (B5). Kept
@@ -57,8 +61,10 @@ export function runCommand(
         } else {
           proc.kill('SIGKILL');
         }
-      } catch {
-        // best-effort kill
+      } catch (err) {
+        // A kill that throws leaves the timed-out child running and holding its
+        // pipes; the caller only ever sees the timeout result.
+        log.warn(`[llamacppIo] timeout kill failed: ${describeError(err)}`);
       }
       finish({ code: null, stdout, stderr: `${stderr}\n[timeout after ${timeoutMs}ms]` });
     }, timeoutMs);
