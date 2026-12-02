@@ -1,22 +1,4 @@
-/**
- * Which approvals each chat has already given up on, and what its next call gets.
- *
- * Split out of `ToolApprovalService.ts`, which crossed ESLint's 500-line stop when
- * phase 4's flagged-exit rule arrived. One concern, no queue: once an approval in a
- * chat has gone unanswered, a later call that needs THE SAME approval resolves as
- * the same timeout rather than opening a new card, because nobody is answering
- * cards in this window and a second wait would stop the run for exactly the reason
- * the first did.
- *
- * It used to be one mark per chat, which made that promise outstrip its meaning:
- * an ignored `schedule_wake` card silenced every later approval in the turn, so
- * `manage_jobs create` came back `Not run` with a card the owner never saw
- * (2026-11-13 lab, rep 21). The mark is now per approval key — the same key the
- * card offered to allow, or the tool name when the card had no key — so ignoring
- * one thing stops that thing and nothing else. The queue stays the service's own;
- * this is only the turn-local memory of what happened, dropped at the start of the
- * next turn and when the chat closes.
- */
+/** Remembers unanswered approvals per key for the current turn, so a repeat does not reopen a card and one ignored key cannot silence unrelated approvals. */
 export class ApprovalTimeoutState {
   /** chat id → the approval keys that went unanswered, each with the minutes it waited. */
   private readonly timedOut = new Map<string, Map<string, number>>();

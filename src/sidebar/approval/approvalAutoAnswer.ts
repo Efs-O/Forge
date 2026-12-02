@@ -90,14 +90,7 @@ export function answerBeforeCard(
     }
     return Promise.resolve('approved');
   }
-  /* A deny-list rule that says so (`clankerRedirect`) is answered on the spot in
-   * a Clanker chat: refused naming the rule and the sanctioned tool, with no
-   * card. The card for this one rule was stalling a lane left alone — eight
-   * `git checkout -- <file>` calls on 2026-11-17 waited 1.3 s to 198 s each for
-   * an owner who was away — and the tool it points at does the same overwrite
-   * behind a checkpoint, so the card protected nothing. Every other deny-list
-   * stop stays the owner's, and an unattended chat never reaches this line: it
-   * refused above, whatever the rule says. */
+  /* Only a deny-list rule with a sanctioned alternative may redirect in Clanker; all other deny-list stops stay owner-gated, and unattended refusals return earlier. */
   if (conversationId && clankerEnabled && options?.clankerRedirect === true && options.denyRule) {
     return Promise.reject(
       new ClankerDenyListRedirect(toolName, {

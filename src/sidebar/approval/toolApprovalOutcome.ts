@@ -42,16 +42,7 @@ export function approvalGrantNote(waitedMs: number | undefined): string {
   return `[you approved this call after ${formatApprovalWait(waitedMs)}]`;
 }
 
-/**
- * What an unanswered approval silences: the exact approval this call needs.
- *
- * A card that offered "Allow for this chat" carries the keys it would store, and
- * those keys are what a later call would re-ask for, so they are the honest
- * identity of "the same approval". With no offer to go on, the tool and the gate
- * that raised the card are the best answer available — enough to keep an ignored
- * `schedule_wake` from silencing `manage_jobs create`, which is what the old
- * one-mark-per-chat used to do (2026-11-13 lab, rep 21).
- */
+/** Identifies the exact approval a timeout silences; use offered keys when present, otherwise the tool and gate kind. */
 export function approvalCarryKey(
   toolName: string,
   options?: Pick<ToolApprovalCallOptions, 'allowForChat' | 'policyApprovalKey' | 'gateKind'>,

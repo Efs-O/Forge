@@ -1,29 +1,4 @@
-/**
- * The card rule that replaces "every write asks the owner".
- *
- * Before phase 4, a card opened for any call holding a write, terminal, headless
- * or git-write permission, so a chat that only wanted to run a build paid for
- * every `touch`, `mkdir` and `npm run build` it asked for. The weekend sweep over
- * the session logs (`docs/reports/security-sweep-2026-11-02/`) could not count a
- * single one of those cards, because nothing recorded them — which is why phase 1
- * added `gateEventLog.ts` first and this rule second: the removals are ordered by
- * measured cost, and the cost is now being measured.
- *
- * What a card is FOR, restated: content that did not come from the owner. Two
- * ways that arrives — this chat read a secret file, or this chat took in a page,
- * a search answer, a browser snapshot or a reply from an MCP server. Either one
- * means the model may be acting on text it was handed rather than text the owner
- * chose, so anything this chat sends out afterwards needs an owner in the loop.
- * A chat with neither has nothing in it that an outside page could have steered:
- * its shell, edits, builds and reads run with no card, because the only thing
- * they could send out is the workspace the owner already owns.
- *
- * This module computes which calls need a candidate card. The chat approval layer
- * then applies Clanker's three-stop rule: deny-list and owner-only refusals stay,
- * and secret-tainted egress stays owner-gated; other dangerous, tool-specific,
- * outside-workspace, or content-tainted candidates may be answered by Clanker.
- * Chats with Clanker off and unattended runs retain their existing paths.
- */
+/** Computes approval candidates for secret reads and untrusted content; ordinary workspace activity needs no card. Deny-list, owner-only, and secret-tainted egress refusals remain owner-gated in the approval layer. */
 import { SECRET_TAINT_REFUSAL_REASON } from './toolApprovalOutcome';
 import type { ToolApprovalCallOptions } from './toolApprovalOutcome';
 import { hasConversationReadSecret, hasConversationReadUntrusted } from '../../tools/exfilTaint';
