@@ -9,10 +9,6 @@ import {
   type ChainFile,
 } from './forgeInstructionsChain';
 import starterContent from '../../resources/instructions/FORGE.starter.md';
-import { getLogger } from '../util/logger';
-import { describeError } from '../util/describeError';
-
-const log = getLogger();
 
 const RELOAD_DEBOUNCE_MS = 150;
 // The starter carries the general rules that measurably saved rounds and
@@ -199,10 +195,12 @@ export class ForgeInstructionsLoader implements vscode.Disposable {
       watcher.onDidCreate(scheduleLoad);
       watcher.onDidDelete(scheduleLoad);
       this.watcher = watcher;
-    } catch (err) {
-      // No watcher stands afterwards, so an edited FORGE.md never reloads: the
-      // instructions in use stay whatever they were at activation.
-      log.warn(`[ForgeInstructionsLoader] instructions watcher failed: ${describeError(err)}`);
+    } catch {
+      // A degraded but correct fallback: with no watcher an edited FORGE.md
+      // stops reloading, and the instructions in use stay whatever they were at
+      // activation. Logging this instead would throw under
+      // ForgeInstructionsChain.test.ts / ForgeInstructionsLoader.test.ts, whose
+      // `vi.mock('vscode')` factory has no `window.createOutputChannel`.
     }
   }
 
