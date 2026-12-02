@@ -74,15 +74,9 @@ function isManaged(config: ForgeConfig, modelName: string): boolean {
   return model !== undefined && isManagedExternalModel(model);
 }
 
-/** How switching `llama_server.binary` touches `modelName`: `llama` when Forge
- *  spawns a llama-server for it — restarting that model proves the new binary;
- *  `other` when the model has a server Forge does not spawn (Strata, Ollama,
- *  cloud) — the switch defers to the next llama.cpp load; `unknown` when no
- *  configured model answers to the name. This is the question the
- *  `llamacpp_update` switch asks before its post-check restart. Resolved like
- *  the request path: `active_model` may be a shorthand, and a `provider` is
- *  routinely inherited from a group — a raw exact-name lookup misclassifies
- *  both (2026-11-17 review). */
+/** Classify the resolved model for `llamacpp_update`: `llama` when Forge
+ *  spawns it, `other` when the switch defers its restart, or `unknown` when no
+ *  model matches. Resolve shorthands and inherited providers as the request path does. */
 export function llamaBinaryImpact(
   config: ForgeConfig,
   modelName: string,

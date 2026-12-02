@@ -205,9 +205,8 @@ export class SharedRuntimeRegistry {
   }
 
   /**
-   * Managed-external turn holds live in `ExternalTurnHolds` (moved out
-   * 2026-11-07). These forward to it so no consumer is rewired; the on-disk
-   * layout, TTL, refresh interval and lock path are unchanged.
+   * Forward to `ExternalTurnHolds`, the owner of the persisted holds and their
+   * refresh lifecycle.
    */
   async acquireExternalTurnHold(
     model: string,

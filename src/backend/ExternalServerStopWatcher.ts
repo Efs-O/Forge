@@ -27,12 +27,9 @@ export interface StopOnExitOptions {
 /**
  * The detached deferred-stop watcher for one managed external server.
  *
- * Split out of `ExternalModelServers` (2026-11-07). It owns only the launch:
- * `deferredStopInvocation` decides the grace period and the lease re-check, the
- * child is detached and unreferenced so it outlives the extension host, and an
- * `error` on it is reported rather than thrown. Deciding *whether* to stop —
- * last window, not busy, server-reported busy cancelling the watcher — stays
- * with the unload path that owns residency, in `ExternalModelServers`.
+ * Launches the detached watcher; `deferredStopInvocation` owns grace and lease
+ * checks. `ExternalModelServers` decides whether to stop based on window count
+ * and server activity.
  */
 export function launchStopWatcher(
   spawnImpl: StopSpawner,

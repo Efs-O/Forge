@@ -13,12 +13,8 @@ export const START_POLL_MS = 2_000;
 const STOP_TIMEOUT_MS = 90_000;
 
 /**
- * The process control for a managed external server's own engine, split out of
- * `ExternalModelServers` (2026-11-27) so that class fits its size cap and keeps
- * only the residency decisions. Each function takes the spawn implementation it
- * uses, so a test can inject its own without the class. Deciding *whether* to
- * start or stop, and what the residency map says afterwards, stays in
- * `ExternalModelServers`.
+ * Process control for managed external servers. Spawn functions are injectable
+ * for tests; `ExternalModelServers` owns start/stop decisions and residency.
  */
 
 /** Launch `start_command` detached so it survives the extension host. */

@@ -62,13 +62,7 @@ export class ExternalModelServers {
   private readonly residency = new Map<string, ExternalResidency>();
   /** Incremented before each request so a late unload completion cannot erase it. */
   private readonly activityGeneration = new Map<string, number>();
-  /**
-   * One in-flight start per model. Without it, two concurrent requests to a
-   * down managed server both probe "not reachable" and both spawn
-   * `start_command` — two Strata processes racing one port and loading the
-   * model into VRAM twice, with the loser then polling the full
-   * `START_TIMEOUT_MS` before reporting failure (audit F2, 2026-10-03).
-   */
+  /** One in-flight start per model prevents duplicate server processes. */
   private readonly starting = new Map<string, Promise<void>>();
   /** A selector refresh probes once per managed model, even across callers. */
   private residencyRefresh: Promise<void> | undefined;

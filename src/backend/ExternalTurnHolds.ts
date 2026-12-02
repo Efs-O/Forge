@@ -28,9 +28,8 @@ const EXTERNAL_HOLD_REFRESH_MS = 15_000;
  * live turn under `<root>/external-turn-holds`, refreshed on an interval and
  * reclaimed when the writing process dies.
  *
- * Split out of `SharedRuntimeRegistry` (2026-11-07). The registry keeps
- * forwarding to it so no consumer is rewired; the on-disk layout, the TTL, the
- * refresh interval and the lock path are unchanged by that move.
+ * `SharedRuntimeRegistry` forwards to this owner; the on-disk layout, TTL,
+ * refresh interval and lock path are shared across windows.
  */
 export class ExternalTurnHolds {
   private readonly root: string;

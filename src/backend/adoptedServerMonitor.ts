@@ -7,20 +7,10 @@ import { parseLlamaSlots } from '../monitor/llamaServerStats';
  * death cannot be observed through an 'exit' event — polling is the only signal
  * that the backend went away, and the slot must be freed when it does.
  *
- * `/health` alone decides liveness, and it must miss **twice in a row** before
- * the server is called gone. `/slots` is not a liveness signal: llama.cpp puts a
- * `/slots` request on the server's own main loop and waits for the answer, and
- * that loop only drains its queue between `update_slots` passes — so one long
- * prompt read (a prefill of `n_batch` 4096-16384 tokens on a partly-offloaded
- * model) keeps `/slots` past the probe timeout while the server is perfectly
- * alive. `/health` is answered on llama.cpp's HTTP thread pool, so a busy
- * server still answers it, and two consecutive misses is what a death looks
- * like. Getting this wrong is not cosmetic: `reconcileDeadSlot` frees the slot
- * and `freeSlot` (`poolSlots.ts`) returns that port to the pool's free list
- * while the other window's process still holds it — every window computes the
- * same fixed port set — so the next load of a *different* model gets that port
- * and `DirectBackend`'s start path (`startLlamaServer`, reached from `hotSwap`)
- * refuses it as the wrong model (ledger BL-013, found by the 2026-10-30 hunt).
+ * Two consecutive `/health` misses mark the process dead. Do not use `/slots`:
+ * a long prefill blocks its main loop even while the HTTP health thread answers.
+ * Releasing a live server's slot can assign its port to another model, whose
+ * start then fails. (see 249415a4)
  */
 
 const POLL_INTERVAL_MS = 5000;

@@ -20,8 +20,7 @@ const log = getLogger();
  * The focused window owns the shared `endpoint.json` that `forge.sh` reads.
  * When no live window owns it (none focused since a reload, or the owner
  * closed or crashed), any live window takes it, and a closing owner hands it
- * to another live window. Until 2026-10-13 only a focused window published it,
- * so a window reloaded with nobody at the screen left `forge.sh` unreachable.
+ * to another live window.
  */
 export class AgentWindowEndpointRegistry {
   readonly token: string;
