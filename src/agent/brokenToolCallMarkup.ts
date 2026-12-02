@@ -1,13 +1,6 @@
 import type { ChatMessage } from '../llm/types';
 
-/**
- * A model can end a round by printing its own tool-call markup instead of
- * emitting a call. Nothing parses, so nothing runs, and the loop's end-of-turn
- * branch hands that markup back as the answer: session 86b15ced (2026-11-17)
- * finished `<tool_call>…</tool_call>` with no function name, the turn
- * ended `completed`, and the lane went idle mid-task. One internal nudge turns
- * that silent stop into a retry.
- */
+/** Detects unparsed tool-call markup and nudges the model to retry instead of ending the turn with it as an answer. */
 
 /** Broken rounds in one run before the answer is accepted as the turn's end. */
 export const MAX_BROKEN_TOOL_CALL_RETRIES = 1;

@@ -57,8 +57,7 @@ function readFilePath(argumentsJson: string): string | undefined {
   const args = parsed as Record<string, unknown>;
   // A ranged read is part of the file. Counting it as a copy tagged a read of
   // lines 51-100 as replacing the earlier whole-file read, "stale; use this one".
-  // Both spellings of the range are read: a saved chat holds calls written
-  // before 2026-11-27, when the arguments were `start_line` and `end_line`.
+  // Read both range spellings so persisted calls remain recognizable.
   if (args['offset'] != null || args['limit'] != null) return undefined;
   if (args['start_line'] != null || args['end_line'] != null) return undefined;
   const path = args['file_path'] ?? args['path'];

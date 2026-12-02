@@ -261,21 +261,7 @@ export function isLlamaContextExhaustion(err: unknown): boolean {
   );
 }
 
-/**
- * The output room a server states in its own pre-generation 400, when it
- * checks `prompt + max_tokens` and names both counts — Strata's
- * `prompt (121867 tokens) + max tokens (32768) exceeds the context (154624)`.
- * Unlike llama-server's prompt-only refusal, the prompt still fits: only
- * `max_tokens` was too big, because the chars-per-token estimate read that
- * prompt ~7% short. The server tokenized it, so its number replaces the guess.
- *
- * Two servers, two positions for the same two numbers: an OpenAI-compatible
- * one states the whole context first and leaves it out of the refusal clause
- * (measured twice on 2026-11-26, BL-056), and OpenAI's own wording counts the
- * prompt inside its own clause. All three are read, because the alternative is
- * `isLlamaContextExhaustion` compacting history that fits when only the
- * requested output was too big.
- */
+/** Parse server-reported prompt/output room from supported error formats so oversized output limits do not trigger prompt compaction. */
 export function serverReportedOutputRoom(err: unknown): number | undefined {
   const message = err instanceof Error ? err.message : String(err);
   const inTheRefusal =

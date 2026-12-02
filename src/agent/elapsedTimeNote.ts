@@ -1,32 +1,4 @@
-/**
- * The elapsed-time note (`elapsed_time_note` in the config).
- *
- * A local model can spend an hour reading before it writes anything. On
- * 2026-10-12 a turn read for about 75 minutes until its supervisor steered it with
- * one plain sentence — "You have the context you need. Stop reading and keep
- * going." — after which it wrote the code and CI went green. This is that
- * sentence, sent by Forge itself at the first tool-round gap after a timer.
- *
- * Two timers, one class:
- * - **The model's own check-in** (phase 2, `set_checkin`): the model estimates
- *   how long the task should take and where it expects to be by then, and the
- *   note holds it to its own estimate rather than to Forge's opinion.
- * - **The fallback** (phase 1, `after_minutes`): a fixed note for a model that
- *   sets none.
- * The config block gates both, and the tool: no block, no tool, no note, no
- * schema tokens.
- *
- * A "task" is what the user typed: an auto-compaction resume (`internal`) or a
- * message told mid-turn belongs to the task already running and does not
- * restart the clock. The note is delivered through the mid-turn tell path, so
- * it lands at the end of the transcript and keeps the prompt cache; it is
- * flagged `internal` (no user bubble, logged as Forge's own line) and `midTurn`
- * (it does not start a new task).
- *
- * Deliberately small: no timer object, no re-arming from Forge, no snooze. The
- * clock is read only at a drain, so a round that never reaches a tool-round gap
- * gets no note until the next one.
- */
+/** Injects an internal reminder at a tool-round gap after the configured elapsed interval; internal resumes do not restart the task clock. */
 
 import type { ChatMessage } from '../llm/types';
 import { getLogger } from '../util/logger';

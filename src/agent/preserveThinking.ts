@@ -2,38 +2,7 @@ import { endpointHostOf, isLoopbackHost } from '../config/policyYamlNodes';
 import type { ModelConfig } from '../config/types';
 import type { ChatMessage } from '../llm/types';
 
-/**
- * Thinking preservation, on by default (`sampling.preserve_thinking: false` turns it off).
- *
- * Forge used to send no reasoning back at all. On a hybrid/recurrent model
- * (Qwen3.8) that cost a prompt re-process every tool round: the model generated
- * `<think>…</think>` into its KV cache, the next request rendered the same
- * assistant turn WITHOUT it, the prompt diverged at that point, and llama-server
- * logged "restored context checkpoint" and re-processed everything after the
- * nearest checkpoint. The model also lost the plan it had just reasoned out.
- *
- * Unless a model sets the flag to false, a llama.cpp model gets its reasoning back as
- * `reasoning_content` on EVERY assistant turn, the stored text unmodified, so
- * the rendered prefix matches what the server already has cached. This used to
- * be scoped to the current task (turns after the last typed message), which
- * stripped the previous task's thinking at every typed message and cold-read
- * Strata back to a checkpoint: 8 times, ~6 min, in one 2026-10-16 evening.
- * Keeping all of it is the tested default -- Qwen's model card, llama.cpp
- * (b10763+), Strata's template and OpenCode all do. Size is compaction's job,
- * and `prepareToolResultContext` drops the oldest thinking first when a prompt
- * still does not fit.
- *
- * The named cloud providers are never given it: `reasoning_content` on an
- * input message is a llama.cpp extension. A generic `openai-compatible`
- * endpoint on this machine gets it by default, because local servers such as Strata
- * take it the same way (OpenCode sends it to Strata on every round). Without
- * it, a 2026-10-07 bench run found the cause of a failure in round 13 and
- * lost it again by round 16, generating 3.5x OpenCode's tokens.
- *
- * It was opt-in until 2026-11-24, and every new model entry started without
- * it. Now the flag is an off switch for a model whose template mishandles
- * earlier thinking.
- */
+/** Preserve local-model reasoning in subsequent prompts for cache alignment; `false` opts out, and named cloud providers never receive it. */
 const PRESERVING_PROVIDERS = new Set(['llama.cpp', 'openai-compatible']);
 
 /**

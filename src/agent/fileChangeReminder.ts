@@ -1,33 +1,4 @@
-/**
- * The "file changed since you read it" reminder (`event_reminders.file_changed`).
- *
- * Tips sit at the top of the context, where a long transcript and a heavy
- * quantization both take their pull away. The 2026-11-20 session scan counted 41
- * `edit_file` failures whose whole cause was that the file had moved since the
- * read the `old_str` was copied from — and the error only arrives after the
- * failure. This is the note at the decision point instead: when Forge can SEE
- * that a file this chat read has changed on disk, and can see that nothing this
- * chat ran wrote it, it says so once, at the next tool-round gap.
- *
- * The rule that keeps it honest: a reminder fires only on an event Forge can
- * see, never on a guess about which tool comes next, and every doubtful case
- * resolves toward silence. A wrong reminder costs the model a re-read it did not
- * need; a false one teaches it to ignore the true ones. So a `shell` call
- * re-stats everything it might have touched (a change made by an outside actor
- * during that call is missed ON PURPOSE), a failed `read_file` records nothing,
- * and a tool that names its paths (`edit_file`, `write_file`, `move_file`) only
- * re-stats the ones it named.
- *
- * State is per-conversation and in memory only, like the exfil flags in
- * `src/tools/exfilTaint.ts`: a window reload starts empty, so a reminder can
- * never claim to remember a read that is no longer in the transcript.
- * `clearConversationFileReads` drops a chat's entries with the chat itself.
- *
- * What it deliberately does NOT do: drain at turn start. A file the owner edits
- * between two turns is reported after the NEXT turn's first tool round, so an
- * `edit_file` in that first round can still fail once (`ToolCallingLoop` owns
- * turn start, and changing it is a separate plan).
- */
+/** Reminds once at a tool-round gap when a file read by this chat changes externally; uncertain cases stay silent. */
 
 import * as fs from 'fs';
 import * as path from 'path';
@@ -56,10 +27,7 @@ const readsByConversation = new Map<string, Map<string, TrackedRead>>();
  *  effect on the next round with no reload. Set once by `sidebarWiring.ts`. */
 let isEnabled: () => boolean = () => false;
 
-/** The config rule, kept in one place so the default is testable without a
- *  sidebar: ON unless the owner writes `file_changed: false`. An absent block or
- *  an absent key means on — an opt-in would simply never get turned on (owner,
- *  2026-11-20) — and the answer is re-read at every record and every drain. */
+/** Enabled unless explicitly false; re-read at each record and drain so settings changes take effect immediately. */
 export function fileChangedReminderEnabledFor(
   config: { event_reminders?: { file_changed?: boolean | undefined } | undefined } | undefined,
 ): boolean {
@@ -167,10 +135,7 @@ export function noteToolCall(convId: string | undefined, call: ToolCallFacts): v
 }
 
 /**
- * Every path this read asked for. A new call names one `file_path`; a saved
- * call from before 2026-11-27 named `path`, or one path per `reads` item, and
- * those chats are still re-statted after a reload, so all three are read here.
- * Only the execution boundary refuses the old names.
+ * Current calls use `file_path`; persisted calls may use `path` or a path per `reads` item, so all forms are read here.
  */
 function requestedReadPaths(args: Record<string, unknown>): string[] {
   const out: string[] = [];
