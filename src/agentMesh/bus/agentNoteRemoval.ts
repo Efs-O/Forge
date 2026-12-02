@@ -43,10 +43,6 @@ import {
 import { removeExcludeLine, type NoteExcludeTarget } from './agentNoteGit';
 import { SKILL_MARKER_FILE } from './agentSkillInstall';
 import { writeFileAtomicSync } from '../../util/atomicWrite';
-import { getLogger } from '../../util/logger';
-import { describeError } from '../../util/describeError';
-
-const log = getLogger();
 
 /** One recorded file: where it is, whether Forge created it, and — when Forge
  *  made git ignore it — the exclude line to take back out with it. */
@@ -153,10 +149,12 @@ export function recordNoteFiles(
   try {
     fs.mkdirSync(path.dirname(registryPath), { recursive: true });
     writeFileAtomicSync(registryPath, registryText(files));
-  } catch (err) {
-    // The registry write is what is lost: without it the next removal does not
-    // know this file is Forge's, so it is left undeleted.
-    log.warn(`[agentNoteRemoval] note registry write failed: ${describeError(err)}`);
+  } catch {
+    // The registry write is lost: the next removal will not know this file is
+    // Forge's, so it is left undeleted. Silence here is forced, not chosen —
+    // this module also runs inside `src/uninstall.ts`, whose bundle keeps
+    // `external: []` so nothing in that graph may import the vscode-bound
+    // logger (esbuild.config.mjs). A vscode-free reporter would be the fix.
   }
 }
 
@@ -254,10 +252,10 @@ function rewriteRegistry(registryPath: string, kept: readonly NoteFileRecord[]):
       return;
     }
     writeFileAtomicSync(registryPath, registryText(kept));
-  } catch (err) {
+  } catch {
     // The registry is left stale: it still names files Forge has already
-    // removed, so a later reader believes work remains.
-    log.warn(`[agentNoteRemoval] note registry rewrite failed: ${describeError(err)}`);
+    // removed, so a later reader believes work remains. Same forced silence as
+    // the write above — no vscode import may reach this graph.
   }
 }
 
