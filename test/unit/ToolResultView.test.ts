@@ -12,7 +12,7 @@ import {
   rendersAsMarkdown,
   resultLabel,
   screenshotPath,
-} from '../../src/sidebar/toolResultView';
+} from '../../src/tools/toolResultView';
 import { capDisplayText, MAX_DISPLAY_RESULT_CHARS } from '../../src/tools/resultCap';
 import { workspaceFileUri } from '../../webview-ui/src/workspaceRootUri';
 

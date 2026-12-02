@@ -9,7 +9,7 @@ import { resolveRealWorkspacePath, resolveWorkspacePath } from '../util/Workspac
 import { agentWriteOptions, writeFileAtomic } from '../util/atomicWrite';
 import { secretPatternForTaint } from './secretPaths';
 import type { RegisteredTool } from './ToolRegistry';
-import { unattendedConversations } from '../sidebar/unattendedConversations';
+import { unattendedConversations } from '../chat/unattendedConversations';
 
 const MAX_SOURCE_BYTES = 2 * 1024 * 1024;
 

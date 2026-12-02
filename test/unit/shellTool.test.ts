@@ -7,7 +7,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { formatResult, makeShellTool, withPathEntry, gitBashDir, posixIdioms } from '../../src/tools/shellTool';
 import { BackgroundExecutionManager } from '../../src/tools/BackgroundExecutionManager';
 import { deliverBackgroundExitNotice } from '../../src/sidebar/backgroundExitNotice';
-import { unattendedConversations } from '../../src/sidebar/unattendedConversations';
+import { unattendedConversations } from '../../src/chat/unattendedConversations';
 import { TEST_BASH } from '../support/bash';
 import type { ForgeConfig } from '../../src/config/types';
 

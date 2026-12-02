@@ -17,7 +17,7 @@ import {
 import {
   IMAGE_SEARCH_THUMBNAILS_PREFIX,
   imageSearchThumbnails,
-} from '../../src/sidebar/toolResultView';
+} from '../../src/tools/toolResultView';
 import { UserNotificationService } from '../../src/sidebar/UserNotificationService';
 import * as fs from 'fs';
 import * as os from 'os';

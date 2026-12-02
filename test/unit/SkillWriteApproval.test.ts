@@ -28,7 +28,7 @@ import { openForgeFileRoots, SKILL_WRITE_REASON } from '../../src/tools/ownerPat
 import { ToolDispatch } from '../../src/sidebar/ToolDispatch';
 import { ToolApprovalService } from '../../src/sidebar/ToolApprovalService';
 import { createChatRuleApproval } from '../../src/sidebar/chatRuleApproval';
-import { unattendedConversations } from '../../src/sidebar/unattendedConversations';
+import { unattendedConversations } from '../../src/chat/unattendedConversations';
 import type { HostToWebview } from '../../src/sidebar/messageBridge';
 import type { CheckpointStack } from '../../src/checkpoint/CheckpointStack';
 import type { DiffDecorations } from '../../src/sidebar/DiffDecorations';

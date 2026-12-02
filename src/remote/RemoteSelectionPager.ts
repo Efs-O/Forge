@@ -1,5 +1,5 @@
 import type { ForgeHostFacade } from '../sidebar/ForgeHostFacade';
-import { sortModelPickerEntries, type ModelPickerDescriptor } from '../sidebar/ModelPickerGroups';
+import { sortModelPickerEntries, type ModelPickerDescriptor } from '../chat/modelPicker';
 import { selectModelProfile } from './RemoteModelProfileSelection';
 import { dropWorkspaceConfirm } from './remoteWorkspaceCommand';
 import { selectWorkspaceMode } from './remoteWorkspaceModeChoice';

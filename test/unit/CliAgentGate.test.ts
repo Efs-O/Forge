@@ -10,7 +10,7 @@ import {
   unattendedCliRefusal,
 } from '../../src/jobs/cliAgentGate';
 import { JobStore } from '../../src/jobs/JobStore';
-import { unattendedConversations } from '../../src/sidebar/unattendedConversations';
+import { unattendedConversations } from '../../src/chat/unattendedConversations';
 import { makeManageJobsTool } from '../../src/tools/jobTools';
 import type { ForgeConfig } from '../../src/config/types';
 

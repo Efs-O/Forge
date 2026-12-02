@@ -1,6 +1,9 @@
 /**
  * The one-at-a-time guard for opening a chat and pinning its model.
  *
+ * This file holds live module state (the prologue promise chain), so it must
+ * stay a single module instance for the whole process.
+ *
  * Two paths open a chat on a model that is not the config default: the agent
  * bus's `--new` (`src/vscode/agentBusSubmission.ts`) and `message_chat`
  * `action=new` (`src/tools/messageChatActions.ts`). Both read the model to

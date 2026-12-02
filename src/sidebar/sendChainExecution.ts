@@ -26,7 +26,7 @@ import {
 } from './turnOutcome';
 import { isContextExhaustionReason } from '../agent/truncationRecovery';
 import { backgroundExecutionManager } from '../tools/BackgroundExecutionManager';
-import { notifyConversationSettled } from './workerChatWake';
+import { notifyConversationSettled } from '../chat/workerChatWake';
 import {
   groupTellBatches,
   heldTellsOf,

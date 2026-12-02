@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ToolDispatch } from '../../src/sidebar/ToolDispatch';
 import { answerBeforeCard } from '../../src/sidebar/approvalAutoAnswer';
 import { createChatRuleApproval } from '../../src/sidebar/chatRuleApproval';
-import { unattendedConversations } from '../../src/sidebar/unattendedConversations';
+import { unattendedConversations } from '../../src/chat/unattendedConversations';
 import { MemoryStore, attachMemoryStore } from '../../src/memory/memoryStore';
 import { makeRememberTool } from '../../src/tools/memoryTools';
 import { ToolRegistry } from '../../src/tools/ToolRegistry';

@@ -1,4 +1,4 @@
-import type { CheckpointStats } from '../../src/sidebar/diffMessages';
+import type { CheckpointStats } from '../../src/util/diffMessages';
 import type { PendingToolCalls } from './pendingToolCalls';
 import type {
   SessionTabMeta,

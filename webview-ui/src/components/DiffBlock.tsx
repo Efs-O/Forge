@@ -3,8 +3,8 @@ import type { DiffHunk } from '../../../src/sidebar/messageBridge';
 import { vscode } from '../vscode';
 import { useDisclosure } from '../disclosureState';
 
-import { diffStats } from '../../../src/sidebar/diffMessages';
-export { diffStats, type DiffStats } from '../../../src/sidebar/diffMessages';
+import { diffStats } from '../../../src/util/diffMessages';
+export { diffStats, type DiffStats } from '../../../src/util/diffMessages';
 
 interface Props {
   /** The diff message's id; keys the reader's open/closed choice. Starts closed. */

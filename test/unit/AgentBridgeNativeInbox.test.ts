@@ -2,7 +2,7 @@ import { randomUUID } from 'crypto';
 import { describe, expect, it, vi } from 'vitest';
 import { AgentBridgeNativeInbox } from '../../src/agentMesh/bridge/agentBridgeNativeInbox';
 import { MidTurnTellDrain } from '../../src/agent/MidTurnTellDrain';
-import { notifyConversationSettled } from '../../src/sidebar/workerChatWake';
+import { notifyConversationSettled } from '../../src/chat/workerChatWake';
 import type { ForgeHostFacade } from '../../src/sidebar/ForgeHostFacade';
 import type { FacadeSendOptions } from '../../src/sidebar/hostFacadeDeps';
 

@@ -22,7 +22,7 @@ vi.mock('vscode', () => ({
   },
 }));
 
-vi.mock('../../src/sidebar/workerChatWake', () => ({
+vi.mock('../../src/chat/workerChatWake', () => ({
   subscribeConversationSettled: (listener: SettledListener) => {
     hooks.settled = listener;
     return {

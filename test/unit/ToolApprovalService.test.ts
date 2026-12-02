@@ -22,8 +22,8 @@ import {
 } from '../../src/sidebar/toolApprovalOutcome';
 import { ToolApprovalService } from '../../src/sidebar/ToolApprovalService';
 import { chatClankerRecords } from '../../src/sidebar/chatClanker';
-import { chatRules } from '../../src/sidebar/chatApprovalRules';
-import { unattendedConversations } from '../../src/sidebar/unattendedConversations';
+import { chatRules } from '../../src/approval/chatApprovalRules';
+import { unattendedConversations } from '../../src/chat/unattendedConversations';
 
 /** A chat record, the shape a chat's Clanker flag is stored on. */
 function conversation(id: string, approval_rules?: string[]): ConversationRuntime {

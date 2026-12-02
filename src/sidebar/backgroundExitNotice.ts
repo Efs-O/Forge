@@ -10,7 +10,7 @@ import { sigabrtNote } from '../tools/shellOutput';
 import { logger } from '../util/logger';
 import { randomUUID } from 'node:crypto';
 import { pendingAgentAsksNotice } from '../agentMesh/links/pendingAgentAsks';
-import { unattendedConversations, type UnattendedJobMeta } from './unattendedConversations';
+import { unattendedConversations, type UnattendedJobMeta } from '../chat/unattendedConversations';
 
 function formatBackgroundExitNotice(notice: BackgroundExecutionExitNotice): string {
   const command = [notice.command, ...notice.args].join(' ').slice(0, 200);

@@ -20,11 +20,8 @@ import {
   type MessageChatWindow,
 } from './messageChatActions';
 import { localSend } from './messageChatLocalSend';
-import {
-  unattendedConversations,
-  type UnattendedJobMeta,
-} from '../sidebar/unattendedConversations';
-import { formatChatMirrorLine } from '../sidebar/chatMessageText';
+import { unattendedConversations, type UnattendedJobMeta } from '../chat/unattendedConversations';
+import { formatChatMirrorLine } from '../chat/chatMessageText';
 import {
   activeChatIds,
   chatRefs,

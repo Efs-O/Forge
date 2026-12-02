@@ -15,7 +15,8 @@ import {
   messageCostChars,
 } from '../../src/sidebar/compactionWindow';
 import { selectCompactionSplit } from '../../src/sidebar/compactionSplit';
-import { COMPACTION_CHARS_PER_TOKEN, compactionBudget } from '../../src/sidebar/compactionBudget';
+import { compactionBudget } from '../../src/sidebar/compactionBudget';
+import { COMPACTION_CHARS_PER_TOKEN } from '../../src/util/tokenEstimate';
 import { contentPartCostChars, IMAGE_PART_TOKENS } from '../../src/util/contextBudget';
 import type { ChatMessage, ContentPart } from '../../src/llm/types';
 import type { ConversationRuntime } from '../../src/sidebar/sessionTypes';

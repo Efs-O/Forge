@@ -10,7 +10,7 @@ import { describe, expect, it } from 'vitest';
 import {
   describeApprovalKey,
   describeApprovalKeys,
-} from '../../src/sidebar/approvalKeyWords';
+} from '../../src/approval/approvalKeyWords';
 
 describe('describeApprovalKey', () => {
   it.each([

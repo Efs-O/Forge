@@ -1,6 +1,10 @@
 import type { HostToWebview } from './messageBridge';
-import { approvalLinesForChat, approvalEnvFor, resetChatApprovals } from './chatApprovalRules';
-import { approvalPolicyLinesForWorkspace } from './approvalPolicyRules';
+import {
+  approvalLinesForChat,
+  approvalEnvFor,
+  resetChatApprovals,
+} from '../approval/chatApprovalRules';
+import { approvalPolicyLinesForWorkspace } from '../approval/approvalPolicyRules';
 import type { ConversationRuntime } from './sessionTypes';
 import type { ForgeConfig } from '../config/types';
 

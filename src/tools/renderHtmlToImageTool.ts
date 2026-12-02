@@ -5,7 +5,7 @@ import { DEFAULT_IMAGE_OUTPUT_DIR } from '../config/imageGenerationSchema';
 import type { ForgeConfig } from '../config/types';
 import { hostApprovedForChat } from './fetchHostApprovals';
 import { agentWriteOptions, writeFileAtomic } from '../util/atomicWrite';
-import { RENDERED_IMAGE_PREFIX } from '../sidebar/toolResultView';
+import { RENDERED_IMAGE_PREFIX } from './toolResultView';
 import type { UserNotificationService } from '../sidebar/UserNotificationService';
 import { resolveRealWorkspacePath } from '../util/WorkspacePaths';
 import { pngDimensions } from './browser/BrowserSessionManager';

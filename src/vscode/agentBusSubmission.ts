@@ -16,8 +16,8 @@ import type { ForgeConfig } from '../config/types';
 import type { ForgeHostFacade } from '../sidebar/ForgeHostFacade';
 import type { FacadeSendOptions } from '../sidebar/hostFacadeDeps';
 import { describeError } from '../util/describeError';
-import { unattendedConversations } from '../sidebar/unattendedConversations';
-import { inNewChatPrologueLock } from '../sidebar/newChatPrologue';
+import { unattendedConversations } from '../chat/unattendedConversations';
+import { inNewChatPrologueLock } from '../chat/newChatPrologue';
 import { getLogger } from '../util/logger';
 
 const log = getLogger();

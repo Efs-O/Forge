@@ -11,7 +11,7 @@ import {
   takeSendRefusals,
 } from '../../src/jobs/agentTaskSendRefusals';
 import type { AgentTaskOutcome } from '../../src/jobs/agentTaskReport';
-import { unattendedConversations } from '../../src/sidebar/unattendedConversations';
+import { unattendedConversations } from '../../src/chat/unattendedConversations';
 
 const okOutcome = (sentence = 'done'): AgentTaskOutcome => ({
   kind: 'ok',

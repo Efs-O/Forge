@@ -13,7 +13,7 @@ import { JOB_SCHEDULE_KINDS } from '../jobs/jobSchema';
 import { jobSlug } from '../jobs/jobId';
 import type { ForgeHostFacade } from '../sidebar/ForgeHostFacade';
 import { CLI_AGENT_CONSENT_DETAIL, needsCliConsent } from '../jobs/cliAgentGate';
-import { JOB_DELETE_KEY } from '../sidebar/approvalKeyGrammar';
+import { JOB_DELETE_KEY } from '../approval/approvalKeyGrammar';
 import { jobDefaultModel } from '../config/jobsSchema';
 import type { RegisteredTool } from './ToolRegistry';
 import { ACTIONS, runManageJobs, type Action } from './jobToolActions';

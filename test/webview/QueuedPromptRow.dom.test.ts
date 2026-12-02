@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const { QueuedPromptRow } = await import('../../webview-ui/src/components/QueuedPromptRow');
-const { formatChatMessage } = await import('../../src/sidebar/chatMessageText');
+const { formatChatMessage } = await import('../../src/chat/chatMessageText');
 const React = await import('react');
 
 let container: HTMLDivElement;

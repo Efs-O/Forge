@@ -1,6 +1,6 @@
 import type { AppMessage } from './messageOps';
 import { stepMessages, type ActivityGroupItem, type ActivityStep, type Row } from './activityRows';
-import { diffStats } from '../../src/sidebar/diffMessages';
+import { diffStats } from '../../src/util/diffMessages';
 
 const LONG_GROUP_AT = 10;
 const LONG_GROUP_TAIL = 6;

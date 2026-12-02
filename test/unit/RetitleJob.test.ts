@@ -35,7 +35,7 @@ import {
   retitleSkipReason,
   type RetitleConversation,
 } from '../../src/jobs/retitleCandidates';
-import { deriveTitle, titleSourceOf, UNTITLED_TITLE } from '../../src/sidebar/conversationTitle';
+import { deriveTitle, titleSourceOf, UNTITLED_TITLE } from '../../src/chat/conversationTitle';
 import type { ForgeHostFacade } from '../../src/sidebar/ForgeHostFacade';
 import type { IBackendPool } from '../../src/backend/poolTypes';
 import type { ModelConfig } from '../../src/config/types';

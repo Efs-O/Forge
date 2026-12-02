@@ -1,5 +1,5 @@
 /** Shared title and sender-badge projection for panel rendering and host search. */
-import type { TitleSource } from './conversationTitle';
+import type { TitleSource } from '../chat/conversationTitle';
 import type { RemoteOriginChannel } from '../remote/remoteInboundSchema';
 
 /** The agents the bus can start a chat, keyed by the name the bus writes. */

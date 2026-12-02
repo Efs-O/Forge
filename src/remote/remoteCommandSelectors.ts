@@ -12,7 +12,7 @@ import {
   modelPickerSelectionEntries,
   sortModelPickerEntries,
   type ModelPickerDescriptor,
-} from '../sidebar/ModelPickerGroups';
+} from '../chat/modelPicker';
 import type { RemoteRequestStore } from './RemoteRequestStore';
 import type { RemoteInboundEvent } from './types';
 

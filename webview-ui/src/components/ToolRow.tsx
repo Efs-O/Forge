@@ -5,7 +5,7 @@ import remarkGfm from 'remark-gfm';
 import type { AppMessage } from '../reducer';
 import { vscode } from '../vscode';
 import { normalizeMarkdownForRender } from '../markdown';
-import { rendersAsMarkdown } from '../../../src/sidebar/toolResultView';
+import { rendersAsMarkdown } from '../../../src/tools/toolResultView';
 import { formatDuration } from '../../../src/util/formatDuration';
 import { useDisclosure } from '../disclosureState';
 import { foldConsecutiveLines } from '../toolResultLines';

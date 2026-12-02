@@ -8,8 +8,6 @@ import {
 } from '../../src/tools/planTools';
 import {
   loadSidebarSession,
-  PLAN_ITEM_MAX_CHARS,
-  PLAN_MAX_ITEMS,
   runtimeToPersisted,
   saveSidebarSession,
   SESSION_KEY_V1,
@@ -17,6 +15,7 @@ import {
   type PlanItem,
   type SidebarRuntime,
 } from '../../src/sidebar/sessionTypes';
+import { PLAN_ITEM_MAX_CHARS, PLAN_MAX_ITEMS } from '../../src/tools/planLimits';
 import type { ChatMessage } from '../../src/llm/types';
 import type { ToolHandlerContext } from '../../src/tools/ToolRegistry';
 import { injectTurnContext } from '../../src/sidebar/turnContext';

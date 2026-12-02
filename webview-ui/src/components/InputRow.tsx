@@ -3,7 +3,7 @@ import type { SlashCommand } from '../slashCommands';
 import type { AttachmentData, ModelEntry } from '../../../src/sidebar/messageBridge';
 import { ModelSelector } from './ModelSelector';
 import { webviewDiagnostics } from '../WebviewDiagnostics';
-import { ATTACHMENT_ACCEPT } from '../../../src/sidebar/attachmentLimits';
+import { ATTACHMENT_ACCEPT } from '../../../src/chat/attachmentLimits';
 import { AttachmentTray } from './AttachmentTray';
 import { useAttachments } from './useAttachments';
 import { useConversationDrafts } from './useConversationDrafts';

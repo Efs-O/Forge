@@ -114,7 +114,7 @@ export interface ToolApprovalMetadata {
    * Set ONLY by the gate that knows the answer — the fetch gate knows the host it
    * is asking about, the shell classifier knows the program that reaches a host, a
    * secret gate knows the file it matched, a recursive-delete rule knows the folder
-   * its targets sit in — and read by exactly one module, `src/sidebar/approvalKey.ts`.
+   * its targets sit in — and read by exactly one module, `src/approval/approvalKey.ts`.
    * A gate that cannot name one of those sets nothing, and the call asks every
    * time: a key guessed from a path the gate could not read would be an approval
    * the owner never made. Absent is the common case.

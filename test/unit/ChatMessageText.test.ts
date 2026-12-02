@@ -5,7 +5,7 @@ import {
   parseChatMessage,
   quoteTitle,
   shortChatTitle,
-} from '../../src/sidebar/chatMessageText';
+} from '../../src/chat/chatMessageText';
 
 describe('chat-to-chat message text', () => {
   it.each(['Claude', 'Codex', 'Copilot'])(

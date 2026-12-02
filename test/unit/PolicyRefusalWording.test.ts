@@ -5,7 +5,7 @@ import {
   ToolApprovalPolicyDenied,
   toolApprovalResult,
 } from '../../src/sidebar/toolApprovalOutcome';
-import { isFailureResult, neverRanResult } from '../../src/sidebar/toolResultView';
+import { isFailureResult, neverRanResult } from '../../src/tools/toolResultView';
 import { getBuiltinDenyList } from '../../src/tools/DenyList';
 import { fetchApprovalFor } from '../../src/tools/fetchHostApprovals';
 import { clearConversationSecretState, markConversationReadSecret } from '../../src/tools/exfilTaint';

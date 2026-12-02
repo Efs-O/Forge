@@ -1,7 +1,7 @@
 import * as fs from 'fs';
-import type { CheckpointStats } from './diffMessages';
-import { diffStats } from './diffMessages';
-import { diffContents } from './DiffUtils';
+import type { CheckpointStats } from '../util/diffMessages';
+import { diffStats } from '../util/diffMessages';
+import { diffContents } from '../util/DiffUtils';
 import type { CheckpointStack } from '../checkpoint/CheckpointStack';
 import type { CheckpointReadyMsg } from './messageBridge';
 

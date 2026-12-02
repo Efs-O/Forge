@@ -9,7 +9,7 @@ import {
   touch,
 } from './chatAgentLinks';
 import type { SidebarRuntime, ConversationRuntime } from '../../sidebar/sessionTypes';
-import { isUntitled } from '../../sidebar/conversationTitle';
+import { isUntitled } from '../../chat/conversationTitle';
 
 /**
  * Where an inbound `forge.sh` message lands, and which link it uses.

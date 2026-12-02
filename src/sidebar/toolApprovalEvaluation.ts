@@ -12,7 +12,7 @@ import {
 } from '../tools/ownerPathsOpen';
 import { normalizePathForMatch } from '../tools/secretPaths';
 import { decideUntrustedExit, type UntrustedExitInput } from './untrustedExitPolicy';
-import { unattendedConversations } from './unattendedConversations';
+import { unattendedConversations } from '../chat/unattendedConversations';
 import type { ToolDispatchRoundContext } from './toolDispatchTypes';
 
 export type CachedToolApproval =

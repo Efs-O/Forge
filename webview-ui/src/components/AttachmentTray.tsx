@@ -1,6 +1,6 @@
 import React from 'react';
 import type { AttachmentData } from '../../../src/sidebar/messageBridge';
-import { MAX_ATTACHMENT_TOTAL_BYTES } from '../../../src/sidebar/attachmentLimits';
+import { MAX_ATTACHMENT_TOTAL_BYTES } from '../../../src/chat/attachmentLimits';
 import { attachmentBytes } from './useAttachments';
 
 interface Props {

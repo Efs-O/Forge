@@ -24,8 +24,8 @@ import { applyOwnerOnlyWriteGuard } from '../../src/tools/ownerPathsWriteGuard';
 import { ToolRegistry } from '../../src/tools/ToolRegistry';
 import type { RegisteredTool } from '../../src/tools/ToolRegistry';
 import type { ForgeConfig } from '../../src/config/types';
-import { approvalKeysFor, type ApprovalKeyContext } from '../../src/sidebar/approvalKey';
-import { allowForChat } from '../../src/sidebar/chatApprovalRules';
+import { approvalKeysFor, type ApprovalKeyContext } from '../../src/approval/approvalKey';
+import { allowForChat } from '../../src/approval/chatApprovalRules';
 import {
   createChatRuleApproval,
   type ChatRuleApproval,

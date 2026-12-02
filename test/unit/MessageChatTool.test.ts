@@ -7,8 +7,8 @@ import type { ChatMessageDelivery } from '../../src/sidebar/backgroundExitNotice
 import { makeMessageChatTool, type MessageChatSidebar } from '../../src/tools/messageChatTool';
 import type { ToolHandlerContext } from '../../src/tools/ToolRegistry';
 import type { ForgeConfig } from '../../src/config/types';
-import { unattendedConversations } from '../../src/sidebar/unattendedConversations';
-import { notifyConversationSettled } from '../../src/sidebar/workerChatWake';
+import { unattendedConversations } from '../../src/chat/unattendedConversations';
+import { notifyConversationSettled } from '../../src/chat/workerChatWake';
 
 function conversation(
   id: string,

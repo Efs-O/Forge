@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const { Message } = await import('../../webview-ui/src/components/Message');
 const { displayPersistMessages } = await import('../../src/sidebar/sessionProjections');
 const { mergeSyncedMessages } = await import('../../webview-ui/src/messageOps');
-const { formatChatMessage } = await import('../../src/sidebar/chatMessageText');
+const { formatChatMessage } = await import('../../src/chat/chatMessageText');
 const React = await import('react');
 
 let container: HTMLDivElement;

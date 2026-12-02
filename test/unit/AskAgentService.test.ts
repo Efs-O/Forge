@@ -14,7 +14,7 @@ import {
 import type { ForgeConfig } from '../../src/config/types';
 import type { ConversationRuntime } from '../../src/sidebar/sessionTypes';
 import type { CheckpointSession } from '../../src/checkpoint/CheckpointStack';
-import { unattendedConversations } from '../../src/sidebar/unattendedConversations';
+import { unattendedConversations } from '../../src/chat/unattendedConversations';
 
 const id = '12d37c90-6da6-4c1c-853c-13487b137fca';
 const otherId = '0b1b2163-0d08-4982-aa6a-2123888404f4';

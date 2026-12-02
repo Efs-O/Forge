@@ -7,8 +7,8 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vites
 import { ToolDispatch, resolveToolPath } from '../../src/sidebar/ToolDispatch';
 import { ToolApprovalPolicyDenied } from '../../src/sidebar/toolApprovalOutcome';
 import { createChatRuleApproval } from '../../src/sidebar/chatRuleApproval';
-import { unattendedConversations } from '../../src/sidebar/unattendedConversations';
-import { isFailureResult } from '../../src/sidebar/toolResultView';
+import { unattendedConversations } from '../../src/chat/unattendedConversations';
+import { isFailureResult } from '../../src/tools/toolResultView';
 import { classifyResult } from '../../src/sidebar/compactionLedger';
 import type { ChatMessage, ToolCall } from '../../src/llm/types';
 import type { CheckpointStack } from '../../src/checkpoint/CheckpointStack';

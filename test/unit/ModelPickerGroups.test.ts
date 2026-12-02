@@ -6,7 +6,7 @@ import {
   MODEL_PICKER_GROUP_ORDER,
   modelPickerGroup,
   modelPickerSelectionEntries,
-} from '../../src/sidebar/ModelPickerGroups';
+} from '../../src/chat/modelPicker';
 
 function model(overrides: Partial<ModelConfig>): ModelConfig {
   return { name: 'model', ...overrides };

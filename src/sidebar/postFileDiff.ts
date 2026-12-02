@@ -1,7 +1,7 @@
 import * as fs from 'fs';
 import * as vscode from 'vscode';
 import type { HostToWebview } from './messageBridge';
-import { diffContents } from './DiffUtils';
+import { diffContents } from '../util/DiffUtils';
 import { isExistingDirectory } from './callDiffBase';
 import type { CheckpointSession } from '../checkpoint/CheckpointStack';
 import type { RecordedFileDiff } from './toolDispatchTypes';

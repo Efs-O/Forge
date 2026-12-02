@@ -4,7 +4,7 @@ import {
   type AgentLinks,
   type BusSenderKind,
 } from '../../../src/agentMesh/links/chatAgentLinks';
-import { shortChatTitle } from '../../../src/sidebar/chatMessageText';
+import { shortChatTitle } from '../../../src/chat/chatMessageText';
 
 interface Props {
   title: string;

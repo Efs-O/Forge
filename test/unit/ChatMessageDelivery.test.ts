@@ -4,7 +4,7 @@ import {
   type SidebarPromptRouter,
 } from '../../src/sidebar/backgroundExitNotice';
 import type { ForgeRequestOutcome } from '../../src/sidebar/turnOutcome';
-import { unattendedConversations } from '../../src/sidebar/unattendedConversations';
+import { unattendedConversations } from '../../src/chat/unattendedConversations';
 
 type Send = Parameters<typeof createSidebarPromptRouter>[0]['send'];
 

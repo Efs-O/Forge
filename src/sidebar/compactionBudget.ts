@@ -1,10 +1,9 @@
 /** One percentage policy for summarization and the replacement window. */
 
 import { CHARS_PER_TOKEN } from '../util/contextBudget';
+import { COMPACTION_CHARS_PER_TOKEN } from '../util/tokenEstimate';
 import { CompactionFailure } from './compactionFailure';
 
-/** Pessimistic conversion for a proposal that has not been tokenized yet. */
-export const COMPACTION_CHARS_PER_TOKEN = 2.5;
 const SMALL_WINDOW_FLOOR_TOKENS = 20_000;
 const REPLACEMENT_SHARE = 0.12;
 const SUMMARY_SHARE = 0.55;

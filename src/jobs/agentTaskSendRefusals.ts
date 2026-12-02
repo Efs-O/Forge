@@ -19,7 +19,7 @@
  * instead, so a conversation that never runs again cannot leak.
  */
 
-import { unattendedConversations } from '../sidebar/unattendedConversations';
+import { unattendedConversations } from '../chat/unattendedConversations';
 import type { AgentTaskOutcome } from './agentTaskReport';
 
 export interface UnresolvedSendRefusal {

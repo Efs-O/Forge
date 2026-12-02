@@ -1,4 +1,4 @@
-import { CONVERSATION_BUSY_ERROR, CONVERSATION_GONE_ERROR } from '../sidebar/SendPipeline';
+import { CONVERSATION_BUSY_ERROR, CONVERSATION_GONE_ERROR } from '../chat/chatErrors';
 import type { ForgeHostFacade } from '../sidebar/ForgeHostFacade';
 import { getLogger } from '../util/logger';
 import type { RemoteAgentProgress } from './RemoteAgentProgress';

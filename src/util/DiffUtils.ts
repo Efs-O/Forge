@@ -2,8 +2,8 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { spawnSync } from 'child_process';
-import type { DiffHunk } from './messageBridge';
-export type { DiffHunk, DiffLine, DiffLineKind } from './messageBridge';
+import type { DiffHunk } from '../sidebar/messageBridge';
+export type { DiffHunk, DiffLine, DiffLineKind } from '../sidebar/messageBridge';
 
 const CONTEXT_SIZE = 3;
 const MAX_LINES = 500;

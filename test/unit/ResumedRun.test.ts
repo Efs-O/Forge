@@ -43,7 +43,7 @@ import {
 } from '../../src/jobs/jobSchema';
 import type { RequestChainContext } from '../../src/sidebar/RequestChainLifecycle';
 import type { ConversationRuntime } from '../../src/sidebar/sessionTypes';
-import { unattendedConversations } from '../../src/sidebar/unattendedConversations';
+import { unattendedConversations } from '../../src/chat/unattendedConversations';
 import type { ForgeTurnOutcome } from '../../src/sidebar/turnOutcome';
 import type { ChatMessage } from '../../src/llm/types';
 import { logger } from '../../src/util/logger';

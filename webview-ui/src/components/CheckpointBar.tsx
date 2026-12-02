@@ -1,5 +1,5 @@
 import React from 'react';
-import type { CheckpointStats } from '../../../src/sidebar/diffMessages';
+import type { CheckpointStats } from '../../../src/util/diffMessages';
 import { vscode } from '../vscode';
 
 interface Props {

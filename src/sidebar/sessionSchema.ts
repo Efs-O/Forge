@@ -18,13 +18,14 @@ import { agentLinksSchema, type AgentLinks } from '../agentMesh/links/chatAgentL
 import { recoveryReplyRouteSchema } from '../agentMesh/links/pendingAgentReplies';
 import { compactionPersistedSchema } from './compactionPersistedSchema';
 import { PLAN_STATUSES, canonicalPlanStatus } from './planStatus';
+import { PLAN_ITEM_MAX_CHARS, PLAN_MAX_ITEMS } from '../tools/planLimits';
 import type { ChatMessage } from '../llm/types';
 import type { DiffHunk } from './messageBridge';
 import { slimMsgSchema } from './slimPersist';
 import { questionAnswerRecordSchema } from '../util/questionAnswers';
 import type { QuestionAnswerRecord } from '../util/questionAnswers';
 import { getLogger } from '../util/logger';
-import type { TitleSource } from './conversationTitle';
+import type { TitleSource } from '../chat/conversationTitle';
 
 /** Max open tabs — bounds workspaceState size and UI. */
 export const MAX_CONVERSATIONS = 12;
@@ -129,17 +130,6 @@ function validDisplayQuestionRecords(chatId: string, values: unknown[]) {
   return valid;
 }
 
-/**
- * Bounds on the agent-written task plan.
- *
- * `update_plan` is auto-approved, so a model can write this state with no
- * confirmation gate, and the result is both persisted to session.json AND
- * re-injected into every subsequent request. Unbounded, that is a context leak
- * that compounds each round rather than a one-off mistake.
- */
-export const PLAN_MAX_ITEMS = 20;
-export const PLAN_ITEM_MAX_CHARS = 500;
-
 // `.strict()`, not the Zod default: an object schema that silently STRIPS
 // unknown keys would accept the arbitrary blob the advertised
 // `additionalProperties: false` promises to refuse, and the model would never
@@ -220,8 +210,8 @@ export const conversationPersistedBaseSchema = z.object({
    */
   untrusted_since_ms: z.number().int().min(0).optional(),
   /**
-   * The approval keys this chat has been allowed (`src/sidebar/chatApprovalRules.ts`),
-   * one string per key, each in the shape `src/sidebar/approvalKey.ts` validates.
+   * The approval keys this chat has been allowed (`src/approval/chatApprovalRules.ts`),
+   * one string per key, each in the shape `src/approval/approvalKey.ts` validates.
    * Optional so every record written before phase 2 parses unchanged, and bounded
    * because a chat's rules are written by clicks, not by a model: 200 keys is more
    * than a chat can click through, and an unbounded list would be a record a
@@ -403,14 +393,14 @@ export interface ConversationRuntime {
   untrusted_since_ms?: number;
   /**
    * The approval keys this chat has been allowed to run without a card
-   * (`src/sidebar/chatApprovalRules.ts`). Cleared by `/clear`, a new chat, Reset
+   * (`src/approval/chatApprovalRules.ts`). Cleared by `/clear`, a new chat, Reset
    * approvals or deleting the chat, and never by turning Clanker off: an approval
    * the owner made outlives the shortcut they also have.
    */
   approval_rules?: string[];
   /**
    * Clanker mode for this chat and no other: keyed calls run with no card, and
-   * anything with no key still gets one (`src/sidebar/chatApprovalRules.ts` §2 of
+   * anything with no key still gets one (`src/approval/chatApprovalRules.ts` §2 of
    * `docs/plans/ASK_ONCE_APPROVALS_PLAN.md`). Persisted with the chat, so a window
    * reload keeps the mode the owner armed, and cleared by `/clear`, a new chat or
    * deleting the chat. Turning it off revokes nothing: an approval the owner made

@@ -1,7 +1,7 @@
 import { resolveModelName, splitModelProfile } from '../config/ConfigResolver';
 import { updateForgeKeyFile } from '../config/ConfigWriter';
 import type { ForgeConfig } from '../config/types';
-import { unattendedConversations } from '../sidebar/unattendedConversations';
+import { unattendedConversations } from '../chat/unattendedConversations';
 import type { RunRow } from './jobSchema';
 
 /**

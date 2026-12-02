@@ -18,7 +18,7 @@ import {
   clearChatRules,
   resetChatApprovals,
   coveredByChatRules,
-} from '../../src/sidebar/chatApprovalRules';
+} from '../../src/approval/chatApprovalRules';
 import {
   clearConversationHostApprovals,
   isHostApproved,
@@ -27,7 +27,7 @@ import {
 import { clearChatClanker } from '../../src/sidebar/chatClanker';
 import { persistedToRuntime, runtimeToPersisted } from '../../src/sidebar/sessionPersistence';
 import { openConversationSignature } from '../../src/sidebar/openConversationsPersistence';
-import type { ApprovalRequirement } from '../../src/sidebar/approvalKey';
+import type { ApprovalRequirement } from '../../src/approval/approvalKey';
 import type { ConversationRuntime } from '../../src/sidebar/sessionTypes';
 import type { ForgeConfig } from '../../src/config/types';
 import { openForgeFileRoots } from '../../src/tools/ownerPathsOpen';

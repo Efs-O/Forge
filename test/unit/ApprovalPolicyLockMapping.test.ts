@@ -7,7 +7,7 @@ vi.mock('../../src/config/ConfigWriter', async (importOriginal) => ({
   },
 }));
 
-import { writeApprovalAlways } from '../../src/sidebar/approvalPolicyRules';
+import { writeApprovalAlways } from '../../src/approval/approvalPolicyRules';
 
 describe('Always in this project policy lock', () => {
   it('surfaces the policy unlock instruction to the approval queue', () => {

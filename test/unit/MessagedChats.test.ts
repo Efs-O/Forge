@@ -10,7 +10,7 @@ import { describe, expect, it } from 'vitest';
 import {
   formatChatMessage,
   messagedChatsByConversation,
-} from '../../src/sidebar/chatMessageText';
+} from '../../src/chat/chatMessageText';
 import { tabMetasFromSession } from '../../src/sidebar/sessionProjections';
 import type { SidebarRuntime } from '../../src/sidebar/sessionTypes';
 

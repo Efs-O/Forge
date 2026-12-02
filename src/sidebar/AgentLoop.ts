@@ -31,7 +31,7 @@ import type { ForgeTurnOutcome } from './turnOutcome';
 import type { DiffDecorations } from './DiffDecorations';
 import { ToolApprovalService } from './ToolApprovalService';
 import { createChatRuleApproval } from './chatRuleApproval';
-import { writeApprovalAlways } from './approvalPolicyRules';
+import { writeApprovalAlways } from '../approval/approvalPolicyRules';
 import { chatClankerRecords } from './chatClanker';
 import { clearTrashRefusals } from '../tools/trashRefusal';
 import { disposeAgentConversation } from './agentConversationDisposal';

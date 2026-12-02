@@ -4,7 +4,7 @@ import type { UserQuestionService } from '../sidebar/UserQuestionService';
 import {
   unattendedConversations,
   type UnattendedConversationRegistry,
-} from '../sidebar/unattendedConversations';
+} from '../chat/unattendedConversations';
 import type { RegisteredTool } from './ToolRegistry';
 
 const questionOptionSchema = z

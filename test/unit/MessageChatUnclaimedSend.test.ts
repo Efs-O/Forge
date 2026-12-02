@@ -19,7 +19,7 @@ import type { ChatMessageDelivery } from '../../src/sidebar/backgroundExitNotice
 import type { ForgeConfig } from '../../src/config/types';
 import { makeMessageChatTool, type MessageChatSidebar } from '../../src/tools/messageChatTool';
 import { takeSendRefusals } from '../../src/jobs/agentTaskSendRefusals';
-import { unattendedConversations } from '../../src/sidebar/unattendedConversations';
+import { unattendedConversations } from '../../src/chat/unattendedConversations';
 import type { ToolHandlerContext } from '../../src/tools/ToolRegistry';
 
 function conversation(

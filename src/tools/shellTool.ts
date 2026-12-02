@@ -2,7 +2,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import type { ForgeConfig } from '../config/types';
 import type { ToolDefinition } from '../llm/types';
-import { unattendedConversations } from '../sidebar/unattendedConversations';
+import { unattendedConversations } from '../chat/unattendedConversations';
 import {
   BackgroundExecutionManager,
   backgroundExecutionManager,

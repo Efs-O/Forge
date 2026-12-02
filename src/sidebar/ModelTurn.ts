@@ -42,7 +42,7 @@ import {
 } from './turnToolDefinitions';
 import { toolOutputLimits } from '../tools/toolOutputLimits';
 import { buildVisionRefusals } from './visionGate';
-import { unattendedConversations, withUnattendedRefusals } from './unattendedConversations';
+import { unattendedConversations, withUnattendedRefusals } from '../chat/unattendedConversations';
 import { runToolCallingLoop, type ToolCallingLoopResult } from '../agent/ToolCallingLoop';
 import { publishTurnOutcome, trackTurnCompletion } from './turnOutcomeReporting';
 import { canUseThinkingKwargs, isProjectRoot, shouldStripThinking } from './turnModelBehavior';

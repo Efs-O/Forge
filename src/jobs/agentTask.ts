@@ -4,7 +4,7 @@ import { startTaskRunHeartbeat, snapshotConfig } from './agentTaskState';
 import type { PowerControl } from '../system/PowerControl';
 import type { ForgeHostFacade } from '../sidebar/ForgeHostFacade';
 import type { IBackendPool } from '../backend/poolTypes';
-import { unattendedConversations } from '../sidebar/unattendedConversations';
+import { unattendedConversations } from '../chat/unattendedConversations';
 import { JobDelivery } from './JobDelivery';
 import { getLogger } from '../util/logger';
 import { resolveJobConversation } from './jobDiscuss';

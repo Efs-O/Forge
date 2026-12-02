@@ -5,7 +5,7 @@ import * as vscode from 'vscode';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { HostToWebview } from '../../src/sidebar/messageBridge';
 import { ToolApprovalService } from '../../src/sidebar/ToolApprovalService';
-import { unattendedConversations } from '../../src/sidebar/unattendedConversations';
+import { unattendedConversations } from '../../src/chat/unattendedConversations';
 import { ownerOnlySetFor } from '../../src/tools/ownerPaths';
 import { applyOwnerOnlyWriteGuard } from '../../src/tools/ownerPathsWriteGuard';
 import { makeWriteFileTool } from '../../src/tools/builtinTools';

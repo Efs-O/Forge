@@ -3,7 +3,7 @@ import type { ForgeConfig, ModelConfig } from '../../src/config/types';
 import type { ConversationRuntime } from '../../src/sidebar/sessionTypes';
 import type { UserPromptOptions } from '../../src/sidebar/transcriptMutations';
 import { nextSuggestionEligible } from '../../src/sidebar/nextSuggestionEligibility';
-import { unattendedConversations } from '../../src/sidebar/unattendedConversations';
+import { unattendedConversations } from '../../src/chat/unattendedConversations';
 import { runLocalProviderTurn, type ProviderTurnContext } from '../../src/sidebar/ProviderTurn';
 import { runCloudProviderTurn } from '../../src/sidebar/cloudProviderTurn';
 import { createSidebarPromptRouter } from '../../src/sidebar/backgroundExitNotice';

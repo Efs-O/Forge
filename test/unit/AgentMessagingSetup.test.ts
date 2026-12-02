@@ -11,9 +11,9 @@ import {
 import { forgeInboundPrompt } from '../../src/agentMesh/bus/busContent';
 import type { ForgeConfig } from '../../src/config/types';
 import type { ForgeHostFacade } from '../../src/sidebar/ForgeHostFacade';
-import { unattendedConversations } from '../../src/sidebar/unattendedConversations';
-import { approvalPolicyDecision } from '../../src/sidebar/approvalPolicyRules';
-import { approvalEnvFor } from '../../src/sidebar/chatApprovalRules';
+import { unattendedConversations } from '../../src/chat/unattendedConversations';
+import { approvalPolicyDecision } from '../../src/approval/approvalPolicyRules';
+import { approvalEnvFor } from '../../src/approval/chatApprovalRules';
 import { ToolApprovalPolicyDenied } from '../../src/sidebar/toolApprovalOutcome';
 
 describe('agent bus conversation targeting', () => {

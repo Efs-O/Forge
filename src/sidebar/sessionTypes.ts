@@ -8,8 +8,6 @@ export {
   HISTORY_KEY_LEGACY,
   MAX_CONVERSATIONS,
   MAX_HISTORY_CONVERSATIONS,
-  PLAN_ITEM_MAX_CHARS,
-  PLAN_MAX_ITEMS,
   SESSION_KEY_V1,
   SESSION_KEY_V1_CORRUPT,
   chatCapMessage,
@@ -49,7 +47,7 @@ export {
   stripHeadingMarker,
   titleSourceOf,
   type TitleSource,
-} from './conversationTitle';
+} from '../chat/conversationTitle';
 
 // The slim persisted message form lives in its own module; re-exported here for the same reason.
 export { type SlimPersistMessage, slimPersistMessages, chatMessagesFromSlim } from './slimPersist';

@@ -1,7 +1,7 @@
 import type { RemoteInboundDisposition, RemoteInboundEvent } from './types';
 import { collectSystemReport } from '../system/SystemReport';
 import { formatSystemReport } from '../system/formatSystemReport';
-import { modelPickerSelectionEntries } from '../sidebar/ModelPickerGroups';
+import { modelPickerSelectionEntries } from '../chat/modelPicker';
 import { sendModelSelection } from './RemoteSelectionPager';
 import { sendModelProfileSelection } from './RemoteModelProfileSelection';
 import { resolveModelSelection } from './remoteCommandSelectors';

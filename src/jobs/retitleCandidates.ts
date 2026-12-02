@@ -14,7 +14,7 @@
  * typed a name, or the job has proposed one, that chat is theirs for good.
  */
 
-import { isUntitled, titleSourceOf } from '../sidebar/conversationTitle';
+import { isUntitled, titleSourceOf } from '../chat/conversationTitle';
 import { JOB_TASK_PROMPT_MARKER } from './agentTaskPrompt';
 
 /** The first line every scheduled job turn begins with (`agentTaskPrompt.ts`).

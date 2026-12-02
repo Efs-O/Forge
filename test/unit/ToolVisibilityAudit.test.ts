@@ -159,7 +159,7 @@ describe('daily tool usage', () => {
     const tools = computeToolUsageReports(sessions, day).at(-1)!.builds[0]!.models[0]!.tools;
     // The refusal row is the one from the live ask-once run of 2026-11-03: the
     // stats read it as a success, because `unattended:` was not a prefix this file
-    // knew. It now asks `isFailureResult` (`src/sidebar/toolResultView.ts`), which
+    // knew. It now asks `isFailureResult` (`src/tools/toolResultView.ts`), which
     // owns the failure prefixes, so the log and the transcript cannot disagree.
     // The `shell` row proves the `exit N` branch still works the other way: a
     // command that ran and exited 0 is a success whatever its text says.

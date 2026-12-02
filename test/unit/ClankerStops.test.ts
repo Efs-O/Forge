@@ -23,7 +23,7 @@ import type { ConversationRuntime } from '../../src/sidebar/sessionTypes';
 import { ToolApprovalService } from '../../src/sidebar/ToolApprovalService';
 import { chatClankerRecords } from '../../src/sidebar/chatClanker';
 import { approvalCallOptions } from '../../src/sidebar/approvalCallOptions';
-import { unattendedConversations } from '../../src/sidebar/unattendedConversations';
+import { unattendedConversations } from '../../src/chat/unattendedConversations';
 import { makeShellTool } from '../../src/tools/shellTool';
 import { TEST_BASH } from '../support/bash';
 import { SLASH_COMMANDS } from '../../webview-ui/src/slashCommands';

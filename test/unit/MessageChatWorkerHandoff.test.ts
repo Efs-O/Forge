@@ -18,12 +18,12 @@ import type {
 import type { ChatMessageDelivery } from '../../src/sidebar/backgroundExitNotice';
 import type { ForgeRequestOutcome } from '../../src/sidebar/turnOutcome';
 import type { ConversationRuntime } from '../../src/sidebar/sessionTypes';
-import { unattendedConversations } from '../../src/sidebar/unattendedConversations';
+import { unattendedConversations } from '../../src/chat/unattendedConversations';
 import {
   createWorkerChatWake,
   notifyConversationSettled,
   workerWakeSuppression,
-} from '../../src/sidebar/workerChatWake';
+} from '../../src/chat/workerChatWake';
 import { markConversationReadUntrusted } from '../../src/tools/exfilTaint';
 import {
   newChatApproval,

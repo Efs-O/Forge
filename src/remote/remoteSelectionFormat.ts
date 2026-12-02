@@ -2,7 +2,7 @@ import {
   modelPickerLabel,
   sortModelPickerEntries,
   type ModelPickerDescriptor,
-} from '../sidebar/ModelPickerGroups';
+} from '../chat/modelPicker';
 import { escapeTelegramHtml } from './telegramHtml';
 import { formatRemoteRelativeDate } from './RemoteDateTime';
 import type { RemoteSelectionControls } from './types';

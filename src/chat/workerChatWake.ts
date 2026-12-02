@@ -1,6 +1,12 @@
-import type { ForgeRequestOutcome } from './turnOutcome';
+/**
+ * Chat-wake plumbing shared by the host and the tools. This file holds live
+ * module state (the settled-listener set and the awaited-worker set behind
+ * `workerWakeSuppression`), so it must stay a single module instance for the
+ * whole process.
+ */
+import type { ForgeRequestOutcome } from '../sidebar/turnOutcome';
 import type { MidTurnTellOrigin } from '../agent/MidTurnInbox';
-import type { ConversationRuntime } from './sessionTypes';
+import type { ConversationRuntime } from '../sidebar/sessionTypes';
 import { getLogger } from '../util/logger';
 
 const logger = getLogger();

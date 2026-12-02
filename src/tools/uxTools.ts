@@ -4,15 +4,12 @@ import type { spawn } from 'child_process';
 import * as vscode from 'vscode';
 import type { RegisteredTool } from './ToolRegistry';
 import { resolveWorkspaceUri } from '../util/WorkspacePaths';
-import {
-  NOTIFY_IDLE_RESET_MS,
-  NOTIFY_TURN_LIMIT,
-  type UserNotificationService,
-} from '../sidebar/UserNotificationService';
+import { NOTIFY_IDLE_RESET_MS, NOTIFY_TURN_LIMIT } from '../chat/notifyLimits';
+import type { UserNotificationService } from '../sidebar/UserNotificationService';
 import {
   unattendedConversations,
   type UnattendedConversationRegistry,
-} from '../sidebar/unattendedConversations';
+} from '../chat/unattendedConversations';
 import { defaultOutboxDir, writeOutboxItem } from '../jobs/JobOutbox';
 import * as fs from 'fs';
 import { resolveRealWorkspacePath, resolveWorkspacePath } from '../util/WorkspacePaths';
@@ -22,7 +19,7 @@ import type { ForgeConfig } from '../config/types';
 import { secretPatternForTaint } from './secretPaths';
 import { hasConversationReadSecret, secretReadCardReason } from './exfilTaint';
 import { openSystemBrowser } from './systemBrowser';
-import { NET_KEY } from '../sidebar/approvalKeyGrammar';
+import { NET_KEY } from '../approval/approvalKeyGrammar';
 
 type UnattendedOutboxWriter = (
   conversationId: string,

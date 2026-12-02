@@ -8,7 +8,7 @@ import {
   attachmentMediaType,
   MAX_ATTACHMENT_TOTAL_BYTES,
   MAX_ATTACHMENTS_PER_PROMPT,
-} from '../sidebar/attachmentLimits';
+} from '../chat/attachmentLimits';
 import type { AttachmentData } from '../sidebar/messageBridge';
 import { isTextMediaType } from './TelegramInboundMapping';
 import { mimeFromHeader } from '../tools/imageTool';

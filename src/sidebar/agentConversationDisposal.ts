@@ -3,7 +3,7 @@ import { clearConversationHostApprovals } from '../tools/fetchHostApprovals';
 import { clearConversationExfilState } from '../tools/exfilTaint';
 import { clearConversationFileReads } from '../agent/fileChangeReminder';
 import type { ToolApprovalService } from './ToolApprovalService';
-import { clearChatRules } from './chatApprovalRules';
+import { clearChatRules } from '../approval/chatApprovalRules';
 import type { LiveStreamMeter } from './LiveStreamMeter';
 import type { SessionTimer } from './SessionTimer';
 import type { ConversationRuntime } from './sessionTypes';

@@ -14,11 +14,11 @@
  */
 
 import type { ForgeHostFacade } from '../sidebar/ForgeHostFacade';
-import type { UnattendedJobMeta } from '../sidebar/unattendedConversations';
+import type { UnattendedJobMeta } from '../chat/unattendedConversations';
 import { logger } from '../util/logger';
 import type { ChatMessageDelivery } from '../sidebar/backgroundExitNotice';
-import type { ChatMessageMirrorStatus } from '../sidebar/chatMessageText';
-import { clipMirroredPrompt } from '../sidebar/turnMirrorWiring';
+import type { ChatMessageMirrorStatus } from '../chat/chatMessageText';
+import { clipMirroredPrompt } from '../chat/mirroredPrompt';
 import type { ChatRef } from './chatMessageResolver';
 
 export const HOUR_MS = 60 * 60 * 1000;

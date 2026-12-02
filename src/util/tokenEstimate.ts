@@ -16,6 +16,9 @@ import type { ChatMessage, ContentPart } from '../llm/types';
  */
 export const CHARS_PER_TOKEN = 3.1;
 
+/** Pessimistic conversion for a proposal that has not been tokenized yet. */
+export const COMPACTION_CHARS_PER_TOKEN = 2.5;
+
 /**
  * Chars-per-token for a TOOL RESULT body, which is most of an agentic prompt.
  *

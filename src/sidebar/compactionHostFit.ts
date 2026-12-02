@@ -1,7 +1,7 @@
 import { CompactionFailure } from './compactionFailure';
 import type { ConversationRuntime } from './sessionTypes';
 import type { CompactionBudget } from './compactionBudget';
-import { COMPACTION_CHARS_PER_TOKEN } from './compactionBudget';
+import { COMPACTION_CHARS_PER_TOKEN } from '../util/tokenEstimate';
 import { getLogger } from '../util/logger';
 import type { ChatMessage } from '../llm/types';
 import type { CompactionState } from './compactionTypes';

@@ -1,6 +1,9 @@
 /**
  * Conversation-local unattended markers.
  *
+ * This file holds live module state (the marker set and its job-meta map), so
+ * it must stay a single module instance for the whole process.
+ *
  * A job owns its marker for exactly one turn. This is deliberately separate
  * from clanker mode: unattended work may bypass only its own non-dangerous
  * confirmations, while an attended conversation keeps its normal gate.

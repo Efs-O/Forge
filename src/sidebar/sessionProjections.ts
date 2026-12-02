@@ -8,11 +8,11 @@
  */
 
 import type { ChatMessage } from '../llm/types';
-import { messagedChatsByConversation } from './chatMessageText';
+import { messagedChatsByConversation } from '../chat/chatMessageText';
 import { capDisplayText } from '../tools/resultCap';
-import { isFailureResult, resultLabel } from './toolResultView';
+import { isFailureResult, resultLabel } from '../tools/toolResultView';
 import { extractToolDetail } from './toolSummary';
-import { displayTitle } from './conversationTitle';
+import { displayTitle } from '../chat/conversationTitle';
 import type { CompactionDividerMessage, SessionHistoryMeta, SessionTabMeta } from './messageBridge';
 import type { CompactionDivider, CompactionState } from './compactionTypes';
 import type {

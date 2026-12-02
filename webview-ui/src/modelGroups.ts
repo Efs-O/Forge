@@ -1,5 +1,5 @@
 import type { ModelEntry } from '../../src/sidebar/messageBridge';
-import { MODEL_PICKER_GROUP_ORDER } from '../../src/sidebar/ModelPickerGroups';
+import { MODEL_PICKER_GROUP_ORDER } from '../../src/chat/modelPicker';
 
 export interface ModelGroup {
   label: string;

@@ -5,17 +5,10 @@ import type { TurnSpeedLedger } from '../sessions/turnSpeedTotals';
 import type { HostToWebview } from './messageBridge';
 import type { WebviewActions } from './webviewMessageRouter';
 import type { AgentProgressEvent } from './AgentProgress';
+import { clipMirroredPrompt } from '../chat/mirroredPrompt';
 
 /** Telegram's own cap is 4096; leave room for the prefix and an ellipsis. */
 const MAX_MIRRORED_CHARS = 3_500;
-const MAX_MIRRORED_PROMPT_CHARS = 500;
-
-/** Clip prompt text to the same limit used by every mirrored sidebar prompt. */
-export function clipMirroredPrompt(text: string): string {
-  return text.length > MAX_MIRRORED_PROMPT_CHARS
-    ? `${text.slice(0, MAX_MIRRORED_PROMPT_CHARS - 1)}…`
-    : text;
-}
 
 export interface TurnMirrorWiring {
   lookup: (conversationId: string) => ConversationRuntime | undefined;

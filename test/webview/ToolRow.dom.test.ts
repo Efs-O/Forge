@@ -263,7 +263,7 @@ describe('ToolRow', () => {
 describe('ToolRow image_search thumbnails', () => {
   it('renders every listed thumbnail and opens the clicked one', async () => {
     const { WorkspaceRootUriContext } = await import('../../webview-ui/src/workspaceRootUri');
-    const { IMAGE_SEARCH_THUMBNAILS_PREFIX } = await import('../../src/sidebar/toolResultView');
+    const { IMAGE_SEARCH_THUMBNAILS_PREFIX } = await import('../../src/tools/toolResultView');
     const message = toolMessage({
       content: 'image_search → Google Lens identifies it as: Eiffel Tower',
       toolName: 'image_search',

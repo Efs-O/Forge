@@ -219,8 +219,8 @@ export type {
   DiffHunk,
   DiffStats,
   FileDiffMsg,
-} from './diffMessages';
-import type { CheckpointStats, FileDiffMsg } from './diffMessages';
+} from '../util/diffMessages';
+import type { CheckpointStats, FileDiffMsg } from '../util/diffMessages';
 
 interface ClankerChangedMsg {
   type: 'clankerChanged';

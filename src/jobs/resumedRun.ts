@@ -44,7 +44,7 @@ import type { ContextThresholdAction } from '../sidebar/ContextBudgetPublisher';
 import type { RequestChainContext } from '../sidebar/RequestChainLifecycle';
 import type { ConversationRuntime } from '../sidebar/sessionTypes';
 import type { ForgeTurnOutcome } from '../sidebar/turnOutcome';
-import { unattendedConversations } from '../sidebar/unattendedConversations';
+import { unattendedConversations } from '../chat/unattendedConversations';
 import { getLogger } from '../util/logger';
 import { CANCELLED_TURN_ERROR, INTERRUPTED_TURN_ERROR } from './agentTaskReport';
 import { JobStore } from './JobStore';

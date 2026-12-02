@@ -1,4 +1,4 @@
-import type { AttachmentData } from './messageBridge';
+import type { AttachmentData } from '../sidebar/messageBridge';
 
 /** Attachment limits apply at both picker and extension-host boundaries. */
 export const MAX_ATTACHMENTS_PER_PROMPT = 10;

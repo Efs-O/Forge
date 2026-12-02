@@ -3,7 +3,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { RemoteAttachmentStore } from '../../src/remote/RemoteAttachmentStore';
-import { attachmentMediaType } from '../../src/sidebar/attachmentLimits';
+import { attachmentMediaType } from '../../src/chat/attachmentLimits';
 
 const roots: string[] = [];
 

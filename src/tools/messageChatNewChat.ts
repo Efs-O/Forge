@@ -7,19 +7,19 @@
  * unpinned is a chat on the stale `config.active_model`, and loading that model
  * spawns a second engine beside the one already serving the conversation that
  * asked. So the create and its pin go through the lock the agent bus's `--new`
- * also takes (`src/sidebar/newChatPrologue.ts`), and a pin that fails is refused
+ * also takes (`src/chat/newChatPrologue.ts`), and a pin that fails is refused
  * **before** delivery, because delivering to an unpinned chat would start a turn
  * on the wrong model — the very second server this ordering exists to prevent.
  */
 
-import { deriveTitle } from '../sidebar/conversationTitle';
-import { shortChatTitle } from '../sidebar/chatMessageText';
-import { inNewChatPrologueLock } from '../sidebar/newChatPrologue';
+import { deriveTitle } from '../chat/conversationTitle';
+import { shortChatTitle } from '../chat/chatMessageText';
+import { inNewChatPrologueLock } from '../chat/newChatPrologue';
 import {
   awaitConversationSettled,
   workerWakeSuppression,
   type AwaitedWorkerTurn,
-} from '../sidebar/workerChatWake';
+} from '../chat/workerChatWake';
 import { firstMissingModelFile } from '../config/modelFileCheck';
 import { resolvesToConfiguredModel } from '../config/modelReferences';
 import type { ForgeConfig } from '../config/types';
@@ -223,7 +223,7 @@ export async function createNewChat(input: MessageChatActionContext): Promise<st
 
   recordAction(window, at, true, true, false);
   // The same prologue lock the agent bus's `--new` takes, so a create and its pin
-  // cannot interleave with another opener's (`src/sidebar/newChatPrologue.ts`).
+  // cannot interleave with another opener's (`src/chat/newChatPrologue.ts`).
   let opened: WorkerChatOpening;
   try {
     opened = await inNewChatPrologueLock(() => openWorkerChat(facade, input));

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { computeDiff } from '../../src/sidebar/DiffUtils';
+import { computeDiff } from '../../src/util/DiffUtils';
 
 const added = (before: string, after: string): number =>
   (computeDiff(before, after) ?? []).flatMap((h) => h.lines).filter((l) => l.kind === 'added').length;

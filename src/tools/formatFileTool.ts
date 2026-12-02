@@ -17,8 +17,8 @@ import { execFile } from 'child_process';
 import * as vscode from 'vscode';
 import type { RegisteredTool } from './ToolRegistry';
 import { resolveRealWorkspacePath } from '../util/WorkspacePaths';
-import { diffContents } from '../sidebar/DiffUtils';
-import { diffStats } from '../sidebar/diffMessages';
+import { diffContents } from '../util/DiffUtils';
+import { diffStats } from '../util/diffMessages';
 
 /** How long the project's own formatter may take before Forge calls it a failure. */
 const FORMATTER_TIMEOUT_MS = 60_000;

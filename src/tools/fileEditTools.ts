@@ -4,7 +4,7 @@ import * as path from 'path';
 import * as vscode from 'vscode';
 import type { RegisteredTool } from './ToolRegistry';
 import { resolveRealWorkspacePath, resolveWorkspacePath } from '../util/WorkspacePaths';
-import { commonFolderOf } from '../sidebar/approvalKeyGrammar';
+import { commonFolderOf } from '../approval/approvalKeyGrammar';
 import { diagnoseTrashRefusal, forgetTrashRefusal, rememberTrashRefusal } from './trashRefusal';
 import { applyAndSaveWorkspaceEdit } from './workspaceEditApply';
 import { noSymbolMessage } from './lspFormat';

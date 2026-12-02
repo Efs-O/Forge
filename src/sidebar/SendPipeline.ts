@@ -17,7 +17,7 @@ import { resolveRequestModel } from '../config/ConfigResolver';
 import { deriveStaticCapabilities } from '../config/ConfigResolver';
 import { getLogger } from '../util/logger';
 import { messageCreatedAt, type UserPromptOptions } from './transcriptMutations';
-import { attachmentMediaType } from './attachmentLimits';
+import { attachmentMediaType } from '../chat/attachmentLimits';
 import { validateAttachments } from './attachmentValidation';
 import type { ModelConfig } from '../config/types';
 import type { RequestChainLifecycle } from './RequestChainLifecycle';
@@ -28,10 +28,9 @@ import type { ChatAttachmentStore } from './ChatAttachmentStore';
 import type { ChatAttachmentRef } from '../llm/types';
 import type { MidTurnInbox } from '../agent/MidTurnInbox';
 import { notifyFinalOutcome, runSendChain } from './sendChainExecution';
+import { CONVERSATION_BUSY_ERROR, CONVERSATION_GONE_ERROR } from '../chat/chatErrors';
 
 const log = getLogger();
-export const CONVERSATION_BUSY_ERROR = 'Forge: this conversation is still generating.';
-export const CONVERSATION_GONE_ERROR = 'Forge: the queued conversation is no longer open.'; // `RemoteQueueDrain.ts` answers this one with what to send next: "the queued conversation" is nothing on a handset.
 
 /** How the send was asked for, and what its caller wants from the settle. */
 export interface SendRequestMetadata {

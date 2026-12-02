@@ -13,7 +13,7 @@ import {
 } from '../linkify';
 import { MessageAttachments } from './MessageAttachments';
 import { formatMessageTimestamp } from '../messageTimestamp';
-import { parseChatMessage } from '../../../src/sidebar/chatMessageText';
+import { parseChatMessage } from '../../../src/chat/chatMessageText';
 
 const CopyIcon = (): React.ReactElement => (
   <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">

@@ -2,7 +2,7 @@ import type { AttachmentData } from './messageBridge';
 import type { ContentPart } from '../llm/types';
 import type { ConversationRuntime, SidebarRuntime } from './sessionSchema';
 import { MAX_CONVERSATIONS, newConversationId, opResetReportedContext } from './sessionSchema';
-import { UNTITLED_TITLE, type TitleSource } from './conversationTitle';
+import { UNTITLED_TITLE, type TitleSource } from '../chat/conversationTitle';
 import { upsertHistoryConversation } from './sessionPersistence';
 import { fenceTextAttachment } from './imageParts';
 import { displayPersistMessages } from './sessionProjections';

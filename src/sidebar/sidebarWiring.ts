@@ -56,9 +56,9 @@ import {
 } from '../agent/fileChangeReminder';
 import { randomUUID } from 'crypto';
 import { createSidebarPromptRouter, type SidebarPromptRouter } from './backgroundExitNotice';
-import { registerWorkerChatWake } from './workerChatWake';
+import { registerWorkerChatWake } from '../chat/workerChatWake';
 import { createTurnSpeedLedger, type TurnSpeedLedger } from '../sessions/turnSpeedTotals';
-import { unattendedConversations } from './unattendedConversations';
+import { unattendedConversations } from '../chat/unattendedConversations';
 import type { ArchivedSessions } from './ArchivedSessions';
 import { createConversationEvictionSignals } from './conversationEvictionSignals';
 import type { ConversationRetentionScheduler } from './ConversationRetentionScheduler';

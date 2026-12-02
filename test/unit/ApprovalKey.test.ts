@@ -22,8 +22,8 @@ import {
   validateRuleKey,
   type ApprovalKeyInput,
   type ApprovalRequirement,
-} from '../../src/sidebar/approvalKey';
-import type { ApprovalKeyContext } from '../../src/sidebar/approvalKeyGrammar';
+} from '../../src/approval/approvalKey';
+import type { ApprovalKeyContext } from '../../src/approval/approvalKeyGrammar';
 
 const HOME = 'C:/Users/someone';
 const WORKSPACE = 'N:/ws/project';

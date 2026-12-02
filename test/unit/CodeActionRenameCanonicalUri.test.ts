@@ -67,7 +67,7 @@ vi.mock('../../src/tools/workspaceEditApply', () => ({
   applyAndSaveWorkspaceEdit: mocks.applyAndSaveWorkspaceEdit,
 }));
 
-vi.mock('../../src/sidebar/approvalKeyGrammar', () => ({ commonFolderOf: vi.fn() }));
+vi.mock('../../src/approval/approvalKeyGrammar', () => ({ commonFolderOf: vi.fn() }));
 vi.mock('../../src/tools/trashRefusal', () => ({
   diagnoseTrashRefusal: vi.fn(),
   forgetTrashRefusal: vi.fn(),

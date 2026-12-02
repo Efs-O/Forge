@@ -7,7 +7,7 @@ import type { ForgeConfig } from '../../src/config/types';
 import type { ForgeInstructionsLoader } from '../../src/llm/ForgeInstructionsLoader';
 import { buildTemplateContext } from '../../src/sidebar/turnModelBehavior';
 import { injectTurnContext } from '../../src/sidebar/turnContext';
-import { withUnattendedRefusals } from '../../src/sidebar/unattendedConversations';
+import { withUnattendedRefusals } from '../../src/chat/unattendedConversations';
 import { PLAN_GUIDANCE } from '../../src/tools/planTools';
 
 // docs/plans/FORGE_TUNING_PLAN.md: prompt text that cost rounds and bought nothing.

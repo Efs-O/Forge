@@ -43,7 +43,7 @@ import {
   type ApprovalKeyContext,
   type CallApprovalKeys,
 } from './approvalKey';
-import type { ConversationRuntime } from './sessionTypes';
+import type { ConversationRuntime } from '../sidebar/sessionTypes';
 
 /** Environment for `approvalKey.ts`: this window's config, workspace and owner-only roots.
  *

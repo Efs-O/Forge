@@ -25,7 +25,7 @@ import type {
 } from '../../src/remote/types';
 import type { CompactionEvent } from '../../src/sidebar/CompactionService';
 import type { ForgeHostFacade } from '../../src/sidebar/ForgeHostFacade';
-import { CONVERSATION_BUSY_ERROR } from '../../src/sidebar/SendPipeline';
+import { CONVERSATION_BUSY_ERROR } from '../../src/chat/chatErrors';
 
 const tempDirs: string[] = [];
 

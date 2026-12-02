@@ -10,7 +10,7 @@ import type { ToolFailureTracker } from '../../src/tools/StripTools';
 import type { DiffDecorations } from '../../src/sidebar/DiffDecorations';
 import { ToolRegistry } from '../../src/tools/ToolRegistry';
 import { makeWebFetchTool } from '../../src/tools/fetchTool';
-import { unattendedConversations } from '../../src/sidebar/unattendedConversations';
+import { unattendedConversations } from '../../src/chat/unattendedConversations';
 import { partialToolPath } from '../../src/sidebar/toolCallProgress';
 import type { CliAgentDriver } from '../../src/cliAgents/CliAgentDriver';
 import type { AgentProgressEvent } from '../../src/sidebar/AgentProgress';

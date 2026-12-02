@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   IMAGE_SEARCH_THUMBNAILS_PREFIX,
   RENDERED_IMAGE_PREFIX,
-} from '../../src/sidebar/toolResultView';
+} from '../../src/tools/toolResultView';
 import type { ActivityGroupItem } from '../../webview-ui/src/activityRows';
 import type { AppMessage } from '../../webview-ui/src/messageOps';
 import { groupImages, toolImages } from '../../webview-ui/src/toolImages';

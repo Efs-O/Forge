@@ -10,7 +10,7 @@ import { repairTrailingPathSpace } from '../../src/tools/pathArgTrim';
 import { partialToolPath } from '../../src/sidebar/toolCallProgress';
 import { preflightToolCall } from '../../src/sidebar/toolCallPreflight';
 import { collectWrittenFiles } from '../../src/sidebar/compactionLedger';
-import { touchedFilePath } from '../../src/sidebar/toolResultView';
+import { touchedFilePath } from '../../src/tools/toolResultView';
 import { annotateRereads } from '../../src/agent/staleReadSupersede';
 import type { ChatMessage } from '../../src/llm/types';
 

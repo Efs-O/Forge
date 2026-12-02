@@ -4,7 +4,7 @@ import type { Memento } from 'vscode';
 import { z } from 'zod';
 import { getLogger } from '../util/logger';
 import { ConversationBodyStore } from './ConversationBodyStore';
-import { UNTITLED_TITLE } from './conversationTitle';
+import { UNTITLED_TITLE } from '../chat/conversationTitle';
 import {
   SESSION_KEY_V1,
   SESSION_KEY_V1_CORRUPT,

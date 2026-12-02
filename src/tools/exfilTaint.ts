@@ -41,7 +41,7 @@
  * first.
  */
 
-import { neverRanResult } from '../sidebar/toolResultView';
+import { neverRanResult } from './toolResultView';
 
 /** A tool row, as a conversation transcript holds it: the tool that produced it
  *  and the time it was produced. Structural, so this file needs no import of the

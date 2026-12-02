@@ -1,6 +1,6 @@
 import type { RemoteInboundDisposition, RemoteInboundEvent } from './types';
 import type { RemoteCommandContext } from './RemoteCommandHandler';
-import { approvalLinesForChat } from '../sidebar/chatApprovalRules';
+import { approvalLinesForChat } from '../approval/chatApprovalRules';
 
 /**
  * The owner-facing remote settings commands: `/clanker`, `/timeout`, and

@@ -9,13 +9,13 @@ import {
 } from './toolApprovalEvents';
 import type { ApprovalAnswerSource, ApprovalDecision, ApprovalOffer } from './approvalMessages';
 import type { ChatRuleApproval } from './chatRuleApproval';
-import type { AlwaysApprovalWriteResult } from './approvalPolicyRules';
+import type { AlwaysApprovalWriteResult } from '../approval/approvalPolicyRules';
 import { applyAlwaysProjectApproval } from './approvalProjectWriter';
 import { applyChatApprovalRule } from './approvalChatWriter';
 import {
   unattendedConversations,
   type UnattendedConversationRegistry,
-} from './unattendedConversations';
+} from '../chat/unattendedConversations';
 import {
   approvalCarryKey,
   type ApprovalGrantRecord,

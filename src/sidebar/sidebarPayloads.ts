@@ -21,7 +21,7 @@ import {
   displayTranscriptRowsById,
   tabMetasFromSession,
 } from './sessionProjections';
-import { describeModelPickerModel } from './ModelPickerGroups';
+import { describeModelPickerModel } from '../chat/modelPicker';
 import { reportedContextTokens } from '../util/contextBudget';
 import type { SessionTimeSnapshot } from '../vscode/SessionTimeStatusBar';
 import type { LiveStreamEstimate } from './LiveStreamMeter';

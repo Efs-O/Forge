@@ -15,11 +15,11 @@ import type { ConversationRuntime } from './sessionTypes';
 import type { CompactionSplit } from './compactionSplit';
 import type { PromptRunOptions } from './PromptRun';
 import {
-  COMPACTION_CHARS_PER_TOKEN,
   compactionBudget,
   withFirstRequestAllowance,
   type CompactionBudget,
 } from './compactionBudget';
+import { COMPACTION_CHARS_PER_TOKEN } from '../util/tokenEstimate';
 import { fitCompactionHostBlock } from './compactionHostFit';
 import { CompactionHostContext } from './compactionHostContext';
 import {

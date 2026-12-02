@@ -11,9 +11,9 @@
  * tell an agent's brief from a person's sentence without them — and the webview
  * decides what to show from them, never the host.
  */
-import type { TitleSource } from './conversationTitle';
+import type { TitleSource } from '../chat/conversationTitle';
 import type { AgentLinks } from '../agentMesh/links/chatAgentLinks';
-import type { MessagedChatRef } from './chatMessageText';
+import type { MessagedChatRef } from '../chat/chatMessageText';
 import type { RemoteOriginChannel } from '../remote/remoteInboundSchema';
 
 /** Tab row mirrored for host + webview. */

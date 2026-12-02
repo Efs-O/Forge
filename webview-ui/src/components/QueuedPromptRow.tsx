@@ -1,5 +1,5 @@
 import React from 'react';
-import { parseChatMessage } from '../../../src/sidebar/chatMessageText';
+import { parseChatMessage } from '../../../src/chat/chatMessageText';
 
 interface Props {
   text: string;

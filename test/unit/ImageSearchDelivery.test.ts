@@ -11,7 +11,7 @@ import type {
 import {
   IMAGE_SEARCH_THUMBNAILS_PREFIX,
   imageSearchThumbnails,
-} from '../../src/sidebar/toolResultView';
+} from '../../src/tools/toolResultView';
 import {
   FILE_DELIVERY_TURN_LIMIT,
   UserNotificationService,

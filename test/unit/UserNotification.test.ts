@@ -4,13 +4,12 @@ import * as path from 'path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   FILE_DELIVERY_TURN_LIMIT,
-  NOTIFY_IDLE_RESET_MS,
-  NOTIFY_TURN_LIMIT,
   UserNotificationService,
 } from '../../src/sidebar/UserNotificationService';
+import { NOTIFY_IDLE_RESET_MS, NOTIFY_TURN_LIMIT } from '../../src/chat/notifyLimits';
 import { makeNotifyUserTool } from '../../src/tools/uxTools';
 import { readOutboxItem, writeOutboxItem } from '../../src/jobs/JobOutbox';
-import { unattendedConversations } from '../../src/sidebar/unattendedConversations';
+import { unattendedConversations } from '../../src/chat/unattendedConversations';
 
 const unattendedOutboxDirs: string[] = [];
 

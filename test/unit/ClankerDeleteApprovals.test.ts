@@ -6,7 +6,7 @@ import { GateEventLog, type GateEventRow } from '../../src/sidebar/gateEventLog'
 import { ToolApprovalPolicyDenied } from '../../src/sidebar/toolApprovalOutcome';
 import { ToolApprovalService } from '../../src/sidebar/ToolApprovalService';
 import { approvalCallOptions } from '../../src/sidebar/approvalCallOptions';
-import { unattendedConversations } from '../../src/sidebar/unattendedConversations';
+import { unattendedConversations } from '../../src/chat/unattendedConversations';
 import { makeForgetTool } from '../../src/tools/memoryTools';
 import { makeManageJobsTool } from '../../src/tools/jobTools';
 import type { ToolApprovalMetadata } from '../../src/tools/toolContract';

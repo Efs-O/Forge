@@ -15,7 +15,7 @@ import { contextPercent, formatContextUsage, formatTokensShort } from '../../src
 import { formatSystemReport } from '../../src/system/formatSystemReport';
 import type { SystemReport } from '../../src/system/SystemReport';
 import type { RemoteInboundEvent } from '../../src/remote/types';
-import type { ModelPickerDescriptor } from '../../src/sidebar/ModelPickerGroups';
+import type { ModelPickerDescriptor } from '../../src/chat/modelPicker';
 import {
   renderRemoteHelpMenu,
   renderRemoteHelpSection,

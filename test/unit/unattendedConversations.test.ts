@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { unattendedConversations } from '../../src/sidebar/unattendedConversations';
+import { unattendedConversations } from '../../src/chat/unattendedConversations';
 
 describe('unattended conversation registry', () => {
   it('marks and removes one conversation without affecting another', () => {

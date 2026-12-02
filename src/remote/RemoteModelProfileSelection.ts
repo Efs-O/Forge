@@ -1,4 +1,4 @@
-import { modelPickerSelectionEntries } from '../sidebar/ModelPickerGroups';
+import { modelPickerSelectionEntries } from '../chat/modelPicker';
 import type { RemoteSelectionContext } from './RemoteSelectionPager';
 import { SELECTION_TTL_MS } from './RemoteSelectionConstants';
 import type { RemoteInboundEvent, RemoteInboundDisposition } from './types';

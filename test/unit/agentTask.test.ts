@@ -45,7 +45,7 @@ import { recoverInterruptedRuns, startTaskRunHeartbeat } from '../../src/jobs/ag
 import { openDiscussChat, resolveJobConversation } from '../../src/jobs/jobDiscuss';
 import { nextDueWithBackoff } from '../../src/jobs/backoff';
 import { UserQuestionService } from '../../src/sidebar/UserQuestionService';
-import { unattendedConversations } from '../../src/sidebar/unattendedConversations';
+import { unattendedConversations } from '../../src/chat/unattendedConversations';
 import { makeAskUserTool } from '../../src/tools/askUserTool';
 
 // ── Fakes ────────────────────────────────────────────────────────────────────
@@ -1849,7 +1849,7 @@ describe('AgentTaskRunner', () => {
     await runner.run(jobFile, false);
 
     // The marker is disposed in finally: the conversation is no longer unattended.
-    const { unattendedConversations } = await import('../../src/sidebar/unattendedConversations');
+    const { unattendedConversations } = await import('../../src/chat/unattendedConversations');
     const convId = (await store.load('agent-task'))!.state.conversation_id;
     // conversation_id was set by the runner; the marker was disposed.
     expect(convId).not.toBeNull();

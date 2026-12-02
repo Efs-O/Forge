@@ -7,7 +7,7 @@ import {
   attachmentMediaType,
   MAX_ATTACHMENTS_PER_PROMPT,
   MAX_ATTACHMENT_TOTAL_BYTES,
-} from '../../../src/sidebar/attachmentLimits';
+} from '../../../src/chat/attachmentLimits';
 
 export interface AttachmentsApi {
   attachments: AttachmentData[];

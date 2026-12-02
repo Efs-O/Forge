@@ -1,7 +1,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { z } from 'zod';
-import { isFailureResult } from '../sidebar/toolResultView';
+import { isFailureResult } from '../tools/toolResultView';
 import { readSessionLogRows } from '../sessions/sessionLogRows';
 import type { ForgeConfig } from '../config/types';
 import { resolveRequestModel } from '../config/ConfigResolver';

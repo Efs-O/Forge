@@ -27,7 +27,7 @@ import {
 } from '../../src/tools/backgroundExecutionTools';
 import { runningBackgroundExecutionsNotice, deliverBackgroundExitNotice, routeSidebarPrompt } from '../../src/sidebar/backgroundExitNotice';
 import type { MidTurnTellOrigin } from '../../src/agent/MidTurnInbox';
-import { unattendedConversations } from '../../src/sidebar/unattendedConversations';
+import { unattendedConversations } from '../../src/chat/unattendedConversations';
 // SendPipeline logs every turn through SessionLogger; mock it so this file's
 // cancelled-turn test does not write session files.
 vi.mock('../../src/sidebar/SessionLogger', () => ({

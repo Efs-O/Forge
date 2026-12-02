@@ -1,5 +1,5 @@
 import type { ForgeHostStatus } from '../sidebar/ForgeHostFacade';
-import { quoteTitle } from '../sidebar/chatMessageText';
+import { quoteTitle } from '../chat/chatMessageText';
 
 export interface ChatRef {
   id: string;

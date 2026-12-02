@@ -19,7 +19,7 @@
  *   on sender-name routing would interrupt whoever else holds that name.
  */
 
-import { clipMirroredPrompt } from '../sidebar/turnMirrorWiring';
+import { clipMirroredPrompt } from '../chat/mirroredPrompt';
 import {
   admissionStatusSentence,
   readPeerAcceptance,

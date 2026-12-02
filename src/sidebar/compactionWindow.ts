@@ -8,7 +8,7 @@
 
 import type { ChatMessage } from '../llm/types';
 import { contentPartCostChars } from '../util/contextBudget';
-import { COMPACTION_CHARS_PER_TOKEN } from './compactionBudget';
+import { COMPACTION_CHARS_PER_TOKEN } from '../util/tokenEstimate';
 import { renderLastReplyBlock } from './compactionLastReply';
 import { renderRecordedActionsBlock } from './compactionRecordedState';
 import { renderCompactionUserMessages } from './compactionUserContext';

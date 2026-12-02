@@ -4,7 +4,7 @@ import {
   attachmentLimitBytes,
   MAX_ATTACHMENTS_PER_PROMPT,
   MAX_ATTACHMENT_TOTAL_BYTES,
-} from './attachmentLimits';
+} from '../chat/attachmentLimits';
 
 function byteSize(attachment: AttachmentData): number {
   return attachment.mediaType.startsWith('image/')

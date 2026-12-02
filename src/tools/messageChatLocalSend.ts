@@ -19,8 +19,8 @@
  */
 
 import { recordSendRefusalForJobTurn } from '../jobs/agentTaskSendRefusals';
-import { clipMirroredPrompt } from '../sidebar/turnMirrorWiring';
-import { formatChatMirrorLine } from '../sidebar/chatMessageText';
+import { clipMirroredPrompt } from '../chat/mirroredPrompt';
+import { formatChatMirrorLine } from '../chat/chatMessageText';
 import { formatChatName, type ChatRef } from './chatMessageResolver';
 import {
   awaitMessageChatDelivery,

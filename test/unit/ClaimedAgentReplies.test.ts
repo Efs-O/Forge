@@ -19,7 +19,7 @@ import type { ForgeRequestOutcome } from '../../src/sidebar/turnOutcome';
 import {
   notifyConversationSettled,
   subscribeConversationSettled,
-} from '../../src/sidebar/workerChatWake';
+} from '../../src/chat/workerChatWake';
 import { createAgentBusMidTurnReplies } from '../../src/vscode/agentMessagingSetup';
 
 const sender: AgentSenderMetadata = {

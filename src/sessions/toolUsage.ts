@@ -2,7 +2,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { readSessionLogRows } from './sessionLogRows';
 import { writeFileAtomicSync } from '../util/atomicWrite';
-import { isFailureResult } from '../sidebar/toolResultView';
+import { isFailureResult } from '../tools/toolResultView';
 
 const MAX_DAYS = 30;
 
@@ -155,7 +155,7 @@ function workaroundTargets(command: unknown, scripts: Map<string, string>): stri
 }
 
 /** Whether this result says the call did not do its work. The prefixes have one
- *  owner, `isFailureResult` in `src/sidebar/toolResultView.ts`, so a refusal this
+ *  owner, `isFailureResult` in `src/tools/toolResultView.ts`, so a refusal this
  *  file does not know yet — the `unattended:` policy denial added 2026-11-03 —
  *  cannot be counted as a success here while the transcript counts it as a
  *  failure there. The `exit N` branch stays here: a zero-exit command is a

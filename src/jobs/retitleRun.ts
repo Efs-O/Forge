@@ -1,4 +1,4 @@
-import { TITLE_MAX_UNITS } from '../sidebar/conversationTitle';
+import { TITLE_MAX_UNITS } from '../chat/conversationTitle';
 import { getLogger } from '../util/logger';
 import { nextDue } from './schedule';
 import { nextDueWithBackoff } from './backoff';

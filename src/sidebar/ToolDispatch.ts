@@ -18,7 +18,12 @@ import { resolveWorkspacePath } from '../util/WorkspacePaths';
 import { capDisplayText } from '../tools/resultCap';
 import { describeDelete } from './deletePreview';
 import { rememberQuestionRecord } from './sessionQuestionRecords';
-import { isFailureResult, readPathArg, resultLabel, touchedFilePath } from './toolResultView';
+import {
+  isFailureResult,
+  readPathArg,
+  resultLabel,
+  touchedFilePath,
+} from '../tools/toolResultView';
 import type { PlanItem } from './sessionTypes';
 import type { QuestionAnswerRecord } from '../util/questionAnswers';
 import type { ChatRuleApproval } from './chatRuleApproval';
@@ -35,7 +40,7 @@ import { toolErrorText } from '../tools/toolErrorText';
 import { approvalCallOptions } from './approvalCallOptions';
 import { markConversationReadUntrusted } from '../tools/exfilTaint';
 import { noteToolCall } from '../agent/fileChangeReminder';
-import { unattendedConversations } from './unattendedConversations';
+import { unattendedConversations } from '../chat/unattendedConversations';
 import {
   dispatchWithParallelReads,
   type BufferedToolDispatchEffects,

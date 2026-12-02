@@ -15,7 +15,8 @@
 
 import { z } from 'zod';
 import type { RegisteredTool } from './ToolRegistry';
-import { PLAN_ITEM_MAX_CHARS, PLAN_MAX_ITEMS, type PlanItem } from '../sidebar/sessionTypes';
+import { PLAN_ITEM_MAX_CHARS, PLAN_MAX_ITEMS } from './planLimits';
+import type { PlanItem } from '../sidebar/sessionTypes';
 
 // The tool's own input schema, note D in docs/plans/STANDARD_TOOL_SHAPES_PLAN.md:
 // the model writes Codex's `plan: [{step, status}]`, and the handler maps it

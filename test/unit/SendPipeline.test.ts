@@ -23,7 +23,7 @@ import { MidTurnInbox } from '../../src/agent/MidTurnInbox';
 import {
   createWorkerChatWake,
   subscribeConversationSettled,
-} from '../../src/sidebar/workerChatWake';
+} from '../../src/chat/workerChatWake';
 import { getLogger } from '../../src/util/logger';
 
 function conversation(overrides: Partial<ConversationRuntime> = {}): ConversationRuntime {

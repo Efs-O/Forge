@@ -19,7 +19,7 @@ vi.mock('vscode', () => ({
 
 import type { HostToWebview } from '../../src/sidebar/messageBridge';
 import { ToolApprovalService, type ToolApprovalSink } from '../../src/sidebar/ToolApprovalService';
-import { unattendedConversations } from '../../src/sidebar/unattendedConversations';
+import { unattendedConversations } from '../../src/chat/unattendedConversations';
 import type { ToolApprovalCallOptions } from '../../src/sidebar/toolApprovalOutcome';
 import { makeShellTool } from '../../src/tools/shellTool';
 import { getBuiltinDenyList } from '../../src/tools/DenyList';

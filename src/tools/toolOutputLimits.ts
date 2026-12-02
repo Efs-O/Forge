@@ -1,5 +1,5 @@
 import type { ForgeConfig, LlamaServerConfig, ModelConfig, ModelProvider } from '../config/types';
-import { COMPACTION_CHARS_PER_TOKEN } from '../sidebar/compactionBudget';
+import { COMPACTION_CHARS_PER_TOKEN } from '../util/tokenEstimate';
 import { perSlotContext } from '../util/contextBudget';
 
 export interface ToolOutputLimits {

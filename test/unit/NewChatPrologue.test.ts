@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { inNewChatPrologueLock } from '../../src/sidebar/newChatPrologue';
+import { inNewChatPrologueLock } from '../../src/chat/newChatPrologue';
 
 /**
  * The lock both openers of a chat take: the agent bus's `--new`

@@ -6,7 +6,7 @@ import type * as vscode from 'vscode';
 import { openQuickInputs } from '../support/vscode';
 import { UserQuestionService } from '../../src/sidebar/UserQuestionService';
 import { makeAskUserTool } from '../../src/tools/askUserTool';
-import { unattendedConversations } from '../../src/sidebar/unattendedConversations';
+import { unattendedConversations } from '../../src/chat/unattendedConversations';
 import { FakeRemoteChannel } from '../support/FakeRemoteChannel';
 import { RemoteAuth } from '../../src/remote/RemoteAuth';
 import { RemoteController } from '../../src/remote/RemoteController';

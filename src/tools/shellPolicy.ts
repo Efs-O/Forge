@@ -16,7 +16,7 @@ import { argumentLooksComputed, secretDeclineHint } from './secretPaths';
 import { secretReadInStatements } from './shellSecretReads';
 import { statementNetworkProgram } from './shellNetworkPrograms';
 import { firstOwnerOnlyRedirect } from './ownerPathsShell';
-import { commonFolderOf } from '../sidebar/approvalKeyGrammar';
+import { commonFolderOf } from '../approval/approvalKeyGrammar';
 import { ownerOnlySetForGuard, ownerOnlyShellRule } from './shellOwnerRule';
 import { commandStartsElevation, scriptNestedCommands } from './shellScriptFiles';
 import { nestedShellCommands } from './shellNestedBlocks';

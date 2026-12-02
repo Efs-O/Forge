@@ -6,10 +6,10 @@ import type { ForgeInstructionsPin } from './forgeInstructionsPin';
 import { rebuildIndex } from '../agentMesh/links/chatAgentLinks';
 import type { HistoryArchive } from './HistoryArchive';
 import { persistedRetentionState, runtimeRetentionState } from './conversationRetentionState';
-import { seedChatHostApprovals } from './chatApprovalRules';
+import { seedChatHostApprovals } from '../approval/chatApprovalRules';
 import { openConversationsPersistenceFor, persistMemento } from './openConversationsPersistence';
 import { copyQuestionRecords } from './sessionQuestionRecords';
-import { UNTITLED_TITLE, deriveTitle } from './conversationTitle';
+import { UNTITLED_TITLE, deriveTitle } from '../chat/conversationTitle';
 import { chatMessagesFromSlim, slimPersistMessages } from './slimPersist';
 import {
   ACTIVE_ID_KEY,

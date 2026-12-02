@@ -23,7 +23,7 @@ import type { ForgeConfig } from '../../src/config/types';
 import { makeMessageChatTool, type MessageChatSidebar } from '../../src/tools/messageChatTool';
 import type { PeerWindow } from '../../src/tools/messageChatPeers';
 import type { ToolHandlerContext } from '../../src/tools/ToolRegistry';
-import { unattendedConversations } from '../../src/sidebar/unattendedConversations';
+import { unattendedConversations } from '../../src/chat/unattendedConversations';
 
 const IDLE = 'aaaa1111-1111-4111-8111-111111111111';
 const RUNNING = 'bbbb1111-1111-4111-8111-111111111111';

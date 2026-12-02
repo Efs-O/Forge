@@ -6,7 +6,7 @@ import { z } from 'zod';
 import { writeFileAtomicSync } from '../util/atomicWrite';
 import { getLogger } from '../util/logger';
 import { parseSessionLogRows, readSessionLogRows } from '../sessions/sessionLogRows';
-import { deriveTitle, type TitleSource } from './conversationTitle';
+import { deriveTitle, type TitleSource } from '../chat/conversationTitle';
 import { parseConversationBody } from './conversationBodyParse';
 import { conversationPersistedSchema, type ConversationPersisted } from './sessionSchema';
 import type { SlimPersistMessage } from './slimPersist';

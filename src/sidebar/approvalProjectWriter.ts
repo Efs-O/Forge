@@ -1,7 +1,7 @@
 /** Applies an owner's project-policy card decision and its one locked-file fallback. */
 import type { HostToWebview } from './messageBridge';
 import type { ApprovalOffer } from './approvalMessages';
-import type { AlwaysApprovalWriteResult } from './approvalPolicyRules';
+import type { AlwaysApprovalWriteResult } from '../approval/approvalPolicyRules';
 import { getLogger } from '../util/logger';
 
 export interface ProjectApprovalResolution {

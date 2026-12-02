@@ -31,7 +31,7 @@ import {
 import { pickAgentSession, type AgentSessionListers } from './linkAgentPicker';
 import { runCheckinReminderPicker } from './checkinReminderCommand';
 import { runChatModePicker } from './chatModeCommand';
-import { resetChatApprovals } from './chatApprovalRules';
+import { resetChatApprovals } from '../approval/chatApprovalRules';
 import {
   handleApprovalsSlashCommand,
   resetApprovalsForConversation,

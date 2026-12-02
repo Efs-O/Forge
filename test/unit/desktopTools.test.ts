@@ -3,7 +3,7 @@
  * cloud monitor approval, and the non-win32 platform gate (B7).
  */
 import { describe, it, expect } from 'vitest';
-import { screenshotPath } from '../../src/sidebar/toolResultView';
+import { screenshotPath } from '../../src/tools/toolResultView';
 import { makeDesktopTools } from '../../src/tools/desktop/desktopTools';
 import type { ForgeConfig } from '../../src/config/types';
 

@@ -3,7 +3,7 @@ import {
   imageSearchThumbnails,
   renderedImagePath,
   screenshotPath,
-} from '../../src/sidebar/toolResultView';
+} from '../../src/tools/toolResultView';
 import type { ActivityGroupItem } from './activityRows';
 import { stepTools } from './activityRows';
 import type { AppMessage } from './messageOps';

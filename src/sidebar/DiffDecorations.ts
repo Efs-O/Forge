@@ -1,6 +1,6 @@
 import * as fs from 'fs';
 import * as vscode from 'vscode';
-import { computeDiff } from './DiffUtils';
+import { computeDiff } from '../util/DiffUtils';
 
 const MAX_DECORATED_LINES = 300;
 

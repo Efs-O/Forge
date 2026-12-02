@@ -10,7 +10,7 @@ import { RemoteOutboxDelivery } from '../../src/remote/RemoteOutboxDelivery';
 import { RemoteRequestStore } from '../../src/remote/RemoteRequestStore';
 import { QUEUED_ACK_DELETE_SECONDS } from '../../src/remote/TelegramAcknowledgement';
 import type { RemoteRequestRecord } from '../../src/remote/types';
-import { CONVERSATION_GONE_ERROR } from '../../src/sidebar/SendPipeline';
+import { CONVERSATION_GONE_ERROR } from '../../src/chat/chatErrors';
 import type { ForgeHostFacade } from '../../src/sidebar/ForgeHostFacade';
 
 /**

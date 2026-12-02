@@ -2,7 +2,7 @@ import * as vscode from 'vscode';
 import type { SidebarProviderEvents } from './providerEvents';
 import type { ToolApprovalRequestEvent, ToolApprovalSink } from './ToolApprovalService';
 import type { UserQuestionSink } from './UserQuestionService';
-import { displayTitle } from './conversationTitle';
+import { displayTitle } from '../chat/conversationTitle';
 
 const HIDDEN_TURN_ALERT_MS = 60_000;
 

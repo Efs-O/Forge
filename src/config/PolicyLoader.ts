@@ -11,7 +11,7 @@ import {
   policyKeyList,
 } from './policySchema';
 import { ENGINE_EXEC_FIELDS } from './engineSchema';
-import { validateRuleKey, type ApprovalKeyContext } from '../sidebar/approvalKey';
+import { validateRuleKey, type ApprovalKeyContext } from '../approval/approvalKey';
 
 /**
  * Reading and checking `~/.forge/policy.yaml` — the owner's file, beside the

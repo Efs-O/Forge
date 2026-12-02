@@ -20,7 +20,7 @@ import type { HostToWebview } from '../../src/sidebar/messageBridge';
 import { ToolApprovalService, type ToolApprovalSink } from '../../src/sidebar/ToolApprovalService';
 import { approvalCallOptions } from '../../src/sidebar/approvalCallOptions';
 import type { ToolApprovalCallOptions } from '../../src/sidebar/toolApprovalOutcome';
-import { unattendedConversations } from '../../src/sidebar/unattendedConversations';
+import { unattendedConversations } from '../../src/chat/unattendedConversations';
 import { ToolApprovalRefusal } from '../../src/tools/toolContract';
 import { makeShellTool } from '../../src/tools/shellTool';
 import { getBuiltinDenyList } from '../../src/tools/DenyList';

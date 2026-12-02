@@ -1,4 +1,4 @@
-import { formatChatMessage } from '../sidebar/chatMessageText';
+import { formatChatMessage } from '../chat/chatMessageText';
 import { formatChatId, formatChatList, type ChatRef } from './chatMessageResolver';
 
 /** Add the actionable list to a message_chat refusal. */

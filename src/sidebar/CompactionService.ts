@@ -18,7 +18,8 @@ import type {
 import { logAttemptSafely, runCompactionWithPolicy } from './compactionAttemptPolicy';
 import { compactionRefusalNotice } from './compactionRefusal';
 import { capSummary, unusableSummaryReason } from './compactionPrompt';
-import { COMPACTION_CHARS_PER_TOKEN, compactionBudget } from './compactionBudget';
+import { compactionBudget } from './compactionBudget';
+import { COMPACTION_CHARS_PER_TOKEN } from '../util/tokenEstimate';
 import {
   CompactionFailure,
   compactionFailureCategory,

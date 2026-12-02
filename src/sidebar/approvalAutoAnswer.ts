@@ -22,7 +22,7 @@
  * still the only answer available.
  */
 import type { ToolApprovalAutoApprovedEvent } from './toolApprovalEvents';
-import type { UnattendedConversationRegistry } from './unattendedConversations';
+import type { UnattendedConversationRegistry } from '../chat/unattendedConversations';
 import { unattendedFlaggedExitDetails, unattendedTaintGateDetails } from './untrustedExitPolicy';
 import {
   ClankerDenyListRedirect,

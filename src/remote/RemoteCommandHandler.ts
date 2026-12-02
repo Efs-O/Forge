@@ -11,7 +11,7 @@ import type {
 } from './types';
 import type { ModelSpeedSnapshot } from './remoteModelSpeed';
 import { QUEUED_ACK_DELETE_SECONDS } from './TelegramAcknowledgement';
-import type { ModelPickerDescriptor } from '../sidebar/ModelPickerGroups';
+import type { ModelPickerDescriptor } from '../chat/modelPicker';
 import { PowerControl } from '../system/PowerControl';
 import { handleRemotePowerCommand } from './RemotePowerCommands';
 import { handleRemoteJobCommand } from './RemoteJobCommands';

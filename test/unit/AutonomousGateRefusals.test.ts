@@ -28,7 +28,7 @@ vi.mock('vscode', () => {
 import * as vscode from 'vscode';
 import type { HostToWebview } from '../../src/sidebar/messageBridge';
 import { ToolApprovalService } from '../../src/sidebar/ToolApprovalService';
-import { unattendedConversations } from '../../src/sidebar/unattendedConversations';
+import { unattendedConversations } from '../../src/chat/unattendedConversations';
 import { approvedHostsFor, clearConversationHostApprovals } from '../../src/tools/fetchHostApprovals';
 import {
   clearConversationSecretState,

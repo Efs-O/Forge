@@ -2,15 +2,15 @@ import * as path from 'path';
 import type { ForgeConfig } from '../config/types';
 import type { JobStore } from '../jobs/JobStore';
 import { availableProfilesFor, mergeGroupsIntoModel } from '../config/ConfigResolver';
-import { describeModelPickerModel } from '../sidebar/ModelPickerGroups';
+import { describeModelPickerModel } from '../chat/modelPicker';
 import { RemoteAttachmentStore } from './RemoteAttachmentStore';
-import type { ModelPickerDescriptor } from '../sidebar/ModelPickerGroups';
+import type { ModelPickerDescriptor } from '../chat/modelPicker';
 import { resolveWorkspaceAliases, type WorkspaceAliasTarget } from './RemoteWorkspaceDiscovery';
 import { workspaceIdFor } from './RemoteWorkspaceHandoff';
 import type { WorkspaceSwitchModeChoice } from './types';
 import { createRemoteModelSpeedReader } from './remoteModelSpeed';
-import { approvalEnvFor } from '../sidebar/chatApprovalRules';
-import { approvalPolicyLinesForWorkspace } from '../sidebar/approvalPolicyRules';
+import { approvalEnvFor } from '../approval/chatApprovalRules';
+import { approvalPolicyLinesForWorkspace } from '../approval/approvalPolicyRules';
 import { checkMediaSetup } from '../media/mediaSetupCheck';
 
 /**

@@ -26,9 +26,9 @@ import { backgroundExecutionManager } from '../tools/BackgroundExecutionManager'
 import { abortInFlightRelays } from '../agentMesh/links/agentToAgentRelay';
 import { buildAgentRouteDeps } from './agentRouteDeps';
 import type { ForgeRequestOutcome } from '../sidebar/turnOutcome';
-import { subscribeConversationSettled } from '../sidebar/workerChatWake';
+import { subscribeConversationSettled } from '../chat/workerChatWake';
 import { getLogger } from '../util/logger';
-import { unattendedConversations } from '../sidebar/unattendedConversations';
+import { unattendedConversations } from '../chat/unattendedConversations';
 
 const log = getLogger();
 
