@@ -48,7 +48,15 @@ describe('tools follow the active work folder', () => {
       expect(listing).toContain('work.txt');
       expect(listing).not.toContain('window.txt');
 
-      const find = makeFindFilesTool();
+      // A stand-in for ripgrep (CI runners have no `rg`) that lists the
+      // `.txt` files in the folder it was started in, so the result shows
+      // which folder find_files ran in.
+      const fakeRg = path.join(root, 'fake-rg.js');
+      fs.writeFileSync(
+        fakeRg,
+        "process.stdout.write(require('fs').readdirSync(process.cwd()).filter((f) => f.endsWith('.txt')).join('\\n'));",
+      );
+      const find = makeFindFilesTool(() => ({ command: process.execPath, argsPrefix: [fakeRg] }));
       const found = await find.handler({ pattern: '**/*.txt' });
       expect(found).toBe('work.txt');
     });
