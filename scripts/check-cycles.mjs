@@ -252,13 +252,21 @@ export function buildRuntimeImportGraph(rootDir) {
  * file whose path starts with `from` may not import a file whose path starts
  * with `to` — statically or dynamically.
  *
- * It ships empty on purpose. The `tools/` -> `sidebar/` and `remote/` ->
- * `sidebar/` rules land with phase 1a, once those files have moved out of
- * `sidebar/`; writing them here first would fail CI between the two lanes.
+ * The two rules below are phase 1a of docs/plans/MAINTAINABILITY_PLAN.md: the
+ * host drives the tools and the remote controller, so neither may reach back
+ * into `sidebar/` at runtime. Anything from `sidebar/` that both directions
+ * need moves out — `src/chat/`, `src/approval/`, `src/util/`, `src/tools/`.
  *
  * @type {{ from: string, to: string, why: string }[]}
  */
-export const FORBIDDEN_EDGES = [];
+export const FORBIDDEN_EDGES = [
+  { from: 'tools/', to: 'sidebar/', why: 'the host uses the tools, never the reverse' },
+  {
+    from: 'remote/',
+    to: 'sidebar/',
+    why: 'remote drives the host through its facade, never its internals',
+  },
+];
 
 /**
  * A rule prefix always names a folder, so a rule written `sidebar` is read as

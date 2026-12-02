@@ -61,8 +61,9 @@ overlaps with an existing owner, extend the owner instead.
 | Shared typed/background/tool prompt delivery router | `src/sidebar/backgroundExitNotice.ts` |
 | Tool-authored prompt entry into the shared router | `src/sidebar/SidebarProvider.ts` |
 | Send admission: conversation choice, busy refusal, model resolution, chain reservation | `src/sidebar/SendPipeline.ts` |
+| The two send refusal strings a remote caller answers back to the handset | `src/chat/chatErrors.ts` |
 | Running a reserved chain: turn loop, continuations, tell disposition, end-of-turn wake | `src/sidebar/sendChainExecution.ts` |
-| Per-conversation chain-settled listeners + worker-chat end-of-turn wake | `src/sidebar/workerChatWake.ts` |
+| Per-conversation chain-settled listeners + worker-chat end-of-turn wake | `src/chat/workerChatWake.ts` |
 | Per-conversation session-log lifecycle, event routing and cursor flush | `src/sidebar/SessionLogCoordinator.ts` |
 | /reindex progress interaction                        | `src/sidebar/reindexCommand.ts`          |
 | Primary turn + streaming lifecycle                   | `src/sidebar/AgentLoop.ts`               |
@@ -100,13 +101,14 @@ overlaps with an existing owner, extend the owner instead.
 | What a non-user approval means (outcome shape, decline text, denial errors) | `src/sidebar/toolApprovalOutcome.ts` |
 | The approval card contract (request/resolved events, sink, the confirmRequest message) | `src/sidebar/toolApprovalEvents.ts` |
 | Which chats have read a secret (the flag a later fetch pays for) | `src/tools/exfilTaint.ts` |
-| Unattended conversation registry                      | `src/sidebar/unattendedConversations.ts` |
+| Unattended conversation registry                      | `src/chat/unattendedConversations.ts` |
 | Agent question: local box + remote answer            | `src/sidebar/UserQuestionService.ts`     |
 | Question numbering, reply parsing, answer format     | `src/util/questionAnswers.ts`            |
 | Shared question option selection rules | `src/util/questionPicks.ts` |
 | `ask_user` schema and tool handoff | `src/tools/askUserTool.ts` |
 | System browser launch for `open_url_in_browser` | `src/tools/systemBrowser.ts` |
 | Agent notification: toast + remote fan-out           | `src/sidebar/UserNotificationService.ts` |
+| Per-turn notification budget (the burst cap and the quiet reset) | `src/chat/notifyLimits.ts` |
 | Model residency polling timer                        | `src/sidebar/ResidencyPoller.ts`         |
 | Timed pause for the agent loop                       | `src/tools/waitTool.ts`                  |
 | Model-set elapsed-time check-in tool                 | `src/tools/setCheckinTool.ts`            |
@@ -161,6 +163,7 @@ overlaps with an existing owner, extend the owner instead.
 | Compaction state contract and one-shot resume-note text | `src/sidebar/compactionTypes.ts` |
 | Working-tree snapshot for a compaction               | `src/sidebar/repoSnapshot.ts`            |
 | Agent task plan tool + plan rendering                | `src/tools/planTools.ts`                 |
+| Plan item bounds (`PLAN_MAX_ITEMS`, `PLAN_ITEM_MAX_CHARS`) | `src/tools/planLimits.ts` |
 | Volatile turn context (file, plan, remote, compaction resume note)           | `src/sidebar/turnContext.ts`             |
 | Prompt KV-cache reuse stats from `usage`             | `src/llm/promptCacheStats.ts`            |
 | Webview HTML builder                                 | `src/sidebar/WebviewBuilder.ts`          |
@@ -191,7 +194,7 @@ overlaps with an existing owner, extend the owner instead.
 | `message_chat` schema, config-gated advertisement, and list/send dispatch | `src/tools/messageChatTool.ts` |
 | `message_chat` delivery caps, new/steer actions, and steering guards | `src/tools/messageChatActions.ts` |
 | `message_chat` local send: send/idle-wake caps, unclaimed guard, delivery wait, mirror lines, result sentences | `src/tools/messageChatLocalSend.ts` |
-| Chat-to-chat message text: header format/parse (incl. 0.17.73-74 legacy), short titles, Telegram mirror lines | `src/sidebar/chatMessageText.ts` |
+| Chat-to-chat message text: header format/parse (incl. 0.17.73-74 legacy), short titles, Telegram mirror lines | `src/chat/chatMessageText.ts` |
 | Solo/multi chat mode for Strata launchers and llama.cpp slots | `src/config/ChatMode.ts` |
 | Effective llama.cpp request-slot count shared by pool and chat mode | `src/backend/parallelCapacity.ts` |
 | `message_chat` reference resolution and chat-list formatting | `src/tools/chatMessageResolver.ts` |
@@ -206,7 +209,7 @@ overlaps with an existing owner, extend the owner instead.
 | `AgentRoutesDeps` + `AgentRelayResult` (the route dependency contract) | `src/backend/agentRoutesDeps.ts` |
 | Copilot one-shot CLI argv and output parsing | `src/cliAgents/adapters/copilotAdapter.ts` |
 | Antigravity (`agy`) one-shot CLI argv and JSON output parsing | `src/cliAgents/adapters/antigravityAdapter.ts` |
-| Conversation titles: placeholder + derive + `title_source` | `src/sidebar/conversationTitle.ts`       |
+| Conversation titles: placeholder + derive + `title_source` | `src/chat/conversationTitle.ts`       |
 | Host-facing conversation summary (title, counts, `titleSource`) | `src/sidebar/hostConversationSummary.ts` (types in `ForgeHostFacade.ts`) |
 | Image content parts: count/strip/age out             | `src/sidebar/imageParts.ts`              |
 | Missing-image notices to the user                    | `src/sidebar/imageNotices.ts`            |
@@ -232,12 +235,12 @@ overlaps with an existing owner, extend the owner instead.
 | "Open this in the editor" message shapes             | `src/sidebar/openMessages.ts`            |
 | Queued-chip message shapes (Cancel, Send now)        | `src/sidebar/tellMessages.ts`            |
 | Model-picker message shapes (labels, residency)      | `src/sidebar/modelMessages.ts`           |
-| Model-picker groups + their order (presentation only) | `src/sidebar/ModelPickerGroups.ts`       |
-| Diff shapes, `fileDiff`, `diffStats`, checkpoint stats | `src/sidebar/diffMessages.ts`            |
+| Model-picker groups + their order (presentation only) | `src/chat/modelPicker.ts`       |
+| Diff shapes, `fileDiff`, `diffStats`, checkpoint stats | `src/util/diffMessages.ts`            |
 | Checkpoint bar net stats (snapshot vs disk)          | `src/sidebar/checkpointStats.ts`         |
 | Chat attachment bytes on disk (thumbnails)           | `src/sidebar/ChatAttachmentStore.ts`     |
 | In-editor green/red diff decorations                 | `src/sidebar/DiffDecorations.ts`         |
-| Diff computation + unified-diff parsing              | `src/sidebar/DiffUtils.ts`               |
+| Diff computation + unified-diff parsing              | `src/util/DiffUtils.ts`               |
 | Per-call diff-card base (file before one tool call) | `src/sidebar/callDiffBase.ts`            |
 | Session transcript logging (~/.forge)                | `src/sidebar/SessionLogger.ts`           |
 | The gate ledger: one `gate` row per card, timeout, guard refusal | `src/sidebar/gateEventLog.ts` |
@@ -299,7 +302,7 @@ overlaps with an existing owner, extend the owner instead.
 | Message list ops + session-sync reconciliation  | `webview-ui/src/messageOps.ts`                  |
 | Webview state shape, selectors, action union    | `webview-ui/src/appState.ts`                    |
 | Render-time path/URL linkification              | `webview-ui/src/linkify.ts`                     |
-| Tool result labelling + who-approved prefix for the transcript | `src/sidebar/toolResultView.ts` |
+| Tool result labelling + who-approved prefix for the transcript | `src/tools/toolResultView.ts` |
 | Checkpoint review (virtual pre-turn documents)  | `src/sidebar/CheckpointReview.ts`               |
 | Undo-history depth cap + review snapshots       | `src/checkpoint/checkpointHistory.ts`           |
 | Attachment tray/tile styles (composer)          | `webview-ui/styles/attachments.css`             |
@@ -389,6 +392,7 @@ overlaps with an existing owner, extend the owner instead.
 | Telegram Send now receipt callbacks + registry | `src/remote/TelegramSendNowButton.ts`            |
 | Promote a queued request from its receipt      | `src/remote/remoteSendNow.ts`                    |
 | Turn outcome echoed to bound chats            | `src/sidebar/turnMirrorWiring.ts`               |
+| Clip limit for a prompt mirrored to a bound chat      | `src/chat/mirroredPrompt.ts`            |
 | Live progress message for a sidebar turn      | `src/remote/remoteHostProgress.ts`              |
 | Remote turn progress (event routing, footer state, out-of-band sends) and pure status-footer rendering | `src/remote/RemoteAgentProgress.ts`, `src/remote/remoteProgressRender.ts` |
 | Remote Stop action resolution                  | `src/remote/RemoteStopActions.ts`              |
@@ -839,13 +843,13 @@ overlaps with an existing owner, extend the owner instead.
 | Both chat flags (a secret read, outside content) and the transcript re-derivation that fails CLOSED | `src/tools/exfilTaint.ts` |
 | The tool contract: what a registered tool declares (`untrustedResult`, `reachesOut`, `cardTextOnly`, `approvalKey`) | `src/tools/toolContract.ts` |
 | Which shell command reaches a host (`networkReaching`, additive to the classification) | `src/tools/shellPolicy.ts` |
-| The approval key: what a gated call has to be allowed to do, and the fail-closed rule that leaves it unkeyable | `src/sidebar/approvalKey.ts` |
-| The key grammar: how a path compares, what a rule is allowed to name, whether a rule covers a requirement | `src/sidebar/approvalKeyGrammar.ts` |
-| Human-readable names for approval keys | `src/sidebar/approvalKeyWords.ts` |
-| The chat's approval rules: what may be stored, the fetch-store split for `net:`, and what clears them | `src/sidebar/chatApprovalRules.ts` |
+| The approval key: what a gated call has to be allowed to do, and the fail-closed rule that leaves it unkeyable | `src/approval/approvalKey.ts` |
+| The key grammar: how a path compares, what a rule is allowed to name, whether a rule covers a requirement | `src/approval/approvalKeyGrammar.ts` |
+| Human-readable names for approval keys | `src/approval/approvalKeyWords.ts` |
+| The chat's approval rules: what may be stored, the fetch-store split for `net:`, and what clears them | `src/approval/chatApprovalRules.ts` |
 | The chat-rule decision: one gated call in, one verdict out, and the `allow`/`always` writes that follow the owner's click | `src/sidebar/chatRuleApproval.ts` |
 | Chat approval write result and owner-facing message | `src/sidebar/approvalChatWriter.ts` |
-| Owner policy approval matching, unattended allow lists and `/approvals` policy rows | `src/sidebar/approvalPolicyRules.ts` |
+| Owner policy approval matching, unattended allow lists and `/approvals` policy rows | `src/approval/approvalPolicyRules.ts` |
 | Current-window policy rules after an owner click | `src/sidebar/approvalPolicySession.ts` |
 | “Always in this project” write and locked-policy behavior | `src/sidebar/approvalProjectWriter.ts` |
 | Where a chat's Clanker flag lives (its record), the pair the queue reads and writes, and what `/clear` clears | `src/sidebar/chatClanker.ts` |
