@@ -568,6 +568,8 @@
     "check:mocks": "node scripts/check-mocks.mjs",
     "check:owners": "node scripts/check-owners.mjs",
     "check:changed": "node scripts/check-changed.mjs",
+    "check:comment-diet": "node scripts/comment-diet-check.mjs",
+    "comment:report": "node scripts/comment-report.mjs",
     "check:push": "node scripts/check-push.mjs",
     "canary": "node scripts/canary.mjs",
     "ab:compaction": "node scripts/compaction-ab.mjs",
