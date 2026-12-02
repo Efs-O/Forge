@@ -1,17 +1,4 @@
-/**
- * The status-bar and turn-counter events `extension.ts` hands the sidebar.
- *
- * Extracted from `extension.ts` (2026-10-29, lane F2: that file had reached the
- * 500-line gate this repo lints, and wiring the skills service into it needed a
- * real seam first). These five events are one concern — what the user sees in the
- * bar and in the notification budget while a turn runs — and they were the
- * largest inline literal in `activate()`.
- *
- * `refreshSessionTime` and `followSessionTime` are passed as thunks, not values:
- * `extension.ts` reassigns both `let`s after this is called (the sidebar's own
- * wiring installs the real ones), so a value captured here would freeze the
- * no-op initialisation and the bar would never update.
- */
+/** Wires status-bar and turn-counter events; session-time callbacks are thunks because extension setup replaces their initial no-ops. */
 import type { SidebarProviderEvents } from './AgentLoop';
 
 export interface StatusBarTurnEventDeps {

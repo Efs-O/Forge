@@ -13,10 +13,7 @@ export type PlanStatus = (typeof PLAN_STATUSES)[number];
  * Statuses a model writes that mean a canonical one: accepted at the door and
  * stored as the canonical spelling.
  *
- * GLM-5.3 sent `in_progress` in two chats on 2026-11-02, and one of them paid
- * three refused calls before it found the word the schema wanted. A refusal that
- * costs a round and changes nothing about the plan is friction the tool can
- * simply not create. The list is two entries, not a synonym table: `doing`,
+ * Accept only the explicit aliases; this is not a synonym table, so `doing`,
  * `ongoing` and `complete` still get the refusal that names the three, because a
  * word the model invented is a guess about which state it meant, and a ledger
  * that silently maps a guess is a ledger no reader can trust.

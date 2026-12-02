@@ -2,18 +2,7 @@
  * The gate record: one `gate` row in the session transcript for every approval
  * card and every guard refusal.
  *
- * Why it exists is a measured fact, not a hunch. The weekend sweep over the 32
- * session logs written since 2026-10-31 (`docs/reports/security-sweep-2026-11-02/`)
- * found 161 tool failures and could attribute them to causes — 17 owner-only
- * guard refusals, 16 atomic-rename collisions, 14 outside-workspace refusals,
- * 6 drive paths the sandbox read as another OS, 1 host gate — but it could not
- * count a single approval card. Cards and their waits are in no durable record:
- * the session log has no row for them (a census of every key over 20,045 rows
- * shows none), Forge's own 86 VS Code log files contain zero approval lines,
- * and VS Code rotates its logs, so the Saturday set was already gone when the
- * sweep ran. The plan's first step was "measure the gates, then order the
- * removals by cost", and that step cannot be taken from history. This is the
- * ledger that makes it possible from now on.
+ * It makes approval cards and guard refusals visible in session logs for later review.
  *
  * Two sources, one row shape, deliberately:
  * - `GateEventLog` is a `ToolApprovalSink`, so it sees the cards the queue

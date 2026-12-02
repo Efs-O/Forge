@@ -12,9 +12,7 @@ import type { ForgeConfig } from '../config/types';
 /**
  * The chat header's 🔗 button and `/link`: after the kind is picked, list the
  * sessions of that kind that belong to this workspace folder, newest first, so
- * the owner picks a name instead of hunting for a 32-character id (owner
- * feedback, 2026-10-27: "if I want to link it to a Claude session I have to
- * somehow find the 329402309fhksk… number"). The raw-id path stays as the last
+ * the owner picks a name instead of hunting for a session id. The raw-id path stays as the last
  * item, because a session this list cannot see — a past Claude transcript, or
  * one started in another folder — can still be linked by id.
  *

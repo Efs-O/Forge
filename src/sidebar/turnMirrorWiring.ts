@@ -23,9 +23,7 @@ export interface TurnMirrorWiring {
    */
   endProgress: (conversationId: string, outcome: 'ok' | 'error' | 'stopped') => void;
   /**
-   * True when the post-turn auto-compaction will pick this failure up and
-   * resume it. Telling the user "nothing further is running" and then resuming
-   * a minute later is what made the 2026-09-15 Telegram thread contradict itself.
+   * True when post-turn auto-compaction will resume this failure, so notifications can avoid contradicting the later resume.
    */
   willAutoResume?: (failureMessage: string) => boolean;
   /**

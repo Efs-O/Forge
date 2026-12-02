@@ -37,9 +37,7 @@ export function extractToolDetail(argsJson: string): string {
         : target;
     }
     const paths = args['paths'];
-    // `delete_file` takes one `path` since 2026-11-28, so this array belongs to
-    // the git tools (`stage`, `restore_file`); a malformed call may still send a
-    // string, which is kept visible as supplied.
+    // This array belongs to git tools (`stage`, `restore_file`); malformed strings stay visible as supplied.
     if (typeof paths === 'string') return paths;
     if (Array.isArray(paths)) {
       const targets = paths
@@ -60,9 +58,7 @@ export function extractToolDetail(argsJson: string): string {
       // quoting it hid the `cd … &&` prefix from the webview's label shortener.
       return [cmd, ...commandArgs.map(displayArgument)].join(' ');
     }
-    // `ask_user` names its text `question` inside `questions[]` since 2026-11-28;
-    // a saved call from before that carries `prompt` at the top level or in each
-    // entry, so the old rows still show their question.
+    // Persisted calls may carry `prompt` at the top level or in each entry, so keep those question labels readable.
     const questions = args['questions'];
     if (Array.isArray(questions)) {
       const first = questions[0];

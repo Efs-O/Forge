@@ -149,12 +149,7 @@ function replacementPrompt(ctx: PromptRunContext, options: PromptRunOptions): st
 /**
  * `max_tokens` for a run that asked for `outputTokens` of prose.
  *
- * Thinking spends from the same budget, so the model's reasoning reserve is
- * added on top. A cloud model has no `--reasoning-budget` to read that reserve
- * from, and its thinking is unbounded: on 2026-09-22 Cerebras Qwen spent all
- * 3,072 tokens of every compaction summary thinking, wrote nothing, and
- * auto-compaction retried it every round. A thinking model with no reserve gets
- * its own configured output cap instead, when that is larger.
+ * Thinking uses the same output budget, so add the reasoning reserve. Cloud models lack a configured reserve; use their output cap when larger.
  */
 function outputBudget(
   model: ReturnType<typeof resolveRequestModel>,

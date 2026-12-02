@@ -180,9 +180,7 @@ export function wireSidebar(host: SidebarHost, parts: SidebarParts): SidebarRunt
   const elapsedTimeNote = new ElapsedTimeNote(
     () => host.getConfig().elapsed_time_note?.after_minutes,
   );
-  // Forge's other mid-turn tell: a file this chat read that changed on disk
-  // since. On unless the owner writes `file_changed: false` — an opt-in would
-  // simply never get turned on (owner, 2026-11-20).
+  // File-change reminders default on; the owner can disable them with `file_changed: false`.
   setFileChangeReminderEnabled(() => fileChangedReminderEnabledFor(host.getConfig()));
 
   // One sum per conversation, opened and closed by `wireTurnMirror` below: the
