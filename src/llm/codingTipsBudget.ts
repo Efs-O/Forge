@@ -16,19 +16,13 @@
  * `CodingTipsInjection.test.ts` now pins the relationship.
  */
 
-/** The table's shape, pinned by `CodingTipsDoc.test.ts` for both tables (the
- *  line cap counts lines outside `## FORGE_TOOLS`, whose rows are capped per
- *  tool) and used here to size both allowances. Raised from 200 characters per entry
- *  on 2026-11-16: entries were being cut to fit, and the part that went first
- *  was "what to write instead". */
+/** The table's shape, pinned by `CodingTipsDoc.test.ts` and used to size both
+ *  allowances. */
 export const TIPS_TABLE_MAX_LINES = 180;
 export const TIPS_ENTRY_MAX_CHARS = 300;
 
-/** Room for a table of the largest legal shape: every line a full entry plus
- *  its newline, and about 10% more for multi-byte characters (`→` is 3 bytes),
- *  since the allowances are clamped in UTF-8 bytes. Before 2026-11-16 the
- *  project allowance was 16,000 while the test allowed about 36 KB of table, so
- *  the loader silently cut a table the test called legal. */
+/** Room for the largest legal table plus 10% for multi-byte characters; the
+ *  allowances are clamped in UTF-8 bytes. */
 const FULL_TABLE_ALLOWANCE = 60_000;
 
 /** The shipped table is the vendor's: it gets room for the whole list. */
@@ -37,10 +31,7 @@ export const SHIPPED_TIPS_ALLOWANCE = FULL_TABLE_ALLOWANCE;
 /** The project table grows one line per recorded mistake; it gets the same room. */
 export const PROJECT_TIPS_ALLOWANCE = FULL_TABLE_ALLOWANCE;
 
-/** What `loadCodingTips` adds AROUND the two tables: the shipped heading, the
- *  project heading, the duplicate note, and the blank lines between parts. The
- *  allowances alone are not the block: measured 2026-11-15, a block at both
- *  allowances is 48,163 characters — 163 more than the two allowances together. */
+/** Space for headings, the duplicate note, and blank lines around both tables. */
 export const TIPS_BLOCK_HEADROOM_CHARS = 1_024;
 
 /** The ceiling a pinned tips block may hold: the largest block `loadCodingTips`
