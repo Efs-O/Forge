@@ -1,5 +1,10 @@
 # Forge — Recent Changes
 
+## 0.17.245
+
+Ships everything listed under 0.17.244, which was tagged but never published:
+its publish run failed on a test that needed ripgrep on the build machine.
+
 ## 0.17.244
 
 **A chat can work in its own git worktree.** Two agents in one window no longer
