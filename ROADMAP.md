@@ -9,23 +9,7 @@ in the code.
 
 ## Now: verified gaps, ready to implement
 
-1. **CLI delegation has no rollback checkpoint.** Direct CLI chat snapshots the
-   workspace before the CLI starts (`snapshotWorkspaceBefore` in
-   `src/cliAgents/WorkspaceCheckpoint.ts`, called only from
-   `src/agentLinks/askAgentService.ts`). `runCliDelegation` in
-   `src/delegation/CliDelegationRunner.ts` does not, even though the delegate
-   runs unrestricted and `ask_local_agent` encourages handing it
-   implementation work. As a result, Keep/Undo cannot reverse a delegate's
-   edits.
-   *Done when:* a CLI delegation takes the same disk-backed checkpoint as
-   direct chat, respecting `forge.checkpoint.externalCliEnabled`, and Undo
-   restores its edits.
-2. **Ollama `:cloud` delegates get the 120 s local timeout.**
-   `selectDelegationTimeout` (`src/delegation/LocalDelegationService.ts`)
-   gives the 300 s cloud timeout only to `provider === 'cloud'`, while the
-   comment in `limits.ts` says Ollama cloud-routed models get it too.
-   *Done when:* the timeout follows `localWeights`, or the comment is corrected.
-3. **`web_fetch` text loses structure.** `htmlToText` in `src/tools/fetchTool.ts`
+1. **`web_fetch` text loses structure.** `htmlToText` in `src/tools/fetchTool.ts`
    now decodes entities through `src/util/htmlText.ts` (named and numeric), but
    still turns every tag into a space and collapses runs of whitespace, so
    paragraph and line breaks are lost.
