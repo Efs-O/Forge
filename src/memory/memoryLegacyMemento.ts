@@ -1,12 +1,7 @@
 import type * as vscode from 'vscode';
 import { descriptionFor, type StoredMemory } from './memoryFileFormat';
 
-/**
- * The workspace memories that predate the markdown files: the VS Code Memento
- * records `MemoryStore.migrate` moves out, and the storage a failed migration
- * leaves them in. `memoryStore.ts` decides which backend answers; this module
- * implements only the Memento one.
- */
+/** Reads legacy workspace memories from VS Code Memento during and after migration. */
 
 export const KEY_PREFIX = 'forge.memory.';
 export const KEYS_INDEX = 'forge.memory.__keys__';
@@ -51,12 +46,7 @@ export async function legacyRemember(
   });
 }
 
-/**
- * `exists` is a callback rather than a boolean so the read that answers it
- * still runs inside the caller's queue slot: `forgetMemory` computed it inside
- * `serializeLegacy`, and hoisting it out of the serialised section would be a
- * different, racier order.
- */
+/** Keep the existence read inside the caller's serialized queue slot. */
 export async function legacyForget(
   state: vscode.Memento,
   key: string,

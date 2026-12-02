@@ -1,11 +1,6 @@
 import { createHash } from 'crypto';
 
-/**
- * How one workspace memory looks outside the store: the record, the frontmatter
- * it is written as, the file name it lives in, and the one-line description
- * derived from its value. Nothing here knows a folder exists - the scan, the
- * write loop and the duplicate healing stay in `memoryStore.ts`.
- */
+/** Defines a workspace memory's persisted record, frontmatter, filename, and derived description. */
 
 export interface StoredMemory {
   key: string;

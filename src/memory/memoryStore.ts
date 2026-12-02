@@ -30,19 +30,7 @@ export function memoryFolderFor(workspaceRoot: string, home = os.homedir()): str
   return path.join(home, '.forge', 'memories', `${baseName}-${shortId}`);
 }
 
-/**
- * One file, one durable write: the shared atomic writer, not a local copy.
- *
- * The local version this replaces renamed a plain writeFileSync over a fixed
- * `<name>.tmp`, which cost two things. It never flushed, so a power loss could
- * keep the renamed file's size and lose its data - the exact failure
- * `util/atomicWrite.ts` documents - and the temp name was predictable, so every
- * extension host writing the same file raced on it. That was not two saves of
- * one note: `regenerateIndex` rewrites `MEMORY.md` on every write and every
- * forget, so any two windows remembering anything at the same moment were
- * writing the same temp name, and the loser got ENOENT (its temp had already
- * been renamed away) or a Windows EPERM.
- */
+/** Use the shared durable atomic writer so concurrent extension hosts cannot race on a predictable temp name. */
 function atomicWrite(filePath: string, content: string): void {
   fs.mkdirSync(path.dirname(filePath), { recursive: true });
   writeFileAtomicSync(filePath, content);
@@ -159,11 +147,7 @@ export class MemoryStore {
     const duplicates: StoredMemory[] = [];
     const kept = memories.filter((memory) => {
       if (!duplicated.has(memory.key)) return true;
-      // Every copy of the key is unreadable, not just the extra one: two files
-      // that both say `name: dup` leave the key ambiguous, so the store answers
-      // nothing for it. The copies come back as well as being skipped, because
-      // `write` and `forget` below are the only thing that can make it readable
-      // again, and a caller that cannot see them cannot clear them either.
+      // Duplicate keys are ambiguous, so hide and return every copy for recovery by write/forget.
       duplicates.push(memory);
       skipped.push(`Skipped ${memory.fileName}: another file has the same name "${memory.key}"`);
       return false;
@@ -171,21 +155,7 @@ export class MemoryStore {
     return { memories: kept.sort(compareMemories), duplicates, skipped, names, fileKeys };
   }
 
-  /**
-   * Move every file carrying `key` except the one we just wrote out of the
-   * store's own namespace, so the key becomes readable again.
-   *
-   * Until this existed the state was permanent: `parsedFiles` drops every copy
-   * of a duplicated key, so `write` never saw the extras and added a third
-   * file, `remember` reported success while `read` still answered nothing, and
-   * `forget` said the key did not exist. Nothing is deleted here: each copy
-   * goes through `quarantineCopy` below, which stops it matching the `*.md`
-   * scan while keeping the owner's bytes to recover.
-   *
-   * `duplicates` comes from the caller's own scan: nothing but this write can
-   * have changed the folder since, so a second scan re-read every file to ask
-   * one question the first scan already answered.
-   */
+  /** Quarantine duplicate copies so the key becomes readable again while preserving their bytes for recovery. */
   private quarantineCopies(
     duplicates: readonly StoredMemory[],
     key: string,
@@ -198,13 +168,7 @@ export class MemoryStore {
     }
   }
 
-  /**
-   * Move one file out of the store's namespace without replacing anything that
-   * is already there. The random suffix is not decoration: `renameSync` does
-   * replace an existing target on Windows and POSIX alike, so a counter that
-   * restarts at 1 on every call would let a second heal overwrite the first
-   * one's backup and drop the bytes this is meant to keep.
-   */
+  /** Quarantine without overwriting prior backups; a random suffix keeps concurrent heals from losing bytes. */
   private quarantineCopy(fileName: string): void {
     fs.renameSync(
       path.join(this.directory, fileName),
