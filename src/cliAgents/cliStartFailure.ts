@@ -1,22 +1,4 @@
-/**
- * Start gating and failure reporting for the two warm CLI sessions.
- *
- * `spawn()` reports a program that is not there asynchronously: the `error`
- * event arrives on a later tick, by which time the session has already written
- * to the child's stdin and that write's callback has already answered `write
- * EPIPE`. Both warm sessions reported that EPIPE, which told the user a stream
- * had broken when the truth was that the program was never found — and the
- * ENOENT that explained it was computed and thrown away because the first
- * message to arrive won. So the first write is gated on the child's start
- * outcome, the start failure is recorded in a named field that failure reporting
- * prefers, and the message and the log line are built here, once, for both.
- *
- * `cliProcess.ts` owns the spawn itself — the argv, the child's environment
- * block, the one start log line — and is already 302 lines. What a failed start
- * looks like to the user and to the log is a different concern, so it lives
- * here, shared by `CliAgentSession` (claude) and `CodexAppServerSession`
- * (codex) rather than copied into either.
- */
+/** Shares startup gating and failure reporting for the warm Claude and Codex sessions. */
 
 import type { ChildProcess } from 'node:child_process';
 import type { CliProcessExit } from './cliProcess';

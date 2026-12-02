@@ -207,14 +207,7 @@ function logCliStart(line: string): void {
  * require an explicit cmd.exe invocation on Windows; real executables are
  * spawned directly.
  *
- * Every CLI cold start writes exactly one line to the Forge output channel.
- * This is the only place that knows the argv, the cwd and which PATH the child
- * was given, and the Windows report that started this work was written from red
- * text alone because nothing said any of it. Only argv is printed, never an
- * environment value: the child env is where the user's tokens sit
- * (`CLAUDE_SPAWN_ENV`, an adapter's `spawnEnv`) and CLAUDE.md's Hard Stops put
- * keys in SecretStorage, so an `env=…` dump would leak them into the channel and
- * into `.forge/sessions/*.jsonl`.
+ * Every CLI cold start writes one diagnostic line; it includes argv but never environment values, which may contain user tokens.
  */
 export function spawnCliProcess(
   options: SpawnCliProcessOptions,
@@ -268,14 +261,7 @@ export interface WindowsTreeDeps {
  * Kill one Windows process tree: mark the job stopping, `taskkill /T /F`, then
  * close the job with the kill flag set.
  *
- * The token is spent before the walk on purpose. The child's own `exit` event
- * asks the keeper for a `release` — the "it finished on its own" path — and a
- * release that lands before the kill would leave the survivors running. Nothing
- * is CLOSED before the walk either: closing the job terminates the recorded
- * parent instantly, and `taskkill /T` starts from that parent. Measured twice
- * on 2026-11-14: with the job closed first, a background bash command's
- * `sleep.exe` survived the stop, because the forker that had created it was
- * long dead and the parent taskkill could have walked was not.
+ * Spend the stop token before the walk and keep the parent alive until `taskkill /T` returns; releasing or closing first can leave descendants running.
  *
  * `taskkill /T` still runs, for the trees this module never protected: a
  * command started before the keeper was up, or a job whose assignment failed.

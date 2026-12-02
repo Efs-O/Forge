@@ -1,40 +1,4 @@
-/**
- * Windows PATH refresh for CLI spawns — the single owner of that registry read.
- *
- * A VS Code extension host freezes `process.env.PATH` the moment it starts: a
- * window reload re-reads nothing, and only quitting VS Code picks up a PATH
- * change. Every name a CLI spawn resolves — the CLI itself, `node` for an npm
- * shim, `cmd.exe`, and everything the CLI's own subprocesses look up — comes
- * from that snapshot, so a CLI installed after VS Code opened stays invisible
- * for the rest of the session (issue 3 of `FORGE_CLI_AGENTS_WINDOWS_REPORT.md`).
- *
- * Windows builds PATH at logon from two registry keys, machine first then user.
- * Reading them at spawn time gives the child the PATH a freshly opened terminal
- * would have. Both consumers take it from here so they can never disagree:
- * `defaultWhich` in `resolveCliExecutable.ts` hands the value to `where`'s
- * environment block (`where` follows the PATH it is given, verified 2026-10-26),
- * and `cliProcess.ts` puts the same value in the child's environment block.
- *
- * This file also owns the one rule for putting a PATH into an environment block
- * at all: `withWindowsPath` replaces every casing the block already had, because
- * a spread that adds `PATH` on top of an inherited `Path` leaves two keys with
- * two different values and the winner is whichever sorts first, not the one that
- * is current. The child's block, `where`'s block and the `where.exe` probe's own
- * block all go through it, so no caller can get this wrong on its own.
- *
- * Nothing is guessed. `source:'startup'` with no PATH is the answer whenever the
- * machine key cannot be read — a merged PATH missing `C:\Windows\system32` would
- * be worse than the stale one, and the caller keeps `env.PATH` and says which
- * one it used in the spawn log line. A missing *user* `Path` value is not a
- * failure: a user with no per-user PATH is a normal machine, and the machine
- * entries plus the inherited entries are still exactly right.
- *
- * Windows-only by contract — both call sites gate on `platform === 'win32'` —
- * and `path.win32` is used throughout so a POSIX CI runner that imports this
- * file still splits and joins the same way Windows does. Cost is two `reg`
- * reads per CLI spawn (a cold start only, ~100 ms of blocking); that is what
- * buys a PATH that is never stale.
- */
+/** Refreshes Windows PATH from machine and user registry values for CLI lookup and spawn. */
 
 import { execFileSync } from 'child_process';
 import * as path from 'path';
@@ -81,12 +45,7 @@ export function withWindowsPath(env: NodeJS.ProcessEnv, value: string): NodeJS.P
   return result;
 }
 
-/** `reg query <key> /v Path`, the same value Windows reads at logon. A non-zero
- *  exit is `ERROR: The system was unable to find the specified registry key or
- *  value.` (verified against reg.exe 2026-10-26) or reg.exe itself being
- *  missing; Node throws on any non-zero exit, so both land here as "no answer".
- *  Not swallowed silently: the caller reports `pathSource=startup` in the spawn
- *  log line and keeps the PATH it already had. */
+/** Reads the logon PATH; on failure the caller keeps the startup PATH and records that source in its spawn log. */
 function defaultExecFile(
   file: string,
   args: readonly string[],

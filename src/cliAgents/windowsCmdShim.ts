@@ -117,13 +117,7 @@ export function resolveShimNodeExecutable(
   );
 }
 
-/** `where.exe <program>` searching `pathValue`, through the repo's one
- *  synchronous probe (`systemProbe` in `src/tools/execProgramResolver.ts`) so
- *  this file does not grow its own copy of it. `where` follows the PATH in the
- *  environment block it is given — verified against the real program
- *  2026-10-26: a stripped PATH exits 1 with `INFO: Could not find files for the
- *  given pattern(s).` — so a refreshed PATH can be searched without mutating
- *  `process.env`, which would change the whole extension host. */
+/** Use the shared `where.exe` probe with the supplied PATH; never mutate the extension host's `process.env`. */
 function defaultWhichOnPath(program: string, pathValue: string): string | undefined {
   return systemProbe().which(program, pathValue)[0];
 }
