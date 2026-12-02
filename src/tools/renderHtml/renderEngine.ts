@@ -72,11 +72,7 @@ export async function renderPng(
         // approval machinery the browser tools use, and a file:// origin can
         // read the local disk.
         await page.setContent(request.html, { waitUntil: 'load' });
-        // Measure BEFORE rasterising. `full_page` with a runaway layout is the
-        // memory risk, and measuring first refuses it without Chrome ever
-        // allocating the buffer. (Measured 2026-10-03: `page.evaluate` DOES see
-        // the layout under javaScriptEnabled:false — JS is disabled for the
-        // PAGE's scripts, not for Playwright's own evaluation channel.)
+        // Measure before rasterising so an oversized full-page layout is refused before Chrome allocates its image buffer.
         if (request.maxHeightPx !== undefined) {
           const contentHeight = await measureContentHeight(page);
           if (contentHeight > request.maxHeightPx) {

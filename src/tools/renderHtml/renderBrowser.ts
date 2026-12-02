@@ -6,18 +6,7 @@ import {
   type SeededBrowser,
 } from '../browser/seededBrowser';
 
-/**
- * Chrome's own outbound traffic, not the page's. `context.route` blocks page
- * requests only; the component updater, variations fetches and DNS prefetch for
- * `<link rel="dns-prefetch">` bypass it. `--host-resolver-rules=MAP * ~NOTFOUND`
- * is the backstop: nothing resolves at all.
- *
- * Two deliberate omissions. No `EXCLUDE localhost`: Playwright drives Chrome
- * over `--remote-debugging-pipe`, not a localhost socket, so an exclusion would
- * only open a hole to Forge's own control server on 127.0.0.1:8799. And no
- * quotes inside the rule — `args` is an array passed without a shell, so
- * literal quotes would become part of the value.
- */
+/** Host resolver rules block Chrome's outbound DNS because `context.route` cannot intercept browser-owned traffic. Do not exempt localhost or quote the rule: Chrome uses a pipe, and `args` bypasses a shell. */
 export const HARDENED_LAUNCH_ARGS = [
   '--disable-background-networking',
   '--disable-component-update',
@@ -45,20 +34,7 @@ export interface RenderBrowser {
   newContext(options?: BrowserContextOptions): Promise<BrowserContext>;
 }
 
-/**
- * Launch, run `use`, kill — the machinery both modes share — one browser per call, no persistent
- * process and no idle timer.
- *
- * The hard part is not the render, it is never leaving a browser behind. Three
- * exits close it: the `finally` after a normal or failed render, the timeout
- * path (where the launch inside `newContext` may still RESOLVE afterwards and
- * must close the profile it just got), and an aborted turn. `browser` is
- * written the instant the launch resolves and `giveUp` is set the instant the
- * deadline fires, so whichever happens second sees the other and closes the
- * process. A headless Chrome with no GPU is cheap to leak but not free, and
- * nothing else reaps it. An abort is additionally RACED, so cancelling during a
- * stalled launch returns at once instead of waiting for the deadline.
- */
+/** Runs one browser per call and closes it on normal completion, timeout, or abort, including when a stalled launch resolves after its deadline. */
 export async function withRenderBrowser<T>(
   launch: { channel: BrowserChannel; timeoutMs: number; args: readonly string[] },
   abortSignal: AbortSignal | undefined,
@@ -94,14 +70,7 @@ export async function withRenderBrowser<T>(
     await closing;
   };
 
-  // One handler for both add and remove. An anonymous wrapper here would never
-  // be detached: `removeEventListener` compares references, so the listener
-  // would outlive the render and keep this closure (browser handle included)
-  // reachable on a signal that can live for the whole session
-  // (Codex review MUST-FIX, 2026-10-03).
-  // The abort is also RACED, so it is PROMPT: without the rejection, an
-  // abort during a stalled `chromium.launch` would wait for launch to return or
-  // for the 30 s deadline before the caller saw the cancellation.
+  // Reuse the same listener reference for removal; race abort so a stalled launch cannot delay cancellation until the deadline.
   let rejectAborted: ((err: Error) => void) | undefined;
   const aborted = new Promise<never>((_, reject) => {
     rejectAborted = reject;
@@ -163,11 +132,7 @@ export async function withRenderBrowser<T>(
     return await Promise.race([rendered, deadline, aborted]);
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
-    // Only a genuine launch failure gets the "could not be launched" label with
-    // the config fix. The bare `launch` alternative used to match ANY message
-    // containing that word — a `setContent` or navigation error would be
-    // mislabelled and send the user off to change `browser.channel` (review
-    // NOTE, 2026-10-03).
+    // Only launch failures get the browser-channel setup hint; page and navigation errors keep their original message.
     if (
       /browserType\.launch|Executable doesn't exist/i.test(message) &&
       !/timed out/.test(message)

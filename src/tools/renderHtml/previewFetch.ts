@@ -36,12 +36,7 @@ export interface FetchedResource {
   body: Buffer;
 }
 
-/**
- * Host-side preview transport. Redirects are followed here, each hop through
- * the same SSRF + DNS check: handed back to Chrome, a 3xx was followed by the
- * browser itself, outside the route, and died at its DNS wall — so every
- * redirected library failed to load (measured 2026-10-08, unpkg version ranges).
- */
+/** Host-side preview transport follows redirects through the same SSRF and DNS checks; Chrome cannot follow them because host DNS is blocked. */
 export async function guardedFetchResource(
   url: string,
   options: ResourceRequest,

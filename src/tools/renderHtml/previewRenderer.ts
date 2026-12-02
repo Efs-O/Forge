@@ -180,10 +180,7 @@ export async function renderPreview(
             left -= step;
           }
         };
-        // Keys go to the focused element, and after setContent nothing has
-        // focus: a game listening on its canvas heard none of them (measured
-        // 2026-10-08). Focus what a player would click; window listeners
-        // still receive the events as they bubble.
+        // Focus the game target before sending keys; `setContent` leaves no element focused, while window listeners still receive bubbled events.
         if (request.keys.length > 0) await page.evaluate(FOCUS_GAME_TARGET);
         for (const { key, holdMs } of request.keys) {
           await page.keyboard.down(key);
