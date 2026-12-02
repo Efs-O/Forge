@@ -1,19 +1,8 @@
 /**
- * `forge.sh notify`: one agent telling the owner something on Telegram.
- *
- * An agent that runs a long, unattended job (Claude Code, Codex, a scheduled
- * script) finishes or fails in a window that may hold no Telegram transport at
- * all, and `say` would spend a chat and a model turn to say one line. So this
- * route writes the same coalescing outbox item the job scheduler writes, and
- * the window holding the Telegram lease delivers it (`JobOutboxWatcher`).
- *
- * The key is `agent_<from>`, never a job id: `jobSlug` only ever produces
- * `[a-z0-9-]`, so `JobStore` deleting a job can never take an agent's pending
- * notify, and the reverse holds — a notify cannot shadow a job's item.
- *
- * A refusal is the point of this route as much as the queue is: with Telegram
- * off, or with `jobs.enabled` off so no window drains the folder, the item
- * would sit unreadable forever. The agent is told why, and nothing is written.
+ * Queue an agent's one-line Telegram notice through the shared job outbox so
+ * the window holding the transport delivers it. Use a separate `agent_<from>`
+ * key so job deletion cannot remove or shadow it; refuse without writing when
+ * no enabled consumer can drain the outbox.
  */
 import type { ForgeConfig } from '../config/types';
 import { writeOutboxItem } from '../jobs/JobOutbox';

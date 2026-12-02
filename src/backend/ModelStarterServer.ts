@@ -1,36 +1,9 @@
 /**
- * The model starter: a loopback listener a laptop Forge calls to make a desktop
- * model answer (docs/plans/LAPTOP_MODEL_STARTER_PLAN.md).
- *
- * Four routes and no others, and no key or token. That is safe only because
- * there is nothing here to do except start, load and unload models that are
- * already named in the DESKTOP's config: the input is a model name and a
- * client label, both checked against that config, and the commands run are the
- * `start_command`/`stop_command` values the desktop itself wrote. The worst a
- * compromised laptop can do is hold the GPU. `ModelStarterSurface.test.ts`
- * fails CI if a later phase adds a fifth route, binds beyond `127.0.0.1`, or
- * pulls chat/agent code in here — a "chat through the starter" convenience
- * route would ship a token-less way to spend the owner's API budget.
- *
- * It binds `127.0.0.1` only, like every Forge listener: `tailscale serve`
- * forwards the tailnet port to loopback, so the starter cannot tell a laptop
- * from a local process and does not try to. The trust boundary is the Tailscale
- * ACL plus Tailnet Lock, not anything in this file.
- *
- * The pass-through — `/<model name>/v1/<openai path>`, owned by
- * `ModelStarterPassThrough.ts` — is NOT the "chat through the starter" route
- * this header warns about. It answers no prompt and starts nothing: it decides
- * one thing, which loopback port to hand the request to, and that port comes
- * from the DESKTOP's config and pool, never from the request. Every model it
- * forwards to is one `remoteServability` already marks `remote: true`, so cloud
- * models, Ollama, CLI agents, unmanaged hand-started servers and Forge's own
- * service ports are refused before a byte is dialed. Those models were already
- * reachable, token-less, through their own `tailscale serve` shares; the
- * pass-through only puts them behind ONE share, so a new desktop model needs no
- * new share, no new ACL line and no `shared_ports` entry. Nothing keyed and
- * nothing billable became reachable that was not reachable before — which is why
- * `ModelStarterSurface.test.ts` still has the same job: the four control routes,
- * plus the pass-through's path shape and its target set.
+ * Loopback control API for a laptop to start, load or unload desktop-configured
+ * models. Keep its four control routes only, validate model/client names against
+ * that config, and bind to `127.0.0.1`; Tailscale ACLs are the network boundary.
+ * The separate pass-through forwards only eligible configured models to their
+ * pool ports; it never handles prompts or starts inference.
  */
 
 import * as http from 'http';

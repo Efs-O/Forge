@@ -1,19 +1,6 @@
 /**
- * The window's backend pool, reachable from the tool layer without threading it
- * through every tool's options (`AGENT_HANDOFF_SIMPLIFY_PLAN.md` C1).
- *
- * `message_chat action:new` on a second local model has to answer the same
- * `max_simultaneous_models` question delegation answers, and that answer lives
- * in `BackendPool.canDelegate`. The pool is built once per window in
- * `vscode/toolActivationSetup.ts`, which is not the seam that builds the tools,
- * and `registerAllTools.ts` already carries a long positional parameter list —
- * so this is the same "one window-wide object, reached from a tool" problem
- * `agentMesh/bridge/agentBridgeRegistry.ts` solved with a registered accessor, and it
- * follows that pattern rather than inventing a second shape.
- *
- * Unregistered means no pool — the benchmark host, the audit registry, a unit
- * test — and every reader treats that as "this check cannot be made", never as
- * "the check passed".
+ * Expose the window's backend pool to tools without threading it through every
+ * option list. Unregistered means the check is unavailable, never that it passed.
  */
 import type { IBackendPool } from './poolTypes';
 

@@ -3,29 +3,10 @@ import { sendJson } from './controlHttp';
 import type { AgentRoutesDeps } from './agentRoutesDeps';
 
 /**
- * How a window hands a session the answers that are waiting for it.
- *
- * The window knows the list (`waitingVerdictsForSession`); the session has to
- * see it, and the only channel is the response the session's own request
- * already gets. Two forms, because the routes answer in two shapes:
- *
- *   - a JSON body grows one field, `waiting_verdicts`, and stays valid JSON:
- *     `{"queued":1,"id":"m1","waiting_verdicts":[{"exchangeId":"…","chat":"…"}]}`
- *     The field is absent when nothing waits, so a clean response is byte-for-byte
- *     what it was before, and every client of the control server keeps parsing
- *     the same JSON (CLAUDE.md: the API is the compat contract).
- *   - a text body (`status`, `view`, `read-verdict`) grows one line per answer:
- *     `WAITING_VERDICT<TAB><exchangeId><TAB><chat label>`
- *     Those bodies are `text/plain` and `text/markdown`, never JSON — no client
- *     could have parsed them as JSON, so a line after them breaks nothing, and
- *     `status` is the route `forge.sh wait` polls. A field would mean wrapping a
- *     markdown verdict in JSON, which is a different contract.
- *
- * Only a success response carries either. A 4xx body stays the error the route
- * chose, so a refusal cannot grow a second message nobody asked for.
- *
- * The client — not the server — writes the human sentence, because only the
- * client knows the `<name>` the caller typed.
+ * Append waiting verdicts only to successful responses: JSON gets an optional
+ * `waiting_verdicts` field; text gets `WAITING_VERDICT<TAB><exchangeId><TAB><chat>`
+ * lines. Preserve empty JSON responses and all 4xx bodies; the client formats
+ * the human sentence because it knows the sender name.
  */
 export const WAITING_VERDICT_TRAILER = 'WAITING_VERDICT';
 

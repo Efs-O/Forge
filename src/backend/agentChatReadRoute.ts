@@ -108,33 +108,10 @@ export interface AgentChatReadRouteDeps {
 }
 
 /**
- * `GET /agent/status` and `GET /agent/view` — the two routes that read the
- * sender's own chat and touch no other route's state — plus the two routes a
- * peer window answers on the bus token alone: `GET /agent/chats`, which lists
- * this window's chats so a neighbour can name one, and `GET /agent/peer-view`,
- * which hands back one chat's transcript.
- *
- * Split out of `agentRoutes.ts` because that file had reached the 500-line
- * `max-lines` gate (`max-lines` in `.eslintrc.json`) and the cross-window chat
- * needs room to add its routes there. A pure move: same checks, same answers,
- * no new route, and the tests that cover both routes still call them through
- * `agentRoutes` rather than this file directly.
- *
- * The sender is checked in two steps because they answer different questions:
- * `validateBusSenderName` says the `from` is a shape this server can attribute
- * at all, and `validateFrom` says it is a sender this window's config allows.
- * A read sender is parsed from the query first, so a caller that arrives with a
- * verified session identity is judged as that identity, not as a bare name.
- *
- * A `conversation_id` names a specific chat to read instead of the one this
- * session last addressed. The route only checks its shape and hands it down:
- * which chats a session may read is the window's answer, not this file's, and a
- * chat that is not linked to the caller's session comes back 404 naming it.
- *
- * A successful `status` or `view` also carries the answers waiting for the
- * caller's session, as trailer lines (`agentWaitingVerdicts.ts`). `forge.sh wait`
- * polls `status`, so that path is announced too, and its `State:` / `Queued from
- * you:` parsing is untouched by a line that starts with neither.
+ * Read routes for a sender's own chat plus bus-token peer routes for listing and
+ * viewing chats. Validate sender shape and configured identity separately;
+ * authorize conversation access in the window layer. Successful status/view
+ * responses may append waiting-verdict trailers; refusals remain unchanged.
  */
 export async function handleAgentChatReadRoute(
   req: http.IncomingMessage,

@@ -1,28 +1,8 @@
 /**
- * The pass-through: model traffic on the starter's ONE shared port
- * (docs/plans/V1_FINISH_PLAN.md lane 3 phase 3.1).
- *
- * Until now every model port a laptop might use had to be shared by
- * `tailscale serve`, named in the Tailscale ACL and mirrored in
- * `model_starter.shared_ports` — so adding a desktop model on a new port meant
- * a new share, a new ACL line and a new config entry, all kept in step by hand.
- * This route carries model traffic through the starter's own port instead:
- * `/<model name>/v1/<openai path>` is forwarded byte for byte to the loopback
- * port THAT model is answering on right now, so one share serves every model
- * the desktop is willing to serve.
- *
- * It is NOT the "chat through the starter" route `ModelStarterServer`'s header
- * warns about. It answers no prompt and starts no inference: it decides one
- * thing — which loopback port to hand the request to — and that port comes from
- * the DESKTOP's config and pool, never from the request. Every model it will
- * forward to is one `remoteServability` already calls `remote: true`, so a cloud
- * model (whose traffic would cost the owner an API bill), an Ollama daemon, a
- * CLI agent, an unmanaged hand-started server and Forge's own service ports
- * (control server, cloud relay, starter, Ollama's 11434) are refused before a
- * byte is forwarded. What is reachable is exactly what was already reachable
- * through each model's own `tailscale serve` share — the same token-less local
- * servers, now behind one port. Nothing keyed, nothing billable, and no new way
- * to spend the owner's GPU beyond the load a laptop could already ask for.
+ * Forward `/<model>/v1/...` traffic through the starter's shared port to the
+ * configured pool port. Never route from request-supplied ports or forward cloud
+ * models, Ollama, CLI agents, unmanaged servers or Forge service ports. This is
+ * a model proxy only; it does not handle prompts or start inference.
  */
 
 import * as http from 'http';

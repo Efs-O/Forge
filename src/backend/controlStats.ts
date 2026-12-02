@@ -145,26 +145,10 @@ function emptyCounts(): CountedRows {
 }
 
 /**
- * One walk of a session log for both turn counters, so they cannot drift apart:
- * how many turns started (`turns`), and how many of those openers were displaced by
- * another turn or a later run without a matching end row (`missing`).
- *
- * A `user` row opens a turn unless it is a tell delivered at a round gap
- * (`delivered: mid_turn`). Forge's own note (`internal: true` - a stop-while-thinking
- * nudge, a mid-turn compaction resume, a background-job notice) opens one only while no
- * opener is still pending, which is how a check-in or a job notice starts a turn; a
- * `session_start` does not clear a pending opener (see below), so a note the reloaded
- * process writes does not open a second turn there - both counters keep the same rule.
- *
- * A `session_start` row is NOT one of the ends that closes a missing turn. The process
- * that resumes a reloaded chat repairs the interrupted tool calls and then writes
- * `turn_error` plus `turn_end` for the turn that was open, seconds later, so counting
- * the opener at the boundary reported a turn that did end as missing one - three hunt
- * runs in a row had to hand-trace that number back through a session log. The opener is
- * kept pending across the boundary instead: a later `turn_end` closes it silently, a
- * later user row still counts it as displaced, and only a restart that left it behind
- * with nothing after it is counted when the file runs out, where no live process can
- * still be holding it.
+ * Count turn openers and displaced/missing turns in one log walk. Mid-turn user
+ * notices do not open turns; internal notices open one only with no pending
+ * opener. Preserve an opener across `session_start`, since recovery may later
+ * close it; count it missing only if the log ends without a matching end row.
  */
 function countTurns(
   rows: Array<Record<string, unknown>>,
