@@ -287,14 +287,7 @@ export class ArchivedSessions {
     writeFileAtomicSync(this.indexPath, JSON.stringify(rows));
   }
 
-  /**
-   * A permanent delete. Everything this workspace made for the chat goes with
-   * it: the body, the session log (the index is rebuilt from the logs whenever
-   * it is missing or damaged, and a log left behind brought the deleted chat
-   * back into the archive), and the chat's screenshots — `browser_screenshot`
-   * and `desktop_capture` captures can hold secrets, so they must not outlive
-   * the conversation that made them (ledger BL-012, found 2026-10-30).
-   */
+  /** Permanently deletes the chat body, log, and screenshots; logs can restore archive entries and screenshots may contain secrets. */
   purge(id: string): void {
     this.delete(id);
     try {

@@ -1,17 +1,4 @@
-/**
- * Parse one persisted conversation body, and keep the chat when the only bad
- * field is its compaction notes.
- *
- * A saved body is validated as a whole, so one oversized entry inside
- * `compaction` used to throw the entire chat away: on 2026-11-17 four
- * compacted chats were lost because `compaction.userMessages[0]` exceeded a
- * bound the writer had already raised, while the hundreds of messages next to
- * it were fine. `compaction` is the one field a reader may drop and still
- * load, because it is derived state — the next turn regenerates it, and a chat
- * that simply has no compaction is a normal, working chat. Every other field
- * is the transcript, the identity or the title, so a failure there still
- * rejects the body and the caller quarantines it as before.
- */
+/** Drops invalid derived `compaction` data so the transcript can load; any other invalid persisted field still rejects and quarantines the body. */
 
 import { conversationPersistedSchema, type ConversationPersisted } from './sessionSchema';
 
