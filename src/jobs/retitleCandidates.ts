@@ -1,27 +1,9 @@
-/**
- * Which chats the daily retitle job may rename (proposal 1 of
- * `docs/plans/NEXT_WEEK_PROPOSALS_2026_10_24_PLAN.md`, decided in
- * `docs/plans/V1_FINISH_PLAN.md`).
- *
- * Everything here is pure: a chat is a record, not a live sidebar object, so the
- * filter — the part that decides whether a name survives — is testable with
- * plain objects, including records written before `title_source` existed.
- * `src/jobs/retitleRun.ts` reads the records off disk and applies the result;
- * nothing in this file knows about files, VS Code or the model.
- *
- * The rule the whole feature turns on: a chat is only worth naming automatically
- * while it still carries the name its first prompt gave it. Once a person has
- * typed a name, or the job has proposed one, that chat is theirs for good.
- */
+/** Pure filter for chats the retitle job may rename; user-named and previously auto-named chats stay unchanged. */
 
 import { isUntitled, titleSourceOf } from '../chat/conversationTitle';
 import { JOB_TASK_PROMPT_MARKER } from './agentTaskPrompt';
 
-/** The first line every scheduled job turn begins with (`agentTaskPrompt.ts`).
- *  Durable job evidence: `JobStore.delete` removes a job and the conversation id
- *  in its state with it, but the chat and its first line stay (`ArchivedSessions`
- *  research, 2026-10-24). Re-exported here so this module's tests read the rule
- *  from the filter that uses it. */
+/** Marker identifying scheduled-job chats, which may remain after the job record is deleted. */
 export { JOB_TASK_PROMPT_MARKER };
 
 /** One chat, as the scan sees it: enough to decide, not the whole transcript. */
@@ -35,11 +17,7 @@ export interface RetitleConversation {
    *  origin counts as the owner's, and a chat with nothing to name it from is
    *  skipped anyway. The filter reads this field; the ask reads the text below. */
   firstUserLine?: string;
-  /** The opening prompt in full (up to a read-side cap): what a chat was opened
-   *  to do. The first line alone is not enough — long chats open with "continue",
-   *  "commit and push" or "hello", and a title taken from that names the
-   *  bookkeeping, not the work (owner review of the first 150 applied titles,
-   *  2026-11-06). */
+  /** Full opening prompt, capped for reading; the first line alone may describe bookkeeping rather than the chat's task. */
   firstUserText?: string;
   /** The closing assistant answer in full (up to a read-side cap): the other half
    *  of what the model is asked to name the chat from. Its first line is usually

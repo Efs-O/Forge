@@ -46,9 +46,7 @@ export function canStartNow(
   if (ownConversationId !== null && streamingConversationIds.includes(ownConversationId)) {
     return { start: false, reason: 'its own conversation is streaming' };
   }
-  // Hard wait: another model is loaded and a chat is streaming. The job may not
-  // unload it mid-turn, and loading beside it spills VRAM (2026-09-23: two
-  // resident models plus a job's third server took every GPU down).
+  // Do not unload another model during a chat turn or load a job model beside it.
   if (others.length > 0 && modelDemandConversationIds.length > 0) {
     return { start: false, reason: `another model (${others.join(', ')}) is in use` };
   }

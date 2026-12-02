@@ -62,15 +62,7 @@ export function outcomeOf(
   };
 }
 
-/**
- * How much of the turn's final text the report carries. The whole text, not a
- * tail: the model writes the findings first and the `RESULT:` boilerplate
- * last, so a tail cut dropped the body and started the message mid-word
- * (seen 2026-11-16 on llama-updates and strata-engine update, both ~1.3k).
- * The ceiling is generous because the Telegram transport splits what it
- * cannot fit into follow-on messages; the old 800-char tail was protecting
- * nothing.
- */
+/** The report keeps the start of the final text, where findings appear; Telegram splits any overflow into follow-up messages. */
 const REPORT_BODY_CHARS = 4_000;
 
 /** Build the human report for a finished agent-task run. */

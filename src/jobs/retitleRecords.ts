@@ -171,9 +171,7 @@ function firstLineOf(text: string): string | undefined {
  * and its whole text, which is what the model is asked to name the chat from.
  * They come from the same message so they cannot drift apart.
  *
- * The first line alone was not enough. A long session opens with "continue" or
- * "commit and push", and a title taken from that names the bookkeeping, not the
- * work (owner review of the first 150 applied titles, 2026-11-06).
+ * The full text gives the model the task context when the first line is only a continuation or bookkeeping request.
  */
 function firstUserOf(messages: SlimMessages): {
   line?: string;

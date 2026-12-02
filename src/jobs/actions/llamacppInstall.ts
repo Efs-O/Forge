@@ -166,12 +166,7 @@ async function smokeTest(newBinary: string, tag: string, env: LlamacppInstallEnv
   }
 }
 
-/**
- * Whether `--version` output names the tag. Current builds print
- * `version: 0.4.1-dev (build 11077, commit …)` — to STDERR, and with `build
- * 11077` rather than the tag `b11077` — so a stdout-only `includes(tag)` failed
- * every real build (seen on b11077, 2026-09-21). Accept either spelling.
- */
+/** Accept either the release tag or its numeric build identifier in `--version` output. */
 export function versionReportsTag(output: string, tag: string): boolean {
   if (output.includes(tag)) return true;
   const n = /^b(\d+)$/u.exec(tag)?.[1];

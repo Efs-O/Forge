@@ -300,8 +300,7 @@ export class JobScheduler {
    */
   async tick(): Promise<void> {
     if (this.running || this.disposed) return;
-    // Claimed before the lease attempt: two interval ticks racing through the
-    // acquisition await both ran every due job (seen under load, 2026-09-21).
+    // Claim before awaiting the lease so concurrent interval ticks cannot run each due job twice.
     this.running = this.runTick().finally(() => (this.running = undefined));
     return this.running;
   }

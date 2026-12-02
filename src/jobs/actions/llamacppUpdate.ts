@@ -27,7 +27,7 @@ import {
  *   5. Smoke test: `--version` reports the tag, `--list-devices` runs, and (when
  *      embeddings are configured) one embedding round-trip on a free port.
  *   6. `prepare` stops here and asks for approval (24 h expiry). `apply` skips
- *      the gate (decided 2026-09-14) and requests the switch immediately.
+ *      the gate and requests the switch immediately.
  *   7. Switch: write only `llama_server.binary` (comments preserved), restart
  *      the backend only when no turn is streaming and the active model spawns
  *      a llama-server, else defer to the next idle tick.
@@ -67,9 +67,7 @@ export interface LlamacppUpdateEnv extends LlamacppInstallEnv {
    * How the switched binary touches the active model: only `llama` gets the
    * post-check restart. `other` (a Strata/Ollama/cloud model, whose server
    * Forge does not spawn) and `unknown` (no configured model answers to the
-   * name) take the deferred path. 2026-11-17: restarting the Strata chat
-   * model instead either failed the post-check (0.17.186) or proved nothing
-   * about the binary (0.17.187).
+   * name) take the deferred path; restarting a non-llama backend cannot verify the installed binary.
    */
   llamaBinaryImpact: (modelName: string) => 'llama' | 'other' | 'unknown';
   /** Deliver a user-facing fact for a job (the scheduler prefixes the name). */
@@ -194,7 +192,7 @@ export async function performSwitch(
       // An unset binary guarantees the next model load fails with a generic
       // "binary missing" that names nothing; the failed tag still points at a
       // real build the user can inspect, and the message below names the exact
-      // key to fix. (Claude's audit note, 2026-09-16.)
+      // key to fix.
       const summary = `post-check failed after switching to ${staged.tag} (${detail}); restore target ${oldBinary} no longer exists — config left on ${staged.tag}, fix llama_server.binary manually`;
       await env.deliver(staged.job_id, summary);
       return { ok: false, summary };

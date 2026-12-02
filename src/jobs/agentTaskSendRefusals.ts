@@ -1,23 +1,4 @@
-/**
- * Chat sends that a job's own turn was refused, remembered so the run cannot
- * report `ok` while one of its deliveries failed.
- *
- * The job runner sees only the turn's final text (`outcomeOf` in
- * `agentTaskReport.ts` parses a `RESULT:` line the model wrote), so a
- * `message_chat` refusal that the model glossed over would be persisted as a
- * success. Recording the refusal at the moment the tool sees it, keyed by the
- * SENDING conversation, lets the runner downgrade the outcome no matter what
- * the final line says — which is the deterministic half of
- * `docs/reports/TOOL_ERROR_INVESTIGATION_2026-11-29.md` §21.1 item 1.
- *
- * Only job turns are recorded: an attended chat that fails to send is its own
- * agent's problem, and recording it here would grow a map nothing reads.
- *
- * Entries are kept until the run takes them, with no age limit: a job turn can
- * run for hours, and dropping a refusal at a fixed age would re-introduce the
- * silent `ok` this exists to prevent. The map is bounded by conversation
- * instead, so a conversation that never runs again cannot leak.
- */
+/** Records job-turn chat-send refusals so the runner cannot persist `ok` when a delivery failed. Entries are bounded by conversation, not age, because unattended jobs may run for hours. */
 
 import { unattendedConversations } from '../chat/unattendedConversations';
 import type { AgentTaskOutcome } from './agentTaskReport';

@@ -59,12 +59,7 @@ export interface AgentTaskDeps {
   pool: () => IBackendPool | undefined;
   /** The model when the action names none (`jobDefaultModel`: jobs.default_model, else active_model). */
   defaultModel: () => string | undefined;
-  /** Recomputed at the job start: the "this window still runs an older Forge
-   *  than the installed build" sentence, or undefined when the window is current
-   *  or unknowable. A job that fails while the window is stale gets it prepended
-   *  to its result: the config rules that refused the job are not the ones the
-   *  installed build uses, and the 2026-10-27 morning report blamed the config
-   *  for exactly that. */
+  /** Recomputed at job start; failures include a stale-window notice when this window's rules may differ from the installed build. */
   staleWindow?: () => string | undefined;
   /** A skipped row when this model is a CLI agent jobs may not use (cliAgentGate). */
   cliAgentSkip?: (model: string, at: number, late: boolean) => RunRow | undefined;

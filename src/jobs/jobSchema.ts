@@ -35,12 +35,7 @@ export type Weekday = z.infer<typeof WeekdaySchema>;
 /**
  * The refusal a discriminated union gives for a `kind` it does not know.
  *
- * Zod reports `invalid_union` with no values at all for that ("No matching
- * discriminator"), so `manage_jobs` answered a bad schedule with
- * `schedule.kind Invalid input` and the model guessed again (lab run U3a,
- * 2026-11-09). The kinds are read from the union's own options, so a kind added
- * to a shape is listed by the refusal the moment that shape is added, and the
- * list is never typed twice.
+ * Zod omits discriminator values from `invalid_union`; derive allowed kinds from the union so refusals stay current without a duplicate list.
  */
 function kindUnionError(issue: unknown): string {
   const raw = issue as {
@@ -270,8 +265,7 @@ export type Job = z.infer<typeof JobSchema>;
  * `run_id` is the occurrence's stable key: minted once, when the occurrence
  * first appears, and carried through every deferral, retry and crash — so one
  * occurrence is never reported twice, and a start that landed long after its
- * slot can be explained instead of guessed at (the 2026-11-28 StrataOne
- * incident: due 19:35, run row 20:22, and nothing in the record said why).
+ * slot can be explained instead of guessed at.
  */
 export const OccurrenceTimingSchema = z.object({
   /** The occurrence's key, minted once and retained across retries. */
