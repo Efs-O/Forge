@@ -215,7 +215,7 @@ Use it instead of re-asking Forge how it is going.
 
 \`forge.sh steer <your-name> <to> [--to <conversationId>]\`: when \`<to>\` is
 \`forge\`, it stops that chat's running turn and runs your text next, and \`--to\`
-is accepted only then. When \`<to>\` is \`claude\`, \`codex\` or \`copilot\`, it
+is accepted only then. When \`<to>\` is \`claude\`, \`codex\`, \`copilot\` or \`antigravity\`, it
 withdraws the request this chat already put to that agent and asks this
 instead; Forge can stop only a session it started, never one the owner has open
 in a terminal. Use it to correct work mid-turn instead of waiting for it to
@@ -280,7 +280,7 @@ unattended task finishes or fails, never for secrets.
     your message
     FORGE_MSG
 
-An agent session runs \`say claude\`, \`say codex\` or \`say copilot\` from its
+An agent session runs \`say claude\`, \`say codex\`, \`say copilot\` or \`say antigravity\` from its
 own shell. Forge identifies it from that kind's session environment variable
 and delivers the final answer to the session automatically. Use \`status\` and
 \`view\` to inspect the linked Forge chat.
@@ -314,7 +314,7 @@ with the chat still busy. Read \`status\` before concluding anything.
 
 ## Claude to Codex or Copilot
 
-Use \`forge.sh send claude codex\` or \`forge.sh send claude copilot\`. If the
+Use \`forge.sh send claude codex\`, \`forge.sh send claude copilot\` or \`forge.sh send claude antigravity\`. If the
 chat already has a link for that agent, Forge asks that session; if it has
 none, Forge starts its own and links it to the chat - its title is
 \`Forge · <chat>\` and \`who\` lists it afterwards. Forge, not the caller,

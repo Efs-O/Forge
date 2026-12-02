@@ -34,7 +34,7 @@ export function makeAskAgentTool(options: {
       function: {
         name: 'ask_agent',
         description:
-          "Ask the Claude, Codex, or Copilot session linked to this chat; a missing link creates one. For a specific model/effort or session, call list_agent_targets and pass its target_id; never edit config to select an agent. Returns at once; reply arrives here as a message. Keep working; do not ask again. If blocked, end your turn; reply starts a new one. Do not edit files you asked it to change. Use the agent or model the user named. If none: ask with `ask_user`, this chat's model recommended; if `ask_user` is not available or this chat runs in Clanker, use this chat's model.",
+          "Ask the Claude, Codex, Copilot, or Antigravity session linked to this chat; a missing link creates one. For a specific model/effort or session, call list_agent_targets and pass its target_id; never edit config to select an agent. Returns at once; reply arrives here as a message. Keep working; do not ask again. If blocked, end your turn; reply starts a new one. Do not edit files you asked it to change. Use the agent or model the user named. If none: ask with `ask_user`, this chat's model recommended; if `ask_user` is not available or this chat runs in Clanker, use this chat's model.",
         parameters: {
           type: 'object',
           properties: {
@@ -42,7 +42,7 @@ export function makeAskAgentTool(options: {
               type: 'string',
               enum: agentKindSchema.options,
               description:
-                'Choose which linked CLI agent to ask: `claude` is Claude Code, `codex` is Codex CLI, and `copilot` is Copilot CLI. A missing link for the chosen agent creates one.',
+                'Choose which linked CLI agent to ask: `claude` is Claude Code, `codex` is Codex CLI, `copilot` is Copilot CLI, and `antigravity` is Antigravity CLI. A missing link for the chosen agent creates one.',
             },
             message: {
               type: 'string',
@@ -97,7 +97,7 @@ export function makeAskAgentTool(options: {
                 ...properties['agent'],
                 enum: [...agentKindSchema.options, 'forge'],
                 description:
-                  'Without machine, choose a linked Claude, Codex or Copilot session. With machine and target_id, forge starts native Forge work; codex starts a separate NEW unrestricted CLI task only when receiving policy explicitly permits it. Bridged targets never address linked owner sessions.',
+                  'Without machine, choose a linked Claude, Codex, Copilot, or Antigravity session. With machine and target_id, forge starts native Forge work; codex starts a separate NEW unrestricted CLI task only when receiving policy explicitly permits it. Bridged targets never address linked owner sessions.',
               },
             },
           },

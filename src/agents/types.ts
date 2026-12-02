@@ -5,7 +5,7 @@
  * registry or runs its own tool-calling loop for these.
  */
 
-export type CliAgentName = 'claude' | 'codex' | 'copilot';
+export type CliAgentName = 'claude' | 'codex' | 'copilot' | 'antigravity';
 
 export interface CliAgentEvent {
   /** 'text': assistant text delta. 'status': concise tool-use status line, e.g. "[claude: Edit src/foo.ts]". */
@@ -68,7 +68,8 @@ export function inferCliAgentName(cli: string): CliAgentName {
   if (base.includes('codex')) return 'codex';
   if (base.includes('copilot')) return 'copilot';
   if (base.includes('claude')) return 'claude';
+  if (base === 'agy' || base.includes('antigravity')) return 'antigravity';
   throw new Error(
-    `Cannot infer the CLI agent from executable "${cli}" — name it claude, codex, or copilot.`,
+    `Cannot infer the CLI agent from executable "${cli}" — name it claude, codex, copilot, or agy/antigravity.`,
   );
 }

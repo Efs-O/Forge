@@ -1,11 +1,11 @@
 import { z } from 'zod';
 import type { ConversationRuntime } from '../../sidebar/sessionTypes';
 
-export const agentKindSchema = z.enum(['claude', 'codex', 'copilot']);
+export const agentKindSchema = z.enum(['claude', 'codex', 'copilot', 'antigravity']);
 export type AgentKind = z.infer<typeof agentKindSchema>;
 
-/** Inbound `forge.sh` sender kinds (includes senders without an outbound `ask_agent` target). */
-export const busSenderKindSchema = z.enum(['claude', 'codex', 'copilot', 'antigravity']);
+/** Inbound `forge.sh` sender kinds (matches `agentKindSchema`). */
+export const busSenderKindSchema = agentKindSchema;
 export type BusSenderKind = z.infer<typeof busSenderKindSchema>;
 
 export function agentDisplayName(kind: BusSenderKind): string {

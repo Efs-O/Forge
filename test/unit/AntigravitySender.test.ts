@@ -25,9 +25,9 @@ const ANTIGRAVITY_UUID = 'aa579f7d-5118-4e03-be95-4e53b37f3fb5';
 const CLAUDE_UUID = '8e395649-705e-47f9-b499-03a36e908f51';
 
 describe('antigravity bus sender identity', () => {
-  it('accepts antigravity as a bus sender while keeping agentKindSchema restricted', () => {
+  it('accepts antigravity as both a bus sender and a first-class agent kind', () => {
     expect(busSenderKindSchema.safeParse('antigravity').success).toBe(true);
-    expect(agentKindSchema.safeParse('antigravity').success).toBe(false);
+    expect(agentKindSchema.safeParse('antigravity').success).toBe(true);
     expect(agentDisplayName('antigravity')).toBe('Antigravity');
 
     expect(parseAgentIdentity('antigravity', ANTIGRAVITY_UUID)).toEqual({
@@ -123,9 +123,17 @@ describe('antigravity bus sender identity', () => {
     ]);
   });
 
-  it('refuses antigravity as a send or steer relay target', async () => {
-    const relayAgent = vi.fn();
-    const steer = vi.fn();
+  it('dispatches antigravity as a send and steer relay target', async () => {
+    const relayAgent = vi.fn(async () => ({
+      ok: true as const,
+      exchangeId: 'ex-1',
+      deliveredTo: 'Antigravity link in chat chat-ag',
+    }));
+    const steer = vi.fn(async () => ({
+      ok: true as const,
+      exchangeId: 'ex-2',
+      deliveredTo: 'Antigravity link in chat chat-ag',
+    }));
     const sender = { kind: 'claude' as const, sessionId: CLAUDE_UUID };
 
     await expect(
@@ -137,26 +145,26 @@ describe('antigravity bus sender identity', () => {
         isSteer: false,
         sender,
       }),
-    ).rejects.toMatchObject({ status: 400 });
-    expect(relayAgent).not.toHaveBeenCalled();
+    ).resolves.toMatchObject({ ok: true, exchangeId: 'ex-1' });
+    expect(relayAgent).toHaveBeenCalledWith(sender, 'antigravity', 'hello', undefined);
 
     await expect(
       dispatchAgentRelay({
         deps: { relayAgent, steer },
         from: 'claude',
         to: 'antigravity',
-        text: 'hello',
+        text: 'steer hello',
         isSteer: true,
         sender,
       }),
-    ).rejects.toMatchObject({ status: 400 });
-    expect(steer).not.toHaveBeenCalled();
+    ).resolves.toMatchObject({ ok: true, exchangeId: 'ex-2' });
+    expect(steer).toHaveBeenCalledWith(sender, 'antigravity', 'steer hello');
   });
 
-  it('returns false from deliverAgentReply for antigravity without touching live runtime', async () => {
+  it('returns false from deliverAgentReply for antigravity when not live', async () => {
     const runtime: AskAgentRuntime = {
       openPanel: vi.fn(),
-      isLive: vi.fn(),
+      isLive: vi.fn(async () => false),
       sendLive: vi.fn(),
       runHeadless: vi.fn(),
     };
@@ -176,7 +184,10 @@ describe('antigravity bus sender identity', () => {
       new AbortController().signal,
     );
     expect(delivered).toBe(false);
-    expect(runtime.isLive).not.toHaveBeenCalled();
+    expect(runtime.isLive).toHaveBeenCalledWith(
+      'antigravity',
+      expect.objectContaining({ sessionId: ANTIGRAVITY_UUID }),
+    );
     expect(runtime.sendLive).not.toHaveBeenCalled();
   });
 });

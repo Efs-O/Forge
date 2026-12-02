@@ -8,7 +8,7 @@ import { inferCliAgentName, type CliAgentName, type CliAgentRunResult } from './
 
 export interface PreparedCliChatAgent {
   /** The direct CLI chat runner currently supports Claude and Codex. */
-  cliName: Exclude<CliAgentName, 'copilot'>;
+  cliName: Exclude<CliAgentName, 'copilot' | 'antigravity'>;
   executable: string;
 }
 
@@ -84,8 +84,10 @@ export async function prepareCliChatAgent(
     throw new Error(`Forge: CLI model "${model.name}" is missing its cli executable setting.`);
   }
   const cliName = inferCliAgentName(model.cli);
-  if (cliName === 'copilot') {
-    throw new Error('Forge: Copilot is not supported as a selected CLI chat model.');
+  if (cliName === 'copilot' || cliName === 'antigravity') {
+    throw new Error(
+      `Forge: ${cliName === 'copilot' ? 'Copilot' : 'Antigravity'} is not supported as a selected CLI chat model.`,
+    );
   }
   return { cliName, executable: await resolveCliExecutable(model.cli, cliName) };
 }

@@ -608,7 +608,7 @@ describe('linking an agent session from a list', () => {
       .mockImplementationOnce(recordPicks(captured) as never);
     await new SlashCommandHandler(harness.deps).handle('linkAgent');
 
-    expect(captured[0]!.items).toEqual(['claude', 'codex', 'copilot']);
+    expect(captured[0]!.items).toEqual(['claude', 'codex', 'copilot', 'antigravity']);
     const rows = captured[1]!.items as { label: string; description?: string; detail?: string }[];
     // Newest first; the `sdk` launch and the session started in another folder
     // are not offered, and the raw-id box is always the last item.

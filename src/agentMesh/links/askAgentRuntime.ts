@@ -33,7 +33,7 @@ export interface AskAgentPanelCommands {
 
 export function makeAskAgentPanelOpener(commands: AskAgentPanelCommands) {
   return async (agent: AgentKind, sessionId: string): Promise<'opened' | 'unavailable'> => {
-    if (agent === 'copilot') return 'unavailable';
+    if (agent === 'copilot' || agent === 'antigravity') return 'unavailable';
     if (agent === 'claude') {
       if (!(await commands.getCommands()).includes('claude-vscode.editor.open'))
         return 'unavailable';
@@ -56,7 +56,16 @@ export function makeAskAgentPanelOpener(commands: AskAgentPanelCommands) {
 function cliFor(config: ForgeConfig, agent: AgentKind): string {
   const bus = config.agent_bus;
   if (!bus) throw new Error('agent_bus is disabled');
-  return agent === 'claude' ? bus.claude_cli : agent === 'codex' ? bus.codex_cli : bus.copilot_cli;
+  switch (agent) {
+    case 'claude':
+      return bus.claude_cli;
+    case 'codex':
+      return bus.codex_cli;
+    case 'copilot':
+      return bus.copilot_cli;
+    case 'antigravity':
+      return bus.antigravity_cli;
+  }
 }
 
 function busConfig(config: ForgeConfig) {
@@ -64,7 +73,7 @@ function busConfig(config: ForgeConfig) {
   return config.agent_bus;
 }
 
-function cliName(agent: AgentKind): 'claude' | 'codex' | 'copilot' {
+function cliName(agent: AgentKind): 'claude' | 'codex' | 'copilot' | 'antigravity' {
   return agent;
 }
 
@@ -261,7 +270,11 @@ export function makeAskAgentRuntime(options: {
             ? config.agent_bus?.codex_model
             : agent === 'copilot'
               ? busConfig(config).copilot_model
-              : undefined);
+              : agent === 'antigravity'
+                ? config.agent_bus?.antigravity_model
+                : undefined);
+        const resolvedEffort =
+          effort ?? (agent === 'antigravity' ? config.agent_bus?.antigravity_effort : undefined);
         // Which session the CLI runs on: an id Forge pre-created, nothing at all
         // when the caller asked for a new session (`startNew`, which wins over
         // the link — the CLI names the session and reports it back), or the
@@ -283,7 +296,7 @@ export function makeAskAgentRuntime(options: {
           ...(onAccepted ? { onSpawned: onAccepted } : {}),
           onSessionId,
           ...(model ? { model } : {}),
-          ...(effort ? { effort } : {}),
+          ...(resolvedEffort ? { effort: resolvedEffort } : {}),
           ...(options.waitLimitMs ? { timeoutMs: options.waitLimitMs } : {}),
         });
         const mapped = toRunResult(result);

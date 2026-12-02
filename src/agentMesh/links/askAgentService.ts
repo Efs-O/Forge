@@ -194,7 +194,7 @@ export function makeAskAgentHandler(options: AskAgentServiceOptions) {
     context.onStarted?.();
     let capture: Awaited<ReturnType<typeof snapshotWorkspaceBefore>> | undefined;
     try {
-      if (request.agent === 'copilot')
+      if (request.agent === 'copilot' || request.agent === 'antigravity')
         capture = await snapshotWorkspaceBefore(context.checkpoint, workspaceRoot, context.signal);
       return request.targetId
         ? await askSelectedAgent(request, context, options)
@@ -248,7 +248,10 @@ async function ask(
   // user-set/first-inbound links on the live transport.
   const headlessOnly = agent === 'codex' && linked?.origin === 'forge-created';
   const panel =
-    options.getLinkConfig().open_panel === 'every_ask' && agent !== 'copilot' && !headlessOnly;
+    options.getLinkConfig().open_panel === 'every_ask' &&
+    agent !== 'copilot' &&
+    agent !== 'antigravity' &&
+    !headlessOnly;
   let sessionCwd = linked?.cwd ?? context.workspaceRoot;
   let lead = '';
   let accepted = false;
@@ -398,7 +401,7 @@ async function ask(
   }
 
   const now = Date.now();
-  const sessionId = agent === 'codex' ? undefined : createSessionId();
+  const sessionId = agent === 'codex' || agent === 'antigravity' ? undefined : createSessionId();
   const initial = sessionId
     ? createLink(agent, sessionId, sessionCwd, `Forge · ${context.conversation.title}`, now)
     : undefined;

@@ -205,6 +205,7 @@ overlaps with an existing owner, extend the owner instead.
 | This window's own bus identity (window id, bus root) | `src/agentMesh/bus/selfWindow.ts` |
 | `AgentRoutesDeps` + `AgentRelayResult` (the route dependency contract) | `src/backend/agentRoutesDeps.ts` |
 | Copilot one-shot CLI argv and output parsing | `src/agents/adapters/copilotAdapter.ts` |
+| Antigravity (`agy`) one-shot CLI argv and JSON output parsing | `src/agents/adapters/antigravityAdapter.ts` |
 | Conversation titles: placeholder + derive + `title_source` | `src/sidebar/conversationTitle.ts`       |
 | Host-facing conversation summary (title, counts, `titleSource`) | `src/sidebar/hostConversationSummary.ts` (types in `ForgeHostFacade.ts`) |
 | Image content parts: count/strip/age out             | `src/sidebar/imageParts.ts`              |

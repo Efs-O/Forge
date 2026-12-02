@@ -1111,6 +1111,7 @@ agent_bus:
   # claude_cli: claude
   # codex_cli: codex
   # copilot_cli: copilot
+  # antigravity_cli: agy
   # Pin one live session instead of letting Forge pick or start one per chat.
   # claude_session: my-session   # list them with Forge: Show Live Claude Sessions
   # codex_thread: <thread id>
@@ -1122,6 +1123,8 @@ agent_bus:
   # claude_model: opus
   # claude_effort: high
   # copilot_model: auto
+  # antigravity_model: gemini-2.5-pro
+  # antigravity_effort: high   # low | medium | high | xhigh | max
 
 # Linked agent delivery behavior. By default a linked session's panel is opened
 # before each ask, then Forge waits briefly for its live adapter.

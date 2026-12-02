@@ -42,6 +42,14 @@ export const AgentBusConfigSchema = z
     /** Reasoning effort for a Forge-owned Claude session (`--effort`). Unset:
      *  the CLI's own default. Applies at the next creation. */
     claude_effort: z.string().min(1).optional(),
+    /** Antigravity CLI executable: a bare name on PATH or an absolute path. */
+    antigravity_cli: z.string().min(1).default('agy'),
+    /** Model for a Forge-owned Antigravity session (`--model`). Unset:
+     *  the CLI's own default. Applies at the next creation. */
+    antigravity_model: z.string().min(1).optional(),
+    /** Reasoning effort for a Forge-owned Antigravity session (`--effort`).
+     *  Unset: the CLI's own default. Applies at the next creation. */
+    antigravity_effort: z.enum(['low', 'medium', 'high', 'xhigh', 'max']).optional(),
   })
   .optional();
 

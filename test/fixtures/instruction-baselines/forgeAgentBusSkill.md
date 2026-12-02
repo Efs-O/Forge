@@ -32,7 +32,7 @@ an empty `who` is normal before any session is linked.
   the Telegram caption text from that file.
 - `steer <your-name> <to>`: when `<to>` is `forge`, it stops that chat's running turn
   and runs your text next. A `say` to a busy chat is read at its next tool round; its answer arrives when
-  the turn ends; use `steer` only to stop the current work. When `<to>` is `claude`, `codex` or `copilot`, it withdraws
+  the turn ends; use `steer` only to stop the current work. When `<to>` is `claude`, `codex`, `copilot` or `antigravity`, it withdraws
   what this chat already asked that agent and asks this instead — Forge cannot interrupt
   an agent session the owner has open in a terminal.
 - `stop <your-name> [--to <chat>]`: cancel a running Forge turn; queued messages may

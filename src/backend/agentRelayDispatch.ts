@@ -1,9 +1,9 @@
-import type { AgentSender } from '../agentMesh/links/chatAgentLinks';
+import { agentKindSchema, type AgentSender } from '../agentMesh/links/chatAgentLinks';
 import { AgentRouteHttpError } from './agentRouteFields';
 import type { AgentRelayResult, AgentRoutesDeps } from './agentRoutesDeps';
 
 /** The kinds a `to` can name that Forge has a session link for. */
-const AGENT_TARGETS = ['claude', 'codex', 'copilot'];
+const AGENT_TARGETS: readonly string[] = agentKindSchema.options;
 
 /**
  * Which relay a `to` that is not Forge goes through (M6/§4: the host delivers

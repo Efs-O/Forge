@@ -328,7 +328,7 @@ export class SlashCommandHandler {
       const cwd = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
       if (!cwd) throw new Error('Open a workspace folder before linking a session.');
       if (kind === undefined && sessionId === undefined) {
-        const picked = await vscode.window.showQuickPick(['claude', 'codex', 'copilot'] as const, {
+        const picked = await vscode.window.showQuickPick(agentKindSchema.options, {
           title: 'Link an agent session',
           placeHolder: 'Choose the session kind',
         });

@@ -217,9 +217,9 @@ export async function pickAgentSession(
   options: { config: ForgeConfig; deps: SessionListDeps; listers?: AgentSessionListers },
 ): Promise<PickedSession | undefined> {
   const deps = options.deps;
-  // Copilot has no lister at all, so it keeps today's behaviour: the box, with
-  // nothing to pick first.
-  if (kind === 'copilot') return byHandInput(kind);
+  // Copilot and Antigravity have no lister at all, so they keep today's
+  // behaviour: the box, with nothing to pick first.
+  if (kind === 'copilot' || kind === 'antigravity') return byHandInput(kind);
   let items: SessionPickItem[] = [];
   let problem: string | undefined;
   if (kind === 'claude') {

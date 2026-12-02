@@ -24,19 +24,24 @@ describe('ask_agent request boundary', () => {
     }
 
     await expect(refusal({ agent: 'local', message: 'review' })).resolves.toBe(
-      'Error: ask_agent agent must be one of "claude", "codex", "copilot"; received "local".',
-    );
-    await expect(refusal({ agent: 'antigravity', message: 'review' })).resolves.toBe(
-      'Error: ask_agent agent must be one of "claude", "codex", "copilot"; received "antigravity".',
+      'Error: ask_agent agent must be one of "claude", "codex", "copilot", "antigravity"; received "local".',
     );
     await expect(refusal({ message: 'review' })).resolves.toBe(
-      'Error: ask_agent agent must be one of "claude", "codex", "copilot"; received <missing>.',
+      'Error: ask_agent agent must be one of "claude", "codex", "copilot", "antigravity"; received <missing>.',
     );
+  });
+
+  it('accepts antigravity as a valid agent argument', async () => {
+    await tool.handler({ agent: 'antigravity', message: 'review' }, context);
+    expect(start).toHaveBeenCalledWith('chat-1', {
+      agent: 'antigravity',
+      message: 'review',
+    });
   });
 
   it('names the advertised values when ToolRegistry rejects a missing agent before the handler', () => {
     expect(new ToolRegistry().invalidArgs(tool, { message: 'review' })).toBe(
-      'Error: ask_agent is missing required argument "agent" (one of: claude, codex, copilot). ' +
+      'Error: ask_agent is missing required argument "agent" (one of: claude, codex, copilot, antigravity). ' +
         'Resend the call with it set.',
     );
   });
@@ -89,22 +94,24 @@ describe('ask_agent request boundary', () => {
   it('tells the model the reply comes later and not to ask again', () => {
     const description = tool.definition.function.description;
     expect(description).toBe(
-      'Ask the Claude, Codex, or Copilot session linked to this chat; a missing link creates one. For a specific model/effort or session, call list_agent_targets and pass its target_id; never edit config to select an agent. Returns at once; reply arrives here as a message. Keep working; do not ask again. If blocked, end your turn; reply starts a new one. Do not edit files you asked it to change. Use the agent or model the user named. If none: ask with `ask_user`, this chat\'s model recommended; if `ask_user` is not available or this chat runs in Clanker, use this chat\'s model.',
+      'Ask the Claude, Codex, Copilot, or Antigravity session linked to this chat; a missing link creates one. For a specific model/effort or session, call list_agent_targets and pass its target_id; never edit config to select an agent. Returns at once; reply arrives here as a message. Keep working; do not ask again. If blocked, end your turn; reply starts a new one. Do not edit files you asked it to change. Use the agent or model the user named. If none: ask with `ask_user`, this chat\'s model recommended; if `ask_user` is not available or this chat runs in Clanker, use this chat\'s model.',
     );
     expect(description).toContain(
-      'Ask the Claude, Codex, or Copilot session linked to this chat; a missing link creates one.',
+      'Ask the Claude, Codex, Copilot, or Antigravity session linked to this chat; a missing link creates one.',
     );
     expect(description).not.toContain('`claude` is Claude Code');
     expect(description).not.toContain('Codex CLI');
     expect(description).not.toContain('Copilot CLI');
+    expect(description).not.toContain('Antigravity CLI');
     expect(description).toContain('Returns at once; reply arrives here as a message');
     expect(description).toContain('do not ask again');
     expect(description).not.toContain('background CLI process');
     const agent = tool.definition.function.parameters?.properties['agent'];
-    expect(agent?.enum).toEqual(['claude', 'codex', 'copilot']);
+    expect(agent?.enum).toEqual(['claude', 'codex', 'copilot', 'antigravity']);
     expect(agent?.description).toContain('`claude` is Claude Code');
     expect(agent?.description).toContain('`codex` is Codex CLI');
     expect(agent?.description).toContain('`copilot` is Copilot CLI');
+    expect(agent?.description).toContain('`antigravity` is Antigravity CLI');
   });
 
   it('refuses outside a chat turn and before the sidebar exists', async () => {

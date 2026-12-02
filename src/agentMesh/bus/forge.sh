@@ -9,7 +9,7 @@
 #   forge.sh read-verdict <your-name> <exchangeId>  read the full retained verdict without consuming it
 #   forge.sh ack-verdict <your-name> <exchangeId>   acknowledge a read verdict and remove its retained copy
 #   An answer kept for you that you did not see live is announced on every call: one line on stderr naming its chat and exchange, until you acknowledge it or 24 hours pass.
-#   forge.sh steer <your-name> <to> [--to <conversationId>] [file] forge: interrupt the running turn and run this next (--to only here); claude/codex/copilot: withdraw this chat's earlier ask to that agent and ask this instead
+#   forge.sh steer <your-name> <to> [--to <conversationId>] [file] forge: interrupt the running turn and run this next (--to only here); claude/codex/copilot/antigravity: withdraw this chat's earlier ask to that agent and ask this instead
 #   forge.sh stop <your-name> [--to <conversationId>]  cancel a running Forge turn; queued messages may still start
 #   forge.sh reload <your-name> --to <conversationId> [--force] [--reopen-claude <sessionId>]  reload the window holding that chat; --force allows a running turn to be cut off; --reopen-claude reopens an idle Claude Code session
 #   forge.sh cancel <your-name> <id|all>  withdraw your queued message(s) to Forge not yet started
@@ -686,7 +686,7 @@ elif [ "$VERB" = "send" ] || [ "$VERB" = "steer" ]; then
     esac
   done
   case "$TO" in ""|*[!A-Za-z0-9._-]*) echo "forge.sh: bad recipient '$TO'" >&2; exit 2;; esac
-  case "$TO" in claude|codex|copilot) set_sender_identity "$ARG";; esac
+  case "$TO" in claude|codex|copilot|antigravity) set_sender_identity "$ARG";; esac
   if [ "$TO" = "forge" ]; then
     set_sender_identity "$ARG"
   fi

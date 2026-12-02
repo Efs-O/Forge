@@ -6,22 +6,24 @@ import { SETUP_WITH_AGENT_COMMAND } from '../vscode/agentSetupCommand';
 import { resolveCliExecutable } from '../agents/resolveCliExecutable';
 import type { CliAgentName } from '../agents/types';
 
+export type SetupAgentName = Exclude<CliAgentName, 'antigravity'>;
+
 /** Display names for the setup screen, in the order they are tried. */
-export const SETUP_AGENT_LABELS: Readonly<Record<CliAgentName, string>> = {
+export const SETUP_AGENT_LABELS: Readonly<Record<SetupAgentName, string>> = {
   claude: 'Claude Code',
   codex: 'Codex',
   copilot: 'GitHub Copilot',
 };
 
 /** The same order as `SETUP_AGENT_LABELS`: claude, then codex, then copilot. */
-const SETUP_AGENT_ORDER = Object.keys(SETUP_AGENT_LABELS) as CliAgentName[];
+const SETUP_AGENT_ORDER = Object.keys(SETUP_AGENT_LABELS) as SetupAgentName[];
 
 /** The first coding agent CLI on PATH (claude, then codex, then copilot), or
  *  undefined. Runs on every activation; nothing is cached, so an agent
  *  installed later is found on the next start. */
 export async function detectSetupAgent(
-  resolve: (cli: string, name: CliAgentName) => Promise<string> = resolveCliExecutable,
-): Promise<CliAgentName | undefined> {
+  resolve: (cli: string, name: SetupAgentName) => Promise<string> = resolveCliExecutable,
+): Promise<SetupAgentName | undefined> {
   for (const name of SETUP_AGENT_ORDER) {
     try {
       await resolve(name, name);
@@ -40,7 +42,7 @@ const BUTTON_STYLE = 'padding:8px 16px;cursor:pointer;';
  *  then the agent it found, or `undefined` when nothing was found. The found
  *  agent is the one primary button and the wizard a link under it; with no
  *  agent the wizard is primary and the AI setup prompt the link. */
-export function setupPlaceholderHtml(agent: CliAgentName | undefined | 'detecting'): string {
+export function setupPlaceholderHtml(agent: SetupAgentName | undefined | 'detecting'): string {
   const parts: string[] = [];
   if (agent === 'detecting') {
     parts.push('<p>Looking for Claude Code, Codex or Copilot…</p>');
@@ -65,7 +67,7 @@ export function setupPlaceholderHtml(agent: CliAgentName | undefined | 'detectin
 }
 
 class SetupPlaceholderProvider implements vscode.WebviewViewProvider {
-  constructor(private readonly agent: Promise<CliAgentName | undefined>) {}
+  constructor(private readonly agent: Promise<SetupAgentName | undefined>) {}
 
   resolveWebviewView(view: vscode.WebviewView): void {
     view.webview.options = { enableScripts: true };
