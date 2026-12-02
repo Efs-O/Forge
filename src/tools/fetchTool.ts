@@ -50,15 +50,7 @@ export const MAX_WEB_FETCH_BYTES = 5 * 1024 * 1024;
  * (code search always needs a token). Strata retried it blind; name the path
  * that carries the user's own `gh auth login` instead.
  */
-/**
- * A 404 is the one HTTP failure the model can act on, and the status line does
- * not say how. Measured 2026-11-21 in session 4a27df97-86d2-446d-b9ad-c3462cbcb693:
- * after web_search had found the repository, the model assembled documentation
- * paths itself (`/en/guide/getting-started`, `/sitemap.xml`,
- * `contents/website/src`, `docs/user/guide/quickstart.md`) and five of them
- * 404'd, each a whole round. Naming the way forward is what stops the next
- * guess being another spelling of the same path.
- */
+/** Adds an actionable hint to 404 responses so the model can find the correct documentation path instead of guessing another spelling. */
 const NOT_FOUND_HINT =
   ' — if you built this path yourself, do not try another spelling: web_search the page ' +
   'title, or fetch the site root and follow a link from there.';

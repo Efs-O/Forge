@@ -1,15 +1,4 @@
-/**
- * The sentences `editDiagnostics.ts` falls back on when the check it promised
- * did not happen.
- *
- * Split out on 2026-10-29 while fixing Claude's review of 096a2e77 (item 7): a
- * file this host will not open for checking now skips the wait, and saying "no
- * wait ran" meant the deadline had to become optional in every sentence that
- * quotes it. That is four functions of wording, and the file that also owns the
- * snapshot, the diff and the wait was at its 500-line gate. Wording lives here;
- * the decision about WHICH sentence is true stays in `editDiagnostics.ts`, and
- * the dependency runs one way only, so the two cannot form a cycle.
- */
+/** Fallback sentences for edit diagnostics; `editDiagnostics.ts` decides which one applies so wording stays separate from the check. */
 import * as vscode from 'vscode';
 import { formatDiagnosticLine } from './lspDiagnosticsTools';
 import type { ReportedProblem } from './editDiagnostics';
@@ -29,14 +18,7 @@ export function displayPath(writtenPath: string): string {
   }
 }
 
-/**
- * A check that never happened has to be named as one, not called a clean result.
- *
- * `deadlineMs` is undefined when no wait ran at all: a file this host will not
- * open is a file no service is going to report on, so waiting for a report that
- * cannot arrive spent seconds on a note that was already written. The sentence
- * then names no time, because there was none to name.
- */
+/** Names a skipped check as unchecked; `deadlineMs` is absent when no wait ran, so the message does not claim elapsed time. */
 export function notCheckedNote(
   writtenPath: string,
   aborted: boolean,
@@ -198,15 +180,7 @@ function problemsNote(
   );
 }
 
-/**
- * Which problems the write introduced.
- *
- * Keyed by source, code, severity and message — the identity of a problem — and
- * matched positionally by line order within that key, so an error that only
- * MOVED because the edit added lines above it is not counted as a new one. The
- * plan's "line after shifting" is exactly this: counting by identity first and
- * by line second is the only way a moved problem and a new problem differ.
- */
+/** Matches diagnostics by identity and then line order, so a problem moved by inserted lines is not reported as newly introduced. */
 export function diffProblems(
   before: readonly ReportedProblem[],
   after: readonly ReportedProblem[],

@@ -18,14 +18,7 @@ const DEFAULT_MONITOR_WAIT_MS = 10_000;
 /** Schema ceiling for a single wait, and therefore the backoff ceiling. */
 const MAX_MONITOR_WAIT_MS = 60_000;
 
-/**
- * shell's `notify_on_exit` description, used by both shell variants. It has been
- * on by default for a background command since 2026-10-30, so the negative
- * cases still have to be spelled out in full: a model that expects a notice
- * which never comes waits forever, so it must know exactly when none is sent.
- * The shell rewrite once replaced this with a one-liner that dropped them
- * (U15-10).
- */
+/** Shared `notify_on_exit` guidance for both shell variants; it lists when no notice is sent so the model does not wait for one. */
 export const NOTIFY_ON_EXIT_DESCRIPTION =
   'On by default with run_in_background: true; pass false to opt out (a server you do ' +
   'not want to hear about, for example). Setting it true is an error in two cases: ' +
@@ -39,17 +32,7 @@ export const NOTIFY_ON_EXIT_DESCRIPTION =
   'saw it end, or the owner stopped the turn — a stopped chat is never restarted by a job ' +
   'finishing, though its jobs keep running and action "list" still shows them.';
 
-/**
- * The three background-job tools in one tool (AGENT_HANDOFF_SIMPLIFY_PLAN.md G,
- * 2026-12-01): `list` did what `list_executions` did, `watch` what
- * `monitor_execution` did, and `stop` what `stop_execution` did. Same
- * `permission: 'headless'`, `autoApprove: true`, and no card of its own.
- *
- * It stays serial like the three it replaces: none of them was ever in
- * `PARALLEL_READ_ONLY_TOOLS` (`ToolDispatchParallel.ts`), because a `watch` parks
- * the round and a `stop` changes state, and `ParallelReadAllowlist.test.ts` pins
- * that for `execution` now.
- */
+/** The `execution` tool combines list, watch, and stop with the same headless permission; it stays serial because watch waits and stop changes state. */
 export function makeExecutionTool(): RegisteredTool {
   return {
     definition: {
@@ -250,20 +233,7 @@ function requireExecutionId(action: string, args: Record<string, unknown>): stri
   return id;
 }
 
-/**
- * Next wait to suggest, given how long this call waited for nothing.
- *
- * Geometric, and deliberately stateless: the caller feeds the suggestion back
- * as `wait_ms`, so doubling the REQUESTED wait produces 10s → 20s → 40s → 60s
- * without the manager tracking a poll count per execution. Measured wait is the
- * wrong input — a cancelled turn returns early, and scaling from that would
- * suggest a shorter wait for a job that is still running.
- *
- * Why this matters more here than it looks: the agent has to stay parked inside
- * a live turn to observe a background job, so every poll spends one of the
- * turn's `max_tool_rounds`. At the 10s default a 20-minute download costs 120
- * rounds and the turn dies waiting; at the 60s ceiling it costs 20.
- */
+/** Doubles the requested wait up to 60 seconds without per-job state; using requested rather than elapsed time keeps cancellation from shortening the next poll. */
 function suggestNextWaitMs(requestedWaitMs: number, sawNewOutput: boolean): number {
   if (sawNewOutput) return DEFAULT_MONITOR_WAIT_MS;
   // A zero/short wait is a deliberate status peek, not a poll that came up
@@ -374,18 +344,7 @@ function describeStream(
   }
 }
 
-/**
- * Shapes one stream for display AND says where the next read resumes.
- *
- * The cap is applied to the RAW text before ANSI is stripped, because the next
- * cursor has to be expressed in the same units the buffer is indexed by —
- * counting stripped characters would under-advance it and re-serve the same
- * bytes forever.
- *
- * `tail_lines` is the one case that consumes everything: the caller asked for
- * the end of the stream, so resuming mid-buffer would hand back output it has
- * already been shown.
- */
+/** Caps the raw stream before ANSI stripping so resume cursors stay in buffer coordinates; `tail_lines` consumes the stream and returns its terminal cursor. */
 function shapeBackgroundOutput(
   text: string,
   options: ReturnType<typeof parseExecOutputOptions>,

@@ -13,28 +13,7 @@ export function stripTools(request: ChatCompletionRequest): ChatCompletionReques
   return stripped;
 }
 
-/**
- * Tracks, per conversation, the ONE failure that says something about the
- * protocol rather than about one call: the server could not parse the native
- * tool call this model just made. After THRESHOLD of those in one chat, Forge
- * stops sending that model native tool definitions and sends the fenced text
- * format instead — the recovery `agent/ToolCallingLoop` already implements.
- *
- * What deliberately does NOT count, because each says something else (audit R1:
- * counting them let one bad afternoon in one chat look like a model that cannot
- * call tools at all, and the notice said "tools disabled" when text tool calls
- * were working the whole time):
- *   - a tool's own error — a missing file, a bad path: the call reached the
- *     tool, so the protocol worked;
- *   - arguments that failed the tool's schema: the server parsed the call;
- *   - a decline, a policy refusal, an approval timeout: a human said no;
- *   - a truncated call: out of output room is an environment limit, and
- *     `agent/ToolCallingLoop` keeps it out of this counter for the same reason.
- *
- * The key is the conversation id, and `reset` must follow every successful tool
- * call: without either, one chat's bad afternoon disabled tool calling in every
- * other tab and kept it disabled forever, because the count only ever went up.
- */
+/** Counts native-call parse failures per conversation and switches to fenced text after the threshold. Tool errors, invalid arguments, refusals, and truncation do not count; reset after success so failures cannot leak across chats or persist forever. */
 export class ToolFailureTracker {
   private readonly failures = new Map<string, number>();
   static readonly THRESHOLD = 10;
@@ -66,15 +45,7 @@ export class ToolFailureTracker {
   }
 }
 
-/**
- * What the threshold means for one model, decided in one place.
- *
- * The recovery is "send this model tools as text". A model set to
- * `text_tool_calls: native` has no text channel — stripping would hand it a
- * format it refuses to read, and the next turn would offer it tools that run
- * nowhere. So for that model the native schemas stay, each broken call is
- * refused where it happens, and the user hears why nothing changed.
- */
+/** A model configured for `text_tool_calls: native` cannot use the text fallback, so native schemas stay and each broken call is refused in place. */
 export function stripDecision(
   tracker: ToolFailureTracker,
   conversationId: string,

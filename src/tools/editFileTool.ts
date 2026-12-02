@@ -31,14 +31,7 @@ import { guardNulFreeText } from './writeTextGuard';
 // `retiredShapeRefusal`), so nothing here reads `path`, `old_str`, `new_str`
 // or `edits`.
 
-/**
- * `replace_all` as the call sent it.
- *
- * `ToolRegistry.invalidArgs` coerces a quoted `"true"` for a declared boolean,
- * but callers that dispatch without that pre-check (`benchmark/toolHost.ts`,
- * `contactWebTools.ts`) hand the handler whatever arrived, and a string read as
- * false would have replaced one copy and reported success.
- */
+/** Reads `replace_all` without coercion so callers that skip preflight cannot silently change a truthy string into a partial replacement. */
 function replaceAllValue(value: unknown): boolean {
   if (value === undefined) return false;
   if (typeof value !== 'boolean') {
@@ -173,13 +166,7 @@ export function makeEditFileTool(
       // order, when `replace_all` is set, and the single match otherwise.
       const chosen = replaceAll ? found : found.slice(0, 1);
       const inserted = applyEol(shiftedMatch ? shiftedMatch.newStr : newStr, eol);
-      // One pass builds the result and every seam's line number. Each match
-      // used to splice a copy of the whole file, and each seam counted its
-      // line from the start of the file again, so a replace_all over 20,000
-      // copies cost 20,000 scans of the file instead of one. The join check
-      // still reads the finished text: jelly-press joined two statements by
-      // dropping a line break and found it 45 minutes later (2026-10-09),
-      // and a replace_all that did it to three copies had to name all three.
+      // Build the result and seam line numbers in one pass, then report every joined seam.
       const before = content;
       const seams: ReplaceSeam[] = [];
       const pieces: string[] = [];
@@ -298,13 +285,7 @@ function copyLineList(content: string, found: readonly EditMatch[]): string {
   return lines.join(', ') + (found.length > shown.length ? ', …' : '');
 }
 
-/**
- * The 1-based line where an edit merged two lines, or undefined. That happens
- * when the replaced text began or ended with a line break that the replacement
- * dropped, and text sits on both sides of the seam: jelly-press joined two
- * statements this way and found it 45 minutes later (2026-10-09). Deleting
- * whole lines is not a join — the seam then still ends at a line break.
- */
+/** Returns the 1-based line where a replacement joined text on both sides by dropping a boundary newline; deleting whole lines is not a join. */
 function lineJoinedBy(
   updated: string,
   start: number,

@@ -1,15 +1,7 @@
 import type { ModelConfig } from '../config/types';
 import type { ToolDefinition } from '../llm/types';
 
-/**
- * Per-turn tool allowlist + call-budget enforcement for a resolved model
- * (post group-merge — see `ConfigResolver.mergeGroupsIntoModel`). Construct
- * one instance per turn (AgentLoop) or per worker run (WorkerLoop); state is
- * never shared across turns/runs. This narrows what
- * ToolRegistry/PermissionResolver already allow — it never grants back
- * something permissions deny, since permission checks always still run in
- * `ToolRegistry.dispatch`. See docs/plans/CONFIG_OVERHAUL_PLAN.md §2.1/§4 step 3.
- */
+/** Enforces the resolved model's allowlist and call budget per turn; it can narrow registry permissions but never grant access denied by dispatch. */
 export class ToolBudget {
   private readonly allowlist: ReadonlySet<string> | null;
   private readonly limits: ReadonlyMap<string, number>;

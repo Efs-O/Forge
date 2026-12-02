@@ -79,16 +79,7 @@ export function parseExecOutputOptions(
 
 // ── Workspace helpers ──────────────────────────────────────────────────────────
 
-/**
- * The folder a command's relative paths resolve against, decided lexically and
- * without touching the file system: the workspace root, or `cwd` joined to it.
- *
- * `resolveExecCwd` below is this answer plus the existence checks. The split
- * exists because the owner-only guard runs in `autoApproveIf` and `approval`,
- * which `ToolDispatch.ts` calls before the handler has validated `cwd`: a guard
- * that called the checked version would throw "cwd does not exist" from a hook,
- * reporting the wrong thing for the wrong reason.
- */
+/** Resolves command cwd lexically without filesystem access; approval hooks use it before the handler's existence validation. */
 export function execCwdPreview(cwd: string | undefined): string | undefined {
   const root = defaultWorkspaceRoot();
   if (!root) return undefined;
@@ -173,21 +164,7 @@ export function stripAnsi(s: string): string {
 
 // ── Foreground run ────────────────────────────────────────────────────────────
 
-/**
- * Runs one command line in the foreground and resolves only once its process
- * tree is dead — the next command must not race the files this one is writing.
- *
- * It lives here with the other exec child-process helpers, moved out of
- * `shellTool.ts` when that file reached the 500-line gate. The two rules it
- * carries are the ones a rewrite loses first:
- * - Kill the TREE, not just the child. Windows used to kill bash first, so
- *   `taskkill /T` found no parent, the native grandchild kept running, and it
- *   held the cwd and the files the next command wanted.
- * - `detached` only off Windows: without it an abort on POSIX kills the shell
- *   and leaves `sleep 600` behind.
- * `FORGE_CONVERSATION_ID` is passed through deliberately — a backgrounded
- * command uses it to report which chat may be notified when it exits.
- */
+/** Runs a foreground command until its process tree exits; abort cleanup kills the tree, and POSIX-only detachment prevents orphaned descendants. */
 export async function runShellInForeground(
   executable: string,
   args: string[],

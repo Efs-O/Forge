@@ -1,12 +1,7 @@
 import type { ForgeConfig } from '../config/types';
 import type { ToolPermission } from './ToolRegistry';
 
-// Pre-permissions legacy surface for configs with no permissions block.
-// 'delegate' joined 2026-12-01 (owner decision 2 in
-// docs/plans/AGENT_HANDOFF_SIMPLIFY_PLAN.md): the hand-off tools are on out of
-// the box, so a config that never mentioned them gets them too. Every switch
-// that ships ON by default is listed here and in `permissionsSchema.ts`; the
-// rest stay off until the owner turns them on.
+// Legacy configs with no permissions block get the shipped defaults; keep this list aligned with `permissionsSchema.ts`.
 const LEGACY_PERMISSIONS: readonly ToolPermission[] = [
   'read',
   'write',
@@ -72,19 +67,7 @@ const DENY_BY_DEFAULT: readonly (readonly [
   ['desktop', (p) => p.desktop?.enabled],
 ];
 
-/**
- * Capabilities that are off because nobody said anything, NOT because someone
- * chose to deny them. The permissions block is all-or-nothing: naming any one
- * group makes the schema defaults authoritative for EVERY group, so adding
- * `fs.delete` to grant one tool silently revoked `web_search`, and `net.fetch`
- * stayed off because nobody knew to set it. Both cost real turns before anyone
- * worked out why a tool had vanished.
- *
- * An explicit `false` is a decision and is never reported — the shipped
- * example config denies most of these on purpose, and warning about a
- * deliberate choice would train people to ignore the message. Returns config
- * keys so the warning can name the fix rather than the symptom.
- */
+/** Reports permissions disabled by omission, not explicit `false`; an explicit denial is intentional. Returns config keys so warnings name the setting to change. */
 export function permissionsSuppressedByBlock(config: ForgeConfig): string[] {
   const configured = config.permissions;
   if (!configured) return [];

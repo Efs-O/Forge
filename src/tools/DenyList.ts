@@ -23,16 +23,7 @@ export interface ShellTokenRule {
    *  matched downstream. Every other deny-list stop stays the owner's to answer.
    */
   clankerRedirect?: boolean;
-  /** Which approval key this rule is able to name, if any. `rdelete` marks the
-   *  recursive-delete rules whose targets can be read straight out of the command
-   *  (`rdeleteTargetsFor` below resolves them), so `approvalKey.ts` can ask for
-   *  "recursive deletes inside this folder" instead of a card on every one.
-   *
-   *  It is a field and not a test on `description`, because rewording a rule is a
-   *  one-line change that would otherwise silently change what its call can be
-   *  keyed by — and a key that quietly disappears is a card that quietly comes
-   *  back, while one that quietly appears is an approval nobody made.
-   */
+/** Approval-key category for a rule; explicit metadata prevents wording changes from silently changing which actions an approval covers. */
   keyKind?: 'rdelete';
   /** The whole refusal this rule throws, word for word, instead of the
    *  `"<description> (deny list) — <alternative>"` sentence `shellTool.ts` composes
@@ -239,9 +230,7 @@ export function getBuiltinDenyList(): ShellTokenRule[] {
           'the way git has it, load_tool_group "files" and use restore_file.',
         isDestructiveGitCheckout,
       ),
-      // The eight hand-planted mutations a Clanker lane undid on 2026-11-17 each
-      // raised a card that waited up to 198 s for an owner who was away. The card
-      // protected nothing `restore_file` does not already allow under Clanker.
+      // Redirect destructive checkout to `restore_file`, which already handles tracked-path restoration under Clanker.
       clankerRedirect: true,
     },
     dangerous(
@@ -385,16 +374,7 @@ export function getBuiltinDenyList(): ShellTokenRule[] {
 /** The programs the four `keyKind: 'rdelete'` rules match. */
 const RDELETE_PROGRAMS = ['rm', 'rd', 'rmdir', 'del', 'remove-item', 'ri'];
 
-/**
- * `Remove-Item`'s switches this matcher understands, and whether each one takes a
- * value. `-Path` and `-LiteralPath` take the next token as a target; `-Recurse` and
- * `-Force` carry none.
- *
- * PowerShell abbreviates parameters (`-rec`, `-fo`, `-p`), and an abbreviation can
- * name a different parameter the day the module adds one, so abbreviations are
- * deliberately NOT here: an unknown switch is the answer that makes the call ask,
- * where a guessed one is an approval the owner never made.
- */
+/** Switches this matcher recognizes; abbreviations remain unknown so a future parameter cannot silently broaden an approval. */
 const REMOVE_ITEM_SWITCHES: ReadonlyMap<string, 'flag' | 'value'> = new Map([
   ['-recurse', 'flag'],
   ['-force', 'flag'],
@@ -405,14 +385,7 @@ const REMOVE_ITEM_SWITCHES: ReadonlyMap<string, 'flag' | 'value'> = new Map([
 /** `cmd`'s switches for `rd`, `rmdir` and `del`: `/s` recurses, `/q` is quiet. */
 const CMD_SWITCHES = new Set(['/s', '-s', '-r', '/q', '-q']);
 
-/**
- * Is this token a path this matcher can read to the end?
- *
- * No run-time expansion (`$`, `%`, a backtick, an opening `(`), no glob (`*`, `?`,
- * `[`), and `~` only at the start — where `resolvePathForMatch` expands it and
- * nowhere else, because a `~` in the middle is either a literal folder name or a
- * spelling this resolver would leave alone and compare as if it were expanded.
- */
+/** Accepts only statically resolvable paths: no runtime expansion or glob, and `~` is expanded only at the start. */
 function targetIsLiteral(token: string): boolean {
   if (token.length === 0) return false;
   for (const char of ['$', '%', '`', '(', '*', '?', '[']) {
@@ -422,19 +395,7 @@ function targetIsLiteral(token: string): boolean {
   return firstTilde < 0 || firstTilde === 0;
 }
 
-/**
- * The targets of a matched recursive-delete statement, resolved to absolute paths,
- * or undefined when this matcher cannot read them — which is the answer that makes
- * the call ask.
- *
- * A key built from a token the shell may expand into something else would approve a
- * folder the owner never saw, so every unreadable token, every switch this file
- * does not know and every relative token with no folder to resolve against returns
- * undefined rather than a guess. `check` is the same environment the secret and
- * owner-only gates are given (the home `~` expands against, the platform being
- * judged, the folder the command runs in): resolving a relative target against
- * `process.cwd()` instead would be a guess about a folder this command is not in.
- */
+/** Resolves recursive-delete targets only when every token is statically readable in the command's execution environment; otherwise returns `undefined` so approval is required. */
 export function rdeleteTargetsFor(
   statement: readonly string[],
   check: { home?: string; platform?: NodeJS.Platform; cwd?: string },

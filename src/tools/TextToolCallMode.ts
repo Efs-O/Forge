@@ -18,22 +18,7 @@ export function nativeOnlyToolCalls(
   return model?.text_tool_calls === 'native';
 }
 
-/**
- * Which shapes Forge may read a tool call out of, for one round's response.
- *
- * A round that OFFERED native tools never taught the model the fenced-JSON
- * format (`buildRoundRequest` adds `withFallbackToolInstructions` only when no
- * native definitions are sent), so a ```json block naming a real tool in that
- * answer is an example the model is showing the user, not a request. Dispatching
- * it was the High finding in the harness audit (F1): "here is how I would fix
- * it" ran a real `write_file`.
- *
- * The provider markers stay readable in a native round on purpose. llama-server
- * parses only its template's own `<function=...>` form, and Qwen-family
- * fine-tunes drift into `<tool_call>{...}</tool_call>` as content after a few
- * native calls — that channel is how those calls still run. A user who wants
- * native events only sets `text_tool_calls: native` on the model.
- */
+/** Selects accepted call shapes per round: fenced JSON is parsed only when offered, while unambiguous provider markers remain available in native rounds. `text_tool_calls: native` disables text fallback. */
 export function textToolCallForms(
   model: Pick<ModelConfig, 'text_tool_calls'> | undefined,
   usedNativeTools: boolean,

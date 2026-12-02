@@ -74,15 +74,7 @@ function stripTerminalEscapes(text: string): string {
   return text.replace(osc, '').replace(csi, '');
 }
 
-/**
- * Captures commands the user ran themselves from VS Code shell-integration.
- *
- * Only executions that start after activation are seen; no scrollback or
- * terminal history is ever read, and the user's own commands are captured only
- * while `forge.terminal.watchUserCommands` is enabled. Switching that setting
- * off forgets what was already captured, and nothing is handed to the model
- * while it is off.
- */
+/** Captures only post-activation shell-integration commands while `forge.terminal.watchUserCommands` is enabled; it never reads terminal history and clears captures when disabled. */
 export class TerminalCommandTracker implements vscode.Disposable {
   private readonly byUserExecution = new Map<vscode.TerminalShellExecution, TrackedUserCommand>();
   /** Oldest first; trimmed to MAX_USER_COMMANDS. */

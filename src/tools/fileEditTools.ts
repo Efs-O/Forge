@@ -15,15 +15,7 @@ function withWarning(result: string, warning: string): string {
   return warning ? `${result}\n${warning}` : result;
 }
 
-/**
- * Ask git about a path that is about to be deleted, without dragging the git
- * discovery stack into this module's load.
- *
- * `gitDiscovery` instantiates the extension logger at import time, which needs
- * a live `vscode.window`. Importing it statically here made every consumer of
- * these pure-filesystem tools depend on that, breaking tests that stub only
- * what they use. The import happens on the delete path or not at all.
- */
+/** Checks tracked state only on the delete path; dynamic import avoids loading the VS Code-dependent git discovery stack for other tools. */
 async function trackedWarningFor(filePath: string): Promise<string> {
   try {
     const { describeDeletedTrackedFile, describeTrackedState } = await import('./gitTrackedStatus');
@@ -129,22 +121,7 @@ export function makeDeleteFileTool(extraRoots: () => readonly string[] = () => [
       },
     },
     permission: 'delete',
-    /**
-     * The key for a permanent delete, from the gate that knows the target.
-     *
-     * `isDangerousDelete` is `to_trash: false` — a permanent delete of the path the
-     * call names, not a recursive one specifically — so a recycle-bin move gets
-     * nothing here (it is recoverable and stays card-free as before) and a permanent
-     * delete gets `rdelete:` with the folder the target sits in, which is the folder
-     * the card shows. One judgement call worth stating: a permanent delete of a
-     * single FILE is keyed that way, so a chat allowed `rdelete:D:/Downloads` also
-     * lets future permanent deletes of other files in `D:/Downloads` through. That
-     * follows the plan's rule that the key is the target's parent and the owner may
-     * only pick narrower, and it is why `approvalKeysFor` re-checks the target
-     * against the folder the key names before trusting it.
-     *
-     * A path this tool cannot resolve gets no key at all, and the call asks.
-     */
+    /** Permanent deletes use the target's parent as the `rdelete:` key, so a folder approval covers other files there; unresolved paths get no key, and resolved targets are rechecked against it. */
     approval: (args) => {
       if (args['to_trash'] !== false) return undefined;
       const requested = args['path'];

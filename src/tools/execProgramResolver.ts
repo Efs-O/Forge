@@ -14,12 +14,7 @@ export interface RunnerProbe {
   exists(candidate: string): boolean;
 }
 
-/** The repo's only synchronous `where.exe` probe. Both consumers take it from
- *  here: `resolveGitBash` below, and `defaultWhichOnPath` in
- *  `src/cliAgents/windowsCmdShim.ts` for the Node that runs an npm shim's script.
- *  `INFO:` lines are dropped because `where` prints them on stdout when it finds
- *  nothing (exit 1, `INFO: Could not find files for the given pattern(s).`,
- *  verified against the real program 2026-10-26) and they are not matches. */
+/** Shared synchronous `where.exe` probe; filters its stdout `INFO:` diagnostics so they are not mistaken for executable paths. */
 export function systemProbe(): RunnerProbe {
   return {
     which: (program, pathValue) => {

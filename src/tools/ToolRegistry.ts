@@ -80,14 +80,7 @@ export class ToolRegistry {
     recordNativeLazyTool(name);
   }
 
-  /**
-   * Refusal text when `args` omits a property the tool's schema requires, or
-   * sends a declared boolean or array as anything else; else undefined.
-   * llama-server's grammar makes such a call impossible, but not every backend
-   * constrains decoding. A missing required field can otherwise fail inside
-   * the handler without naming the field. A malformed `run_in_background`
-   * boolean also used to silently select the foreground path.
-   */
+  /** Refusal text for missing required fields or malformed booleans/arrays; some backends allow these through, where they would otherwise fail inside a handler or select the wrong path. */
   invalidArgs(
     tool: RegisteredTool,
     args: Record<string, unknown>,

@@ -1,28 +1,6 @@
 import { canonicalToolName } from './toolNameAliases';
 
-/**
- * StructuredOutputParser - fallback parser for models that emit JSON-fenced
- * tool-call blocks or provider-specific tool markers instead of native
- * function-calling.
- *
- * Supported shapes inside a ```json block:
- *   { "tool": "tool_name",  "arguments": { ... } }
- *   The `name` and single-key forms are rejected with a tool-call error.
- *
- * Supported marker syntax used by some Ollama-hosted/cloud models:
- *   <｜tool▁call▁begin｜>tool_name<｜tool▁sep｜>{"arg":"value"}<｜tool▁call▁end｜>
- *
- * Hermes-style JSON inside <tool_call> tags, in that format's own envelope:
- *   <tool_call>{"name":"tool_name","arguments":{...}}</tool_call>
- * Qwen-family fine-tunes drift into this after a few native calls; llama-server
- * only parses the template's own `<function=...>` form, so without this the
- * call arrives as text and the turn ends.
- *
- * The template's own XML form, when llama-server's parser lets it through as
- * content (seen 2026-09-23 on Qwen3.8 Q6: two calls back to back):
- *   <tool_call><function=tool_name><parameter=key>value</parameter></function></tool_call>
- * Values arrive as raw strings; ToolCallFallback types them from the schema.
- */
+/** Parses tool calls emitted as JSON-fenced `{tool, arguments}` objects, provider markers, Hermes `<tool_call>` envelopes, or llama.cpp template XML; fallback typing uses the tool schema. */
 
 export interface ParsedToolCall {
   name: string;
@@ -84,18 +62,7 @@ const OLLAMA_TOOL_WRAPPER_RE = new RegExp(
   'gu',
 );
 
-/**
- * Scan `text` for ```json ... ``` blocks and attempt to parse each as a tool call.
- * Returns every valid call found, IN THE ORDER THE MODEL WROTE THEM, and skips
- * malformed blocks. Ordering is not cosmetic: calls run in the order they are
- * dispatched, and collecting fence-by-fence then marker-by-marker ran a later
- * Hermes call before an earlier fenced one.
- *
- * `toolNames`, when given, limits ```json blocks to calls of those tools. A
- * fence is also how a model shows ordinary JSON, and the single-key shorthand
- * reads `{"compilerOptions": {...}}` as a call to a tool named compilerOptions.
- * The marker and `<tool_call>` forms are unambiguous and are not limited.
- */
+/** Parses valid fenced calls in source order and skips malformed blocks; `toolNames` limits fences because fenced JSON can be ordinary content. Provider markers are unambiguous and unrestricted. */
 export function parseStructuredOutput(
   text: string,
   toolNames?: ReadonlySet<string>,
@@ -127,17 +94,7 @@ export function parseStructuredOutput(
   return accepted;
 }
 
-/**
- * Removes streamed tool-call marker payloads from visible assistant text while
- * preserving surrounding prose. This is intentionally marker-only: JSON-fenced
- * blocks are handled after the full response is available so normal JSON/code
- * snippets are not hidden mid-stream.
- *
- * A `<tool_call>` span is held until it closes, then hidden only if it parses
- * as a call — the same rule stripStructuredOutputFromFullText applies. Without
- * this, Qwen's `<tool_call><function=...>` text streamed into the sidebar and
- * stayed there after the call ran.
- */
+/** Hides only complete, parseable provider-marker calls while preserving surrounding prose; JSON fences wait until the full response so ordinary snippets stay visible. */
 export class StructuredOutputStripper {
   private carry = '';
   private hiddenDepth = 0;

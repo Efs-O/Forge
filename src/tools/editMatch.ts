@@ -1,14 +1,4 @@
-/**
- * Single owner of how `edit_file` locates `old_string` inside a file.
- *
- * A model composes `old_string` from what it read, which is line-separated by
- * "\n". Windows files — and worse, the files that are half-converted and carry
- * both — separate with "\r\n". A raw indexOf then fails on text the model
- * quoted perfectly, and the refusal ("check your whitespace and indentation")
- * points at the one thing that was never wrong. Matching is therefore
- * line-ending insensitive, while the splice and the write stay byte-exact
- * against the original file so no unrelated line silently changes ending.
- */
+/** Locates `old_string` independent of line-ending style, then splices against original bytes so unrelated endings remain unchanged. */
 
 export interface EditMatch {
   /** Offset into the ORIGINAL text. */
@@ -63,22 +53,7 @@ export function findEditMatch(content: string, oldStr: string): EditMatch | unde
   return { index: start, length: end - start };
 }
 
-/**
- * Every place `oldStr` occurs in `content`, non-overlapping and in ascending
- * order, as offsets into the ORIGINAL text.
- *
- * `replace_all` (tools-expansion lane F1, item 1.2) needs all of them, and it
- * is here rather than a loop over `findEditMatch` in the tool for two reasons:
- * looping would re-normalize a CRLF file once per occurrence, and the tool also
- * needs every copy to refuse an ambiguous edit and name each copy's line — the
- * same scan, not a second one.
- * The single pass keeps the fast path free of the origin map entirely. Line
- * endings can only matter to a needle that contains one, so a single-line
- * `old_string` is scanned plainly even on a CRLF file: Claude's review of 5de6d8b4
- * found that every edit used to pay a full normalisation there, which made a
- * 200-item `edits[]` on a CRLF file normalise the file 200 times — a char-by-char
- * string build plus an origin array as long as the file, each time.
- */
+/** Returns non-overlapping matches as offsets into the original text; one scan also lets `replace_all` refuse ambiguities and name every occurrence. Single-line needles use the fast path without line-ending normalization. */
 export function findAllEditMatches(content: string, oldStr: string): EditMatch[] {
   // Same pre-existing semantics as findEditMatch: an empty old_str is a
   // zero-length match at offset 0, so it inserts. Stopping after one such match
@@ -126,15 +101,7 @@ export interface IndentShiftedMatch extends EditMatch {
   shift: number;
 }
 
-/**
- * Finds `oldStr` once its indentation is shifted by a uniform amount, and
- * shifts `newStr` to match. Applied only when nothing can be ambiguous: one
- * block of whole lines matches, every leading whitespace (file block, old_str,
- * new_str) is one character kind, every non-blank line differs by the same
- * count, and new_str can take that count. Anything else is a miss, reported by
- * `describeEditMiss` as before. The shift keeps new_str's relative nesting, so
- * a nesting change the model meant to make survives a Python or YAML edit.
- */
+/** Applies a uniform indentation shift only to one unambiguous whole-line match with consistent whitespace; ambiguous cases remain misses. */
 export function findIndentShiftedMatch(
   content: string,
   oldStr: string,
@@ -315,24 +282,7 @@ function closestLine(lines: string[], firstLine: string): string | undefined {
   );
 }
 
-/**
- * The one miss worth naming before any other: `old_string` that matches the file
- * exactly once its leading whitespace is shifted by a constant.
- *
- * A model composing `old_string` from a `numbered: true` read used to inherit the
- * separator's trailing space on EVERY line, so the block differed from the file
- * by one uniform space and nothing else. The generic diagnosis below reads that
- * as "your first line matched, a later line differs" — true by `trim()`, and
- * exactly wrong: it sends the model hunting a later line that is fine. Six
- * consecutive edits failed that way on 2026-09-05 against `.forge/config.yaml`.
- *
- * `read_file` no longer emits that space, but a model can still hand-indent a
- * block, and an off-by-one indent must not cost a turn to a message that points
- * somewhere else. A uniform, unambiguous shift is applied by
- * `findIndentShiftedMatch` before this runs (2026-10-09, user decision; it once
- * was never auto-applied); this names the cases it refuses: mixed tabs and
- * spaces, a shift that varies by line, or several matching blocks.
- */
+/** Names a uniform indentation-shifted match only when the shift is unique; mixed whitespace, varying shifts, and multiple matches remain explicit misses. */
 function describeIndentShift(content: string, oldStr: string): string | undefined {
   const needle = oldStr.replace(/\r\n?/gu, '\n').split('\n');
   if (needle.length === 0) return undefined;

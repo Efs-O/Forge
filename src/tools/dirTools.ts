@@ -37,16 +37,7 @@ export function gitignoredNote(
   return ` A glob can skip gitignored files; ${fix}.`;
 }
 
-/**
- * The sentence for an `include` that named one path exactly and that path is not
- * there, so the search opened no file at all.
- *
- * Without it the answer is a bare "No matches found", which the model reads as
- * "this text is not in the tree" and stops looking — while the real fact is that
- * the folder it asked for was never opened. `namedExistingPath` already decided
- * this include was not an existing path; this says which of the two reasons it
- * was not, because they have two different fixes.
- */
+/** Distinguishes a missing exact include path from a valid path with no matching files, since the fixes differ. */
 export function missingIncludeNote(include: string, workspaceRoot: string): string | undefined {
   if (isGlobInclude(include) || include.startsWith('-') || include.trim() === '') return undefined;
   if (path.isAbsolute(include)) return undefined; // the scope resolver already refused it
@@ -71,19 +62,7 @@ export function missingIncludeNote(include: string, workspaceRoot: string): stri
   }
 }
 
-/**
- * Lists workspace files matching a glob, via the same ripgrep `grep_search` uses.
- *
- * Previously `vscode.workspace.findFiles`, which routes through VS Code's
- * indexed search service. On this workspace that reported "no files match" for
- * paths that plainly exist and are not ignored — `threejs-game-prompt/
- * package*.json` and `threejs-game-prompt/REFACTOR_PLAN.md` among them, 16
- * failures in 42 calls — while `grep_search` was returning those very paths
- * from the same root. The workspace sits on a mapped network drive, where that
- * index is unreliable. Two file-matching tools backed by two different engines
- * could disagree about what the workspace contains; now there is one engine,
- * one root, and one glob dialect.
- */
+/** Lists workspace files with the same ripgrep engine, root, and glob dialect as `grep_search`. */
 async function listWorkspaceFiles(
   pattern: string,
   maxResults: number,

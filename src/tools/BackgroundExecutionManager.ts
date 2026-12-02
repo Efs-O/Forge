@@ -211,17 +211,7 @@ export class BackgroundExecutionManager {
     );
   }
 
-  /**
-   * Silence the exit wake for every still-running execution of one chat, called
-   * when that turn ends cancelled: the owner stopped it, so a job finishing
-   * later must not start a turn there. The job itself keeps running —
-   * every `execution` action still sees it, its
-   * output is still collected, and the end-of-turn notice still lists it,
-   * because that reads `conversationId`, not this flag. Executions that have
-   * already finished are left alone: their notice was decided in `finish()`,
-   * and one that reached the inbox before the Stop takes the existing
-   * undelivered-tell path.
-   */
+  /** Silences future exit wakes for running jobs in this chat without stopping them; already-finished notices keep their existing delivery state. */
   disarmNotify(conversationId: string): void {
     for (const execution of this.executions.values()) {
       if (execution.status === 'running' && execution.conversationId === conversationId)
@@ -321,12 +311,7 @@ export class BackgroundExecutionManager {
   }
 
   private get(id: string): BackgroundExecution {
-    // A model that copied an id out of its own notes sends the short form it
-    // wrote there: `exec-92bfe375` where the job is
-    // `exec-92bfe375-c54a-4a6f-aa4b-21fee8c28be3` (measured 2026-11-22, session
-    // a028c492-0817-424c-86bc-344da8a8b75a: row 14310 returned the full id, row
-    // 14383 sent the short one). A prefix of exactly one retained job resolves;
-    // the result names the job it picked, so the widening is never silent.
+    // A unique job-id prefix resolves; ambiguous prefixes refuse, and the result names the resolved job.
     const exact = this.executions.get(id);
     const matches = exact ? [id] : [...this.executions.keys()].filter((key) => key.startsWith(id));
     if (matches.length > 1)

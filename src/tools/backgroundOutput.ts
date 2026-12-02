@@ -1,12 +1,4 @@
-/**
- * The retained-output window behind a background execution: how a stream is
- * capped, how the buffer moves when it overflows, and how a reader resumes at a
- * cursor. Pure functions over strings — `BackgroundExecutionManager` keeps the
- * absolute positions, this owns the arithmetic that decides what is still
- * readable and what is gone for good. `MAX_BACKGROUND_OUTPUT_CHARS` has two
- * readers: the retention here, and `execution` action "watch", which has to tell the
- * agent how many characters the cap discarded before its cursor.
- */
+/** Pure stream-window and cursor arithmetic; `BackgroundExecutionManager` owns absolute positions while this module decides what remains readable. */
 
 export const MAX_BACKGROUND_OUTPUT_CHARS = 200_000;
 

@@ -15,15 +15,7 @@ import { NO_PROBLEM_WATCHER, withProblemNote, type ProblemWatcher } from './edit
 import { applyWriteEol, chooseWriteEol, readExistingForWrite } from './writeEol';
 import { guardNulFreeText } from './writeTextGuard';
 
-/**
- * `read_file` moved to `src/tools/readFileTool.ts` on 2026-10-29 (tool-trim
- * lane A, item A3): this file was 463 lines against the eslint `max-lines` gate
- * at 500, and multi-range reads did not fit in the headroom that was left. The
- * re-export is deliberate — `registerAllTools.ts`, `FileToolExecution`,
- * `BatchEditExecution`, `OwnerOnlyFileTools` and the live capability harness all
- * import `makeReadFileTool` from here, so the split cost no call-site churn.
- * `docs/OWNERS.md` now names `readFileTool.ts` as the owner of file reads.
- */
+/** Re-exports `makeReadFileTool` from its owner so existing registration and execution imports remain valid. */
 export { makeReadFileTool } from './readFileTool';
 
 interface AppendFileSnapshot {
@@ -175,30 +167,9 @@ export function makeWriteFileTool(
   };
 }
 
-// The two active-editor writers (`replace_selection`, `insert_code`) and their
-// `editAndSave` helper were retired on 2026-11-13: across the whole session
-// archive they had been called 19 and 13 times, every call from a tool harness
-// probe, against 10,969 uses of `edit_file`. Both names now resolve through
-// `sidebar/toolDispatch/retiredTools.ts`, so a saved conversation still
-// replays and a model that calls one is pointed at `edit_file`, which takes an
-// explicit path.
-//
-// What is lost with them is the ability to write the file the USER has focused
-// without knowing its path — `get_editor_context` reads that picture, and
-// `edit_file` then writes it by name.
+// Retired active-editor writers still resolve through `retiredTools.ts` for saved calls; `get_editor_context` reads the editor, and `edit_file` writes by explicit path.
 
-/**
- * The read side of the active editor. The two tools that used to write it —
- * `replace_selection` and `insert_code` — are retired above, so this is how a
- * model finds out what the user is looking at before it names a path.
- *
- * Nothing else could read the editor back: a user saying "fix this" with a
- * selection highlighted gave the model no way to
- * see what "this" was, so it re-read whole files and guessed. One call returns
- * the whole "what is the user looking at" picture — active file, selection,
- * cursor, and the other open tabs — because a separate tool per fact would
- * cost three tool rounds and three tool definitions to answer one question.
- */
+/** Returns the active file, selection, cursor, and open tabs so the model can identify the focused editor before using an explicit path. */
 export function makeGetEditorContextTool(): RegisteredTool {
   return {
     definition: {

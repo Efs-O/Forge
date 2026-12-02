@@ -1,14 +1,4 @@
-/**
- * The shapes around one background execution: what a caller starts, what an
- * observer reads back, and what a finished job says to the chat that started it.
- *
- * Split from `BackgroundExecutionManager.ts`, which sat at the repo's 500-line
- * stop before the media tools needed a wait-for-exit handle and a manifest
- * summary on the exit notice. Shapes and lifecycle bookkeeping change for
- * different reasons: a new field on a result shape must not push the manager
- * over the cap again. `BackgroundExecutionManager.ts` re-exports every name,
- * so existing imports keep working.
- */
+/** Types for starting, observing, and reporting background executions; `BackgroundExecutionManager.ts` re-exports them for existing imports. */
 import type { ChildProcessByStdio } from 'child_process';
 import type { Readable } from 'stream';
 import type { ExecOutputOptions } from './execHelpers';

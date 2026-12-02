@@ -44,18 +44,7 @@ const askUserArgsSchema = z
   })
   .strict();
 
-/**
- * `ask_user` has one shape since 2026-11-28
- * (`docs/plans/STANDARD_TOOL_SHAPES_PLAN.md`): `questions`, each carrying its own
- * `question`. Two shapes in one schema — top-level `prompt`/`placeholder`/`options`
- * or `questions` with `prompt` and options as strings or objects — gave this tool
- * the highest argument-error rate of any tool in the archive (15.2%), and the old
- * shape refusals are what `retiredShapeRefusal` answers now.
- *
- * A question with no `options` is a free-text question: it reaches the card as a
- * spec with an empty option list, which every surface already renders as a box to
- * type in.
- */
+/** `ask_user` accepts `questions`, each with its own `question`; omitted options mean a free-text response. Retired shapes are refused by `retiredShapeRefusal`. */
 export function makeAskUserTool(
   questions: UserQuestionService,
   unattended: UnattendedConversationRegistry = unattendedConversations,
