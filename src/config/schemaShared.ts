@@ -11,6 +11,13 @@ export const CacheTypeSchema = z.union([z.number().int().min(0).max(8), z.string
 export const ReasoningEffortSchema = z.enum(['xhigh', 'high', 'medium', 'low', 'none']);
 /** How a model's own text may be read as a tool call; see ModelConfig. */
 export const TextToolCallModeSchema = z.enum(['auto', 'text', 'native']);
+/**
+ * How a `system_prompt` combines with Forge's own template: `append` (default)
+ * keeps the template and adds the prompt beneath it, `replace` sends the prompt
+ * alone. Named so `modelTypes.ts` can derive `SystemPromptMode` from it instead
+ * of restating the two literals.
+ */
+export const SystemPromptModeSchema = z.enum(['append', 'replace']);
 
 export const SamplingSchema = z.object({
   temperature: z.number().optional(),
@@ -83,7 +90,7 @@ export const GroupSchema = z.object({
   strip_tools: z.boolean().optional(),
   strip_thinking_channels: z.boolean().optional(),
   system_prompt: z.string().optional(),
-  system_prompt_mode: z.enum(['append', 'replace']).optional(),
+  system_prompt_mode: SystemPromptModeSchema.optional(),
   capabilities: CapabilitiesSchema.optional(),
   max_output_tokens: z.number().int().positive().optional(),
   max_tool_rounds: z.number().int().positive().optional(),

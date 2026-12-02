@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { isAbsolute } from 'path';
-import { CacheTypeSchema, GroupSchema, ToolGroupsSchema } from './schemaShared';
+import { CacheTypeSchema, GroupSchema } from './schemaShared';
 import { VoiceConfigSchema, validateVoiceConfig } from './voiceSchema';
 import { ImageGenerationConfigSchema } from './imageGenerationSchema';
 import { MediaConfigSchema } from './mediaSchema';
@@ -20,6 +20,7 @@ import { TopLevelVideoConfigSchema } from './videoSchema';
 import { PermissionsSchema } from './permissionsSchema';
 import {
   ActiveModelSchema,
+  DefaultsSchema,
   ProfileSchema,
   ModelConfigSchema,
   effectiveGroupField,
@@ -169,7 +170,7 @@ export const ForgeConfigShape = {
   models: z.array(ModelConfigSchema).default([]),
   active_model: ActiveModelSchema.default(null),
   groups: z.record(z.string(), GroupSchema).optional(),
-  defaults: ProfileSchema.partial().extend({ tool_groups: ToolGroupsSchema.optional() }).optional(),
+  defaults: DefaultsSchema.optional(),
   profiles: z.record(z.string(), ProfileSchema).optional(),
   aliases: z.record(z.string(), z.string().min(1)).optional(),
   llama_server: LlamaServerConfigSchema.default({}),

@@ -8,6 +8,7 @@ import {
   ReasoningEffortSchema,
   SamplingSchema,
   SpawnSchema,
+  SystemPromptModeSchema,
   TextToolCallModeSchema,
   ToolCallLimitsSchema,
   ToolGroupsSchema,
@@ -34,7 +35,7 @@ export const ProfileSchema = z.object({
   system_prompt: z.string().optional(),
   // 'replace' sends system_prompt INSTEAD of the Forge template. Default
   // 'append' keeps the template and adds system_prompt beneath it.
-  system_prompt_mode: z.enum(['append', 'replace']).optional(),
+  system_prompt_mode: SystemPromptModeSchema.optional(),
   sampling: SamplingSchema.optional(),
   think: z.boolean().optional(),
   reasoning_effort: ReasoningEffortSchema.optional(),
@@ -44,6 +45,15 @@ export const ProfileSchema = z.object({
   max_tool_rounds: z.number().int().positive().optional(),
   text_tool_calls: TextToolCallModeSchema.optional(),
 });
+
+/**
+ * `defaults:` — the request-time defaults block: the `ProfileSchema` fields plus
+ * `tool_groups`, all optional (F6). Named so `modelTypes.ts` can derive
+ * `DefaultsConfig` from it; `ForgeConfigShape.defaults` uses it unchanged.
+ */
+export const DefaultsSchema = ProfileSchema
+  .partial()
+  .extend({ tool_groups: ToolGroupsSchema.optional() });
 
 /**
  * `remote_start:` — a laptop entry whose model is served by ANOTHER machine's
@@ -214,7 +224,7 @@ export const ModelConfigSchema = z.object({
   capabilities: CapabilitiesSchema.optional(),
   strip_tools: z.boolean().optional(),
   system_prompt: z.string().optional(),
-  system_prompt_mode: z.enum(['append', 'replace']).optional(),
+  system_prompt_mode: SystemPromptModeSchema.optional(),
   think: z.boolean().optional(),
   chat_template_thinking: z.boolean().optional(),
   reasoning_effort: ReasoningEffortSchema.optional(),
