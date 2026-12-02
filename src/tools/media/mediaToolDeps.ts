@@ -1,13 +1,4 @@
-/**
- * The dependencies both media tools share.
- *
- * Every one of them is a real Forge owner, injected rather than re-implemented
- * here: the model lifecycle (loaded models, busy state, `unloadModel`), the
- * window's sd-server handles, the background execution manager and the media
- * GPU lease. The optional fields are the same objects a unit test replaces,
- * which is how the phase 3 tests start no ComfyUI, no GPU job and no network
- * call while still exercising the real lease and unload ordering.
- */
+/** Shared injected Forge lifecycle, server, background-job, and GPU-lease dependencies; tests replace them to exercise ordering without starting external work. */
 import type { ForgeConfig } from '../../config/types';
 import type { MediaMusicEngineConfig, MediaVideoEngineConfig } from '../../config/mediaSchema';
 import type { SdServerHandle } from '../imageGeneration/sdcppImageBackend';

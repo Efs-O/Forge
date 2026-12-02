@@ -1,16 +1,4 @@
-/**
- * Freeing the GPUs a media engine needs, through Forge's own model lifecycle.
- *
- * The plan's rule (docs/plans/MEDIA_SHIPPED_PLAN.md §1 step 3): never hit a
- * model's port from a script. The tool selects the loaded entries whose
- * configured GPUs overlap the engine's `cuda_devices`, waits until each is idle,
- * and then calls the same `unloadModel` the control server's `POST /unload`
- * calls — which is the path that already knows an entry's `unload_path` (Strata)
- * from a direct-spawn stop. Overlap is `poolAcquisition.gpusOverlap`, the one
- * rule every load and turn hold already uses, so an entry that never named its
- * cards is treated as wanting ALL of them: a missing answer unloads, it never
- * lets two owners share a card.
- */
+/** Frees overlapping GPUs through Forge's model lifecycle, waiting for each model to idle; an unknown GPU set is treated as overlapping all devices. */
 import { gpusOverlap } from '../../backend/poolAcquisition';
 import { getLogger } from '../../util/logger';
 

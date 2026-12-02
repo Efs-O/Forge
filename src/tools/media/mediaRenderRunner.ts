@@ -1,14 +1,4 @@
-/**
- * Start one media render: lease, GPU freeing, background adapter, guaranteed
- * lease release.
- *
- * The plan's order (docs/plans/MEDIA_SHIPPED_PLAN.md §1 "Each tool" steps 2-5)
- * is load-bearing: take the shared GPU lease BEFORE any unload, free only the
- * overlapping models THROUGH Forge's lifecycle, then start the adapter as a
- * background execution so the turn returns at once. The lease is released on
- * every exit path — the ledger's CI-enforceable row — because a lease left
- * behind blocks every later render on this machine until its pid goes stale.
- */
+/** Starts a render by acquiring the GPU lease before unloading overlapping models, then launches the adapter in background; every exit releases the lease. */
 import { acquireMediaGpuLease, type MediaGpuLeaseHandle } from '../../media/mediaGpuLease';
 import { getLogger } from '../../util/logger';
 import { lookupWindowsProcess } from '../../backend/sdServerOwnerRecord';
@@ -76,14 +66,7 @@ export interface MediaRenderDeps {
   idleWaitMs?: number;
   idlePollMs?: number;
   log?: (line: string) => void;
-  /**
-   * Told when a staged run ends before its final stage ran (BL-033). Only the
-   * final stage carries a notice, so without this the chat that was promised a
-   * wake hears nothing at all when the analysis child dies: the log line is the
-   * only evidence, and the owner on a bound remote chat cannot tell a dead run
-   * from a slow one. Not called for the abort break — the owner stopped that
-   * turn themselves.
-   */
+  /** Reports a staged run that ends before its final stage, since only the final stage emits the normal completion notice. */
   notifyChainFailure?: (event: {
     conversationId: string;
     runId: string;
@@ -216,19 +199,7 @@ async function reportChainFailure(
   }
 }
 
-/**
- * Wait out every stage of this run, then release the lease exactly once.
- * `waitFinished` is used rather than `observe` because `observe` marks the exit
- * notice seen, and the notice is what tells the chat the render is done. A
- * stage that cannot be prepared (a missing analysis result, say) is logged and
- * ends the chain: the lease still goes back.
- *
- * The wait carries no abort signal on purpose. Forge's rule for a background
- * job is that stopping the turn does not stop the job - `disarmNotify` only
- * silences its notice - so handing the lease back while this run's child still
- * holds VRAM would let a second render start on top of it. The abort is
- * honoured where it can be: between stages, before the next spawn.
- */
+/** Waits for every stage before releasing the lease; turn cancellation silences notices but does not stop a background job or free its VRAM early. */
 async function runStages(
   first: MediaRenderStart,
   firstReq: MediaRenderRequest,

@@ -1,14 +1,4 @@
-/**
- * Argument reading for the two media tools.
- *
- * The plan's rule is strict, structured schemas with no blob argument, so
- * every value is read by name, bounded, and refused with the field named and
- * the fix stated. `ToolRegistry.invalidArgs` already catches a missing
- * required field and a boolean sent as a string before the handler runs
- * (`ToolDispatch.ts:225`); this module owns the ranges the JSON Schema
- * cannot state for a local engine — an engine's `max_seconds`, an ACE caption
- * of 512 characters, a duration whose frame count the adapter will reject.
- */
+/** Reads named media arguments and enforces engine-specific bounds JSON Schema cannot express; refusals identify the field and correction. */
 const MAX_NAME_CHARS = 120;
 
 export function textArg(

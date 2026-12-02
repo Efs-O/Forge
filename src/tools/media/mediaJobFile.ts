@@ -1,15 +1,4 @@
-/**
- * The job file the shipped media adapters read (`resources/media/media_job.py`).
- *
- * The adapter owns no Forge configuration: every runtime path and every engine
- * parameter is resolved here and written into one JSON file, so a render can be
- * replayed from the run folder alone (docs/plans/MEDIA_SHIPPED_PLAN.md §2 and
- * its ledger row "Job file `job.json` in the run folder"). Field names and the
- * per-engine key sets below are the adapter's own validation, copied exactly:
- * `validate_job` refuses an unknown key and `_comfy_settings`, `_ace_settings`,
- * `_settings` and `_analyzer_settings` refuse a missing one, so a drift here
- * fails at the child's first line rather than halfway through a GPU job.
- */
+/** Resolves media runtime paths and engine parameters into the adapter job file so a run can be replayed from its folder; its key sets must match adapter validation. */
 import * as path from 'path';
 import { writeFileAtomic } from '../../util/atomicWrite';
 

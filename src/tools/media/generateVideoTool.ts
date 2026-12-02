@@ -1,12 +1,4 @@
-/**
- * `generate_video` Ⅲ text/image to a short clip, on the configured local engine.
- *
- * Strict schema, no blob argument (docs/plans/MEDIA_SHIPPED_PLAN.md £3.4): the
- * motion text is bounded, and every other input is a named scalar. The tool is
- * `safe` for the approval gate the way `render_html_to_image` is Ⅲ it declares
- * no approval metadata, so rendering decided in the conversation is never
- * re-litigated with a card, and an unattended or job turn may call it.
- */
+/** `generate_video` creates a short clip on the configured local engine using bounded text and named scalar inputs; it declares no approval metadata. */
 import * as path from 'path';
 import type { ForgeConfig, MediaConfig, SdcppImageBackendConfig } from '../../config/types';
 import { displayPath } from '../imageGeneration/generateImageToolFormat';

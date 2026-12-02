@@ -1,14 +1,4 @@
-/**
- * Engine selection and the one setup message both media tools report.
- *
- * `src/media/mediaSetupCheck.ts` is the single place the missing-key sentences
- * come from (docs/plans/MEDIA_SHIPPED_PLAN.md §5: "It is the one place the
- * setup messages come from. The tools and the AI setup both call it"), so this
- * module never re-derives a path check: it runs the shared report once, then
- * selects the lines about the engine it resolved and the runtime that engine
- * needs. A refusal that named only "engine not configured" would leave the
- * model guessing which key to fill.
- */
+/** Resolves media engines and selects setup guidance from the shared `mediaSetupCheck` report; missing-key checks and wording stay centralized there. */
 import type {
   MediaConfig,
   MediaMusicEngineConfig,
@@ -55,14 +45,7 @@ export interface MediaMusicSelection {
   engine: MediaMusicEngineConfig;
 }
 
-/**
- * The configured video engine. An explicit `engine` id must name a configured
- * entry; with no `engine` argument the default is the entry whose kind is
- * `ltx25`, by owner decision: LTX-2.5 is the default for every request, and a
- * MiniMax H3 render is only ever asked for by id, because it needs its
- * configured 16 GB card and unloads the chat model. Config order is therefore
- * NOT the default: an H3 entry listed first is still passed over.
- */
+/** Requires an explicit id to match a configured engine; otherwise selects the `ltx25` entry regardless of config order. */
 export function resolveVideoEngine(
   media: MediaConfig,
   requestedId?: string,

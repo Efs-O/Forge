@@ -1,20 +1,4 @@
-/**
- * Lyrics and the Flamingo caption for `generate_music`.
- *
- * The plan's rule (docs/plans/MEDIA_SHIPPED_PLAN.md §1, "Replicate from an MP3")
- * is that nothing passes through the model in that mode: the caption and the
- * lyric text come from the run's own analysis files. ACE keeps its 512-character
- * caption trim; Stable Audio removes whole vocal-related sentences and has no
- * adapter prompt ceiling. Every change is reported. No
- * paraphrase, no reordering, no metadata-only fallback — and no invented
- * lyrics: Music Flamingo's own analysis says it does not transcribe, so a
- * `lyrics: analysis` request fails closed unless the run actually produced
- * lyric text.
- *
- * ACE captions and supplied lyrics keep their original whitespace before any
- * reported limit cut. For SA3, every retained sentence stays byte-identical;
- * the removed sentences are listed in the run report.
- */
+/** Resolves lyrics and captions without paraphrase: analysis mode requires produced lyric text, while Stable Audio filtering preserves retained sentences byte-for-byte and reports removals. */
 import * as fs from 'fs/promises';
 import * as path from 'path';
 import { writeFileAtomic } from '../../util/atomicWrite';

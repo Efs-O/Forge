@@ -1,14 +1,4 @@
-/**
- * The still a text-to-video request needs, from the configured image backend.
- *
- * `media.video.still_backend` names an `image_generation.backends[]` entry, and
- * the render goes through `generateImageToolLocal.renderLocalVariation` — the
- * same local sd-server path `generate_image` uses, with its VRAM gate, its
- * `beforeSpawn` position and its owner-record teardown — rather than a second
- * SD client. The still lands in the run folder's `input/`, so the run keeps
- * every byte that produced the clip (docs/plans/MEDIA_SHIPPED_PLAN.md §2 and
- * the ledger row for the run folder).
- */
+/** Creates the video still through the existing local image backend and VRAM gate, then stores it in the run folder's `input/` for replay. */
 import * as path from 'path';
 import { writeFileAtomic } from '../../util/atomicWrite';
 import { EXTENSION_BY_MIME } from '../imageGeneration/generateImageToolFormat';

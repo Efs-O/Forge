@@ -1,11 +1,4 @@
-/**
- * The request-level refusals `generate_music` makes before it touches a GPU.
- *
- * They are argument rules, not stage machinery: every one is a fail-closed
- * answer the model can act on, and they are the plan’s rules that a lyric
- * mode never invents text and a replicate never paraphrases. Nothing here
- * reads a file, takes a lease or spawns a child.
- */
+/** Fail-closed request validations for `generate_music`; they enforce lyric-mode rules before any file access, lease, or child process. */
 import { ACE_CAPTION_LIMIT_CHARS } from './mediaJobFile';
 
 export interface MusicRequest {

@@ -1,12 +1,4 @@
-/**
- * The run folder and the adapter invocation every media job shares.
- *
- * Runs land in `<media.output_dir>/<kind>/<run-id>/` inside the workspace
- * (docs/plans/MEDIA_SHIPPED_PLAN.md §3), and Forge never deletes one: its
- * outputs are the user's. The job file and the manifest are the run's own
- * forensics, so a later phase that wants to replay a render needs nothing but
- * the folder.
- */
+/** Shared media run paths and adapter invocation; outputs, job files, and manifests stay in the workspace for the user to keep or replay. */
 import * as fs from 'fs/promises';
 import * as path from 'path';
 import { writeFileAtomic } from '../../util/atomicWrite';

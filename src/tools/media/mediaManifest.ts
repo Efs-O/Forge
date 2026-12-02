@@ -1,18 +1,4 @@
-/**
- * What a finished media run says about itself.
- *
- * The adapter writes `manifest.json` atomically LAST, after validation and after
- * its own ComfyUI has stopped, so its presence is the run's completion proof
- * (docs/plans/MEDIA_SHIPPED_PLAN.md, ledger row "`manifest.json`"). The background
- * exit notice carries that summary; a run that died without one says so and
- * falls back to the tail of the adapter's own log, which is the only evidence
- * left. Never a guess: an absent manifest is reported as absent.
- *
- * A multi-stage run has two manifests, so `archiveAnalysisManifest` renames the
- * earlier stage's aside before the next stage starts: `manifest.json` must mean
- * the FINAL stage's own when the notice is computed, or a run whose render died
- * would report the analysis stage's "completed".
- */
+/** The adapter's final manifest is the completion proof; multi-stage runs archive analysis manifests so `manifest.json` always describes the final stage. */
 import * as fs from 'fs/promises';
 import * as path from 'path';
 

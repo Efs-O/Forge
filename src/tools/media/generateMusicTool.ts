@@ -1,14 +1,4 @@
-/**
- * `generate_music` — style prompt plus a lyrics choice, on the configured local
- * music engine.
- *
- * The lyrics choice picks the engine and the TOOL routes it, not the model
- * (docs/plans/MEDIA_SHIPPED_PLAN.md §1, "The lyrics choice picks the engine"):
- * `user`/`agent`/`analysis` go to ACE-Step 1.5 because it can sing, `none` goes
- * to Stable Audio 3 post-trained because it cannot. Strict schema, no blob
- * argument: lyric text never rides inline — it is a workspace file the model
- * already wrote, which is also why `lyrics_path` is refused for `none`.
- */
+/** `generate_music` routes by lyrics choice: text-bearing modes use ACE-Step, `none` uses Stable Audio 3. Lyrics are workspace files, never inline blob arguments. */
 import * as path from 'path';
 import type { MediaConfig, MediaMusicEngineConfig } from '../../config/mediaSchema';
 import { displayPath } from '../imageGeneration/generateImageToolFormat';
