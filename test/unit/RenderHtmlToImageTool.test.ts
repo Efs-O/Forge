@@ -48,9 +48,30 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
   await removeWorkspace(root);
 });
+
+/**
+ * Let the render path's real file work land while the clock is faked.
+ *
+ * `await` on an already-resolved promise only drains microtasks, and every
+ * timer here is faked, so neither lets a queued file operation complete: a real
+ * `fs` round trip is the one step that yields to libuv. Each pass advances the
+ * fake clock by nothing, so a deadline inside the render path cannot win the
+ * race before the thing it is supposed to interrupt has even started. The
+ * advance is synchronous on purpose: `advanceTimersByTimeAsync` waits for the
+ * promises a fired callback started, and the render under test is one of them.
+ */
+async function waitForRenderTo(probe: () => boolean, label: string): Promise<void> {
+  for (let step = 0; step < 200; step += 1) {
+    if (probe()) return;
+    await fs.access('.');
+    vi.advanceTimersByTime(0);
+  }
+  throw new Error(`the render never reached ${label}`);
+}
 
 describe('render_html_to_image input validation', () => {
   it('describes exact preview page-time frames', () => {
@@ -280,18 +301,34 @@ describe('render_html_to_image cleanup', () => {
   it('closes a browser that launches AFTER the timeout fires', async () => {
     // The orphan case the plan calls critical: whoever sets the give-up flag
     // had no handle to close, so the late launch continuation must close it.
-    // A short REAL deadline is used, not fake timers: the render path does
-    // real fs I/O (resolveRealWorkspacePath), which fake timers would deadlock.
-    let releaseLaunch!: () => void;
-    renderFake.launchGate = () => new Promise<void>((resolve) => (releaseLaunch = resolve));
-    const { tool } = rig({ renderTimeoutMs: 50 });
+    //
+    // The deadline is a plain `setTimeout` in `withRenderBrowser`
+    // (src/tools/renderHtml/renderBrowser.ts:149), so the clock is driven here
+    // rather than waited out. A 50 ms real deadline made this test depend on
+    // machine load: under coverage the file work ahead of the launch took more
+    // than 50 ms, the deadline won before `chromium.launch` was ever called, and
+    // the assertions below passed for the wrong reason (nothing had launched, so
+    // nothing could be closed). Faking the clock takes the race out of the
+    // hands of the scheduler: the deadline fires when this test says, after the
+    // launch is known to be under way.
+    vi.useFakeTimers();
+    try {
+      let releaseLaunch!: () => void;
+      renderFake.launchGate = () => new Promise<void>((resolve) => (releaseLaunch = resolve));
+      const { tool } = rig({ renderTimeoutMs: 50 });
 
-    const pending = tool.handler({ html: '<p>x</p>' }, context());
-    await expect(pending).rejects.toThrow(/timed out after 0.05s; the browser was closed/);
-    expect(renderFake.closeCount).toBe(0); // nothing was launched yet
+      const pending = tool.handler({ html: '<p>x</p>' }, context());
+      await waitForRenderTo(() => renderFake.launchCalls.length === 1, 'chromium.launch');
+      await vi.advanceTimersByTimeAsync(50); // the deadline, and only the deadline
 
-    releaseLaunch(); // launch resolves late
-    await vi.waitFor(() => expect(renderFake.closeCount).toBe(1));
+      await expect(pending).rejects.toThrow(/timed out after 0.05s; the browser was closed/);
+      expect(renderFake.closeCount).toBe(0); // nothing was launched yet
+
+      releaseLaunch(); // launch resolves late
+      await vi.waitFor(() => expect(renderFake.closeCount).toBe(1));
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('closes the browser and returns at once when the turn is aborted mid-render', async () => {

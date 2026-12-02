@@ -35,10 +35,97 @@ import type { ForgeHostFacade } from '../../src/sidebar/ForgeHostFacade';
 const tempDirs: string[] = [];
 
 afterEach(async () => {
+  vi.useRealTimers();
   for (const directory of tempDirs.splice(0)) {
     await fs.rm(directory, { recursive: true, force: true });
   }
 });
+
+/**
+ * Fake the timers, but not the clock.
+ *
+ * `Date.now()` has to stay real in these two tests: what the code under test
+ * decides with is whether a lease file another window wrote is still alive, and
+ * `FileLease` answers that from the record's `heartbeatAt` — or the file's real
+ * modified time — against `Date.now()` (src/util/FileLease.ts:87,142). A faked
+ * `Date` runs ahead of the writes the holder makes, and past the 20 s staleness
+ * horizon (`DEFAULT_STALE_AFTER_MS`, src/util/FileLease.ts:39) the window under
+ * test reclaims the lease that was meant to be held next door: measured
+ * 2026-12-02, one run in seven turned the refusal this test asserts into a lease
+ * it won. The `setInterval`s and `setTimeout`s are what these tests want to
+ * move; the lease's liveness is not.
+ */
+function useFakeClock(): void {
+  vi.useFakeTimers({
+    toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'],
+  });
+}
+
+/** `setTimeout` as it is before any test installs fake timers — the only way
+ *  these tests can hand the event loop back for real while the clock is fake. */
+const realSetTimeout = globalThis.setTimeout;
+
+/** Hand the event loop back for real, so the file work a timer callback started
+ *  can finish before the next tick is counted. */
+function realYield(ms = 0): Promise<void> {
+  return new Promise((resolve) => realSetTimeout(resolve, ms));
+}
+
+/**
+ * Advance the in-process watch and poll timers `ticks` times, letting the file
+ * work each tick starts land before the next one is counted.
+ *
+ * Both timers are `setInterval`s in code the test drives itself —
+ * `RemoteWindowWatch.start` (src/remote/RemoteWindowWatch.ts:127) and
+ * `RemoteHandoffCoordinator.watch` (src/remote/RemoteHandoffCoordinator.ts:92)
+ * — so the clock can be moved instead of waited out, which is what takes these
+ * tests off the wall clock. Two rules make that safe here:
+ *
+ * • the advance is SYNCHRONOUS. `advanceTimersByTimeAsync` waits for the
+ *   promises a callback started, and a watch tick waits on a serialized chain
+ *   that includes the runtime's own retry timers — which the current step has
+ *   already passed. Async advance deadlocks against it (measured: one run in
+ *   five hung to the 30 s test timeout).
+ * • each step is followed by a real yield. A fake clock fires the timer, but
+ *   only the event loop can finish the read it started, and a tick that never
+ *   finished its read would prove nothing.
+ */
+async function runWatchTicks(ticks: number, stepMs = 20): Promise<void> {
+  for (let tick = 0; tick < ticks; tick += 1) {
+    vi.advanceTimersByTime(stepMs);
+    await realYield();
+  }
+}
+
+/**
+ * Await `run` while moving the fake timer queue forward **and** letting real
+ * time pass. The deadline here is measured against real time:
+ * `RemoteTransportManager.takeOver` retries until `Date.now() - startedAt`
+ * passes `TAKEOVER_RACE_DEADLINE_MS` (2 s), and `Date.now()` is real in these
+ * tests (see `useFakeClock`). So this refusal still costs its 2 s of wall
+ * clock — what the fake timers buy is that the retry sleep fires on demand
+ * instead of the watch having to be waited out afterwards.
+ *
+ * Advancing the timer queue alone deadlocks: the next retry sleep is created
+ * after the advance, so it never fires, and the flow waits forever.
+ */
+async function awaitWithClock<T>(run: () => Promise<T>): Promise<T> {
+  const promise = run();
+  let settled = false;
+  promise.then(
+    () => (settled = true),
+    () => (settled = true),
+  );
+  const startedAt = Date.now();
+  while (!settled && Date.now() - startedAt < 15_000) {
+    vi.advanceTimersByTime(50);
+    await realYield(25);
+  }
+  if (!settled) {
+    throw new Error('the awaited flow did not settle within 15 s of real time');
+  }
+  return promise;
+}
 
 function host(): ForgeHostFacade {
   let created = 0;
@@ -530,6 +617,12 @@ describe('workspace handoff between two live windows', { timeout: 30_000 }, () =
    * could steal the lease from a window that is answering right now.
    */
   it('a window whose lease is live elsewhere does not flap', async () => {
+    // Timers are fake for the whole test: what is being counted is this
+    // window's own watch and poll intervals, and waiting 1.2 s of wall clock
+    // for them is what put this test in the parallel-load timeout class under
+    // coverage. `runWatchTicks` moves them instead, and yields to the real file
+    // work each tick starts. `Date.now()` stays real — see `useFakeClock`.
+    useFakeClock();
     const directory = await storageDirectory();
     const channel = new FakeRemoteChannel();
     const notified: string[] = [];
@@ -551,8 +644,21 @@ describe('workspace handoff between two live windows', { timeout: 30_000 }, () =
           return channel;
         },
       },
+      // 100 ms, not the 20 ms every other test here runs on: with the lease held
+      // next door, every tick of the watch is a file read queued on the
+      // runtime's serialized lifecycle chain, and the awaited activation waits
+      // behind them. At 20 ms the flood decided how far the fake clock had to
+      // run (35 to 43 s measured), and past the lease's 20 s staleness horizon
+      // the window reclaimed the lease that was meant to be held next door. A
+      // 100 ms watch is still a watch; dozens of ticks still pass.
+      handoffWatch: { pollIntervalMs: 100, rollbackDelayMs: 40 },
     });
-    await expect(waiting.applyConfig(config())).rejects.toThrow(/already owned/);
+    // The lease is held next door, so this window takes it over until its own
+    // deadline and then refuses — a retry loop of `setTimeout`s, which is driven
+    // here rather than waited out.
+    await expect(awaitWithClock(() => waiting.applyConfig(config()))).rejects.toThrow(
+      /already owned/,
+    );
     // The shared state as it stands once this window's own activation write has
     // settled. `RemoteTransportManager.startTransport` reconciles dead claims in
     // `remote-state-v2.json` **before** it tries the lease, so a come-back that
@@ -562,9 +668,11 @@ describe('workspace handoff between two live windows', { timeout: 30_000 }, () =
     const stateFile = statePath(directory);
     const stateBefore = await fs.stat(stateFile);
     const bytesBefore = await fs.readFile(stateFile, 'utf8');
-    // Many ticks of the window's own watch, with the lease still held next
-    // door: 1.2 s against a 20 ms tick is dozens of attempts.
-    await new Promise((resolve) => setTimeout(resolve, 1_200));
+    // Dozens of ticks of the window's own watch, with the lease still held next
+    // door: 60 steps of the 100 ms interval this window was started with — the
+    // same dozens the 1.2 s real wait used to buy, only counted instead of
+    // hoped for.
+    await runWatchTicks(60, 100);
     expect(waiting.activeTransports()).toEqual([]);
     expect(startsAttempted).toBe(0);
     expect(notified).toEqual([]);
@@ -584,7 +692,7 @@ describe('workspace handoff between two live windows', { timeout: 30_000 }, () =
     ) as { instanceId: string };
     expect(lease.instanceId).toBe('serving-window');
     await heldByTheServingWindow.release();
-    await waiting.dispose();
+    await awaitWithClock(() => waiting.dispose());
   });
 
   /**
@@ -599,6 +707,11 @@ describe('workspace handoff between two live windows', { timeout: 30_000 }, () =
    * that would have worked — "could not switch", for nothing.
    */
   it('leaves the phone free for the window it asked to be opened', async () => {
+    // Timers are fake for the whole test, as in the test above: the wait below
+    // is for this window's own watch ticks, not for anything outside the
+    // process, and `Date.now()` stays real so the lease's own liveness rule
+    // still means what it means in production.
+    useFakeClock();
     const directory = await storageDirectory();
     const channel = new FakeRemoteChannel();
     const elsewhere = await storageDirectory();
@@ -627,7 +740,7 @@ describe('workspace handoff between two live windows', { timeout: 30_000 }, () =
     // Dozens of this window's own 20 ms ticks pass with the lease free and
     // nobody serving: the target is still starting, and this window may not
     // take the phone back while it is waiting for that window to claim.
-    await new Promise((resolve) => setTimeout(resolve, 1_200));
+    await runWatchTicks(60);
     expect(source.activeTransports()).toEqual([]);
     expect(channel.sent.map((message) => message.text)).toEqual([]);
 
