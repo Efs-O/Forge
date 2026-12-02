@@ -365,11 +365,9 @@ export async function executeBenchmark(context: PreflightContext): Promise<Bench
       process.stdout.write(`forge-bench: running qwen-forge\n`);
       results.push(await runArm(context, 'qwen-forge', forge));
       process.stdout.write(`forge-bench: qwen-forge ${results.at(-1)!.status}\n`);
-      // Unload ONLY when a standalone minimal server is about to need the GPU.
-      // Otherwise the eviction buys nothing and costs the chat node its port:
-      // Forge brings the model back on the next free one behind a new
-      // controller, which is what silently killed a monitoring agent on
-      // 2026-09-05. With no minimal arm, drop our hold and leave it resident.
+      // Unload only when the standalone minimal server needs the GPU. Otherwise
+      // eviction costs the chat node its port; without a minimal arm, release
+      // our hold and leave the model resident. (see a0309a01)
       if (needsExclusiveGpu) {
         // The forge arm is already scored at this point. A failed teardown
         // means the *next* arm has no GPU, not that this result is invalid —

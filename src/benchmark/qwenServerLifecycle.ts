@@ -167,9 +167,8 @@ export async function checkOrUnloadChatNode(
   }
   if (!forceUnload) {
     const registryPath = controlServerRegistryPath();
-    // The token itself is never printed: this text reaches `recordSkippedArm`, so
-    // it lands in the bench run directory on disk and in CI logs. The command
-    // reads it out of the registry file when it runs (review, 2026-11-22).
+    // Read the token from the registry at command execution; never include it
+    // in the skipped-arm record or CI logs.
     const readToken = registryPath
       ? `const t=JSON.parse(require('fs').readFileSync('${registryPath.split('\\').join('/')}','utf8')).token;`
       : '';
@@ -234,13 +233,10 @@ export class QwenArmUnavailableError extends Error {
 /**
  * Drop the benchmark's hold and leave the model resident.
  *
- * The counterpart to `unloadForgeQwen`, and the right ending for a run whose
- * arms all share Forge's own server. Unloading exists to free VRAM for the
- * standalone minimal server; with no minimal arm it does nothing but evict the
- * chat node. That is not free: the model comes back on the NEXT pool port
- * behind a new controller, so an agent watching the run from the sidebar loses
- * its endpoint every task. On 2026-09-05 that unload ran seven times in an
- * afternoon and killed the monitoring turn outright.
+ * Release the benchmark hold and leave the shared Forge model resident. Only
+ * unload when a standalone minimal server needs its VRAM; eviction otherwise
+ * changes the chat node's port and breaks clients using its endpoint.
+ * (see a0309a01)
  */
 export async function releaseForgeQwen(
   handle: QwenServerHandle,
