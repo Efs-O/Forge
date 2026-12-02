@@ -169,6 +169,7 @@ export const conversationPersistedBaseSchema = z.object({
   bridge_session_ids: z.array(z.string().min(1).max(200)).max(64).optional(),
   bridge_deliveries: z.record(z.string().uuid(), BridgeDeliverySchema).optional(),
   opened_by: z.string().min(1).optional(),
+  workFolder: z.string().min(1).optional(),
   active_model: z.string().optional(),
   cli_sessions: z.record(z.string(), z.string().min(1)).optional(),
   // Optional, so records written before compaction existed still parse.
@@ -291,6 +292,8 @@ export interface ConversationRuntime {
   bridgeDeliveries?: Record<string, z.infer<typeof BridgeDeliverySchema>>;
   /** Conversation id that opened this worker through message_chat new_chat. */
   opened_by?: string;
+  /** Validated git worktree root assigned to this conversation. */
+  workFolder?: string;
   /** Latest cross-window chat that messaged this chat; intentionally session-only. */
   latestPeerWriter?: { id: string; title: string };
   active_model?: string;

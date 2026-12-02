@@ -156,6 +156,7 @@ describe('open conversation signature', () => {
       },
     ],
     ['opened_by', (value: ConversationRuntime) => (value.opened_by = 'opener-chat')],
+    ['workFolder', (value: ConversationRuntime) => (value.workFolder = 'worktree')],
     ['active_model', (value: ConversationRuntime) => (value.active_model = 'local-model')],
     ['cli_sessions', (value: ConversationRuntime) => (value.cli_sessions = { codex: 'session-1' })],
     [

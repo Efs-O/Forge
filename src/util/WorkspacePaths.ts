@@ -4,6 +4,7 @@ import * as vscode from 'vscode';
 import { isPathInside } from './pathContainment';
 import { foldDrivePath } from './drivePath';
 import { WorkspacePathMissingError } from './workspacePathMissingError';
+import { currentWorkFolder } from './workFolderScope';
 import { openForgeFileRoots } from '../tools/ownerPathsOpen';
 import { expandLeadingUserToken, normalizePathForMatch } from '../tools/secretPaths';
 
@@ -22,6 +23,11 @@ export interface ResolveWorkspacePathOptions {
 }
 
 export function defaultWorkspaceRoot(): string | undefined {
+  return currentWorkFolder() ?? windowWorkspaceRoot();
+}
+
+/** The folder opened in VS Code, regardless of the active conversation scope. */
+export function windowWorkspaceRoot(): string | undefined {
   return vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
 }
 
@@ -136,14 +142,30 @@ export async function resolveRealWorkspacePath(
 ): Promise<string> {
   const root = workspaceRoot ?? defaultWorkspaceRoot();
   const extra = options.extraRoots ?? [];
-  const resolved = resolveWorkspacePath(filePath, {
-    // exactOptionalPropertyTypes: only pass the root when we have one, so an
-    // undefined never lands in a `string?` slot.
-    ...(root ? { workspaceRoot: root } : {}),
-    allowAbsolute: !(options.relativeOnly ?? false),
-    mustBeInsideWorkspace: true,
-    extraRoots: extra,
-  });
+  let resolved: string;
+  try {
+    resolved = resolveWorkspacePath(filePath, {
+      // exactOptionalPropertyTypes: only pass the root when we have one, so an
+      // undefined never lands in a `string?` slot.
+      ...(root ? { workspaceRoot: root } : {}),
+      allowAbsolute: !(options.relativeOnly ?? false),
+      mustBeInsideWorkspace: true,
+      extraRoots: extra,
+    });
+  } catch (error) {
+    const workFolder = currentWorkFolder();
+    const windowRoot = windowWorkspaceRoot();
+    if (workFolder && windowRoot) {
+      const lexical = resolveWorkspacePath(filePath, {
+        ...(root ? { workspaceRoot: root } : {}),
+        allowAbsolute: !(options.relativeOnly ?? false),
+      });
+      if (isPathInside(windowRoot, lexical) && !isPathInside(workFolder, lexical)) {
+        throw windowFolderRefusal(workFolder, filePath);
+      }
+    }
+    throw error;
+  }
 
   // The lexical check passed (workspace or an extra root). Now confirm the REAL
   // path stays there. A missing extra root contributes nothing: no path inside
@@ -158,8 +180,22 @@ export async function resolveRealWorkspacePath(
   }
   const insideRealRoot = (p: string): boolean => realRoots.some((r) => isPathInside(r, p));
 
+  const refuseWindowFolder = async (realPath: string): Promise<void> => {
+    const workFolder = currentWorkFolder();
+    const windowRoot = windowWorkspaceRoot();
+    if (!workFolder || !windowRoot) return;
+    const [realWorkFolder, realWindowRoot] = await Promise.all([
+      fs.realpath(workFolder),
+      fs.realpath(windowRoot),
+    ]);
+    if (isPathInside(realWindowRoot, realPath) && !isPathInside(realWorkFolder, realPath)) {
+      throw windowFolderRefusal(workFolder, filePath);
+    }
+  };
+
   try {
     const realCandidate = await fs.realpath(resolved);
+    await refuseWindowFolder(realCandidate);
     if (!insideRealRoot(realCandidate)) {
       throw new Error(`Path resolves outside the workspace: ${filePath}`);
     }
@@ -172,7 +208,7 @@ export async function resolveRealWorkspacePath(
         filePath,
         code,
         (err as Error).message,
-        vscode.workspace.workspaceFolders?.[0]?.uri.fsPath,
+        defaultWorkspaceRoot(),
       );
     }
   }
@@ -185,6 +221,7 @@ export async function resolveRealWorkspacePath(
   while (existing !== path.dirname(existing)) {
     try {
       const realParent = await fs.realpath(existing);
+      await refuseWindowFolder(realParent);
       if (!insideRealRoot(realParent)) {
         throw new Error(`Path parent resolves outside the workspace: ${filePath}`);
       }
@@ -196,4 +233,10 @@ export async function resolveRealWorkspacePath(
     }
   }
   throw new Error(`No existing workspace parent for path: ${filePath}`);
+}
+
+function windowFolderRefusal(workFolder: string, filePath: string): Error {
+  return new Error(
+    `This chat works in ${workFolder}; ${filePath} is in the window's folder, which belongs to another agent.`,
+  );
 }
