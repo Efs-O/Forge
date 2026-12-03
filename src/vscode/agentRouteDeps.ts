@@ -1,17 +1,4 @@
-/**
- * The production agent-route dependency set: which routes a Forge window
- * registers, and what each one does.
- *
- * Built here rather than inside `setupAgentMessaging` so a contract test can
- * build the *same* object with fakes and prove every verb `forge.sh` advertises
- * has a registered route. The 0.17.86 audit (F1) is what this file exists to
- * make impossible to repeat: `/agent/read-verdict` and `/agent/ack-verdict` were
- * registered only when an optional dependency (`validateFrom`) was present, and
- * nothing in production ever supplied it, so both answered `no route` while the
- * client, the bus README and `AI_SETUP.md` advertised them. A handler with no
- * caller is the wired half of a bug pointing at itself (CLAUDE.md, Single Point
- * of Truth); a route that is never registered is the same bug one level up.
- */
+/** Production agent-route dependencies, shared with contract tests. */
 
 import * as path from 'path';
 import { windowWorkspaceRoot as getWindowWorkspaceRoot } from '../util/WorkspacePaths';

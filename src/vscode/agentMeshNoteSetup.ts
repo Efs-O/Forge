@@ -29,26 +29,7 @@ import { discoverWorkspaceRepositoryRoots } from '../llm/ForgeInstructionsLoader
 import type { ForgeConfig } from '../config/types';
 import { writeFileAtomicSync } from '../util/atomicWrite';
 
-/**
- * The workspace side of the agent note (laptop audit F9 point 3): which files
- * get the marked section, the one-time disclosure, and the command that re-runs
- * the install. The section itself and its writer live in
- * `src/agentMesh/bus/agentMeshNote.ts`.
- *
- * The trigger is Forge, not the setup agent: `bootstrapWorkspace` writes the
- * section on the first start in a workspace whose mesh is on, and the same
- * writer is exposed as `forge.agentMesh.installNote` for a later run — after
- * the mesh is turned on, after the user deleted the section, or to refresh the
- * state line. An outside agent following `AI_SETUP.md` verifies the section
- * instead of writing it: the three guarantees (created when absent, added
- * beside existing text, never duplicated) are what code can test, and a fresh
- * install that never runs the AI setup still gets the note.
- *
- * The mesh going off is the reverse of that trigger, here and in the bootstrap:
- * the note is removed, because it tells agents to message chats that are no
- * longer listening. `src/agentMesh/bus/agentNoteRemoval.ts` owns that removal, and
- * `src/uninstall.ts` runs it over every recorded file when Forge is uninstalled.
- */
+/** Install the marked workspace note on activation or command; remove it when the mesh is disabled. */
 
 /** Re-runs the install on demand. Registered from `workspaceBootstrap.ts`,
  *  which is where the config is already in hand. */
@@ -77,24 +58,7 @@ export function hashAgentMeshNote(note: string): string {
   return createHash('sha256').update(note, 'utf8').digest('hex');
 }
 
-/**
- * What this start should do about the workspace note (criterion 8).
- *
- * A first install is unchanged. After that the note is refreshed, and only
- * refreshed, when its rendered text differs from what was recorded.
- * `recordedHash === undefined` means the workspace got its note before this
- * hash existed: treat that note as stale, so the first start on a build that
- * carries the hash refreshes it once and records the hash.
- *
- * `noteFileExists` says whether any repository root still holds an `AGENTS.md`
- * or a `CLAUDE.md`. It is the reinstall guard: VS Code keeps `workspaceState`
- * through an uninstall, so on a laptop where Forge was removed and its files
- * deleted the marker still reads `true` while no note file is on disk. The
- * marker alone does not prove a note is still in this workspace, so a plan of
- * `refresh` there replaces a section that is not there and writes nothing.
- * A file that exists with only its marked section deleted still answers
- * `refresh`, which is how a deliberate deletion stays deleted.
- */
+/** Refresh after first install only when the rendered note changes; require an existing note file to reinstall. */
 export function planNoteInstall(
   recordedInstalled: boolean,
   recordedHash: string | undefined,
@@ -268,21 +232,7 @@ function writeWithExclude(
   return { ...write(), exclude };
 }
 
-/**
- * Installs the note in every repository root of the workspace.
- *
- * One root, one decision about which files to touch (`agentNoteTargetFiles`):
- * `AGENTS.md` always takes the section, because that is the file Codex and
- * Copilot read and it is created when missing; an existing `CLAUDE.md` takes it
- * too, because that is the file Claude Code reads, unless it already imports
- * `AGENTS.md`, in which case it is left alone; a missing `CLAUDE.md` is created
- * holding only the import line, so Claude sees the section once, not twice.
- *
- * Inside a git repository, `decideNoteWrite` gates every one of those writes: a
- * file the repository commits, or one it could commit, does not get the note.
- * When `AGENTS.md` is skipped for that reason, a missing `CLAUDE.md` is not
- * created either — an import of a file that carries no note brings nothing.
- */
+/** Install the note in eligible repository roots; avoid duplicate imports and files the repository may commit. */
 export function installAgentMeshNote(
   roots: readonly string[],
   facts: AgentMeshNoteFacts,
@@ -353,21 +303,7 @@ export function refreshIntoOneFile(filePath: string, note: string): AgentMeshNot
   return installIntoOneFile(filePath, note);
 }
 
-/**
- * The refresh half of the install: replace, never create, never append.
- *
- * `installAgentMeshNote` may create a file or append a section, because on a
- * first install there is nothing else to do. On a refresh an owner who deleted
- * the marked section has said "no note in this workspace", and adding it back
- * would be Forge disagreeing with a deletion it was told about — criterion 8's
- * case (b). So a file that is absent, or that holds no complete marked section,
- * is skipped with the reason the log and the toast show; only a file that
- * already holds the section gets the new text.
- *
- * The git rule applies here too: a tracked file, or an untracked one Forge did
- * not create, is skipped rather than rewritten, and a file Forge created before
- * that rule existed gets its exclude line and then the refreshed text.
- */
+/** Refresh only an existing complete marked section; never create or append, and skip user-owned files. */
 export function refreshAgentMeshNote(
   roots: readonly string[],
   facts: AgentMeshNoteFacts,

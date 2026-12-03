@@ -195,18 +195,7 @@ function desktopEntry(
   return entry;
 }
 
-/** `http://<host the laptop dials>:<shared port>/<model name>` — the shape the
- *  pass-through answers. The HOST is taken from the first configured starter
- *  address because `validateRemoteStartEntry` requires `endpoint` and
- *  `remote_start.starter` to name the same machine, and `RemoteStarterClient`
- *  rebuilds the host from whichever address actually answered anyway. An IPv6
- *  literal keeps the brackets `URL` parsing gives it, which is what makes
- *  `endpoint` and `starter` agree for a `[fd00::1]:8798` desktop.
- *
- *  Deliberately NOT run through `normalizeOpenAiCompatibleBaseUrl`: that helper
- *  strips a trailing `/v1`, and a desktop model actually named `v1` would lose
- *  its prefix here and then 404 on every request. A name that odd is worth
- *  reporting rather than silently rewriting. */
+/** Build the pass-through URL from the starter host and shared port; preserve model names such as `v1`. */
 export function sharedEndpoint(starter: string, modelName: string, sharedPort: number): string {
   const url = new URL(starter);
   url.port = String(sharedPort);

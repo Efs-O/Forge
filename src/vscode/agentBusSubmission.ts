@@ -316,17 +316,7 @@ export async function openBusChat(
 
 /** An explicit new chat becomes visible; follow-ups keep their addressed chat. */
 
-/** A bus prompt whose turn never started must not simply vanish. Suppressing the
- *  composer restore (right: it is not the owner's draft) leaves the prompt with
- *  no home at all, because a local backend failure happens BEFORE the prompt is
- *  committed to the transcript. So the addressed chat gets one record naming who
- *  sent it, why nothing is running, and what the message was.
- *
- *  It is written through the transcript owner, so it is saved with the chat and
- *  re-rendered from its transcript after a reload — with no remote transport
- *  subscribed, and with another turn running in the chat all the while. The
- *  host-activity event is the leg to bound remote chats; the live notice fills
- *  in only when this window could not save the row at all. */
+/** Persist an unstarted bus prompt and its failure in the addressed transcript; send a live notice only if persistence fails. */
 function recordUnstartedBusPrompt(
   facade: ForgeHostFacade,
   conversationId: string,

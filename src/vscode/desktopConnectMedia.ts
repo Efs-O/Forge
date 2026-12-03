@@ -1,26 +1,4 @@
-/**
- * The media half of the two laptop commands
- * (docs/plans/LAPTOP_REMOTE_MEDIA_PLAN.md phase 2).
- *
- * "Forge: Connect to my desktop" already learns which models a desktop serves.
- * This module asks the same desktop one more read — `GET /v1/media/capabilities`
- * — and turns the answer into the two writes the laptop's own media tools need:
- * `remote_media: { enabled: true }`, and the `desktop-relay` group that carries
- * the address if this config does not have one yet.
- *
- * Two rules, both about not inventing a desktop the owner cannot reach:
- *
- * - **Nothing is written for a desktop that serves nothing.** A desktop with no
- *   `cloud_relay.media` block, or one from before this feature, gets no
- *   `remote_media` line: a switch that points at a relay which refuses every
- *   job is worse than no switch, because the next owner has to find the
- *   difference. What it *does* have is the sentence below, in the result message,
- *   naming the desktop's own reason.
- * - **The write is still one write.** The additions land in the same `ConnectPlan`
- *   the model entries do, so `applyConnectPlan` stays the only place a laptop
- *   config is touched, and the "an existing entry is never rewritten" guarantee
- *   still covers the whole run.
- */
+/** Add remote media only when the desktop advertises it; apply these fields with the single connect plan. */
 import type { RemoteMediaCapabilities } from '../media/remoteMediaContract';
 import { REMOTE_MEDIA_TEXT } from '../media/remoteMediaContract';
 import type { ForgeConfig } from '../config/types';

@@ -333,19 +333,7 @@ export async function runCheck(deps: DesktopCheckDeps, signal: AbortSignal): Pro
   }
 }
 
-/** Hand the validated starter inventory to the desktop refresh, when one is
- *  wired. Awaited, so the check's own message cannot arrive while the refresh is
- *  still mid-write, and swallowed, so a refresh that fails cannot be reported to
- *  the owner as a broken link in the path they were asking about.
- *
- * "Validated" means every row was readable: the answer goes through
- * `readStarterRows`, the same judge the refresh's own read uses, and a row that
- * cannot be read means NO callback at all. It is handed `rawModels` rather than
- * the filtered `models` this walk reads, because that filter has already dropped
- * rows that were not objects — and a refresh that never saw one would read that
- * model as gone and delete the laptop's entry for it. The failure is logged with
- * its reason, because the owner will otherwise wonder why a check they expected
- * to refresh models changed nothing. */
+/** Forward only a fully validated raw inventory; malformed rows must not appear as deletions. */
 async function notifyStarterSnapshot(
   deps: DesktopCheckDeps,
   answeredStarter: string,

@@ -1,22 +1,4 @@
-/**
- * The model-lifecycle seam the media tools drive.
- *
- * A render needs the GPUs it asked for, and the plan's rule is that freeing them
- * goes THROUGH Forge's own lifecycle rather than a POST to a model's port
- * (docs/plans/MEDIA_SHIPPED_PLAN.md §1 step 3): the loaded entries and their
- * busy state come from the window's `BackendPool`, and the teardown is the
- * control server's `unloadModel`, which is the path that already knows an
- * entry's `unload_path` (Strata) from a direct-spawn stop.
- *
- * The pool's `loadedModelNames()` is the slot table, so it never names a managed
- * external server: a render that wants a card Strata occupies used to see no
- * overlap at all, refuse on the VRAM gate, and tell the agent to use another
- * engine or a card that is free (BL-031). The managed externals are therefore
- * listed here beside the slots, and their busy answer includes the machine-wide
- * managed turn holds — `pool.isBusy` covers this window's pins only, and
- * unloading a server another window is streaming on is the BL-023 and BL-025
- * cut-off this seam must not reopen.
- */
+/** Coordinate media GPU cleanup through managed backend lifecycle, including cross-window turn holds. */
 import type { ForgeConfig } from '../config/types';
 import { mergeGroupsIntoModel } from '../config/ConfigResolver';
 import { gpusOverlap } from '../backend/poolAcquisition';

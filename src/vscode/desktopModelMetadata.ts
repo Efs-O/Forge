@@ -138,29 +138,8 @@ function fieldAccepts(field: OwnedField, value: unknown): boolean {
  *  answer is not something a refresh may act on. */
 export type StarterRows = { ok: true; rows: DesktopModelRow[] } | { ok: false; reason: string };
 
-/**
- * Turn one desktop `GET /models` answer into refresh input, or refuse the WHOLE
- * answer. This is the one owner of that rule: the refresh's own read and the
- * read a `Forge: Check connection` hands over both come through here, so the
- * two cannot disagree about what a trustworthy list is.
- *
- * It refuses rather than skipping, because skipping is what deleted live entries.
- * `desktopConnect.toDesktopRow` answers a malformed row with `null` and callers
- * filtered those out — so a desktop that reported the row for a model this
- * laptop dials, in a shape Forge could not read, looked exactly like "that model
- * is gone", and the refresh removed the entry. A row whose IDENTITY cannot be
- * read (no name, no `remote` flag, the same name twice) therefore costs the
- * whole write.
- *
- * Note what it does NOT refuse: a row with a bad `context`, an unknown
- * capability, or a 61-character display name. Those are unusable METADATA, and
- * `projectOwnedMetadata` already turns each into a field delete with a note. A
- * refresh that deleted `num_ctx` because the desktop stopped reporting one is
- * the behaviour the plan asks for, not a defect.
- *
- * It does not call `toDesktopRow`, and that is deliberate: that helper defaults
- * a missing `remote` to `false`, which is precisely the guess ("the desktop
- * refuses it") this conversion exists to forbid.
+/** Refuse the whole refresh when row identity is invalid; sanitize unusable metadata field by field.
+ * Never default a missing `remote` flag, since that could delete a live entry.
  */
 export function readStarterRows(values: unknown[]): StarterRows {
   const rows: DesktopModelRow[] = [];

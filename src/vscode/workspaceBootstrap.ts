@@ -37,30 +37,8 @@ import { wireDesktopKeepingUp } from './desktopKeepingUp';
 import type { ForgeConfig } from '../config/types';
 import { getLogger } from '../util/logger';
 
-/**
- * One-shot, idempotent workspace bootstrap on activation: retiring the old
- * global-session migration, the optional FORGE.md auto-create,
- * and the agent note when the mesh is on. Each runs at most once per
- * workspace; their order does not matter. The four desktop-bridge commands are
- * registered above the no-folder return, because none of them needs a folder
- * and package.json contributes all four with no `when`.
- *
- * The agent note is written here rather than by the setup agent because this
- * is the one place Forge is sure to run in the workspace the agent will later
- * read (laptop audit F9). It is written once per workspace and never again
- * unless `forge.agentMesh.installNote` is run: a user who deletes the marked
- * section has said they do not want it, and re-adding it on every start would
- * be Forge arguing with that. Turning the mesh off takes it back out again — a
- * note that tells agents to message chats whose Forge is not listening is
- * worse than no note, and it is Forge's text to remove.
- *
- * `config` is the activation-time snapshot, and it is the right thing for
- * everything this function itself does. `getConfig` is the live getter, and it
- * belongs to the desktop bridge: those commands run whenever the owner picks
- * them from the palette, long after this call returned, and `extension.ts`
- * reassigns its `config` on every config.yaml reload. Handed the value, they
- * keep a dead snapshot for the window's whole life and plan a `tailscale serve`
- * for a port the current config no longer mentions.
+/** Run idempotent workspace setup once; preserve deleted note sections and remove them when mesh is disabled.
+ * Desktop commands receive the live config getter because they run after activation.
  */
 export async function bootstrapWorkspace(
   context: vscode.ExtensionContext,
@@ -76,18 +54,7 @@ export async function bootstrapWorkspace(
   if (!context.workspaceState.get<boolean>('forge.migrated.sessions.v2')) {
     await context.workspaceState.update('forge.migrated.sessions.v2', true);
   }
-  // The desktop bridge (docs/plans/V1_FINISH_PLAN.md lane 3): "Connect to my
-  // desktop" writes the entries, "Check connection" walks the same path in
-  // words and names the first link that is broken, and "Share this computer"
-  // and "Stop sharing" turn the desktop's two switches and its two `serve`
-  // shares on and off. Registered above the no-folder return, because none of
-  // the four needs a folder: they read the machine-scoped config and its path,
-  // run the Tailscale CLI and make HTTP requests. package.json contributes all
-  // four with no `when`, so a window with no folder open lists them in the
-  // palette, and until they are registered here the owner gets "command not
-  // found" from a command the extension says it provides. Registered in this
-  // module rather than in `extension.ts`, which is at its 500-line cap and
-  // already calls this with the context, the config, its path and the live getter.
+  // Register desktop commands before the no-folder return; they use machine config, not workspace state.
   const desktopDeps = { getConfig, getConfigPath: () => configPath };
   registerDesktopConnectCommands(context, desktopDeps);
   registerDesktopShareCommands(context, desktopDeps);

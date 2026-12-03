@@ -16,35 +16,9 @@ import {
   type AgentMeshNoteFileResult,
 } from './agentMeshNoteSetup';
 
-/**
- * The user-wide copy of the agent note: the same marked section, in the three
- * places a coding agent reads before a workspace is in play: Claude's
- * `~/.claude/CLAUDE.md`, Codex's `~/.codex/AGENTS.md`, and Antigravity's
- * `~/.gemini/config/GEMINI.md`. Gemini CLI uses the separate
- * `~/.gemini/GEMINI.md`, which Forge never reads or writes.
- *
- * Installs the note in user-scoped files so sessions outside a Forge workspace
- * can learn about the agent mesh. These files belong to separate agents, so
- * workspace `@AGENTS.md` imports cannot share the text.
- *
- * One of the three is a guest. `~/.claude/` and `~/.codex/` are created when
- * missing, because running this command is the consent; `~/.gemini/config/` is
- * the agent's to have made, so Forge writes into it only when it already exists
- * and reports `skipped` otherwise — a machine with Gemini CLI alone (whose file
- * is `~/.gemini/GEMINI.md`, next door) is not turned into one that has
- * Antigravity, and a skipped target is never recorded, so an uninstall owes
- * nothing there.
- *
- * The text is workspace-neutral: it cannot name one workspace's config file or
- * mesh state, because it is read in all of them, so those two facts are fixed
- * strings (`userNoteFacts`) and the note says where to look instead.
- *
- * It is a command, never an automatic write, and it has no control-server route
- * and no `forge.sh` verb on purpose: a bus token is a thing an agent already
- * holds, and letting it put lasting instructions into the owner's own files is
- * a privilege the mesh was never given. The only automatic write here is the
- * refresh on a start, and that replaces text only where the markers already are
- * — running Forge is not consent to write into a home folder.
+/** Install the user-wide agent note only on command; write only inside existing guest config folders.
+ * Record successful writes for uninstall, and refresh only existing marked sections automatically.
+ * No mesh-token route may write lasting instructions into owner files.
  */
 
 /** `Forge: Add Agent Note to My User Files`. */

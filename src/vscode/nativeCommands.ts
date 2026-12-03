@@ -20,23 +20,7 @@ import {
 } from '../config/policyLock';
 import { getLogger } from '../util/logger';
 
-/**
- * Report a lock change in the one sentence that says what the file is now, and
- * offer the way back.
- *
- * Two defects the 0.17.117 live test found, both fixed here because both are
- * about this pair of notices:
- * - The raw access-control lines used to be pasted under the sentence. Four
- *   lines of `icacls` output in a toast close before they can be read, and the
- *   owner who needs them can open the Forge log at any time — so the detail
- *   goes there now, and the notice stays the one sentence that is decidable.
- * - `void showInformationMessage(...)` threw the answer away, so `Unlock it
- *   again` printed and did nothing when pressed. The choice is awaited now, and
- *   it runs the opposite COMMAND rather than a copy of its body: that command
- *   reports the state it reads back off the file afterwards, which is the only
- *   thing a lock claim can be checked against, and it is what keeps this notice
- *   from asserting something the next click proved false.
- */
+/** Log lock diagnostics, show the current state, and await the opposite command when selected. */
 async function reportPolicyLock(
   report: PolicyLockReport,
   label: string,

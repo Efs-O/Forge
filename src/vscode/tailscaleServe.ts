@@ -1,20 +1,4 @@
-/**
- * The `tailscale serve` shapes: the argv Forge would run, the same command as
- * text for the owner to paste, and what `serve status --json` says is already
- * shared.
- *
- * Split out of `desktopSharePlan.ts` because these are the CLI's own shapes —
- * strings in, strings out — while the plan module decides *which* ports to
- * share and which config switches to move. A test that asks "does Share ever
- * name a port it must not share" does not need a `model_starter` block, and a
- * test of the command text does not need a config at all. `tailscaleCli.ts` is
- * the third piece of this trio: the child process that runs the argv, which
- * never decides what to run.
- *
- * Nothing here runs anything: `runTailscaleCli` does, and only after the owner
- * has confirmed the dialog that showed these exact strings — so the strings
- * shown and the strings run are built in one place and cannot drift.
- */
+/** Build and describe Tailscale serve commands and parse current serve status; execution requires confirmation. */
 
 /** What `tailscale serve` already forwards, read from `serve status --json`.
  *  A `Map` because the plan needs "is this port shared, and to what" for exactly

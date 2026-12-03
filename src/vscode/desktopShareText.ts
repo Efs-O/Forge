@@ -1,22 +1,4 @@
-/**
- * What `Forge: Share this computer` and `Forge: Stop sharing this computer`
- * tell the owner: the two standing warnings, the record of what a run did to the
- * tailnet, and the message after it.
- *
- * Split out of `desktopSharePlan.ts` for the same reason the `serve` shapes
- * were: a message is not a decision. The plan module says which ports to share
- * and which switches to move; this module says what that means in words, and a
- * test that only wants to know what the owner will read does not need a
- * `ForgeConfig` at all.
- *
- * The rule the split makes visible, and that the tests pin: a message may not
- * claim more than the run did. `Stop sharing` turns off two shares, so its
- * message says two and names every OTHER port still forwarded on the machine —
- * on this desktop the nine hand-shared model ports 8070, 8080-8083, 8090-8092
- * and 8094 stay reachable after `Stop sharing`, and a message that said only "a
- * laptop can no longer reach this computer" would read as "the machine is closed
- * to the tailnet", which is false.
- */
+/** Share status messages must describe only the changes made and any shares that remain active. */
 
 /** Always shown, whatever else the dialog says. It is the one thing Forge cannot
  *  do for the owner and the most common reason a "shared" desktop is refused. */
@@ -43,18 +25,7 @@ export interface ServeRun {
   error?: string;
 }
 
-/** What a run did.
- *
- *  - `configEdits` is the number of switches the plan asked for: without it the
- *    message could say "config.yaml updated" on a run that found the switches
- *    already right and wrote nothing — the difference the owner has to know when
- *    a share is on and a laptop still cannot connect.
- *  - `leftShared` is every TCP port `serve` still forwards that is not one of
- *    Forge's own two. Without it a `Stop sharing` that closed 8797 and 8798
- *    reads as "the computer is closed to the tailnet" on a machine where nine
- *    model ports are still forwarded, which is how an owner starts hunting a
- *    firewall rule that was never the problem.
- */
+/** Run result includes actual config edits and every non-Forge port still shared. */
 export interface ShareOutcome {
   ran: ServeRun[];
   wrote: boolean;

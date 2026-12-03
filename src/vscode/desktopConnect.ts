@@ -222,22 +222,8 @@ export function toDesktopRow(value: unknown): DesktopModelRow | null {
   };
 }
 
-/**
- * The relay read, tried against every address this laptop could reach the
- * desktop on: the host that answered the starter first, then the others, each
- * with the relay port this config already uses if it differs from the default.
- * The first that answers supplies the allowlist. None answering is not an error
- * — the desktop models are still written — but the reason has to travel to the
- * message, because "the desktop has no cloud models" and "its relay is off"
- * look identical in a short list and have different fixes.
- *
- * Exported because phase 3.4's "Check connection" walks this same link, and two
- * definitions of "the relay answered" in one repo drift: the check calls this
- * instead of writing its own loop, which is why the per-address reasons its
- * message prints come back as `tried` rather than only the last one. `signal` is
- * the caller's abort, and a cancelled read PROPAGATES rather than being recorded
- * as a relay that refused — `RemoteStarterRoute`'s probe follows the same rule
- * for the same reason: a window that closed is not a diagnosis of the desktop.
+/** Probe candidate relay addresses; return the first response and preserve per-address failures.
+ * No response is a warning, while caller cancellation propagates unchanged.
  */
 export async function firstAnsweringRelay(
   deps: { relayPort?: number | undefined },
@@ -278,17 +264,7 @@ function hostLabel(url: string): string {
   }
 }
 
-/**
- * Which desktop to ask, when this laptop has no `remote_start` entries to copy:
- * the online machines Tailscale reports, by name, with their tailnet address as
- * the description, and "Type an address…" as the last item so a LAN forwarder or
- * a machine on another tailnet is still reachable. One picker, as the plan says:
- * no pairing code, because nothing secret is exchanged with a token-less starter.
- *
- * Exported because phase 3.4's "Check connection" asks the same question when
- * this laptop lists no desktop entries, and must not grow a second picker that
- * could offer a different list from the one Connect writes entries for.
- */
+/** Pick an online Tailscale peer or let the owner enter a custom address. */
 export async function pickDesktop(deps: DesktopConnectDeps): Promise<string | undefined> {
   const run = deps.runTailscale ?? defaultRunTailscale;
   const starterPort = deps.starterPort ?? 8798;

@@ -13,29 +13,7 @@ import { noteFilesRegistryPath, readNoteFiles } from '../agentMesh/bus/agentNote
 import { refreshIntoOneFile } from './agentMeshNoteSetup';
 import { userNoteFiles } from './agentUserNote';
 
-/**
- * `Forge: Update Agent Notes in All Workspaces`: rewrite the marked agent-note
- * block in every file the note registry names, not just this window's.
- *
- * Why a command and not a start: a workspace whose mesh is off runs
- * `removeWorkspaceAgentNotes`, never a refresh (`workspaceBootstrap.ts`), and a
- * workspace nobody has opened since the template changed is not running at all.
- * Both keep an old block — the long one with the whole bus how-to, before
- * `docs/plans/AGENT_SKILLS_PLAN.md` phase 3 moved that text into the
- * `forge-agent-bus` skill. The registry (`~/.forge/agent-bus/note-files.json`)
- * is the list of everywhere Forge wrote, so it is the list to walk;
- * `workspaceState` cannot be read for another window's workspace.
- *
- * The facts a note needs — bus folder, config path, what is switched on — come
- * from the block that is already in the file, not from this window's config: a
- * note in another workspace describes that workspace, and the config here would
- * describe this one. Only the bus folder is today's, because it is machine-wide.
- * A block with no State/Config line is skipped rather than rebuilt from facts
- * this window invented.
- *
- * Text outside the markers is never touched: the writer is
- * `refreshIntoOneFile`, the same one the start-time refresh uses.
- */
+/** Refresh marked notes in every registered file, using each file's own workspace facts. */
 
 export const UPDATE_ALL_NOTES_COMMAND = 'forge.agentMesh.updateAllNotes';
 

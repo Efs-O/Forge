@@ -1,16 +1,4 @@
-/**
- * Status bar for the selected conversation's active time and model usage.
- * The timer is active-agent time: model work and tools, excluding approvals.
- *
- * Every token here is provider-reported, except the `live*` pair: those are
- * estimated from the running request's streamed text, shown with `~`, and
- * replaced by the server's count when the request ends. `contextTokens` is the
- * same `reportedContextTokens` value the sidebar bar and the HalluMeter bridge
- * show, so the two displays cannot disagree.
- *
- * The bar follows the chat that most recently started a turn until the user
- * picks a chat, so a chat run in the background is the one it reports.
- */
+/** Show active-agent time and model usage for the last active conversation; live token counts are estimates. */
 
 import * as vscode from 'vscode';
 import { formatTokens, formatExactTokens } from '../util/formatTokens';

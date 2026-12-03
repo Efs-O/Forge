@@ -1,14 +1,4 @@
-/**
- * The one reader of the peer list inside `tailscale status --json`.
- *
- * Both desktop commands read that list, and both used to parse it against a shape
- * Tailscale never produces — `Peer` as an array, and a `NodeName` field that does
- * not exist — so each found zero peers against real output: Connect never offered
- * a device and Check connection never saw one. One owner here (CLAUDE.md "Single
- * Point of Truth"): `parseTailnetPeers` in `desktopConnectPlan.ts` filters this
- * for the picker, and `parseTailscaleView` in `desktopCheckTailscale.ts` keeps
- * the offline entries because a check has to name them.
- */
+/** Parse the Tailscale peer shape shared by desktop connection checks and pickers. */
 
 /** One peer of a `tailscale status --json` document, before the caller decides
  *  what to do with it. `online` is kept because a check has to name an offline

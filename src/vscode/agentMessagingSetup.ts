@@ -145,43 +145,11 @@ function toBusTurnEnd(outcome: ForgeRequestOutcome): BusTurnEnd {
  *  the one startup task that has to wait for this window's sidebar. */
 export interface AgentMessagingWiring {
   routes: AgentRoutes;
-  /** Finish the pending agent replies whose owning window died before it
-   *  answered. Call this once, after the sidebar exists and its conversations
-   *  are loaded: `recover()` judges every record against this window's chat
-   *  list, and before the provider exists there is no list to read — every
-   *  record then warns about a missing `getHostFacade` and none is recovered.
-   *  That list is complete the moment `new SidebarProvider(...)` returns: its
-   *  constructor loads it synchronously through `loadSidebarSession`, so
-   *  neither a session-restore await nor `resolveWebviewView` comes before the
-   *  first safe call, and a window that never opens the Forge view still
-   *  recovers its replies.
-   *
-   *  It also announces the answers that are waiting for a session this window
-   *  links — the ones `recover()` never sees, because they were retained in an
-   *  earlier window. Same rule for when it is safe to call: the chat list has to
-   *  be there to read a title and a link from. */
+  /** Recover pending replies after conversations load and announce replies for newly linked sessions. */
   recoverPendingReplies(): Promise<void>;
 }
 
-/**
- * Mounts inbound messaging routes and the inbox, and connects session links
- * to `ask_agent` and host-side relays. The sidebar is lazy:
- * activation may start the control server before its provider exists, so the
- * inbox waits until `getSidebar` can resolve the target chat.
- *
- * Crash recovery is not run here for the same reason: it is returned as
- * `recoverPendingReplies`, and `extension.ts` calls it once the sidebar is
- * there. Running it inside setup on 0.17.98 meant `getSidebar()` had nothing
- * to hand back, so each pending reply warned about `undefined.getHostFacade`
- * and lingered until its 24-hour expiry. One caller, in `src/extension.ts`.
- *
- * What this file owns is the window's living parts — the inbox, the turn watch,
- * the pending-reply store, the ask runtime, crash recovery — and how they are
- * disposed. Which routes exist and what each one does is
- * `buildAgentRouteDeps`'s (`src/vscode/agentRouteDeps.ts`), because that set has
- * to be buildable by a test with fakes: the client advertises verbs whose routes
- * a window never registered, and nothing caught it (audit F1).
- */
+/** Mount inbox and agent messaging; defer sidebar-dependent recovery until the provider is available. */
 export function setupAgentMessaging(
   context: vscode.ExtensionContext,
   getSidebar: () => { getHostFacade(): ForgeHostFacade; readonly tellDrain: MidTurnTellDrain },

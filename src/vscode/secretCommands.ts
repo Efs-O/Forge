@@ -4,18 +4,7 @@ import type { ForgeWriteOptions } from '../config/ConfigWriter';
 import type { ForgeConfig } from '../config/types';
 import { secretKeyNameFor } from '../tools/searchTool';
 
-/**
- * Add the `search:` block the key the command is about to store belongs to.
- *
- * `search` is a policy key (`policySchema.ts`), so the block cannot simply be
- * appended to `config.yaml`: once `~/.forge/policy.yaml` exists the loader
- * refuses a config file that holds one (`assertConfigFileKeys`), and the command
- * would break the config it was completing. `updateForgeKeyFile` picks the file
- * that owns the key today (policy.yaml once it exists, config.yaml before the
- * owner migrates), preserves comments, validates the pair and writes atomically.
- * An existing block is left alone — the command stores a key for a provider the
- * owner may already have configured as a `fallback`.
- */
+/** Add `search:` in its current owner file; preserve existing blocks and validate the config/policy pair. */
 export function addSearchBlock(
   configPath: string,
   provider: 'tavily',

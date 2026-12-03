@@ -21,20 +21,7 @@ import { extractZip, makeSetBinary, runCommand, sha256File } from '../jobs/actio
 import { detectStaleBuild, showStaleBuildWarning } from './staleBuild';
 import { getLogger } from '../util/logger';
 
-/**
- * Wires the persistent agent jobs scheduler (B1). All the wiring lives here
- * rather than in `extension.ts` (which is at its 500-line hard stop): one call
- * in activation, one line in the config-reload handler, one subscription.
- *
- * Without `jobs.enabled` there is no scheduler tick. The small setup object
- * still exists so activation and reload can remove a stale recurring wake task
- * left by an earlier enabled configuration — but only when no live window holds
- * the scheduler lease, because the task is machine-wide and that window's.
- *
- * With no `home_workspace`, the scheduler runs in whichever window wins the
- * `jobs-scheduler` lease, as before. When configured, only that workspace's
- * window starts it; other windows can still edit the shared job files.
- */
+/** Wire the lease-owned scheduler; when disabled, remove stale wake tasks only if no window holds the lease. */
 
 export interface JobsSetup {
   /** The shared job store, so the `manage_jobs` tool edits the same files the scheduler watches. */

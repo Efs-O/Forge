@@ -1,27 +1,4 @@
-/**
- * The write half of `Forge: Refresh desktop models`
- * (docs/plans/DESKTOP_MODEL_REFRESH_PLAN.md).
- *
- * One `updateConfigFile` call for the whole refresh, so the laptop config either
- * takes every removal, update and addition or none of them, and the file is
- * schema-valid before the atomic rename. Two things this file — and nothing else
- * — is responsible for:
- *
- * - **The preview is only as good as the file it was made from.** The plan was
- *   built outside the lock, so the very first thing `mutate` does, while the
- *   lock is held and before it touches anything, is re-read the six semantic
- *   projections the plan depends on and compare them with the snapshot the plan
- *   carries. A model the owner added, or an alias they re-pointed, between the
- *   read and the write refuses the refresh with the plan's exact sentence rather
- *   than applying stale deletions to a file that has moved on.
- * - **The `verify` callback is what makes "nothing else changed" assertible from
- *   inside the lock.** Every entry the file had is checked against what this
- *   plan said would happen to it: a removed one must be gone, an updated one must
- *   equal its old entry with exactly the six owned fields replaced, and anything
- *   else must come out deep-equal. A `false` here makes the writer restore the
- *   original bytes, so the guarantee is enforced by the writer and not merely
- *   asserted by a test.
- */
+/** Apply one atomic refresh; revalidate the preview under lock and restore original bytes on failed verification. */
 
 import * as fs from 'fs';
 import * as YAML from 'yaml';
