@@ -23,7 +23,7 @@ export interface ShellTokenRule {
    *  matched downstream. Every other deny-list stop stays the owner's to answer.
    */
   clankerRedirect?: boolean;
-/** Approval-key category for a rule; explicit metadata prevents wording changes from silently changing which actions an approval covers. */
+  /** Approval-key category for a rule; explicit metadata prevents wording changes from silently changing which actions an approval covers. */
   keyKind?: 'rdelete';
   /** The whole refusal this rule throws, word for word, instead of the
    *  `"<description> (deny list) — <alternative>"` sentence `shellTool.ts` composes

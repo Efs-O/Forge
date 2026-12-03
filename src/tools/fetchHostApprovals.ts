@@ -145,7 +145,7 @@ export interface FetchApproval {
   cardReason?: string;
   declineHint?: string;
   gateKind?: 'ownerGate' | 'taintGate';
-/** Returns approval-card metadata for an allowed host; it is not itself a gate, and untrusted-content policy may still require a card. */
+  /** Returns approval-card metadata for an allowed host; it is not itself a gate, and untrusted-content policy may still require a card. */
   cardTextOnly?: boolean;
   /** `net:<normalized host>`. Ordinary host cards and secret-taint cards carry
    *  this key. Payload cards deliberately do not: a host rule must not answer a

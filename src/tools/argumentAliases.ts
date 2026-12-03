@@ -182,7 +182,7 @@ const ARG_HINTS: Readonly<Record<string, Readonly<Record<string, readonly string
   // a weak model sends back verbatim, and the round is spent again.
   read_file: { max_chars: ['offset', 'limit'] },
   // The result returns suggested_next_wait_ms and a model echoes that name back as
-// an argument. The row was keyed `monitor_execution` until the execution tool merged that
+  // an argument. The row was keyed `monitor_execution` until the execution tool merged that
   // tool into `execution` (AGENT_HANDOFF_SIMPLIFY_PLAN.md G).
   execution: { suggested_next_wait_ms: ['wait_ms'] },
 };
