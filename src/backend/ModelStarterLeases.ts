@@ -1,16 +1,6 @@
-/**
- * The remote (laptop) leases a desktop Forge window is holding on its pool.
- *
- * Memory only: when the extension host dies, the leases, their pins and the
- * listener that created them all die with it. A lease owns exactly one pool pin
- * (`BackendPool.pinModel`) and, for a llama.cpp model, the control-server hold
- * the load took — that is what keeps `makeRoom`, `freeVramForExternal` and
- * `stopOnExit` from touching the model, exactly as a desktop turn does.
- *
- * Exactly-once release is the invariant this file exists to enforce: a pin
- * dropped twice frees a model someone is still using, and one never dropped
- * leaves the model looking busy for the rest of the window's life. Every path
- * here goes through `release()`, which is guarded per lease.
+/** In-memory leases for models a desktop serves to a remote laptop. Each lease
+ * owns one pool pin and any llama.cpp hold; host death clears both. Release each
+ * lease exactly once to avoid freeing an active model or keeping it busy.
  */
 
 import type { RemoteLeaseReleaser } from './poolTypes';

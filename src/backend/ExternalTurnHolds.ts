@@ -154,21 +154,10 @@ export class ExternalTurnHolds {
         holds.push(hold);
         continue;
       }
-      // A record whose process died is gone, expired or not. An expired record
-      // whose process is ALIVE is kept (BL-021): the refresh is a `setInterval`,
-      // which cannot fire while the machine is suspended, so a sleep longer than
-      // the TTL makes a good turn look abandoned, and reclaiming it there lets
-      // another window unload the model the resumed turn is about to ask for —
-      // the failure the hold exists to prevent. The cost is bounded: a window
-      // that leaks a hold keeps it until that window closes, and every turn path
-      // releases in its `finally`.
-      // A dead host's turn ends with no release publication, so this reclaim is the
-      // only thing that can tell the other windows the model is now resident and
-      // unheld (BL-032). Publishing before the removal is what makes the scanning
-      // window distrust a residency map it read earlier, and a record whose
-      // publication failed is left standing for the next scan to try again — a dead
-      // record never blocks a load, while a token that silently never changed would
-      // let every reader trust the map it cannot prove.
+      // Keep expired holds while their process is alive: suspension can pause the
+      // TTL sweep, and reclaiming would let another window unload a resumed turn's
+      // model. For dead hosts, publish the residency change before removal; leave
+      // the record for a later retry if publication fails.
       if (!this.bumpExternalResidencyGeneration()) continue;
       try {
         fs.rmSync(file, { force: true });
@@ -179,26 +168,9 @@ export class ExternalTurnHolds {
     return holds;
   }
 
-  /**
-   * The machine-wide residency-change token (BL-032).
-   *
-   * A window that is about to free GPUs re-reads the managed endpoints' residency
-   * BEFORE taking `withExternalTurnHoldLock`, because that re-read is a network
-   * wait of up to ~4 s and the lock is the one thing another window's first
-   * managed turn waits 5 s on. A probe outside the lock cannot answer the
-   * question the frees need: did the board change while it was in flight? Every
-   * window that loads a managed server, unloads one, or releases a turn hold
-   * publishes a new token here, so the probing window compares the token it read
-   * before the probe with the token it reads inside the lock — after its holder
-   * scan — and frees conservatively when they differ.
-   *
-   * The token is a value, not a counter: a counter written by two windows at once
-   * can lose an update, and a lost update would be a missed change, while two
-   * tokens are never equal, so a lost write can only cost one extra unload.
-   *
-   * `''` means no trustworthy token exists — nothing published yet, or a publisher
-   * that could not write. It is never equal to a published token, and a reader
-   * must treat it as "cannot prove", never as "nothing changed".
+  /** Residency-change token for optimistic probes. Readers probe outside the
+   * lock, then compare this token inside it; changed or missing tokens require
+   * conservative freeing. Unique values avoid lost counter updates across windows.
    */
   externalResidencyGeneration(): string {
     if (this.residencyPublicationBroken) {

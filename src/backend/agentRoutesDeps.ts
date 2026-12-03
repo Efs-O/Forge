@@ -1,17 +1,6 @@
-/**
- * What a Forge window hands its `/agent/*` server: the host's own inbox, the
- * sidebar behind it, and the optional capabilities that decide which routes
- * exist. Split out of `agentRoutes.ts` because that file is the router, and a
- * contract that grows a field every time a cross-window action lands was
- * pushing it past the `max-lines` gate the router needed room under.
- *
- * The optional fields are the route gate, and they are the reason this file
- * exists as a contract rather than as inline parameters: a capability that is
- * absent makes its route answer 404 before the token is even checked
- * (`agentKnownRoutes.ts`), so a caller cannot probe which features a window has.
- * Every one of them is supplied in production by `agentRouteDeps.ts`, and the
- * contract test `AgentRoutesProductionRoutes.test.ts` is what says a route can
- * never be advertised with no handler behind it.
+/** Dependencies supplied by each window to its `/agent/*` server. Optional
+ * capabilities gate route existence; an absent route returns 404 before token
+ * validation, so callers cannot probe window capabilities.
  */
 import type { BusPaths } from '../agentMesh/bus/agentBus';
 import type { WaitingVerdict } from '../agentMesh/state/verdictArtifact';

@@ -1,16 +1,6 @@
-/**
- * BackendPool's VRAM-release paths: freeing one model's backend, freeing every
- * local model, and the request path that makes room for a managed external
- * server (Strata).
- *
- * Split out of `BackendPool`, which keeps slot allocation, acquisition, pin
- * bookkeeping and residency reporting. Nothing here consumes or competes for a
- * port: `prepareExternalForRequest` stops everything else that wants the same
- * GPUs so the managed server can have them to itself, `stopOwnedSlots` is that
- * "everything else", and `releaseModelBackend` is the single-model teardown both
- * the sidebar and the control server reach. They share one context because they
- * read the same maps — and because a release must see the same `isBusy` answer
- * that `freeVramForExternal` does, or the two would disagree about what is free.
+/** BackendPool's external-server coordination: free local VRAM, stop owned
+ * slots, and release a model backend. These paths share one context so busy and
+ * residency checks use the same pool state.
  */
 
 import type { DirectBackend } from './DirectBackend';

@@ -1,18 +1,6 @@
-/**
- * When an idle sd-server gets stopped — the one place that answers it.
- *
- * Two watchers race to the same `idle_timeout_ms` deadline. The window that
- * owns the server arms a *local* deadline after its last use, then re-checks
- * the *shared*, cross-window deadline stored in the owner record before it
- * kills anything, because another window may have rendered on that server in
- * the meantime. A window that never owned the server — it adopted it, or its
- * starter died — sweeps the record instead, and reaps through
- * `reconcileSdServerRecord` so the identity decision stays the one every start
- * makes.
- *
- * Split out of `SdServerBackend.ts` (the owner's timer) and
- * `sdServerReconciliation.ts` (the sweep): both carried their own copy of the
- * deadline arithmetic, and the copies had to be kept in step by hand.
+/** Idle shutdown policy for sd-server. The owner rechecks the shared deadline
+ * before stopping, since another window may have used the server. Non-owners
+ * sweep stale records through `reconcileSdServerRecord`.
  */
 
 import type { SdcppImageBackendConfig } from '../config/types';

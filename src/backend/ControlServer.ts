@@ -97,21 +97,10 @@ export interface ControlStatus {
   models: ControlModelCatalogEntry[];
 }
 
-/**
- * Localhost model-control API. Lets an external orchestrator ask Forge to load
- * the right model on demand (BackendPool.acquire) and discover its OpenAI-
- * compatible endpoint, instead of POSTing blind to a fixed port. Consumer-
- * agnostic: Forge knows nothing about who calls it. Bound to 127.0.0.1 only.
- *
- * Routes:
- *   GET  /healthz         → { ok: true }
- *   GET  /stats            → counts-only local session statistics; the active chat is from the one window that owns this port
- *   GET  /models [?fresh=1] → { models: [{ name, backend, loaded, managed, local, gpus?, turn_held, … }] }; fresh probes every managed engine and adds `reachable`
- *   POST /ensure  {model} → { baseUrl, model, backend }  (loads/swaps as needed; starts a managed engine; 409 if one is in use)
- *   POST /release {model} → { released: boolean }        (hold bookkeeping only)
- *   POST /unload  {model, stop?} → { unloaded, stopped?, reason? } (eager teardown; 409 if held or in a chat turn; stop:true also stops the engine's own process)
- *   POST /chat    {model, messages, …} → { content, finish_reason }  (buffered cloud completion)
- *   POST /agent/* → agent messaging, bearer-token only (agentRoutes.ts)
+/** Loopback-only model-control API for external orchestrators. Lists models,
+ * ensures/releases/unloads them, reports health/stats, and supports buffered
+ * chat plus bearer-token agent routes. Consumers discover endpoints instead of
+ * guessing ports; this server is bound to 127.0.0.1.
  */
 export class ControlServer implements vscode.Disposable {
   private server: http.Server | null = null;

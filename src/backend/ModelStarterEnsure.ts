@@ -1,16 +1,6 @@
-/**
- * What the model starter can serve, and what `POST /ensure` does about it.
- *
- * Split out of `ModelStarterServer`, which keeps the HTTP surface. Both routes
- * that answer "can a laptop reach this model?" — `GET /models` and
- * `POST /ensure` — go through `remoteServability`, so they can never disagree:
- * a model `/models` marks `remote: false` is refused by `/ensure` with the same
- * reason, and `/ensure` never evicts anything on a model it will not serve.
- *
- * Loading itself is reused, not reimplemented: llama.cpp goes through
- * `ensureModelLoaded` (capacity guard, readiness wait, hold) and managed
- * externals through `BackendPool.prepareExternal` (free VRAM, single-flight
- * start, mark in use). The starter adds only the pin and the lease on top.
+/** Model-starter ensure path. `GET /models` and `POST /ensure` share
+ * `remoteServability`, so refused models and reasons match. Reuse existing
+ * local/external loaders; this layer adds only the starter pin and lease.
  */
 
 import {
