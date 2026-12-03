@@ -99,21 +99,7 @@ function lineForAccount(output: string, account: { sid: string; name: string }):
   return '';
 }
 
-/** Ask the file, not its ACL text: open it read-write without truncating, and close
- *  it. This is the permission the next Forge write will need, so a report built from
- *  it cannot disagree with what Forge is about to do. `fs.access` with `W_OK` would
- *  look at the read-only attribute on Windows instead of the ACL, and `icacls`'s
- *  text says what the DACL grants on paper, not what this process can get.
- *
- *  It is not the whole truth either, and the direction it is wrong in matters: on
- *  Windows this returns false for a file we locked, yet a RENAME onto that same file
- *  still succeeds, because the parent folder grants "delete child" and that grant
- *  outranks the file's own read-only entry. Measured on this machine: `Set-Content`
- *  and `fs.writeFileSync` fail with EACCES while `fs.renameSync` over the same file
- *  succeeds. So this function answers "may I modify this file in place", which is
- *  what Forge's writer has to ask before it starts, and it is not a promise that the
- *  file cannot be replaced from a folder this user may write in.
- */
+/** Probe in-place write access by opening without truncation; ACL text can misstate effective access. */
 function canOpenForWrite(filePath: string): boolean {
   let handle: number | undefined;
   try {
@@ -126,20 +112,7 @@ function canOpenForWrite(filePath: string): boolean {
   }
 }
 
-/**
- * Is the policy file locked, asked cheaply and freshly: one open attempt, no
- * subprocess, no cached answer.
- *
- * `ConfigWriter` and the migration ask this BEFORE they start, rather than letting
- * the ACL stop them halfway, for the reason in `canOpenForWrite`: a Windows folder
- * that grants "delete child" lets this user rename a new file over a read-only one,
- * so the ACL alone does not stop Forge's own atomic writer — measured, not assumed.
- * Checking first is also what makes the refusal say something useful: the unlock
- * command, instead of a bare `EPERM: rename` naming a temp file the owner has never
- * seen. And it is what makes the lock mean what the plan says it means: a locked
- * policy file cannot be changed by the code that is supposed to be governed by it,
- * so a feature cannot be used as a proxy for editing the owner's permissions.
- */
+/** Check policy write access before starting; a refusal names how the owner can unlock it. */
 export function policyFileIsLocked(policyPath: string): boolean {
   return fs.existsSync(policyPath) && !canOpenForWrite(policyPath);
 }

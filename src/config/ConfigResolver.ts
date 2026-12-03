@@ -12,19 +12,7 @@ import type {
 type ModelOverlayKey = Exclude<keyof ModelConfig, 'name'>;
 type ModelOverlay = { [K in ModelOverlayKey]?: ModelConfig[K] | undefined };
 
-/**
- * F6 — model/profile resolution. Two flavors, both flattening to legacy
- * `ModelConfig` so every downstream consumer stays unchanged:
- *   - request-time: defaults < base request fields < named profile
- *   - spawn-time:   base flat/spawn < spawn_profile
- * See `docs/plans/F6_PROFILES_PLAN.md`.
- *
- * F7 — `groups` ("boards") and fuzzy model-name resolution layer on top:
- * precedence is `defaults < group(s) < model fields < profile`. Groups are
- * merged into the base model once, in `findBase`, so both request-time and
- * spawn-time flattening automatically see group-derived fields as if they
- * were declared directly on the model. See docs/plans/CONFIG_OVERHAUL_PLAN.md §2.1/§2.2.
- */
+/** Resolve profiles and groups into the base model before request-time or spawn-time overrides. */
 
 /** Thrown when a fuzzy model lookup matches more than one configured model.
  *  Callers must never guess between candidates — surface this to the user. */
@@ -74,20 +62,7 @@ export function expandAlias(config: ForgeConfig, id: string, log?: (msg: string)
   return target;
 }
 
-/**
- * Deterministic fuzzy model-name resolver, single owner for every lookup
- * that accepts a user- or model-supplied identifier (chat picker, delegation,
- * workers, control server). Matching order, first non-empty stage wins:
- *   1. exact name
- *   2. exact alias key
- *   3. exact short_name
- *   4. case-insensitive exact (name / alias / short_name)
- *   5. unique prefix match (name / short_name)
- *   6. unique substring match (name / short_name)
- * A stage yielding more than one candidate throws `AmbiguousModelError`
- * listing every candidate — never guesses between matches. `query` must
- * already have any `@profile` suffix stripped by the caller.
- */
+/** Resolve model names in deterministic stages; ambiguity throws instead of guessing. */
 export function resolveModelName(config: ForgeConfig, query: string): string {
   const models = config.models;
 
@@ -193,20 +168,10 @@ function mergeSampling(...layers: (SamplingConfig | undefined)[]): SamplingConfi
 }
 
 /**
- * Fold a model's layers into one flat `ModelConfig`: its `group`/`groups` beneath
- * its own fields, then its `engine` beneath those (defaults < group(s) < model
- * fields; engine < model fields). Groups are merged left-to-right when `groups`
- * lists more than one (later wins). `sampling`, `spawn`, and `tool_call_limits`
- * are merged key-by-key across every layer; every other field is a plain override
- * (higher layer wins wholesale, matching the existing `pick()` semantics used
- * elsewhere).
+ * Resolve defaults, groups, engine, and model fields into one model config.
+ * Nested sampling, spawn, and tool limits merge by key; other fields override.
  *
- * The engine fold lives here rather than in `findBase` because four consumers
- * flatten a model themselves instead of going through the resolver
- * (`ExternalModelServers`, `ControlModelLifecycle`, `ModelStarterEnsure`,
- * `ModelStarterPassThrough`): one implementation means all of them, and `findBase`,
- * see the engine's fields. `test/unit/ExecFieldReads.test.ts` fails if a new
- * consumer reads an exec field straight out of `config.models`.
+ * All consumers use this engine fold so resolved config remains consistent.
  */
 export function mergeGroupsIntoModel(config: ForgeConfig, model: ModelConfig): ModelConfig {
   return applyEngine(config, foldGroups(config, model));

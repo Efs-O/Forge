@@ -1,25 +1,8 @@
-/**
- * `remote_media` — the laptop half of the desktop media relay
- * (docs/plans/LAPTOP_REMOTE_MEDIA_PLAN.md, phase 2).
- *
- * It lives in `config.yaml`, not `~/.forge/policy.yaml`: it carries no token and
- * no desktop path, and `policySchema.ts` picks the policy blocks by name, so a
- * key that is not in that list is config-only by construction.
- *
- * The block deliberately holds no address. The relay to ask is the one this
- * laptop already dials for cloud models — `groups['desktop-relay'].endpoint` —
- * so a second relay URL could not drift from the first, and a laptop that
- * changes tailnets changes one field instead of two.
- */
+/** Laptop media relay config reuses the desktop-relay group endpoint and stores no address or token. */
 import { z } from 'zod';
 import type { ForgeConfig } from './types';
 
-/**
- * The `groups:` entry whose `endpoint` supplies the relay origin. The name is
- * `RELAY_GROUPS.openai` in `src/vscode/desktopConnectPlan.ts`, which is what
- * "Forge: Connect to my desktop" creates; `DesktopConnectMedia.test.ts` pins the
- * two spellings equal, so this copy cannot drift.
- */
+/** Group whose endpoint supplies the remote media relay origin. */
 export const REMOTE_MEDIA_GROUP = 'desktop-relay';
 
 export const RemoteMediaConfigSchema = z

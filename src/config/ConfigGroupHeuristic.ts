@@ -2,20 +2,7 @@ import { detectFamily, isLocalModel } from '../backend/ModelHeuristics';
 import { deepEqual } from './ConfigWriter';
 import type { ForgeConfig, GroupConfig, ModelConfig } from './types';
 
-/**
- * The `Forge: Compact config into groups` grouping heuristic — sole owner of
- * "which fields get lifted into a shared `groups:` entry, and how models
- * are clustered to decide that." Orchestration (verify/backup/write) lives
- * in `ConfigMigrator.ts`, which is the only consumer of this module. See
- * docs/plans/CONFIG_OVERHAUL_PLAN.md §2.6/§4 step 4 and docs/OWNERS.md.
- *
- * Per-key, not all-or-nothing: `ConfigResolver.mergeGroupsIntoModel` merges
- * `spawn`, `sampling`, and `tool_call_limits` KEY-BY-KEY, so a group only
- * needs to carry the keys every partition member actually shares — members
- * keep whichever keys differ (or are absent elsewhere) inline. Scalar fields
- * (provider/endpoint/think/…) still use whole-value present-and-identical
- * comparison, since ConfigResolver overrides those wholesale.
- */
+/** Group shared per-key nested settings; scalar settings require identical values across a group. */
 
 /** Scalar fields — compared and lifted as a single whole value. */
 const SCALAR_GROUP_KEYS = [

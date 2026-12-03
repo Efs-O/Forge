@@ -6,22 +6,7 @@ import {
 } from './modelReferences';
 import type { ForgeConfig } from './types';
 
-/**
- * The post-schema cross-block checks a Forge config must pass, in one place so
- * the loader and the writer cannot disagree.
- *
- * `loadConfig` ran these after the Zod schema and `updateConfigFile` ran only
- * the schema, so the Models panel could write a file its own loader then
- * refused — a config that saved cleanly and broke the next window. Both now
- * call this, so no write path can produce a file `loadConfig` rejects.
- *
- * What throws here is what was always fatal: a duplicate model name, a model
- * naming an undefined profile or group, a `short_name` that collides. What
- * does NOT throw is a reference naming a model that has been deleted: those
- * are returned as leftovers, reported by the caller (`ConfigLoader` warns,
- * `ConfigWriter` refuses only when a write ADDS one). Keeping the two classes
- * apart is the whole point of this module.
- */
+/** Shared cross-reference checks for config loading and writing; stale model references are returned. */
 export function checkConfigCrossRefs(config: ForgeConfig): ModelReference[] {
   const models = Array.isArray(config.models) ? config.models : [];
   const modelNames = new Set(models.map((model) => model.name));

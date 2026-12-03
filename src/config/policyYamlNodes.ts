@@ -1,27 +1,9 @@
 import * as fs from 'fs';
 import * as YAML from 'yaml';
 
-/**
- * The YAML-side utilities `policyMigration.ts` runs on: find a pair by key, read
- * a scalar, copy a node to plain JS, tell whether a file parses, and decide
- * whether an anchor would be left behind when a block moves to another file. They
- * live here because they know nothing about policy, engines or Forge's schema —
- * and because the migration file has to stay under the line limit while still
- * carrying the rules that make a move safe: comments travel with the node, anchors
- * do not travel alone, and two models that start the same program share one
- * engine.
- *
- * vscode-free, like the migration: every interesting case is tested in plain node
- * against a fixture copy of the owner's config, never against the live file.
- */
+/** YAML migration helpers preserve comments and reject moves that strand anchors. */
 
-/** This machine: a model on loopback reaches nothing an agent could leak to, so
- *  it needs no `model_hosts` entry. The whole 127.0.0.0/8 block is loopback by
- *  RFC 6761, not only `127.0.0.1`, and `isLoopbackHost` says so because the
- *  migration's census and phase 3's host rule must agree on the word: two
- *  definitions would disagree about a server on `127.0.0.2`, and the owner would
- *  get a load error for a host the migration had just promised was allowed.
- */
+/** Loopback models need no `model_hosts` entry; use the shared host classifier. */
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', '0.0.0.0', 'localhost', '::1', '[::1]']);
 
 /** The host an `endpoint` names, lowercased and without IPv6 brackets, or undefined

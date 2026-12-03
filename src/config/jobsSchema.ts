@@ -45,18 +45,7 @@ export const JobsConfigSchema = z
   })
   .optional();
 
-/**
- * The model an agent task with no `model` of its own runs on:
- * `jobs.default_model`, else `active_model` (the behaviour before the field).
- *
- * `jobs.default_model` is hand-edited and never moved by a chat-tab switch, so
- * it is the field most likely to name a model that has since been deleted — and
- * then every job died with the generic "unknown model" from the backend, which
- * reads as a broken job rather than as stale config. This is the one place that
- * resolves it, so it is also the place that says what to do: a removed jobs
- * model throws here, at the job start the runner already asks this question at,
- * instead of three turns later.
- */
+/** Use jobs.default_model or active_model; reject a configured default that no longer exists. */
 export function jobDefaultModel(config: ForgeConfig): string | undefined {
   const configured = config.jobs?.default_model;
   if (configured === undefined) return config.active_model ?? undefined;

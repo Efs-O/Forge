@@ -37,18 +37,7 @@ export type GpuGateConfig = z.output<typeof GpuGateConfigSchema>;
 /** One external MCP stdio server to spawn and bridge tools from. */
 export type McpServerConfig = z.output<typeof McpServerConfigSchema>;
 
-/**
- * The whole parsed config: `config.yaml` with `~/.forge/policy.yaml` layered
- * beside it, as `ForgeConfigSchema` leaves it. Every block's own schema file
- * carries its field documentation; this type adds nothing.
- *
- * `models` is the one block restated, so it names `ModelConfig` rather than the
- * schema's own entry type: what every consumer holds is the entry after
- * `ConfigResolver` has folded its engine in, and that entry carries the engine's
- * `gpus` and `stats` — two keys `modelSchema.ts` deliberately declares `z.never()`
- * on a raw config entry. Naming the schema element here instead would put a
- * `gpus?: undefined` on every resolved model and reject the resolver's own output.
- */
+/** Parsed config with resolved models; `models` includes engine-derived GPU and stats fields. */
 export type ForgeConfig = Omit<z.output<typeof ForgeConfigSchema>, 'models'> & {
   models: ModelConfig[];
 };

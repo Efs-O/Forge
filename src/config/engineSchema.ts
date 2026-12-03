@@ -1,20 +1,6 @@
 import { z } from 'zod';
 
-/**
- * The two new top-level keys that come with the config split, plus the shape of
- * one engine. They live in their own file because `config/schema.ts` (the
- * config.yaml schema) and `config/policySchema.ts` (the policy.yaml schema)
- * both need them, and a cycle between those two would decide which one loads
- * first by accident.
- *
- * An engine is a named set of facts about how a server process is started and
- * stopped, plus which executable runs it. Those three things are code execution:
- * a model entry that could name its own `start_command` let an agent point Forge
- * at any program on this machine and Forge would run it on the next load. So the
- * engine lives in `~/.forge/policy.yaml` (owner-only), and a model in
- * `config.yaml` says only `engine: strata-8090`. A new model on an existing
- * engine is then a free edit; a new engine is an owner edit.
- */
+/** Engines hold process commands in owner-only policy; models can only reference an engine by name. */
 export const EngineConfigSchema = z
   .object({
     /** argv only, never a shell command string, and never interpreted by Forge. */

@@ -73,19 +73,7 @@ export function removeModel(doc: YAML.Document, modelName: string): void {
   if (idx >= 0) models.items.splice(idx, 1);
 }
 
-/**
- * Delete one scalar item from a nested sequence by value, e.g. an entry of
- * `cloud_relay.models`. Done through the live `Document` node graph so the
- * comments on the neighbouring items survive — the laptop cloud list is
- * hand-maintained and annotated, and a delete that rewrote it cost the user
- * those notes. Returns true when an item was removed.
- *
- * One measured quirk of the `yaml` library: a comment written above the FIRST
- * item of a block is stored on the block, not on the item, so removing that
- * first item leaves its comment behind as the next item's leading comment. A
- * comment above any later item goes with it. Callers must not assume the file
- * is otherwise byte-for-byte unchanged; nothing else moves.
- */
+/** Remove one scalar while preserving neighboring comments; a first-item comment stays with the block. */
 export function removeListItem(
   doc: YAML.Document,
   seqPath: readonly string[],
@@ -101,18 +89,7 @@ export function removeListItem(
   return true;
 }
 
-/**
- * Delete one key from a nested map block, e.g. `aliases.<key>`, leaving the
- * neighbouring keys and their comments untouched. Returns true when the key
- * was there. Callers that must not leave an empty block behind check
- * `isEmptyBlock` and delete the parent themselves — which block to drop is a
- * config decision (`cloud_relay:` with no `models:` is invalid, `aliases:` with
- * no keys is merely untidy), not a YAML one.
- *
- * The same first-entry quirk as `removeListItem`: a comment above the first key
- * of a block lives on the block, so deleting that first key leaves its comment
- * above the one that follows.
- */
+/** Delete a nested key while preserving neighbor comments; the first key's comment stays with its block. */
 export function removeMapEntry(
   doc: YAML.Document,
   mapPath: readonly string[],
@@ -207,24 +184,7 @@ export function deleteModelSubField(
   if (sub.items.length === 0) item.delete(parentField);
 }
 
-/**
- * Reconcile a whole top-level config object into `doc` field-by-field,
- * touching only keys whose value actually changed so unrelated comments
- * survive. Used by the legacy `writeConfigSafely(path, config)` call shape.
- *
- * Two keys are never delete candidates. `models` has its own reconciler
- * (`reconcileModels`). `x_shared` is the file's own YAML anchors: zod strips it
- * (`policySchema.ts`), so no reconciled object can ever carry it, and the loader
- * exempts it (`PolicyLoader.ts`) — deleting it left every `*alias` in the file
- * unresolvable, and a whole-object write then throws before writing anything
- * (BL-049).
- *
- * `keepKeysNotGiven` skips the delete loop entirely. A whole-object write to
- * `policy.yaml` is handed only the policy keys the incoming config happens to
- * hold, and that file is owner-authored: a key the caller never heard of
- * (`approvals`, `engines`, `mcp_servers`, `remote`, …) must survive saving a
- * model list. Removing a policy key is an explicit targeted write (BL-048).
- */
+/** Reconcile changed keys while preserving comments, YAML anchors, and omitted policy keys. */
 export function reconcileTopLevel(
   doc: YAML.Document,
   next: Record<string, unknown>,

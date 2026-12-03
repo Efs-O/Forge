@@ -220,18 +220,7 @@ function migrateLocked(
 
 /* ── models → engines ─────────────────────────────────────────────────────── */
 
-/**
- * Give every model that names its own server programs an engine instead. The name
- * is the model's group, else `<model>-engine`; models with IDENTICAL field sets
- * share one engine — which is why engines exist at all. Twenty llama.cpp models
- * that all start the same binary become one engine plus twenty one-line edits,
- * instead of twenty copies of the same argv an owner has to keep in step by hand.
- * A second model in the same group with DIFFERENT fields cannot share the name,
- * so it becomes `<group>-2` and the result says why.
- *
- * A model that already names an engine keeps that name: a re-run after a crash
- * must not invent a second engine for the same model.
- */
+/** Move model-owned server commands into engines; identical field sets share an engine. */
 function foldModelsIntoEngines(
   configDoc: YAML.Document,
   configMap: YAML.YAMLMap,

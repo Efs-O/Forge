@@ -201,21 +201,7 @@ export function assertNoSharedKeys(
   );
 }
 
-/**
- * Whether the split is ENFORCED: `~/.forge/policy.yaml` exists.
- *
- * The file is the gate because the file is the fact that matters: the guards can
- * only leave `config.yaml` once there is somewhere else for them to live, and the
- * migration is owner-run, so an install that has not run it keeps phase 2's
- * behaviour — `config.yaml` owner-only (`ownerPaths.ts`), its policy keys read from
- * it, a setup message naming the file. It fails closed: delete policy.yaml and the
- * owner-only wall on config.yaml is back.
- *
- * Every caller asks again on the spot — `loadConfig` on each load, the owner-only
- * guard on each decision, the watcher on each change — and never caches the answer
- * for the life of a window: a remembered "present" would leave config.yaml open to
- * agents after the owner removed the file that made opening it safe.
- */
+/** Enforce the split only while policy.yaml exists; callers must check its current state. */
 export function policyEnforced(policyState: YamlFileState): boolean {
   return policyState.exists;
 }

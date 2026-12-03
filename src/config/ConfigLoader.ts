@@ -226,17 +226,7 @@ function warnOnModelExecFields(config: ForgeConfig, policyPath: string): void {
   );
 }
 
-/**
- * Report the references naming a model that is gone: one toast per distinct
- * set, the same lines in the output log, and an `Open config.yaml` button.
- * The watcher reloads on every save, so an unconditional toast would fire on
- * each keystroke-to-disk: the same set on a hot reload is not repeated, and a
- * load that finds none clears the set so a later regression can warn again.
- *
- * This is the rule that invalid config must never be masked — the config still
- * loads (a stale name must not brick every other config change) and the user
- * is told which paths are stale and what to do about them.
- */
+/** Warn once per distinct set of stale model references while allowing unrelated config edits. */
 const shownLeftoverSets = new Set<string>();
 
 function reportLeftoverModelRefs(configPath: string, leftovers: ModelReference[]): void {

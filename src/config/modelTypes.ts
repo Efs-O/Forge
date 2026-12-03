@@ -48,23 +48,7 @@ export type ProfileConfig = z.output<typeof ProfileSchema>;
 /** Shared request-time defaults applied beneath base facts and profiles (F6). */
 export type DefaultsConfig = NonNullable<z.output<typeof DefaultsSchema>>;
 
-/**
- * One `models:` entry, as `ModelConfigSchema` leaves it, plus the two fields the
- * load-time resolver writes onto it. They are an intersection rather than part of
- * the schema because `modelSchema.ts` declares both `z.never()`: which cards a
- * server occupies and which stats reader it has are facts about how it is
- * STARTED, and the start command lives on the engine in `~/.forge/policy.yaml`,
- * so a `config.yaml` entry naming them is a schema error. The resolver then
- * copies the engine's copy onto the entry (`ConfigResolver.applyEngine`,
- * `out.gpus = engine.gpus` / `out.stats = engine.stats`), which is the only
- * thing that ever puts a value here. Read them through the resolver, not from a
- * raw config entry.
- *
- * `Omit` first because the schema half types both keys as `undefined`, and an
- * intersection would narrow them to `never`. `| undefined` is spelled out so a
- * parsed entry, whose keys are present-but-absent, still satisfies the type under
- * `exactOptionalPropertyTypes`. Same reason `RemoteStartEntryShape` does.
- */
+/** Resolved model config adds engine-owned GPU and stats fields after schema parsing. */
 export type ModelConfig = Omit<z.output<typeof ModelConfigSchema>, 'gpus' | 'stats'> & {
   /**
    * Which GPUs this model's server occupies (CUDA device indexes as the engine

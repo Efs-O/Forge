@@ -36,22 +36,7 @@ export const FileLengthWarningSchema = z
     }
   });
 
-/**
- * `tools.edit_diagnostics` — the "new problems after this edit" note a write
- * result carries (`src/tools/editDiagnostics.ts`).
- *
- * This is the ONE block under `tools:` that is ON when absent, against this
- * file's own "absent means off" rule, and it is a deliberate exception: the
- * tools-expansion plan priced the cost (up to `settle_ms` per edit, two seconds
- * by default) against the shell rounds it replaces — 271 `tsc`/`eslint` rounds
- * in the audit window, each answering the question this note answers in the
- * round the edit already spent. Set `enabled: false` to disable the diagnostics.
- *
- * `settle_ms` is the whole wait, not a sleep: a matching diagnostics event
- * shortens it to a 300 ms quiet period, so the default is a ceiling rather than
- * a cost. 0 means read once immediately after the write, accepting that the
- * language service may not have looked yet.
- */
+/** Diagnostics are enabled by default; `settle_ms` is a maximum wait shortened by quiet events. */
 export const EditDiagnosticsSchema = z
   .object({
     /** Off restores today's write results exactly: no note, no wait. */
@@ -78,19 +63,7 @@ export const ToolsConfigSchema = z
   })
   .optional();
 
-/**
- * `skills:` — the top-level block that turns the skills feature off.
- *
- * Absent means ON: the only thing this block can do is turn skills off, and it
- * takes `skills.enabled: false` to do it (`SkillsService.isEnabled` reads
- * `skills?.enabled !== false`). A config that never mentions `skills:` still
- * gets the catalog and the advertised `load_skill`. So unlike `edit_diagnostics`
- * above, this block does NOT follow the "absent means off" rule the rest of this
- * file follows — it is the one block here that defaults to on. Strict on purpose:
- * an owner who writes a key that does not exist should be told, not have it
- * dropped silently — a skill's own `config.json` is where a skill's settings
- * live, never here.
- */
+/** Skills are enabled by default; set `skills.enabled: false` to disable the catalog. */
 export const SkillsConfigSchema = z
   .object({
     /** Off hides the catalog, the `load_skill` schema and every skill's text. */

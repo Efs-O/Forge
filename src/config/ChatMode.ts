@@ -156,17 +156,7 @@ export function runChatModeCommand(
   };
 }
 
-/**
- * Set the Strata launcher mode where it actually lives once the model's exec
- * fields have been migrated: `engines.<name>.start_command[3]` in
- * `~/.forge/policy.yaml`. It goes through `updateForgeKeyFile`, which picks the
- * file that owns `engines` today, and it never falls back to writing
- * `config.yaml`: a mode change that quietly landed on a model that cannot carry
- * `start_command` would report success and do nothing.
- *
- * A locked policy file (phase 3) fails here as access denied naming
- * `Forge: Unlock policy.yaml` — `ConfigWriter.atomicWrite` adds that sentence.
- */
+/** Update the engine's start command in its owning file; never fall back to config.yaml. */
 function writeEngineMode(configPath: string, engineName: string, choice: ChatModeChoice): void {
   updateForgeKeyFile(configPath, 'engines', (doc) => {
     const engines = resolveYamlNode(doc.get('engines', true), doc);

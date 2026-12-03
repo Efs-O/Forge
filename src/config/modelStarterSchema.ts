@@ -1,19 +1,6 @@
 import { z } from 'zod';
 
-/**
- * `model_starter:` — the desktop-side listener a laptop Forge calls to START a
- * desktop model it cannot start itself (docs/plans/LAPTOP_MODEL_STARTER_PLAN.md).
- * Absent means no listener at all: no port bound, no lease bookkeeping, and the
- * desktop config keeps the KV prefix it had without the block.
- *
- * `port` and `shared_ports` are hand-mirrored from the Tailscale side: `port`
- * must equal the `tailscale serve --tcp <port>` share, and `shared_ports` must
- * equal the ACL's dst ports for the laptop. The mirror is what lets the
- * starter refuse an unreachable model with a reason instead of letting the
- * laptop time out on it. The two cross-block checks (port vs control_server,
- * enabled vs control_server.enabled) run in schema.ts's superRefine, because
- * only the top-level schema sees both blocks.
- */
+/** Optional desktop model listener; its port and shared ports must match Tailscale and control_server. */
 export const ModelStarterConfigSchema = z
   .object({
     /** Off unless explicitly enabled: an absent block, or `enabled: false`, means

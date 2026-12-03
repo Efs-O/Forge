@@ -290,18 +290,7 @@ export interface RemoteStartEntryShape {
   stop_on_exit?: boolean | undefined;
 }
 
-/**
- * Refusals for a `remote_start` entry — a laptop's view of ANOTHER machine's
- * server. Everything that would make this window manage it has to be absent:
- * with `unload_path` present the entry becomes a managed external here, so
- * `freeVramForExternal` tries to unload the other desktop entries before every
- * request. Keep it absent: the desktop manages these servers, while the laptop
- * only sends requests. (see 249415a4)
- *
- * `provider` and `endpoint` are passed in rather than read from the entry
- * because either may be inherited from a referenced group, which only the
- * top-level refine can see.
- */
+/** Remote-start entries must not manage or unload desktop servers; provider and endpoint include group values. */
 export function validateRemoteStartEntry(
   model: RemoteStartEntryShape,
   provider: string | undefined,

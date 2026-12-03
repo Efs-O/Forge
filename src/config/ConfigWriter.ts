@@ -35,37 +35,9 @@ export {
   setTopLevel,
 } from './ConfigWriterHelpers';
 
-/**
- * Comment-preserving config writer (F7/§2.3, §2.6). All writes go through
- * `updateConfigFile`, which loads the existing file as a `yaml` `Document`,
- * lets the caller mutate that live node graph (see ConfigWriterHelpers.ts for
- * the typed mutation surface: `setTopLevel`, `addModel`, `removeModel`,
- * `setModelField`), then validates and atomically writes the result.
- * Hand-written comments, blank lines, and key order survive untouched for
- * every part of the document the mutation didn't touch. Read-only parsing
- * elsewhere goes through `PolicyLoader.readYamlMapFile` — this module is the
- * sole write path. See docs/OWNERS.md.
- */
+/** Comment-preserving config writer; mutations are validated and atomically written here. */
 
-/**
- * Load `configPath` (or start from an empty document if it doesn't exist
- * yet) into a `yaml` `Document`, run `mutate`, validate the resulting object
- * against the config schema AND the same post-schema cross-block checks
- * `loadConfig` runs, and atomically replace the file. An optional verifier
- * runs while the config lock is still held; false or a thrown error restores
- * the exact original bytes with a second atomic write. Throws on a YAML parse
- * error, schema error, cross-reference error, or atomic-write failure.
- *
- * Existing references to deleted models remain loadable with a warning so one
- * stale name cannot block unrelated config edits. A write that introduces a
- * dangling reference is refused; deleting a model leaves its references intact
- * rather than guessing replacements. (see 249415a4)
- *
- * A mutate that only changes existing scalars should return them as
- * `ScalarEdit`s instead of setting them: those are spliced into the source
- * text, so every other byte survives. `doc.toString()` re-pads flow lists
- * (`[0, 1]` becomes `[ 0, 1 ]`) and drops a replaced scalar's trailing comment.
- */
+/** Load, mutate, validate, and atomically write config; verification failure restores original bytes. */
 export interface ScalarEdit {
   node: YAML.Scalar;
   value: string | number;
@@ -81,24 +53,7 @@ export interface ForgeWriteOptions {
   target?: 'config' | 'policy';
 }
 
-/**
- * Load `configPath` (or start from an empty document if it doesn't exist
- * yet) into a `yaml` `Document`, run `mutate`, validate the resulting object
- * against the config schema AND the same post-schema cross-block checks
- * `loadConfig` runs, and atomically replace the file. An optional verifier
- * runs while the config lock is still held; false or a thrown error restores
- * the exact original bytes with a second atomic write. Throws on a YAML parse
- * error, schema error, cross-reference error, or atomic-write failure.
- *
- * The PAIR is what gets validated: `~/.forge/policy.yaml` is read alongside
- * `config.yaml` even when the write touches only one of them, because a key in
- * both files is a load error (`PolicyLoader.ts`) and a writer that looked only at
- * its own file could create exactly that state and still report success. The same
- * is true of phase 3's two config-side rules: a writer that only knew it was
- * "just" editing config.yaml could put `permissions`, or a model's `start_command`,
- * back into the file an agent owns, and the owner would find out by the config
- * refusing to load the next time anything read it.
- */
+/** Validate both config and policy files together, including cross-block rules, before writing either one. */
 export function updateConfigFile(
   configPath: string,
   mutate: (doc: YAML.Document) => ScalarEdit[] | void,
@@ -340,39 +295,14 @@ export function writeConfigSafely(
   );
 }
 
-/**
- * Which of the two files a write to `key` must go to.
- *
- * Phase 3 settled it: once `~/.forge/policy.yaml` exists, every policy key goes
- * there and `config.yaml` may not hold one at all (`assertConfigFileKeys`), so a
- * writer that put a new policy key into config.yaml would report success and leave
- * the owner with a file the loader refuses. Before the owner runs the migration
- * there is no policy file, so a policy key has to go where it has always gone —
- * config.yaml, which is also the file `ownerPaths.ts` keeps owner-only while that
- * is the case. A key that is not a policy key always went to config.yaml and still
- * does, and the whole-object writers (`writeConfigSafely`, `desktopShare.ts`) route
- * their own key lists through this same question rather than deciding separately.
- */
+/** Route policy keys to policy.yaml once it exists; all other writes use config.yaml. */
 export function forgeFileForKey(key: string, options: ForgeWriteOptions = {}): 'config' | 'policy' {
   if (!isPolicyKey(key)) return 'config';
   const policyPath = options.policyPath ?? defaultPolicyPath();
   return fs.existsSync(policyPath) ? 'policy' : 'config';
 }
 
-/** Run `mutate` against the file that owns `key` today. The caller still passes
- *  `config.yaml`'s path, because the pair is validated together and a writer that
- *  only knew its own half could leave a duplicate key behind.
- *
- *  Every caller of this is a programmatic writer of a policy key, and each one is
- *  listed in the commit message as `docs/plans/SECURITY_SIMPLIFICATION_PLAN.md` §3
- *  requires: `remoteCommands.ts` and `remoteRuntimeSetup.ts` (`remote`),
- *  `RemoteRuntime.ts` (`voice`), `cliAgentGate.ts` (`jobs`), `llamacppIo.ts`
- *  (`llama_server`), `desktopShare.ts`/`desktopConnect.ts` (`control_server`,
- *  `model_starter`, `cloud_relay`), `ChatMode.ts` (an engine's `start_command`).
- *  From phase 3 each of those writes lands in policy.yaml once the file exists, so
- *  a locked policy file refuses them all with the unlock command named — which is
- *  the point, and `atomicWrite` below is the one place that says it.
- */
+/** Update the current owner file for a key while validating the config and policy pair. */
 export function updateForgeKeyFile(
   configPath: string,
   key: string,

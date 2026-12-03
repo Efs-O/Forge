@@ -208,18 +208,7 @@ export function applyTrustPicks(config: ForgeConfig, pickedIds: readonly string[
   return next as ForgeConfig;
 }
 
-/**
- * Write `false` for every switch whose default is ON, that the user was OFFERED
- * in setup, and that they did not pick. `applyTrustPicks` can only turn things
- * on, and a switch that ships `true` needs the opposite: an unticked
- * "Hand tasks over" has to land as `permissions.agents.delegate: false`, or the
- * starter's `true` stands and the user's no is silently ignored.
- *
- * Only `defaultOn` switches are written. Every other switch already defaults
- * off, so leaving it absent IS the user's no, and writing `false` there would
- * turn "the owner never mentioned it" into "the owner denied it" — which the
- * `permissionsSuppressedByBlock` warning reads as a decision.
- */
+/** Record explicit declines only for offered switches that default on; other switches remain unset. */
 export function applyTrustDeclines(
   config: ForgeConfig,
   offeredIds: readonly string[],

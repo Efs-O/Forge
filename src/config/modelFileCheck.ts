@@ -1,22 +1,4 @@
-/**
- * The files a configured model needs before its server can start.
- *
- * `message_chat action:new model:<name>` used to open the chat, report it
- * `running`, and let the first message die with no reason (`docs/FORGE_TOOL_BUGS.md`,
- * the `message_chat action:new` entry). Checking the paths the entry itself
- * names catches the common case here — a launcher or a GGUF file that a rename
- * or a disk cleanup removed — without waiting for the engine to fail.
- *
- * The entry is read through `mergeGroupsIntoModel`, because `provider`,
- * `gguf_path` and a launcher are routinely inherited from a `group` and only
- * merged at request time; reading the raw entry would check nothing for such a
- * model (the same mistake `BackendPool.isOllamaModel` documents).
- *
- * Scope, stated so it is not read as more than it is: this only sees paths
- * config names. A launcher that exists but whose own pre-flight fails (a
- * missing tokenizer inside its pack) is the engine's report to make, not this
- * check's.
- */
+/** Check configured model paths before startup; launcher-internal dependencies remain engine checks. */
 import * as fs from 'fs';
 import { mergeGroupsIntoModel } from './ConfigResolver';
 import type { ForgeConfig } from './types';
