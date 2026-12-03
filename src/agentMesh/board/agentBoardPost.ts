@@ -38,6 +38,26 @@ export function missingAgentBoardThreadMessage(threadId: string, count: number):
   return `no board thread ${threadId} on this board (threads: ${count})`;
 }
 
+export type AgentBoardCloseResult =
+  | { ok: false; error: string }
+  | { ok: true; event: AgentBoardEvent };
+
+export async function closeAgentBoardThread(
+  store: AgentBoardStore,
+  threadId: string,
+  from: AgentBoardEvent['from'],
+): Promise<AgentBoardCloseResult> {
+  const thread = store.readThread(threadId);
+  if (!thread)
+    return {
+      ok: false,
+      error: missingAgentBoardThreadMessage(threadId, store.readThreads().length),
+    };
+  if (thread.state === 'closed')
+    return { ok: false, error: `thread ${threadId} is closed; start a new one` };
+  return { ok: true, event: await store.append({ threadId, from, kind: 'close' }) };
+}
+
 function recentEvents(thread: AgentBoardThread | undefined, now: number): AgentBoardEvent[] {
   return (thread?.events ?? []).filter((event) => event.ts >= now - HOUR);
 }

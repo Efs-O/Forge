@@ -320,6 +320,9 @@ overlaps with an existing owner, extend the owner instead.
 | Typed webview ↔ host message contract          | `src/sidebar/modelManager/messages.ts`          |
 | Panel lifecycle + message dispatch (singleton) | `src/sidebar/modelManager/ModelManagerPanel.ts` |
 | Panel HTML/CSP/nonce builder                   | `src/sidebar/modelManager/panelHtml.ts`         |
+| Agent board panel lifecycle + message dispatch | `src/agentMesh/board/AgentBoardPanel.ts`        |
+| Agent board panel host/webview message contract | `src/agentMesh/board/AgentBoardPanelMessages.ts`|
+| Agent board panel HTML/CSP/nonce builder        | `src/agentMesh/board/agentBoardPanelHtml.ts`    |
 | Monitor panel lifecycle and visibility polling  | `src/monitor/MonitorPanel.ts`                  |
 | Monitor panel HTML/CSP builder (inlines the sprite) | `src/monitor/monitorHtml.ts`               |
 | Monitor reading: poll and cancellation          | `src/monitor/monitorPollers.ts`                |

@@ -7,6 +7,8 @@ import { MonitorPanel, type MonitorPanelOptions } from '../monitor/MonitorPanel'
 import { setModelServerReadyListener } from '../backend/modelServerReady';
 import type { ControlStats } from '../backend/controlStats';
 import { logDetachedRejection } from '../util/detachedPromise';
+import { AgentBoardPanel } from '../agentMesh/board/AgentBoardPanel';
+import { windowWorkspaceRoot } from '../util/WorkspacePaths';
 
 export interface SidebarCommandDeps {
   pool: IBackendPool;
@@ -55,6 +57,20 @@ export function registerSidebarCommands(
         deps.pool,
         deps.getConfig,
         deps.getConfigPath,
+      );
+      panel.refresh();
+    }),
+
+    vscode.commands.registerCommand('forge.agentBoard', () => {
+      const panel = AgentBoardPanel.createOrShow(
+        {
+          extensionUri: context.extensionUri,
+          workspaceRoot: windowWorkspaceRoot(),
+          getConfig: deps.getConfig,
+          getFacade: () => deps.sidebar.getHostFacade(),
+          sidebar: deps.sidebar,
+        },
+        context,
       );
       panel.refresh();
     }),

@@ -69,6 +69,19 @@ const modelManagerConfig = {
   jsxImportSource: 'react',
 };
 
+const agentBoardConfig = {
+  entryPoints: ['webview-ui/src/agentBoard/index.tsx'],
+  bundle: true,
+  outfile: 'dist/webview/agentBoard.js',
+  format: 'iife',
+  platform: 'browser',
+  target: 'es2022',
+  sourcemap: !release,
+  minify: release,
+  jsx: 'automatic',
+  jsxImportSource: 'react',
+};
+
 
 
 const CSS_PARTIALS = [
@@ -161,7 +174,8 @@ async function build() {
     const extCtx = await esbuild.context(extensionConfig);
     const webCtx = await esbuild.context(webviewConfig);
     const mmCtx = await esbuild.context(modelManagerConfig);
-    await Promise.all([extCtx.watch(), webCtx.watch(), mmCtx.watch()]);
+    const boardCtx = await esbuild.context(agentBoardConfig);
+    await Promise.all([extCtx.watch(), webCtx.watch(), mmCtx.watch(), boardCtx.watch()]);
     copyWebviewAssets();
     console.log('Watching for changes…');
     return;
@@ -170,6 +184,7 @@ async function build() {
   if (webviewOnly) {
     await esbuild.build(webviewConfig);
     await esbuild.build(modelManagerConfig);
+    await esbuild.build(agentBoardConfig);
     copyWebviewAssets();
     console.log('Webview built.');
     return;
@@ -185,6 +200,7 @@ async function build() {
   if (buildAll) {
     await esbuild.build(webviewConfig);
     await esbuild.build(modelManagerConfig);
+    await esbuild.build(agentBoardConfig);
     copyWebviewAssets();
     console.log('Webview built.');
   }

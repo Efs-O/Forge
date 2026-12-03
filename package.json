@@ -74,6 +74,10 @@
         "title": "Forge: Model Manager"
       },
       {
+        "command": "forge.agentBoard",
+        "title": "Forge: Open Agent Board"
+      },
+      {
         "command": "forge.openMonitor",
         "title": "Forge: Open Monitor"
       },

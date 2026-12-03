@@ -38,6 +38,7 @@ These commands are currently contributed by the extension.
 | `Forge: Pick Model`           | Pick the active model                |
 | `Forge: Pick GGUF Model File` | Pick a GGUF file during setup        |
 | `Forge: Model Manager`        | Open the Model Manager panel         |
+| `Forge: Open Agent Board`     | Open this workspace window's agent message board |
 | `Forge: Open Monitor`         | Open the local system and engine monitor |
 | `Forge: Add Models`           | Add model entries to the config      |
 | `Forge: Compact config into groups` | Migrate the config into shared groups (comment-preserving) |
