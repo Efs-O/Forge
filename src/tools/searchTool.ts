@@ -249,7 +249,7 @@ async function searchTavily(
   signal: AbortSignal | undefined,
 ): Promise<SearchResult[]> {
   // Bearer header, which is the only form Tavily documents. The older `api_key`
-  // body field still works (verified against the live API 2026-08-19), so this
+  // body field still works, so this
   // is alignment with the documented contract, not a fix for a broken call — do
   // not read a 401 here as evidence the transport is wrong. Either form returns
   // an identical 401 for a bad key, so a 401 means the KEY, and the first thing

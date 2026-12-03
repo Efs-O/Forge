@@ -10,7 +10,7 @@ import { commandIsAllReadOnly } from './shellReadOnlyRules';
 const MAX_SCRIPT_BYTES = 256 * 1024;
 const MAX_SCRIPT_DEPTH = 3;
 const SCRIPT_EXTENSION = /\.(?:ps1|sh|bash|bat|cmd)$/iu;
-// The UPS driver chat (2026-11-06..10) started about 12 elevated runs. Three
+// Keep script-file execution within the same confirmation policy. Three
 // were one script rerun because its log sat in C:\Windows\Temp, which the
 // unelevated shell cannot read; most others were one admin step per prompt.
 export const ELEVATION_RESULT_NOTE =

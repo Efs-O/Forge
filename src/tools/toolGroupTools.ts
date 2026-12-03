@@ -32,13 +32,13 @@ const GROUP_PURPOSE: Readonly<Record<(typeof NATIVE_LAZY_GROUP_NAMES)[number], s
   code_intel: 'rename symbols, apply code actions, format files, semantic search',
   computer_use: 'drive a browser or the desktop (screenshots need vision)',
   editor_ui: "the user's open editor, selection, clipboard, diffs",
-  // `create_directory` is gone (2026-10-29, lane B item B3): `write_file` makes
+  // `create_directory` is gone: `write_file` makes
   // the folders it writes into, so "mkdir" here would have sent a model looking
   // for a folder to a group that no longer holds one. The search and listing
-  // verbs joined the line on 2026-11-28, when `list_directory`, `find_files` and
+  // Search and listing verbs belong to this group: `list_directory`, `find_files` and
   // `grep_search` moved in (STANDARD_TOOL_SHAPES_PLAN.md phase 1 task 7): the
   // group stopped being eager, so a model that reached for a search has to find
-  // this line. The two argument shapes joined on 2026-11-28 after a GLM tool
+  // this line. The two argument shapes were added after a GLM tool
   // quiz tried to write a grep_search call before loading `files` and had no
   // names to write it with: the members are not advertised until the group is
   // loaded, so the only shape a model has is the one printed here.
@@ -48,7 +48,7 @@ const GROUP_PURPOSE: Readonly<Record<(typeof NATIVE_LAZY_GROUP_NAMES)[number], s
   git: 'git status, log, diff, blame, show, plus stage, commit, branch (the shell runs git too)',
   halluscribe:
     'search previous AI coding sessions and historical workspace/user context: past implementation decisions, the exact wording of an earlier error or command, prior project history, the user profile/digest',
-  // The check-your-own-output cue and "headless" are measured (2026-11-05): on
+  // The check-your-own-output cue and "headless" are measured: on
   // the same voxel-scene prompt one model never loaded media because "do not
   // open a browser" read to it as "you cannot look", and verified blind.
   media:

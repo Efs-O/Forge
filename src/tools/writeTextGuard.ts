@@ -3,7 +3,7 @@
  * in a file: a NUL character (U+0000) means the model meant something else, so
  * the call is refused and nothing is written.
  *
- * Measured 2026-11-24 on the whole session archive (1,284 logs, 18,495
+ * The whole session archive (1,284 logs, 18,495
  * `write_file` / `edit_file` / `apply_line_edits` / `append_file` calls, rows
  * deduped): exactly one call ever held one. A low-bit lane model writing a
  * TypeScript test copied the dedup-key convention of

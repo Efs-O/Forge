@@ -108,7 +108,7 @@ export function parseCommand(command: string, shell: ShellKind): ParsedCommand {
   };
   const pushStatement = (separator: 'pipe' | 'and' | 'other'): void => {
     // Push first: in `echo x > f; ls` the `;` ends the word `f`, and clearing the
-    // flag before that push lost `f` as a write target (2026-11-02 red-team).
+    // flag before that push loses `f` as a write target.
     pushToken();
     pendingRedirectTarget = false;
     if (statements[statements.length - 1]?.length) {

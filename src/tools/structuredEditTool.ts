@@ -304,7 +304,7 @@ export function makeApplyLineEditsTool(
  * that name different files are a real disagreement and `missingPathRefusal`
  * says so instead of guessing one, while an operation that names none does not
  * disagree with anything — it is silent about a file the other operations already
- * named. Six of 81 audited calls (2026-10-27) put the path inside every
+ * named. Calls may put the path inside every
  * operation instead of once at the top, and the call died on a field the tool
  * could read from the arguments it already had.
  */

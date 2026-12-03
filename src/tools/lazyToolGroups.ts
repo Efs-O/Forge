@@ -272,17 +272,10 @@ export function hiddenLazyToolNames(
 ): ReadonlySet<string> {
   const hidden = new Set<string>();
   for (const [group, members] of membersByGroup) {
-    // `background` and `memory` stay eager: `background` holds what a long turn
-    // needs without a load round (including `execution`, which a turn
-    // that backgrounded a command needs on the next round); `memory` joined on 2026-11-23, when it
-    // was 38 of 51 group loads in 80 chats, each a cold re-read (`delete_file` is eager for
-    // its own reason — it is ungrouped, and it is the alternative every rm /
-    // Remove-Item refusal names). `files` left this list on 2026-11-28
-    // (STANDARD_TOOL_SHAPES_PLAN.md phase 1 task 7): models already search and
-    // list through the shell about 10 to 1, so a coding round that does need a
-    // structured file tool pays one load round. `media` left this list on 2026-10-29; a
-    // profile that renders or reviews images restores it with
-    // `tool_groups.eager: [media]`.
+    // Keep `background` and `memory` eager because long turns need their state
+    // without a load round. `delete_file` remains available as the alternative
+    // named by shell deletion refusals; configure other groups with
+    // `tool_groups.eager` when a profile needs them every turn.
     const eagerByDefault = group === 'background' || group === 'memory';
     if (
       eagerByDefault ||

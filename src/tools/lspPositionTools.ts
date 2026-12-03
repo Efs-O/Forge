@@ -5,7 +5,7 @@
  * describe the word at `line`:`character`, bail with `noSymbolMessage` when
  * there is no word there, then ask exactly one provider about it.
  *
- * Split out of `lspTools.ts` on 2026-11-24
+ * Shared positional lookup behavior for code-intel operations.
  * (`docs/plans/LSP_TOOLS_SPLIT_PLAN.md`, Seam 2). The hover loading retry and
  * the references text-search gap note live here with the one handler each of
  * them prints, so the whole behaviour is read next to the answer it hedges.

@@ -99,9 +99,8 @@ export function buildBrowserToolContext(
 }
 
 /**
- * The session/tab tools (plan §4.2): open, close, navigate, and `browser_tabs`,
- * which took the three tab tools (select/new/close) on 2026-12-01
- * (AGENT_HANDOFF_SIMPLIFY_PLAN.md G). All `permission: 'browser'`
+ * The session/tab tools (plan §4.2): open, close, navigate, and `browser_tabs`.
+ * All `permission: 'browser'`
  * (deny-by-default) and `autoApprove: true`; `approval()` adds a confirmation
  * only for a new origin.
  */

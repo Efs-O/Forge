@@ -1,6 +1,6 @@
 /**
  * `read_file` — the file-read owner. Split out of `builtinTools.ts` on
- * 2026-10-29 (tool-trim lane A, item A3): `builtinTools.ts` was 463 lines with
+ *  (tool-trim lane A, item A3): `builtinTools.ts` was 463 lines with
  * the eslint `max-lines` gate at 500, and the batch read did not fit in the
  * remaining headroom. `builtinTools.ts` re-exports this so every existing
  * importer keeps the same import path.
@@ -11,7 +11,7 @@
  * batch is gone — several files are several calls, and independent calls
  * already go in one response, so a round still costs one pass. The output is
  * always line-numbered, as Read's is: the model that has to quote a line back
- * never has to count it first, which is what stalled the 2026-09-05
+ * never has to count it first, which is what stalled the
  * `apply_line_edits` session.
  *
  * An old-shape call (`path`, `start_line`, `end_line`, `numbered`, `reads`) is

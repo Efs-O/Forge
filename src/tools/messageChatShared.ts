@@ -22,7 +22,7 @@ import { clipMirroredPrompt } from '../chat/mirroredPrompt';
 import type { ChatRef } from './chatMessageResolver';
 
 export const HOUR_MS = 60 * 60 * 1000;
-/** 2026-11-08 (owner): the send/wake/new-chat counters count a 30-minute window, not
+/** The send/wake/new-chat counters count a 30-minute window, not
  *  an hour; `HOUR_MS` stays for the steer cadence, which keeps its hour. */
 export const MESSAGE_CHAT_WINDOW_MS = 30 * 60 * 1000;
 export const MESSAGE_CHAT_WINDOW_MINUTES = 30;

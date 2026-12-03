@@ -52,7 +52,7 @@ export interface MessageChatActionFlags {
 
 /** Which of the two opt-in capabilities this window has. `view` is read-only and
  *  needs no flag, so it is not here: it is in the list every configuration gets.
- *  `newChat` defaults TRUE (owner, 2026-12-01): `chats` is `.optional()`, so a
+ *  `newChat` defaults TRUE: `chats` is `.optional()`, so a
  *  config with no `chats` block never applies the schema default and this read
  *  is what decides it — and a fresh install is supposed to have `new`. `steer`
  *  keeps its `false`: it interrupts a running turn. */
@@ -245,7 +245,7 @@ export function messageChatDefinition(flags: MessageChatActionFlags): Registered
             : {}),
         },
         // No required field: a call that carries a `message` and no `action` is
-        // the common slip (ten refused calls in seven chats, audited 2026-10-27)
+        // the common slip (ten refused calls in seven chats)
         // and `send` is the least powerful action that takes a message. `new`
         // and `steer` create or interrupt a chat, so they stay explicit.
         required: [],

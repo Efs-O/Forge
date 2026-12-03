@@ -56,7 +56,7 @@ export const applyLineEditsParameters = {
       },
     },
   },
-  // `path` is not required: six of 81 audited calls (2026-10-27) named
+  // `path` is not required; operations may supply it when the top-level field is absent.
   // the file inside every operation instead of once here, and were
   // refused for a field the tool can read from the operations it already
   // has. Declaring it required would let `ToolRegistry.invalidArgs` refuse

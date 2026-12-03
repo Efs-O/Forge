@@ -24,7 +24,7 @@ const CLANKER_REDIRECT = /^Clanker: "[^"]+" was not run: /u;
 
 export function readPathArg(args?: Record<string, unknown>): string | null {
   if (typeof args?.['path'] === 'string') return args['path'];
-  // `edit_file` took `file_path` from 2026-11-27; saved chats hold both names.
+  // `edit_file` accepted `file_path`; saved chats hold both names.
   if (typeof args?.['file_path'] === 'string') return args['file_path'];
   if (typeof args?.['filepath'] === 'string') return args['filepath'];
   return null;

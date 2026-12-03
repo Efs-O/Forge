@@ -8,7 +8,7 @@
  * secret, this file applies it to what ripgrep found. `find_files` names files
  * without reading them, so it has no such rule and stays in `dirTools.ts`.
  *
- * The three `output` modes share one crawl (item 1.1, 2026-10-29): `files` and
+ * The three `output` modes share one crawl: `files` and
  * `count` keep less of what the crawl already reports, rather than running
  * `rg -l` / `rg -c`. Real ripgrep answers `--json -l` and `--json -c` as plain
  * text, not JSON, so those modes would have needed a second parser and a second
@@ -97,7 +97,7 @@ function outputModeOf(value: unknown): SearchCodeOutputMode {
  * True when the query can only match across a line break, so ripgrep would
  * reject it before reading a single file.
  *
- * Measured 2026-11-16 against the ripgrep this tool ships: a real newline in the
+ * A real newline in the pattern is refused because ripgrep rejects it before searching.
  * pattern is refused even with `-F`, and `\n` in a regex is refused too — only
  * `-U` (multiline) accepts either, and this tool does not run that, because
  * multiline mode changes what every other pattern in the same call means. The

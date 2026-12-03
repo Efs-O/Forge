@@ -3,7 +3,7 @@
  *
  * Both sides of an operation arrive as a single string (`expected_text`,
  * `replacement_text`) because the array form — every code line a separately quoted item, two list
- * levels deep — arrived unparseable in 23 of 474 calls on 2026-11-24, ten times the rate of
+ * levels deep — arrived unparseable in 23 of 474 calls, ten times the rate of
  * `edit_file`, which takes one string per side. The string is split here, once, so the count
  * check, the stale check, the auto-alignment and the splice cannot disagree about what it meant.
  *

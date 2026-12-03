@@ -13,7 +13,7 @@ import type { SplitLineEditOperation } from './structuredEditTool';
 const MAX_REFUSAL_CHARS = 1_200;
 
 /**
- * The operation fields that became one string each on 2026-11-24, old name to new. A call still
+ * Each operation field is one string; a call still
  * sending an old name is refused rather than coerced: an array of separately quoted code lines is
  * the shape that arrived unparseable in 23 of 474 calls, so accepting it again would keep the
  * failure and hide the fix. There is no spelling that accepts both.
@@ -49,7 +49,7 @@ export function throwStaleRefusal(
   index: number,
   lines: readonly string[],
 ): void {
-  // The stale class is the worst-abandoned failure measured (18 of 38 in the 2026-11-09 baseline
+  // The stale class is the most common abandoned failure in the baseline
   // never reached another success), and it happens because the file moved between the read and
   // the edit. A bare refusal left the model to re-read and guess again, so the refusal does the
   // two lookups that re-read was for: WHERE the model's text actually is, if it is still in the

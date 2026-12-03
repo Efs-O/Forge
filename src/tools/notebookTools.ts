@@ -15,7 +15,7 @@ function notebookUri(path: string): vscode.Uri {
  * a notebook gets `Missing viewType for '<percent-encoded uri>'`, which names neither the
  * type nor the tool to use instead, and a missing file gets a bare
  * `Unable to resolve nonexistent file '…'` with no tool name on it (lab arm U5a,
- * 2026-11-09). The first is decided from the path before the call; the second is handed to
+ * The first is decided from the path before the call; the second is handed to
  * the same refusal every other file tool uses, so it names the base and `find_files`.
  */
 export async function openNotebookOrExplain(

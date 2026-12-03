@@ -27,7 +27,7 @@ export function formatPathMiss(
   }
   // Two vocabularies mean the same miss: Node's `ENOENT`, and VS Code's
   // `Unable to resolve nonexistent file`, which is what `openNotebookDocument` throws
-  // (lab arm U5a, 2026-11-09). A tool that goes through VS Code's file API gets the same
+  // (lab arm U5a). A tool that goes through VS Code's file API gets the same
   // actionable answer as one that calls `fs` itself.
   if (!/\b(?:ENOENT|nonexistent file)\b/u.test(message)) return `${tool}: ${message}`;
   if (path.isAbsolute(requestedPath)) {

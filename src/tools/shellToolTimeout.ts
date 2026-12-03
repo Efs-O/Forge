@@ -20,7 +20,7 @@ export interface ShellTimeoutRun {
  * Decide how to run one call from its `timeout`.
  *
  * Refusing an over-limit value only taught the model to resend a number inside
- * the range (measured 2026-11-27: 8 refusals in 12,562 shell calls, six of them
+ * the range (8 refusals in 12,562 shell calls, six of them
  * `900000` for CI or a large test file, two of those already asking to run in
  * the background and refused anyway). A background run can last as long as it
  * needs, so an over-limit foreground value now runs in the background with the

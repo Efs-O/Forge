@@ -142,7 +142,7 @@ export function registerAllTools(
   // editDiagnostics.ts`). A host with no language services gets a no-op watcher
   // from the same call, so the benchmark tool host waits for nothing and appends
   // nothing. `enabled: false` restores the write results these tools produced
-  // before 2026-10-29.
+  // before registration was centralized.
   const watchProblems = makeProblemWatcher({
     settings: () => getConfig?.().tools?.edit_diagnostics,
   });
@@ -280,8 +280,8 @@ export function registerAllTools(
       clankerMode: (conversationId) =>
         messageChatSidebar?.()?.getHostFacade().clankerMode(conversationId) ?? false,
       ripgrepDir: () => bundledRipgrepDir(vscode.env.appRoot),
-      // The shell route onto the same paths: `Add-Content .forge/config.yaml`,
-      // `echo x > .forge/config.yaml`, `cp`, `mv`, `rm`. Refused as a `refused`
+      // Shell writes, copies, moves and removals can reach the same protected paths.
+      // Refused as a `refused`
       // classification, so `autoApproveIf` answers it and no card is raised in
       // any mode, and the handler throws the rule's own text.
       ownerOnly: () => ownerOnly().roots,
@@ -388,7 +388,7 @@ export function registerAllTools(
   // reads the live config, so the tool is offered only while the
   // `elapsed_time_note` block exists and a config without it never pays the
   // schema. Registering only when the block existed at activation meant adding
-  // the block later did nothing until a window reload (2026-10-13 A/B run).
+  // the block later did nothing until a window reload.
   if (getConfig) {
     registry.register(makeSetCheckinTool({ getConfig }));
   }

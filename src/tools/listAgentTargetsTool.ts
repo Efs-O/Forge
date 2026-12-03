@@ -146,7 +146,7 @@ export function makeListAgentTargetsTool(
     },
     permission: 'delegate',
     autoApprove: true,
-    // 2026-12-01 (plan A4): advertised whenever there is anyone to reach —
+    // Advertised whenever there is anyone to reach —
     // Forge's own models need no bus, so the old bus-only rule hid the one
     // list that names them.
     advertise: () => hasHandoffTargets(getConfig()),

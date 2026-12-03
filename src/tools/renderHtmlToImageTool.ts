@@ -262,7 +262,7 @@ async function runRender(
   // many sends are left rather than keeping its own counter. Checking here
   // instead of only at `deliverFile` means the 6th call in a turn launches no
   // browser, writes no PNG, and adds no Undo entry — the refusal costs nothing
-  // (review NOTE, 2026-10-03). The `deliverFile` refusal below is still handled:
+  // The `deliverFile` refusal below is still handled:
   // this is an early exit, not the enforcement point.
   const remaining = deps.notifications.remainingFileDeliveries(context?.conversationId);
   if (remaining <= 0) {
@@ -287,12 +287,12 @@ async function runRender(
   // pending would change what the FIRST delivery sends. The claim is an O_EXCL
   // file, so it holds against other extension hosts and other processes, not
   // just this one; a taken name moves to `-2`, `-3`, … (Codex review MUST-FIX,
-  // 2026-10-03).
+  // A taken name moves to the next suffix.
   const absolute = await claimUniquePath(wanted, base);
   try {
     // Everything from here to the delivery is under one `finally`, so no exit —
     // a throwing `beforeMutate`, a render error, a rejected write, an abort —
-    // can leave the name reserved (Codex review MUST-FIX, 2026-10-03).
+    // can leave the name reserved.
     // Checkpoint the path this call actually owns, not the first candidate: an
     // Undo must remove the file that was really written. The `.png` itself is
     // still absent here — the claim is a sidecar — so the checkpoint records it
@@ -315,7 +315,7 @@ async function runRender(
 
     // An abort during the render must be seen before the write: the turn is over,
     // and queuing a delivery the user already cancelled is the defect (review
-    // NOTE, 2026-10-03). ONE check here is enough, and the check cannot be moved
+    // ONE check here is enough, and the check cannot be moved
     // later: the write below is synchronous and `deliverFile` is called on the
     // very next statement, so no abort can be observed between them — the event
     // loop does not run inside a synchronous block. Checking after the write
@@ -369,7 +369,7 @@ export const CLAIM_SUFFIX = '.forge-claim';
  * not merely cosmetic here — `deliverFile` hands the PATH to a queued task that
  * reads the bytes later, so a second write to the same name can replace what
  * the FIRST delivery is about to upload, and both chats get the second image
- * (Codex review MUST-FIX, 2026-10-03).
+ * This prevents a queued delivery from reading bytes overwritten by another render.
  *
  * The claim is an exclusive create (`wx`) of a sidecar next to the name, so it
  * holds across processes — a probe-then-write sequence would not, and a second
@@ -382,7 +382,7 @@ export const CLAIM_SUFFIX = '.forge-claim';
  * `<stamp>-<slug>` name, and the stamp carries the second, so that name will
  * never be requested again — the next render gets a fresh one. Reclaiming during
  * acquisition would need a compare-and-delete that two processes cannot race
- * (Codex review, 2026-10-03), for a benefit that does not exist. The leftover is
+ * Reclaiming a stale claim would require a compare-and-delete that two processes cannot race safely. The leftover is
  * the same accepted, visible litter as the stray `.tmp` the atomic writer can
  * leave; see the state ledger in the plan doc.
  */

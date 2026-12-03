@@ -89,7 +89,7 @@ export function makeMessageChatTool(options: {
   return {
     definition: messageChatDefinition({ newChat: false, steer: false }),
     describe: () => messageChatDefinition(actionFlags(options.getConfig)),
-    // 2026-12-01 (AGENT_HANDOFF_SIMPLIFY_PLAN.md A3/A4): advertised on the
+    // Advertised on the
     // `delegate` capability alone, which `ToolRegistry.definitions()` applies
     // through this tool's `permission: 'delegate'`. It used to hide itself
     // until `agent_bus.enabled`, but in-window `list`, `view`, `send`, `steer`
@@ -140,7 +140,7 @@ export function makeMessageChatTool(options: {
     },
     handler: async (args, context?: ToolHandlerContext) => {
       // No `action` with a `message` means `send`. This is the audited slip (ten
-      // calls refused for a missing `action` in seven chats, 2026-10-27), and
+      // calls refused for a missing `action` in seven chats), and
       // `send` is the least powerful action that takes a message: `new` creates
       // a chat and `steer` interrupts one, so neither is ever inferred here.
       // The inference happens in this tool's own parsing, ahead of the schema, so
@@ -247,7 +247,7 @@ export function makeMessageChatTool(options: {
       const at = now();
       pruneMessageChatWindow(window, at);
       // `new_chats_per_hour` is the owner's dial on how many workers one chat may
-      // open in a window; the config default is 100 (owner raised it 2026-11-08),
+      // open in a window; the config default is 100,
       // counted against the same 30-minute window as sends and wakes.
       const newChatsPerHour =
         options.getConfig?.().permissions?.chats?.new_chats_per_hour ??

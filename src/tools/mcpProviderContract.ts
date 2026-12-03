@@ -68,7 +68,7 @@ function fit(base: string, suffix: string): string {
 
 /**
  * JSON Schema keywords llama.cpp's converter has no rule for, measured against
- * `common/json-schema-to-grammar.cpp` at master (fetched 2026-11-13): it builds
+ * `common/json-schema-to-grammar.cpp` at master: it builds
  * rules for `allOf`, `anyOf`, `enum`, `const`, bounds and `pattern` (warning
  * "JSON schema conversion was incomplete" when a pattern is beyond GBNF), and
  * nothing else here. A dropped keyword means the constraint is not enforced,

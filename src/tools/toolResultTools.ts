@@ -32,7 +32,7 @@ function rawResult(
     return { toolCallId: match.tool_call_id, text: match.content };
   }
   // A tool NAME where an id belongs: `{"tool_call_id": "read_file"}` (measured
-  // 2026-11-22, session cf3c7470-749c-4de5-b7ff-f4de886edc62.jsonl row 372,
+  // A saved session showed that
   // after the model had just read code with read_file). The name is what the
   // model has, so answer it with the last result that tool produced and say so
   // in the header — the id it read is named there, so nothing is hidden.

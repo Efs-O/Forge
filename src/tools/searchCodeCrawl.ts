@@ -2,7 +2,7 @@
  * The ripgrep crawl behind `grep_search`: spawn it, parse its JSON events, and
  * stop it once the caller's page is full.
  *
- * Split out of `searchCodeTool.ts` on 2026-10-29 (tools-expansion lane F1, item
+ * The ripgrep crawl behind `grep_search`, split from `searchCodeTool.ts` because the
  * 1.1) because the page/offset work made the tool file pass the 500-line gate.
  * The split follows the real seam: this file knows how ripgrep behaves, the tool
  * file knows what a result should say. Nothing here reads config, decides
@@ -113,7 +113,7 @@ export function searchCodeRgArgs(options: SearchCodeOptions, scope: SearchCodeSc
     String(output === 'content' ? context : 0),
     '--hidden',
     // The ignore-file decision and the noise-directory decision are separate;
-    // `rgScopeArgs` is the single owner of both (audit F1, 2026-10-03).
+    // `rgScopeArgs` is the single owner of both.
     ...scopeArgs,
     ...(includeIgnored && !scopeArgs.includes('--no-ignore-vcs') ? ['--no-ignore-vcs'] : []),
     // Behind --regexp, so a query like `--new` is the pattern, not a flag rg refuses.

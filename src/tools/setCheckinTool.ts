@@ -54,7 +54,7 @@ export function makeSetCheckinTool(deps: { getConfig: () => ForgeConfig }): Regi
         name: 'set_checkin',
         // The only place the model learns of this tool: a rule in the system
         // prompt would tax every turn, including the ones that never set one.
-        // Rewritten 2026-10-13 after the A/B run's model skipped the tool: it
+        // The schedule is explicit so the model cannot skip the check-in: it
         // read "Forge reminds you" as a courtesy to a watching user and
         // "estimate how long" as the whole task, so it saw no use for it. The
         // text now says what arrives, why it helps, and when to set it.

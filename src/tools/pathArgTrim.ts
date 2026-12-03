@@ -4,7 +4,7 @@
  * Windows cannot even store one — `scratch ` and `scratch` are the same name — yet a
  * model that writes `path: "…/scratch "` loses a whole round: both `read_file` and
  * `list_directory` answered *"nothing exists there"* about a folder that exists (lab arm
- * U6b, 2026-11-09, reproduced by the teacher's own `read_file` call). The refusal then
+ * U6b, reproduced by the teacher's own `read_file` call). The refusal then
  * blames the workspace root and points at `find_files`, so the round is spent chasing a
  * base that was never wrong.
  *

@@ -33,11 +33,11 @@ export const TOOL_NAME_ALIASES: Readonly<Record<string, string>> = {
   file_search: 'find_files',
   glob: 'find_files',
   ls: 'list_directory',
-  // Claude Code's background-output reader. It was a whole tool, and 2026-12-01
+  // Claude Code's background-output reader used its own tool name.
   // merged its job into `execution` (AGENT_HANDOFF_SIMPLIFY_PLAN.md G), whose verb
   // lives in an argument — hence `ALIAS_ACTIONS` below.
   BashOutput: 'execution',
-  // The name this tool had until 2026-11-14. Kept so saved sessions, other
+  // Keep the former name so saved sessions, other
   // agents and models trained on the old dialect keep working after the rename.
   search_code: 'grep_search',
 };

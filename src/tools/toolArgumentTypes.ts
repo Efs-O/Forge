@@ -82,7 +82,7 @@ export function jsonTypeName(value: unknown): string {
  * dispatch without this pre-check (`contactWebTools`, the benchmark tool host).
  * An earlier version of this comment claimed the opposite, which made the
  * ordering look like a bug when it is the intended precedence (audit F3,
- * 2026-10-03).
+ * The refusal keeps the malformed value's required shape explicit.
  */
 export function invalidArrayItems(
   name: string,

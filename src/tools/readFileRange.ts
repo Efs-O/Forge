@@ -138,7 +138,7 @@ export async function readRange(
   // model cannot tell the separator's space from the line's first column,
   // so every old_string composed from a numbered read carries one extra
   // leading space and edit_file refuses text that was quoted perfectly.
-  // That is what stalled the 2026-09-05 config.yaml session — six edit
+  // That is what stalled the config.yaml session — six edit
   // attempts, all off by exactly one space, against a YAML file where
   // indentation is load-bearing. The number is right-padded instead, so
   // the "|" column still lines up and the character after it is column 1.

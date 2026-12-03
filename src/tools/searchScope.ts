@@ -26,8 +26,8 @@ export function isGlobInclude(include: string): boolean {
  * machine-written bulk: the semantic index (a verbatim copy of the sources,
  * which doubled every match — the reason the blanket exclusion was added), the
  * session logs, and the remote inbox. Excluding the whole directory also hid
- * `.forge/config.yaml`, the most-edited file in this repo, from both tools: on
- * 2026-09-05 `grep_search "num_ctx" include=".forge/config.yaml"` answered "no
+ * `.forge/config.yaml`, the most-edited file in this repo, from both tools.
+ * A `grep_search "num_ctx" include=".forge/config.yaml"` query answered "no
  * matches found" about a file holding dozens, and the agent fell back to
  * reading 100-line windows blind. A tool that reports absence for something
  * present is worse than one that refuses.
@@ -226,7 +226,7 @@ function containsRun(haystack: readonly string[], needle: readonly string[]): bo
  * The ripgrep scope arguments for a resolved search. Split out because the
  * `--no-ignore-vcs` decision and the exclusion decision are NOT the same
  * decision, and conflating them is what let a named directory crawl
- * `node_modules/` (audit F1, 2026-10-03).
+ * `node_modules/`.
  *
  * `--no-ignore-vcs` answers "the caller named this, so `.gitignore` must not
  * hide it". That argument is about *ignore files*, and it belongs to every
@@ -306,7 +306,7 @@ export function resolveSearchCodeScope(include: string, workspaceRoot: string): 
   const target = path.join(parsed.root, ...segments.slice(0, wildcardIndex));
   // A wildcard in the first segment would otherwise hand ripgrep the whole
   // drive: `N:\*` derives the root `N:\`, and `--hidden` then crawls every
-  // mapped share on the machine (audit F1, 2026-10-03). Naming one directory
+  // mapped share on the machine. Naming one directory
   // below the root is the smallest scope that can still be a real request.
   if (target === parsed.root) {
     throw new Error(

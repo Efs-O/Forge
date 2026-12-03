@@ -61,7 +61,7 @@ export function repairParameterMarkup(
  * is nothing to guess — the value in front of it belongs to that argument.
  * Splitting it back out runs the call instead of refusing it.
  *
- * Measured 2026-11-25 (session 22f64367, `read_file`): the model wrote
+ * In a `read_file` call, the model wrote
  * `<parameter numbered>` with a space instead of `=`, and the whole block landed
  * in `path`, so the read failed with ENOENT on `docs/CODING_TIPS.md\n</parameter>…`.
  */

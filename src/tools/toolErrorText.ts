@@ -76,7 +76,7 @@ export function missingArgumentError(
  * mid-write, so the value swallowed the tags that followed it.
  *
  * The type sentence alone sends the model off guessing. `read_file` refused
- * `end_line` this way on 2026-11-14 and suggested "as 1" — a number that was
+ * `end_line` this way and suggested "as 1" — a number that was
  * never sent, while the one that was (237) sat inside the value it was being
  * refused for. So this quotes what actually arrived.
  */
@@ -110,8 +110,8 @@ export function cutOffArgumentMismatch(
  *
  * The type sentence calls this "not a string" mistake, and for half of these the
  * model agrees with itself: it DID write an array, it just failed to close it.
- * `apply_line_edits` was refused a 2,616-character `operations` this way on
- * 2026-11-24 (session 0dd5c224) — one `]` short at the end, and the retry was
+ * `apply_line_edits` was refused a 2,616-character `operations` with one `]`
+ * missing at the end, and the retry was
  * the same text. So this names the character the parser stopped at and quotes
  * the text around it: the mistake is visible without counting brackets by hand.
  *
@@ -182,7 +182,7 @@ const ISSUES_PER_REFUSAL = 8;
  * Zod's own `error.message` is a pretty-printed array of issues — hundreds of
  * characters of braces and quotes for a call that got one field wrong — and a
  * model reads that as data rather than as an instruction, so it re-sends the
- * same shape (ask_user and message_chat both did, audited 2026-10-27). Each line
+ * same shape (ask_user and message_chat both did). Each line
  * here names the argument path, what is wrong with it, the limit, and what to
  * resend.
  *
@@ -269,7 +269,7 @@ function issueValueText(value: unknown): string {
  * A discriminated union given an unknown `kind` reports `invalid_union` with no
  * values at all ("No matching discriminator"), so `manage_jobs` answered a bad
  * schedule with `schedule.kind Invalid input` and the model guessed again (lab
- * run U3a, 2026-11-09). Where the schema is one this repo owns, the accepted
+ * run U3a. Where the schema is one this repo owns, the accepted
  * kinds are already in the message the schema wrote for itself (see
  * `kindUnionError` in `jobs/jobSchema.ts`), and a message that is not Zod's
  * placeholder is used as written. A plain union carries its per-shape refusals,

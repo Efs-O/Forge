@@ -4,7 +4,7 @@
  * resolves against once the `cd`s earlier in the line are applied, and which
  * `>` lands inside an owner-only root.
  *
- * Split out of `ownerPaths.ts` (2026-11-24) because the two questions have
+ * The owner-only shell wall answers two questions:
  * different inputs and different owners. `ownerPaths.ts` answers "is this path
  * owner-only" and knows nothing about how a command line is tokenised; this
  * file answers "does this command line write an owner-only path", and it is the
@@ -56,7 +56,7 @@ export function ownerOnlyStatementTargetFor(
       continue;
     }
     if (index === 0 || positions.skip.has(index)) continue;
-    // A bare PowerShell flag is not a destination (T22, 2026-11-08), but a flag
+    // A bare PowerShell flag is not a destination, but a flag
     // can carry one (`Set-Content -Path:<file>`). Only path-shaped colon values
     // are judged here; `-Encoding:utf8` and `-Force:$true` are not paths.
     if (/^-\p{L}/u.test(token)) {

@@ -18,7 +18,7 @@ import type { ForgeConfig } from '../config/types';
  * kept: a secret named there really is case-sensitive.
  */
 
-/** Owner-approved (2026-10-26); additions go here, never into a config file. */
+/** Additions go here, never into a config file. */
 export const DEFAULT_SECRET_PATTERNS: readonly string[] = [
   '~/.ssh/**',
   '**/.env',
@@ -39,7 +39,7 @@ export const DEFAULT_SECRET_PATTERNS: readonly string[] = [
   '~/.gnupg/**',
   '~/.claude/.credentials.json',
   '~/.codex/auth.json',
-  // Owner-approved 2026-10-28: Google's OAuth client file and the usual name for
+  // Google's OAuth client file and the usual name for
   // a downloaded key file, wherever a project keeps them.
   '**/credentials.json',
   '**/client_secret*.json',
@@ -140,7 +140,7 @@ export function normalizePathForMatch(
   // The drive fold lives in `util/drivePath.ts`, shared with the sandbox. Two
   // copies of the same two rules is how one file can be a secret to this matcher
   // and an ordinary workspace path to the tool that opens it, which is the split
-  // `docs/reports/SECURITY_SIMPLIFICATION_2026-10-31.md` §7 names.
+  // `docs/reports/SECURITY_SIMPLIFICATION_.md` §7 names.
   slashes = foldDrivePath(slashes, platform);
   return platform === 'win32' ? slashes.toLowerCase() : slashes;
 }
@@ -274,7 +274,7 @@ export function matchesSecretPattern(
   // The same file in its resolved absolute form. The owner allows `N:/ws/.env`;
   // the agent types `.env`, because that is the same file when the workspace is
   // that folder. Comparing only the spelling the agent typed asked for a card on
-  // a file the owner had already allowed — the live security test of 2026-10-28,
+  // a file the owner had already allowed — the live security test,
   // re-run finding 3. The patterns are deliberately NOT matched against this
   // form: a relative token resolved onto a folder a pattern names would newly
   // look like a secret, and the taint question — asked with nothing allowed, so
@@ -315,7 +315,7 @@ export function matchesSecretPattern(
  * under the longer name the resolver gave it. The other direction is the same
  * file and now gets the same answer: an owner who allowed `N:/ws/.env` has
  * allowed `.env` too, because with that workspace open they are one path. The
- * card that asked anyway was the 2026-10-28 live security test, re-run
+ * card that asked anyway was the live security test, re-run
  * finding 3.
  */
 export function secretPatternForArgument(
@@ -339,7 +339,7 @@ export function secretPatternForArgument(
  *
  * `permissions.secret_paths_allow` is an escape hatch for one CARD, not for the
  * exfil rule — `config/schema.ts` says the taint "still applies to whatever it
- * lets through", and the live security test of 2026-10-28 showed what happens
+ * lets through", and the live security test showed what happens
  * when it does not: an unattended chat read an allow-listed `.env`, was never
  * marked, and then fetched a new host with no card at all
  * (docs/reports/V1_SECURITY_LIVE_TEST.md case 5). So every site that marks the

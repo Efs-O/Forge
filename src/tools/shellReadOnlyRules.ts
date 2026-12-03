@@ -399,7 +399,7 @@ const SAFE_SED = /^(?:(?:\d+|\$)(?:,(?:\d+|\$))?[pd]|\d*p|s(.).*\1.*\1[gip\d]*)$
 
 /**
  * `icacls` with no modification switch prints the permissions it was shown and
- * changes nothing. It was refused as a change on 2026-11-02, which is how a read
+ * changes nothing. Refusing it as a change would make a read
  * of a file's own ACL cost the agent a round it did not need.
  *
  * Everything outside the list below fails closed, because `/grant`, `/deny`,

@@ -1,7 +1,7 @@
 /**
  * The owner-only wall attached to a file-mutating tool.
  *
- * Split out of `ownerPaths.ts` (2026-11-24): what moves is the wall's one
+ * The owner-only wall for file-mutating tools uses one
  * adapter to the dispatch pipeline — which of a tool's declared paths to judge,
  * where the refusal must be raised so no card comes first, and what
  * `ToolRegistry.invalidArgs` expects back — while `ownerPaths.ts` keeps

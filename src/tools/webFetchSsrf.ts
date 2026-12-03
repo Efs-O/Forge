@@ -183,7 +183,7 @@ export function defaultPinnedFetch(
  * one address, it cannot. Handing one made every IPv6-first host unreachable
  * on a line with a broken IPv6 route — `curl -6 https://cdn.jsdelivr.net/...`
  * timing out while `curl -4` answered 200 in 60 ms, and the preview reporting
- * `net::ERR_FAILED` after the 10 s hop limit (measured 2026-11-24). Nothing new
+ * `net::ERR_FAILED` after the 10 s hop limit. Nothing new
  * is resolved here: the list is exactly what `blockedResolvedAddress` accepted.
  */
 export function createPinnedAgent(pins: Map<string, ResolvedAddress[]>): Agent {
