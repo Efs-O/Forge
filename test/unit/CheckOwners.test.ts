@@ -2,7 +2,13 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { collectOwnedPaths, findMissingOwnedPaths } from '../../scripts/check-owners.mjs';
+import {
+  collectOwnedPaths,
+  findMissingOwnedPaths,
+  findStaleBaselineEntries,
+  findUnownedSourceFiles,
+  isSourceFile,
+} from '../../scripts/check-owners.mjs';
 
 const tempDirs: string[] = [];
 
@@ -85,5 +91,53 @@ describe('check-owners', () => {
       checked: 2,
       missing: [{ path: 'src/x.ts', lines: [1, 2] }],
     });
+  });
+
+  it('passes a source file that a row names', () => {
+    expect(findUnownedSourceFiles('| A | `src/a.ts` |', ['src/a.ts'])).toEqual([]);
+  });
+
+  it('returns a source file that no row names', () => {
+    expect(findUnownedSourceFiles('| A | `src/a.ts` |', ['src/a.ts', 'src/b.ts'])).toEqual([
+      'src/b.ts',
+    ]);
+  });
+
+  it('exempts a baselined file, and only that one', () => {
+    expect(
+      findUnownedSourceFiles('| A | `src/a.ts` |', ['src/b.ts', 'src/c.ts'], ['src/b.ts']),
+    ).toEqual(['src/c.ts']);
+  });
+
+  it('sorts the report, whatever order the tracked list arrives in', () => {
+    expect(findUnownedSourceFiles('', ['webview-ui/src/z.ts', 'src/a.tsx'])).toEqual([
+      'src/a.tsx',
+      'webview-ui/src/z.ts',
+    ]);
+  });
+
+  it('never asks a .d.ts declaration file for a row', () => {
+    expect(isSourceFile('src/types.d.ts')).toBe(false);
+    expect(isSourceFile('src/a.ts')).toBe(true);
+    expect(isSourceFile('webview-ui/src/App.tsx')).toBe(true);
+    expect(isSourceFile('package.json')).toBe(false);
+    expect(findUnownedSourceFiles('', ['src/types.d.ts'])).toEqual([]);
+  });
+
+  it('reports a baseline entry whose file has gained an OWNERS row', () => {
+    expect(findStaleBaselineEntries(['src/a.ts'], '| A | `src/a.ts` |', ['src/a.ts'])).toEqual([
+      { path: 'src/a.ts', reason: 'now has an OWNERS row' },
+    ]);
+  });
+
+  it('reports a baseline entry for a file that no longer exists', () => {
+    expect(findStaleBaselineEntries(['src/gone.ts'], '', ['src/a.ts'])).toEqual([
+      { path: 'src/gone.ts', reason: 'no longer exists' },
+    ]);
+  });
+
+  it('keeps a baseline entry for a file that still has no row', () => {
+    const tracked = ['src/a.ts', 'src/b.ts'];
+    expect(findStaleBaselineEntries(['src/b.ts'], '| A | `src/a.ts` |', tracked)).toEqual([]);
   });
 });
