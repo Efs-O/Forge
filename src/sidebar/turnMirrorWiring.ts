@@ -5,6 +5,7 @@ import type { TurnSpeedLedger } from '../sessions/turnSpeedTotals';
 import type { HostToWebview } from './messageBridge';
 import type { WebviewActions } from './webviewMessageRouter';
 import type { AgentProgressEvent } from './turn/AgentProgress';
+import type { RoutePromptRequest } from './backgroundExitNotice';
 import { clipMirroredPrompt } from '../chat/mirroredPrompt';
 
 /** Telegram's own cap is 4096; leave room for the prefix and an ellipsis. */
@@ -58,7 +59,7 @@ export function emitWebviewPrompt(
 export function createWebviewSendAction(
   emit: (event: HostActivityEvent) => void,
   activeConversationId: () => string,
-  route: WebviewActions['send'],
+  route: (request: RoutePromptRequest) => void,
 ): WebviewActions['send'] {
   return (text, attachments, conversationId, tellId, createdAt, ownerAuthored) => {
     emitWebviewPrompt(
@@ -67,9 +68,10 @@ export function createWebviewSendAction(
       text,
       attachments?.length ?? 0,
     );
-    if (ownerAuthored) route(text, attachments, conversationId, tellId, createdAt, ownerAuthored);
-    else if (createdAt === undefined) route(text, attachments, conversationId, tellId);
-    else route(text, attachments, conversationId, tellId, createdAt);
+    if (ownerAuthored)
+      route({ text, attachments, conversationId, tellId, createdAt, ownerAuthored: true });
+    else if (createdAt === undefined) route({ text, attachments, conversationId, tellId });
+    else route({ text, attachments, conversationId, tellId, createdAt });
   };
 }
 

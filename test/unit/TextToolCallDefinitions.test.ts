@@ -137,30 +137,24 @@ describe('buildTextCallDefinitions', () => {
     }
     expect(listed.map((definition) => definition.function.name)).toContain('read_file');
 
-    const dispatch = new ToolDispatch(
-      registry,
-      {} as CheckpointStack,
-      {} as KeepUndoCodeLensProvider,
-      { record: () => undefined, reset: () => undefined } as unknown as ToolFailureTracker,
-      () => undefined,
-      async () => 'approved',
-      {} as DiffDecorations,
-    );
+    const dispatch = new ToolDispatch({
+      toolRegistry: registry,
+      checkpoints: {} as CheckpointStack,
+      codeLens: {} as KeepUndoCodeLensProvider,
+      failureTracker: { record: () => undefined, reset: () => undefined } as unknown as ToolFailureTracker,
+      post: () => undefined,
+      requestApproval: async () => 'approved',
+      diffDecorations: {} as DiffDecorations,
+    });
     const messages = [] as import('../../src/llm/types').ChatMessage[];
-    await dispatch.dispatch(
-      [{ id: 'excluded', type: 'function', function: { name: 'code_intel', arguments: '{}' } }],
-      ALL_PERMISSIONS,
+    await dispatch.dispatch([{ id: 'excluded', type: 'function', function: { name: 'code_intel', arguments: '{}' } }], {
+      allowed: ALL_PERMISSIONS,
       messages,
-      folderConversation.id,
-      undefined,
-      undefined,
-      new ToolBudget(flagged),
-      undefined,
-      new Map([['code_intel', 'Use grep_search/find_files and tsc/eslint through shell.']]),
-      undefined,
-      undefined,
-      { modelName: 'm', isVisionModel: true },
-    );
+      convId: folderConversation.id,
+      budget: new ToolBudget(flagged),
+      unavailableTools: new Map([['code_intel', 'Use grep_search/find_files and tsc/eslint through shell.']]),
+      modelContext: { modelName: 'm', isVisionModel: true },
+    });
     expect(String(messages[0]?.content)).toContain('grep_search/find_files');
   });
 });

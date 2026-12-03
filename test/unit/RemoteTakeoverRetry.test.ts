@@ -50,8 +50,8 @@ function managerHeldOut(): RemoteTransportManager {
     setCursor: async () => undefined,
     setClaimOwner: vi.fn(),
   } as unknown as RemoteRequestStore;
-  return new RemoteTransportManager(
-    {
+  return new RemoteTransportManager({
+    options: {
       storageDirectory: 'unused',
       workspaceId: 'workspace',
       host: {} as never,
@@ -62,14 +62,14 @@ function managerHeldOut(): RemoteTransportManager {
       channelFactories: { telegram: async () => ({}) as never },
     } as unknown as RemoteRuntimeOptions,
     store,
-    {} as unknown as RemoteAuth,
-    {} as unknown as RemoteAuditLog,
-    {} as unknown as RemoteControllerOptionsDeps,
-    vi.fn(),
-    async () => undefined,
-    vi.fn(),
-    vi.fn(),
-  );
+    auth: {} as unknown as RemoteAuth,
+    audit: {} as unknown as RemoteAuditLog,
+    controllerOptionsDeps: {} as unknown as RemoteControllerOptionsDeps,
+    onCompaction: vi.fn(),
+    onBeforeConversationNotify: async () => undefined,
+    onTransportStopped: vi.fn(),
+    notifyStatus: vi.fn(),
+  });
 }
 
 describe('takeOver retry', () => {

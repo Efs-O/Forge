@@ -66,33 +66,52 @@ interface ActiveProgress {
   closed: boolean;
 }
 
+/** Everything a progress stream needs from outside: the transport to edit
+ *  through, who may be delivered to, and the tuning the controller decides. */
+export interface RemoteAgentProgressDeps {
+  channel: RemoteChannel;
+  signal: AbortSignal;
+  canDeliver: CanDeliver;
+  maxMessageChars: number;
+  editIntervalMs?: number | undefined;
+  onError?: ((message: string) => void) | undefined;
+  /**
+   * Arms deletion of a finished bubble left holding status only ("Forge:
+   * completed.", "Forge: failed.") after the fixed queued-ack delay. Bubbles
+   * carrying the agent's words are kept; the final answer is a separate
+   * message, so deleting a status-only one loses no conversation record.
+   */
+  armAfter?: ((chatId: string, messageIds: string[], delaySeconds: number) => void) | undefined;
+  clockIntervalMs?: number | undefined;
+  contextBudget?:
+    | ((conversationId: string) => { used: number; max: number } | undefined)
+    | undefined;
+}
+
 /** Streams turn text into messages, with the footer and Stop on the newest bubble. */
 export class RemoteAgentProgress {
   private readonly active = new Map<string, ActiveProgress>();
+  private readonly channel: RemoteChannel;
+  private readonly signal: AbortSignal;
+  private readonly canDeliver: CanDeliver;
+  private maxMessageChars: number;
+  private readonly editIntervalMs: number;
+  private readonly onError?: ((message: string) => void) | undefined;
+  private readonly armAfter?: RemoteAgentProgressDeps['armAfter'];
+  private readonly clockIntervalMs: number;
+  private readonly contextBudget?: RemoteAgentProgressDeps['contextBudget'];
 
-  constructor(
-    private readonly channel: RemoteChannel,
-    private readonly signal: AbortSignal,
-    private readonly canDeliver: CanDeliver,
-    private maxMessageChars: number,
-    private readonly editIntervalMs = DEFAULT_EDIT_INTERVAL_MS,
-    private readonly onError?: (message: string) => void,
-    /**
-     * Arms deletion of a finished bubble left holding status only ("Forge:
-     * completed.", "Forge: failed.") after the fixed queued-ack delay. Bubbles
-     * carrying the agent's words are kept; the final answer is a separate
-     * message, so deleting a status-only one loses no conversation record.
-     */
-    private readonly armAfter?: (
-      chatId: string,
-      messageIds: string[],
-      delaySeconds: number,
-    ) => void,
-    private readonly clockIntervalMs = CLOCK_INTERVAL_MS,
-    private readonly contextBudget?: (
-      conversationId: string,
-    ) => { used: number; max: number } | undefined,
-  ) {}
+  constructor(deps: RemoteAgentProgressDeps) {
+    this.channel = deps.channel;
+    this.signal = deps.signal;
+    this.canDeliver = deps.canDeliver;
+    this.maxMessageChars = deps.maxMessageChars;
+    this.editIntervalMs = deps.editIntervalMs ?? DEFAULT_EDIT_INTERVAL_MS;
+    this.onError = deps.onError;
+    this.armAfter = deps.armAfter;
+    this.clockIntervalMs = deps.clockIntervalMs ?? CLOCK_INTERVAL_MS;
+    this.contextBudget = deps.contextBudget;
+  }
 
   updateMaxMessageChars(maxMessageChars: number): void {
     this.maxMessageChars = maxMessageChars;

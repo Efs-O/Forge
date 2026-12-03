@@ -105,16 +105,14 @@ async function setup(options: { bound?: boolean; sendError?: string } = {}) {
     }) as Extract<RemoteInboundEvent, { kind: 'text' }>;
   const drain = async (conversationId = 'c1') => {
     const signal = new AbortController().signal;
-    const progress = new RemoteAgentProgress(
+    const progress = new RemoteAgentProgress({
       channel,
       signal,
-      () => true,
-      3900,
-      1000,
-      undefined,
-      undefined,
-      CLOCK_INTERVAL_MS,
-    );
+      canDeliver: () => true,
+      maxMessageChars: 3900,
+      editIntervalMs: 1000,
+      clockIntervalMs: CLOCK_INTERVAL_MS,
+    });
     await drainRemoteQueue(conversationId, {
       signal,
       channel,

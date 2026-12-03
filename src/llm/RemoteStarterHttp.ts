@@ -69,18 +69,27 @@ export class StarterUnreachableError extends Error {
   }
 }
 
+/** One POST to one starter address: what to send, where, and who is asking.
+ *  The label and the remote entry only reach the error text, which is why they
+ *  belong to the request and not to a positional tail a caller could shuffle. */
+export interface PostToStarterOptions {
+  fetchImpl: typeof fetch;
+  path: string;
+  payload: Record<string, unknown>;
+  timeoutMs: number;
+  signal?: AbortSignal | undefined;
+  /** `http://<host>:<starter port>` — the address to dial. */
+  starter: string;
+  /** Present for a model request; its `model` is the name the DESKTOP knows. */
+  remote?: { model: string } | undefined;
+  clientLabel: string;
+}
+
 /** POST only to the caller's chosen address; typed failures distinguish desktop responses from unreachable routes. */
 export async function postToStarter(
-  fetchImpl: typeof fetch,
-  path: string,
-  payload: Record<string, unknown>,
-  timeoutMs: number,
-  signal: AbortSignal | undefined,
-  /** `http://<host>:<starter port>` — the address to dial. */
-  starter: string,
-  remote: { model: string } | undefined,
-  clientLabel: string,
+  options: PostToStarterOptions,
 ): Promise<Record<string, unknown>> {
+  const { fetchImpl, path, payload, timeoutMs, signal, starter, remote, clientLabel } = options;
   const url = new URL(path, starter).toString();
   const ctrl = new AbortController();
   let timedOut = false;

@@ -123,22 +123,21 @@ export class AgentTaskRunner {
     const pool = this.deps.pool();
     const host = this.deps.host();
     if (!pool || !host) {
-      await this.finish(
-        jobFile,
+      await this.finish(jobFile, {
         action,
         wasLate,
         startedAt,
-        {
+        outcome: {
           kind: 'failed',
           sentence: 'runner is not wired (no host facade or backend pool)',
           restart: false,
           finalText: '',
         },
-        null,
-        undefined,
+        conversationId: null,
+        backupPath: undefined,
         staleWindow,
         timing,
-      );
+      });
       return;
     }
 
@@ -151,22 +150,21 @@ export class AgentTaskRunner {
     try {
       jobModel = action.model ?? this.deps.defaultModel() ?? '';
     } catch (err) {
-      return this.finish(
-        jobFile,
+      return this.finish(jobFile, {
         action,
         wasLate,
         startedAt,
-        {
+        outcome: {
           kind: 'failed',
           sentence: err instanceof Error ? err.message : String(err),
           restart: false,
           finalText: '',
         },
-        null,
-        undefined,
+        conversationId: null,
+        backupPath: undefined,
         staleWindow,
         timing,
-      );
+      });
     }
     const blocked = this.deps.cliAgentSkip?.(jobModel, startedAt, wasLate);
     if (blocked) {
@@ -191,16 +189,16 @@ export class AgentTaskRunner {
       },
       async (slots) => {
         sharedSlots = slots;
-        const slot = canStartNow(
+        const slot = canStartNow({
           jobModel,
-          state.conversation_id,
+          ownConversationId: state.conversation_id,
           pool,
-          status.streamingConversationIds,
-          slots,
-          this.deps.externalTurnHolds(),
-          status.modelDemandConversationIds,
-          supportsSharedModelSlots(gpuModel),
-        );
+          streamingConversationIds: status.streamingConversationIds,
+          sharedSlots: slots,
+          externalHolds: this.deps.externalTurnHolds(),
+          modelDemandConversationIds: status.modelDemandConversationIds,
+          requireVerifiedSharedSlots: supportsSharedModelSlots(gpuModel),
+        });
         // Only a recent conversation can hold the job back; read which ones are
         // the jobs' own (they must not) only when there is one.
         const recent = status.conversations.filter((c) => startedAt - c.updatedAt < USER_QUIET_MS);
@@ -380,8 +378,7 @@ export class AgentTaskRunner {
       let finished = false;
       try {
         await this.releaseJobModel(jobModel, host, pool);
-        await this.finish(
-          jobFile,
+        await this.finish(jobFile, {
           action,
           wasLate,
           startedAt,
@@ -390,7 +387,7 @@ export class AgentTaskRunner {
           backupPath,
           staleWindow,
           timing,
-        );
+        });
         finished = true;
       } finally {
         stopHeartbeat(finished);
@@ -420,17 +417,23 @@ export class AgentTaskRunner {
     }
   }
 
+  /** Everything one finished run is reported from: the action that ran, the
+   *  outcome it reached, and the bookkeeping the run row and the notice need. */
   private async finish(
     jobFile: JobFile,
-    action: AgentTaskAction,
-    wasLate: boolean,
-    startedAt: number,
-    outcome: AgentTaskOutcome,
-    conversationId: string | null,
-    backupPath: string | undefined,
-    staleWindow?: string,
-    timing: OccurrenceTiming = {},
+    options: {
+      action: AgentTaskAction;
+      wasLate: boolean;
+      startedAt: number;
+      outcome: AgentTaskOutcome;
+      conversationId: string | null;
+      backupPath: string | undefined;
+      staleWindow?: string | undefined;
+      timing: OccurrenceTiming;
+    },
   ): Promise<void> {
+    const { action, wasLate, startedAt, conversationId, backupPath, staleWindow, timing } = options;
+    let outcome = options.outcome;
     const { job } = jobFile;
     if (!(await this.deps.store.load(job.id))) return;
     const now = this.deps.now();

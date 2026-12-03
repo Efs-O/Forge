@@ -21,7 +21,7 @@ import { getLogger } from '../../util/logger';
 import type * as vscode from 'vscode';
 import type { UserPromptOptions } from '../transcriptMutations';
 import type { ToolCallingLoopResult } from '../../agent/ToolCallingLoop';
-import type { QuestionWaitRunner } from '../../tools/toolContract';
+import type { ModelTurnRequest } from './ModelTurn';
 import { abortedTurnOutcome, type ForgeTurnOutcome } from './turnOutcome';
 import type { AgentProgressEvent } from './AgentProgress';
 import { describeError } from '../../util/describeError';
@@ -50,19 +50,8 @@ export interface ProviderTurnContext {
     attachments?: AttachmentData[],
     options?: UserPromptOptions,
   ) => void;
-  runModelTurn: (
-    resolveBaseUrl: () => Promise<string>,
-    conv: ConversationRuntime,
-    model: ModelConfig,
-    activeFile: string | undefined,
-    ctrl: AbortController,
-    postC: (msg: HostToWebview) => void,
-    apiKey: string | undefined,
-    checkpoint: CheckpointSession,
-    withQuestionWait?: QuestionWaitRunner,
-    getApiKey?: () => string | undefined,
-    nextSuggestion?: boolean,
-  ) => Promise<ToolCallingLoopResult>;
+  /** Same request object as `TurnServices.runModelTurn`; see `ModelTurnRequest`. */
+  runModelTurn: (request: ModelTurnRequest) => Promise<ToolCallingLoopResult>;
 }
 
 export interface ProviderTurnRequest {
@@ -76,19 +65,23 @@ export interface ProviderTurnRequest {
   postC: (msg: HostToWebview) => void;
 }
 
+/** The turn the shared unwind is settling: what to commit, what to tell the
+ *  chat, and whether this path owns the backend it should clear. */
+export interface FinishTurnOptions {
+  conv: ConversationRuntime;
+  model: ModelConfig;
+  checkpoint: CheckpointSession;
+  postC: (msg: HostToWebview) => void;
+  releaseBackend: boolean;
+  finalText: string;
+  outcome: ForgeTurnOutcome['kind'];
+}
+
 /** Commit the checkpoint, settle the turn, and update the status bar in shared unwind.
  * Always settle in `finally`; checkpoint failure is a warning so a completed reply stays usable.
  */
-export function finishTurn(
-  ctx: ProviderTurnContext,
-  conv: ConversationRuntime,
-  model: ModelConfig,
-  checkpoint: CheckpointSession,
-  postC: (msg: HostToWebview) => void,
-  releaseBackend: boolean,
-  finalText: string,
-  outcome: ForgeTurnOutcome['kind'],
-): void {
+export function finishTurn(ctx: ProviderTurnContext, options: FinishTurnOptions): void {
+  const { conv, model, checkpoint, postC, releaseBackend, finalText, outcome } = options;
   const convId = conv.id;
   ctx.lifecycle.clearStreaming(convId);
   if (releaseBackend) ctx.lifecycle.clearBackend(convId);
@@ -231,21 +224,21 @@ export async function runLocalProviderTurn(
     let finalText = '';
     let outcome: ForgeTurnOutcome | undefined;
     try {
-      const result = await ctx.runModelTurn(
+      const result = await ctx.runModelTurn({
         // The POOL, not `backend`. A model unloaded mid-turn comes back through
         // `startSlot`, which builds a new controller on a newly claimed port —
         // the one we hold is then orphaned and its baseUrl() is stale forever.
         // Re-acquiring is a cheap map lookup while the slot is live, and blocks
         // for the reload when it is not.
-        async () => (await ctx.pool.acquire(model.name)).baseUrl(),
+        resolveBaseUrl: async () => (await ctx.pool.acquire(model.name)).baseUrl(),
         conv,
         model,
         activeFile,
         ctrl,
         postC,
-        undefined,
+        apiKey: undefined,
         checkpoint,
-        async <T>(wait: () => Promise<T>): Promise<T> =>
+        withQuestionWait: async <T>(wait: () => Promise<T>): Promise<T> =>
           withSuspendedQuestionWait(
             ctx.lifecycle,
             convId,
@@ -285,9 +278,9 @@ export async function runLocalProviderTurn(
               ctx.events.onBackendReady?.(model.name);
             },
           ),
-        undefined,
+        getApiKey: undefined,
         nextSuggestion,
-      );
+      });
       const incompleteReason = ctx.lifecycle.incompleteReason(convId);
       outcome = ctrl.signal.aborted
         ? abortedTurnOutcome(ctx.lifecycle.terminationKind(convId))
@@ -323,7 +316,15 @@ export async function runLocalProviderTurn(
     } finally {
       try {
         // The turn's own error path threw before deciding, which is a failure.
-        finishTurn(ctx, conv, model, checkpoint, postC, true, finalText, outcome?.kind ?? 'failed');
+        finishTurn(ctx, {
+          conv,
+          model,
+          checkpoint,
+          postC,
+          releaseBackend: true,
+          finalText,
+          outcome: outcome?.kind ?? 'failed',
+        });
       } finally {
         await turnLease?.release();
       }

@@ -141,8 +141,19 @@ it('keeps the mirrored reply bubble through turn end and outbox delivery', async
   });
   const channel = new FakeRemoteChannel('telegram');
   const signal = new AbortController().signal;
-  const outbox = new RemoteOutboxDelivery(channel, state, 12_000, signal);
-  const progress = new RemoteAgentProgress(channel, signal, () => true, 3_900, 0);
+  const outbox = new RemoteOutboxDelivery({
+    channel,
+    store: state,
+    maxMessageChars: 12_000,
+    signal,
+  });
+  const progress = new RemoteAgentProgress({
+    channel,
+    signal,
+    canDeliver: () => true,
+    maxMessageChars: 3_900,
+    editIntervalMs: 0,
+  });
   const fanout = new RemoteNotificationFanout({
     store: state,
     channelName: 'telegram',
@@ -249,7 +260,7 @@ describe('webview prompt activity formatting', () => {
     const send = createWebviewSendAction(
       (event) => order.push(event.text),
       () => 'active-conversation',
-      (text, _attachments, conversationId) => {
+      ({ text, conversationId }) => {
         order.push(`route:${conversationId}:${text}`);
       },
     );
@@ -480,12 +491,12 @@ describe('failed-turn fan-out', () => {
 // chat is already being told, and echoing would deliver the answer twice.
 describe('progress ownership', () => {
   function progress(): RemoteAgentProgress {
-    return new RemoteAgentProgress(
-      new FakeRemoteChannel(),
-      new AbortController().signal,
-      () => true,
-      3_900,
-    );
+    return new RemoteAgentProgress({
+      channel: new FakeRemoteChannel(),
+      signal: new AbortController().signal,
+      canDeliver: () => true,
+      maxMessageChars: 3_900,
+    });
   }
 
   it('is false until a remote-originated turn claims the conversation', () => {
@@ -508,7 +519,13 @@ describe('progress ownership', () => {
   it('opens a mirror for an agent-originated turn without a remote chat-start claim', async () => {
     const channel = new FakeRemoteChannel('telegram');
     const signal = new AbortController().signal;
-    const tracker = new RemoteAgentProgress(channel, signal, () => true, 3_900, 1_000);
+    const tracker = new RemoteAgentProgress({
+      channel,
+      signal,
+      canDeliver: () => true,
+      maxMessageChars: 3_900,
+      editIntervalMs: 1_000,
+    });
     const opener = new HostProgressOpener({
       channel,
       signal,

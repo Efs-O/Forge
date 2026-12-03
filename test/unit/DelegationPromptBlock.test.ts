@@ -87,16 +87,14 @@ function registryWith(config: ForgeConfig): ToolRegistry {
   const workspaceState = { get: () => undefined, update: async () => undefined };
   const secrets = { get: async () => undefined };
   const indexManager = { search: async () => [], isEnabled: () => true };
-  registerAllTools(
-    registry,
-    workspaceState as unknown as vscode.Memento,
-    secrets as unknown as vscode.SecretStorage,
-    undefined,
-    indexManager as unknown as IndexManager,
-    new UserQuestionService(),
-    new UserNotificationService(),
-    () => config,
-  );
+  registerAllTools(registry, {
+    workspaceState: workspaceState as unknown as vscode.Memento,
+    secrets: secrets as unknown as vscode.SecretStorage,
+    indexManager: indexManager as unknown as IndexManager,
+    questions: new UserQuestionService(),
+    notifications: new UserNotificationService(),
+    getConfig: () => config,
+  });
   return registry;
 }
 

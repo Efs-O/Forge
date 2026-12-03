@@ -65,15 +65,15 @@ function tool(
 }
 
 function createDispatch(registry: ToolRegistry): ToolDispatch {
-  return new ToolDispatch(
-    registry,
-    {} as CheckpointStack,
-    {} as KeepUndoCodeLensProvider,
-    { record: vi.fn(), reset: vi.fn() } as unknown as ToolFailureTracker,
-    vi.fn(),
-    vi.fn(async () => 'approved' as const),
-    {} as DiffDecorations,
-  );
+  return new ToolDispatch({
+    toolRegistry: registry,
+    checkpoints: {} as CheckpointStack,
+    codeLens: {} as KeepUndoCodeLensProvider,
+    failureTracker: { record: vi.fn(), reset: vi.fn() } as unknown as ToolFailureTracker,
+    post: vi.fn(),
+    requestApproval: vi.fn(async () => 'approved' as const),
+    diffDecorations: {} as DiffDecorations,
+  });
 }
 
 // generate_image stands in for any tool hidden in a lazy group: it is in
@@ -93,23 +93,17 @@ async function dispatchUnknown(options: {
   allowed?: Set<ToolPermission>;
 }): Promise<string> {
   const messages: ChatMessage[] = [];
-  await createDispatch(options.registry).dispatch(
-    [call(options.name)],
-    options.allowed ?? allowed,
+  await createDispatch(options.registry).dispatch([call(options.name)], {
+    allowed: options.allowed ?? allowed,
     messages,
-    options.convId ?? 'conv-a',
-    undefined,
-    undefined,
-    options.budget,
-    undefined,
-    options.unavailableTools,
-    undefined,
-    undefined,
-    {
+    convId: options.convId ?? 'conv-a',
+    budget: options.budget,
+    unavailableTools: options.unavailableTools,
+    modelContext: {
       modelName: 'test-model',
       isVisionModel: options.isVisionModel ?? true,
     },
-  );
+  });
   return String(messages[0]?.content ?? '');
 }
 

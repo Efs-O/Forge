@@ -489,19 +489,17 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
   private postSessionSync(): void {
     this.hiddenChatAlerts.seen();
     this.post(
-      buildSessionSyncMessage(
-        this.sidebar,
-        this.agentLoop.getStreamingIds(),
-        (conversation) => this.agentLoop.getSessionActiveMs(conversation),
-        attachmentsRootUri({ store: this.attachmentStore, view: () => this.view }),
-        new Set([
+      buildSessionSyncMessage(this.sidebar, this.agentLoop.getStreamingIds(), {
+        sessionActiveMs: (conversation) => this.agentLoop.getSessionActiveMs(conversation),
+        attachmentsRoot: attachmentsRootUri({ store: this.attachmentStore, view: () => this.view }),
+        waitingIds: new Set([
           ...this.agentLoop.pendingApprovalConversationIds(),
           ...this.questions.pendingConversationIds(),
         ]),
-        this.historyArchive?.overflow.list(),
-        readHistoryPanelSize(this.globalState),
-        (conversationId) => this.remoteOriginQuery?.(conversationId),
-      ),
+        archived: this.historyArchive?.overflow.list(),
+        historyPanelSize: readHistoryPanelSize(this.globalState),
+        originChannelOf: (conversationId) => this.remoteOriginQuery?.(conversationId),
+      }),
     );
     this.tabs.refreshRetention();
   }

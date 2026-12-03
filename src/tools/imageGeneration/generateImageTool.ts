@@ -195,8 +195,7 @@ async function runGenerateImage(
   const now = (deps.now ?? (() => new Date()))();
 
   if (backend.provider === 'sdcpp') {
-    return runLocalVariations(
-      deps,
+    return runLocalVariations(deps, {
       config,
       backend,
       prompt,
@@ -205,7 +204,7 @@ async function runGenerateImage(
       count,
       now,
       context,
-    );
+    });
   }
 
   const image = await (deps.generate ?? generateCloudImage)({
@@ -319,20 +318,26 @@ async function saveImage(
   };
 }
 
+/** One local render: the backend to render on, the request it renders, and the
+ *  count and timestamp the saved names are built from. */
+interface LocalVariationRequest {
+  config: ImageGenerationConfig;
+  backend: Extract<ImageBackendConfig, { provider: 'sdcpp' }>;
+  prompt: string;
+  args: Record<string, unknown>;
+  alternatives: readonly string[];
+  count: number;
+  now: Date;
+  context: ToolHandlerContext | undefined;
+}
+
 /**
  * Provider dispatch for the `sdcpp` half: references, then one render per
  * variation, then save. No fallback: a local refusal is an error.
  */
 async function runLocalVariations(
   deps: GenerateImageDeps,
-  config: ImageGenerationConfig,
-  backend: Extract<ImageBackendConfig, { provider: 'sdcpp' }>,
-  prompt: string,
-  args: Record<string, unknown>,
-  alternatives: readonly string[],
-  count: number,
-  now: Date,
-  context: ToolHandlerContext | undefined,
+  { config, backend, prompt, args, alternatives, count, now, context }: LocalVariationRequest,
 ): Promise<string> {
   const server = deps.sdServers?.().get(backend.name);
   if (!server) {

@@ -66,15 +66,15 @@ function tool(name: string, handler = vi.fn(async () => 'called')): RegisteredTo
 }
 
 function createDispatch(registry: ToolRegistry): ToolDispatch {
-  return new ToolDispatch(
-    registry,
-    {} as CheckpointStack,
-    {} as KeepUndoCodeLensProvider,
-    { record: vi.fn(), reset: vi.fn() } as unknown as ToolFailureTracker,
-    vi.fn(),
-    vi.fn(async () => 'approved' as const),
-    {} as DiffDecorations,
-  );
+  return new ToolDispatch({
+    toolRegistry: registry,
+    checkpoints: {} as CheckpointStack,
+    codeLens: {} as KeepUndoCodeLensProvider,
+    failureTracker: { record: vi.fn(), reset: vi.fn() } as unknown as ToolFailureTracker,
+    post: vi.fn(),
+    requestApproval: vi.fn(async () => 'approved' as const),
+    diffDecorations: {} as DiffDecorations,
+  });
 }
 
 let usageFile: string;
@@ -223,15 +223,12 @@ describe('the usage counter', () => {
 describe('a call that names another dialect', () => {
   async function dispatchNamed(name: string, registry: ToolRegistry): Promise<string> {
     const messages: ChatMessage[] = [];
-    await createDispatch(registry).dispatch(
-      [call(name)],
+    await createDispatch(registry).dispatch([call(name)], {
       allowed,
       messages,
-      'conv-alias',
-      undefined,
-      undefined,
-      undefined as ToolBudget | undefined,
-    );
+      convId: 'conv-alias',
+      budget: undefined as ToolBudget | undefined,
+    });
     return String(messages[0]?.content ?? '');
   }
 

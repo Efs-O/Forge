@@ -30,19 +30,46 @@ export function createRemoteOutboxDelivery(input: {
   commandCleanup: CommandCleanupScheduler;
 }): RemoteOutboxDelivery {
   const { channel, store, auth, signal, options, speech, commandCleanup } = input;
-  return new RemoteOutboxDelivery(
+  return new RemoteOutboxDelivery({
     channel,
     store,
-    options.maxMessageChars,
+    maxMessageChars: options.maxMessageChars,
     signal,
-    1_000,
-    options.onError,
-    (chatId) => auth.canDeliver(channel.name, chatId),
-    speech ? (chatId, text) => speech.speak(chatId, text) : undefined,
-    (chatId, messageIds) => commandCleanup.armEphemeral(chatId, messageIds),
-    options.unlockBacklogMax,
-    options.workspaceRoot,
-  );
+    retryDelayMs: 1_000,
+    onError: options.onError,
+    canDeliver: (chatId) => auth.canDeliver(channel.name, chatId),
+    speak: speech ? (chatId: string, text: string) => speech.speak(chatId, text) : undefined,
+    armEphemeral: (chatId, messageIds) => commandCleanup.armEphemeral(chatId, messageIds),
+    maxBacklog: options.unlockBacklogMax,
+    workspaceRoot: options.workspaceRoot,
+  });
+}
+
+/** What the delivery loop is built from: the transport and durable store it
+ *  works on, plus the three optional behaviours layered on top of a send. */
+export interface RemoteOutboxDeliveryDeps {
+  channel: RemoteChannel;
+  store: RemoteRequestStore;
+  maxMessageChars: number;
+  signal: AbortSignal;
+  retryDelayMs?: number | undefined;
+  onError?: ((message: string) => void) | undefined;
+  canDeliver?: CanDeliver | undefined;
+  /**
+   * Optional spoken rendering, attempted AFTER the text is marked delivered.
+   * Ordering is the contract: speech must never be able to affect whether a
+   * message counts as sent, or a Piper failure would drive the retry loop.
+   */
+  speak?: ((chatId: string, text: string) => Promise<boolean>) | undefined;
+  /**
+   * Optional best-effort cleanup of a delivered ephemeral message (e.g. a
+   * "model unloaded" broadcast). Called AFTER the item is marked delivered
+   * and OUTSIDE the send/retry path, so a failure here can never requeue an
+   * already-delivered item.
+   */
+  armEphemeral?: ((chatId: string, messageIds: string[]) => void) | undefined;
+  maxBacklog?: number | undefined;
+  workspaceRoot?: string | undefined;
 }
 
 /** One serialized, channel-scoped at-least-once notification delivery loop. */
@@ -50,31 +77,31 @@ export class RemoteOutboxDelivery {
   private running: Promise<void> | undefined;
   private stopped = false;
   private retryTimer: ReturnType<typeof setTimeout> | undefined;
+  private readonly channel: RemoteChannel;
+  private readonly store: RemoteRequestStore;
+  private maxMessageChars: number;
+  private readonly signal: AbortSignal;
+  private readonly retryDelayMs: number;
+  private readonly onError?: ((message: string) => void) | undefined;
+  private readonly canDeliver: CanDeliver;
+  private readonly speak?: RemoteOutboxDeliveryDeps['speak'];
+  private readonly armEphemeral?: RemoteOutboxDeliveryDeps['armEphemeral'];
+  private maxBacklog: number;
+  private readonly workspaceRoot?: string | undefined;
 
-  constructor(
-    private readonly channel: RemoteChannel,
-    private readonly store: RemoteRequestStore,
-    private maxMessageChars: number,
-    private readonly signal: AbortSignal,
-    private readonly retryDelayMs = 1_000,
-    private readonly onError?: (message: string) => void,
-    private readonly canDeliver: CanDeliver = () => true,
-    /**
-     * Optional spoken rendering, attempted AFTER the text is marked delivered.
-     * Ordering is the contract: speech must never be able to affect whether a
-     * message counts as sent, or a Piper failure would drive the retry loop.
-     */
-    private readonly speak?: (chatId: string, text: string) => Promise<boolean>,
-    /**
-     * Optional best-effort cleanup of a delivered ephemeral message (e.g. a
-     * "model unloaded" broadcast). Called AFTER the item is marked delivered
-     * and OUTSIDE the send/retry path, so a failure here can never requeue an
-     * already-delivered item.
-     */
-    private readonly armEphemeral?: (chatId: string, messageIds: string[]) => void,
-    private maxBacklog = 5,
-    private readonly workspaceRoot?: string,
-  ) {}
+  constructor(deps: RemoteOutboxDeliveryDeps) {
+    this.channel = deps.channel;
+    this.store = deps.store;
+    this.maxMessageChars = deps.maxMessageChars;
+    this.signal = deps.signal;
+    this.retryDelayMs = deps.retryDelayMs ?? 1_000;
+    this.onError = deps.onError;
+    this.canDeliver = deps.canDeliver ?? (() => true);
+    this.speak = deps.speak;
+    this.armEphemeral = deps.armEphemeral;
+    this.maxBacklog = deps.maxBacklog ?? 5;
+    this.workspaceRoot = deps.workspaceRoot;
+  }
 
   start(): void {
     this.stopped = false;

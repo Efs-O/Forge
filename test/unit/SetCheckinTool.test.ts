@@ -89,19 +89,18 @@ describe('set_checkin arguments', () => {
 describe('set_checkin registration follows the config block', () => {
   function registryWith(config: ForgeConfig): ToolRegistry {
     const registry = new ToolRegistry();
-    registerAllTools(
-      registry,
-      { get: () => undefined, update: async () => undefined } as unknown as vscode.Memento,
-      { get: async () => undefined } as unknown as vscode.SecretStorage,
-      { provider: 'tavily', secret_key_name: 'audit-key' },
-      {
+    registerAllTools(registry, {
+      workspaceState: { get: () => undefined, update: async () => undefined } as unknown as vscode.Memento,
+      secrets: { get: async () => undefined } as unknown as vscode.SecretStorage,
+      searchConfig: { provider: 'tavily', secret_key_name: 'audit-key' },
+      indexManager: {
         search: async () => [],
         isEnabled: () => true,
-      } as unknown as IndexManager,
-      new UserQuestionService(),
-      new UserNotificationService(),
-      () => config,
-    );
+        } as unknown as IndexManager,
+      questions: new UserQuestionService(),
+      notifications: new UserNotificationService(),
+      getConfig: () => config,
+    });
     return registry;
   }
 

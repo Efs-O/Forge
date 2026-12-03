@@ -35,13 +35,13 @@ afterEach(() => {
 
 function progressRig(canDeliver = true) {
   const channel = new FakeRemoteChannel();
-  const progress = new RemoteAgentProgress(
+  const progress = new RemoteAgentProgress({
     channel,
-    new AbortController().signal,
-    () => canDeliver,
-    3_900,
-    1_000,
-  );
+    signal: new AbortController().signal,
+    canDeliver: () => canDeliver,
+    maxMessageChars: 3_900,
+    editIntervalMs: 1_000,
+  });
   return { channel, progress };
 }
 

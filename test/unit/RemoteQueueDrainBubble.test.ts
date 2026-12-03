@@ -88,16 +88,15 @@ async function drainWith(
   // A 0 ms edit interval: a test that wants the streamed words on screen has to
   // let the throttle fire inside the turn, and one that has no events is
   // unaffected by it.
-  const progress = new RemoteAgentProgress(
+  const progress = new RemoteAgentProgress({
     channel,
     signal,
-    () => true,
-    3_900,
-    0,
-    undefined,
+    canDeliver: () => true,
+    maxMessageChars: 3_900,
+    editIntervalMs: 0,
     armAfter,
-    CLOCK_INTERVAL_MS,
-  );
+    clockIntervalMs: CLOCK_INTERVAL_MS,
+  });
   const host = {
     getAgentLink: vi.fn(() => undefined),
     askAgent: vi.fn(
@@ -129,9 +128,14 @@ async function drainWith(
     }),
   } as unknown as ForgeHostFacade;
 
-  const outbox = new RemoteOutboxDelivery(channel, state, 12_000, signal, 1_000, undefined, () =>
-    canDeliver(),
-  );
+  const outbox = new RemoteOutboxDelivery({
+    channel,
+    store: state,
+    maxMessageChars: 12_000,
+    signal,
+    retryDelayMs: 1_000,
+    canDeliver: () => canDeliver(),
+  });
   const deps = {
     signal,
     channel,
@@ -213,7 +217,13 @@ describe('queue drain status bubble', () => {
     );
     const channel = new FakeRemoteChannel('telegram');
     const signal = new AbortController().signal;
-    const progress = new RemoteAgentProgress(channel, signal, () => true, 3_900, 0);
+    const progress = new RemoteAgentProgress({
+      channel,
+      signal,
+      canDeliver: () => true,
+      maxMessageChars: 3_900,
+      editIntervalMs: 0,
+    });
     const loaded: RemoteRequestRecord['attachments'][] = [];
     const received: Array<unknown[] | undefined> = [];
     const host = {
@@ -229,7 +239,12 @@ describe('queue drain status bubble', () => {
         streamingConversationIds: [],
       }),
     } as unknown as ForgeHostFacade;
-    const outbox = new RemoteOutboxDelivery(channel, state, 3_900, signal);
+    const outbox = new RemoteOutboxDelivery({
+      channel,
+      store: state,
+      maxMessageChars: 3_900,
+      signal,
+    });
     const attachmentStore = {
       load: async (references: NonNullable<RemoteRequestRecord['attachments']>) => {
         loaded.push(references);
@@ -306,7 +321,12 @@ describe('queue drain status bubble', () => {
     const state = await store();
     const channel = new FakeRemoteChannel('telegram');
     const signal = new AbortController().signal;
-    const outbox = new RemoteOutboxDelivery(channel, state, 12_000, signal);
+    const outbox = new RemoteOutboxDelivery({
+      channel,
+      store: state,
+      maxMessageChars: 12_000,
+      signal,
+    });
     const sendProgress = channel.sendProgress.bind(channel);
     const first = (await sendProgress('chat-1', 'Working'))!;
     let fail = true;

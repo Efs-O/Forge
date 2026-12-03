@@ -48,16 +48,14 @@ export async function createTelegramContactFixture(options: {
   const host = {
     runContactPrompt: vi.fn(options.run ?? (async () => 'Γεια σου!')),
   };
-  const service = new TelegramContactService(
+  const service = new TelegramContactService({
     channel,
     auth,
-    contacts,
-    host as unknown as ForgeHostFacade,
-    new ContactInstructionsLoader(directory),
-    undefined,
-    undefined,
-    0,
-  );
+    store: contacts,
+    host: host as unknown as ForgeHostFacade,
+    instructions: new ContactInstructionsLoader(directory),
+    burstWindowMs: 0,
+  });
   const fixture: TelegramContactFixture = {
     directory,
     service,

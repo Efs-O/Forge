@@ -177,23 +177,14 @@ function registryFor(media: Record<string, unknown> | undefined): ToolRegistry {
     search: async () => [],
     isEnabled: () => true,
   } as unknown as IndexManager;
-  registerAllTools(
-    registry,
+  registerAllTools(registry, {
     workspaceState,
     secrets,
-    undefined,
     indexManager,
-    new UserQuestionService(),
-    new UserNotificationService(),
-    () => configWith(media),
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    { adaptersDir: '/ext/resources/media', lifecycle: DEPS.lifecycle },
-  );
+    questions: new UserQuestionService(),
+    notifications: new UserNotificationService(),
+    getConfig: () => configWith(media),
+    mediaTools: { adaptersDir: '/ext/resources/media', lifecycle: DEPS.lifecycle },
+  });
   return registry;
 }

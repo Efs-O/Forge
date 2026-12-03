@@ -78,23 +78,31 @@ export function hasDelegationTools(definitions: readonly ToolDefinition[]): bool
   );
 }
 
-export function buildTemplateContext(
-  config: ForgeConfig,
-  forgeLoader: ForgeInstructionsSource | undefined,
-  activeFile: string | undefined,
+/** The optional inputs one template render reads: the frozen per-conversation
+ *  blocks, the folder pair a work-folder chat renders against, and whether the
+ *  workspace counts as the project root. */
+export interface TemplateContextOptions {
   /** A full turn passes its turn-start snapshot; omitted, it is read now. */
-  projectRoot?: boolean,
+  projectRoot?: boolean | undefined;
   /** The conversation's frozen skills catalog; absent means no block at all. */
-  skillsCatalog?: string,
+  skillsCatalog?: string | undefined;
   /**
    * The conversation's frozen tips block (`codingTipsPin.ts`), never a live read:
    * the table is the one instruction file an agent edits mid-turn, and a live read
    * would rewrite the prompt head on the next tool round.
    */
-  codingTips?: string,
-  workFolder?: string,
-  windowRoot?: string,
+  codingTips?: string | undefined;
+  workFolder?: string | undefined;
+  windowRoot?: string | undefined;
+}
+
+export function buildTemplateContext(
+  config: ForgeConfig,
+  forgeLoader: ForgeInstructionsSource | undefined,
+  activeFile: string | undefined,
+  options: TemplateContextOptions = {},
 ): Record<string, string> {
+  const { projectRoot, skillsCatalog, codingTips, workFolder, windowRoot } = options;
   const ctx: Record<string, string> = {};
   // `activeFile` is deliberately NOT a template variable any more. Rendering it
   // into the system prompt put volatile state at the prompt head, and one

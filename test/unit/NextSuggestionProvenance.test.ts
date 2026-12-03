@@ -143,7 +143,8 @@ describe('explicit pre-commit suggestion provenance', () => {
       : runLocalProviderTurn(ctx, request));
     expect(result.kind).toBe('completed');
     expect(commit).toHaveBeenCalledOnce();
-    expect(run.mock.calls[0]?.[10]).toBe(expected);
+    // The request object is the only argument now; `nextSuggestion` sits on it.
+    expect(run.mock.calls[0]?.[0]?.nextSuggestion).toBe(expected);
   }
   it('flag off and CLI provider always win', () => {
     expect(nextSuggestionEligible(false, { name: 'm' }, 'c', { ownerAuthored: true })).toBe(false);
@@ -174,19 +175,19 @@ describe('explicit pre-commit suggestion provenance', () => {
         hitRoundCap: false,
       };
     });
-    await makeRunModelTurn(() => ({}) as TurnServices, run)(
-      async () => 'http://localhost:0',
+    await makeRunModelTurn(() => ({}) as TurnServices, run)({
+      resolveBaseUrl: async () => 'http://localhost:0',
       conv,
-      { name: 'm' },
-      undefined,
-      new AbortController(),
-      vi.fn(),
-      undefined,
-      {} as never,
-      undefined,
-      undefined,
-      true,
-    );
+      model: { name: 'm' },
+      activeFile: undefined,
+      ctrl: new AbortController(),
+      postC: vi.fn(),
+      apiKey: undefined,
+      checkpoint: {} as never,
+      withQuestionWait: undefined,
+      getApiKey: undefined,
+      nextSuggestion: true,
+    });
     expect(run).toHaveBeenCalledOnce();
   });
   it.each([false, true])(
@@ -217,27 +218,27 @@ describe('explicit pre-commit suggestion provenance', () => {
         createdAt: 12,
       });
       if (reserved)
-        expect(tell).toHaveBeenCalledExactlyOnceWith(
-          'c',
-          'owner asks',
-          false,
-          'tell',
-          12,
-          undefined,
-          true,
-        );
+        expect(tell).toHaveBeenCalledExactlyOnceWith({
+          conversationId: 'c',
+          text: 'owner asks',
+          internal: false,
+          tellId: 'tell',
+          createdAt: 12,
+          origin: undefined,
+          ownerAuthored: true,
+        });
       else
-        expect(send).toHaveBeenCalledExactlyOnceWith(
-          'owner asks',
-          undefined,
-          'c',
-          false,
-          false,
-          12,
-          undefined,
-          undefined,
-          true,
-        );
+        expect(send).toHaveBeenCalledExactlyOnceWith({
+          text: 'owner asks',
+          attachments: undefined,
+          conversationId: 'c',
+          echoPrompt: false,
+          internal: false,
+          createdAt: 12,
+          onAdmitted: undefined,
+          origin: undefined,
+          ownerAuthored: true,
+        });
     },
   );
   it('does not mix an owner tell with an unclassified tell', () => {

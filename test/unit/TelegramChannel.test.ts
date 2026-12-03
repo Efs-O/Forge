@@ -1797,7 +1797,13 @@ describe('TelegramChannel — progress bubble', () => {
       }) as typeof fetch,
     });
     await channel.start(abort.signal);
-    const progress = new RemoteAgentProgress(channel, abort.signal, () => true, 3_900, 0);
+    const progress = new RemoteAgentProgress({
+      channel,
+      signal: abort.signal,
+      canDeliver: () => true,
+      maxMessageChars: 3_900,
+      editIntervalMs: 0,
+    });
 
     const bubble = await openProgressBubble(
       channel,

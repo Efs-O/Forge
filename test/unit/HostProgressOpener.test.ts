@@ -15,7 +15,13 @@ function rig(options: {
 } = {}) {
   const channel = new FakeRemoteChannel();
   const signal = new AbortController().signal;
-  const progress = new RemoteAgentProgress(channel, signal, () => true, 3_900, 0);
+  const progress = new RemoteAgentProgress({
+    channel,
+    signal,
+    canDeliver: () => true,
+    maxMessageChars: 3_900,
+    editIntervalMs: 0,
+  });
   const opener = new HostProgressOpener({
     channel,
     signal,
@@ -115,7 +121,13 @@ describe('HostProgressOpener', () => {
   it('reconsiders on the next turn after a turn nobody was listening to', async () => {
     const channel = new FakeRemoteChannel();
     const signal = new AbortController().signal;
-    const progress = new RemoteAgentProgress(channel, signal, () => true, 3_900, 0);
+    const progress = new RemoteAgentProgress({
+      channel,
+      signal,
+      canDeliver: () => true,
+      maxMessageChars: 3_900,
+      editIntervalMs: 0,
+    });
     let chatId: string | undefined;
     const opener = new HostProgressOpener({
       channel,
@@ -139,7 +151,13 @@ describe('HostProgressOpener', () => {
   it('starts watching mid-turn when a chat is paired after the turn began', async () => {
     const channel = new FakeRemoteChannel();
     const signal = new AbortController().signal;
-    const progress = new RemoteAgentProgress(channel, signal, () => true, 3_900, 0);
+    const progress = new RemoteAgentProgress({
+      channel,
+      signal,
+      canDeliver: () => true,
+      maxMessageChars: 3_900,
+      editIntervalMs: 0,
+    });
     let chatId: string | undefined;
     const opener = new HostProgressOpener({ channel, signal, progress, target: () => chatId, canDeliver: async () => true });
     opener.handle(token('before pairing'));
@@ -230,7 +248,13 @@ describe('HostProgressOpener', () => {
   it('stops streaming to a chat switched to another conversation mid-turn', async () => {
     const channel = new FakeRemoteChannel();
     const signal = new AbortController().signal;
-    const progress = new RemoteAgentProgress(channel, signal, () => true, 3_900, 0);
+    const progress = new RemoteAgentProgress({
+      channel,
+      signal,
+      canDeliver: () => true,
+      maxMessageChars: 3_900,
+      editIntervalMs: 0,
+    });
     let chatId: string | undefined = 'chat-1';
     const opener = new HostProgressOpener({ channel, signal, progress, target: () => chatId, canDeliver: async () => true });
     opener.handle(status('Running tests…'));
@@ -252,7 +276,13 @@ describe('HostProgressOpener', () => {
   it('moves to the chat that now follows the conversation', async () => {
     const channel = new FakeRemoteChannel();
     const signal = new AbortController().signal;
-    const progress = new RemoteAgentProgress(channel, signal, () => true, 3_900, 0);
+    const progress = new RemoteAgentProgress({
+      channel,
+      signal,
+      canDeliver: () => true,
+      maxMessageChars: 3_900,
+      editIntervalMs: 0,
+    });
     let chatId = 'chat-1';
     const opener = new HostProgressOpener({ channel, signal, progress, target: () => chatId, canDeliver: async () => true });
     opener.handle(status('Running tests…'));

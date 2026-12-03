@@ -222,13 +222,13 @@ export class AgentLoop {
       lookup: (id) => this.conversationLookup?.(id),
       onTranscriptChanged: (convId) => this.onTranscriptChanged?.(convId),
     });
-    this.toolDispatch = new ToolDispatch(
+    this.toolDispatch = new ToolDispatch({
       toolRegistry,
       checkpoints,
       codeLens,
       failureTracker,
       post,
-      (name, detail, isDangerous, convId, signal, options) =>
+      requestApproval: (name, detail, isDangerous, convId, signal, options) =>
         // The sixth argument is the whole gate: `gateKind`, the card's own
         // reason and the decline alternative. Written with five parameters
         // against `ToolDispatch`'s six-parameter signature, this adapter type-checks
@@ -240,7 +240,7 @@ export class AgentLoop {
       diffDecorations,
       // Built above, next to the queue that answers the click it offers.
       chatRuleApproval,
-    );
+    });
     this.services = buildTurnServices({
       pool,
       getConfig,

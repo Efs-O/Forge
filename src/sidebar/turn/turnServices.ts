@@ -15,7 +15,7 @@ import type { MidTurnDrainResult } from '../../agent/MidTurnInbox';
 import type { ModelTurnRequest } from './ModelTurn';
 import type { ToolCallingLoopResult } from '../../agent/ToolCallingLoop';
 import type { IBackendPool } from '../../backend/BackendPool';
-import type { CheckpointStack, CheckpointSession } from '../../checkpoint/CheckpointStack';
+import type { CheckpointStack } from '../../checkpoint/CheckpointStack';
 import type { RuntimeModelCapabilities } from '../../backend/ModelCapabilities';
 import type { ToolRegistry } from '../../tools/ToolRegistry';
 import type { ToolFailureTracker } from '../../tools/StripTools';
@@ -33,7 +33,6 @@ import type { LiveStreamMeter } from '../LiveStreamMeter';
 import type { CheckinStage } from '../../agent/elapsedTimeNote';
 import type { RequestOfferedListener } from '../../sessions/requestFingerprint';
 import type { RequestCapture } from '../../sessions/requestStats';
-import type { QuestionWaitRunner } from '../../tools/toolContract';
 
 export interface AgentLoopTurnDependencies {
   cliSessions?: CliSessionRegistry;
@@ -94,19 +93,9 @@ export interface TurnServices {
     attachments?: AttachmentData[],
     options?: UserPromptOptions,
   ) => void;
-  runModelTurn: (
-    resolveBaseUrl: () => Promise<string>,
-    conv: ConversationRuntime,
-    model: ModelConfig,
-    activeFile: string | undefined,
-    ctrl: AbortController,
-    postC: (msg: HostToWebview) => void,
-    apiKey: string | undefined,
-    checkpoint: CheckpointSession,
-    withQuestionWait?: QuestionWaitRunner,
-    getApiKey?: () => string | undefined,
-    nextSuggestion?: boolean,
-  ) => Promise<ToolCallingLoopResult>;
+  /** The same `ModelTurnRequest` `runModelTurn` itself takes — one object, so
+   *  the wiring side and the turn side cannot drift apart by argument order. */
+  runModelTurn: (request: ModelTurnRequest) => Promise<ToolCallingLoopResult>;
   waitForCancelledTurns: () => Promise<void>;
   /** Associates an out-of-band model request with its owning conversation when
    * one exists, so that tab's Stop action can abort it. */
@@ -115,40 +104,15 @@ export interface TurnServices {
 }
 
 /**
- * Adapt `runModelTurn`'s positional signature to the options object the turn
- * module takes. `getServices` is called late: the services object holds this
+ * Hand `runModelTurn` the services object it needs, which it cannot capture
+ * itself: `getServices` is called late because the services object holds this
  * very function, so it cannot be captured while it is still being built.
  */
 export function makeRunModelTurn(
   getServices: () => TurnServices,
   run: (services: TurnServices, options: ModelTurnRequest) => Promise<ToolCallingLoopResult>,
 ): TurnServices['runModelTurn'] {
-  return (
-    resolveBaseUrl,
-    conv,
-    model,
-    activeFile,
-    ctrl,
-    postC,
-    apiKey,
-    checkpoint,
-    withQuestionWait,
-    getApiKey,
-    nextSuggestion,
-  ) =>
-    run(getServices(), {
-      resolveBaseUrl,
-      conv,
-      model,
-      activeFile,
-      ctrl,
-      postC,
-      ...(apiKey ? { apiKey } : {}),
-      checkpoint,
-      ...(withQuestionWait ? { withQuestionWait } : {}),
-      ...(getApiKey ? { getApiKey } : {}),
-      ...(nextSuggestion ? { nextSuggestion: true } : {}),
-    });
+  return (request) => run(getServices(), request);
 }
 
 /** The mid-turn tell hooks, registered after construction. */

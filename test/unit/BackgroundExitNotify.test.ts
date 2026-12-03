@@ -104,12 +104,41 @@ describe('background shell exit notification', () => {
     const addTell = vi.fn();
     const send = vi.fn();
     const log = vi.fn();
-    routeSidebarPrompt('notice', { conversationId: 'chat', tellId: 'chip-1' }, 'active', () => true, addTell, send);
-    expect(addTell).toHaveBeenCalledWith('chat', 'notice', false, 'chip-1', undefined);
+    routeSidebarPrompt('notice', {
+      target: { conversationId: 'chat', tellId: 'chip-1' },
+      activeConversationId: 'active',
+      isReserved: () => true,
+      addTell,
+      send,
+    });
+    expect(addTell).toHaveBeenCalledWith({
+      conversationId: 'chat',
+      text: 'notice',
+      internal: false,
+      tellId: 'chip-1',
+      createdAt: undefined,
+      origin: undefined,
+    });
     deliverBackgroundExitNotice(notice, () => true, (text, id, echo, internal) => {
-      routeSidebarPrompt(text, { conversationId: id }, 'active', () => false, addTell, send, echo, internal);
+      routeSidebarPrompt(text, {
+        target: { conversationId: id },
+        activeConversationId: 'active',
+        isReserved: () => false,
+        addTell,
+        send,
+        echoPrompt: echo,
+        internal,
+      });
     }, log);
-    expect(send).toHaveBeenCalledWith(expect.stringContaining('not a message from the user'), undefined, 'chat', false, true);
+    expect(send).toHaveBeenCalledWith(
+      expect.objectContaining({
+        text: expect.stringContaining('not a message from the user'),
+        attachments: undefined,
+        conversationId: 'chat',
+        echoPrompt: false,
+        internal: true,
+      }),
+    );
     deliverBackgroundExitNotice(notice, () => false, send, log);
     expect(send).toHaveBeenCalledTimes(1);
     expect(log).toHaveBeenCalledOnce();
@@ -132,32 +161,51 @@ describe('background shell exit notification', () => {
     // Idle chat: the notice becomes a turn of its own.
     deliverBackgroundExitNotice(notice, () => true, (text, id, echo, internal, origin) => {
       routed = origin;
-      routeSidebarPrompt(text, { conversationId: id }, 'active', () => false, addTell, send, echo, internal, origin);
+      routeSidebarPrompt(text, {
+        target: { conversationId: id },
+        activeConversationId: 'active',
+        isReserved: () => false,
+        addTell,
+        send,
+        echoPrompt: echo,
+        internal,
+        origin,
+      });
     }, vi.fn());
     expect(routed).toEqual(marker);
     expect(send).toHaveBeenLastCalledWith(
-      expect.stringContaining('not a message from the user'),
-      undefined,
-      'chat',
-      false,
-      true,
-      undefined,
-      undefined,
-      marker,
+      expect.objectContaining({
+        text: expect.stringContaining('not a message from the user'),
+        attachments: undefined,
+        conversationId: 'chat',
+        echoPrompt: false,
+        internal: true,
+        createdAt: undefined,
+        origin: marker,
+      }),
     );
     // Busy chat: it waits as a tell, which carries the same marker onward.
     send.mockClear();
     deliverBackgroundExitNotice(notice, () => true, (text, id, echo, internal, origin) => {
-      routeSidebarPrompt(text, { conversationId: id }, 'active', () => true, addTell, send, echo, internal, origin);
+      routeSidebarPrompt(text, {
+        target: { conversationId: id },
+        activeConversationId: 'active',
+        isReserved: () => true,
+        addTell,
+        send,
+        echoPrompt: echo,
+        internal,
+        origin,
+      });
     }, vi.fn());
     expect(send).not.toHaveBeenCalled();
     expect(addTell).toHaveBeenLastCalledWith(
-      'chat',
-      expect.stringContaining('not a message from the user'),
-      true,
-      undefined,
-      undefined,
-      marker,
+      expect.objectContaining({
+        conversationId: 'chat',
+        text: expect.stringContaining('not a message from the user'),
+        internal: true,
+        origin: marker,
+      }),
     );
   });
 

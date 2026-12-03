@@ -102,18 +102,19 @@ export class RemoteRuntime {
       options.notifyLocal(`Forge remote compaction notification failed: ${message}`),
     );
     this.deps = this.controllerOptionsDeps();
-    this.manager = new RemoteTransportManager(
+    this.manager = new RemoteTransportManager({
       options,
-      this.store,
-      this.auth,
-      this.audit,
-      this.deps,
-      (event, controller) => this.compactionBuffers.onCompactionEvent(event, controller),
-      (controller, conversationId) =>
+      store: this.store,
+      auth: this.auth,
+      audit: this.audit,
+      controllerOptionsDeps: this.deps,
+      onCompaction: (event, controller) =>
+        this.compactionBuffers.onCompactionEvent(event, controller),
+      onBeforeConversationNotify: (controller, conversationId) =>
         this.compactionBuffers.beforeConversationNotify(controller, conversationId),
-      (controller) => this.compactionBuffers.onTransportStopped(controller),
-      () => this.notifyStatus(),
-    );
+      onTransportStopped: (controller) => this.compactionBuffers.onTransportStopped(controller),
+      notifyStatus: () => this.notifyStatus(),
+    });
     const { coordinator, handoff, windowWatch } = buildRemoteRuntimeHandoff({
       options,
       storePath,

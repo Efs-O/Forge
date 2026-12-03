@@ -15,16 +15,21 @@ function makeWake(reserved: boolean, openerOpen = true) {
   const inbox = new MidTurnInbox();
   let tellNumber = 0;
   const addTell = vi.fn(
-    (
-      id: string,
-      text: string,
-      internal?: boolean,
-      tellId?: string,
-      _createdAt?: number,
-      origin?: Parameters<typeof inbox.add>[1]['origin'],
-    ) => {
+    ({
+      conversationId,
+      text,
+      internal,
+      tellId,
+      origin,
+    }: {
+      conversationId: string;
+      text: string;
+      internal?: boolean;
+      tellId?: string;
+      origin?: Parameters<typeof inbox.add>[1]['origin'];
+    }) => {
       tellNumber += 1;
-      inbox.add(id, {
+      inbox.add(conversationId, {
         id: tellId ?? `tell-${tellNumber}`,
         text,
         ...(internal ? { internal: true } : {}),
@@ -82,12 +87,12 @@ describe('worker chat turn-end wake', () => {
 
       expect(h.addTell).toHaveBeenCalledOnce();
       expect(h.addTell).toHaveBeenCalledWith(
-        h.opener.id,
-        expect.stringContaining('Compiler worker'),
-        true,
-        undefined,
-        undefined,
-        { kind: 'worker-wake', workerId: h.worker.id },
+        expect.objectContaining({
+          conversationId: h.opener.id,
+          text: expect.stringContaining('Compiler worker'),
+          internal: true,
+          origin: { kind: 'worker-wake', workerId: h.worker.id },
+        }),
       );
       const [tell] = h.inbox.takeUndelivered(h.opener.id);
       expect(tell?.text).toContain(h.worker.id);
@@ -104,14 +109,14 @@ describe('worker chat turn-end wake', () => {
 
     expect(h.send).toHaveBeenCalledOnce();
     expect(h.send).toHaveBeenCalledWith(
-      expect.stringContaining('Compiler worker'),
-      undefined,
-      h.opener.id,
-      false,
-      true,
-        undefined,
-        undefined,
-        { kind: 'worker-wake', workerId: h.worker.id },
+      expect.objectContaining({
+        text: expect.stringContaining('Compiler worker'),
+        attachments: undefined,
+        conversationId: h.opener.id,
+        echoPrompt: false,
+        internal: true,
+        origin: { kind: 'worker-wake', workerId: h.worker.id },
+      }),
     );
     expect(h.addTell).not.toHaveBeenCalled();
   });

@@ -6,13 +6,12 @@ import type { ChatMessage, ToolCall } from '../../llm/types';
 import type { CheckpointStack } from '../../checkpoint/CheckpointStack';
 import type { CheckpointSession } from '../../checkpoint/CheckpointStack';
 import type { KeepUndoCodeLensProvider } from '../KeepUndoCodeLens';
-import type { RegisteredTool, ToolHandlerResult, ToolPermission } from '../../tools/ToolRegistry';
+import type { RegisteredTool, ToolHandlerResult } from '../../tools/ToolRegistry';
 import { ToolApprovalRefusal } from '../../tools/toolContract';
 import { ToolRegistry } from '../../tools/ToolRegistry';
 import { repairTrailingPathSpace, trailingPathSpaceNote } from '../../tools/pathArgTrim';
 import { jsonArgumentRepairNote } from '../../tools/jsonArgumentRepair';
 import { ToolFailureTracker } from '../../tools/StripTools';
-import type { ToolBudget } from '../../tools/ToolBudget';
 import type { DiffDecorations } from '../DiffDecorations';
 import { resolveWorkspacePath } from '../../util/WorkspacePaths';
 import { capDisplayText } from '../../tools/resultCap';
@@ -24,7 +23,6 @@ import {
   resultLabel,
   touchedFilePath,
 } from '../../tools/toolResultView';
-import type { PlanItem } from '../conversation/sessionTypes';
 import type { QuestionAnswerRecord } from '../../util/questionAnswers';
 import type { ChatRuleApproval } from '../approval/chatRuleApproval';
 import { getLogger } from '../../util/logger';
@@ -56,8 +54,6 @@ import {
   toolResultMessage,
   toolResultQuestionRecord,
   toolResultText,
-  type RecordedFileDiff,
-  type ToolDispatchModelContext,
   type ToolDispatchRoundContext,
 } from './toolDispatchTypes';
 import { preflightToolCall } from './toolCallPreflight';
@@ -78,42 +74,70 @@ interface InternalToolDispatchOptions {
   effects?: ToolDispatchEffects;
 }
 
+/** What a `ToolDispatch` is built from: the registry and checkpoint stack it
+ *  writes through, the approval route, and the two display hooks. */
+export interface ToolDispatchDeps {
+  toolRegistry: ToolRegistry;
+  checkpoints: CheckpointStack;
+  codeLens: KeepUndoCodeLensProvider;
+  failureTracker: ToolFailureTracker;
+  post: (msg: HostToWebview) => void;
+  requestApproval: (
+    toolName: string,
+    detail: string,
+    isDangerous?: boolean,
+    convId?: string,
+    signal?: AbortSignal,
+    options?: ToolApprovalCallOptions,
+  ) => Promise<ToolApprovalOutcome>;
+  diffDecorations: DiffDecorations;
+  /** A chat rule that already covers this call answers it before the card opens,
+   *  and says which key covered it. Absent: chat rules are never consulted. */
+  chatRuleApproval?: ChatRuleApproval | undefined;
+}
+
 export class ToolDispatch {
-  constructor(
-    private readonly toolRegistry: ToolRegistry,
-    private readonly checkpoints: CheckpointStack,
-    private readonly codeLens: KeepUndoCodeLensProvider,
-    private readonly failureTracker: ToolFailureTracker,
-    private readonly post: (msg: HostToWebview) => void,
-    private readonly requestApproval: (
-      toolName: string,
-      detail: string,
-      isDangerous?: boolean,
-      convId?: string,
-      signal?: AbortSignal,
-      options?: ToolApprovalCallOptions,
-    ) => Promise<ToolApprovalOutcome>,
-    private readonly diffDecorations: DiffDecorations,
-    /** A chat rule that already covers this call answers it before the card opens,
-     *  and says which key covered it. Absent: chat rules are never consulted. */
-    private readonly chatRuleApproval?: ChatRuleApproval,
-  ) {}
+  private readonly toolRegistry: ToolRegistry;
+  private readonly checkpoints: CheckpointStack;
+  private readonly codeLens: KeepUndoCodeLensProvider;
+  private readonly failureTracker: ToolFailureTracker;
+  private readonly post: (msg: HostToWebview) => void;
+  private readonly requestApproval: ToolDispatchDeps['requestApproval'];
+  private readonly diffDecorations: DiffDecorations;
+  private readonly chatRuleApproval?: ChatRuleApproval | undefined;
+
+  constructor(deps: ToolDispatchDeps) {
+    this.toolRegistry = deps.toolRegistry;
+    this.checkpoints = deps.checkpoints;
+    this.codeLens = deps.codeLens;
+    this.failureTracker = deps.failureTracker;
+    this.post = deps.post;
+    this.requestApproval = deps.requestApproval;
+    this.diffDecorations = deps.diffDecorations;
+    this.chatRuleApproval = deps.chatRuleApproval;
+  }
 
   async dispatch(
     toolCalls: ToolCall[],
-    allowed: Set<ToolPermission>,
-    messages: ChatMessage[],
-    convId?: string,
-    signal?: AbortSignal,
-    checkpoint?: CheckpointSession,
-    budget?: ToolBudget,
-    recordFileDiff?: (diff: RecordedFileDiff) => void,
-    unavailableTools?: ReadonlyMap<string, string>,
-    setPlan?: (items: PlanItem[]) => void,
-    tellArrived?: (callback: () => void) => () => void,
-    modelContext?: ToolDispatchModelContext,
-    internal?: InternalToolDispatchOptions,
+    options: ToolDispatchRoundContext & {
+      messages: ChatMessage[];
+      internal?: InternalToolDispatchOptions;
+    },
   ): Promise<void> {
+    const {
+      allowed,
+      messages,
+      convId,
+      signal,
+      checkpoint,
+      budget,
+      recordFileDiff,
+      unavailableTools,
+      setPlan,
+      tellArrived,
+      modelContext,
+      internal,
+    } = options;
     const effects = internal?.effects ?? {
       messages,
       post: this.post,
@@ -136,10 +160,9 @@ export class ToolDispatch {
       approval?: CachedToolApproval,
       bufferedEffects?: BufferedToolDispatchEffects,
     ): Promise<void> =>
-      this.dispatch(
-        [call],
+      this.dispatch([call], {
         allowed,
-        bufferedEffects?.messages ?? messages,
+        messages: bufferedEffects?.messages ?? messages,
         convId,
         signal,
         checkpoint,
@@ -149,23 +172,22 @@ export class ToolDispatch {
         setPlan,
         tellArrived,
         modelContext,
-        {
+        internal: {
           skipParallel: true,
           cachedApproval: approval,
           ...(bufferedEffects ? { effects: bufferedEffects } : {}),
         },
-      );
+      });
     if (!internal?.skipParallel) {
-      await dispatchWithParallelReads(
-        toolCalls,
+      await dispatchWithParallelReads(toolCalls, {
         context,
-        this.toolRegistry,
+        toolRegistry: this.toolRegistry,
         messages,
-        effects.failureTracker,
-        effects.post,
-        dispatchOne,
-        dispatchOne,
-      );
+        failureTracker: effects.failureTracker,
+        post: effects.post,
+        dispatchSerial: dispatchOne,
+        dispatchBuffered: dispatchOne,
+      });
       return;
     }
 

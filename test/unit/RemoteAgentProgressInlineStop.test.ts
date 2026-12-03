@@ -16,7 +16,13 @@ function rig(): {
   channel.removeProgressStopKeyboard = async (chatId) => {
     removed.push(chatId);
   };
-  const progress = new RemoteAgentProgress(channel, new AbortController().signal, () => true, 3_900, 0);
+  const progress = new RemoteAgentProgress({
+    channel,
+    signal: new AbortController().signal,
+    canDeliver: () => true,
+    maxMessageChars: 3_900,
+    editIntervalMs: 0,
+  });
   return { channel, removed, progress };
 }
 

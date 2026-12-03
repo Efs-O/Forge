@@ -7,7 +7,12 @@
 import * as os from 'os';
 import { getLogger } from '../util/logger';
 import { starterUrls } from '../config/modelSchema';
-import { baseUrlWithPort, failureReasonOf, postToStarter } from './RemoteStarterHttp';
+import {
+  baseUrlWithPort,
+  failureReasonOf,
+  postToStarter,
+  type PostToStarterOptions,
+} from './RemoteStarterHttp';
 import {
   allStarterFailedMessage,
   networkFingerprint,
@@ -201,14 +206,14 @@ export class RemoteStarterClient {
     try {
       for (const starter of starters) {
         try {
-          await this.dial(
-            '/release',
-            { client: this.clientLabel },
-            RELEASE_TIMEOUT_MS,
-            undefined,
+          await this.dial({
+            path: '/release',
+            payload: { client: this.clientLabel },
+            timeoutMs: RELEASE_TIMEOUT_MS,
+            signal: undefined,
             starter,
-            undefined,
-          );
+            remote: undefined,
+          });
         } catch (error) {
           // Keep going: a desktop that will not answer one address still has to
           // be told about the others, and every lease is cleared below either
@@ -252,30 +257,17 @@ export class RemoteStarterClient {
       ...call,
       route: options.route,
       preferredStarter: options.preferredStarter,
-      dial: (starter) => this.dial(path, payload, timeoutMs, call.signal, starter, remote),
+      dial: (starter) =>
+        this.dial({ path, payload, timeoutMs, signal: call.signal, starter, remote }),
     });
   }
 
   /** One POST to one address, with this window's fetch and label. The caller
    *  chose the address: this never picks one and never tries another. */
   private dial(
-    path: string,
-    payload: Record<string, unknown>,
-    timeoutMs: number,
-    signal: AbortSignal | undefined,
-    starter: string,
-    remote: { model: string } | undefined,
+    options: Omit<PostToStarterOptions, 'fetchImpl' | 'clientLabel'>,
   ): Promise<Record<string, unknown>> {
-    return postToStarter(
-      this.fetchImpl,
-      path,
-      payload,
-      timeoutMs,
-      signal,
-      starter,
-      remote,
-      this.clientLabel,
-    );
+    return postToStarter({ ...options, fetchImpl: this.fetchImpl, clientLabel: this.clientLabel });
   }
 
   /** Arm the heartbeat for one leased model, at most once per model. It stops by

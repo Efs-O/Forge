@@ -62,16 +62,16 @@ function rig(
       streamingConversationIds: [],
     }),
   } as unknown as ForgeHostFacade;
-  const bridge = new RemoteApprovalBridge(
+  const bridge = new RemoteApprovalBridge({
     channel,
     store,
     auth,
     host,
-    new AbortController().signal,
-    4_000,
-    options.onError,
-    options.cleanup,
-  );
+    signal: new AbortController().signal,
+    maxMessageChars: 4_000,
+    onError: options.onError,
+    cleanup: options.cleanup,
+  });
   bridge.start();
   const gateEvent = (over: {
     waitingForOwner?: boolean;
@@ -145,15 +145,15 @@ function rigWithChannel(channel: RemoteChannel, onError?: (message: string) => v
       streamingConversationIds: [],
     }),
   } as unknown as ForgeHostFacade;
-  const bridge = new RemoteApprovalBridge(
+  const bridge = new RemoteApprovalBridge({
     channel,
     store,
     auth,
     host,
-    new AbortController().signal,
-    4_000,
+    signal: new AbortController().signal,
+    maxMessageChars: 4_000,
     onError,
-  );
+  });
   bridge.start();
   const request = (): void =>
     sink?.requested({
@@ -209,10 +209,23 @@ function workingLineRig() {
     }),
   } as unknown as ForgeHostFacade;
   const signal = new AbortController().signal;
-  const progress = new RemoteAgentProgress(channel, signal, () => true, 4_000, 0);
+  const progress = new RemoteAgentProgress({
+    channel,
+    signal,
+    canDeliver: () => true,
+    maxMessageChars: 4_000,
+    editIntervalMs: 0,
+  });
   progress.begin('c1', 'chat-1', 'message-1', 'remote');
   progress.handle({ conversationId: 'c1', kind: 'narration', text: 'Writing it.' });
-  const bridge = new RemoteApprovalBridge(channel, store, auth, host, signal, 4_000);
+  const bridge = new RemoteApprovalBridge({
+    channel,
+    store,
+    auth,
+    host,
+    signal,
+    maxMessageChars: 4_000,
+  });
   bridge.start(traceWorkingLine(progress, calls));
   const gate = {
     id: 'gate-1',

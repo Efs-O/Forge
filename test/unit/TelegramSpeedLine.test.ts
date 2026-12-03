@@ -110,21 +110,17 @@ describe('the speed line on a Telegram reply', () => {
     expect(stored.text).toBe('the answer');
     expect(stored.speedLine).toBe(LINE);
 
-    const outbox = new RemoteOutboxDelivery(
+    const outbox = new RemoteOutboxDelivery({
       channel,
-      state,
-      12_000,
-      new AbortController().signal,
-      1_000,
-      vi.fn(),
-      async () => true,
-      (_chatId, text) => {
-        spoken.push(text);
-        return Promise.resolve(false);
-      },
-      undefined,
-      5,
-    );
+      store: state,
+      maxMessageChars: 12_000,
+      signal: new AbortController().signal,
+      retryDelayMs: 1_000,
+      onError: vi.fn(),
+      canDeliver: async () => true,
+      speak: (_chatId, text) => { spoken.push(text); return Promise.resolve(false); },
+      maxBacklog: 5,
+    });
     outbox.start();
     await vi.waitFor(() => expect(bodies).toHaveLength(1));
     expect(String(bodies[0]?.['text'])).toBe(`${GAP}the answer\n\n${LINE}`);
@@ -141,18 +137,16 @@ describe('the speed line on a Telegram reply', () => {
       await state.notifyOutbox('telegram', 'chat-1', `message ${String(index)}`, {
         speedLine: LINE,
       });
-    const outbox = new RemoteOutboxDelivery(
-      telegramCapturing(bodies),
-      state,
-      2_000,
-      new AbortController().signal,
-      1_000,
-      vi.fn(),
-      async () => true,
-      undefined,
-      undefined,
-      5,
-    );
+    const outbox = new RemoteOutboxDelivery({
+      channel: telegramCapturing(bodies),
+      store: state,
+      maxMessageChars: 2_000,
+      signal: new AbortController().signal,
+      retryDelayMs: 1_000,
+      onError: vi.fn(),
+      canDeliver: async () => true,
+      maxBacklog: 5,
+    });
     outbox.start();
     // Delivery is one message at a time, so wait for the shape rather than for
     // any early sign of it: the summary plus the newest five in full.

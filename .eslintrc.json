@@ -42,6 +42,16 @@
         "skipBlankLines": true,
         "skipComments": true
       }
+    ],
+    "max-params": [
+      "error",
+      7
+    ],
+    "no-empty": [
+      "error",
+      {
+        "allowEmptyCatch": false
+      }
     ]
   },
   "ignorePatterns": [

@@ -222,13 +222,13 @@ describe('Telegram session reply route', () => {
     });
     if (asked.kind !== 'asked') throw new Error('question was not accepted');
     const channel = new FakeRemoteChannel();
-    const delivery = new RemoteOutboxDelivery(
+    const delivery = new RemoteOutboxDelivery({
       channel,
       store,
-      4000,
-      new AbortController().signal,
-      0,
-    );
+      maxMessageChars: 4000,
+      signal: new AbortController().signal,
+      retryDelayMs: 0,
+    });
     delivery.start();
     await vi.waitFor(() =>
       expect(sessionQuestionForReply(store, 'fake', 'chat-a', 'sent-1')).toBe(asked.questionId),
@@ -305,16 +305,14 @@ describe('Telegram session reply route', () => {
         status: () => ({ conversations: [], requestChains: [], streamingConversationIds: [] }),
       };
       const signal = new AbortController().signal;
-      const progress = new RemoteAgentProgress(
+      const progress = new RemoteAgentProgress({
         channel,
         signal,
-        () => true,
-        3900,
-        1000,
-        undefined,
-        undefined,
-        CLOCK_INTERVAL_MS,
-      );
+        canDeliver: () => true,
+        maxMessageChars: 3900,
+        editIntervalMs: 1000,
+        clockIntervalMs: CLOCK_INTERVAL_MS,
+      });
       await drainRemoteQueue('c1', {
         signal,
         channel,

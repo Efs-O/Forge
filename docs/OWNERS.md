@@ -365,6 +365,7 @@ overlaps with an existing owner, extend the owner instead.
 | Bound-chat workspace file delivery            | `src/remote/remoteFileDelivery.ts`              |
 | Remote transport validation status projection | `src/remote/remoteValidationStatus.ts`          |
 | Inbound admission, queue drain, notifications | `src/remote/RemoteController.ts`                |
+| The optional services a `RemoteController` is built from | `src/remote/remoteControllerServices.ts` |
 | Authenticated text routing priority order     | `src/remote/remoteTextRouting.ts`               |
 | Remote command dependency assembly             | `src/remote/remoteCommandDeps.ts`               |
 | Remote ownership/authentication gate           | `src/remote/remoteAuthGate.ts`                  |
@@ -376,6 +377,7 @@ overlaps with an existing owner, extend the owner instead.
 | TOTP session state + enrollment boundary      | `src/remote/RemoteSessionAuth.ts`               |
 | Prompt held across a TOTP challenge           | `src/remote/RemotePendingPrompt.ts`             |
 | Agent question presented in the remote chat   | `src/remote/RemoteQuestionBridge.ts`            |
+| The channel/store/auth/host a question or approval bridge needs | `src/remote/remoteBridgeDeps.ts` |
 | Pure remote question step state and transitions | `src/remote/RemoteQuestionSteps.ts` |
 | RFC 6238 generation/verification              | `src/remote/RemoteTotp.ts`                      |
 | Durable requests, bindings, cursors, outbox   | `src/remote/RemoteRequestStore.ts`              |

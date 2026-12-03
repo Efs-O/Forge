@@ -81,26 +81,25 @@ function dispatchWith(config: unknown, clankerMode?: () => boolean): ToolDispatc
     recordAutoGate: vi.fn(),
     ...(clankerMode ? { clankerMode } : {}),
   });
-  return new ToolDispatch(
-    registry,
+  return new ToolDispatch({
+    toolRegistry: registry,
     checkpoints,
-    { markPending: vi.fn(), clearPending: vi.fn() } as unknown as KeepUndoCodeLensProvider,
+    codeLens: { markPending: vi.fn(), clearPending: vi.fn() } as unknown as KeepUndoCodeLensProvider,
     failureTracker,
     post,
     requestApproval,
-    { apply: vi.fn() } as unknown as DiffDecorations,
-    chatRules,
-  );
+    diffDecorations: { apply: vi.fn() } as unknown as DiffDecorations,
+    chatRuleApproval: chatRules,
+  });
 }
 
 async function runRemember(dispatch: ToolDispatch, conversationId: string): Promise<ChatMessage[]> {
   const messages: ChatMessage[] = [];
-  await dispatch.dispatch(
-    [makeToolCall('remember', { key: 'lane-note', value: 'a note from the run', description: 'd' })],
-    ALLOWED,
+  await dispatch.dispatch([makeToolCall('remember', { key: 'lane-note', value: 'a note from the run', description: 'd' })], {
+    allowed: ALLOWED,
     messages,
-    conversationId,
-  );
+    convId: conversationId,
+  });
   return messages;
 }
 

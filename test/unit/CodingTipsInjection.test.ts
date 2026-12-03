@@ -158,14 +158,9 @@ describe('loadCodingTips', () => {
     // 60,000 bytes is past MAX_INSTRUCTION_BYTES (48,000): the chain truncates that
     // file, and the tips must arrive whole regardless.
     fs.writeFileSync(path.join(workspace, 'FORGE.md'), 'x'.repeat(60_000), 'utf8');
-    const context = buildTemplateContext(
-      { custom_instructions: '' } as ForgeConfig,
-      { root: workspace, instructionsFor: () => 'x'.repeat(60_000) } as never,
-      undefined,
-      undefined,
-      undefined,
-      loadCodingTips(workspace)?.text,
-    );
+    const context = buildTemplateContext({ custom_instructions: '' } as ForgeConfig, { root: workspace, instructionsFor: () => 'x'.repeat(60_000) } as never, undefined, {
+      codingTips: loadCodingTips(workspace)?.text,
+    });
     expect(context['forgeInstructions']).toHaveLength(60_000);
     expect(context['codingTips']).toContain('a guessed end_line');
   });
@@ -231,14 +226,9 @@ describe('the prompt carries the tips', () => {
 
   it('adds a codingTips block to the template context the request renders with', () => {
     workspace = makeWorkspace(TABLE);
-    const context = buildTemplateContext(
-      config,
-      { root: workspace, instructionsFor: () => undefined } as never,
-      undefined,
-      undefined,
-      undefined,
-      loadCodingTips(workspace)?.text,
-    );
+    const context = buildTemplateContext(config, { root: workspace, instructionsFor: () => undefined } as never, undefined, {
+      codingTips: loadCodingTips(workspace)?.text,
+    });
     expect(typeof context['codingTips']).toBe('string');
     expect(context['codingTips']).toContain('## READ');
   });

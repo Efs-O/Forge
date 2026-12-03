@@ -92,9 +92,9 @@ describe('ToolDispatch parallel read failure handling', () => {
     } as unknown as ToolFailureTracker;
     post = vi.fn();
     requestApproval = vi.fn().mockResolvedValue('approved');
-    dispatch = new ToolDispatch(
+    dispatch = new ToolDispatch({
       toolRegistry,
-      {
+      checkpoints: {
         snapshotBefore: vi.fn(),
         readSnapshotContent: vi.fn(),
         beginTurn: vi.fn(),
@@ -103,13 +103,13 @@ describe('ToolDispatch parallel read failure handling', () => {
         keep: vi.fn(),
         depth: vi.fn().mockReturnValue(0),
         canUndo: vi.fn().mockReturnValue(false),
-      } as unknown as CheckpointStack,
-      { markPending: vi.fn(), clearPending: vi.fn() } as unknown as KeepUndoCodeLensProvider,
+        } as unknown as CheckpointStack,
+      codeLens: { markPending: vi.fn(), clearPending: vi.fn() } as unknown as KeepUndoCodeLensProvider,
       failureTracker,
       post,
       requestApproval,
-      { apply: vi.fn() } as unknown as DiffDecorations,
-    );
+      diffDecorations: { apply: vi.fn() } as unknown as DiffDecorations,
+    });
     messages = [];
   });
 
@@ -130,15 +130,14 @@ describe('ToolDispatch parallel read failure handling', () => {
       }),
     );
 
-    await dispatch.dispatch(
-      [
+    await dispatch.dispatch([
         makeToolCall('grep_search', { query: 'success' }, 'success'),
         makeToolCall('grep_search', { query: 'failure' }, 'failure'),
-      ],
+      ], {
       allowed,
       messages,
-      'failure-order',
-    );
+      convId: 'failure-order',
+    });
 
     expect(completed).toEqual(['failure', 'success']);
     expect(trackerUpdates).toEqual(['reset:failure-order']);
@@ -175,21 +174,23 @@ describe('ToolDispatch parallel read failure handling', () => {
           makeToolCall('read_file', { file_path: '.env' }, 'parked'),
           makeToolCall('list_directory', { path: '.' }, 'listing'),
         ],
-        context,
-        toolRegistry,
-        messages,
-        failureTracker,
-        post,
-        async () => {
-          throw new Error('dispatchSerial must not run here');
-        },
-        async (call, _approval, effects) => {
-          if (call.id === 'parked') {
-            // Leave both calls in the queue until the round-ending drain.
-            await pause(20);
-            throw new Error('the parked call failed');
-          }
-          effects.messages.push({ role: 'tool', tool_call_id: call.id, content: 'entries' });
+        {
+          context,
+          toolRegistry,
+          messages,
+          failureTracker,
+          post,
+          dispatchSerial: async () => {
+            throw new Error('dispatchSerial must not run here');
+          },
+          dispatchBuffered: async (call, _approval, effects) => {
+            if (call.id === 'parked') {
+              // Leave both calls in the queue until the round-ending drain.
+              await pause(20);
+              throw new Error('the parked call failed');
+            }
+            effects.messages.push({ role: 'tool', tool_call_id: call.id, content: 'entries' });
+          },
         },
       ),
     ).rejects.toThrow('the parked call failed');

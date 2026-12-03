@@ -167,7 +167,9 @@ describe('buildSessionSyncMessage transcript scope', () => {
   });
 
   it('ships only the active transcript, never the background tabs or history', () => {
-    const msg = buildSessionSyncMessage(session(), new Set(), () => 0) as {
+    const msg = buildSessionSyncMessage(session(), new Set(), {
+      sessionActiveMs: () => 0,
+    }) as {
       messagesById: Record<string, unknown>;
       tabs: unknown[];
       history: unknown[];
@@ -184,13 +186,17 @@ describe('buildSessionSyncMessage transcript scope', () => {
     const sidebar = session();
     sidebar.conversations[0]!.clanker = true;
 
-    const msg = buildSessionSyncMessage(sidebar, new Set(), () => 0);
+    const msg = buildSessionSyncMessage(sidebar, new Set(), {
+      sessionActiveMs: () => 0,
+    });
 
     expect(msg.tabs.find((tab) => tab.id === 'a')?.clanker).toBe(true);
   });
 
   it('also ships a streaming tab, which has tool rows to reconcile while hidden', () => {
-    const msg = buildSessionSyncMessage(session(), new Set(['c']), () => 0) as {
+    const msg = buildSessionSyncMessage(session(), new Set(['c']), {
+      sessionActiveMs: () => 0,
+    }) as {
       messagesById: Record<string, unknown>;
     };
 
@@ -200,7 +206,9 @@ describe('buildSessionSyncMessage transcript scope', () => {
   it('always includes the active id, so the webview can never be shown a tab it has no rows for', () => {
     const s = session();
     s.activeConversationId = 'b';
-    const msg = buildSessionSyncMessage(s, new Set(), () => 0) as {
+    const msg = buildSessionSyncMessage(s, new Set(), {
+      sessionActiveMs: () => 0,
+    }) as {
       activeId: string;
       messagesById: Record<string, unknown>;
     };
@@ -228,16 +236,12 @@ describe('buildSessionSyncMessage phone badge', () => {
   const syncWith = (
     originChannelOf?: (conversationId: string) => string | undefined,
   ): { tabs: Stamped[]; history: Stamped[]; archived: Stamped[] } =>
-    buildSessionSyncMessage(
-      phoneSession(),
-      new Set<string>(),
-      () => 0,
-      undefined,
-      new Set<string>(),
-      [archivedRow('gone')],
-      undefined,
+    buildSessionSyncMessage(phoneSession(), new Set<string>(), {
+      sessionActiveMs: () => 0,
+      waitingIds: new Set<string>(),
+      archived: [archivedRow('gone')],
       originChannelOf,
-    ) as { tabs: Stamped[]; history: Stamped[]; archived: Stamped[] };
+    }) as { tabs: Stamped[]; history: Stamped[]; archived: Stamped[] };
 
   it('stamps the phone channel on the open tab, the closed chat and the archived row alike', () => {
     const msg = syncWith((id) =>
@@ -284,18 +288,17 @@ describe('buildSessionSyncMessage stored panel size', () => {
     // state the host keeps for every window and hands back with the sync the
     // panel already receives, so a second window or a reload opens the panel as
     // it was last sized without asking for it.
-    const withSize = buildSessionSyncMessage(
-      tinySession(),
-      new Set<string>(),
-      () => 0,
-      undefined,
-      new Set<string>(),
-      [],
-      { width: 340, height: 520 },
-    ) as { historyPanelSize?: { width: number; height: number } };
+    const withSize = buildSessionSyncMessage(tinySession(), new Set<string>(), {
+      sessionActiveMs: () => 0,
+      waitingIds: new Set<string>(),
+      archived: [],
+      historyPanelSize: { width: 340, height: 520 },
+    }) as { historyPanelSize?: { width: number; height: number } };
     expect(withSize.historyPanelSize).toEqual({ width: 340, height: 520 });
 
-    const without = buildSessionSyncMessage(tinySession(), new Set<string>(), () => 0) as {
+    const without = buildSessionSyncMessage(tinySession(), new Set<string>(), {
+      sessionActiveMs: () => 0,
+    }) as {
       historyPanelSize?: unknown;
     };
     expect('historyPanelSize' in without).toBe(false);

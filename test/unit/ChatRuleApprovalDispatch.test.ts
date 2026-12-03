@@ -163,20 +163,20 @@ function harness(rules: string[], options: HarnessOptions = {}) {
       return approve;
     },
   );
-  const dispatch = new ToolDispatch(
-    registry,
-    { snapshotBefore: vi.fn(), readSnapshotContent: vi.fn() } as unknown as CheckpointStack,
-    { markPending: vi.fn() } as unknown as KeepUndoCodeLensProvider,
-    {
+  const dispatch = new ToolDispatch({
+    toolRegistry: registry,
+    checkpoints: { snapshotBefore: vi.fn(), readSnapshotContent: vi.fn() } as unknown as CheckpointStack,
+    codeLens: { markPending: vi.fn() } as unknown as KeepUndoCodeLensProvider,
+    failureTracker: {
       recordNativeParseFailure: vi.fn(),
       reset: vi.fn(),
       shouldStrip: vi.fn().mockReturnValue(false),
-    } as unknown as ToolFailureTracker,
-    vi.fn(),
+      } as unknown as ToolFailureTracker,
+    post: vi.fn(),
     requestApproval,
-    { apply: vi.fn() } as unknown as DiffDecorations,
+    diffDecorations: { apply: vi.fn() } as unknown as DiffDecorations,
     chatRuleApproval,
-  );
+  });
   const runCalls = async (
     name: string,
     args: Record<string, unknown>,
@@ -188,32 +188,24 @@ function harness(rules: string[], options: HarnessOptions = {}) {
     stored.id = conversationId;
     records.set(conversationId, stored);
     const messages: never[] = [];
-    await dispatch.dispatch(
-      [
+    await dispatch.dispatch([
         {
           id: `call-${name}`,
           type: 'function',
           function: { name, arguments: JSON.stringify(args) },
         },
-      ],
-      new Set(['headless', 'terminal', 'delegate', 'fetch']),
+      ], {
+      allowed: new Set(['headless', 'terminal', 'delegate', 'fetch']),
       messages,
-      conversationId,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      {
+      convId: conversationId,
+      modelContext: {
         modelName: 'test-model',
         isVisionModel: false,
         conversation: {
-          ...stored,
+        ...stored,
         },
-      },
-    );
+        },
+    });
     return String((messages[0] as { content: string }).content);
   };
   return {

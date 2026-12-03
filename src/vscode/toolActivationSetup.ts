@@ -139,24 +139,23 @@ export function setupToolActivation(options: ToolActivationOptions): ToolActivat
     path.join(context.globalStorageUri.fsPath, 'chat-attachments'),
     workspaceId,
   );
-  const sdServers = registerAllTools(
-    toolRegistry,
-    context.workspaceState,
-    context.secrets,
-    config.search,
+  const sdServers = registerAllTools(toolRegistry, {
+    workspaceState: context.workspaceState,
+    secrets: context.secrets,
+    searchConfig: config.search,
     indexManager,
-    userQuestions,
-    userNotifications,
+    questions: userQuestions,
+    notifications: userNotifications,
     getConfig,
-    () => pool.backendProcesses(),
-    (relativePath) => chatAttachments.resolve(relativePath),
-    { store: jobsStore, hostFacade: jobsHostFacade, configPath: activeConfigPath },
-    (key) => getSidebarProvider().forgetMemoryKey(key),
-    getSidebarProvider,
+    backendProcesses: () => pool.backendProcesses(),
+    resolveChatAttachment: (relativePath) => chatAttachments.resolve(relativePath),
+    jobs: { store: jobsStore, hostFacade: jobsHostFacade, configPath: activeConfigPath },
+    onForgetMemory: (key) => getSidebarProvider().forgetMemoryKey(key),
+    messageChatSidebar: getSidebarProvider,
     skills,
-    renderPdfPages,
+    pdfPageRenderer: renderPdfPages,
     mediaTools,
-  );
+  });
   // Owns the sd-server children created by tool registration.
   if (sdServers) context.subscriptions.push(sdServers);
 

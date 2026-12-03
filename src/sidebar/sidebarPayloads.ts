@@ -96,20 +96,34 @@ export function buildModelsMessage(
   };
 }
 
+/** What the session sync reads beyond the sidebar and the streaming ids: the
+ *  per-chat active time, the badge inputs, and the archived rows to fold in. */
+export interface SessionSyncOptions {
+  sessionActiveMs: (conversation: ConversationRuntime) => number;
+  attachmentsRoot?: string | undefined;
+  waitingIds?: ReadonlySet<string>;
+  archived?: ArchivedSessionMeta[] | undefined;
+  historyPanelSize?: HistoryPanelSize | undefined;
+  /** Which remote chat each conversation id is bound to, for the phone badge. */
+  originChannelOf?: (conversationId: string) => string | undefined;
+}
+
 /** Build the webview payload from the active tab and streaming conversations only.
  * Preserve active rows; absent `messagesById` entries mean unchanged, not empty.
  */
 export function buildSessionSyncMessage(
   sidebar: SidebarRuntime,
   streamingIds: ReadonlySet<string>,
-  sessionActiveMs: (conversation: ConversationRuntime) => number,
-  attachmentsRoot?: string,
-  waitingIds: ReadonlySet<string> = new Set<string>(),
-  archived: ArchivedSessionMeta[] = [],
-  historyPanelSize?: HistoryPanelSize,
-  /** Which remote chat each conversation id is bound to, for the phone badge. */
-  originChannelOf?: (conversationId: string) => string | undefined,
+  options: SessionSyncOptions,
 ): SessionSyncMsg {
+  const {
+    sessionActiveMs,
+    attachmentsRoot,
+    waitingIds = new Set<string>(),
+    archived = [],
+    historyPanelSize,
+    originChannelOf,
+  } = options;
   const wanted = new Set<string>([sidebar.activeConversationId, ...streamingIds]);
   // A row can briefly duplicate a chat that was just restored; the open/recent copy wins.
   const overflowRows = archived

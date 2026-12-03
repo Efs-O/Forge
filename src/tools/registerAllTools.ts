@@ -91,27 +91,33 @@ export function isToolAdvertisedInCurrentWorkFolder(name: string): boolean {
   return !(currentWorkFolder() && WORK_FOLDER_EXCLUDED_TOOLS.has(name));
 }
 
-export function registerAllTools(
-  registry: ToolRegistry,
-  workspaceState: vscode.Memento,
-  secrets: vscode.SecretStorage,
-  searchConfig: SearchConfig | undefined,
-  indexManager: IndexManager,
-  questions: UserQuestionService,
-  notifications: UserNotificationService,
-  getConfig?: () => ForgeConfig,
-  backendProcesses?: () => readonly BackendProcess[],
-  resolveChatAttachment?: (relativePath: string) => string,
-  jobs?: {
-    store: JobStore;
-    hostFacade: () => ForgeHostFacade | undefined;
-    /** The active config.yaml, for the owner-only guard below and
-     *  `manage_jobs`' CLI-agent allowance. */
-    configPath?: string;
-  },
-  onForgetMemory?: (key: string) => void,
+/** Everything the tool set is wired from beyond the registry it fills: the two
+ *  VS Code stores, the search and index services, the question and notification
+ *  routes, and the optional seams a benchmark or audit host leaves out. */
+export interface RegisterAllToolsOptions {
+  workspaceState: vscode.Memento;
+  secrets: vscode.SecretStorage;
+  searchConfig: SearchConfig | undefined;
+  indexManager: IndexManager;
+  questions: UserQuestionService;
+  notifications: UserNotificationService;
+  getConfig?: (() => ForgeConfig) | undefined;
+  backendProcesses?: (() => readonly BackendProcess[]) | undefined;
+  resolveChatAttachment?: ((relativePath: string) => string) | undefined;
+  jobs?:
+    | {
+        store: JobStore;
+        hostFacade: () => ForgeHostFacade | undefined;
+        /** The active config.yaml, for the owner-only guard below and
+         *  `manage_jobs`' CLI-agent allowance. */
+        configPath?: string | undefined;
+      }
+    | undefined;
+  onForgetMemory?: ((key: string) => void) | undefined;
   /** The sidebar, for `message_chat` and `ask_agent`'s background starter. */
-  messageChatSidebar?: () => (MessageChatSidebar & { startAgentAsk: StartAgentAsk }) | undefined,
+  messageChatSidebar?:
+    | (() => (MessageChatSidebar & { startAgentAsk: StartAgentAsk }) | undefined)
+    | undefined;
   /**
    * The skills service (`src/skills/skillsService.ts`): the roots, the frozen
    * catalog and the reader behind `load_skill`. Optional because the benchmark
@@ -119,8 +125,8 @@ export function registerAllTools(
    * tool still answers, and answers the same way a user with skills on and
    * nothing installed does — "no skills installed".
    */
-  skills?: LoadSkillProvider,
-  pdfPageRenderer?: PdfPageRenderer,
+  skills?: LoadSkillProvider | undefined;
+  pdfPageRenderer?: PdfPageRenderer | undefined;
   /**
    * The shipped media renderers: the adapters folder inside this extension's
    * install, and the model-lifecycle seam (loaded models, busy state, the
@@ -128,8 +134,30 @@ export function registerAllTools(
    * `vscode/toolActivationSetup.ts`, which owns both the pool and the extension
    * path; absent, no media tool is registered at all.
    */
-  mediaTools?: { adaptersDir: string; lifecycle: MediaModelLifecycle },
+  mediaTools?: { adaptersDir: string; lifecycle: MediaModelLifecycle } | undefined;
+}
+
+export function registerAllTools(
+  registry: ToolRegistry,
+  options: RegisterAllToolsOptions,
 ): SdServerRegistry | undefined {
+  const {
+    workspaceState,
+    secrets,
+    searchConfig,
+    indexManager,
+    questions,
+    notifications,
+    getConfig,
+    backendProcesses,
+    resolveChatAttachment,
+    jobs,
+    onForgetMemory,
+    messageChatSidebar,
+    skills,
+    pdfPageRenderer,
+    mediaTools,
+  } = options;
   // config.yaml `extra_file_roots`: absolute folders outside the workspace that
   // delete_file and every file-writing tool may also reach. A getter, so a
   // config reload applies without re-registering the tools.

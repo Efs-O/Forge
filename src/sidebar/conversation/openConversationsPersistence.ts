@@ -106,23 +106,38 @@ function lastAssistantSuggestion(conversation: SignatureInput): string | null {
   return null;
 }
 
+/** The metadata a signature reads from outside the conversation record: the
+ *  display state, the instruction pins and the bridge state. One caller names
+ *  them as the runtime stores them, the other as the persisted record does. */
+interface SignatureExtras {
+  displayDiffs: unknown;
+  displayQuestionRecords: unknown;
+  displayNotices: unknown;
+  forgeInstructionsPin: unknown;
+  codingTipsPin: unknown;
+  recoveryReplyRoute: unknown;
+  bridgeMarker: unknown;
+  bridgeSessionIds: unknown;
+  bridgeDeliveries: unknown;
+}
+
 /**
  * Open chats add in-place fields to history's signature: the compaction
  * revision/summary size, model, most recent input size and last message shape.
  * Other persisted metadata is included too, so a save cannot skip it.
  */
-function signatureFor(
-  conversation: SignatureInput,
-  displayDiffs: unknown,
-  displayQuestionRecords: unknown,
-  displayNotices: unknown,
-  forgeInstructionsPin: unknown,
-  codingTipsPin: unknown,
-  recoveryReplyRoute: unknown,
-  bridgeMarker: unknown,
-  bridgeSessionIds: unknown,
-  bridgeDeliveries: unknown,
-): string {
+function signatureFor(conversation: SignatureInput, extras: SignatureExtras): string {
+  const {
+    displayDiffs,
+    displayQuestionRecords,
+    displayNotices,
+    forgeInstructionsPin,
+    codingTipsPin,
+    recoveryReplyRoute,
+    bridgeMarker,
+    bridgeSessionIds,
+    bridgeDeliveries,
+  } = extras;
   const historySignature = `${conversation.updatedAt}:${conversation.title}:${conversation.messages.length}:${JSON.stringify(conversation.agentLinks ?? {})}:${JSON.stringify(recoveryReplyRoute ?? null)}`;
   const compaction = conversation.compaction;
   return JSON.stringify([
@@ -183,33 +198,31 @@ function signatureFor(
 }
 
 export function openConversationSignature(conversation: ConversationRuntime): string {
-  return signatureFor(
-    conversation,
-    conversation.displayDiffs,
-    conversation.displayQuestionRecords,
-    conversation.displayNotices,
-    conversation.forgeInstructionsPin,
-    conversation.codingTipsPin,
-    conversation.recoveryReplyRoute,
-    conversation.bridgeMarker,
-    conversation.bridgeSessionIds,
-    conversation.bridgeDeliveries,
-  );
+  return signatureFor(conversation, {
+    displayDiffs: conversation.displayDiffs,
+    displayQuestionRecords: conversation.displayQuestionRecords,
+    displayNotices: conversation.displayNotices,
+    forgeInstructionsPin: conversation.forgeInstructionsPin,
+    codingTipsPin: conversation.codingTipsPin,
+    recoveryReplyRoute: conversation.recoveryReplyRoute,
+    bridgeMarker: conversation.bridgeMarker,
+    bridgeSessionIds: conversation.bridgeSessionIds,
+    bridgeDeliveries: conversation.bridgeDeliveries,
+  });
 }
 
 function persistedOpenConversationSignature(conversation: ConversationPersisted): string {
-  return signatureFor(
-    conversation,
-    conversation.display_diffs,
-    conversation.display_question_records,
-    conversation.display_notices,
-    conversation.forge_instructions_pin,
-    conversation.coding_tips_pin,
-    conversation.recovery_reply_route,
-    conversation.bridge_marker,
-    conversation.bridge_session_ids,
-    conversation.bridge_deliveries,
-  );
+  return signatureFor(conversation, {
+    displayDiffs: conversation.display_diffs,
+    displayQuestionRecords: conversation.display_question_records,
+    displayNotices: conversation.display_notices,
+    forgeInstructionsPin: conversation.forge_instructions_pin,
+    codingTipsPin: conversation.coding_tips_pin,
+    recoveryReplyRoute: conversation.recovery_reply_route,
+    bridgeMarker: conversation.bridge_marker,
+    bridgeSessionIds: conversation.bridge_session_ids,
+    bridgeDeliveries: conversation.bridge_deliveries,
+  });
 }
 
 const pendingMementoWrites = new WeakMap<Memento, Promise<void>>();

@@ -443,15 +443,15 @@ describe('the dispatch wiring', () => {
       shouldStrip: vi.fn().mockReturnValue(false),
     } as unknown as ToolFailureTracker;
     const diffDecorations = { apply: vi.fn() } as unknown as DiffDecorations;
-    return new ToolDispatch(
-      registry,
+    return new ToolDispatch({
+      toolRegistry: registry,
       checkpoints,
       codeLens,
       failureTracker,
-      vi.fn(),
-      vi.fn().mockResolvedValue('approved'),
+      post: vi.fn(),
+      requestApproval: vi.fn().mockResolvedValue('approved'),
       diffDecorations,
-    );
+    });
   }
 
   it('counts a path a tool reports only through beforeMutate as this chat writing it', async () => {
@@ -477,12 +477,11 @@ describe('the dispatch wiring', () => {
       },
     });
     const messages: ChatMessage[] = [];
-    await makeDispatch(registry).dispatch(
-      [makeToolCall('helper_writer', {})],
+    await makeDispatch(registry).dispatch([makeToolCall('helper_writer', {})], {
       allowed,
       messages,
-      CONV,
-    );
+      convId: CONV,
+    });
     expect(messages[0]?.content).toBe('ok');
     // If `beforeMutate` were not collected, this drain would blame the model for
     // a change its own tool made.

@@ -8,6 +8,7 @@ import type { CommandCleanupScheduler } from './CommandCleanupScheduler';
 import type { RemoteAuth } from './RemoteAuth';
 import type { RemoteRequestStore } from './RemoteRequestStore';
 import type { RemoteChannel, RemoteInboundEvent } from './types';
+import type { RemoteBridgeDeps } from './remoteBridgeDeps';
 import type { RemoteWaitFooter } from './RemoteAgentProgress';
 import type { PendingGate } from '../voice/VoiceGrammar';
 import { formatApprovalPrompt, waitingForOwnerLine } from './RemoteApprovalMessages';
@@ -82,17 +83,25 @@ export class RemoteApprovalBridge {
    */
   private workingLine: RemoteWaitFooter | undefined;
 
-  constructor(
-    private readonly channel: RemoteChannel,
-    private readonly store: RemoteRequestStore,
-    private readonly auth: RemoteAuth,
-    private readonly host: ForgeHostFacade,
-    private readonly signal: AbortSignal,
-    private maxMessageChars: number,
-    private readonly onError?: (message: string) => void,
-    /** Deletes a routine receipt after the command-reply delay; absent in rigs = kept. */
-    private readonly cleanup?: CommandCleanupScheduler,
-  ) {}
+  private readonly channel: RemoteChannel;
+  private readonly store: RemoteRequestStore;
+  private readonly auth: RemoteAuth;
+  private readonly host: ForgeHostFacade;
+  private readonly signal: AbortSignal;
+  private maxMessageChars: number;
+  private readonly onError?: ((message: string) => void) | undefined;
+  private readonly cleanup?: CommandCleanupScheduler | undefined;
+
+  constructor(deps: RemoteBridgeDeps) {
+    this.channel = deps.channel;
+    this.store = deps.store;
+    this.auth = deps.auth;
+    this.host = deps.host;
+    this.signal = deps.signal;
+    this.maxMessageChars = deps.maxMessageChars;
+    this.onError = deps.onError;
+    this.cleanup = deps.cleanup;
+  }
 
   /**
    * Starts rendering gates, and takes the owner of the turn's working line.

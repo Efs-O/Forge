@@ -129,16 +129,15 @@ describe('prompt context measurement', () => {
       search: async () => [],
       isEnabled: () => true,
     } as unknown as IndexManager;
-    registerAllTools(
-      registry,
+    registerAllTools(registry, {
       workspaceState,
       secrets,
-      config.search,
+      searchConfig: config.search,
       indexManager,
-      new UserQuestionService(),
-      new UserNotificationService(),
-      () => config,
-    );
+      questions: new UserQuestionService(),
+      notifications: new UserNotificationService(),
+      getConfig: () => config,
+    });
     const budget = new ToolBudget(model);
     // Same withholding as ModelTurn.buildToolDefinitions on a fresh conversation:
     // native lazy groups stay hidden unless the model config makes them eager.

@@ -50,19 +50,17 @@ function delivery(
   onError = vi.fn(),
   workspaceRoot?: string,
 ): RemoteOutboxDelivery {
-  const outbox = new RemoteOutboxDelivery(
+  const outbox = new RemoteOutboxDelivery({
     channel,
-    state,
-    2_000,
-    new AbortController().signal,
-    10_000,
+    store: state,
+    maxMessageChars: 2_000,
+    signal: new AbortController().signal,
+    retryDelayMs: 10_000,
     onError,
-    async () => true,
-    undefined,
-    undefined,
+    canDeliver: async () => true,
     maxBacklog,
     workspaceRoot,
-  );
+  });
   activeOutboxes.push(outbox);
   return outbox;
 }

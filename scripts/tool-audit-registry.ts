@@ -80,19 +80,16 @@ export function buildToolAuditSnapshot() {
     hostFacade: () => undefined,
   };
 
-  registerAllTools(
-    registry,
+  registerAllTools(registry, {
     workspaceState,
     secrets,
-    { provider: 'tavily', secret_key_name: 'audit-key' },
+    searchConfig: { provider: 'tavily', secret_key_name: 'audit-key' },
     indexManager,
-    new UserQuestionService(),
-    new UserNotificationService(),
-    () => config,
-    undefined,
-    undefined,
+    questions: new UserQuestionService(),
+    notifications: new UserNotificationService(),
+    getConfig: () => config,
     jobs,
-  );
+  });
 
   resetLazyToolGroups();
   recordLazyGroupTool('halluscribe', 'search_sessions');

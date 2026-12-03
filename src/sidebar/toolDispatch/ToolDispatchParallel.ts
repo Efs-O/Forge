@@ -195,21 +195,36 @@ interface HeldDispatch {
   error?: unknown;
 }
 
-/** Runs consecutive native reads while eligible no-write approval calls wait; mutations and order-dependent calls remain serialized. */
-export async function dispatchWithParallelReads(
-  calls: readonly ToolCall[],
-  context: ToolDispatchRoundContext,
-  toolRegistry: ToolRegistry,
-  messages: ChatMessage[],
-  failureTracker: Pick<ToolFailureTracker, 'reset' | 'recordNativeParseFailure'>,
-  post: (msg: HostToWebview) => void,
-  dispatchSerial: (call: ToolCall, approval?: CachedToolApproval) => Promise<void>,
+/** Everything one parallel round runs with: the round's context, the registry
+ *  and transcript it writes, and the two dispatch shapes it chooses between. */
+export interface ParallelDispatchOptions {
+  context: ToolDispatchRoundContext;
+  toolRegistry: ToolRegistry;
+  messages: ChatMessage[];
+  failureTracker: Pick<ToolFailureTracker, 'reset' | 'recordNativeParseFailure'>;
+  post: (msg: HostToWebview) => void;
+  dispatchSerial: (call: ToolCall, approval?: CachedToolApproval) => Promise<void>;
   dispatchBuffered: (
     call: ToolCall,
     approval: CachedToolApproval | undefined,
     effects: BufferedToolDispatchEffects,
-  ) => Promise<void>,
+  ) => Promise<void>;
+}
+
+/** Runs consecutive native reads while eligible no-write approval calls wait; mutations and order-dependent calls remain serialized. */
+export async function dispatchWithParallelReads(
+  calls: readonly ToolCall[],
+  options: ParallelDispatchOptions,
 ): Promise<void> {
+  const {
+    context,
+    toolRegistry,
+    messages,
+    failureTracker,
+    post,
+    dispatchSerial,
+    dispatchBuffered,
+  } = options;
   /** Results waiting their turn, oldest call first. */
   const held: HeldDispatch[] = [];
   const commitHead = (): void => {

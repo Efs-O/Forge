@@ -59,15 +59,15 @@ describe('a tool call whose value swallowed a parameter block', () => {
       reset: vi.fn(),
       shouldStrip: vi.fn().mockReturnValue(false),
     } as unknown as ToolFailureTracker;
-    dispatch = new ToolDispatch(
-      registry,
-      {} as CheckpointStack,
-      { markPending: vi.fn(), clearPending: vi.fn() } as unknown as KeepUndoCodeLensProvider,
+    dispatch = new ToolDispatch({
+      toolRegistry: registry,
+      checkpoints: {} as CheckpointStack,
+      codeLens: { markPending: vi.fn(), clearPending: vi.fn() } as unknown as KeepUndoCodeLensProvider,
       failureTracker,
-      vi.fn(),
-      vi.fn().mockResolvedValue('approved'),
-      { apply: vi.fn() } as unknown as DiffDecorations,
-    );
+      post: vi.fn(),
+      requestApproval: vi.fn().mockResolvedValue('approved'),
+      diffDecorations: { apply: vi.fn() } as unknown as DiffDecorations,
+    });
   });
 
   function register(
@@ -94,7 +94,10 @@ describe('a tool call whose value swallowed a parameter block', () => {
     const messages: ChatMessage[] = [
       { role: 'assistant', content: null, tool_calls: [toolCall] },
     ];
-    await dispatch.dispatch([toolCall], allowed, messages);
+    await dispatch.dispatch([toolCall], {
+      allowed,
+      messages,
+    });
     return messages;
   }
 

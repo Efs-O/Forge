@@ -108,21 +108,19 @@ function countWrongGroupLoads(
 async function buildRegistry(): Promise<void> {
   resetLazyToolGroups();
   registry = new ToolRegistry();
-  registerAllTools(
-    registry,
-    { get: () => undefined, update: async () => undefined } as unknown as vscode.Memento,
-    { get: async () => undefined } as unknown as vscode.SecretStorage,
-    undefined,
-    {
+  registerAllTools(registry, {
+    workspaceState: { get: () => undefined, update: async () => undefined } as unknown as vscode.Memento,
+    secrets: { get: async () => undefined } as unknown as vscode.SecretStorage,
+    indexManager: {
       search: async () => [],
       isEnabled: () => true,
-    } as unknown as IndexManager,
-    new UserQuestionService(),
-    new UserNotificationService(),
-    () => ({
+      } as unknown as IndexManager,
+    questions: new UserQuestionService(),
+    notifications: new UserNotificationService(),
+    getConfig: () => ({
       permissions: { browser: { enabled: true }, desktop: { enabled: true } },
-    }) as ForgeConfig,
-  );
+      }) as ForgeConfig,
+  });
   const config = loadConfig(path.join(ROOT, '.forge'));
   mcp = await connectMcpServers(config.mcp_servers ?? [], registry, silentLog);
 }

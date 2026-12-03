@@ -97,9 +97,12 @@ describe('the builtin execute template', () => {
 
 describe('buildTemplateContext', () => {
   it('carries the frozen catalog through to the template, and only when one is passed', () => {
-    const plain = buildTemplateContext(config, undefined, undefined, false);
+    const plain = buildTemplateContext(config, undefined, undefined, { projectRoot: false });
     expect(plain['skillsCatalog']).toBeUndefined();
-    const withCatalog = buildTemplateContext(config, undefined, undefined, false, CATALOG);
+    const withCatalog = buildTemplateContext(config, undefined, undefined, {
+      projectRoot: false,
+      skillsCatalog: CATALOG,
+    });
     expect(withCatalog['skillsCatalog']).toBe(CATALOG);
   });
 });

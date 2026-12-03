@@ -74,6 +74,23 @@ function lastTakeoverFailure(last: unknown): RemoteLeaseError {
   );
 }
 
+/** Everything a transport manager is built from: the runtime's options, the
+ *  durable stores it writes through, and the callbacks it reports up through. */
+export interface RemoteTransportManagerDeps {
+  options: RemoteRuntimeOptions;
+  store: RemoteRequestStore;
+  auth: RemoteAuth;
+  audit: RemoteAuditLog;
+  controllerOptionsDeps: RemoteControllerOptionsDeps;
+  onCompaction: (event: CompactionEvent, controller: RemoteController) => void;
+  onBeforeConversationNotify: (
+    controller: RemoteController,
+    conversationId: string,
+  ) => Promise<void>;
+  onTransportStopped: (controller: RemoteController) => void;
+  notifyStatus: () => void;
+}
+
 /**
  * Owns the lifecycle of running transports: lease acquisition, channel
  * construction, voice/speech wiring, controller startup and teardown. The
@@ -89,20 +106,33 @@ export class RemoteTransportManager {
   /** Used only by RemoteTransportLease.acquire; kept here so the runtime need not thread it. */
   private readonly instanceId = randomUUID();
 
-  constructor(
-    private readonly options: RemoteRuntimeOptions,
-    private readonly store: RemoteRequestStore,
-    private readonly auth: RemoteAuth,
-    private readonly audit: RemoteAuditLog,
-    private readonly deps: RemoteControllerOptionsDeps,
-    private readonly onCompaction: (event: CompactionEvent, controller: RemoteController) => void,
-    private readonly onBeforeConversationNotify: (
-      controller: RemoteController,
-      conversationId: string,
-    ) => Promise<void>,
-    private readonly onTransportStopped: (controller: RemoteController) => void,
-    private readonly notifyStatus: () => void,
-  ) {}
+  /** The runtime's reads and callbacks, plus the four stores this class writes
+   *  through. One object because the last five entries were four callbacks and a
+   *  status poke in a row — a caller could swap two of them and still compile. */
+  private readonly options: RemoteRuntimeOptions;
+  private readonly store: RemoteRequestStore;
+  private readonly auth: RemoteAuth;
+  private readonly audit: RemoteAuditLog;
+  private readonly controllerOptionsDeps: RemoteControllerOptionsDeps;
+  private readonly onCompaction: (event: CompactionEvent, controller: RemoteController) => void;
+  private readonly onBeforeConversationNotify: (
+    controller: RemoteController,
+    conversationId: string,
+  ) => Promise<void>;
+  private readonly onTransportStopped: (controller: RemoteController) => void;
+  private readonly notifyStatus: () => void;
+
+  constructor(deps: RemoteTransportManagerDeps) {
+    this.options = deps.options;
+    this.store = deps.store;
+    this.auth = deps.auth;
+    this.audit = deps.audit;
+    this.controllerOptionsDeps = deps.controllerOptionsDeps;
+    this.onCompaction = deps.onCompaction;
+    this.onBeforeConversationNotify = deps.onBeforeConversationNotify;
+    this.onTransportStopped = deps.onTransportStopped;
+    this.notifyStatus = deps.notifyStatus;
+  }
 
   get(name: string): ActiveTransport | undefined {
     return this.active.get(name);
@@ -178,28 +208,24 @@ export class RemoteTransportManager {
       const speech = buildSpeechDelivery(channel, config, abort.signal, this.options.notifyLocal);
       const contactService =
         channelName === 'telegram' && config.remote?.contacts.enabled === true
-          ? new TelegramContactService(
+          ? new TelegramContactService({
               channel,
-              this.auth,
-              new RemoteContactStore(this.store),
-              this.options.host,
-              new ContactInstructionsLoader(this.deps.workspaceRoot),
-              this.audit,
-              this.options.notifyLocal,
-              undefined,
-              { webEnabled: config.remote.contacts.web.enabled },
-            )
+              auth: this.auth,
+              store: new RemoteContactStore(this.store),
+              host: this.options.host,
+              instructions: new ContactInstructionsLoader(this.controllerOptionsDeps.workspaceRoot),
+              audit: this.audit,
+              onError: this.options.notifyLocal,
+              runtime: { webEnabled: config.remote.contacts.web.enabled },
+            })
           : undefined;
       const controller = new RemoteController(
         channel,
         this.store,
         this.auth,
         this.options.host,
-        buildRemoteControllerOptions(config, this.deps),
-        this.audit,
-        voice,
-        speech,
-        contactService,
+        buildRemoteControllerOptions(config, this.controllerOptionsDeps),
+        { audit: this.audit, voice, speech, contactService },
       );
       // The channel reports queued acknowledgements and transient notices; the
       // controller owns their deletion timers and delay policy.

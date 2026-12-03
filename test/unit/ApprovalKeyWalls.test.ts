@@ -163,23 +163,23 @@ function buildDispatch(_rules: string[], shellPlatform: NodeJS.Platform = 'win32
     recordAutoGate: (event) => gateLog.autoApproved(event),
   });
   const requestApproval = vi.fn().mockResolvedValue('approved');
-  const dispatch = new ToolDispatch(
-    registry,
-    {
+  const dispatch = new ToolDispatch({
+    toolRegistry: registry,
+    checkpoints: {
       snapshotBefore: vi.fn(),
       readSnapshotContent: vi.fn(),
-    } as unknown as CheckpointStack,
-    { markPending: vi.fn() } as unknown as KeepUndoCodeLensProvider,
-    {
+      } as unknown as CheckpointStack,
+    codeLens: { markPending: vi.fn() } as unknown as KeepUndoCodeLensProvider,
+    failureTracker: {
       recordNativeParseFailure: vi.fn(),
       reset: vi.fn(),
       shouldStrip: vi.fn().mockReturnValue(false),
-    } as unknown as ToolFailureTracker,
-    vi.fn(),
+      } as unknown as ToolFailureTracker,
+    post: vi.fn(),
     requestApproval,
-    { apply: vi.fn() } as unknown as DiffDecorations,
+    diffDecorations: { apply: vi.fn() } as unknown as DiffDecorations,
     chatRuleApproval,
-  );
+  });
   return {
     dispatch,
     chatRuleApproval,
@@ -195,22 +195,16 @@ function buildDispatch(_rules: string[], shellPlatform: NodeJS.Platform = 'win32
             function: { name, arguments: JSON.stringify(args) },
           },
         ],
-        new Set(['read', 'write', 'delete', 'terminal', 'headless', 'fetch']),
-        messages,
-        'chat-1',
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        // `internal` carries only `skipParallel`, `cachedApproval` and `effects`: the model
-        // and conversation belong to the `modelContext` slot above, which this fixture
-        // leaves unset, so the rules this harness still threads in never reach the rule
-        // check on this path. `skipParallel: false` is the parallel path the call took before.
-        { skipParallel: false },
+        {
+          allowed: new Set(['read', 'write', 'delete', 'terminal', 'headless', 'fetch']),
+          messages,
+          convId: 'chat-1',
+          // `internal` carries only `skipParallel`, `cachedApproval` and `effects`: the model
+          // and conversation belong to the `modelContext` slot above, which this fixture
+          // leaves unset, so the rules this harness still threads in never reach the rule
+          // check on this path. `skipParallel: false` is the parallel path the call took before.
+          internal: { skipParallel: false },
+        },
       );
       return String((messages[0] as { content: string }).content);
     },

@@ -102,21 +102,21 @@ function harness(options: { clanker?: boolean } = {}) {
     persist: () => undefined,
   });
 
-  const dispatch = new ToolDispatch(
-    registry,
-    { snapshotBefore: vi.fn(), readSnapshotContent: vi.fn() } as unknown as CheckpointStack,
-    { markPending: vi.fn(), clearPending: vi.fn() } as unknown as KeepUndoCodeLensProvider,
-    {
+  const dispatch = new ToolDispatch({
+    toolRegistry: registry,
+    checkpoints: { snapshotBefore: vi.fn(), readSnapshotContent: vi.fn() } as unknown as CheckpointStack,
+    codeLens: { markPending: vi.fn(), clearPending: vi.fn() } as unknown as KeepUndoCodeLensProvider,
+    failureTracker: {
       recordNativeParseFailure: vi.fn(),
       reset: vi.fn(),
       shouldStrip: vi.fn().mockReturnValue(false),
-    } as unknown as ToolFailureTracker,
-    (message: HostToWebview) => posted.push(message),
-    (toolName, detail, dangerous, conversationId, signal, callOptions) =>
+      } as unknown as ToolFailureTracker,
+    post: (message: HostToWebview) => posted.push(message),
+    requestApproval: (toolName, detail, dangerous, conversationId, signal, callOptions) =>
       service.request(toolName, detail, dangerous, conversationId, signal, callOptions),
-    { apply: vi.fn() } as unknown as DiffDecorations,
+    diffDecorations: { apply: vi.fn() } as unknown as DiffDecorations,
     chatRuleApproval,
-  );
+  });
 
   const cards = (): Array<Extract<HostToWebview, { type: 'confirmRequest' }>> =>
     posted.filter((message) => message.type === 'confirmRequest');
@@ -127,7 +127,11 @@ function harness(options: { clanker?: boolean } = {}) {
       type: 'function',
       function: { name, arguments: JSON.stringify(args) },
     };
-    const pending = dispatch.dispatch([toolCall], allowed, messages, CONV);
+    const pending = dispatch.dispatch([toolCall], {
+      allowed,
+      messages,
+      convId: CONV,
+    });
     return new Promise<ChatMessage[]>((resolve, reject) => {
       pending.then(() => resolve(messages), reject);
     });

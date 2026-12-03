@@ -123,8 +123,11 @@ export interface ModelTurnContext {
   ) => { dueAt: number } | undefined;
 }
 
+/** One turn's per-call facts, as the single argument `runModelTurn` takes. The
+ *  same shape is the `TurnServices.runModelTurn` and `ProviderTurnContext.runModelTurn`
+ *  callback type, so a caller builds one object and both halves read it alike. */
 export interface ModelTurnRequest {
-  nextSuggestion?: boolean;
+  nextSuggestion?: boolean | undefined;
   /** Resolved per round, never captured: see ToolCallingLoopOptions. */
   resolveBaseUrl: () => Promise<string>;
   conv: ConversationRuntime;
@@ -132,10 +135,10 @@ export interface ModelTurnRequest {
   activeFile: string | undefined;
   ctrl: AbortController;
   postC: (msg: HostToWebview) => void;
-  apiKey?: string;
-  getApiKey?: () => string | undefined;
-  checkpoint?: CheckpointSession;
-  withQuestionWait?: QuestionWaitRunner;
+  apiKey?: string | undefined;
+  getApiKey?: (() => string | undefined) | undefined;
+  checkpoint?: CheckpointSession | undefined;
+  withQuestionWait?: QuestionWaitRunner | undefined;
 }
 
 export async function runModelTurn(
@@ -314,15 +317,14 @@ export async function runModelTurn(
             ...(detail ? { detail } : {}),
           });
         }
-        await ctx.toolDispatch.dispatch(
-          toolCalls,
+        await ctx.toolDispatch.dispatch(toolCalls, {
           allowed,
           messages,
-          conv.id,
-          ctrl.signal,
+          convId: conv.id,
+          signal: ctrl.signal,
           checkpoint,
           budget,
-          (diff) => {
+          recordFileDiff: (diff) => {
             const displayDiffs = conv.displayDiffs ?? (conv.displayDiffs = []);
             displayDiffs.push(diff);
           },
@@ -331,12 +333,14 @@ export async function runModelTurn(
           // the injected block would be worthless if its writer could choose
           // it. onTranscriptChanged is what persists and syncs, so the plan is
           // durable the moment the tool returns.
-          (items) => {
+          setPlan: (items) => {
             conv.plan = { items, updatedAt: Date.now() };
             ctx.onTranscriptChanged?.(conv);
           },
-          ctx.onTellArrived ? (callback) => ctx.onTellArrived!(conv.id, callback) : undefined,
-          {
+          tellArrived: ctx.onTellArrived
+            ? (callback) => ctx.onTellArrived!(conv.id, callback)
+            : undefined,
+          modelContext: {
             modelName: model.name,
             isVisionModel,
             outputLimits,
@@ -353,7 +357,7 @@ export async function runModelTurn(
                 }
               : {}),
           },
-        );
+        });
         mirrorLiveSessionAnswers(conv.id, toolCalls, messages, ctx.emitAgentProgress);
         // Token bar ticks in `onUsage`: a tool result moves no measured context.
       },

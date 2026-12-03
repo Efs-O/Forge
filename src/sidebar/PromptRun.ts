@@ -208,21 +208,17 @@ export async function runPromptToMarkdown(
     : injectSystemPrompt(
         [{ role: 'user', content: text }],
         ctx.templateEngine,
-        buildTemplateContext(
-          config,
-          ctx.forgeLoader,
-          activeFile,
-          undefined,
+        buildTemplateContext(config, ctx.forgeLoader, activeFile, {
           // Built once here and captured in `messages`: a one-shot run keeps the
           // same system prompt for every round it spends, exactly as a turn does.
           // `?.()` rather than `()` because a caller may hand a bare render stub
           // as the engine (several prompt-shape tests do), and a missing catalog
           // is the same as no catalog: no block, no skills.
-          ctx.templateEngine?.skillsCatalogFor?.(undefined),
+          skillsCatalog: ctx.templateEngine?.skillsCatalogFor?.(undefined),
           // A one-shot has no rounds before its own system prompt is captured, so a
           // live read here is already frozen for every round it spends.
-          loadCodingTips(ctx.forgeLoader?.root)?.text,
-        ),
+          codingTips: loadCodingTips(ctx.forgeLoader?.root)?.text,
+        }),
         selectedModel.system_prompt,
         selectedModel.system_prompt_mode,
       );

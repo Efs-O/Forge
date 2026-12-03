@@ -75,9 +75,9 @@ function makeHarness(): Harness {
       _signal?: AbortSignal,
     ) => 'approved' as const,
   );
-  const dispatch = new ToolDispatch(
-    registry,
-    {
+  const dispatch = new ToolDispatch({
+    toolRegistry: registry,
+    checkpoints: {
       snapshotBefore: vi.fn(),
       readSnapshotContent: vi.fn(),
       beginTurn: vi.fn(),
@@ -86,13 +86,13 @@ function makeHarness(): Harness {
       keep: vi.fn(),
       depth: vi.fn().mockReturnValue(0),
       canUndo: vi.fn().mockReturnValue(false),
-    } as unknown as CheckpointStack,
-    { markPending: vi.fn(), clearPending: vi.fn() } as unknown as KeepUndoCodeLensProvider,
+      } as unknown as CheckpointStack,
+    codeLens: { markPending: vi.fn(), clearPending: vi.fn() } as unknown as KeepUndoCodeLensProvider,
     failureTracker,
     post,
     requestApproval,
-    { apply: vi.fn() } as unknown as DiffDecorations,
-  );
+    diffDecorations: { apply: vi.fn() } as unknown as DiffDecorations,
+  });
   return { registry, dispatch, messages, post, requestApproval, resetSnapshots };
 }
 
@@ -107,20 +107,13 @@ async function run(
   signal?: AbortSignal,
   modelContext?: ToolDispatchModelContext,
 ): Promise<void> {
-  await harness.dispatch.dispatch(
-    calls,
+  await harness.dispatch.dispatch(calls, {
     allowed,
-    harness.messages,
+    messages: harness.messages,
     convId,
     signal,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
     modelContext,
-  );
+  });
 }
 
 function registerFetch(

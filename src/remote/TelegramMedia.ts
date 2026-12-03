@@ -28,7 +28,16 @@ export function sendTelegramVideo(
   caption: string,
   signal?: AbortSignal,
 ): Promise<void> {
-  return sendTelegramMedia(fetchImpl, token, queue, 'sendVideo', chatId, filePath, caption, signal);
+  return sendTelegramMedia({
+    fetchImpl,
+    token,
+    queue,
+    method: 'sendVideo',
+    chatId,
+    filePath,
+    caption,
+    signal,
+  });
 }
 
 export function sendTelegramAudio(
@@ -40,7 +49,16 @@ export function sendTelegramAudio(
   caption: string,
   signal?: AbortSignal,
 ): Promise<void> {
-  return sendTelegramMedia(fetchImpl, token, queue, 'sendAudio', chatId, filePath, caption, signal);
+  return sendTelegramMedia({
+    fetchImpl,
+    token,
+    queue,
+    method: 'sendAudio',
+    chatId,
+    filePath,
+    caption,
+    signal,
+  });
 }
 
 export function sendTelegramDocument(
@@ -52,28 +70,40 @@ export function sendTelegramDocument(
   caption: string,
   signal?: AbortSignal,
 ): Promise<void> {
-  return sendTelegramMedia(
+  return sendTelegramMedia({
     fetchImpl,
     token,
     queue,
-    'sendDocument',
+    method: 'sendDocument',
     chatId,
     filePath,
     caption,
     signal,
-  );
+  });
 }
 
-async function sendTelegramMedia(
-  fetchImpl: Fetch,
-  token: string,
-  queue: TelegramChatQueue,
-  method: MediaMethod,
-  chatId: string,
-  filePath: string,
-  caption: string,
-  signal?: AbortSignal,
-): Promise<void> {
+/** One media upload: the transport it goes out over, and the file to send. */
+interface TelegramMediaSend {
+  fetchImpl: Fetch;
+  token: string;
+  queue: TelegramChatQueue;
+  method: MediaMethod;
+  chatId: string;
+  filePath: string;
+  caption: string;
+  signal?: AbortSignal | undefined;
+}
+
+async function sendTelegramMedia({
+  fetchImpl,
+  token,
+  queue,
+  method,
+  chatId,
+  filePath,
+  caption,
+  signal,
+}: TelegramMediaSend): Promise<void> {
   const stat = await fsp.stat(filePath);
   if (!stat.isFile() || stat.size === 0)
     throw new Error('Telegram media must be a non-empty file.');

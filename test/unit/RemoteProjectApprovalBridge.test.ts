@@ -33,14 +33,14 @@ describe('remote Always in this project approval', () => {
       canDeliver: async () => true,
       approvalNonce: async () => 'nonce-1',
     } as unknown as RemoteAuth;
-    const bridge = new RemoteApprovalBridge(
+    const bridge = new RemoteApprovalBridge({
       channel,
       store,
       auth,
       host,
-      new AbortController().signal,
-      4_000,
-    );
+      signal: new AbortController().signal,
+      maxMessageChars: 4_000,
+    });
     bridge.start({ suspendFooter: vi.fn(), resumeFooter: vi.fn() } as never);
     const gate: ToolApprovalRequestEvent = {
       id: 'gate-1',

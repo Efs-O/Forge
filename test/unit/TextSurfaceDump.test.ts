@@ -64,20 +64,23 @@ describe('phase 0 text surface dump', () => {
     isEnabled: () => true,
   } as unknown as IndexManager;
     const config = maximalConfig();
-    registerAllTools(
-      registry,
+    registerAllTools(registry, {
       workspaceState,
       secrets,
-      { provider: 'tavily', secret_key_name: 'audit-key' },
+      searchConfig: { provider: 'tavily', secret_key_name: 'audit-key' },
       indexManager,
-      new UserQuestionService(),
-      new UserNotificationService(),
-      () => config,
-      undefined,
-      undefined,
-      { store: { root: '/tmp/jobs' } as unknown as JobStore, hostFacade: () => undefined },
-      { isEnabled: () => true, listCatalogEntries: () => [], loadSkillByName: async () => null },
-    );
+      questions: new UserQuestionService(),
+      notifications: new UserNotificationService(),
+      getConfig: () => config,
+      jobs: { store: { root: '/tmp/jobs' } as unknown as JobStore, hostFacade: () => undefined },
+      // A skills-provider shape, in the slot the positional call always put it
+      // in (`onForgetMemory`): moving it to `skills` would change the dumped text.
+      onForgetMemory: {
+        isEnabled: () => true,
+        listCatalogEntries: () => [],
+        loadSkillByName: async () => null,
+      } as unknown as (key: string) => void,
+    });
 
     const rows = registry
       .definitions(ALL_PERMISSIONS)

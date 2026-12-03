@@ -8,6 +8,7 @@ import type { CommandCleanupScheduler } from './CommandCleanupScheduler';
 import type { RemoteAuth } from './RemoteAuth';
 import type { RemoteRequestStore } from './RemoteRequestStore';
 import type { RemoteChannel, RemoteInboundDisposition, RemoteInboundEvent } from './types';
+import type { RemoteBridgeDeps } from './remoteBridgeDeps';
 import type { RemoteWaitFooter } from './RemoteAgentProgress';
 import {
   closeQuestionMessages,
@@ -49,16 +50,25 @@ export class RemoteQuestionBridge {
    */
   private workingLine: RemoteWaitFooter | undefined;
 
-  constructor(
-    private readonly channel: RemoteChannel,
-    private readonly store: RemoteRequestStore,
-    private readonly auth: RemoteAuth,
-    private readonly host: ForgeHostFacade,
-    private readonly signal: AbortSignal,
-    private maxMessageChars: number,
-    private readonly onError?: (message: string) => void,
-    private readonly cleanup?: CommandCleanupScheduler,
-  ) {}
+  private readonly channel: RemoteChannel;
+  private readonly store: RemoteRequestStore;
+  private readonly auth: RemoteAuth;
+  private readonly host: ForgeHostFacade;
+  private readonly signal: AbortSignal;
+  private maxMessageChars: number;
+  private readonly onError?: ((message: string) => void) | undefined;
+  private readonly cleanup?: CommandCleanupScheduler | undefined;
+
+  constructor(deps: RemoteBridgeDeps) {
+    this.channel = deps.channel;
+    this.store = deps.store;
+    this.auth = deps.auth;
+    this.host = deps.host;
+    this.signal = deps.signal;
+    this.maxMessageChars = deps.maxMessageChars;
+    this.onError = deps.onError;
+    this.cleanup = deps.cleanup;
+  }
 
   /**
    * Starts rendering questions, and takes the owner of the turn's working line.

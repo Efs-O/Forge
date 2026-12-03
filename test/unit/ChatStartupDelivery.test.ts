@@ -120,17 +120,17 @@ function harness(busy = false, provider: ModelConfig['provider'] = 'llama.cpp') 
     activeId: () => 'visible',
     isReserved: () => busy,
     isOpen: () => true,
-    addTell: (id, text, internal, tellId, createdAt, origin) =>
-      inbox.add(id, { id: tellId ?? 'tell', text, internal, createdAt, origin }),
+    addTell: ({ conversationId, text, internal, tellId, createdAt, origin }) =>
+      inbox.add(conversationId, { id: tellId ?? 'tell', text, internal, createdAt, origin }),
     removeTell: () => false,
     markSendNow: () => false,
     isStreaming: () => false,
     interruptForSteering: async () => {},
-    send: (text, attachments, id, echoPrompt, internal, createdAt, onAdmitted, origin) => {
+    send: ({ text, attachments, conversationId, echoPrompt, internal, createdAt, onAdmitted, origin }) => {
       sent = pipeline.send(
         text,
         attachments,
-        id,
+        conversationId,
         { internal, origin },
         { echoPrompt, createdAt, onAdmitted },
       );

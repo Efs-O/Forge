@@ -21,6 +21,7 @@ import { buildRemoteCommandDeps, workspaceContextOf } from './remoteCommandDeps'
 import { applyRemoteAuthGate } from './remoteAuthGate';
 import { RemoteApprovalBridge } from './RemoteApprovalBridge';
 import { RemoteQuestionBridge } from './RemoteQuestionBridge';
+import type { RemoteBridgeDeps } from './remoteBridgeDeps';
 import { CommandCleanupScheduler } from './CommandCleanupScheduler';
 import { RemoteAgentProgress, CLOCK_INTERVAL_MS } from './RemoteAgentProgress';
 import { HostProgressOpener } from './remoteHostProgress';
@@ -31,9 +32,9 @@ import { startRemoteSessionRecovery } from './RemoteSessionRecovery';
 import { drainRemoteQueue } from './RemoteQueueDrain';
 import { RemotePendingPrompt } from './RemotePendingPrompt';
 import { buildSpokenGateContext, type VoiceBridgeBundle } from './RemoteVoiceBridge';
-import type { RemoteSpeechDelivery } from './RemoteSpeechDelivery';
 import { handleRemoteSelectionAction } from './RemoteSelectionPager';
 import type { RemoteControllerOptions } from './remoteControllerOptions';
+import type { RemoteControllerServices } from './remoteControllerServices';
 import type { TelegramContactService } from './TelegramContactService';
 import { handleRemoteSendNow } from './remoteSendNow';
 import { handleRemoteStopAction } from './RemoteStopActions';
@@ -83,20 +84,21 @@ export class RemoteController {
         this.host.restoreConversation(conversationId, { activate: false }),
     };
   }
+  private readonly audit?: RemoteAuditLog | undefined;
+  private readonly voice?: VoiceBridgeBundle | undefined;
+  private readonly contactService?: TelegramContactService | undefined;
+
   constructor(
     private readonly channel: RemoteChannel,
     private readonly store: RemoteRequestStore,
     private readonly auth: RemoteAuth,
     private readonly host: ForgeHostFacade,
     private options: RemoteControllerOptions,
-    private readonly audit?: RemoteAuditLog,
-    /** Absent when `voice.enabled` is false. Held here, not in `options`: its
-     *  per-chat draft state must survive a config reload. */
-    private readonly voice?: VoiceBridgeBundle | undefined,
-    /** Absent when `voice.output.enabled` is false; replies stay text-only. */
-    speech?: RemoteSpeechDelivery | undefined,
-    private readonly contactService?: TelegramContactService,
+    services: RemoteControllerServices = {},
   ) {
+    this.audit = services.audit;
+    this.voice = services.voice;
+    this.contactService = services.contactService;
     this.rateLimiter = new RemoteRateLimiter(options.rateLimitPerMinute);
     this.commandCleanup = new CommandCleanupScheduler({
       channel,
@@ -113,34 +115,34 @@ export class RemoteController {
       auth,
       signal: this.abort.signal,
       options,
-      speech,
+      speech: services.speech,
       commandCleanup: this.commandCleanup,
     });
     // Both bridges share the same chat round-trip dependencies.
-    const bridgeDeps = [
+    const bridgeDeps: RemoteBridgeDeps = {
       channel,
       store,
       auth,
       host,
-      this.abort.signal,
-      options.maxMessageChars,
-      options.onError,
-      this.commandCleanup,
-    ] as const;
-    this.approvals = new RemoteApprovalBridge(...bridgeDeps);
-    this.questions = new RemoteQuestionBridge(...bridgeDeps);
-    this.progress = new RemoteAgentProgress(
+      signal: this.abort.signal,
+      maxMessageChars: options.maxMessageChars,
+      onError: options.onError,
+      cleanup: this.commandCleanup,
+    };
+    this.approvals = new RemoteApprovalBridge(bridgeDeps);
+    this.questions = new RemoteQuestionBridge(bridgeDeps);
+    this.progress = new RemoteAgentProgress({
       channel,
-      this.abort.signal,
-      (chatId) => this.auth.canDeliver(this.channel.name, chatId),
-      Math.min(options.maxMessageChars, 3_900),
-      1_000,
-      options.onError,
-      (chatId, messageIds, delaySeconds) =>
+      signal: this.abort.signal,
+      canDeliver: (chatId) => this.auth.canDeliver(this.channel.name, chatId),
+      maxMessageChars: Math.min(options.maxMessageChars, 3_900),
+      editIntervalMs: 1_000,
+      onError: options.onError,
+      armAfter: (chatId, messageIds, delaySeconds) =>
         this.commandCleanup.armAfter(chatId, messageIds, delaySeconds),
-      CLOCK_INTERVAL_MS,
-      (id) => this.host.contextBudget(id),
-    );
+      clockIntervalMs: CLOCK_INTERVAL_MS,
+      contextBudget: (id) => this.host.contextBudget(id),
+    });
     this.fanout = new RemoteNotificationFanout({
       store,
       channelName: channel.name,

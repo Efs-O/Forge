@@ -57,15 +57,15 @@ describe('invalid tool-call JSON preflight', () => {
       reset: vi.fn(),
       shouldStrip: vi.fn().mockReturnValue(false),
     } as unknown as ToolFailureTracker;
-    dispatch = new ToolDispatch(
-      registry,
-      {} as CheckpointStack,
-      { markPending: vi.fn(), clearPending: vi.fn() } as unknown as KeepUndoCodeLensProvider,
+    dispatch = new ToolDispatch({
+      toolRegistry: registry,
+      checkpoints: {} as CheckpointStack,
+      codeLens: { markPending: vi.fn(), clearPending: vi.fn() } as unknown as KeepUndoCodeLensProvider,
       failureTracker,
-      vi.fn(),
-      vi.fn().mockResolvedValue('approved'),
-      { apply: vi.fn() } as unknown as DiffDecorations,
-    );
+      post: vi.fn(),
+      requestApproval: vi.fn().mockResolvedValue('approved'),
+      diffDecorations: { apply: vi.fn() } as unknown as DiffDecorations,
+    });
   });
 
   async function refuse(raw: string, name = 'read_file'): Promise<ChatMessage[]> {
@@ -75,7 +75,10 @@ describe('invalid tool-call JSON preflight', () => {
       function: { name, arguments: raw },
     };
     const messages: ChatMessage[] = [{ role: 'assistant', content: null, tool_calls: [call] }];
-    await dispatch.dispatch([call], allowed, messages);
+    await dispatch.dispatch([call], {
+      allowed,
+      messages,
+    });
     return messages;
   }
 
@@ -189,7 +192,10 @@ describe('invalid tool-call JSON preflight', () => {
       const messages: ChatMessage[] = [
         { role: 'assistant', content: null, tool_calls: [call] },
       ];
-      await dispatch.dispatch([call], allowed, messages);
+      await dispatch.dispatch([call], {
+        allowed,
+        messages,
+      });
       expect(messages[1]?.content).toBe('listed');
     }
     expect(handler).toHaveBeenCalledWith({}, expect.anything());

@@ -80,16 +80,13 @@ export function prepareModelTurnMessages(
       });
   // Let SystemPromptRenderError escape: the provider turn reports it in chat
   // and records the failed turn, and ToolCallingLoop sends no request.
-  const templateContext = buildTemplateContext(
-    input.config,
-    input.forgeLoader,
-    input.activeFile,
-    input.workspaceIsProjectRoot,
-    input.skillsCatalog,
-    input.codingTips,
-    input.workFolder,
-    input.windowRoot,
-  );
+  const templateContext = buildTemplateContext(input.config, input.forgeLoader, input.activeFile, {
+    projectRoot: input.workspaceIsProjectRoot,
+    skillsCatalog: input.skillsCatalog,
+    codingTips: input.codingTips,
+    workFolder: input.workFolder,
+    windowRoot: input.windowRoot,
+  });
   // The live file would rewrite the prompt head on every FORGE.md edit.
   delete templateContext['forgeInstructions'];
   if (input.forgeInstructions) templateContext['forgeInstructions'] = input.forgeInstructions;

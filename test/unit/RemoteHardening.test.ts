@@ -650,7 +650,13 @@ describe('remote durable boundaries', () => {
     await store.finish('request', 'completed', { notification: 'answer' });
     const channel = new FakeRemoteChannel();
     vi.spyOn(channel, 'send').mockRejectedValue(new Error('offline'));
-    const delivery = new RemoteOutboxDelivery(channel, store, 100, new AbortController().signal, 0);
+    const delivery = new RemoteOutboxDelivery({
+      channel,
+      store,
+      maxMessageChars: 100,
+      signal: new AbortController().signal,
+      retryDelayMs: 0,
+    });
     delivery.start();
     // 10 attempts at retryDelay 0 still do store I/O per attempt; the 1 s
     // waitFor default expired under load (audit 2026-09-26 F1). The per-test
@@ -678,15 +684,14 @@ describe('remote durable boundaries', () => {
     await store.finish('locked-request', 'completed', { notification: 'answer' });
     const channel = new FakeRemoteChannel();
     let unlocked = false;
-    const delivery = new RemoteOutboxDelivery(
+    const delivery = new RemoteOutboxDelivery({
       channel,
       store,
-      100,
-      new AbortController().signal,
-      1,
-      undefined,
-      () => unlocked,
-    );
+      maxMessageChars: 100,
+      signal: new AbortController().signal,
+      retryDelayMs: 1,
+      canDeliver: () => unlocked,
+    });
     vi.useFakeTimers();
     try {
       delivery.start();
@@ -1390,17 +1395,15 @@ describe('ephemeral outbox delivery', () => {
     const channel = new FakeRemoteChannel();
     const armEphemeral = vi.fn();
     const onError = vi.fn();
-    const delivery = new RemoteOutboxDelivery(
+    const delivery = new RemoteOutboxDelivery({
       channel,
       store,
-      100,
-      new AbortController().signal,
-      1_000,
+      maxMessageChars: 100,
+      signal: new AbortController().signal,
+      retryDelayMs: 1_000,
       onError,
-      undefined,
-      undefined,
       armEphemeral,
-    );
+    });
     return { store, channel, armEphemeral, onError, delivery, recordId };
   }
 
@@ -1472,17 +1475,15 @@ describe('ephemeral outbox delivery', () => {
     const channel = new FakeRemoteChannel();
     vi.spyOn(channel, 'send').mockResolvedValue(['chunk-1']);
     const armEphemeral = vi.fn();
-    const delivery = new RemoteOutboxDelivery(
+    const delivery = new RemoteOutboxDelivery({
       channel,
-      reloaded,
-      100,
-      new AbortController().signal,
-      1_000,
-      vi.fn(),
-      undefined,
-      undefined,
+      store: reloaded,
+      maxMessageChars: 100,
+      signal: new AbortController().signal,
+      retryDelayMs: 1_000,
+      onError: vi.fn(),
       armEphemeral,
-    );
+    });
     delivery.start();
     await vi.waitFor(() => expect(armEphemeral).toHaveBeenCalledWith('chat', ['chunk-1']));
     await delivery.stop();

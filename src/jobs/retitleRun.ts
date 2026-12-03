@@ -388,16 +388,16 @@ export class RetitleRunner {
       },
       async (slots) => {
         const status = host.status();
-        const admission = canStartNow(
-          model,
-          null,
+        const admission = canStartNow({
+          jobModel: model,
+          ownConversationId: null,
           pool,
-          status.streamingConversationIds,
-          slots,
-          this.deps.externalTurnHolds(),
-          status.modelDemandConversationIds,
-          supportsSharedModelSlots(gpuModel),
-        );
+          streamingConversationIds: status.streamingConversationIds,
+          sharedSlots: slots,
+          externalHolds: this.deps.externalTurnHolds(),
+          modelDemandConversationIds: status.modelDemandConversationIds,
+          requireVerifiedSharedSlots: supportsSharedModelSlots(gpuModel),
+        });
         if (!admission.start) return admission.reason;
         if (!checkQuiet || slots) return undefined;
         const recent = status.conversations.filter((c) => startedAt - c.updatedAt < USER_QUIET_MS);

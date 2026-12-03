@@ -41,30 +41,35 @@ describe('SidebarPromptRouter.deliverChatMessage', () => {
     const send = vi.fn<Send>();
     const { router, addTell } = makeRouter(true, send);
     await expect(router.deliverChatMessage('hello', 'target')).resolves.toEqual({ kind: 'tell' });
-    expect(addTell).toHaveBeenCalledWith('target', 'hello', false, undefined, undefined, {
-      kind: 'chat',
+    expect(addTell).toHaveBeenCalledWith({
+      conversationId: 'target',
+      text: 'hello',
+      internal: false,
+      tellId: undefined,
+      createdAt: undefined,
+      origin: { kind: 'chat' },
     });
     expect(send).not.toHaveBeenCalled();
   });
 
   it('starts an echoed, non-internal turn and resolves after startup and prompt commit', async () => {
     // The turn never ends in this test: delivery must not wait for it.
-    const send = vi.fn<Send>((...args) => {
-      args[6]?.();
+    const send = vi.fn<Send>((request) => {
+      request.onAdmitted?.();
       return new Promise<ForgeRequestOutcome>(() => {});
     });
     const { router } = makeRouter(false, send);
     await expect(router.deliverChatMessage('hello', 'target')).resolves.toEqual({ kind: 'turn' });
-    expect(send).toHaveBeenCalledWith(
-      'hello',
-      undefined,
-      'target',
-      true,
-      false,
-      undefined,
-      expect.any(Function),
-      { kind: 'chat' },
-    );
+    expect(send).toHaveBeenCalledWith({
+      text: 'hello',
+      attachments: undefined,
+      conversationId: 'target',
+      echoPrompt: true,
+      internal: false,
+      createdAt: undefined,
+      onAdmitted: expect.any(Function),
+      origin: { kind: 'chat' },
+    });
   });
 
   it('reports a send refused before startup with its error', async () => {
@@ -79,8 +84,8 @@ describe('SidebarPromptRouter.deliverChatMessage', () => {
   });
 
   it('keeps `turn` when an admitted turn later fails', async () => {
-    const send = vi.fn<Send>((...args) => {
-      args[6]?.();
+    const send = vi.fn<Send>((request) => {
+      request.onAdmitted?.();
       return Promise.resolve<ForgeRequestOutcome>({ kind: 'failed', error: 'backend died' });
     });
     const { router } = makeRouter(false, send);
@@ -98,8 +103,8 @@ describe('SidebarPromptRouter.deliverChatMessage', () => {
 
   it('inherits the sender job mark through an idle send until its turn settles', async () => {
     let settle!: (outcome: ForgeRequestOutcome) => void;
-    const send = vi.fn<Send>((...args) => {
-      args[6]?.();
+    const send = vi.fn<Send>((request) => {
+      request.onAdmitted?.();
       return new Promise<ForgeRequestOutcome>((resolve) => {
         settle = resolve;
       });
@@ -121,8 +126,8 @@ describe('SidebarPromptRouter.deliverChatMessage', () => {
 
   it('keeps the sender job mark on an idle chat opened by new until its turn settles', async () => {
     let settle!: (outcome: ForgeRequestOutcome) => void;
-    const send = vi.fn<Send>((...args) => {
-      args[6]?.();
+    const send = vi.fn<Send>((request) => {
+      request.onAdmitted?.();
       return new Promise<ForgeRequestOutcome>((resolve) => {
         settle = resolve;
       });
@@ -145,8 +150,8 @@ describe('SidebarPromptRouter.deliverChatMessage', () => {
   });
 
   it('does not mark an idle recipient for an attended sender', async () => {
-    const send = vi.fn<Send>((...args) => {
-      args[6]?.();
+    const send = vi.fn<Send>((request) => {
+      request.onAdmitted?.();
       return Promise.resolve<ForgeRequestOutcome>({ kind: 'completed' });
     });
     const { router } = makeRouter(false, send);
@@ -190,8 +195,8 @@ describe('SidebarPromptRouter.deliverChatMessage', () => {
 
   it('keeps an already-marked idle recipient under its own mark after delivery settles', async () => {
     let settle!: (outcome: ForgeRequestOutcome) => void;
-    const send = vi.fn<Send>((...args) => {
-      args[6]?.();
+    const send = vi.fn<Send>((request) => {
+      request.onAdmitted?.();
       return new Promise<ForgeRequestOutcome>((resolve) => {
         settle = resolve;
       });

@@ -64,16 +64,15 @@ function makeRegistry(config: ForgeConfig): ToolRegistry {
     search: async () => [],
     isEnabled: () => true,
   } as unknown as IndexManager;
-  registerAllTools(
-    registry,
+  registerAllTools(registry, {
     workspaceState,
     secrets,
-    { provider: 'tavily', secret_key_name: 'audit-key' },
+    searchConfig: { provider: 'tavily', secret_key_name: 'audit-key' },
     indexManager,
-    new UserQuestionService(),
-    new UserNotificationService(),
-    () => config,
-  );
+    questions: new UserQuestionService(),
+    notifications: new UserNotificationService(),
+    getConfig: () => config,
+  });
   return registry;
 }
 

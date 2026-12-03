@@ -71,8 +71,8 @@ export async function runCloudProviderTurn(
   let finalText = '';
   let outcome: ForgeTurnOutcome | undefined;
   try {
-    const result = await ctx.runModelTurn(
-      async () => baseUrl,
+    const result = await ctx.runModelTurn({
+      resolveBaseUrl: async () => baseUrl,
       conv,
       model,
       activeFile,
@@ -80,7 +80,7 @@ export async function runCloudProviderTurn(
       postC,
       apiKey,
       checkpoint,
-      async <T>(wait: () => Promise<T>): Promise<T> =>
+      withQuestionWait: async <T>(wait: () => Promise<T>): Promise<T> =>
         withSuspendedQuestionWait(
           ctx.lifecycle,
           convId,
@@ -127,9 +127,9 @@ export async function runCloudProviderTurn(
             ctx.events.onBackendReady?.(model.name);
           },
         ),
-      () => apiKey,
+      getApiKey: () => apiKey,
       nextSuggestion,
-    );
+    });
     const incompleteReason = ctx.lifecycle.incompleteReason(convId);
     outcome = ctrl.signal.aborted
       ? abortedTurnOutcome(ctx.lifecycle.terminationKind(convId))
@@ -164,7 +164,15 @@ export async function runCloudProviderTurn(
   } finally {
     try {
       // The turn's own error path threw before deciding, which is a failure.
-      finishTurn(ctx, conv, model, checkpoint, postC, false, finalText, outcome?.kind ?? 'failed');
+      finishTurn(ctx, {
+        conv,
+        model,
+        checkpoint,
+        postC,
+        releaseBackend: false,
+        finalText,
+        outcome: outcome?.kind ?? 'failed',
+      });
     } finally {
       externalHold?.release();
     }

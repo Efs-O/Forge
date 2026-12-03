@@ -97,9 +97,9 @@ describe('ToolDispatch parallel read batches', () => {
     } as unknown as ToolFailureTracker;
     post = vi.fn();
     requestApproval = vi.fn().mockResolvedValue('approved');
-    dispatch = new ToolDispatch(
+    dispatch = new ToolDispatch({
       toolRegistry,
-      {
+      checkpoints: {
         snapshotBefore: vi.fn(),
         readSnapshotContent: vi.fn(),
         beginTurn: vi.fn(),
@@ -108,13 +108,13 @@ describe('ToolDispatch parallel read batches', () => {
         keep: vi.fn(),
         depth: vi.fn().mockReturnValue(0),
         canUndo: vi.fn().mockReturnValue(false),
-      } as unknown as CheckpointStack,
-      { markPending: vi.fn(), clearPending: vi.fn() } as unknown as KeepUndoCodeLensProvider,
+        } as unknown as CheckpointStack,
+      codeLens: { markPending: vi.fn(), clearPending: vi.fn() } as unknown as KeepUndoCodeLensProvider,
       failureTracker,
       post,
       requestApproval,
-      { apply: vi.fn() } as unknown as DiffDecorations,
-    );
+      diffDecorations: { apply: vi.fn() } as unknown as DiffDecorations,
+    });
     messages = [];
   });
 
@@ -143,7 +143,11 @@ describe('ToolDispatch parallel read batches', () => {
       makeToolCall('grep_search', { query: 'first' }, 'read-1'),
       makeToolCall('grep_search', { query: 'second' }, 'read-2'),
     ];
-    await dispatch.dispatch(calls, allowed, messages, 'parallel-order');
+    await dispatch.dispatch(calls, {
+      allowed,
+      messages,
+      convId: 'parallel-order',
+    });
 
     expect(maxActive).toBe(2);
     expect(completed).toEqual(['second', 'first']);
@@ -172,7 +176,11 @@ describe('ToolDispatch parallel read batches', () => {
       makeToolCall('code_intel', { query: 'first' }, 'intel-1'),
       makeToolCall('code_intel', { query: 'second' }, 'intel-2'),
     ];
-    await dispatch.dispatch(calls, allowed, messages, 'parallel-code-intel');
+    await dispatch.dispatch(calls, {
+      allowed,
+      messages,
+      convId: 'parallel-code-intel',
+    });
 
     expect(maxActive).toBe(2);
     expect(completed).toEqual(['second', 'first']);
@@ -210,16 +218,15 @@ describe('ToolDispatch parallel read batches', () => {
       },
     });
 
-    await dispatch.dispatch(
-      [
+    await dispatch.dispatch([
         makeToolCall('grep_search', { query: 'before' }, 'before'),
         makeToolCall('write_file', {}, 'write'),
         makeToolCall('grep_search', { query: 'after' }, 'after'),
-      ],
+      ], {
       allowed,
       messages,
-      'read-write-read',
-    );
+      convId: 'read-write-read',
+    });
 
     expect(steps).toEqual([
       'before:start',
@@ -259,14 +266,13 @@ describe('ToolDispatch parallel read batches', () => {
       tellArrived: undefined,
       modelContext: undefined,
     };
-    await dispatchWithParallelReads(
-      calls,
+    await dispatchWithParallelReads(calls, {
       context,
       toolRegistry,
       messages,
       failureTracker,
       post,
-      async (call) => {
+      dispatchSerial: async (call) => {
         expect(call.function.name).toBe('ask_user');
         steps.push('question:start');
         await (async (wait: () => Promise<string>) => wait())(async () => {
@@ -274,11 +280,11 @@ describe('ToolDispatch parallel read batches', () => {
           return 'answered';
         });
       },
-      async (call, _approval, effects) => {
+      dispatchBuffered: async (call, _approval, effects) => {
         await read(call.function.name === 'grep_search' ? 'read-a' : 'read-b');
         return effects;
       },
-    );
+    });
 
     expect(steps).toEqual([
       'read-a:start',
@@ -324,15 +330,14 @@ describe('ToolDispatch parallel read batches', () => {
         }),
     );
 
-    const round = dispatch.dispatch(
-      [
+    const round = dispatch.dispatch([
         makeToolCall('read_file', { file_path: '.env' }, 'secret'),
         makeToolCall('list_directory', { path: '.' }, 'listing'),
-      ],
+      ], {
       allowed,
       messages,
-      'approval-order',
-    );
+      convId: 'approval-order',
+    });
     await pause(5);
 
     // The card is still unanswered, and the read nobody had to ask about is done.
@@ -387,15 +392,14 @@ describe('ToolDispatch parallel read batches', () => {
         }),
     );
 
-    const round = dispatch.dispatch(
-      [
+    const round = dispatch.dispatch([
         makeToolCall('write_file', { file_path: 'x.ts' }, 'w'),
         makeToolCall('read_file', { file_path: 'x.ts' }, 'r'),
-      ],
+      ], {
       allowed,
       messages,
-      'mutation-order',
-    );
+      convId: 'mutation-order',
+    });
     await pause(5);
     // The read must not run against the file as it was before the write that is
     // still sitting on someone's approval card.
@@ -441,15 +445,14 @@ describe('ToolDispatch parallel read batches', () => {
         }),
     );
 
-    const round = dispatch.dispatch(
-      [
+    const round = dispatch.dispatch([
         makeToolCall('mcp_delete_all', {}, 'm'),
         makeToolCall('read_file', { file_path: 'x.ts' }, 'r'),
-      ],
+      ], {
       allowed,
       messages,
-      'mcp-order',
-    );
+      convId: 'mcp-order',
+    });
     await pause(5);
     // Parking would START this call while its card waits, and the read that comes
     // after it would answer from before a write nobody could see coming.
@@ -475,15 +478,14 @@ describe('ToolDispatch parallel read batches', () => {
       unknownEffects: true,
     });
 
-    await dispatch.dispatch(
-      [
+    await dispatch.dispatch([
         makeToolCall('read_file', { file_path: 'a.ts' }, 'a'),
         makeToolCall('read_file', { file_path: 'b.ts' }, 'b'),
-      ],
+      ], {
       allowed,
       messages,
-      'unknown-effects',
-    );
+      convId: 'unknown-effects',
+    });
 
     expect(steps).toEqual(['read:start', 'read:end', 'read:start', 'read:end']);
   });
@@ -510,12 +512,11 @@ describe('ToolDispatch parallel read batches', () => {
       },
     );
 
-    await dispatch.dispatch(
-      [makeToolCall('web_fetch', { url: 'https://example.com' }, 'f')],
+    await dispatch.dispatch([makeToolCall('web_fetch', { url: 'https://example.com' }, 'f')], {
       allowed,
       messages,
-      'grant-note',
-    );
+      convId: 'grant-note',
+    });
 
     const content = messages[0]?.content;
     expect(typeof content === 'string' ? content : '').toContain(
@@ -543,7 +544,12 @@ describe('ToolDispatch parallel read batches', () => {
     const calls = Array.from({ length: 12 }, (_, index) =>
       makeToolCall('grep_search', { query: `q${index}` }, `cancel-${index}`),
     );
-    await dispatch.dispatch(calls, allowed, messages, 'abort-batch', controller.signal);
+    await dispatch.dispatch(calls, {
+      allowed,
+      messages,
+      convId: 'abort-batch',
+      signal: controller.signal,
+    });
 
     expect(started).toBe(10);
     expect(messages.map((message) => message.tool_call_id)).toEqual(calls.map((call) => call.id));

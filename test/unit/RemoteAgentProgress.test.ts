@@ -15,16 +15,15 @@ afterEach(() => {
 function rig(editIntervalMs = 1_000, clockIntervalMs = CLOCK_INTERVAL_MS) {
   const channel = new FakeRemoteChannel();
   const armAfter = vi.fn();
-  const progress = new RemoteAgentProgress(
+  const progress = new RemoteAgentProgress({
     channel,
-    new AbortController().signal,
-    () => true,
-    3_900,
+    signal: new AbortController().signal,
+    canDeliver: () => true,
+    maxMessageChars: 3_900,
     editIntervalMs,
-    undefined,
     armAfter,
     clockIntervalMs,
-  );
+  });
   progress.begin('c1', 'chat-a', 'message-1');
   return { channel, progress, armAfter };
 }
@@ -152,13 +151,13 @@ describe('RemoteAgentProgress', () => {
     vi.useFakeTimers();
     const channel = new FakeRemoteChannel();
     let authenticated = false;
-    const progress = new RemoteAgentProgress(
+    const progress = new RemoteAgentProgress({
       channel,
-      new AbortController().signal,
-      () => authenticated,
-      3_900,
-      100,
-    );
+      signal: new AbortController().signal,
+      canDeliver: () => authenticated,
+      maxMessageChars: 3_900,
+      editIntervalMs: 100,
+    });
 
     progress.handle({ conversationId: 'local', kind: 'commentary', text: 'local text' });
     progress.begin('remote', 'chat-a', 'message-1');
@@ -273,13 +272,13 @@ describe('RemoteAgentProgress', () => {
   it('finishes without arming deletion when no armAfter callback is wired', async () => {
     vi.useFakeTimers();
     const channel = new FakeRemoteChannel();
-    const progress = new RemoteAgentProgress(
+    const progress = new RemoteAgentProgress({
       channel,
-      new AbortController().signal,
-      () => true,
-      3_900,
-      1_000,
-    );
+      signal: new AbortController().signal,
+      canDeliver: () => true,
+      maxMessageChars: 3_900,
+      editIntervalMs: 1_000,
+    });
     progress.begin('c1', 'chat-a', 'message-1');
 
     await expect(progress.finish('c1', 'Forge: completed.')).resolves.toBeUndefined();
@@ -330,10 +329,15 @@ describe('RemoteAgentProgress', () => {
     vi.useFakeTimers();
     let budget = { used: 31, max: 100 };
     const channel = new FakeRemoteChannel();
-    const progress = new RemoteAgentProgress(
-      channel, new AbortController().signal, () => true, 3_900, 100,
-      undefined, undefined, 1_000, () => budget,
-    );
+    const progress = new RemoteAgentProgress({
+      channel,
+      signal: new AbortController().signal,
+      canDeliver: () => true,
+      maxMessageChars: 3_900,
+      editIntervalMs: 100,
+      clockIntervalMs: 1_000,
+      contextBudget: () => budget,
+    });
     progress.begin('c1', 'chat-a', 'message-1');
     progress.handle({ conversationId: 'c1', kind: 'status', text: 'Working…' });
     await vi.advanceTimersByTimeAsync(100);
@@ -493,16 +497,14 @@ describe('RemoteAgentProgress', () => {
 
     const noEditChannel = new FakeRemoteChannel();
     noEditChannel.editMessage = undefined;
-    const noEditProgress = new RemoteAgentProgress(
-      noEditChannel,
-      new AbortController().signal,
-      () => true,
-      3_900,
-      1_000,
-      undefined,
-      undefined,
-      1_000,
-    );
+    const noEditProgress = new RemoteAgentProgress({
+      channel: noEditChannel,
+      signal: new AbortController().signal,
+      canDeliver: () => true,
+      maxMessageChars: 3_900,
+      editIntervalMs: 1_000,
+      clockIntervalMs: 1_000,
+    });
     noEditProgress.begin('c3', 'chat-a', 'message-4');
     expect(vi.getTimerCount()).toBe(0);
     await noEditProgress.dispose();

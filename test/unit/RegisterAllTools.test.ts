@@ -203,16 +203,15 @@ function makeRegistry(
         }
       : {}),
   };
-  registerAllTools(
-    registry,
+  registerAllTools(registry, {
     workspaceState,
     secrets,
-    options.search ? { provider: 'tavily', secret_key_name: 'audit-key' } : undefined,
+    searchConfig: options.search ? { provider: 'tavily', secret_key_name: 'audit-key' } : undefined,
     indexManager,
-    new UserQuestionService(),
-    new UserNotificationService(),
-    options.wired ? () => config : undefined,
-  );
+    questions: new UserQuestionService(),
+    notifications: new UserNotificationService(),
+    getConfig: options.wired ? () => config : undefined,
+  });
   return registry;
 }
 

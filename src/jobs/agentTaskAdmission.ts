@@ -19,24 +19,42 @@ export interface ModelJobAdmission {
   runNow?: boolean;
 }
 
+/** Everything the slot check reads: the job's target, this window's live
+ * streaming state, and the shared-server facts that only a fresh status call
+ * can supply. One object because the gates share no order — a caller that
+ * forgot which positional slot `slots` sat in admitted a job onto a busy box. */
+export interface StartNowOptions {
+  jobModel: string;
+  ownConversationId: string | null;
+  pool: IBackendPool;
+  streamingConversationIds: readonly string[];
+  /** Live shared-server slots; absent when the model has no shared server. */
+  sharedSlots?: SharedModelSlots | undefined;
+  /** Live managed-external turn holds — see `blockingExternalHolds`. */
+  externalHolds?: readonly ExternalTurnHold[] | undefined;
+  /** Streaming remains true during ask_user, but that wait has no model demand.
+   *  Defaults to `streamingConversationIds`. */
+  modelDemandConversationIds?: readonly string[] | undefined;
+  /** Do not infer a shared server's spare slots from config if its status is unknown. */
+  requireVerifiedSharedSlots?: boolean;
+}
+
 /**
  * Decide whether a slot is free for the job to start now (step 1). The job does
  * not wait for full idle: it starts when its model is usable, enough parallel
  * slots are free, and its own conversation is not streaming.
  */
-export function canStartNow(
-  jobModel: string,
-  ownConversationId: string | null,
-  pool: IBackendPool,
-  streamingConversationIds: readonly string[],
-  sharedSlots?: SharedModelSlots,
-  /** Live managed-external turn holds — see `blockingExternalHolds`. */
-  externalHolds?: readonly ExternalTurnHold[],
-  /** Streaming remains true during ask_user, but that wait has no model demand. */
-  modelDemandConversationIds: readonly string[] = streamingConversationIds,
-  /** Do not infer a shared server's spare slots from config if its status is unknown. */
-  requireVerifiedSharedSlots = false,
-): { start: boolean; reason: string } {
+export function canStartNow(options: StartNowOptions): { start: boolean; reason: string } {
+  const {
+    jobModel,
+    ownConversationId,
+    pool,
+    streamingConversationIds,
+    sharedSlots,
+    externalHolds,
+    requireVerifiedSharedSlots,
+  } = options;
+  const modelDemandConversationIds = options.modelDemandConversationIds ?? streamingConversationIds;
   const streaming = sharedSlots
     ? Math.max(sharedSlots.inFlight, modelDemandConversationIds.length)
     : modelDemandConversationIds.length;

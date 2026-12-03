@@ -44,7 +44,9 @@ describe('workspace root line', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-root-'));
     try {
       fs.writeFileSync(path.join(dir, 'package.json'), '{}');
-      const context = buildTemplateContext({} as ForgeConfig, loaderFor(dir), undefined, false);
+      const context = buildTemplateContext({} as ForgeConfig, loaderFor(dir), undefined, {
+        projectRoot: false,
+      });
       expect(context['workspaceIsProjectRoot']).toBeUndefined();
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });

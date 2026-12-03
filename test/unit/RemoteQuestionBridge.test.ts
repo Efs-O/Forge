@@ -71,16 +71,16 @@ function bridgeRig(
       streamingConversationIds: [],
     }),
   } as unknown as ForgeHostFacade;
-  const bridge = new RemoteQuestionBridge(
+  const bridge = new RemoteQuestionBridge({
     channel,
     store,
     auth,
     host,
-    new AbortController().signal,
-    4_000,
-    options.onError,
-    options.cleanup,
-  );
+    signal: new AbortController().signal,
+    maxMessageChars: 4_000,
+    onError: options.onError,
+    cleanup: options.cleanup,
+  });
   bridge.start();
   /**
    * Settles once the bridge has asked the session `calls` times and acted on
@@ -132,11 +132,24 @@ function workingLineRig(
   // The drain has already opened this turn's bubble; begin() stands in for it
   // with the id `openProgressBubble` would have returned, so the question and
   // the working line are in the same chat exactly as they are on a phone.
-  const progress = new RemoteAgentProgress(channel, signal, () => true, 4_000, 0);
+  const progress = new RemoteAgentProgress({
+    channel,
+    signal,
+    canDeliver: () => true,
+    maxMessageChars: 4_000,
+    editIntervalMs: 0,
+  });
   progress.begin('c1', 'chat-1', 'message-1', 'remote');
   if (options.words !== false)
     progress.handle({ conversationId: 'c1', kind: 'narration', text: 'Let me check.' });
-  const bridge = new RemoteQuestionBridge(channel, store, auth, host, signal, 4_000);
+  const bridge = new RemoteQuestionBridge({
+    channel,
+    store,
+    auth,
+    host,
+    signal,
+    maxMessageChars: 4_000,
+  });
   bridge.start(traceWorkingLine(progress, calls));
   return { bridge, channel, service, calls, progress };
 }

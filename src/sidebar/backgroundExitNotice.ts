@@ -81,82 +81,135 @@ export interface SidebarPromptRoute {
   origin?: MidTurnTellOrigin;
 }
 
-export function routeSidebarPrompt(
-  text: string,
-  target: SidebarPromptRoute,
-  activeConversationId: string,
-  isReserved: (id: string) => boolean,
-  addTell: (
-    id: string,
-    text: string,
-    internal?: boolean,
-    tellId?: string,
-    createdAt?: number,
-    origin?: MidTurnTellOrigin,
-    ownerAuthored?: boolean,
-  ) => void,
-  send: (
-    text: string,
-    attachments?: AttachmentData[],
-    conversationId?: string,
-    echoPrompt?: boolean,
-    internal?: boolean,
-    createdAt?: number,
-    onAdmitted?: () => void,
-    origin?: MidTurnTellOrigin,
-    ownerAuthored?: boolean,
-  ) => Promise<ForgeRequestOutcome> | void,
-  echoPrompt = false,
-  internal = false,
-  origin?: MidTurnTellOrigin,
-): void {
+/** One tell to hold for a chat that is busy: its text, the chip it replaces,
+ *  and who authored it. The router seam takes an object; the inbox behind it
+ *  keeps its own positional `add`. */
+export interface AddTellRequest {
+  conversationId: string;
+  text: string;
+  internal?: boolean;
+  tellId?: string | undefined;
+  createdAt?: number | undefined;
+  origin?: MidTurnTellOrigin | undefined;
+  ownerAuthored?: boolean;
+}
+
+export type AddTell = (request: AddTellRequest) => void;
+
+/** One prompt to start in a conversation, however it arrived: a webview send, a
+ *  steering message, another chat's `message_chat`, or a background notice. */
+export interface SendPromptRequest {
+  text: string;
+  attachments?: AttachmentData[] | undefined;
+  conversationId?: string | undefined;
+  echoPrompt?: boolean;
+  internal?: boolean;
+  createdAt?: number | undefined;
+  onAdmitted?: (() => void) | undefined;
+  origin?: MidTurnTellOrigin | undefined;
+  ownerAuthored?: boolean;
+}
+
+export type SendPrompt = (request: SendPromptRequest) => Promise<ForgeRequestOutcome> | void;
+
+/** Everything the routing decision reads: the prompt, where it came from, and
+ *  the two seams a busy chat and a free one end up using. */
+export interface SidebarPromptRouteRequest {
+  target: SidebarPromptRoute;
+  activeConversationId: string;
+  isReserved: (id: string) => boolean;
+  addTell: AddTell;
+  send: SendPrompt;
+  echoPrompt?: boolean;
+  internal?: boolean;
+  origin?: MidTurnTellOrigin | undefined;
+}
+
+export function routeSidebarPrompt(text: string, request: SidebarPromptRouteRequest): void {
+  const {
+    target,
+    activeConversationId,
+    isReserved,
+    addTell,
+    send,
+    echoPrompt = false,
+    internal = false,
+    origin,
+  } = request;
   const id = target.conversationId ?? activeConversationId;
   if (!target.attachments?.length && isReserved(id)) {
     if (target.ownerAuthored) {
-      addTell(id, text, internal, target.tellId, target.createdAt, origin, true);
+      addTell({
+        conversationId: id,
+        text,
+        internal,
+        tellId: target.tellId,
+        createdAt: target.createdAt,
+        origin,
+        ownerAuthored: true,
+      });
       return;
     }
     if (internal) {
-      if (origin) addTell(id, text, true, undefined, undefined, origin);
-      else addTell(id, text, true);
-    } else if (origin) addTell(id, text, false, target.tellId, target.createdAt, origin);
-    else addTell(id, text, false, target.tellId, target.createdAt);
+      if (origin) addTell({ conversationId: id, text, internal: true, origin });
+      else addTell({ conversationId: id, text, internal: true });
+    } else if (origin)
+      addTell({
+        conversationId: id,
+        text,
+        internal: false,
+        tellId: target.tellId,
+        createdAt: target.createdAt,
+        origin,
+      });
+    else
+      addTell({
+        conversationId: id,
+        text,
+        internal: false,
+        tellId: target.tellId,
+        createdAt: target.createdAt,
+      });
     return;
   }
   if (target.ownerAuthored)
-    void send(
+    void send({
       text,
-      target.attachments,
-      target.conversationId,
+      attachments: target.attachments,
+      conversationId: target.conversationId,
       echoPrompt,
       internal,
-      target.createdAt,
-      undefined,
+      createdAt: target.createdAt,
       origin,
-      true,
-    );
+      ownerAuthored: true,
+    });
   else if (origin)
-    void send(
+    void send({
       text,
-      target.attachments,
-      target.conversationId,
+      attachments: target.attachments,
+      conversationId: target.conversationId,
       echoPrompt,
       internal,
-      target.createdAt,
-      undefined,
+      createdAt: target.createdAt,
       origin,
-    );
+    });
   else if (target.createdAt === undefined)
-    void send(text, target.attachments, target.conversationId, echoPrompt, internal);
-  else
-    void send(
+    void send({
       text,
-      target.attachments,
-      target.conversationId,
+      attachments: target.attachments,
+      conversationId: target.conversationId,
       echoPrompt,
       internal,
-      target.createdAt,
-    );
+    });
+  else
+    void send({
+      text,
+      attachments: target.attachments,
+      conversationId: target.conversationId,
+      echoPrompt,
+      internal,
+      createdAt: target.createdAt,
+    });
 }
 
 export function deliverBackgroundExitNotice(
@@ -207,15 +260,23 @@ export type ChatMessageDelivery =
   | { kind: 'turn' }
   | { kind: 'refused'; error: string };
 
+/** One prompt handed to the router: what to send, where, and the chip it belongs
+ *  to. `echoPrompt`/`internal`/`origin` stay here so the router's own paths
+ *  (`routeInternal`, an exit notice) can reach the same decision. */
+export interface RoutePromptRequest {
+  text: string;
+  attachments?: AttachmentData[] | undefined;
+  conversationId?: string | undefined;
+  tellId?: string | undefined;
+  createdAt?: number | undefined;
+  echoPrompt?: boolean;
+  internal?: boolean;
+  origin?: MidTurnTellOrigin | undefined;
+  ownerAuthored?: boolean;
+}
+
 export interface SidebarPromptRouter {
-  route: (
-    text: string,
-    attachments?: AttachmentData[],
-    id?: string,
-    tellId?: string,
-    createdAt?: number,
-    ownerAuthored?: true,
-  ) => void;
+  route: (request: RoutePromptRequest) => void;
   routeInternal: (text: string, id: string, origin?: MidTurnTellOrigin) => void;
   /**
    * A message from another chat (`message_chat`): a tell when `id` is busy,
@@ -257,7 +318,12 @@ function deliverChatMessage(
   unattended?: { job?: UnattendedJobMeta },
 ): Promise<ChatMessageDelivery> {
   if (options.isReserved(id)) {
-    options.addTell(id, text, false, undefined, undefined, { kind: 'chat' });
+    options.addTell({
+      conversationId: id,
+      text,
+      internal: false,
+      origin: { kind: 'chat' },
+    });
     return Promise.resolve({ kind: 'tell' });
   }
   return new Promise((resolve) => {
@@ -268,19 +334,18 @@ function deliverChatMessage(
         : undefined;
     let sent: ReturnType<ChatMessageRouterOptions['send']>;
     try {
-      sent = options.send(
+      sent = options.send({
         text,
-        undefined,
-        id,
-        true,
-        false,
-        undefined,
-        () => {
+        attachments: undefined,
+        conversationId: id,
+        echoPrompt: true,
+        internal: false,
+        onAdmitted: () => {
           started = true;
           resolve({ kind: 'turn' });
         },
-        { kind: 'chat' },
-      );
+        origin: { kind: 'chat' },
+      });
     } catch (error) {
       marker?.dispose();
       throw error;
@@ -312,65 +377,36 @@ function deliverChatMessage(
 export function createSidebarPromptRouter(options: {
   activeId: () => string;
   isReserved: (id: string) => boolean;
-  addTell: (
-    id: string,
-    text: string,
-    internal?: boolean,
-    tellId?: string,
-    createdAt?: number,
-    origin?: MidTurnTellOrigin,
-    ownerAuthored?: boolean,
-  ) => void;
+  addTell: AddTell;
   removeTell: (conversationId: string, tellId: string) => boolean;
   markSendNow: (conversationId: string, tellId: string) => boolean;
   isStreaming: (conversationId: string) => boolean;
   interruptForSteering: (conversationId: string) => Promise<void>;
-  send: (
-    text: string,
-    attachments?: AttachmentData[],
-    id?: string,
-    echoPrompt?: boolean,
-    internal?: boolean,
-    createdAt?: number,
-    onAdmitted?: () => void,
-    origin?: MidTurnTellOrigin,
-    ownerAuthored?: boolean,
-  ) => Promise<ForgeRequestOutcome> | void;
+  send: SendPrompt;
   isOpen: (id: string) => boolean;
 }): SidebarPromptRouter {
-  const route = (
-    text: string,
-    attachments?: AttachmentData[],
-    id?: string,
-    echoPrompt = false,
-    internal = false,
-    tellId?: string,
-    createdAt?: number,
-    origin?: MidTurnTellOrigin,
-    ownerAuthored?: boolean,
-  ) =>
-    routeSidebarPrompt(
-      text,
-      {
-        ...(ownerAuthored ? { ownerAuthored: true } : {}),
-        ...(id ? { conversationId: id } : {}),
-        ...(createdAt !== undefined ? { createdAt } : {}),
-        ...(attachments ? { attachments } : {}),
-        ...(tellId ? { tellId } : {}),
-        ...(origin ? { origin } : {}),
+  const route = (request: RoutePromptRequest): void =>
+    routeSidebarPrompt(request.text, {
+      target: {
+        ...(request.ownerAuthored ? { ownerAuthored: true } : {}),
+        ...(request.conversationId ? { conversationId: request.conversationId } : {}),
+        ...(request.createdAt !== undefined ? { createdAt: request.createdAt } : {}),
+        ...(request.attachments ? { attachments: request.attachments } : {}),
+        ...(request.tellId ? { tellId: request.tellId } : {}),
+        ...(request.origin ? { origin: request.origin } : {}),
       },
-      options.activeId(),
-      options.isReserved,
-      options.addTell,
-      options.send,
-      echoPrompt,
-      internal,
-      origin,
-    );
+      activeConversationId: options.activeId(),
+      isReserved: options.isReserved,
+      addTell: options.addTell,
+      send: options.send,
+      echoPrompt: request.echoPrompt ?? false,
+      internal: request.internal ?? false,
+      origin: request.origin,
+    });
   const subscription = subscribeBackgroundExitNotices(
     options.isOpen,
     (text, id, echo, internal, origin) =>
-      route(text, undefined, id, echo, internal, undefined, undefined, origin),
+      route({ text, conversationId: id, echoPrompt: echo, internal, origin }),
   );
   const sendQueuedNow = (conversationId: string, tellId?: string): boolean => {
     if (tellId && !options.markSendNow(conversationId, tellId)) return false;
@@ -381,14 +417,19 @@ export function createSidebarPromptRouter(options: {
   };
   const steerChatMessage = (text: string, conversationId: string): boolean => {
     const tellId = randomUUID();
-    options.addTell(conversationId, text, false, tellId, undefined, { kind: 'chat' });
+    options.addTell({
+      conversationId,
+      text,
+      internal: false,
+      tellId,
+      origin: { kind: 'chat' },
+    });
     return sendQueuedNow(conversationId, tellId);
   };
   return {
-    route: (text, attachments, id, tellId, createdAt, ownerAuthored) =>
-      route(text, attachments, id, false, false, tellId, createdAt, undefined, ownerAuthored),
+    route,
     routeInternal: (text, id, origin) =>
-      route(text, undefined, id, false, true, undefined, undefined, origin),
+      route({ text, conversationId: id, internal: true, origin }),
     deliverChatMessage: (text, id, steer = false, unattended) =>
       steer
         ? Promise.resolve(

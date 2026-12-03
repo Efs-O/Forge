@@ -274,8 +274,8 @@ describe('runLocalProviderTurn turn-lease release', () => {
     let resolveAnswer!: (answer: string) => void;
     let noteQuestionWaiting!: () => void;
     const questionWaiting = new Promise<void>((resolve) => (noteQuestionWaiting = resolve));
-    h.ctx.runModelTurn = async (...args) => {
-      const withQuestionWait = args[8];
+    h.ctx.runModelTurn = async (request) => {
+      const withQuestionWait = request.withQuestionWait;
       expect(withQuestionWait).toBeTypeOf('function');
       const answer = await withQuestionWait!(
         () =>
@@ -337,8 +337,8 @@ describe('runLocalProviderTurn turn-lease release', () => {
     let answerSaved = false;
     let continued = false;
     let answerValue: string | undefined;
-    h.ctx.runModelTurn = async (...args) => {
-      const withQuestionWait = args[8]!;
+    h.ctx.runModelTurn = async (request) => {
+      const withQuestionWait = request.withQuestionWait!;
       answerValue = await withQuestionWait(async () => {
         answerSaved = true;
         return 'Q1 multi';
@@ -386,8 +386,8 @@ describe('runLocalProviderTurn turn-lease release', () => {
     h.ctx.lifecycle.register('conv-1', ctrl);
     let noteQuestionWaiting!: () => void;
     const questionWaiting = new Promise<void>((resolve) => (noteQuestionWaiting = resolve));
-    h.ctx.runModelTurn = async (...args) => {
-      const withQuestionWait = args[8]!;
+    h.ctx.runModelTurn = async (request) => {
+      const withQuestionWait = request.withQuestionWait!;
       await withQuestionWait(
         () =>
           new Promise<string>((resolve) => {
@@ -431,8 +431,8 @@ describe('runLocalProviderTurn turn-lease release', () => {
     const h = fakeHarness(pool);
     const ctrl = new AbortController();
     h.ctx.lifecycle.register('conv-1', ctrl);
-    h.ctx.runModelTurn = async (...args) => {
-      const withQuestionWait = args[8]!;
+    h.ctx.runModelTurn = async (request) => {
+      const withQuestionWait = request.withQuestionWait!;
       await withQuestionWait(async () => 'answer is saved');
       throw new Error('continuation must not run without the original model');
     };
@@ -470,8 +470,8 @@ describe('runLocalProviderTurn turn-lease release', () => {
     const ctrl = new AbortController();
     h.ctx.lifecycle.register('conv-1', ctrl);
     let continued = false;
-    h.ctx.runModelTurn = async (...args) => {
-      const withQuestionWait = args[8]!;
+    h.ctx.runModelTurn = async (request) => {
+      const withQuestionWait = request.withQuestionWait!;
       await withQuestionWait(async () => 'answer is saved');
       continued = true;
       return {
@@ -547,12 +547,12 @@ describe('runLocalProviderTurn turn-lease release', () => {
     const h = fakeHarness(pool);
     const ctrl = new AbortController();
     h.ctx.lifecycle.register('conv-1', ctrl);
-    h.ctx.runModelTurn = async (...args) => {
-      const resolveBaseUrl = args[0];
-      const withQuestionWait = args[8]!;
-      const getApiKey = args[9]!;
+    h.ctx.runModelTurn = async (request) => {
+      const resolveBaseUrl = request.resolveBaseUrl;
+      const withQuestionWait = request.withQuestionWait!;
+      const getApiKey = request.getApiKey!;
       expect(await resolveBaseUrl()).toBe('http://127.0.0.1:8091');
-      expect(args[6]).toBe('key-one');
+      expect(request.apiKey).toBe('key-one');
       expect(getApiKey()).toBe('key-one');
       await withQuestionWait(async () => {
         expect(h.ctx.lifecycle.isStreaming('conv-1')).toBe(true);

@@ -156,96 +156,176 @@ describe('userQuietGate', () => {
 describe('canStartNow', () => {
   it('starts when its model is resident and nothing is streaming', () => {
     const pool = fakePool(['qwen'], 1);
-    expect(canStartNow('qwen', null, pool, [])).toMatchObject({ start: true });
+    expect(canStartNow({ jobModel: 'qwen', ownConversationId: null, pool, streamingConversationIds: [] })).toMatchObject({ start: true });
   });
 
   it('starts when nothing is loaded', () => {
     const pool = fakePool([], 1);
-    expect(canStartNow('qwen', null, pool, [])).toMatchObject({ start: true });
+    expect(canStartNow({ jobModel: 'qwen', ownConversationId: null, pool, streamingConversationIds: [] })).toMatchObject({ start: true });
   });
 
   it('starts when a different model is resident but nothing is streaming', () => {
     const pool = fakePool(['other'], 1);
-    expect(canStartNow('qwen', null, pool, [])).toMatchObject({ start: true });
+    expect(canStartNow({ jobModel: 'qwen', ownConversationId: null, pool, streamingConversationIds: [] })).toMatchObject({ start: true });
   });
 
   it('starts with n_parallel 2 and one other chat streaming on the same model (AC8)', () => {
     const pool = fakePool(['qwen'], 2);
-    expect(canStartNow('qwen', null, pool, ['other-chat'])).toMatchObject({ start: true });
+    expect(
+      canStartNow({
+        jobModel: 'qwen',
+        ownConversationId: null,
+        pool,
+        streamingConversationIds: ['other-chat'],
+      }),
+    ).toMatchObject({ start: true });
   });
 
   it('waits when its own chat is streaming', () => {
     const pool = fakePool(['qwen'], 2);
-    expect(canStartNow('qwen', 'own-chat', pool, ['own-chat'])).toMatchObject({
-      start: false,
-    });
+    expect(
+      canStartNow({
+        jobModel: 'qwen',
+        ownConversationId: 'own-chat',
+        pool,
+        streamingConversationIds: ['own-chat'],
+      }),
+    ).toMatchObject({ start: false });
   });
 
   it('keeps a question-waiting chat same-chat busy but releases its model demand', () => {
     const pool = fakePool(['other-model'], 1);
     expect(
-      canStartNow('qwen', 'waiting-chat', pool, ['waiting-chat'], undefined, [], []),
+      canStartNow({
+        jobModel: 'qwen',
+        ownConversationId: 'waiting-chat',
+        pool,
+        streamingConversationIds: ['waiting-chat'],
+        externalHolds: [],
+        modelDemandConversationIds: [],
+      }),
     ).toMatchObject({ start: false, reason: 'its own conversation is streaming' });
-    expect(canStartNow('qwen', null, pool, ['waiting-chat'], undefined, [], [])).toMatchObject({
-      start: true,
-    });
+    expect(
+      canStartNow({
+        jobModel: 'qwen',
+        ownConversationId: null,
+        pool,
+        streamingConversationIds: ['waiting-chat'],
+        externalHolds: [],
+        modelDemandConversationIds: [],
+      }),
+    ).toMatchObject({ start: true });
   });
 
   it('waits when it needs a different model while one is streaming', () => {
     const pool = fakePool(['other'], 1);
-    expect(canStartNow('qwen', null, pool, ['other-chat'])).toMatchObject({ start: false });
+    expect(
+      canStartNow({
+        jobModel: 'qwen',
+        ownConversationId: null,
+        pool,
+        streamingConversationIds: ['other-chat'],
+      }),
+    ).toMatchObject({ start: false });
   });
 
   it('treats its own model as resident when the job names a profile', () => {
     const pool = fakePool(['qwen'], 2);
-    expect(canStartNow('qwen@main', null, pool, ['other-chat'])).toMatchObject({ start: true });
+    expect(
+      canStartNow({
+        jobModel: 'qwen@main',
+        ownConversationId: null,
+        pool,
+        streamingConversationIds: ['other-chat'],
+      }),
+    ).toMatchObject({ start: true });
   });
 
   it('waits when two other models are loaded and one is streaming (2026-09-23)', () => {
     const pool = fakePool(['qwopus', 'q6'], 4);
-    expect(canStartNow('qwen@main', null, pool, ['user-chat'])).toMatchObject({ start: false });
+    expect(
+      canStartNow({
+        jobModel: 'qwen@main',
+        ownConversationId: null,
+        pool,
+        streamingConversationIds: ['user-chat'],
+      }),
+    ).toMatchObject({ start: false });
   });
 
   it('waits when its model and another are loaded and something streams', () => {
     const pool = fakePool(['qwen', 'q6'], 4);
-    expect(canStartNow('qwen', null, pool, ['user-chat'])).toMatchObject({ start: false });
+    expect(
+      canStartNow({
+        jobModel: 'qwen',
+        ownConversationId: null,
+        pool,
+        streamingConversationIds: ['user-chat'],
+      }),
+    ).toMatchObject({ start: false });
   });
 
   it('waits when all parallel slots are streaming', () => {
     const pool = fakePool(['qwen'], 2);
-    expect(canStartNow('qwen', null, pool, ['a', 'b'])).toMatchObject({ start: false });
+    expect(
+      canStartNow({
+        jobModel: 'qwen',
+        ownConversationId: null,
+        pool,
+        streamingConversationIds: ['a', 'b'],
+      }),
+    ).toMatchObject({ start: false });
   });
 
   it('uses verified external serving slots across Forge windows', () => {
     const pool = fakePool([], 1);
-    expect(canStartNow('strata', null, pool, [], { capacity: 2, inFlight: 1 })).toMatchObject({
-      start: true,
-    });
-    expect(canStartNow('strata', null, pool, [], { capacity: 2, inFlight: 2 })).toMatchObject({
-      start: false,
-      reason: 'all 2 parallel slot(s) are streaming',
-    });
+    expect(
+      canStartNow({
+        jobModel: 'strata',
+        ownConversationId: null,
+        pool,
+        streamingConversationIds: [],
+        sharedSlots: { capacity: 2, inFlight: 1 },
+      }),
+    ).toMatchObject({ start: true });
+    expect(
+      canStartNow({
+        jobModel: 'strata',
+        ownConversationId: null,
+        pool,
+        streamingConversationIds: [],
+        sharedSlots: { capacity: 2, inFlight: 2 },
+      }),
+    ).toMatchObject({ start: false, reason: 'all 2 parallel slot(s) are streaming' });
   });
 
   it('does not assume a managed shared slot when status is unavailable', () => {
     const pool = fakePool(['strata'], 2);
     expect(
-      canStartNow('strata', null, pool, ['live-chat'], undefined, [], ['live-chat'], true),
+      canStartNow({
+        jobModel: 'strata',
+        ownConversationId: null,
+        pool,
+        streamingConversationIds: ['live-chat'],
+        externalHolds: [],
+        modelDemandConversationIds: ['live-chat'],
+        requireVerifiedSharedSlots: true,
+      }),
     ).toMatchObject({
       start: false,
       reason: 'cannot verify shared serving capacity for "strata" while a turn is active',
     });
     expect(
-      canStartNow(
-        'strata',
-        null,
+      canStartNow({
+        jobModel: 'strata',
+        ownConversationId: null,
         pool,
-        ['live-chat'],
-        { capacity: 2, inFlight: 1 },
-        [],
-        ['live-chat'],
-        true,
-      ),
+        streamingConversationIds: ['live-chat'],
+        sharedSlots: { capacity: 2, inFlight: 1 },
+        externalHolds: [],
+        modelDemandConversationIds: ['live-chat'],
+        requireVerifiedSharedSlots: true,
+      }),
     ).toMatchObject({ start: true });
   });
 
@@ -259,22 +339,51 @@ describe('canStartNow', () => {
       title: 'work chat',
       expiresAt: 0,
     };
-    expect(canStartNow('qwen', null, pool, [], undefined, [hold])).toMatchObject({
+    expect(
+      canStartNow({
+        jobModel: 'qwen',
+        ownConversationId: null,
+        pool,
+        streamingConversationIds: [],
+        externalHolds: [hold],
+      }),
+    ).toMatchObject({
       start: false,
       reason: `"strata" is held for a turn by chat 'work chat'`,
     });
     // Nothing to unload, so nothing to wait for: the held server is not this
     // window's to free, and a job may not be starved by an unrelated hold.
-    expect(canStartNow('qwen', null, fakePool(['qwen'], 1), [], undefined, [hold])).toMatchObject({
-      start: true,
-    });
+    expect(
+      canStartNow({
+        jobModel: 'qwen',
+        ownConversationId: null,
+        pool: fakePool(['qwen'], 1),
+        streamingConversationIds: [],
+        externalHolds: [hold],
+      }),
+    ).toMatchObject({ start: true });
     // Two chats may share one managed server, so a hold on the model the job is
     // about to use is not a reason to wait.
-    expect(canStartNow('strata', null, pool, [], undefined, [hold])).toMatchObject({ start: true });
+    expect(
+      canStartNow({
+        jobModel: 'strata',
+        ownConversationId: null,
+        pool,
+        streamingConversationIds: [],
+        externalHolds: [hold],
+      }),
+    ).toMatchObject({ start: true });
     // A verified shared Strata slot means step 3 unloads nothing at all.
-    expect(canStartNow('qwen', null, pool, [], { capacity: 2, inFlight: 0 }, [hold])).toMatchObject(
-      { start: true },
-    );
+    expect(
+      canStartNow({
+        jobModel: 'qwen',
+        ownConversationId: null,
+        pool,
+        streamingConversationIds: [],
+        sharedSlots: { capacity: 2, inFlight: 0 },
+        externalHolds: [hold],
+      }),
+    ).toMatchObject({ start: true });
   });
 });
 

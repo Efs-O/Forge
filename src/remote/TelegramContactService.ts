@@ -42,6 +42,20 @@ export interface TelegramContactRuntimeOptions {
   webEnabled: boolean;
 }
 
+/** What the contact workflow is built from: the transport, the durable contact
+ *  store, the chat host a summary is written with, and the tuning knobs. */
+export interface TelegramContactServiceDeps {
+  channel: RemoteChannel;
+  auth: RemoteAuth;
+  store: RemoteContactStore;
+  host: ForgeHostFacade;
+  instructions: ContactInstructionsLoader;
+  audit?: RemoteAuditLog | undefined;
+  onError?: ((message: string) => void) | undefined;
+  burstWindowMs?: number;
+  runtime?: TelegramContactRuntimeOptions;
+}
+
 /** Telegram group contact workflow; persistence remains owned by RemoteContactStore. */
 export class TelegramContactService {
   private readonly abort = new AbortController();
@@ -50,32 +64,40 @@ export class TelegramContactService {
   private readonly ownerAlerts = new Map<string, number>();
   private readonly commands: TelegramContactCommands;
   private readonly group: TelegramGroupContacts;
+  private readonly channel: RemoteChannel;
+  private readonly auth: RemoteAuth;
+  private readonly store: RemoteContactStore;
+  private readonly host: ForgeHostFacade;
+  private readonly instructions: ContactInstructionsLoader;
+  private readonly audit?: RemoteAuditLog | undefined;
+  private readonly onError?: ((message: string) => void) | undefined;
+  private readonly burstWindowMs: number;
+  private readonly runtime: TelegramContactRuntimeOptions;
 
-  constructor(
-    private readonly channel: RemoteChannel,
-    private readonly auth: RemoteAuth,
-    private readonly store: RemoteContactStore,
-    private readonly host: ForgeHostFacade,
-    private readonly instructions: ContactInstructionsLoader,
-    private readonly audit?: RemoteAuditLog,
-    private readonly onError?: (message: string) => void,
-    private readonly burstWindowMs = CONTACT_BURST_WINDOW_MS,
-    private readonly runtime: TelegramContactRuntimeOptions = { webEnabled: false },
-  ) {
+  constructor(deps: TelegramContactServiceDeps) {
+    this.channel = deps.channel;
+    this.auth = deps.auth;
+    this.store = deps.store;
+    this.host = deps.host;
+    this.instructions = deps.instructions;
+    this.audit = deps.audit;
+    this.onError = deps.onError;
+    this.burstWindowMs = deps.burstWindowMs ?? CONTACT_BURST_WINDOW_MS;
+    this.runtime = deps.runtime ?? { webEnabled: false };
     this.commands = new TelegramContactCommands(
-      channel,
-      auth,
-      store,
-      audit,
-      onError,
+      this.channel,
+      this.auth,
+      this.store,
+      this.audit,
+      this.onError,
       this.abort.signal,
       (contactId) => this.cancelContactGeneration(contactId),
     );
     this.group = new TelegramGroupContacts({
-      channel,
-      auth,
-      store,
-      audit,
+      channel: this.channel,
+      auth: this.auth,
+      store: this.store,
+      audit: this.audit,
       signal: this.abort.signal,
       acceptContactMessage: (event, contact, role) =>
         this.acceptContactMessage(event, contact, role),
