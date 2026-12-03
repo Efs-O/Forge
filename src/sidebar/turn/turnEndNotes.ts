@@ -2,7 +2,7 @@
  * The sidebar never renders these notes; their wording is contract-tested.
  */
 
-import * as path from 'path';
+import { displayPath } from '../../tools/displayPath';
 import type { ConversationRuntime } from '../conversation/sessionTypes';
 import type { SidebarProviderEvents } from '../providerEvents';
 
@@ -10,7 +10,7 @@ import type { SidebarProviderEvents } from '../providerEvents';
 export function undoNote(paths: readonly string[], workspaceRoot?: string): string {
   // Relative to the workspace and with forward slashes: the model reads these,
   // and it addresses a file the way the rest of the transcript names it.
-  const shown = [...new Set(paths.map((absolute) => displayPath(absolute, workspaceRoot)))];
+  const shown = [...new Set(paths.map((absolute) => displayPath(absolute, workspaceRoot ?? null)))];
   if (shown.length === 0) {
     return '[Forge] The user pressed Undo on your last turn; no files needed restoring.';
   }
@@ -55,7 +55,3 @@ export function wireTurnEndNotes(events: SidebarProviderEvents, deps: TurnEndNot
 }
 
 /** Workspace-relative with `/` separators, or absolute with `/` outside it. */
-function displayPath(absolute: string, workspaceRoot: string | undefined): string {
-  const relative = workspaceRoot ? path.relative(workspaceRoot, absolute) : absolute;
-  return relative.split('\\').join('/');
-}

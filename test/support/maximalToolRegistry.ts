@@ -92,17 +92,11 @@ export function makeMaximalRegistry(): ToolRegistry {
     notifications: new UserNotificationService(),
     getConfig: () => config,
     jobs,
-    // The skills provider, so the maximally-advertised set prices `load_skill` in:
-    // an unwired registry advertises it (nothing installed), which is exactly what
-    // a config with skills enabled and no skill folders shows. It has always landed
-    // in the `onForgetMemory` slot (the positional call never carried the two
-    // options before it), so it stays there: wiring it as `skills` would change
-    // what the budget and allowlist tests measure.
-    onForgetMemory: {
+    skills: {
       isEnabled: () => true,
       listCatalogEntries: () => [],
       loadSkillByName: async () => null,
-    } as unknown as (key: string) => void,
+    },
   });
   // load_tool_group advertises only once a lazy group is bridged in. Record one
   // so the maximally-advertised set includes it, matching a config that has

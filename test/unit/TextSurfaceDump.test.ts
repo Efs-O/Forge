@@ -73,13 +73,12 @@ describe('phase 0 text surface dump', () => {
       notifications: new UserNotificationService(),
       getConfig: () => config,
       jobs: { store: { root: '/tmp/jobs' } as unknown as JobStore, hostFacade: () => undefined },
-      // A skills-provider shape, in the slot the positional call always put it
-      // in (`onForgetMemory`): moving it to `skills` would change the dumped text.
-      onForgetMemory: {
+      // The skills provider supplies an enabled empty catalog for this surface dump.
+      skills: {
         isEnabled: () => true,
         listCatalogEntries: () => [],
         loadSkillByName: async () => null,
-      } as unknown as (key: string) => void,
+      },
     });
 
     const rows = registry

@@ -10,7 +10,7 @@ import { makeBrowserActionTools } from './browserActionTools';
 import { tabLabel, type BrowserToolContext } from './browserToolHelpers';
 
 /** Re-exports shared browser helpers for existing tool, test, and mock import sites; their implementation lives in `browserToolHelpers.ts` to keep dependencies one-way. */
-export { saveScreenshot, tabLabel, visionRefusal } from './browserToolHelpers';
+export { tabLabel, visionRefusal } from './browserToolHelpers';
 export type { BrowserToolContext } from './browserToolHelpers';
 
 type GetConfig = () => ForgeConfig;

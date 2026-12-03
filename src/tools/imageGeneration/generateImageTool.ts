@@ -9,13 +9,13 @@ import type { FfmpegTools } from '../ffmpegLocate';
 import type { RunFfmpeg } from './sdcppReferenceInput';
 import { GENERATED_IMAGE_PREFIX } from '../toolResultView';
 import type { RegisteredTool, ToolHandlerContext } from '../ToolRegistry';
+import { displayPath } from '../displayPath';
 import { MAX_IMAGE_VARIATIONS } from '../../config/imageGenerationSchema';
 import { generateCloudImage, type GeneratedImage } from './cloudImageBackend';
 import {
   backendCostTag,
   distinctSeeds,
   describeWithBackends,
-  displayPath,
   localSeedDescription,
   pickBackend,
   targetPath,
@@ -320,7 +320,7 @@ async function saveImage(
 
 /** One local render: the backend to render on, the request it renders, and the
  *  count and timestamp the saved names are built from. */
-interface LocalVariationRequest {
+interface GenerateLocalVariationsRequest {
   config: ImageGenerationConfig;
   backend: Extract<ImageBackendConfig, { provider: 'sdcpp' }>;
   prompt: string;
@@ -337,7 +337,16 @@ interface LocalVariationRequest {
  */
 async function runLocalVariations(
   deps: GenerateImageDeps,
-  { config, backend, prompt, args, alternatives, count, now, context }: LocalVariationRequest,
+  {
+    config,
+    backend,
+    prompt,
+    args,
+    alternatives,
+    count,
+    now,
+    context,
+  }: GenerateLocalVariationsRequest,
 ): Promise<string> {
   const server = deps.sdServers?.().get(backend.name);
   if (!server) {

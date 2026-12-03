@@ -2,7 +2,7 @@
 import type { ForgeConfig } from '../../config/types';
 import type { ContentPart } from '../../llm/types';
 import type { MultimodalToolResult, RegisteredTool } from '../ToolRegistry';
-import { saveScreenshot } from '../browser/browserTools';
+import { saveScreenshot } from '../screenshots';
 import { getDesktopDriver } from './PowerShellDesktopDriver';
 import { assertMonitorIndex } from './DesktopDriver';
 import {

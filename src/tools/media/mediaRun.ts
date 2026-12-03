@@ -3,7 +3,7 @@ import * as fs from 'fs/promises';
 import * as path from 'path';
 import { writeFileAtomic } from '../../util/atomicWrite';
 import { randomBytes } from 'crypto';
-import { displayPath } from '../imageGeneration/generateImageToolFormat';
+import { displayPath } from '../displayPath';
 
 /** The adapter's own run-id rule (`media_job._RUN_ID`). */
 const RUN_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$/;

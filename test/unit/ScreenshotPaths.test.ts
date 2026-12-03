@@ -5,8 +5,8 @@ import { afterEach, describe, expect, it } from 'vitest';
 import {
   screenshotDirectory,
   screenshotRoot,
-} from '../../src/tools/browser/screenshotPaths';
-import { saveScreenshot } from '../../src/tools/browser/browserTools';
+  saveScreenshot,
+} from '../../src/tools/screenshots';
 
 const SAVED_OVERRIDE = process.env.FORGE_SCREENSHOT_DIR;
 let root: string | undefined;

@@ -1,7 +1,7 @@
 /** `generate_video` creates a short clip on the configured local engine using bounded text and named scalar inputs; it declares no approval metadata. */
 import * as path from 'path';
 import type { ForgeConfig, MediaConfig, SdcppImageBackendConfig } from '../../config/types';
-import { displayPath } from '../imageGeneration/generateImageToolFormat';
+import { displayPath } from '../displayPath';
 import { resolveRealWorkspacePath } from '../../util/WorkspacePaths';
 import { resolveFfmpeg } from '../ffmpegLocate';
 import type { ToolDefinition } from '../../llm/types';

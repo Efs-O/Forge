@@ -635,6 +635,7 @@ overlaps with an existing owner, extend the owner instead.
 | Tool registration entry point              | `src/tools/registerAllTools.ts`       |
 | Tool-audit registry snapshot              | `scripts/tool-audit-registry.ts`       |
 | Built-in tools + active-editor access      | `src/tools/builtinTools.ts`           |
+| Workspace-relative display paths for tool and turn text | `src/tools/displayPath.ts` |
 | File reads, one file per call (`file_path`, `offset`, `limit`)         | `src/tools/readFileTool.ts`          |
 | read_file size and result guards (50 MiB cap, result cap) | `src/tools/readFileGuards.ts` |
 | read_file's one-range read of one file (binary refusal, document pages, line slicing) | `src/tools/readFileRange.ts` |
@@ -793,7 +794,7 @@ overlaps with an existing owner, extend the owner instead.
 | Throwaway Chromium profile + per-channel blank-password seed (`%LOCALAPPDATA%\forge-llm\browser-seed\<channel>.json`) | `src/tools/browser/seededBrowser.ts` |
 | Browser input-action guards (coordinate bounds, locator timeout, failure naming) | `src/tools/browser/browserActionGuards.ts` |
 | Browser text-input mode for an inspected node (fill vs dropdown option) | `src/tools/browser/browserTextInput.ts` |
-| Screenshot root, per-chat capture folder, `FORGE_SCREENSHOT_DIR` override, delete-with-owner | `src/tools/browser/screenshotPaths.ts` |
+| Screenshot root, per-chat capture folder, `FORGE_SCREENSHOT_DIR` override, atomic writer, delete-with-owner | `src/tools/screenshots.ts` |
 | Desktop driver contract (SendInput/GDI impl lands Phase 2) | `src/tools/desktop/DesktopDriver.ts` |
 | Desktop tool approval predicates (window-capture binding, cloud monitor gate, system chords, consequential) | `src/tools/desktop/desktopApprovals.ts` |
 | Desktop B2 target-window gate (refused windows, foreground + rect check, `allow_vscode` revocation) | `src/tools/desktop/targetWindowGate.ts` |

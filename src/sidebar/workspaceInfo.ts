@@ -11,7 +11,7 @@
 
 import * as vscode from 'vscode';
 import type { HostToWebview } from './messageBridge';
-import { screenshotRoot } from '../tools/browser/screenshotPaths';
+import { screenshotRoot } from '../tools/screenshots';
 
 /**
  * `activationRoot` is the root every by-value consumer — delegation, the

@@ -10,7 +10,7 @@ import { fileDeliveryRefusal, inspectFileForDelivery } from '../util/fileDeliver
 import { isPathInside } from '../util/pathContainment';
 import { resolveRealWorkspacePath } from '../util/WorkspacePaths';
 import { matchesSecretPattern, secretPathAllowListFor, secretPatternsFor } from './secretPaths';
-import { screenshotRoot } from './browser/screenshotPaths';
+import { screenshotRoot } from './screenshots';
 import type { RegisteredTool, ToolHandlerContext } from './ToolRegistry';
 
 const PATH_REFUSAL =

@@ -10,7 +10,7 @@ import { deriveTitle, type TitleSource } from '../../chat/conversationTitle';
 import { parseConversationBody } from './conversationBodyParse';
 import { conversationPersistedSchema, type ConversationPersisted } from './sessionSchema';
 import type { SlimPersistMessage } from './slimPersist';
-import { screenshotDirectory } from '../../tools/browser/screenshotPaths';
+import { screenshotDirectory } from '../../tools/screenshots';
 import { agentLinksSchema } from '../../agentMesh/links/chatAgentLinks';
 
 /** One archive row. Named apart from the array so a single entry can be parsed

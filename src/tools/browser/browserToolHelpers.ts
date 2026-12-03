@@ -1,23 +1,6 @@
-/** Shared screenshot, tab-label, vision-refusal, and context helpers; both browser tool modules import this leaf, which imports neither. */
-import * as fs from 'fs/promises';
-import * as path from 'path';
-import { writeFileAtomic } from '../../util/atomicWrite';
+/** Shared tab-label, vision-refusal, and context helpers; both browser tool modules import this leaf, which imports neither. */
 import type { ToolApprovalMetadata } from '../ToolRegistry';
 import type { BrowserChannel, BrowserSessionManager, BrowserTab } from './BrowserSessionManager';
-import { screenshotDirectory } from './screenshotPaths';
-
-/** Writes screenshots atomically under the home Forge directory, outside workspaces, so captures containing secrets are not exposed in a repository. */
-export async function saveScreenshot(
-  conversationId: string | undefined,
-  png: Buffer,
-): Promise<string> {
-  const dir = screenshotDirectory(conversationId);
-  await fs.mkdir(dir, { recursive: true });
-  const stamp = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-  const finalPath = path.join(dir, `${stamp}.png`);
-  await writeFileAtomic(finalPath, png, { mode: 0o600 });
-  return finalPath;
-}
 
 export function tabLabel(tab: BrowserTab): string {
   return `${tab.id} ("${tab.title || tab.url || 'untitled'}")`;

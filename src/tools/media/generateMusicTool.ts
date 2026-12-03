@@ -1,7 +1,7 @@
 /** `generate_music` routes by lyrics choice: text-bearing modes use ACE-Step, `none` uses Stable Audio 3. Lyrics are workspace files, never inline blob arguments. */
 import * as path from 'path';
 import type { MediaConfig } from '../../config/mediaSchema';
-import { displayPath } from '../imageGeneration/generateImageToolFormat';
+import { displayPath } from '../displayPath';
 import { resolveRealWorkspacePath } from '../../util/WorkspacePaths';
 import { resolveFfmpeg } from '../ffmpegLocate';
 import {

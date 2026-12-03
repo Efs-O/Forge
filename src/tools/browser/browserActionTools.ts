@@ -1,12 +1,8 @@
 import type { ContentPart } from '../../llm/types';
 import type { MultimodalToolResult, RegisteredTool } from '../ToolRegistry';
+import { saveScreenshot } from '../screenshots';
 import { DEFAULT_INSPECT_MAX, MAX_INSPECT_ELEMENTS } from './browserInspect';
-import {
-  saveScreenshot,
-  tabLabel,
-  visionRefusal,
-  type BrowserToolContext,
-} from './browserToolHelpers';
+import { tabLabel, visionRefusal, type BrowserToolContext } from './browserToolHelpers';
 
 /**
  * The parameter schemas the six action tools repeat. One wording for all of

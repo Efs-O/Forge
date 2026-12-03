@@ -4,7 +4,7 @@ import * as path from 'path';
 import { afterEach, describe, expect, it } from 'vitest';
 import * as vscode from 'vscode';
 import { webviewResourceRoots } from '../../src/sidebar/WebviewBuilder';
-import { screenshotRoot } from '../../src/tools/browser/screenshotPaths';
+import { screenshotRoot } from '../../src/tools/screenshots';
 
 const SAVED = process.env.FORGE_SCREENSHOT_DIR;
 let root: string | undefined;
@@ -36,7 +36,7 @@ describe('webviewResourceRoots', () => {
     // The webview may only load images from a root it is given. If the webview
     // read one screenshot path and `saveScreenshot` read another, a capture
     // would render as a broken thumbnail and report nothing — so both must come
-    // from `screenshotPaths.ts`, and this is the assertion that says so.
+    // from `screenshots.ts`, and this is the assertion that says so.
     root = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-webview-shots-'));
     process.env.FORGE_SCREENSHOT_DIR = root;
     const roots = webviewResourceRoots(vscode.Uri.file('C:/forge-extension'), undefined);

@@ -1,7 +1,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import * as vscode from 'vscode';
-import { screenshotRoot } from '../tools/browser/screenshotPaths';
+import { screenshotRoot } from '../tools/screenshots';
 import { getNonce } from '../util/webviewNonce';
 
 export function buildWebviewHtml(extensionUri: vscode.Uri, webview: vscode.Webview): string {

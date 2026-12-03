@@ -1,5 +1,4 @@
 import * as path from 'path';
-import { defaultWorkspaceRoot } from '../../util/WorkspacePaths';
 import type { ToolDefinition } from '../../llm/types';
 import type { ImageBackendConfig, ImageGenerationConfig } from '../../config/types';
 import type { GeneratedImage } from './cloudImageBackend';
@@ -86,17 +85,6 @@ export function localSeedDescription(seed: number, source: ResolvedImageSeeds['s
 
 function randomSeed(): number {
   return Math.floor(Math.random() * 2_147_483_648);
-}
-
-/**
- * The saved path as the result states it: workspace-relative with `/`
- * separators, so the sidebar can turn it into a thumbnail URL. A model may pass
- * an absolute path inside the workspace; the result still reports it relative.
- */
-export function displayPath(absolute: string): string {
-  const root = defaultWorkspaceRoot();
-  const relative = root ? path.relative(root, absolute) : absolute;
-  return relative.split(path.sep).join('/');
 }
 
 /** Builds a workspace-relative path using the actual image extension; variation indices number both generated and explicit paths to prevent overwrites. */
