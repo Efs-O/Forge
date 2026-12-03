@@ -16,7 +16,11 @@ import { makeBranchTool, makeCommitTool, makeStageTool } from '../../src/tools/g
 import { makeShellTool } from '../../src/tools/shellTool';
 import { makeEditNotebookCellTool } from '../../src/tools/notebookTools';
 import { isToolAdvertisedInCurrentWorkFolder } from '../../src/tools/registerAllTools';
-import { canonicalPath, repoRootForWorkspace } from '../../src/tools/gitDiscovery';
+import {
+  canonicalPath,
+  nearestExistingDirectory,
+  repoRootForWorkspace,
+} from '../../src/tools/gitDiscovery';
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-work-folder-tools-'));
 const windowRoot = path.join(root, 'window');
@@ -39,6 +43,18 @@ afterEach(() => workspace.workspaceFolders.splice(0));
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
 
 describe('tools follow the active work folder', () => {
+  it('surfaces filesystem permission errors during repository path discovery', async () => {
+    const location = path.join(root, 'blocked', 'new-file.ts');
+    expect(() =>
+      nearestExistingDirectory(location, location, (candidate) => {
+        if (candidate === location) {
+          throw Object.assign(new Error('permission denied'), { code: 'EACCES' });
+        }
+        return { isDirectory: () => true };
+      }),
+    ).toThrow('permission denied');
+  });
+
   it('uses the work folder for list_directory and find_files without cwd', async () => {
     await runInWorkFolder(workFolder, async () => {
       expect(defaultWorkspaceRoot()).toBe(workFolder);

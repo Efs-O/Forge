@@ -145,7 +145,8 @@ export async function scopeGitignoredGlobPrefix(
   try {
     ignored = (await describeTrackedState(candidate)) === 'ignored';
   } catch {
-    // Scope detection must never turn a search into an error.
+    // A Git failure leaves the caller's original scope untouched; this probe
+    // cannot widen or reroot the search.
   }
   if (!ignored) return { scope: unchangedScope };
 

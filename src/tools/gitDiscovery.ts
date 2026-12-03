@@ -93,12 +93,19 @@ export function resolveFilePath(p: string, base?: string): string {
  * agent is about to create is the ordinary case — so walking up is not a
  * fallback, it is the normal path.
  */
-function nearestExistingDirectory(location: string, resolvedLocation: string): string {
+export function nearestExistingDirectory(
+  location: string,
+  resolvedLocation: string,
+  statSync: (candidate: string) => Pick<fs.Stats, 'isDirectory'> = (candidate) =>
+    fs.statSync(candidate),
+): string {
   let current = resolvedLocation;
   for (;;) {
     try {
-      if (fs.statSync(current).isDirectory()) return current;
-    } catch {
+      if (statSync(current).isDirectory()) return current;
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      if (code !== 'ENOENT' && code !== 'ENOTDIR') throw error;
       /* missing: walk up */
     }
     const parent = path.dirname(current);
