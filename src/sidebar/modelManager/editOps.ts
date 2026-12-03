@@ -66,22 +66,9 @@ export function editModelField(
   });
 }
 
-/**
- * Remove a model entry from config.yaml, and every reference that should go
- * with it, in ONE atomic write — no disk deletion here. The panel's native
- * confirm prompt is built from `referenceRemovalNote` and must be shown first.
- *
- * Remove aliases and cloud-list references with the entry to keep future config writes valid. `active_model` and `jobs.default_model` are
- * deliberately NOT rewritten — a delete must not guess a replacement model — and
- * a config that still names the removed model there loads with a warning
- * instead of failing.
- *
- * Removals go through the `yaml` Document node graph, so the comments on the
- * entries that stay survive: the cloud list is hand-annotated. (A comment above
- * the FIRST entry of a block lives on the block in `yaml`, so that one note is
- * left behind — see `ConfigWriterHelpers.removeListItem`.) Removing the last
- * allowlisted name drops the whole `cloud_relay` block, because its `models:`
- * must name at least one model.
+/** Remove the model and associated references in one config write; never delete model files.
+ * Confirm first. Leave active/default model selections unchanged rather than guessing replacements.
+ * Preserve comments on remaining YAML entries; remove an empty cloud relay block.
  */
 export function removeModelFromConfig(configPath: string, modelName: string): void {
   updateConfigFile(configPath, (doc: YAML.Document) => {
