@@ -61,9 +61,8 @@ vi.mock('../../src/tools/desktop/PowerShellDesktopDriver', async (importOriginal
   };
 });
 
-vi.mock('../../src/tools/browser/browserTools', () => ({
+vi.mock('../../src/tools/screenshots', () => ({
   saveScreenshot: async () => 'C:\\fake\\shot.png',
-  visionRefusal: () => undefined,
 }));
 
 import { makeDesktopTools } from '../../src/tools/desktop/desktopTools';

@@ -56,9 +56,8 @@ vi.mock('../../src/tools/desktop/PowerShellDesktopDriver', async (importOriginal
   return { ...actual, getDesktopDriver: () => fakeDriver };
 });
 
-vi.mock('../../src/tools/browser/browserTools', () => ({
+vi.mock('../../src/tools/screenshots', () => ({
   saveScreenshot: async () => 'C:\\fake\\forge\\screenshots\\conv\\shot.png',
-  visionRefusal: () => undefined,
 }));
 
 // Imported after the mocks are registered (vitest hoists vi.mock above imports).

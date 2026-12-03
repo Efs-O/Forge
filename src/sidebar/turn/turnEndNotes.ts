@@ -53,5 +53,3 @@ export function wireTurnEndNotes(events: SidebarProviderEvents, deps: TurnEndNot
     conversation.messages.push({ role: 'user', content: TURN_STOPPED_NOTE, internal: true });
   };
 }
-
-/** Workspace-relative with `/` separators, or absolute with `/` outside it. */
