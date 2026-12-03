@@ -283,21 +283,15 @@ async function searchTavily(
  * key; Tavily works only with one in SecretStorage. The retry text used to
  * name every keyed provider unconditionally, so on a box with no key it sent
  * the model after a provider that could only answer `API key not found` — 2 of
- * 11 audited calls died that way. A store that cannot be read counts as "no
- * key" for this hint; the real storage error still surfaces on the call that
- * actually needs that provider.
+ * 11 audited calls died that way. A SecretStorage read failure must surface:
+ * treating it as "no key" would misstate Tavily availability.
  */
 async function providersWithKeys(
   cfg: SearchConfig,
   secrets: vscode.SecretStorage,
 ): Promise<SearchProvider[]> {
   const usable: SearchProvider[] = ['duckduckgo'];
-  try {
-    if (await secrets.get(secretKeyNameFor('tavily', cfg))) usable.push('tavily');
-  } catch {
-    // Unreadable store: treat it as no key here, and let the call that needs
-    // the provider report the real failure.
-  }
+  if (await secrets.get(secretKeyNameFor('tavily', cfg))) usable.push('tavily');
   return usable;
 }
 

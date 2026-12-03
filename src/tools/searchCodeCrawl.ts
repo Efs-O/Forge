@@ -13,6 +13,8 @@ import { defaultWorkspaceRoot } from '../util/WorkspacePaths';
 import type { SearchCodeMatch, SearchCodeOutputMode } from './searchCodeOutput';
 import type { RipgrepResolution } from './RipgrepResolver';
 import { capSnippetLine } from './searchSnippet';
+import { getLogger } from '../util/logger';
+import { describeError } from '../util/describeError';
 import {
   exclusionsCoveringRoot,
   resolveSearchCodeScope,
@@ -32,6 +34,7 @@ import {
  * the actual sources. The tool looked broken while working.
  */
 export const SNIPPETS_PER_FILE_LIMIT = 8;
+const log = getLogger();
 
 interface RipgrepLineData {
   text?: string;
@@ -284,8 +287,10 @@ export async function searchWorkspaceText(
         if (!trimmed) continue;
         try {
           appendEvent(JSON.parse(trimmed) as RipgrepEvent);
-        } catch {
-          // Ignore malformed rg output and continue parsing subsequent lines.
+        } catch (error) {
+          log.warn(
+            `[searchCodeCrawl] malformed ripgrep JSON line ignored: ${describeError(error)}`,
+          );
         }
       }
     };
@@ -313,8 +318,10 @@ export async function searchWorkspaceText(
       if (stdoutBuffer.trim().length > 0) {
         try {
           appendEvent(JSON.parse(stdoutBuffer.trim()) as RipgrepEvent);
-        } catch {
-          // Ignore malformed trailing output.
+        } catch (error) {
+          log.warn(
+            `[searchCodeCrawl] malformed trailing ripgrep JSON ignored: ${describeError(error)}`,
+          );
         }
       }
 

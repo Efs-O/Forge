@@ -88,7 +88,12 @@ async function finishEmpty() {
   process.exit(1);
 }
 
-if (query === 'slow fixture') {
+if (query === 'malformed fixture') {
+  await emit(`{broken json\n${event('first.ts', 2, query)}`);
+} else if (query === 'malformed trailing fixture') {
+  await emit(event('first.ts', 2, query));
+  process.stdout.write('{broken');
+} else if (query === 'slow fixture') {
   setTimeout(() => process.stdout.write(`${event('slow.ts', 1, query)}\n`), 5_000);
 } else if (query === 'args fixture') {
   // Echoes the scope-relevant argv back as the match text, so a test can assert

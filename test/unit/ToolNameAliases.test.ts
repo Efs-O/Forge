@@ -15,6 +15,7 @@ import type { CheckpointStack } from '../../src/checkpoint/CheckpointStack';
 import type { DiffDecorations } from '../../src/sidebar/DiffDecorations';
 import type { KeepUndoCodeLensProvider } from '../../src/sidebar/KeepUndoCodeLens';
 import type { ToolFailureTracker } from '../../src/tools/StripTools';
+import { logger } from '../../src/util/logger';
 import {
   TOOL_NAME_ALIASES,
   aliasUsageFile,
@@ -196,9 +197,21 @@ describe('the usage counter', () => {
   it("survives an unwritable counter: the model's call is not refused for a lost count", () => {
     const blocker = path.join(temp, 'blocker');
     fs.writeFileSync(blocker, 'not a directory');
+    const warning = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
     expect(() =>
       recordToolNameAliasHit({ alias: 'bash', tool: 'shell' }, path.join(blocker, 'deeper', 'a')),
     ).not.toThrow();
+    expect(warning).toHaveBeenCalledWith(expect.stringContaining('usage file write failed'));
+    warning.mockRestore();
+  });
+
+  it('logs corrupt counter JSON and uses the atomic writer for the replacement', () => {
+    fs.writeFileSync(usageFile, '{broken');
+    const warning = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+    recordToolNameAliasHit({ alias: 'bash', tool: 'shell' }, usageFile);
+    expect(warning).toHaveBeenCalledWith(expect.stringContaining('usage file read failed'));
+    expect(counts()).toMatchObject({ bash: 1 });
+    warning.mockRestore();
   });
 
   it('defaults to ~/.forge/tool-usage when nothing overrides it', () => {

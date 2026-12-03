@@ -242,6 +242,15 @@ describe('web_search DuckDuckGo provider', () => {
     expect(result).not.toMatch(/brave/iu);
   });
 
+  it('surfaces SecretStorage read failures instead of claiming Tavily has no key', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('offline'); }));
+    const secretStore = { get: vi.fn(async () => { throw new Error('secret store unavailable'); }) };
+    await expect(
+      tool({ provider: 'duckduckgo' }, secretStore as unknown as vscode.SecretStorage)
+        .handler({ query: 'fixture query' }),
+    ).rejects.toThrow('secret store unavailable');
+  });
+
   it('does not offer the removed provider even when its key is still stored', async () => {
     vi.stubGlobal(
       'fetch',

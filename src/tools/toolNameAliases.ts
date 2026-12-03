@@ -23,6 +23,11 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import type { ToolCall } from '../llm/types';
+import { getLogger } from '../util/logger';
+import { describeError } from '../util/describeError';
+import { writeFileAtomicSync } from '../util/atomicWrite';
+
+const log = getLogger();
 
 /** Alias name → the tool that answers it. Exact match, one target per name. */
 export const TOOL_NAME_ALIASES: Readonly<Record<string, string>> = {
@@ -125,16 +130,19 @@ export function recordToolNameAliasHit(hit: ToolNameAliasHit, file = aliasUsageF
           ),
         );
       }
-    } catch {
-      // No file yet, or an unreadable one: start fresh rather than skip the count.
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+        log.warn(
+          `[toolNameAliases] usage file read failed; resetting counts: ${describeError(error)}`,
+        );
+      }
     }
     counts[hit.alias] = (counts[hit.alias] ?? 0) + 1;
     fs.mkdirSync(path.dirname(file), { recursive: true });
     const body = `${JSON.stringify({ ...counts, last_hit: new Date().toISOString() }, null, 2)}\n`;
-    const tmp = `${file}.tmp`;
-    fs.writeFileSync(tmp, body, 'utf8');
-    fs.renameSync(tmp, file);
-  } catch {
-    // The call already ran; a lost count is not worth a refusal or a retry.
+    writeFileAtomicSync(file, body);
+  } catch (error) {
+    // The tool call already ran, but the usage record is lost.
+    log.warn(`[toolNameAliases] usage file write failed: ${describeError(error)}`);
   }
 }

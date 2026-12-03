@@ -17,6 +17,7 @@ if (process.argv.includes('app-server')) {
   let turn = 0;
   let activeTurn;
   let historyOnlyFinalMessage;
+let failHistoryRead = false;
   let pendingApproval;
   input.on('line', (raw) => {
     const message = JSON.parse(raw);
@@ -85,6 +86,10 @@ if (process.argv.includes('app-server')) {
       return;
     }
     if (message.method === 'thread/read') {
+      if (failHistoryRead) {
+        line({ id: message.id, error: { code: -32603, message: 'fixture history read failed' } });
+        return;
+      }
       if (message.params.threadId === 'threadless-reply') {
         line({ id: message.id, result: {} });
         return;
@@ -180,6 +185,7 @@ if (process.argv.includes('app-server')) {
       historyOnlyFinalMessage = text.includes('TRIGGER_HISTORY_ONLY_MESSAGE')
         ? ' The command completed successfully from history.'
         : undefined;
+      failHistoryRead = text.includes('TRIGGER_HISTORY_READ_FAILURE');
       line({ id: message.id, result: { turn: { id: activeTurn } } });
       line({
         method: 'turn/started',

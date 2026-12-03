@@ -91,6 +91,16 @@ describe('CodexAppServerSession', () => {
     await current.dispose();
   });
 
+  it('logs a failed history read while retaining the streamed turn result', async () => {
+    logged.warn.length = 0;
+    const current = session();
+    const result = await current.send('TRIGGER_HISTORY_READ_FAILURE');
+    expect(result.status).toBe('completed');
+    expect(result.finalText).toBe('Done codex turn 1');
+    expect(logged.warn.join('\n')).toContain('fixture history read failed');
+    await current.dispose();
+  });
+
   it('interrupts a turn and keeps the app-server warm', async () => {
     const current = session();
     const controller = new AbortController();

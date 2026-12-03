@@ -381,8 +381,12 @@ export class CodexAppServerSession {
           includeTurns: true,
         });
         captureTerminalTurnMessages(active, result);
-      } catch {
-        // The streamed response remains usable if the optional history read fails.
+      } catch (error) {
+        // The streamed response remains usable, but missing history can omit
+        // command output that was never streamed as an agent message.
+        log.warn(
+          `[CodexAppServerSession] thread/read failed: ${error instanceof Error ? error.message : String(error)}`,
+        );
       }
     }
     if (this.active !== active) return;

@@ -2,7 +2,8 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import * as vscode from 'vscode';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { logger } from '../../src/util/logger';
 import { makeSearchCodeTool } from '../../src/tools/searchCodeTool';
 import { ToolRegistry } from '../../src/tools/ToolRegistry';
 import {
@@ -58,6 +59,17 @@ describe('isolated grep_search process execution', () => {
     // present. The limit and the continuation are now said apart (item 1.1).
     expect(result).toContain('call again with offset 1');
   });
+
+  it.each(['malformed fixture', 'malformed trailing fixture'])(
+    'logs malformed ripgrep JSON for %s while returning later valid matches',
+    async (query) => {
+      const warning = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+      const result = await tool().handler({ query, include: '**/*.ts' });
+      expect(String(result)).toContain('=== first.ts ===');
+      expect(warning).toHaveBeenCalledWith(expect.stringContaining('malformed'));
+      warning.mockRestore();
+    },
+  );
 
   // Measured 2026-11-16 against the ripgrep this tool ships: a query holding a
   // newline is refused by ripgrep in both modes, and the model got its stderr
