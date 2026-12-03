@@ -134,16 +134,7 @@ async function fetchChatNodeEntry(
   }
 }
 
-/**
- * Before spawning a standalone minimal llama-server, verify the Forge chat node
- * does not still hold the same Qwen model in VRAM. The chat node is invisible
- * to the control server's /ensure hold-counter (it loads through the pool
- * directly), so the benchmark's own /release + /unload never frees it — and a
- * minimal server that shares the GPU with a resident 13 GB model starves and
- * crashes. Without `forceUnload` this fails loudly with the exact unload
- * command. With `forceUnload` it calls /unload (safe only when holds === 0)
- * and polls until the control server reports the model as no longer loaded.
- */
+/** Ensure the chat node has released this model before a standalone server starts. */
 export async function checkOrUnloadChatNode(
   configPath: string,
   modelName: string,
@@ -221,22 +212,8 @@ export class QwenArmUnavailableError extends Error {
 }
 
 /**
- * Release the benchmark's own hold and unload the model.
- *
- * The question that matters is "is the model still resident in VRAM?", not "is
- * the port still answering" — Forge's pool hands out a rotating port and keeps
- * the server process addressable independently of what is loaded, so endpoint
- * reachability answered a different question than the one asked and failed even
- * when the unload had worked. Residency is read from the control server, the
- * same signal `checkOrUnloadChatNode` already uses.
- */
-/**
- * Drop the benchmark's hold and leave the model resident.
- *
- * Release the benchmark hold and leave the shared Forge model resident. Only
- * unload when a standalone minimal server needs its VRAM; eviction otherwise
- * changes the chat node's port and breaks clients using its endpoint.
- * (see a0309a01)
+ * Release the benchmark hold and keep the shared model resident; unload only
+ * when a standalone server needs its VRAM.
  */
 export async function releaseForgeQwen(
   handle: QwenServerHandle,

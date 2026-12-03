@@ -4,14 +4,7 @@ import { runProcess } from './process';
 
 const MAX_RESULT_CHARS = 12_000;
 
-/**
- * The two terminal tools take the wait under different names, and both are
- * correct for their own tool: `shell` follows the chat tool's shape
- * (`timeout`, per docs/plans/STANDARD_TOOL_SHAPES_PLAN.md), while `run_tests`
- * is not a chat tool and keeps `timeout_ms`. The shared `retiredShapeRefusal`
- * guard runs by tool name in `ToolRegistry.dispatch`, so a benchmark scenario
- * that still sent `timeout_ms` to the benchmark `shell` would be refused.
- */
+/** Preserve each terminal tool's timeout key; dispatch rejects retired shapes. */
 type TimeoutKey = 'timeout' | 'timeout_ms';
 
 function bounded(text: string): string {
