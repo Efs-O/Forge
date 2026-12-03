@@ -32,16 +32,9 @@ const GROUP_PURPOSE: Readonly<Record<(typeof NATIVE_LAZY_GROUP_NAMES)[number], s
   code_intel: 'rename symbols, apply code actions, format files, semantic search',
   computer_use: 'drive a browser or the desktop (screenshots need vision)',
   editor_ui: "the user's open editor, selection, clipboard, diffs",
-  // `create_directory` is gone: `write_file` makes
-  // the folders it writes into, so "mkdir" here would have sent a model looking
-  // for a folder to a group that no longer holds one. The search and listing
-  // Search and listing verbs belong to this group: `list_directory`, `find_files` and
-  // `grep_search` moved in (STANDARD_TOOL_SHAPES_PLAN.md phase 1 task 7): the
-  // group stopped being eager, so a model that reached for a search has to find
-  // this line. The two argument shapes were added after a GLM tool
-  // quiz tried to write a grep_search call before loading `files` and had no
-  // names to write it with: the members are not advertised until the group is
-  // loaded, so the only shape a model has is the one printed here.
+  // No "mkdir": `write_file` creates the folders it writes into. The search and
+  // listing verbs are named here because the group is lazy, and the argument
+  // shapes are printed because members are not advertised until it is loaded.
   files:
     'search contents with grep_search(query, include, output), find files with ' +
     'find_files(pattern), list a folder, move/rename, line edits, restore from commit',
