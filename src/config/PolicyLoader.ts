@@ -14,7 +14,8 @@ import { ENGINE_EXEC_FIELDS } from './engineSchema';
 import { validateRuleKey, type ApprovalKeyContext } from '../approval/approvalKey';
 
 /** Reads and validates the machine-wide owner policy at `~/.forge/policy.yaml`.
- * Its presence activates enforcement: policy keys/programs are rejected from
+ * It lives outside every workspace so an agent cannot widen its own permissions
+ * by editing a file it can write. Its presence activates enforcement: policy keys/programs are rejected from
  * `config.yaml`; deleting it restores the owner-only config guard. Duplicate
  * keys across files and config-only keys in policy are errors, never merges.
  * Kept VS Code-free for node callers.
@@ -201,7 +202,9 @@ export function assertNoSharedKeys(
   );
 }
 
-/** Enforce the split only while policy.yaml exists; callers must check its current state. */
+/** Enforce the split only while policy.yaml exists. Callers ask on every load,
+ *  decision and change, never caching it: a remembered "present" would leave
+ *  config.yaml open to agents after the owner removed policy.yaml. */
 export function policyEnforced(policyState: YamlFileState): boolean {
   return policyState.exists;
 }
