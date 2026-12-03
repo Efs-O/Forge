@@ -1,8 +1,13 @@
 # Forge architecture
 
 Forge is a VS Code extension: a host process (`src/`, bundled by esbuild into
-`dist/extension.js`) and a React webview (`webview-ui/src/`). The two talk only
-through the typed message bridge, `src/sidebar/messageBridge.ts`.
+`dist/extension.js`) and its webviews. The chat sidebar is a React app
+(`webview-ui/src/`) that talks to the host only through the typed message
+bridge, `src/sidebar/messageBridge.ts`. The Model Manager is a second React
+panel with its own message types (`src/sidebar/modelManager/messages.ts`), and
+the Monitor panel (`src/monitor/MonitorPanel.ts`) is a vendored, non-React
+page. `playwright-core` and the `pdf.js` worker are not bundled: esbuild copies
+them beside the bundle (`esbuild.config.mjs`).
 
 This file covers the layers, what CI enforces, and design decisions that were
 considered and dropped. For which file owns each concern, see
@@ -12,16 +17,16 @@ considered and dropped. For which file owns each concern, see
 
 | Folder | Owns |
 | --- | --- |
-| `src/sidebar/` | The host: the sidebar webview provider, conversations, turns, tool dispatch, approvals UI, compaction. The files at its root are the host itself; its subfolders (`approval/`, `compaction/`, `conversation/`, `turn/`, `toolDispatch/`, `modelManager/`) are groups with direction rules below. |
+| `src/sidebar/` | The host: the sidebar webview provider, conversations, turns, tool dispatch, approvals UI, compaction. The files at its root are the host itself; its subfolders (`approval/`, `compaction/`, `conversation/`, `turn/`, `toolDispatch/`) are groups with direction rules below; `modelManager/` (the Model Manager panel) has no rule yet. |
 | `src/agent/` | The tool-calling loop one turn runs (`ToolCallingLoop.ts`, guards, mid-turn inbox). |
 | `src/tools/` | Every tool the model can call: schemas, execution, result text, permission metadata. |
 | `src/approval/` | Approval-key grammar and the per-chat and policy approval rules. |
 | `src/llm/` | LLM dispatch (`ChatClient.ts` routes to the OpenAI-compatible or native Ollama client), cloud providers and the cloud relay. |
-| `src/backend/` | Model engines (`DirectBackend.ts` is the only `llama-server` spawn site), the backend pool and the loopback control server with its routes. |
+| `src/backend/` | Model engines and the servers around them: `DirectBackend.ts` runs the chat `llama-server`, `EmbeddingBackend.ts` the embedding one and `SdServerBackend.ts` `sd-server`, all spawned through `llamaProcess.ts`; the backend pool; the loopback control server with its routes; and `ModelStarterServer.ts`, which lets a laptop start desktop models over the tailnet. |
 | `src/config/` | `config.yaml` and `policy.yaml`: Zod schemas, loading, migration, writing. |
 | `src/agentMesh/` | The agent bus: `forge.sh`, links between Forge chats and CLI agent sessions, exchanges, the cross-machine bridge. |
-| `src/cliAgents/` | Running the Claude and Codex CLIs as delegated agents. |
-| `src/remote/` | Telegram and other remote transports, remote approvals, hand-off between windows. |
+| `src/cliAgents/` | Local CLI agents (Claude, Codex, Copilot, Antigravity; `src/cliAgents/adapters/`): delegated tasks, and whole chats run by a CLI (`CliChatRunner.ts`). |
+| `src/remote/` | The Telegram transport (the only one; a fake one exists for tests), remote approvals, hand-off between windows. |
 | `src/jobs/` | Scheduled jobs, their store, outbox and delivery. |
 | `src/checkpoint/` | Per-turn checkpoints and Keep/Undo. |
 | `src/chat/` | Chat-level helpers shared by the host and remote: titles, errors, model picker entries, limits. |
@@ -29,16 +34,56 @@ considered and dropped. For which file owns each concern, see
 | `src/memory/` | Workspace memories stored as files. |
 | `src/search/` | Code index and embeddings. |
 | `src/skills/` | Skill discovery and loading. |
-| `src/documents/` | DOCX, PDF and PPTX reading and export. |
+| `src/documents/` | Reading DOCX, PDF, PPTX and XLSX; exporting DOCX and PDF. |
 | `src/media/` | Image and media jobs, including remote media over the relay. |
 | `src/voice/` | Speech input and output. |
 | `src/monitor/` | The monitor panel (GPU, CPU, llama-server metrics). |
 | `src/system/` | System report, power and wake control. |
 | `src/vscode/` | VS Code integration: status bars, the agent-bridge window runtime, activation pieces. |
-| `src/util/` | Dependency-free helpers: paths, atomic writes, leases, token estimates, diffs. |
+| `src/util/` | Small shared helpers: paths, atomic writes, leases, token estimates, diffs. Not a leaf: some import `vscode`, `src/tools/` or `src/cliAgents/` (`logger.ts`, `WorkspacePaths.ts`, `processSpawn.ts`, `workFolderValidation.ts`). |
 | `src/benchmark/` | The benchmark harness. Nothing in production imports it, so it is tree-shaken out of the bundle. |
 | `src/extension.ts` | `activate()` / `deactivate()`. |
 | `src/uninstall.ts` | The uninstall hook bundle. |
+
+## A turn, end to end
+
+1. `src/sidebar/SidebarProvider.ts` receives the user's message from the
+   webview; `src/sidebar/SendPipeline.ts` queues it and starts the turn.
+2. `src/sidebar/AgentLoop.ts` builds the request and runs
+   `src/agent/ToolCallingLoop.ts`, which calls the model through
+   `src/llm/ChatClient.ts`.
+3. Each tool call goes through `src/sidebar/toolDispatch/ToolDispatch.ts`.
+   A gated call asks `src/sidebar/approval/ToolApprovalService.ts`, which
+   shows a card or answers from the chat, project or policy rules.
+4. Before a write, `src/checkpoint/CheckpointStack.ts` snapshots the file, so
+   the turn's changes can be kept or undone.
+
+## Trust boundaries
+
+- **Permissions an agent cannot widen.** Security settings live in
+  `~/.forge/policy.yaml`, outside every workspace, and no tool can write it
+  (`src/config/PolicyLoader.ts`).
+- **Secrets.** API keys live in VS Code SecretStorage, never in `config.yaml`.
+- **Exfiltration.** A chat that has read a secret or taken in untrusted
+  content is marked, and the fetch and outbound tools then ask first
+  (`src/tools/exfilTaint.ts`).
+- **Untrusted content.** A tool whose result comes from outside (a fetched
+  page, every MCP tool: `src/tools/mcpBridge.ts`) declares `untrustedResult`,
+  which sets that mark.
+
+## Windows and machines
+
+Several VS Code windows can run Forge at once. They share engines through
+`src/backend/SharedRuntimeRegistry.ts`, and one window at a time holds the
+Telegram transport through a lease (`src/remote/RemoteTransportLease.ts`).
+
+Every HTTP server Forge runs binds `127.0.0.1`:
+
+- `src/backend/ControlServer.ts`: the control API the agent bus and scripts use.
+- `src/backend/ModelStarterServer.ts`, `src/llm/CloudRelayServer.ts` and
+  `src/agentMesh/bridge/AgentBridgeServer.ts`: off by default. When enabled,
+  they are reachable from another machine only through `tailscale serve` and
+  the tailnet ACL (`src/backend/TailnetListener.ts`).
 
 ## Import direction
 
@@ -96,24 +141,28 @@ A push needs a green run recorded for the exact tree (`scripts/record-ci-pass.mj
 
 | Rule | Enforced by |
 | --- | --- |
-| TypeScript `strict` and `exactOptionalPropertyTypes`, for the extension and the webview | `npm run type-check:ext`, `npm run type-check:webview` (`tsconfig.json`, `webview-ui/tsconfig.json`) |
+| TypeScript `strict` for the extension and the webview; `exactOptionalPropertyTypes` for the extension only | `npm run type-check:ext`, `npm run type-check:webview` (`tsconfig.json`, `webview-ui/tsconfig.json`) |
 | No `any` (`@typescript-eslint/no-explicit-any`), no unawaited promises (`@typescript-eslint/no-floating-promises`) | `npm run lint` (`.eslintrc.json`) |
 | At most 500 lines per `.ts` / `.tsx` file, blank lines and comments not counted | `max-lines` in `.eslintrc.json`, via `npm run lint` |
 | No import cycles; the direction rules above | `npm run check:cycles` (`scripts/check-cycles.mjs`) |
 | Every `vi.mock` / `vi.importActual` path in `test/` resolves to a file | `npm run check:mocks` (`scripts/check-mocks.mjs`) |
 | Every `src/` path named in `docs/OWNERS.md` exists | `npm run check:owners` (`scripts/check-owners.mjs`) |
-| The static checks above run side by side and are cached | `scripts/ci-static.mjs` |
+| The static checks above run side by side; type-check and lint are cached, the three `check:` scripts are not | `scripts/ci-static.mjs` |
 | All tests pass, with coverage floors of 80% statements, 83% lines, 79% functions, 74% branches | `npm run test:coverage` (`vitest.config.mts`) |
-| The production bundle builds, loads, exports `activate` / `deactivate` and resolves its shipped dependencies | `npm run build`, `npm run check:bundle` (`scripts/bundle-load-check.js`) |
+| The bundle builds (`--all`, unminified; the release build is `npm run package`), loads, exports `activate` / `deactivate` and resolves its shipped dependencies | `npm run build`, `npm run check:bundle` (`scripts/bundle-load-check.js`) |
 | This file's layer list matches the rules, and every path and script it names exists | `test/unit/ArchitectureDoc.test.ts` |
 | Every plan in `docs/plans/` has a State × lifecycle ledger with every cell filled (skipped on a clean checkout, where the folder is absent) | `test/unit/PlanLedgerContract.test.ts` |
 | One full CI at a time per machine | `scripts/ci-lock.mjs` |
 
-Before a push, `npm run check:push` (`scripts/check-push.mjs`, also the
-`.githooks/pre-push` hook) checks commit subjects, release commits and tags,
-refuses non-fast-forward pushes of `main`, requires the recorded green CI for
-the tip tree, and scrubs machine identifiers. A comment-only change is proven
-comment-only by `npm run check:comment-diet` (`scripts/comment-diet-check.mjs`).
+Not part of `npm run ci`:
+
+- `npm run check:push` (`scripts/check-push.mjs`) checks commit subjects,
+  release commits and tags, requires the recorded green CI for the tip tree,
+  and scrubs machine identifiers. It refuses a non-fast-forward push of `main`
+  only when run as the `.githooks/pre-push` hook, which each clone opts into
+  (`git config core.hooksPath .githooks`).
+- `npm run check:comment-diet` (`scripts/comment-diet-check.mjs`) proves a
+  comment-only change is comment-only. Run it by hand.
 
 ## Recorded decisions
 
@@ -136,7 +185,7 @@ they rest on has changed.
 - **Feature breadth.** Accepted as it is (owner, 2026-12-02). Maintainability
   work does not remove features.
 - **The host stays at the root of `src/sidebar/`.** The files that match no
-  group (`SidebarProvider`, `AgentLoop`, `ToolDispatch` and the rest) are the
+  group (`SidebarProvider`, `AgentLoop`, `SendPipeline` and the rest) are the
   host. Splitting them is a later, separate decision.
 - **`ForgeHostFacade` stays in `src/sidebar/`.** Tools and remote import it
   type-only, so it creates no runtime edge. Moving it to a new host folder
