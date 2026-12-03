@@ -285,9 +285,20 @@ describe('AI_SETUP.md', () => {
       '- Media generation — not picked or named; pick it next time, or name image, video ' +
         'or music to follow Steps 10 and 11.',
     );
+    expect(text).not.toContain('Image generation — not picked or named');
     expect(text).toContain(
       'a **Features** table, one row per feature in questions 7 and 8: what is already on ' +
         'disk (paths), what is missing (exact filenames and sizes)',
+    );
+    expect(text).toContain(
+      'lists every engine found and whether Forge can run it (sd.cpp model, ' +
+        'OpenAI-compatible image server, ComfyUI workflow, or a shipped adapter).',
+    );
+    expect(text.slice(step10Start, step11Start)).toContain(
+      '# partial: one image_generation cloud backend only, not a whole config',
+    );
+    expect(text.slice(step10Start, step11Start)).toContain(
+      '# partial: one image_generation local backend only, not a whole config',
     );
   });
 

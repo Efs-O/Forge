@@ -158,7 +158,9 @@ After the survey and backend choice, show one concise summary containing:
   config starts it at <min_free_vram_mb> MB", and the feature is still
   offered. A feature's downloads
   and installs are part of the plan, and picking it confirms them. Media generation
-  is "not possible here" only when this machine has no suitable
+  lists every engine found and whether Forge can run it (sd.cpp model,
+  OpenAI-compatible image server, ComfyUI workflow, or a shipped adapter).
+  Media generation is "not possible here" only when this machine has no suitable
   GPU, no cloud image provider is configured, and "Other computer" is not in
   the plan. With "Other computer", its row reads "through <that computer's
   name>: nothing to download here", and it is offered in question 7.
@@ -810,6 +812,50 @@ already stored, tell the user to run **Forge: Set Cloud Provider Token**
 with `provider`, `model` and `api_key_secret` to the `image_generation:` block.
 Every call asks for approval.
 
+Add the selected cloud backend using its provider, model and secret key name:
+
+```yaml
+# partial: one image_generation cloud backend only, not a whole config
+image_generation:
+  backends:
+    - name: image-cloud
+      provider: openai  # or openai-compatible with endpoint
+      model: <images endpoint model>
+      api_key_secret: <SecretStorage key name>
+      # endpoint: https://<provider>/v1  # required for openai-compatible
+```
+
+**Local backend config.** Add the existing local server and model paths. Use
+the required keys below; choose numeric limits and defaults for the surveyed
+machine, and use an unused loopback port:
+
+```yaml
+# partial: one image_generation local backend only, not a whole config
+image_generation:
+  backends:
+    - name: image-local
+      provider: sdcpp
+      binary: <sd-server path>
+      diffusion_model: <diffusion model path>
+      text_encoder: <text encoder path>
+      vae: <VAE path>
+      cuda_device: 0
+      text_encoder_on_cpu: false
+      port: 8093
+      min_free_vram_mb: 11200
+      idle_timeout_ms: 300000
+      request_timeout_ms: 240000
+      defaults:
+        steps: 8
+        cfg_scale: 1.0
+        sampler: euler
+        width: 864
+        height: 1536
+      extra_args: []
+      confirm_on_start: true
+      confirm_each: true
+```
+
 Write what you learn about the user's engine (sizes, limits, prompting tips) as a skill in
 `~/.forge/skills/<name>/` with `requires_tools` set to its tool, not into the shipped skills, which an update replaces.
 
@@ -1045,7 +1091,6 @@ Report to the user:
   how to add it later:
   - Telegram — not requested or declined; name it to follow Step 8 and enter a bot token.
   - Web search — not requested or declined; name it to follow Step 9 (DuckDuckGo, no key).
-  - Image generation — not picked or named; pick it next time, or name it to follow Step 10.
   - Media generation — not picked or named; pick it next time, or name image, video or music to follow Steps 10 and 11.
   - Voice notes — not picked or named; name it to follow Step 8a.
   - Codebase index — not picked or named; name it to follow Step 9a.

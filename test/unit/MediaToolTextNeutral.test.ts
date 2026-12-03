@@ -5,6 +5,7 @@ import { MediaConfigSchema, type MediaConfig } from '../../src/config/mediaSchem
 import type { ForgeConfig } from '../../src/config/types';
 import { makeGenerateImageTool, type GenerateImageDeps } from '../../src/tools/imageGeneration/generateImageTool';
 import { makeGenerateMusicTool } from '../../src/tools/media/generateMusicTool';
+import { resolveMusicEngineForLyrics } from '../../src/tools/media/mediaEngineSetup';
 import { makeGenerateVideoTool } from '../../src/tools/media/generateVideoTool';
 import type { MediaToolDeps } from '../../src/tools/media/mediaToolDeps';
 
@@ -87,6 +88,8 @@ describe('media tool text stays engine-neutral', () => {
     expect(engineDescription(toolFor(configured))).toBe(
       `${base} Words (lyrics user, agent or analysis) go to vocal-a. Lyrics none goes to inst-b.`,
     );
+    expect(resolveMusicEngineForLyrics(configured, 'user')?.id).toBe('vocal-a');
+    expect(resolveMusicEngineForLyrics(configured, 'none')?.id).toBe('inst-b');
     expect(engineDescription(toolFor(noWordsEngine))).toBe(
       `${base} No engine for words is configured. Lyrics none goes to inst-b.`,
     );
