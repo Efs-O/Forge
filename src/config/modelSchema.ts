@@ -55,27 +55,10 @@ export const DefaultsSchema = ProfileSchema.partial().extend({
   tool_groups: ToolGroupsSchema.optional(),
 });
 
-/**
- * `remote_start:` — a laptop entry whose model is served by ANOTHER machine's
- * Forge (docs/plans/LAPTOP_MODEL_STARTER_PLAN.md Phase 2). The laptop cannot
- * start a desktop server itself: `start_command` runs on the machine Forge runs
- * on, so it asks the desktop's model starter instead and uses the port that
- * answer reports — which is how a llama.cpp slot on an arbitrary 808x port
- * becomes reachable without guessing which quant loaded first.
- *
- * Every address must be an `http://` URL with an IP-literal host, not a name: a
- * name would be refused by Strata's DNS-rebinding rule and by the starter's own
- * Host check, so a `tailscale` DNS name would fail every request. `net.isIP`
- * accepts v4 and v6; the brackets URL parsing gives an IPv6 host are stripped
- * before the check.
- *
- * It may also be an ordered list of 1-4 addresses (docs/plans/
- * LAPTOP_LAN_ACCESS_PLAN.md): the laptop tries them in config order and uses the
- * one that answers, so a home laptop lists the LAN forwarder first and the
- * tailnet address second, and a laptop that moves networks changes route with no
- * one editing config.yaml. Config order is probe order every time — there is no
- * remembered preference that would keep a home laptop on the tailnet for no
- * reason.
+/** `remote_start` points a laptop entry at a model served by another Forge.
+ * Addresses must be HTTP IP literals to satisfy host/DNS-rebinding guards.
+ * A list is tried in config order on every request; no successful address is
+ * remembered as a preference.
  */
 function isHttpIpLiteralUrl(value: string): boolean {
   try {

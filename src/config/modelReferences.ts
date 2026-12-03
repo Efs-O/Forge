@@ -1,25 +1,10 @@
 import { resolveModelName, splitModelProfile } from './ConfigResolver';
 import type { ForgeConfig } from './types';
 
-/**
- * The one owner of "where config.yaml names a model".
- *
- * Four config fields hold model names: `active_model`, `aliases` (each target),
- * `cloud_relay.models` (the laptop allowlist) and `jobs.default_model`. Before
- * this module each consumer had its own check, so removing one model produced
- * three different failures (the whole config refused at load, a job that died
- * with "unknown model", a silently dangling alias) and the Models panel left
- * the references behind without a word.
- *
- * A reference that names a model which is gone is NOT an error: the config
- * loads and Forge shows one warning naming every path. Only a write that
- * CREATES such a reference is refused (`ConfigWriter.updateConfigFile`), so a
- * stale name cannot block unrelated config changes. (see 249415a4)
- *
- * Adding a config field that names a model means adding it to
- * {@link MODEL_REF_FIELDS} here AND to the fixture in
- * `test/unit/ModelReferences.test.ts` (its `NON_MODEL_REF_FIELDS` list plus
- * `fixture()`), which fails on either half.
+/** Owns model-name references in `active_model`, `aliases`,
+ * `cloud_relay.models`, and `jobs.default_model`. Dangling references load
+ * with one warning; only writes that create one are refused, so stale names do
+ * not block unrelated edits. (see 249415a4)
  */
 
 /** Top-level config fields whose values name a model. */

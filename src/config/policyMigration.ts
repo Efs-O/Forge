@@ -22,29 +22,10 @@ import {
   stringListOf,
 } from './policyYamlNodes';
 
-/**
- * `Forge: Move security settings to policy.yaml`, as a pure function so it can be
- * tested on a fixture copy of the owner's config and never on the live one.
- *
- * It moves every policy key out of `config.yaml` into `~/.forge/policy.yaml` and
- * turns each model's exec fields (`start_command`, `stop_command`, `unload_path`,
- * `llama_server_binary`) into a named engine, leaving `engine: <name>` where the
- * fields were. Doing this with the `yaml` Document API rather than rewriting from
- * an object is the whole design: the comments say WHY a port is pinned, why a
- * model runs `-ngl -1`, which GPU a patched fork is for. A rewrite from `toJS()`
- * would drop every one of them and still report success, and the owner would
- * discover the loss a year later, when the annotation is gone and the reason with
- * it. So each block is moved as the node it already is, comments attached.
- *
- * Nothing here runs automatically: the owner runs the command, sees what moved,
- * and can undo it by hand from the backup. Policy.yaml is written first, so a
- * crash between the two writes leaves a key in both files — which `PolicyLoader`
- * refuses by name, and which a second run of this function finishes, because the
- * policy side already holds what the migration would write and is left alone.
- *
- * vscode-free: the command handler is thin, and every interesting case (comments
- * survive, engines deduplicate, a re-run finishes, a foreign anchor is refused)
- * is tested in plain node against fixture copies.
+/** Pure migration from config.yaml to owner policy. Move YAML document nodes so
+ * comments and ordering survive; convert model exec fields into named engines.
+ * Write policy first: a crash may leave duplicate keys, which the loader refuses
+ * and a rerun completes. The owner invokes this against a backupable config.
  */
 
 const BACKUP_PREFIX = 'config.yaml.pre-policy-';

@@ -1,22 +1,9 @@
 import { z } from 'zod';
 import { BrowserPermissionSchema, DesktopPermissionSchema } from './browserSchema';
 
-/**
- * `permissions:` — what the agent may do, and what it must ask the owner about
- * first. Deny by default: an absent block grants the defaults written here, and
- * a half-written block cannot open a capability the owner never named. The
- * browser and desktop sub-objects come from `browserSchema.ts`, which was split
- * out for the same reason this one now is: `schema.ts` sits at its 500-line
- * `max-lines` cap, and the chat flags (`new_chat`, `steer`,
- * `new_chats_per_hour`) still need room to grow.
- *
- * One key is a TOMBSTONE: `approval_stand_in` is declared, accepts anything, and
- * is refused by name in the refine below whenever it is present. Unknown keys
- * stay stripped exactly as they always were — the declaration exists only so a
- * key Forge removed cannot sit in the owner's file doing nothing while reading
- * as if it configured something. `permissions` is read from both config.yaml
- * and policy.yaml (`policySchema.ts` reuses this schema), so one refusal here
- * covers both files.
+/** Deny-by-default permissions schema shared by config.yaml and policy.yaml.
+ * The removed `approval_stand_in` key is an explicit tombstone, rejected by
+ * name so stale config cannot appear to enable a setting that no longer works.
  */
 /** `permissions.net` — the two outbound-network switches. Named so a caller that
  *  turns one of them on can fill the schema's own defaults for the other instead
