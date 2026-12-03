@@ -323,6 +323,7 @@ overlaps with an existing owner, extend the owner instead.
 | Agent board panel lifecycle + message dispatch | `src/agentMesh/board/AgentBoardPanel.ts`        |
 | Agent board panel host/webview message contract | `src/agentMesh/board/AgentBoardPanelMessages.ts`|
 | Agent board panel HTML/CSP/nonce builder        | `src/agentMesh/board/agentBoardPanelHtml.ts`    |
+| Agent board panel webview (thread list, posts, compose, new thread) | `webview-ui/src/agentBoard/index.tsx` |
 | Monitor panel lifecycle and visibility polling  | `src/monitor/MonitorPanel.ts`                  |
 | Monitor panel HTML/CSP builder (inlines the sprite) | `src/monitor/monitorHtml.ts`               |
 | Monitor reading: poll and cancellation          | `src/monitor/monitorPollers.ts`                |
@@ -1017,6 +1018,8 @@ the configured override stays the existing `video.ffmpeg_path` key.
 | Outbox watcher (drains the outbox to the owner chat)       | `src/remote/JobOutboxWatcher.ts`                               |
 | Agent-bus files (ids, wait, replies, orphans, TTL)         | `src/agentMesh/bus/agentBus.ts`                                     |
 | Agent board event store, thread projection, lock and repository key | `src/agentMesh/board/agentBoardStore.ts` |
+| Agent board post rules: thread lookup and refusal texts, close, size warning, guarded wake | `src/agentMesh/board/agentBoardPost.ts` |
+| Agent board read text: thread list, thread pages, wait pages, budget paging | `src/agentMesh/board/agentBoardRead.ts` |
 | Agent-bus shipped text (README, message bodies)            | `src/agentMesh/bus/busContent.ts`                                   |
 | Workspace agent note (the marked `AGENTS.md` / `CLAUDE.md` section: text, markers, writer) | `src/agentMesh/bus/agentMeshNote.ts`, `src/agentMesh/bus/agentNote.md` |
 | Which file the agent note goes into, the one-time disclosure, `forge.agentMesh.installNote` | `src/vscode/agentMeshNoteSetup.ts` |

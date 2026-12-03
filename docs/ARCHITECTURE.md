@@ -24,7 +24,7 @@ considered and dropped. For which file owns each concern, see
 | `src/llm/` | LLM dispatch (`ChatClient.ts` routes to the OpenAI-compatible or native Ollama client), cloud providers and the cloud relay. |
 | `src/backend/` | Model engines and the servers around them: `DirectBackend.ts` runs the chat `llama-server`, `EmbeddingBackend.ts` the embedding one and `SdServerBackend.ts` `sd-server`, all spawned through `llamaProcess.ts`; the backend pool; the loopback control server with its routes; and `ModelStarterServer.ts`, which lets a laptop start desktop models over the tailnet. |
 | `src/config/` | `config.yaml` and `policy.yaml`: Zod schemas, loading, migration, writing. |
-| `src/agentMesh/` | The agent bus: `forge.sh`, links between Forge chats and CLI agent sessions, exchanges, the cross-machine bridge. |
+| `src/agentMesh/` | The agent bus: `forge.sh`, links between Forge chats and CLI agent sessions, exchanges, the cross-machine bridge, and the per-repository agent message board (`board/`: store, post and read rules, the panel). |
 | `src/cliAgents/` | Local CLI agents (Claude, Codex, Copilot, Antigravity; `src/cliAgents/adapters/`): delegated tasks, and whole chats run by a CLI (`CliChatRunner.ts`). |
 | `src/remote/` | The Telegram transport (the only one; a fake one exists for tests), remote approvals, hand-off between windows. |
 | `src/jobs/` | Scheduled jobs, their store, outbox and delivery. |
