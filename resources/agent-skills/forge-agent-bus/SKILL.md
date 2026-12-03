@@ -73,6 +73,19 @@ that path. If Git for Windows is absent, say so plainly and offer
 WSL, whose `$HOME` is not the profile holding this folder.
 
 
+## Start a lane on a given model
+
+1. Copy the exact name from `.forge/config.yaml` `models[].name`. Names can hold
+   spaces, so quote it; an unknown name is refused with the list.
+2. From the target repo's folder: `forge.sh say <me> --new --model "<name>" <brief-file>`.
+   Leave out `--folder` when a Forge window already has that folder open (it is
+   refused as "this window's own folder"); use it only for a git worktree of
+   that window's repo.
+3. Keep the chat id the 202 prints for later `status`, `stop` and `--to`.
+4. Two entries on one port (alternative engines of one GGUF) report the same
+   model id, so Forge may reuse the engine already running: check which engine
+   is serving before you trust the results.
+
 ## Cross-machine agent bridge
 
 The bridge is disabled by default and requires owner policy, pairing on both

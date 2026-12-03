@@ -9,7 +9,8 @@
  *
  * - The skill body equals, byte for byte, lines 12-101 of the note as of commit
  *   65e0b718 — the last commit where the note carried them — stored in
- *   `test/fixtures/instruction-baselines/forgeAgentBusSkill.md`. Rewording either
+ *   `test/fixtures/instruction-baselines/forgeAgentBusSkill.md`, plus the
+ *   "Start a lane on a given model" section added on 2026-12-03. Rewording either
  *   side has to be a deliberate edit of that fixture.
  * - The note no longer carries that text and does carry the one paragraph that
  *   replaced it, so the pointer and the payload cannot drift apart unnoticed.
@@ -44,7 +45,7 @@ function bodyAfterFrontmatter(text: string): string {
 }
 
 describe('resources/agent-skills/forge-agent-bus/SKILL.md', () => {
-  it('is lines 12-101 of the 65e0b718 note, byte for byte, under one heading', () => {
+  it('is the pinned baseline (note lines 12-101 plus the lane-start recipe), byte for byte', () => {
     expect(bodyAfterFrontmatter(skill)).toBe(expectedBody);
     expect(expectedBody.startsWith('# Forge agent bus\n\n')).toBe(true);
     expect(expectedBody.endsWith('read-only discovery never retries a task.\n')).toBe(true);
