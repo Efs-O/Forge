@@ -9,9 +9,9 @@ import { ToolRegistry } from '../../src/tools/ToolRegistry';
 
 vi.mock('vscode', () => {
   // vi.mock is hoisted — compute the temp directory inside the factory.
-  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
   const p = require('path') as typeof import('path');
-  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
   const o = require('os') as typeof import('os');
   const workspace = p.join(o.tmpdir(), 'forge-markup-leak-test-workspace');
 

@@ -7,25 +7,32 @@
  * - `no-empty` with `allowEmptyCatch: false`: a `catch {}` with no statement is
  *   refused, so a swallowed failure has to be surfaced, logged, or explained in
  *   code rather than left blank.
- * The rules live in `.eslintrc.json` (Lane G moves them to a flat config and
- * updates this test), so this file asserts the exact options rather than
+ * The rules live in `eslint.config.mjs`, so this file asserts the exact options rather than
  * re-running ESLint: a wrong severity or a dropped option is the failure mode.
  */
-import * as fs from 'fs';
 import * as path from 'path';
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 
 const root = path.resolve(__dirname, '..', '..');
-const config = JSON.parse(
-  fs.readFileSync(path.join(root, '.eslintrc.json'), 'utf8'),
-) as { rules: Record<string, unknown> };
+let rules: Record<string, unknown>;
 
-describe('.eslintrc.json parameter and empty-block rules', () => {
+beforeAll(async () => {
+  const module = await import(path.join(root, 'eslint.config.mjs'));
+  const config = module.default.find(
+    (entry: { rules?: Record<string, unknown> }) =>
+      entry.rules?.['max-params'] !== undefined &&
+      entry.rules['no-empty'] !== undefined,
+  ) as { rules: Record<string, unknown> } | undefined;
+  if (!config) throw new Error('eslint.config.mjs has no rules config');
+  rules = config.rules;
+});
+
+describe('eslint.config.mjs parameter and empty-block rules', () => {
   it('caps function parameters at 7', () => {
-    expect(config.rules['max-params']).toEqual(['error', 7]);
+    expect(rules['max-params']).toEqual(['error', 7]);
   });
 
   it('refuses an empty catch block', () => {
-    expect(config.rules['no-empty']).toEqual(['error', { allowEmptyCatch: false }]);
+    expect(rules['no-empty']).toEqual(['error', { allowEmptyCatch: false }]);
   });
 });

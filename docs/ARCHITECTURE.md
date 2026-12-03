@@ -142,8 +142,8 @@ A push needs a green run recorded for the exact tree (`scripts/record-ci-pass.mj
 | Rule | Enforced by |
 | --- | --- |
 | TypeScript `strict` for the extension and the webview; `exactOptionalPropertyTypes` for the extension only | `npm run type-check:ext`, `npm run type-check:webview` (`tsconfig.json`, `webview-ui/tsconfig.json`) |
-| No `any` (`@typescript-eslint/no-explicit-any`), no unawaited promises (`@typescript-eslint/no-floating-promises`) | `npm run lint` (`.eslintrc.json`) |
-| At most 500 lines per `.ts` / `.tsx` file, blank lines and comments not counted | `max-lines` in `.eslintrc.json`, via `npm run lint` |
+| No `any` (`@typescript-eslint/no-explicit-any`), no unawaited promises (`@typescript-eslint/no-floating-promises`) | `npm run lint` (`eslint.config.mjs`) |
+| At most 500 lines per `.ts` / `.tsx` file, blank lines and comments not counted | `max-lines` in `eslint.config.mjs`, via `npm run lint` |
 | No import cycles; the direction rules above | `npm run check:cycles` (`scripts/check-cycles.mjs`) |
 | Every `vi.mock` / `vi.importActual` path in `test/` resolves to a file | `npm run check:mocks` (`scripts/check-mocks.mjs`) |
 | Every `src/` path named in `docs/OWNERS.md` exists | `npm run check:owners` (`scripts/check-owners.mjs`) |

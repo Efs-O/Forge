@@ -20,6 +20,7 @@ const FULL_CI = [
   /^package(-lock)?\.json$/,
   /(^|\/)tsconfig[^/]*\.json$/,
   /^\.eslintrc/,
+  /^eslint\.config\./,
   /^vitest\.config\./,
   /^esbuild\.config\./,
   /^config\//,

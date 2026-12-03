@@ -3,7 +3,7 @@
  * "what statements, what separators, is anything redirected into a file, can this
  * still be called a read" and knows nothing about deny lists, secrets or the
  * owner guard. Split because `shellPolicy.ts` reached the 500-line hard stop
- * (`.eslintrc.json` max-lines) the moment `cd` joined the read-only table, and
+ * (`eslint.config.mjs` max-lines) the moment `cd` joined the read-only table, and
  * a parser is a real seam: the classifier above it consumes its output and never
  * writes to it.
  */

@@ -5,11 +5,11 @@ import type { ChatMessage, ToolCall } from '../../src/llm/types';
 
 const { fakeHome, streamModelChatCompletion } = vi.hoisted(() => {
   // `vi.hoisted` runs before static imports, so load these builtins here.
-  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
   const nodeFs = require('fs') as typeof import('fs');
-  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
   const nodeOs = require('os') as typeof import('os');
-  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
   const nodePath = require('path') as typeof import('path');
   return {
     fakeHome: { dir: nodeFs.mkdtempSync(nodePath.join(nodeOs.tmpdir(), 'forge-forensics-')) },
