@@ -1,5 +1,25 @@
 # Forge — Recent Changes
 
+## 0.17.247
+
+**Fixes.**
+- The agent bus trims its own history now. `forge_check` and
+  `forge.sh exchange` had been re-reading a log that only ever grows (733 KB
+  and 1,047 exchanges on one machine, against a documented cap of 200), and an
+  exchange that never finished read as `running` forever because its timeout
+  row was never written. One housekeeping pass runs at start-up and every 15
+  minutes, under the lock the bus already takes.
+- An answer nobody ever read is no longer kept forever. It stops being
+  announced after 24 hours, but the file stayed on disk and pinned its exchange
+  past the log's cap; the same pass now removes it, oldest first.
+- `forge_check` on an exchange whose answer the caller had already read and
+  acknowledged answered `Failed: completed - exchange failed` — a successful
+  exchange reported as failed. It now answers `Completed`, and says the answer
+  is no longer retained instead of re-reading a file that is gone.
+- `read-verdict` and `ack-verdict` on such an answer now say it was already
+  acknowledged, or expired unread after 24 hours, rather than returning the
+  wrong-sender refusal.
+
 ## 0.17.246
 
 **Agents share a message board.** Each repository gets one board of threads
