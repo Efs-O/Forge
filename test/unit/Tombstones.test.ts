@@ -90,12 +90,22 @@ const TOMBSTONES: readonly TombstoneRow[] = [
   },
 ];
 
-/** True once `version` has reached `deleteAfter`. `compareSemver` answers
- *  `undefined` when a side is not a version at all, and that is never treated
- *  as expiry: a typo in a row must not delete code that still works. */
+/** True once `version` has reached `deleteAfter`.
+ *
+ *  `compareSemver` answers `undefined` when a side is not a version at all
+ *  (`'v1.0.0'`, `'1.0'`), and that is THROWN rather than read as "not expired":
+ *  this table is a gate, not an auto-deleter, so an unparseable version cannot
+ *  delete anything — it can only switch the gate off and let every leftover live
+ *  forever with CI green. A typo has to fail loud, not disarm. */
 function isReached(version: string, deleteAfter: string): boolean {
   const order = compareSemver(version, deleteAfter);
-  return order !== undefined && order >= 0;
+  if (order === undefined) {
+    throw new Error(
+      `tombstone gate: cannot compare version '${version}' with ` +
+        `deleteAfter '${deleteAfter}'; both must be X.Y.Z`,
+    );
+  }
+  return order >= 0;
 }
 
 /** The rows whose `deleteAfter` `version` has reached. */
@@ -127,8 +137,13 @@ describe('expired()', () => {
     expect(expired([{ deleteAfter: '1.0.0' }], '1.0.0')).toEqual([{ deleteAfter: '1.0.0' }]);
   });
 
-  it('says nothing about expiry when a side is not a version', () => {
-    expect(expired([{ deleteAfter: 'next' }], '1.0.0')).toEqual([]);
+  it('throws instead of disarming the gate when a side is not a version', () => {
+    // Measured before writing this, not guessed: compareSemver answers undefined
+    // for 'not-a-version', '1.0' and 'v1.0.0' (its regex needs three plain
+    // numeric segments), while '1.0.0-dev' parses. So both inputs here really do
+    // reach the throw, and a row typed 'v1.0.0' or '1.0' fails CI at once.
+    expect(() => expired([{ deleteAfter: '1.0.0' }], 'not-a-version')).toThrow(/not-a-version/);
+    expect(() => expired([{ deleteAfter: '1.0' }], '1.0.0')).toThrow(/'1\.0'/u);
   });
 });
 
@@ -137,6 +152,23 @@ describe('the tombstone table', () => {
     // Compared as lines, not as rows: the diff then names the key and says
     // which two things to delete.
     expect(describeDue(expired(TOMBSTONES, pkg.version))).toEqual([]);
+  });
+
+  it('carries versions that parse, so a typo cannot disarm the gate', () => {
+    // A row whose deleteAfter compareSemver cannot read is a dead gate that reads
+    // as green, so pin comparability directly rather than trusting isReached to
+    // notice. package.json is asserted on its own first: a broken shipped version
+    // should blame itself, not every row in the table.
+    expect(
+      typeof compareSemver(pkg.version, '1.0.0'),
+      `package.json version '${pkg.version}' is not a version`,
+    ).toBe('number');
+    for (const row of TOMBSTONES) {
+      expect(
+        typeof compareSemver(pkg.version, row.deleteAfter),
+        `${row.key}: deleteAfter '${row.deleteAfter}' is not a version`,
+      ).toBe('number');
+    }
   });
 
   it('names a site that still holds the key, so a row cannot outlive its code', () => {
