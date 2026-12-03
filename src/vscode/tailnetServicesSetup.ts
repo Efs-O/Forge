@@ -51,14 +51,13 @@ export function wireTailnetServices(
   }
   const starter = wireModelStarter(getConfig, pool, controlServer, leases);
   let media: RemoteMediaJobs | undefined;
-  const relay = wireCloudRelay(context, getConfig, () => media);
   const ensureMedia = (): void => {
     if (media || !getConfig().cloud_relay?.enabled) return;
     media = makeMedia?.();
     if (media) context.subscriptions.push(media);
   };
   ensureMedia();
-  if (getConfig().cloud_relay?.enabled) relay.applyConfig();
+  const relay = wireCloudRelay(context, getConfig, () => media);
   const wiring: TailnetServicesWiring = {
     applyConfig: () => {
       starter.applyConfig();

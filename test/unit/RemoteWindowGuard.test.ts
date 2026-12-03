@@ -302,6 +302,30 @@ describe('a window hosted elsewhere binds neither the wake relay nor the tailnet
   it('a local window wires both, so that guard is not vacuous either', () => {
     expect(tailnetRunFor(undefined)).toEqual({ starter: 1, relay: 1 });
   });
+
+  it('creates media jobs only when cloud relay is enabled, including on reload', () => {
+    env.remoteName = undefined;
+    const configCell: { current: ForgeConfig } = { current: config() };
+    const makeMedia = vi.fn(() => ({ applyConfig: vi.fn(), dispose: vi.fn() }));
+    const wiring = wireTailnetServices(
+      fakeContext() as unknown as vscode.ExtensionContext,
+      () => configCell.current,
+      undefined as never,
+      undefined as never,
+      undefined as never,
+      makeMedia,
+    );
+
+    expect(makeMedia).not.toHaveBeenCalled();
+    configCell.current = {
+      ...configCell.current,
+      cloud_relay: { enabled: true, port: 8797, max_body_mb: 16 },
+    };
+    wiring.applyConfig();
+
+    expect(makeMedia).toHaveBeenCalledOnce();
+    wiring.dispose();
+  });
 });
 
 describe('the setting that names the config file', () => {

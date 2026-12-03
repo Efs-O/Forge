@@ -164,6 +164,9 @@ export class ControlServer implements vscode.Disposable {
   setAgentRoutes(routes: AgentRoutes | undefined): void {
     this.agentRoutes = routes;
     this.agentRoutes?.setEnabled(this.config.agent_bus?.enabled === true);
+    if (this.listeningPort !== undefined) {
+      this.agentRoutes?.onListening(`http://127.0.0.1:${this.listeningPort}`);
+    }
   }
 
   start(): void {

@@ -38,14 +38,12 @@ export function wireControlServer(options: {
     ...(registry ? { registry } : {}),
     version: typeof packageVersion === 'string' ? packageVersion : 'unknown',
   });
-  if (options.getConfig().control_server?.enabled) controlServer.start();
   options.context.subscriptions.push(controlServer);
   registerControlServerCommands(options.context, controlServer);
   let agentMessaging: ReturnType<typeof setupAgentMessaging> | undefined;
   const applyConfig = (): void => {
     const config = options.getConfig();
     controlServer.applyForgeConfig(config);
-    if (config.control_server?.enabled) controlServer.start();
     if (config.agent_bus?.enabled && !agentMessaging) {
       agentMessaging = setupAgentMessaging(
         options.context,
@@ -56,6 +54,7 @@ export function wireControlServer(options: {
       );
       controlServer.setAgentRoutes(agentMessaging.routes);
     }
+    if (config.control_server?.enabled) controlServer.start();
   };
   applyConfig();
   return {

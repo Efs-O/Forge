@@ -289,6 +289,25 @@ describe('ControlServer', () => {
     server = undefined;
   });
 
+  it('publishes the agent endpoint when routes are enabled after the server is already listening', async () => {
+    const port = await findFreeLoopbackPort();
+    server = new ControlServer(new FakePool(), makeConfig(port), testDeps());
+    server.start();
+    await waitReady(server);
+
+    const onListening = vi.fn();
+    const routes = {
+      setEnabled: vi.fn(),
+      onListening,
+      dispose: vi.fn(),
+    } as unknown as AgentRoutes;
+    server.applyForgeConfig({ ...makeConfig(port), agent_bus: { enabled: true } });
+    server.setAgentRoutes(routes);
+
+    expect(onListening).toHaveBeenCalledOnce();
+    expect(onListening).toHaveBeenCalledWith(`http://127.0.0.1:${port}`);
+  });
+
   it('gives a second Forge window an agent endpoint when the configured port is busy', async () => {
     const blocker = http.createServer();
     await new Promise<void>((resolve) => blocker.listen(0, '127.0.0.1', resolve));

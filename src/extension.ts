@@ -216,7 +216,10 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   activeTailnetServices = tailnetServices;
 
   // ── KeepUndo CodeLens + Diff Decorations ─────────────────────────────────
-  const { diffDecorations, codeLensProvider } = setupKeepUndo(context, () => sidebarProvider);
+  const { diffDecorations, codeLensProvider } = setupKeepUndo(
+    context,
+    () => sidebarProviderRef.current!,
+  );
 
   // ── Workspace bootstrap: session migration (v2) + FORGE.md auto-create ──
   await bootstrapWorkspace(context, workspaceRoot, config, activeConfigPath, getConfig);
@@ -309,10 +312,15 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     });
   let remoteRuntimePromise: Promise<RemoteRuntime> | undefined;
   const ensureRemoteRuntime = (): Promise<RemoteRuntime> => {
-    remoteRuntimePromise ??= createRemoteRuntime().then((runtime) => {
-      activeRemoteRuntime = runtime;
-      return runtime;
-    });
+    remoteRuntimePromise ??= createRemoteRuntime()
+      .then((runtime) => {
+        activeRemoteRuntime = runtime;
+        return runtime;
+      })
+      .catch((error: unknown) => {
+        remoteRuntimePromise = undefined;
+        throw error;
+      });
     return remoteRuntimePromise;
   };
   registerRemoteCommands(context, ensureRemoteRuntime, getConfig, activeConfigPath);
@@ -381,15 +389,16 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
               `Forge remote failed to reload: ${(err as Error).message}`,
             );
           });
+        } else if (remoteRuntimePromise) {
+          void remoteRuntimePromise
+            .then((runtime) => runtime.applyConfig(config))
+            .catch((err) => {
+              getLogger().error(`[remote] start failed: ${(err as Error).message}`);
+              void vscode.window.showErrorMessage(
+                `Forge remote failed to reload: ${(err as Error).message}`,
+              );
+            });
         }
-        void remoteRuntimePromise
-          ?.then((runtime) => runtime.applyConfig(config))
-          .catch((err) => {
-            getLogger().error(`[remote] start failed: ${(err as Error).message}`);
-            void vscode.window.showErrorMessage(
-              `Forge remote failed to reload: ${(err as Error).message}`,
-            );
-          });
       },
     }),
   );
