@@ -27,7 +27,8 @@ import {
  * wording: Qwen found that group unprompted with the longer phrase.
  */
 const GROUP_PURPOSE: Readonly<Record<(typeof NATIVE_LAZY_GROUP_NAMES)[number], string>> = {
-  agents: 'ask agents, jobs, notify the user, message chats, check in',
+  agents:
+    'ask agents, jobs, notify the user, message chats, check in, and the agent board (board_post, board_read)',
   background: 'watch, stop or list a job, timed wait',
   code_intel: 'rename symbols, apply code actions, format files, semantic search',
   computer_use: 'drive a browser or the desktop (screenshots need vision)',

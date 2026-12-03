@@ -25,6 +25,8 @@ const EXPECTED_NATIVE_NAMES = [
   'apply_line_edits',
   'ask_agent',
   'ask_user',
+  'board_post',
+  'board_read',
   'branch',
   'browser_click',
   'browser_close',
@@ -270,6 +272,9 @@ describe('registerAllTools canonical coordinator catalog', () => {
           // A3/A4): this config has a second model, so the list has someone to
           // name, and in-window chat work needs no bus.
           name !== 'ask_agent' &&
+          // board_post/board_read require agent_bus.enabled.
+          name !== 'board_post' &&
+          name !== 'board_read' &&
           // set_checkin needs the absent elapsed_time_note block.
           name !== 'set_checkin' &&
           // desktop_* drive Win32 input and capture; registered everywhere,
@@ -298,8 +303,8 @@ describe('registerAllTools canonical coordinator catalog', () => {
       // 2026-12-01 (AGENT_HANDOFF_SIMPLIFY_PLAN.md decision 3, step D): `ask_agent`,
       // `list_agent_targets` and `notify_user` left this group and are advertised
       // on every request; `ask_local_agent` and `list_delegation_targets` left the
-      // registry altogether. `manage_jobs` alone is in `agents`.
-      agents: ['manage_jobs'],
+    // registry altogether. Jobs and the board are in the lazy `agents` group.
+      agents: ['board_post', 'board_read', 'manage_jobs'],
     };
     for (const [group, members] of Object.entries(groups)) {
       for (const member of members) expect(lazyGroupForTool(member)).toBe(group);

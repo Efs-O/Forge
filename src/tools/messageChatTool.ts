@@ -55,6 +55,9 @@ import { activeBackendPool } from '../backend/activeBackendPool';
 /** The sidebar seam the tool dispatches through, re-exported so the tests and
  *  the wiring name it from the tool that uses it. */
 export type MessageChatSidebar = MessageChatActionSidebar;
+export type MessageChatTool = RegisteredTool & {
+  boardWake: (targetId: string, text: string, senderId: string) => Promise<string>;
+};
 
 export function makeMessageChatTool(options: {
   getSidebar: () => MessageChatSidebar | undefined;
@@ -67,7 +70,7 @@ export function makeMessageChatTool(options: {
   /** How the other windows are found. Overridable so a test can say "there is
    *  one peer, holding these chats" without a real bus folder and a socket. */
   discoverPeers?: typeof discoverPeers;
-}): RegisteredTool {
+}): MessageChatTool {
   const windows = new Map<string, MessageChatWindow>();
   const now = options.now ?? Date.now;
   const actions = createMessageChatActions();
@@ -86,7 +89,65 @@ export function makeMessageChatTool(options: {
     return window;
   };
 
+  const boardWake = async (targetId: string, text: string, senderId: string): Promise<string> => {
+    const sidebar = options.getSidebar();
+    if (!sidebar)
+      return 'Error: message_chat needs the Forge sidebar to be open. Open it and retry.';
+    const hostFacade = sidebar.getHostFacade();
+    const status = hostFacade.status();
+    const chats = chatRefs(status);
+    const sender = chats.find((chat) => chat.id === senderId);
+    if (!sender)
+      return 'Error: the chat running board_post is no longer open. Retry from an open chat.';
+    const window = windowFor(senderId);
+    const at = now();
+    pruneMessageChatWindow(window, at);
+    const newChatsPerHour =
+      options.getConfig?.().permissions?.chats?.new_chats_per_hour ??
+      MESSAGE_CHAT_NEW_CHATS_PER_HOUR_DEFAULT;
+    const base = {
+      sidebar,
+      sender,
+      chats,
+      selfId: senderId,
+      ...(unattendedConversations.has(senderId)
+        ? (() => {
+            const job = unattendedConversations.jobMeta(senderId);
+            return { unattended: job ? { job } : {} };
+          })()
+        : {}),
+      window,
+      at,
+      newChatsPerHour,
+      formatName: formatChatName,
+      refuse: (message: string) => listRefusal(message, chats, senderId),
+      emitActivity: (id: string, message: string) => emitPromptActivity(hostFacade, id, message),
+      formatMirrorLine: formatChatMirrorLine,
+    };
+    const local = resolveChatReference(targetId, chats, senderId);
+    if (local.ok) {
+      return localSend({
+        ...base,
+        message: text,
+        target: local.chat,
+        hostFacade,
+        say: (result) => result,
+      });
+    }
+    const peer = await resolvePeerTarget(targetId, peerContext(), listPeers);
+    if ('chat' in peer) {
+      return peerSend({
+        ...base,
+        message: text,
+        target: peer.chat,
+        selfWorkspace: peer.selfWorkspace,
+      });
+    }
+    return listRefusal(local.reason, chats, senderId);
+  };
+
   return {
+    boardWake,
     definition: messageChatDefinition({ newChat: false, steer: false }),
     describe: () => messageChatDefinition(actionFlags(options.getConfig)),
     // Advertised on the

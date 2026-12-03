@@ -49,6 +49,7 @@ export function maximalConfig(): ForgeConfig {
       timeout_ms: 60_000,
     },
     jobs: { enabled: true },
+    // Enables ask_agent, the agent board tools, and the CLI-facing bus surface.
     agent_bus: { enabled: true },
     // `message_chat`'s gated actions are advertised text, so pricing the worst
     // case means pricing them: a window with `permissions.chats` on shows more

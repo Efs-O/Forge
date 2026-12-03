@@ -342,14 +342,13 @@ describe('the default tool offer (STANDARD_TOOL_SHAPES_PLAN.md phase 1 task 7)',
     for (const member of FILES_GROUP_MEMBERS) expect(names, member).toContain(member);
   });
 
-  it('leaves the agents group with nothing this harness registers', () => {
+  it('offers the board tools from the agents group this harness registers', () => {
     // 2026-12-01 (AGENT_HANDOFF_SIMPLIFY_PLAN.md decision 3, step D):
     // `ask_agent`, `message_chat`, `list_agent_targets`, `notify_user` and
     // `set_checkin` are advertised on every request, and `ask_local_agent` and
-    // `list_delegation_targets` left the registry. `manage_jobs` is the group's
-    // only member, and it needs a wired job store, which this harness does not
-    // build — so loading `agents` adds nothing, and no hand-off tool depends on
-    // it.
+    // `list_delegation_targets` left the registry. The board tools are lazy
+    // members of `agents`; `manage_jobs` still needs a wired job store, which
+    // this harness does not build.
     const wired: ForgeConfig = { ...freshConfig(), agent_bus: { enabled: true } };
     const conversationId = 'agents-group-shape';
     const plain = offeredNames(wired, conversationId);
@@ -358,7 +357,10 @@ describe('the default tool offer (STANDARD_TOOL_SHAPES_PLAN.md phase 1 task 7)',
     expect(plain).toContain('notify_user');
     const registry = makeRegistry(wired);
     activateLazyGroup(conversationId, 'agents');
-    expect(offeredNames(wired, conversationId)).toEqual(plain);
+    const offered = offeredNames(wired, conversationId);
+    expect(offered).toContain('board_post');
+    expect(offered).toContain('board_read');
+    expect(offered).toHaveLength(plain.length + 2);
     expect(registry.names()).not.toContain('ask_local_agent');
     expect(registry.names()).not.toContain('list_delegation_targets');
   });

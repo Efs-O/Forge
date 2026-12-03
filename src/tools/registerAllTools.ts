@@ -77,6 +77,11 @@ import { makeImageSearchTool } from './imageSearch/imageSearchTool';
 import { makeBrowserTools } from './browser/browserTools';
 import { makeDesktopTools } from './desktop/desktopTools';
 import { makeExecutionTool } from './backgroundExecutionTools';
+import { makeAgentBoardTools } from './agentBoardTools';
+import { AgentBoardStore, agentBoardKey } from '../agentMesh/board/agentBoardStore';
+import { busPaths } from '../agentMesh/bus/agentBus';
+import { makeNotifyOwner } from '../backend/agentNotifyRoute';
+import { defaultOutboxDir } from '../jobs/JobOutbox';
 
 import type { UserQuestionService } from '../sidebar/UserQuestionService';
 import { makeAllowCliAgents } from '../jobs/cliAgentGate';
@@ -367,14 +372,37 @@ export function registerAllTools(
   }
 
   // Agent messaging. Self-suppressing until `agent_bus.enabled`, so a config
-  // without it keeps the tool list unchanged.
-  registry.register(
-    makeMessageChatTool({
-      getSidebar: messageChatSidebar ?? (() => undefined),
-      ...(getConfig ? { getConfig } : {}),
-    }),
-  );
+  // without it keeps the tool list unchanged. The board wake shares its send
+  // path and per-sender counters instead of maintaining another chat map.
+  const messageChatTool = makeMessageChatTool({
+    getSidebar: messageChatSidebar ?? (() => undefined),
+    ...(getConfig ? { getConfig } : {}),
+  });
+  registry.register(messageChatTool);
   if (getConfig) {
+    let boardStore: Promise<AgentBoardStore> | undefined;
+    for (const boardTool of makeAgentBoardTools({
+      getConfig,
+      getStore: () => {
+        boardStore ??= (async () => {
+          const root = windowWorkspaceRoot();
+          if (!root) throw new Error('No workspace folder open for the agent board.');
+          return new AgentBoardStore({ root: busPaths().root, board: await agentBoardKey(root) });
+        })();
+        return boardStore;
+      },
+      wake: (target, text, context) =>
+        context?.conversationId
+          ? messageChatTool.boardWake(target, text, context.conversationId)
+          : Promise.resolve('Error: board_post requires an active chat turn.'),
+      ...(getConfig
+        ? {
+            notifyOwner: async (text: string) =>
+              makeNotifyOwner(getConfig, defaultOutboxDir())('agent-board', text),
+          }
+        : {}),
+    }))
+      registry.register(boardTool);
     registry.register(makeListAgentTargetsTool(getConfig));
     registry.register(
       makeAskAgentTool({

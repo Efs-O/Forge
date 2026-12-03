@@ -306,7 +306,8 @@ import { makeMaximalRegistry } from '../support/maximalToolRegistry';
 // Updated 2026-12-02 (Phase 5): adding 'antigravity' to ask_agent's enum/description (+61 chars).
 // 2026-12-02: 67,406 → 67,799. `message_chat new` now describes the optional
 // worktree folder and its schema field so the model can place a chat there.
-const MEASURED_CHARS = 67_799;
+// 2026-12-03: 68,904 (+384) after adding descriptions to the six board tool arguments.
+const MEASURED_CHARS = 68_904;
 // 2026-11-09: 64,954 (+64) after read_tool_result clarified that message_index
 // reads tool results and tool_call_id accepts a unique prefix.
 // Phase 3 STOP: the historical full 88-tool wire schema was 67,128 chars.
@@ -364,7 +365,7 @@ describe('tool schema CI budget (TOOL_SCHEMA_GROWTH_PLAN.md Step 1)', () => {
       .map((d) => d.function.name)
       .sort();
     expect(names).toHaveLength(registry.names().length);
-    expect(names).toHaveLength(81);
+    expect(names).toHaveLength(83);
     expect(names.filter((name) => name.startsWith('browser_'))).toHaveLength(12);
     expect(names.filter((name) => name.startsWith('desktop_'))).toHaveLength(9);
     // Spot-check the six self-suppressing tools that only appear when their
@@ -373,6 +374,8 @@ describe('tool schema CI budget (TOOL_SCHEMA_GROWTH_PLAN.md Step 1)', () => {
       'generate_image',
       'image_search',
       'manage_jobs',
+      'board_post',
+      'board_read',
       'ask_agent',
       'list_agent_targets',
       'upscale_image',
@@ -396,7 +399,7 @@ describe('tool schema CI budget (TOOL_SCHEMA_GROWTH_PLAN.md Step 1)', () => {
     expect(Math.ceil(description.length / 4.62)).toBeLessThanOrEqual(545);
   });
 
-  it('keeps the 65-tool non-computer-use schema under the character budget', () => {
+  it('keeps the 67-tool non-computer-use schema under the character budget', () => {
     const registry = makeMaximalRegistry();
     const chars = advertisedChars(registry);
     expect({

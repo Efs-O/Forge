@@ -74,7 +74,7 @@ const NATIVE_GROUP_BY_TOOL: ReadonlyMap<string, string> = new Map([
   ...['remember', 'recall', 'list_memories', 'forget'].map((name) => [name, 'memory'] as const),
   ...['execution', 'wait'].map((name) => [name, 'background'] as const),
   // Handoff tools are eager; job scheduling stays grouped because it is less common and has a large schema.
-  ...['manage_jobs'].map((name) => [name, 'agents'] as const),
+  ...['manage_jobs', 'board_post', 'board_read'].map((name) => [name, 'agents'] as const),
   ['get_system_status', 'system'],
 ]);
 
