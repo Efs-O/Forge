@@ -202,9 +202,19 @@ describe('AgentBoardPanel', () => {
     busEnabled = true;
     await send({ type: 'post', threadId, body: 'Wake', to: 'closed-chat' });
     expect(mocks.webview.postMessage).toHaveBeenCalledWith({
-      type: 'error',
+      type: 'notice',
       message: 'chat closed-chat is closed; not woken',
     });
+  });
+
+  it('shows a successful wake as a notice', async () => {
+    createPanel();
+    await send({ type: 'start', title: 'Notice thread', body: 'Start' });
+    const threadId = store.readThreads()[0]!.id;
+    mocks.webview.postMessage.mockClear();
+    await send({ type: 'post', threadId, body: 'Wake', to: 'open-chat' });
+    expect(mocks.webview.postMessage).toHaveBeenCalledWith({ type: 'notice', message: 'woken' });
+    expect(mocks.webview.postMessage).not.toHaveBeenCalledWith({ type: 'error', message: 'woken' });
   });
 
   it('refuses writes with the exact read-only text while the bus is off', async () => {

@@ -9,7 +9,11 @@ import {
   lookupAgentBoardThread,
   postToAgentBoard,
 } from '../agentMesh/board/agentBoardPost';
-import { readPage, renderThreadList, renderThreadPage } from '../agentMesh/board/agentBoardRead';
+import {
+  renderThreadList,
+  renderThreadPage,
+  renderWaitPage,
+} from '../agentMesh/board/agentBoardRead';
 
 function optionalSequence(value: unknown, name: string): number | undefined {
   if (value === undefined || value === null || value === '') return undefined;
@@ -131,8 +135,9 @@ export async function handleAgentBoardRoute(
             event.from.id !== from.id &&
             (!threadId || event.threadId === threadId),
         );
+      const threadsById = new Map(store.readThreads().map((thread) => [thread.id, thread]));
       return sendJson(res, 200, {
-        text: readPage(events, after, 24_000, Math.max(after, ...events.map((event) => event.seq))),
+        text: renderWaitPage(events, threadsById, 24_000, after),
         after,
         hasEvents: events.length > 0,
       });

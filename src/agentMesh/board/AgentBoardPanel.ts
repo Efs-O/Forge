@@ -201,7 +201,7 @@ export class AgentBoardPanel {
           },
         );
         if (!result.ok) this.post({ type: 'error', message: result.error });
-        else if (result.wake.trim()) this.post({ type: 'error', message: result.wake.trim() });
+        else if (result.wake.trim()) this.post({ type: 'notice', message: result.wake.trim() });
       } else if (message.type === 'close') {
         const result = await closeAgentBoardThread(store, message.threadId, owner);
         if (!result.ok) this.post({ type: 'error', message: result.error });

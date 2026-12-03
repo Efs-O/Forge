@@ -20,7 +20,10 @@ export interface AgentBoardStateMessage {
   toOptions: Record<string, AgentBoardToOption[]>;
 }
 
-export type AgentBoardHostToPanel = AgentBoardStateMessage | { type: 'error'; message: string };
+export type AgentBoardHostToPanel =
+  | AgentBoardStateMessage
+  | { type: 'error'; message: string }
+  | { type: 'notice'; message: string };
 
 export type AgentBoardPanelToHost =
   | { type: 'ready' }

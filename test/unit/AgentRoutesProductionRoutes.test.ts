@@ -528,7 +528,7 @@ describe('the routes a production window registers', () => {
     );
     const result = (await response.json()) as { text: string };
     expect(result.text.length).toBeLessThanOrEqual(24_000);
-    expect(result.text).toContain('posts 2-3 not shown; read them with since_seq:1');
+    expect(result.text).toContain('posts 2-2 not shown; read them with since_seq:1');
   });
 
   it('delivers a CLI board wake without creating an agent exchange', async () => {

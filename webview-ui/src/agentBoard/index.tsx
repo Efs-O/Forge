@@ -14,6 +14,7 @@ const vscode = acquireVsCodeApi();
 function AgentBoard(): React.ReactElement {
   const [board, setBoard] = useState<AgentBoardStateMessage>();
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
   const [selectedId, setSelectedId] = useState('');
   const [title, setTitle] = useState('');
   const [newBody, setNewBody] = useState('');
@@ -23,6 +24,7 @@ function AgentBoard(): React.ReactElement {
   useEffect(() => {
     const receive = (event: MessageEvent<AgentBoardHostToPanel>): void => {
       if (event.data.type === 'error') setError(event.data.message);
+      else if (event.data.type === 'notice') setNotice(event.data.message);
       else {
         const state = event.data;
         setBoard(state);
@@ -55,16 +57,31 @@ function AgentBoard(): React.ReactElement {
   const writable = board?.busEnabled === true;
   const choices = selected ? (board?.toOptions[selected.id] ?? []) : [];
 
+  useEffect(() => {
+    if (to && !choices.some((choice) => choice.id === to)) setTo('');
+  }, [choices, to]);
+
   if (board && !board.workspaceAvailable)
     return <main className="ab-empty">Open a workspace folder to view its agent board.</main>;
 
   return (
-    <main className="ab-root" onClick={() => setError('')} onChange={() => setError('')}>
+    <main
+      className="ab-root"
+      onClick={() => {
+        setError('');
+        setNotice('');
+      }}
+      onChange={() => {
+        setError('');
+        setNotice('');
+      }}
+    >
       {error && (
         <div className="ab-error" role="alert">
           {error}
         </div>
       )}
+      {notice && <div className="ab-readonly">{notice}</div>}
       {board?.readOnlyMessage && <div className="ab-readonly">{board.readOnlyMessage}</div>}
       <section className="ab-left">
         <form

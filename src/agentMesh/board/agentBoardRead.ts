@@ -21,7 +21,7 @@ export function readPage(
   const remainingFor = (reservedLines: string[]): number =>
     Math.max(
       0,
-      budget - footer.length - reservedLines.reduce((size, line) => size + line.length + 1, 0),
+      budget - footer.length - reservedLines.join('\n').length - (reservedLines.length ? 2 : 1),
     );
   const fit = (event: AgentBoardEvent, available: number, allowCut = true): string | undefined => {
     const full = renderEvent(event);
@@ -107,10 +107,10 @@ export function readPage(
     let lastIncluded = since;
     const lines: string[] = [];
     for (const event of forward) {
-      const reserveMore = `more after seq ${lastIncluded}`;
-      const line = fit(event, remainingFor([...lines, reserveMore]) - 1, lines.length === 0);
+      const reserveMore = `more after seq ${event.seq}`;
+      const line = fit(event, remainingFor([...lines, reserveMore]), lines.length === 0);
       if (!line) {
-        lines.push(reserveMore);
+        lines.push(`more after seq ${lastIncluded}`);
         break;
       }
       lines.push(line);
@@ -118,6 +118,84 @@ export function readPage(
     }
     return joinWithinBudget(lines);
   }
+}
+
+/** Render newly received wait events with thread context and a resumable cursor. */
+export function renderWaitPage(
+  events: AgentBoardEvent[],
+  threadsById: Map<string, AgentBoardThread>,
+  budget: number,
+  after = 0,
+): string {
+  const ordered = [...events].sort((a, b) => a.seq - b.seq);
+  const renderGroups = (shown: AgentBoardEvent[]): string[] => {
+    const groups = new Map<string, AgentBoardEvent[]>();
+    for (const event of shown) {
+      const group = groups.get(event.threadId) ?? [];
+      group.push(event);
+      groups.set(event.threadId, group);
+    }
+    return [...groups.entries()]
+      .sort((a, b) => a[1][0]!.seq - b[1][0]!.seq)
+      .map(([threadId, group]) => {
+        const title = threadsById.get(threadId)?.title ?? threadId;
+        return [
+          `thread ${threadId} ${wrapUntrusted(title, 'Agent board thread title')}`,
+          ...group.sort((a, b) => a.seq - b.seq).map((event) => renderEvent(event)),
+        ].join('\n');
+      });
+  };
+  const renderPage = (shown: AgentBoardEvent[], hasMore: boolean): string => {
+    const lastShown = shown.reduce((last, event) => Math.max(last, event.seq), after);
+    const lines = renderGroups(shown);
+    if (hasMore) lines.push(`more after seq ${lastShown}`);
+    lines.push(`last seq ${lastShown}`);
+    return lines.join('\n');
+  };
+
+  const shown: AgentBoardEvent[] = [];
+  for (const [index, event] of ordered.entries()) {
+    const candidate = [...shown, event];
+    const page = renderPage(candidate, candidate.length < ordered.length);
+    if (page.length <= budget) {
+      shown.push(event);
+      continue;
+    }
+    if (!shown.length && event.body !== undefined) {
+      // One oversized first event may be cut, while keeping its untrusted fence closed.
+      const thread = threadsById.get(event.threadId);
+      const heading = `thread ${event.threadId} ${wrapUntrusted(thread?.title ?? event.threadId, 'Agent board thread title')}`;
+      const marker = index < ordered.length - 1 ? `more after seq ${event.seq}` : '';
+      const footer = `last seq ${event.seq}`;
+      const prefix = renderEventPrefix(event);
+      const cutMarker = (omitted: number): string =>
+        `[cut: ${omitted} more characters; read this post alone with since_seq:${event.seq - 1}]`;
+      let low = 0;
+      let high = event.body.length;
+      let best = '';
+      while (low <= high) {
+        const count = Math.floor((low + high) / 2);
+        const candidateBody = wrapUntrusted(
+          `${event.body.slice(0, count)}${cutMarker(event.body.length - count)}`,
+          `Board post by ${event.from.name}`,
+        );
+        const rendered = [
+          heading,
+          `${prefix}\n${candidateBody}`,
+          ...(marker ? [marker] : []),
+          footer,
+        ].join('\n');
+        if (rendered.length <= budget) {
+          best = rendered;
+          low = count + 1;
+        } else high = count - 1;
+      }
+      if (best) return best;
+    }
+    break;
+  }
+  const result = renderPage(shown, shown.length < ordered.length);
+  return result.length <= budget ? result : `last seq ${after}`;
 }
 
 export function renderThreadList(threads: AgentBoardThread[], budget: number): string {

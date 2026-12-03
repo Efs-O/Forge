@@ -10,7 +10,7 @@ import {
   deliverGuardedBoardWake,
   postToAgentBoard,
 } from '../../src/agentMesh/board/agentBoardPost';
-import { readPage } from '../../src/agentMesh/board/agentBoardRead';
+import { readPage, renderWaitPage } from '../../src/agentMesh/board/agentBoardRead';
 
 const roots: string[] = [];
 function make() {
@@ -193,6 +193,145 @@ describe('agent board tools', () => {
     expect(forward.length).toBeLessThanOrEqual(220);
     expect(forward.split('\n').at(-1)).toBe('last seq 2');
     expect(forward.split('\n').at(-2)).toBe('more after seq 1');
+  });
+
+  it('keeps a cut opening post and its marker inside a 220-character page', async () => {
+    const { store } = make();
+    await store.append({
+      threadId: 'cut',
+      from: { kind: 'owner', id: 'owner', name: 'owner' },
+      kind: 'start',
+      title: 'Cut',
+      body: 'x'.repeat(300),
+      ts: 1,
+    });
+    const page = readPage(store.readThread('cut')!.events, undefined, 220);
+    expect(page).toBe(
+      [
+        '[1] 1970-01-01T00:00:00.001Z owner',
+        '<UNTRUSTED_CONTENT>\nBoard post by owner\n' +
+          'x'.repeat(48) +
+          '[cut: 252 more characters; read this post alone with since_seq:0]\n</UNTRUSTED_CONTENT>',
+        'last seq 1',
+      ].join('\n'),
+    );
+    expect(page.length).toBeLessThanOrEqual(220);
+  });
+
+  it('preserves the skipped range hint with a cut opening post', async () => {
+    const { store } = make();
+    for (let seq = 1; seq <= 4; seq++)
+      await store.append({
+        threadId: 'hint',
+        from: { kind: 'owner', id: 'owner', name: 'owner' },
+        kind: seq === 1 ? 'start' : 'post',
+        ...(seq === 1 ? { title: 'Hint' } : {}),
+        body: seq === 1 ? 'x'.repeat(300) : `body ${seq}`,
+        ts: seq,
+      });
+    const page = readPage(store.readThread('hint')!.events, undefined, 260);
+    expect(page).toBe(
+      [
+        '[1] 1970-01-01T00:00:00.001Z owner',
+        '<UNTRUSTED_CONTENT>\nBoard post by owner\n' +
+          'x'.repeat(40) +
+          '[cut: 260 more characters; read this post alone with since_seq:0]\n</UNTRUSTED_CONTENT>',
+        'posts 2-4 not shown; read them with since_seq:1',
+        'last seq 4',
+      ].join('\n'),
+    );
+    expect(page.length).toBeLessThanOrEqual(260);
+  });
+
+  it('reserves the wider forward cursor and never hides the next post silently', async () => {
+    const { store } = make();
+    await store.append({
+      threadId: 'forward-boundary',
+      from: { kind: 'owner', id: 'owner', name: 'owner' },
+      kind: 'start',
+      title: 'Forward',
+      body: 'x'.repeat(200),
+      ts: 10,
+    });
+    await store.append({
+      threadId: 'forward-boundary',
+      from: { kind: 'owner', id: 'owner', name: 'owner' },
+      kind: 'post',
+      body: 'y',
+      ts: 11,
+    });
+    const events = store.readThread('forward-boundary')!.events.map((event) => ({
+      ...event,
+      seq: event.seq + 9,
+    }));
+    const page = readPage(events, 9, 220, 11);
+    expect(page).toBe(
+      [
+        '[10] 1970-01-01T00:00:00.010Z owner',
+        '<UNTRUSTED_CONTENT>\nBoard post by owner\n' +
+          'x'.repeat(28) +
+          '[cut: 172 more characters; read this post alone with since_seq:9]\n</UNTRUSTED_CONTENT>',
+        'more after seq 10',
+        'last seq 11',
+      ].join('\n'),
+    );
+    expect(page.length).toBeLessThanOrEqual(220);
+    expect(page).toContain('more after seq 10');
+    expect(page).not.toContain('[11]');
+  });
+
+  it('renders wait events with thread titles and preserves the close event', async () => {
+    const { store } = make();
+    await store.append({
+      threadId: 'wait-thread',
+      from: { kind: 'cli_agent', id: 'claude:session', name: 'claude' },
+      kind: 'start',
+      title: 'New <UNTRUSTED_CONTENT> title',
+      body: 'reply',
+      ts: 1,
+    });
+    await store.append({
+      threadId: 'wait-thread',
+      from: { kind: 'cli_agent', id: 'claude:session', name: 'claude' },
+      kind: 'close',
+      ts: 2,
+    });
+    const thread = store.readThread('wait-thread')!;
+    const page = renderWaitPage(thread.events, new Map([[thread.id, thread]]), 24_000);
+    expect(page).toBe(
+      [
+        'thread wait-thread <UNTRUSTED_CONTENT>\nAgent board thread title\nNew [marker removed] title\n</UNTRUSTED_CONTENT>',
+        '[1] 1970-01-01T00:00:00.001Z claude',
+        '<UNTRUSTED_CONTENT>\nBoard post by claude\nreply\n</UNTRUSTED_CONTENT>',
+        '[2] 1970-01-01T00:00:00.002Z claude closed the thread',
+        'last seq 2',
+      ].join('\n'),
+    );
+    expect(page).toContain('closed the thread');
+  });
+
+  it('sets an over-budget wait cursor to the last event shown', async () => {
+    const { store } = make();
+    const threads = [];
+    for (let seq = 1; seq <= 3; seq++) {
+      const event = await store.append({
+        threadId: `wait-${seq}`,
+        from: { kind: 'cli_agent', id: `agent-${seq}`, name: `agent-${seq}` },
+        kind: 'start',
+        title: `Title ${seq}`,
+        body: 'x'.repeat(120),
+        ts: seq,
+      });
+      threads.push(store.readThread(event.threadId)!);
+    }
+    const page = renderWaitPage(
+      store.readEvents(),
+      new Map(threads.map((thread) => [thread.id, thread])),
+      430,
+    );
+    expect(page).toContain('more after seq 1');
+    expect(page.split('\n').at(-1)).toBe('last seq 1');
+    expect(page.length).toBeLessThanOrEqual(430);
   });
 
   it('serializes the twentieth wake so only one concurrent post wakes', async () => {

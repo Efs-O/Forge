@@ -233,6 +233,7 @@ function makeCrossTool(
     clanker?: boolean;
     /** The windows discovery finds, for a test that needs more than one. */
     peers?: () => PeerWindow[];
+    onDiscover?: (signal: AbortSignal | undefined) => void;
     /** The bus folder this window would write to; a test can point it at a real
      *  folder to watch what a peer action leaves behind. */
     busRoot?: string;
@@ -273,10 +274,13 @@ function makeCrossTool(
             windowId: 'self-window',
             workspaceRoot: 'N:/repo-a',
           },
-    discoverPeers: async () => ({
-      peers: options.peers ? options.peers() : [peerWindow(chats)],
-      unreachable: [],
-    }),
+    discoverPeers: async (_context, signal) => {
+      options.onDiscover?.(signal);
+      return {
+        peers: options.peers ? options.peers() : [peerWindow(chats)],
+        unreachable: [],
+      };
+    },
   });
   return { tool, sidebar };
 }
@@ -301,6 +305,14 @@ describe('message_chat send to a chat in another window', () => {
       from_conversation: 'sender',
     });
     expect(received[0]?.body).toContain('New board post.');
+  });
+
+  it('passes the turn abort signal into peer discovery for a board wake', async () => {
+    const onDiscover = vi.fn();
+    const controller = new AbortController();
+    const { tool } = makeCrossTool({ onDiscover });
+    await tool.boardWake(IDLE, 'New board post.', 'sender', controller.signal);
+    expect(onDiscover).toHaveBeenCalledWith(controller.signal);
   });
 
   it('posts it to that window by chat id and reports where it landed', async () => {

@@ -146,7 +146,7 @@ export function makeMessageChatTool(options: {
         say: (result) => result,
       });
     }
-    const peer = await resolvePeerTarget(targetId, peerContext(), listPeers);
+    const peer = await resolvePeerTarget(targetId, peerContext(), listPeers, signal);
     if ('chat' in peer) {
       return peerSend({
         ...base,

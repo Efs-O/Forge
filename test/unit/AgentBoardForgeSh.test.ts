@@ -149,7 +149,7 @@ describe.skipIf(!TEST_BASH)('forge.sh board routing and wait', () => {
   it('waits across threads for a later post and exits 124 after the fake one-minute deadline', () => {
     const replies = [
       '{"text":"last seq 17","after":17,"hasEvents":false}',
-      '{"text":"new idea\\nlast seq 18","after":17,"hasEvents":true}',
+      '{"text":"thread t1 <UNTRUSTED_CONTENT>\\nAgent board thread title\\nLater\\n</UNTRUSTED_CONTENT>\\nnew idea\\nlast seq 18","after":17,"hasEvents":true}',
       '{"text":"last seq 17","after":17,"hasEvents":false}',
     ];
     const fixture = shellFixture(replies);
@@ -164,7 +164,9 @@ describe.skipIf(!TEST_BASH)('forge.sh board routing and wait', () => {
         },
       );
       expect(result.status, result.stderr).toBe(0);
-      expect(result.stdout).toBe('new idea\nlast seq 18');
+      expect(result.stdout).toBe(
+        'thread t1 <UNTRUSTED_CONTENT>\nAgent board thread title\nLater\n</UNTRUSTED_CONTENT>\nnew idea\nlast seq 18',
+      );
       expect(fs.readFileSync(path.join(fixture.root, 'curl.log'), 'utf8')).toContain(
         '--data-urlencode after=17',
       );
