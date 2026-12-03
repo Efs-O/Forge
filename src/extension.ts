@@ -18,6 +18,8 @@ import { thisWindowHostedElsewhere } from './vscode/remoteWindowKind';
 import { registerAgentSetupCommand } from './vscode/agentSetupCommand';
 import { bootstrapConfig } from './vscode/configBootstrap';
 import { setupRemoteRuntime } from './vscode/remoteRuntimeSetup';
+import { registerRemoteCommands } from './vscode/remoteCommands';
+import { disposeLocalLlamaFetch } from './llm/localLlamaFetch';
 import { bootstrapWorkspace } from './vscode/workspaceBootstrap';
 import { registerIndexWatchers } from './vscode/indexWatchers';
 import type { ForgeConfig } from './config/types';
@@ -145,12 +147,10 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   const exfilTaint = new ExfilTaintStore();
   const lazyToolGroups = new LazyToolGroupState();
 
-  // Declared early (closures use it); assigned after CodeLens, so an early route sees it unset.
-  // eslint-disable-next-line prefer-const
-  let sidebarProvider: SidebarProvider;
+  const sidebarProviderRef: { current?: SidebarProvider } = {};
   // The media tools unload models through the control server, which is wired
   // below the tool registry; the getter resolves it per call.
-  let controlServerRef: ControlServer | undefined;
+  const controlServerRef: { current?: ControlServer } = {};
   const toolSetup = setupToolActivation({
     context,
     config,
@@ -158,11 +158,11 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     activeConfigPath,
     templateEngine,
     pool,
-    getSidebarProvider: () => sidebarProvider,
+    getSidebarProvider: () => sidebarProviderRef.current!,
     exfilTaint,
     lazyToolGroups,
     log,
-    getControlServer: () => controlServerRef,
+    getControlServer: () => controlServerRef.current,
     // The media tools free GPUs through this window's lifecycle, which has to
     // see a managed external server as loaded and refuse while any window is
     // streaming on it (BL-031).
@@ -186,17 +186,16 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 
   const checkpoints = createCheckpointStack(context);
 
-  controlServerRef = undefined;
   const wiredControlServer = wireControlServer({
     context,
     pool,
     getConfig: () => config,
     workspaceRoot,
-    getSidebarProvider: () => sidebarProvider,
+    getSidebarProvider: () => sidebarProviderRef.current!,
     getRemoteRuntime: () => activeRemoteRuntime,
   });
   const { controlServer, recoverPendingReplies } = wiredControlServer;
-  controlServerRef = controlServer;
+  controlServerRef.current = controlServer;
   const getConfig = () => config;
   const tailnetServices = wireTailnetServices(
     context,
@@ -227,7 +226,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   if (forgeLoader) context.subscriptions.push(forgeLoader);
   const sessionTimeBarRef: { current?: SessionTimeStatusBar } = {};
   const activeTurnModels = new Map<string, string>();
-  sidebarProvider = new SidebarProvider({
+  const sidebarProvider = new SidebarProvider({
     extensionUri: context.extensionUri,
     pool,
     config,
@@ -258,6 +257,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     jobsStore,
     globalState: context.globalState,
   });
+  sidebarProviderRef.current = sidebarProvider;
+  context.subscriptions.push({ dispose: () => void sidebarProvider.dispose() });
+  context.subscriptions.push({ dispose: () => void disposeLocalLlamaFetch() });
   trackExternalModelLifecycle({
     pool,
     servers: externalServers,
@@ -292,19 +294,29 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     controlServer,
   });
   const jobsSetup = setupJobs(context, () => config, workspaceId, sidebarProvider, jobsStore, pool);
-  const remoteRuntime = await setupRemoteRuntime(context, {
-    workspaceRoot,
-    workspaceId,
-    configPath: activeConfigPath,
-    isModelLoaded: (modelName) => pool.isLoaded(modelName),
-    getConfig: () => config,
-    setConfig: (next) => {
-      config = next;
-    },
-    sidebarProvider,
-    jobStore: jobsStore,
-  });
-  activeRemoteRuntime = remoteRuntime;
+  const createRemoteRuntime = (): Promise<RemoteRuntime> =>
+    setupRemoteRuntime(context, {
+      workspaceRoot,
+      workspaceId,
+      configPath: activeConfigPath,
+      isModelLoaded: (modelName) => pool.isLoaded(modelName),
+      getConfig: () => config,
+      setConfig: (next) => {
+        config = next;
+      },
+      sidebarProvider,
+      jobStore: jobsStore,
+    });
+  let remoteRuntimePromise: Promise<RemoteRuntime> | undefined;
+  const ensureRemoteRuntime = (): Promise<RemoteRuntime> => {
+    remoteRuntimePromise ??= createRemoteRuntime().then((runtime) => {
+      activeRemoteRuntime = runtime;
+      return runtime;
+    });
+    return remoteRuntimePromise;
+  };
+  registerRemoteCommands(context, ensureRemoteRuntime, getConfig, activeConfigPath);
+  if (config.remote?.enabled === true) await ensureRemoteRuntime();
   sidebarProvider.startConversationRetention();
   // Resume human-only wizard steps recorded for this start; setup mode returns
   // earlier, so a marker is consumed only after config loads.
@@ -351,8 +363,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
         templateEngine?.reload(config.templates_dir ? [config.templates_dir] : []);
         sidebarProvider.applyForgeConfig(config);
         // pool.applyForgeConfig is called inside sidebarProvider.applyForgeConfig
-        controlServer.applyForgeConfig(config);
-        if (config.control_server?.enabled) controlServer.start();
+        wiredControlServer.applyConfig();
         // Disabling the starter closes the listener and releases every lease.
         tailnetServices.applyConfig();
         agentBridge.applyConfig();
@@ -363,12 +374,22 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
         // A reload can disable jobs (delete the recurring wake task) or change
         // a schedule (re-register it). Reconcile either way.
         jobsSetup?.onConfigReloaded();
-        void remoteRuntime.applyConfig(config).catch((err) => {
-          getLogger().error(`[remote] start failed: ${(err as Error).message}`);
-          void vscode.window.showErrorMessage(
-            `Forge remote failed to reload: ${(err as Error).message}`,
-          );
-        });
+        if (config.remote?.enabled === true && !remoteRuntimePromise) {
+          void ensureRemoteRuntime().catch((err) => {
+            getLogger().error(`[remote] start failed: ${(err as Error).message}`);
+            void vscode.window.showErrorMessage(
+              `Forge remote failed to reload: ${(err as Error).message}`,
+            );
+          });
+        }
+        void remoteRuntimePromise
+          ?.then((runtime) => runtime.applyConfig(config))
+          .catch((err) => {
+            getLogger().error(`[remote] start failed: ${(err as Error).message}`);
+            void vscode.window.showErrorMessage(
+              `Forge remote failed to reload: ${(err as Error).message}`,
+            );
+          });
       },
     }),
   );

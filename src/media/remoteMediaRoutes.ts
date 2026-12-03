@@ -101,16 +101,17 @@ function answer(res: http.ServerResponse, reply: MediaReply): void {
  * point of the block, and the existing four relay routes are untouched.
  */
 export function createMediaRoutes(
-  jobs: RemoteMediaPort | undefined,
+  jobs: RemoteMediaPort | undefined | (() => RemoteMediaPort | undefined),
 ): Record<RemoteMediaRoute, MediaRouteHandler> {
   const off = (): MediaReply => jsonReply(404, { error: REMOTE_MEDIA_TEXT.off });
   const run = async (
     res: http.ServerResponse,
     work: (port: RemoteMediaPort) => MediaReply | Promise<MediaReply>,
   ): Promise<void> => {
-    if (!jobs) return answer(res, off());
+    const port = typeof jobs === 'function' ? jobs() : jobs;
+    if (!port) return answer(res, off());
     try {
-      answer(res, jobs.enabled() ? await work(jobs) : off());
+      answer(res, port.enabled() ? await work(port) : off());
     } catch (error) {
       answer(
         res,

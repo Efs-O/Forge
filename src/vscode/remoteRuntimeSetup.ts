@@ -18,10 +18,8 @@ import {
 } from '../remote/RemoteWindowRegistry';
 import { RemoteWindowsProbe } from '../remote/RemoteWindowsProbe';
 import { TelegramChannel, TELEGRAM_BOT_TOKEN_SECRET } from '../remote/TelegramChannel';
-import { registerRemoteCommands } from './remoteCommands';
 import { thisWindowHostedElsewhere } from './remoteWindowKind';
 import { startWakeRelay } from './wakeRelaySetup';
-import { disposeLocalLlamaFetch } from '../llm/localLlamaFetch';
 import type { JobStore } from '../jobs/JobStore';
 import type { SidebarProvider } from '../sidebar/SidebarProvider';
 import { getLogger } from '../util/logger';
@@ -296,9 +294,6 @@ export async function setupRemoteRuntime(
   context.subscriptions.push({
     dispose: () => void removeWindowRecord({ directory: windowsDirectory, windowId }),
   });
-  context.subscriptions.push({ dispose: () => void sidebarProvider.dispose() });
   context.subscriptions.push({ dispose: () => void remoteRuntime.dispose() });
-  context.subscriptions.push({ dispose: () => void disposeLocalLlamaFetch() });
-  registerRemoteCommands(context, remoteRuntime, deps.getConfig, configPath);
   return remoteRuntime;
 }

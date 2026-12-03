@@ -200,13 +200,15 @@ describe('conversation inactivity policy', () => {
       .toHaveLength(1);
   });
 
-  it('starts retention only after remote runtime setup has resolved', () => {
+  it('starts retention independently while remote runtime setup remains lazy', () => {
     const extensionSource = readFileSync(path.resolve(process.cwd(), 'src/extension.ts'), 'utf8');
-    const remoteSetup = extensionSource.indexOf('const remoteRuntime = await setupRemoteRuntime');
+    const remoteFactory = extensionSource.indexOf('const createRemoteRuntime =');
+    const remoteGate = extensionSource.indexOf('if (config.remote?.enabled === true) await ensureRemoteRuntime();');
     const retentionStart = extensionSource.indexOf('sidebarProvider.startConversationRetention();');
 
-    expect(remoteSetup).toBeGreaterThanOrEqual(0);
-    expect(retentionStart).toBeGreaterThan(remoteSetup);
+    expect(remoteFactory).toBeGreaterThanOrEqual(0);
+    expect(remoteGate).toBeGreaterThan(remoteFactory);
+    expect(retentionStart).toBeGreaterThan(remoteGate);
   });
 
   it('revalidates a blocker at the deadline and starts a fresh grace period when it clears', async () => {

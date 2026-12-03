@@ -8,13 +8,13 @@ import { newRelaySecret, RELAY_SLEEP_SECRET } from '../remote/RelaySleepServer';
 
 export function registerRemoteCommands(
   context: vscode.ExtensionContext,
-  runtime: RemoteRuntime,
+  ensureRemoteRuntime: () => Promise<RemoteRuntime>,
   getConfig: () => ForgeConfig,
   configPath: string,
 ): void {
   context.subscriptions.push(
     vscode.commands.registerCommand('forge.remote.configure', async () => {
-      const active = runtime.activeTransports();
+      const active = (await ensureRemoteRuntime()).activeTransports();
       const pick = await vscode.window.showQuickPick(
         [
           { label: 'Set Telegram bot token', command: 'forge.remote.setTelegramToken' },
@@ -45,7 +45,7 @@ export function registerRemoteCommands(
       });
       if (!token?.trim()) return;
       await context.secrets.store(TELEGRAM_BOT_TOKEN_SECRET, token.trim());
-      await runtime.refreshTransport('telegram', getConfig());
+      await (await ensureRemoteRuntime()).refreshTransport('telegram', getConfig());
       void vscode.window.showInformationMessage('Forge: Telegram bot token stored securely.');
     }),
     vscode.commands.registerCommand('forge.remote.generateWakeRelaySecret', async () => {
@@ -58,7 +58,7 @@ export function registerRemoteCommands(
     }),
     vscode.commands.registerCommand('forge.remote.validate', async () => {
       try {
-        const status = await runtime.validationStatus(getConfig());
+        const status = await (await ensureRemoteRuntime()).validationStatus(getConfig());
         const lines = [
           `Remote control: ${status.enabled ? 'enabled' : 'disabled'}`,
           ...status.transports.map(
@@ -75,8 +75,9 @@ export function registerRemoteCommands(
         );
       }
     }),
-    vscode.commands.registerCommand('forge.remote.pairTelegram', () => {
+    vscode.commands.registerCommand('forge.remote.pairTelegram', async () => {
       try {
+        const runtime = await ensureRemoteRuntime();
         const code = runtime.beginPairing('telegram');
         void vscode.window.showInformationMessage(
           `Forge: send /pair ${code} to your bot in a private Telegram chat within 5 minutes.`,
@@ -87,14 +88,14 @@ export function registerRemoteCommands(
       }
     }),
     vscode.commands.registerCommand('forge.remote.unpairTelegram', async () => {
-      await runtime.unpair('telegram');
+      await (await ensureRemoteRuntime()).unpair('telegram');
       void vscode.window.showInformationMessage('Forge: Telegram remote owner unpaired.');
     }),
     vscode.commands.registerCommand('forge.remote.setupTelegramTotp', () =>
-      enrollTotp(runtime, 'telegram', false),
+      ensureRemoteRuntime().then((runtime) => enrollTotp(runtime, 'telegram', false)),
     ),
     vscode.commands.registerCommand('forge.remote.resetTelegramTotp', () =>
-      enrollTotp(runtime, 'telegram', true),
+      ensureRemoteRuntime().then((runtime) => enrollTotp(runtime, 'telegram', true)),
     ),
     vscode.commands.registerCommand('forge.remote.disableTelegramTotp', async () => {
       const confirm = await vscode.window.showWarningMessage(
@@ -104,7 +105,7 @@ export function registerRemoteCommands(
       );
       if (confirm !== 'Disable TOTP') return;
       try {
-        await runtime.disableTotp('telegram');
+        await (await ensureRemoteRuntime()).disableTotp('telegram');
         void vscode.window.showInformationMessage('Forge: Telegram TOTP disabled locally.');
       } catch (err) {
         void vscode.window.showErrorMessage(
@@ -146,7 +147,9 @@ export function registerRemoteCommands(
         });
         const current = getConfig();
         if (!current.remote) throw new Error('Forge remote configuration is unavailable.');
-        await runtime.applyConfig({
+        await (
+          await ensureRemoteRuntime()
+        ).applyConfig({
           ...current,
           remote: {
             ...current.remote,

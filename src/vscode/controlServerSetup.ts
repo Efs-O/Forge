@@ -13,6 +13,7 @@ import { setupAgentMessaging } from './agentMessagingSetup';
  *  and the agent-bus task that must wait until this window has a sidebar. */
 export interface ControlServerWiring {
   controlServer: ControlServer;
+  applyConfig(): void;
   /** Recover the pending agent replies this window crashed before answering.
    *  `src/extension.ts` calls it once, right after the sidebar provider is
    *  assigned — recovery reads the window's chat list, and setup runs long
@@ -32,15 +33,7 @@ export function wireControlServer(options: {
   const registryPath = controlServerRegistryPath();
   const registry = registryPath ? new ControlServerRegistry(registryPath) : undefined;
   const packageVersion = options.context.extension.packageJSON['version'];
-  const agentMessaging = setupAgentMessaging(
-    options.context,
-    options.getSidebarProvider,
-    options.getConfig,
-    options.workspaceRoot,
-    options.getRemoteRuntime,
-  );
   const controlServer = new ControlServer(options.pool, options.getConfig(), {
-    agentRoutes: agentMessaging.routes,
     chatProxy: buildControlChatProxy(options.getConfig, options.context.secrets),
     ...(registry ? { registry } : {}),
     version: typeof packageVersion === 'string' ? packageVersion : 'unknown',
@@ -48,5 +41,26 @@ export function wireControlServer(options: {
   if (options.getConfig().control_server?.enabled) controlServer.start();
   options.context.subscriptions.push(controlServer);
   registerControlServerCommands(options.context, controlServer);
-  return { controlServer, recoverPendingReplies: agentMessaging.recoverPendingReplies };
+  let agentMessaging: ReturnType<typeof setupAgentMessaging> | undefined;
+  const applyConfig = (): void => {
+    const config = options.getConfig();
+    controlServer.applyForgeConfig(config);
+    if (config.control_server?.enabled) controlServer.start();
+    if (config.agent_bus?.enabled && !agentMessaging) {
+      agentMessaging = setupAgentMessaging(
+        options.context,
+        options.getSidebarProvider,
+        options.getConfig,
+        options.workspaceRoot,
+        options.getRemoteRuntime,
+      );
+      controlServer.setAgentRoutes(agentMessaging.routes);
+    }
+  };
+  applyConfig();
+  return {
+    controlServer,
+    applyConfig,
+    recoverPendingReplies: () => agentMessaging?.recoverPendingReplies() ?? Promise.resolve(),
+  };
 }

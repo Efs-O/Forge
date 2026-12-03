@@ -123,7 +123,7 @@ export class ControlServer implements vscode.Disposable {
   private readonly registry?: IControlServerRegistry;
   private readonly version: string;
   private readonly stats: ControlStatsBuilder;
-  private readonly agentRoutes?: AgentRoutes;
+  private agentRoutes: AgentRoutes | undefined;
   private listeningPort: number | undefined;
   /** Stop function for the configured-port retry, while another process holds it. */
   private stopReclaim: (() => void) | undefined;
@@ -159,6 +159,11 @@ export class ControlServer implements vscode.Disposable {
   applyForgeConfig(next: ForgeConfig): void {
     this.config = next;
     this.agentRoutes?.setEnabled(next.agent_bus?.enabled === true);
+  }
+
+  setAgentRoutes(routes: AgentRoutes | undefined): void {
+    this.agentRoutes = routes;
+    this.agentRoutes?.setEnabled(this.config.agent_bus?.enabled === true);
   }
 
   start(): void {

@@ -72,6 +72,7 @@ class CloudRelayServer implements CloudRelayWiring {
   private activeBodyCap: number | undefined;
   private readonly inFlight = new Set<AbortController>();
   private disposed = false;
+  private readonly getMedia: () => RemoteMediaPort | undefined;
 
   private readonly mediaRoutes: Record<MediaRoute, MediaRouteHandler>;
 
@@ -80,9 +81,14 @@ class CloudRelayServer implements CloudRelayWiring {
     private readonly getConfig: () => ForgeConfig,
     /** The window's media job runner, when this window wires one. Absent means
      *  every media route answers 404: the kill switch, not a broken listener. */
-    private readonly media?: RemoteMediaPort,
+    media: RemoteMediaPort | (() => RemoteMediaPort | undefined) | undefined,
   ) {
-    this.mediaRoutes = createMediaRoutes(media);
+    this.getMedia = typeof media === 'function' ? media : () => media;
+    this.mediaRoutes = createMediaRoutes(this.getMedia);
+  }
+
+  private get media(): RemoteMediaPort | undefined {
+    return this.getMedia();
   }
 
   applyConfig(): void {
@@ -287,7 +293,7 @@ class CloudRelayServer implements CloudRelayWiring {
 export function wireCloudRelay(
   extensionContext: vscode.ExtensionContext,
   getConfig: () => ForgeConfig,
-  media?: RemoteMediaPort,
+  media?: RemoteMediaPort | (() => RemoteMediaPort | undefined),
 ): CloudRelayWiring {
   const server = new CloudRelayServer(extensionContext, getConfig, media);
   server.applyConfig();
