@@ -114,7 +114,13 @@ export function createForgeMeshServer(
       }));
   const finishExchange = async (
     id: string,
-    parsed: { state: string; detail?: string; failureState?: string; hasVerdict?: boolean },
+    parsed: {
+      state: string;
+      detail?: string;
+      failureState?: string;
+      hasVerdict?: boolean;
+      verdictGone?: boolean;
+    },
     identity: CallerIdentity,
     signal: AbortSignal,
     earlierNotices = '',
@@ -125,6 +131,16 @@ export function createForgeMeshServer(
         ? `Failed: ${parsed.failureState ?? 'failed'} — ${parsed.detail ?? 'exchange failed'}`
         : undefined;
     if (failure && !parsed.hasVerdict) return toolText(failure);
+    if (parsed.verdictGone)
+      // The answer is no longer retained — its recipient acknowledged it, or
+      // the maintenance sweep pruned it unread past 24 h — so there is no copy
+      // left to fetch. Say that, instead of reading a file that is gone and
+      // returning the read's own refusal as the result.
+      return toolText(
+        `Completed (exchange ${id}): its answer is no longer retained (already acknowledged, or expired unread after 24 h).${waitingFooter(
+          earlierNotices,
+        )}`,
+      );
     const verdict = await run(['read-verdict', identity.kind, id], identity, signal);
     if (verdict.code !== 0)
       return toolText(failure ?? resultText(verdict) ?? verdict.stdout ?? verdict.stderr);
@@ -150,6 +166,7 @@ export function createForgeMeshServer(
         detail?: string;
         failureState?: string;
         hasVerdict?: boolean;
+        verdictGone?: boolean;
       },
       identity,
       signal,
@@ -204,6 +221,7 @@ export function createForgeMeshServer(
         detail?: string;
         failureState?: string;
         hasVerdict?: boolean;
+        verdictGone?: boolean;
       };
       if (parsed.state === 'running') continue;
       return finishExchange(id, parsed, identity, signal, notices.filter(Boolean).join('\n'));

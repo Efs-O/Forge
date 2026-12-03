@@ -9,17 +9,28 @@ import { sendJson } from './controlHttp';
 import { allowed, sessionIdentity } from './agentVerdictRoute';
 
 export type ExchangeReadState = 'running' | 'completed' | 'failed';
+/**
+ * `verdictRetained` is the exchange log's `verdict-<id>` row: proof an answer
+ * was written for this exchange. It is deliberately not "the file is still
+ * there" — past that row the artifact leaves `verdicts/` two ways: the
+ * recipient acknowledged it (which writes no row of its own), or the
+ * maintenance sweep pruned it unread after 24 h (`verdictArtifact.ts`
+ * `pruneStaleVerdicts`). Neither is a failed exchange, and the same rule is
+ * what `waitingVerdictsForSession` and `agentReplyBatch.ts` `isAuthorized`
+ * read. Calling a row without a file a failure told an agent that an exchange
+ * which succeeded had failed.
+ */
 export function mapExchangeState(
   state: string | undefined,
-  hasVerdict: boolean,
+  verdictRetained: boolean,
   detail?: string,
 ): ExchangeReadState {
   if (!state) return 'running';
   if (!TERMINAL_STATES.has(state as never))
     throw new Error(`unmapped terminal exchange state: ${state}`);
-  if (state === 'completed' && hasVerdict && !detail?.startsWith('turn failed ('))
+  if (state === 'completed' && verdictRetained && !detail?.startsWith('turn failed ('))
     return 'completed';
-  if (state === 'recovered' && hasVerdict) return 'completed';
+  if (state === 'recovered' && verdictRetained) return 'completed';
   return 'failed';
 }
 
@@ -57,15 +68,21 @@ export async function handleAgentExchange(
   )
     return sendJson(res, 404, { error: 'exchange unavailable for this sender' });
   const state = [...events].reverse().find((event) => TERMINAL_STATES.has(event.state))?.state;
-  const hasVerdict =
-    events.some((event) => event.eventId === eventId) && fs.existsSync(artifactPath);
+  const verdictRetained = events.some((event) => event.eventId === eventId);
+  const verdictReadable = verdictRetained && fs.existsSync(artifactPath);
   const detail = state
     ? [...events].reverse().find((event) => event.state === state)?.detail
     : undefined;
-  const result = mapExchangeState(state, hasVerdict, detail);
+  const result = mapExchangeState(state, verdictRetained, detail);
   return sendJson(res, 200, {
     state: result,
-    ...(result === 'failed' ? { failureState: state, hasVerdict } : {}),
+    ...(result === 'failed' ? { failureState: state } : {}),
+    // Whether the full text can still be fetched. A row that still stands with
+    // no readable file means the answer is no longer retained — acknowledged,
+    // or pruned unread past 24 h — and `verdictGone` says that without naming
+    // a cause, so a caller stops reading a file that is gone.
+    hasVerdict: verdictReadable,
+    ...(verdictRetained && !verdictReadable ? { verdictGone: true } : {}),
     ...(state && result === 'failed' ? { detail: detail ?? state } : {}),
   });
 }

@@ -116,6 +116,26 @@ describe('Forge mesh MCP tool protocol', () => {
     } finally { await mcp.close(); }
   });
 
+  it('says a gone answer is no longer retained instead of re-reading it (BL-057)', async () => {
+    const calls: string[] = [];
+    const mcp = await mcpHarness((args) => {
+      calls.push(args[1] ?? '');
+      if (args[1] === 'exchange')
+        return { stdout: '{"state":"completed","hasVerdict":false,"verdictGone":true}' };
+      if (args[1] === 'read-verdict') return { stdout: 'should never be read again' };
+      return { stdout: 'ack' };
+    }, {}, async () => undefined);
+    try {
+      const result = resultTextFromMcp(
+        await mcp.call('forge_check', { exchange_id: 'exchange-ack' }),
+      );
+      expect(result).toBe(
+        'Completed (exchange exchange-ack): its answer is no longer retained (already acknowledged, or expired unread after 24 h).',
+      );
+      expect(calls).toEqual(['exchange']);
+    } finally { await mcp.close(); }
+  });
+
   it('returns the exchange id at the 270 second ceiling without acknowledging', async () => {
     let now = 0;
     const calls: string[] = [];
