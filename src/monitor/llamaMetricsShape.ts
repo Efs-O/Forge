@@ -1,18 +1,6 @@
-/**
- * The Monitor document for a llama.cpp engine.
- *
- * The Monitor page is Strata's (vendored under `webview-ui/vendor/strata-monitor/`), so
- * every engine has to hand it the same document. A Strata server answers
- * `GET /metrics` itself; a llama.cpp server does not, so this module builds that document
- * from what Forge can read: llama-server's `/slots` and `/metrics`, the `nvidia-smi`
- * probe, LibreHardwareMonitor's CPU sensors, the NUT UPS client, Forge's own control
- * stats, and Forge's own finished requests.
- *
- * **The rule that shapes every key here: a value with no source stays absent.** A zero
- * that was never measured would read as "the GPU is idle" or "no VRAM free" and be
- * indistinguishable from the truth, so the page hides the card instead. `null` inside a
- * history series is different and deliberate: it is a gap at a known position, which is
- * what the sparkline draws.
+/** Builds the Monitor document for llama.cpp from available engine and host
+ * metrics. Leave unavailable values absent; use null only for known gaps in a
+ * history series.
  */
 import * as os from 'os';
 import type { ControlStats } from '../backend/controlStats';

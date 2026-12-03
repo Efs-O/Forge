@@ -1,14 +1,5 @@
-/**
- * CPU package temperature and power from LibreHardwareMonitor's local JSON web
- * server (`http://127.0.0.1:8085/data.json`, Options → Remote Web Server).
- *
- * Ported from Strata's `_LhmCpu` (`serve/telemetry.py`, branch
- * `monitor/cards-gpu-selector`): the first CPU's sensors are matched by
- * `SensorId` and then picked by display name, because LibreHardwareMonitor
- * numbers them per CPU model (the package temperature is
- * `/intelcpu/0/temperature/10` on an i9-9900KF and another index elsewhere)
- * while naming them the same way. Values arrive as strings such as
- * `"62.0 °C"` and `"45,3 W"`, so the leading number is parsed out of each.
+/** Reads CPU package temperature and power from LibreHardwareMonitor JSON.
+ * Match sensors by ID and display name because numeric indexes vary by hardware.
  */
 
 import type { CpuStats } from './monitorTypes';
