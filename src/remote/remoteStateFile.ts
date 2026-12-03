@@ -79,16 +79,17 @@ async function tryPublishRemoteStateLock(lockPath: string, record: string): Prom
 export async function withRemoteStateLock<T>(
   filePath: string,
   operation: () => Promise<T>,
-  options: { isAlive?: (pid: number) => boolean; timeoutMs?: number } = {},
+  options: { isAlive?: (pid: number) => boolean; timeoutMs?: number; now?: () => number } = {},
 ): Promise<T> {
   const lockPath = `${filePath}.lock`;
+  const now = options.now ?? Date.now;
   await fs.mkdir(path.dirname(filePath), { recursive: true });
-  const started = Date.now();
+  const started = now();
   let handle: fs.FileHandle | undefined;
   let record = '';
   while (!handle) {
     try {
-      record = `${process.pid}:${Date.now()}\n`;
+      record = `${process.pid}:${now()}\n`;
       handle = await tryPublishRemoteStateLock(lockPath, record);
     } catch (err) {
       await handle?.close().catch(() => undefined);
@@ -97,7 +98,7 @@ export async function withRemoteStateLock<T>(
       try {
         const [raw, stat] = await Promise.all([fs.readFile(lockPath, 'utf8'), fs.stat(lockPath)]);
         const match = /^(\d+):(\d+)\s*$/.exec(raw);
-        const ageMs = Date.now() - stat.mtimeMs;
+        const ageMs = now() - stat.mtimeMs;
         const pid = match ? Number(match[1]) : undefined;
         const alive =
           pid === process.pid || (pid !== undefined && (options.isAlive ?? isProcessAlive)(pid));
@@ -110,7 +111,7 @@ export async function withRemoteStateLock<T>(
         const code = (inspectError as NodeJS.ErrnoException).code;
         if (code !== 'ENOENT' && !isLockContention(code)) throw inspectError;
       }
-      if (Date.now() - started >= (options.timeoutMs ?? LOCK_TIMEOUT_MS)) {
+      if (now() - started >= (options.timeoutMs ?? LOCK_TIMEOUT_MS)) {
         throw new Error(`Forge remote state lock timed out: ${lockPath}`);
       }
       await sleep(LOCK_WAIT_MS);

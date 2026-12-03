@@ -466,7 +466,11 @@ describe('JobsPanelBridge — the age a card shows stays current', () => {
    */
   async function openAfterTheRun(panelId = 1): Promise<JobsPanelBridge> {
     const bridge = makeBridge({
-      storeOverride: new PulseStore(root, [
+      // Isolate the bridge's real fs.watch handles from beforeEach's disk
+      // writes. The snapshots come from memory; only the watcher directories
+      // exist on disk, so a delayed setup event cannot schedule a fake-timer
+      // debounce refresh during the two-minute clock advance.
+      storeOverride: new PulseStore(path.join(root, 'pulse-store'), [
         {
           job: job({ id: 'alpha', name: 'Alpha' }),
           state: state({ last_run_at: BASE, last_ok_at: BASE }),

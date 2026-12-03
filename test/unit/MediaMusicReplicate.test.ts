@@ -22,6 +22,7 @@ vi.mock('vscode', () => ({
 import type { MediaConfig } from '../../src/config/mediaSchema';
 import { MediaConfigSchema } from '../../src/config/mediaSchema';
 import { mediaOutcomeNotice } from '../../src/tools/media/mediaManifest';
+import { acquireMediaGpuLease } from '../../src/media/mediaGpuLease';
 import { makeGenerateMusicTool } from '../../src/tools/media/generateMusicTool';
 import {
   flamingoCaption,
@@ -110,11 +111,29 @@ function toolFor(
   media: MediaConfig,
   started: StartedStage[],
   logs: string[],
-): { handler: RegisteredTool['handler']; finish: (index: number) => void } {
+): {
+  handler: RegisteredTool['handler'];
+  finish: (index: number) => void;
+  waitForStages: (count: number) => Promise<void>;
+  waitForLog: (fragment: string) => Promise<void>;
+  waitForLeaseRelease: () => Promise<void>;
+} {
   const gates: Array<() => void> = [];
+  const stageWaiters = new Map<number, Array<() => void>>();
+  const logWaiters: Array<{ fragment: string; resolve: () => void }> = [];
+  let resolveLeaseRelease: () => void = () => {};
+  const leaseReleased = new Promise<void>((resolve) => {
+    resolveLeaseRelease = resolve;
+  });
   const background = {
     start: (spec: { command: string; args: readonly string[] }) => {
       started.push({ jobFile: spec.args[1], command: spec.command });
+      for (const [count, waiters] of stageWaiters) {
+        if (started.length >= count) {
+          stageWaiters.delete(count);
+          for (const resolve of waiters) resolve();
+        }
+      }
       gates.push(() => undefined);
       return {
         id: `exec-${started.length}`,
@@ -146,6 +165,16 @@ function toolFor(
     leasePid: 10,
     leaseProcessStartTime: 1000,
     lookupProcessStartTime: async () => 1000,
+    acquireLease: async (owner, gpu, deps) => {
+      const lease = await acquireMediaGpuLease(owner, gpu, deps);
+      return {
+        ...lease,
+        release: async () => {
+          await lease.release();
+          resolveLeaseRelease();
+        },
+      };
+    },
     background,
     gpuProbe: async () =>
       [0, 1, 2].map((index) => ({
@@ -159,10 +188,31 @@ function toolFor(
     ffmpegTools: { ffmpeg: '/bin/ffmpeg', ffprobe: '/bin/ffprobe' },
     // The source duration is a metadata read; a unit test answers it directly.
     probeDuration: async () => 30,
-    log: (line) => logs.push(line),
+    log: (line) => {
+      logs.push(line);
+      for (let index = logWaiters.length - 1; index >= 0; index -= 1) {
+        if (line.includes(logWaiters[index].fragment)) {
+          logWaiters[index].resolve();
+          logWaiters.splice(index, 1);
+        }
+      }
+    },
   });
   return {
     handler: tool.handler,
+    waitForStages: (count) => {
+      if (started.length >= count) return Promise.resolve();
+      return new Promise((resolve) => {
+        const waiters = stageWaiters.get(count) ?? [];
+        waiters.push(resolve);
+        stageWaiters.set(count, waiters);
+      });
+    },
+    waitForLog: (fragment) => {
+      if (logs.some((line) => line.includes(fragment))) return Promise.resolve();
+      return new Promise((resolve) => logWaiters.push({ fragment, resolve }));
+    },
+    waitForLeaseRelease: () => leaseReleased,
     finish: (index) => {
       gates[index]?.();
     },
@@ -183,25 +233,12 @@ async function runDirOf(started: StartedStage[], index: number): Promise<string>
   return path.dirname(started[index].jobFile);
 }
 
-async function wait(ms: number): Promise<void> {
-  await new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-/** The render stage starts after the analysis stage ends; poll, never guess. */
-async function waitStages(started: StartedStage[], count: number): Promise<boolean> {
-  for (let attempt = 0; attempt < 200; attempt += 1) {
-    if (started.length >= count) return true;
-    await new Promise((resolve) => setTimeout(resolve, 5));
-  }
-  return false;
-}
-
 describe('generate_music: replicate copies the analysis, it does not paraphrase', () => {
   it('starts the analysis stage first and the render stage from its files', async () => {
     const media = await configuredMedia();
     const started: StartedStage[] = [];
     const logs: string[] = [];
-    const { handler, finish } = toolFor(media, started, logs);
+    const { handler, finish, waitForStages } = toolFor(media, started, logs);
     const source = await writeFileFixture(path.join(root, 'source.mp3'), 'fake mp3 bytes');
     const sung = await writeFileFixture(
       path.join(root, 'words.txt'),
@@ -241,7 +278,7 @@ describe('generate_music: replicate copies the analysis, it does not paraphrase'
       }),
     );
     finish(0);
-    expect(await waitStages(started, 2)).toBe(true);
+    await waitForStages(2);
     const renderJob = await jobAt(started, 1);
     expect(renderJob.engine).toBe('ace_step');
     // Byte for byte: the caption is the analysis text itself, not a summary.
@@ -256,7 +293,7 @@ describe('generate_music: replicate copies the analysis, it does not paraphrase'
     const media = await configuredMedia();
     const started: StartedStage[] = [];
     const long = `${'A'.repeat(500)}${'B'.repeat(120)}`;
-    const { handler, finish } = toolFor(media, started, []);
+    const { handler, finish, waitForStages } = toolFor(media, started, []);
     const source = await writeFileFixture(path.join(root, 'long.mp3'), 'fake mp3 bytes');
     const words = await writeFileFixture(path.join(root, 'words2.txt'), 'Second set of words.');
     await handler(
@@ -279,7 +316,7 @@ describe('generate_music: replicate copies the analysis, it does not paraphrase'
       JSON.stringify({ run_id: path.basename(runDir), status: 'completed' }),
     );
     finish(0);
-    expect(await waitStages(started, 2)).toBe(true);
+    await waitForStages(2);
     const renderJob = await jobAt(started, 1);
     expect((renderJob.prompt as string).length).toBe(512);
     const notes = await fs.readFile(path.join(runDir, 'render-notes.txt'), 'utf8');
@@ -310,7 +347,7 @@ describe('generate_music: replicate copies the analysis, it does not paraphrase'
   it('writes Flamingo\u2019s lyric text verbatim when the analysis has any', async () => {
     const media = await configuredMedia();
     const started: StartedStage[] = [];
-    const { handler, finish } = toolFor(media, started, []);
+    const { handler, finish, waitForStages } = toolFor(media, started, []);
     const source = await writeFileFixture(path.join(root, 'song.mp3'), 'fake mp3 bytes');
     const lyricsPath = path.join(root, 'chosen-lyrics.txt');
     await handler(
@@ -333,7 +370,7 @@ describe('generate_music: replicate copies the analysis, it does not paraphrase'
       JSON.stringify({ run_id: path.basename(runDir), status: 'completed' }),
     );
     finish(0);
-    expect(await waitStages(started, 2)).toBe(true);
+    await waitForStages(2);
     const renderJob = await jobAt(started, 1);
     const sung = (renderJob.inputs as Record<string, string>).lyrics_path;
     expect(await fs.readFile(sung, 'utf8')).toContain('first line\nsecond line');
@@ -345,7 +382,7 @@ describe('generate_music: replicate copies the analysis, it does not paraphrase'
     const media = await configuredMedia();
     const started: StartedStage[] = [];
     const logs: string[] = [];
-    const { handler, finish } = toolFor(media, started, logs);
+    const { handler, finish, waitForLog, waitForLeaseRelease } = toolFor(media, started, logs);
     const source = await writeFileFixture(path.join(root, 'instrumental.mp3'), 'fake mp3 bytes');
     await handler(
       {
@@ -371,7 +408,8 @@ describe('generate_music: replicate copies the analysis, it does not paraphrase'
       JSON.stringify({ run_id: path.basename(runDir), status: 'completed' }),
     );
     finish(0);
-    await wait(50);
+    await waitForLog('was not started');
+    await waitForLeaseRelease();
     expect(started).toHaveLength(1);
     expect(logs.join(' ')).toContain('was not started');
     expect(logs.join(' ')).toContain('returned no lyric text');
@@ -381,7 +419,7 @@ describe('generate_music: replicate copies the analysis, it does not paraphrase'
   it('keeps the whitespace of Flamingo text and of its lyric text unchanged', async () => {
     const media = await configuredMedia();
     const started: StartedStage[] = [];
-    const { handler, finish } = toolFor(media, started, []);
+    const { handler, finish, waitForStages } = toolFor(media, started, []);
     const source = await writeFileFixture(path.join(root, 'keep.mp3'), 'fake mp3 bytes');
     await handler(
       {
@@ -412,7 +450,7 @@ describe('generate_music: replicate copies the analysis, it does not paraphrase'
       JSON.stringify({ run_id: path.basename(runDir), status: 'completed' }),
     );
     finish(0);
-    expect(await waitStages(started, 2)).toBe(true);
+    await waitForStages(2);
     const renderJob = await jobAt(started, 1);
     expect(renderJob.prompt).toBe(rawText);
     const sung = (renderJob.inputs as Record<string, string>).lyrics_path;
@@ -421,7 +459,7 @@ describe('generate_music: replicate copies the analysis, it does not paraphrase'
   it('removes only vocal sentences for SA3 and reports them in the manifest notice', async () => {
     const media = await configuredMedia();
     const started: StartedStage[] = [];
-    const { handler, finish } = toolFor(media, started, []);
+    const { handler, finish, waitForStages } = toolFor(media, started, []);
     const source = await writeFileFixture(path.join(root, 'instrumental.mp3'), 'fake mp3 bytes');
     await handler(
       { lyrics: 'none', replicate: true, source_audio_path: source },
@@ -441,7 +479,7 @@ describe('generate_music: replicate copies the analysis, it does not paraphrase'
       JSON.stringify({ run_id: path.basename(runDir), status: 'completed' }),
     );
     finish(0);
-    expect(await waitStages(started, 2)).toBe(true);
+    await waitForStages(2);
     const renderJob = await jobAt(started, 1);
     const expectedKept =
       '  A soft piano motif carries the first verse.\n' +

@@ -152,18 +152,20 @@ describe('withRemoteStateLock', () => {
   it('reclaims an empty lock after the grace period but not before it', async () => {
     const file = await tempFile();
     const lockPath = `${file}.lock`;
+    let clock = Date.now();
+    const now = (): number => (clock += 1);
     await fs.writeFile(lockPath, '');
-    const old = new Date(Date.now() - 3_000);
+    const old = new Date(clock - 3_000);
     await fs.utimes(lockPath, old, old);
-    await withRemoteStateLock(file, async () => undefined, { timeoutMs: 100 });
+    await withRemoteStateLock(file, async () => undefined, { timeoutMs: 100, now });
 
     await fs.writeFile(lockPath, '');
-    // The negative-age mtime keeps this fixture fresh even if CI deschedules
-    // this worker for longer than the unreadable-lock grace before the check.
-    const future = new Date(Date.now() + 24 * 60 * 60 * 1000);
+    // Keep the lock fresh against the same injected clock while it advances
+    // deterministically through the contention timeout.
+    const future = new Date(clock + 24 * 60 * 60 * 1000);
     await fs.utimes(lockPath, future, future);
     await expect(
-      withRemoteStateLock(file, async () => undefined, { timeoutMs: 60 }),
+      withRemoteStateLock(file, async () => undefined, { timeoutMs: 60, now }),
     ).rejects.toThrow('timed out');
   });
 
