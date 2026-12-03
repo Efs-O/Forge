@@ -6,6 +6,7 @@ import { sendJson, sendText, bearerTokenMatches } from './controlHttp';
 import { formatWhoText } from './agentWhoText';
 import { handleAgentFileRoute } from './agentFileRoute';
 import { handleVerdictAck, handleVerdictRead } from './agentVerdictRoute';
+import { handleAgentExchange } from './agentExchangeRoute';
 import { handleAgentReplyRoute } from './agentReplyRoute';
 import { handleAgentChatReadRoute } from './agentChatReadRoute';
 import { isKnownAgentRoute } from './agentKnownRoutes';
@@ -167,6 +168,7 @@ export class AgentRoutes {
     if (route === '/agent/read-verdict') {
       return handleVerdictRead(req, res, url, this.deps);
     }
+    if (route === '/agent/exchange') return handleAgentExchange(req, res, url, this.deps.paths());
     if (req.method !== 'POST') return sendJson(res, 405, { error: 'POST only' });
     try {
       const fields = await readFields(req, url);
@@ -334,6 +336,7 @@ export class AgentRoutes {
           text,
           isSteer,
           ...(relayOrigin ? { originConversation: relayOrigin } : {}),
+          ...(fields['collect'] === true ? { collect: true } : {}),
           deps: this.deps,
         });
         if (!result.ok) throw new HttpError(400, result.error);

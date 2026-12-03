@@ -1076,6 +1076,7 @@ the configured override stays the existing `video.ffmpeg_path` key.
 | Announcing a waiting answer when a window starts   | `src/agentMesh/links/agentReplyLifecycle.ts` |
 | Codex thread liveness for a linked session       | `src/agentMesh/links/codexThreadLiveness.ts` |
 | Authenticated verdict read/ack HTTP handlers     | `src/backend/agentVerdictRoute.ts`|
+| Authenticated agent exchange state route         | `src/backend/agentExchangeRoute.ts`|
 
 ## Build / packaging
 

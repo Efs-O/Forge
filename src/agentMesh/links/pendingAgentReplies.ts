@@ -21,6 +21,7 @@ export const recoveryReplyRouteSchema = z
     // with the chat's background jobs still running, and only a turn the exit
     // notice of one of those jobs started answers the sender.
     reason: z.enum(['restart', 'background-job']).optional(),
+    collect: z.boolean().optional(),
   })
   .strict();
 export type RecoveryReplyRoute = z.infer<typeof recoveryReplyRouteSchema>;
@@ -32,7 +33,10 @@ export type RecoveryReplyRoute = z.infer<typeof recoveryReplyRouteSchema>;
  * both the single-exchange path and the batch/cohort settle path arm it.
  */
 export function backgroundJobReplyRoute(
-  record: Pick<PendingAgentReply, 'exchangeId' | 'sender' | 'conversationId' | 'workspace'>,
+  record: Pick<
+    PendingAgentReply,
+    'exchangeId' | 'sender' | 'conversationId' | 'workspace' | 'collect'
+  >,
   now: number = Date.now(),
 ): RecoveryReplyRoute {
   return recoveryReplyRouteSchema.parse({
@@ -42,6 +46,7 @@ export function backgroundJobReplyRoute(
     workspace: record.workspace,
     createdAt: now,
     reason: 'background-job',
+    ...(record.collect ? { collect: true } : {}),
   });
 }
 
@@ -97,6 +102,7 @@ export const pendingSchema = z
     workspace: z.string().min(1),
     ownerPid: z.number().int().positive(),
     createdAt: z.number().int().nonnegative(),
+    collect: z.boolean().optional(),
     state: z.enum(['admitted', 'running', 'finished']),
     outcome: z
       .object({
@@ -125,12 +131,14 @@ export class PendingAgentReplies {
     sender: AgentSenderMetadata,
     conversationId: string,
     workspace: string,
+    collect = false,
   ): PendingAgentReply {
     const record = pendingSchema.parse({
       exchangeId: randomUUID(),
       sender,
       conversationId,
       workspace,
+      ...(collect ? { collect: true } : {}),
       ownerPid: this.pid,
       createdAt: this.now(),
       state: 'admitted',

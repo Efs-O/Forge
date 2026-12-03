@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 #   forge.sh reply <id> [file]        answer a question Forge is waiting on
-#   forge.sh say <your-name> [--model <name>] [--new] [--folder <path>] [--to <conversationId>|--to-running] [file]  message Forge (the chat this session last addressed; --to any chat this session is linked to, or an open chat that holds none; --new starts and links a second chat, the first keeps its link; --to-running selects the chat running a turn now; set at most one of --to, --to-running and --new, or the bus refuses the message)
+#   forge.sh say <your-name> [--model <name>] [--new] [--folder <path>] [--to <conversationId>|--to-running] [--collect] [file]  message Forge (the chat this session last addressed; --to any chat this session is linked to, or an open chat that holds none; --new starts and links a second chat, the first keeps its link; --to-running selects the chat running a turn now; --collect retains the answer as a verdict; set at most one of --to, --to-running and --new, or the bus refuses the message)
 #   --folder with --new resolves from the caller's directory and selects a git worktree
-#   forge.sh send <your-name> <to> [--to <conversationId>|--to-running] [file]  relay (the verdict wakes the sending Forge chat when it is open), or target a Forge chat when <to> is forge
+#   forge.sh send <your-name> <to> [--to <conversationId>|--to-running] [--collect] [file]  relay (the verdict wakes the sending Forge chat when it is open), or target a Forge chat when <to> is forge
 #   forge.sh send-file <your-name> --to <conversationId> <workspace-relative-path> [--caption-file <file>]  send a file directly to its Telegram chat (no Forge model turn); --to is required, --caption-file holds the caption (1,024 code points)
 #   forge.sh remote-notify <claude|codex|copilot> <exchangeId> [file]  notify the Telegram chat that opened this exchange
 #   forge.sh remote-ask <claude|codex|copilot> <exchangeId> [file]  ask that chat and wait up to 20 minutes for /answer
@@ -12,6 +12,7 @@
 #   forge.sh board wait <me> [<threadId>] [--after <seq>] [minutes]  wait for another participant's post; run as a background command
 #   forge.sh read-verdict <your-name> <exchangeId>  read the full retained verdict without consuming it
 #   forge.sh ack-verdict <your-name> <exchangeId>   acknowledge a read verdict and remove its retained copy
+#   forge.sh exchange <your-name> <exchangeId>      read the state of a collected exchange
 #   An answer kept for you that you did not see live is announced on every call: one line on stderr naming its chat and exchange, until you acknowledge it or 24 hours pass.
 #   forge.sh steer <your-name> <to> [--to <conversationId>] [file] forge: interrupt the running turn and run this next (--to only here); claude/codex/copilot/antigravity: withdraw this chat's earlier ask to that agent and ask this instead
 #   forge.sh stop <your-name> [--to <conversationId>]  cancel a running Forge turn; queued messages may still start
@@ -654,7 +655,7 @@ if [ "$VERB" = "status" ] || [ "$VERB" = "view" ]; then
   printf '%s\n' "$READING" | report_waiting_verdicts "$NAME"
   exit 0
 fi
-if [ "$VERB" = "read-verdict" ] || [ "$VERB" = "ack-verdict" ]; then
+if [ "$VERB" = "read-verdict" ] || [ "$VERB" = "ack-verdict" ] || [ "$VERB" = "exchange" ]; then
   [ $# -eq 3 ] || usage
   NAME="$2"; EXCHANGE_ID="$3"
   case "$NAME" in ""|*[!A-Za-z0-9._-]*) echo "forge.sh: invalid sender" >&2; exit 2;; esac
@@ -668,7 +669,16 @@ if [ "$VERB" = "read-verdict" ] || [ "$VERB" = "ack-verdict" ]; then
   if [ -n "$SENDER_KIND" ]; then
     IDENTITY_ARGS+=(--data-urlencode "kind=$SENDER_KIND" --data-urlencode "sessionId=$SENDER_ID")
   fi
-  if [ "$VERB" = "read-verdict" ]; then
+  if [ "$VERB" = "exchange" ]; then
+    if ! EXCHANGE_STATE="$(curl -sS --fail-with-body -G -H "Authorization: Bearer $TOKEN" \
+      --data-urlencode "from=$NAME" --data-urlencode "id=$EXCHANGE_ID" \
+      "${IDENTITY_ARGS[@]}" "$URL/agent/exchange")"; then
+      [ -z "${EXCHANGE_STATE:-}" ] || printf '%s\n' "$EXCHANGE_STATE" >&2
+      echo "forge.sh: exchange read failed" >&2
+      exit 1
+    fi
+    printf '%s\n' "$EXCHANGE_STATE"
+  elif [ "$VERB" = "read-verdict" ]; then
     if ! VERDICT="$(curl -sS --fail-with-body -G -H "Authorization: Bearer $TOKEN" \
       --data-urlencode "from=$NAME" --data-urlencode "id=$EXCHANGE_ID" \
       "${IDENTITY_ARGS[@]}" \
@@ -834,7 +844,7 @@ if [ "$VERB" = "send-file" ]; then
   exit 0
 fi
 [ $# -ge 2 ] || usage
-ARG=""; SRC="-"; MODEL=""; NEW_CHAT=""; WORK_FOLDER=""; CONVERSATION_ID=""; TO_RUNNING=""; ORIGIN_CONVERSATION=""; FORCE=""
+ARG=""; SRC="-"; MODEL=""; NEW_CHAT=""; WORK_FOLDER=""; CONVERSATION_ID=""; TO_RUNNING=""; ORIGIN_CONVERSATION=""; FORCE=""; COLLECT=""
 if [ "$VERB" = "say" ]; then
   shift
   while [ $# -gt 0 ]; do
@@ -852,6 +862,7 @@ if [ "$VERB" = "say" ]; then
       --unattended) echo "forge.sh: --unattended was removed. A chat you start with say --new runs in Clanker mode, which still asks the owner before destructive actions, Forge guard files, skill writes, and a secret read followed by egress." >&2; exit 2;;
       --to) [ $# -ge 2 ] || usage; CONVERSATION_ID="$2"; shift 2;;
       --to-running) TO_RUNNING=true; shift;;
+      --collect) COLLECT=true; shift;;
       --*) usage;;
       *) if [ -z "$ARG" ]; then ARG="$1"; elif [ "$SRC" = "-" ]; then SRC="$1"; else usage; fi; shift;;
     esac
@@ -880,6 +891,7 @@ elif [ "$VERB" = "send" ] || [ "$VERB" = "steer" ]; then
     case "$1" in
       --to) [ "$TO" = "forge" ] && [ $# -ge 2 ] || usage; CONVERSATION_ID="$2"; shift 2;;
       --to-running) [ "$VERB" = "send" ] && [ "$TO" = "forge" ] || usage; TO_RUNNING=true; shift;;
+      --collect) [ "$VERB" = "send" ] || usage; COLLECT=true; shift;;
       --*) usage;;
       *) [ "$SRC" = "-" ] || usage; SRC="$1"; shift;;
     esac
@@ -937,11 +949,11 @@ case "$VERB" in
          case "$CONVERSATION_ID" in ""|*[!A-Za-z0-9._-]*) [ -z "$CONVERSATION_ID" ] || { echo "forge.sh: bad conversation id '$CONVERSATION_ID'" >&2; exit 2; };; esac
          [ -z "$CONVERSATION_ID" ] || [ -z "$TO_RUNNING" ] || usage
          [ -z "$NEW_CHAT" ] || { [ -z "$CONVERSATION_ID" ] && [ -z "$TO_RUNNING" ]; } || usage
-         ROUTE=message; QUERY="from=$ARG$SENDER_QUERY"; [ -n "$MODEL" ] && QUERY="$QUERY&model=$MODEL"; [ -n "$NEW_CHAT" ] && QUERY="$QUERY&new_chat=true"; [ -n "$WORK_FOLDER" ] && QUERY="$QUERY&folder=$(printf '%s' "$WORK_FOLDER" | sed 's/%/%25/g; s/ /%20/g; s/#/%23/g; s/?/%3F/g; s/&/%26/g; s/\\/%5C/g; s/:/%3A/g; s/+/%2B/g; s/=/%3D/g')"; [ -n "$CONVERSATION_ID" ] && QUERY="$QUERY&conversation_id=$CONVERSATION_ID"; [ -n "$TO_RUNNING" ] && QUERY="$QUERY&to_running=true" ;;
+         ROUTE=message; QUERY="from=$ARG$SENDER_QUERY"; [ -n "$MODEL" ] && QUERY="$QUERY&model=$MODEL"; [ -n "$NEW_CHAT" ] && QUERY="$QUERY&new_chat=true"; [ -n "$WORK_FOLDER" ] && QUERY="$QUERY&folder=$(printf '%s' "$WORK_FOLDER" | sed 's/%/%25/g; s/ /%20/g; s/#/%23/g; s/?/%3F/g; s/&/%26/g; s/\\/%5C/g; s/:/%3A/g; s/+/%2B/g; s/=/%3D/g')"; [ -n "$CONVERSATION_ID" ] && QUERY="$QUERY&conversation_id=$CONVERSATION_ID"; [ -n "$TO_RUNNING" ] && QUERY="$QUERY&to_running=true"; [ -n "$COLLECT" ] && QUERY="$QUERY&collect=true" ;;
   send)  case "$ARG" in ""|*[!A-Za-z0-9._-]*) echo "forge.sh: a name is letters, digits, . _ - only" >&2; exit 2;; esac
          case "$CONVERSATION_ID" in ""|*[!A-Za-z0-9._-]*) [ -z "$CONVERSATION_ID" ] || { echo "forge.sh: bad conversation id '$CONVERSATION_ID'" >&2; exit 2; };; esac
          [ -z "$CONVERSATION_ID" ] || [ -z "$TO_RUNNING" ] || usage
-         ROUTE=message; QUERY="from=$ARG&to=$TO$SENDER_QUERY"; [ -n "$CONVERSATION_ID" ] && QUERY="$QUERY&conversation_id=$CONVERSATION_ID"; [ -n "$TO_RUNNING" ] && QUERY="$QUERY&to_running=true"; [ -n "$ORIGIN_CONVERSATION" ] && [ "$TO" != "forge" ] && QUERY="$QUERY&origin_conversation=$ORIGIN_CONVERSATION" ;;
+         ROUTE=message; QUERY="from=$ARG&to=$TO$SENDER_QUERY"; [ -n "$CONVERSATION_ID" ] && QUERY="$QUERY&conversation_id=$CONVERSATION_ID"; [ -n "$TO_RUNNING" ] && QUERY="$QUERY&to_running=true"; [ -n "$ORIGIN_CONVERSATION" ] && [ "$TO" != "forge" ] && QUERY="$QUERY&origin_conversation=$ORIGIN_CONVERSATION"; [ -n "$COLLECT" ] && QUERY="$QUERY&collect=true" ;;
   steer) case "$ARG" in ""|*[!A-Za-z0-9._-]*) echo "forge.sh: a name is letters, digits, . _ - only" >&2; exit 2;; esac
          case "$CONVERSATION_ID" in ""|*[!A-Za-z0-9._-]*) [ -z "$CONVERSATION_ID" ] || { echo "forge.sh: bad conversation id '$CONVERSATION_ID'" >&2; exit 2; };; esac
          ROUTE=message; QUERY="from=$ARG&to=$TO$SENDER_QUERY&priority=steer"; [ -n "$CONVERSATION_ID" ] && QUERY="$QUERY&conversation_id=$CONVERSATION_ID" ;;

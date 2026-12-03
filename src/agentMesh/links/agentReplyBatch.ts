@@ -292,7 +292,9 @@ export function makeAgentReplyBatch(deps: AgentReplyBatchDeps) {
       senderSessionId: member.pending.sender.sessionId,
       type: 'verdict',
       state: turnVerdictState(cohort.end.kind),
-      detail: turnVerdictDetail(cohort.end, delivered),
+      detail: member.pending.collect
+        ? 'answer retained for read-verdict'
+        : turnVerdictDetail(cohort.end, delivered),
     });
   }
 
@@ -304,6 +306,7 @@ export function makeAgentReplyBatch(deps: AgentReplyBatchDeps) {
   ): Promise<boolean> {
     const facade = deps.getFacade();
     const sender = cohort.members[0].pending.sender;
+    if (cohort.members.some((member) => member.pending.collect)) return false;
     const linked = facade.getAgentLink(cohort.conversationId, sender.kind);
     if (linked?.sessionId !== sender.sessionId) return false;
     const settled = groupedSettlementText(

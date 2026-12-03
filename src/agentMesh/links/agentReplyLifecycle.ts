@@ -134,6 +134,7 @@ export function makeAgentReplyLifecycle(options: {
       try {
         const linked = facade.getAgentLink(conversationId, route.sender.kind);
         const delivered =
+          !route.collect &&
           linked?.sessionId === route.sender.sessionId &&
           (await deliverAgentReply(
             options.runtime,
@@ -151,7 +152,7 @@ export function makeAgentReplyLifecycle(options: {
           writeFileAtomicSync(source, `${text}\n`);
           retainVerdict(options.root, source, route.exchangeId, existingVerdict);
         }
-        if (!delivered) {
+        if (!delivered && !route.collect) {
           facade.showConversationNotice(
             conversationId,
             'Forge reply was not seen live; it is available with forge.sh read-verdict.',
@@ -168,7 +169,7 @@ export function makeAgentReplyLifecycle(options: {
           from: route.sender.kind,
           type: 'verdict',
           state: 'completed',
-          detail: verdict.detail,
+          detail: route.collect ? 'recovery reply retained for read-verdict' : verdict.detail,
         });
         recorded = true;
       } finally {
@@ -228,7 +229,7 @@ export function makeAgentReplyLifecycle(options: {
       const armed = armBackgroundReply(record, end);
       const linked = facade.getAgentLink(record.conversationId, record.sender.kind);
       let delivered = false;
-      if (linked?.sessionId === record.sender.sessionId) {
+      if (!record.collect && linked?.sessionId === record.sender.sessionId) {
         const payload = missingCompletedAnswer
           ? text
           : `Forge (chat "${chatTitle}") replied:\n\n${text}`;
@@ -246,25 +247,27 @@ export function makeAgentReplyLifecycle(options: {
         }
       }
       if (!delivered) {
-        // The prompt this chat answered promised the sender an automatic
-        // delivery, and for a sender on another machine nothing will make one.
-        // `forgeInboundPrompt` now refuses that promise in the prompt itself;
-        // this is the other half — the log line that says where the answer went.
-        log.warn(
-          `[agent-bus] reply ${record.exchangeId} not delivered live to ${record.sender.kind} session ${record.sender.sessionId}; kept for read-verdict`,
-        );
         const source = path.join(options.root, 'outbox', `${record.exchangeId}-reply.md.tmp`);
         fs.mkdirSync(path.dirname(source), { recursive: true });
         writeFileAtomicSync(source, `${text}\n`);
         retainVerdict(options.root, source, record.exchangeId);
-        facade.showConversationNotice(
-          record.conversationId,
-          'Forge reply was not seen live; it is available with forge.sh read-verdict.',
-        );
-        facade.emitHostActivity?.({
-          conversationId: record.conversationId,
-          text: `Forge reply was not seen live by ${agentDisplayName(record.sender.kind)} (${record.sender.title}); it is available with forge.sh read-verdict.`,
-        });
+        if (!record.collect) {
+          // The prompt this chat answered promised the sender an automatic
+          // delivery, and for a sender on another machine nothing will make one.
+          // `forgeInboundPrompt` now refuses that promise in the prompt itself;
+          // this is the other half — the log line that says where the answer went.
+          log.warn(
+            `[agent-bus] reply ${record.exchangeId} not delivered live to ${record.sender.kind} session ${record.sender.sessionId}; kept for read-verdict`,
+          );
+          facade.showConversationNotice(
+            record.conversationId,
+            'Forge reply was not seen live; it is available with forge.sh read-verdict.',
+          );
+          facade.emitHostActivity?.({
+            conversationId: record.conversationId,
+            text: `Forge reply was not seen live by ${agentDisplayName(record.sender.kind)} (${record.sender.title}); it is available with forge.sh read-verdict.`,
+          });
+        }
       } else {
         facade.emitHostActivity?.({
           conversationId: record.conversationId,
@@ -288,7 +291,9 @@ export function makeAgentReplyLifecycle(options: {
         // what tells the reader the truth. The same mapping the batch path
         // writes (`turnVerdictState`/`turnVerdictDetail`), from one home.
         state: turnVerdictState(end.kind),
-        detail: turnVerdictDetail(end, delivered),
+        detail: record.collect
+          ? 'answer retained for read-verdict'
+          : turnVerdictDetail(end, delivered),
       });
       options.pending.remove(record.exchangeId);
     },
@@ -401,12 +406,14 @@ export function makeAgentReplyLifecycle(options: {
               conversationId: record.conversationId,
               workspace: record.workspace,
               createdAt: record.createdAt,
+              ...(record.collect ? { collect: true } : {}),
             };
             facade.setRecoveryReplyRoute(record.conversationId, route);
-            facade.showConversationNotice(
-              record.conversationId,
-              `Forge restarted before answering. The next message you send in this chat will send its answer back to the ${agentDisplayName(record.sender.kind)} session "${record.sender.title}".`,
-            );
+            if (!record.collect)
+              facade.showConversationNotice(
+                record.conversationId,
+                `Forge restarted before answering. The next message you send in this chat will send its answer back to the ${agentDisplayName(record.sender.kind)} session "${record.sender.title}".`,
+              );
           }
           await handlers.onAgentTurnFinished(
             {

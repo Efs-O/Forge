@@ -76,6 +76,7 @@ export interface AgentRoutesDeps {
     to: string,
     text: string,
     originConversation?: string,
+    collect?: boolean,
   ) => Promise<AgentRelayResult>;
   /**
    * A `priority=steer` message to another agent session: withdraw the request

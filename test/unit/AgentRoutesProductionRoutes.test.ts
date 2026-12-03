@@ -82,6 +82,11 @@ const ROUTE_FOR_VERB: Record<
     body: `from=codex&id=x1&kind=codex&sessionId=${CODEX_SESSION}`,
     form: true,
   },
+  exchange: {
+    method: 'GET',
+    path: '/agent/exchange',
+    query: `?from=codex&id=x1&kind=codex&sessionId=${CODEX_SESSION}`,
+  },
   board: {
     method: 'POST',
     path: '/agent/board/post',

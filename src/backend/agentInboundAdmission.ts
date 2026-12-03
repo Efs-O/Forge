@@ -76,7 +76,12 @@ export async function admitInboundMessage(options: {
       );
     const workspace = deps.workspaceRoot;
     if (!workspace) throw new AgentRouteHttpError(500, 'workspace is unavailable');
-    const pending = deps.pendingReplies.create(routed.sender, routed.conversationId, workspace);
+    const pending = deps.pendingReplies.create(
+      routed.sender,
+      routed.conversationId,
+      workspace,
+      messageOptions.collect,
+    );
     await deps.recordPendingAccepted?.(pending);
     deps.dropRecoveryReplyRoute?.(target.conversationId);
     messageOptions.pendingReplyId = pending.exchangeId;

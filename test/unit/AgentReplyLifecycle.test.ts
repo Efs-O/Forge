@@ -139,6 +139,30 @@ describe('inbound agent reply lifecycle', () => {
     }
   });
 
+  it('retains a collected answer without live delivery or a not-seen-live notice', async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-agent-reply-collected-'));
+    try {
+      const state = fixture(root, true);
+      const record = state.pending.create(sender, 'chat-1', '/workspace', true);
+      await recordAcceptedInboundReply(root, record);
+      await state.lifecycle.onAgentTurnFinished(
+        { pendingReplyId: record.exchangeId, targetConversationId: 'chat-1', sender },
+        { kind: 'completed', finalText: 'Collected answer' },
+      );
+      const paths = { root, inbox: '', outbox: '', endpoint: '', script: '' };
+      expect(readVerdictArtifact(paths, record.exchangeId, sender.kind, sender.sessionId)).toContain(
+        'Collected answer',
+      );
+      expect(state.sendLive).not.toHaveBeenCalled();
+      expect(state.notices.some((notice) => notice.includes('not seen live'))).toBe(false);
+      expect(eventsFor(root, record.exchangeId).at(-1)?.detail).toContain(
+        'retained for read-verdict',
+      );
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it('records a message withdrawn with cancel, instead of leaving it accepted (audit F8)', async () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-agent-reply-cancelled-'));
     try {

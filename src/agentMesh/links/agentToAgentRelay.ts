@@ -95,13 +95,20 @@ export function makeAgentToAgentRelay(
   workspace: string,
   runtime: AskAgentRuntime,
 ) {
-  return (sender: AgentSender, target: string, message: string, originConversation?: string) =>
+  return (
+    sender: AgentSender,
+    target: string,
+    message: string,
+    originConversation?: string,
+    collect = false,
+  ) =>
     startRelay(
       { getFacade, root, workspace, runtime },
       sender,
       target,
       message,
       originConversation,
+      collect,
     );
 }
 
@@ -171,6 +178,7 @@ async function startRelay(
   target: string,
   message: string,
   originConversation?: string,
+  collect = false,
 ): Promise<{ ok: true; exchangeId: string; deliveredTo: string } | { ok: false; error: string }> {
   const { getFacade, root, workspace } = context;
   // Newest chat this window really holds, not simply `findBySession`: the
@@ -233,6 +241,7 @@ async function startRelay(
       logPaths,
       common,
       controller: new AbortController(),
+      collect,
     }).catch((error: unknown) => {
       const detail = error instanceof Error ? error.message : String(error);
       log.error(`Agent relay ${exchangeId} recovery failed: ${detail}`);
@@ -270,6 +279,7 @@ async function completeRelay(options: {
   logPaths: RelayLogPaths;
   common: RelayIdentity;
   controller: AbortController;
+  collect?: boolean;
 }): Promise<void> {
   const name = agentDisplayName(options.target);
   const key = relayKey(options.conversationId, options.target);
@@ -311,11 +321,11 @@ async function completeRelay(options: {
       ts: Date.now(),
       type: 'verdict',
       state: 'completed',
-      detail: 'answer retained as verdict',
+      detail: options.collect ? 'answer retained for read-verdict' : 'answer retained as verdict',
     });
     const senderLink = options.facade.getAgentLink(options.conversationId, options.sender.kind);
     let delivered = false;
-    if (senderLink?.sessionId === options.sender.sessionId) {
+    if (!options.collect && senderLink?.sessionId === options.sender.sessionId) {
       try {
         delivered = await deliverAgentReply(
           options.runtime,
@@ -343,7 +353,7 @@ async function completeRelay(options: {
         }
       }
     }
-    if (!delivered)
+    if (!delivered && !options.collect)
       options.facade.showConversationNotice(
         options.conversationId,
         `${name} replied; the answer was not seen live and is available with forge.sh read-verdict ${options.exchangeId}.`,

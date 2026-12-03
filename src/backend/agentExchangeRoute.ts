@@ -1,0 +1,53 @@
+import * as fs from 'fs';
+import type * as http from 'http';
+import { readEvents, EXCHANGES_LOG_NAME } from '../agentMesh/state/exchangeLog';
+import { TERMINAL_STATES } from '../agentMesh/state/deliveryState';
+import { verdictArtifactPath, verdictEventId } from '../agentMesh/state/verdictArtifact';
+import type { BusPaths } from '../agentMesh/bus/agentBus';
+import { sendJson } from './controlHttp';
+
+export type ExchangeReadState = 'running' | 'completed' | 'failed';
+export function mapExchangeState(
+  state: string | undefined,
+  hasVerdict: boolean,
+): ExchangeReadState {
+  if (!state) return 'running';
+  if (!TERMINAL_STATES.has(state as never))
+    throw new Error(`unmapped terminal exchange state: ${state}`);
+  if (state === 'completed' && hasVerdict) return 'completed';
+  if (state === 'recovered' && hasVerdict) return 'completed';
+  return 'failed';
+}
+
+export function handleAgentExchange(
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
+  url: URL,
+  paths: BusPaths,
+): void {
+  if (req.method !== 'GET') return sendJson(res, 405, { error: 'GET only' });
+  const id = (url.searchParams.get('id') ?? '').trim();
+  const from = (url.searchParams.get('from') ?? '').trim();
+  const sessionId = url.searchParams.get('sessionId') ?? undefined;
+  const events = readEvents(`${paths.root}/${EXCHANGES_LOG_NAME}`).filter(
+    (event) => event.exchangeId === id,
+  );
+  const first = events[0];
+  if (
+    !first ||
+    first.from.toLowerCase() !== from.toLowerCase() ||
+    first.senderSessionId !== sessionId
+  )
+    return sendJson(res, 404, { error: 'exchange unavailable for this sender' });
+  const state = [...events].reverse().find((event) => TERMINAL_STATES.has(event.state))?.state;
+  const hasVerdict =
+    events.some((event) => event.eventId === verdictEventId(id)) &&
+    fs.existsSync(verdictArtifactPath(paths.root, id));
+  const result = mapExchangeState(state, hasVerdict);
+  return sendJson(res, 200, {
+    state: result,
+    ...(state && result === 'failed'
+      ? { detail: [...events].reverse().find((event) => event.state === state)?.detail ?? state }
+      : {}),
+  });
+}

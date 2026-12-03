@@ -35,6 +35,7 @@ const AgentMessageOptionsSchema = z
     job_id: z.string().min(1).max(200).optional(),
     job_name: z.string().min(1).max(200).optional(),
     wait_for_admission: z.boolean().optional(),
+    collect: z.boolean().optional(),
   })
   .refine(
     (options) =>
@@ -62,6 +63,14 @@ function readWaitForAdmission(fields: AgentRouteFields): boolean | undefined {
   throw new AgentRouteHttpError(400, 'wait_for_admission must be true or false');
 }
 
+function readCollect(fields: AgentRouteFields): boolean | undefined {
+  const raw = fields['collect'];
+  if (raw === undefined) return undefined;
+  if (raw === 'true' || raw === true) return true;
+  if (raw === 'false' || raw === false) return false;
+  throw new AgentRouteHttpError(400, 'collect must be true or false');
+}
+
 /** Parse and normalize Forge-chat targeting fields from /agent/message. */
 export function parseAgentMessageOptions(fields: AgentRouteFields): InboxMessageOptions {
   if (
@@ -74,6 +83,7 @@ export function parseAgentMessageOptions(fields: AgentRouteFields): InboxMessage
     );
   }
   const waitForAdmission = readWaitForAdmission(fields);
+  const collect = readCollect(fields);
   const parsed = AgentMessageOptionsSchema.safeParse({
     model: fields['model'],
     title: fields['title'],
@@ -85,6 +95,7 @@ export function parseAgentMessageOptions(fields: AgentRouteFields): InboxMessage
     job_id: fields['job_id'],
     job_name: fields['job_name'],
     wait_for_admission: waitForAdmission,
+    collect,
   });
   if (!parsed.success) throw new AgentRouteHttpError(400, zodMessage(parsed.error));
   return {
@@ -102,6 +113,7 @@ export function parseAgentMessageOptions(fields: AgentRouteFields): InboxMessage
     ...(parsed.data.wait_for_admission !== undefined
       ? { waitForAdmission: parsed.data.wait_for_admission }
       : {}),
+    ...(parsed.data.collect !== undefined ? { collect: parsed.data.collect } : {}),
   };
 }
 

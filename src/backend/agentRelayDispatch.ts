@@ -18,6 +18,7 @@ export async function dispatchAgentRelay(input: {
   text: string;
   isSteer: boolean;
   originConversation?: string;
+  collect?: boolean;
   deps: Pick<AgentRoutesDeps, 'relay' | 'steer' | 'relayAgent'>;
 }): Promise<AgentRelayResult> {
   const unavailable = new AgentRouteHttpError(
@@ -31,7 +32,13 @@ export async function dispatchAgentRelay(input: {
   }
   if (agentTarget && input.sender) {
     if (!input.deps.relayAgent) throw unavailable;
-    return input.deps.relayAgent(input.sender, input.to, input.text, input.originConversation);
+    return input.deps.relayAgent(
+      input.sender,
+      input.to,
+      input.text,
+      input.originConversation,
+      ...(input.collect ? [true] : []),
+    );
   }
   if (!input.deps.relay) throw unavailable;
   return input.deps.relay(input.from, input.to, input.text, input.originConversation);

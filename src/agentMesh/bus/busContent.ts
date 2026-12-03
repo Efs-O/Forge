@@ -66,6 +66,8 @@ After \`git worktree add\`, start a second lane in the same window with
 Use \`say <name> --to <conversationId>\` to select a specific Forge chat, or
 \`say <name> --to-running\` to select the currently running chat. The same flags
 work with \`send <name> forge\`; \`send\` to another agent remains a relay.
+Use \`--collect\` with \`say\` or \`send\` to retain the answer as a verdict for
+the caller; it skips live delivery so the caller can read and acknowledge it.
 \`say\` flags:
 - \`--model <name>\` selects the model for this turn. An unknown name is refused
   with the list of configured models, so read the 400 instead of guessing again.

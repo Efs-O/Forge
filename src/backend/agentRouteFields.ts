@@ -44,7 +44,7 @@ export function requireText(fields: AgentRouteFields, max: number): string {
 
 /** Query values arrive as strings; these three route fields are read as booleans. */
 function coerceFlagFields(fields: AgentRouteFields): AgentRouteFields {
-  for (const key of ['new_chat', 'to_running', 'unattended'] as const) {
+  for (const key of ['new_chat', 'to_running', 'unattended', 'collect'] as const) {
     if (fields[key] === 'true') fields[key] = true;
     else if (fields[key] === 'false') fields[key] = false;
   }

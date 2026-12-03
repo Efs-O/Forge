@@ -61,7 +61,7 @@ function writeIfChanged(file: string, content: string): void {
   } catch {
     current = undefined;
   }
-  if (current !== content) fs.writeFileSync(file, content, 'utf8');
+  if (current !== content) writeFileAtomicSync(file, content);
 }
 
 /** Create the folders, (re)write the shipped README and client, and delete

@@ -129,6 +129,7 @@ describe('every client flag is named in the bus README', () => {
     expect(flags).toEqual([
       '--after',
       '--caption-file',
+      '--collect',
       '--folder',
       '--force',
       '--machine',

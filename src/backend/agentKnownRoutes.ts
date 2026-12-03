@@ -55,6 +55,7 @@ export function isKnownAgentRoute(route: string, deps: AgentRouteAvailability): 
     // `validateFrom` — an optional dependency neither one uses — is what made
     // both answer `no route` in every production window (audit F1).
     route === '/agent/read-verdict' ||
-    route === '/agent/ack-verdict'
+    route === '/agent/ack-verdict' ||
+    route === '/agent/exchange'
   );
 }

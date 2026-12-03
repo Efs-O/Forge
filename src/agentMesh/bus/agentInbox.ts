@@ -55,6 +55,8 @@ export interface InboxMessageOptions {
   /** The sender asked to wait for startup evidence (`wait_for_admission`), so
    *  this window may answer its `202` with more than "queued". */
   waitForAdmission?: boolean;
+  /** Retain the answer as a verdict for an MCP caller to read. */
+  collect?: boolean;
   /** Internal: settle this message's admission receipt — never wire input. It
    *  travels with the options into `submit`, where the accurate startup hook
    *  and the mid-turn claim reach it, and is dropped once this message's own
