@@ -718,6 +718,7 @@ overlaps with an existing owner, extend the owner instead.
 | Semantic codebase search tool              | `src/tools/semanticSearchTool.ts`     |
 | MCP client bridge (external MCP servers)   | `src/tools/mcpBridge.ts`              |
 | Demand-loaded native and MCP tool groups  | `src/tools/lazyToolGroups.ts`         |
+| `board_post` and `board_read` schemas, validation and output paging | `src/tools/agentBoardTools.ts` |
 | Text-form tool calls and their report row | `src/tools/textCallDefinitions.ts`  |
 | `load_tool_group` discovery tool           | `src/tools/toolGroupTools.ts`         |
 | The default tool offer (21 names, offered shapes) | `test/unit/DefaultToolSchemas.test.ts` |
@@ -1012,6 +1013,7 @@ the configured override stays the existing `video.ffmpeg_path` key.
 | Telegram `/jobs` + `/job <n>` commands                     | `src/remote/RemoteJobCommands.ts`                              |
 | Outbox watcher (drains the outbox to the owner chat)       | `src/remote/JobOutboxWatcher.ts`                               |
 | Agent-bus files (ids, wait, replies, orphans, TTL)         | `src/agentMesh/bus/agentBus.ts`                                     |
+| Agent board event store, thread projection, lock and repository key | `src/agentMesh/board/agentBoardStore.ts` |
 | Agent-bus shipped text (README, message bodies)            | `src/agentMesh/bus/busContent.ts`                                   |
 | Workspace agent note (the marked `AGENTS.md` / `CLAUDE.md` section: text, markers, writer) | `src/agentMesh/bus/agentMeshNote.ts`, `src/agentMesh/bus/agentNote.md` |
 | Which file the agent note goes into, the one-time disclosure, `forge.agentMesh.installNote` | `src/vscode/agentMeshNoteSetup.ts` |
@@ -1031,6 +1033,7 @@ the configured override stays the existing `video.ffmpeg_path` key.
 | Which chat an inbound bus message lands in (sender affinity) | `src/agentMesh/bus/busTarget.ts`                                    |
 | Plain-text bus status, queue and transcript answers      | `src/agentMesh/bus/busStatusView.ts`                                |
 | `/agent/message` + `/agent/reply` routes, endpoint.json    | `src/backend/agentRoutes.ts`                                   |
+| `/agent/board/*` authenticated CLI board routes | `src/backend/agentBoardRoute.ts` |
 | A message addressed to Forge: admission, the steer chain, the 202 receipt | `src/backend/agentForgeSendRoute.ts` |
 | Which window an unlinked sender belongs to (workspace containment score) | `src/backend/agentCwdMatch.ts`         |
 | `/agent/who?format=text` participant field projection       | `src/backend/agentWhoText.ts`                                   |
@@ -1059,6 +1062,7 @@ the configured override stays the existing `video.ffmpeg_path` key.
 | Host identity + process liveness                | `src/agentMesh/state/hostIdentity.ts`    |
 | Exchange state transitions                      | `src/agentMesh/state/deliveryState.ts`  |
 | Durable exchange event log and interprocess lock | `src/agentMesh/state/exchangeLog.ts`    |
+| Tolerant NDJSON line reader shared by durable event logs | `src/util/ndjsonTolerantRead.ts` |
 | Exchange file lock                              | `src/agentMesh/state/lock.ts`           |
 | Full verdict retention and acknowledgment        | `src/agentMesh/state/verdictArtifact.ts`|
 | Which retained answers are still waiting for a session, and the notice sentence | `src/agentMesh/state/verdictArtifact.ts`|

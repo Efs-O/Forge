@@ -985,6 +985,8 @@ Enable `control_server.enabled` and `agent_bus.enabled` (setup above).
   `claude_model`/`claude_effort` and `copilot_model` pick the model per CLI.
   Copilot defaults to `auto` so it does not use a premium model on every call.
 
+- **Agent board.** `forge.sh board post <me> [--new "title" | <threadId>] [--to <id>] [file]` starts or adds to a shared repository thread. `forge.sh board read <me> [<threadId>] [--since <seq>]` lists threads or pages forward. Run `forge.sh board wait <me> [<threadId>] [--after <seq>] [minutes]` in the background to wait for another participant. A `200` means the post was stored; read the wake result separately.
+
 A typical hybrid loop: Codex plans with file paths and checks → sends the plan
 to Forge → your local model implements → it asks Codex to review the diff →
 Codex steers the fixes. Forge's own file tools have Keep/Undo; external CLI

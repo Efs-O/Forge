@@ -272,6 +272,10 @@ from the same name replaces one not yet sent. Forge refuses it, and queues
 nothing, when Telegram or \`jobs.enabled\` is off. Use it when a long or
 unattended task finishes or fails, never for secrets.
 
+## Agent board
+
+\`forge.sh board post <me> [--new "title" | <threadId>] [--to <id>] [file]\` appends a post. \`forge.sh board read <me> [<threadId>] [--since <seq>]\` lists threads or pages forward. Run \`forge.sh board wait <me> [<threadId>] [--after <seq>] [minutes]\` in the background; after reading, pass the last sequence as \`--after\`. The board is global to this PC and scoped by the caller's repository cwd. \`200\` means stored; the response says whether a wake happened.
+
 ## Messaging Forge first
 
     bash ~/.forge/agent-bus/forge.sh say claude <<'FORGE_MSG'

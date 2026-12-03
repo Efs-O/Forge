@@ -91,7 +91,7 @@ describe('every client verb is named where a reader looks', () => {
     // The three the audit found missing are pinned by name, so a rewrite of
     // the header that silently drops one of them is caught here as well as by
     // the documentation checks below.
-    for (const verb of ['wait', 'remote-ask', 'remote-notify']) {
+    for (const verb of ['wait', 'remote-ask', 'remote-notify', 'board']) {
       expect(verbs, `forge.sh ${verb} is no longer in the usage header`).toContain(verb);
     }
   });
@@ -127,6 +127,7 @@ describe('every client flag is named in the bus README', () => {
 
   it('derives the say and send-file flags from the printed usage header', () => {
     expect(flags).toEqual([
+      '--after',
       '--caption-file',
       '--folder',
       '--force',
@@ -135,6 +136,7 @@ describe('every client flag is named in the bus README', () => {
       '--new',
       '--reopen-claude',
       '--sha256',
+      '--since',
       '--target',
       '--to',
       '--to-running',

@@ -1,6 +1,6 @@
 # Forge Tool Coverage Matrix
 
-Generated: 2026-12-01T15:40:57.356Z
+Generated: 2026-12-03T02:19:57.912Z
 
 This matrix covers native tools only; MCP servers are not started during generation. The inventory and permissions come from the live registry built by `registerAllTools.ts`. “Harness” means schema emission is available but not executed by default.
 
@@ -10,6 +10,8 @@ This matrix covers native tools only; MCP servers are not started during generat
 | apply_line_edits | native | write | harness | automated | opt-in | write |
 | ask_agent | native | delegate | harness | automated | opt-in | delegate |
 | ask_user | native | read | harness | automated | opt-in | read-only |
+| board_post | native | delegate | harness | automated | opt-in | delegate |
+| board_read | native | delegate | harness | automated | opt-in | delegate |
 | branch | native | git-write | harness | automated | opt-in | git-write |
 | browser_click | native | browser | harness | automated | opt-in | browser |
 | browser_close | native | browser | harness | automated | opt-in | browser |

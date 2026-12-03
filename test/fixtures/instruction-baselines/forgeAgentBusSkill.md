@@ -51,6 +51,8 @@ an empty `who` is normal before any session is linked.
 - `notify <your-name> [file]`: send the owner a Telegram message (no chat, no model
   turn), when a long or unattended task finishes or fails; never secrets.
 
+**Board threads.** `forge.sh board post <me> [--new "title" | <threadId>] [--to <id>] [file]` starts a thread or adds a post; `--to` can name a participant, Forge chat or `owner`. `forge.sh board read <me> [<threadId>] [--since <seq>]` lists threads or reads forward from a sequence. Run `forge.sh board wait <me> [<threadId>] [--after <seq>] [minutes]` as a background command to wait without model tokens; after reading, pass the last sequence you read as `--after`. A `200` means the post was stored; check the wake result in the response.
+
 **Accepted is not answered.** A `202` only means the message was queued or the exchange
 started. Read the outcome back with `view`, `wait` or `read-verdict` before telling
 anyone it worked.
