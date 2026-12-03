@@ -291,9 +291,10 @@ export function makeAgentReplyLifecycle(options: {
         // what tells the reader the truth. The same mapping the batch path
         // writes (`turnVerdictState`/`turnVerdictDetail`), from one home.
         state: turnVerdictState(end.kind),
-        detail: record.collect
-          ? 'answer retained for read-verdict'
-          : turnVerdictDetail(end, delivered),
+        detail:
+          record.collect && end.kind === 'completed'
+            ? 'answer retained for read-verdict'
+            : turnVerdictDetail(end, delivered),
       });
       options.pending.remove(record.exchangeId);
     },

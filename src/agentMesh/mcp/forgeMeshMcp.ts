@@ -82,11 +82,17 @@ export function createForgeMeshServer(
       const abort = () => {
         child.kill();
       };
-      signal.addEventListener('abort', abort, { once: true });
-      child.once('error', reject);
-      child.once('close', (code) => {
+      const cleanup = () => {
         children.delete(child);
         signal.removeEventListener('abort', abort);
+      };
+      signal.addEventListener('abort', abort, { once: true });
+      child.once('error', (error) => {
+        cleanup();
+        reject(error);
+      });
+      child.once('close', (code) => {
+        cleanup();
         resolve({ code: code ?? 1, stdout: stdout.trimEnd(), stderr: stderr.trim() });
       });
       child.stdin?.end(stdin);
@@ -106,20 +112,13 @@ export function createForgeMeshServer(
           { once: true },
         );
       }));
-  const checkExchange = async (
+  const finishExchange = async (
     id: string,
+    parsed: { state: string; detail?: string; failureState?: string; hasVerdict?: boolean },
     identity: CallerIdentity,
     signal: AbortSignal,
     earlierNotices = '',
   ) => {
-    const state = await run(['exchange', identity.kind, id], identity, signal);
-    if (state.code !== 0) return toolText(resultText(state) ?? state.stdout ?? state.stderr);
-    const parsed = JSON.parse(state.stdout) as {
-      state: string;
-      detail?: string;
-      failureState?: string;
-      hasVerdict?: boolean;
-    };
     if (parsed.state === 'running') return toolText(stillRunningText(id));
     const failure =
       parsed.state === 'failed'
@@ -133,7 +132,28 @@ export function createForgeMeshServer(
     return toolText(
       failure
         ? `${failure}\n\n${verdict.stdout}`
-        : `${verdict.stdout}${waitingFooter([earlierNotices, state.stderr].filter(Boolean).join('\n'))}`,
+        : `${verdict.stdout}${waitingFooter(earlierNotices)}`,
+    );
+  };
+  const checkExchange = async (
+    id: string,
+    identity: CallerIdentity,
+    signal: AbortSignal,
+    earlierNotices = '',
+  ) => {
+    const state = await run(['exchange', identity.kind, id], identity, signal);
+    if (state.code !== 0) return toolText(resultText(state) ?? state.stdout ?? state.stderr);
+    return finishExchange(
+      id,
+      JSON.parse(state.stdout) as {
+        state: string;
+        detail?: string;
+        failureState?: string;
+        hasVerdict?: boolean;
+      },
+      identity,
+      signal,
+      [earlierNotices, state.stderr].filter(Boolean).join('\n'),
     );
   };
   const toolCall = async (
@@ -179,8 +199,14 @@ export function createForgeMeshServer(
       const state = await run(['exchange', identity.kind, id], identity, signal);
       if (state.code !== 0) return toolText(resultText(state) ?? state.stdout ?? state.stderr);
       if (state.stderr) notices.push(state.stderr);
-      if ((JSON.parse(state.stdout) as { state: string }).state === 'running') continue;
-      return checkExchange(id, identity, signal, notices.filter(Boolean).join('\n'));
+      const parsed = JSON.parse(state.stdout) as {
+        state: string;
+        detail?: string;
+        failureState?: string;
+        hasVerdict?: boolean;
+      };
+      if (parsed.state === 'running') continue;
+      return finishExchange(id, parsed, identity, signal, notices.filter(Boolean).join('\n'));
     }
     return toolText(`${stillRunningText(id)}${waitingFooter(notices.filter(Boolean).join('\n'))}`);
   };

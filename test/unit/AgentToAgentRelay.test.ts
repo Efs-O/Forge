@@ -159,6 +159,59 @@ describe('agent-to-agent links', () => {
     );
   });
 
+  it('retains a collected peer relay without live delivery', async () => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), 'forge-collected-peer-relay-'));
+    dirs.push(root);
+    const busRoot = path.join(root, '.forge', 'agent-bus');
+    rebuildIndex([{
+      id: 'chat-collect',
+      title: 'Review',
+      agentLinks: {
+        claude: {
+          ...codex,
+          kind: 'claude',
+          sessionId: sender.sessionId,
+          title: 'Claude review',
+          origin: 'first-inbound',
+        },
+      },
+    }]);
+    const facade = {
+      getAgentLink: () => ({ ...codex, kind: 'claude', sessionId: sender.sessionId }),
+      status: () => ({ conversations: [{ id: 'chat-collect', title: 'Review' }] }),
+      askAgent: vi.fn(async () => ({
+        agent: 'codex' as const,
+        status: 'completed' as const,
+        finalText: 'Collected peer answer',
+        sessionTitle: 'Codex',
+        subject: 'Review this',
+        live: false,
+      })),
+      showConversationNotice: vi.fn(),
+    } as unknown as ForgeHostFacade;
+    const sendLive = vi.fn(async () => ({ status: 'completed' as const, finalText: '' }));
+    const relay = makeAgentToAgentRelay(
+      () => facade,
+      busRoot,
+      'C:/workspace',
+      { isLive: vi.fn(async () => true), sendLive } as unknown as AskAgentRuntime,
+    );
+    const result = await relay(sender, 'codex', 'Review this', undefined, true);
+    expect(result.ok).toBe(true);
+    if (!result.ok) throw new Error(result.error);
+    await vi.waitFor(() => {
+      const event = readEvents(path.join(busRoot, 'exchanges.jsonl')).find(
+        (row) => row.exchangeId === result.exchangeId && row.type === 'verdict',
+      );
+      expect(event?.detail).toBe('answer retained for read-verdict');
+      expect(readVerdictArtifact(busPaths(root), result.exchangeId, sender.kind, sender.sessionId)).toBe(
+        'Collected peer answer\n',
+      );
+    });
+    expect(sendLive).not.toHaveBeenCalled();
+    expect(facade.showConversationNotice).not.toHaveBeenCalled();
+  });
+
   it('records the verdict before awaiting the live delivery (U03-02)', async () => {
     const root = await fs.mkdtemp(path.join(os.tmpdir(), 'forge-linked-relay-'));
     dirs.push(root);

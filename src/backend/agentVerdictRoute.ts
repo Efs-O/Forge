@@ -24,7 +24,7 @@ export interface VerdictRouteDeps {
   waitingVerdicts?: (senderSessionId: string) => WaitingVerdict[];
 }
 
-function sessionIdentity(
+export function sessionIdentity(
   kind: string | undefined,
   sessionId: string | undefined,
   from: string,
@@ -38,7 +38,7 @@ function sessionIdentity(
   return { sessionId: parsed.data.sessionId };
 }
 
-async function allowed(
+export async function allowed(
   from: string,
   deps: VerdictRouteDeps,
   senderSessionId?: string,

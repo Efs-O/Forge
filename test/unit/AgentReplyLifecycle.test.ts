@@ -21,6 +21,7 @@ import type { ForgeHostFacade } from '../../src/sidebar/ForgeHostFacade';
 import type { AgentLink, AgentSenderMetadata } from '../../src/agentMesh/links/chatAgentLinks';
 import type { ChatMessage } from '../../src/llm/types';
 import type { RecoveryReplyRoute } from '../../src/agentMesh/links/pendingAgentReplies';
+import { mapExchangeState } from '../../src/backend/agentExchangeRoute';
 
 const sender: AgentSenderMetadata = {
   kind: 'claude',
@@ -158,6 +159,36 @@ describe('inbound agent reply lifecycle', () => {
       expect(eventsFor(root, record.exchangeId).at(-1)?.detail).toContain(
         'retained for read-verdict',
       );
+      expect(
+        mapExchangeState(
+          eventsFor(root, record.exchangeId).at(-1)?.state,
+          true,
+          eventsFor(root, record.exchangeId).at(-1)?.detail,
+        ),
+      ).toBe('completed');
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it.each([
+    { kind: 'failed' as const, error: 'model failed', report: 'failed' },
+    { kind: 'cancelled' as const, error: 'user stopped', report: 'failed' },
+  ])('keeps collected $kind outcome visible to exchange readers', async ({ kind, error, report }) => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), `forge-agent-reply-collected-${kind}-`));
+    try {
+      const state = fixture(root, true);
+      const record = state.pending.create(sender, 'chat-1', '/workspace', true);
+      await recordAcceptedInboundReply(root, record);
+      await state.lifecycle.onAgentTurnFinished(
+        { pendingReplyId: record.exchangeId, targetConversationId: 'chat-1', sender },
+        { kind, error },
+      );
+      const verdict = eventsFor(root, record.exchangeId).at(-1);
+      expect(verdict?.detail).toContain(kind === 'failed' ? 'turn failed (' : 'turn cancelled');
+      expect(verdict?.detail).toContain('retained for read-verdict');
+      expect(mapExchangeState(verdict?.state, true, verdict?.detail)).toBe(report);
+      expect(state.sendLive).not.toHaveBeenCalled();
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
@@ -314,6 +345,36 @@ describe('inbound agent reply lifecycle', () => {
         finalText: 'A second turn',
       });
       expect(readVerdictArtifact({ root, inbox: '', outbox: '', endpoint: '', script: '' }, original.exchangeId, 'claude')).toBe('Finished plan\n');
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('retains a collected recovery answer without live delivery', async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-agent-reply-recovery-collect-'));
+    try {
+      const state = fixture(root, true);
+      const record = state.pending.create(sender, 'chat-1', '/workspace', true);
+      await recordAcceptedInboundReply(root, record);
+      state.facade.setRecoveryReplyRoute('chat-1', {
+        exchangeId: record.exchangeId,
+        sender,
+        conversationId: 'chat-1',
+        workspace: '/workspace',
+        createdAt: 10_000,
+        collect: true,
+      });
+      await state.lifecycle.onConversationTurnFinished('chat-1', {
+        kind: 'completed',
+        finalText: 'Recovered collected answer',
+      });
+      const verdict = eventsFor(root, record.exchangeId).at(-1);
+      expect(verdict?.detail).toContain('retained for read-verdict');
+      expect(mapExchangeState(verdict?.state, true, verdict?.detail)).toBe('completed');
+      expect(state.sendLive).not.toHaveBeenCalled();
+      expect(fs.readFileSync(path.join(root, 'verdicts', `${record.exchangeId}.md`), 'utf8')).toContain(
+        'Recovered collected answer',
+      );
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }

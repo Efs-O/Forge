@@ -66,8 +66,8 @@ function readWaitForAdmission(fields: AgentRouteFields): boolean | undefined {
 function readCollect(fields: AgentRouteFields): boolean | undefined {
   const raw = fields['collect'];
   if (raw === undefined) return undefined;
-  if (raw === 'true' || raw === true) return true;
-  if (raw === 'false' || raw === false) return false;
+  if (raw === 'true' || raw === '1' || raw === true) return true;
+  if (raw === 'false' || raw === '0' || raw === false) return false;
   throw new AgentRouteHttpError(400, 'collect must be true or false');
 }
 

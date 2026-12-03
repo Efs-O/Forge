@@ -178,6 +178,7 @@ async function build() {
     return;
   }
   if (watchMode) {
+    await buildAgentMeshMcp();
     const extCtx = await esbuild.context(extensionConfig);
     const webCtx = await esbuild.context(webviewConfig);
     const mmCtx = await esbuild.context(modelManagerConfig);

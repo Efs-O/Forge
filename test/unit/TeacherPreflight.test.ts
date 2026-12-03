@@ -8,6 +8,8 @@ import * as os from 'os';
 import * as path from 'path';
 import { classifyShellCommand } from '../../src/tools/shellPolicy';
 import { parseAgentMessageOptions } from '../../src/backend/agentMessageOptions';
+import { readAgentRouteFields } from '../../src/backend/agentRouteFields';
+import { PassThrough } from 'stream';
 import {
   formatPeerSection,
   matchPeerWindow,
@@ -51,6 +53,17 @@ afterEach(() => {
 });
 
 describe('teacher preflight', () => {
+  it('accepts numeric collect flags through query, form, and message option parsing', async () => {
+    expect(parseAgentMessageOptions({ collect: '1' }).collect).toBe(true);
+    expect(parseAgentMessageOptions({ collect: '0' }).collect).toBe(false);
+    for (const [value, expected] of [['1', true], ['0', false]] as const) {
+      const req = new PassThrough() as PassThrough & { headers: Record<string, string> };
+      req.headers = { 'content-type': 'application/x-www-form-urlencoded' };
+      const parsed = readAgentRouteFields(req as never, new URL('http://localhost/agent/message'));
+      req.end(`collect=${value}`);
+      expect((await parsed)['collect']).toBe(expected);
+    }
+  });
   it('keeps agent-bus new_chat fields unable to switch Clanker on', () => {
     expect(
       parseAgentMessageOptions({

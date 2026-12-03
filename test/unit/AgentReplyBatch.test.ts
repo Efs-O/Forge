@@ -23,6 +23,7 @@ import { ReplyCohorts } from '../../src/agentMesh/links/replyCohorts';
 import type { AgentLink, AgentSenderMetadata } from '../../src/agentMesh/links/chatAgentLinks';
 import type { AskAgentRuntime } from '../../src/agentMesh/links/askAgentService';
 import type { ForgeHostFacade } from '../../src/sidebar/ForgeHostFacade';
+import { mapExchangeState } from '../../src/backend/agentExchangeRoute';
 
 const WORKSPACE = '/workspace';
 const CHAT = 'chat-1';
@@ -131,10 +132,11 @@ async function accept(
   count: number,
   senderMetadata: AgentSenderMetadata = sender,
   conversationId = CHAT,
+  collect = false,
 ): Promise<PendingAgentReply[]> {
   const records: PendingAgentReply[] = [];
   for (let index = 0; index < count; index += 1) {
-    const record = pending.create(senderMetadata, conversationId, WORKSPACE);
+    const record = pending.create(senderMetadata, conversationId, WORKSPACE, collect);
     await recordAcceptedInboundReply(root, record);
     records.push(record);
   }
@@ -172,6 +174,25 @@ function transportEvents(root: string) {
 const completed = { kind: 'completed' as const, finalText: 'Shared answer for all of them.' };
 
 describe('batch settlement of claimed inbound replies', () => {
+  it.each([
+    { kind: 'completed' as const, finalText: 'Batch answer', report: 'completed' },
+    { kind: 'failed' as const, error: 'model failed', report: 'failed' },
+    { kind: 'cancelled' as const, error: 'user stopped', report: 'failed' },
+  ])('reports collected $kind settlements accurately', async ({ kind, report, ...end }) => {
+    const root = tempRoot(`collected-${kind}`);
+    const state = fixture(root);
+    const records = await accept(root, state.pending, 2, sender, CHAT, true);
+    await state.lifecycle.onAgentTurnsFinished(turnsFor(records), { kind, ...end });
+    for (const record of records) {
+      const verdict = eventsFor(root, record.exchangeId).find((event) =>
+        event.eventId.startsWith('transport-verdict-'),
+      );
+      expect(verdict?.detail).toContain('retained for read-verdict');
+      expect(mapExchangeState(verdict?.state, true, verdict?.detail)).toBe(report);
+    }
+    expect(state.sendLive).not.toHaveBeenCalled();
+  });
+
   it('keeps the original batch on pending inventory failure without legacy sends', async () => {
     const root = tempRoot('inventory-retry');
     const state = fixture(root);

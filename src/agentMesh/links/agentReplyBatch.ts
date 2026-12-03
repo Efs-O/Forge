@@ -292,9 +292,10 @@ export function makeAgentReplyBatch(deps: AgentReplyBatchDeps) {
       senderSessionId: member.pending.sender.sessionId,
       type: 'verdict',
       state: turnVerdictState(cohort.end.kind),
-      detail: member.pending.collect
-        ? 'answer retained for read-verdict'
-        : turnVerdictDetail(cohort.end, delivered),
+      detail:
+        member.pending.collect && cohort.end.kind === 'completed'
+          ? 'answer retained for read-verdict'
+          : turnVerdictDetail(cohort.end, delivered),
     });
   }
 

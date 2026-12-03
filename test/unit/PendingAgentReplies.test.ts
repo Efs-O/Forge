@@ -5,6 +5,8 @@ import { describe, expect, it } from 'vitest';
 import {
   PendingAgentReplies,
   PENDING_AGENT_REPLY_TTL_MS,
+  pendingSchema,
+  recoveryReplyRouteSchema,
 } from '../../src/agentMesh/links/pendingAgentReplies';
 
 const sender = {
@@ -14,6 +16,32 @@ const sender = {
 };
 
 describe('pending inbound agent replies', () => {
+  it('persists collect through pending reply restart and recovery route parsing', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-pending-reply-collect-'));
+    try {
+      const record = new PendingAgentReplies(root, () => 100, 323).create(
+        sender,
+        'conversation-collect',
+        '/workspace',
+        true,
+      );
+      expect(pendingSchema.parse(JSON.parse(fs.readFileSync(
+        path.join(root, 'pending-replies', `${record.exchangeId}.json`), 'utf8',
+      ))).collect).toBe(true);
+      expect(new PendingAgentReplies(root, () => 101, 324).list()[0]?.collect).toBe(true);
+      expect(recoveryReplyRouteSchema.parse({
+        exchangeId: record.exchangeId,
+        sender,
+        conversationId: record.conversationId,
+        workspace: record.workspace,
+        createdAt: 100,
+        collect: true,
+      }).collect).toBe(true);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it('persists admission before a turn, then finishes and removes in order', () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-pending-reply-'));
     try {
