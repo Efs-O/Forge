@@ -1,21 +1,6 @@
 import { parseJson } from '../tools/jsonInput';
 
-/**
- * A tool call whose arguments were cut off mid-generation.
- *
- * llama-server with `--jinja` runs its chat parser over the model's output once
- * generation stops. When the model ran out of room mid-argument the JSON is
- * unterminated, the parser throws, and the server answers HTTP 500 with
- * "Failed to parse tool call arguments as JSON" — the same message it uses for
- * a genuinely malformed call. The two need opposite responses: a malformed call
- * means the model cannot drive this tool protocol (fall back to the prompt
- * format), a truncated one means the model asked for more output than the
- * context had room for (retry smaller). Conflating them made Forge downgrade a
- * perfectly capable model and then re-issue the same oversized request.
- *
- * Lives in `llm/` rather than `agent/` because both the stream client and the
- * agent loop raise it, and `llm/` must not import from `agent/`.
- */
+/** Distinguish context-truncated tool arguments (retry smaller) from malformed calls (change protocol). */
 export class ToolCallTruncatedError extends Error {
   readonly toolName: string | undefined;
   readonly toolCallId: string | undefined;

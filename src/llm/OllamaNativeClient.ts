@@ -169,17 +169,7 @@ function argumentsAreComplete(argumentsText: string): boolean {
   return parseJson(argumentsText).ok;
 }
 
-/**
- * True when a frame opens a SECOND call in a slot that already holds one.
- *
- * Ollama's `function.index` cannot be trusted to separate calls: multiple tool
- * calls in one stream have been reported at index 0 (ollama/ollama#15457,
- * #16212). Keying on index alone merged them into one call whose arguments were
- * the two payloads concatenated — an unparseable call, and the second call
- * never ran. A different name, or a whole argument object that differs from the
- * complete one already in the slot, is a new call; a name arriving over an empty
- * or partial slot is the same call's header arriving again.
- */
+/** Detect a new call when Ollama reuses an index; repeated partial headers remain the same call. */
 function opensNewCall(
   acc: OllamaToolCallAccumulator,
   incomingName: string | undefined,

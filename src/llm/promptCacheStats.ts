@@ -1,17 +1,4 @@
-/**
- * How much of the prompt llama-server actually had to evaluate.
- *
- * The original plan for this was a longest-common-prefix differ over
- * consecutive requests. That turned out to be unnecessary: b10430 reports the
- * answer directly, on the endpoint Forge already uses, in the field OpenAI
- * defined for it. Measuring the proxy when the server will hand you the real
- * number is how you end up debugging the proxy.
- *
- * `cached` counts prompt tokens served from the slot's KV cache. A healthy
- * agent turn sits in the high 90s; a sudden drop to 0 on a conversation that
- * only grew means something rewrote the prompt HEAD, and that is a bug in
- * Forge, not in the model. See docs/plans/PROMPT_PREFIX_STABILITY_PLAN.md.
- */
+/** Report server-provided cached and evaluated prompt token counts. */
 
 export interface PromptCacheStats {
   promptTokens: number;

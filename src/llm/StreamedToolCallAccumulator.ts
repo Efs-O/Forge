@@ -29,21 +29,7 @@ export interface ToolCallProgressReport {
   arguments: string;
 }
 
-/**
- * Accumulates streamed `tool_call` fragments by index and settles them once.
- *
- * Every rule here was learned from a real backend. The name arrives whole in the
- * delta that opens a call, so appending every name delta turned it into
- * `search_codesearch_code` — an unknown tool and a wasted round every single
- * time (measured on gemma4:31b-cloud); genuine fragmentation still concatenates.
- * Progress is reported at most twice a second per call, and a call whose
- * arguments began streaming and never parsed is a truncation, not a call. A
- * call can also arrive with no id at all (GLM via OpenRouter sent one with an
- * empty id and name after 565 rounds), so `flush` gives every idless call a
- * generated one — the call and its result must pair on the wire, and a nameless
- * call still goes to the loop, which answers `unknown tool ""` and lets the
- * model carry on.
- */
+/** Accumulate tool-call fragments by index; synthesize missing ids and flag unparseable partial arguments as truncation. */
 export class StreamedToolCallAccumulator {
   private readonly calls = new Map<number, AccumulatedToolCall>();
   private flushed = false;

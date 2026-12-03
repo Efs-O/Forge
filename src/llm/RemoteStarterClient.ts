@@ -81,17 +81,7 @@ export class RemoteStarterClient {
     private readonly fingerprint: () => string = networkFingerprint,
   ) {}
 
-  /**
-   * Make the model answer and report its port. A cached, unexpired lease is
-   * reused without a request — this runs before EVERY request to the model, and
-   * a round trip per prompt would be pure overhead. Reusing it also arms the
-   * renew timer, so the heartbeat keeps running while a turn does.
-   *
-   * The address the `/ensure` goes to is the router's choice; the only decision
-   * made here is whether a cached lease may be reused, which depends on the
-   * lease (expiry, and the address it was earned through) as well as on the
-   * route (rule d).
-   */
+  /** Ensure the model, reusing only an unexpired lease earned through the current route. */
   async ensure(model: ModelConfig, signal?: AbortSignal): Promise<{ baseUrl: string }> {
     const remote = model.remote_start;
     if (!remote) throw new Error(`"${model.name}" has no remote_start block`);

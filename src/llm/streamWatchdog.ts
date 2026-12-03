@@ -2,22 +2,7 @@ import { getLogger } from '../util/logger';
 
 const log = getLogger();
 
-/**
- * Idle budgets before a stream is considered stalled.
- *
- * Two budgets, because silence means different things either side of the first
- * byte. Before it, a provider that sends headers early (OpenAI) may be
- * reasoning with nothing to stream for minutes, and a server without
- * early-error handling may still be prefilling a long prompt. Once bytes flow,
- * a long gap is more suspicious.
- *
- * Shared because every stream client in `llm/` owes the user the same budget.
- * The Ollama-native route had none: a model that wedged after its headers left
- * the turn hanging with no tokens, no error, and no way out, while the OpenAI
- * route on the same box recovered in 120 s. A local OpenAI-compatible server
- * gets a generation probe at the threshold; the 15-minute ceiling bounds a
- * server that keeps claiming it is busy.
- */
+/** Use separate first-byte and inter-byte stall budgets; cap repeated busy probes. */
 export const FIRST_BYTE_STALL_TIMEOUT_MS = 600_000;
 export const STREAM_STALL_TIMEOUT_MS = 120_000;
 export const STREAM_STALL_CEILING_MS = 900_000;

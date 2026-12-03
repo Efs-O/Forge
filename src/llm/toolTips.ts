@@ -26,21 +26,7 @@ export interface SplitToolTips {
   byTool: Map<string, string[]>;
 }
 
-/**
- * Split the Forge-tool rows out of a tips block.
- *
- * A section is its heading line plus the lines after it, up to the first line
- * that is neither blank nor a numbered entry — which covers the next `## `
- * heading too, and that line is kept. A section that runs to the end of the text
- * takes the blank lines before it with it, so no blank run is left behind; a
- * section that stops at a following line leaves them, because they belong there.
- * There may be two sections in one block, one per source: they merge per tool,
- * shipped rows first, because that is file order.
- *
- * A row over a cap, and a row without the `` `name` · `` prefix, stays in the
- * table: renumbered from 1 under one `## FORGE_TOOLS` heading appended at the
- * end, so nothing is lost and the tool says `(N more in the tips table)`.
- */
+/** Extract numbered tool rows, merge duplicate sections in file order, and return overflow rows to the table. */
 export function splitToolTips(text: string): SplitToolTips {
   const lines = text.split('\n');
   const starts: number[] = [];

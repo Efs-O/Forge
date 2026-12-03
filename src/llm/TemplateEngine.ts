@@ -76,18 +76,7 @@ export class TemplateEngine {
     this.env = new nunjucks.Environment(loader, { autoescape: false, throwOnUndefined: false });
   }
 
-  /**
-   * The object that says which skills catalog each conversation should render.
-   *
-   * Set once by `extension.ts` after the skills service exists. It hangs here
-   * rather than being threaded as a new argument through `SidebarProvider`,
-   * `sidebarWiring`, `AgentLoop`, `turnServices` and `ModelTurn`, because this is
-   * the one object that already reaches every path that renders a system prompt
-   * (`ModelTurn` and `PromptRun` both take it), and those four files sit at the
-   * 500-line gate this repo lints — threading one string through them would have
-   * cost three file splits for no behaviour change. The engine still renders no
-   * catalog by itself: callers pass the string into `render` as `skillsCatalog`.
-   */
+  /** Supply the per-conversation skills catalog to prompt renders. */
   setSkillsCatalogProvider(getter: SkillsCatalogGetter | undefined): void {
     this.skillsCatalogGetter = getter;
   }

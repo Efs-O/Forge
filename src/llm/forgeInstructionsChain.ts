@@ -1,39 +1,11 @@
-/**
- * Assembly and budgeting for a chain of project-instruction files.
- *
- * Split from `ForgeInstructionsLoader` on the dependency seam: everything here
- * is pure text and path arithmetic, so the precedence and budget rules can be
- * tested without a workspace, a watcher or a mocked `vscode`. The loader keeps
- * the filesystem, the caches and the warnings.
- *
- * One repository-wide `FORGE.md` had to carry rules for every package in a
- * monorepo, which is exactly the content a local 27B-class model can least
- * afford in its permanent prompt. A chain lets the repository-wide file stay
- * short while package-specific guidance appears only when work is in that part
- * of the tree.
- */
+/** Assemble ordered project-instruction files within the configured prompt budget. */
 
 import * as path from 'path';
 
-/**
- * The only project-instruction file Forge reads. `AGENTS.md` is Codex's
- * equivalent and is deliberately not a fallback: a repository with only an
- * `AGENTS.md` gets a FORGE.md from auto-create instead.
- */
+/** Project instruction filename read by Forge. */
 export const FORGE_MD = 'FORGE.md';
 
-/**
- * Total rendered budget, delimiters and markers included.
- *
- * Previously this was a per-file cap, so a chain of four files could inject
- * four times as much as the guard advertised. Counting the rendered form is
- * what makes the number mean something — at the cost of the delimiters
- * themselves consuming a little of it.
- *
- * The budget applies to the rendered chain, not each file, so adding a file
- * cannot multiply the advertised limit. This is a cost budget, not a safety
- * limit; later trimming controls per-turn cost. (see 4445c379)
- */
+/** Maximum rendered chain size, including delimiters and markers. */
 export const MAX_INSTRUCTION_BYTES = 48_000;
 
 /** Below this, a block is not worth a header; the file is marked omitted. */

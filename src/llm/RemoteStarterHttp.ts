@@ -5,23 +5,8 @@
 
 import { normalizeOpenAiCompatibleBaseUrl } from './CloudProviders';
 
-/** `http://<host>:<port the starter reported>`, same shape as
- *  `getCloudBaseUrl`: origin plus any proxy path, with no trailing `/v1`
- *  (OpenAIClient appends `/v1/chat/completions` itself).
- *
- *  The HOST is the starter that answered, not the one in `endpoint`: at home
- *  the laptop dials the LAN forwarder and away it dials the tailnet address, and
- *  a base URL built on the address that did not answer is a request to a machine
- *  it may not be able to reach. `endpoint`'s scheme, port and any proxy path are
- *  kept, because they are what this window's own OpenAIClient needs; only the
- *  port is replaced, which is the whole point of `/ensure`.
- *
- *  A pass-through entry (`sharedEndpoint`: `<starter>/<desktop model name>`)
- *  keeps the port of the starter that answered instead: its traffic goes
- *  through the starter's own port, and the port `/ensure` reports is the
- *  model's loopback port on the desktop. Swapping it in sent the laptop's chat
- *  to `<desktop>:8091/<model>/v1/chat/completions`, which 404s (third laptop
- *  run, 0.17.191).
+/** Use the responding starter host and reported port; preserve scheme and proxy path from `endpoint`.
+ * Pass-through entries keep the starter port because their model port is desktop-local.
  */
 export function baseUrlWithPort(
   endpoint: string,
@@ -84,21 +69,7 @@ export class StarterUnreachableError extends Error {
   }
 }
 
-/**
- * One POST to one starter address, and nothing else: it does not know which
- * addresses exist, never picks one and never tries another — the caller chose
- * the address. `remote` is carried so a status can be turned into a message that
- * names the model the DESKTOP knows, which is what a user has to change if the
- * two configs disagree.
- *
- * Thrown errors are typed by class because the fixes differ: a
- * `StarterHttpError` is an answer from the desktop and must be shown as written;
- * a `StarterUnreachableError` is a dead path, and only the ones whose
- * `switchRoute` is true are worth dialing a different address over. A long
- * timeout means the desktop is still working on a cold start and the other
- * configured address is the same machine, so re-choosing would only add another
- * 300 s to a start that may already be done.
- */
+/** POST only to the caller's chosen address; typed failures distinguish desktop responses from unreachable routes. */
 export async function postToStarter(
   fetchImpl: typeof fetch,
   path: string,
@@ -270,16 +241,7 @@ export function failureReasonOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-/**
- * One GET to the desktop with a deadline, shared by the two reads Connect makes
- * (`GET /models` on the starter, `GET /v1/models` on the cloud relay). It carries
- * the same rules `postToStarter` does, because they are what makes a tailnet
- * failure readable: the deadline is its own `AbortController` so a long
- * generation is never cut by it, an already-cancelled caller signal has to cut
- * the request BEFORE it leaves (`addEventListener` never fires for a signal that
- * is already done), and the caller's cancellation is passed through unchanged so
- * a Stop is reported as a cancelled read rather than as a desktop that is down.
- */
+/** GET with an independent timeout and caller cancellation preserved as cancellation. */
 async function getWithDeadline(
   fetchImpl: typeof fetch,
   url: string,
@@ -316,38 +278,14 @@ async function getWithDeadline(
   }
 }
 
-/** What `GET /models` answered: the desktop's model rows, and the shared port
- *  the pass-through serves model traffic on (`null` from a desktop build that
- *  predates the pass-through, which is what tells Connect it has to write the
- *  old direct-port shape).
- *
- * Two views of the same list, and the difference is the whole point:
- * - `models` is the filtered projection — non-object entries dropped. Every
- *   ADDITIVE caller reads it (Connect, the keeping-up notice, the check's own
- *   diagnostics): for them a row they cannot read costs them a model they did
- *   not add, which is all.
- * - `rawModels` is `body.models` exactly as the desktop sent it, junk included:
- *   `null`, a string, a row with no name. A caller that has to decide "may I act
- *   on this whole answer?" — the desktop refresh, which REMOVES entries — must
- *   read this one, because a row dropped before it arrives is invisible, and
- *   "the desktop did not mention it" reads as "that model is gone".
- */
+/** Keep filtered rows for additive callers and raw rows for refreshes that may remove entries. */
 export interface StarterModelList {
   models: Array<Record<string, unknown>>;
   rawModels: unknown[];
   sharedPort: number | null;
 }
 
-/**
- * `GET <starter>/models` — read-only: it starts nothing, loads nothing and takes
- * no lease, which is what lets this run against a sleeping desktop. The same
- * `Host`/`Origin`/content-type guards the starter applies to every route apply
- * here, and a 403 comes back as its own text because it names the fix.
- *
- * An address that answers 200 without a `models` array is reported as "not a
- * Forge model starter" — the same rule `RemoteStarterRoute`'s probe uses, so a
- * router or a port forwarder holding the desktop's address cannot pass for it.
- */
+/** Read the starter's model list without starting or loading models; reject responses without a model array. */
 export async function listStarterModels(
   fetchImpl: typeof fetch,
   starter: string,

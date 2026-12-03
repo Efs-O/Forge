@@ -87,17 +87,7 @@ async function probeStarter(
   }
 }
 
-/**
- * Choose the address to use, in config order, and report what it cost to choose
- * it. One address is returned as-is with no probe; several are probed until one
- * answers, and if none does the LAST one is handed back unprobed because its
- * `/ensure` will report its own failure.
- *
- * `urls` is never empty: `remote_start.starter` is one URL or 1-4 of them, and
- * the schema refuses an empty list.
- *
- * Throws only on the caller's abort, for the same reason `probeStarter` does.
- */
+/** Probe candidates in config order; if none answer, return the last for its `/ensure` error. */
 export async function chooseStarter(
   urls: string[],
   fetchImpl: typeof fetch,

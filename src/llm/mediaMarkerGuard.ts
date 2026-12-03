@@ -1,18 +1,6 @@
 import type { ChatMessage, ContentPart } from './types';
 
-/**
- * llama-server with an mmproj splits the prompt on its media marker and
- * expects one image per occurrence. The marker is `<__media__>` on older
- * builds and a per-process random `<__media_XXXX__>` on newer ones, published
- * in `GET /props` as `media_marker`. Once that string is in the conversation as
- * plain text — an agent that curls `/props`, reads a log, or quotes one — every
- * later request fails with HTTP 400 "Failed to tokenize prompt", and the chat
- * cannot recover because the text stays in its history.
- *
- * Breaking the marker with a zero-width space keeps the text readable and makes
- * it inert. The rewrite is deterministic, so the prompt stays byte-identical
- * round to round and the slot cache is unaffected.
- */
+/** Break literal llama-server media markers in conversation text so they cannot corrupt later multimodal prompts. */
 const MEDIA_MARKER = /<__media_(\w*_>)/g;
 const INERT = '<__media​_$1';
 
