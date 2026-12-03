@@ -348,7 +348,8 @@ if [ "$VERB" = "board" ]; then
     BOARD_ARGS=(-G -H "Authorization: Bearer $TOKEN" "${BOARD_IDENTITY[@]}")
     [ -z "$BOARD_THREAD" ] || BOARD_ARGS+=(--data-urlencode "thread=$BOARD_THREAD")
     [ -z "$BOARD_SINCE" ] || BOARD_ARGS+=(--data-urlencode "since_seq=$BOARD_SINCE")
-    curl -sS --fail-with-body "${BOARD_ARGS[@]}" "$BOARD_BASE/read" || exit 1
+    RESULT="$(curl -sS --fail-with-body "${BOARD_ARGS[@]}" "$BOARD_BASE/read")" || exit 1
+    printf '%s' "$RESULT" | node -e 'let s="";process.stdin.on("data",d=>s+=d);process.stdin.on("end",()=>process.stdout.write(JSON.parse(s).text))'
     exit 0
   fi
   if [ "$BOARD_VERB" = post ]; then

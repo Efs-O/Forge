@@ -11,7 +11,7 @@ import { AgentRoutes } from '../backend/agentRoutes';
 import { expandAlias } from '../config/ConfigResolver';
 import type { ForgeConfig } from '../config/types';
 import type { ForgeHostFacade } from '../sidebar/ForgeHostFacade';
-import type { SidebarProvider } from '../sidebar/SidebarProvider';
+import type { SidebarPromptRouter } from '../sidebar/backgroundExitNotice';
 import type { MidTurnTellDrain } from '../agent/MidTurnTellDrain';
 import type { MidTurnDrainResult } from '../agent/MidTurnInbox';
 import type { BusTurnEnd } from '../agentMesh/bus/agentInbox';
@@ -153,7 +153,11 @@ export interface AgentMessagingWiring {
 /** Mount inbox and agent messaging; defer sidebar-dependent recovery until the provider is available. */
 export function setupAgentMessaging(
   context: vscode.ExtensionContext,
-  getSidebar: () => { getHostFacade(): ForgeHostFacade; readonly tellDrain: MidTurnTellDrain },
+  getSidebar: () => {
+    getHostFacade(): ForgeHostFacade;
+    readonly tellDrain: MidTurnTellDrain;
+    deliverChatMessage: SidebarPromptRouter['deliverChatMessage'];
+  },
   getConfig: () => ForgeConfig,
   workspaceRoot: string,
   getRemoteRuntime: () => RemoteRuntime | undefined = () => undefined,
@@ -284,7 +288,7 @@ export function setupAgentMessaging(
       rememberClaudeReopen: (sessionId) => rememberClaudeReopen(context.workspaceState, sessionId),
       isFocused: () => vscode.window.state.focused,
       deliverBoardWake: (conversationId, text) =>
-        (getSidebar() as SidebarProvider)
+        getSidebar()
           .deliverChatMessage(text, conversationId)
           .then((result) => {
             if (result.kind === 'refused') throw new Error(result.error);

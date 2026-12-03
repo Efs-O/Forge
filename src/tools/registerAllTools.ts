@@ -395,6 +395,11 @@ export function registerAllTools(
         context?.conversationId
           ? messageChatTool.boardWake(target, text, context.conversationId)
           : Promise.resolve('Error: board_post requires an active chat turn.'),
+      getChatTitle: (conversationId) =>
+        messageChatSidebar?.()
+          ?.getHostFacade()
+          .status()
+          .conversations.find((conversation) => conversation.id === conversationId)?.title,
       ...(getConfig
         ? {
             notifyOwner: async (text: string) =>

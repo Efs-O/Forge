@@ -40,9 +40,18 @@ describe.skipIf(!TEST_BASH)('forge.sh board routing and wait', () => {
     const bin = path.join(root, 'bin');
     fs.mkdirSync(bin);
     fs.mkdirSync(path.join(root, 'endpoints'));
-    fs.writeFileSync(path.join(root, 'endpoint.json'), JSON.stringify({ url: 'http://primary', token: 't' }));
-    fs.writeFileSync(path.join(root, 'endpoints', 'window-1.json'), JSON.stringify({ url: 'http://window-1', token: 't', windowId: 'one' }));
-    fs.writeFileSync(path.join(root, 'endpoints', 'window-2.json'), JSON.stringify({ url: 'http://window-2', token: 't', windowId: 'two' }));
+    fs.writeFileSync(
+      path.join(root, 'endpoint.json'),
+      JSON.stringify({ url: 'http://primary', token: 't' }),
+    );
+    fs.writeFileSync(
+      path.join(root, 'endpoints', 'window-1.json'),
+      JSON.stringify({ url: 'http://window-1', token: 't', windowId: 'one' }),
+    );
+    fs.writeFileSync(
+      path.join(root, 'endpoints', 'window-2.json'),
+      JSON.stringify({ url: 'http://window-2', token: 't', windowId: 'two' }),
+    );
     fs.writeFileSync(path.join(root, 'wait-replies'), waitReplies.join('\n') + '\n');
     const curl = [
       '#!/usr/bin/env bash',
@@ -51,7 +60,7 @@ describe.skipIf(!TEST_BASH)('forge.sh board routing and wait', () => {
       'case "$URL" in',
       '  */agent/holds-link) case "$URL" in *window-2*) printf \'{"holdsChat":true}\\n\' ;; *) printf \'{"holdsChat":false}\\n\' ;; esac; printf \'\\n0.001\\n\' ;;',
       '  */agent/board/post) printf \'{"seq":1,"threadId":"t1","wake":"woken"}\\n\' ;;',
-      '  */agent/board/read) printf \'{"threads":[]}\\n\' ;;',
+      '  */agent/board/read) printf \'{"text":"Board\\\\ntext"}\\n\' ;;',
       '  */agent/board/wait-poll) N=0; [ -f "$BOARD_CURL_COUNT" ] && N="$(cat "$BOARD_CURL_COUNT")"; N=$((N + 1)); printf \'%s\' "$N" > "$BOARD_CURL_COUNT"; sed -n "${N}p" "$BOARD_WAIT_REPLIES" ;;',
       'esac',
     ].join('\n');
@@ -62,7 +71,7 @@ describe.skipIf(!TEST_BASH)('forge.sh board routing and wait', () => {
       '  case "$url" in',
       '    */agent/holds-link) case "$url" in *window-2*) printf \'{"holdsChat":true}\\n\' ;; *) printf \'{"holdsChat":false}\\n\' ;; esac; printf \'\\n0.001\\n\' ;;',
       '    */agent/board/post) printf \'{"seq":1,"threadId":"t1","wake":"woken"}\\n\' ;;',
-      '    */agent/board/read) printf \'{"threads":[]}\\n\' ;;',
+      '    */agent/board/read) printf \'{"text":"Board\\\\ntext"}\\n\' ;;',
       '    */agent/board/wait-poll) N=0; [ -f "$BOARD_CURL_COUNT" ] && N="$(cat "$BOARD_CURL_COUNT")"; N=$((N + 1)); printf \'%s\' "$N" > "$BOARD_CURL_COUNT"; sed -n "${N}p" "$BOARD_WAIT_REPLIES" ;;',
       '  esac',
       '}',
@@ -71,11 +80,14 @@ describe.skipIf(!TEST_BASH)('forge.sh board routing and wait', () => {
     ].join('\n');
     fs.writeFileSync(path.join(root, 'forge.sh'), `${prelude}\n${CLIENT_SCRIPT}`);
     fs.writeFileSync(path.join(bin, 'curl'), curl);
-    fs.writeFileSync(path.join(bin, 'date'), [
-      '#!/usr/bin/env bash',
-      'N=0; [ -f "$BOARD_DATE_COUNT" ] && N="$(cat "$BOARD_DATE_COUNT")"; N=$((N + 1)); printf \'%s\' "$N" > "$BOARD_DATE_COUNT"',
-      '[ "${FAKE_TIMEOUT:-}" = 1 ] && [ "$N" -gt 2 ] && echo 1600 || echo 1000',
-    ].join('\n'));
+    fs.writeFileSync(
+      path.join(bin, 'date'),
+      [
+        '#!/usr/bin/env bash',
+        'N=0; [ -f "$BOARD_DATE_COUNT" ] && N="$(cat "$BOARD_DATE_COUNT")"; N=$((N + 1)); printf \'%s\' "$N" > "$BOARD_DATE_COUNT"',
+        '[ "${FAKE_TIMEOUT:-}" = 1 ] && [ "$N" -gt 2 ] && echo 1600 || echo 1000',
+      ].join('\n'),
+    );
     fs.writeFileSync(path.join(bin, 'sleep'), '#!/usr/bin/env bash\nexit 0\n');
     for (const name of ['curl', 'date', 'sleep']) fs.chmodSync(path.join(bin, name), 0o755);
     const env = {
@@ -93,20 +105,42 @@ describe.skipIf(!TEST_BASH)('forge.sh board routing and wait', () => {
   it('routes a chat post to its holding window and read to endpoint.json', () => {
     const fixture = shellFixture();
     try {
-      const post = spawnSync(TEST_BASH!, [path.join(fixture.root, 'forge.sh'), 'board', 'post', 'claude', '--new', 'hello', '--to', 'chat-7'], {
-        cwd: fixture.root,
-        encoding: 'utf8',
-        env: fixture.env,
-      });
+      const post = spawnSync(
+        TEST_BASH!,
+        [
+          path.join(fixture.root, 'forge.sh'),
+          'board',
+          'post',
+          'claude',
+          '--new',
+          'hello',
+          '--to',
+          'chat-7',
+        ],
+        {
+          cwd: fixture.root,
+          encoding: 'utf8',
+          env: fixture.env,
+        },
+      );
       expect(post.status, post.stderr).toBe(0);
-      expect(fs.readFileSync(path.join(fixture.root, 'curl.log'), 'utf8')).toContain('http://window-2/agent/board/post');
-      const read = spawnSync(TEST_BASH!, [path.join(fixture.root, 'forge.sh'), 'board', 'read', 'claude'], {
-        cwd: fixture.root,
-        encoding: 'utf8',
-        env: fixture.env,
-      });
+      expect(fs.readFileSync(path.join(fixture.root, 'curl.log'), 'utf8')).toContain(
+        'http://window-2/agent/board/post',
+      );
+      const read = spawnSync(
+        TEST_BASH!,
+        [path.join(fixture.root, 'forge.sh'), 'board', 'read', 'claude'],
+        {
+          cwd: fixture.root,
+          encoding: 'utf8',
+          env: fixture.env,
+        },
+      );
       expect(read.status).toBe(0);
-      expect(fs.readFileSync(path.join(fixture.root, 'curl.log'), 'utf8')).toContain('http://primary/agent/board/read');
+      expect(read.stdout.replace(/\r\n/gu, '\n')).toBe('Board\ntext');
+      expect(fs.readFileSync(path.join(fixture.root, 'curl.log'), 'utf8')).toContain(
+        'http://primary/agent/board/read',
+      );
     } finally {
       fs.rmSync(fixture.root, { recursive: true, force: true });
     }
@@ -120,22 +154,30 @@ describe.skipIf(!TEST_BASH)('forge.sh board routing and wait', () => {
     ];
     const fixture = shellFixture(replies);
     try {
-      const result = spawnSync(TEST_BASH!, [path.join(fixture.root, 'forge.sh'), 'board', 'wait', 'claude', '--after', '0', '1'], {
-        cwd: fixture.root,
-        encoding: 'utf8',
-        env: fixture.env,
-      });
+      const result = spawnSync(
+        TEST_BASH!,
+        [path.join(fixture.root, 'forge.sh'), 'board', 'wait', 'claude', '--after', '0', '1'],
+        {
+          cwd: fixture.root,
+          encoding: 'utf8',
+          env: fixture.env,
+        },
+      );
       expect(result.status, result.stderr).toBe(0);
       expect(result.stdout).toContain('created-later');
       expect(result.stdout).toContain('new idea');
 
       fs.writeFileSync(path.join(fixture.root, 'curl.count'), '');
       fs.writeFileSync(path.join(fixture.root, 'date.count'), '');
-      const timeout = spawnSync(TEST_BASH!, [path.join(fixture.root, 'forge.sh'), 'board', 'wait', 'claude', '1'], {
-        cwd: fixture.root,
-        encoding: 'utf8',
-        env: { ...fixture.env, FAKE_TIMEOUT: '1' },
-      });
+      const timeout = spawnSync(
+        TEST_BASH!,
+        [path.join(fixture.root, 'forge.sh'), 'board', 'wait', 'claude', '1'],
+        {
+          cwd: fixture.root,
+          encoding: 'utf8',
+          env: { ...fixture.env, FAKE_TIMEOUT: '1' },
+        },
+      );
       expect(timeout.status).toBe(124);
     } finally {
       fs.rmSync(fixture.root, { recursive: true, force: true });

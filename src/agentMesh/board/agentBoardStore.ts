@@ -3,7 +3,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { randomUUID } from 'crypto';
 import { z } from 'zod';
-import { acquireLock, releaseLock } from '../state/lock';
+import { acquireLock, LockTimeoutError, releaseLock } from '../state/lock';
 import { getHostIdentity, type HostLivenessDeps } from '../state/hostIdentity';
 import { readTolerantNdjson } from '../../util/ndjsonTolerantRead';
 import { gitRoots } from '../../util/workFolderValidation';
@@ -75,6 +75,7 @@ export interface AgentBoardStoreOptions extends HostLivenessDeps {
   board: string;
   now?: () => number;
   lockTimeoutMs?: number;
+  sizeWarningBytes?: number;
 }
 
 /** Durable board event store. Reads are stat-cached; appends serialize in-process and across hosts. */
@@ -82,8 +83,10 @@ export class AgentBoardStore {
   readonly logPath: string;
   readonly lockPath: string;
   readonly board: string;
+  readonly sizeWarningBytes: number | undefined;
   constructor(private readonly options: AgentBoardStoreOptions) {
     this.board = options.board;
+    this.sizeWarningBytes = options.sizeWarningBytes ?? 32 * 1024 * 1024;
     const root = options.root ?? path.join(os.homedir(), '.forge', 'agent-bus');
     this.logPath = path.join(root, 'board.ndjson');
     this.lockPath = path.join(root, 'board.lock');
@@ -102,6 +105,15 @@ export class AgentBoardStore {
     const events = readTolerantNdjson(this.logPath, parseEvent, (event) => event.eventId);
     caches.set(this.logPath, { mtimeMs: stat.mtimeMs, size: stat.size, events });
     return events;
+  }
+
+  fileSizeBytes(): number {
+    try {
+      return fs.statSync(this.logPath).size;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return 0;
+      throw error;
+    }
   }
 
   readThreads(): AgentBoardThread[] {
@@ -142,8 +154,9 @@ export class AgentBoardStore {
           this.options,
           Date.now() + (this.options.lockTimeoutMs ?? 5_000),
         );
-      } catch {
-        throw new Error('board is busy; try again');
+      } catch (error) {
+        if (error instanceof LockTimeoutError) throw new Error('board is busy; try again');
+        throw error;
       }
       try {
         const existing = readTolerantNdjson(this.logPath, parseEvent, (event) => event.eventId);

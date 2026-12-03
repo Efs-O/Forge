@@ -1,11 +1,14 @@
 import type * as http from 'http';
-import { randomUUID } from 'crypto';
 import { sendJson } from './controlHttp';
 import type { AgentRoutesDeps } from './agentRoutesDeps';
 import { AgentRouteHttpError } from './agentRouteFields';
 import { parseAgentSender } from './agentSenderParsing';
 import type { AgentBoardEvent } from '../agentMesh/board/agentBoardStore';
-import { MAX_INBOUND_CHARS } from '../agentMesh/bus/busContent';
+import {
+  missingAgentBoardThreadMessage,
+  postToAgentBoard,
+} from '../agentMesh/board/agentBoardPost';
+import { renderThreadList, renderThreadPage } from '../agentMesh/board/agentBoardRead';
 
 /** CLI-facing board endpoints. Owner writes remain panel-only and in-process. */
 export async function handleAgentBoardRoute(
@@ -33,114 +36,54 @@ export async function handleAgentBoardRoute(
     if (route === '/agent/board/post') {
       if (req.method !== 'POST') throw new AgentRouteHttpError(405, 'POST only');
       const requestedThread = typeof fields['thread'] === 'string' ? fields['thread'] : undefined;
-      const all = store.readEvents();
-      const currentThreads = store.readThreads();
-      if (
-        requestedThread &&
-        all.some((event) => event.threadId === requestedThread && event.board !== store.board)
-      ) {
-        throw new AgentRouteHttpError(
-          400,
-          `thread ${requestedThread} belongs to another repository's board`,
-        );
-      }
-      const existing = requestedThread
-        ? currentThreads.find((thread) => thread.id === requestedThread)
-        : undefined;
-      if (requestedThread && !existing)
-        throw new AgentRouteHttpError(
-          400,
-          `no board thread ${requestedThread} on this board (threads: ${currentThreads.length})`,
-        );
-      if (existing?.state === 'closed')
-        throw new AgentRouteHttpError(400, `thread ${requestedThread} is closed; start a new one`);
-      const title =
-        typeof fields['title'] === 'string'
-          ? fields['title'].replace(/[\r\n\t]/gu, ' ').trim()
-          : undefined;
+      const title = typeof fields['title'] === 'string' ? fields['title'] : undefined;
       const body = typeof fields['body'] === 'string' ? fields['body'] : '';
       if (!body) throw new AgentRouteHttpError(400, 'body is required');
-      if (body.length > MAX_INBOUND_CHARS)
-        throw new AgentRouteHttpError(400, `body is ${body.length} characters; the limit is 16000`);
-      if (!requestedThread && !title)
-        throw new AgentRouteHttpError(400, 'title is required to start a thread');
-      if (
-        !requestedThread &&
-        currentThreads.filter((thread) => thread.state === 'open').length >= 50
-      )
-        throw new AgentRouteHttpError(400, 'this board has 50 open threads; close one first');
-      const threadId = requestedThread ?? randomUUID();
       const target = typeof fields['to'] === 'string' ? fields['to'] : undefined;
-      if (target === from.id || target === from.name)
-        throw new AgentRouteHttpError(
-          400,
-          'to names yourself; leave it out or name another participant',
-        );
-      const recentPosts = (existing?.events ?? []).filter(
-        (event) =>
-          event.ts >= Date.now() - 3_600_000 && (event.kind === 'start' || event.kind === 'post'),
+      const result = await postToAgentBoard(
+        store,
+        {
+          ...(requestedThread ? { thread: requestedThread } : {}),
+          ...(title !== undefined ? { title } : {}),
+          body,
+          ...(target ? { to: target } : {}),
+          from,
+        },
+        {
+          ...(deps.notifyOwner
+            ? { notifyOwner: (text: string) => deps.notifyOwner!('agent-board', text) }
+            : {}),
+          wake: async (chatId, text) => {
+            if (deps.chatClosed?.(chatId)) return `chat ${chatId} is closed; not woken`;
+            if (!deps.holdsChat?.(chatId))
+              return `chat ${chatId} is not open in any window; not woken`;
+            if (!deps.deliverBoardWake) return 'not woken (chat delivery is unavailable)';
+            await deps.deliverBoardWake(chatId, text);
+            return 'woken';
+          },
+        },
       );
-      if (requestedThread && recentPosts.length >= 200)
-        throw new AgentRouteHttpError(
-          400,
-          `thread ${requestedThread} has 200 posts in the last hour; wait or start a new thread`,
-        );
-      const event = await store.append({
-        threadId,
-        from,
-        kind: requestedThread ? 'post' : 'start',
-        ...(title ? { title } : {}),
-        body,
-        ...(target ? { to: target } : {}),
+      if (!result.ok) throw new AgentRouteHttpError(400, result.error);
+      return sendJson(res, 200, {
+        seq: result.event.seq,
+        threadId: result.threadId,
+        wake: result.wake.trim() || 'not woken',
       });
-      let wake = 'not woken';
-      if (target === 'owner') {
-        const ownerNotices = (existing?.events ?? []).filter(
-          (item) => item.to === 'owner' && item.ts >= Date.now() - 10 * 60_000,
-        );
-        if (ownerNotices.length === 0 && deps.notifyOwner) {
-          const notice = await deps.notifyOwner(
-            'agent-board',
-            `Agent board: ${title ?? existing?.title ?? ''} — ${from.name}: ${body.slice(0, 300)}`,
-          );
-          wake = notice.kind === 'queued' ? 'owner notified' : `not notified (${notice.error})`;
-        } else wake = 'owner notification rate limited';
-      } else if (target && /^(claude|codex|copilot|antigravity):/u.test(target)) {
-        wake = `${target.split(':')[0]} is not pushed; it sees this with forge.sh board wait`;
-      } else if (target) {
-        const recentWakes = (existing?.events ?? []).filter(
-          (item) => item.to === target && item.ts >= Date.now() - 3_600_000,
-        );
-        if (recentWakes.length >= 20) wake = 'posted; not woken (wake limit for this thread)';
-        else if (deps.chatClosed?.(target)) wake = `chat ${target} is closed; not woken`;
-        else if (!deps.holdsChat?.(target))
-          wake = `chat ${target} is not open in any window; not woken`;
-        else {
-          try {
-            await deps.deliverBoardWake?.(
-              target,
-              `New post in board thread "${title ?? existing?.title ?? ''}" (${threadId}) from ${from.name}. Read it with board_read (load_tool_group agents first if it is not loaded).`,
-            );
-            wake = 'woken';
-          } catch (error) {
-            wake = `not woken (${error instanceof Error ? error.message : String(error)})`;
-          }
-        }
-      }
-      return sendJson(res, 200, { seq: event.seq, threadId, wake });
     }
     if (route === '/agent/board/read') {
       if (req.method !== 'GET') throw new AgentRouteHttpError(405, 'GET only');
       const threadId = typeof fields['thread'] === 'string' ? fields['thread'] : undefined;
       const since = Number(fields['since_seq']);
-      const events = store
-        .readEvents()
-        .filter(
-          (event) => event.board === store.board && (!threadId || event.threadId === threadId),
-        );
+      const budget = 24_000;
+      if (!threadId)
+        return sendJson(res, 200, { text: renderThreadList(store.readThreads(), budget) });
+      const found = store.readThread(threadId);
+      if (!found)
+        return sendJson(res, 200, {
+          text: missingAgentBoardThreadMessage(threadId, store.readThreads().length),
+        });
       return sendJson(res, 200, {
-        threads: threadId ? undefined : store.readThreads(),
-        events: Number.isFinite(since) ? events.filter((event) => event.seq > since) : events,
+        text: renderThreadPage(found, Number.isFinite(since) ? since : undefined, budget),
       });
     }
     if (route === '/agent/board/wait-poll') {

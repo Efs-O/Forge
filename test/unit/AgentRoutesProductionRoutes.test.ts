@@ -4,9 +4,14 @@ import * as os from 'os';
 import * as path from 'path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { busPaths, type BusPaths } from '../../src/agentMesh/bus/agentBus';
+import { agentBoardKey } from '../../src/agentMesh/board/agentBoardStore';
 import { CLIENT_SCRIPT } from '../../src/agentMesh/bus/busContent';
 import { BusTurnWatch } from '../../src/agentMesh/bus/busTurnWatch';
-import { appendEvent, EXCHANGES_LOG_NAME, type ExchangeLogPaths } from '../../src/agentMesh/state/exchangeLog';
+import {
+  appendEvent,
+  EXCHANGES_LOG_NAME,
+  type ExchangeLogPaths,
+} from '../../src/agentMesh/state/exchangeLog';
 import { verdictArtifactPath } from '../../src/agentMesh/state/verdictArtifact';
 import { AgentRoutes } from '../../src/backend/agentRoutes';
 import { listenLoopback } from '../support/listenLoopback';
@@ -16,10 +21,7 @@ import { PendingAgentReplies } from '../../src/agentMesh/links/pendingAgentRepli
 import type { AskAgentRuntime } from '../../src/agentMesh/links/askAgentService';
 import type { ForgeConfig } from '../../src/config/types';
 import type { ForgeHostFacade } from '../../src/sidebar/ForgeHostFacade';
-import {
-  buildAgentRouteDeps,
-  type AgentRouteDepsHosts,
-} from '../../src/vscode/agentRouteDeps';
+import { buildAgentRouteDeps, type AgentRouteDepsHosts } from '../../src/vscode/agentRouteDeps';
 
 /**
  * The routes a Forge window actually registers, checked against what the client
@@ -129,7 +131,11 @@ const ROUTE_FOR_VERB: Record<
     ].join('&'),
     form: true,
   },
-  status: { method: 'GET', path: '/agent/status', query: `?from=codex&kind=codex&sessionId=${CODEX_SESSION}` },
+  status: {
+    method: 'GET',
+    path: '/agent/status',
+    query: `?from=codex&kind=codex&sessionId=${CODEX_SESSION}`,
+  },
   steer: {
     method: 'POST',
     path: '/agent/message',
@@ -137,8 +143,16 @@ const ROUTE_FOR_VERB: Record<
     body: 'do this instead',
   },
   stop: { method: 'POST', path: '/agent/stop', query: '?from=codex', body: '' },
-  view: { method: 'GET', path: '/agent/view', query: `?from=codex&kind=codex&sessionId=${CODEX_SESSION}` },
-  wait: { method: 'GET', path: '/agent/status', query: `?from=codex&kind=codex&sessionId=${CODEX_SESSION}` },
+  view: {
+    method: 'GET',
+    path: '/agent/view',
+    query: `?from=codex&kind=codex&sessionId=${CODEX_SESSION}`,
+  },
+  wait: {
+    method: 'GET',
+    path: '/agent/status',
+    query: `?from=codex&kind=codex&sessionId=${CODEX_SESSION}`,
+  },
   who: { method: 'GET', path: '/agent/who' },
 };
 
@@ -216,14 +230,17 @@ describe('the routes a production window registers', () => {
    *  first guard and the interrupt that the final check must not skip. */
   let closedForTarget = false;
   let idleForTarget = false;
-  const claudeBLink = { ...links.claude, sessionId: CLAUDE_SESSION_B, title: 'Claude B', lastUsedAt: 3 };
+  const claudeBLink = {
+    ...links.claude,
+    sessionId: CLAUDE_SESSION_B,
+    title: 'Claude B',
+    lastUsedAt: 3,
+  };
   const newChatLink = { ...links.claude, lastUsedAt: 2 };
   const fakeFacade = {
     status: () => ({
       activeConversationId: runningNewChat ? 'new-chat' : 'c1',
-      streamingConversationIds: idleForTarget
-        ? []
-        : [runningNewChat ? 'new-chat' : 'c1'],
+      streamingConversationIds: idleForTarget ? [] : [runningNewChat ? 'new-chat' : 'c1'],
       conversations: twoClaudeChats
         ? [
             { id: 'claude-a', title: 'Untitled A', updatedAt: 2, activeModel: 'alpha' },
@@ -243,10 +260,10 @@ describe('the routes a production window registers', () => {
         : closedForTarget
           ? ([] as { id: string; title: string; updatedAt: number; activeModel: string }[])
           : [
-        runningNewChat
-          ? { id: 'new-chat', title: 'Untitled chat', updatedAt: 3, activeModel: 'alpha' }
-          : { id: 'c1', title: 'codex: task', updatedAt: 2, activeModel: 'alpha' },
-      ],
+              runningNewChat
+                ? { id: 'new-chat', title: 'Untitled chat', updatedAt: 3, activeModel: 'alpha' }
+                : { id: 'c1', title: 'codex: task', updatedAt: 2, activeModel: 'alpha' },
+            ],
       requestChains: targetChainEpoch
         ? [
             {
@@ -287,12 +304,11 @@ describe('the routes a production window registers', () => {
         ? links.claude
         : twoClaudeChats && kind === 'claude' && conversationId === 'claude-b'
           ? claudeBLink
-          :
-      conversationId === 'new-chat' && kind === 'claude'
-        ? newChatLink
-        : conversationId === 'c1'
-          ? links[kind]
-          : undefined,
+          : conversationId === 'new-chat' && kind === 'claude'
+            ? newChatLink
+            : conversationId === 'c1'
+              ? links[kind]
+              : undefined,
     askAgent,
     showConversationNotice: vi.fn(),
     contextBudget: () => ({ used: 1_000, max: 8_000 }),
@@ -324,7 +340,12 @@ describe('the routes a production window registers', () => {
   function hosts(): AgentRouteDepsHosts {
     return {
       getFacade: () => fakeFacade,
-      getConfig: () => ({ models: [{ name: 'alpha' }], profiles: {}, agent_bus: { enabled: true } }) as ForgeConfig,
+      getConfig: () =>
+        ({
+          models: [{ name: 'alpha' }],
+          profiles: {},
+          agent_bus: { enabled: true },
+        }) as ForgeConfig,
       workspaceRoot: workspace,
       home,
       inbox: {
@@ -485,6 +506,30 @@ describe('the routes a production window registers', () => {
     }
   });
 
+  it('budgets CLI thread reads at 24,000 characters and includes the skipped-range hint', async () => {
+    const boardPath = path.join(paths.root, 'board.ndjson');
+    const board = await agentBoardKey(workspace);
+    const events = [1, 2, 3].map((seq) => ({
+      seq,
+      eventId: `budget-${seq}`,
+      ts: seq,
+      board,
+      threadId: 'budget-thread',
+      from: { kind: 'cli_agent', id: `codex:${CODEX_SESSION}`, name: 'codex' },
+      kind: seq === 1 ? 'start' : 'post',
+      ...(seq === 1 ? { title: 'Budget' } : {}),
+      body: 'x'.repeat(13_000),
+    }));
+    fs.writeFileSync(boardPath, `${events.map((event) => JSON.stringify(event)).join('\n')}\n`);
+    const response = await fetch(
+      `${base}/agent/board/read?kind=codex&sessionId=${CODEX_SESSION}&cwd=${encodeURIComponent(workspace)}&thread=budget-thread`,
+      { headers: { Authorization: `Bearer ${token}` } },
+    );
+    const result = (await response.json()) as { text: string };
+    expect(result.text.length).toBeLessThanOrEqual(24_000);
+    expect(result.text).toContain('posts 2-3 not shown; read them with since_seq:1');
+  });
+
   it('delivers a CLI board wake without creating an agent exchange', async () => {
     const before = fs.readFileSync(logPaths.log, 'utf8').trim().split('\n').length;
     const linked = fakeFacade.getAgentLink?.('c1', 'codex');
@@ -620,10 +665,9 @@ describe('the routes a production window registers', () => {
       const response = await call(verb, request);
       const error = typeof response.body['error'] === 'string' ? response.body['error'] : '';
       expect(error, `${verb}: ${error}`).not.toMatch(/^no route for/u);
-      expect(
-        [200, 202, 400, 409, 502],
-        `${verb} answered ${response.status} ${error}`,
-      ).toContain(response.status);
+      expect([200, 202, 400, 409, 502], `${verb} answered ${response.status} ${error}`).toContain(
+        response.status,
+      );
     }
     expect(cancelled).toContain('c1'); // `stop` reached the addressed chat
     expect(interrupted).toContain('c1'); // `steer` reached it too
@@ -873,14 +917,11 @@ describe('the routes a production window registers', () => {
     // A steer needs the session, not a name: with no sender there is no chat
     // whose in-flight request could be withdrawn, so it is refused outright
     // instead of being queued behind the request it was meant to replace.
-    const nameOnly = await fetch(
-      `${base}/agent/message?from=codex&to=claude&priority=steer`,
-      {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'text/plain' },
-        body: 'do this instead',
-      },
-    );
+    const nameOnly = await fetch(`${base}/agent/message?from=codex&to=claude&priority=steer`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'text/plain' },
+      body: 'do this instead',
+    });
     expect(nameOnly.status).toBe(400);
     expect((await nameOnly.json()).error).toContain('no relay available');
   });
@@ -924,9 +965,7 @@ describe('the routes a production window registers', () => {
     // The accepted message has left the inbox, so neither the transcript nor
     // queue identifies it; the persisted session link is the remaining owner.
     runningNewChat = true;
-    rebuildIndex([
-      { id: 'new-chat', title: 'Untitled chat', agentLinks: { claude: newChatLink } },
-    ]);
+    rebuildIndex([{ id: 'new-chat', title: 'Untitled chat', agentLinks: { claude: newChatLink } }]);
 
     const status = await fetch(`${base}/agent/status?from=claude`, {
       headers: { Authorization: `Bearer ${token}` },
@@ -945,9 +984,7 @@ describe('the routes a production window registers', () => {
     });
     expect(who.status).toBe(200);
     expect(await who.json()).toMatchObject({
-      participants: [
-        expect.objectContaining({ session: 'claude · Claude', attachment: 'linked' }),
-      ],
+      participants: [expect.objectContaining({ session: 'claude · Claude', attachment: 'linked' })],
     });
   });
 
@@ -966,17 +1003,26 @@ describe('the routes a production window registers', () => {
     for (const endpoint of ['status', 'view'] as const) {
       const a = await read(endpoint, CLAUDE_SESSION);
       expect(a.status).toBe(200);
-      expect(await a.text()).toContain(endpoint === 'status' ? 'Untitled A · claude-a' : 'No answers');
+      expect(await a.text()).toContain(
+        endpoint === 'status' ? 'Untitled A · claude-a' : 'No answers',
+      );
       const b = await read(endpoint, CLAUDE_SESSION_B);
       expect(b.status).toBe(200);
-      expect(await b.text()).toContain(endpoint === 'status' ? 'Untitled B · claude-b' : 'No answers');
+      expect(await b.text()).toContain(
+        endpoint === 'status' ? 'Untitled B · claude-b' : 'No answers',
+      );
       const legacy = await read(endpoint);
       expect(legacy.status).toBe(200);
-      expect(await legacy.text()).toContain(endpoint === 'status' ? 'Untitled B · claude-b' : 'No answers');
+      expect(await legacy.text()).toContain(
+        endpoint === 'status' ? 'Untitled B · claude-b' : 'No answers',
+      );
     }
-    const mismatch = await fetch(`${base}/agent/status?from=codex&kind=claude&sessionId=${CLAUDE_SESSION}`, {
-      headers: { Authorization: `Bearer ${token}` },
-    });
+    const mismatch = await fetch(
+      `${base}/agent/status?from=codex&kind=claude&sessionId=${CLAUDE_SESSION}`,
+      {
+        headers: { Authorization: `Bearer ${token}` },
+      },
+    );
     expect(mismatch.status).toBe(400);
   });
 
