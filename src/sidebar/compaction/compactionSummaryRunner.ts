@@ -14,15 +14,8 @@ import type { PlanItem } from '../conversation/sessionTypes';
 
 const REPLACEMENT_DELIMITER_RESERVE_CHARS = 256;
 
-/**
- * Output room past the token equivalent of the character allowance.
- *
- * A cap equal to the allowance turned every overshoot into
- * finish_reason=length, so the cut in fitSummaryToChars never ran: a model
- * asked for 75% of the allowance wrote between 66% and 94% of it on the same
- * prompt, and the prompt cannot steer that. The extra room lets it finish and
- * the cut trim the result. It is bounded by the window share so a small
- * window does not lose its transcript source to output it rarely uses.
+/** Reserve output room beyond the character allowance so fitting can trim completed output.
+ * Bound reserve by the window share to preserve transcript source in small contexts.
  */
 const OUTPUT_HEADROOM_SHARE = 0.5;
 const OUTPUT_HEADROOM_MIN_TOKENS = 4000;

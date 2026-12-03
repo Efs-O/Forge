@@ -19,17 +19,8 @@ import {
   type CompactionState,
 } from './compactionTypes';
 
-/**
- * Where the resume guidance lives.
- *
- * Not in `RESUME_PROMPT`: that is a neutral protocol trigger, and forceful
- * wording there drifted because the missing state was structural. This text sits
- * beside the state it talks about.
- *
- * Deliberately not a blanket "trust everything": the ledger distinguishes `ok`,
- * `failed` and `unknown` precisely so an agent can check the doubtful thing and
- * only that. It also does not forbid re-reading a file before editing it —
- * that is ordinary care, not repeated work.
+/** Keep resume guidance beside the recorded state it describes, not in the neutral protocol trigger.
+ * Distinguish `ok`, `failed`, and `unknown`; do not forbid ordinary pre-edit reads.
  */
 const SUMMARY_PREAMBLE =
   'Compacted replacement context. Continue the same conversation and active task from ' +
@@ -150,17 +141,8 @@ export function compactionWindowStart(compaction: CompactionState | undefined): 
   return compaction?.summary ? Math.max(0, compaction.fromIndex) : 0;
 }
 
-/**
- * The window a state would produce, built unconditionally.
- *
- * Separate from `applyCompactionWindow` because that function treats a state
- * with no summary as "not compacted yet" and hands back the whole transcript —
- * correct at request time, and wrong for measurement. `runCompaction`'s floor
- * check measures a candidate carrying a deliberately EMPTY summary (the
- * cheapest state that could exist), and routing that through the short-circuit
- * made the floor equal the uncompacted size on every conversation. The guard
- * then refused every compaction above `MIN_WINDOW_CHARS_FOR_FIT_GUARD` with
- * two identical numbers — the ~300,876 vs ~300,876 shape.
+/** Build the window unconditionally for measurement, including an empty-summary candidate.
+ * `applyCompactionWindow` instead returns the full transcript when no summary exists.
  */
 function buildCompactionWindow(
   messages: ChatMessage[],
@@ -177,16 +159,8 @@ function buildCompactionWindow(
   return [...replacementHostMessages(compaction), ...tail.slice(start)];
 }
 
-/**
- * Rough size of one message, in characters.
- *
- * Counts what the earlier tail-cost helper skipped and then reported as zero:
- * tool-call names and arguments, and non-string content parts. A compaction
- * that looked like a reduction while the retained tail carried a megabyte of
- * tool arguments was measuring only half the request.
- *
- * Characters, not tokens, and deliberately labelled an estimate everywhere it
- * surfaces — the exact count belongs to the server that tokenises the request.
+/** Estimate a message's character size, including tool calls and non-string content parts.
+ * This is not a token count; exact usage belongs to the inference server.
  */
 export function messageCostChars(message: ChatMessage): number {
   let cost = message.role.length;

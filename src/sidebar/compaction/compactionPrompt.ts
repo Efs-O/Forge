@@ -1,13 +1,5 @@
-/**
- * Building the summarization request, and judging what comes back.
- *
- * Split out of `CompactionService.ts` for the file-size limit; that file owns
- * WHEN a compaction runs and what is done with the result, this one owns the
- * text going in and the text coming out; `compactionSummarySource.ts` formats
- * and cuts the transcript inside it. `compactionWindow.ts` owns applying a
- * recorded result at request time, and `compactionLedger.ts` owns the
- * host-recorded facts appended to the summary — nothing model-authored lives
- * there, and nothing deterministic lives here.
+/** Build the summarization request and validate its response.
+ * `compactionSummarySource.ts` prepares input; `compactionWindow.ts` applies the result.
  */
 
 import type { ChatMessage } from '../../llm/types';
@@ -195,16 +187,8 @@ function joinWithCap(sections: readonly SummarySection[], cap: number, all: bool
     .join('');
 }
 
-/**
- * Cut an over-long summary down to `maxChars` instead of refusing it.
- *
- * The output cap is sized at 2.5 characters per token, so it cannot stop a
- * model writing prose at 4 per token from passing the character ceiling, and
- * models do not count characters. Refusing then threw away a usable summary
- * and kept a window that was already over its threshold. Every section keeps
- * its heading; the longest bodies are cut to one shared length, with Goal and
- * Next kept whole unless the others cannot make room. Returns undefined only
- * when the headings alone do not fit.
+/** Trim overlong summaries to `maxChars`, preserving headings and prioritizing Goal and Next.
+ * Return undefined only when headings alone exceed the limit.
  */
 export function fitSummaryToChars(summary: string, maxChars: number): string | undefined {
   const text = summary.trim();
@@ -232,15 +216,8 @@ export const LENGTH_CUT_MARKER =
 /** Less body than this in the cut section means it was barely started. */
 const MIN_CUT_SECTION_BODY_CHARS = 40;
 
-/**
- * Keep a summary the output cap ended mid-write, when it is complete enough.
- *
- * Kept only when every required heading is present, so the cut fell in the
- * last section (Reference, in the prompt's order), and that section has real
- * body. The unfinished last line is dropped, an open code fence is closed, the
- * cut is marked so the resumed agent treats that section as partial, and the
- * result is fitted to `maxChars` like any other summary. Returns undefined
- * when the text is not worth keeping; the caller then reports the failure.
+/** Keep a capped summary only when all required headings and a nonempty final section exist.
+ * Drop the partial last line, close open fences, mark the cut, and refit to `maxChars`.
  */
 export function salvageCutSummary(partial: string, maxChars: number): string | undefined {
   const lineEnd = partial.lastIndexOf('\n');

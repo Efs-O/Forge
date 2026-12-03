@@ -1,19 +1,5 @@
-/**
- * The deterministic half of a compaction summary.
- *
- * `compactionPrompt.ts` owns the text sent to the summarizer and the judgement
- * of what comes back; this file owns the facts that need no model at all: what
- * the agent actually did, read off the tool calls. It is rendered under a
- * header saying Forge recorded it, which is the entire reason a resumed agent
- * trusts it without re-verifying — so everything here must be true or absent,
- * never optimistic.
- *
- * Deliberately dependency-free: no `vscode`, no child processes, nothing but
- * the messages passed in. `repoSnapshot.ts` owns the half that must shell out.
- *
- * Measured on session 39c9bf42: two of six changed files never reached the
- * model because the summary source cap dropped them, so no summarizer could
- * have named them. This block is derived from ALL the summarized messages.
+/** Deterministic compaction facts are derived from tool calls and must be true or omitted.
+ * This module is dependency-free; `repoSnapshot.ts` owns facts requiring a shell call.
  */
 
 import type { ChatMessage } from '../../llm/types';
@@ -263,40 +249,16 @@ function lastExitCode(result: string): string | undefined {
   return last;
 }
 
-/**
- * Command output is the host's only evidence for work done outside the
- * workspace (model downloads, installers, service setup, and similar). Keep
- * the small, concrete lines that name such work instead of asking a later
- * summarizer to rediscover them in a multi-megabyte tool result.
- *
- * This is deliberately evidence, not an inferred claim: Forge repeats the
- * command's own output verbatim-ish and separately records its exit status.
- * A command that merely echoes "installed" is therefore not upgraded into a
- * host assertion that an installation exists.
+/** Preserve concrete command output as evidence of external work; do not infer success from it.
+ * Record exit status separately, so a printed claim like "installed" is not host verification.
  */
 const DURABLE_OUTPUT_LINE =
   /\b(?:download(?:ed|ing)?|install(?:ed|ing)?|uninstall(?:ed|ing)?|saved|wrote|created|copied|extracted|verified|available|present|removed|deleted|complete(?:d)?|success(?:fully)?|exists?)\b|(?:[A-Za-z]:[\\/]|\/[\w.-]+\/)/i;
 const COMMAND_EVIDENCE_MAX_LINES = 2;
 const COMMAND_EVIDENCE_LINE_MAX_CHARS = 220;
 
-/**
- * Stable identity for a command, derived from the call, never from its output.
- *
- * Two defects this replaces, both of which corrupted the ledger's merge:
- *
- *  - Keying on the first absolute path *mentioned in the output* made distinct
- *    operations share an identity. A `cargo build` that wrote `target/app.exe`
- *    and a later `ls target/app.exe` that merely observed it collapsed into one
- *    entry, and the observation — which built nothing — superseded the build.
- *    Output naming a path is evidence, not an identifier.
- *  - Keying on the shortened display label ignored the working directory, so
- *    `npm test` in two packages of a monorepo were one entry, and a failure in
- *    one silently replaced a success in the other.
- *
- * Identity is the tool, the working directory and the full structured
- * arguments. Two runs of the same command in the same place are the same
- * operation, so the later observation supersedes the earlier — which is what
- * makes a re-run after a fix clear the stale failure.
+/** Identify a command by tool, working directory, and full structured arguments, never output.
+ * Repeated commands in the same place share identity so a rerun supersedes stale results.
  */
 function commandFactKey(tool: string, args: Record<string, unknown>): string {
   const cwd = typeof args['cwd'] === 'string' && args['cwd'].trim() ? args['cwd'].trim() : '.';

@@ -144,17 +144,8 @@ function sourceWithHeadLines(lines: readonly string[], transcript: string): stri
   return lines.length ? `${lines.join('\n')}\n\n${transcript}` : transcript;
 }
 
-/**
- * Cut the summarization source to whole messages, keeping the most recent.
- *
- * A raw character slice cut mid-message, so a completion report or a decision
- * could reach the summarizer as half a sentence — and the middle of a long
- * investigation, where the conclusions are, vanished with no trace that
- * anything had been dropped. Whole messages from each end, and an explicit
- * count of what was removed, is the same bound with a legible result.
- *
- * The recency bias is deliberate: the opening is separately pinned by
- * `anchorRequest`, so the newest exchanges are the ones that exist only here.
+/** Limit source by whole messages from each end and report how many were removed.
+ * Preserve newest exchanges because `anchorRequest` already pins the opening request.
  */
 function capSummarySource(
   formatted: readonly string[],

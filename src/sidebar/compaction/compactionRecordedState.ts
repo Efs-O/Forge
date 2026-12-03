@@ -1,19 +1,5 @@
-/**
- * Merge, cap and render host-recorded action facts across compaction
- * generations.
- *
- * Two properties matter more than compactness here, and the original filling
- * order had neither:
- *
- *  - **Recent completed work must survive.** The first version filled the 24
- *    slots with non-successes first, in insertion order, and merged entries run
- *    oldest to newest — so a run of old failures could evict every recent
- *    success. An agent then resumed with a ledger listing what had gone wrong
- *    hours ago and nothing about what it had just finished, and redid the work.
- *  - **An omission must be visible.** A ledger is read as the record of what
- *    happened; entries dropped silently are indistinguishable from actions that
- *    never occurred. The count is therefore carried across generations rather
- *    than recomputed from a list that has already been cut.
+/** Merge and render bounded action facts across compaction generations.
+ * Preserve recent completed work and carry omission counts so capped entries remain visible.
  */
 
 import { RECORDED_ACTION_MAX_PER_KIND, type RecordedCompactionAction } from './compactionTypes';

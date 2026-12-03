@@ -1,13 +1,5 @@
-/**
- * Manual post-compaction recovery for the active sidebar command.
- *
- * Split out of `SidebarProvider`. The resume *policy* lives in
- * CompactionService; what belongs here is the distinction between the two entry
- * points, which is easy to lose when both are inline method bodies:
- *
- * A manual `/compact` leaves an idle conversation idle, but resumes once
- *   when the preceding turn was interrupted. That recovery is never counted
- *   against the automatic continuation cap.
+/** Manual `/compact` leaves idle chats idle, but resumes once after interruption.
+ * This recovery does not count against the automatic continuation cap.
  */
 
 import type { HostToWebview } from '../messageBridge';
