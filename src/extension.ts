@@ -117,13 +117,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       }
     }),
   );
-  // A VS Code tunnel or SSH window holds no cloud keys of its own, so a
-  // key-based model goes through the desktop's cloud relay rather than reading
-  // this window's keychain. Set once here, before any request can be made, on
-  // the live config, so a reload changes what the rule sees. Which remote kinds
-  // that covers is `vscode/remoteWindowKind.ts`'s decision — WSL, a container
-  // and Codespaces are local. `vscode/tailnetServicesSetup.ts` is the other
-  // half: a hosted window never binds the relay, so it never forwards to itself.
+  // Hosted tunnel/SSH windows use the desktop relay for key-based models; local
+  // remote kinds keep their own keychain. Configure before requests, using
+  // `remoteWindowKind.ts`'s classification; hosted windows do not bind a relay.
   configureRemoteWindowRoute(thisWindowHostedElsewhere(), () => config);
 
   // ── Template engine (v0.8) ────────────────────────────────────────────────
@@ -202,9 +198,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     pool,
     controlServer,
     remoteLeases,
-    // The laptop media jobs, built only for the window that owns the relay
-    // (docs/plans/LAPTOP_REMOTE_MEDIA_PLAN.md). They live here, not in the
-    // relay, so a listener restart cannot touch a running render.
+    // Build media jobs only in the relay-owning window, outside the listener so
+    // a listener restart cannot interrupt a render.
     () =>
       new RemoteMediaJobs({
         getConfig,
@@ -269,9 +264,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   // to start or load it and hold a lease, renewed only while a turn runs here.
   wireRemoteStarter(() => config, activeTurnModels);
   void recoverPendingReplies();
-  // globalStorage is shared across all workspaces. Prune only after session load
-  // and only in a real workspace: windows without one share a derived id, so
-  // each would take the other's chats for dead ones.
+  // globalStorage is shared: prune after session load and only with a workspace,
+  // since workspace-less windows share a derived id.
   if (workspaceRoot) {
     void Promise.resolve()
       .then(() => chatAttachments.prune(sidebarProvider.liveConversationIds()))
@@ -306,9 +300,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   });
   activeRemoteRuntime = remoteRuntime;
   sidebarProvider.startConversationRetention();
-  // The wizard's human-only steps (Telegram pairing, Tailscale sign-in): it
-  // could not open a chat itself, so it left a marker for this start. Setup
-  // mode returns earlier, so a marker is only ever consumed with a config.
+  // Resume human-only wizard steps recorded for this start; setup mode returns
+  // earlier, so a marker is consumed only after config loads.
   void openPendingLocalSetup(context.globalState, sidebarProvider.getHostFacade()).catch(
     (error: unknown) => {
       const message = `Could not open the setup chat: ${error instanceof Error ? error.message : String(error)}`;
@@ -397,9 +390,8 @@ export async function deactivate(): Promise<void> {
   const tailnetServices = activeTailnetServices;
   activeTailnetServices = undefined;
   tailnetServices?.dispose();
-  // Give up any lease this window held on a desktop model, best effort: a missed
-  // release lapses by TTL there, and a closing window must not wait on a machine
-  // that may be asleep.
+  // Release desktop-model leases best-effort; TTL handles misses, and shutdown
+  // must not wait on a desktop that may be asleep.
   await releaseRemoteStarterLeases();
   await deactivateExternalModelLifecycle();
   setExternalRequestHook(undefined);

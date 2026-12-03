@@ -1,19 +1,9 @@
 /**
- * The `vscode:uninstall` entry point (`package.json` → `node ./dist/uninstall.js`).
- *
- * VS Code runs it after the extension folder is already gone — on the next
- * start, whenever that happens — so there is no extension host here and no
- * `vscode` API to import: the uninstall build bundles with `external: []`
- * precisely so that an accidental `vscode` import fails the build instead of
- * failing the uninstall on the owner's machine.
- *
- * This is the only place Forge removes the user-wide copies of the agent note
- * (`~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`, `~/.gemini/config/GEMINI.md`).
- * A workspace start cannot do it: another workspace on the machine may still
- * have `agent_bus` on, and its note is the same file. Uninstalling is the one
- * event that says no workspace is listening any more, so the removal of
- * everything the registry names — every workspace's `AGENTS.md` / `CLAUDE.md`
- * still holding the section, and the user files — happens here and nowhere else.
+ * VS Code runs this entry point after removing the extension, without an
+ * extension host; keep its bundle free of `vscode` imports. It is the sole
+ * cleanup owner for registry-listed workspace and user agent-note copies,
+ * because a workspace shutdown cannot know whether another workspace still
+ * needs the shared note.
  */
 
 import * as os from 'os';
