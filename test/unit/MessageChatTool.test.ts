@@ -106,6 +106,14 @@ function makeTool(status = hostStatus(), now?: () => number) {
 }
 
 describe('message_chat tool contract and handler', () => {
+  it('routes a board wake to localSend for a chat in this window', async () => {
+    const { tool, sidebar } = makeTool();
+    await tool.boardWake('idle', 'New board post.', 'sender');
+    expect(sidebar.deliverChatMessage).toHaveBeenCalledTimes(1);
+    expect(sidebar.deliverChatMessage.mock.calls[0]?.[0]).toContain('New board post.');
+    expect(sidebar.deliverChatMessage.mock.calls[0]?.[1]).toBe('idle');
+  });
+
   it('is advertised with the bus off, because in-window chat work needs no bus', () => {
     // 2026-12-01 (AGENT_HANDOFF_SIMPLIFY_PLAN.md A3/A4): `list`, `view`, `send`,
     // `steer` and `new` all reach a chat in THIS window, and none of them touches

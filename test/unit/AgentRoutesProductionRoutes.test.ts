@@ -158,6 +158,7 @@ describe('the routes a production window registers', () => {
   const released = new Set<string>();
   /** Which chat a `/agent/send-file` actually delivered to, in call order. */
   const sentTo: string[] = [];
+  const boardWakes: { conversationId: string; text: string }[] = [];
 
   /** The window, as little of it as the routes actually touch: one chat, holding
    *  the sender's chat by title, streaming, with the two agent sessions the
@@ -348,6 +349,9 @@ describe('the routes a production window registers', () => {
         }) as never,
       reloadWindow: async () => undefined,
       isFocused: () => true,
+      deliverBoardWake: async (conversationId, text) => {
+        boardWakes.push({ conversationId, text });
+      },
     };
   }
 
@@ -396,6 +400,7 @@ describe('the routes a production window registers', () => {
     targetChainEpoch = undefined;
     accepts = 0;
     sentTo.length = 0;
+    boardWakes.length = 0;
     // Exchange `x1`: asked by codex, answered, and its full answer retained —
     // the state a `read-verdict` is meant to find.
     for (const event of [
@@ -478,6 +483,70 @@ describe('the routes a production window registers', () => {
       );
       expect(response.status).toBe(200);
     }
+  });
+
+  it('delivers a CLI board wake without creating an agent exchange', async () => {
+    const before = fs.readFileSync(logPaths.log, 'utf8').trim().split('\n').length;
+    const linked = fakeFacade.getAgentLink?.('c1', 'codex');
+    const response = await fetch(`${base}/agent/board/post`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/x-www-form-urlencoded',
+      },
+      body: `kind=codex&sessionId=${CODEX_SESSION}&cwd=${encodeURIComponent(workspace)}&title=Wake&body=first&to=c1`,
+    });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ wake: 'woken' });
+    expect(boardWakes).toHaveLength(1);
+    expect(boardWakes[0]).toMatchObject({ conversationId: 'c1' });
+    expect(boardWakes[0]?.text).toContain('New post in board thread "Wake"');
+    expect(fs.readFileSync(logPaths.log, 'utf8').trim().split('\n')).toHaveLength(before);
+    expect(fakeFacade.getAgentLink?.('c1', 'codex')).toBe(linked);
+  });
+
+  it('board wait-poll skips the caller post and sees a later thread on the whole board', async () => {
+    const query = (kind: string, sessionId: string, extra = '') =>
+      `${base}/agent/board/wait-poll?kind=${kind}&sessionId=${sessionId}&cwd=${encodeURIComponent(workspace)}${extra}`;
+    const initial = await fetch(query('codex', CODEX_SESSION), {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    expect(await initial.json()).toEqual({ events: [], after: 0 });
+
+    const post = await fetch(`${base}/agent/board/post`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/x-www-form-urlencoded',
+      },
+      body: `kind=claude&sessionId=${CLAUDE_SESSION}&cwd=${encodeURIComponent(workspace)}&title=Later&body=reply`,
+    });
+    expect(post.status).toBe(200);
+    const poll = await fetch(query('codex', CODEX_SESSION, '&after=0'), {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    expect(await poll.json()).toMatchObject({
+      after: 0,
+      events: [expect.objectContaining({ kind: 'start', title: 'Later', body: 'reply' })],
+    });
+  });
+
+  it('defaults board wait-poll after the caller own newest post', async () => {
+    const post = await fetch(`${base}/agent/board/post`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/x-www-form-urlencoded',
+      },
+      body: `kind=codex&sessionId=${CODEX_SESSION}&cwd=${encodeURIComponent(workspace)}&title=Own&body=mine`,
+    });
+    expect(post.status).toBe(200);
+    const own = (await post.json()) as { seq: number };
+    const poll = await fetch(
+      `${base}/agent/board/wait-poll?kind=codex&sessionId=${CODEX_SESSION}&cwd=${encodeURIComponent(workspace)}`,
+      { headers: { Authorization: `Bearer ${token}` } },
+    );
+    expect(await poll.json()).toEqual({ events: [], after: own.seq });
   });
 
   it('refuses owner identities on CLI board routes', async () => {

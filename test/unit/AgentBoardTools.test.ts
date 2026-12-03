@@ -22,6 +22,9 @@ describe('agent board tools', () => {
     expect(post.definition.function.parameters.properties).not.toHaveProperty('from');
     expect(post.definition.function.parameters.properties).not.toHaveProperty('name');
     expect(post.definition.function.parameters.properties).not.toHaveProperty('agent');
+    expect(read.definition.function.parameters.properties).not.toHaveProperty('from');
+    expect(read.definition.function.parameters.properties).not.toHaveProperty('name');
+    expect(read.definition.function.parameters.properties).not.toHaveProperty('agent');
     expect(post.reachesOut).toBe('cross_chat');
     expect(read.untrustedResult).toBeUndefined();
   });
@@ -69,9 +72,14 @@ describe('agent board tools', () => {
     expect(result).toContain('posted seq 1');
     expect(store.readEvents()[0]?.body).toBe('hello');
     const text = await read.handler({ thread: store.readEvents()[0]?.threadId });
-    expect(text).toContain(wrapUntrusted('A B', 'Agent board thread title'));
-    expect(text).toContain(wrapUntrusted('hello', 'Board post by cli_agent'));
-    expect(text).toContain('last seq 1');
+    expect(text).toBe(
+      [
+        wrapUntrusted('A B', 'Agent board thread title'),
+        `[1] ${new Date(1_700_000_000_000).toISOString()} cli_agent`,
+        wrapUntrusted('hello', 'Board post by cli_agent'),
+        'last seq 1',
+      ].join('\n'),
+    );
   });
 
   it('pages forward after since_seq and respects the result budget', async () => {
@@ -83,6 +91,26 @@ describe('agent board tools', () => {
     expect(forward).not.toContain('[1]');
     const limited = await read.handler({ thread: 't' }, { outputLimits: { resultPageChars: 220 } } as never);
     expect(limited.length).toBeLessThanOrEqual(220);
+  });
+
+  it('keeps the opening post and skipped-range hint in a default page, and cuts a long post', async () => {
+    const { store, read } = make();
+    for (let seq = 1; seq <= 8; seq++)
+      await store.append({
+        threadId: 'pages',
+        from: { kind: 'owner', id: 'owner', name: 'owner' },
+        kind: seq === 1 ? 'start' : 'post',
+        ...(seq === 1 ? { title: 'Pages' } : {}),
+        body: `message ${seq} ${'x'.repeat(24)}`,
+        ts: seq,
+      });
+    const page = await read.handler({ thread: 'pages' }, { outputLimits: { resultPageChars: 600 } } as never);
+    expect(page).toContain('[1]');
+    expect(page).toContain('posts ');
+    expect(page.length).toBeLessThanOrEqual(600);
+    const cut = await read.handler({ thread: 'pages', since_seq: 0 }, { outputLimits: { resultPageChars: 190 } } as never);
+    expect(cut).toContain('[cut: ');
+    expect(cut.length).toBeLessThanOrEqual(190);
   });
 
   it('stores the twenty-first wake without waking and rate-limits owner notices', async () => {

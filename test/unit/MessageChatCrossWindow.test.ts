@@ -291,6 +291,18 @@ beforeEach(() => {
 });
 
 describe('message_chat send to a chat in another window', () => {
+  it('routes a board wake to peerSend for a chat in another window', async () => {
+    const { tool } = makeCrossTool();
+    await tool.boardWake(IDLE, 'New board post.', 'sender');
+    expect(received).toHaveLength(1);
+    expect(received[0]?.path).toBe('/agent/message');
+    expect(received[0]?.query).toMatchObject({
+      conversation_id: IDLE,
+      from_conversation: 'sender',
+    });
+    expect(received[0]?.body).toContain('New board post.');
+  });
+
   it('posts it to that window by chat id and reports where it landed', async () => {
     const { tool, sidebar } = makeCrossTool();
     const result = String(
