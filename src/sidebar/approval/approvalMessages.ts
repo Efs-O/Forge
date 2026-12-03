@@ -1,17 +1,6 @@
-/**
- * The approval card's message shapes, and the two facts every surface has to
- * agree about: what the card OFFERED, and how it was ANSWERED.
- *
- * Declared here rather than in `messageBridge.ts` for the reason that file's own
- * header gives — the bridge stays the single import for every message shape, but
- * the shapes live where their concern does. This concern is the card, which three
- * surfaces render and answer: the sidebar, the Telegram mirror and anything else
- * that adds an approval sink. Separate boolean decisions would be three ways for
- * the same owner action to mean something different on each one, so the answer is
- * a closed union declared once, here.
- *
- * Leaf module: it imports nothing, so `messageBridge.ts`,
- * `toolApprovalEvents.ts` and the webview can all read it without a cycle.
+/** Approval card message shapes shared by the sidebar, Telegram mirror, and other sinks.
+ * Keep offered actions and answers as one closed union so every surface agrees.
+ * Leaf module with no imports, avoiding cycles.
  */
 
 /** What an "Allow for this chat" click would store: the keys the call needs, and

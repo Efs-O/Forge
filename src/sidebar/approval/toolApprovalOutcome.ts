@@ -1,12 +1,5 @@
-/**
- * What an approval that did NOT come from the user means: the outcome shape a
- * waiting tool call resolves to, the text the agent gets back instead of a
- * result, and the two ways a run can be stopped by a gate it cannot answer.
- *
- * Kept apart from `ToolApprovalService` (the queue that holds the card) so the
- * service stays what it always was — the one owner of approval STATE — while the
- * wording a refusal carries to the model, which is what actually changes the
- * model's next move, lives where it can be read and tested on its own.
+/** Shapes and model-facing text for non-user approval outcomes and unanswerable gates.
+ * `ToolApprovalService` remains the owner of approval queue state.
  */
 
 import type { ApprovalOffer } from './approvalMessages';
@@ -53,16 +46,8 @@ export function approvalCarryKey(
   return `tool:${toolName}${options?.gateKind ? `:gate:${options.gateKind}` : ''}`;
 }
 
-/**
- * Format a declined or timed-out approval for the model's tool-result row.
- *
- * A human decline carries no alternative. It used to append `— use this
- * instead: <the gate's hint>`, and in the live test the owner declined a
- * recursive delete and the agent read that hint as an instruction and deleted
- * the folder with `delete_file` anyway. A person who says no means no; the
- * sanctioned alternative stays on the CARD (`approvalCallOptions.ts`), where it
- * can change what the owner clicks, and in the unattended refusal below, where
- * nobody is there to say no at all.
+/** Format a decline or timeout for the model's tool-result row.
+ * Never include alternatives after a human decline; keep them on the card or unattended refusal.
  */
 export function toolApprovalResult(toolName: string, outcome: UngrantedApprovalOutcome): string {
   return typeof outcome === 'string'
@@ -148,16 +133,9 @@ export class ToolApprovalPolicyDenied extends ToolApprovalRefusal {
   }
 }
 
-/** A Clanker chat that answers one deny-list stop itself instead of waiting on
- *  an owner card. Only the rules that say so (`clankerRedirect`) get this
- *  answer, and only in a chat with a person in the tab it was armed in: the
- *  unattended refusal above stays what a run with nobody in it gets.
- *
- *  The two parts the agent acts on are the rule's own name and the sanctioned
- *  alternative it carries, so rewording the rule rewords this refusal too. The
- *  tail says what the agent cannot infer from the refusal alone: the card it
- *  would have expected was never coming, and the file it is about to overwrite
- *  is already snapshotted, so Undo can bring the content back. */
+/** Clanker answers only deny-list rules marked `clankerRedirect` in an attended chat.
+ * Include the rule name, sanctioned alternative, and that Undo has snapshotted the target file.
+ */
 export class ClankerDenyListRedirect extends ToolApprovalRefusal {
   constructor(
     toolName: string,
@@ -182,17 +160,8 @@ export class ClankerDenyListRedirect extends ToolApprovalRefusal {
   }
 }
 
-/**
- * How a call asks to be judged when nobody answers it, set by the gate that
- * raised the card (`ToolDispatch` passes it straight through). It classifies
- * the gate; it does not choose who answers it.
- *
- * `ownerGate` and `taintGate` describe why unattended runs refuse a gated call
- * instead of waiting for an owner. `denyList` carries the deny list's refusal and
- * sanctioned alternative. In attended chats, Clanker answers these gates unless
- * the call is a deny-listed destructive shell command, touches a Forge guard file,
- * or sends data out after a secret read; the `clankerStop` option carries those
- * stops into this queue. With Clanker off, normal approval cards remain.
+/** Classify why a gate raised a card; it does not select the answerer.
+ * Unattended owner/taint gates refuse; Clanker preserves deny-list, guard-file, and secret-egress stops.
  */
 export interface ToolApprovalCallOptions {
   gateKind?: 'ownerGate' | 'taintGate' | 'denyList';

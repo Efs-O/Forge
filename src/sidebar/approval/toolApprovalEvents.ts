@@ -1,13 +1,5 @@
-/**
- * The approval card and what the queue says about it: the shape every surface
- * sees, kept apart from the queue that holds it.
- *
- * `ToolApprovalService` owns approval STATE — who is waiting, who answered, which
- * timer fires. These are the events it emits, and it is not the only consumer:
- * the webview message bridge, the Telegram mirror, the desktop bridge and the
- * hidden-chat alert all read them, so the message everybody else parses should
- * not live in the file that owns one window's queue. `ToolApprovalService`
- * re-exports all four, so every existing import keeps resolving to this file.
+/** Shared approval-card events, separate from the queue state that emits them.
+ * The queue re-exports these shapes for existing consumers.
  */
 
 import type { HostToWebview } from '../messageBridge';
@@ -90,17 +82,8 @@ export interface ToolApprovalResolvedEvent extends ToolApprovalRequestEvent {
   approvalNotice?: string;
 }
 
-/**
- * A gate call that a rule answered with no card: what the owner would have seen,
- * plus what answered it instead.
- *
- * It is NOT a card and the queue holds nothing for it — no id, no timer, no
- * `requested`/`resolved` pair. It exists so the `gate` ledger still records every
- * decision a card would have recorded (`docs/plans/ASK_ONCE_APPROVALS_PLAN.md` §5:
- * "every auto-allowed gate call writes a `gate` row"), and so a reader can tell an
- * auto-allowed call from one that never had a gate at all. `approvalKey` is the
- * key or keys that covered it, comma-joined, because a row that only said "it ran"
- * would be a security ledger that cannot say who allowed what.
+/** Record rule-answered gated calls without creating approval-card state.
+ * Include covered `approvalKey` values so the security ledger shows who allowed what.
  */
 export interface ToolApprovalAutoApprovedEvent {
   toolName: string;

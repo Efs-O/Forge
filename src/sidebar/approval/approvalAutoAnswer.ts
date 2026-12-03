@@ -1,25 +1,8 @@
-/**
- * Who answers a gated call BEFORE any card opens, and why nobody is asked instead.
- *
- * Split out of `ToolApprovalService.ts` so the queue stays the owner of card
- * STATE — its queue, its timers, its mirrors — while the two standing pre-card
- * answers live where their rules can be read and tested on their own:
- *
- *  - An **unattended run** (a job, or a bus turn a job relays to a peer chat) has no owner to
- *    click. A keyed call policy did not allow is refused naming the exact line to
- *    add; a taint gate is refused because only the owner can clear a taint; a
- *    dangerous call is refused whatever an automated answer would have said; any
- *    other call is approved, because a run nobody is in has to be able to work.
- *  - **Clanker** answers everything in its own chat except the three owner-only
- *    stops (deny-listed destructive shell commands, Forge guard files, a secret
- *    read followed by egress), which arrive tagged on the options. One deny-list
- *    stop answers itself rather than stopping: a rule that carries
- *    `clankerRedirect` is refused at once naming the tool it points at, because
- *    that card only ever stalled a lane the owner was not watching.
- *
- * The queue decides nothing here. It hands over the same six inputs it was
- * handed and gets back either a settled outcome or the word that says a card is
- * still the only answer available.
+/** Resolve the two standing pre-card answers; the approval queue remains the card-state owner.
+ * Unattended runs refuse disallowed keyed calls, taint, and dangerous calls; other calls pass.
+ * Clanker answers its own chat except owner-only stops: destructive shell, guard files,
+ * and secret-read followed by egress. Redirect rules refuse with their target named.
+ * Return a settled outcome or indicate that only an owner approval card can decide.
  */
 import type { ToolApprovalAutoApprovedEvent } from './toolApprovalEvents';
 import type { UnattendedConversationRegistry } from '../../chat/unattendedConversations';

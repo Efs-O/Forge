@@ -115,15 +115,8 @@ export function unattendedTaintGateDetails(
   );
 }
 
-/**
- * The one sentence each flag carries when an autonomous run refuses an exit.
- *
- * Two sentences, not one, because the two flags say different things about the
- * chat and the agent acts on the difference: a chat that read `.env` is refused
- * because of what it READ, a chat that read a page is refused because of what it
- * TOOK IN, and those point at different next steps. `refusalReasonForGate` picks
- * between them from the flags, and never guesses — the same rule that keeps
- * `/clanker`'s refusal from naming the wrong reason nobody answered it.
+/** Give each autonomous refusal a reason tied to the exact gate flag.
+ * Distinguish secret reads from untrusted input; never guess between them.
  */
 export const UNTRUSTED_EXIT_REFUSAL_REASON =
   'This chat has taken in content from outside — a page, a search result, a ' +

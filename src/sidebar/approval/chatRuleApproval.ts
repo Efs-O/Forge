@@ -115,23 +115,9 @@ function keyInputFor(call: ChatRuleCall): ApprovalKeyInput {
   };
 }
 
-/**
- * The one place that decides "this chat already allowed this" for a card about to
- * open, built once per window because it needs the window's config, its workspace
- * folder and its route to the gate ledger.
- *
- * An unattended run — a job, an unattended bus turn — never asks a chat's rules or
- * Clanker, the same predicate `ToolApprovalService` uses to refuse an exit nobody
- * is there to answer. Attended chats do, in order: owner-created rules, then
- * Clanker. Clanker answers keyed and unkeyable calls, including dangerous ones,
- * except deny-list matches, the owner-only wall, marked destructive actions, and
- * egress after a secret read. Other unanswered calls open their card; unattended
- * runs keep their existing policy-denied and queue behavior.
- *
- * `allow` is the other half of the same object, and it belongs here for one reason:
- * the environment that decided a card may be skipped is the environment that
- * validates the rule the click writes, so a card cannot offer a key the store would
- * then refuse, and a key the store accepts is one the card was allowed to name.
+/** Resolve pre-card answers for attended chats; unattended runs never use chat rules or Clanker.
+ * Clanker still refuses deny-list, owner-only, marked-destructive, and secret-read egress calls.
+ * Keep rule validation in this environment so cards cannot offer keys the store rejects.
  */
 export function createChatRuleApproval(options: {
   getConfig?: () => ForgeConfig | undefined;
