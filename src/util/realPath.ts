@@ -1,5 +1,6 @@
 import * as fs from 'fs';
 import * as path from 'path';
+import { isOnWindowsNetworkDrive } from './windowsNetworkDrives';
 
 /**
  * Real-path the nearest existing ancestor and re-append the missing tail, so a
@@ -8,10 +9,15 @@ import * as path from 'path';
  * expands 8.3 short names (`EFSOOF~1`) and follows junctions and symlinks, so
  * the owner-only guard compares real paths as well as text. (see 249415a4)
  *
+ * A path on a mapped network drive comes back as given, without touching the
+ * share: a dead host would hold this synchronous call for the SMB timeout
+ * (`windowsNetworkDrives.ts` says why that loses no check).
+ *
  * Throws only for errors other than a missing path (a permission error, a
  * symlink loop); the caller decides what an uninspectable path means.
  */
 export function realPathOfNearestAncestor(resolved: string): string {
+  if (isOnWindowsNetworkDrive(resolved)) return resolved;
   const tail: string[] = [];
   let current = resolved;
   for (;;) {

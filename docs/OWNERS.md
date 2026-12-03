@@ -1126,6 +1126,7 @@ the configured override stays the existing `video.ffmpeg_path` key.
 | The drive fold `/n/x` → `N:/x` (vscode-free) | `src/util/drivePath.ts`       |
 | The path API of the OS being judged, so a Windows-shaped path on a Linux runner is judged the Windows way (`pathApiFor`) | `src/util/drivePath.ts` |
 | Real path of the nearest existing ancestor (8.3 names, junctions; sync), or the path itself when resolution must not throw (`realOrSelf`) | `src/util/realPath.ts` |
+| Which Windows drive letters are mapped network shares (`net use`, read once), so path checks skip a dead host | `src/util/windowsNetworkDrives.ts` |
 | Spawn-and-collect child process (no vscode) | `src/util/processSpawn.ts`    |
 | Streamed child-output head+tail cap         | `src/util/outputCap.ts`       |
 | Workspace path resolution + realpath        | `src/util/WorkspacePaths.ts`  |
