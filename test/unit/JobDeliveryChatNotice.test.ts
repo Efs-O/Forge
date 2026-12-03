@@ -53,6 +53,7 @@ function delivery(
     outboxDir,
     notifyLocal: (text) => toasts.push(text),
     postToJobChat: post,
+    summarize: undefined,
     busy: () => undefined,
     now: () => Date.parse('2026-11-18T04:15:00Z'),
   });
@@ -107,6 +108,7 @@ describe('a job report in the job’s own chat', () => {
       store: storeWith('chat-7') as never,
       outboxDir,
       notifyLocal: (text: string) => toasts.push(text),
+      summarize: undefined,
       busy: () => undefined,
       now: () => Date.parse('2026-11-18T04:15:00Z'),
     });
@@ -127,6 +129,7 @@ describe('a job report in the job’s own chat', () => {
         outboxWasWritten = outboxFiles().length > 0;
         notices.push({ conversationId, text });
       },
+      summarize: undefined,
       busy: () => undefined,
       now: () => Date.parse('2026-11-18T04:15:00Z'),
     });

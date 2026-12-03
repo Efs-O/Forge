@@ -181,7 +181,7 @@ describe('preserve_thinking', () => {
   });
 
   it('puts reasoning_content on the wire when the model-facing copy carries it', async () => {
-    const fetchMock = vi.fn(
+    const fetchMock = vi.fn<typeof fetch>(
       async () =>
         new Response('data: [DONE]\n', { status: 200, headers: { 'Content-Type': 'text/event-stream' } }),
     );

@@ -3,7 +3,6 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import {
-  ExecCommandError,
   MAX_OUTPUT_CHARS_CEILING,
   parseExecOutputOptions,
   runShellInForeground,
@@ -15,6 +14,7 @@ import { ShellOutputCollector } from '../../src/tools/shellOutput';
 import { shutdownJobKeeper } from '../../src/util/windowsJobKeeper';
 import { removeTreeWhenFree } from '../support/removeTempTree';
 import * as vscode from 'vscode';
+import { workspace as mockWorkspace } from '../support/vscode';
 
 const ESC = String.fromCharCode(27);
 
@@ -82,19 +82,17 @@ describe('background output helpers', () => {
   it('classifies a missing executable', async () => {
     await expect(
       spawnAndWait('forge-definitely-missing-executable', [], process.cwd(), 1_000),
-    ).rejects.toMatchObject<Partial<ExecCommandError>>({ kind: 'missing_executable' });
+    ).rejects.toMatchObject({ kind: 'missing_executable' });
   });
 
   it('classifies a missing working directory separately from a missing executable', async () => {
     const cwd = path.join(os.tmpdir(), `forge-missing-cwd-${Date.now()}`);
-    await expect(spawnAndWait(process.execPath, [], cwd, 1_000)).rejects.toMatchObject<
-      Partial<ExecCommandError>
-    >({ kind: 'missing_cwd' });
+    await expect(spawnAndWait(process.execPath, [], cwd, 1_000)).rejects.toMatchObject({ kind: 'missing_cwd' });
   });
 
   it('resolves shell cwd only to an existing directory', () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-shell-cwd-'));
-    const folders = vscode.workspace.workspaceFolders;
+    const folders = mockWorkspace.workspaceFolders;
     const previous = folders ? [...folders] : undefined;
     folders?.splice(0, Infinity, { uri: vscode.Uri.file(root) });
     try {
@@ -127,7 +125,7 @@ describe('background output helpers', () => {
       const root = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-shell-cwd-space-'));
       fs.mkdirSync(path.join(root, 'vs code apps', 'Forge'), { recursive: true });
       fs.writeFileSync(path.join(root, 'file name.txt'), '');
-      const folders = vscode.workspace.workspaceFolders;
+      const folders = mockWorkspace.workspaceFolders;
       const previous = folders ? [...folders] : undefined;
       folders?.splice(0, Infinity, { uri: vscode.Uri.file(root) });
       try {
@@ -186,7 +184,7 @@ describe('background output helpers', () => {
   it('classifies a timeout', async () => {
     await expect(
       spawnAndWait(process.execPath, ['-e', 'setTimeout(() => {}, 1000)'], process.cwd(), 10),
-    ).rejects.toMatchObject<Partial<ExecCommandError>>({ kind: 'timeout' });
+    ).rejects.toMatchObject({ kind: 'timeout' });
   });
 
   it('cancels the full spawned command promptly', async () => {
@@ -200,7 +198,7 @@ describe('background output helpers', () => {
       controller.signal,
     );
     controller.abort();
-    await expect(pending).rejects.toMatchObject<Partial<ExecCommandError>>({ kind: 'cancelled' });
+    await expect(pending).rejects.toMatchObject({ kind: 'cancelled' });
   });
 
   // The foreground path has its own spawn, not spawnAndWait, so it needs the

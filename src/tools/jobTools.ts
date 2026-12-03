@@ -11,7 +11,7 @@ import type { ForgeConfig } from '../config/types';
 import type { JobStore } from '../jobs/JobStore';
 import { JOB_SCHEDULE_KINDS } from '../jobs/jobSchema';
 import { jobSlug } from '../jobs/jobId';
-import type { ForgeHostFacade } from '../sidebar/ForgeHostFacade';
+import type { JobDiscussionHost } from '../jobs/jobDiscuss';
 import { CLI_AGENT_CONSENT_DETAIL, needsCliConsent } from '../jobs/cliAgentGate';
 import { JOB_DELETE_KEY } from '../approval/approvalKeyGrammar';
 import { jobDefaultModel } from '../config/jobsSchema';
@@ -24,7 +24,7 @@ export interface ManageJobsDeps {
   /** Host facade for `discuss`. A lazy getter (the sidebar provider is created
    * after the tool registry); undefined until wired, in which case `discuss`
    * degrades to a clear error and the other actions still work. */
-  hostFacade?: () => ForgeHostFacade | undefined;
+  hostFacade?: () => JobDiscussionHost | undefined;
   /** Injectable for tests. */
   now?: () => Date;
   /** Writes `jobs.allow_cli_agents: true` (the user approved the consent card). */

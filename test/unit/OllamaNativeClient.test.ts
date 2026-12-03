@@ -69,7 +69,8 @@ describe('streamOllamaChatCompletion', () => {
   it('uses an explicit recovery think=false override', async () => {
     const fetchMock = vi.fn().mockResolvedValue({ ok: true, body: new Response(`${JSON.stringify({ done: true })}\n`).body });
     vi.stubGlobal('fetch', fetchMock);
-    await streamOllamaChatCompletion('http://127.0.0.1:11434', { ...baseRequest, think: false }, baseModel, {
+    const request = { ...baseRequest, think: false };
+    await streamOllamaChatCompletion('http://127.0.0.1:11434', request, baseModel, {
       onToken: vi.fn(), onDone: vi.fn(), onError: vi.fn(),
     });
     expect(JSON.parse(String((fetchMock.mock.calls[0]?.[1] as RequestInit).body)).think).toBe(false);

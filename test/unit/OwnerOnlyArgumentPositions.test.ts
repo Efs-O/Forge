@@ -140,7 +140,7 @@ describe('a copy that reads Forge own files', () => {
       'cp -t ~/.forge/x a.py',
       'cp a.py b.py ~/.forge/x',
       'cp ~/.forge/a.py ~/.forge/b.py',
-    ]) {
+    ] as const) {
       expect(judged(command, 'bash'), command).toBe('refused');
     }
   });
@@ -441,7 +441,7 @@ describe('a read of Forge own files is not refused for being a read', () => {
       ['rm ~/.forge/sessions/x.jsonl', 'bash'],
       ['Remove-Item ~/.forge/sessions/x.jsonl', 'pwsh'],
       ['rm "/c/Users/someone/.forge/sessions/x.jsonl"', 'bash'],
-    ]) {
+    ] as const) {
       const result = classifyShellCommand(command, shell, check);
       expect(result.classification, `${shell}: ${command}`).toBe('refused');
       expect(result.rule?.description).toContain("refuses to change Forge's own files");

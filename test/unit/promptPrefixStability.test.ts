@@ -551,7 +551,7 @@ describe('Fix A: annotateRereads prefix property', () => {
     expect(messages[4]?.turnContext).toContain(PLAN_UNCHANGED_NOTE);
     expect(messages[4]?.turnContext).not.toContain(PLAN_GUIDANCE);
 
-    const changed = [...messages.slice(0, 4), { role: 'user', content: 'third request' }];
+    const changed: ChatMessage[] = [...messages.slice(0, 4), { role: 'user', content: 'third request' }];
     const changedPlan = {
       items: [...ITEMS, { text: 'ship the fix', status: 'pending' as const }],
       updatedAt: 2_000,

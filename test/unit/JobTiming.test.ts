@@ -137,6 +137,7 @@ describe('occurrence evidence', () => {
     });
     store.patchState('job', {
       task_run: {
+        heartbeat_at: null,
         started_at: 100,
         conversation_id: null,
         run_id: 'occurrence',
@@ -157,8 +158,9 @@ describe('occurrence evidence', () => {
       patched = resolve;
     });
     vi.spyOn(store, 'patchTaskRun').mockImplementation((...args) => {
-      patch(...args);
+      const persisted = patch(...args);
       patched();
+      return persisted;
     });
     beat();
     await completed;
@@ -176,7 +178,7 @@ describe('occurrence evidence', () => {
 describe('final row crash boundaries', () => {
   const cleanup = { last_run_at: 150, last_ok_at: 150, next_due_at: 500, consecutive_failures: 0 };
   it('never appends a completion whose snapshot lost marker ownership', async () => {
-    const original = { started_at: 100, conversation_id: null, run_id: 'old' };
+    const original = { heartbeat_at: null, started_at: 100, conversation_id: null, run_id: 'old' };
     store.patchState('job', { task_run: { ...original, started_at: 200, run_id: 'new' } });
     const append = vi.spyOn(store, 'appendRunOnce');
     await expect(persistRunCompletion(store, 'job', row, cleanup, original)).rejects.toThrow(
@@ -221,6 +223,7 @@ describe('final row crash boundaries', () => {
   it('crash after admission retains timing and a failed recovery append leaves the marker', async () => {
     store.patchState('job', {
       task_run: {
+        heartbeat_at: null,
         started_at: 100,
         conversation_id: null,
         ...admittedTiming(

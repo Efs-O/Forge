@@ -38,7 +38,7 @@ const set: OwnerOnlySet = ownerOnlySetFor({
 const check = {
   ownerOnly: set.roots,
   home: HOME,
-  platform: 'win32',
+  platform: 'win32' as const,
   cwd: WORKSPACE,
   readScript: () => '',
 };
@@ -125,7 +125,7 @@ describe('the owner-only set once the policy file exists', () => {
     // The owner's file beside them is not: it is what says what an agent may do, and
     // it lives in the folder that is still protected.
     expect(
-      ownerOnlyWriteTargetFor(path.join(realHome, '.forge', 'policy.yaml'), built()).root,
+      ownerOnlyWriteTargetFor(path.join(realHome, '.forge', 'policy.yaml'), built())?.root,
     ).toBe(expectedHomeRoot);
     // A config.yaml that lives inside ~/.forge is still refused, by the folder and
     // not by its name: the root is what the rule protects, which is why opening
@@ -516,7 +516,7 @@ describe('the shell route onto Forge own configuration', () => {
     const nestedCheck = {
       ownerOnly: nestedSet.roots,
       home: HOME,
-      platform: 'win32',
+      platform: 'win32' as const,
       cwd: nested,
     };
     expect(classifyShellCommand('rm .forge/config.yaml', 'bash', nestedCheck).classification).toBe(

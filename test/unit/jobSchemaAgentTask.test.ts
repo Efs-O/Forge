@@ -90,7 +90,7 @@ describe('agent task phase 1 check and scheduler guard', () => {
     const state = JobStateSchema.parse({});
     const result = await runCheck(
       { job, state },
-      buildCheckContext([], job.id, new Map<string, string>()),
+      buildCheckContext([], job.id, new Map()),
     );
     expect(result).toMatchObject({ changed: true, observation: '' });
   });

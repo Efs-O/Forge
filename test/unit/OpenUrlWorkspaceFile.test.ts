@@ -56,16 +56,16 @@ function fakeSpawn(emit: 'spawn' | 'error' = 'spawn') {
 }
 
 describe('open_url_in_browser workspace files', () => {
-  it('asks with the URL for HTTP(S), but not workspace HTML paths', () => {
+  it('asks with the URL for HTTP(S), but not workspace HTML paths', async () => {
     const approval = makeOpenUrlTool().approval;
-    expect(approval?.({ url: 'https://example.com/' })?.detail).toBe('https://example.com/');
-    expect(approval?.({ url: 'page.html' })).toBeUndefined();
+    expect((await approval?.({ url: 'https://example.com/' }))?.detail).toBe('https://example.com/');
+    expect(await approval?.({ url: 'page.html' })).toBeUndefined();
   });
 
   it('opens HTTP(S) URLs through the system browser and returns the exact success text', async () => {
     const { spawnProcess } = fakeSpawn();
     const url = 'https://example.com/';
-    const result = await makeOpenUrlTool({ spawnProcess }).handler({ url });
+    const result = await makeOpenUrlTool({ spawnProcess: spawnProcess as unknown as typeof spawn }).handler({ url });
     expect(result).toBe('Opened https://example.com/ in the default browser.');
     expect(spawnProcess).toHaveBeenCalledWith(
       process.platform === 'win32'
@@ -80,9 +80,10 @@ describe('open_url_in_browser workspace files', () => {
 
   it('returns the exact system browser spawn error', async () => {
     const { spawnProcess } = fakeSpawn('error');
-    const error = await makeOpenUrlTool({ spawnProcess })
+    const error = await makeOpenUrlTool({ spawnProcess: spawnProcess as unknown as typeof spawn })
       .handler({ url: 'https://example.com/' })
       .catch((caught: unknown) => caught as Error);
+    if (!(error instanceof Error)) throw new Error('Expected the opener to refuse.');
     expect(error.message).toBe(
       'open_url_in_browser: could not start the system browser: browser missing',
     );
@@ -94,7 +95,7 @@ describe('open_url_in_browser workspace files', () => {
     ['linux', 'xdg-open', ['https://example.com/']],
   ] as const)('uses the %s browser launcher argv', async (platform, command, args) => {
     const { spawnProcess } = fakeSpawn();
-    await openSystemBrowser('https://example.com/', platform, spawnProcess);
+    await openSystemBrowser('https://example.com/', platform, spawnProcess as unknown as typeof spawn);
     expect(spawnProcess.mock.calls[0]?.[0]).toBe(command);
     expect(spawnProcess.mock.calls[0]?.[1]).toEqual(args);
   });

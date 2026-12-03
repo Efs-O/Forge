@@ -103,7 +103,7 @@ describe('reading the policy file’s state', () => {
     for (const [label, action] of [
       ['lock', () => lockPolicyFile(missing)],
       ['unlock', () => unlockPolicyFile(missing)],
-    ]) {
+    ] as const) {
       try {
         action();
         throw new Error(`expected ${label} to throw`);

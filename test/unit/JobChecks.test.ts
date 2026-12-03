@@ -52,12 +52,12 @@ describe('assetMatches', () => {
 describe('githubReleaseCheck', () => {
   it('the first run records a baseline and reports no change', async () => {
     const result = await githubReleaseCheck(
-      { kind: 'github_release', repo: 'ggml-org/llama.cpp' },
+      { kind: 'github_release', repo: 'ggml-org/llama.cpp', channel: 'latest' },
       null,
       fakeCtx(RELEASE_BODY),
     );
     expect(result.changed).toBe(false);
-    const obs = JSON.parse(result.observation) as { tag: string; assets: { name: string }[] };
+    const obs = JSON.parse(result.observation!) as { tag: string; assets: { name: string }[] };
     expect(obs.tag).toBe('b10910');
     // No asset pattern: both assets are recorded (gives summarize content).
     expect(obs.assets).toHaveLength(2);
@@ -66,7 +66,7 @@ describe('githubReleaseCheck', () => {
   it('a tag change is reported as changed', async () => {
     const oldObs = JSON.stringify({ tag: 'b10894', published_at: null, assets: [], body: '' });
     const result = await githubReleaseCheck(
-      { kind: 'github_release', repo: 'ggml-org/llama.cpp' },
+      { kind: 'github_release', repo: 'ggml-org/llama.cpp', channel: 'latest' },
       oldObs,
       fakeCtx(RELEASE_BODY),
     );
@@ -78,6 +78,7 @@ describe('githubReleaseCheck', () => {
     const check = {
       kind: 'github_release' as const,
       repo: 'ggml-org/llama.cpp',
+      channel: 'latest' as const,
       asset_pattern: '*win-cuda*',
     };
     // Polled between the tag and CI's upload: the tag with no matching asset.
@@ -94,12 +95,13 @@ describe('githubReleaseCheck', () => {
       {
         kind: 'github_release',
         repo: 'ggml-org/llama.cpp',
+        channel: 'latest',
         asset_pattern: '*win-cuda-13.3-x64.zip',
       },
       null,
       fakeCtx(RELEASE_BODY),
     );
-    const obs = JSON.parse(result.observation) as { assets: { name: string }[] };
+    const obs = JSON.parse(result.observation!) as { assets: { name: string }[] };
     expect(obs.assets).toHaveLength(1);
     expect(obs.assets[0]!.name).toBe('llama-b10910-bin-win-cuda-13.3-x64.zip');
   });
@@ -120,7 +122,7 @@ describe('githubIssueCheck', () => {
       fakeCtx(ISSUE_BODY),
     );
     expect(result.changed).toBe(false);
-    const obs = JSON.parse(result.observation) as { state: string; comments: number };
+    const obs = JSON.parse(result.observation!) as { state: string; comments: number };
     expect(obs.state).toBe('open');
     expect(obs.comments).toBe(4);
   });
@@ -139,7 +141,7 @@ describe('githubIssueCheck', () => {
       null,
       issue,
     );
-    const observation = JSON.parse(result.observation) as {
+    const observation = JSON.parse(result.observation!) as {
       last_comment: { id: number; author: string; excerpt: string };
     };
     expect(observation.last_comment).toMatchObject({ id: 9, author: 'forge' });
@@ -186,7 +188,7 @@ describe('githubIssueCheck', () => {
       issue,
     );
     expect(urls.some((u) => u.includes('/comments'))).toBe(false);
-    expect((JSON.parse(result.observation) as { last_comment: unknown }).last_comment).toBeNull();
+    expect((JSON.parse(result.observation!) as { last_comment: unknown }).last_comment).toBeNull();
   });
 
   it('a comment count change is reported as changed', async () => {

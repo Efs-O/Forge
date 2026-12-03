@@ -15,6 +15,19 @@ export interface DiscussResult {
   created: boolean;
 }
 
+interface JobConversationHost {
+  restoreConversation(
+    ...args: Parameters<ForgeHostFacade['restoreConversation']>
+  ): Promise<unknown>;
+  createConversation(
+    ...args: Parameters<ForgeHostFacade['createConversation']>
+  ): Promise<{ id: string }>;
+}
+
+export interface JobDiscussionHost extends JobConversationHost {
+  send(...args: Parameters<ForgeHostFacade['send']>): Promise<unknown>;
+}
+
 /**
  * Restore the job's existing conversation, or create a new one when the stored
  * id no longer resolves. Shared by {@link openDiscussChat} and the agent-task
@@ -27,7 +40,7 @@ export interface DiscussResult {
  * chat and no new chat is created.
  */
 export async function resolveJobConversation(
-  host: ForgeHostFacade,
+  host: JobConversationHost,
   store: JobStore,
   jobFile: JobFile,
   activate: boolean,
@@ -65,7 +78,7 @@ export async function resolveJobConversation(
  * Seed only new chats, and refuse while `task_run` is set or the chat cap is full.
  */
 export async function openDiscussChat(
-  host: ForgeHostFacade,
+  host: JobDiscussionHost,
   store: JobStore,
   jobFile: JobFile,
   activate: boolean,

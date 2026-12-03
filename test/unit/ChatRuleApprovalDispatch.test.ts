@@ -18,7 +18,6 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import * as vscode from 'vscode';
-import { ToolRegistry } from '../../src/tools/ToolRegistry';
 import { makeShellTool } from '../../src/tools/shellTool';
 import { makeMessageChatTool } from '../../src/tools/messageChatTool';
 import { makeWebFetchTool } from '../../src/tools/fetchTool';
@@ -27,7 +26,7 @@ import { resetChatApprovals } from '../../src/approval/chatApprovalRules';
 import { createChatRuleApproval } from '../../src/sidebar/approval/chatRuleApproval';
 import { unattendedConversations } from '../../src/chat/unattendedConversations';
 import { GateEventLog, type GateEventRow } from '../../src/sidebar/gateEventLog';
-import type { CheckpointStack } from '../../src/sidebar/CheckpointStack';
+import type { CheckpointStack } from '../../src/checkpoint/CheckpointStack';
 import type { KeepUndoCodeLensProvider } from '../../src/sidebar/KeepUndoCodeLens';
 import type { DiffDecorations } from '../../src/sidebar/DiffDecorations';
 import type { ToolFailureTracker } from '../../src/tools/StripTools';
@@ -89,7 +88,19 @@ interface HarnessOptions {
 function harness(rules: string[], options: HarnessOptions = {}) {
   const approve = options.approve ?? 'approved';
   const registry = createTestToolRegistry();
-  const config: ForgeConfig = { permissions: { exec: { shell: 'bash' } } };
+  const chatSummaryDefaults = {
+    activeModel: null,
+    archived: false,
+    updatedAt: 0,
+    requestCount: 0,
+    toolCallCount: 0,
+    compactCount: 0,
+    activeMs: 0,
+    clanker: false,
+  };
+  const config = {
+    permissions: { exec: { shell: 'bash', terminal: false, headless: false, shell_scripts: false } },
+  } as ForgeConfig;
   registry.register(
     makeShellTool({ home: FORGE_HOME, platform: 'win32', getConfig: () => config }),
   );
@@ -108,11 +119,12 @@ function harness(rules: string[], options: HarnessOptions = {}) {
           status: () => ({
             activeConversationId: 'chat-1',
             conversations: [
-              { id: 'chat-1', title: 'Rules', archived: false, messageCount: 0 },
-              { id: 'target', title: 'Other chat', archived: false, messageCount: 0 },
+              { id: 'chat-1', title: 'Rules', ...chatSummaryDefaults },
+              { id: 'target', title: 'Other chat', ...chatSummaryDefaults },
             ],
             requestChains: [],
             streamingConversationIds: [],
+            modelDemandConversationIds: [],
           }),
           emitHostActivity: vi.fn(),
           chatCapBlockers: vi.fn(() => []),
@@ -120,6 +132,8 @@ function harness(rules: string[], options: HarnessOptions = {}) {
           setConversationModel: vi.fn(),
           applyAutoTitle: vi.fn(),
           recentExchanges: vi.fn(() => []),
+          getConversation: vi.fn(),
+          showConversationNotice: vi.fn(),
           clankerMode: (conversationId: string) =>
             options.clanker === true && conversationId === 'chat-1',
         }),
@@ -162,9 +176,9 @@ function harness(rules: string[], options: HarnessOptions = {}) {
     async (
       _toolName: string,
       _detail: string,
-      _dangerous: boolean,
-      conversationId: string | undefined,
-      _signal: AbortSignal | undefined,
+      _dangerous?: boolean,
+      conversationId?: string,
+      _signal?: AbortSignal,
       callOptions?: ToolApprovalCallOptions,
     ) => {
       if (options.allowForChat && conversationId && callOptions?.allowForChat) {
@@ -212,9 +226,17 @@ function harness(rules: string[], options: HarnessOptions = {}) {
         allowed: new Set(['headless', 'terminal', 'delegate', 'fetch']),
         messages,
         convId: conversationId,
+        signal: undefined,
+        checkpoint: undefined,
+        budget: undefined,
+        recordFileDiff: undefined,
+        unavailableTools: undefined,
+        setPlan: undefined,
+        tellArrived: undefined,
         modelContext: {
           modelName: 'test-model',
           isVisionModel: false,
+          persistConversation: () => undefined,
           conversation: {
             ...stored,
           },
@@ -536,6 +558,7 @@ describe('Clanker, armed for this chat, answers a key the owner could have allow
       exitVerdict: {} as never,
       mutationPaths: [],
       outsideMutationPaths: [],
+      approvalMetadata: undefined,
       conversationId: 'chat-1',
       conversation: conversation([]),
     });

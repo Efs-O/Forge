@@ -2,7 +2,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { acquireLock, releaseLock } from '../agentMesh/state/lock';
 import { getHostIdentity, type HostLivenessDeps } from '../agentMesh/state/hostIdentity';
-import { RunRowSchema, type RunRow } from './jobSchema';
+import { RunRowSchema, type RunRow, type RunRowInput } from './jobSchema';
 import { getLogger } from '../util/logger';
 
 /** No await under this lock: same-process and cross-window writers serialize. */
@@ -27,7 +27,7 @@ export function withRunLogLock<T>(
 export function appendRunRowOnce(
   root: string,
   id: string,
-  row: RunRow,
+  row: RunRowInput,
   exists: () => boolean,
   sync: (fd: number) => void = fs.fsyncSync,
 ): boolean {

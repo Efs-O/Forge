@@ -22,7 +22,9 @@ import {
   type Job,
   type JobFile,
   type JobState,
+  type JobStateInput,
   type RunRow,
+  type RunRowInput,
 } from './jobSchema';
 
 /**
@@ -233,7 +235,7 @@ export class JobStore {
   }
 
   /** Save a job's state atomically. */
-  async saveState(id: string, state: JobState): Promise<void> {
+  async saveState(id: string, state: JobStateInput): Promise<void> {
     if (this.isDeleted(id) || !this.hasDefinition(id)) return;
     await this.ensureDirs();
     JobStateSchema.parse(state);
@@ -346,11 +348,11 @@ export class JobStore {
    * Append a run row to the job's run log. The log is append-only: a row is
    * never rewritten, so a crash mid-run cannot lose the previous row.
    */
-  async appendRun(id: string, row: RunRow): Promise<void> {
+  async appendRun(id: string, row: RunRowInput): Promise<void> {
     await this.appendRunOnce(id, row);
   }
 
-  async appendRunOnce(id: string, row: RunRow): Promise<boolean> {
+  async appendRunOnce(id: string, row: RunRowInput): Promise<boolean> {
     const appended = appendRunRowOnce(
       this.jobsDir,
       id,

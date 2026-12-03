@@ -32,7 +32,7 @@ afterEach(() => vi.unstubAllGlobals());
 
 describe('OpenAI-compat wire messages', () => {
   it('labels a mid-turn user message without persisting the marker upstream', async () => {
-    const fetchMock = vi.fn(async () => doneResponse());
+    const fetchMock = vi.fn<typeof fetch>(async () => doneResponse());
     vi.stubGlobal('fetch', fetchMock);
     const request = {
       model: 'qwen3.8-27b',
@@ -56,7 +56,7 @@ describe('OpenAI-compat wire messages', () => {
     // Regression: Cerebras answered HTTP 400 wrong_api_format —
     // `messages.2.assistant.reasoningMs: property ... is unsupported` — because
     // Forge sent its full ChatMessage objects, bookkeeping fields and all.
-    const fetchMock = vi.fn(async () => doneResponse());
+    const fetchMock = vi.fn<typeof fetch>(async () => doneResponse());
     vi.stubGlobal('fetch', fetchMock);
 
     const request = {

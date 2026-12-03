@@ -148,7 +148,6 @@ describe('jobsFetch (D5 host gate)', () => {
   });
 
   it('re-derives a release observation from a cached body after a 304', async () => {
-    const url = 'https://api.github.com/repos/mw00/project-maya/releases/latest';
     const latest = JSON.stringify({ tag_name: 'v1.1.60', published_at: '2026-11-12', assets: [] });
     const cache = new Map();
     const last = JSON.stringify({ tag: 'v1.1.56', published_at: null, assets: [], body: '' });
@@ -163,15 +162,15 @@ describe('jobsFetch (D5 host gate)', () => {
       allowedHosts: ['api.github.com'],
     };
 
-    const first = await githubReleaseCheck({ kind: 'github_release', repo: 'mw00/project-maya' }, last, ctx);
+    const first = await githubReleaseCheck({ kind: 'github_release', repo: 'mw00/project-maya', channel: 'latest' }, last, ctx);
     expect(first).toEqual({
       observation: JSON.stringify({ tag: 'v1.1.60', published_at: '2026-11-12', assets: [], body: '' }),
       changed: true,
       summary: 'latest release is v1.1.60',
     });
-    const second = await githubReleaseCheck({ kind: 'github_release', repo: 'mw00/project-maya' }, last, ctx);
+    const second = await githubReleaseCheck({ kind: 'github_release', repo: 'mw00/project-maya', channel: 'latest' }, last, ctx);
     expect(second).toEqual(first);
-    const third = await githubReleaseCheck({ kind: 'github_release', repo: 'mw00/project-maya' }, first.observation, ctx);
+    const third = await githubReleaseCheck({ kind: 'github_release', repo: 'mw00/project-maya', channel: 'latest' }, first.observation, ctx);
     expect(third).toEqual({ ...first, changed: false });
     expect((globalThis.fetch as ReturnType<typeof vi.fn>).mock.calls[1]?.[1]).toMatchObject({
       headers: expect.objectContaining({ 'If-None-Match': '"e1"' }),
@@ -184,7 +183,7 @@ describe('jobsFetch (D5 host gate)', () => {
     (globalThis.fetch as ReturnType<typeof vi.fn>)
       .mockResolvedValueOnce(new Response(null, { status: 304 }))
       .mockResolvedValueOnce(okResponse('fresh body', '"fresh"'));
-    const result = await jobsFetch(url, { allowedHosts: ['api.github.com'], etagCache: cache });
+    const result = await jobsFetch(url, { allowedHosts: ['api.github.com'], etagCache: cache as unknown as NonNullable<Parameters<typeof jobsFetch>[1]['etagCache']> });
     expect(result).toEqual({ body: 'fresh body', etag: '"fresh"' });
     expect((globalThis.fetch as ReturnType<typeof vi.fn>).mock.calls[1]?.[1]).toMatchObject({
       headers: expect.not.objectContaining({ 'If-None-Match': expect.anything() }),
@@ -207,7 +206,7 @@ describe('jobsFetch (D5 host gate)', () => {
     (globalThis.fetch as ReturnType<typeof vi.fn>).mockResolvedValueOnce(
       okResponse('fresh body', '"fresh"'),
     );
-    const result = await jobsFetch(urlFor(0), { allowedHosts: ['api.github.com'], etagCache: cache });
+    const result = await jobsFetch(urlFor(0), { allowedHosts: ['api.github.com'], etagCache: cache as unknown as NonNullable<Parameters<typeof jobsFetch>[1]['etagCache']> });
     expect(result).toEqual({ body: 'fresh body', etag: '"fresh"' });
     const headers = (
       (globalThis.fetch as ReturnType<typeof vi.fn>).mock.calls.at(-1)?.[1] as {
