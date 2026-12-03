@@ -1,3 +1,4 @@
+import { createTestToolRegistry } from '../support/testToolRegistry';
 import * as fs from 'fs';
 import * as path from 'path';
 import { describe, expect, it, vi } from 'vitest';
@@ -543,7 +544,7 @@ describe('the file named inside the operations', () => {
       const args: Record<string, unknown> = {
         operations: JSON.stringify([{ path: relative, start_line: 1 }]),
       };
-      expect(new ToolRegistry().invalidArgs(tool, args)).toBeUndefined();
+      expect(createTestToolRegistry().invalidArgs(tool, args)).toBeUndefined();
       expect(args['operations']).toEqual([{ path: relative, start_line: 1 }]);
       expect(fs.readFileSync(file, 'utf8')).toBe('one\ntwo\nthree\n');
     } finally {

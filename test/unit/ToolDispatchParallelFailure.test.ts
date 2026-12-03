@@ -1,3 +1,4 @@
+import { createTestToolRegistry } from '../support/testToolRegistry';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ToolDispatch } from '../../src/sidebar/toolDispatch/ToolDispatch';
 import {
@@ -17,8 +18,8 @@ import type {
   ToolPermission,
 } from '../../src/tools/ToolRegistry';
 import { ToolRegistry } from '../../src/tools/ToolRegistry';
-import { clearConversationUntrustedState } from '../../src/tools/exfilTaint';
-import { resetLazyToolGroups } from '../../src/tools/lazyToolGroups';
+import { clearConversationUntrustedState } from '../support/stateStores';
+import { resetLazyToolGroups } from '../support/stateStores';
 
 vi.mock('vscode', () => ({
   workspace: {
@@ -59,7 +60,11 @@ function readTool(
         description: 'Test read',
         parameters: {
           type: 'object',
-          properties: { query: { type: 'string' }, path: { type: 'string' }, delay: { type: 'integer' } },
+          properties: {
+            query: { type: 'string' },
+            path: { type: 'string' },
+            delay: { type: 'integer' },
+          },
           required: [],
           additionalProperties: true,
         },
@@ -83,7 +88,7 @@ describe('ToolDispatch parallel read failure handling', () => {
   beforeEach(() => {
     resetLazyToolGroups();
     clearConversationUntrustedState();
-    toolRegistry = new ToolRegistry();
+    toolRegistry = createTestToolRegistry();
     trackerUpdates = [];
     failureTracker = {
       recordNativeParseFailure: vi.fn((id?: string) => trackerUpdates.push(`parse:${id ?? ''}`)),
@@ -103,8 +108,11 @@ describe('ToolDispatch parallel read failure handling', () => {
         keep: vi.fn(),
         depth: vi.fn().mockReturnValue(0),
         canUndo: vi.fn().mockReturnValue(false),
-        } as unknown as CheckpointStack,
-      codeLens: { markPending: vi.fn(), clearPending: vi.fn() } as unknown as KeepUndoCodeLensProvider,
+      } as unknown as CheckpointStack,
+      codeLens: {
+        markPending: vi.fn(),
+        clearPending: vi.fn(),
+      } as unknown as KeepUndoCodeLensProvider,
       failureTracker,
       post,
       requestApproval,
@@ -130,14 +138,17 @@ describe('ToolDispatch parallel read failure handling', () => {
       }),
     );
 
-    await dispatch.dispatch([
+    await dispatch.dispatch(
+      [
         makeToolCall('grep_search', { query: 'success' }, 'success'),
         makeToolCall('grep_search', { query: 'failure' }, 'failure'),
-      ], {
-      allowed,
-      messages,
-      convId: 'failure-order',
-    });
+      ],
+      {
+        allowed,
+        messages,
+        convId: 'failure-order',
+      },
+    );
 
     expect(completed).toEqual(['failure', 'success']);
     expect(trackerUpdates).toEqual(['reset:failure-order']);
@@ -152,7 +163,11 @@ describe('ToolDispatch parallel read failure handling', () => {
     // the rest, or the read's tool-result row never reaches the model and its call is
     // left permanently unanswered.
     toolRegistry.register(
-      readTool('read_file', async () => 'never returns', () => ({ dangerous: true, detail: 'secret path' })),
+      readTool(
+        'read_file',
+        async () => 'never returns',
+        () => ({ dangerous: true, detail: 'secret path' }),
+      ),
     );
     toolRegistry.register(readTool('list_directory', async () => 'entries'));
     const context: ToolDispatchRoundContext = {

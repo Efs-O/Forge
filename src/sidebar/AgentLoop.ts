@@ -213,6 +213,7 @@ export class AgentLoop {
       chatRuleApproval.allow,
       chatRuleApproval.always,
     );
+    if (toolRegistry.exfilTaint) this.approvals.setExfilTaintStore(toolRegistry.exfilTaint);
     this.approvals.setApprovalLifecycle(
       (convId) => this.sessionTimer.pauseApproval(convId),
       (convId) => this.sessionTimer.resumeApproval(convId),
@@ -290,6 +291,7 @@ export class AgentLoop {
   disposeConversation(id: string): Promise<void> {
     return disposeAgentConversation(id, {
       approvals: this.approvals,
+      exfilTaint: this.services.toolRegistry.exfilTaint,
       lookup: (conversationId) => this.conversationLookup?.(conversationId),
       sessionTimer: this.sessionTimer,
       streamMeter: this.streamMeter,

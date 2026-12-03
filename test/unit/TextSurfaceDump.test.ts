@@ -1,3 +1,4 @@
+import { createTestToolRegistry } from '../support/testToolRegistry';
 import { describe, expect, it } from 'vitest';
 import type * as vscode from 'vscode';
 import type { ForgeConfig } from '../../src/config/types';
@@ -7,7 +8,7 @@ import { UserQuestionService } from '../../src/sidebar/UserQuestionService';
 import { UserNotificationService } from '../../src/sidebar/UserNotificationService';
 import { registerAllTools } from '../../src/tools/registerAllTools';
 import { ALL_TOOL_PERMISSIONS, ToolRegistry } from '../../src/tools/ToolRegistry';
-import { lazyGroupForTool, lazyGroupNames, lazyGroupMembers } from '../../src/tools/lazyToolGroups';
+import { lazyGroupForTool, lazyGroupNames, lazyGroupMembers } from '../support/stateStores';
 
 const ALL_PERMISSIONS = new Set(ALL_TOOL_PERMISSIONS);
 
@@ -56,13 +57,16 @@ function maximalConfig(): ForgeConfig {
 describe('phase 0 text surface dump', () => {
   it('prints per-tool advertised characters', () => {
     Object.defineProperty(process, 'platform', { value: 'win32', configurable: true });
-    const registry = new ToolRegistry();
-    const workspaceState = { get: () => undefined, update: async () => undefined } as unknown as vscode.Memento;
+    const registry = createTestToolRegistry();
+    const workspaceState = {
+      get: () => undefined,
+      update: async () => undefined,
+    } as unknown as vscode.Memento;
     const secrets = { get: async () => undefined } as unknown as vscode.SecretStorage;
     const indexManager = {
-    search: async () => [],
-    isEnabled: () => true,
-  } as unknown as IndexManager;
+      search: async () => [],
+      isEnabled: () => true,
+    } as unknown as IndexManager;
     const config = maximalConfig();
     registerAllTools(registry, {
       workspaceState,
@@ -91,8 +95,9 @@ describe('phase 0 text surface dump', () => {
           desc: (fn.description ?? '').length,
           schema: schema.length,
           total: JSON.stringify(definition).length,
-          fields: Object.keys((fn.parameters as { properties?: Record<string, unknown> })?.properties ?? {})
-            .length,
+          fields: Object.keys(
+            (fn.parameters as { properties?: Record<string, unknown> })?.properties ?? {},
+          ).length,
         };
       })
       .sort((a, b) => b.total - a.total);

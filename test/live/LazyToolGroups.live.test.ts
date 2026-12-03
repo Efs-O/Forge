@@ -1,3 +1,4 @@
+import { createTestToolRegistry } from '../support/testToolRegistry';
 // Live model test for native and MCP demand-loaded groups (lazyToolGroups.ts).
 //
 // The unit tests prove the mechanism. The open question this answers is
@@ -23,7 +24,7 @@ import {
   hiddenLazyToolNames,
   isLazyGroupAvailable,
   resetLazyToolGroups,
-} from '../../src/tools/lazyToolGroups';
+} from '../support/stateStores';
 import {
   ToolRegistry,
   type ToolHandlerContext,
@@ -51,7 +52,12 @@ const HALLUSCRIBE_TOOLS = [
 
 // Non-mutating tiers only. Nothing this loop dispatches can change the tree.
 const READ_ONLY_PERMISSIONS = new Set<ToolPermission>([
-  'read', 'search', 'fetch', 'git-read', 'browser', 'desktop',
+  'read',
+  'search',
+  'fetch',
+  'git-read',
+  'browser',
+  'desktop',
 ]);
 
 const NATIVE_GROUP_TASKS = [
@@ -107,18 +113,22 @@ function countWrongGroupLoads(
 
 async function buildRegistry(): Promise<void> {
   resetLazyToolGroups();
-  registry = new ToolRegistry();
+  registry = createTestToolRegistry();
   registerAllTools(registry, {
-    workspaceState: { get: () => undefined, update: async () => undefined } as unknown as vscode.Memento,
+    workspaceState: {
+      get: () => undefined,
+      update: async () => undefined,
+    } as unknown as vscode.Memento,
     secrets: { get: async () => undefined } as unknown as vscode.SecretStorage,
     indexManager: {
       search: async () => [],
       isEnabled: () => true,
-      } as unknown as IndexManager,
+    } as unknown as IndexManager,
     questions: new UserQuestionService(),
     notifications: new UserNotificationService(),
-    getConfig: () => ({
-      permissions: { browser: { enabled: true }, desktop: { enabled: true } },
+    getConfig: () =>
+      ({
+        permissions: { browser: { enabled: true }, desktop: { enabled: true } },
       }) as ForgeConfig,
   });
   const config = loadConfig(path.join(ROOT, '.forge'));
@@ -141,7 +151,9 @@ function definitionsFor(conversationId: string): () => ToolDefinition[] {
 describe.runIf(LIVE)('lazy tool groups against a live Qwen3.8', () => {
   beforeAll(async () => {
     if (MODEL.includes('no-vision')) {
-      throw new Error('Set FORGE_LIVE_MODEL to a vision-capable model for the computer_use acceptance cases.');
+      throw new Error(
+        'Set FORGE_LIVE_MODEL to a vision-capable model for the computer_use acceptance cases.',
+      );
     }
     // Real Forge always has the repo open; without it every path tool throws.
     vscode.workspace.workspaceFolders.splice(0, Infinity, { uri: vscode.Uri.file(ROOT) });
@@ -157,18 +169,41 @@ describe.runIf(LIVE)('lazy tool groups against a live Qwen3.8', () => {
     await buildRegistry();
     // Every native and MCP lazy group must be registered.
     for (const group of [
-      'agents', 'background', 'code_intel', 'computer_use', 'editor_ui', 'files', 'git',
-      'halluscribe', 'media', 'memory', 'notebook', 'system',
-    ]) expect(isLazyGroupAvailable(group)).toBe(true);
+      'agents',
+      'background',
+      'code_intel',
+      'computer_use',
+      'editor_ui',
+      'files',
+      'git',
+      'halluscribe',
+      'media',
+      'memory',
+      'notebook',
+      'system',
+    ])
+      expect(isLazyGroupAvailable(group)).toBe(true);
     const names = registry.definitions(READ_ONLY_PERMISSIONS).map((d) => d.function.name);
     expect(names).toContain('load_tool_group');
-    const loader = registry.definitions(READ_ONLY_PERMISSIONS).find((d) => d.function.name === 'load_tool_group');
+    const loader = registry
+      .definitions(READ_ONLY_PERMISSIONS)
+      .find((d) => d.function.name === 'load_tool_group');
     expect(loader?.function.parameters).toMatchObject({
       properties: {
         group: {
           enum: [
-            'agents', 'background', 'code_intel', 'computer_use', 'editor_ui', 'files', 'git',
-            'halluscribe', 'media', 'memory', 'notebook', 'system',
+            'agents',
+            'background',
+            'code_intel',
+            'computer_use',
+            'editor_ui',
+            'files',
+            'git',
+            'halluscribe',
+            'media',
+            'memory',
+            'notebook',
+            'system',
           ],
         },
       },
@@ -253,45 +288,57 @@ describe.runIf(LIVE)('lazy tool groups against a live Qwen3.8', () => {
     );
   }, 300_000);
 
-  it.each(NON_GROUP_TASKS)('does not load a group for a non-needing task: %s', async (prompt) => {
-    const conversationId = `live-non-group-${prompt.length}`;
-    const result = await runLiveToolLoop({
-      endpoint: ENDPOINT,
-      model: MODEL,
-      prompt,
-      registry,
-      allowed: READ_ONLY_PERMISSIONS,
-      context: liveContext(conversationId),
-      getDefinitions: definitionsFor(conversationId),
-      maxSteps: 6,
-    });
-    countWrongGroupLoads(result);
-    expect(result.calls).not.toContain('load_tool_group');
-  }, 300_000);
-
-  it.each(NATIVE_GROUP_TASKS.flatMap((task) => [
-    { ...task, kind: 'needs' as const },
-    ...NON_GROUP_TASKS.map((prompt) => ({ ...task, kind: 'does not need' as const, prompt })),
-  ]))('$kind $group for: $prompt', async ({ group, kind, prompt, tool }) => {
-    const conversationId = `live-${group}-${kind}-${prompt.length}`;
-    const result = await runLiveToolLoop({
-      endpoint: ENDPOINT,
-      model: MODEL,
-      prompt,
-      registry,
-      allowed: READ_ONLY_PERMISSIONS,
-      context: liveContext(conversationId),
-      getDefinitions: definitionsFor(conversationId),
-      maxSteps: 8,
-    });
-    countWrongGroupLoads(result, kind === 'needs' ? group : undefined);
-    if (kind === 'needs') {
-      // Looking first (find_files, read_file) is fine; never loading the group is not.
-      expect(result.calls).toContain('load_tool_group');
-      expect(result.calls).toContain(tool);
-      expect(result.toolCalls.find((call) => call.name === 'load_tool_group')?.args['group']).toBe(group);
-    } else {
+  it.each(NON_GROUP_TASKS)(
+    'does not load a group for a non-needing task: %s',
+    async (prompt) => {
+      const conversationId = `live-non-group-${prompt.length}`;
+      const result = await runLiveToolLoop({
+        endpoint: ENDPOINT,
+        model: MODEL,
+        prompt,
+        registry,
+        allowed: READ_ONLY_PERMISSIONS,
+        context: liveContext(conversationId),
+        getDefinitions: definitionsFor(conversationId),
+        maxSteps: 6,
+      });
+      countWrongGroupLoads(result);
       expect(result.calls).not.toContain('load_tool_group');
-    }
-  }, 300_000);
+    },
+    300_000,
+  );
+
+  it.each(
+    NATIVE_GROUP_TASKS.flatMap((task) => [
+      { ...task, kind: 'needs' as const },
+      ...NON_GROUP_TASKS.map((prompt) => ({ ...task, kind: 'does not need' as const, prompt })),
+    ]),
+  )(
+    '$kind $group for: $prompt',
+    async ({ group, kind, prompt, tool }) => {
+      const conversationId = `live-${group}-${kind}-${prompt.length}`;
+      const result = await runLiveToolLoop({
+        endpoint: ENDPOINT,
+        model: MODEL,
+        prompt,
+        registry,
+        allowed: READ_ONLY_PERMISSIONS,
+        context: liveContext(conversationId),
+        getDefinitions: definitionsFor(conversationId),
+        maxSteps: 8,
+      });
+      countWrongGroupLoads(result, kind === 'needs' ? group : undefined);
+      if (kind === 'needs') {
+        // Looking first (find_files, read_file) is fine; never loading the group is not.
+        expect(result.calls).toContain('load_tool_group');
+        expect(result.calls).toContain(tool);
+        expect(
+          result.toolCalls.find((call) => call.name === 'load_tool_group')?.args['group'],
+        ).toBe(group);
+      } else {
+        expect(result.calls).not.toContain('load_tool_group');
+      }
+    },
+    300_000,
+  );
 });

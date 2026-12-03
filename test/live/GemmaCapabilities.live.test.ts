@@ -1,3 +1,4 @@
+import { createTestToolRegistry } from '../support/testToolRegistry';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -112,7 +113,7 @@ describe.skipIf(!LIVE)(
         }),
         'utf8',
       );
-      const registry = new ToolRegistry();
+      const registry = createTestToolRegistry();
       registry.register(makeReadFileTool());
       registry.register(makeSearchCodeTool());
       registry.register(makeEditFileTool());

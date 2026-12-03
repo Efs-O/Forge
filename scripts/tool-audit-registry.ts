@@ -6,7 +6,12 @@ import { UserNotificationService } from '../src/sidebar/UserNotificationService'
 import { UserQuestionService } from '../src/sidebar/UserQuestionService';
 import { ALL_TOOL_PERMISSIONS, ToolRegistry } from '../src/tools/ToolRegistry';
 import { registerAllTools } from '../src/tools/registerAllTools';
-import { recordLazyGroupTool, resetLazyToolGroups } from '../src/tools/lazyToolGroups';
+import {
+  recordLazyGroupTool,
+  resetLazyGroupMemberships,
+  type LazyToolGroupState,
+} from '../src/tools/lazyToolGroups';
+import type { ExfilTaintStore } from '../src/tools/exfilTaint';
 
 function maximalConfig(): ForgeConfig {
   return {
@@ -64,7 +69,10 @@ function asWindows<T>(read: () => T): T {
 }
 
 export function buildToolAuditSnapshot() {
-  const registry = new ToolRegistry();
+  // This registry only measures schemas; no gate, tool or group handler executes.
+  const exfilTaint = {} as ExfilTaintStore;
+  const lazyToolGroups = {} as LazyToolGroupState;
+  const registry = new ToolRegistry(exfilTaint, lazyToolGroups);
   const workspaceState = {
     get: () => undefined,
     update: async () => undefined,
@@ -81,6 +89,8 @@ export function buildToolAuditSnapshot() {
   };
 
   registerAllTools(registry, {
+    exfilTaint,
+    lazyToolGroups,
     workspaceState,
     secrets,
     searchConfig: { provider: 'tavily', secret_key_name: 'audit-key' },
@@ -91,7 +101,7 @@ export function buildToolAuditSnapshot() {
     jobs,
   });
 
-  resetLazyToolGroups();
+  resetLazyGroupMemberships();
   recordLazyGroupTool('halluscribe', 'search_sessions');
   const definitions = asWindows(() => registry.definitions(new Set(ALL_TOOL_PERMISSIONS)));
   return {

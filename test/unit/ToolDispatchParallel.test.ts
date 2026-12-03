@@ -1,3 +1,4 @@
+import { createTestToolRegistry } from '../support/testToolRegistry';
 import * as vscode from 'vscode';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ToolDispatch } from '../../src/sidebar/toolDispatch/ToolDispatch';
@@ -14,8 +15,8 @@ import type {
   ToolPermission,
 } from '../../src/tools/ToolRegistry';
 import { ToolRegistry } from '../../src/tools/ToolRegistry';
-import { clearConversationUntrustedState } from '../../src/tools/exfilTaint';
-import { resetLazyToolGroups } from '../../src/tools/lazyToolGroups';
+import { clearConversationUntrustedState } from '../support/stateStores';
+import { resetLazyToolGroups } from '../support/stateStores';
 
 vi.mock('vscode', () => ({
   workspace: {
@@ -88,7 +89,7 @@ describe('ToolDispatch parallel read batches', () => {
   beforeEach(() => {
     resetLazyToolGroups();
     clearConversationUntrustedState();
-    toolRegistry = new ToolRegistry();
+    toolRegistry = createTestToolRegistry();
     trackerUpdates = [];
     failureTracker = {
       recordNativeParseFailure: vi.fn((id?: string) => trackerUpdates.push(`parse:${id ?? ''}`)),
@@ -108,8 +109,11 @@ describe('ToolDispatch parallel read batches', () => {
         keep: vi.fn(),
         depth: vi.fn().mockReturnValue(0),
         canUndo: vi.fn().mockReturnValue(false),
-        } as unknown as CheckpointStack,
-      codeLens: { markPending: vi.fn(), clearPending: vi.fn() } as unknown as KeepUndoCodeLensProvider,
+      } as unknown as CheckpointStack,
+      codeLens: {
+        markPending: vi.fn(),
+        clearPending: vi.fn(),
+      } as unknown as KeepUndoCodeLensProvider,
       failureTracker,
       post,
       requestApproval,
@@ -218,15 +222,18 @@ describe('ToolDispatch parallel read batches', () => {
       },
     });
 
-    await dispatch.dispatch([
+    await dispatch.dispatch(
+      [
         makeToolCall('grep_search', { query: 'before' }, 'before'),
         makeToolCall('write_file', {}, 'write'),
         makeToolCall('grep_search', { query: 'after' }, 'after'),
-      ], {
-      allowed,
-      messages,
-      convId: 'read-write-read',
-    });
+      ],
+      {
+        allowed,
+        messages,
+        convId: 'read-write-read',
+      },
+    );
 
     expect(steps).toEqual([
       'before:start',
@@ -330,14 +337,17 @@ describe('ToolDispatch parallel read batches', () => {
         }),
     );
 
-    const round = dispatch.dispatch([
+    const round = dispatch.dispatch(
+      [
         makeToolCall('read_file', { file_path: '.env' }, 'secret'),
         makeToolCall('list_directory', { path: '.' }, 'listing'),
-      ], {
-      allowed,
-      messages,
-      convId: 'approval-order',
-    });
+      ],
+      {
+        allowed,
+        messages,
+        convId: 'approval-order',
+      },
+    );
     await pause(5);
 
     // The card is still unanswered, and the read nobody had to ask about is done.
@@ -392,14 +402,17 @@ describe('ToolDispatch parallel read batches', () => {
         }),
     );
 
-    const round = dispatch.dispatch([
+    const round = dispatch.dispatch(
+      [
         makeToolCall('write_file', { file_path: 'x.ts' }, 'w'),
         makeToolCall('read_file', { file_path: 'x.ts' }, 'r'),
-      ], {
-      allowed,
-      messages,
-      convId: 'mutation-order',
-    });
+      ],
+      {
+        allowed,
+        messages,
+        convId: 'mutation-order',
+      },
+    );
     await pause(5);
     // The read must not run against the file as it was before the write that is
     // still sitting on someone's approval card.
@@ -445,14 +458,17 @@ describe('ToolDispatch parallel read batches', () => {
         }),
     );
 
-    const round = dispatch.dispatch([
+    const round = dispatch.dispatch(
+      [
         makeToolCall('mcp_delete_all', {}, 'm'),
         makeToolCall('read_file', { file_path: 'x.ts' }, 'r'),
-      ], {
-      allowed,
-      messages,
-      convId: 'mcp-order',
-    });
+      ],
+      {
+        allowed,
+        messages,
+        convId: 'mcp-order',
+      },
+    );
     await pause(5);
     // Parking would START this call while its card waits, and the read that comes
     // after it would answer from before a write nobody could see coming.
@@ -478,14 +494,17 @@ describe('ToolDispatch parallel read batches', () => {
       unknownEffects: true,
     });
 
-    await dispatch.dispatch([
+    await dispatch.dispatch(
+      [
         makeToolCall('read_file', { file_path: 'a.ts' }, 'a'),
         makeToolCall('read_file', { file_path: 'b.ts' }, 'b'),
-      ], {
-      allowed,
-      messages,
-      convId: 'unknown-effects',
-    });
+      ],
+      {
+        allowed,
+        messages,
+        convId: 'unknown-effects',
+      },
+    );
 
     expect(steps).toEqual(['read:start', 'read:end', 'read:start', 'read:end']);
   });
@@ -563,5 +582,4 @@ describe('ToolDispatch parallel read batches', () => {
     );
     expect(vscode.workspace.openTextDocument).not.toHaveBeenCalled();
   });
-
 });

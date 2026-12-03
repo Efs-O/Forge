@@ -1,4 +1,4 @@
-import { hasConversationReadSecret, secretReadCardReason } from './exfilTaint';
+import type { ExfilTaintStore } from './exfilTaint';
 import { defuseMarkers } from './untrustedText';
 import type { ForgeConfig } from '../config/types';
 
@@ -161,6 +161,7 @@ export function fetchApprovalFor(
   rawUrl: string,
   config: ForgeConfig | undefined,
   conversationId: string | undefined,
+  exfilTaint?: ExfilTaintStore,
 ): FetchApproval | undefined {
   let url: URL;
   try {
@@ -175,11 +176,11 @@ export function fetchApprovalFor(
   const detail = `GET ${url.toString()}`;
   const host = normalizedHostname(url);
   const payload = encodedPayloadChars(url);
-  if (hasConversationReadSecret(conversationId)) {
+  if (exfilTaint?.hasConversationReadSecret(conversationId)) {
     return {
       detail,
       dangerous: true,
-      cardReason: secretReadCardReason(conversationId),
+      cardReason: exfilTaint.secretReadCardReason(conversationId),
       declineHint:
         'tell the owner what you need from this host; a secret read taints the whole chat',
       gateKind: 'taintGate',

@@ -1,3 +1,4 @@
+import { createTestToolRegistry } from '../support/testToolRegistry';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -8,8 +9,9 @@ import { makeSearchCodeTool } from '../../src/tools/searchCodeTool';
 import { ToolRegistry } from '../../src/tools/ToolRegistry';
 import {
   clearConversationSecretState,
+  exfilTaintTestStore,
   hasConversationReadSecret,
-} from '../../src/tools/exfilTaint';
+} from '../support/stateStores';
 import { removeTreeWhenFree } from '../support/removeTempTree';
 import type { ForgeConfig } from '../../src/config/types';
 
@@ -41,7 +43,7 @@ describe('isolated grep_search process execution', () => {
   function gated() {
     return makeSearchCodeTool(
       () => ({ command: process.execPath, argsPrefix: [fixture], candidates: [fixture] }),
-      { home: '/home/forge-test', platform: 'linux' },
+      { home: '/home/forge-test', platform: 'linux', exfilTaint: exfilTaintTestStore },
     );
   }
 
@@ -142,7 +144,7 @@ describe('isolated grep_search process execution', () => {
 
   it('uses the registry boolean coercion for include_ignored before dispatch', async () => {
     const registered = tool();
-    const registry = new ToolRegistry();
+    const registry = createTestToolRegistry();
     registry.register(registered);
     const args: Record<string, unknown> = {
       query: 'args fixture',
@@ -555,6 +557,7 @@ describe('isolated grep_search process execution', () => {
       candidates: [fixture],
     });
     const allowed = makeSearchCodeTool(resolve, {
+      exfilTaint: exfilTaintTestStore,
       home: '/home/forge-test',
       platform: 'linux',
       getConfig: () =>

@@ -3,14 +3,11 @@ import type { ToolDefinition } from '../llm/types';
 import type { RegisteredTool } from './ToolRegistry';
 import { currentWorkFolder } from '../util/workFolderScope';
 import {
-  activateLazyGroup,
+  type LazyToolGroupState,
   hasAvailableLazyGroup,
   isLazyGroupAvailable,
-  isListedLazyGroup,
-  isSchemasInResult,
   lazyGroupMembers,
   lazyGroupNames,
-  textCallCatalog,
 } from './lazyToolGroups';
 
 /**
@@ -95,12 +92,15 @@ function buildDefinition(groups?: string[]): ToolDefinition {
  * excerpting or compaction took the schemas out of the transcript.
  */
 function withResultSchemas(
+  lazyToolGroups: LazyToolGroupState,
   group: string,
   offered: readonly string[],
   notOffered: readonly string[],
   conversationId: string,
 ): string {
-  const catalog = new Map(textCallCatalog(conversationId).map((d) => [d.function.name, d]));
+  const catalog = new Map(
+    lazyToolGroups.textCallCatalog(conversationId).map((d) => [d.function.name, d]),
+  );
   const withSchema = offered.filter((name) => catalog.has(name));
   const refused = offered.filter((name) => !catalog.has(name));
   const lines = withSchema
@@ -135,6 +135,7 @@ function withResultSchemas(
  * the old behaviour.
  */
 export function makeLoadToolGroupTool(
+  lazyToolGroups: LazyToolGroupState,
   isAdvertised?: (toolName: string) => boolean,
 ): RegisteredTool {
   return {
@@ -208,11 +209,14 @@ export function makeLoadToolGroupTool(
       // Adding it to the result-schema set would hide tools the model has been
       // calling, and this turn's catalog holds only unlisted tools, so its
       // schemas would come back named as "not allowed in this chat".
-      if (isSchemasInResult(conversationId) && !isListedLazyGroup(conversationId, group)) {
-        activateLazyGroup(conversationId, group, { schemasInResult: true });
-        return withResultSchemas(group, offered, notOffered, conversationId);
+      if (
+        lazyToolGroups.isSchemasInResult(conversationId) &&
+        !lazyToolGroups.isListedLazyGroup(conversationId, group)
+      ) {
+        lazyToolGroups.activateLazyGroup(conversationId, group, { schemasInResult: true });
+        return withResultSchemas(lazyToolGroups, group, offered, notOffered, conversationId);
       }
-      activateLazyGroup(conversationId, group);
+      lazyToolGroups.activateLazyGroup(conversationId, group);
       // The description no longer lists members, so the load says what arrived.
       const enabled =
         `${group} tools enabled for this conversation: ${offered.join(', ')}. ` +

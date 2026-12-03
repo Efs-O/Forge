@@ -1,6 +1,6 @@
 import type { ToolBudget } from '../../tools/ToolBudget';
 import type { ToolPermission, ToolRegistry } from '../../tools/ToolRegistry';
-import { hiddenLazyToolNames, lazyGroupForTool, lazyGroupNames } from '../../tools/lazyToolGroups';
+import { lazyGroupForTool, lazyGroupNames } from '../../tools/lazyToolGroups';
 
 /** Known tool names from saved conversations and the consolidated tools that replace them. */
 export const RETIRED_TOOLS: Readonly<
@@ -71,13 +71,14 @@ export const RETIRED_TOOLS: Readonly<
  * availability and budget cuts this round already applied.
  */
 function advertisedInRequest(
+  registry: ToolRegistry,
   name: string,
   eligible: readonly { readonly function: { readonly name: string } }[],
   conversationId: string | undefined,
 ): boolean {
   return (
     eligible.some((definition) => definition.function.name === name) &&
-    !hiddenLazyToolNames(conversationId).has(name)
+    !(registry.lazyToolGroups?.hiddenLazyToolNames(conversationId) ?? new Set<string>()).has(name)
   );
 }
 
@@ -103,7 +104,7 @@ export function retiredToolResult(
   const group = lazyGroupForTool(retired.tool);
   const canLoadGroup =
     group !== undefined &&
-    !advertisedInRequest(retired.tool, eligible, context.convId) &&
+    !advertisedInRequest(context.registry, retired.tool, eligible, context.convId) &&
     context.convId !== undefined &&
     lazyGroupNames().includes(group) &&
     eligible.some((definition) => definition.function.name === 'load_tool_group');
@@ -170,7 +171,7 @@ export function unknownToolResult(
   if (!candidate) return result;
   const group = lazyGroupForTool(candidate);
   let hint: string;
-  if (group && !advertisedInRequest(candidate, eligible, convId)) {
+  if (group && !advertisedInRequest(registry, candidate, eligible, convId)) {
     const canLoadGroup =
       convId !== undefined &&
       lazyGroupNames().includes(group) &&

@@ -7,7 +7,6 @@ import type { ModelConfig } from '../../config/types';
 import type { ToolDefinition } from '../../llm/types';
 import type { ForgeInstructionsSource } from '../../llm/ForgeInstructionsLoader';
 import type { ToolBudget } from '../../tools/ToolBudget';
-import { hiddenLazyToolNames } from '../../tools/lazyToolGroups';
 import type { ToolPermission, ToolRegistry } from '../../tools/ToolRegistry';
 import type { ConversationRuntime } from '../conversation/sessionTypes';
 import { withPinnedToolTips } from './codingTipsPin';
@@ -50,11 +49,12 @@ export function buildToolDefinitions(
   unattendedRefusals: ReadonlyMap<string, string> | undefined,
   budget: ToolBudget,
 ): ToolDefinition[] {
-  const hiddenLazyTools = hiddenLazyToolNames(
-    conv.id,
-    new Set(model.tools ?? []),
-    new Set(model.tool_groups?.eager ?? []),
-  );
+  const hiddenLazyTools =
+    ctx.toolRegistry.lazyToolGroups?.hiddenLazyToolNames(
+      conv.id,
+      new Set(model.tools ?? []),
+      new Set(model.tool_groups?.eager ?? []),
+    ) ?? new Set<string>();
   const advertised = ctx.toolRegistry
     .definitions(allowed)
     .filter(

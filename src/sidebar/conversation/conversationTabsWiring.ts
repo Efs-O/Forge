@@ -62,6 +62,7 @@ export function wireConversationTabs(deps: ConversationTabsWiringDeps): {
     requestChains,
     checkpoints,
     failureTracker,
+    toolRegistry: parts.toolRegistry,
     events,
     post: host.post,
     baseOf: host.baseOf,

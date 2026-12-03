@@ -18,7 +18,6 @@ import { markdownToHtml, localMarkdownImageResolver } from '../documents/markdow
 import { writeFileAtomicSync } from '../util/atomicWrite';
 import type { ForgeConfig } from '../config/types';
 import { secretPatternForTaint } from './secretPaths';
-import { hasConversationReadSecret, secretReadCardReason } from './exfilTaint';
 import { openSystemBrowser } from './systemBrowser';
 import { NET_KEY } from '../approval/approvalKeyGrammar';
 
@@ -339,6 +338,7 @@ const PREVIEW_IMAGE_BUDGET_BYTES = 8 * 1024 * 1024;
 export function makeOpenUrlTool(
   deps: {
     getConfig?: () => ForgeConfig;
+    exfilTaint?: import('./exfilTaint').ExfilTaintStore;
     extraRoots?: () => readonly string[];
     spawnProcess?: typeof spawn;
   } = {},
@@ -368,7 +368,8 @@ export function makeOpenUrlTool(
     approval: (args, context) => {
       const url = args['url'];
       if (typeof url !== 'string' || !/^https?:\/\//.test(url)) return undefined;
-      const readSecret = hasConversationReadSecret(context?.conversationId);
+      const exfilTaint = context?.exfilTaint ?? deps.exfilTaint;
+      const readSecret = exfilTaint?.hasConversationReadSecret(context?.conversationId) ?? false;
       const host = URL.canParse(url) ? new URL(url).hostname.toLowerCase() : undefined; // else no key
       return {
         detail: url,
@@ -379,7 +380,9 @@ export function makeOpenUrlTool(
           ? {
               gateKind: 'taintGate' as const,
               secretReadTaint: true,
-              cardReason: secretReadCardReason(context?.conversationId),
+              cardReason:
+                exfilTaint?.secretReadCardReason(context?.conversationId) ??
+                'this chat has read a secret path, so nothing more leaves it without you',
               declineHint:
                 'tell the owner what you need to open; a secret read taints the whole chat',
             }

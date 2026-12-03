@@ -1,3 +1,4 @@
+import { createTestToolRegistry } from '../support/testToolRegistry';
 import * as fs from 'fs';
 import * as path from 'path';
 import { describe, expect, it, vi } from 'vitest';
@@ -234,7 +235,7 @@ describe('lab-measured refusal texts', () => {
   });
 
   it('quoted booleans are accepted case-insensitively for declared boolean arguments', () => {
-    const registry = new ToolRegistry();
+    const registry = createTestToolRegistry();
     const tool: RegisteredTool = {
       definition: {
         type: 'function',

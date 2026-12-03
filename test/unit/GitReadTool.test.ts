@@ -1,11 +1,8 @@
+import { createTestToolRegistry } from '../support/testToolRegistry';
 import { describe, expect, it } from 'vitest';
 import { makeGitReadTool } from '../../src/tools/gitReadTool';
 import { ToolRegistry } from '../../src/tools/ToolRegistry';
-import {
-  hiddenLazyToolNames,
-  lazyGroupForTool,
-  resetLazyToolGroups,
-} from '../../src/tools/lazyToolGroups';
+import { hiddenLazyToolNames, lazyGroupForTool, resetLazyToolGroups } from '../support/stateStores';
 import {
   makeGitBlameTool,
   makeGitDiffTool,
@@ -68,7 +65,7 @@ describe('git_read', () => {
   // reaches for when it wants git, so it now costs nothing until the group loads.
   it('is a member of the lazy git group, so its schema is not advertised by default', () => {
     resetLazyToolGroups();
-    const registry = new ToolRegistry();
+    const registry = createTestToolRegistry();
     registry.register(makeGitReadTool());
     expect(lazyGroupForTool('git_read')).toBe('git');
     expect(hiddenLazyToolNames('git-audit-conversation')).toContain('git_read');

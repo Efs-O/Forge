@@ -1,3 +1,4 @@
+import { createTestToolRegistry } from '../support/testToolRegistry';
 import * as path from 'path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -60,7 +61,7 @@ describe('open_file', () => {
 
   it('refuses a quoted line number and names the required integer range', () => {
     const tool = makeOpenFileTool();
-    expect(new ToolRegistry().invalidArgs(tool, { path: 'src/a.ts', line: '2' })).toBe(
+    expect(createTestToolRegistry().invalidArgs(tool, { path: 'src/a.ts', line: '2' })).toBe(
       'Error: open_file: "line" must be a JSON integer in range at least 1, not a string. ' +
         'Resend the call with line as 1.',
     );

@@ -1,3 +1,4 @@
+import { createTestToolRegistry } from '../support/testToolRegistry';
 /**
  * `set_checkin` — the tool half of the elapsed-time note: its argument bounds,
  * its result string, its refusal when no clock is wired, and the config block
@@ -44,7 +45,7 @@ describe('set_checkin arguments', () => {
     // `invalidArgs` gates required fields and wrong-shaped types before the
     // handler runs; numeric bounds and enums are the handler's own zod check,
     // which is why both halves are pinned here.
-    const registry = new ToolRegistry();
+    const registry = createTestToolRegistry();
     registry.register(tool);
     const registered = registry.get('set_checkin')!;
     expect(registry.invalidArgs(registered, { minutes: 30 })).toContain('missing required argument');
@@ -88,7 +89,7 @@ describe('set_checkin arguments', () => {
 
 describe('set_checkin registration follows the config block', () => {
   function registryWith(config: ForgeConfig): ToolRegistry {
-    const registry = new ToolRegistry();
+    const registry = createTestToolRegistry();
     registerAllTools(registry, {
       workspaceState: { get: () => undefined, update: async () => undefined } as unknown as vscode.Memento,
       secrets: { get: async () => undefined } as unknown as vscode.SecretStorage,
@@ -123,7 +124,7 @@ describe('set_checkin registration follows the config block', () => {
 
   it('shows the tool when the block is added to a live config, no window reload', () => {
     let config = base({});
-    const registry = new ToolRegistry();
+    const registry = createTestToolRegistry();
     registry.register(makeSetCheckinTool({ getConfig: () => config }));
     expect(registry.get('set_checkin')?.advertise?.()).toBe(false);
     config = base({ elapsed_time_note: { after_minutes: 30 } });
@@ -143,7 +144,7 @@ describe('set_checkin registration follows the config block', () => {
 
   it('hides the tool again when the block is removed from a live config', () => {
     let config = base({ elapsed_time_note: { after_minutes: 30 } });
-    const registry = new ToolRegistry();
+    const registry = createTestToolRegistry();
     registry.register(makeSetCheckinTool({ getConfig: () => config }));
     expect(registry.get('set_checkin')?.advertise?.()).toBe(true);
     config = base({});

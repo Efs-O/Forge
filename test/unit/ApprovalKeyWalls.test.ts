@@ -1,3 +1,4 @@
+import { createTestToolRegistry } from '../support/testToolRegistry';
 /**
  * The CI-enforced ledger row from `docs/plans/ASK_ONCE_APPROVALS_PLAN.md` §7: the
  * walls run before any key, so nothing a chat is allowed to say may reach past them.
@@ -108,7 +109,7 @@ function conversation(rules: string[]): ConversationRuntime {
  *  to ride in on the `internal` argument, which has no conversation field, so they were
  *  inert here before this file was typed as well. */
 function buildDispatch(_rules: string[], shellPlatform: NodeJS.Platform = 'win32') {
-  const registry = new ToolRegistry();
+  const registry = createTestToolRegistry();
   // `permissions.exec.shell: bash` keeps the classification deterministic whatever
   // Git Bash this runner happens to have, so the deny-list rows below mean the same
   // thing on every platform CI runs on.

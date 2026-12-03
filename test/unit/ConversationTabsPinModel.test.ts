@@ -4,23 +4,26 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { CheckpointStack } from '../../src/checkpoint/CheckpointStack';
-import { ConversationTabs, type ConversationTabsDeps } from '../../src/sidebar/conversation/ConversationTabs';
+import {
+  ConversationTabs,
+  type ConversationTabsDeps,
+} from '../../src/sidebar/conversation/ConversationTabs';
+import { SlashCommandHandler, type SlashCommandDeps } from '../../src/sidebar/SlashCommandHandler';
 import { RemoteStarterClient, setRemoteStarterClient } from '../../src/llm/RemoteStarterClient';
 import type { ForgeConfig } from '../../src/config/types';
 import type { HostToWebview } from '../../src/sidebar/messageBridge';
 import type { SidebarRuntime } from '../../src/sidebar/conversation/sessionTypes';
 import { MAX_CONVERSATIONS } from '../../src/sidebar/conversation/sessionTypes';
-import {
-  activateLazyGroup,
-  isLazyGroupActive,
-  resetLazyToolGroups,
-} from '../../src/tools/lazyToolGroups';
+import { ToolRegistry } from '../../src/tools/ToolRegistry';
+import { activateLazyGroup, isLazyGroupActive, resetLazyToolGroups } from '../support/stateStores';
 import {
   hasConversationReadSecret,
   markConversationReadSecret,
   markConversationReadUntrusted,
   hasConversationReadUntrusted,
-} from '../../src/tools/exfilTaint';
+  exfilTaintTestStore,
+  lazyToolGroupTestState,
+} from '../support/stateStores';
 
 const flush = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -124,6 +127,7 @@ function harness(
       pendingSnapshots: () => [],
     },
     failureTracker: { reset: () => {} },
+    toolRegistry: new ToolRegistry(exfilTaintTestStore, lazyToolGroupTestState),
     events: {},
     post: (msg: HostToWebview) => posted.push(msg),
     // Base of "name@profile"; every fixture model here is already a base.
@@ -388,7 +392,9 @@ describe('ConversationTabs checkpoint survival', () => {
   });
 
   it('keeps the chat and draft when the discard confirmation is cancelled', async () => {
-    const confirm = vi.spyOn(vscode.window, 'showWarningMessage').mockResolvedValue(undefined as never);
+    const confirm = vi
+      .spyOn(vscode.window, 'showWarningMessage')
+      .mockResolvedValue(undefined as never);
     try {
       const { tabs } = harness({ drafted: true });
       const deps = (tabs as unknown as { deps: ConversationTabsDeps }).deps;
@@ -399,7 +405,9 @@ describe('ConversationTabs checkpoint survival', () => {
         { modal: true },
         'Discard and Close',
       );
-      expect(deps.getSidebar().conversations.map((conversation) => conversation.id)).toContain('tab0');
+      expect(deps.getSidebar().conversations.map((conversation) => conversation.id)).toContain(
+        'tab0',
+      );
       expect(stop).not.toHaveBeenCalled();
     } finally {
       confirm.mockRestore();
@@ -468,6 +476,37 @@ describe('ConversationTabs failure streak', () => {
     expect(hasConversationReadSecret('tab0')).toBe(false);
     expect(hasConversationReadUntrusted('tab0')).toBe(false);
     resetLazyToolGroups();
+  });
+
+  it('clears taint through the shared path for /clear and the command clear', async () => {
+    const { tabs } = harness();
+    const deps = (tabs as unknown as { deps: ConversationTabsDeps }).deps;
+    const active = deps.getSidebar().conversations[0];
+    active.untrusted_since_ms = 25;
+    markConversationReadSecret(active.id);
+    markConversationReadUntrusted(active.id, 25);
+
+    const slash = new SlashCommandHandler({
+      getActiveConv: () => active,
+      clearMessages: () => tabs.clearActive(),
+      post: () => undefined,
+      events: {},
+      getConfig: () => ({}) as ForgeConfig,
+      setClankerMode: () => undefined,
+    } as unknown as SlashCommandDeps);
+    await slash.handle('clearChat');
+
+    expect(active.untrusted_since_ms).toBeUndefined();
+    expect(hasConversationReadSecret(active.id)).toBe(false);
+    expect(hasConversationReadUntrusted(active.id)).toBe(false);
+
+    active.untrusted_since_ms = 30;
+    markConversationReadSecret(active.id);
+    markConversationReadUntrusted(active.id, 30);
+    tabs.clearActive();
+    expect(active.untrusted_since_ms).toBeUndefined();
+    expect(hasConversationReadSecret(active.id)).toBe(false);
+    expect(hasConversationReadUntrusted(active.id)).toBe(false);
   });
 
   it('clears the closed chat streak by its id when a tab is closed', async () => {

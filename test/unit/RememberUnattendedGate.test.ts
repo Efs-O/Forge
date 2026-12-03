@@ -1,3 +1,4 @@
+import { createTestToolRegistry } from '../support/testToolRegistry';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -116,7 +117,7 @@ beforeEach(async () => {
   store = await MemoryStore.migrate(path.join(root, 'memories'), state);
   attachMemoryStore(state, store);
 
-  registry = new ToolRegistry();
+  registry = createTestToolRegistry();
   registry.register(makeRememberTool(state));
   checkpoints = {
     snapshotBefore: vi.fn(),

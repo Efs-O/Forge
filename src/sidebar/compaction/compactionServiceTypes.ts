@@ -4,8 +4,10 @@ import type { CompactionFailureCategory } from './compactionFailure';
 import type { PromptRunOptions } from '../PromptRun';
 import type { CompactionAttemptLogEntry, CompactionLogEntry } from '../conversation/SessionLogger';
 import type { CompactionCounterName } from './compactionHostFit';
+import type { LazyToolGroupState } from '../../tools/lazyToolGroups';
 
 export interface CompactionDeps {
+  lazyToolGroups?: LazyToolGroupState;
   post: (msg: HostToWebview) => void;
   getConversation: (conversationId: string) => ConversationRuntime | undefined;
   persistSession: () => void;

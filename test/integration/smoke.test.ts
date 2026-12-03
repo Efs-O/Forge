@@ -1,3 +1,4 @@
+import { createTestToolRegistry } from '../support/testToolRegistry';
 /**
  * Integration smoke tests: mock HTTP server → streamChatCompletion → ToolRegistry.
  * No VS Code API needed — exercises the pure-Node layers end-to-end.
@@ -370,7 +371,7 @@ describe('streamChatCompletion — AbortSignal cancellation', () => {
 
 describe('ToolRegistry — registration and dispatch', () => {
   it('dispatches a registered tool and returns its result', async () => {
-    const registry = new ToolRegistry();
+    const registry = createTestToolRegistry();
     registry.register({
       permission: 'read',
       definition: {
@@ -393,12 +394,12 @@ describe('ToolRegistry — registration and dispatch', () => {
   });
 
   it('throws on unknown tool', async () => {
-    const registry = new ToolRegistry();
+    const registry = createTestToolRegistry();
     await expect(registry.dispatch('nope', {}, new Set(['read']))).rejects.toThrow('unknown tool');
   });
 
   it('throws when required permission is not granted', async () => {
-    const registry = new ToolRegistry();
+    const registry = createTestToolRegistry();
     registry.register({
       permission: 'write',
       definition: {
@@ -419,7 +420,7 @@ describe('ToolRegistry — registration and dispatch', () => {
   });
 
   it('filters definitions by allowed permission set', () => {
-    const registry = new ToolRegistry();
+    const registry = createTestToolRegistry();
     registry.register({
       permission: 'read',
       definition: {

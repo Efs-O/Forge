@@ -20,11 +20,6 @@ import type { DiscoveredThread } from '../../src/agentMesh/state/codexDiscovery'
 import { sameFolder } from '../../src/sidebar/linkAgentPicker';
 import { loadConfig } from '../../src/config/ConfigLoader';
 import {
-  clearConversationExfilState,
-  hasConversationReadSecret,
-  markConversationReadSecret,
-} from '../../src/tools/exfilTaint';
-import {
   approvedHostsFor,
   clearConversationHostApprovals,
   markHostApproved,
@@ -187,7 +182,11 @@ describe('SlashCommandHandler', () => {
   it('off removes the elapsed-time block while preserving other config and comments', async () => {
     const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-checkin-'));
     const configPath = path.join(directory, 'config.yaml');
-    fs.writeFileSync(configPath, `${CHECKIN_FIXTURE}elapsed_time_note:\n  after_minutes: 60\n`, 'utf8');
+    fs.writeFileSync(
+      configPath,
+      `${CHECKIN_FIXTURE}elapsed_time_note:\n  after_minutes: 60\n`,
+      'utf8',
+    );
     const post = vi.fn();
     vi.mocked(vscode.window.showInputBox).mockResolvedValueOnce('off');
     try {
@@ -203,10 +202,12 @@ describe('SlashCommandHandler', () => {
       expect(raw).toContain('# Primary model comment survives.');
       expect(raw).toContain('other_setting: preserved');
       expect(loadConfig(directory).elapsed_time_note).toBeUndefined();
-      expect(post).toHaveBeenCalledWith(expect.objectContaining({
-        type: 'notice',
-        message: 'Check-in reminder: off',
-      }));
+      expect(post).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: 'notice',
+          message: 'Check-in reminder: off',
+        }),
+      );
     } finally {
       fs.rmSync(directory, { recursive: true, force: true });
     }
@@ -545,7 +546,10 @@ describe('linking an agent session from a list', () => {
   /** The window as the button sees it: this chat plus one other chat that
    *  already holds `CLAUDE_OLD`, and listers in place of a real registry or
    *  daemon (no CLI is spawned in these tests). */
-  function linkHarness(sessions: readonly ClaudeSession[], codexThreads: () => Promise<DiscoveredThread[]> = async () => []) {
+  function linkHarness(
+    sessions: readonly ClaudeSession[],
+    codexThreads: () => Promise<DiscoveredThread[]> = async () => [],
+  ) {
     const conversation: ConversationRuntime = {
       id: 'chat-1',
       title: 'This chat',
@@ -597,7 +601,7 @@ describe('linking an agent session from a list', () => {
     };
   }
 
-  it('lists this folder\'s running Claude sessions by name, newest first, and stores the name', async () => {
+  it("lists this folder's running Claude sessions by name, newest first, and stores the name", async () => {
     const now = Date.now();
     const captured: { items: unknown[]; options?: unknown }[] = [];
     const harness = linkHarness([
@@ -646,10 +650,9 @@ describe('linking an agent session from a list', () => {
 
     await new SlashCommandHandler(harness.deps).handle('linkAgent');
 
-    expect((captured[0]?.items as { label: string }[] | undefined)?.map((item) => item.label)).toEqual([
-      'worktree chat',
-      BY_HAND,
-    ]);
+    expect(
+      (captured[0]?.items as { label: string }[] | undefined)?.map((item) => item.label),
+    ).toEqual(['worktree chat', BY_HAND]);
     expect(harness.conversation.agentLinks?.claude).toMatchObject({ cwd: '/worktree' });
   });
 
@@ -733,9 +736,7 @@ describe('linking an agent session from a list', () => {
         captured.push({ items: items as unknown[], options });
         return (items as vscode.QuickPickItem[])[0]!;
       });
-    vi.mocked(vscode.window.showInputBox)
-      .mockReset()
-      .mockResolvedValueOnce(CODEX_A);
+    vi.mocked(vscode.window.showInputBox).mockReset().mockResolvedValueOnce(CODEX_A);
     await new SlashCommandHandler(harness.deps).handle('linkAgent');
 
     const placeholder = (captured[1]!.options as { placeHolder: string }).placeHolder;
@@ -784,9 +785,7 @@ describe('linking an agent session from a list', () => {
   });
 
   it('compares folders the way the platform does, not by string equality', () => {
-    expect(
-      sameFolder('N:\\vs code apps\\Forge', 'n:/vs code apps/Forge/', 'win32'),
-    ).toBe(true);
+    expect(sameFolder('N:\\vs code apps\\Forge', 'n:/vs code apps/Forge/', 'win32')).toBe(true);
     expect(sameFolder('n:/vs code apps/Forge', 'N:/VS CODE APPS/FORGE', 'win32')).toBe(true);
     expect(sameFolder('n:/vs code apps/Forge', 'N:/VS CODE APPS/FORGE', 'linux')).toBe(false);
     expect(sameFolder('/workspace', '/workspace/other', 'linux')).toBe(false);
@@ -794,13 +793,8 @@ describe('linking an agent session from a list', () => {
   });
 });
 
-describe('/clearChat clears what belonged to the cleared chat', () => {
-  // The "this chat has read a secret" flag is conversation-scoped like the
-  // history. Left behind, it would gate the next fetch for a read the user can
-  // no longer see in the transcript, and the agent could not explain why
-  // (docs/plans/EXFIL_GATES_PLAN.md, State × lifecycle ledger).
-  it('drops the secret-read flag with the history', async () => {
-    markConversationReadSecret('chat-clear');
+describe('/clearChat delegates to the shared history clear path', () => {
+  it('calls clearMessages so ConversationTabs clears the transcript and taint together', async () => {
     const clearMessages = vi.fn();
     const deps = {
       getActiveConv: () => ({ id: 'chat-clear' }) as ConversationRuntime,
@@ -812,10 +806,6 @@ describe('/clearChat clears what belonged to the cleared chat', () => {
     } as unknown as SlashCommandDeps;
     await new SlashCommandHandler(deps).handle('clearChat');
     expect(clearMessages).toHaveBeenCalled();
-    // Both `/clear` and `forge.clearChat` use the wired clearMessages path;
-    // ConversationTabs owns clearing the transcript and its taint state.
-    expect(hasConversationReadSecret('chat-clear')).toBe(true);
-    clearConversationExfilState('chat-clear');
   });
 
   // `docs/plans/EXFIL_GATES_PLAN.md` acceptance 4 says `/clearChat` clears the
@@ -917,7 +907,9 @@ describe('/clearChat clears what belonged to the cleared chat', () => {
     await new SlashCommandHandler(deps).handle('clearChat');
 
     expect(chatClankerOn(chats['chat-plain'])).toBe(false);
-    expect(posted).toEqual([{ type: 'clankerChanged', enabled: false, conversationId: 'chat-plain' }]);
+    expect(posted).toEqual([
+      { type: 'clankerChanged', enabled: false, conversationId: 'chat-plain' },
+    ]);
   });
 });
 

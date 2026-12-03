@@ -1,3 +1,4 @@
+import { createTestToolRegistry } from '../support/testToolRegistry';
 import { describe, expect, it, vi } from 'vitest';
 import { makeAskAgentTool } from '../../src/tools/askAgentTool';
 import { MAX_QUESTION_CHARS } from '../../src/agentMesh/bus/liveSessionLimit';
@@ -40,7 +41,7 @@ describe('ask_agent request boundary', () => {
   });
 
   it('names the advertised values when ToolRegistry rejects a missing agent before the handler', () => {
-    expect(new ToolRegistry().invalidArgs(tool, { message: 'review' })).toBe(
+    expect(createTestToolRegistry().invalidArgs(tool, { message: 'review' })).toBe(
       'Error: ask_agent is missing required argument "agent" (one of: claude, codex, copilot, antigravity). ' +
         'Resend the call with it set.',
     );

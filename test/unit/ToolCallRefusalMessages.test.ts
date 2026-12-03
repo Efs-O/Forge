@@ -1,3 +1,4 @@
+import { createTestToolRegistry } from '../support/testToolRegistry';
 import * as fs from 'fs';
 import * as path from 'path';
 import { z } from 'zod';
@@ -79,7 +80,7 @@ function makeMarkupCommitTool(): RegisteredTool {
 }
 
 describe('ToolRegistry.invalidArgs missing-argument refusal', () => {
-  const registry = new ToolRegistry();
+  const registry = createTestToolRegistry();
 
   /** A tool whose static schema offers four actions and whose `describe()` narrows
    * them to the two this window actually has — the message_chat case. */
@@ -138,7 +139,7 @@ describe('ToolRegistry.invalidArgs missing-argument refusal', () => {
 });
 
 describe('ToolRegistry.invalidArgs union argument types', () => {
-  const registry = new ToolRegistry();
+  const registry = createTestToolRegistry();
   // `desktop_focus_window` takes an HWND, and `desktop_windows` prints ids
   // unquoted, so the model sends a number as often as a string. Both must pass,
   // and a type in NEITHER arm must still be refused — an array `type` that the
@@ -173,7 +174,7 @@ describe('ToolRegistry.invalidArgs union argument types', () => {
 });
 
 describe('ToolRegistry.invalidArgs unknown-argument refusal', () => {
-  const registry = new ToolRegistry();
+  const registry = createTestToolRegistry();
   const fullSearchCode: RegisteredTool = {
     definition: {
       type: 'function',
@@ -466,7 +467,7 @@ describe('ToolRegistry.invalidArgs unknown-argument refusal', () => {
  * tool into `execution` (AGENT_HANDOFF_SIMPLIFY_PLAN.md G).
  */
 describe('execution suggested_next_wait_ms refusal', () => {
-  const registry = new ToolRegistry();
+  const registry = createTestToolRegistry();
   const execution = makeExecutionTool();
   const parameters = execution.definition.function.parameters as {
     properties: Record<string, unknown>;
@@ -550,7 +551,7 @@ describe('execution suggested_next_wait_ms refusal', () => {
 });
 
 describe('ToolRegistry.invalidArgs quoted-type refusals', () => {
-  const registry = new ToolRegistry();
+  const registry = createTestToolRegistry();
   const execTool = makeBoolTool('shell', {
     command: { type: 'string' },
     run_in_background: { type: 'boolean' },
@@ -646,7 +647,7 @@ describe('ToolRegistry.invalidArgs quoted-type refusals', () => {
 });
 
 describe('ToolRegistry.invalidArgs array-item refusal (Fix D)', () => {
-  const registry = new ToolRegistry();
+  const registry = createTestToolRegistry();
   // Mirrors ask_user's `questions`: an array whose entries must be objects.
   const askTool = makeBoolTool('ask_user', {
     questions: {
@@ -716,7 +717,7 @@ describe('ToolRegistry.invalidArgs array-item refusal (Fix D)', () => {
 });
 
 describe('tool argument field locations (PTF F5)', () => {
-  const registry = new ToolRegistry();
+  const registry = createTestToolRegistry();
 
   // `write_file` named its target `path` and had a refusal of its own until
   // 2026-11-28. It now takes `file_path`, and `missingPathError` is gone: the
@@ -776,7 +777,7 @@ describe('tool argument field locations (PTF F5)', () => {
 });
 
 describe('ToolRegistry.invalidArgs refuses quoted JSON types', () => {
-  const registry = new ToolRegistry();
+  const registry = createTestToolRegistry();
   const editTool = makeApplyLineEditsTool();
   const askTool = makeBoolTool('ask_user', {
     questions: {
@@ -840,7 +841,7 @@ describe('ToolRegistry.invalidArgs refuses quoted JSON types', () => {
  * inside the value being refused. The refusal now quotes what arrived.
  */
 describe('an argument that swallowed the markup after it', () => {
-  const registry = new ToolRegistry();
+  const registry = createTestToolRegistry();
   const readTool = makeBoolTool('read_file', {
     file_path: { type: 'string' },
     offset: { type: 'integer' },
@@ -916,7 +917,7 @@ describe('an argument that swallowed the markup after it', () => {
 });
 
 describe('unavailable tool refusals', () => {
-  const registry = new ToolRegistry();
+  const registry = createTestToolRegistry();
 
   it('says browser tools are unavailable and names render_html_to_image preview', () => {
     const browserTool: RegisteredTool = {
@@ -1150,7 +1151,7 @@ describe('a schema refusal comes back as plain lines', () => {
  * BL-036: the argument refusals introduced with the strict-argument change did not.
  */
 describe('a refusal before the handler runs is recorded as a failure', () => {
-  const registry = new ToolRegistry();
+  const registry = createTestToolRegistry();
   const tool = makeBoolTool('probe', {
     enabled: { type: 'boolean' },
     count: { type: 'integer', minimum: 1, maximum: 8 },

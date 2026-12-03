@@ -1,7 +1,7 @@
 import * as os from 'os';
 import type { ToolCall } from '../../llm/types';
 import type { RegisteredTool, ToolApprovalMetadata, ToolRegistry } from '../../tools/ToolRegistry';
-import { carriesUntrustedContent, hasConversationReadSecret } from '../../tools/exfilTaint';
+import type { ExfilTaintStore } from '../../tools/exfilTaint';
 import { isDangerousDelete } from './deletePreview';
 import { resolveWorkspacePath, pathIsInWorkspace } from '../../util/WorkspacePaths';
 import type { OwnerOnlySet } from '../../tools/ownerPaths';
@@ -77,9 +77,18 @@ export async function readToolApprovalMetadata(
   reg: RegisteredTool,
   args: Record<string, unknown>,
   convId: string | undefined,
+  exfilTaint?: ExfilTaintStore,
 ): Promise<CachedToolApproval> {
   try {
-    const metadata = await reg.approval?.(args, convId ? { conversationId: convId } : undefined);
+    const metadata = await reg.approval?.(
+      args,
+      convId
+        ? {
+            conversationId: convId,
+            ...(exfilTaint ? { exfilTaint } : {}),
+          }
+        : undefined,
+    );
     return { kind: 'value', metadata };
   } catch (error) {
     return { kind: 'error', error };
@@ -122,12 +131,13 @@ export function evaluateToolApproval(
     outsideWorkspace: outsideMutationPaths.length > 0,
     declaredSafe: reg.autoApprove === true || reg.autoApproveIf?.(args) === true,
     reachesOut: approvalMetadata?.reachesOut ?? reg.reachesOut ?? 'none',
-    untrustedContent: carriesUntrustedContent(
-      context.convId,
-      context.modelContext?.conversation,
-      toolRegistry,
-    ),
-    readSecret: hasConversationReadSecret(context.convId),
+    untrustedContent:
+      toolRegistry.exfilTaint?.carriesUntrustedContent(
+        context.convId,
+        context.modelContext?.conversation,
+        toolRegistry,
+      ) ?? false,
+    readSecret: toolRegistry.exfilTaint?.hasConversationReadSecret(context.convId) ?? false,
   };
   return {
     approvalMetadata,

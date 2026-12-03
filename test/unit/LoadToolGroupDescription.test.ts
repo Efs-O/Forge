@@ -1,10 +1,12 @@
+import { createTestToolRegistry } from '../support/testToolRegistry';
+import { lazyToolGroupTestState } from '../support/stateStores';
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
   isLazyGroupActive,
   recordLazyGroupTool,
   recordNativeLazyTool,
   resetLazyToolGroups,
-} from '../../src/tools/lazyToolGroups';
+} from '../support/stateStores';
 import { mcpToolToRegisteredTool } from '../../src/tools/mcpBridge';
 import { forgeMcpToolName } from '../../src/tools/mcpProviderContract';
 import { makeLoadToolGroupTool } from '../../src/tools/toolGroupTools';
@@ -16,8 +18,8 @@ describe('load_tool_group description', () => {
   beforeEach(() => resetLazyToolGroups());
 
   it('names the members of a native purpose group and keeps the MCP form', () => {
-    const registry = new ToolRegistry();
-    registry.register(makeLoadToolGroupTool());
+    const registry = createTestToolRegistry();
+    registry.register(makeLoadToolGroupTool(lazyToolGroupTestState));
     for (const name of ['format_file', 'apply_code_action']) {
       registry.register({
         definition: {
@@ -53,8 +55,8 @@ describe('load_tool_group description', () => {
     // and had no argument names to write it with. A member's own schema only
     // arrives once the group is loaded, so the group line is the one place a
     // call can be written from, and it has to carry the names.
-    const registry = new ToolRegistry();
-    registry.register(makeLoadToolGroupTool());
+    const registry = createTestToolRegistry();
+    registry.register(makeLoadToolGroupTool(lazyToolGroupTestState));
     for (const name of ['grep_search', 'find_files']) {
       registry.register({
         definition: {
@@ -77,8 +79,8 @@ describe('load_tool_group description', () => {
   });
 
   it('lists sorted members in every registered purpose group', async () => {
-    const registry = new ToolRegistry();
-    registry.register(makeLoadToolGroupTool());
+    const registry = createTestToolRegistry();
+    registry.register(makeLoadToolGroupTool(lazyToolGroupTestState));
     for (const name of ['restore_file', 'move_file']) {
       registry.register({
         definition: {
@@ -106,8 +108,8 @@ describe('load_tool_group description', () => {
   });
 
   it('includes names alongside purposes for multiple native groups', () => {
-    const registry = new ToolRegistry();
-    registry.register(makeLoadToolGroupTool());
+    const registry = createTestToolRegistry();
+    registry.register(makeLoadToolGroupTool(lazyToolGroupTestState));
     for (const name of ['move_file', 'commit', 'wait', 'recall', 'view_image', 'read_notebook']) {
       registry.register({
         definition: {
@@ -138,7 +140,7 @@ describe('load_tool_group load reply', () => {
   // registered tools, and `isAdvertised` is the same lambda it passes, so the
   // reply reflects each tool's own `advertise` predicate.
   function mediaRig(members: { name: string; advertise?: () => boolean }[]) {
-    const registry = new ToolRegistry();
+    const registry = createTestToolRegistry();
     for (const { name, advertise } of members) {
       registry.register({
         definition: {
@@ -155,7 +157,7 @@ describe('load_tool_group load reply', () => {
       const tool = registry.get(name);
       return tool !== undefined && (tool.advertise === undefined || tool.advertise());
     };
-    registry.register(makeLoadToolGroupTool(isAdvertised));
+    registry.register(makeLoadToolGroupTool(lazyToolGroupTestState, isAdvertised));
     return registry;
   }
 

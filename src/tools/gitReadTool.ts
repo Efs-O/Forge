@@ -7,7 +7,6 @@ import {
   secretPatternForArgument,
   secretPatternForTaint,
 } from './secretPaths';
-import { markConversationReadSecret } from './exfilTaint';
 import { resolveWorkspacePath } from '../util/WorkspacePaths';
 import { capShellOutput } from './shellOutput';
 import { DEFAULT_TOOL_OUTPUT_LIMITS } from './toolOutputLimits';
@@ -67,6 +66,7 @@ async function statusBranchLine(args: Record<string, unknown>): Promise<string> 
 
 export function makeGitReadTool(
   deps: {
+    exfilTaint?: import('./exfilTaint').ExfilTaintStore;
     getConfig?: () => ForgeConfig;
     home?: string;
     platform?: NodeJS.Platform;
@@ -202,7 +202,7 @@ export function makeGitReadTool(
         .map((candidate) => ({ candidate, pattern: secretTaintOf(candidate) }))
         .find((entry) => entry.pattern);
       if (secretPath)
-        markConversationReadSecret(
+        (context?.exfilTaint ?? deps.exfilTaint)?.markConversationReadSecret(
           context?.conversationId,
           secretPath.pattern,
           secretPath.candidate,

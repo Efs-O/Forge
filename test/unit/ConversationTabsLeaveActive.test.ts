@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { createTestToolRegistry } from '../support/testToolRegistry';
 import { ConversationTabs, type ConversationTabsDeps } from '../../src/sidebar/conversation/ConversationTabs';
 import type { ForgeConfig } from '../../src/config/types';
 import type { SidebarRuntime } from '../../src/sidebar/conversation/sessionTypes';
@@ -73,6 +74,7 @@ function harness(options: {
     refresh: vi.fn(),
   };
   const deps = {
+    toolRegistry: createTestToolRegistry(),
     isStreaming: () => false,
     getConfig: () => ({ active_model: 'model' }) as ForgeConfig,
     getSidebar: () => state,

@@ -13,8 +13,9 @@ import { describe, expect, it } from 'vitest';
 import { classifyShellCommand } from '../../src/tools/shellPolicy';
 import {
   clearConversationSecretState,
+  exfilTaintTestStore,
   markConversationReadSecret,
-} from '../../src/tools/exfilTaint';
+} from '../support/stateStores';
 import { makeOpenUrlTool } from '../../src/tools/uxTools';
 import {
   approvalKeysFor,
@@ -151,7 +152,7 @@ describe('approvalKeysFor, the plan §2 table', () => {
     const conversationId = 'approval-key-secret-browser';
     markConversationReadSecret(conversationId);
     try {
-      const metadata = makeOpenUrlTool().approval?.(
+      const metadata = makeOpenUrlTool({ exfilTaint: exfilTaintTestStore }).approval?.(
         { url: 'https://example.com/' },
         { conversationId },
       );

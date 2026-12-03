@@ -30,7 +30,6 @@ import { announceMissingImages } from './imageNotices';
 import { prepareModelTurnMessages } from './prepareModelTurnMessages';
 import { resolveToolPermissions } from '../../tools/PermissionResolver';
 import { ToolBudget } from '../../tools/ToolBudget';
-import { setSchemasInResult, setTextCallCatalog } from '../../tools/lazyToolGroups';
 import { deriveStaticCapabilities } from '../../config/ConfigResolver';
 import { applyToolCalls } from '../transcriptMutations';
 import { mirrorLiveSessionAnswers } from './liveSessionMirror';
@@ -226,8 +225,11 @@ export async function runModelTurn(
       budget,
     );
   assertTextCallsReadable(model);
-  setSchemasInResult(conv.id, model.tool_groups?.schemas_in_result === true);
-  setTextCallCatalog(conv.id, getTextCallDefinitions());
+  ctx.toolRegistry.lazyToolGroups?.setSchemasInResult(
+    conv.id,
+    model.tool_groups?.schemas_in_result === true,
+  );
+  ctx.toolRegistry.lazyToolGroups?.setTextCallCatalog(conv.id, getTextCallDefinitions());
   const nativeTools = runtimeCaps?.likelySupportsTools !== false;
   if (getToolDefinitions().length > 0 && !nativeTools) {
     ctx.warnOnce(

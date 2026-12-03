@@ -1,3 +1,4 @@
+import { createTestToolRegistry } from '../support/testToolRegistry';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ChatMessage, ToolCall } from '../../src/llm/types';
 import { ToolDispatch } from '../../src/sidebar/toolDispatch/ToolDispatch';
@@ -51,7 +52,7 @@ describe('invalid tool-call JSON preflight', () => {
   const allowed = new Set(['read', 'write'] as const);
 
   beforeEach(() => {
-    registry = new ToolRegistry();
+    registry = createTestToolRegistry();
     failureTracker = {
       recordNativeParseFailure: vi.fn(),
       reset: vi.fn(),

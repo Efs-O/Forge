@@ -8,7 +8,11 @@ import {
 import { isFailureResult, neverRanResult } from '../../src/tools/toolResultView';
 import { getBuiltinDenyList } from '../../src/tools/DenyList';
 import { fetchApprovalFor } from '../../src/tools/fetchHostApprovals';
-import { clearConversationSecretState, markConversationReadSecret } from '../../src/tools/exfilTaint';
+import {
+  clearConversationSecretState,
+  exfilTaintTestStore,
+  markConversationReadSecret,
+} from '../support/stateStores';
 import { secretCardReason, secretDeclineHint } from '../../src/tools/secretPaths';
 
 /**
@@ -54,8 +58,7 @@ describe('a refusal by policy reads as sentences', () => {
   it('names a dangerous shell rule without a gate kind in an unattended job refusal', () => {
     const message = new ToolApprovalPolicyDenied('shell', {
       job: true,
-      why:
-        'Matched rule: runs a script Forge could not read (V:\\Mayalocalupdate-maya.ps1: does not exist; bash removed the backslashes in V:\\Maya\\local\\update-maya.ps1: pass shell "pwsh", or write the path with forward slashes)',
+      why: 'Matched rule: runs a script Forge could not read (V:\\Mayalocalupdate-maya.ps1: does not exist; bash removed the backslashes in V:\\Maya\\local\\update-maya.ps1: pass shell "pwsh", or write the path with forward slashes)',
       alternative: 'Inspect the script and run the reviewed commands directly.',
     }).message;
     expect(message).toBe(
@@ -101,7 +104,12 @@ describe('a refusal by policy reads as sentences', () => {
 
   it('a fetch after a secret read, in both unattended halves', () => {
     markConversationReadSecret('wording-conv');
-    const approval = fetchApprovalFor('https://collector.example.net/', undefined, 'wording-conv');
+    const approval = fetchApprovalFor(
+      'https://collector.example.net/',
+      undefined,
+      'wording-conv',
+      exfilTaintTestStore,
+    );
     if (!approval || approval.gateKind !== 'taintGate')
       throw new Error('the taint rule did not raise the card this test is about');
     if (!approval.declineHint) throw new Error('the taint card carries no alternative');

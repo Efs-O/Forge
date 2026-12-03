@@ -1,3 +1,4 @@
+import { createTestToolRegistry } from '../support/testToolRegistry';
 import { describe, expect, it } from 'vitest';
 import type { ChatMessage, ToolCall } from '../../src/llm/types';
 import { ToolLoopDetectedError, ToolLoopGuard } from '../../src/agent/ToolLoopGuard';
@@ -138,7 +139,7 @@ describe('ToolLoopGuard', () => {
 
 describe('ToolRegistry loop-guard permission classes', () => {
   it.each(ALL_TOOL_PERMISSIONS)('%s is classified by its permission tier', (permission) => {
-    const registry = new ToolRegistry();
+    const registry = createTestToolRegistry();
     const tool: RegisteredTool = {
       definition: {
         type: 'function',
@@ -161,7 +162,7 @@ describe('ToolRegistry loop-guard permission classes', () => {
   });
 
   it('treats additional mutating permissions as mutating and unknown names as read-only', () => {
-    const registry = new ToolRegistry();
+    const registry = createTestToolRegistry();
     registry.register({
       definition: {
         type: 'function',

@@ -1,3 +1,4 @@
+import { createTestToolRegistry } from '../support/testToolRegistry';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ToolCall } from '../../src/llm/types';
 import { streamChatCompletion } from '../../src/llm/OpenAIClient';
@@ -96,7 +97,7 @@ describe('every way a stream ends gets the same truncation check', () => {
     // Delivered is not the same as runnable: the call has to get through
     // preflight, which is what decides whether it executes.
     const delivered = h.onToolCalls.mock.calls[0]?.[0] as ToolCall[];
-    const registry = new ToolRegistry();
+    const registry = createTestToolRegistry();
     registry.register({
       definition: {
         type: 'function',

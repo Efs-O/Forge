@@ -36,7 +36,6 @@ import {
 } from '../approval/toolApprovalOutcome';
 import { toolErrorText } from '../../tools/toolErrorText';
 import { approvalCallOptions } from '../approval/approvalCallOptions';
-import { markConversationReadUntrusted } from '../../tools/exfilTaint';
 import { noteToolCall } from '../../agent/fileChangeReminder';
 import { unattendedConversations } from '../../chat/unattendedConversations';
 import {
@@ -237,7 +236,8 @@ export class ToolDispatch {
         );
 
         const approvalCache =
-          internal?.cachedApproval ?? (await readToolApprovalMetadata(reg, args, convId));
+          internal?.cachedApproval ??
+          (await readToolApprovalMetadata(reg, args, convId, this.toolRegistry.exfilTaint));
         const evaluation = evaluateToolApproval(
           tc,
           reg,
@@ -269,6 +269,7 @@ export class ToolDispatch {
           },
           ...(signal !== undefined ? { abortSignal: signal } : {}),
           ...(convId !== undefined ? { conversationId: convId } : {}),
+          ...(this.toolRegistry.exfilTaint ? { exfilTaint: this.toolRegistry.exfilTaint } : {}),
           ...(convId !== undefined ? { clankerMode } : {}),
           ...(tc.function.name === 'web_fetch'
             ? {
@@ -337,7 +338,7 @@ export class ToolDispatch {
           convId !== undefined &&
           !isFailureResult(toolResultText(result))
         ) {
-          markConversationReadUntrusted(convId);
+          this.toolRegistry.exfilTaint?.markConversationReadUntrusted(convId);
           // The stamp the conversation's record carries, written in the same round as
           // the row that brought the content in, so the next save keeps both.
           if (modelContext?.conversation) {
@@ -394,7 +395,12 @@ export class ToolDispatch {
     grant: ApprovalGrantRecord,
   ): Promise<void> {
     const redirectArgs = { ...args, url };
-    const cached = await readToolApprovalMetadata(reg, redirectArgs, context.convId);
+    const cached = await readToolApprovalMetadata(
+      reg,
+      redirectArgs,
+      context.convId,
+      this.toolRegistry.exfilTaint,
+    );
     const evaluation = evaluateToolApproval(
       tc,
       reg,

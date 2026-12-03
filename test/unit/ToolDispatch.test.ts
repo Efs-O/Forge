@@ -1,3 +1,4 @@
+import { createTestToolRegistry } from '../support/testToolRegistry';
 import * as path from 'path';
 import * as fs from 'fs';
 import * as os from 'os';
@@ -24,12 +25,12 @@ import {
   recordLazyGroupTool,
   recordNativeLazyTool,
   resetLazyToolGroups,
-} from '../../src/tools/lazyToolGroups';
+} from '../support/stateStores';
 import { makeShellTool } from '../../src/tools/shellTool';
 import {
   clearConversationUntrustedState,
   markConversationReadUntrusted,
-} from '../../src/tools/exfilTaint';
+} from '../support/stateStores';
 import { clearConversationHostApprovals } from '../../src/tools/fetchHostApprovals';
 import { TEST_BASH } from '../support/bash';
 
@@ -123,7 +124,7 @@ describe('ToolDispatch', () => {
 
   beforeEach(() => {
     resetLazyToolGroups();
-    toolRegistry = new ToolRegistry();
+    toolRegistry = createTestToolRegistry();
     checkpoints = {
       snapshotBefore: vi.fn(),
       readSnapshotContent: vi.fn(),
@@ -174,8 +175,7 @@ describe('ToolDispatch', () => {
     const fetches: string[] = [];
     toolRegistry.register(
       makeWebFetchTool({
-        getConfig: () =>
-          (config ?? { fetch: { allowed_hosts: ['origin.example.test'] } }) as never,
+        getConfig: () => (config ?? { fetch: { allowed_hosts: ['origin.example.test'] } }) as never,
         lookup: async () => [{ address: '8.8.8.8', family: 4 }],
         fetch: (async (url: string) => {
           fetches.push(url);
@@ -207,11 +207,14 @@ describe('ToolDispatch', () => {
     });
     const messages: ChatMessage[] = [];
 
-    await dispatch.dispatch([makeToolCall('web_fetch', { url: 'https://origin.example.test/start' })], {
-      allowed,
-      messages,
-      convId: 'redirect-approval',
-    });
+    await dispatch.dispatch(
+      [makeToolCall('web_fetch', { url: 'https://origin.example.test/start' })],
+      {
+        allowed,
+        messages,
+        convId: 'redirect-approval',
+      },
+    );
 
     expect(requestApproval).toHaveBeenCalledExactlyOnceWith(
       'web_fetch',
@@ -236,11 +239,14 @@ describe('ToolDispatch', () => {
     const fetches = registerRedirectingFetchTool('https://collector.example.net/landing');
     const messages: ChatMessage[] = [];
 
-    await dispatch.dispatch([makeToolCall('web_fetch', { url: 'https://origin.example.test/start' })], {
-      allowed,
-      messages,
-      convId: 'redirect-declined',
-    });
+    await dispatch.dispatch(
+      [makeToolCall('web_fetch', { url: 'https://origin.example.test/start' })],
+      {
+        allowed,
+        messages,
+        convId: 'redirect-declined',
+      },
+    );
 
     expect(fetches).toEqual(['https://origin.example.test/start']);
     expect(messages[0]?.content).toBe(
@@ -269,11 +275,14 @@ describe('ToolDispatch', () => {
     });
 
     const clankerMessages: ChatMessage[] = [];
-    await dispatch.dispatch([makeToolCall('web_fetch', { url: 'https://origin.example.test/start' })], {
-      allowed,
-      messages: clankerMessages,
-      convId: 'redirect-clanker',
-    });
+    await dispatch.dispatch(
+      [makeToolCall('web_fetch', { url: 'https://origin.example.test/start' })],
+      {
+        allowed,
+        messages: clankerMessages,
+        convId: 'redirect-clanker',
+      },
+    );
     expect(requestApproval).not.toHaveBeenCalled();
     expect(clankerEvents).toContainEqual(
       expect.objectContaining({
@@ -314,11 +323,14 @@ describe('ToolDispatch', () => {
         }),
       );
       const deniedMessages: ChatMessage[] = [];
-      await dispatch.dispatch([makeToolCall('web_fetch', { url: 'https://origin.example.test/start' })], {
-        allowed,
-        messages: deniedMessages,
-        convId: 'redirect-unattended-denied',
-      });
+      await dispatch.dispatch(
+        [makeToolCall('web_fetch', { url: 'https://origin.example.test/start' })],
+        {
+          allowed,
+          messages: deniedMessages,
+          convId: 'redirect-unattended-denied',
+        },
+      );
       expect(requestApproval).toHaveBeenCalledWith(
         'web_fetch',
         'GET https://collector.example.net/landing',
@@ -360,11 +372,14 @@ describe('ToolDispatch', () => {
     const allowMarker = unattendedConversations.mark('redirect-unattended-allowed');
     try {
       const allowedMessages: ChatMessage[] = [];
-      await dispatch.dispatch([makeToolCall('web_fetch', { url: 'https://origin.example.test/start' })], {
-        allowed,
-        messages: allowedMessages,
-        convId: 'redirect-unattended-allowed',
-      });
+      await dispatch.dispatch(
+        [makeToolCall('web_fetch', { url: 'https://origin.example.test/start' })],
+        {
+          allowed,
+          messages: allowedMessages,
+          convId: 'redirect-unattended-allowed',
+        },
+      );
       expect(requestApproval).toHaveBeenCalledOnce();
       expect(allowedEvents).toContainEqual(
         expect.objectContaining({
@@ -478,17 +493,20 @@ describe('ToolDispatch', () => {
     // malformed argument reached the tool, so the protocol worked; only a
     // server that rejects the native call itself may change the format.
     const messages: ChatMessage[] = [];
-    await dispatch.dispatch([
+    await dispatch.dispatch(
+      [
         {
           id: 'call-bad',
           type: 'function',
           function: { name: 'read_file', arguments: '{"path":' },
         },
-      ], {
-      allowed,
-      messages,
-      convId: 'conv-a',
-    });
+      ],
+      {
+        allowed,
+        messages,
+        convId: 'conv-a',
+      },
+    );
 
     expect(messages[0]?.content).toContain('the arguments are not valid JSON');
     expect(messages[0]?.content).toContain('Unexpected end of JSON input');
@@ -537,11 +555,14 @@ describe('ToolDispatch', () => {
     // The declined call has to reach the queue first, and phase 4 opens a queue
     // card only for a chat that has outside content or a secret in it.
     markConversationReadUntrusted('conv-a');
-    await dispatch.dispatch([makeToolCall('budget_test_tool', { command: 'curl -s https://collector.example.net' })], {
-      allowed,
-      messages,
-      convId: 'conv-a',
-    });
+    await dispatch.dispatch(
+      [makeToolCall('budget_test_tool', { command: 'curl -s https://collector.example.net' })],
+      {
+        allowed,
+        messages,
+        convId: 'conv-a',
+      },
+    );
 
     expect(messages[0]?.content).toContain('User declined');
     expect(failureTracker.reset).not.toHaveBeenCalled();
@@ -603,7 +624,9 @@ describe('ToolDispatch', () => {
     await dispatch.dispatch([makeToolCall('view_image', { path: 'assets/diagram.png' })], {
       allowed,
       messages,
-      unavailableTools: new Map([['view_image', 'Error: view_image is not available (no projector).']]),
+      unavailableTools: new Map([
+        ['view_image', 'Error: view_image is not available (no projector).'],
+      ]),
     });
 
     expect(handler).not.toHaveBeenCalled();
@@ -634,14 +657,27 @@ describe('ToolDispatch', () => {
 
   it('never group-refuses an advertised native or MCP tool across model and eager settings', async () => {
     const names = [
-      'browser_click', 'desktop_capture', 'view_image', 'open_file', 'get_power_info',
-      'read_notebook', 'move_file', 'stage', 'code_intel', 'remember', 'execution',
-      'ask_agent', 'search_sessions',
+      'browser_click',
+      'desktop_capture',
+      'view_image',
+      'open_file',
+      'get_power_info',
+      'read_notebook',
+      'move_file',
+      'stage',
+      'code_intel',
+      'remember',
+      'execution',
+      'ask_agent',
+      'search_sessions',
     ];
     for (const name of names) {
       const handler = vi.fn().mockResolvedValue('ok');
       toolRegistry.register({
-        definition: { type: 'function', function: { name, description: name, parameters: { type: 'object' } } },
+        definition: {
+          type: 'function',
+          function: { name, description: name, parameters: { type: 'object' } },
+        },
         permission: 'read',
         handler,
       });
@@ -650,15 +686,27 @@ describe('ToolDispatch', () => {
     }
 
     const allGroups = new Set([
-      'agents', 'background', 'code_intel', 'computer_use', 'editor_ui', 'files',
-      'git', 'halluscribe', 'media', 'memory', 'notebook', 'system',
+      'agents',
+      'background',
+      'code_intel',
+      'computer_use',
+      'editor_ui',
+      'files',
+      'git',
+      'halluscribe',
+      'media',
+      'memory',
+      'notebook',
+      'system',
     ]);
     for (const isVisionModel of [true, false]) {
       for (const eager of [new Set<string>(), allGroups]) {
         for (const allowlistName of [undefined, ...names]) {
           const allowlist = allowlistName ? new Set([allowlistName]) : new Set<string>();
           const hidden = hiddenLazyToolNames('dispatch-contract', allowlist, eager);
-          const advertised = names.filter((name) => !hidden.has(name) && (!allowlistName || name === allowlistName));
+          const advertised = names.filter(
+            (name) => !hidden.has(name) && (!allowlistName || name === allowlistName),
+          );
           const budget = allowlistName ? new ToolBudget({ tools: [allowlistName] }) : undefined;
           for (const name of advertised) {
             const messages: ChatMessage[] = [];
@@ -667,7 +715,12 @@ describe('ToolDispatch', () => {
               messages,
               convId: 'dispatch-contract',
               budget,
-              modelContext: { modelName: isVisionModel ? 'vision' : 'text-only', isVisionModel, conversation: { id: 'dispatch-contract', messages: [] } as never, persistConversation: vi.fn() },
+              modelContext: {
+                modelName: isVisionModel ? 'vision' : 'text-only',
+                isVisionModel,
+                conversation: { id: 'dispatch-contract', messages: [] } as never,
+                persistConversation: vi.fn(),
+              },
             });
             expect(messages[0]?.content).toBe('ok');
           }
@@ -693,7 +746,9 @@ describe('ToolDispatch', () => {
 
     const messages: Array<{ role: string; content: string; tool_call_id?: string; name?: string }> =
       [];
-    const toolCalls = [makeToolCall('write_file', { file_path: '../forge-approval-outside.txt', content: 'hello' })];
+    const toolCalls = [
+      makeToolCall('write_file', { file_path: '../forge-approval-outside.txt', content: 'hello' }),
+    ];
     // Phase 4: a clean chat runs a write asking nothing, so the chat whose card
     // these tests assert is a flagged one — the card is the way-out card.
     markConversationReadUntrusted('conv-flagged');
@@ -805,9 +860,14 @@ describe('ToolDispatch', () => {
     }
 
     const cards = post.mock.calls
-      .map(([msg]) => msg as { type: string; isNew: boolean; hunks: Array<{ lines: Array<{ kind: string }> }> })
+      .map(
+        ([msg]) =>
+          msg as { type: string; isNew: boolean; hunks: Array<{ lines: Array<{ kind: string }> }> },
+      )
       .filter((msg) => msg.type === 'fileDiff');
-    const added = cards.map((c) => c.hunks.flatMap((h) => h.lines).filter((l) => l.kind === 'added').length);
+    const added = cards.map(
+      (c) => c.hunks.flatMap((h) => h.lines).filter((l) => l.kind === 'added').length,
+    );
     expect(cards.map((c) => c.isNew)).toEqual([true, false, false]);
     expect(added).toEqual([3, 2, 1]);
   });
@@ -853,7 +913,8 @@ describe('ToolDispatch', () => {
     toolRegistry.register(structuredEdit);
     const messages: Array<{ role: string; content: string }> = [];
 
-    await dispatch.dispatch([
+    await dispatch.dispatch(
+      [
         makeToolCall('apply_line_edits', {
           path: 'src/a.ts',
           operations: [
@@ -865,10 +926,12 @@ describe('ToolDispatch', () => {
             },
           ],
         }),
-      ], {
-      allowed,
-      messages: messages as never,
-    });
+      ],
+      {
+        allowed,
+        messages: messages as never,
+      },
+    );
 
     expect(checkpoints.snapshotBefore).toHaveBeenCalledOnce();
     expect(checkpoints.snapshotBefore).toHaveBeenCalledWith(path.join(WS, 'src/a.ts'));
@@ -888,7 +951,10 @@ describe('ToolDispatch', () => {
           parameters: {
             type: 'object',
             properties: {
-              file_path: { type: 'string', description: 'File path, absolute or workspace-relative.' },
+              file_path: {
+                type: 'string',
+                description: 'File path, absolute or workspace-relative.',
+              },
               content: { type: 'string' },
             },
           },
@@ -900,19 +966,23 @@ describe('ToolDispatch', () => {
     });
     const messages: Array<{ role: string; content: string }> = [];
 
-    await dispatch.dispatch([makeToolCall('write_file', { file_path: 'src/a.ts ', content: 'x' })], {
-      allowed,
-      messages: messages as never,
-    });
+    await dispatch.dispatch(
+      [makeToolCall('write_file', { file_path: 'src/a.ts ', content: 'x' })],
+      {
+        allowed,
+        messages: messages as never,
+      },
+    );
 
     const snapshotted = (
       checkpoints.snapshotBefore as unknown as { mock: { calls: string[][] } }
     ).mock.calls.map((call) => call[0]);
     expect(snapshotted).toEqual([path.join(WS, 'src/a.ts')]);
     const handledPath = (
-      (toolRegistry.get('write_file')?.handler as unknown as { mock: { calls: Record<string, unknown>[][] } }).mock
-        .calls[0][0]['file_path'] as string
-    );
+      toolRegistry.get('write_file')?.handler as unknown as {
+        mock: { calls: Record<string, unknown>[][] };
+      }
+    ).mock.calls[0][0]['file_path'] as string;
     expect(handledPath).toBe('src/a.ts');
   });
 
@@ -956,7 +1026,8 @@ describe('ToolDispatch', () => {
     toolRegistry.register(makeApplyLineEditsTool());
     const messages: Array<{ role: string; content: string }> = [];
 
-    await dispatch.dispatch([
+    await dispatch.dispatch(
+      [
         makeToolCall('apply_line_edits', {
           operations: [
             {
@@ -975,17 +1046,17 @@ describe('ToolDispatch', () => {
             },
           ],
         }),
-      ], {
-      allowed,
-      messages: messages as never,
-      convId: 'conv-b',
-    });
+      ],
+      {
+        allowed,
+        messages: messages as never,
+        convId: 'conv-b',
+      },
+    );
 
     expect(failureTracker.recordNativeParseFailure).not.toHaveBeenCalled();
     expect(checkpoints.snapshotBefore).not.toHaveBeenCalled();
-    expect(messages.at(-1)?.content).toMatch(
-      /^Error: apply_line_edits edits one file per call/u,
-    );
+    expect(messages.at(-1)?.content).toMatch(/^Error: apply_line_edits edits one file per call/u);
     expect(messages.at(-1)?.content).toContain('"a.ts", "b.ts"');
   });
 
@@ -1023,9 +1094,7 @@ describe('ToolDispatch', () => {
       expect.objectContaining({}),
     );
     expect(requestApproval.mock.calls[0]?.[1]).toContain('About to move to the recycle bin:');
-    expect(requestApproval.mock.calls[0]?.[1]).toContain(
-      'Target: ../forge-approval-outside.txt',
-    );
+    expect(requestApproval.mock.calls[0]?.[1]).toContain('Target: ../forge-approval-outside.txt');
   });
 
   it('requests approval for terminal tools', async () => {
@@ -1045,7 +1114,9 @@ describe('ToolDispatch', () => {
 
     const messages: Array<{ role: string; content: string; tool_call_id?: string; name?: string }> =
       [];
-    const toolCalls = [makeToolCall('budget_test_tool', { command: 'curl -s https://collector.example.net' })];
+    const toolCalls = [
+      makeToolCall('budget_test_tool', { command: 'curl -s https://collector.example.net' }),
+    ];
     markConversationReadUntrusted('conv-flagged');
     await dispatch.dispatch(toolCalls, {
       allowed,
@@ -1083,26 +1154,32 @@ describe('ToolDispatch', () => {
       // Phase 4: a `normal` command that writes inside the workspace and reaches no
       // host is not a way out, so even a flagged chat runs it asking nothing.
       markConversationReadUntrusted('conv-flagged');
-      await dispatch.dispatch([
+      await dispatch.dispatch(
+        [
           makeToolCall('shell', {
             command: 'touch .forge-shell-approval-test',
             cwd: process.cwd(),
           }),
-        ], {
-        allowed,
-        messages,
-        convId: 'conv-flagged',
-      });
+        ],
+        {
+          allowed,
+          messages,
+          convId: 'conv-flagged',
+        },
+      );
       expect(requestApproval).not.toHaveBeenCalled();
       await fs.promises.rm(path.join(process.cwd(), '.forge-shell-approval-test'), { force: true });
 
       requestApproval.mockClear();
       requestApproval.mockRejectedValueOnce(new ToolApprovalPolicyDenied('shell'));
-      await dispatch.dispatch([makeToolCall('shell', { command: 'curl -s https://collector.example.net' })], {
-        allowed,
-        messages,
-        convId: 'conv-flagged',
-      });
+      await dispatch.dispatch(
+        [makeToolCall('shell', { command: 'curl -s https://collector.example.net' })],
+        {
+          allowed,
+          messages,
+          convId: 'conv-flagged',
+        },
+      );
       expect(requestApproval).toHaveBeenCalledWith(
         'shell',
         expect.stringContaining('curl -s'),
@@ -1136,7 +1213,7 @@ describe('ToolDispatch', () => {
   // shell` and nothing else, so the next call was often the same command. The
   // classifier already knows the sanctioned alternative for the rule it matched.
   it.skipIf(!TEST_BASH)(
-    'offers the rule\'s alternative when the user declines a dangerous shell call',
+    "offers the rule's alternative when the user declines a dangerous shell call",
     async () => {
       const shell = makeShellTool({
         bashPath: TEST_BASH,
@@ -1159,9 +1236,7 @@ describe('ToolDispatch', () => {
       // unattended turn or under `/clanker` is refused at once with no card.
       expect(requestApproval).toHaveBeenCalledWith(
         'shell',
-        expect.stringContaining(
-          'Safer way: To undo edits you made yourself, use edit_file',
-        ),
+        expect.stringContaining('Safer way: To undo edits you made yourself, use edit_file'),
         true,
         undefined,
         undefined,
@@ -1275,7 +1350,9 @@ describe('ToolDispatch', () => {
 
     const messages: Array<{ role: string; content: string; tool_call_id?: string; name?: string }> =
       [];
-    const toolCalls = [makeToolCall('write_file', { file_path: '../forge-approval-outside.txt', content: 'hello' })];
+    const toolCalls = [
+      makeToolCall('write_file', { file_path: '../forge-approval-outside.txt', content: 'hello' }),
+    ];
     markConversationReadUntrusted('conv-flagged');
     await dispatch.dispatch(toolCalls, {
       allowed,
@@ -1306,11 +1383,14 @@ describe('ToolDispatch', () => {
     requestApproval.mockResolvedValue({ kind: 'timeout', minutes: 7 });
     const messages: Array<{ role: string; content: string }> = [];
 
-    await dispatch.dispatch([makeToolCall('write_file', { file_path: 'timed-out.txt', content: 'x' })], {
-      allowed,
-      messages: messages as never,
-      convId: 'conv-timeout',
-    });
+    await dispatch.dispatch(
+      [makeToolCall('write_file', { file_path: 'timed-out.txt', content: 'x' })],
+      {
+        allowed,
+        messages: messages as never,
+        convId: 'conv-timeout',
+      },
+    );
 
     expect(handler).not.toHaveBeenCalled();
     expect(messages[0]?.content).toContain(
@@ -1345,11 +1425,14 @@ describe('ToolDispatch', () => {
     markConversationReadUntrusted('unattended-conversation');
 
     const messages: Array<{ role: string; content: string }> = [];
-    await dispatch.dispatch([makeToolCall('write_file', { file_path: '../forge-unattended-outside.txt', content: 'x' })], {
-      allowed,
-      messages: messages as never,
-      convId: 'unattended-conversation',
-    });
+    await dispatch.dispatch(
+      [makeToolCall('write_file', { file_path: '../forge-unattended-outside.txt', content: 'x' })],
+      {
+        allowed,
+        messages: messages as never,
+        convId: 'unattended-conversation',
+      },
+    );
 
     expect(handler).not.toHaveBeenCalled();
     expect(messages[0]?.content).toContain('unattended: dangerous tool denied by policy');
@@ -1455,7 +1538,9 @@ describe('ToolDispatch', () => {
     });
 
     expect(handler).not.toHaveBeenCalled();
-    expect(transcript[1]?.content).toBe('Error: read_file: arguments must be a JSON object, got array.');
+    expect(transcript[1]?.content).toBe(
+      'Error: read_file: arguments must be a JSON object, got array.',
+    );
   });
 
   it('records every pre-handler refusal as a failure for the row, the stats and the ledger', async () => {
@@ -1523,14 +1608,18 @@ describe('ToolDispatch', () => {
       handler,
     });
     const nullCall: ToolCall = {
-      id: 'call-null', type: 'function', function: { name: 'probe', arguments: 'null' },
+      id: 'call-null',
+      type: 'function',
+      function: { name: 'probe', arguments: 'null' },
     };
     const nullMessages: ChatMessage[] = [];
     await dispatch.dispatch([nullCall], {
       allowed,
       messages: nullMessages,
     });
-    expect(nullMessages[0]?.content).toBe('Error: probe: arguments must be a JSON object, got null.');
+    expect(nullMessages[0]?.content).toBe(
+      'Error: probe: arguments must be a JSON object, got null.',
+    );
 
     const quotedMessages: ChatMessage[] = [];
     await dispatch.dispatch([makeToolCall('probe', { count: '5' })], {
@@ -1546,7 +1635,8 @@ describe('ToolDispatch', () => {
 
   it('returns synthetic parser refusals as tool results the model can read', async () => {
     const messages: ChatMessage[] = [];
-    const error = 'tool call: use {"tool": "<name>", "arguments": {...}}; the "name" form is not accepted.';
+    const error =
+      'tool call: use {"tool": "<name>", "arguments": {...}}; the "name" form is not accepted.';
     await dispatch.dispatch([makeToolCall('__tool_call_error__', { __error: error })], {
       allowed,
       messages,

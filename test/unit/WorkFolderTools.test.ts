@@ -1,3 +1,5 @@
+import { createTestToolRegistry } from '../support/testToolRegistry';
+import { lazyToolGroupTestState } from '../support/stateStores';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -8,10 +10,13 @@ import { runInWorkFolder } from '../../src/util/workFolderScope';
 import { defaultWorkspaceRoot, asRelativePath } from '../../src/util/WorkspacePaths';
 import { makeListDirectoryTool } from '../../src/tools/listDirectoryTool';
 import { makeFindFilesTool } from '../../src/tools/dirTools';
-import { applyWorkFolderWriteGuard, workFolderPathRefusal } from '../../src/tools/workFolderWriteGuard';
+import {
+  applyWorkFolderWriteGuard,
+  workFolderPathRefusal,
+} from '../../src/tools/workFolderWriteGuard';
 import { makeLoadToolGroupTool } from '../../src/tools/toolGroupTools';
 import { ToolRegistry, ALL_TOOL_PERMISSIONS } from '../../src/tools/ToolRegistry';
-import { recordNativeLazyTool, resetLazyToolGroups } from '../../src/tools/lazyToolGroups';
+import { recordNativeLazyTool, resetLazyToolGroups } from '../support/stateStores';
 import { makeBranchTool, makeCommitTool, makeStageTool } from '../../src/tools/gitTools';
 import { makeShellTool } from '../../src/tools/shellTool';
 import { makeEditNotebookCellTool } from '../../src/tools/notebookTools';
@@ -59,7 +64,9 @@ describe('tools follow the active work folder', () => {
     await runInWorkFolder(workFolder, async () => {
       expect(defaultWorkspaceRoot()).toBe(workFolder);
       expect(asRelativePath(path.join(workFolder, 'work.txt'))).toBe('work.txt');
-      expect(asRelativePath(path.join(windowRoot, 'window.txt'))).toBe(path.join(windowRoot, 'window.txt'));
+      expect(asRelativePath(path.join(windowRoot, 'window.txt'))).toBe(
+        path.join(windowRoot, 'window.txt'),
+      );
       const listing = await makeListDirectoryTool().handler({ path: '.' });
       expect(listing).toContain('work.txt');
       expect(listing).not.toContain('window.txt');
@@ -132,19 +139,29 @@ describe('work-folder write refusal', () => {
 
   it('allows the work folder, temp directories and all paths without a scope', async () => {
     await runInWorkFolder(workFolder, async () => {
-      expect(guarded.refuseBeforeApproval?.({ paths: [path.join(workFolder, 'new.txt')] })).toBeUndefined();
-      expect(guarded.refuseBeforeApproval?.({ paths: [path.join(tempRoot, 'new.txt')] })).toBeUndefined();
+      expect(
+        guarded.refuseBeforeApproval?.({ paths: [path.join(workFolder, 'new.txt')] }),
+      ).toBeUndefined();
+      expect(
+        guarded.refuseBeforeApproval?.({ paths: [path.join(tempRoot, 'new.txt')] }),
+      ).toBeUndefined();
       expect(workFolderPathRefusal(path.join(windowRoot, 'window.txt'))).toBe(
         `This chat works in ${workFolder}; ${path.join(windowRoot, 'window.txt')} is in the window's folder, which belongs to another agent.`,
       );
     });
-    expect(guarded.refuseBeforeApproval?.({ paths: [path.join(windowRoot, 'window.txt')] })).toBeUndefined();
+    expect(
+      guarded.refuseBeforeApproval?.({ paths: [path.join(windowRoot, 'window.txt')] }),
+    ).toBeUndefined();
   });
 
   it('ignores malformed mutation path declarations without throwing', async () => {
     const malformed = applyWorkFolderWriteGuard({
       ...guarded,
-      mutation: { paths: () => { throw new Error('bad shape'); } },
+      mutation: {
+        paths: () => {
+          throw new Error('bad shape');
+        },
+      },
     });
     await runInWorkFolder(workFolder, async () => {
       expect(malformed.refuseBeforeApproval?.({})).toBeUndefined();
@@ -155,8 +172,12 @@ describe('work-folder write refusal', () => {
     const target = path.join(windowRoot, 'window.txt');
     const expected = `Error: This chat works in ${workFolder}; ${target} is in the window's folder, which belongs to another agent.`;
     await runInWorkFolder(workFolder, async () => {
-      expect(makeShellTool().refuseBeforeApproval?.({ command: 'echo hi', cwd: target })).toBe(expected);
-      expect(makeShellTool().refuseBeforeApproval?.({ command: 'echo hi', cwd: tempRoot })).toBeUndefined();
+      expect(makeShellTool().refuseBeforeApproval?.({ command: 'echo hi', cwd: target })).toBe(
+        expected,
+      );
+      expect(
+        makeShellTool().refuseBeforeApproval?.({ command: 'echo hi', cwd: tempRoot }),
+      ).toBeUndefined();
       const tempResult = await makeShellTool().handler({
         command: 'node -p "process.cwd()"',
         cwd: tempRoot,
@@ -165,7 +186,10 @@ describe('work-folder write refusal', () => {
       const shellCwdExpected = `This chat works in ${workFolder}; ${windowRoot} is in the window's folder, which belongs to another agent.`;
       const shellError = await makeShellTool()
         .handler({ command: 'node -p "process.cwd()"', cwd: windowRoot })
-        .then(() => undefined, (caught: unknown) => caught as Error);
+        .then(
+          () => undefined,
+          (caught: unknown) => caught as Error,
+        );
       expect(shellError?.message).toBe(shellCwdExpected);
       for (const [tool, args] of [
         [makeStageTool(), { paths: [target] }],
@@ -175,13 +199,21 @@ describe('work-folder write refusal', () => {
         expect(tool.refuseBeforeApproval?.(args)).toBe(expected);
       }
     });
-    expect(makeShellTool().refuseBeforeApproval?.({ command: 'echo hi', cwd: target })).toBeUndefined();
+    expect(
+      makeShellTool().refuseBeforeApproval?.({ command: 'echo hi', cwd: target }),
+    ).toBeUndefined();
     expect(makeStageTool().refuseBeforeApproval?.({ paths: [target] })).toBeUndefined();
-    expect(makeCommitTool().refuseBeforeApproval?.({ message: 'test', cwd: target })).toBeUndefined();
-    expect(makeBranchTool().refuseBeforeApproval?.({ action: 'create', name: 'test', cwd: target })).toBeUndefined();
+    expect(
+      makeCommitTool().refuseBeforeApproval?.({ message: 'test', cwd: target }),
+    ).toBeUndefined();
+    expect(
+      makeBranchTool().refuseBeforeApproval?.({ action: 'create', name: 'test', cwd: target }),
+    ).toBeUndefined();
   });
 
-  it('refuses writes through a junction before approval and allows the real work folder', async ({ skip }) => {
+  it('refuses writes through a junction before approval and allows the real work folder', async ({
+    skip,
+  }) => {
     const link = path.join(workFolder, 'window-link');
     try {
       fs.symlinkSync(windowRoot, link, process.platform === 'win32' ? 'junction' : 'dir');
@@ -194,25 +226,40 @@ describe('work-folder write refusal', () => {
       expect(makeShellTool().refuseBeforeApproval?.({ command: 'echo hi', cwd: link })).toBe(
         `Error: This chat works in ${workFolder}; ${link} is in the window's folder, which belongs to another agent.`,
       );
-      expect(makeStageTool().refuseBeforeApproval?.({ paths: [windowFileThroughLink] })).toBe(expected);
+      expect(makeStageTool().refuseBeforeApproval?.({ paths: [windowFileThroughLink] })).toBe(
+        expected,
+      );
       expect(guarded.refuseBeforeApproval?.({ paths: [windowFileThroughLink] })).toBe(expected);
-      expect(applyWorkFolderWriteGuard(makeEditNotebookCellTool()).refuseBeforeApproval?.({
-        path: path.join(link, 'nb.ipynb'), cell_index: 0, source: 'x',
-      })).toBe(`Error: This chat works in ${workFolder}; ${path.join(link, 'nb.ipynb')} is in the window's folder, which belongs to another agent.`);
-      expect(guarded.refuseBeforeApproval?.({ paths: [path.join(workFolder, 'work.txt')] })).toBeUndefined();
-      expect(guarded.refuseBeforeApproval?.({ paths: [path.join(tempRoot, 'extra-root.txt')] })).toBeUndefined();
+      expect(
+        applyWorkFolderWriteGuard(makeEditNotebookCellTool()).refuseBeforeApproval?.({
+          path: path.join(link, 'nb.ipynb'),
+          cell_index: 0,
+          source: 'x',
+        }),
+      ).toBe(
+        `Error: This chat works in ${workFolder}; ${path.join(link, 'nb.ipynb')} is in the window's folder, which belongs to another agent.`,
+      );
+      expect(
+        guarded.refuseBeforeApproval?.({ paths: [path.join(workFolder, 'work.txt')] }),
+      ).toBeUndefined();
+      expect(
+        guarded.refuseBeforeApproval?.({ paths: [path.join(tempRoot, 'extra-root.txt')] }),
+      ).toBeUndefined();
     });
     fs.rmSync(link, { recursive: true, force: true });
   });
 
-  it.skipIf(process.platform !== 'win32')('folds /drive spellings before refusing a window path', async () => {
-    const drivePath = `/${windowRoot[0]!.toLowerCase()}${windowRoot.slice(2).replace(/\\/gu, '/')}/window.txt`;
-    await runInWorkFolder(workFolder, async () => {
-      expect(workFolderPathRefusal(drivePath)).toBe(
-        `This chat works in ${workFolder}; ${drivePath} is in the window's folder, which belongs to another agent.`,
-      );
-    });
-  });
+  it.skipIf(process.platform !== 'win32')(
+    'folds /drive spellings before refusing a window path',
+    async () => {
+      const drivePath = `/${windowRoot[0]!.toLowerCase()}${windowRoot.slice(2).replace(/\\/gu, '/')}/window.txt`;
+      await runInWorkFolder(workFolder, async () => {
+        expect(workFolderPathRefusal(drivePath)).toBe(
+          `This chat works in ${workFolder}; ${drivePath} is in the window's folder, which belongs to another agent.`,
+        );
+      });
+    },
+  );
 });
 
 describe('tools workspace read guard', () => {
@@ -240,38 +287,52 @@ describe('load_tool_group work-folder advertising', () => {
   beforeEach(() => resetLazyToolGroups());
 
   it('does not list or claim to enable excluded tools while scoped', async () => {
-    const registry = new ToolRegistry();
+    const registry = createTestToolRegistry();
     registry.register({
-      definition: { type: 'function', function: { name: 'rename_symbol', description: '', parameters: { type: 'object' } } },
+      definition: {
+        type: 'function',
+        function: { name: 'rename_symbol', description: '', parameters: { type: 'object' } },
+      },
       permission: 'read',
       handler: async () => 'ok',
     });
     recordNativeLazyTool('rename_symbol');
     registry.register(
-      makeLoadToolGroupTool((name) => isToolAdvertisedInCurrentWorkFolder(name)),
+      makeLoadToolGroupTool(lazyToolGroupTestState, (name) =>
+        isToolAdvertisedInCurrentWorkFolder(name),
+      ),
     );
     expect(isToolAdvertisedInCurrentWorkFolder('rename_symbol')).toBe(true);
     await runInWorkFolder(workFolder, async () => {
       expect(isToolAdvertisedInCurrentWorkFolder('rename_symbol')).toBe(false);
-      const loaderDefinition = registry.definitions(new Set(ALL_TOOL_PERMISSIONS))
+      const loaderDefinition = registry
+        .definitions(new Set(ALL_TOOL_PERMISSIONS))
         .find((definition) => definition.function.name === 'load_tool_group')!;
       expect(loaderDefinition.function.description).not.toContain('code_intel:');
-      expect(((loaderDefinition.function.parameters.properties as { group: { enum?: string[] } }).group.enum ?? []))
-        .not.toContain('code_intel');
+      expect(
+        (loaderDefinition.function.parameters.properties as { group: { enum?: string[] } }).group
+          .enum ?? [],
+      ).not.toContain('code_intel');
       const error = await registry
         .dispatch('load_tool_group', { group: 'code_intel' }, new Set(ALL_TOOL_PERMISSIONS), {
           beforeMutate: () => undefined,
           conversationId: 'work-folder-chat',
         })
-        .then(() => undefined, (caught: unknown) => caught as Error);
+        .then(
+          () => undefined,
+          (caught: unknown) => caught as Error,
+        );
       expect(error?.message).toBe(
         'load_tool_group: group "code_intel" is unavailable because none of its tools is set up in this window; do not retry. Answer from the workspace and the conversation instead.',
       );
     });
-    const unscopedDefinition = registry.definitions(new Set(ALL_TOOL_PERMISSIONS))
+    const unscopedDefinition = registry
+      .definitions(new Set(ALL_TOOL_PERMISSIONS))
       .find((definition) => definition.function.name === 'load_tool_group')!;
     expect(unscopedDefinition.function.description).toContain('code_intel:');
-    expect(((unscopedDefinition.function.parameters.properties as { group: { enum?: string[] } }).group.enum ?? []))
-      .toContain('code_intel');
+    expect(
+      (unscopedDefinition.function.parameters.properties as { group: { enum?: string[] } }).group
+        .enum ?? [],
+    ).toContain('code_intel');
   });
 });

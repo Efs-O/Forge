@@ -1,3 +1,4 @@
+import { createTestToolRegistry } from '../support/testToolRegistry';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -82,7 +83,7 @@ describe('an old-shape call runs nothing', () => {
   });
 
   it('is refused in preflight, before invalidArgs, approval and the handler', () => {
-    const registry = new ToolRegistry();
+    const registry = createTestToolRegistry();
     registry.register(makeWriteFileTool());
     registry.register(makeDeleteFileTool());
     for (const [name, args] of [
@@ -116,7 +117,7 @@ describe('an old-shape call runs nothing', () => {
   });
 
   it('is refused by a direct ToolRegistry.dispatch, and the handler never runs', async () => {
-    const registry = new ToolRegistry();
+    const registry = createTestToolRegistry();
     const write = makeWriteFileTool();
     const handler = vi.fn(async (args: Record<string, unknown>) => write.handler(args));
     registry.register({ ...write, handler });
@@ -128,7 +129,7 @@ describe('an old-shape call runs nothing', () => {
   });
 
   it('answers a write_file with no target with the ordinary missing-argument error', () => {
-    const registry = new ToolRegistry();
+    const registry = createTestToolRegistry();
     const write = makeWriteFileTool();
     expect(registry.invalidArgs(write, { content: 'x' })).toBe(
       'Error: write_file is missing required argument "file_path". Resend the call with it set.',

@@ -25,7 +25,7 @@
 import type { ForgeConfig } from '../config/types';
 import type { ForgeHostFacade } from '../sidebar/ForgeHostFacade';
 import type { IBackendPool } from '../backend/poolTypes';
-import { conversationIsFlagged } from './exfilTaint';
+import type { ExfilTaintStore } from './exfilTaint';
 import {
   externalPrimaryConflict,
   externalPrimaryRefusal,
@@ -67,8 +67,9 @@ export function newChatApproval(input: {
   requestedModel?: string | undefined;
   /** This chat's own model, from the sidebar's status, when it has one. */
   senderModel?: string | undefined;
+  exfilTaint?: ExfilTaintStore;
 }): NewChatGateDecision {
-  const { config, conversationId, requestedModel, senderModel } = input;
+  const { config, conversationId, requestedModel, senderModel, exfilTaint } = input;
   if (requestedModel === undefined) return { card: false };
   if (isSameConfiguredModel(config, senderModel, requestedModel)) return { card: false };
   const target = handoffModelTarget(config, requestedModel);
@@ -84,7 +85,7 @@ export function newChatApproval(input: {
       approvalKey,
     };
   }
-  if (conversationIsFlagged(conversationId)) {
+  if (exfilTaint?.conversationIsFlagged(conversationId)) {
     return {
       card: true,
       detail:

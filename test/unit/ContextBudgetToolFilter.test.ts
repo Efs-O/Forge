@@ -1,3 +1,4 @@
+import { createTestToolRegistry } from '../support/testToolRegistry';
 import { describe, expect, it, vi } from 'vitest';
 
 // The publisher writes the HalluMeter bridge file into the real home directory
@@ -18,7 +19,7 @@ import type { RequestChainContext } from '../../src/sidebar/RequestChainLifecycl
 import { CONTEXT_INPUT_EXHAUSTED_MESSAGE } from '../../src/agent/truncationRecovery';
 
 function registry(): ToolRegistry {
-  const reg = new ToolRegistry();
+  const reg = createTestToolRegistry();
   for (const name of ['read_file', 'get_profile']) {
     reg.register({
       definition: {

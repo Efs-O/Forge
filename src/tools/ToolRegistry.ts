@@ -1,5 +1,7 @@
 import type { ToolDefinition } from '../llm/types';
 import { recordNativeLazyTool } from './lazyToolGroups';
+import type { ExfilTaintStore } from './exfilTaint';
+import type { LazyToolGroupState } from './lazyToolGroups';
 import {
   advertisedValues,
   brokenJsonArgumentMismatch,
@@ -53,6 +55,11 @@ export class ToolRegistry {
     repairs: [],
     total: 0,
   };
+
+  constructor(
+    readonly exfilTaint?: ExfilTaintStore,
+    readonly lazyToolGroups?: LazyToolGroupState,
+  ) {}
 
   /** Read and clear the JSON-argument repairs recorded by the last `invalidArgs` call. */
   takeLastJsonArgumentRepairs(): JsonArgumentRepairReport {

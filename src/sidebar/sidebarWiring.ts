@@ -287,6 +287,9 @@ export function wireSidebar(host: SidebarHost, parts: SidebarParts): SidebarRunt
   // One deps object for every compaction path: the slash command, the
   // post-turn trigger (through the slash handler) and mid-turn compaction.
   const compactionDeps: CompactionDeps = {
+    ...(parts.toolRegistry.lazyToolGroups
+      ? { lazyToolGroups: parts.toolRegistry.lazyToolGroups }
+      : {}),
     post: host.post,
     getConversation: (conversationId) =>
       host.getSidebar().conversations.find((conv) => conv.id === conversationId),

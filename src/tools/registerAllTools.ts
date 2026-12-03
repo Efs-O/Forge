@@ -86,6 +86,8 @@ import { defaultOutboxDir } from '../jobs/JobOutbox';
 import type { UserQuestionService } from '../sidebar/UserQuestionService';
 import { makeAllowCliAgents } from '../jobs/cliAgentGate';
 import type { UserNotificationService } from '../sidebar/UserNotificationService';
+import type { ExfilTaintStore } from './exfilTaint';
+import type { LazyToolGroupState } from './lazyToolGroups';
 
 export function isToolAdvertisedInCurrentWorkFolder(name: string): boolean {
   return !(currentWorkFolder() && WORK_FOLDER_EXCLUDED_TOOLS.has(name));
@@ -95,6 +97,8 @@ export function isToolAdvertisedInCurrentWorkFolder(name: string): boolean {
  *  VS Code stores, the search and index services, the question and notification
  *  routes, and the optional seams a benchmark or audit host leaves out. */
 export interface RegisterAllToolsOptions {
+  exfilTaint: ExfilTaintStore;
+  lazyToolGroups: LazyToolGroupState;
   workspaceState: vscode.Memento;
   secrets: vscode.SecretStorage;
   searchConfig: SearchConfig | undefined;
@@ -143,6 +147,8 @@ export function registerAllTools(
 ): SdServerRegistry | undefined {
   const {
     workspaceState,
+    exfilTaint,
+    lazyToolGroups,
     secrets,
     searchConfig,
     indexManager,
@@ -179,7 +185,7 @@ export function registerAllTools(
   const watchProblems = makeProblemWatcher({
     settings: () => getConfig?.().tools?.edit_diagnostics,
   });
-  const secretDeps = getConfig ? { getConfig } : {};
+  const secretDeps = { exfilTaint, ...(getConfig ? { getConfig } : {}) };
   /**
    * The paths an agent may not change: the config file this window loaded, the
    * workspace's `.forge/config.yaml`, and everything under `~/.forge/`
@@ -276,8 +282,10 @@ export function registerAllTools(
   registry.register(makeShowNotificationTool());
   registry.register(makeCopyToClipboardTool());
   registry.register(makeReadClipboardTool());
-  registry.register(makeOpenUrlTool({ ...(getConfig ? { getConfig } : {}), extraRoots }));
-  registry.register(makeWebFetchTool(getConfig ? { getConfig } : {}));
+  registry.register(
+    makeOpenUrlTool({ exfilTaint, ...(getConfig ? { getConfig } : {}), extraRoots }),
+  );
+  registry.register(makeWebFetchTool({ exfilTaint, ...(getConfig ? { getConfig } : {}) }));
   registry.register(makeRememberTool(workspaceState));
   registry.register(makeRecallTool(workspaceState));
   registry.register(makeListMemoriesTool(workspaceState));
@@ -309,6 +317,7 @@ export function registerAllTools(
   // v0.7 exec + git
   registry.register(
     makeShellTool({
+      exfilTaint,
       ...(getConfig ? { getConfig } : {}),
       clankerMode: (conversationId) =>
         messageChatSidebar?.()?.getHostFacade().clankerMode(conversationId) ?? false,
@@ -405,6 +414,7 @@ export function registerAllTools(
   const messageChatTool = makeMessageChatTool({
     getSidebar: messageChatSidebar ?? (() => undefined),
     ...(getConfig ? { getConfig } : {}),
+    exfilTaint,
   });
   registry.register(messageChatTool);
   if (getConfig) {
@@ -515,7 +525,7 @@ export function registerAllTools(
   // bridged in: definitions() follows insertion order, so appending here
   // leaves the native prefix above byte-identical for the KV cache.
   registry.register(
-    makeLoadToolGroupTool((name) => {
+    makeLoadToolGroupTool(lazyToolGroups, (name) => {
       const tool = registry.get(name);
       return (
         tool !== undefined &&

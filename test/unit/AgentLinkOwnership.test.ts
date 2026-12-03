@@ -15,6 +15,7 @@ import {
 } from '../../src/agentMesh/links/chatAgentLinks';
 import { HistoryArchive, HISTORY_ARCHIVE_FILE } from '../../src/sidebar/conversation/HistoryArchive';
 import { ConversationTabs, type ConversationTabsDeps } from '../../src/sidebar/conversation/ConversationTabs';
+import { createTestToolRegistry } from '../support/testToolRegistry';
 import {
   loadSidebarSession,
   persistedToRuntime,
@@ -274,6 +275,7 @@ describe('chat agent link ownership', () => {
       history: [],
     };
     const tabs = new ConversationTabs({
+      toolRegistry: createTestToolRegistry(),
       isStreaming: () => false,
       getConfig: () => ({ active_model: null }),
       getSidebar: () => sidebar,
@@ -314,6 +316,7 @@ describe('chat agent link ownership', () => {
         history: [],
       };
       const tabs = new ConversationTabs({
+        toolRegistry: createTestToolRegistry(),
         isStreaming: () => false,
         getConfig: () => ({ active_model: null }),
         getSidebar: () => sidebar,

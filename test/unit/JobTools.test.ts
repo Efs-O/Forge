@@ -1,3 +1,4 @@
+import { createTestToolRegistry } from '../support/testToolRegistry';
 import { describeCheck } from '../../src/jobs/jobDescribe';
 import * as fs from 'fs';
 import * as os from 'os';
@@ -271,7 +272,7 @@ describe('manage_jobs — create', () => {
         on_change: { kind: 'notify' },
       },
     };
-    expect(new ToolRegistry().invalidArgs(tool, args)).toBe(
+    expect(createTestToolRegistry().invalidArgs(tool, args)).toBe(
       'Error: manage_jobs: schedule.kind must be one of interval, daily, weekly (received "cron").',
     );
   });
@@ -1020,7 +1021,7 @@ describe('manage_jobs — argument validation', () => {
 });
 
 describe('manage_jobs — pre-approval refusal', () => {
-  const registry = new ToolRegistry();
+  const registry = createTestToolRegistry();
 
   it('refuses create when the definition was sent in job', () => {
     expect(registry.invalidArgs(tool, { action: 'create', job: ' {"name":"Daily"}' })).toBe(

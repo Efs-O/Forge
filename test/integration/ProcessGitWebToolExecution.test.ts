@@ -8,8 +8,9 @@ import { makeShellTool } from '../../src/tools/shellTool';
 import { TEST_BASH } from '../support/bash';
 import {
   clearConversationSecretState,
+  exfilTaintTestStore,
   hasConversationReadSecret,
-} from '../../src/tools/exfilTaint';
+} from '../support/stateStores';
 import type { ForgeConfig } from '../../src/config/types';
 import { makeWebFetchTool } from '../../src/tools/fetchTool';
 
@@ -19,6 +20,7 @@ import { makeWebFetchTool } from '../../src/tools/fetchTool';
  */
 function offlineWebFetch(fetchImpl: (url: string) => Promise<Response>) {
   return makeWebFetchTool({
+    exfilTaint: exfilTaintTestStore,
     lookup: async () => [{ address: '93.184.216.34', family: 4 }],
     fetch: (url) => fetchImpl(url),
   });
@@ -46,11 +48,7 @@ function initializeNpmFixture(root: string): void {
   );
 }
 import { makeGitReadTool } from '../../src/tools/gitReadTool';
-import {
-  makeBranchTool,
-  makeCommitTool,
-  makeStageTool,
-} from '../../src/tools/gitTools';
+import { makeBranchTool, makeCommitTool, makeStageTool } from '../../src/tools/gitTools';
 import { makeWebSearchTool } from '../../src/tools/searchTool';
 import { removeTreeWhenFree } from '../support/removeTempTree';
 
@@ -235,7 +233,7 @@ describe('isolated process, Git, and web tool execution', () => {
     afterEach(() => clearConversationSecretState());
 
     it('git_read show of an allow-listed .env prints it and marks the chat', async () => {
-      const tool = makeGitReadTool({ getConfig: () => allow });
+      const tool = makeGitReadTool({ getConfig: () => allow, exfilTaint: exfilTaintTestStore });
       // No card: this is the path the owner allowed. It is still a secret read.
       expect(tool.approval?.({ operation: 'show', ref: 'HEAD:.env' })).toBeUndefined();
       await expect(
@@ -260,7 +258,11 @@ describe('isolated process, Git, and web tool execution', () => {
     it.skipIf(!TEST_BASH)(
       'shell cat of an allow-listed .env marks the chat, and cat of an ordinary file does not',
       async () => {
-        const tool = makeShellTool({ bashPath: TEST_BASH, getConfig: () => allow });
+        const tool = makeShellTool({
+          bashPath: TEST_BASH,
+          getConfig: () => allow,
+          exfilTaint: exfilTaintTestStore,
+        });
         await expect(
           tool.handler(
             { command: 'cat .env', cwd: '.' },
@@ -304,15 +306,15 @@ describe('isolated process, Git, and web tool execution', () => {
     vi.spyOn(vscode.extensions, 'getExtension').mockReturnValue(undefined as never);
     execFileSync('git', ['init', '-b', 'main'], { cwd: root });
 
-    await expect(
-      makeBranchTool().handler({ action: 'switch', name: '--orphan' }),
-    ).rejects.toThrow(/looks like an option/u);
+    await expect(makeBranchTool().handler({ action: 'switch', name: '--orphan' })).rejects.toThrow(
+      /looks like an option/u,
+    );
     await expect(
       makeBranchTool().handler({ action: 'create', name: 'ok', from: '--force' }),
     ).rejects.toThrow(/looks like an option/u);
-    await expect(
-      makeBranchTool().handler({ action: 'create', name: 'bad\nname' }),
-    ).rejects.toThrow(/control characters/u);
+    await expect(makeBranchTool().handler({ action: 'create', name: 'bad\nname' })).rejects.toThrow(
+      /control characters/u,
+    );
     await expect(makeGitReadTool().handler({ operation: 'log', max_entries: 0 })).rejects.toThrow(
       /max_entries must be an integer/u,
     );

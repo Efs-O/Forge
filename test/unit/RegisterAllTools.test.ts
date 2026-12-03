@@ -1,3 +1,4 @@
+import { createTestToolRegistry } from '../support/testToolRegistry';
 import { describe, expect, it } from 'vitest';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
@@ -12,11 +13,7 @@ import {
   ToolRegistry,
   type ToolPermission,
 } from '../../src/tools/ToolRegistry';
-import {
-  activateLazyGroup,
-  hiddenLazyToolNames,
-  lazyGroupForTool,
-} from '../../src/tools/lazyToolGroups';
+import { activateLazyGroup, hiddenLazyToolNames, lazyGroupForTool } from '../support/stateStores';
 
 const ALL_PERMISSIONS = new Set(ALL_TOOL_PERMISSIONS);
 
@@ -150,7 +147,7 @@ function makeRegistry(
     extraRoots?: string[];
   } = {},
 ): ToolRegistry {
-  const registry = new ToolRegistry();
+  const registry = createTestToolRegistry();
   const workspaceState = {
     get: () => undefined,
     update: async () => undefined,
@@ -229,13 +226,20 @@ describe('registerAllTools canonical coordinator catalog', () => {
     try {
       await runInWorkFolder(workFolder, async () => {
         const write = registry.get('write_file');
-        expect(write?.refuseBeforeApproval?.({ file_path: target, content: 'blocked' })).toBe(expected);
+        expect(write?.refuseBeforeApproval?.({ file_path: target, content: 'blocked' })).toBe(
+          expected,
+        );
         expect(
-          write?.refuseBeforeApproval?.({ file_path: path.join(workFolder, 'source.txt'), content: 'ok' }),
+          write?.refuseBeforeApproval?.({
+            file_path: path.join(workFolder, 'source.txt'),
+            content: 'ok',
+          }),
         ).toBeUndefined();
       });
       expect(
-        registry.get('write_file')?.refuseBeforeApproval?.({ file_path: target, content: 'same as before' }),
+        registry
+          .get('write_file')
+          ?.refuseBeforeApproval?.({ file_path: target, content: 'same as before' }),
       ).toBeUndefined();
     } finally {
       workspace.workspaceFolders.splice(0);
@@ -302,7 +306,7 @@ describe('registerAllTools canonical coordinator catalog', () => {
       // 2026-12-01 (AGENT_HANDOFF_SIMPLIFY_PLAN.md decision 3, step D): `ask_agent`,
       // `list_agent_targets` and `notify_user` left this group and are advertised
       // on every request; `ask_local_agent` and `list_delegation_targets` left the
-    // registry altogether. Jobs and the board are in the lazy `agents` group.
+      // registry altogether. Jobs and the board are in the lazy `agents` group.
       agents: ['board_post', 'board_read', 'manage_jobs'],
     };
     for (const [group, members] of Object.entries(groups)) {

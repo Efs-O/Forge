@@ -1,3 +1,4 @@
+import { createTestToolRegistry } from '../support/testToolRegistry';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -87,7 +88,7 @@ describe('an old-shape edit_file call runs nothing', () => {
   afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
 
   it('is refused by a direct ToolRegistry.dispatch, and nothing is written', async () => {
-    const registry = new ToolRegistry();
+    const registry = createTestToolRegistry();
     registry.register(makeEditFileTool());
     const result = await registry.dispatch(
       'edit_file',
@@ -116,7 +117,7 @@ describe('an old-shape edit_file call runs nothing', () => {
       permission: 'read',
       handler,
     };
-    const registry = new ToolRegistry();
+    const registry = createTestToolRegistry();
     registry.register(tool);
     expect(await registry.dispatch('edit_file', { file_path: 'a.ts', edits: [] }, allowed)).toBe(
       REFUSAL,
@@ -125,7 +126,7 @@ describe('an old-shape edit_file call runs nothing', () => {
   });
 
   it('is refused in preflight, before invalidArgs, approval and the handler', () => {
-    const registry = new ToolRegistry();
+    const registry = createTestToolRegistry();
     registry.register(makeEditFileTool());
     const preflight = preflightToolCall(
       {

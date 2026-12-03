@@ -1,3 +1,4 @@
+import { createTestToolRegistry } from '../support/testToolRegistry';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -98,14 +99,14 @@ describe('an old-shape read_file call reads nothing', () => {
       permission: 'read',
       handler,
     };
-    const registry = new ToolRegistry();
+    const registry = createTestToolRegistry();
     registry.register(tool);
     expect(await registry.dispatch('read_file', { path: file }, allowed)).toBe(REFUSAL);
     expect(handler).not.toHaveBeenCalled();
   });
 
   it('is refused in preflight, before invalidArgs, approval and the handler', () => {
-    const registry = new ToolRegistry();
+    const registry = createTestToolRegistry();
     registry.register(makeReadFileTool());
     const preflight = preflightToolCall(
       {

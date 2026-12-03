@@ -11,10 +11,7 @@
 
 import { describe, expect, it, vi } from 'vitest';
 import type { ForgeConfig } from '../../src/config/types';
-import type {
-  ForgeConversationSummary,
-  ForgeHostStatus,
-} from '../../src/sidebar/ForgeHostFacade';
+import type { ForgeConversationSummary, ForgeHostStatus } from '../../src/sidebar/ForgeHostFacade';
 import type { ChatMessageDelivery } from '../../src/sidebar/backgroundExitNotice';
 import type { ForgeRequestOutcome } from '../../src/sidebar/turn/turnOutcome';
 import type { ConversationRuntime } from '../../src/sidebar/conversation/sessionTypes';
@@ -24,7 +21,7 @@ import {
   notifyConversationSettled,
   workerWakeSuppression,
 } from '../../src/chat/workerChatWake';
-import { markConversationReadUntrusted } from '../../src/tools/exfilTaint';
+import { exfilTaintTestStore, markConversationReadUntrusted } from '../support/stateStores';
 import {
   newChatApproval,
   newChatLoadRefusal,
@@ -45,7 +42,7 @@ import type { ToolHandlerContext } from '../../src/tools/ToolRegistry';
  *  here or in the plan is a drift this `toBe` catches; a `toContain` would let a
  *  prefix pass while the tail quietly changed. */
 const C2_REFUSAL =
-  'worker needs the GPU that this chat\'s engine holds, so it cannot start while this chat ' +
+  "worker needs the GPU that this chat's engine holds, so it cannot start while this chat " +
   "runs. Use this chat's model or a cloud model (list_agent_targets).";
 
 /** The wait the C3 tests need to see: the handler is async, so a fact that only
@@ -204,6 +201,7 @@ describe('what a worker model costs', () => {
       requestedModel: 'cloudy',
       senderModel: 'primary',
       conversationId: 'card-3',
+      exfilTaint: exfilTaintTestStore,
     });
     expect(decision.card).toBe(true);
     if (!decision.card) throw new Error('expected a card');
@@ -436,19 +434,21 @@ describe('C1: the model-slot check', () => {
  *  back out of it the way `view` reads it. The sender's own model and the
  *  new-chat dial are settable so a refusal's "costs nothing" claim can be shown
  *  against the same fakes that let a call through. */
-function rig(options: {
-  answer?: string;
-  /** Fire the worker's settle from inside `deliverChatMessage`, before the
-   *  delivery promise resolves — the shape a worker that answers fast really is. */
-  settleInsideDelivery?: ForgeRequestOutcome;
-  clanker?: boolean;
-  /** What this chat runs on, as the sidebar reports it. */
-  senderModel?: string;
-  /** The owner's dial on new chats per window, so a test can prove a refused
-   *  call burned none: with 1, the next `new` that should pass reads as either
-   *  a pass or the limit. */
-  newChatsPerHour?: number;
-} = {}) {
+function rig(
+  options: {
+    answer?: string;
+    /** Fire the worker's settle from inside `deliverChatMessage`, before the
+     *  delivery promise resolves — the shape a worker that answers fast really is. */
+    settleInsideDelivery?: ForgeRequestOutcome;
+    clanker?: boolean;
+    /** What this chat runs on, as the sidebar reports it. */
+    senderModel?: string;
+    /** The owner's dial on new chats per window, so a test can prove a refused
+     *  call burned none: with 1, the next `new` that should pass reads as either
+     *  a pass or the limit. */
+    newChatsPerHour?: number;
+  } = {},
+) {
   const state: ForgeHostStatus = {
     activeConversationId: 'sender',
     conversations: [conversation('sender', 'Sender', options.senderModel ?? 'primary')],
@@ -521,7 +521,10 @@ describe('C3: an unattended opener gets the answer inside the run', () => {
       routeInternal: (text) => routed.push(text),
     });
     const running = tool.handler({ action: 'new', message: 'Review this.' }, context());
-    await waitUntil(() => workerWakeSuppression.isSuppressed('new-1'), 'the wait went unregistered');
+    await waitUntil(
+      () => workerWakeSuppression.isSuppressed('new-1'),
+      'the wait went unregistered',
+    );
     // The answer is already coming to this chat, so the wake that says "your
     // worker finished" would be the same text twice for a job nobody reads.
     wake('new-1', { kind: 'completed', finalText: 'The review is done; two notes.' });
@@ -584,7 +587,10 @@ describe('C3: an unattended opener gets the answer inside the run', () => {
       { action: 'new', message: 'Review this.' },
       context('sender', controller.signal),
     );
-    await waitUntil(() => workerWakeSuppression.isSuppressed('new-1'), 'the wait went unregistered');
+    await waitUntil(
+      () => workerWakeSuppression.isSuppressed('new-1'),
+      'the wait went unregistered',
+    );
     controller.abort();
     const result = (await running) as string;
     expect(result).toContain('Still running');

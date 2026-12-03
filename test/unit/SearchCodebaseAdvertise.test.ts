@@ -1,3 +1,4 @@
+import { createTestToolRegistry } from '../support/testToolRegistry';
 import { describe, expect, it } from 'vitest';
 import { IndexManager } from '../../src/search/IndexManager';
 import { makeSearchCodebaseTool } from '../../src/tools/semanticSearchTool';
@@ -32,7 +33,7 @@ function managerWith(config: Partial<ForgeConfig>): IndexManager {
 const READ: Set<ToolPermission> = new Set(['read']);
 
 function advertisedNames(indexManager: IndexManager): string[] {
-  const registry = new ToolRegistry();
+  const registry = createTestToolRegistry();
   registry.register(makeSearchCodebaseTool(indexManager));
   return registry.definitions(READ).map((definition) => definition.function.name);
 }

@@ -1,3 +1,4 @@
+import { createTestToolRegistry } from '../support/testToolRegistry';
 import { describe, it, expect } from 'vitest';
 import { ToolRegistry } from '../../src/tools/ToolRegistry';
 import { buildVisionRefusals, visionGatedNames } from '../../src/sidebar/turn/visionGate';
@@ -15,7 +16,7 @@ function def(name: string) {
  */
 describe('vision gate (B8 single source of truth)', () => {
   it('advertises every vision-gated tool and refuses it on non-vision models', () => {
-    const registry = new ToolRegistry();
+    const registry = createTestToolRegistry();
     registry.register({
       definition: def('view_image'),
       permission: 'read',
@@ -58,7 +59,7 @@ describe('vision gate (B8 single source of truth)', () => {
   });
 
   it('no vision-gated tools → undefined refusals, definitions stay unchanged', () => {
-    const registry = new ToolRegistry();
+    const registry = createTestToolRegistry();
     registry.register({ definition: def('read_file'), permission: 'read', handler: async () => 'x' });
     const gated = visionGatedNames(registry);
     expect(gated.size).toBe(0);

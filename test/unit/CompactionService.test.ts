@@ -18,7 +18,10 @@ import {
   recordedActionsBlock,
   renderRecordedActionsBlock,
 } from '../../src/sidebar/compaction/compactionLedger';
-import { applyCompactionWindow, messageCostChars } from '../../src/sidebar/compaction/compactionWindow';
+import {
+  applyCompactionWindow,
+  messageCostChars,
+} from '../../src/sidebar/compaction/compactionWindow';
 import type { ChatMessage } from '../../src/llm/types';
 import type { ConversationRuntime } from '../../src/sidebar/conversation/sessionTypes';
 import type { HostToWebview } from '../../src/sidebar/messageBridge';
@@ -33,14 +36,18 @@ import {
   type CompactionFailureCategory,
 } from '../../src/sidebar/compaction/compactionFailure';
 import { opClearMessages } from '../../src/sidebar/conversation/ConversationOps';
-import { persistedToRuntime, runtimeToPersisted } from '../../src/sidebar/conversation/sessionPersistence';
+import {
+  persistedToRuntime,
+  runtimeToPersisted,
+} from '../../src/sidebar/conversation/sessionPersistence';
 import {
   activateLazyGroup,
   isLazyGroupActive,
   recordLazyGroupTool,
   resetLazyToolGroups,
   resultSchemaToolNames,
-} from '../../src/tools/lazyToolGroups';
+  lazyToolGroupTestState,
+} from '../support/stateStores';
 
 function conv(messages: ChatMessage[]): ConversationRuntime {
   return { id: 'c1', title: 't', messages, createdAt: 0, updatedAt: 0 } as ConversationRuntime;
@@ -66,6 +73,7 @@ function harness(
   };
   let busy = false;
   state.deps = {
+    lazyToolGroups: lazyToolGroupTestState,
     post: (msg) => state.posted.push(msg),
     getConversation: (conversationId) =>
       conversationId === conversation.id ? conversation : undefined,

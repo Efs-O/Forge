@@ -1,3 +1,5 @@
+import { createTestToolRegistry } from '../support/testToolRegistry';
+import { lazyToolGroupTestState } from '../support/stateStores';
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
   isLazyGroupActive,
@@ -5,7 +7,7 @@ import {
   resetLazyToolGroups,
   setSchemasInResult,
   setTextCallCatalog,
-} from '../../src/tools/lazyToolGroups';
+} from '../support/stateStores';
 import { ALL_FORMS } from '../../src/tools/StructuredOutputParser';
 import { extractTextCalls } from '../../src/tools/textCallDefinitions';
 import { makeLoadToolGroupTool } from '../../src/tools/toolGroupTools';
@@ -45,7 +47,7 @@ const normal: ModelConfig = { name: 'm', tool_groups: { eager: [] } } as ModelCo
 /** A registry with one listed tool and one hidden group member whose parameter
  *  is an integer, so typing it is observable. */
 function rig(): ToolRegistry {
-  const registry = new ToolRegistry();
+  const registry = createTestToolRegistry();
   registry.register({
     definition: def('read_file', { type: 'object', properties: { path: { type: 'string' } } }),
     permission: 'read',
@@ -108,8 +110,12 @@ describe('buildTextCallDefinitions', () => {
   });
 
   it('omits excluded tools from both builders and refuses a direct call with alternatives', async () => {
-    const registry = new ToolRegistry();
-    registry.register({ definition: def('read_file'), permission: 'read', handler: async () => 'ok' });
+    const registry = createTestToolRegistry();
+    registry.register({
+      definition: def('read_file'),
+      permission: 'read',
+      handler: async () => 'ok',
+    });
     for (const name of WORK_FOLDER_EXCLUDED_TOOLS) {
       registry.register({ definition: def(name), permission: 'read', handler: async () => 'bad' });
     }
@@ -141,20 +147,28 @@ describe('buildTextCallDefinitions', () => {
       toolRegistry: registry,
       checkpoints: {} as CheckpointStack,
       codeLens: {} as KeepUndoCodeLensProvider,
-      failureTracker: { record: () => undefined, reset: () => undefined } as unknown as ToolFailureTracker,
+      failureTracker: {
+        record: () => undefined,
+        reset: () => undefined,
+      } as unknown as ToolFailureTracker,
       post: () => undefined,
       requestApproval: async () => 'approved',
       diffDecorations: {} as DiffDecorations,
     });
     const messages = [] as import('../../src/llm/types').ChatMessage[];
-    await dispatch.dispatch([{ id: 'excluded', type: 'function', function: { name: 'code_intel', arguments: '{}' } }], {
-      allowed: ALL_PERMISSIONS,
-      messages,
-      convId: folderConversation.id,
-      budget: new ToolBudget(flagged),
-      unavailableTools: new Map([['code_intel', 'Use grep_search/find_files and tsc/eslint through shell.']]),
-      modelContext: { modelName: 'm', isVisionModel: true },
-    });
+    await dispatch.dispatch(
+      [{ id: 'excluded', type: 'function', function: { name: 'code_intel', arguments: '{}' } }],
+      {
+        allowed: ALL_PERMISSIONS,
+        messages,
+        convId: folderConversation.id,
+        budget: new ToolBudget(flagged),
+        unavailableTools: new Map([
+          ['code_intel', 'Use grep_search/find_files and tsc/eslint through shell.'],
+        ]),
+        modelContext: { modelName: 'm', isVisionModel: true },
+      },
+    );
     expect(String(messages[0]?.content)).toContain('grep_search/find_files');
   });
 });
@@ -189,11 +203,17 @@ describe('extractTextCalls', () => {
 
   it('reports nothing when the text held no call', () => {
     let calls = 0;
-    const result = extractTextCalls('Just an answer.', [], ALL_FORMS, {
-      onTextToolCalls: () => {
-        calls += 1;
+    const result = extractTextCalls(
+      'Just an answer.',
+      [],
+      ALL_FORMS,
+      {
+        onTextToolCalls: () => {
+          calls += 1;
+        },
       },
-    }, []);
+      [],
+    );
     expect(result).toBeNull();
     expect(calls).toBe(0);
   });
@@ -204,7 +224,7 @@ describe('load_tool_group with schemas_in_result', () => {
 
   /** A two-member group where the turn's catalog holds only one of them. */
   function notebookRig(): ToolRegistry {
-    const registry = new ToolRegistry();
+    const registry = createTestToolRegistry();
     registry.register({
       definition: def(
         'read_notebook',
@@ -223,8 +243,9 @@ describe('load_tool_group with schemas_in_result', () => {
       permission: 'read',
       handler: async () => 'ok',
     });
-    for (const name of ['read_notebook', 'edit_notebook_cell']) recordLazyGroupTool('notebook', name);
-    registry.register(makeLoadToolGroupTool());
+    for (const name of ['read_notebook', 'edit_notebook_cell'])
+      recordLazyGroupTool('notebook', name);
+    registry.register(makeLoadToolGroupTool(lazyToolGroupTestState));
     return registry;
   }
 
@@ -249,7 +270,12 @@ describe('load_tool_group with schemas_in_result', () => {
         'Read a notebook.',
       ),
     ]);
-    const result = await registry.dispatch('load_tool_group', { group: 'notebook' }, ALL_PERMISSIONS, CTX);
+    const result = await registry.dispatch(
+      'load_tool_group',
+      { group: 'notebook' },
+      ALL_PERMISSIONS,
+      CTX,
+    );
     expect(result).toBe(RESULT);
   });
 
@@ -268,8 +294,18 @@ describe('load_tool_group with schemas_in_result', () => {
       ),
     ];
     setTextCallCatalog('conv-load', catalog);
-    const first = await registry.dispatch('load_tool_group', { group: 'notebook' }, ALL_PERMISSIONS, CTX);
-    const second = await registry.dispatch('load_tool_group', { group: 'notebook' }, ALL_PERMISSIONS, CTX);
+    const first = await registry.dispatch(
+      'load_tool_group',
+      { group: 'notebook' },
+      ALL_PERMISSIONS,
+      CTX,
+    );
+    const second = await registry.dispatch(
+      'load_tool_group',
+      { group: 'notebook' },
+      ALL_PERMISSIONS,
+      CTX,
+    );
     expect(first).toBe(RESULT);
     expect(second).toBe(first);
   });

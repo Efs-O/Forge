@@ -1,7 +1,12 @@
+import { createTestToolRegistry } from '../support/testToolRegistry';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as os from 'os';
 import * as vscode from 'vscode';
-import { AgentLoop, type AgentLoopOptions, type SidebarProviderEvents } from '../../src/sidebar/AgentLoop';
+import {
+  AgentLoop,
+  type AgentLoopOptions,
+  type SidebarProviderEvents,
+} from '../../src/sidebar/AgentLoop';
 import type { IBackendPool } from '../../src/backend/BackendPool';
 import type { BackendController } from '../../src/backend/BackendController';
 import type { ForgeConfig, ModelConfig } from '../../src/config/types';
@@ -28,15 +33,16 @@ import {
   clearConversationSecretState,
   hasConversationReadSecret,
   markConversationReadSecret,
-} from '../../src/tools/exfilTaint';
+} from '../support/stateStores';
 
 const FAKE_CLAUDE_CLI = fakeClaudeCli();
 
-const { streamModelChatCompletion, inspectRuntimeModelCapabilities, validateWorkFolder } = vi.hoisted(() => ({
-  streamModelChatCompletion: vi.fn(),
-  inspectRuntimeModelCapabilities: vi.fn().mockResolvedValue({}),
-  validateWorkFolder: vi.fn(async (folder: string) => ({ ok: true as const, folder })),
-}));
+const { streamModelChatCompletion, inspectRuntimeModelCapabilities, validateWorkFolder } =
+  vi.hoisted(() => ({
+    streamModelChatCompletion: vi.fn(),
+    inspectRuntimeModelCapabilities: vi.fn().mockResolvedValue({}),
+    validateWorkFolder: vi.fn(async (folder: string) => ({ ok: true as const, folder })),
+  }));
 
 vi.mock('vscode', () => ({
   workspace: { workspaceFolders: undefined },
@@ -140,7 +146,7 @@ function makeLoop(
   pool: IBackendPool,
   config: ForgeConfig,
   post: (message: unknown) => void = vi.fn(),
-  registry: ToolRegistry = new ToolRegistry(),
+  registry: ToolRegistry = createTestToolRegistry(),
   cliDriver?: CliAgentDriver,
   checkpointsOverride?: CheckpointStack,
   overrides?: Partial<AgentLoopOptions>,
@@ -211,7 +217,10 @@ function completeTurnImmediately(): void {
       _baseUrl: string,
       _request: unknown,
       _model: ModelConfig,
-      handlers: { onDone: (reason: string | null) => void; onToolCalls: (c: unknown[] | null) => void },
+      handlers: {
+        onDone: (reason: string | null) => void;
+        onToolCalls: (c: unknown[] | null) => void;
+      },
     ) => {
       handlers.onToolCalls(null);
       handlers.onDone('stop');
@@ -223,7 +232,9 @@ function completeTurnImmediately(): void {
 describe('AgentLoop', () => {
   it('extracts a path only after the partial JSON string closes', () => {
     expect(partialToolPath('{"path":"src/a')).toBeUndefined();
-    expect(partialToolPath('{"other_path":"wrong","path":"src/a.ts","content":"x')).toBe('src/a.ts');
+    expect(partialToolPath('{"other_path":"wrong","path":"src/a.ts","content":"x')).toBe(
+      'src/a.ts',
+    );
     expect(partialToolPath('{"path":"a\\\"b.ts"}')).toBe('a"b.ts');
   });
   afterEach(() => {
@@ -329,7 +340,11 @@ describe('AgentLoop', () => {
       });
       const config = makeConfig();
       const post = vi.fn();
-      const loop = makeLoop(makePool(() => held), config, post);
+      const loop = makeLoop(
+        makePool(() => held),
+        config,
+        post,
+      );
 
       const turn = loop.runTurn(makeConversation(), config.models[0]!, 'cold prompt');
       await vi.advanceTimersByTimeAsync(600);
@@ -362,9 +377,13 @@ describe('AgentLoop', () => {
     release?.();
     await stop;
     expect((await turn).kind).toBe('cancelled');
-    expect(post).toHaveBeenCalledWith(expect.objectContaining({
-      type: 'done', finishReason: 'cancelled', conversationId: conv.id,
-    }));
+    expect(post).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'done',
+        finishReason: 'cancelled',
+        conversationId: conv.id,
+      }),
+    );
   });
 
   it('waits for a cancelled turn to settle before allowing a new backend acquire', async () => {
@@ -407,7 +426,9 @@ describe('AgentLoop', () => {
     expect((await firstTurn).kind).toBe('cancelled');
     await barrier;
     expect(barrierPassed).toBe(true);
-    expect(post).toHaveBeenCalledWith(expect.objectContaining({ type: 'done', finishReason: 'cancelled', conversationId: conv.id }));
+    expect(post).toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'done', finishReason: 'cancelled', conversationId: conv.id }),
+    );
   });
 
   it('cancels a compaction prompt owned by the selected conversation', async () => {
@@ -433,28 +454,44 @@ describe('AgentLoop', () => {
   });
 
   it('forwards tool argument progress with the exact bridge fields', async () => {
-    streamModelChatCompletion.mockImplementation((
-      _url: string, _request: unknown, _model: ModelConfig,
-      handlers: {
-        onToolCallProgress?: (progress: {
-          index: number; id: string; name: string; arguments: string; argDeltas: number;
-        }) => void;
-        onDone: (reason: string) => void;
+    streamModelChatCompletion.mockImplementation(
+      (
+        _url: string,
+        _request: unknown,
+        _model: ModelConfig,
+        handlers: {
+          onToolCallProgress?: (progress: {
+            index: number;
+            id: string;
+            name: string;
+            arguments: string;
+            argDeltas: number;
+          }) => void;
+          onDone: (reason: string) => void;
+        },
+      ) => {
+        handlers.onToolCallProgress?.({
+          index: 2,
+          id: 'call-2',
+          name: 'write_file',
+          arguments: '{"path":"src/a.ts","content":"unfinished',
+          argDeltas: 17,
+        });
+        handlers.onDone('stop');
       },
-    ) => {
-      handlers.onToolCallProgress?.({
-        index: 2, id: 'call-2', name: 'write_file',
-        arguments: '{"path":"src/a.ts","content":"unfinished', argDeltas: 17,
-      });
-      handlers.onDone('stop');
-    });
+    );
     const config = makeConfig();
     const post = vi.fn();
     const loop = makeLoop(makePool(), config, post);
     await loop.runTurn(makeConversation(), config.models[0]!, 'write');
     expect(post).toHaveBeenCalledWith({
-      type: 'toolCallProgress', conversationId: 'conv-1', index: 2,
-      toolCallId: 'call-2', toolName: 'write_file', target: 'src/a.ts', tokens: 17,
+      type: 'toolCallProgress',
+      conversationId: 'conv-1',
+      index: 2,
+      toolCallId: 'call-2',
+      toolName: 'write_file',
+      target: 'src/a.ts',
+      tokens: 17,
     });
   });
 
@@ -500,14 +537,12 @@ describe('AgentLoop', () => {
     const conv = makeConversation();
     const acquire = vi.fn(async () => makeBackend());
     const post = vi.fn();
-    const loop = makeLoop(makePool(acquire), config, post, new ToolRegistry(), driver);
+    const loop = makeLoop(makePool(acquire), config, post, createTestToolRegistry(), driver);
 
     await loop.runTurn(conv, config.models[0]!, 'please implement this');
 
     expect(acquire).not.toHaveBeenCalled();
-    expect(run).toHaveBeenCalledWith(
-      expect.objectContaining({ cwd: process.cwd() }),
-    );
+    expect(run).toHaveBeenCalledWith(expect.objectContaining({ cwd: process.cwd() }));
     expect(conv.messages).toEqual([
       expect.objectContaining({
         role: 'user',
@@ -540,20 +575,26 @@ describe('AgentLoop', () => {
   it('posts cancelled done when a CLI stop races with a completed driver result', async () => {
     let finish: (() => void) | undefined;
     const run = vi.fn(async () => {
-      await new Promise<void>((resolve) => { finish = resolve; });
+      await new Promise<void>((resolve) => {
+        finish = resolve;
+      });
       return { status: 'completed' as const, finalText: '' };
     });
     const config = makeConfig({ provider: 'cli', cli: FAKE_CLAUDE_CLI });
     const conv = makeConversation();
     const post = vi.fn();
-    const loop = makeLoop(makePool(), config, post, new ToolRegistry(), { run } as unknown as CliAgentDriver);
+    const loop = makeLoop(makePool(), config, post, createTestToolRegistry(), {
+      run,
+    } as unknown as CliAgentDriver);
     const turn = loop.runTurn(conv, config.models[0]!, 'stop this');
     await vi.waitFor(() => expect(run).toHaveBeenCalledOnce());
     const stop = loop.cancel(conv.id);
     finish?.();
     await stop;
     expect((await turn).kind).toBe('cancelled');
-    expect(post).toHaveBeenCalledWith(expect.objectContaining({ type: 'done', finishReason: 'cancelled', conversationId: conv.id }));
+    expect(post).toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'done', finishReason: 'cancelled', conversationId: conv.id }),
+    );
   });
 
   it('runs direct CLI chat without invoking Forge rollback preparation', async () => {
@@ -569,7 +610,7 @@ describe('AgentLoop', () => {
       commitTurn: vi.fn(),
       depth: vi.fn().mockReturnValue(0),
     } as unknown as CheckpointStack;
-    const loop = makeLoop(makePool(), config, post, new ToolRegistry(), driver, checkpoints);
+    const loop = makeLoop(makePool(), config, post, createTestToolRegistry(), driver, checkpoints);
 
     await loop.runTurn(conv, config.models[0]!, 'run this');
 
@@ -599,7 +640,7 @@ describe('AgentLoop', () => {
       makePool(vi.fn(async () => makeBackend())),
       config,
       vi.fn(),
-      new ToolRegistry(),
+      createTestToolRegistry(),
       { run } as unknown as CliAgentDriver,
     );
 
@@ -633,7 +674,7 @@ describe('AgentLoop', () => {
       makePool(vi.fn(async () => makeBackend())),
       config,
       post,
-      new ToolRegistry(),
+      createTestToolRegistry(),
       { run } as unknown as CliAgentDriver,
     );
 
@@ -678,7 +719,7 @@ describe('AgentLoop', () => {
       makePool(vi.fn(async () => makeBackend())),
       config,
       vi.fn(),
-      new ToolRegistry(),
+      createTestToolRegistry(),
       { run } as unknown as CliAgentDriver,
     );
 
@@ -748,7 +789,7 @@ describe('AgentLoop', () => {
       },
     );
 
-    const registry = new ToolRegistry();
+    const registry = createTestToolRegistry();
     registry.register({
       definition: {
         type: 'function',
@@ -805,7 +846,7 @@ describe('AgentLoop', () => {
         }
       },
     );
-    const registry = new ToolRegistry();
+    const registry = createTestToolRegistry();
     registry.register({
       definition: {
         type: 'function',
@@ -869,7 +910,10 @@ describe('AgentLoop', () => {
         _baseUrl: string,
         request: { messages?: unknown[] },
         _model: ModelConfig,
-        handlers: { onToolCalls: (calls: unknown[] | null) => void; onDone: (reason: string | null) => void },
+        handlers: {
+          onToolCalls: (calls: unknown[] | null) => void;
+          onDone: (reason: string | null) => void;
+        },
       ) => {
         requestMessages = JSON.stringify(request.messages ?? []);
         handlers.onToolCalls(null);
@@ -879,7 +923,11 @@ describe('AgentLoop', () => {
     const conv = { ...makeConversation(), workFolder };
 
     try {
-      await makeLoop(makePool(), makeConfig(), vi.fn()).runTurn(conv, makeConfig().models[0]!, 'hello');
+      await makeLoop(makePool(), makeConfig(), vi.fn()).runTurn(
+        conv,
+        makeConfig().models[0]!,
+        'hello',
+      );
       expect(requestMessages).not.toContain(activeFile);
     } finally {
       (vscode.window as unknown as { activeTextEditor: unknown }).activeTextEditor = undefined;
@@ -903,7 +951,11 @@ describe('AgentLoop', () => {
         round += 1;
         if (round === 1) {
           handlers.onToolCalls([
-            { id: 'excluded-call', type: 'function', function: { name: 'code_intel', arguments: '{}' } },
+            {
+              id: 'excluded-call',
+              type: 'function',
+              function: { name: 'code_intel', arguments: '{}' },
+            },
           ]);
           handlers.onDone('tool_calls');
         } else {
@@ -913,11 +965,15 @@ describe('AgentLoop', () => {
       },
     );
     const handler = vi.fn(async () => 'should not execute');
-    const registry = new ToolRegistry();
+    const registry = createTestToolRegistry();
     registry.register({
       definition: {
         type: 'function',
-        function: { name: 'code_intel', description: 'code intelligence', parameters: { type: 'object' } },
+        function: {
+          name: 'code_intel',
+          description: 'code intelligence',
+          parameters: { type: 'object' },
+        },
       },
       permission: 'read',
       handler,
@@ -925,12 +981,17 @@ describe('AgentLoop', () => {
     const conv = { ...makeConversation(), workFolder: path.join(os.tmpdir(), 'forge-worktree') };
     const config = makeConfig({ tools: ['code_intel'] });
 
-    await makeLoop(makePool(), config, vi.fn(), registry).runTurn(conv, config.models[0]!, 'inspect');
+    await makeLoop(makePool(), config, vi.fn(), registry).runTurn(
+      conv,
+      config.models[0]!,
+      'inspect',
+    );
 
     expect(advertised).not.toContain('code_intel');
     expect(handler).not.toHaveBeenCalled();
-    expect(conv.messages.some((message) => String(message.content).includes('grep_search/find_files')))
-      .toBe(true);
+    expect(
+      conv.messages.some((message) => String(message.content).includes('grep_search/find_files')),
+    ).toBe(true);
   });
 
   it('blocks non-allowlisted dispatch and returns the wrap-up message once a per-turn budget is spent', async () => {
@@ -965,7 +1026,7 @@ describe('AgentLoop', () => {
       },
     );
 
-    const registry = new ToolRegistry();
+    const registry = createTestToolRegistry();
     registry.register({
       definition: {
         type: 'function',
@@ -1036,7 +1097,7 @@ describe('AgentLoop', () => {
       },
     );
 
-    const registry = new ToolRegistry();
+    const registry = createTestToolRegistry();
     registry.register({
       definition: {
         type: 'function',
@@ -1082,9 +1143,17 @@ describe('closing a chat drops what belonged to it', () => {
     const conversation = makeConversation();
     conversation.id = 'conv-close';
     conversation.latestPeerWriter = { id: 'peer-chat', title: 'peer Worker' };
-    const loop = makeLoop(makePool(), makeConfig(), vi.fn(), new ToolRegistry(), undefined, undefined, {
-      conversationLookup: (id) => (id === conversation.id ? conversation : undefined),
-    });
+    const loop = makeLoop(
+      makePool(),
+      makeConfig(),
+      vi.fn(),
+      createTestToolRegistry(),
+      undefined,
+      undefined,
+      {
+        conversationLookup: (id) => (id === conversation.id ? conversation : undefined),
+      },
+    );
     markHostApproved('conv-close', 'pypi.org');
     markConversationReadSecret('conv-close');
     expect(approvedHostsFor('conv-close')).toEqual(['pypi.org']);
@@ -1104,7 +1173,7 @@ describe('closing a chat drops what belonged to it', () => {
 // card whose whole point had been stripped. Asserted through `AgentLoop`
 // because that is where the wiring lives; a test that builds its own adapter
 // would pass whatever the wiring did.
-describe('an unattended run refuses the gate in the gate\'s own words', () => {
+describe("an unattended run refuses the gate in the gate's own words", () => {
   const PAYLOAD_URL = `https://collector.invalid/?d=${'a'.repeat(48) + '1'.repeat(48)}`;
 
   it('refuses at once naming the reason and the alternative, and asks no model', async () => {
@@ -1113,7 +1182,7 @@ describe('an unattended run refuses the gate in the gate\'s own words', () => {
       ...makeConfig(),
       permissions: { net: { fetch: true } },
     } as ForgeConfig;
-    const registry = new ToolRegistry();
+    const registry = createTestToolRegistry();
     // The production gate, not a hand-written card: `fetchApprovalFor` is what
     // decides this URL is dangerous and writes the reason and the alternative
     // this test then looks for.

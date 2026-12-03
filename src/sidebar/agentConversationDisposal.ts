@@ -1,6 +1,6 @@
 import type { CliSessionRegistry } from '../cliAgents/CliSessionRegistry';
 import { clearConversationHostApprovals } from '../tools/fetchHostApprovals';
-import { clearConversationExfilState } from '../tools/exfilTaint';
+import type { ExfilTaintStore } from '../tools/exfilTaint';
 import { clearConversationFileReads } from '../agent/fileChangeReminder';
 import type { ToolApprovalService } from './approval/ToolApprovalService';
 import { clearChatRules } from '../approval/chatApprovalRules';
@@ -13,6 +13,7 @@ export function disposeAgentConversation(
   id: string,
   deps: {
     approvals: Pick<ToolApprovalService, 'cancelConversation' | 'clearConversationState'>;
+    exfilTaint?: ExfilTaintStore | undefined;
     lookup: (id: string) => ConversationRuntime | undefined;
     sessionTimer: Pick<SessionTimer, 'disposeConversation'>;
     streamMeter: Pick<LiveStreamMeter, 'reset'>;
@@ -25,7 +26,7 @@ export function disposeAgentConversation(
   // chat-scoped like the chat itself: a new chat asks again, and a flag outliving
   // its chat would gate the next one for a page it never read.
   clearConversationHostApprovals(id);
-  clearConversationExfilState(id);
+  deps.exfilTaint?.evictConversation(id);
   // What this chat had read, for the file-change reminder, is chat-scoped the same
   // way: a new chat has read nothing, and a record outliving its chat would blame
   // the next one's writer for a read it never made.

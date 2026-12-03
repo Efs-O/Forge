@@ -1,3 +1,4 @@
+import { createTestToolRegistry } from '../support/testToolRegistry';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -7,7 +8,7 @@ import { catalogHeaderLines, renderCatalog } from '../../src/skills/catalog';
 import { SkillsService } from '../../src/skills/skillsService';
 import { ToolRegistry } from '../../src/tools/ToolRegistry';
 import type { ForgeConfig } from '../../src/config/types';
-import { isLazyGroupActive, resetLazyToolGroups } from '../../src/tools/lazyToolGroups';
+import { isLazyGroupActive, resetLazyToolGroups } from '../support/stateStores';
 
 const HEADER =
   'Available skills (load one with load_skill {"name": "..."}; it returns the SKILL.md text and the real paths of its scripts):\n' +
@@ -120,7 +121,7 @@ describe('skill tool requirements', () => {
   it('lists registered media tools while their lazy group remains unloaded', () => {
     writeSkill('music-track', ['generate_music']);
     writeSkill('video-clip', ['generate_video']);
-    const registry = new ToolRegistry();
+    const registry = createTestToolRegistry();
     registerTool(registry, 'generate_music');
     registerTool(registry, 'generate_video');
     expect(registry.names()).toEqual(['generate_music', 'generate_video']);

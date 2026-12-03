@@ -1,3 +1,4 @@
+import { createTestToolRegistry } from '../support/testToolRegistry';
 /**
  * Phase 3 acceptance: "`generate_video` / `generate_music` have strict schemas
  * with no blob arg, run in the background, take and always release the lease
@@ -17,10 +18,13 @@ import { UserQuestionService } from '../../src/sidebar/UserQuestionService';
 import { UserNotificationService } from '../../src/sidebar/UserNotificationService';
 import { registerAllTools } from '../../src/tools/registerAllTools';
 import { ToolRegistry } from '../../src/tools/ToolRegistry';
-import { lazyGroupForTool, resetLazyToolGroups } from '../../src/tools/lazyToolGroups';
+import { lazyGroupForTool, resetLazyToolGroups } from '../support/stateStores';
 import { makeGenerateMusicTool } from '../../src/tools/media/generateMusicTool';
 import { makeGenerateVideoTool } from '../../src/tools/media/generateVideoTool';
-import { defaultVideoEngineMessage, resolveVideoEngine } from '../../src/tools/media/mediaEngineSetup';
+import {
+  defaultVideoEngineMessage,
+  resolveVideoEngine,
+} from '../../src/tools/media/mediaEngineSetup';
 import type { MediaToolDeps } from '../../src/tools/media/mediaToolDeps';
 import { MediaConfigSchema } from '../../src/config/mediaSchema';
 
@@ -113,10 +117,9 @@ describe('media tool schemas: strict, structured, no blob argument', () => {
       }),
     });
     const describedWith = withEngines.describe!();
-    const engineSpec = (describedWith.function.parameters.properties as Record<
-      string,
-      Record<string, unknown>
-    >).engine;
+    const engineSpec = (
+      describedWith.function.parameters.properties as Record<string, Record<string, unknown>>
+    ).engine;
     expect(engineSpec.enum).toEqual(['ace_step']);
   });
 
@@ -170,8 +173,11 @@ function configWith(media: Record<string, unknown> | undefined): ForgeConfig {
 }
 
 function registryFor(media: Record<string, unknown> | undefined): ToolRegistry {
-  const registry = new ToolRegistry();
-  const workspaceState = { get: () => undefined, update: async () => undefined } as unknown as vscode.Memento;
+  const registry = createTestToolRegistry();
+  const workspaceState = {
+    get: () => undefined,
+    update: async () => undefined,
+  } as unknown as vscode.Memento;
   const secrets = { get: async () => undefined } as unknown as vscode.SecretStorage;
   const indexManager = {
     search: async () => [],

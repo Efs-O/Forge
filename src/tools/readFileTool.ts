@@ -27,7 +27,6 @@ import {
   secretPatternForArgument,
   secretPatternForTaint,
 } from './secretPaths';
-import { markConversationReadSecret } from './exfilTaint';
 import { resolveWorkspacePath } from '../util/WorkspacePaths';
 import { readDocument } from '../documents/index';
 import { capRead } from './readFileGuards';
@@ -56,6 +55,7 @@ function lineArgument(args: Record<string, unknown>, key: 'offset' | 'limit'): n
 }
 
 export interface ReadFileDeps {
+  exfilTaint?: import('./exfilTaint').ExfilTaintStore;
   getConfig?: () => ForgeConfig;
   /** Injectable so the tests do not depend on who is logged in. */
   home?: string;
@@ -181,7 +181,12 @@ export function makeReadFileTool(deps: ReadFileDeps = {}): RegisteredTool {
       // free, and asking with nothing allow-listed is what keeps an
       // owner-allowed `.env` from reading the file and then fetching as if
       // nothing had happened.
-      if (pattern) markConversationReadSecret(context?.conversationId, pattern, rawPath);
+      if (pattern)
+        (context?.exfilTaint ?? deps.exfilTaint)?.markConversationReadSecret(
+          context?.conversationId,
+          pattern,
+          rawPath,
+        );
       return capRead(text);
     },
   };

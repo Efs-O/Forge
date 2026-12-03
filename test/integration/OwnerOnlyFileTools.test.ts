@@ -1,3 +1,4 @@
+import { createTestToolRegistry } from '../support/testToolRegistry';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -245,7 +246,7 @@ describe('Forge own configuration is refused by the file tools', () => {
   });
 
   it('refuses before any card: ToolRegistry.invalidArgs, which ToolDispatch runs first', async () => {
-    const registry = new ToolRegistry();
+    const registry = createTestToolRegistry();
     const tool = writeFile();
     registry.register(tool);
     const args = { file_path: '.forge/config.yaml', content: 'x\n' };
@@ -266,7 +267,7 @@ describe('Forge own configuration is refused by the file tools', () => {
   });
 
   it('refuses through every tool that can write, not only the four the plan names', () => {
-    const registry = new ToolRegistry();
+    const registry = createTestToolRegistry();
     const pathTools = [
       makeWriteFileTool(extraRoots),
       makeEditFileTool(extraRoots),

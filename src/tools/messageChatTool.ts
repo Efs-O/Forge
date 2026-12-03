@@ -75,6 +75,7 @@ export function makeMessageChatTool(options: {
   /** How the other windows are found. Overridable so a test can say "there is
    *  one peer, holding these chats" without a real bus folder and a socket. */
   discoverPeers?: typeof discoverPeers;
+  exfilTaint?: import('./exfilTaint').ExfilTaintStore;
 }): MessageChatTool {
   const windows = new Map<string, MessageChatWindow>();
   const now = options.now ?? Date.now;
@@ -192,6 +193,7 @@ export function makeMessageChatTool(options: {
       if (args['action'] === 'new' && typeof args['model'] === 'string' && options.getConfig) {
         const decision = newChatApproval({
           config: options.getConfig(),
+          ...(options.exfilTaint ? { exfilTaint: options.exfilTaint } : {}),
           requestedModel: args['model'],
           ...(gateContext?.conversationId ? { conversationId: gateContext.conversationId } : {}),
           senderModel: senderModelOf(

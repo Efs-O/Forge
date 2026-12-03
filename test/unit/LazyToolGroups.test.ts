@@ -1,3 +1,5 @@
+import { createTestToolRegistry } from '../support/testToolRegistry';
+import { lazyToolGroupTestState } from '../support/stateStores';
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
   activateLazyGroup,
@@ -17,8 +19,9 @@ import {
   resultSchemaToolNames,
   setSchemasInResult,
   setTextCallCatalog,
-} from '../../src/tools/lazyToolGroups';
+} from '../support/stateStores';
 import { makeLoadToolGroupTool } from '../../src/tools/toolGroupTools';
+import { LazyToolGroupState } from '../../src/tools/lazyToolGroups';
 import { mcpToolToRegisteredTool } from '../../src/tools/mcpBridge';
 import { forgeMcpToolName } from '../../src/tools/mcpProviderContract';
 import { ToolRegistry, type ToolPermission } from '../../src/tools/ToolRegistry';
@@ -73,18 +76,26 @@ function bridge(
 }
 
 function registryWithHalluscribe(): ToolRegistry {
-  const registry = new ToolRegistry();
-  registry.register(makeLoadToolGroupTool());
+  const registry = createTestToolRegistry();
+  registry.register(makeLoadToolGroupTool(lazyToolGroupTestState));
   bridge(registry, 'halluscribe', HALLUSCRIBE_TOOLS);
   bridge(registry, 'other-server', OTHER_MCP_TOOLS, true);
   return registry;
 }
 
 describe('lazy tool groups', () => {
+  it('keeps per-conversation activation inside its injected state instance', () => {
+    const first = new LazyToolGroupState();
+    const second = new LazyToolGroupState();
+    first.activateLazyGroup('chat-a', 'files');
+
+    expect(first.isLazyGroupActive('chat-a', 'files')).toBe(true);
+    expect(second.isLazyGroupActive('chat-a', 'files')).toBe(false);
+  });
   beforeEach(() => resetLazyToolGroups());
 
   it('withholds media and files until the conversation loads them, and offers background on the first request', () => {
-    const registry = new ToolRegistry();
+    const registry = createTestToolRegistry();
     const names = [
       'view_image',
       'view_video',
@@ -121,12 +132,7 @@ describe('lazy tool groups', () => {
     // `background` stays eager: a turn that backgrounded a command needs
     // `execution` action "watch" on the very next round, and a load round there
     // costs more than the two schemas.
-    expect(firstRequest).toEqual(
-      expect.arrayContaining([
-        'execution',
-        'wait',
-      ]),
-    );
+    expect(firstRequest).toEqual(expect.arrayContaining(['execution', 'wait']));
     // `files` left the eager-by-default set on 2026-11-28
     // (STANDARD_TOOL_SHAPES_PLAN.md phase 1 task 7): models already search and
     // list through the shell about 10 to 1, so six schemas on every coding round
@@ -152,7 +158,11 @@ describe('lazy tool groups', () => {
     ])
       expect(afterFiles, name).toContain(name);
     // The owner's escape hatch stays for `files` too.
-    const eagerFiles = hiddenLazyToolNames('files-eager-conversation', new Set(), new Set(['files']));
+    const eagerFiles = hiddenLazyToolNames(
+      'files-eager-conversation',
+      new Set(),
+      new Set(['files']),
+    );
     for (const name of ['move_file', 'list_directory', 'find_files', 'grep_search'])
       expect(eagerFiles, name).not.toContain(name);
     // `media` left the eager-by-default set on 2026-10-29: across the 53
@@ -197,8 +207,8 @@ describe('lazy tool groups', () => {
   // shell git commands across the 53 sessions since 0.17.80, so the schema is
   // not what the model reaches for when it wants git.
   it('withholds git_read until the git group loads, and still dispatches it while hidden', async () => {
-    const registry = new ToolRegistry();
-    registry.register(makeLoadToolGroupTool());
+    const registry = createTestToolRegistry();
+    registry.register(makeLoadToolGroupTool(lazyToolGroupTestState));
     for (const name of ['git_read', 'stage', 'commit', 'branch']) {
       registry.register({
         definition: {
@@ -277,8 +287,8 @@ describe('lazy tool groups', () => {
   });
 
   it('fails honestly and stays unloaded when halluscribe is not connected', async () => {
-    const registry = new ToolRegistry();
-    registry.register(makeLoadToolGroupTool());
+    const registry = createTestToolRegistry();
+    registry.register(makeLoadToolGroupTool(lazyToolGroupTestState));
 
     expect(isLazyGroupAvailable('halluscribe')).toBe(false);
     // Not advertised at all when there is nothing to load.
@@ -305,8 +315,8 @@ describe('lazy tool groups', () => {
     expect(lazyGroupForServer('other-server')).toBe('other-server');
     expect(lazyGroupForServer('other-server', true)).toBeUndefined();
 
-    const lazy = new ToolRegistry();
-    lazy.register(makeLoadToolGroupTool());
+    const lazy = createTestToolRegistry();
+    lazy.register(makeLoadToolGroupTool(lazyToolGroupTestState));
     bridge(lazy, 'quiet-server', OTHER_MCP_TOOLS);
     expect(modelFacingTools(lazy, 'conv-a')).not.toContain('fetch_page');
     expect(lazyGroupNames()).toContain('quiet-server');
@@ -337,8 +347,8 @@ describe('lazy tool groups', () => {
     // A name nothing else uses is returned untouched, exactly as before.
     expect(lazyGroupForServer('github')).toBe('github');
 
-    const registry = new ToolRegistry();
-    registry.register(makeLoadToolGroupTool());
+    const registry = createTestToolRegistry();
+    registry.register(makeLoadToolGroupTool(lazyToolGroupTestState));
     recordNativeLazyTool('move_file'); // so the native `files` group has a member
     bridge(registry, 'files', OTHER_MCP_TOOLS);
     // Two separate groups, and the name the model is told is the one that works.
@@ -353,8 +363,8 @@ describe('lazy tool groups', () => {
   });
 
   it('registers the rare native and MCP groups with their tool families', () => {
-    const registry = new ToolRegistry();
-    registry.register(makeLoadToolGroupTool());
+    const registry = createTestToolRegistry();
+    registry.register(makeLoadToolGroupTool(lazyToolGroupTestState));
     for (const name of [
       'desktop_capture',
       'view_image',
@@ -469,7 +479,7 @@ describe('lazy tool groups', () => {
     );
     expect(loader?.function.description).toContain('get_power_info');
     expect(loader?.function.description.split(/\s+/).length).toBeLessThanOrEqual(350);
-    const staticDefinition = makeLoadToolGroupTool().definition;
+    const staticDefinition = makeLoadToolGroupTool(lazyToolGroupTestState).definition;
     expect(staticDefinition.function.parameters).toMatchObject({
       properties: { group: { type: 'string' } },
     });
@@ -480,8 +490,8 @@ describe('lazy tool groups', () => {
   });
 
   it('loads computer_use on a non-vision model', async () => {
-    const registry = new ToolRegistry();
-    registry.register(makeLoadToolGroupTool());
+    const registry = createTestToolRegistry();
+    registry.register(makeLoadToolGroupTool(lazyToolGroupTestState));
     registry.register({
       definition: {
         type: 'function',
@@ -507,7 +517,7 @@ describe('lazy tool groups', () => {
   });
 
   it('eagerly advertises a configured group without adding it to the active group map', () => {
-    const registry = new ToolRegistry();
+    const registry = createTestToolRegistry();
     // `notebook`, not `memory`: memory joined the eager-by-default set on
     // 2026-11-23, so a test on it would pass even with the escape hatch broken.
     const notebookTools = ['read_notebook', 'edit_notebook_cell'];
@@ -528,10 +538,7 @@ describe('lazy tool groups', () => {
       registry.definitions(ALL_PERMISSIONS).filter((d) => !hidden.has(d.function.name)),
     );
     expect(advertised.map((definition) => definition.function.name)).toEqual(notebookTools);
-    expect(notebookTools.map((name) => lazyGroupForTool(name))).toEqual([
-      'notebook',
-      'notebook',
-    ]);
+    expect(notebookTools.map((name) => lazyGroupForTool(name))).toEqual(['notebook', 'notebook']);
     expect(isLazyGroupActive('conv-a', 'notebook')).toBe(false);
     deactivateLazyGroups('conv-a');
     expect(isLazyGroupActive('conv-a', 'notebook')).toBe(false);
@@ -541,7 +548,7 @@ describe('lazy tool groups', () => {
   // `memory` joined the eager-by-default set on 2026-11-23: it was 38 of the 51
   // group loads in the last 80 chats, each one a cold re-read of the chat.
   it('advertises the memory group on the first request, with no load round', () => {
-    const registry = new ToolRegistry();
+    const registry = createTestToolRegistry();
     for (const name of ['remember', 'recall', 'list_memories', 'forget']) {
       registry.register({
         definition: {
@@ -575,14 +582,12 @@ describe('lazy tool groups', () => {
   }
 
   it('keeps a loaded group out of the list while schemas_in_result is on', () => {
-    const registry = new ToolRegistry();
+    const registry = createTestToolRegistry();
     registerNotebook(registry);
     setSchemasInResult('conv-a', true);
     activateLazyGroup('conv-a', 'notebook', { schemasInResult: true });
     expect(isLazyGroupActive('conv-a', 'notebook')).toBe(true);
-    expect(hiddenLazyToolNames('conv-a')).toEqual(
-      new Set(['edit_notebook_cell', 'read_notebook']),
-    );
+    expect(hiddenLazyToolNames('conv-a')).toEqual(new Set(['edit_notebook_cell', 'read_notebook']));
     expect(resultSchemaToolNames('conv-a')).toEqual(
       new Set(['edit_notebook_cell', 'read_notebook']),
     );
@@ -595,8 +600,8 @@ describe('lazy tool groups', () => {
   // tools the model has been calling, and this turn's catalog holds only
   // unlisted tools, so its schemas would come back as "not allowed in this chat".
   it('keeps a group already listed when it is loaded again under schemas_in_result', async () => {
-    const registry = new ToolRegistry();
-    registry.register(makeLoadToolGroupTool());
+    const registry = createTestToolRegistry();
+    registry.register(makeLoadToolGroupTool(lazyToolGroupTestState));
     registerNotebook(registry);
     const first = await registry.dispatch(
       'load_tool_group',
@@ -643,8 +648,8 @@ describe('lazy tool groups', () => {
   // list from the first request. (2026-11-23 bug hunt: the result the model read
   // printed an empty schema list and named all four memory tools as refused.)
   it('leaves an eager-by-default group listed when it is loaded under schemas_in_result', async () => {
-    const registry = new ToolRegistry();
-    registry.register(makeLoadToolGroupTool());
+    const registry = createTestToolRegistry();
+    registry.register(makeLoadToolGroupTool(lazyToolGroupTestState));
     for (const name of ['remember', 'recall', 'list_memories', 'forget']) {
       registry.register({
         definition: {
@@ -688,8 +693,8 @@ describe('lazy tool groups', () => {
   // invisible to this module's own hidden-name set, so the turn's catalog of
   // unlisted tools is what proves its members are already in the list.
   it('treats a config-eager group as listed, from the turn catalog', async () => {
-    const registry = new ToolRegistry();
-    registry.register(makeLoadToolGroupTool());
+    const registry = createTestToolRegistry();
+    registry.register(makeLoadToolGroupTool(lazyToolGroupTestState));
     registerNotebook(registry);
     setTextCallCatalog('conv-a', [
       {
@@ -714,7 +719,7 @@ describe('lazy tool groups', () => {
   });
 
   it('promotes a result-schema group into the list when the flag goes off', () => {
-    const registry = new ToolRegistry();
+    const registry = createTestToolRegistry();
     registerNotebook(registry);
     setSchemasInResult('conv-a', true);
     activateLazyGroup('conv-a', 'notebook', { schemasInResult: true });
@@ -730,7 +735,7 @@ describe('lazy tool groups', () => {
   });
 
   it('deactivates a result-schema group when compaction forgets it', () => {
-    registerNotebook(new ToolRegistry());
+    registerNotebook(createTestToolRegistry());
     setSchemasInResult('conv-a', true);
     activateLazyGroup('conv-a', 'notebook', { schemasInResult: true });
     forgetResultSchemaGroups('conv-a');
@@ -739,7 +744,7 @@ describe('lazy tool groups', () => {
   });
 
   it('clears the flag and the result-schema set with the conversation', () => {
-    registerNotebook(new ToolRegistry());
+    registerNotebook(createTestToolRegistry());
     setSchemasInResult('conv-a', true);
     activateLazyGroup('conv-a', 'notebook', { schemasInResult: true });
     deactivateLazyGroups('conv-a');
@@ -747,9 +752,7 @@ describe('lazy tool groups', () => {
     expect(isLazyGroupActive('conv-a', 'notebook')).toBe(false);
     expect(resultSchemaToolNames('conv-a')).toEqual(new Set());
     // Hidden again as any unactivated group is: the set is empty, not stale.
-    expect(hiddenLazyToolNames('conv-a')).toEqual(
-      new Set(['edit_notebook_cell', 'read_notebook']),
-    );
+    expect(hiddenLazyToolNames('conv-a')).toEqual(new Set(['edit_notebook_cell', 'read_notebook']));
   });
 
   it('appends the loaded schemas after the existing prefix, leaving it byte-identical', () => {

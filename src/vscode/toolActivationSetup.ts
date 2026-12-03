@@ -24,6 +24,8 @@ import { JobStore } from '../jobs/JobStore';
 import { workspaceIdFor } from '../remote/RemoteWorkspaceHandoff';
 import { terminalCommandTracker } from '../tools/TerminalCommandTracker';
 import { getLogger } from '../util/logger';
+import type { ExfilTaintStore } from '../tools/exfilTaint';
+import type { LazyToolGroupState } from '../tools/lazyToolGroups';
 
 export interface ToolActivationOptions {
   context: vscode.ExtensionContext;
@@ -34,6 +36,8 @@ export interface ToolActivationOptions {
   pool: BackendPool;
   getSidebarProvider: () => SidebarProvider;
   log: ReturnType<typeof getLogger>;
+  exfilTaint: ExfilTaintStore;
+  lazyToolGroups: LazyToolGroupState;
   /**
    * The window's model control server, resolved per call: it is wired AFTER
    * the tool registry, and a media tool call can only happen once activation
@@ -73,6 +77,8 @@ export function setupToolActivation(options: ToolActivationOptions): ToolActivat
     pool,
     getSidebarProvider,
     log,
+    exfilTaint,
+    lazyToolGroups,
   } = options;
   // The media tools free GPUs through Forge's own lifecycle: the pool's loaded
   // entries and busy state, and the control server's unload path.
@@ -121,7 +127,7 @@ export function setupToolActivation(options: ToolActivationOptions): ToolActivat
   // `SidebarProvider`, `sidebarWiring`, `AgentLoop` and `turnServices` is a
   // deliberate shortcut: those four files sit at this repo's 500-line gate.
   templateEngine?.setSkillsCatalogProvider((conversation) => skills.catalogFor(conversation));
-  const toolRegistry = new ToolRegistry();
+  const toolRegistry = new ToolRegistry(exfilTaint, lazyToolGroups);
   // One job store, shared by the scheduler and the `manage_jobs` tool.
   const jobsStore = new JobStore();
   const jobsHostFacade = () => getSidebarProvider().getHostFacade();
@@ -141,6 +147,8 @@ export function setupToolActivation(options: ToolActivationOptions): ToolActivat
   );
   const sdServers = registerAllTools(toolRegistry, {
     workspaceState: context.workspaceState,
+    exfilTaint,
+    lazyToolGroups,
     secrets: context.secrets,
     searchConfig: config.search,
     indexManager,

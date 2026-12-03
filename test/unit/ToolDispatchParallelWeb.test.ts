@@ -1,3 +1,4 @@
+import { createTestToolRegistry } from '../support/testToolRegistry';
 import * as fs from 'fs';
 import * as path from 'path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -10,10 +11,14 @@ import type { KeepUndoCodeLensProvider } from '../../src/sidebar/KeepUndoCodeLen
 import type { DiffDecorations } from '../../src/sidebar/DiffDecorations';
 import type { ToolFailureTracker } from '../../src/tools/StripTools';
 import { ToolRegistry } from '../../src/tools/ToolRegistry';
-import type { RegisteredTool, ToolHandlerContext, ToolPermission } from '../../src/tools/ToolRegistry';
+import type {
+  RegisteredTool,
+  ToolHandlerContext,
+  ToolPermission,
+} from '../../src/tools/ToolRegistry';
 import { makeWebFetchTool } from '../../src/tools/fetchTool';
 import { makeReadFileTool } from '../../src/tools/readFileTool';
-import { clearConversationExfilState } from '../../src/tools/exfilTaint';
+import { clearConversationExfilState, exfilTaintTestStore } from '../support/stateStores';
 import { clearConversationHostApprovals } from '../../src/tools/fetchHostApprovals';
 
 vi.mock('vscode', () => ({
@@ -57,7 +62,7 @@ interface Harness {
 }
 
 function makeHarness(): Harness {
-  const registry = new ToolRegistry();
+  const registry = createTestToolRegistry();
   const messages: ChatMessage[] = [];
   const resetSnapshots: string[][] = [];
   const failureTracker = {
@@ -86,8 +91,11 @@ function makeHarness(): Harness {
       keep: vi.fn(),
       depth: vi.fn().mockReturnValue(0),
       canUndo: vi.fn().mockReturnValue(false),
-      } as unknown as CheckpointStack,
-    codeLens: { markPending: vi.fn(), clearPending: vi.fn() } as unknown as KeepUndoCodeLensProvider,
+    } as unknown as CheckpointStack,
+    codeLens: {
+      markPending: vi.fn(),
+      clearPending: vi.fn(),
+    } as unknown as KeepUndoCodeLensProvider,
     failureTracker,
     post,
     requestApproval,
@@ -123,6 +131,7 @@ function registerFetch(
 ): void {
   harness.registry.register(
     makeWebFetchTool({
+      exfilTaint: exfilTaintTestStore,
       getConfig: () => ({ fetch: { allowed_hosts: hosts } }) as never,
       lookup: async () => [{ address: '8.8.8.8', family: 4 }],
       fetch: (async (url: string) => fetcher(String(url))) as never,
@@ -363,11 +372,17 @@ describe('ToolDispatch parallel web fetches', () => {
       },
       ['a.example.test', 'b.example.test'],
     );
-    registerSimpleTool(harness, name, permission, async () => {
-      events.push('middle:start');
-      events.push('middle:end');
-      return 'middle';
-    }, mutation);
+    registerSimpleTool(
+      harness,
+      name,
+      permission,
+      async () => {
+        events.push('middle:start');
+        events.push('middle:end');
+        return 'middle';
+      },
+      mutation,
+    );
 
     await run(harness, [
       call('web_fetch', { url: 'https://a.example.test/' }, 'a'),
@@ -389,10 +404,14 @@ describe('ToolDispatch parallel web fetches', () => {
     registerFetch(harness, async () => response('fetched'), ['secret.example.test']);
 
     try {
-      await run(harness, [
-        call('read_file', { file_path: secretPath }, 'secret-read'),
-        call('web_fetch', { url: 'https://secret.example.test/' }, 'fetch'),
-      ], 'secret-fetch');
+      await run(
+        harness,
+        [
+          call('read_file', { file_path: secretPath }, 'secret-read'),
+          call('web_fetch', { url: 'https://secret.example.test/' }, 'fetch'),
+        ],
+        'secret-fetch',
+      );
 
       expect(harness.requestApproval.mock.calls[0]?.[0]).toBe('read_file');
       expect(harness.requestApproval.mock.calls[1]?.[0]).toBe('web_fetch');
@@ -401,7 +420,10 @@ describe('ToolDispatch parallel web fetches', () => {
       expect(harness.requestApproval.mock.calls[1]?.[5]).toEqual(
         expect.objectContaining({ gateKind: 'taintGate', clankerStop: true }),
       );
-      expect(harness.messages.map((message) => message.tool_call_id)).toEqual(['secret-read', 'fetch']);
+      expect(harness.messages.map((message) => message.tool_call_id)).toEqual([
+        'secret-read',
+        'fetch',
+      ]);
     } finally {
       fs.rmSync(tempDir, { recursive: true, force: true });
     }
@@ -432,10 +454,14 @@ describe('ToolDispatch parallel web fetches', () => {
     controller.abort();
     await round;
 
-    expect(harness.messages.map((message) => message.tool_call_id)).toEqual(['one', 'two', 'three']);
-    expect(harness.messages.every((message) => String(message.content).includes('User declined'))).toBe(
-      true,
-    );
+    expect(harness.messages.map((message) => message.tool_call_id)).toEqual([
+      'one',
+      'two',
+      'three',
+    ]);
+    expect(
+      harness.messages.every((message) => String(message.content).includes('User declined')),
+    ).toBe(true);
   });
 
   it('keeps a later fetch result after the first fetch fails while it is still running', async () => {
@@ -458,10 +484,14 @@ describe('ToolDispatch parallel web fetches', () => {
       ['first.example.test', 'second.example.test'],
     );
 
-    await run(harness, [
-      call('web_fetch', { url: 'https://first.example.test/' }, 'first'),
-      call('web_fetch', { url: 'https://second.example.test/' }, 'second'),
-    ], 'fetch-failure-order');
+    await run(
+      harness,
+      [
+        call('web_fetch', { url: 'https://first.example.test/' }, 'first'),
+        call('web_fetch', { url: 'https://second.example.test/' }, 'second'),
+      ],
+      'fetch-failure-order',
+    );
 
     expect(events.indexOf('first:failed')).toBeLessThan(events.indexOf('second:end'));
     expect(harness.messages.map((message) => message.tool_call_id)).toEqual(['first', 'second']);

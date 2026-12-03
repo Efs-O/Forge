@@ -13,6 +13,7 @@ import {
   type ToolApprovalCallOptions,
 } from './toolApprovalOutcome';
 import type { ToolApprovalOutcome } from './toolApprovalOutcome';
+import type { ExfilTaintStore } from '../../tools/exfilTaint';
 
 /** What the queue supplies: the registry of runs nobody is in, this chat's Clanker
  *  flag as the queue sees it, and the sink-forwarding the queue already owns. */
@@ -20,6 +21,7 @@ export interface AutoAnswerDeps {
   unattended: UnattendedConversationRegistry;
   clankerEnabled: boolean;
   autoApproved: (event: ToolApprovalAutoApprovedEvent) => void;
+  exfilTaint?: ExfilTaintStore | undefined;
 }
 
 /** `'needs-card'` means no automated answer is allowed for this call: open one. */
@@ -33,7 +35,7 @@ export function answerBeforeCard(
   options: ToolApprovalCallOptions | undefined,
   deps: AutoAnswerDeps,
 ): AutoAnswer {
-  const { unattended, clankerEnabled, autoApproved } = deps;
+  const { unattended, clankerEnabled, autoApproved, exfilTaint } = deps;
   if (conversationId && unattended.has(conversationId) && options?.policyAllowPath) {
     return Promise.reject(
       new ToolApprovalPolicyDenied(toolName, {
@@ -51,7 +53,7 @@ export function answerBeforeCard(
     return Promise.reject(
       new ToolApprovalPolicyDenied(toolName, {
         job: unattended.jobMeta(conversationId) !== undefined,
-        ...unattendedTaintGateDetails(options, conversationId),
+        ...unattendedTaintGateDetails(options, conversationId, exfilTaint),
       }),
     );
   }

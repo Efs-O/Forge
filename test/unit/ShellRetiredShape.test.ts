@@ -1,3 +1,4 @@
+import { createTestToolRegistry } from '../support/testToolRegistry';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -108,7 +109,7 @@ describe('retiredShapeRefusal for shell', () => {
 
 describe('an old-shape shell call runs nothing', () => {
   it('is refused in preflight, before invalidArgs, the approval card and the handler', () => {
-    const registry = new ToolRegistry();
+    const registry = createTestToolRegistry();
     const shell = makeShellTool({ bashPath: TEST_BASH });
     const approval = vi.fn(shell.approval);
     const handler = vi.fn(async (args: Record<string, unknown>) => String(args['command']));
@@ -143,7 +144,7 @@ describe('an old-shape shell call runs nothing', () => {
   });
 
   it('is refused by a direct ToolRegistry.dispatch, and the handler never runs', async () => {
-    const registry = new ToolRegistry();
+    const registry = createTestToolRegistry();
     const shell = makeShellTool({ bashPath: TEST_BASH });
     const handler = vi.fn(async () => 'ran');
     registry.register({ ...shell, handler });
@@ -258,7 +259,7 @@ describe('the new shape works everywhere the old one did', () => {
   });
 
   it('coerces a quoted run_in_background to the boolean, as background did', () => {
-    const registry = new ToolRegistry();
+    const registry = createTestToolRegistry();
     registry.register(makeShellTool({ bashPath: TEST_BASH }));
     const args = { command: 'echo hi', run_in_background: 'true' };
     expect(registry.invalidArgs(registry.get('shell')!, args)).toBeUndefined();

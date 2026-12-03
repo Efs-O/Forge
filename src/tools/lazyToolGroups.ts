@@ -88,26 +88,21 @@ const NATIVE_GROUP_NAMES: ReadonlySet<string> = new Set(
 
 /** Tools actually registered or bridged in, per group. */
 const membersByGroup = new Map<string, Set<string>>();
-const activeByConversation = new Map<string, Set<string>>();
 /**
  * Per-turn `tool_groups.schemas_in_result`: while it is on, the conversation's
  * tool list must not grow, so a group loaded in it is advertised by nothing but
  * the schemas in its own load result.
  */
-const schemasInResultByConversation = new Set<string>();
 /**
  * Groups loaded while that flag was on: active, and hidden from the `tools`
  * array because their schemas live only in a tool result. This set is what
  * keeps them hidden, and what promotes or deactivates them later.
  */
-const resultSchemaGroupsByConversation = new Map<string, Set<string>>();
 /**
  * The definitions this chat's text-form calls may be typed and admitted from,
  * set once per turn: `load_tool_group` prints schemas from it, so its result
  * names only tools this chat may actually call.
  */
-const textCallCatalogByConversation = new Map<string, readonly ToolDefinition[]>();
-
 /** Uses the configured server name as its lazy group, prefixing native-group collisions with `mcp-`; `undefined` means the server is eager. */
 export function lazyGroupForServer(serverName: string, eager = false): string | undefined {
   if (eager) return undefined;
@@ -136,6 +131,11 @@ export function recordLazyGroupTool(group: string, toolName: string): void {
   membersByGroup.set(group, members);
 }
 
+/** Test/audit seam: clear the module-level registration table between isolated registries. */
+export function resetLazyGroupMemberships(): void {
+  membersByGroup.clear();
+}
+
 export function lazyGroupNames(): string[] {
   return [...membersByGroup.keys()].filter((group) => isLazyGroupAvailable(group)).sort();
 }
@@ -152,151 +152,160 @@ export function hasAvailableLazyGroup(): boolean {
   return lazyGroupNames().length > 0;
 }
 
-export function activateLazyGroup(
-  conversationId: string,
-  group: string,
-  opts?: { schemasInResult?: boolean },
-): void {
-  const active = activeByConversation.get(conversationId) ?? new Set<string>();
-  active.add(group);
-  activeByConversation.set(conversationId, active);
-  if (opts?.schemasInResult === true) {
-    const groups = resultSchemaGroupsByConversation.get(conversationId) ?? new Set<string>();
-    groups.add(group);
-    resultSchemaGroupsByConversation.set(conversationId, groups);
-  }
-}
+/** Activation-scoped owner of conversation-specific lazy schema state. */
+export class LazyToolGroupState {
+  private readonly activeByConversation = new Map<string, Set<string>>();
+  private readonly schemasInResultByConversation = new Set<string>();
+  private readonly resultSchemaGroupsByConversation = new Map<string, Set<string>>();
+  private readonly textCallCatalogByConversation = new Map<string, readonly ToolDefinition[]>();
 
-export function isLazyGroupActive(conversationId: string, group: string): boolean {
-  return activeByConversation.get(conversationId)?.has(group) === true;
-}
-
-/**
- * A group whose tools this conversation's tool list already holds, so loading it
- * again must not move it into the result-schema set: that hides tools the model
- * has been calling, and this turn's text-call catalog holds only unlisted tools,
- * so every member would come back named "not allowed in this chat".
- *
- * Two views, each with what it can prove. The hidden-name set covers the groups
- * this module knows are always listed: eager by default, or activated while the
- * flag was off. The turn's own catalog is the authoritative list of what the
- * request does NOT hold, so it also covers a group made eager by
- * `tool_groups.eager` or named in `tools:` -- config this module cannot see.
- * An empty catalog means no turn has recorded one yet, so nothing is claimed.
- */
-export function isListedLazyGroup(conversationId: string, group: string): boolean {
-  const members = lazyGroupMembers(group);
-  if (members.length === 0) return false;
-  const hidden = hiddenLazyToolNames(conversationId);
-  if (members.some((name) => !hidden.has(name))) return true;
-  const catalog = textCallCatalog(conversationId);
-  if (catalog.length === 0) return false;
-  const unlisted = new Set(catalog.map((definition) => definition.function.name));
-  return !members.some((name) => unlisted.has(name));
-}
-
-/** Clears loaded schemas when their conversation is cleared or deleted. */
-export function deactivateLazyGroups(conversationId: string): void {
-  activeByConversation.delete(conversationId);
-  schemasInResultByConversation.delete(conversationId);
-  resultSchemaGroupsByConversation.delete(conversationId);
-  textCallCatalogByConversation.delete(conversationId);
-}
-
-/** Records this turn's `schemas_in_result`. Turning it off mid-chat promotes
- *  the groups it had hidden: they join the tool list, one cold re-read, which
- *  is today's cost for a group load. */
-export function setSchemasInResult(conversationId: string, on: boolean): void {
-  if (!on) {
-    schemasInResultByConversation.delete(conversationId);
-    promoteResultSchemaGroups(conversationId);
-    return;
-  }
-  schemasInResultByConversation.add(conversationId);
-}
-
-export function isSchemasInResult(conversationId: string): boolean {
-  return schemasInResultByConversation.has(conversationId);
-}
-
-/** Flag off mid-chat: the loaded groups stay active, so they appear in the tool
- *  list from the next request instead of only in an old tool result. */
-export function promoteResultSchemaGroups(conversationId: string): void {
-  resultSchemaGroupsByConversation.delete(conversationId);
-}
-
-/** Compaction summarises the schemas in the load results away, so the groups
- *  deactivate: the model loads one again and gets its schemas again. */
-export function forgetResultSchemaGroups(conversationId: string): void {
-  const groups = resultSchemaGroupsByConversation.get(conversationId);
-  if (!groups) return;
-  const active = activeByConversation.get(conversationId);
-  for (const group of groups) active?.delete(group);
-  resultSchemaGroupsByConversation.delete(conversationId);
-}
-
-/** Members of result-schema groups that this turn still keeps out of the list,
- *  so a request's tool set and its text-call set cannot disagree about them. */
-export function resultSchemaToolNames(
-  conversationId: string | undefined,
-  eagerNames: ReadonlySet<string> = new Set(),
-  eagerGroups: ReadonlySet<string> = new Set(),
-): ReadonlySet<string> {
-  const groups =
-    conversationId === undefined ? undefined : resultSchemaGroupsByConversation.get(conversationId);
-  if (groups === undefined || groups.size === 0) return new Set();
-  const hidden = hiddenLazyToolNames(conversationId, eagerNames, eagerGroups);
-  const names = new Set<string>();
-  for (const group of groups) {
-    for (const name of membersByGroup.get(group) ?? []) {
-      if (hidden.has(name)) names.add(name);
+  activateLazyGroup(
+    conversationId: string,
+    group: string,
+    opts?: { schemasInResult?: boolean },
+  ): void {
+    const active = this.activeByConversation.get(conversationId) ?? new Set<string>();
+    active.add(group);
+    this.activeByConversation.set(conversationId, active);
+    if (opts?.schemasInResult === true) {
+      const groups = this.resultSchemaGroupsByConversation.get(conversationId) ?? new Set<string>();
+      groups.add(group);
+      this.resultSchemaGroupsByConversation.set(conversationId, groups);
     }
   }
-  return names;
-}
 
-/** The definitions this chat's text-form calls are typed from and printed by. */
-export function setTextCallCatalog(conversationId: string, defs: readonly ToolDefinition[]): void {
-  textCallCatalogByConversation.set(conversationId, defs);
-}
-
-export function textCallCatalog(conversationId: string): readonly ToolDefinition[] {
-  return textCallCatalogByConversation.get(conversationId) ?? [];
-}
-
-/** Hidden names omit explicitly allowlisted tools: config is an eager opt-in. */
-export function hiddenLazyToolNames(
-  conversationId: string | undefined,
-  eagerNames: ReadonlySet<string> = new Set(),
-  eagerGroups: ReadonlySet<string> = new Set(),
-): ReadonlySet<string> {
-  const hidden = new Set<string>();
-  for (const [group, members] of membersByGroup) {
-    // Keep `background` and `memory` eager because long turns need their state
-    // without a load round. `delete_file` remains available as the alternative
-    // named by shell deletion refusals; configure other groups with
-    // `tool_groups.eager` when a profile needs them every turn.
-    const eagerByDefault = group === 'background' || group === 'memory';
-    if (
-      eagerByDefault ||
-      eagerGroups.has(group) ||
-      (conversationId !== undefined &&
-        isLazyGroupActive(conversationId, group) &&
-        !resultSchemaGroupsByConversation.get(conversationId)?.has(group))
-    )
-      continue;
-    for (const name of members) {
-      if (!eagerNames.has(name)) hidden.add(name);
-    }
+  isLazyGroupActive(conversationId: string, group: string): boolean {
+    return this.activeByConversation.get(conversationId)?.has(group) === true;
   }
-  return hidden;
-}
 
-/** Test seam: drops bridged/registered membership and every activation. */
-export function resetLazyToolGroups(): void {
-  membersByGroup.clear();
-  activeByConversation.clear();
-  schemasInResultByConversation.clear();
-  resultSchemaGroupsByConversation.clear();
-  textCallCatalogByConversation.clear();
+  /**
+   * A group whose tools this conversation's tool list already holds, so loading it
+   * again must not move it into the result-schema set: that hides tools the model
+   * has been calling, and this turn's text-call catalog holds only unlisted tools,
+   * so every member would come back named "not allowed in this chat".
+   *
+   * Two views, each with what it can prove. The hidden-name set covers the groups
+   * this module knows are always listed: eager by default, or activated while the
+   * flag was off. The turn's own catalog is the authoritative list of what the
+   * request does NOT hold, so it also covers a group made eager by
+   * `tool_groups.eager` or named in `tools:` -- config this module cannot see.
+   * An empty catalog means no turn has recorded one yet, so nothing is claimed.
+   */
+  isListedLazyGroup(conversationId: string, group: string): boolean {
+    const members = lazyGroupMembers(group);
+    if (members.length === 0) return false;
+    const hidden = this.hiddenLazyToolNames(conversationId);
+    if (members.some((name) => !hidden.has(name))) return true;
+    const catalog = this.textCallCatalog(conversationId);
+    if (catalog.length === 0) return false;
+    const unlisted = new Set(catalog.map((definition) => definition.function.name));
+    return !members.some((name) => unlisted.has(name));
+  }
+
+  /** Clears loaded schemas when their conversation is cleared or deleted. */
+  deactivateConversation(conversationId: string): void {
+    this.activeByConversation.delete(conversationId);
+    this.schemasInResultByConversation.delete(conversationId);
+    this.resultSchemaGroupsByConversation.delete(conversationId);
+    this.textCallCatalogByConversation.delete(conversationId);
+  }
+
+  /** Records this turn's `schemas_in_result`. Turning it off mid-chat promotes
+   *  the groups it had hidden: they join the tool list, one cold re-read, which
+   *  is today's cost for a group load. */
+  setSchemasInResult(conversationId: string, on: boolean): void {
+    if (!on) {
+      this.schemasInResultByConversation.delete(conversationId);
+      this.promoteResultSchemaGroups(conversationId);
+      return;
+    }
+    this.schemasInResultByConversation.add(conversationId);
+  }
+
+  isSchemasInResult(conversationId: string): boolean {
+    return this.schemasInResultByConversation.has(conversationId);
+  }
+
+  /** Flag off mid-chat: the loaded groups stay active, so they appear in the tool
+   *  list from the next request instead of only in an old tool result. */
+  promoteResultSchemaGroups(conversationId: string): void {
+    this.resultSchemaGroupsByConversation.delete(conversationId);
+  }
+
+  /** Compaction summarises the schemas in the load results away, so the groups
+   *  deactivate: the model loads one again and gets its schemas again. */
+  forgetResultSchemaGroups(conversationId: string): void {
+    const groups = this.resultSchemaGroupsByConversation.get(conversationId);
+    if (!groups) return;
+    const active = this.activeByConversation.get(conversationId);
+    for (const group of groups) active?.delete(group);
+    this.resultSchemaGroupsByConversation.delete(conversationId);
+  }
+
+  /** Members of result-schema groups that this turn still keeps out of the list,
+   *  so a request's tool set and its text-call set cannot disagree about them. */
+  resultSchemaToolNames(
+    conversationId: string | undefined,
+    eagerNames: ReadonlySet<string> = new Set(),
+    eagerGroups: ReadonlySet<string> = new Set(),
+  ): ReadonlySet<string> {
+    const groups =
+      conversationId === undefined
+        ? undefined
+        : this.resultSchemaGroupsByConversation.get(conversationId);
+    if (groups === undefined || groups.size === 0) return new Set();
+    const hidden = this.hiddenLazyToolNames(conversationId, eagerNames, eagerGroups);
+    const names = new Set<string>();
+    for (const group of groups) {
+      for (const name of membersByGroup.get(group) ?? []) {
+        if (hidden.has(name)) names.add(name);
+      }
+    }
+    return names;
+  }
+
+  /** The definitions this chat's text-form calls are typed from and printed by. */
+  setTextCallCatalog(conversationId: string, defs: readonly ToolDefinition[]): void {
+    this.textCallCatalogByConversation.set(conversationId, defs);
+  }
+
+  textCallCatalog(conversationId: string): readonly ToolDefinition[] {
+    return this.textCallCatalogByConversation.get(conversationId) ?? [];
+  }
+
+  /** Hidden names omit explicitly allowlisted tools: config is an eager opt-in. */
+  hiddenLazyToolNames(
+    conversationId: string | undefined,
+    eagerNames: ReadonlySet<string> = new Set(),
+    eagerGroups: ReadonlySet<string> = new Set(),
+  ): ReadonlySet<string> {
+    const hidden = new Set<string>();
+    for (const [group, members] of membersByGroup) {
+      // Keep `background` and `memory` eager because long turns need their state
+      // without a load round. `delete_file` remains available as the alternative
+      // named by shell deletion refusals; configure other groups with
+      // `tool_groups.eager` when a profile needs them every turn.
+      const eagerByDefault = group === 'background' || group === 'memory';
+      if (
+        eagerByDefault ||
+        eagerGroups.has(group) ||
+        (conversationId !== undefined &&
+          this.isLazyGroupActive(conversationId, group) &&
+          !this.resultSchemaGroupsByConversation.get(conversationId)?.has(group))
+      )
+        continue;
+      for (const name of members) {
+        if (!eagerNames.has(name)) hidden.add(name);
+      }
+    }
+    return hidden;
+  }
+
+  /** Test seam: drops bridged/registered membership and every activation. */
+  resetForTests(): void {
+    this.activeByConversation.clear();
+    this.schemasInResultByConversation.clear();
+    this.resultSchemaGroupsByConversation.clear();
+    this.textCallCatalogByConversation.clear();
+  }
 }

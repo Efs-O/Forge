@@ -1,3 +1,4 @@
+import { createTestToolRegistry } from '../support/testToolRegistry';
 import { readFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { userInfo } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -40,7 +41,7 @@ describe.skipIf(!LIVE)('the MCP servers this machine actually configures', () =>
       const servers = configuredServers();
       expect(servers.length).toBeGreaterThan(0);
 
-      const registry = new ToolRegistry();
+      const registry = createTestToolRegistry();
       const logLines: string[] = [];
       const log = {
         info: (msg: string): void => void logLines.push(`info: ${msg}`),

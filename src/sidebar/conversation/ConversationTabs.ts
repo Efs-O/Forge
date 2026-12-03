@@ -43,13 +43,12 @@ import { persistedToRuntime } from './sessionPersistence';
 import { TabModelRelease } from './TabModelRelease';
 import { archiveExpiredConversation } from './ConversationTabRetention';
 import { retainLiveMemoryKeys } from '../compaction/compactionWindow';
-import { deactivateLazyGroups } from '../../tools/lazyToolGroups';
+import type { ToolRegistry } from '../../tools/ToolRegistry';
 import { forgetConversation, forgetIfDropped } from '../../agentMesh/links/chatAgentLinks';
 import { deleteRequestDumps } from '../../sessions/requestDump';
 import { confirmDraftClose, confirmDraftDeletion } from './conversationDraftDisposition';
 import { resetConversationTabApprovals } from '../approval/ConversationTabApprovals';
 import { repostPendingCheckpoint } from './ConversationTabCheckpoints';
-import { clearConversationExfilState } from '../../tools/exfilTaint';
 
 const log = getLogger();
 
@@ -69,6 +68,7 @@ export interface ConversationTabsDeps {
   requestChains: RequestChainLifecycle;
   checkpoints: CheckpointStack;
   failureTracker: ToolFailureTracker;
+  toolRegistry: ToolRegistry;
   events: SidebarProviderEvents;
   post: (msg: HostToWebview) => void;
   baseOf: (id: string | null | undefined) => string | null;
@@ -162,12 +162,12 @@ export class ConversationTabs {
   clearActive(): void {
     if (this.deps.isStreaming()) return;
     const conv = this.active();
-    clearConversationExfilState(conv.id, conv);
+    this.deps.toolRegistry.exfilTaint?.clearConversation(conv);
     // opClearMessages also drops the measured context counters, so the token
     // bar and the HalluMeter bridge fall back to 0 rather than describing a
     // transcript that no longer exists.
     opClearMessages(conv);
-    deactivateLazyGroups(conv.id);
+    this.deps.toolRegistry.lazyToolGroups?.deactivateConversation(conv.id);
     this.deps.failureTracker.reset(conv.id);
     this.deps.refreshUi();
   }
@@ -336,7 +336,7 @@ export class ConversationTabs {
     if (!('ok' in result)) return;
     await deleteRequestDumps(id);
     this.deps.archivedSessions?.purge(id);
-    deactivateLazyGroups(id);
+    this.deps.toolRegistry.lazyToolGroups?.deactivateConversation(id);
     this.deps.setSidebar(result.sidebar);
     this.deps.failureTracker.reset(id);
     forgetConversation(id);
@@ -450,6 +450,8 @@ export class ConversationTabs {
     if (!('ok' in result)) return undefined;
     const nextSidebar = result.sidebar;
     const restored = nextSidebar.conversations.find((conv) => conv.id === id);
+    if (restored)
+      this.deps.toolRegistry.exfilTaint?.hydrateConversation(restored, this.deps.toolRegistry);
     if (restored?.compaction && this.deps.liveMemoryKeys) {
       const retained = retainLiveMemoryKeys(restored.compaction, this.deps.liveMemoryKeys());
       if (retained) restored.compaction = retained;

@@ -38,6 +38,9 @@ export {
   ssrfCheck,
 } from './webFetchSsrf';
 export type { ResolvedAddress, WebFetchDependencies } from './webFetchSsrf';
+interface WebFetchToolDependencies extends WebFetchDependencies {
+  exfilTaint?: import('./exfilTaint').ExfilTaintStore;
+}
 const DEFAULT_MAX_CHARS = 30_000;
 export const MAX_MAX_CHARS = 100_000;
 // Caps the raw body, before HTML is reduced to text: markup is often most of a
@@ -69,7 +72,7 @@ function authHint(url: string, status: number): string {
 
 // ── web_fetch ─────────────────────────────────────────────────────────────────
 
-export function makeWebFetchTool(dependencies: WebFetchDependencies = {}): RegisteredTool {
+export function makeWebFetchTool(dependencies: WebFetchToolDependencies = {}): RegisteredTool {
   const lookup = dependencies.lookup ?? ((hostname) => dnsLookup(hostname, { all: true }));
   const pinnedFetch = dependencies.fetch ?? defaultPinnedFetch;
   const approvalFor = (args: Record<string, unknown>, context?: { conversationId?: string }) =>
@@ -77,6 +80,7 @@ export function makeWebFetchTool(dependencies: WebFetchDependencies = {}): Regis
       typeof args['url'] === 'string' ? args['url'] : '',
       dependencies.getConfig?.(),
       context?.conversationId,
+      dependencies.exfilTaint,
     );
   return {
     definition: {

@@ -1,3 +1,4 @@
+import { createTestToolRegistry } from '../support/testToolRegistry';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as atomicWrite from '../../src/util/atomicWrite';
 import * as fs from 'fs';
@@ -138,7 +139,7 @@ describe('write_file mode: "append"', () => {
 describe('the retired append_file name', () => {
   it('comes back with a message naming write_file and mode "append"', () => {
     const message = retiredToolResult('append_file', 200, {
-      registry: new ToolRegistry(),
+      registry: createTestToolRegistry(),
       allowed: new Set<ToolPermission>(),
       budget: undefined,
       convId: undefined,

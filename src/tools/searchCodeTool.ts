@@ -19,7 +19,6 @@ import * as vscode from 'vscode';
 import type { RegisteredTool } from './ToolRegistry';
 import type { ForgeConfig } from '../config/types';
 import { secretPatternForArgument, secretPatternForTaint } from './secretPaths';
-import { markConversationReadSecret } from './exfilTaint';
 import { resolveWorkspacePath } from '../util/WorkspacePaths';
 import { DEFAULT_TOOL_OUTPUT_LIMITS } from './toolOutputLimits';
 import { gitignoredGlobNote, isGlobInclude, SEARCH_EXCLUDES } from './searchScope';
@@ -112,6 +111,7 @@ function spansLines(query: string, literal: boolean): boolean {
 export function makeSearchCodeTool(
   resolveCommand: () => RipgrepResolution = () => resolveRipgrep(vscode.env.appRoot),
   deps: {
+    exfilTaint?: import('./exfilTaint').ExfilTaintStore;
     getConfig?: () => ForgeConfig;
     home?: string;
     platform?: NodeJS.Platform;
@@ -344,7 +344,7 @@ export function makeSearchCodeTool(
       // from an allow-listed `.env` did, so the chat is marked for its next
       // fetch exactly as it would have been had the read gone through `read_file`.
       if (printedSecret)
-        markConversationReadSecret(
+        (context?.exfilTaint ?? deps.exfilTaint)?.markConversationReadSecret(
           context?.conversationId,
           printedSecret.pattern,
           printedSecret.path,

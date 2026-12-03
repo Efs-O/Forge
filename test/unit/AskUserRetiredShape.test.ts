@@ -1,3 +1,4 @@
+import { createTestToolRegistry } from '../support/testToolRegistry';
 import { describe, expect, it, vi } from 'vitest';
 import { retiredShapeRefusal } from '../../src/tools/argumentAliases';
 import { ToolRegistry, type ToolPermission } from '../../src/tools/ToolRegistry';
@@ -96,7 +97,7 @@ describe('an old-shape ask_user call runs nothing', () => {
     const service = new UserQuestionService();
     const asked = vi.fn();
     service.addSink({ asked, answered: () => undefined });
-    const registry = new ToolRegistry();
+    const registry = createTestToolRegistry();
     registry.register(makeAskUserTool(service));
     return { service, asked, registry };
   }

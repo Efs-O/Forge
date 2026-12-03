@@ -1,3 +1,4 @@
+import { createTestToolRegistry } from '../support/testToolRegistry';
 /**
  * A write into `~/.forge/skills` asks the owner on every call, in every mode.
  *
@@ -66,7 +67,7 @@ const MEMORY_FILE = path.join(MEMORY_DIR, 'note.md');
 const allowed = new Set<ToolPermission>(['read', 'write', 'delete']);
 
 function harness(options: { clanker?: boolean } = {}) {
-  const registry = new ToolRegistry();
+  const registry = createTestToolRegistry();
   const extraRoots = (): readonly string[] => openForgeFileRoots();
   registry.register(makeWriteFileTool(extraRoots));
   registry.register(makeEditFileTool(extraRoots));

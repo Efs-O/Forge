@@ -1,3 +1,4 @@
+import { createTestToolRegistry } from '../support/testToolRegistry';
 import { afterEach, describe, expect, it } from 'vitest';
 import { resolve } from 'node:path';
 import { ForgeConfigSchema } from '../../src/config/schema';
@@ -11,10 +12,11 @@ import { ToolRegistry } from '../../src/tools/ToolRegistry';
 import type { McpToolName } from '../../src/tools/mcpProviderContract';
 import {
   clearConversationExfilState,
+  exfilTaintTestStore,
   markConversationReadSecret,
   markConversationReadUntrusted,
   secretReadCardReason,
-} from '../../src/tools/exfilTaint';
+} from '../support/stateStores';
 
 /** The bridge's provider-facing pair for a name that needs no mapping. */
 function pair(name: string): McpToolName {
@@ -168,7 +170,7 @@ describe('mcpToolToRegisteredTool', () => {
   });
 
   it('hides and blocks delegate tools unless delegate permission is granted', async () => {
-    const registry = new ToolRegistry();
+    const registry = createTestToolRegistry();
     registry.register(
       mcpToolToRegisteredTool(
         'forgerelay',
@@ -192,7 +194,7 @@ describe('mcpToolToRegisteredTool', () => {
   });
 
   it('hides and blocks default read-classified tools without read permission', async () => {
-    const registry = new ToolRegistry();
+    const registry = createTestToolRegistry();
     registry.register(
       mcpToolToRegisteredTool('halluscribe', pair('search_sessions'), tool, async () => ({
         content: [{ type: 'text', text: 'result' }],
@@ -208,7 +210,7 @@ describe('mcpToolToRegisteredTool', () => {
   });
 
   it('enforces delegate permission after bridging a real stdio MCP server', async () => {
-    const registry = new ToolRegistry();
+    const registry = createTestToolRegistry();
     const connection = await connectMcpServers(
       [
         {
@@ -274,12 +276,16 @@ describe('mcpApprovalFor', () => {
 
   it('asks the owner for a listed tool once this chat has read a secret', () => {
     markConversationReadSecret('c1', '.env', 'cat .env');
-    expect(mcpApprovalFor('files', pair('delete_all'), true, 'c1')).toEqual(secretCard());
+    expect(mcpApprovalFor('files', pair('delete_all'), true, 'c1', exfilTaintTestStore)).toEqual(
+      secretCard(),
+    );
   });
 
   it('raises the secret card, not the unlisted one, when both apply', () => {
     markConversationReadSecret('c1', '.env', 'cat .env');
-    expect(mcpApprovalFor('files', pair('delete_all'), false, 'c1')).toEqual(secretCard());
+    expect(mcpApprovalFor('files', pair('delete_all'), false, 'c1', exfilTaintTestStore)).toEqual(
+      secretCard(),
+    );
   });
 
   it('still asks an unlisted tool with no conversation to judge', () => {
@@ -363,7 +369,7 @@ describe('MCP tool permission config validation', () => {
 
 describe('the provider-facing boundary of a real stdio server', () => {
   it('advertises a safe name, calls the server by its own, and logs what decoding will not enforce', async () => {
-    const registry = new ToolRegistry();
+    const registry = createTestToolRegistry();
     const lines: string[] = [];
     const log = {
       info: (msg: string): void => {

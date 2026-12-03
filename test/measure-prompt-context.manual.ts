@@ -1,3 +1,4 @@
+import { createTestToolRegistry } from './support/testToolRegistry';
 // Measurement (not a passing test): per-component context cost of one Forge
 // agent turn for the active model in this workspace's real .forge/config.yaml.
 //
@@ -122,7 +123,7 @@ describe('prompt context measurement', () => {
     for (const t of mcp) recordLazyGroupTool('halluscribe', t.name);
 
     // ── 3. native tool definitions ────────────────────────────────────────
-    const registry = new ToolRegistry();
+    const registry = createTestToolRegistry();
     const workspaceState = { get: () => undefined, update: async () => undefined } as never;
     const secrets = { get: async () => undefined } as never;
     const indexManager = {

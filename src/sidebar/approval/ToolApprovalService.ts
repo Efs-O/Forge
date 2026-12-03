@@ -26,6 +26,7 @@ import { answerBeforeCard } from './approvalAutoAnswer';
 import { ApprovalTimeoutState } from './approvalTimeoutState';
 import { approvalEventForConversation } from './approvalEventLookup';
 import type { ChatClankerRecords } from '../chatClanker';
+import type { ExfilTaintStore } from '../../tools/exfilTaint';
 
 /**
  * The card contract lives in `toolApprovalEvents.ts` — the webview bridge, the
@@ -74,6 +75,7 @@ export class ToolApprovalService {
   private onApprovalEnd?: (conversationId: string) => void;
   private readonly sinks = new Set<ToolApprovalSink>();
   private readonly timeouts = new ApprovalTimeoutState();
+  private exfilTaint?: ExfilTaintStore;
 
   constructor(
     private readonly post: (message: HostToWebview) => void,
@@ -92,6 +94,10 @@ export class ToolApprovalService {
     private readonly chatRuleAllow?: ChatRuleApproval['allow'],
     private readonly chatRuleAlways?: (keys: readonly string[]) => AlwaysApprovalWriteResult,
   ) {}
+
+  setExfilTaintStore(store: ExfilTaintStore): void {
+    this.exfilTaint = store;
+  }
 
   addSink(sink: ToolApprovalSink): { dispose(): void } {
     this.sinks.add(sink);
@@ -201,6 +207,7 @@ export class ToolApprovalService {
       unattended: this.unattended,
       clankerEnabled,
       autoApproved: (event) => this.autoApproved(event),
+      exfilTaint: this.exfilTaint,
     });
     if (autoAnswer !== 'needs-card') return autoAnswer;
     if (!this.getView() && this.sinks.size === 0) {

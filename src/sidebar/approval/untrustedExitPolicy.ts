@@ -1,7 +1,7 @@
 /** Computes approval candidates for secret reads and untrusted content; ordinary workspace activity needs no card. Deny-list, owner-only, and secret-tainted egress refusals remain owner-gated in the approval layer. */
 import { SECRET_TAINT_REFUSAL_REASON } from './toolApprovalOutcome';
 import type { ToolApprovalCallOptions } from './toolApprovalOutcome';
-import { hasConversationReadSecret, hasConversationReadUntrusted } from '../../tools/exfilTaint';
+import type { ExfilTaintStore } from '../../tools/exfilTaint';
 
 /** Which way a call leaves this machine. `none` is the common case, and the
  *  default: a tool that does not declare an exit does not have one. */
@@ -108,10 +108,11 @@ export function unattendedFlaggedExitDetails(
 export function unattendedTaintGateDetails(
   options: ToolApprovalCallOptions,
   conversationId: string,
+  exfilTaint?: ExfilTaintStore,
 ): { why?: string; alternative?: string } {
   return unattendedFlaggedExitDetails(
     options,
-    refusalReasonForGate(conversationId, options.cardReason),
+    refusalReasonForGate(conversationId, options.cardReason, exfilTaint),
   );
 }
 
@@ -140,10 +141,11 @@ export function refusalReasonForFlag(flaggedBy: FlaggedBy): string {
 export function refusalReasonForGate(
   conversationId: string | undefined,
   cardReason?: string,
+  exfilTaint?: ExfilTaintStore,
 ): string {
-  if (conversationId && hasConversationReadSecret(conversationId))
+  if (conversationId && exfilTaint?.hasConversationReadSecret(conversationId))
     return refusalReasonForFlag('secret');
-  if (conversationId && hasConversationReadUntrusted(conversationId))
+  if (conversationId && exfilTaint?.hasConversationReadUntrusted(conversationId))
     return refusalReasonForFlag('content');
   return cardReason ?? refusalReasonForFlag('content');
 }

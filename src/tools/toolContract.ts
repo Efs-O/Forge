@@ -154,6 +154,8 @@ export interface ToolHandler {
 }
 
 export interface ToolHandlerContext {
+  /** Activation-owned conversation taint store. Present on every dispatched call. */
+  exfilTaint?: import('./exfilTaint').ExfilTaintStore;
   beforeMutate(paths: string[]): void;
   /** Caller's AbortSignal, threaded through for long-running tools. */
   abortSignal?: AbortSignal;
@@ -225,7 +227,7 @@ export interface RegisteredTool {
    *  alone (web_fetch's per-chat host set, `fetchHostApprovals.ts`). */
   approval?: (
     args: Record<string, unknown>,
-    context?: { conversationId?: string },
+    context?: { conversationId?: string; exfilTaint?: import('./exfilTaint').ExfilTaintStore },
   ) => ToolApprovalMetadata | undefined | Promise<ToolApprovalMetadata | undefined>;
   /**
    * A gate that exists ONLY where nobody is present to answer a card: a job, or a

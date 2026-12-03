@@ -1,3 +1,4 @@
+import { createTestToolRegistry } from '../support/testToolRegistry';
 /**
  * `load_skill` (TOOLS_EXPANSION_PLAN.md Part 2.3, lane F2).
  *
@@ -20,7 +21,7 @@ import { discoverSkills } from '../../src/skills/discover';
 import { loadSkill } from '../../src/skills/loadSkill';
 import { SkillsService } from '../../src/skills/skillsService';
 import { makeLoadSkillTool } from '../../src/tools/loadSkillTool';
-import { lazyGroupForTool, resetLazyToolGroups } from '../../src/tools/lazyToolGroups';
+import { lazyGroupForTool, resetLazyToolGroups } from '../support/stateStores';
 import { ALL_TOOL_PERMISSIONS, ToolRegistry } from '../../src/tools/ToolRegistry';
 import type { ForgeConfig } from '../../src/config/types';
 
@@ -89,7 +90,7 @@ function serviceFor(configOverrides: Partial<ForgeConfig> = {}): SkillsService {
 }
 
 function registerLazyTool(name: string): ToolRegistry {
-  const registry = new ToolRegistry();
+  const registry = createTestToolRegistry();
   registry.register({
     definition: {
       type: 'function',
@@ -130,7 +131,7 @@ afterEach(() => {
 describe('load_skill', () => {
   it('is registered eager: it belongs to no lazy group', () => {
     resetLazyToolGroups();
-    const registry = new ToolRegistry();
+    const registry = createTestToolRegistry();
     registry.register(makeLoadSkillTool(serviceFor({ skills: { enabled: true } })));
     expect(lazyGroupForTool('load_skill')).toBeUndefined();
     expect(

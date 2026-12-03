@@ -14,9 +14,13 @@ import {
   markConversationReadSecret,
   markConversationReadUntrusted,
   syncConversationUntrustedFlag,
-} from '../../src/tools/exfilTaint';
+  exfilTaintTestStore,
+} from '../support/stateStores';
 import { conversationPersistedSchema } from '../../src/sidebar/conversation/sessionTypes';
-import { persistedToRuntime, runtimeToPersisted } from '../../src/sidebar/conversation/sessionPersistence';
+import {
+  persistedToRuntime,
+  runtimeToPersisted,
+} from '../../src/sidebar/conversation/sessionPersistence';
 
 /** The input every case below shares: a call with no gate of its own, inside the
  *  workspace, that does not leave the machine. Each test changes one field. */
@@ -257,8 +261,12 @@ describe('the flag survives a lost save, because the transcript still says it', 
     clearConversationExfilState();
     markConversationReadSecret('secret-chat');
     markConversationReadUntrusted('page-chat');
-    expect(refusalReasonForGate('secret-chat')).toContain('has read a secret file');
-    expect(refusalReasonForGate('page-chat')).toBe(UNTRUSTED_EXIT_REFUSAL_REASON);
+    expect(refusalReasonForGate('secret-chat', undefined, exfilTaintTestStore)).toContain(
+      'has read a secret file',
+    );
+    expect(refusalReasonForGate('page-chat', undefined, exfilTaintTestStore)).toBe(
+      UNTRUSTED_EXIT_REFUSAL_REASON,
+    );
     // Neither flag: the gate's own line wins, because this file cannot know it.
     expect(refusalReasonForGate('plain-chat', 'on the deny list')).toBe('on the deny list');
     clearConversationExfilState();

@@ -4,7 +4,7 @@ import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import type { ToolPermission, ToolRegistry, RegisteredTool } from './ToolRegistry';
 import type { McpServerConfig } from '../config/types';
 import type { ToolApprovalMetadata } from './toolContract';
-import { hasConversationReadSecret, secretReadCardReason } from './exfilTaint';
+import type { ExfilTaintStore } from './exfilTaint';
 import { DEFAULT_MAX_RESULT_CHARS, capResultText } from './resultCap';
 import { lazyGroupForServer, recordLazyGroupTool } from './lazyToolGroups';
 import { forgeMcpToolName, mcpSchemaGaps, type McpToolName } from './mcpProviderContract';
@@ -57,6 +57,7 @@ export function mcpToolToRegisteredTool(
   callTool: (args: Record<string, unknown>) => Promise<McpCallToolResult>,
   toolPermissions: Record<string, ToolPermission> = {},
   maxResultChars: number = DEFAULT_MAX_RESULT_CHARS,
+  exfilTaint?: ExfilTaintStore,
 ): RegisteredTool {
   const listed = toolPermissions[name.external] ?? toolPermissions[name.advertised];
   return {
@@ -85,7 +86,7 @@ export function mcpToolToRegisteredTool(
     /** Whether this call has to ask, decided by `mcpApprovalFor` below: a tool the
      *  user never listed, or any call in a chat that has read a secret. */
     approval: (_args, context) =>
-      mcpApprovalFor(serverName, name, listed !== undefined, context?.conversationId),
+      mcpApprovalFor(serverName, name, listed !== undefined, context?.conversationId, exfilTaint),
     handler: async (args) => {
       const result = await callTool(args);
       const text = extractTextContent(result.content);
@@ -122,13 +123,14 @@ export function mcpApprovalFor(
   name: McpToolName,
   listed: boolean,
   conversationId: string | undefined,
+  exfilTaint?: ExfilTaintStore,
 ): ToolApprovalMetadata | undefined {
   const detail = `MCP server "${serverName}", tool "${name.external}"`;
-  if (hasConversationReadSecret(conversationId)) {
+  if (exfilTaint?.hasConversationReadSecret(conversationId)) {
     return {
       detail,
       dangerous: true,
-      cardReason: secretReadCardReason(conversationId),
+      cardReason: exfilTaint.secretReadCardReason(conversationId),
       declineHint:
         'tell the owner what you need from this MCP tool; a secret read taints the whole chat',
       gateKind: 'taintGate',
@@ -225,6 +227,7 @@ async function connectOne(
               }) as Promise<McpCallToolResult>,
             server.tool_permissions,
             server.max_result_chars ?? DEFAULT_MAX_RESULT_CHARS,
+            registry.exfilTaint,
           ),
         );
         // After register(): a duplicate name throws above, and a tool that is

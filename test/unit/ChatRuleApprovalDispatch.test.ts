@@ -1,3 +1,4 @@
+import { createTestToolRegistry } from '../support/testToolRegistry';
 /**
  * What the dispatch does when a chat rule or attended Clanker covers a gated call:
  * it runs with no card and writes a `gate` row naming the answer. Clanker answers
@@ -33,9 +34,16 @@ import type { ToolFailureTracker } from '../../src/tools/StripTools';
 import type { ForgeConfig } from '../../src/config/types';
 import type { ConversationRuntime } from '../../src/sidebar/conversation/sessionTypes';
 import type { ToolApprovalCallOptions } from '../../src/sidebar/approval/toolApprovalOutcome';
-import { persistedToRuntime, runtimeToPersisted } from '../../src/sidebar/conversation/sessionPersistence';
+import {
+  persistedToRuntime,
+  runtimeToPersisted,
+} from '../../src/sidebar/conversation/sessionPersistence';
 import { clearConversationHostApprovals } from '../../src/tools/fetchHostApprovals';
-import { clearConversationSecretState, markConversationReadSecret } from '../../src/tools/exfilTaint';
+import {
+  clearConversationSecretState,
+  exfilTaintTestStore,
+  markConversationReadSecret,
+} from '../support/stateStores';
 
 /** A real folder the shell can `cd` into, so the delete rows below run for real.
  * The key the shell works out is case-folded on win32, so the rule the chat holds
@@ -80,7 +88,7 @@ interface HarnessOptions {
 
 function harness(rules: string[], options: HarnessOptions = {}) {
   const approve = options.approve ?? 'approved';
-  const registry = new ToolRegistry();
+  const registry = createTestToolRegistry();
   const config: ForgeConfig = { permissions: { exec: { shell: 'bash' } } };
   registry.register(
     makeShellTool({ home: FORGE_HOME, platform: 'win32', getConfig: () => config }),
@@ -94,6 +102,7 @@ function harness(rules: string[], options: HarnessOptions = {}) {
   registry.register(
     makeMessageChatTool({
       getConfig: () => config,
+      exfilTaint: exfilTaintTestStore,
       getSidebar: () => ({
         getHostFacade: () => ({
           status: () => ({
@@ -111,7 +120,8 @@ function harness(rules: string[], options: HarnessOptions = {}) {
           setConversationModel: vi.fn(),
           applyAutoTitle: vi.fn(),
           recentExchanges: vi.fn(() => []),
-          clankerMode: (conversationId: string) => options.clanker === true && conversationId === 'chat-1',
+          clankerMode: (conversationId: string) =>
+            options.clanker === true && conversationId === 'chat-1',
         }),
         deliverChatMessage,
       }),
@@ -119,6 +129,7 @@ function harness(rules: string[], options: HarnessOptions = {}) {
   );
   registry.register(
     makeWebFetchTool({
+      exfilTaint: exfilTaintTestStore,
       getConfig: () => config,
       lookup: async () => [{ address: '8.8.8.8', family: 4 }],
       fetch: (async () =>
@@ -165,13 +176,16 @@ function harness(rules: string[], options: HarnessOptions = {}) {
   );
   const dispatch = new ToolDispatch({
     toolRegistry: registry,
-    checkpoints: { snapshotBefore: vi.fn(), readSnapshotContent: vi.fn() } as unknown as CheckpointStack,
+    checkpoints: {
+      snapshotBefore: vi.fn(),
+      readSnapshotContent: vi.fn(),
+    } as unknown as CheckpointStack,
     codeLens: { markPending: vi.fn() } as unknown as KeepUndoCodeLensProvider,
     failureTracker: {
       recordNativeParseFailure: vi.fn(),
       reset: vi.fn(),
       shouldStrip: vi.fn().mockReturnValue(false),
-      } as unknown as ToolFailureTracker,
+    } as unknown as ToolFailureTracker,
     post: vi.fn(),
     requestApproval,
     diffDecorations: { apply: vi.fn() } as unknown as DiffDecorations,
@@ -182,30 +196,31 @@ function harness(rules: string[], options: HarnessOptions = {}) {
     args: Record<string, unknown>,
     conversationId = 'chat-1',
   ) => {
-    const stored =
-      records.get(conversationId) ??
-      conversation(rules, { flagged: options.flagged });
+    const stored = records.get(conversationId) ?? conversation(rules, { flagged: options.flagged });
     stored.id = conversationId;
     records.set(conversationId, stored);
     const messages: never[] = [];
-    await dispatch.dispatch([
+    await dispatch.dispatch(
+      [
         {
           id: `call-${name}`,
           type: 'function',
           function: { name, arguments: JSON.stringify(args) },
         },
-      ], {
-      allowed: new Set(['headless', 'terminal', 'delegate', 'fetch']),
-      messages,
-      convId: conversationId,
-      modelContext: {
-        modelName: 'test-model',
-        isVisionModel: false,
-        conversation: {
-        ...stored,
+      ],
+      {
+        allowed: new Set(['headless', 'terminal', 'delegate', 'fetch']),
+        messages,
+        convId: conversationId,
+        modelContext: {
+          modelName: 'test-model',
+          isVisionModel: false,
+          conversation: {
+            ...stored,
+          },
         },
-        },
-    });
+      },
+    );
     return String((messages[0] as { content: string }).content);
   };
   return {
@@ -379,20 +394,23 @@ describe('a covered call runs with no card and leaves one gate row', () => {
   });
 
   // The delete really runs: see SHELL_RUNS_HERE.
-  it.skipIf(!SHELL_RUNS_HERE)('runs `rm -rf ./deep/build` allowed by a rule for that folder', async () => {
-    const probe = harness([RULE_KEY]);
-    const result = await probe.run('rm -rf ./deep/build');
-    expect(probe.requestApproval).not.toHaveBeenCalled();
-    expect(result).toMatch(/exit 0/u);
-    expect(probe.rows).toHaveLength(1);
-    const row = probe.rows[0]!;
-    expect(row.kind).toBe('auto');
-    expect(row.answered_by).toBe('chat_rule');
-    expect(row.approval_key).toBe(KEY_ROW);
-    expect(row.tool).toBe('shell');
-    expect(row.conversation_id).toBe('chat-1');
-    expect(row.timestamp_ms).toBeGreaterThan(0);
-  });
+  it.skipIf(!SHELL_RUNS_HERE)(
+    'runs `rm -rf ./deep/build` allowed by a rule for that folder',
+    async () => {
+      const probe = harness([RULE_KEY]);
+      const result = await probe.run('rm -rf ./deep/build');
+      expect(probe.requestApproval).not.toHaveBeenCalled();
+      expect(result).toMatch(/exit 0/u);
+      expect(probe.rows).toHaveLength(1);
+      const row = probe.rows[0]!;
+      expect(row.kind).toBe('auto');
+      expect(row.answered_by).toBe('chat_rule');
+      expect(row.approval_key).toBe(KEY_ROW);
+      expect(row.tool).toBe('shell');
+      expect(row.conversation_id).toBe('chat-1');
+      expect(row.timestamp_ms).toBeGreaterThan(0);
+    },
+  );
 
   it('writes no row when the rule does not cover the folder the delete is inside', async () => {
     const probe = harness([`rdelete:${WORKDIR.replace(/\\/gu, '/')}/other`]);
@@ -431,34 +449,40 @@ describe('a covered call runs with no card and leaves one gate row', () => {
 
 describe('Clanker, armed for this chat, answers a key the owner could have allowed', () => {
   // The delete really runs, after the card is answered: see SHELL_RUNS_HERE.
-  it.skipIf(!SHELL_RUNS_HERE)('asks the owner for a keyed deny-list delete: the deny list still asks', async () => {
-    // No chat rule covers the folder, so Clanker is the only thing that could have
-    // answered it, and plan §2 keeps the deny list out of its reach: the banner
-    // promises "the deny list still asks". The card opens, the owner's answer runs
-    // the delete, and no `auto` row claims Clanker answered a call it must leave.
-    const probe = harness([], { clanker: true });
-    const result = await probe.run('rm -rf ./deep/build');
-    expect(probe.requestApproval).toHaveBeenCalledTimes(1);
-    expect(probe.requestApproval.mock.calls[0]?.[2]).toBe(true); // dangerous
-    expect(result).toMatch(/exit 0/u); // the card answered it, so the delete ran
-    expect(probe.rows).toHaveLength(0);
-  });
+  it.skipIf(!SHELL_RUNS_HERE)(
+    'asks the owner for a keyed deny-list delete: the deny list still asks',
+    async () => {
+      // No chat rule covers the folder, so Clanker is the only thing that could have
+      // answered it, and plan §2 keeps the deny list out of its reach: the banner
+      // promises "the deny list still asks". The card opens, the owner's answer runs
+      // the delete, and no `auto` row claims Clanker answered a call it must leave.
+      const probe = harness([], { clanker: true });
+      const result = await probe.run('rm -rf ./deep/build');
+      expect(probe.requestApproval).toHaveBeenCalledTimes(1);
+      expect(probe.requestApproval.mock.calls[0]?.[2]).toBe(true); // dangerous
+      expect(result).toMatch(/exit 0/u); // the card answered it, so the delete ran
+      expect(probe.rows).toHaveLength(0);
+    },
+  );
 
   // Same: the delete really runs, answered by the rule instead of the card.
-  it.skipIf(!SHELL_RUNS_HERE)('still lets a chat rule answer that same delete, row saying `chat_rule`', async () => {
-    // Only Clanker is excluded. The rule the owner clicked for this chat answers the
-    // deny-list delete exactly as it did in phase 2, and the row names that rule.
-    const probe = harness([RULE_KEY], { clanker: true });
-    const result = await probe.run('rm -rf ./deep/build');
-    expect(probe.requestApproval).not.toHaveBeenCalled();
-    expect(result).toMatch(/exit 0/u);
-    expect(probe.rows).toHaveLength(1);
-    const row = probe.rows[0]!;
-    expect(row.kind).toBe('auto');
-    expect(row.answered_by).toBe('chat_rule');
-    expect(row.approval_key).toBe(KEY_ROW);
-    expect(row.dangerous).toBe(true);
-  });
+  it.skipIf(!SHELL_RUNS_HERE)(
+    'still lets a chat rule answer that same delete, row saying `chat_rule`',
+    async () => {
+      // Only Clanker is excluded. The rule the owner clicked for this chat answers the
+      // deny-list delete exactly as it did in phase 2, and the row names that rule.
+      const probe = harness([RULE_KEY], { clanker: true });
+      const result = await probe.run('rm -rf ./deep/build');
+      expect(probe.requestApproval).not.toHaveBeenCalled();
+      expect(result).toMatch(/exit 0/u);
+      expect(probe.rows).toHaveLength(1);
+      const row = probe.rows[0]!;
+      expect(row.kind).toBe('auto');
+      expect(row.answered_by).toBe('chat_rule');
+      expect(row.approval_key).toBe(KEY_ROW);
+      expect(row.dangerous).toBe(true);
+    },
+  );
 
   it('answers a flagged chat sending `message_chat` with no card, key `cross_chat`', async () => {
     // The plan's acceptance case: a chat that took in a page, with Clanker on, sends

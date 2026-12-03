@@ -1,3 +1,4 @@
+import { createTestToolRegistry } from '../support/testToolRegistry';
 import { describe, expect, it, vi } from 'vitest';
 import { ForgeConfigSchema } from '../../src/config/schema';
 import { createContactWebTools } from '../../src/tools/contactWebTools';
@@ -15,7 +16,7 @@ function registry(searchText = '1. Result — <https://example.com/weather>'): {
   value: ToolRegistry;
   fetch: ReturnType<typeof vi.fn>;
 } {
-  const value = new ToolRegistry();
+  const value = createTestToolRegistry();
   value.register({
     definition: {
       type: 'function',

@@ -1,3 +1,4 @@
+import { createTestToolRegistry } from '../support/testToolRegistry';
 import { describe, expect, it } from 'vitest';
 import { ToolRegistry, type RegisteredTool } from '../../src/tools/ToolRegistry';
 import { makeFindFilesTool } from '../../src/tools/dirTools';
@@ -12,7 +13,7 @@ import { makeFindFilesTool } from '../../src/tools/dirTools';
  * refusal, and the shapes that still refuse.
  */
 describe('find_files path folded into the pattern', () => {
-  const registry = new ToolRegistry();
+  const registry = createTestToolRegistry();
   const findFiles: RegisteredTool = makeFindFilesTool();
 
   /** One call, what it becomes, and whether the tool then runs. */

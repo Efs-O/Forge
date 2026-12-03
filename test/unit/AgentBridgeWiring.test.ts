@@ -1,3 +1,4 @@
+import { createTestToolRegistry } from '../support/testToolRegistry';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -111,7 +112,7 @@ describe('bridge actual native dispatch and local route integration', () => {
   });
   it('refuses job mutation at preflight while preserving list/get and normal owner mutation', () => {
     const f = surface();
-    const registry = new ToolRegistry();
+    const registry = createTestToolRegistry();
     registry.register({
       definition: {
         type: 'function',
@@ -168,7 +169,7 @@ describe('bridge actual native dispatch and local route integration', () => {
         },
       },
       {
-        toolRegistry: new ToolRegistry(),
+        toolRegistry: createTestToolRegistry(),
         allowed: new Set(['delegate']),
         convId: f.chatId,
         signal: undefined,

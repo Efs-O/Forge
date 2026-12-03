@@ -1,3 +1,4 @@
+import { createTestToolRegistry } from '../support/testToolRegistry';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -53,7 +54,7 @@ function harness(mode: 'attended' | 'unattended' | 'clanker', conversationId: st
     () => undefined,
   );
   if (mode === 'clanker') service.setClankerMode(conversationId, true);
-  const registry = new ToolRegistry();
+  const registry = createTestToolRegistry();
   const targets = ownerOnlyTargets();
   const wrapped = (tool: RegisteredTool) => applyOwnerOnlyWriteGuard(tool, () => targets);
   registry.register(wrapped(makeWriteFileTool(() => [home])));

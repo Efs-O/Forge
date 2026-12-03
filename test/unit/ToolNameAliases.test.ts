@@ -1,3 +1,4 @@
+import { createTestToolRegistry } from '../support/testToolRegistry';
 // Phase 7 of the streamline plan: a model that speaks another agent's dialect
 // gets the tool that does the job, instead of an `unknown tool` refusal and a
 // prompt line teaching the same lesson again.
@@ -233,7 +234,7 @@ describe('a call that names another dialect', () => {
   }
 
   it('runs the real tool for `bash`, and counts the hit', async () => {
-    const registry = new ToolRegistry();
+    const registry = createTestToolRegistry();
     const handler = vi.fn(async () => 'ran shell');
     registry.register(tool('shell', handler));
     expect(await dispatchNamed('bash', registry)).toContain('ran shell');
@@ -242,7 +243,7 @@ describe('a call that names another dialect', () => {
   });
 
   it('leaves a tool that is really named `ls` alone — an MCP server may own that name', async () => {
-    const registry = new ToolRegistry();
+    const registry = createTestToolRegistry();
     const mcpHandler = vi.fn(async () => 'ran the server tool');
     registry.register(tool('ls', mcpHandler));
     expect(await dispatchNamed('ls', registry)).toContain('ran the server tool');
@@ -252,7 +253,7 @@ describe('a call that names another dialect', () => {
   });
 
   it('runs grep_search for the old name `search_code`, and counts it', async () => {
-    const registry = new ToolRegistry();
+    const registry = createTestToolRegistry();
     const handler = vi.fn(async () => 'ran grep_search');
     registry.register(tool('grep_search', handler));
     expect(await dispatchNamed('search_code', registry)).toContain('ran grep_search');
@@ -261,14 +262,14 @@ describe('a call that names another dialect', () => {
   });
 
   it('refuses a name that is not a tool and not an alias, without guessing', async () => {
-    const registry = new ToolRegistry();
+    const registry = createTestToolRegistry();
     registry.register(tool('grep_search'));
     expect(await dispatchNamed('grep_the_files', registry)).toContain('unknown tool');
     expect(fs.existsSync(usageFile)).toBe(false);
   });
 
   it('asks approval for the tool it resolved, not for the name typed', () => {
-    const registry = new ToolRegistry();
+    const registry = createTestToolRegistry();
     registry.register(tool('write_file'));
     const pre = preflightToolCall(call('create_file'), {
       toolRegistry: registry,

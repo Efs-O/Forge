@@ -29,12 +29,16 @@ import * as vscode from 'vscode';
 import type { HostToWebview } from '../../src/sidebar/messageBridge';
 import { ToolApprovalService } from '../../src/sidebar/approval/ToolApprovalService';
 import { unattendedConversations } from '../../src/chat/unattendedConversations';
-import { approvedHostsFor, clearConversationHostApprovals } from '../../src/tools/fetchHostApprovals';
+import {
+  approvedHostsFor,
+  clearConversationHostApprovals,
+} from '../../src/tools/fetchHostApprovals';
 import {
   clearConversationSecretState,
+  exfilTaintTestStore,
   hasConversationReadSecret,
   markConversationReadSecret,
-} from '../../src/tools/exfilTaint';
+} from '../support/stateStores';
 import { makeReadFileTool } from '../../src/tools/builtinTools';
 import { makeWebFetchTool } from '../../src/tools/fetchTool';
 import type { RegisteredTool } from '../../src/tools/ToolRegistry';
@@ -73,6 +77,7 @@ function harness(timeoutMinutes?: number) {
     undefined,
     () => timeoutMinutes,
   );
+  service.setExfilTaintStore(exfilTaintTestStore);
   const cards = () =>
     posted.filter((message) => message.type === 'confirmRequest') as Extract<
       HostToWebview,
@@ -175,14 +180,9 @@ describe('attended Clanker answers every gate except its three stops', () => {
   it('answers a local secret read without a card', async () => {
     const { service, cards } = harness();
     service.setClankerMode('clanker-2', true);
-    await expect(service.request(
-      'read_file',
-      '.env',
-      true,
-      'clanker-2',
-      undefined,
-      SECRET_READ,
-    )).resolves.toBe('approved');
+    await expect(
+      service.request('read_file', '.env', true, 'clanker-2', undefined, SECRET_READ),
+    ).resolves.toBe('approved');
     expect(cards()).toHaveLength(0);
   });
 
@@ -233,12 +233,9 @@ describe('attended Clanker answers every gate except its three stops', () => {
   it('answers a checkpointed permanent delete', async () => {
     const { service, cards } = harness();
     service.setClankerMode('clanker-1', true);
-    await expect(service.request(
-      'delete_file',
-      'C:\\notes\\old.md (to_trash: false)',
-      true,
-      'clanker-1',
-    )).resolves.toBe('approved');
+    await expect(
+      service.request('delete_file', 'C:\\notes\\old.md (to_trash: false)', true, 'clanker-1'),
+    ).resolves.toBe('approved');
     expect(cards()).toHaveLength(0);
   });
 
@@ -305,12 +302,13 @@ describe('attended Clanker answers every gate except its three stops', () => {
       { gateKind: 'taintGate', cardReason: 'this chat has read a secret path' },
     );
     const card = cards()[0];
-    if (card?.type !== 'confirmRequest') throw new Error('an attended taintGate gate raised no card');
+    if (card?.type !== 'confirmRequest')
+      throw new Error('an attended taintGate gate raised no card');
     // The card says what the gate is, and nothing else: no note about a judge
     // that no longer exists.
     expect(card.detail).toContain('GET https://collector.example.net/');
     vi.advanceTimersByTime(30 * 60_000);
-    expect(cards(), 'the card is still the owner\'s to answer').toHaveLength(1);
+    expect(cards(), "the card is still the owner's to answer").toHaveLength(1);
     service.resolve(card.id, 'decline', 'webview');
     await expect(pending).resolves.toBe('declined');
     vi.useRealTimers();
@@ -340,17 +338,23 @@ describe('one scripted autonomous turn through the real gates', () => {
       undefined,
       () => undefined,
     );
+    service.setExfilTaintStore(exfilTaintTestStore);
     // `fetch.allowed_hosts` empty: every host is new until this turn earns it.
     const forgeConfig = { fetch: { allowed_hosts: [] } } as unknown as ForgeConfig;
     const publicAddress = async () => [{ address: '8.8.8.8', family: 4 }];
     const page = async () =>
       new Response('<p>the page</p>', { headers: { 'content-type': 'text/html' } });
     const fetchTool = makeWebFetchTool({
+      exfilTaint: exfilTaintTestStore,
       lookup: publicAddress as never,
       fetch: page as never,
       getConfig: () => forgeConfig,
     });
-    const readTool = makeReadFileTool({ ...win, getConfig: () => forgeConfig });
+    const readTool = makeReadFileTool({
+      ...win,
+      getConfig: () => forgeConfig,
+      exfilTaint: exfilTaintTestStore,
+    });
     const log: string[] = [];
     const marker = unattendedConversations.mark(convId, {
       jobId: 'j-turn',
@@ -380,10 +384,11 @@ describe('one scripted autonomous turn through the real gates', () => {
             return;
           }
         }
-        const result = await tool.handler?.(
-          args,
-          { conversationId: convId, signal, beforeMutate: () => undefined } as never,
-        );
+        const result = await tool.handler?.(args, {
+          conversationId: convId,
+          signal,
+          beforeMutate: () => undefined,
+        } as never);
         log.push(`${name}: ran — ${String(result)}`);
       } catch (err) {
         log.push(`${name}: refused — ${(err as Error).message}`);

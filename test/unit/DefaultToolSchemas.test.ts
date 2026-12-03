@@ -1,3 +1,4 @@
+import { createTestToolRegistry } from '../support/testToolRegistry';
 import { beforeEach, describe, expect, it } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -16,7 +17,7 @@ import {
   activateLazyGroup,
   hiddenLazyToolNames,
   resetLazyToolGroups,
-} from '../../src/tools/lazyToolGroups';
+} from '../support/stateStores';
 import { holdSchemaPropertiesUntilTruncation } from '../../src/agent/truncationRecovery';
 import type { ToolDefinition } from '../../src/llm/types';
 
@@ -54,7 +55,7 @@ function freshConfig(): ForgeConfig {
 }
 
 function makeRegistry(config: ForgeConfig): ToolRegistry {
-  const registry = new ToolRegistry();
+  const registry = createTestToolRegistry();
   const workspaceState = {
     get: () => undefined,
     update: async () => undefined,
@@ -112,10 +113,7 @@ function offeredNames(
   );
 }
 
-function offeredDefinition(
-  definitions: readonly ToolDefinition[],
-  name: string,
-): ToolDefinition {
+function offeredDefinition(definitions: readonly ToolDefinition[], name: string): ToolDefinition {
   const definition = definitions.find((candidate) => candidate.function.name === name);
   if (!definition) throw new Error(`${name} is not in the offer`);
   return definition;
@@ -302,8 +300,7 @@ describe('the default tool offer (STANDARD_TOOL_SHAPES_PLAN.md phase 1 task 7)',
     // remote-facing fetches (src/tools/contactWebTools.ts), so the description
     // has to say the model leaves it alone.
     const offered = offeredDefinitions(freshConfig(), 'https-only-flag');
-    const parameters = offered
-      .find((definition) => definition.function.name === 'web_fetch')!
+    const parameters = offered.find((definition) => definition.function.name === 'web_fetch')!
       .function.parameters as { properties: { https_only: { description: string } } };
     expect(parameters.properties.https_only.description).toBe(
       'Never set it yourself: Forge sets it for remote-facing fetches. When true, a non-https URL is refused, and so is any redirect target that is not https.',

@@ -1,3 +1,4 @@
+import { createTestToolRegistry } from '../support/testToolRegistry';
 /**
  * Covers the bounded repair that turns an array argument back into an array when
  * the model's hand-written JSON slipped on an escape
@@ -179,7 +180,7 @@ describe('the end of the tool call written inside an array value', () => {
       operations:
         '[{"start_line": 29, "end_line": 29, "expected_text": "| a |", "replacement_text": "| b |"}], "path": "HANDOFF.md"}',
     };
-    expect(new ToolRegistry().invalidArgs(makeApplyLineEditsTool(), args)).toBeUndefined();
+    expect(createTestToolRegistry().invalidArgs(makeApplyLineEditsTool(), args)).toBeUndefined();
     expect(args['path']).toBe('HANDOFF.md');
     expect(Array.isArray(args['operations'])).toBe(true);
   });

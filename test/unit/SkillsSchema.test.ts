@@ -1,3 +1,4 @@
+import { createTestToolRegistry } from '../support/testToolRegistry';
 /**
  * The `skills:` config block and the tool's registration gate (lane F2 of
  * `docs/plans/TOOLS_EXPANSION_PLAN.md`, its "Wiring checklist").
@@ -32,7 +33,7 @@ function parseConfig(skills: unknown) {
 
 /** A registry with one tool: the one under test, against one config value. */
 function registryWithSkills(skills: ForgeConfig['skills']): ToolRegistry {
-  const registry = new ToolRegistry();
+  const registry = createTestToolRegistry();
   const config: ForgeConfig = {
     active_model: null,
     models: [],

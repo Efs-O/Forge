@@ -1,3 +1,4 @@
+import { createTestToolRegistry } from '../support/testToolRegistry';
 import * as path from 'path';
 import * as vscode from 'vscode';
 import { describe, expect, it } from 'vitest';
@@ -83,7 +84,7 @@ function configWith(overrides: Partial<ForgeConfig>): ForgeConfig {
 
 /** The real registration path, so the flag is measured against real predicates. */
 function registryWith(config: ForgeConfig): ToolRegistry {
-  const registry = new ToolRegistry();
+  const registry = createTestToolRegistry();
   const workspaceState = { get: () => undefined, update: async () => undefined };
   const secrets = { get: async () => undefined };
   const indexManager = { search: async () => [], isEnabled: () => true };

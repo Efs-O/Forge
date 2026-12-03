@@ -1,3 +1,4 @@
+import { createTestToolRegistry } from '../support/testToolRegistry';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -126,7 +127,7 @@ describe('export_document', () => {
       clankerMode: (conversationId) => conversationId === 'clanker-chat',
     });
     const args = { source: 'sample.md', format: 'docx', output: 'private.docx' };
-    const registry = new ToolRegistry();
+    const registry = createTestToolRegistry();
     expect(registry.invalidArgs(tool, args)).toContain('secret path rule');
     expect(registry.invalidArgs(tool, args, { clankerMode: true })).toBeUndefined();
     const metadata = await tool.approval?.(args, { conversationId: 'clanker-chat' });

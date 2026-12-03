@@ -50,6 +50,8 @@ import { registerActivationCommands } from './vscode/commandRegistrationSetup';
 import { setupKeepUndo } from './vscode/keepUndoSetup';
 import { setupToolActivation } from './vscode/toolActivationSetup';
 import { MemoryStore, memoryFolderFor, attachMemoryStore } from './memory/memoryStore';
+import { ExfilTaintStore } from './tools/exfilTaint';
+import { LazyToolGroupState } from './tools/lazyToolGroups';
 
 let activeRemoteRuntime: RemoteRuntime | undefined;
 /** Kept for `deactivate()`, which closes the starter BEFORE `stopOnExit`. */
@@ -140,6 +142,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   const backendSetup = setupBackendPool(context, config, () => config);
   const { pool, externalServers, sharedRegistry, remoteLeases, externalLifecycleLeaseId } =
     backendSetup;
+  const exfilTaint = new ExfilTaintStore();
+  const lazyToolGroups = new LazyToolGroupState();
 
   // Declared early (closures use it); assigned after CodeLens, so an early route sees it unset.
   // eslint-disable-next-line prefer-const
@@ -155,6 +159,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     templateEngine,
     pool,
     getSidebarProvider: () => sidebarProvider,
+    exfilTaint,
+    lazyToolGroups,
     log,
     getControlServer: () => controlServerRef,
     // The media tools free GPUs through this window's lifecycle, which has to

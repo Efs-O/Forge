@@ -1,3 +1,4 @@
+import { createTestToolRegistry } from '../support/testToolRegistry';
 import type { Memento } from 'vscode';
 import { describe, expect, it, vi } from 'vitest';
 import { retiredShapeRefusal } from '../../src/tools/argumentAliases';
@@ -126,7 +127,7 @@ describe('the retired update_plan shape', () => {
   });
 
   it('is refused in preflight, before the handler and any approval card', () => {
-    const registry = new ToolRegistry();
+    const registry = createTestToolRegistry();
     const planTool = makeUpdatePlanTool();
     const approval = vi.fn(planTool.approval);
     const handler = vi.fn(async () => 'ran');
@@ -155,7 +156,7 @@ describe('the retired update_plan shape', () => {
   });
 
   it('is refused by a direct ToolRegistry.dispatch, and setPlan never runs', async () => {
-    const registry = new ToolRegistry();
+    const registry = createTestToolRegistry();
     const handler = vi.fn(async () => 'ran');
     registry.register({ ...makeUpdatePlanTool(), handler });
     const { ctx, written } = context();

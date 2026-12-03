@@ -22,7 +22,6 @@ import type { ShellKind } from './shellCommandTokens';
 import { ShellOutputCollector, sigabrtNote } from './shellOutput';
 import { DEFAULT_TOOL_OUTPUT_LIMITS } from './toolOutputLimits';
 import type { RegisteredTool } from './ToolRegistry';
-import { markConversationReadSecret } from './exfilTaint';
 import { workFolderPathRefusal } from './workFolderWriteGuard';
 import { shellTimeoutPlan, TIMEOUT_HINT } from './shellToolTimeout';
 import { appendElevationResultNote } from './shellScriptFiles';
@@ -31,6 +30,7 @@ import { andChainHint, gitIdentityHint, pwshHint } from './commandHints';
 export { posixIdioms } from './commandHints';
 
 export interface ShellToolOptions {
+  exfilTaint?: import('./exfilTaint').ExfilTaintStore;
   getConfig?: () => ForgeConfig;
   manager?: BackgroundExecutionManager;
   platform?: NodeJS.Platform;
@@ -470,7 +470,7 @@ export function makeShellTool(options: ShellToolOptions = {}): RegisteredTool {
         // so its next fetch is judged; a background run is not marked, as its
         // output never reaches the chat.
         if (classified.readSecretIgnoringAllowList)
-          markConversationReadSecret(
+          (context?.exfilTaint ?? options.exfilTaint)?.markConversationReadSecret(
             context?.conversationId,
             classified.readSecretIgnoringAllowList,
             `shell "${command}"`,

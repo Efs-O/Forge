@@ -206,6 +206,8 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
       deliver: (text, id) => this.promptRouter.deliverChatMessage(text, id),
     });
     this.sidebar = loadSidebarSession(workspaceState, historyArchive);
+    for (const conversation of this.sidebar.conversations)
+      toolRegistry.exfilTaint?.hydrateConversation(conversation, toolRegistry);
     retainSessionMemoryKeys(this.sidebar, listMemoryKeys(workspaceState));
     const runtime = wireSidebar(
       {

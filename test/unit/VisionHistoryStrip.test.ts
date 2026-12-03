@@ -1,3 +1,4 @@
+import { createTestToolRegistry } from '../support/testToolRegistry';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AgentLoop, type SidebarProviderEvents } from '../../src/sidebar/AgentLoop';
 import type { IBackendPool } from '../../src/backend/BackendPool';
@@ -109,7 +110,7 @@ function makePool(): IBackendPool {
 function makeLoop(
   config: ForgeConfig,
   post: (message: unknown) => void,
-  toolRegistry = new ToolRegistry(),
+  toolRegistry = createTestToolRegistry(),
 ): AgentLoop {
   const checkpoints = {
     beginTurn: vi.fn(() => ({
@@ -438,7 +439,7 @@ describe('vision history stripping through a real turn', () => {
   it('posts exactly one vision-strip notice across multiple tool rounds', async () => {
     const config = makeConfig();
     const posted: Array<Record<string, unknown>> = [];
-    const registry = new ToolRegistry();
+    const registry = createTestToolRegistry();
     const inspect = vi.fn().mockResolvedValue('inspection complete');
     registry.register({
       definition: {

@@ -1,3 +1,4 @@
+import { createTestToolRegistry } from '../support/testToolRegistry';
 /**
  * The "file changed since you read it" reminder (`event_reminders.file_changed`).
  *
@@ -457,7 +458,7 @@ describe('the dispatch wiring', () => {
   it('counts a path a tool reports only through beforeMutate as this chat writing it', async () => {
     const file = workspaceFile('a.ts');
     readCall({ path: 'a.ts' });
-    const registry = new ToolRegistry();
+    const registry = createTestToolRegistry();
     registry.register({
       definition: {
         type: 'function',

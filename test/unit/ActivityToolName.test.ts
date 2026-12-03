@@ -1,3 +1,4 @@
+import { createTestToolRegistry } from '../support/testToolRegistry';
 /**
  * The activity row names the tool that runs.
  *
@@ -13,7 +14,7 @@ import { ToolRegistry } from '../../src/tools/ToolRegistry';
 import { activityToolName } from '../../src/sidebar/toolSummary';
 
 function registryWith(name: string): ToolRegistry {
-  const registry = new ToolRegistry();
+  const registry = createTestToolRegistry();
   registry.register({
     definition: {
       type: 'function',
@@ -38,6 +39,6 @@ describe('the tool name the activity row shows', () => {
   });
 
   it('leaves a name that is neither registered nor an alias as the model typed it', () => {
-    expect(activityToolName('some_unknown_tool', new ToolRegistry())).toBe('some_unknown_tool');
+    expect(activityToolName('some_unknown_tool', createTestToolRegistry())).toBe('some_unknown_tool');
   });
 });

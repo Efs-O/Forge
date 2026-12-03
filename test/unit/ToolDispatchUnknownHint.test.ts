@@ -1,3 +1,4 @@
+import { createTestToolRegistry } from '../support/testToolRegistry';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ToolDispatch } from '../../src/sidebar/toolDispatch/ToolDispatch';
 import type { CheckpointStack } from '../../src/checkpoint/CheckpointStack';
@@ -11,7 +12,7 @@ import {
   hasAvailableLazyGroup,
   resetLazyToolGroups,
   activateLazyGroup,
-} from '../../src/tools/lazyToolGroups';
+} from '../support/stateStores';
 import type { RegisteredTool, ToolPermission } from '../../src/tools/ToolRegistry';
 import type { ToolFailureTracker } from '../../src/tools/StripTools';
 
@@ -116,7 +117,7 @@ describe('unknown tool name hints', () => {
   });
 
   it('names the current replacement for every known retired tool name', async () => {
-    const registry = new ToolRegistry();
+    const registry = createTestToolRegistry();
     const replacements = new Set(Object.values(RETIRED_TOOLS).map(({ tool: name }) => name));
     for (const name of replacements) registry.register(tool(name));
     registry.register(tool('load_tool_group', { advertise: hasAvailableLazyGroup }));
@@ -133,7 +134,7 @@ describe('unknown tool name hints', () => {
   // when `append_file` was added. These three names are the ones a saved chat
   // can still replay, so they are asserted by name.
   it('keeps the retired names a saved chat replays: exec_command, append_file, create_directory, replace_selection, insert_code', async () => {
-    const registry = new ToolRegistry();
+    const registry = createTestToolRegistry();
     for (const name of ['shell', 'write_file', 'edit_file']) registry.register(tool(name));
     for (const name of [
       'exec_command',
@@ -169,7 +170,7 @@ describe('unknown tool name hints', () => {
   // that lists everyone it can hand work to; neither replacement sits in a lazy
   // group any more, so there is no load step to name.
   it('retires ask_local_agent and list_delegation_targets into the hand-off tools', async () => {
-    const registry = new ToolRegistry();
+    const registry = createTestToolRegistry();
     for (const name of ['message_chat', 'list_agent_targets']) registry.register(tool(name));
     registry.register(tool('load_tool_group', { advertise: hasAvailableLazyGroup }));
 
@@ -185,7 +186,7 @@ describe('unknown tool name hints', () => {
   // `browser_tabs`. Each old name answers with the new call and the action that
   // does the same thing, so a chat that replays an old call is not sent hunting.
   it('retires the three tab tools into browser_tabs with the action that replaces each', async () => {
-    const registry = new ToolRegistry();
+    const registry = createTestToolRegistry();
     registry.register(tool('browser_tabs'));
     registry.register(tool('load_tool_group', { advertise: hasAvailableLazyGroup }));
 
@@ -206,7 +207,7 @@ describe('unknown tool name hints', () => {
   // `branch`, which sits in the lazy `git` group, so the hint has to carry the load
   // step as well as the action.
   it('retires create_branch and switch_branch into branch with the action that replaces each', async () => {
-    const registry = new ToolRegistry();
+    const registry = createTestToolRegistry();
     registry.register(tool('branch'));
     registry.register(tool('load_tool_group', { advertise: hasAvailableLazyGroup }));
 
@@ -228,7 +229,7 @@ describe('unknown tool name hints', () => {
   // tell the model to load the group it already holds. This text is the fix — the
   // hint now reads the request's own definition set, not `isLazyGroupActive`.
   it('retires the three background-job tools into execution with the action that replaces each', async () => {
-    const registry = new ToolRegistry();
+    const registry = createTestToolRegistry();
     registry.register(tool('execution'));
     registry.register(tool('load_tool_group', { advertise: hasAvailableLazyGroup }));
 
@@ -249,7 +250,7 @@ describe('unknown tool name hints', () => {
   // `executi` reaches `execution` while the nearer-looking typo `executon` reaches
   // nothing; both are asserted so the next reader does not assume fuzzy matching.
   it('suggests an eager tool by name, with no load step for its eager group', async () => {
-    const registry = new ToolRegistry();
+    const registry = createTestToolRegistry();
     registry.register(tool('execution'));
     registry.register(tool('load_tool_group', { advertise: hasAvailableLazyGroup }));
 
@@ -262,7 +263,7 @@ describe('unknown tool name hints', () => {
   });
 
   it('keeps the load_tool_group instruction for a retired lazy-group tool', async () => {
-    const registry = new ToolRegistry();
+    const registry = createTestToolRegistry();
     registry.register(tool('git_read'));
     registry.register(tool('load_tool_group', { advertise: hasAvailableLazyGroup }));
 
@@ -278,7 +279,7 @@ describe('unknown tool name hints', () => {
   // code_intel is offered in every chat since 2026-11-11 (17be1df0), so its
   // retired names need no load_tool_group step.
   it('names the always-offered replacement without a group step', async () => {
-    const registry = new ToolRegistry();
+    const registry = createTestToolRegistry();
     registry.register(tool('code_intel'));
     registry.register(tool('load_tool_group', { advertise: hasAvailableLazyGroup }));
 
@@ -290,7 +291,7 @@ describe('unknown tool name hints', () => {
   });
 
   it('suggests a unique eligible truncated name and explains an unloaded group', async () => {
-    const registry = new ToolRegistry();
+    const registry = createTestToolRegistry();
     const handler = vi.fn(async () => 'rendered');
     registerMedia(registry, handler);
 
@@ -305,7 +306,7 @@ describe('unknown tool name hints', () => {
   // Exact-name dispatch remains supported when the group is unloaded; member
   // names in the description also let models find those tools directly.
   it("runs an unloaded group's tool when called by its exact name", async () => {
-    const registry = new ToolRegistry();
+    const registry = createTestToolRegistry();
     const handler = vi.fn(async () => 'image');
     registerMedia(registry, handler);
 
@@ -314,7 +315,7 @@ describe('unknown tool name hints', () => {
   });
 
   it('suggests the candidate without a loader instruction once its group is active', async () => {
-    const registry = new ToolRegistry();
+    const registry = createTestToolRegistry();
     registerMedia(registry);
     activateLazyGroup('conv-a', 'media');
 
@@ -324,7 +325,7 @@ describe('unknown tool name hints', () => {
   });
 
   it('keeps the bare refusal for ambiguous prefixes', async () => {
-    const registry = new ToolRegistry();
+    const registry = createTestToolRegistry();
     registerMedia(registry);
     registry.register(tool('generate_image_hd'));
 
@@ -337,7 +338,7 @@ describe('unknown tool name hints', () => {
   // no live tool by prefix, so the rule above stays silent. Measured 2026-11-16:
   // one such call, refused with no suggestion at all.
   it('suggests the tool named by the first word when no prefix matches', async () => {
-    const registry = new ToolRegistry();
+    const registry = createTestToolRegistry();
     registry.register(tool('shell'));
 
     expect(await dispatchUnknown({ name: 'shell_file', registry })).toBe(
@@ -349,7 +350,7 @@ describe('unknown tool name hints', () => {
   // alone is not `read_file`, and a guess that wide sends the model somewhere it
   // did not mean.
   it('stays silent when the first word is not itself a tool', async () => {
-    const registry = new ToolRegistry();
+    const registry = createTestToolRegistry();
     registry.register(tool('read_file'));
 
     expect(await dispatchUnknown({ name: 'read_file2', registry })).toBe(
@@ -360,7 +361,7 @@ describe('unknown tool name hints', () => {
   // The suggestion reuses the unloaded-group answer: a first word that names a
   // tool behind a group has to be told how to reach it, or it retries blind.
   it('names the group when the first-word tool sits behind an unloaded one', async () => {
-    const registry = new ToolRegistry();
+    const registry = createTestToolRegistry();
     registry.register(tool('commit'));
     registry.register(tool('load_tool_group', { advertise: hasAvailableLazyGroup }));
 
@@ -370,14 +371,14 @@ describe('unknown tool name hints', () => {
   });
 
   it('does not hint for prefixes shorter than five characters', async () => {
-    const registry = new ToolRegistry();
+    const registry = createTestToolRegistry();
     registry.register(tool('render_html_to_image'));
 
     expect(await dispatchUnknown({ name: 'rend', registry })).toBe('Error: unknown tool "rend"');
   });
 
   it('does not suggest a tool withheld by permission, advertisement, or model allowlist', async () => {
-    const registry = new ToolRegistry();
+    const registry = createTestToolRegistry();
     registry.register(tool('render_html_to_image', { permission: 'fetch' }));
     registry.register(tool('render_html_to_text', { advertise: () => false }));
 
@@ -396,7 +397,7 @@ describe('unknown tool name hints', () => {
   });
 
   it('does not suggest a zero-call-budget candidate', async () => {
-    const registry = new ToolRegistry();
+    const registry = createTestToolRegistry();
     registry.register(tool('render_html_to_image'));
     const budget = new ToolBudget({ tool_call_limits: { render_html_to_image: 0 } });
 
@@ -406,7 +407,7 @@ describe('unknown tool name hints', () => {
   });
 
   it('does not suggest a vision-withheld candidate', async () => {
-    const registry = new ToolRegistry();
+    const registry = createTestToolRegistry();
     registry.register(tool('view_image', { requiresVision: () => 'vision required' }));
 
     expect(
@@ -419,7 +420,7 @@ describe('unknown tool name hints', () => {
   });
 
   it('does not give an unloaded-group instruction when the loader is unusable', async () => {
-    const registry = new ToolRegistry();
+    const registry = createTestToolRegistry();
     registerMedia(registry);
     const budget = new ToolBudget({ tool_call_limits: { load_tool_group: 0 } });
 
@@ -429,7 +430,7 @@ describe('unknown tool name hints', () => {
   });
 
   it('omits a hint when the combined refusal would exceed 200 characters', async () => {
-    const registry = new ToolRegistry();
+    const registry = createTestToolRegistry();
     const prefix = 'x'.repeat(140);
     registry.register(tool(`${prefix}_complete_name`));
 

@@ -1,3 +1,4 @@
+import { createTestToolRegistry } from './testToolRegistry';
 import type * as vscode from 'vscode';
 import type { ForgeConfig } from '../../src/config/types';
 import type { IndexManager } from '../../src/search/IndexManager';
@@ -10,7 +11,7 @@ import {
   recordLazyGroupTool,
   recordNativeLazyTool,
   resetLazyToolGroups,
-} from '../../src/tools/lazyToolGroups';
+} from '../support/stateStores';
 
 /**
  * Enables every optional tool block so the maximally-advertised set is
@@ -68,7 +69,7 @@ export function maximalConfig(): ForgeConfig {
 }
 
 export function makeMaximalRegistry(): ToolRegistry {
-  const registry = new ToolRegistry();
+  const registry = createTestToolRegistry();
   const workspaceState = {
     get: () => undefined,
     update: async () => undefined,

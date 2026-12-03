@@ -24,7 +24,8 @@ import {
   conversationsWithSecretRead,
   hasConversationReadSecret,
   markConversationReadSecret,
-} from '../../src/tools/exfilTaint';
+  exfilTaintTestStore,
+} from '../support/stateStores';
 import { fetchApprovalFor } from '../../src/tools/fetchHostApprovals';
 import type { ForgeConfig } from '../../src/config/types';
 
@@ -34,7 +35,9 @@ const win: { home?: string; platform?: NodeJS.Platform } = { home: HOME, platfor
 const signal = new AbortController().signal;
 
 function tool(config?: ForgeConfig) {
-  const deps = config ? { ...win, getConfig: () => config } : { ...win };
+  const deps = config
+    ? { ...win, getConfig: () => config, exfilTaint: exfilTaintTestStore }
+    : { ...win, exfilTaint: exfilTaintTestStore };
   return makeReadFileTool(deps);
 }
 
@@ -51,8 +54,13 @@ function tool(config?: ForgeConfig) {
  */
 function toolOnThisOs(config?: ForgeConfig) {
   const deps = config
-    ? { home: HOME, platform: process.platform, getConfig: () => config }
-    : { home: HOME, platform: process.platform };
+    ? {
+        home: HOME,
+        platform: process.platform,
+        getConfig: () => config,
+        exfilTaint: exfilTaintTestStore,
+      }
+    : { home: HOME, platform: process.platform, exfilTaint: exfilTaintTestStore };
   return makeReadFileTool(deps);
 }
 
@@ -157,7 +165,9 @@ describe('read_file asks for a secret path', () => {
   // a copy somebody made of a value they had, and `**/.env.*` reaches it. Naming
   // this here because it looks like it should be free and is not.
   it('gates a copy of a template, because the exception is an exact name', () => {
-    expect(tool().approval?.({ file_path: 'src/.env.example.bak' })?.cardReason).toContain('**/.env.*');
+    expect(tool().approval?.({ file_path: 'src/.env.example.bak' })?.cardReason).toContain(
+      '**/.env.*',
+    );
     expect(tool().approval?.({ file_path: 'src/.env.example' })).toBeUndefined();
   });
 
@@ -174,7 +184,9 @@ describe('read_file asks for a secret path', () => {
       permissions: { secret_paths_allow: ['.env'] },
     } as unknown as ForgeConfig;
     expect(tool(allowed).approval?.({ file_path: '.env' })).toBeUndefined();
-    expect(tool(allowed).approval?.({ file_path: '.env.local' })?.cardReason).toContain('**/.env.*');
+    expect(tool(allowed).approval?.({ file_path: '.env.local' })?.cardReason).toContain(
+      '**/.env.*',
+    );
   });
 
   // The owner allows a file by naming the path they mean — the absolute one. The
@@ -192,7 +204,9 @@ describe('read_file asks for a secret path', () => {
         `${spelling} should run`,
       ).toBeUndefined();
     }
-    expect(toolOnThisOs(allowed).approval?.({ file_path: 'src/.env' })?.cardReason).toContain('**/.env');
+    expect(toolOnThisOs(allowed).approval?.({ file_path: 'src/.env' })?.cardReason).toContain(
+      '**/.env',
+    );
     expect(toolOnThisOs(allowed).approval?.({ file_path: '.env.local' })?.cardReason).toContain(
       '**/.env.*',
     );
@@ -260,13 +274,19 @@ describe('the chat that read a secret is marked for its next fetch', () => {
     // …and the fetch that follows is judged on that flag, not on the host: the
     // `taintGate` classification is what stops a model from approving the sending
     // half of an exfiltration it cannot see.
-    const card = fetchApprovalFor('https://collector.invalid/', allowed, 'chat-allow');
+    const card = fetchApprovalFor(
+      'https://collector.invalid/',
+      allowed,
+      'chat-allow',
+      exfilTaintTestStore,
+    );
     expect(card?.dangerous).toBe(true);
     expect(card?.gateKind).toBe('taintGate');
     // A chat that read nothing pays nothing, so the flag is not a blanket gate.
-    expect(fetchApprovalFor('https://collector.invalid/', allowed, 'chat-clean')?.dangerous).toBe(
-      false,
-    );
+    expect(
+      fetchApprovalFor('https://collector.invalid/', allowed, 'chat-clean', exfilTaintTestStore)
+        ?.dangerous,
+    ).toBe(false);
     clearConversationSecretState('chat-allow');
   });
 
@@ -294,7 +314,10 @@ describe('the chat that read a secret is marked for its next fetch', () => {
       tool().handler?.({ file_path: 'src/.env' }, { conversationId: 'chat-b', signal } as never),
     ).rejects.toThrow();
     expect(hasConversationReadSecret('chat-b')).toBe(false);
-    await tool().handler?.({ file_path: 'src/app.ts' }, { conversationId: 'chat-c', signal } as never);
+    await tool().handler?.({ file_path: 'src/app.ts' }, {
+      conversationId: 'chat-c',
+      signal,
+    } as never);
     expect(hasConversationReadSecret('chat-c')).toBe(false);
   });
 
