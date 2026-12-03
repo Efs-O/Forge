@@ -18,9 +18,9 @@ export interface FileLengthWarningSettings {
 export type FileLengthWarningGetter = () => FileLengthWarningSettings | undefined;
 
 /** Lines as `wc -l` counts them: the number of line breaks in the file. A file
- *  whose last line has no break reports one fewer than a text editor shows —
- *  the same conservative direction `wc -l` itself has, and the reason CLAUDE.md
- *  says to measure with `wc -l` and never with `split('\n').length`. */
+ *  whose last line has no break reports one fewer than a text editor shows,
+ *  the same conservative direction `wc -l` itself has. The warning is advisory:
+ *  a lint that skips blank lines and comments counts fewer, and decides. */
 export function countLinesAsWcL(content: string): number {
   let lines = 0;
   for (let index = 0; index < content.length; index += 1) {

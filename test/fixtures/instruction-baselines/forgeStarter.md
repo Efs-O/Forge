@@ -22,7 +22,7 @@ Fill in the blanks below; delete any rule that does not fit this project.
 - A question is not an instruction to build. When the user asks what, why or how much, answer and stop; start editing only when the message says so ("do it", "fix it", "add it"). If the answer points at a change, name it and its cost in one line and wait.
 - Name everything you leave behind: a branch, a file, a memory note, a background job. Say what it is in your report, or undo it before you finish.
 - A push needs the user's own words. "Do it", "go", or a request to commit, build or install is not consent to push: ask first, and ask again if the range changed.
-- Extend the file that already owns a concern instead of adding a sibling that half-overlaps it, and remove dead code only after checking every reference to it.
+- Extend the file that already owns a concern instead of adding a sibling that half-overlaps it, and remove dead code only after checking every reference to it. If the project keeps a map of which file owns which concern, add a row for each new module in the same change.
 
 ## Mistakes you make
 - The tips tables in your prompt list mistakes already made here; check them before a call that resembles one. Record a new tip only when the user asks, with the `record-tip` skill. A failure no tip covers goes in your final answer.
@@ -51,7 +51,7 @@ Fill in the blanks below; delete any rule that does not fit this project.
 - Never swallow an error or hide invalid config behind a silent fallback: show the failure and the next useful step.
 - For every new wait, timer, delivery or child process, name what cancels it and test that path: an uncancelled one is a leak that only shows up after a week of runs.
 - For every message, verdict or request your code acts on, name what checks it came from the right session, chat or sender, and test that too.
-- If this project caps file length, check the count while you edit (`wc -l`) and split at a real seam before the cap, not after the lint fails at the end of your turn.
+- If this project caps file length, measure while you edit the way its lint counts (`wc -l` also counts blank lines and comments), and split at a real seam where a file holds more than one concern, not just to shed lines.
 - A plan is not implemented while its acceptance criteria disagree with the code; update the plan when behaviour changes during implementation.
 
 ## Other agents in the same repository

@@ -118,9 +118,12 @@ describe('ensureForgeInstructionsFile', () => {
     // (a) and (b): the two questions this repo's reviews kept failing on.
     expect(content).toMatch(/what cancels it .* test that path/u);
     expect(content).toMatch(/right session, chat or sender/u);
-    // (c) the line cap, checked while editing rather than at the end of the turn.
-    expect(content).toMatch(/`wc -l`/u);
-    expect(content).toContain('real seam before the cap');
+    // (c) the line cap, measured while editing the way the project's lint counts,
+    // and split on concerns rather than on line count.
+    expect(content).toContain('measure while you edit the way its lint counts');
+    expect(content).toContain('real seam where a file holds more than one concern');
+    // A new module gets its row in the project's owner map.
+    expect(content).toContain('add a row for each new module in the same change');
     // (d) and (e): plan documents that disagree with the code, and durable state.
     expect(content).toContain('acceptance criteria disagree with the code');
     expect(content).toMatch(/outlives its turn/u);
