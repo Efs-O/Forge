@@ -19,14 +19,14 @@ Use `ask_user` to ask about the style and lyrics before calling
    Pass the approved file as `lyrics_path`. For `none`, do not create a lyrics
    file and use `lyrics: "none"`.
 3. If the request includes an audio path, pass it as `source_audio_path`. This
-   runs the configured Music Flamingo analysis first; it uses the description
-   and duration to guide a new track. It is not a cover, audio-to-audio edit,
+   runs the configured analysis engine first; it uses the description and
+   duration to guide a new track. It is not a cover, audio-to-audio edit,
    transcription, or voice clone. Do not present guessed lyric fragments as a
    transcript. If analysis is unavailable, explain that and ask whether the user
    wants to continue with a style prompt and `analyze: false`; do not invent
    analysis text or lyric text.
-4. `lyrics: "user"` and `lyrics: "agent"` route to ACE-Step 1.5. `lyrics:
-   "none"` routes to Stable Audio 3, which cannot sing. Keep any BPM or key
+4. The tool routes lyrics modes to the configured engine for words or
+   instrumentals. Use the engine the tool names for words. Keep any BPM or key
    returned by audio analysis labelled as estimates. Do not silently change the
    lyrics choice to fit an engine.
 5. Confirm the user's style and lyrics choices before the call. The render runs
@@ -35,3 +35,4 @@ Use `ask_user` to ask about the style and lyrics before calling
    are technical checks, not a judgment of musical quality.
 
 Use the tools directly. Do not run adapters or model programs through `shell`.
+If a skill for the configured engine exists, load it first.

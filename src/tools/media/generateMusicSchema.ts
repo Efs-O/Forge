@@ -5,6 +5,7 @@
  */
 import type { MediaConfig } from '../../config/mediaSchema';
 import type { ToolDefinition } from '../../llm/types';
+import { resolveMusicEngineForLyrics } from './mediaEngineSetup';
 
 export const MUSIC_TOOL_NAME = 'generate_music';
 /** The launcher's own shell, the same one the shipped adapter's tests use. */
@@ -16,11 +17,11 @@ export const MUSIC_DEFINITION: ToolDefinition = {
   function: {
     name: MUSIC_TOOL_NAME,
     description:
-      'Render a music track with the configured local engine. The lyrics choice routes the engine: ' +
-      'user, agent or analysis lyrics go to ACE-Step 1.5 (it can sing), none goes to Stable Audio 3 ' +
-      'post-trained (it cannot). An audio source is analysed first by Music Flamingo DLT. Replicate ' +
-      'copies its caption to ACE; for Stable Audio, vocal-related sentences are removed and ' +
-      '"instrumental music throughout" is appended. The render starts in the ' +
+      'Render a music track with the configured engine. The lyrics choice routes words to an engine ' +
+      'that can sing, or selects an instrumental engine for none. An audio source is analysed first ' +
+      'by the configured analysis engine. Replicate copies its caption to the selected render engine; ' +
+      'an engine that cannot sing gets the caption with vocal-related sentences removed, and every ' +
+      'removed sentence is reported. The render starts in the ' +
       'background and this call returns the run id, the run folder and what it will do; the chat is ' +
       'woken with the run manifest when it ends.',
     parameters: {
@@ -31,16 +32,15 @@ export const MUSIC_DEFINITION: ToolDefinition = {
           maxLength: MUSIC_PROMPT_ARGUMENT_LIMIT,
           description:
             'The song-style caption: genre, mood, instruments, tempo (up to 2,000 characters). ' +
-            'ACE-Step accepts up to 512; Stable Audio has no adapter prompt ceiling. Omit style only ' +
-            'with replicate: true, which uses this run\u2019s Flamingo analysis instead.',
+            'Omit style only with replicate: true, which uses this run\u2019s analysis instead.',
         },
         lyrics: {
           type: 'string',
           enum: ['user', 'agent', 'analysis', 'none'],
           description:
             'Who writes the words: user (your own text in lyrics_path), agent (words you wrote and ' +
-            'the user approved, in lyrics_path), analysis (Flamingo\u2019s verbatim partial hearing), ' +
-            'none (instrumental, and Stable Audio 3 is used).',
+            'the user approved, in lyrics_path), analysis (the configured analysis engine\u2019s partial ' +
+            'hearing), none (instrumental).',
         },
         lyrics_path: {
           type: 'string',
@@ -51,28 +51,27 @@ export const MUSIC_DEFINITION: ToolDefinition = {
         source_audio_path: {
           type: 'string',
           description:
-            'An MP3, OGG/Opus, M4A, WAV, FLAC, AAC or WebM audio file to analyse first: Music Flamingo DLT describes it, and the ' +
+            'An MP3, OGG/Opus, M4A, WAV, FLAC, AAC or WebM audio file to analyse first: the configured analysis engine describes it, and the ' +
             'description guides the render. Not a voice clone and not a cover.',
         },
         analyze: {
           type: 'boolean',
           description:
-            'Run the Flamingo analysis stage. Defaults to true when source_audio_path is set, and ' +
+            'Run the configured analysis engine. Defaults to true when source_audio_path is set, and ' +
             'to false otherwise.',
         },
         replicate: {
           type: 'boolean',
           description:
-            'Copy the Flamingo description and, when lyrics is analysis, its lyric text from this ' +
-            'run. ACE receives the caption unchanged apart from its 512-character trim. Stable Audio ' +
-            'has vocal-related sentences removed, then appends "instrumental music throughout"; ' +
-            'every removed sentence is reported. Omit style.',
+            'Copy the analysis caption and, when lyrics is analysis, its lyric text from this run. ' +
+            'An engine that cannot sing gets the caption with vocal-related sentences removed; every ' +
+            'removed sentence is reported. Omit style.',
         },
         engine: {
           type: 'string',
           description:
-            'Override the routed engine within what it can do: ace_step with lyrics none is an ' +
-            'instrumental, stable_audio with lyrics is refused because it cannot sing.',
+            'Override the routed engine with a configured media.music.engines id. An engine that ' +
+            'cannot sing refuses lyrics.',
         },
         seconds: {
           type: 'number',
@@ -97,9 +96,28 @@ export const MUSIC_DEFINITION: ToolDefinition = {
 export function withMusicEngineEnum(media: MediaConfig | undefined): ToolDefinition {
   const copy = structuredClone(MUSIC_DEFINITION);
   const engines = media?.music?.engines ?? [];
+  const properties = copy.function.parameters.properties as Record<string, unknown>;
+  const engine = properties.engine as Record<string, unknown>;
+  if (!engines.length || !media) {
+    engine.description =
+      'Override the routed engine with a configured media.music.engines id. An engine that ' +
+      'cannot sing refuses lyrics.';
+  } else {
+    const words = resolveMusicEngineForLyrics(media, 'user');
+    const instrumental = resolveMusicEngineForLyrics(media, 'none');
+    engine.description = [
+      'Override the routed engine with a configured media.music.engines id. An engine that ' +
+        'cannot sing refuses lyrics.',
+      words
+        ? `Words (lyrics user, agent or analysis) go to ${words.id}.`
+        : 'No engine for words is configured.',
+      instrumental
+        ? `Lyrics none goes to ${instrumental.id}.`
+        : 'No instrumental engine is configured.',
+    ].join(' ');
+  }
   if (engines.length) {
-    const properties = copy.function.parameters.properties as Record<string, unknown>;
-    (properties.engine as Record<string, unknown>).enum = engines.map((engine) => engine.id);
+    engine.enum = engines.map((configuredEngine) => configuredEngine.id);
   }
   return copy;
 }

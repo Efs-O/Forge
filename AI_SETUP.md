@@ -65,9 +65,10 @@ Collect and show the user in a short table:
   filename.
 - Every optional feature's engine and files, whatever the request names,
   read-only, in the same folders as the model files:
-  - image generation: `sd-server` and the model files Step 10 lists;
-  - video and music: a ComfyUI checkout and its Python, the LTX-2.5 and
-    ACE-Step 1.5 files Step 11 lists, and `ffmpeg` / `ffprobe`;
+  - image, video and music generation: `sd-server`, a ComfyUI checkout
+    and its Python, `ffmpeg` / `ffprobe`, and image, video and music
+    model files and ComfyUI workflows, Forge's tested engines (see
+    "Reference: Forge's tested engines") or any other;
   - voice notes: whisper.cpp's `whisper-cli` or `whisper-server`,
     `ggml-*.bin` models, `piper`, and Piper voices (`*.onnx` with their
     `.onnx.json`);
@@ -156,8 +157,8 @@ After the survey and backend choice, show one concise summary containing:
   with, the row reads "can install; may not run here: <free> MB free, Forge's
   config starts it at <min_free_vram_mb> MB", and the feature is still
   offered. A feature's downloads
-  and installs are part of the plan, and picking it confirms them. Image
-  generation is "not possible here" only when this machine has no suitable
+  and installs are part of the plan, and picking it confirms them. Media generation
+  is "not possible here" only when this machine has no suitable
   GPU, no cloud image provider is configured, and "Other computer" is not in
   the plan. With "Other computer", its row reads "through <that computer's
   name>: nothing to download here", and it is offered in question 7.
@@ -181,7 +182,7 @@ Ask question 9 only when the survey found `user.name` or `user.email` empty.
 Ask question 11 only when the survey found servers under `mcp_servers` and no
 `~/.forge/policy.yaml`. In questions 7 and 8, mark a feature (Recommended) when
 the survey found all of its files, and leave out a feature the Features table
-marks "not possible here".
+marks "not possible here". Media generation counts as found when the survey found at least one engine Forge can run.
 
 1. **Plan** (one choice): "Proceed with this setup plan?" with "Yes, proceed"
    and "No, change nothing".
@@ -219,10 +220,8 @@ marks "not possible here".
      this one's (Tailscale).
    - **Daily chat retitle**: rename idle chats each morning to say what they
      were about.
-7. **Media** (multi-select): "Set up media generation?"
-   - **Image generation**: Make and edit pictures: locally with stable-diffusion.cpp (free, needs a GPU) or with a cloud key (billed per image).
-   - **Video**: Short clips with LTX-2.5 through ComfyUI. Needs a large GPU.
-   - **Music**: Songs with ACE-Step 1.5 through ComfyUI.
+7. **Media** (multi-select): "Set up any of these?"
+   - **Media generation**: Images, video and music with the engines already on this PC. Forge's tools and skills are generic; setup fits them to what you have.
    - **Voice notes**: Talk to Forge on Telegram: voice notes are transcribed on this PC with whisper.cpp, and `/voice` reads replies aloud with Piper. Needs Telegram.
 8. **More tools** (multi-select): "Add any of these?"
    - **Codebase index**: Search your code by meaning (`search_codebase`). A small embedding model runs on the CPU.
@@ -392,7 +391,7 @@ those:
 - "Delete files": `permissions.fs.delete: true`.
 - "Git commit": `permissions.git.write: true`.
 - "Daily chat retitle" (question 6): `jobs.enabled: true`; Step 13 creates the job.
-- "Image generation" (question 7): Step 10. "Video" and "Music": Step 11.
+- "Media generation" (question 7): Steps 10 and 11.
 - "Voice notes": Step 8a, after Step 8.
 - "Codebase index" (question 8): Step 9a.
 - "Reverse image search": Step 9b.
@@ -788,8 +787,8 @@ image_search:
 
 ## Step 10 — Optional: image generation
 
-Run this section when the user picked "Image generation" in Step 0 question 7,
-or the setup request names it. Do not ask which route to use: choose the local
+Run this section when the user picked "Media generation" in Step 0
+question 7, or the setup request names image generation. Do not ask which route to use: choose the local
 backend when the surveyed hardware has a suitable unused GPU; otherwise use an
 already configured cloud provider.
 With "Other computer" in the plan and neither of those routes here, the
@@ -811,63 +810,8 @@ already stored, tell the user to run **Forge: Set Cloud Provider Token**
 with `provider`, `model` and `api_key_secret` to the `image_generation:` block.
 Every call asks for approval.
 
-**Local (stable-diffusion.cpp + Qwen-Image-2.1 Turbo, free per image).** Forge
-does not ship the image server or the models; it starts `sd-server` when the
-first image is asked for and stops it after `idle_timeout_ms`. It needs **one
-NVIDIA GPU with about 12 GB that the chat model is not using**. If the surveyed
-card does not meet that requirement, choose the configured cloud route or skip
-image setup and explain why.
-
-1. **The server.** The tested build is release `master-929-3f8527a` from
-   `https://github.com/leejet/stable-diffusion.cpp/releases/tag/master-929-3f8527a`.
-   Newer releases usually work; if one refuses a flag below or edits fail,
-   use 929. On Windows + NVIDIA download both and extract them into **one**
-   folder (for example `%LOCALAPPDATA%\Forge\sd.cpp-master-929\`):
-   - `sd-master-3f8527a-bin-win-cuda12-x64.zip` — `sha256:217d6dead9abd3f827fc338268555cc179234e7e6330ef21ecb1c985e19d2dc7`
-   - `cudart-sd-bin-win-cu12-x64.zip` — `sha256:fe20366827d357c00797eebb58244dddab7fd9a348d70090c3871004c320f38d`
-
-   Check each file's SHA-256 against these (the GitHub releases API reports
-   the same `digest`); stop if either differs. The release has no Linux CUDA
-   build: on Linux, build from source with `-DSD_CUDA=ON` (untested by us).
-   **Check:** `sd-server.exe --help` lists `--vae-relative-tile-size`.
-
-2. **The four model files** (about 11 GB), all from the official repos. Do not
-   substitute a fine-tuned or "abliterated" text encoder: the vision file must
-   match the text encoder, and `sd-server` exits within ~5 s when it does not.
-
-   | config key | file | from |
-   |---|---|---|
-   | `diffusion_model` | `qwen-image-2.1-turbo-Q4_K_M.gguf` (4.2 GB) | `https://huggingface.co/unsloth/Qwen-Image-2.1-Turbo-GGUF` |
-   | `text_encoder` | `Qwen3VL-8B-Instruct-Q4_K_M.gguf` (5.0 GB) | `https://huggingface.co/Qwen/Qwen3-VL-8B-Instruct-GGUF` |
-   | `vision_encoder` | `mmproj-Qwen3VL-8B-Instruct-F16.gguf` (1.2 GB) | same Qwen repo |
-   | `vae` | `vae/qwen_image_2.1_vae_bf16.safetensors` (0.7 GB) | `https://huggingface.co/Comfy-Org/Qwen-Image-2.1` |
-
-   Download URL pattern: `https://huggingface.co/<repo>/resolve/main/<file>`.
-   `vision_encoder` is optional for text-to-image but required for edits
-   (`reference_paths`).
-
-3. **The config.** Copy the commented `qwen-image-local` backend from
-   `config.example.yaml` into `image_generation.backends`, fill in the five
-   absolute paths, and set `image_generation.default` to it. Then:
-   - `cuda_device`: the GPU's index in `nvidia-smi` (PCI-bus order), not the
-     CUDA runtime's order. Pick the card the chat model is not on.
-   - `min_free_vram_mb: 11200` and `max_vram_gib: 10.25` are starting values
-     for a 12 GB card, not measured limits. Forge refuses to start the server
-     when the card has less free than `min_free_vram_mb` — if a display is
-     plugged into that card, read its free VRAM with `nvidia-smi` and set the
-     value about 300 MB lower.
-   - Keep `steps: 8`, `cfg_scale: 1.0`, `sampler: euler` and the `--sigmas`
-     list in `extra_args`: the Turbo model is trained for exactly that 8-step
-     schedule.
-   - Keep `--vae-tiling --vae-relative-tile-size 2` in `extra_args`. Without
-     them, on a 12 GB card every image after the first runs out of memory on
-     the final decode and falls back to 55 small tiles (12-25 s instead of
-     ~7 s, same picture). A server log line `VAE decode ran out of memory;
-     retrying with spatial tiling` means these flags are missing; it is slow,
-     not broken.
-   - `idle_timeout_ms` must be at least `request_timeout_ms + 60000`.
-   - `confirm_on_start: false` because the one plan confirmation approved this
-     local backend; `confirm_each: false` because local images cost nothing.
+Write what you learn about the user's engine (sizes, limits, prompting tips) as a skill in
+`~/.forge/skills/<name>/` with `requires_tools` set to its tool, not into the shipped skills, which an update replaces.
 
 **Check:** verify the config with Step 6. Confirm that the selected server
 binary and every configured model file exist. Do not trigger a billed image
@@ -878,61 +822,86 @@ error text.
 
 ## Step 11 — Optional: local video and music generation
 
-Run this section when the user picked "Video" or "Music" in Step 0 question 7,
-or the setup request names them. It is off by default; configure only the
-picked or named engines and include every required download and exact size in
-the single plan summary.
+Run this section when the user picked "Media generation" in Step 0
+question 7, or the setup request names video or music. Configure the engines
+the survey found that Forge can run. Include a download in the plan only when
+the setup request names that engine.
 
 When requested:
 
-1. Inspect the available GPUs and free VRAM, then locate the existing ComfyUI
-   checkout and Python interpreter, `ffmpeg`/`ffprobe`, LTX-2.5 model files,
-   ACE-Step 1.5 runtime and checkpoints, and any Stable Audio 3 files. Use paths
-   the user provides or likely model folders from Step 0; do not search personal
-   media libraries.
-2. Explain the engines before editing config:
-   - LTX-2.5 is the video default. It uses one configured GPU; the example
-     records 11 GB as its free-VRAM threshold. Its default is 5 seconds,
-     1344×768 at 24 fps. Both dimensions must be multiples of 64.
-   - MiniMax H3 is optional and runs only when the user asks for H3 by name. It
-     needs one 16 GB Blackwell card, the configured UNET, and the upstream
-     blueprint at `<ComfyUI root>/blueprints/Image to Video (MiniMax H3).json`.
-     The example records a 15 GB free-VRAM threshold.
-   - ACE-Step 1.5 makes tracks with or without vocals; Stable Audio 3 is
-     instrumental only. Each uses one configured GPU and they run sequentially.
-     The example gates each at 11 GB free VRAM. Stable Audio 3 Medium supports
-     up to 380 seconds.
-   - Each free-VRAM figure above is the `min_free_vram_mb` startup check in
-     Forge's config, not the engine's own minimum. Forge already runs
-     ACE-Step with its CPU offload on (`offload_to_cpu`), so music can work
-     on a smaller card, slowly: say that instead of "not possible". LTX-2.5
-     video below 11 GB free is not expected to run. Lower
-     `min_free_vram_mb` only when the user picked the feature after a "may
-     not run here" row, and tell them the value you wrote.
-   - Video and music run on this machine only: "Other computer" serves chat
-     models and images, not video or music.
-3. Name the model repositories: [Lightricks/LTX-2.5](https://huggingface.co/Lightricks/LTX-2.5)
-   and, for the Q8 GGUF used by this adapter, the community
-   [Abiray/LTX-2.5-Distilled-GGUF](https://huggingface.co/Abiray/LTX-2.5-Distilled-GGUF);
-   [MiniMaxAI/MiniMax-H3](https://huggingface.co/MiniMaxAI/MiniMax-H3);
-   [ACE-Step/Ace-Step1.5](https://huggingface.co/ACE-Step/Ace-Step1.5) (ComfyUI's
-   repackaged checkpoint is in
-   [Comfy-Org/ace_step_1.5_ComfyUI_files](https://huggingface.co/Comfy-Org/ace_step_1.5_ComfyUI_files));
-   and the post-trained
-   [stabilityai/stable-audio-3-medium](https://huggingface.co/stabilityai/stable-audio-3-medium)
-   plus its ComfyUI text encoder from
-   [Comfy-Org/stable-audio-3](https://huggingface.co/Comfy-Org/stable-audio-3).
-   Check each model's license and required files before the plan confirmation.
-   The user picked or named the media section; the one plan confirmation
-   authorizes the listed downloads. Download only files needed for the picked
-   or named engine; use LTX-2.5 for video by default and ACE-Step 1.5 for
-   music unless the user's request names a different engine.
+1. Configure the engines the survey found that Forge can run and that match
+   the requested media kinds. Include a download in the plan only when the
+   setup request names that engine.
+2. Add the configured engine entries and their required keys to `media:`.
+   For each engine, compare available free VRAM with the configured
+   `min_free_vram_mb`; this is Forge's config, not the engine's own minimum.
+3. Use a separate partial YAML fragment for each configured kind:
+
+   ```yaml
+   # partial: ltx25 video engine entry
+   media:
+     video:
+       engines:
+         - id: video-engine
+           kind: ltx25
+           models:
+             diffusion: /models/diffusion.gguf
+             video_vae: /models/video_vae.safetensors
+             audio_vae: /models/audio_vae.safetensors
+             text_encoder: /models/text_encoder.safetensors
+             latent_upscaler: /models/latent_upscaler.safetensors
+           cuda_devices: [0]
+           min_free_vram_mb: 11000
+   ```
+
+   ```yaml
+   # partial: comfyui_workflow video engine entry
+   media:
+     video:
+       engines:
+         - id: video-workflow
+           kind: comfyui_workflow
+           models: { diffusion: /models/diffusion.safetensors }
+           workflow: /workflows/video.json
+           cuda_devices: [0]
+           min_free_vram_mb: 15000
+   ```
+
+   ```yaml
+   # partial: ace_standalone music engine entry
+   media:
+     music:
+       engines:
+         - id: music-words
+           kind: ace_standalone
+           root: /models/engine
+           checkpoints: /models/checkpoints
+           cuda_devices: [0]
+           min_free_vram_mb: 11000
+   ```
+
+   ```yaml
+   # partial: comfyui_sa3 music engine entry
+   media:
+     music:
+       engines:
+         - id: music-instrumental
+           kind: comfyui_sa3
+           checkpoint: /models/checkpoint.safetensors
+           text_encoder: /models/text_encoder.safetensors
+           cuda_devices: [0]
+           min_free_vram_mb: 11000
+           max_seconds: 380
+   ```
+
 4. Back up the existing config, then fill only the needed `media:` engine
    entries in `config.yaml`. Set the ComfyUI root, interpreter, model paths,
    `cuda_devices`, and the output directory. Enable only the requested engines
    after checking that their paths and hardware fit the survey. Do not turn on
    unnamed engines.
-5. Check that required paths and tools exist and report each result. This check
+5. Write what you learn about the user's engine (sizes, limits, prompting tips) as a skill in
+   `~/.forge/skills/<name>/` with `requires_tools` set to its tool, not into the shipped skills, which an update replaces.
+6. Check that required paths and tools exist and report each result. This check
    reads paths and tool versions; it does not launch a render or measure live
    GPU memory. Render startup checks the configured free-VRAM threshold. A
    missing text-to-video still backend or music analyzer is optional when that
@@ -1077,7 +1046,7 @@ Report to the user:
   - Telegram — not requested or declined; name it to follow Step 8 and enter a bot token.
   - Web search — not requested or declined; name it to follow Step 9 (DuckDuckGo, no key).
   - Image generation — not picked or named; pick it next time, or name it to follow Step 10.
-  - Video or music — not picked or named; pick it next time, or name it to follow Step 11.
+  - Media generation — not picked or named; pick it next time, or name image, video or music to follow Steps 10 and 11.
   - Voice notes — not picked or named; name it to follow Step 8a.
   - Codebase index — not picked or named; name it to follow Step 9a.
   - Reverse image search — not picked or named; name it to follow Step 9b.
@@ -1106,3 +1075,112 @@ browser tool and desktop control are on only if the user picked them in
 Step 0 (each new website is approved once per session, and VS Code's own window
 stays off limits); `permissions.browser.enabled` and
 `permissions.desktop.enabled` change either.
+
+## Reference: Forge's tested engines
+
+### Local image generation
+
+**Local (stable-diffusion.cpp + Qwen-Image-2.1 Turbo, free per image).** Forge
+does not ship the image server or the models; it starts `sd-server` when the
+first image is asked for and stops it after `idle_timeout_ms`. It needs **one
+NVIDIA GPU with about 12 GB that the chat model is not using**. If the surveyed
+card does not meet that requirement, choose the configured cloud route or skip
+image setup and explain why.
+
+1. **The server.** The tested build is release `master-929-3f8527a` from
+   `https://github.com/leejet/stable-diffusion.cpp/releases/tag/master-929-3f8527a`.
+   Newer releases usually work; if one refuses a flag below or edits fail,
+   use 929. On Windows + NVIDIA download both and extract them into **one**
+   folder (for example `%LOCALAPPDATA%\Forge\sd.cpp-master-929\`):
+   - `sd-master-3f8527a-bin-win-cuda12-x64.zip` — `sha256:217d6dead9abd3f827fc338268555cc179234e7e6330ef21ecb1c985e19d2dc7`
+   - `cudart-sd-bin-win-cu12-x64.zip` — `sha256:fe20366827d357c00797eebb58244dddab7fd9a348d70090c3871004c320f38d`
+
+   Check each file's SHA-256 against these (the GitHub releases API reports
+   the same `digest`); stop if either differs. The release has no Linux CUDA
+   build: on Linux, build from source with `-DSD_CUDA=ON` (untested by us).
+   **Check:** `sd-server.exe --help` lists `--vae-relative-tile-size`.
+
+2. **The four model files** (about 11 GB), all from the official repos. Do not
+   substitute a fine-tuned or "abliterated" text encoder: the vision file must
+   match the text encoder, and `sd-server` exits within ~5 s when it does not.
+
+   | config key | file | from |
+   |---|---|---|
+   | `diffusion_model` | `qwen-image-2.1-turbo-Q4_K_M.gguf` (4.2 GB) | `https://huggingface.co/unsloth/Qwen-Image-2.1-Turbo-GGUF` |
+   | `text_encoder` | `Qwen3VL-8B-Instruct-Q4_K_M.gguf` (5.0 GB) | `https://huggingface.co/Qwen/Qwen3-VL-8B-Instruct-GGUF` |
+   | `vision_encoder` | `mmproj-Qwen3VL-8B-Instruct-F16.gguf` (1.2 GB) | same Qwen repo |
+   | `vae` | `vae/qwen_image_2.1_vae_bf16.safetensors` (0.7 GB) | `https://huggingface.co/Comfy-Org/Qwen-Image-2.1` |
+
+   Download URL pattern: `https://huggingface.co/<repo>/resolve/main/<file>`.
+   `vision_encoder` is optional for text-to-image but required for edits
+   (`reference_paths`).
+
+3. **The config.** Copy the commented `qwen-image-local` backend from
+   `config.example.yaml` into `image_generation.backends`, fill in the five
+   absolute paths, and set `image_generation.default` to it. Then:
+   - `cuda_device`: the GPU's index in `nvidia-smi` (PCI-bus order), not the
+     CUDA runtime's order. Pick the card the chat model is not on.
+   - `min_free_vram_mb: 11200` and `max_vram_gib: 10.25` are starting values
+     for a 12 GB card, not measured limits. Forge refuses to start the server
+     when the card has less free than `min_free_vram_mb` — if a display is
+     plugged into that card, read its free VRAM with `nvidia-smi` and set the
+     value about 300 MB lower.
+   - Keep `steps: 8`, `cfg_scale: 1.0`, `sampler: euler` and the `--sigmas`
+     list in `extra_args`: the Turbo model is trained for exactly that 8-step
+     schedule.
+   - Keep `--vae-tiling --vae-relative-tile-size 2` in `extra_args`. Without
+     them, on a 12 GB card every image after the first runs out of memory on
+     the final decode and falls back to 55 small tiles (12-25 s instead of
+     ~7 s, same picture). A server log line `VAE decode ran out of memory;
+     retrying with spatial tiling` means these flags are missing; it is slow,
+     not broken.
+   - `idle_timeout_ms` must be at least `request_timeout_ms + 60000`.
+   - `confirm_on_start: false` because the one plan confirmation approved this
+     local backend; `confirm_each: false` because local images cost nothing.
+
+### Local video and music generation
+
+When requested:
+
+1. Inspect the available GPUs and free VRAM, then locate the existing ComfyUI
+   checkout and Python interpreter, `ffmpeg`/`ffprobe`, LTX-2.5 model files,
+   ACE-Step 1.5 runtime and checkpoints, and any Stable Audio 3 files. Use paths
+   the user provides or likely model folders from Step 0; do not search personal
+   media libraries.
+2. Explain the engines before editing config:
+   - LTX-2.5 is the video default. It uses one configured GPU; the example
+     records 11 GB as its free-VRAM threshold. Its default is 5 seconds,
+     1344×768 at 24 fps. Both dimensions must be multiples of 64.
+   - MiniMax H3 is optional and runs only when the user asks for H3 by name. It
+     needs one 16 GB Blackwell card, the configured UNET, and the upstream
+     blueprint at `<ComfyUI root>/blueprints/Image to Video (MiniMax H3).json`.
+     The example records a 15 GB free-VRAM threshold.
+   - ACE-Step 1.5 makes tracks with or without vocals; Stable Audio 3 is
+     instrumental only. Each uses one configured GPU and they run sequentially.
+     The example gates each at 11 GB free VRAM. Stable Audio 3 Medium supports
+     up to 380 seconds.
+   - Each free-VRAM figure above is the `min_free_vram_mb` startup check in
+     Forge's config, not the engine's own minimum. Forge already runs
+     ACE-Step with its CPU offload on (`offload_to_cpu`), so music can work
+     on a smaller card, slowly: say that instead of "not possible". LTX-2.5
+     video below 11 GB free is not expected to run. Lower
+     `min_free_vram_mb` only when the user picked the feature after a "may
+     not run here" row, and tell them the value you wrote.
+   - Video and music run on this machine only: "Other computer" serves chat
+     models and images, not video or music.
+3. Name the model repositories: [Lightricks/LTX-2.5](https://huggingface.co/Lightricks/LTX-2.5)
+   and, for the Q8 GGUF used by this adapter, the community
+   [Abiray/LTX-2.5-Distilled-GGUF](https://huggingface.co/Abiray/LTX-2.5-Distilled-GGUF);
+   [MiniMaxAI/MiniMax-H3](https://huggingface.co/MiniMaxAI/MiniMax-H3);
+   [ACE-Step/Ace-Step1.5](https://huggingface.co/ACE-Step/Ace-Step1.5) (ComfyUI's
+   repackaged checkpoint is in
+   [Comfy-Org/ace_step_1.5_ComfyUI_files](https://huggingface.co/Comfy-Org/ace_step_1.5_ComfyUI_files));
+   and the post-trained
+   [stabilityai/stable-audio-3-medium](https://huggingface.co/stabilityai/stable-audio-3-medium)
+   plus its ComfyUI text encoder from
+   [Comfy-Org/stable-audio-3](https://huggingface.co/Comfy-Org/stable-audio-3).
+   Check each model's license and required files before the plan confirmation.
+   The user picked or named the media section; the one plan confirmation
+   authorizes the listed downloads. Download only files needed for the picked
+   or named engine; use LTX-2.5 for video by default and ACE-Step 1.5 for
+   music unless the user's request names a different engine.

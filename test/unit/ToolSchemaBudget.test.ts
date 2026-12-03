@@ -307,7 +307,8 @@ import { makeMaximalRegistry } from '../support/maximalToolRegistry';
 // 2026-12-02: 67,406 → 67,799. `message_chat new` now describes the optional
 // worktree folder and its schema field so the model can place a chat there.
 // 2026-12-03: 68,904 (+384) after adding descriptions to the six board tool arguments.
-const MEASURED_CHARS = 68_904;
+// 2026-12-03: 68,618 (-286) after making media tool descriptions engine-neutral.
+const MEASURED_CHARS = 68_618;
 // 2026-11-09: 64,954 (+64) after read_tool_result clarified that message_index
 // reads tool results and tool_call_id accepts a unique prefix.
 // Phase 3 STOP: the historical full 88-tool wire schema was 67,128 chars.

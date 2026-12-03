@@ -1,6 +1,6 @@
 /** `generate_music` routes by lyrics choice: text-bearing modes use ACE-Step, `none` uses Stable Audio 3. Lyrics are workspace files, never inline blob arguments. */
 import * as path from 'path';
-import type { MediaConfig, MediaMusicEngineConfig } from '../../config/mediaSchema';
+import type { MediaConfig } from '../../config/mediaSchema';
 import { displayPath } from '../imageGeneration/generateImageToolFormat';
 import { resolveRealWorkspacePath } from '../../util/WorkspacePaths';
 import { resolveFfmpeg } from '../ffmpegLocate';
@@ -9,6 +9,7 @@ import {
   engineNotConfiguredMessage,
   mediaSetupReport,
   resolveMusicEngine,
+  resolveMusicEngineForLyrics,
   setupLinesFor,
   adapterRunnerMessage,
   setupMessage,
@@ -79,13 +80,8 @@ export function makeGenerateMusicTool(deps: MediaToolDeps): RegisteredTool {
   };
 }
 
-/** The engine a lyrics mode routes to, by the kind that can deliver it. */
-function wantedKind(lyricsMode: string): MediaMusicEngineConfig['kind'] {
-  return lyricsMode === 'none' ? 'comfyui_sa3' : 'ace_standalone';
-}
-
-function kindLabel(kind: MediaMusicEngineConfig['kind']): string {
-  return kind === 'comfyui_sa3'
+function kindLabel(lyricsMode: string): string {
+  return lyricsMode === 'none'
     ? 'stable_audio (Stable Audio 3 post-trained)'
     : 'ace_step (ACE-Step 1.5)';
 }
@@ -141,7 +137,7 @@ async function runGenerateMusic(
 
   const selection = requestedEngine
     ? resolveMusicEngine(media, requestedEngine)
-    : engineForKind(media, wantedKind(lyricsMode));
+    : resolveMusicEngineForLyrics(media, lyricsMode);
   if (!selection) {
     throw new Error(
       requestedEngine
@@ -150,7 +146,7 @@ async function runGenerateMusic(
             'Omit engine to let the lyrics choice route it.'
         : engineNotConfiguredMessage(
             MUSIC_TOOL_NAME,
-            kindLabel(wantedKind(lyricsMode)),
+            kindLabel(lyricsMode),
             media.music.engines.map((engine) => engine.id),
           ),
     );
@@ -472,14 +468,4 @@ async function runGenerateMusic(
     );
     return stageRequest(jobFile, selectionId);
   }
-}
-
-/** The first configured engine of the kind a lyrics mode needs. */
-function engineForKind(
-  media: MediaConfig,
-  kind: MediaMusicEngineConfig['kind'],
-): { id: string; index: number; engine: MediaMusicEngineConfig } | undefined {
-  const index = media.music.engines.findIndex((engine) => engine.kind === kind);
-  if (index < 0) return undefined;
-  return { id: media.music.engines[index].id, index, engine: media.music.engines[index] };
 }

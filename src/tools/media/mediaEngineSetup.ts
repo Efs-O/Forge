@@ -59,6 +59,18 @@ export function resolveVideoEngine(
   return { id: media.video.engines[index].id, index, engine: media.video.engines[index] };
 }
 
+/** Selects the first configured music engine that supports the lyrics mode. */
+export function resolveMusicEngineForLyrics(
+  media: MediaConfig,
+  lyricsMode: string,
+): MediaMusicSelection | undefined {
+  const kind: MediaMusicEngineConfig['kind'] =
+    lyricsMode === 'none' ? 'comfyui_sa3' : 'ace_standalone';
+  const index = media.music.engines.findIndex((engine) => engine.kind === kind);
+  if (index < 0) return undefined;
+  return { id: media.music.engines[index].id, index, engine: media.music.engines[index] };
+}
+
 /**
  * Why a default (no `engine`) video request is refused when no LTX-2.5 entry
  * exists: the plan rule that a missing engine names the config key to fill and

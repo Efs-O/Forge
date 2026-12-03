@@ -47,8 +47,7 @@ const DEFINITION: ToolDefinition = {
   function: {
     name: TOOL_NAME,
     description:
-      'Render a short video clip with the configured local engine: LTX-2.5 image-to-video by ' +
-      'default, MiniMax H3 only when asked by name. With no image_path, a still is made first ' +
+      'Render a short video clip with the configured engine. With no image_path, a still is made first ' +
       'from the configured image backend. The render starts in the background and this call ' +
       'returns the run id, the run folder and what it will do; the chat is woken with the run ' +
       'manifest when it ends. The engine takes the media GPU lease and may unload the chat model ' +
@@ -71,10 +70,7 @@ const DEFINITION: ToolDefinition = {
         },
         engine: {
           type: 'string',
-          description:
-            'A configured media.video.engines id. Omit it for the configured LTX-2.5 ' +
-            'entry, the default for every request; a MiniMax H3 render needs its id ' +
-            'named explicitly.',
+          description: 'A configured media.video.engines id. Omit it for the default engine.',
         },
         seconds: {
           type: 'number',
@@ -113,9 +109,16 @@ const DEFINITION: ToolDefinition = {
 function withEngineEnum(media: MediaConfig | undefined): ToolDefinition {
   const copy = structuredClone(DEFINITION);
   const engines = media?.video?.engines ?? [];
+  const properties = copy.function.parameters.properties as Record<string, unknown>;
+  const engine = properties.engine as Record<string, unknown>;
+  const resolvedDefault = media ? resolveVideoEngine(media) : undefined;
+  engine.description = !engines.length
+    ? 'A configured media.video.engines id. Omit it for the default engine.'
+    : resolvedDefault
+      ? `A configured media.video.engines id. Omit it for the default engine, ${resolvedDefault.id}.`
+      : 'A configured media.video.engines id. No default engine is configured, so name one.';
   if (engines.length) {
-    const properties = copy.function.parameters.properties as Record<string, unknown>;
-    (properties.engine as Record<string, unknown>).enum = engines.map((engine) => engine.id);
+    engine.enum = engines.map((configuredEngine) => configuredEngine.id);
   }
   return copy;
 }

@@ -13,12 +13,11 @@ Help the user turn a scene or still image into a short clip with Forge's local
    supplied a still, ask whether they want to attach one or want Forge to make a
    still first. A Telegram attachment path is already in the request; use it as
    `image_path`.
-2. Use the default LTX-2.5 engine unless the user asks for MiniMax H3 by name.
-   Do not choose H3 based on engine ordering. If the requested engine is not
+2. Use the default engine the tool names. If the requested engine is not
    configured, report the tool's setup message instead of silently switching.
-3. Unless the user chooses otherwise, use 5 seconds, 1344×768 (768p) and 24 fps.
-   Ask before changing these defaults when the request does not make the choice
-   clear. For LTX-2.5, both dimensions must be multiples of 64.
+3. Use the configured defaults for length, size and frame rate unless the user
+   chooses otherwise. Ask before changing them when the request does not make
+   the choice clear.
 4. Call `generate_video` with a concise prompt describing visible motion and
    camera behavior. Use the still's workspace path as `image_path` when one was
    supplied. Without a still, the configured image backend makes one first.
@@ -28,3 +27,4 @@ Help the user turn a scene or still image into a short clip with Forge's local
    visual quality.
 
 Use the tools directly. Do not run adapters or model programs through `shell`.
+If a skill for the configured engine exists, load it first.

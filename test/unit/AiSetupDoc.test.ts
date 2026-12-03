@@ -74,7 +74,7 @@ describe('AI_SETUP.md', () => {
         'Ask question 11 only when the survey found servers under `mcp_servers` and no ' +
         '`~/.forge/policy.yaml`. In questions 7 and 8, mark a feature (Recommended) when ' +
         'the survey found all of its files, and leave out a feature the Features table ' +
-        'marks "not possible here".',
+        'marks "not possible here". Media generation counts as found when the survey found at least one engine Forge can run.',
     );
   });
 
@@ -207,17 +207,14 @@ describe('AI_SETUP.md', () => {
     );
   });
 
-  // A fresh setup on the owner's laptop never offered image, video or music
-  // generation at all: Steps 10-11 ran only when the first message named them,
-  // and Step 0's questions never mentioned them. Every feature Forge can set up
-  // now has a label line in question 7 or 8. Each line is pinned whole against
+  // A fresh setup on the owner's laptop never offered media generation at all:
+  // Steps 10-11 ran only when the first message named them, and Step 0's
+  // questions never mentioned them. Each line is pinned whole against
   // the raw doc, so it stays on one line the way a picker copies it (the same
   // rule `TrustSwitches.test.ts` holds the switch table to).
   it('offers every optional feature in Step 0 questions 7 and 8', () => {
     const labels = [
-      '- **Image generation**: Make and edit pictures: locally with stable-diffusion.cpp (free, needs a GPU) or with a cloud key (billed per image).',
-      '- **Video**: Short clips with LTX-2.5 through ComfyUI. Needs a large GPU.',
-      '- **Music**: Songs with ACE-Step 1.5 through ComfyUI.',
+      '- **Media generation**: Images, video and music with the engines already on this PC. Forge\'s tools and skills are generic; setup fits them to what you have.',
       '- **Voice notes**: Talk to Forge on Telegram: voice notes are transcribed on this PC with whisper.cpp, and `/voice` reads replies aloud with Piper. Needs Telegram.',
       '- **Codebase index**: Search your code by meaning (`search_codebase`). A small embedding model runs on the CPU.',
       '- **Reverse image search**: Find where a picture appears online, with Yandex (fast, the default) and Google Lens. One SerpApi key covers both, and SerpApi has a free plan; each search uploads the image to litterbox.catbox.moe for one hour.',
@@ -225,7 +222,7 @@ describe('AI_SETUP.md', () => {
       '- **Chats may start chats**: A chat may open a new chat or interrupt a running one (`message_chat` new / steer).',
     ];
     for (const line of labels) expect(doc, line).toContain(line);
-    expect(doc).toContain('7. **Media** (multi-select): "Set up media generation?"');
+    expect(doc).toContain('7. **Media** (multi-select): "Set up any of these?"');
     expect(doc).toContain('8. **More tools** (multi-select): "Add any of these?"');
     // "Voice notes" reaches Forge only over Telegram, so the pick has to say so.
     expect(doc.replace(/\s+/gu, ' ')).toContain(
@@ -263,12 +260,30 @@ describe('AI_SETUP.md', () => {
       'Run this section only when the user\'s setup request names image generation',
     );
     expect(text).toContain(
-      'Run this section when the user picked "Image generation" in Step 0 question 7, or ' +
-        'the setup request names it.',
+      'Run this section when the user picked "Media generation" in Step 0 question 7, or ' +
+        'the setup request names image generation.',
     );
     expect(text).toContain(
-      'Run this section when the user picked "Video" or "Music" in Step 0 question 7, or ' +
-        'the setup request names them.',
+      'Run this section when the user picked "Media generation" in Step 0 question 7, or ' +
+        'the setup request names video or music. Configure the engines the survey found ' +
+        'that Forge can run. Include a download in the plan only when the setup request ' +
+        'names that engine.',
+    );
+    const skillLine =
+      'Write what you learn about the user\'s engine (sizes, limits, prompting tips) as a ' +
+      'skill in `~/.forge/skills/<name>/` with `requires_tools` set to its tool, not into ' +
+      'the shipped skills, which an update replaces.';
+    const step10Start = text.indexOf('## Step 10');
+    const step11Start = text.indexOf('## Step 11');
+    const step12Start = text.indexOf('## Step 12');
+    expect(text.slice(step10Start, step11Start)).toContain(skillLine);
+    expect(text.slice(step11Start, step12Start)).toContain(skillLine);
+    expect(text.indexOf('## Reference: Forge\'s tested engines')).toBeGreaterThan(
+      text.indexOf('## Finish'),
+    );
+    expect(text).toContain(
+      '- Media generation — not picked or named; pick it next time, or name image, video ' +
+        'or music to follow Steps 10 and 11.',
     );
     expect(text).toContain(
       'a **Features** table, one row per feature in questions 7 and 8: what is already on ' +
@@ -386,7 +401,7 @@ describe('AI_SETUP.md', () => {
       expect(doc, row).toContain(row);
     expect(doc).toContain('voice_el: el_GR-rapunzelina-low');
     expect(text).toContain(
-      'Image generation is "not possible here" only when this machine has no suitable GPU, ' +
+      'Media generation is "not possible here" only when this machine has no suitable GPU, ' +
         'no cloud image provider is configured, and "Other computer" is not in the plan.',
     );
     expect(text).toContain(
