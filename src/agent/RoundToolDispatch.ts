@@ -22,16 +22,8 @@ export class RoundToolDispatch {
 
   constructor(private readonly options: ToolCallingLoopOptions) {}
 
-  /**
-   * Folds the results into the transcript. Throws when the repetition guard ends
-   * the turn; returns false when this turn must not start another model round.
-   *
-   * That verdict is `shouldEndTurn`: an owner approval card in this chat went
-   * unanswered. The calls that had already started finished above and their
-   * results are folded in, but a run nobody is watching must stop acting on the
-   * repo rather than come back ten minutes later and carry on. Nothing is drained
-   * on that path: a tell the owner sent after the card timed out belongs to the
-   * next turn, which `MidTurnInbox.takeUndelivered` hands over there.
+  /** Fold results into the transcript; return false when another model round must not start.
+   * If owner approval went unanswered, retain later tells for the next turn rather than draining them.
    */
   async run(
     streamedAssistant: StreamedAssistantTurn,

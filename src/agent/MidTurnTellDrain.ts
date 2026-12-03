@@ -1,13 +1,5 @@
-/**
- * The single composer of mid-turn tells. Every door (the sidebar inbox and the
- * remote queue) registers a source here; at a tool-round gap `drain` runs them
- * in registration order, merges their messages, and returns one settle step that
- * finishes each source's claim in order.
- *
- * Sources are keyed so a re-registration (config reload) replaces rather than
- * duplicates. A failing later source cannot discard messages an earlier source
- * already drained: each source is awaited independently, and the first error is
- * preserved and rethrown from the settle step after the earlier settles have run.
+/** Drain registered mid-turn tell sources in order and settle each source's claim.
+ * Re-registration replaces a source; later failures do not discard earlier messages or settles.
  */
 
 import type { MidTurnDrainResult } from './MidTurnInbox';

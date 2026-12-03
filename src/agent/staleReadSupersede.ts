@@ -2,31 +2,8 @@ import type { ChatMessage } from '../llm/types';
 import { isCapTruncated } from '../tools/resultCap';
 import { parseJson } from '../tools/jsonInput';
 
-/**
- * Model-facing annotation of `read_file` results that re-read a path already
- * read earlier in the same conversation.
- *
- * `read_file` is 70% of Forge's whole tool-result token bill — not because any
- * one result is large (the median is ~1,000 tokens) but because a file read at
- * round 2 is re-sent verbatim for every remaining round of the turn. Measured
- * across 197 session logs, 507 of 3,514 reads (14.4%) re-read a path already
- * read in the same turn, leaving both copies in context.
- *
- * The token saving is the smaller half. The real defect is that the model is
- * shown two versions of one file with nothing marking which is current — and
- * after an `edit_file`, the stale copy is the one it read first.
- *
- * THE SAFETY RULE: annotate result *i* ONLY when a strictly earlier, complete
- * `read_file` result for the same path is present in the same array. The
- * condition looks backwards only, which is what makes it append-only: the
- * earlier result is never touched, so the prompt stays a byte prefix of the
- * next round's prompt.
- *
- * Operates on the model-facing copy built in `ModelTurn.prepareMessages`.
- * `conv.messages` — sidebar, persistence, and the exact bytes
- * `read_tool_result` recovers — is never touched.
- *
- * See docs/plans/PREFIX_REWRITES_PLAN.md §3.
+/** Mark a `read_file` result stale only when an earlier complete result for that path exists.
+ * Check backward only and modify the model-facing copy; preserve transcript bytes and prompt prefix.
  */
 
 /** Marker text appended to the later result. */

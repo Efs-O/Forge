@@ -1,21 +1,8 @@
 import type { ChatMessage } from '../llm/types';
 import { isCapTruncated } from '../tools/resultCap';
 
-/**
- * Model-facing nudge appended to a tool result that came back truncated.
- *
- * The marker `capResultText` appends already tells the model the result was cut
- * and how to narrow it — but it is passive text sitting inside the result, and
- * a local model has re-run the identical broad search rather than narrowing.
- *
- * This is the same fix `truncationRecovery` applies to cut-off tool-call
- * ARGUMENTS — a hard, concrete "do this now" instruction — moved to the RESULT
- * side. When the result is cut, say so and name the lever, so the model narrows
- * instead of re-running a call that will cut at the same point.
- *
- * Operates on the model-facing copy built in `ModelTurn.prepareMessages`,
- * alongside `annotateRereads`. `conv.messages` is never touched, so the
- * nudge is rebuilt fresh each round and never accumulates.
+/** Add a concrete narrowing instruction to truncated tool results in the model-facing copy.
+ * Never mutate `conv.messages`; rebuild the nudge each round so it cannot accumulate.
  */
 
 /** Tools whose cap is a search breadth the model can narrow with a query/glob. */

@@ -28,16 +28,8 @@ export interface ToolCallingLoopOptions {
   maxRounds: number;
   /** The model's `writeChunkLimit`; truncation recovery stays under it. */
   writeChunkLimit?: number;
-  /**
-   * Schema properties held back until a tool call is cut off this turn, so the
-   * model cannot see a way to split a write it does not need to split. Offering
-   * `write_file`'s `mode` up front — and, before it, the separate append tool —
-   * made the model split new files into a write plus appends it did not need:
-   * 5/5 runs on one task on the bench, each chunk a separate request, and one
-   * round per tool call is the scarcest resource. With nothing on offer, the
-   * same model wrote the file in one call. The tool stays advertised and its
-   * handler keeps accepting the property, so what is hidden is the choice, not
-   * the ability: a replayed call that still sends `mode` dispatches fine.
+  /** Schema properties hidden until truncation; the tool handler still accepts them for replayed calls.
+   * This withholds split-write choices until the current turn actually needs them.
    */
   holdUntilTruncation?: readonly HeldSchemaProperty[];
   maxOutputTokens?: number;

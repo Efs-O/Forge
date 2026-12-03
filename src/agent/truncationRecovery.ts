@@ -22,20 +22,8 @@ export interface HeldSchemaProperty {
   readonly property: string;
 }
 
-/**
- * Until a tool call is cut off this turn, the held schema properties are not
- * offered — in production, `write_file` without its `mode` property. Offering
- * the append choice up front made the model split new files into a write plus
- * appends it did not need (5/5 runs on one task on the bench), each chunk a
- * separate request, and one round per tool call is the scarcest resource.
- * Unlocking mid-turn costs one cold re-prefill, paid only on a turn that was
- * actually cut off.
- *
- * `structuredClone` rather than a delete in place: these definitions belong to
- * the registry, and deleting `mode` from the object it owns would hide the
- * property from every later conversation instead of just this turn. The handler
- * is deliberately left alone — it keeps accepting `mode`, so a replayed call and
- * the recovery calls still work while the schema holds the choice back.
+/** Hide held schema properties until truncation occurs, and clone registry schemas before editing.
+ * Leave handlers unchanged so replayed calls with held properties still dispatch.
  */
 export function holdSchemaPropertiesUntilTruncation(
   definitions: ToolDefinition[],

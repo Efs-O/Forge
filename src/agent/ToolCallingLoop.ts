@@ -268,20 +268,8 @@ export async function runToolCallingLoop(
       };
     }
 
-    // A `length` stop with nothing to show is a truncated round, not an answer.
-    // The model spent its whole budget inside the thinking block and was cut
-    // off mid-sentence, so there is no content and no tool call to act on.
-    // Flushing it as a normal completion is what made session 3c073ca7 appear
-    // to simply stop: `completeAnswer('')` returned an empty `finalText`, the
-    // loop exited, and neither the transcript nor the sidebar recorded a
-    // reason. Record it in the transcript so the next request knows the work
-    // stopped rather than finished.
-    //
-    // A `stop` can end the same way. Session 79db75af: llama-server injected
-    // `--reasoning-budget-message`, then the model emitted EOS without ever
-    // leaving the thinking block — `finish_reason=stop text_chars=0
-    // reasoning_chars=14950 tool_deltas=0`. That silently ended 13 turns in
-    // three days, so the guard keys on the shape, not on the finish reason.
+    // Empty `length` or `stop` before any text/tool delta is a truncated round, not a finished answer.
+    // Record the stop reason so the next request does not treat the work as complete.
     const stoppedWhileReasoning =
       !assistantContent.trim() &&
       rawReasoning.trim().length > 0 &&
