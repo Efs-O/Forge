@@ -1,20 +1,6 @@
-/**
- * `/sleep` and `/wake` for a paired chat.
- *
- * Split from `RemoteCommandHandler` because these two carry state that no other
- * command does: a `/sleep` must be confirmed before it lands. There is no
- * button affordance on `RemoteChannel` — approvals have their own bridge, and
- * widening the channel interface for one command would put a Telegram-shaped
- * feature in every transport's contract — so the confirmation is a second
- * message. Same guarantee, no new surface.
- *
- * The asymmetry between the two commands is the point. `/sleep` does what it
- * says. `/wake` cannot: once the machine is suspended nothing on it is running,
- * so no message can reach it. What `/wake` does instead is arm the RTC in
- * advance, or report the Wake-on-LAN details for a packet sent from a device
- * that is awake. Naming it `/wake` anyway is deliberate — that is the word the
- * user will type, and a command that explains the real path beats an unknown
- * command that teaches nothing.
+/** Paired-chat `/sleep` and `/wake` commands. Confirm sleep with a second
+ * message; keep confirmation out of the transport interface. Wake arms RTC or
+ * reports Wake-on-LAN details because a suspended machine cannot receive chat.
  */
 
 import type { PowerControl } from '../system/PowerControl';

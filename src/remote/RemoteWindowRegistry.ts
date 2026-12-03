@@ -1,23 +1,8 @@
-/**
- * The window files: one record per Forge window, and the count a `new-window`
- * switch is capped against.
- *
- * `globalStorage/remote-windows/<windowId>.json`, keyed by the agent mesh's
- * `HostId` (pid + OS start time), is written at activation, unlinked by that
- * window at `deactivate()`, and pruned by any reader once `isHostAlive` proves
- * the owner dead. **No heartbeat and no busy column**: a heartbeat write every
- * few seconds would reset the modified time every other window's coordinator
- * poll is gated on, and a busy column would be a lie the moment it was written.
- * The close-request and close-result files live in this same folder — see
- * `RemoteWindowClose.ts` — rather than as fields of `remote-state-v2.json`, so a
- * state-file write by any build cannot reach them and an older window's parse is
- * never asked to carry them.
- *
- * The count has no union: on Windows the total IS the OS count and these files
- * only name the windows Close can be offered for, because every window of one
- * VS Code instance belongs to the same `Code.exe` process and there is no pid to
- * join on. Elsewhere the files are the only thing Forge can see, and the refuse
- * message says that is what it counted.
+/** Stores one activation-scoped record per Forge window, keyed by process
+ * identity; readers prune records whose owner is dead. No heartbeat or busy
+ * field: heartbeats disrupt coordinator polling, and busy state would go stale.
+ * Close-request/result files stay separate from remote state. On Windows the OS
+ * process count is authoritative; elsewhere these records provide the count.
  */
 import * as fs from 'fs/promises';
 import * as path from 'path';

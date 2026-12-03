@@ -2,25 +2,10 @@ import { compactionAggregationText, remoteCompactionNotice } from './remoteCompa
 import type { CompactionEvent } from '../sidebar/compaction/CompactionService';
 import type { RemoteController } from './RemoteController';
 
-/**
- * Buffers completed auto-compactions per conversation and flushes them as ONE
- * aggregated message, instead of one message per compaction.
- *
- * A long unattended run can auto-compact several times; sending
- * "compaction complete." after each was pure noise on the phone. This collects
- * the count and emits a single line ("Forge: N compactions complete.") when:
- * - the reset timer fires (no further compaction within `flushDelayMs`), or
- * - the next conversation-scoped notification is about to be enqueued (turn
- *   echo, failure, notify_user) — the pre-notify flush keeps the summary
- *   ahead of the answer it would otherwise overtake.
- *
- * The buffer is per-controller (per transport) and per-conversation within it:
- * two conversations on one transport must not merge their counts, and a second
- * transport observing the same chat must not report it twice either.
- *
- * Disposal drops any pending count: the buffer is a display convenience, not a
- * durable obligation. If the transport stops with a count still buffered, the
- * user sees the state in the token bar or on reconnect.
+/** Aggregate completed auto-compactions per conversation into one notice.
+ * Flush on the quiet timer or before the next conversation notification so the
+ * summary cannot overtake the answer. Buffers are per transport and conversation;
+ * disposal drops pending counts because this is display state, not durable work.
  */
 export class CompactionNoticeBuffer {
   private readonly counts = new Map<string, number>();

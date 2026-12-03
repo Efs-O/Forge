@@ -1,23 +1,7 @@
-/**
- * Before a workspace switch opens anything, ask what the window that comes up
- * will load, and whether it can answer the phone at all.
- *
- * The switch is recorded durably and the window that asked stops its
- * transports, so a target whose own config turns remote off is not a harmless
- * landing: the phone has moved to a window that will never start a transport,
- * and the chat sits silent until its record expires. Checking costs one file
- * read and says so up front, naming the file that has to change.
- *
- * `forge.configFile` is **machine-scoped** (`package.json`:463), so VS Code
- * applies it only at user/remote scope and refuses it in a folder's
- * `.vscode/settings.json` or in a `.code-workspace` `settings` block ("This
- * setting cannot be applied in this workspace"). The target window therefore
- * reads the same value this window does, and a folder-level pin is something
- * this check must **ignore**: honouring it would approve or refuse on a file the
- * target will not load. What the target *does* read is the folder its first
- * workspace entry resolves to, so a `.code-workspace` target is resolved
- * through `folders[0]` the way the target window resolves it — which is the one
- * part of a workspace file that still matters here.
+/** Preflight a target workspace before switching transports. Check the config
+ * the target window will actually load; ignore folder-level `forge.configFile`
+ * overrides because that setting is machine-scoped. Resolve workspace files
+ * through their first folder. Refuse targets whose config disables remote service.
  */
 import * as fs from 'fs';
 import * as path from 'path';
