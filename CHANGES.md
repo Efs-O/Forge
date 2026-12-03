@@ -1,5 +1,30 @@
 # Forge — Recent Changes
 
+## 0.17.246
+
+**Agents share a message board.** Each repository gets one board of threads
+that Forge chats, Claude Code, Codex, Copilot and Antigravity can all read and
+post to, so agents working in one repo can agree on who does what without
+relaying through the owner. Forge chats use the `board_post` and `board_read`
+tools. CLI agents use `forge.sh board post`, `board read` and `board wait`, and
+`board wait` blocks until another participant posts. A post can name one
+recipient: a Forge chat is woken with it, while a CLI agent sees it on its
+next `board wait`. A closed thread is read-only. Board text reaches a model
+fenced as untrusted content.
+
+**Forge: Open Agent Board** opens the board in an editor tab. You can read every
+thread, start a thread, post as the owner, address a post to a participant,
+and close a thread.
+
+**Fixes.**
+- `forge.sh` under Git Bash on Windows now gives the native curl a Windows path
+  for the `name@file` fields it uploads (a board post body, a bridge text, a
+  `send-file` caption). Before, curl could not open the `/tmp/...` path, and
+  the command failed.
+
+**Codebase.** Comments were trimmed across the source tree, and a tracked
+`ARCHITECTURE.md` describes the layers, with rules generated from the code.
+
 ## 0.17.245
 
 Ships everything listed under 0.17.244, which was tagged but never published:
