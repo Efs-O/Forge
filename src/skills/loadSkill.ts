@@ -1,17 +1,6 @@
-/**
- * Reading one skill out for `load_skill` (plan §2.3).
- *
- * The tool result is the `SKILL.md` body — not its frontmatter, which the
- * catalog already showed — plus the real paths of everything under `scripts/`
- * and `references/`. Paths are real because the plan says so: a symlinked script
- * that resolves outside its skill folder is not that skill's script, and handing
- * the model a link path would let a workspace skill point its "script" at any
- * file on the machine and call it part of the skill.
- *
- * `config.json` is deliberately not read here. It is the skill's own settings —
- * this PC's paths and ports — and its scripts read it themselves; returning it
- * would put a machine-specific blob into every conversation that loads a skill,
- * and a key inside it would land in the prompt of a model that cannot use it.
+/** Reads a skill body and real script/reference paths. Reject symlinks that
+ * escape the skill root, and omit config.json because it may contain local paths
+ * or keys.
  */
 import * as fs from 'fs';
 import * as path from 'path';
@@ -79,24 +68,7 @@ function walk(root: string, directory: string, depth: number, out: Walked): void
   }
 }
 
-/**
- * Resolve one skill again before reading it, or say why it cannot be read.
- *
- * Discovery proved `SKILL.md` sits inside its folder, but that proof and this
- * read are not the same moment: the catalog is frozen for a conversation and
- * `load_skill` runs on a later turn, so in between the file can be replaced with
- * a link pointing out of the folder. `load_skill` is auto-approved, so whatever
- * this read returns goes into the transcript with no approval card, which means
- * the containment has to be re-established at the moment of reading, from paths
- * resolved then, not assumed from a walk done earlier.
- *
- * Three things are checked, in the order discovery checked them: the folder is
- * still there, it is still strictly below the skills root it was catalogued
- * under (`entry.linkPath`'s parent, which the entry already carries, so no new
- * field is needed), and `SKILL.md` is still inside the folder. The resolved
- * folder comes back as the boundary for everything under it, so the script walk
- * gets a path resolved now rather than the one discovery left behind.
- */
+/** Re-resolve the skill folder and manifest before reading; the catalog may be stale. */
 function locateSkill(
   entry: SkillEntry,
 ): { ok: true; folder: string; manifest: string } | { ok: false; reason: string } {

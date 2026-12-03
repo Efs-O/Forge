@@ -1,17 +1,5 @@
-/**
- * Building the skills service for an activation.
- *
- * Split from `extension.ts` for the same reason `statusBarTurnEvents.ts` was:
- * `extension.ts` is at this repo's 500-line gate, and the four getters the
- * service needs (install folder, live config, live template engine, current
- * workspace folder) are the whole of its wiring. The service reads them per call
- * rather than capturing them, so a `config.yaml` reload or a workspace-folder
- * switch takes effect without re-registering `load_skill` — the
- * `set_checkin` lesson recorded in `registerAllTools.ts`.
- *
- * This file owns the log line. `SkillsService` itself takes an injected logger so
- * its tests can count the lines it writes (a broken skill is reported once per
- * root set, and that is the only way an owner learns a skill never appeared).
+/** Wires the activation-scoped skills service with live config, template, and
+ * workspace getters so reloads take effect without re-registering the tool.
  */
 import { getLogger } from '../util/logger';
 import type { ForgeConfig } from '../config/types';

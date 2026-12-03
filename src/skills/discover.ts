@@ -9,7 +9,7 @@ import { isInsideRealPath, sameRealPath } from './paths';
 
 export type SkillRootKind = 'shipped' | 'user' | 'workspace';
 
-/** The label each root gets in the catalog line, per plan §2.3. */
+/** The label each root gets in the catalog line. */
 export const SKILL_ROOT_LABELS: Record<SkillRootKind, string> = {
   shipped: 'shipped',
   user: 'user',
@@ -78,19 +78,7 @@ function truncateDescription(value: string): string {
 // it says so by putting `sameRealPath` beside `isInsideRealPath` instead of
 // growing a variant that only this file uses.
 
-/**
- * Parse one `SKILL.md` against the folder it lives in.
- *
- * `name` must equal the folder name: the name is how the model asks for the
- * skill, and a manifest that names a different folder is a copy-paste that would
- * otherwise make two skills answer to one name. `description` must be one line
- * because the catalog is one line per skill — a wrapped description is refused
- * rather than silently joined, so the author learns the rule now instead of
- * watching their skill disappear from a 4,000-character catalog.
- *
- * It does not know the roots and does not touch the filesystem: the shipped
- * folder test and the loader both call this one parser, so they cannot drift.
- */
+/** Parse a skill manifest; the name must match its folder and description is one line. */
 export function parseSkillManifest(content: string, expectedFolderName: string): ParsedManifest {
   const lines = content.replace(/\r\n?/gu, '\n').split('\n');
   if (lines[0]?.trim() !== '---') {

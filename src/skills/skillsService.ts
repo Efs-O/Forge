@@ -1,20 +1,5 @@
-/**
- * The skills service: the roots, the frozen catalog, and the reader behind
- * `load_skill` (plan §2.2–2.3, lane F2).
- *
- * One instance per activation, wired into the tool registry and into each
- * conversation's prompt. Everything it does is read-only: a skill grants
- * nothing, so there is no state here to write, no lease to hold and nothing to
- * cancel — the lifecycle question for this feature is "what does the model see,
- * and when does it change", which is why the interesting part is the freeze.
- *
- * The catalog is built once per conversation and stored on that conversation
- * (`ConversationRuntime.skillsCatalog`), together with the roots it was built
- * from. A skill added or removed mid-conversation therefore cannot rewrite a
- * running chat's prompt prefix — on Strata that would cost a cold re-read of the
- * whole conversation on every turn — while a new conversation, or a different
- * workspace folder, does see the change. That is the plan's "None; catalog
- * re-read at each new conversation" ledger cell, made exact.
+/** Provides frozen per-conversation skill catalogs and the read-only load_skill
+ * reader. New conversations see root changes; running prompts remain stable.
  */
 import * as os from 'os';
 import type { ConversationRuntime } from '../sidebar/conversation/sessionTypes';
