@@ -76,22 +76,8 @@ export interface ProviderTurnRequest {
   postC: (msg: HostToWebview) => void;
 }
 
-/**
- * Shared unwind: commit the checkpoint, release the turn, tell the status bar.
- *
- * `settle` belongs in a `finally`, not last (BL-024). It is the only thing that
- * resolves the promise `TurnLifecycle.stopStreaming` awaits, and the checkpoint
- * commit re-reads every file the turn touched — `CheckpointSession.commit` →
- * `fingerprintMemoryState`, which rethrows every read error except ENOENT — so
- * a file an editor, watcher or antivirus is holding throws here. Left
- * unsettled, the next Stop, tab close or `waitForCancelledTurns` waits on a
- * promise whose resolver the next `register` has already replaced, and the chat
- * cannot send again for the life of the window. The reply is worth more than
- * the checkpoint, so a failed commit is reported as its own warning row — the
- * raw errno text names the file — and the turn still completes. It is a notice
- * with `severity: 'warning'`, not an error row: the webview maps `error` to
- * ERROR and that reads as a failed turn when the reply arrived fine, and
- * `warning` is what reaches a remote chat as its own message.
+/** Commit the checkpoint, settle the turn, and update the status bar in shared unwind.
+ * Always settle in `finally`; checkpoint failure is a warning so a completed reply stays usable.
  */
 export function finishTurn(
   ctx: ProviderTurnContext,
@@ -142,16 +128,8 @@ export function finishTurn(
   }
 }
 
-/**
- * How long `pool.acquire` may run before the turn admits it is waiting on the
- * backend.
- *
- * The announcement used to be unconditional, which put "Starting backend…" and
- * "Backend ready." in the transcript on every single prompt — a warm pool
- * returns in single-digit milliseconds, so both rows described nothing. A cold
- * `llama-server` spawn takes seconds, so the message still lands long before
- * the wait becomes uncomfortable. `CliTurn` gates the same pair on the first
- * prompt of a session; this is the local-backend equivalent.
+/** Delay backend status messages until `pool.acquire` has taken long enough to matter.
+ * Warm-pool prompts stay quiet; cold startup still reports progress.
  */
 const BACKEND_START_NOTICE_MS = 500;
 

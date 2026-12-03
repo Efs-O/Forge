@@ -47,16 +47,8 @@ export function snapshotTurnPromptHead(
   unattended: boolean,
   nextSuggestion = false,
 ): { turnContext: TurnContextState; instructions: PinnedTurnInstructions } {
-  // Layer C is snapshotted HERE, once per turn, not rebuilt per round.
-  // `prepareMessages` runs again on every tool round, so reading `conv.plan`
-  // live meant an `update_plan` mid-turn rewrote a message sitting just after
-  // the system prompt -- the block folds into the last USER message, and on
-  // round N that is the request that opened the turn. Measured on a 4-round
-  // turn with three update_plan calls: cache reuse fell from 76% to 39%, and
-  // two consecutive 186-token prompt growths re-evaluated 15401 tokens (~20 s).
-  // It need not be re-rendered: update_plan's result confirms the write, and the
-  // new plan reaches the next USER turn, which extends the prefix anyway. `items`
-  // is copied so a later in-place edit of conv.plan cannot reach this prompt.
+  // Snapshot Layer C once per turn; rebuilding it per round would rewrite the prompt prefix.
+  // Copy plan items so mid-turn `update_plan` changes appear on the next user turn only.
   const remoteChats = ctx.remoteReach?.(conv.id) ?? 0;
   const userTerminalCommands = terminalCommandTracker.recentUserCommands();
   const terminalCwd = userTerminalCommands.length > 0 ? activeTerminalCwd() : undefined;

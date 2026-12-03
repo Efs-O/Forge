@@ -5,16 +5,8 @@ import { isJsonObject, parseJson } from '../../tools/jsonInput';
 
 const TOOL = 'ask_agent';
 
-/**
- * Mirror every `ask_agent` exchange of one tool round to the remote
- * progress channel, each as a message of its own.
- *
- * A mesh run is one long Forge turn whose substance, the answers Codex and
- * Claude give, lives in tool results, and remote surfaces never saw tool
- * results. A phone watching the run got the kickoff and nothing of the agents
- * talking. `narration` is the kind that arrives as its own message (see
- * AgentProgress), so each answer is one message: who was asked, about what,
- * and the whole result — including a failure, which is the one to act on.
+/** Mirror each `ask_agent` exchange as its own remote progress message.
+ * Include target, request, and full result, including failures.
  */
 export function mirrorLiveSessionAnswers(
   conversationId: string,

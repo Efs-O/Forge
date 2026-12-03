@@ -1,17 +1,5 @@
-/**
- * The one check `AgentLoop.runTurn` makes before a turn starts: an image was
- * attached, and the model chosen cannot read images.
- *
- * It lived inside `runTurn` until that file needed the room, and moving it out is
- * not just line arithmetic: the useful part of this check is the three lines of
- * owner-facing wording that say HOW to fix it (`mmproj_path` for llama.cpp, a
- * declared vision capability for the rest), and that wording is easier to read,
- * test and keep honest when it is not buried in the middle of the largest turn
- * method in the file.
- *
- * Pure: it reads the model's declared capabilities and nothing else, and answers
- * with the notice the owner should see plus the outcome the turn should return
- * instead of running. It sends nothing and starts nothing.
+/** Before a turn, refuse attached images when the selected model lacks vision capability.
+ * Return the user-facing fix and skipped-turn outcome; this check starts and sends nothing.
  */
 import { deriveStaticCapabilities } from '../../config/ConfigResolver';
 import type { ModelConfig } from '../../config/types';

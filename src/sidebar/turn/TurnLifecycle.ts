@@ -189,16 +189,8 @@ export class TurnLifecycle {
     await Promise.all([...this.settledMap.values()]);
   }
 
-  /**
-   * The Stop button. Aborts the in-flight request and leaves the server up.
-   *
-   * This used to pass `stopBackend: true`, which SIGTERM'd llama-server on
-   * every Stop — a full model reload to cancel one generation. Under a shared
-   * runtime it was worse than that: the owning window's Stop killed the server
-   * its borrower was using, and the borrower's own Stop was saved only by
-   * `stop()` throwing on an adopted backend into a swallowed catch. Aborting
-   * the request is what actually ends generation; llama-server releases the
-   * slot when the socket closes.
+  /** Stop the in-flight request without stopping the shared backend.
+   * Aborting the request ends generation and releases its server slot.
    */
   cancel(convId?: string, reason?: string): Promise<void> {
     return this.beginCancellation(convId, false, 'cancelled', reason);

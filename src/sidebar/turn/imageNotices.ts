@@ -1,15 +1,5 @@
-/**
- * Telling the USER why the model cannot see an image.
- *
- * Two different losses, two different remedies, and both must be announced.
- * Silence produces one of two failure modes, neither of which looks like what it
- * is: the model denies seeing a screenshot that is visibly sitting in the
- * transcript above, or it guesses at one and nothing is left to contradict the
- * guess. Both read as a broken model rather than as a config fact or a reload.
- *
- * These are `notice` rows rather than toasts on purpose. A toast is dismissed,
- * missed entirely when the sidebar is not focused, and fires once per session
- * while the confusing behaviour repeats.
+/** Explain why the model cannot see an attached image and show the remedy for each cause.
+ * Use persistent notice rows; toasts can be missed while the sidebar is unfocused.
  */
 
 import type { HostToWebview } from '../messageBridge';

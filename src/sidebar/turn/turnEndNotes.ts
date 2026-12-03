@@ -1,12 +1,5 @@
-/**
- * What Forge writes into a transcript when the user acts on the turn that just
- * ended — stopped it, or pressed Undo on it — so the model learns what happened
- * instead of guessing from the next message.
- *
- * Both notes are `internal: true` user messages: they ride into the model's
- * next request and the sidebar never renders them. The wording is owned here
- * and pinned by whole-text tests, because a model that reads a reworded note
- * behaves differently from one that reads the one the fix was tuned against.
+/** Record Stop or Undo as an internal user message for the next model request.
+ * The sidebar never renders these notes; their wording is contract-tested.
  */
 
 import * as path from 'path';

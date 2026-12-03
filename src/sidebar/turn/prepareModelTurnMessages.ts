@@ -104,20 +104,10 @@ export function prepareModelTurnMessages(
     input.model.system_prompt,
     input.model.system_prompt_mode,
   );
-  // Only the model-facing copy is reduced. `conv.messages` remains the
-  // full raw transcript for sidebar, persistence, and exact recovery via
-  // read_tool_result when an excerpt calls for more detail.
-  // Runs BEFORE the excerpting below so the budget sees the freed room:
-  // on a turn that would not otherwise fit, the surviving results get
-  // excerpted less aggressively.
-  // Layer C last, so the volatile block lands as close to the tail as a
-  // strict chat template allows. Everything above it -- system prompt and
-  // the whole conversation -- stays byte-identical while the active file
-  // or the plan changes, which is what keeps the KV cache warm. The state
-  // is the turn-start snapshot above, so it is byte-identical across the
-  // rounds WITHIN this turn too.
-  // Past replies carry their kept <next> line again, so the history shows the
-  // model the shape the rule asks for (NextSuggestionStripper.ts).
+  // Reduce only the model-facing copy; preserve the raw transcript for display and recovery.
+  // Excerpt after reduction, then append Layer C last from the turn-start snapshot.
+  // Keep the system prompt and preceding conversation byte-identical for KV reuse.
+  // Carry prior replies' kept <next> line forward.
   const withTurnContext = restoreNextSuggestions(injectTurnContext(injected, input.turnContext));
   // After the window and injection, so it decorates what the model actually
   // sees; before excerpting, so the budget counts the thinking and drops it

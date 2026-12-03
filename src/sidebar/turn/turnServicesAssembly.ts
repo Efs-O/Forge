@@ -1,12 +1,5 @@
-/**
- * Assembles the `TurnServices` object `AgentLoop` hands to every turn module.
- *
- * Extracted from the `AgentLoop` constructor (pure move — no behaviour change).
- * The constructor still owns the collaborators; this module only packages them
- * into the services object.
- *
- * The new module imports `AgentLoop` only as a type (never as a value), so no
- * value-import cycle is introduced.
+/** Assemble turn services from AgentLoop-owned collaborators.
+ * Import `AgentLoop` as a type only to avoid a value-import cycle.
  */
 
 import type * as vscode from 'vscode';

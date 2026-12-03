@@ -24,17 +24,8 @@ export function canUseThinkingKwargs(
   return model.think !== undefined || templatePreserveThinking(model) !== undefined;
 }
 
-/**
- * Request fields that turn thinking off for one request, or `undefined` when
- * Forge knows no off switch for the provider.
- *
- * llama.cpp and Ollama take the chat-template kwarg (`RequestNormalizer` keeps
- * an explicit `false`, and maps it to Ollama's `think: false`). Self-hosted
- * OpenAI-compatible servers take `reasoning_effort: 'none'` (Strata maps it to
- * `enable_thinking: false`). The named cloud providers accept different effort
- * vocabularies per model, so a value that one model rejects is not guessed:
- * they get one only from the model's `thinking_off_effort`, which also
- * overrides openai-compatible's 'none'.
+/** Return provider-specific request fields to disable thinking, or undefined when unsupported.
+ * Never guess cloud effort values; use each model's configured `thinking_off_effort`.
  */
 export function thinkingOffFields(
   model: ModelConfig,
@@ -78,20 +69,8 @@ export function hasWebTools(definitions: readonly ToolDefinition[]): boolean {
   );
 }
 
-/**
- * Whether this turn was offered the hand-off tools, so the template can
- * say who to delegate to only when there is someone to delegate to.
- *
- * The condition is the tools' own `advertise` predicates — `agent_bus.enabled`
- * or `agent_bridge.enabled` for `ask_agent`, the `delegate` capability for
- * `message_chat` (`src/tools/askAgentTool.ts`, `src/tools/messageChatTool.ts`).
- * This reads the definitions the registry has already filtered, exactly as
- * `hasWebTools` above does, so the prompt and the tool list change together and
- * cost the same re-prefill. A caller that re-read `config.agent_bus?.enabled`
- * here would be a second owner of that one decision, and the two would drift the
- * first time an advertise predicate gained a case.
- *
- * Delegation is available through `ask_agent` or `message_chat`.
+/** Report hand-off availability from the registry-filtered tool definitions.
+ * Using their `advertise` results keeps prompt guidance in sync with offered tools.
  */
 export function hasDelegationTools(definitions: readonly ToolDefinition[]): boolean {
   return definitions.some(

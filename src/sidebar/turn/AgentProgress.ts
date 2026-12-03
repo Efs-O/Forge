@@ -12,16 +12,8 @@ export type AgentProgressEvent =
   /** Activity only. Reasoning text must never cross this event boundary. */
   | { conversationId: string; kind: 'reasoning' }
   | { conversationId: string; kind: 'commentary'; text: string }
-  /**
-   * One finished mid-turn thought: the paragraph a round wrote before calling
-   * tools.
-   *
-   * `commentary` is a token stream and belongs in a message that is edited in
-   * place; this is a completed statement and belongs in a message of its own.
-   * The distinction is not cosmetic. A long agentic turn can run for hours, and
-   * everything it said arrived as edits to the single "working…" bubble Telegram
-   * opened when the turn started -- and Telegram raises no notification for an
-   * edit. A phone watching a three-hour turn stayed silent until it ended.
+  /** One completed mid-turn thought, emitted as its own message rather than edited commentary.
+   * Remote chat clients can notify on new messages but may not notify on edits.
    */
   | { conversationId: string; kind: 'narration'; text: string }
   | { conversationId: string; kind: 'tool'; toolName: string }
@@ -32,16 +24,8 @@ export type AgentProgressEvent =
    * spawn, say. `text: undefined` restores the default headline.
    */
   | { conversationId: string; kind: 'phase'; text: string | undefined }
-  /**
-   * A status row the sidebar shows that is neither model output nor a tool: a
-   * compaction step, an image that could not be attached, a mid-turn error that
-   * does not end the turn.
-   *
-   * These were webview-only, so a phone watching a turn saw nothing when the
-   * agent hit "repeating the same tool call — stopping to avoid a loop" and was
-   * left waiting on a turn that had already given up. A `warning` latches in
-   * the mirrored message rather than being overwritten by the next milestone
-   * 1.5s later; an `info` does not.
+  /** Status event that is neither model output nor a tool, such as compaction or a mid-turn error.
+   * Warnings latch in the mirrored message; info milestones may replace them.
    */
   | { conversationId: string; kind: 'notice'; text: string; severity: 'info' | 'warning' }
   /**

@@ -1,26 +1,6 @@
-/**
- * Layer C — volatile turn context.
- *
- * Everything Forge tells the model about *right now* rather than about the
- * task: which file the editor is on, and what the task plan currently says.
- * Both change often, and both used to live near the head of the prompt — the
- * active file inside the system message, the plan folded into the FIRST user
- * message. Either one changing dropped llama-server's KV cache hit to zero and
- * forced a full re-evaluation of the whole conversation behind it.
- *
- * Measured on b10430 at a 4.9K prompt (Qwen3.8-27B, GPU, idle machine): an
- * append-only turn re-evaluated 21 tokens in 618 ms; changing one line inside
- * the system prompt re-evaluated 4971 tokens in 7605 ms. Same conversation,
- * 12x the prompt cost, cache hit exactly zero, because the divergence was at
- * the head. Reproduced on gemma-4-E2B (CPU) at 17x.
- *
- * There is no server-side escape hatch: `--cache-reuse` would shift KV across
- * a localized edit, but llama.cpp disables it for both sliding-window (gemma)
- * and hybrid/recurrent (Qwen3.8) architectures, which is everything Forge
- * targets locally. See docs/plans/PROMPT_PREFIX_STABILITY_PLAN.md.
- *
- * So it moves to the tail. Not to a message of its own, though — see
- * `foldInto` below for why that shape is not available to us.
+/** Layer C contains volatile turn context (active editor file and current task plan).
+ * Keep it at the prompt tail so changes preserve the reusable prefix.
+ * `foldInto` explains why this context cannot use a separate message.
  */
 
 import type { ChatMessage } from '../../llm/types';
@@ -132,21 +112,8 @@ export function isNewChatFirstTurn(
   return userTurns === 1;
 }
 
-/**
- * What the user can and cannot see from a phone.
- *
- * The delivery rule is not guessable from the tool list, and getting it wrong
- * is silent: only a turn's FINAL reply is mirrored to a bound chat (see
- * docs/plans/REMOTE_OUTBOUND_EVENTS_PLAN.md -- "turn finished" is one of three
- * outbound hooks). Anything written mid-turn sits in the webview until the
- * turn ends. For a normal turn that is seconds and does not matter. For a long
- * unattended run it is the whole night: an agent asked for a report every two
- * hours wrote them as chat text, and the user woke to a silent phone.
- *
- * Stated as a runtime fact rather than a FORGE.md rule because it is only true
- * some of the time, and a rule would tax every desktop turn to fix a remote-
- * only failure. It lives in Layer C for the KV-cache reason at the top of this
- * file: it changes between turns, and the system prompt must not.
+/** Only the final turn reply is mirrored to a bound phone chat; mid-turn messages stay local.
+ * Keep this in volatile turn context because delivery varies by runtime transport.
  */
 function renderRemoteReach(chats: number | undefined): string | undefined {
   if (!chats || chats <= 0) return undefined;
@@ -224,20 +191,8 @@ function indent(text: string): string {
     .join('\n');
 }
 
-/**
- * Prepends `block` to the LAST user message.
- *
- * Not a standalone message at the tail, however much the cache would prefer
- * one: a `user` turn sitting between an assistant's `tool_calls` and the
- * continuation is precisely the shape strict chat templates (gemma among them)
- * reject, and on a tool round the tail is always a `tool` message. Folding into
- * an existing user turn keeps the alternation the templates demand.
- *
- * On round 8 of a turn that target is the request that opened the turn — still
- * some way from the tail, but everything before it survives, which is the
- * entire point. The accepted cost is that an `update_plan` mid-turn
- * invalidates that turn's own tool rounds; it no longer invalidates the
- * conversation.
+/** Prepend `block` to the last user message; a standalone tail user message breaks tool-turn alternation.
+ * Keeping it on the opening request preserves the transcript before that turn.
  */
 function foldInto(messages: ChatMessage[], index: number, block: string): ChatMessage[] {
   const target = messages[index];
@@ -303,27 +258,11 @@ export function freezeTurnContextAndConsumeResumeNote(
   return frozen;
 }
 
-/**
- * Inject the Layer C block into the model-facing copy. `messages` is never
- * mutated — `conv.messages` stays the raw transcript for the sidebar,
- * persistence, and exact recovery. Deterministic in its inputs and free of
- * duplicates however often it runs; callers in a tool loop pass the SAME state
- * object for every round of a turn (see the snapshot in `ModelTurn.ts`).
- *
- * Two steps, in order:
- * 1. Every visible user message that carries `turnContext` gets that frozen
- *    block folded into itself, in place. Nothing moves.
- * 2. If the last non-midTurn user message in the view has **no** frozen block,
- *    `current` folds into it exactly as today, or stands alone when there is
- *    no user message at all (the existing fallback). Skipped when `current`
- *    renders empty — step 1 still runs, so frozen blocks never depend on
- *    live state.
- *
- * Step 2 fires in three cases only:
- * - a CLI turn;
- * - a conversation from before this change;
- * - compaction has windowed the turn-opening message out, so the last user
- *   message in view is the compaction preamble.
+/** Inject turn context into a model-facing copy; never mutate the transcript.
+ * Repeated calls are deterministic and duplicate-free for the same state snapshot.
+ * Fold frozen context into its user message, then add current context only when the
+ * last visible user message lacks a frozen block; omit empty current context.
+ * The separate `current` fallback serves CLI turns, legacy conversations, and compaction.
  */
 export function injectTurnContext(messages: ChatMessage[], state: TurnContextState): ChatMessage[] {
   const block = renderTurnContext(state);

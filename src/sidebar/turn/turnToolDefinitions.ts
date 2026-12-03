@@ -66,16 +66,8 @@ export function buildToolDefinitions(
   return withPinnedToolTips(conv, ctx.forgeLoader?.root, budget.filterDefinitions(advertised));
 }
 
-/**
- * Definitions for registered tools this request does not list, so a call the
- * model wrote as text still gets typed arguments and passes the fenced-JSON
- * name filter. Empty unless `tool_groups.schemas_in_result` is on, which is
- * today's behaviour. Which groups happen to be active does not matter: after a
- * window reload (or in another window) the activation is gone but the schemas
- * are still in the transcript, and the model calls those tools from them.
- * `resultSchemaGroupsByConversation` only decides what is listed, never this.
- * Tool tips are not added: these definitions only type and admit the parsed
- * calls — the model sees the schemas themselves in the load result.
+/** Definitions for registered but unlisted tools let parsed text calls use typed arguments.
+ * Add them only when result schemas are enabled; tool tips remain omitted.
  */
 export function buildTextCallDefinitions(
   conv: ConversationRuntime,
