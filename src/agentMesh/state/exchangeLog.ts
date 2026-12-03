@@ -6,6 +6,7 @@ import { getHostIdentity, type HostId, type HostLivenessDeps } from './hostIdent
 import { acquireLock, releaseLock } from './lock';
 import { writeFileAtomicSync } from '../../util/atomicWrite';
 import { canTransition, deriveLatestState, isTerminal, type ExchangeState } from './deliveryState';
+import { readTolerantNdjson } from '../../util/ndjsonTolerantRead';
 
 /** Durable append-only exchange event log; derive current state by reading it.
  * Compact only whole terminal exchanges. Serialize writes in-process and across processes.
@@ -123,24 +124,7 @@ function parseEventLine(line: string): ExchangeEvent | undefined {
  * compaction rename can never hit a held file (M1).
  */
 export function readEvents(logPath: string): ExchangeEvent[] {
-  let raw: string;
-  try {
-    raw = fs.readFileSync(logPath, 'utf8');
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return [];
-    throw err;
-  }
-  const seen = new Set<string>();
-  const out: ExchangeEvent[] = [];
-  for (const line of raw.split('\n')) {
-    if (line.trim() === '') continue;
-    const parsed = parseEventLine(line);
-    if (parsed === undefined) continue; // torn, or a shape no reader can use
-    if (seen.has(parsed.eventId)) continue;
-    seen.add(parsed.eventId);
-    out.push(parsed);
-  }
-  return out;
+  return readTolerantNdjson(logPath, parseEventLine, (event) => event.eventId);
 }
 
 /** Group events by exchange, preserving log order. */

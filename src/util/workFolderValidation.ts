@@ -10,12 +10,12 @@ export type WorkFolderCheck =
   | { ok: true; folder: string }
   | { ok: false; message: string; missing?: true };
 
-interface GitRoots {
+export interface GitRoots {
   commonDir: string;
   topLevel: string;
 }
 
-async function gitRoots(folder: string): Promise<GitRoots | undefined> {
+export async function gitRoots(folder: string): Promise<GitRoots | undefined> {
   try {
     const { stdout } = await execFileAsync(
       'git',
