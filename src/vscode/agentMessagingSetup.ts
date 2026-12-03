@@ -11,6 +11,7 @@ import { AgentRoutes } from '../backend/agentRoutes';
 import { expandAlias } from '../config/ConfigResolver';
 import type { ForgeConfig } from '../config/types';
 import type { ForgeHostFacade } from '../sidebar/ForgeHostFacade';
+import type { SidebarProvider } from '../sidebar/SidebarProvider';
 import type { MidTurnTellDrain } from '../agent/MidTurnTellDrain';
 import type { MidTurnDrainResult } from '../agent/MidTurnInbox';
 import type { BusTurnEnd } from '../agentMesh/bus/agentInbox';
@@ -282,6 +283,12 @@ export function setupAgentMessaging(
       getRemoteRuntime,
       rememberClaudeReopen: (sessionId) => rememberClaudeReopen(context.workspaceState, sessionId),
       isFocused: () => vscode.window.state.focused,
+      deliverBoardWake: (conversationId, text) =>
+        (getSidebar() as SidebarProvider)
+          .deliverChatMessage(text, conversationId)
+          .then((result) => {
+            if (result.kind === 'refused') throw new Error(result.error);
+          }),
     }),
     // Whether an inbound sender can be handed Forge's answer the moment its
     // turn ends, which is what the prompt's footer promises (finding 7).

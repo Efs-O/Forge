@@ -3,6 +3,7 @@
 import * as path from 'path';
 import { windowWorkspaceRoot as getWindowWorkspaceRoot } from '../util/WorkspacePaths';
 import { busPaths } from '../agentMesh/bus/agentBus';
+import { AgentBoardStore, agentBoardKey } from '../agentMesh/board/agentBoardStore';
 import type { AgentInbox } from '../agentMesh/bus/agentInbox';
 import { BUS_TARGET_SCAN, senderConversation } from '../agentMesh/bus/busTarget';
 import { renderBusStatus, renderBusView, renderQueuedStatus } from '../agentMesh/bus/busStatusView';
@@ -61,6 +62,7 @@ export interface AgentRouteDepsHosts {
   rememberClaudeReopen?: (sessionId: string) => Promise<void>;
   reloadWindow?(): Promise<void>;
   isFocused(): boolean;
+  deliverBoardWake?: (conversationId: string, text: string) => Promise<void>;
 }
 
 /** The window's own link holder for a session id, proven against the facade —
@@ -164,6 +166,22 @@ export function buildAgentRouteDeps(hosts: AgentRouteDepsHosts): AgentRoutesDeps
     return { ok: true as const, facade, status, id, conversation };
   };
   return {
+    agentBusEnabled: () => getConfig().agent_bus?.enabled === true,
+    deliverBoardWake: (conversationId, text) =>
+      hosts.deliverBoardWake?.(conversationId, text) ??
+      Promise.reject(new Error('chat delivery is unavailable')),
+    chatClosed: (conversationId) =>
+      getFacade()
+        .status()
+        .conversations.some(
+          (conversation) => conversation.id === conversationId && conversation.archived,
+        ),
+    board: {
+      forRoot: async (root: string) => {
+        const key = await agentBoardKey(root);
+        return new AgentBoardStore({ root: busAt().root, board: key });
+      },
+    },
     paths: busAt,
     inbox,
     pendingReplies,

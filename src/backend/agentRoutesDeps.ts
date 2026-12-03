@@ -22,6 +22,7 @@ import {
 } from '../agentMesh/links/pendingAgentReplies';
 import type { RemoteSessionActionResult } from '../remote/RemoteSessionBridge';
 import type { AgentNotifyResult } from './agentNotifyRoute';
+import type { AgentBoardStore } from '../agentMesh/board/agentBoardStore';
 
 /** What a relay, an agent relay and a steer all report: an exchange accepted,
  *  how it was delivered, and `note` for a steer that withdrew an earlier
@@ -37,6 +38,10 @@ type ReloadPreparation =
   | { ok: false; status: number; error: string };
 
 export interface AgentRoutesDeps {
+  board?: { forRoot: (root: string) => Promise<AgentBoardStore> };
+  agentBusEnabled?: () => boolean;
+  deliverBoardWake?: (conversationId: string, text: string) => Promise<void>;
+  chatClosed?: (conversationId: string) => boolean;
   paths: () => BusPaths;
   inbox: Pick<AgentInbox, 'accept' | 'cancel' | 'release'>;
   /** Only the focused Forge window may claim the shared client endpoint. */

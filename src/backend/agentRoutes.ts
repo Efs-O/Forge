@@ -23,6 +23,7 @@ import { handleAgentNotifyRoute } from './agentNotifyRoute';
 import { AgentWindowEndpointRegistry } from './agentWindowEndpointRegistry';
 import { cwdMatch } from './agentCwdMatch';
 import { sendForgeInboundMessage } from './agentForgeSendRoute';
+import { handleAgentBoardRoute } from './agentBoardRoute';
 import type { AgentRoutesDeps } from './agentRoutesDeps';
 import {
   parseAgentSender,
@@ -146,6 +147,12 @@ export class AgentRoutes {
       }
       return sendJson(res, 200, { participants });
     }
+    if (route === '/agent/board/read' || route === '/agent/board/wait-poll') {
+      if (req.method !== 'GET') return sendJson(res, 405, { error: 'GET only' });
+      const fields: Record<string, unknown> = Object.fromEntries(url.searchParams);
+      fields['sender'] = { kind: fields['kind'], sessionId: fields['sessionId'] };
+      return handleAgentBoardRoute(req, res, route, fields, this.deps);
+    }
     if (
       route === '/agent/status' ||
       route === '/agent/view' ||
@@ -160,6 +167,9 @@ export class AgentRoutes {
     if (req.method !== 'POST') return sendJson(res, 405, { error: 'POST only' });
     try {
       const fields = await readFields(req, url);
+      if (route === '/agent/board/post') {
+        return handleAgentBoardRoute(req, res, route, fields, this.deps);
+      }
       bridgeSurface()?.assertOwnerAction(parseOptionalAgentSender(fields['sender']), route);
       if (route === '/agent/ack-verdict') {
         return handleVerdictAck(res, url, fields, this.deps);

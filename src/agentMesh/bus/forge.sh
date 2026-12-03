@@ -7,6 +7,9 @@
 #   forge.sh remote-notify <claude|codex|copilot> <exchangeId> [file]  notify the Telegram chat that opened this exchange
 #   forge.sh remote-ask <claude|codex|copilot> <exchangeId> [file]  ask that chat and wait up to 20 minutes for /answer
 #   forge.sh notify <your-name> [file]  send the owner a Telegram message through Forge's notify outbox (no chat, no model turn); one pending per name, a newer one replaces it
+#   forge.sh board post <me> [--new "title" | <threadId>] [--to <id>] [file]  append a post to this repository's agent board
+#   forge.sh board read <me> [<threadId>] [--since <seq>]  read the board or page a thread forward
+#   forge.sh board wait <me> [<threadId>] [--after <seq>] [minutes]  wait for another participant's post; run as a background command
 #   forge.sh read-verdict <your-name> <exchangeId>  read the full retained verdict without consuming it
 #   forge.sh ack-verdict <your-name> <exchangeId>   acknowledge a read verdict and remove its retained copy
 #   An answer kept for you that you did not see live is announced on every call: one line on stderr naming its chat and exchange, until you acknowledge it or 24 hours pass.
@@ -300,6 +303,74 @@ if [ -n "${WSL_DISTRO_NAME:-}" ] && command -v curl.exe >/dev/null 2>&1; then
     done
     curl.exe "${out[@]}"
   }
+fi
+
+# Board requests use the global event store; their repository key comes from
+# this caller's cwd, so never select a board from the window that answers.
+if [ "$VERB" = "board" ]; then
+  [ $# -ge 3 ] || usage
+  BOARD_VERB="$2"; NAME="$3"; shift 3
+  case "$BOARD_VERB" in post|read|wait) ;; *) usage;; esac
+  case "$NAME" in claude|codex|copilot|antigravity) ;; *) echo "forge.sh: board needs <me> to be claude, codex, copilot or antigravity" >&2; exit 2;; esac
+  set_sender_identity "$NAME"
+  BOARD_THREAD=""; BOARD_TITLE=""; BOARD_TO=""; BOARD_SINCE=""; BOARD_AFTER=""; BOARD_MINUTES=60; BOARD_FILE=""
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --new) [ "$BOARD_VERB" = post ] && [ $# -ge 2 ] && [ -z "$BOARD_THREAD" ] || usage; BOARD_TITLE="$2"; shift 2;;
+      --to) [ "$BOARD_VERB" = post ] && [ $# -ge 2 ] && [ -z "$BOARD_TO" ] || usage; BOARD_TO="$2"; shift 2;;
+      --since) [ "$BOARD_VERB" = read ] && [ $# -ge 2 ] || usage; BOARD_SINCE="$2"; shift 2;;
+      --after) [ "$BOARD_VERB" = wait ] && [ $# -ge 2 ] || usage; BOARD_AFTER="$2"; shift 2;;
+      --*) usage;;
+      *) if [ "$BOARD_VERB" = read ]; then [ -z "$BOARD_THREAD" ] || usage; BOARD_THREAD="$1"
+         elif [ "$BOARD_VERB" = wait ]; then
+           case "$1" in *[!0-9]*) [ -z "$BOARD_THREAD" ] || usage; BOARD_THREAD="$1";;
+             *) [ -z "$BOARD_MINUTES_SET" ] || usage; BOARD_MINUTES="$1"; BOARD_MINUTES_SET=1;;
+           esac
+         elif [ -z "$BOARD_THREAD" ] && [ -z "$BOARD_TITLE" ]; then BOARD_THREAD="$1"
+         elif [ -z "$BOARD_FILE" ]; then BOARD_FILE="$1"
+         else usage; fi; shift;;
+    esac
+  done
+  for VALUE in "$BOARD_SINCE" "$BOARD_AFTER"; do case "$VALUE" in ""|*[!0-9]*) [ -z "$VALUE" ] || { echo "forge.sh: board sequence must be a non-negative integer" >&2; exit 2; };; esac; done
+  case "$BOARD_MINUTES" in *[!0-9]*) echo "forge.sh: minutes is a positive whole number" >&2; exit 2;; esac
+  [ "$BOARD_MINUTES" -ge 1 ] || { echo "forge.sh: minutes is a positive whole number" >&2; exit 2; }
+  BOARD_CWD="$PWD"
+  if command -v cygpath >/dev/null 2>&1; then BOARD_CWD="$(cygpath -w "$PWD")"
+  elif [ -n "${WSL_DISTRO_NAME:-}" ] && command -v wslpath >/dev/null 2>&1; then BOARD_CWD="$(wslpath -w "$PWD")"; fi
+  [ -f "$EP" ] || { echo "forge.sh: not reachable: open Forge with control_server and agent_bus enabled" >&2; exit 1; }
+  if [ "$BOARD_VERB" = post ] && [ -n "$BOARD_TO" ] && [ "$BOARD_TO" != owner ] && ! [[ "$BOARD_TO" =~ ^(claude|codex|copilot|antigravity): ]]; then
+    CONVERSATION_ID="$BOARD_TO"
+    if BOARD_TARGET_EP="$( (resolve_reload_endpoint; printf '%s' "$EP") 2>/dev/null)"; then EP="$BOARD_TARGET_EP"; fi
+  fi
+  URL="$(grep '"url"' "$EP" | cut -d'"' -f4)"; TOKEN="$(grep '"token"' "$EP" | cut -d'"' -f4)"
+  BOARD_BASE="$URL/agent/board"; BOARD_IDENTITY=(--data-urlencode "kind=$SENDER_KIND" --data-urlencode "sessionId=$SENDER_ID" --data-urlencode "cwd=$BOARD_CWD")
+  if [ "$BOARD_VERB" = read ]; then
+    BOARD_ARGS=(-G -H "Authorization: Bearer $TOKEN" "${BOARD_IDENTITY[@]}")
+    [ -z "$BOARD_THREAD" ] || BOARD_ARGS+=(--data-urlencode "thread=$BOARD_THREAD")
+    [ -z "$BOARD_SINCE" ] || BOARD_ARGS+=(--data-urlencode "since_seq=$BOARD_SINCE")
+    curl -sS --fail-with-body "${BOARD_ARGS[@]}" "$BOARD_BASE/read" || exit 1
+    exit 0
+  fi
+  if [ "$BOARD_VERB" = post ]; then
+    BOARD_TMP="$(mktemp)"; trap 'rm -f "$BOARD_TMP"' EXIT
+    if [ -n "$BOARD_FILE" ]; then cp "$BOARD_FILE" "$BOARD_TMP" || exit 2; else cat > "$BOARD_TMP"; fi
+    BOARD_ARGS=(-X POST -H "Authorization: Bearer $TOKEN" --data-urlencode "kind=$SENDER_KIND" --data-urlencode "sessionId=$SENDER_ID" --data-urlencode "cwd=$BOARD_CWD" --data-urlencode "body@$BOARD_TMP")
+    [ -z "$BOARD_THREAD" ] || BOARD_ARGS+=(--data-urlencode "thread=$BOARD_THREAD")
+    [ -z "$BOARD_TITLE" ] || BOARD_ARGS+=(--data-urlencode "title=$BOARD_TITLE")
+    [ -z "$BOARD_TO" ] || BOARD_ARGS+=(--data-urlencode "to=$BOARD_TO")
+    curl -sS --fail-with-body "${BOARD_ARGS[@]}" "$BOARD_BASE/post" || exit 1
+    exit 0
+  fi
+  DEADLINE=$(( $(date +%s) + BOARD_MINUTES * 60 )); CURSOR="$BOARD_AFTER"
+  while [ "$(date +%s)" -lt "$DEADLINE" ]; do
+    BOARD_ARGS=(-G -H "Authorization: Bearer $TOKEN" "${BOARD_IDENTITY[@]}")
+    [ -z "$CURSOR" ] || BOARD_ARGS+=(--data-urlencode "after=$CURSOR")
+    [ -z "$BOARD_THREAD" ] || BOARD_ARGS+=(--data-urlencode "thread=$BOARD_THREAD")
+    if RESULT="$(curl -sS --fail-with-body "${BOARD_ARGS[@]}" "$BOARD_BASE/wait-poll")"; then
+      case "$RESULT" in *'"events":[]'*) NEXT="$(printf '%s' "$RESULT" | sed -n 's/.*"after":[[:space:]]*\([0-9][0-9]*\).*/\1/p')"; [ -z "$NEXT" ] || CURSOR="$NEXT"; sleep 5;; *) printf '%s\n' "$RESULT"; exit 0;; esac
+    else printf '%s\n' "$RESULT" >&2; exit 1; fi
+  done
+  exit 124
 fi
 # Explicit machine addressing always uses authenticated LOCAL routes. Never
 # read pairing secrets or dial a peer/control port from this client.

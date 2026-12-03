@@ -79,6 +79,12 @@ const ROUTE_FOR_VERB: Record<
     body: `from=codex&id=x1&kind=codex&sessionId=${CODEX_SESSION}`,
     form: true,
   },
+  board: {
+    method: 'POST',
+    path: '/agent/board/post',
+    body: `kind=codex&sessionId=${CODEX_SESSION}&cwd=%2Ftmp%2Fboard&title=Route&body=first`,
+    form: true,
+  },
   reload: {
     method: 'POST',
     path: '/agent/reload',
@@ -317,7 +323,7 @@ describe('the routes a production window registers', () => {
   function hosts(): AgentRouteDepsHosts {
     return {
       getFacade: () => fakeFacade,
-      getConfig: () => ({ models: [{ name: 'alpha' }], profiles: {} }) as ForgeConfig,
+      getConfig: () => ({ models: [{ name: 'alpha' }], profiles: {}, agent_bus: { enabled: true } }) as ForgeConfig,
       workspaceRoot: workspace,
       home,
       inbox: {
@@ -462,6 +468,46 @@ describe('the routes a production window registers', () => {
     const ack = await call('ack-verdict', ROUTE_FOR_VERB['ack-verdict']!);
     expect(ack.status).toBe(200);
     expect(fs.existsSync(verdictArtifactPath(paths.root, 'x1'))).toBe(false);
+  });
+
+  it('serves board read and wait-poll from the repository cwd', async () => {
+    for (const route of ['read', 'wait-poll']) {
+      const response = await fetch(
+        `${base}/agent/board/${route}?kind=codex&sessionId=${CODEX_SESSION}&cwd=%2Ftmp%2Fboard`,
+        { headers: { Authorization: `Bearer ${token}` } },
+      );
+      expect(response.status).toBe(200);
+    }
+  });
+
+  it('refuses owner identities on CLI board routes', async () => {
+    const response = await fetch(`${base}/agent/board/post`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/x-www-form-urlencoded',
+      },
+      body: 'kind=owner&sessionId=owner&cwd=%2Ftmp%2Fboard&title=Nope&body=x',
+    });
+    expect(response.status).toBe(400);
+  });
+
+  it('answers 404 for board routes while agent_bus is disabled', async () => {
+    routes.dispose();
+    routes = new AgentRoutes(
+      buildAgentRouteDeps({
+        ...hosts(),
+        getConfig: () => ({ agent_bus: { enabled: false } }) as ForgeConfig,
+      }),
+    );
+    routes.setEnabled(true);
+    routes.onListening(base);
+    token = routes.token;
+    const response = await fetch(
+      `${base}/agent/board/read?kind=codex&sessionId=${CODEX_SESSION}&cwd=%2Ftmp%2Fboard`,
+      { headers: { Authorization: `Bearer ${token}` } },
+    );
+    expect(response.status).toBe(404);
   });
 
   // A reply route a newer agent message supersedes has to say whose later
