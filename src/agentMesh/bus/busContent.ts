@@ -15,17 +15,8 @@ import { INBOX_CAP } from './agentInbox';
 /** Longest text a single message into Forge may carry. */
 export const MAX_INBOUND_CHARS = 16_000;
 
-/**
- * The client any agent with bash uses to reach Forge. Bash, because Claude
- * Code on Windows already requires Git Bash. It reads the endpoint written by
- * the running Forge; a reply falls back to the outbox file Forge polls, so an
- * answer still lands when the endpoint is off.
- *
- * The script is a real file (./forge.sh), bundled as text. It used to be a
- * String.raw template here, where bash's `${1:-}` is a template interpolation:
- * that trap cost the local agent five failed type-check rounds
- * (docs/plans/MESH_RUN_1_FINDINGS.md, F1). CRs are stripped because a bash
- * script checked out with CRLF fails on `$'\r'`.
+/** Shared Bash client for reaching Forge; replies fall back to the polled outbox when its endpoint is off.
+ * Keep `forge.sh` as a bundled file and strip CRs so CRLF checkouts run in Bash.
  */
 export const CLIENT_SCRIPT = clientScriptSource.replace(/\r\n/g, '\n');
 

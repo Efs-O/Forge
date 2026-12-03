@@ -11,23 +11,9 @@ import {
 import type { SidebarRuntime, ConversationRuntime } from '../../sidebar/conversation/sessionTypes';
 import { isUntitled } from '../../chat/conversationTitle';
 
-/**
- * Where an inbound `forge.sh` message lands, and which link it uses.
- *
- * One agent session may now be linked to several Forge chats
- * (docs/plans/V1_FINISH_PLAN.md lane 4 phase 5), so this file decides between
- * chats rather than between "linked" and "not linked":
- * - `say` with no `--to` goes to the chat the session last addressed.
- * - `--to <id>` is legal for any chat already linked to this session, and for
- *   an open chat that holds no link of this kind (that one gets linked). A chat
- *   whose link of this kind names a different session is still refused.
- * - `--new` adds a chat to the set instead of moving the link, so the chat the
- *   session was addressing keeps its link and stays reachable with `--to`.
- *
- * The index in `chatAgentLinks.ts` is process-wide, so the current chat may
- * belong to another window: every choice here is proven against this window's
- * own chat list, and the newest chat this window holds is used when the current
- * one is not here.
+/** Route inbound messages among chats linked to an agent session.
+ * Default targets the last addressed chat; `--to` may use or link an unlinked chat, but refuses conflicts.
+ * `--new` adds a link. Resolve choices against this window's chat list, not the process-wide index alone.
  */
 export interface InboundAgentSelection {
   conversationId?: string;

@@ -1,19 +1,6 @@
-/**
- * The delivery state machine (AGENT_MESH_PLAN §2). Replaces v1's single
- * "delivered", which recorded a fire-and-forget `codex queue` exit 0 as if the
- * message had been processed.
- *
- *   created → accepted → observed → started → completed
- *                ↘ rejected      ↘ timeout / stalled / cancelled / unknown
- *
- * A transport exit code may advance a state **only** to `accepted`. `started`
- * and `completed` are reported by an owned session that observes the turn
- * directly; a user-opened session honestly stays at `accepted` (or `observed`)
- * until a verdict appears.
- *
- * This module is pure: it knows the states and the legal transitions, and how
- * to derive the latest state of an exchange from its event stream. It does not
- * touch the filesystem — the exchange log (exchangeLog.ts) is the writer.
+/** Delivery progresses through `created → accepted → observed → started → completed` or a terminal failure.
+ * A transport exit may advance only to `accepted`; owned sessions report `started` and `completed`.
+ * Pure transition logic; `exchangeLog.ts` owns persistence.
  */
 
 export type ExchangeState =
@@ -79,18 +66,8 @@ export function canTransition(from: ExchangeState, to: ExchangeState): boolean {
   return TRANSITIONS[from]?.includes(to) ?? false;
 }
 
-/**
- * Derive the latest state of one exchange from its (ordered) events, skipping
- * duplicate event ids. Returns undefined when the exchange has no events.
- *
- * The log is append-only and never rewritten, so "latest state" is always
- * derived by reading — this is the single place that rule is implemented.
- *
- * F-03: once an exchange reaches a TERMINAL state, it stays there. A late
- * event after a terminal (a verdict that arrives after the non-terminal
- * deadline wrote `timeout`, a duplicate completion) is an ORPHAN, not a new
- * completion — deriving "last event wins" would let a late `completed` flip a
- * `timeout` back to success. So derivation stops at the first terminal state.
+/** Derive state from ordered events, skipping duplicate ids; return undefined without events.
+ * Terminal states are final: ignore late events so timeout cannot become success.
  */
 export function deriveLatestState(
   events: ReadonlyArray<{ state: ExchangeState; eventId: string }>,

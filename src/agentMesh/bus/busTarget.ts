@@ -44,17 +44,8 @@ export function senderConversation(
   return undefined;
 }
 
-/**
- * The chat a bus message without `--new` belongs in
- * (docs/plans/AGENT_BUS_CHAT_AFFINITY_PLAN.md): the most recently updated open
- * conversation already holding a prompt from `from`, else the active one.
- *
- * "The active tab" alone sent a sender's follow-up wherever the user happened
- * to be looking — after a reload or another sender's `--new`, a different chat.
- * Derived from the conversations on every call, so nothing is stored and a
- * reload cannot lose it. A prompt counts once answered (`recentExchanges`).
- * Archived (closed) tabs are skipped: closing one is the user saying stop
- * routing there.
+/** Route to the most recently updated open conversation already addressed by the sender, else active.
+ * Recompute from current conversations; skip archived chats and count answered prompts.
  */
 export function busTargetConversation(
   from: string | undefined,

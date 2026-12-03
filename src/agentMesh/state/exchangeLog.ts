@@ -7,20 +7,9 @@ import { acquireLock, releaseLock } from './lock';
 import { writeFileAtomicSync } from '../../util/atomicWrite';
 import { canTransition, deriveLatestState, isTerminal, type ExchangeState } from './deliveryState';
 
-/**
- * The exchange board's durable store (AGENT_MESH_PLAN §3, M1, M8).
- *
- * `exchanges.jsonl` is an append-only **event** log. It is never rewritten in
- * place; the latest state of an exchange is always *derived* by reading.
- * Compaction removes **whole terminal exchanges** (all their events leave
- * together) and never a lone transition or a non-terminal exchange.
- *
- * Multi-window (M1): every window is its own process and all share the bus
- * folder, so the log has several writers **across processes**. Every write —
- * append and compaction — takes one interprocess lock (`exchanges.lock`,
- * O_EXCL, holding the holder's `{pid, startedAt}`). Inside a window, writes
- * still serialize through an in-process queue. A lock is stale only when its
- * holder host is proven dead; age alone never makes it stale.
+/** Durable append-only exchange event log; derive current state by reading it.
+ * Compact only whole terminal exchanges. Serialize writes in-process and across processes.
+ * A lock is stale only when its holder is proven dead; age alone is insufficient.
  */
 
 export interface ExchangeEvent {
@@ -179,17 +168,8 @@ export function latestStates(events: readonly ExchangeEvent[]): Map<string, Exch
 // Append
 // ---------------------------------------------------------------------------
 
-/**
- * Append one event under the in-process queue and the interprocess lock.
- * `seq` is assigned from the current log length (recomputed under the lock so
- * two processes cannot mint the same seq).
- *
- * F-03: the transition is validated against the exchange's current derived
- * state before it is recorded. An illegal transition (e.g. a late `completed`
- * after a terminal `timeout`) is REJECTED — not appended — so the board can
- * never report a success for an exchange that already timed out. A brand-new
- * exchange has no prior state, so its first event is checked from the implicit
- * `created` state.
+/** Append under both write locks and assign `seq` from log length inside the lock.
+ * Validate against derived state and reject illegal transitions; new exchanges start at `created`.
  */
 export function appendEvent(
   paths: ExchangeLogPaths,

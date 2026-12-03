@@ -24,16 +24,8 @@ export interface NoteFileRecord {
 
 const REGISTRY_VERSION = 1;
 
-/**
- * The shape a registry entry has to carry before any reader will use the file.
- *
- * `note-files.json` is written by every VS Code window on this machine, and the
- * one that reads it may be another Forge build — or the uninstall script, run
- * with no extension host after an update. So the record is validated, not cast:
- * a file that parses as JSON but holds a `created` of `"yes"`, a `path` of a
- * number, or an `exclude` half-written by a crash, is read exactly like one that
- * is not JSON at all — no registry, and the next install rebuilds it. Unknown
- * keys are allowed and dropped; they belong to the build that wrote them.
+/** Validate entries because another Forge window/build or uninstall script may read the registry.
+ * Malformed data yields no registry; tolerate and drop unknown fields.
  */
 const NoteExcludeSchema = z.object({ file: z.string(), line: z.string() });
 
@@ -110,25 +102,8 @@ export function readNoteFiles(registryPath: string): NoteFileRecord[] {
  *  Forge would act on, so they are not recorded. */
 const RECORDED_STATUSES = new Set(['created', 'appended', 'replaced', 'unchanged']);
 
-/**
- * Add this install's files to the registry.
- *
- * `created` is what a later removal is allowed to act on, and it is only ever
- * set by the run that made the file: a later `appended`/`replaced`/`unchanged`
- * for the same path keeps the `created: true` already recorded, so an
- * `AGENTS.md` Forge created is still deletable after a refresh touched it. The
- * same holds for `exclude`: a run that did not need to write the line (because
- * git already ignores the file) keeps the line the earlier run recorded, so
- * there is always exactly one owner of the pattern to take it out again.
- *
- * Returns why the registry write failed, or undefined when it was written (or
- * needed no write). The caller reports it: this module also runs in the
- * uninstall bundle, which may not import the vscode-bound logger.
- *
- * `retryBudgetMs` shortens the rename-retry window of this one write. Production
- * passes nothing and keeps the writer's 2.5 s; a caller that only needs to prove
- * the registry can fail to be written passes a short budget so the failure path
- * is not a 2.5 s wait.
+/** Register files and preserve each file's original `created` and exclude ownership flags.
+ * Return write failure for the caller to report; `retryBudgetMs` bounds this write's retry window.
  */
 export function recordNoteFiles(
   registryPath: string,
@@ -185,18 +160,8 @@ export interface NoteRemovalResult {
   reason?: string;
 }
 
-/**
- * Take Forge's section out of one file, or delete one skill folder.
- *
- * Deleting is the narrow case: only a file Forge created, holding nothing but
- * Forge's text, goes away. Everything else is a rewrite of the same file, and a
- * file that never had a marker is not opened for writing at all.
- *
- * A folder is the other narrow case. `agentSkillInstall.ts` records the skill
- * folders it copies into `~/.claude/skills/` and `~/.agents/skills/`, and a
- * folder that carries its `.forge-managed` marker is Forge's to delete whole. A
- * folder without the marker is somebody else's — the owner's, or another tool's —
- * so it falls through to the non-file branch below, which never writes.
+/** Remove only Forge-owned text or skill folders marked `.forge-managed`.
+ * Preserve user content and never write a file without a Forge marker.
  */
 export function removeNoteFromFile(filePath: string, created: boolean): NoteRemovalResult {
   try {
@@ -314,16 +279,8 @@ function withExcludeRemovals(
   });
 }
 
-/**
- * Remove Forge's section from the instruction files of these workspace roots.
- *
- * `created` comes from the registry, so an unrecorded file — one written by an
- * older Forge that had no registry, or by another tool entirely — loses its
- * section but keeps its file. A file that is not here is a `none`, which is just
- * as spent: the workspace is clean either way.
- *
- * `retryBudgetMs` reaches only the registry rewrite at the end; production
- * passes nothing and keeps the writer's 2.5 s rename-retry budget.
+/** Remove Forge sections from workspace instructions; delete only files the registry says Forge created.
+ * `retryBudgetMs` applies only to the final registry rewrite.
  */
 export function removeWorkspaceAgentNotes(
   roots: readonly string[],
@@ -347,16 +304,8 @@ export function removeWorkspaceAgentNotes(
   ];
 }
 
-/**
- * Remove Forge's section from every file the registry names — the uninstall
- * path, which is the only one that reaches the user-wide copies.
- *
- * A file Forge could not touch (a symlink, a permission it was not given) stays
- * in the registry with its reason, so the next uninstall — or a human reading
- * the file — can see what is still outstanding.
- *
- * `retryBudgetMs` reaches only the registry rewrite at the end; `runUninstall`
- * passes nothing, so a real uninstall keeps the writer's 2.5 s budget.
+/** Remove Forge sections from registered files, including user-wide copies.
+ * Keep inaccessible files in the registry with their refusal reason; budget applies only to registry rewrite.
  */
 export function removeRecordedAgentNotes(
   registryPath: string,

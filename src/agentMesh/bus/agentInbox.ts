@@ -242,39 +242,16 @@ export class AgentInbox {
     return this.midTurn.release(this.queue, id, hostOptions, () => this.scheduleScan());
   }
 
-  /**
-   * The chat `from`'s next accepted-but-not-yet-started message will run in:
-   * the one it was routed into when it was accepted, or undefined when that
-   * message is a `--new` one, which has no chat until it starts (and undefined
-   * when `from` has nothing queued).
-   *
-   * The read routes need this because an accepted message is not an exchange
-   * yet: `status` and `view` resolved a sender only from recorded exchanges and
-   * chat titles, so a sender's very first message — the one that earned the
-   * 202 it is waiting on — answered `no chat holds a message`, and
-   * `forge.sh wait` gave up on a queue it had been told existed (audit F3).
-   * The first match is the message the queue takes first, so a `--new` message
-   * ahead of a routed one reports no chat even though a later message names one.
+  /** Return the target chat for the sender's next accepted, unstarted message.
+   * Preserve queue order; `--new` and senders with no queued message have no target yet.
    */
   queuedTargetConversation(from: string): string | undefined {
     return this.queue.find((item) => item.from === from)?.options?.targetConversationId;
   }
 
-  /**
-   * Take the messages waiting on `conversationId` for its running turn's next
-   * tool-round gap. Waiting for the turn to end starved a long agentic turn:
-   * a refactor ran for hours as one turn and a message sat queued throughout,
-   * while a Telegram or typed message reached it at the next round. A steer,
-   * `--new` or `--model` message still needs a turn of its own and keeps
-   * waiting, and a held message waits for its release. An unattended
-   * message (the peer job relay) joins only a running turn that is itself unattended under the same
-   * job identity (both without a job, or the same `jobId`): merged into an
-   * attended turn, a dangerous tool would raise an approval card nobody
-   * answers, and merged into another job's turn it would run under that job's
-   * allow rules. A claimed sender carries its options so its pending reply can
-   * start here and settle when this chat's request chain ends. `targetOf`
-   * resolves the chat a message belongs in; `runningTurn` is that chat's
-   * unattended state.
+  /** Take eligible messages at the running turn's next tool-round gap.
+   * Steer, `--new`, `--model`, and held messages wait; unattended messages join only a matching unattended job.
+   * Preserve sender options so pending replies settle when the request chain ends.
    */
   claimMidTurn(
     conversationId: string,

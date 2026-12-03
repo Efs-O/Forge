@@ -80,17 +80,8 @@ export function createAdmissionReceiptWaiter(): AdmissionReceiptWaiter {
   return new Waiter();
 }
 
-/**
- * A bus turn that ended without ever reaching the accurate startup hook never
- * admitted its prompt, so a sender waiting on this message gets the receiving
- * window's own reason now rather than `pending` at the bound. Every terminal
- * non-success counts, not just `failed`: a Stop that landed during backend
- * start, or an interrupt that pre-empted the turn before it committed, is a
- * turn that never started, and answering it `pending` would tell the sender a
- * late start is still possible when the window already knows it is not.
- *
- * A turn that ended AFTER admitting has already answered `admitted` once, and
- * this cannot rewrite it — the waiter keeps the first receipt.
+/** Convert terminal non-success before admission into the receiving window's precise refusal.
+ * Never rewrite an existing `admitted` receipt; the waiter keeps its first result.
  */
 export function settleAdmissionFailure(
   settle: AdmissionSettle | undefined,

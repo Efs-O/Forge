@@ -5,20 +5,8 @@ import { isProcessAlive } from '../../util/processLiveness';
 
 const execFileAsync = promisify(execFile);
 
-/**
- * Host identity for the agent mesh (AGENT_MESH_PLAN M1/M2).
- *
- * "Forge" is not one process: every VS Code window runs its own extension host
- * and all of them share `~/.forge/agent-bus/`. A durable record (an ownership
- * entry, a creation claim, the exchanges lock) names the host that wrote it as
- * `{pid, startedAt}`. A record is stale *only* when that host is proven dead —
- * the pid is gone, or the pid is alive but its OS start time no longer matches
- * (the pid was recycled). **Age alone never makes a record stale**, so a slow
- * but live holder is never raced into a duplicate.
- *
- * `startedAt` is the OS process start time in epoch milliseconds, so it is
- * comparable across hosts and across the two places it is read (the host that
- * wrote the record, and the host that later checks it).
+/** Identify a host by pid and OS process start time to detect pid reuse across windows.
+ * A durable record is stale only when the process is proven dead; age alone never expires it.
  */
 
 export interface HostId {

@@ -11,21 +11,9 @@ import { processIsAlive } from '../bus/windowEndpoints';
 
 const activeRecoveries = new Set<string>();
 
-/**
- * The durable record of ONE logical settlement of several inbound replies.
- *
- * A reply to a linked agent session is settled one exchange at a time, and the
- * answer every member of a settlement carries is the same text. When a window
- * claimed seventeen messages into one turn and died after finishing the third,
- * the fourteen that were still `running` came back as "Forge restarted before
- * answering" — the answer they were owed existed nowhere but in memory. So a
- * settlement writes this file, whole, before it touches a single member, and
- * recovery replays it into individual verdicts. It is the only authority for
- * "which exchanges settled together"; matching answer text across chats would
- * merge two turns that happened to say the same thing.
- *
- * The file lives beside the pending-reply records it covers and under the same
- * owner: `reply-cohorts/<cohort id>.json`, one whole snapshot per write.
+/** Durable record for one logical settlement of several inbound replies.
+ * Write the cohort before updating members; recovery replays it into individual verdicts.
+ * The cohort id, not matching answer text, defines which exchanges settled together.
  */
 
 export const REPLY_COHORT_DIR_NAME = 'reply-cohorts';

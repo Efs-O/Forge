@@ -347,18 +347,8 @@ export function makeAgentReplyLifecycle(options: {
   });
   return {
     ...handlers,
-    /**
-     * Settle the claimed exchanges of one finished turn together.
-     *
-     * Every one of them carries the same answer, so the old way — settle each
-     * on its own — sent the sender that same text N times (17 messages, 17
-     * payloads, 5.4 seconds apart) and left each member's durability to its own
-     * record. This groups them by exact workspace, chat, sender kind and sender
-     * session, writes one cohort snapshot that recovery can replay, persists
-     * every member's own verdict before anything is delivered, and then makes
-     * one live send for the group. The chat's own primary request still answers
-     * on its own route, so the bound this settles to is two payloads, not N.
-     * A group of one keeps the single-exchange contract unchanged.
+    /** Settle claimed exchanges by exact workspace, chat, sender kind, and sender session.
+     * Persist a replayable cohort and every member's verdict before one live send; singleton groups remain valid.
      */
     onAgentTurnsFinished: async (
       turns: readonly SettlementTurn[],

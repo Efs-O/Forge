@@ -109,17 +109,8 @@ export function countAgentMeshSections(content: string): number {
   return locateSections(content).length;
 }
 
-/**
- * Put the note in one file without touching anything else in it.
- *
- * `existing` is undefined when the file does not exist. The line ending of the
- * existing file is preserved: a CRLF `AGENTS.md` is a Windows file its owner
- * committed, and rewriting every line of it to LF to insert one section would
- * show up as a whole-file diff.
- *
- * When the document holds more than one section (a hand-made copy, or a paste
- * of the same note), the first is replaced in place and the rest are dropped:
- * the invariant is one section, and everything outside a section is the user's.
+/** Insert or replace one marked note while preserving line endings and outside content.
+ * Replace the first section and remove duplicates; user text outside markers is untouched.
  */
 export function applyAgentMeshNote(
   existing: string | undefined,
@@ -181,21 +172,9 @@ function dropSeparatorBlankLine(text: string): string {
   return text.endsWith('\r\n') ? text.slice(0, -2) : text.slice(0, -1);
 }
 
-/**
- * Take Forge's section (or every copy of it) out of a file, leaving everything
- * outside the markers byte-for-byte as it was, in the file's own line endings.
- *
- * Unlike `locateSections`, this refuses to guess: a start marker with no end
- * after it, or an end marker outside every start…end pair, answers
- * `lone-marker` and hands the content back untouched. A half-deleted section
- * may have taken the end of the user's text with it, and a removal that
- * swallowed the rest of the file on that guess would destroy content Forge was
- * never given — so the owner gets the lone marker and decides.
- *
- * Each section goes with the one EOL that follows it, and with the blank line
- * `applyAgentMeshNote` added before it when it appended. That is what makes
- * `removeAgentMeshSections(applyAgentMeshNote(x, note).content).content` give
- * `x` back exactly, which is the guarantee the mesh-off removal is judged by.
+/** Remove marked sections while preserving outside bytes and original line endings.
+ * Refuse malformed marker pairs and leave content untouched rather than risk deleting user text.
+ * Remove only the EOL and separator added by `applyAgentMeshNote`.
  */
 export function removeAgentMeshSections(content: string): {
   status: AgentMeshNoteRemoveStatus;
@@ -260,25 +239,8 @@ export interface AgentNoteTarget {
   write: 'section' | 'import';
 }
 
-/**
- * Which files the note goes into, given what already exists in one root.
- *
- * Claude Code reads `CLAUDE.md`, and since v2.1.277 reads `AGENTS.md` only when
- * no `CLAUDE.md` is in scope — so a note in `AGENTS.md` alone is invisible to a
- * Claude Code session in a repository that has a `CLAUDE.md`. Codex and Copilot
- * read `AGENTS.md`. So `AGENTS.md` always takes the section (it is created when
- * missing, which is what Codex reads), and an existing `CLAUDE.md` takes it too,
- * because that is the file its agent actually reads.
- *
- * A `CLAUDE.md` that does not exist is created holding only `@AGENTS.md`: the
- * import reaches the section sitting in `AGENTS.md`, and a second copy of the
- * 9 KB body in the same file would double Claude's context for nothing. An
- * existing `CLAUDE.md` that already carries that line is left completely alone
- * — it gets the note through its own import, and appending a section to it
- * would duplicate the text.
- *
- * `claudeHasImportLine` is whether an existing `CLAUDE.md` holds that line
- * (`hasAgentsMdImportLine`); it means nothing when there is no `CLAUDE.md`.
+/** Put the note in `AGENTS.md` and in an existing `CLAUDE.md` unless it imports AGENTS.md.
+ * Create missing `CLAUDE.md` as only `@AGENTS.md` to avoid duplicate note text.
  */
 export function agentNoteTargetFiles(
   existingNames: readonly string[],

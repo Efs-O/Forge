@@ -1,18 +1,5 @@
-/**
- * One Forge window talking to another window's agent-bus server.
- *
- * Every call is bounded and cancellable, because a chat that asks a neighbour a
- * question must not be the thing the owner is waiting on: one deadline covers
- * connect through the last byte of the answer (a socket timeout alone measures
- * inactivity, and a response that trickles in keeps that socket alive forever),
- * and the turn's abort signal destroys the request mid-flight. A window that
- * does not answer is an answer of its own — the caller reports it and moves on.
- *
- * The answer distinguishes two failures that look alike and mean the opposite:
- * a connection that never carried the message (the caller knows nothing was
- * queued and may retry freely) and an answer lost after the bytes left (the
- * message may well be queued over there, so the caller keeps its counters and
- * says not to resend). Getting that wrong costs the owner a second paid turn.
+/** Bound each peer request with one deadline and the turn's abort signal.
+ * Distinguish pre-send failure (safe to retry) from lost response after send (do not resend).
  */
 import * as http from 'http';
 import { z } from 'zod';

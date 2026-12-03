@@ -105,19 +105,8 @@ export function makeAgentToAgentRelay(
     );
 }
 
-/**
- * `forge.sh steer <name> <agent>` — "withdraw what I asked before, ask this
- * instead". The old request is this chat's in-flight relay to that agent: its
- * ask signal is aborted, which ends a Forge-run Codex or Claude turn (the CLI
- * process Forge started is terminated, and a warm app-server turn receives
- * `turn/interrupt` through that same signal). The exchange is recorded
- * `cancelled` so the log does not go on reading as work that will still
- * happen.
- *
- * Forge cannot interrupt an agent it does not run: a message already queued
- * into someone's own open Claude or Codex session is out of its hands, so the
- * answer says plainly that the earlier request was withdrawn and may still be
- * running, rather than claiming an interruption Forge did not cause.
+/** Abort this chat's in-flight Forge-run relay and record it as `cancelled`.
+ * An externally owned CLI session may still run; report withdrawal without claiming interruption.
  */
 export function makeAgentToAgentSteer(
   getFacade: () => ForgeHostFacade,

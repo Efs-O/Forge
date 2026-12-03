@@ -146,20 +146,8 @@ interface ExchangeFacts {
   latestVerdictSeq: number;
 }
 
-/**
- * The answers that are waiting for a session: retained on disk, recorded as
- * this session's, last word says retained rather than delivered, and less than
- * 24 hours old. Everything in this file's folder and the exchange log beside
- * it, so it lives here: `retainVerdict` writes the artifact, `authorizeRecipient`
- * already joins it with the log, and nothing else may grow a second opinion
- * about what "unread" means.
- *
- * `senderSessionId` names the session to report to; `undefined` means every
- * session, which is what a window starting up needs before it can work out
- * which of them it holds a link for (it filters the result by its own links).
- * An exchange no `accepted` row attributed to any session is never listed —
- * there is nobody to announce to, and guessing from the alias would announce
- * to the wrong Claude session of three.
+/** List retained, undelivered verdicts under 24 hours old, joined with their exchange records.
+ * Filter by sender session when provided; omit exchanges with no accepted session attribution.
  */
 export function waitingVerdictsForSession(
   root: string,

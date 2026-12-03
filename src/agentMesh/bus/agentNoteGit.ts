@@ -129,17 +129,8 @@ function hasGitEntry(start: string): boolean {
   }
 }
 
-/**
- * Ask git about `<root>/<name>`: is it tracked, ignored, neither, or is this not
- * a repository at all?
- *
- * `rev-parse --show-toplevel` is the repository question, so a folder outside
- * any clone gets `outside-repo` and the writer behaves exactly as it did before
- * this rule. `ls-files --error-unmatch` is the tracked question (exit 0 is the
- * only yes: a file that does not exist simply is not tracked). `check-ignore -q`
- * is the ignore question, and its two answers are the only ones it has: exit 0
- * ignored, exit 1 not. Any other exit, like a git that would not start, is an
- * answer Forge is not allowed to guess at.
+/** Classify `<root>/<name>` as tracked, ignored, untracked, or outside a repository using git.
+ * Treat unexpected git failures as errors; never guess their classification.
  */
 export function classifyNoteTarget(root: string, name: string): NoteGitClassification {
   const top = runGit(root, ['rev-parse', '--show-toplevel']);
@@ -156,22 +147,8 @@ export function classifyNoteTarget(root: string, name: string): NoteGitClassific
   return { gitFailed: ignored.failed ?? `git check-ignore exited ${ignored.status}` };
 }
 
-/**
- * Where Forge's exclude line for `<root>/<name>` lives, and what it is.
- *
- * `--git-path info/exclude` is the whole trick for a linked worktree: it answers
- * with that worktree's own file, under `.git/worktrees/<name>/`, so the note
- * file is ignored where it was created and the main checkout is left alone.
- *
- * `--show-prefix` is git's own answer to "where is this folder inside the
- * repository", which is all a pattern like `/pkg/AGENTS.md` is asking — a
- * workspace opened at `<repo>/pkg` needs `/pkg/AGENTS.md`, not `/AGENTS.md`.
- * Computing it in Node from `--show-toplevel` is the same question answered
- * worse: a temporary folder on Windows arrives from `os.tmpdir()` in its 8.3
- * short form (`EFSOOF~1`) while git answers the long one, and two spellings of
- * one path have no common prefix to make a pattern out of. The answer is then
- * `../../../../../../../../…`, and git quietly ignores a pattern that escapes
- * the repository, which is how a note file ends up in `git status` anyway.
+/** Use `git --git-path info/exclude` so linked worktrees ignore notes in their own checkout.
+ * Use `git --show-prefix` for repository-relative patterns; Node path spellings can differ on Windows.
  */
 export function excludeTarget(root: string, name: string): NoteExcludeTarget {
   const prefix = gitOutput(root, ['rev-parse', '--show-prefix']);
