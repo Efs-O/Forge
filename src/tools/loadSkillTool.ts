@@ -1,16 +1,4 @@
-/**
- * `load_skill` (plan §2.3, lane F2): the only way a model opens a skill.
- *
- * Eager and ungrouped, like `ask_user`: a skill the model cannot see it cannot
- * ask for, and the catalog line is already paid for on every turn, so a tool that
- * only appeared after a group load would make half the catalog unreachable.
- *
- * The result is a tool result, not prompt text — that is the plan's point: a skill
- * costs nothing until the model actually asks for it. What it returns is the
- * `SKILL.md` body plus the real paths of its scripts and references, and nothing
- * else: `config.json` (the skill's own machine-specific settings) is named but
- * never read, because the scripts consume it and the model does not.
- */
+/** Eager entry point for opening a catalogued skill; returns its `SKILL.md` and resource paths but never reads machine-specific `config.json`. */
 import type { RegisteredTool } from './ToolRegistry';
 import { MAX_READ_FILE_CHARS, capResultText } from './resultCap';
 import { SKILL_ROOT_LABELS, type SkillEntry } from '../skills/discover';

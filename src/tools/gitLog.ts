@@ -1,26 +1,8 @@
-/**
- * `git log` (and `git show`) argument construction, and log output framing.
- *
- * The log operation used to go through the VS Code Git extension's `repo.log()`, which
- * meant the tool did nothing at all in a workspace where that extension was
- * unavailable while status beside it worked. Running git directly needs
- * two things the extension gave for free, so they live here rather than inline
- * in the tool: argument validation, and a record framing that cannot be
- * confused by commit message content.
- */
+/** Builds `git log`/`git show` arguments and frames records for direct CLI output. */
 
 const MAX_ENTRIES_LIMIT = 500;
 
-/**
- * Fields are newline-separated and commits are NUL-separated (`-z`).
- *
- * The obvious alternative — a control character such as `\x1f` between fields —
- * is not safe: nothing stops a commit message containing one. Here the three
- * fixed fields (hash, author name, author date) cannot themselves contain a
- * newline, and the free-form body is last, so the first three lines of a record
- * are unambiguous no matter what the message holds. NUL cannot appear in a
- * commit object, so the record boundary is unambiguous too.
- */
+/** Uses newline-separated fixed fields and NUL-separated commits; NUL cannot appear in a commit object, so message text cannot confuse record boundaries. */
 const FORMAT = '--format=%H%n%an%n%aI%n%B';
 
 interface GitLogEntry {

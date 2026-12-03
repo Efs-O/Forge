@@ -1,16 +1,4 @@
-/**
- * `format_file`, and the two questions its result used to skip.
- *
- * The lab's student ran it on a file `npx prettier --check` had already passed,
- * and the editor's formatter rewrote 165 lines; the result said `Formatted: a.ts`
- * and the run carried on building on it. The tool could not have answered either
- * of the questions that mattered — WHICH formatter ran, and HOW MUCH it changed —
- * so it did not ask itself. Now: prefer the formatter the project itself chose,
- * and name the formatter and the line count on every path that changes a file.
- *
- * Split out of `fileEditTools.ts` (move_file, delete_file, format_file,
- * rename_symbol) because this one carries a formatter lookup of its own.
- */
+/** Formats files with the project's configured formatter when available and reports the formatter and line count on every changed-file result. */
 import * as fs from 'fs';
 import * as path from 'path';
 import { execFile } from 'child_process';
@@ -25,16 +13,7 @@ const FORMATTER_TIMEOUT_MS = 60_000;
 /** A rewrite bigger than this, in lines, gets said out loud. */
 const LARGE_REWRITE_LINES = 40;
 
-/**
- * Formatting options for a document we deliberately do not open in an editor.
- *
- * A visible editor already carries VS Code's *resolved* options (including the
- * result of `editor.detectIndentation`), so we reuse them when one happens to
- * exist — without activating it. Otherwise we read the document- and
- * language-scoped configuration. `detectIndentation` cannot be honoured without
- * an editor, so the configured values are used as-is; that is stated here
- * rather than hidden behind hardcoded defaults.
- */
+/** Reuses resolved options from an already-visible editor; otherwise reads document- and language-scoped config without activating an editor. */
 export function resolveFormattingOptions(doc: vscode.TextDocument): vscode.FormattingOptions {
   const visible = vscode.window.visibleTextEditors.find(
     (e) => e.document.uri.fsPath === doc.uri.fsPath,
@@ -158,15 +137,7 @@ function withNote(text: string, note?: string): string {
   return note ? `${text}\n${note}` : text;
 }
 
-/**
- * The one result sentence for "the formatter ran", built from the two facts the
- * old result left out. Every formatter path returns through here, so no path can
- * claim success without naming what it used and what it cost.
- *
- * The byte comparison comes first and decides "nothing changed": a line diff
- * cannot see a formatter that only added the missing trailing newline, and a
- * file too large to diff would otherwise be reported as formatted when it was not.
- */
+/** Reports the formatter and change size from one shared result path; byte comparison detects changes a line diff or size cap could miss. */
 function describeChange(
   filePath: string,
   before: string,
@@ -306,14 +277,7 @@ export function makeFormatFileTool(extraRoots: () => readonly string[] = () => [
   };
 }
 
-/**
- * The editor's formatter, with every refusal it can produce named. Extracted from
- * the handler so the project-formatter branch above can fall into it with a
- * `reason` explaining why Forge did not use the project's own tool. The reason
- * is composed into the sentence only for the outcome it describes: claiming the
- * editor's formatter "answered instead" when it, too, never answered would be
- * the same overclaim this tool exists to stop.
- */
+/** Uses the editor formatter when selected; includes the project-formatter fallback reason only in outcomes where it applies. */
 async function formatWithEditorProvider(
   doc: vscode.TextDocument,
   filePath: string,

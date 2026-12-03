@@ -1,16 +1,4 @@
-/**
- * The diagnostics half of `code_intel`: what the language service has already
- * recorded about a file, printed the one way Forge prints it.
- *
- * Split out of `lspTools.ts` on 2026-11-24
- * (`docs/plans/LSP_TOOLS_SPLIT_PLAN.md`, Seam 1). Nothing in this file asks a
- * provider about a symbol — it reads `vscode.languages.getDiagnostics`, and for
- * a cold file waits for a fresh check through `withDiagnosticsReady`.
- * `formatDiagnosticLine` is the single owner of the
- * `path:line: severity code: message` spelling, called by the handler below and
- * by `editDiagnosticsNotes.ts`, so the same problem cannot reach a model
- * written two ways.
- */
+/** Reads recorded diagnostics, waiting for a fresh result when needed; `formatDiagnosticLine` owns the shared output format. */
 import * as vscode from 'vscode';
 import type { RegisteredTool } from './ToolRegistry';
 import { resolveWorkspaceUri } from '../util/WorkspacePaths';
@@ -32,17 +20,7 @@ export function severityLabel(s: vscode.DiagnosticSeverity): string {
   }
 }
 
-/**
- * The single owner of the `path:line: severity code: message` spelling
- * (tools-expansion lane F1, item 1.3): `__code_intel_get_diagnostics` and the
- * "new problems after this edit" note that `edit_file`, `write_file` and
- * `apply_line_edits` append (`editDiagnostics.ts`) both call it, so the same
- * problem cannot reach a model written two ways. The code sits between the
- * severity and the message because `TS2345` is what a model looks up, and a
- * problem with no code prints exactly what it used to. Whitespace inside a
- * message is flattened so one problem stays one line — otherwise the cap on how
- * many problems a result may name stops counting problems.
- */
+/** Formats diagnostics as one `path:line: severity code: message` line; codes remain searchable and message whitespace cannot bypass result caps. */
 export function formatDiagnosticLine(
   relativePath: string,
   problem: {

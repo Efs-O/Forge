@@ -1,18 +1,4 @@
-/**
- * The repository handle shared by the read-only and mutating git tools, plus
- * the single place git is executed.
- *
- * Split out of `gitTools.ts`: both halves need the same repository handle and
- * the same path/status conversions, and neither should own it. Discovery — the
- * question of *which* repository — lives in `gitDiscovery.ts`.
- *
- * Every tool now executes through `runGit`. The VS Code Git extension remains a
- * discovery aid, but its wrapper methods are no longer an execution path: a
- * tool that promises to have moved HEAD or written the index must be reporting
- * on the real repository, and having two execution paths meant two sets of
- * error shapes, two behaviours when the extension is absent, and two places to
- * audit before trusting a result.
- */
+/** Shared repository handle and sole git execution path; discovery lives in `gitDiscovery.ts`, while all commands run through `runGit`. */
 
 import * as path from 'path';
 import * as fs from 'fs';
@@ -97,15 +83,7 @@ export async function resolveGitRequest(
   return { repo, paths };
 }
 
-/**
- * A selected repository.
- *
- * Narrowed to what the tools actually consume. It previously mirrored the Git
- * extension's repository interface — `log`, `diff`, `show`, `add`, `commit`,
- * `state` — of which only `rootUri` was still read once the mutating tools had
- * moved to the CLI. Keeping the unused methods would have forced every
- * CLI-discovered root to be cast into a shape it cannot honour.
- */
+/** Selected repository reduced to the root and data the tools consume, so CLI-discovered roots need no fake Git-extension methods. */
 export interface GitRepoHandle {
   /** Absolute repository root (the worktree top level). */
   root: string;
@@ -240,15 +218,7 @@ export async function readLiveGitStatus(
   return entries;
 }
 
-/**
- * Directory to spawn git in for the tools that still shell out themselves
- * (the `git_read` blame, per-file diff, and show operations).
- *
- * Prefers the repository containing `filePath`, so a workspace holding several
- * repositories blames the right one. It no longer swallows an ambiguity error
- * and picks an arbitrary workspace root: a caller that cannot tell which
- * repository it is talking about must say so, not guess.
- */
+/** Resolves git cwd from the file's containing repository when available; ambiguous roots are refused rather than guessed. */
 export async function gitCwd(filePath?: string): Promise<string> {
   const repo = await getRepo(filePath);
   return repo.root;

@@ -10,22 +10,7 @@ import { isCloudModelRoute } from '../llm/ModelRouteClassifier';
 import type { RegisteredTool } from './ToolRegistry';
 import { defaultWorkspaceRoot } from '../util/WorkspacePaths';
 
-/**
- * Whether there is anyone this chat could hand work to besides itself: the
- * advertise predicate for `list_agent_targets`, and the check behind its
- * one-model notice.
- *
- * The union is three sources (AGENT_HANDOFF_SIMPLIFY_PLAN.md A4): a configured
- * model other than the one this chat runs on, a CLI agent (only reachable with
- * the bus on — `discoverAgentTargets` throws without it), or a paired machine
- * (only with the bridge on). With none of them the list would print a single
- * line saying "only this chat's model", and a schema paid on every round to
- * say that is a schema worth nothing.
- *
- * The `delegate` half of the predicate is not here: this tool declares
- * `permission: 'delegate'`, and `ToolRegistry.definitions()` filters on that,
- * so re-reading the switch would be a second owner of one decision.
- */
+/** Advertises when another configured model, a reachable CLI agent, or a paired machine exists; the registry owns delegate-permission filtering. */
 export function hasHandoffTargets(config: ForgeConfig): boolean {
   const active = config.active_model;
   const otherModel = (config.models ?? []).some(
@@ -49,18 +34,7 @@ const LOCAL_NOTE = 'loads into GPU memory next to what is running; needs a free 
 const EXTERNAL_NOTE =
   'on its own engine, which holds the GPU; it cannot start while another model is loaded';
 
-/**
- * Every configured model besides this chat's own, in config order
- * (`AGENT_HANDOFF_SIMPLIFY_PLAN.md` B item 2). Names are the canonical
- * `config.models[].name` entries, which `message_chat action:new model:`
- * accepts — it resolves through `resolveModelName`, the same fuzzy resolver
- * `resolveDelegationTarget` uses, so aliases, `short_names` and `model@profile`
- * would resolve too; the canonical name is what the caller never has to guess.
- *
- * `listEligibleDelegationTargets` is the eligibility check the retired
- * `ask_local_agent` used, so the list cannot name a model the pool would then
- * refuse to load.
- */
+/** Lists eligible configured models other than this chat's model, using canonical config names accepted by `message_chat`. */
 export function handoffModelLines(config: ForgeConfig): HandoffModelLine[] {
   // A config with no model entries at all (a test fixture, or a config still
   // being written) is the empty list, not a throw: `listEligibleDelegationTargets`
@@ -84,14 +58,7 @@ export function handoffModelLines(config: ForgeConfig): HandoffModelLine[] {
     });
 }
 
-/**
- * The list's first line (B item 1): this chat's own model, and what starting a
- * second chat on it costs. Slot count comes from `effectiveParallelCapacity`,
- * the same function `BackendPool.parallelCapacity()` reads, so the number the
- * model is told is the number the pool will actually honour [S13]. A managed
- * external engine (Strata, Maya) holds the card alone, so it has no side-by-side
- * case at all and says so [T6].
- */
+/** Reports this chat's model and parallel capacity from the same resolver the pool uses; managed external engines expose no side-by-side capacity. */
 export function currentModelLine(config: ForgeConfig): { name: string; note: string } | undefined {
   const name = config.active_model;
   if (!name) return undefined;

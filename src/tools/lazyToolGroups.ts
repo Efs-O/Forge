@@ -5,66 +5,9 @@ import type { ToolDefinition } from '../llm/types';
  * controls only which schemas are advertised in each conversation.
  */
 
-/**
- * Which MCP server tools are advertised, and when. Every server's tools arrive
- * in a demand-loaded group named after the server — the same mechanism the
- * native groups use — unless its `mcp_servers` entry sets `eager: true`. A
- * server whose name is already a built-in group gets `mcp-<name>` instead, so
- * its tools cannot ride along inside a native group unasked.
- *
- * The default flipped from eager to demand-loaded on 2026-11-14: the one server
- * that used to stay eager here was the Blender bridge, 11 tools and 11,913
- * characters of schemas paid by every conversation, with 9 of those 11 tools at
- * zero calls across 10 days of session logs.
- */
+/** MCP tools load on demand in a group named for their server unless `eager: true`; names colliding with built-in groups are prefixed with `mcp-`. */
 
-/**
- * Membership follows the 2026-09-30 audit of 15,676 Qwen calls across 86+
- * sessions: first use of a grouped tool costs a full conversation re-read
- * (~100 s at 70K). Counts: ask_agent 152, manage_jobs 73, notify_user
- * 67, ask_local_agent 56, ask_user 34,
- * list_delegation_targets 14, get_system_status 11. The agent tools among them
- * are grouped anyway, in `agents`, because they matter to remote-control
- * conversations, not coding ones: a profile that uses them keeps them eager
- * through `tool_groups.eager: [agents]` instead of every coding turn paying
- * their schemas. ask_user is ungrouped, and so is `load_skill` (2026-10-29, lane
- * F2): its one-line-per-skill catalog is already in the system prompt, so a skill
- * the model can see but cannot open would cost a `load_tool_group` round before
- * any skill could be read. view_image (17) is the exception: it stays in media because it works only on
- * vision models and most calls came from image-review sessions. delete_file
- * joined the eager set on 2026-10-07: the most-called grouped tool since 09-30
- * (79 calls, 25 of 127 sessions), and the alternative every rm / Remove-Item
- * refusal names, so hiding it made the refusal point at a tool the model could
- * not see. git_read joined it the same day: 70 calls in 25 sessions, as often
- * as delete_file, and the read side of every git question. Other grouped
- * tools each had at most 7 calls. Rare tools stay grouped to avoid paying their
- * schema cost on every conversation.
- *
- * 2026-11-11, owner: code_intel itself is always offered; its group keeps the editing tools.
- *
- * `media` left the eager-by-default set on 2026-10-29
- * (`docs/reports/TOOL_AUDIT_2026_10_29.md` §7): across the 53 sessions since
- * 0.17.80, `render_html_to_image`, `view_video`, `image_search` and
- * `upscale_image` had 0 calls and `generate_image` 1, and the group's only use
- * — `view_image` 94, `send_file` 52 — came from a single session. The group is
- * ~2,300 tokens on every coding round, so it now loads on demand like the rest.
- * `render_html_to_image` joined the group the same day: ungrouped, it paid its
- * 3,905-char schema to conversations that never render, and 53 sessions used it
- * 0 times. A profile that reviews or makes images keeps it eager through
- * `tool_groups.eager: [media]`.
- *
- * `git_read` went back into `git` the same day. It was promoted out of the
- * group on 2026-10-07 because the 2026-09-30 audit saw 70 calls in 25 sessions;
- * the 53 sessions since 0.17.80 show 6 calls against 418 shell `git` commands
- * (`status` 177, `diff` 159, `log` 139, `commit` 97, `add` 65), so the model
- * reads git through `shell` whether or not the tool is offered, and an always-
- * advertised 1,799-char schema does not change that. `git` now holds the reads
- * and the writes, and its purpose line says so.
- *
- * Count calls only while offered; a never-offered tool is unmeasured, not 0.
- * Shell workarounds count as demand for hidden tools. Exclude cases ruled out
- * by the tool's own description. See src/sessions/toolUsage.ts.
- */
+/** Frequent conversational tools stay eager; rarer families load on demand to avoid repeating schema cost on every turn. Count use only while a tool is offered, and count shell workarounds as demand (`src/sessions/toolUsage.ts`). */
 const NATIVE_GROUP_BY_TOOL: ReadonlyMap<string, string> = new Map([
   ...[
     'browser_open',
@@ -96,8 +39,6 @@ const NATIVE_GROUP_BY_TOOL: ReadonlyMap<string, string> = new Map([
     'upscale_image',
     'image_search',
     'send_file',
-    // Ungrouped until 2026-10-29: an always-advertised 3,905-char schema that
-    // 53 sessions called 0 times. Its verbs now ride in the media purpose line.
     'render_html_to_image',
     'export_document',
     // The shipped render tools join the group with it: registered only while
@@ -117,17 +58,7 @@ const NATIVE_GROUP_BY_TOOL: ReadonlyMap<string, string> = new Map([
   ].map((name) => [name, 'editor_ui'] as const),
   ...['get_power_info', 'schedule_wake', 'sleep_computer'].map((name) => [name, 'system'] as const),
   ...['read_notebook', 'edit_notebook_cell'].map((name) => [name, 'notebook'] as const),
-  // `create_directory` left this map with the tool itself (2026-10-29, lane B
-  // item B3): the map is only consulted for registered names, so leaving the
-  // entry would have advertised nothing, but it would have told the next reader
-  // that a tool which no longer exists belongs to the `files` group.
-  // 2026-11-28 (STANDARD_TOOL_SHAPES_PLAN.md phase 1 task 7): the three search and
-  // listing tools joined `files`, and `files` stopped being eager by default.
-  // Measured across the session archive, models already search through the shell
-  // about 10 to 1 — shell `rg`/`grep` 14,688 against `grep_search` 1,539, shell
-  // listing 2,525 against `find_files` 988 — so paying three schemas on every
-  // coding round bought a tool the model was not reaching for. A workspace that
-  // wants them back names `tool_groups.eager: [files]`.
+  // File discovery tools load on demand; projects can opt back in with `tool_groups.eager: [files]`.
   ...[
     'move_file',
     'apply_line_edits',
@@ -142,16 +73,7 @@ const NATIVE_GROUP_BY_TOOL: ReadonlyMap<string, string> = new Map([
   ),
   ...['remember', 'recall', 'list_memories', 'forget'].map((name) => [name, 'memory'] as const),
   ...['execution', 'wait'].map((name) => [name, 'background'] as const),
-  // 2026-12-01 (AGENT_HANDOFF_SIMPLIFY_PLAN.md decision 3): `ask_agent`,
-  // `message_chat`, `list_agent_targets`, `notify_user` and `set_checkin` left
-  // this group and are advertised on every request. They are the tools a chat
-  // reaches for when it wants help from something else, and paying a
-  // `load_tool_group` round to discover them cost more than their schemas: a
-  // hidden hand-off tool usually means the model just did the work itself.
-  // `manage_jobs` alone stays grouped — scheduling is a rare ask, and its
-  // schema is the largest in the set. `ask_local_agent` and
-  // `list_delegation_targets` left the registry with step D (2026-12-01), so
-  // they are not listed here at all.
+  // Handoff tools are eager; job scheduling stays grouped because it is less common and has a large schema.
   ...['manage_jobs'].map((name) => [name, 'agents'] as const),
   ['get_system_status', 'system'],
 ]);
@@ -186,17 +108,7 @@ const resultSchemaGroupsByConversation = new Map<string, Set<string>>();
  */
 const textCallCatalogByConversation = new Map<string, readonly ToolDefinition[]>();
 
-/**
- * The lazy group an MCP server's tools belong to: its own name, so
- * `load_tool_group` can fetch them by the name the user configured. Returns
- * undefined only for a server that asks to stay advertised on every request.
- *
- * A server whose name IS a built-in group cannot have it: its tools would join
- * that group, load and hide with the native ones, and for `files`, `background`
- * and `memory` — the groups advertised on every request — the server would
- * pay its schemas in every conversation without being asked. Such a server gets
- * `mcp-<name>`, which is the name `load_tool_group` is then told to pass.
- */
+/** Uses the configured server name as its lazy group, prefixing native-group collisions with `mcp-`; `undefined` means the server is eager. */
 export function lazyGroupForServer(serverName: string, eager = false): string | undefined {
   if (eager) return undefined;
   return NATIVE_GROUP_NAMES.has(serverName.toLowerCase()) ? `mcp-${serverName}` : serverName;

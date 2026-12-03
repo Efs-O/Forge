@@ -1,25 +1,4 @@
-/**
- * Repository discovery for the git tools.
- *
- * Split out of `gitRepo.ts`, which now owns only the repository handle, git
- * execution and status parsing. Discovery grew its own concerns — extension
- * activation, CLI probing, ambiguity rules and error classification — and they
- * are the half that has to answer "which repository is this?" before anything
- * runs.
- *
- * Two sources, in a fixed order of authority:
- *
- *   1. `git rev-parse --show-toplevel`, run in the directory in question. This
- *      is git's own answer, so it is right about nested repositories, worktrees
- *      whose `.git` is a file, and repositories VS Code has not indexed.
- *   2. VS Code's Git extension, used when the CLI is unavailable and as a
- *      source of candidate roots when no location was supplied.
- *
- * The CLI leads because the extension's repository list is *partial*: it holds
- * what VS Code happened to discover. Selecting the deepest API root that
- * contains a path silently captures work meant for a nested repository the
- * extension never opened.
- */
+/** Discovers git repositories, preferring `rev-parse` in the requested directory; VS Code Git supplies candidates only when the CLI is unavailable or no location was given. */
 
 import * as fs from 'fs';
 import * as path from 'path';
@@ -54,18 +33,7 @@ export class GitDiscoveryError extends Error {
 
 // ── path identity ─────────────────────────────────────────────────────────────
 
-/**
- * Resolve symlinks and Windows 8.3 short names as far as the path exists,
- * keeping the not-yet-created remainder verbatim.
- *
- * Both sides of every comparison go through this. Realpathing only the existing
- * side is what breaks: `git rev-parse --show-toplevel` prints the long spelling
- * (`C:\\Users\\jo smith\\…`) while VS Code's workspace root can carry the
- * short one (`C:\\Users\\JOSMITH~1\\…`), and `path.relative` between the two then
- * walks out of the repository and produces a pathspec git rejects as "outside
- * repository". Leaving the missing tail alone is equally load-bearing: `stage`
- * is routinely called on a file the agent is about to create.
- */
+/** Resolves existing path components to canonical names but preserves a missing tail, so new files can still be staged. */
 export function realPathLike(value: string): string {
   let current = path.resolve(value);
   const tail: string[] = [];
@@ -324,15 +292,7 @@ export async function repoRootForLocation(
   throw probeFailureError(location, resolvedLocation, probed, options.cwd);
 }
 
-/**
- * Repository root when the caller named no location.
- *
- * Candidates are the workspace folder roots that are themselves repositories
- * plus whatever the Git extension has discovered — never a recursive scan of
- * the workspace. More than one distinct root is an ambiguity the caller has to
- * resolve, because status describing one repository while a commit lands in
- * another is the failure this rule exists to prevent.
- */
+/** Uses workspace roots and Git-extension discoveries without recursive scanning; multiple distinct repositories are refused as ambiguous. */
 export async function repoRootForWorkspace(): Promise<string> {
   const roots = workspaceRoots();
   if (!roots.length) throw new GitDiscoveryError('invalid-location', 'No workspace folder open');

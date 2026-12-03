@@ -1,18 +1,4 @@
-/**
- * Whether a path is under git's control — asked at the moment something is
- * about to delete it.
- *
- * A file's *content* says nothing about its role. An agent hashed `CHANGES.md`
- * and `CHANGELOG.md`, found them byte-identical, concluded one was a redundant
- * copy, and deleted the tracked source of truth — the generated artifact was
- * the survivor. Nothing in `delete_file`'s result, and nothing in the approval
- * dialog the user clicked, mentioned that one of the two was committed and the
- * other was gitignored. That single fact would have settled it.
- *
- * Deliberately non-fatal: every failure mode collapses to `not-a-repo`. This
- * runs on the path to a deletion the caller already decided on, so it may add
- * information but must never be the reason a deletion fails.
- */
+/** Checks whether a deletion target is git-tracked; lookup failures are non-fatal so added context never blocks the deletion. */
 
 import { getRepo, repoRelative, runGit, type GitRepoHandle } from './gitRepo';
 
@@ -67,15 +53,7 @@ export async function describeGitLineForDelete(filePath: string): Promise<string
   }
 }
 
-/**
- * The sentence appended to a delete result, or empty for the cases that carry
- * no warning.
- *
- * Phrased as a fact plus the two exits, because guidance in a tool's return
- * string arrives exactly when it is relevant and costs nothing on the turns it
- * is not. The alternative — a standing prompt rule — is paid for on every turn
- * of every session.
- */
+/** Adds the tracked-state fact and next steps to a delete result when relevant; otherwise returns an empty string. */
 export function describeDeletedTrackedFile(state: TrackedState, filePath: string): string {
   if (state !== 'tracked') return '';
   return (

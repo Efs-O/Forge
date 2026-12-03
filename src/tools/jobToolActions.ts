@@ -179,8 +179,7 @@ async function createJob(deps: ManageJobsDeps, args: Record<string, unknown>): P
   }
   assertWakeSupported(result.data.wake, deps.platform ?? process.platform);
   await deps.store.saveJob(result.data);
-  // A state with no `next_due_at` is due at once, so a new "daily at 08:20"
-  // job fired on the next tick (2026-09-23, 15:53). Seed its first run time.
+  // Seed the first run time; without `next_due_at`, the scheduler treats a new job as due immediately.
   const firstRun = nextDue(result.data.schedule, now);
   await deps.store.saveState(id, { ...defaultState(), next_due_at: firstRun.getTime() });
   return jobCreateText(result.data, id, firstRun, deps.getConfig());

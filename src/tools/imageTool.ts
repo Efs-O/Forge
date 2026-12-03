@@ -94,15 +94,7 @@ function workspaceRoot(): string {
 /** How many names a missing-file refusal lists. */
 export const MISSING_FOLDER_LISTING = 15;
 
-/**
- * A missing file used to reach the model as Node's own error:
- * `Error: ENOENT: no such file or directory, realpath 'C:\Users\...'` — neither
- * the tool's name nor anything it could act on. Measured 2026-11-23 in session
- * 6de9dc67-b750-424a-8a52-26678e98d6dc.jsonl row 3153: the model had run Godot,
- * guessed where its screenshots land, and got that one line back. The refusal
- * now says which folder it did look in and what is there, so the next call is
- * the right path instead of another guess.
- */
+/** Reports a missing image path with the searched folder and available names so the caller can correct it without exposing a raw filesystem error. */
 async function missingFileMessage(requestedPath: string, candidate: string): Promise<string> {
   const parent = path.dirname(candidate);
   let entries: string[];

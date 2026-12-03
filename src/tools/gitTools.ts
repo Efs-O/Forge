@@ -46,14 +46,7 @@ function workFolderGitRefusal(args: Record<string, unknown>): string | undefined
   return undefined;
 }
 
-/**
- * The two branch operations in one tool (AGENT_HANDOFF_SIMPLIFY_PLAN.md G,
- * 2026-12-01): `create` made what `create_branch` did, `switch` what
- * `switch_branch` did. Same `git-write` permission and no card of its own, and
- * `from` is accepted for `create` only — switching to a branch takes no start
- * point, and a `from` on `switch` would read as a branch name the user never
- * asked for.
- */
+/** Combines branch creation and switching under `git-write`; `from` is accepted only for `create`. */
 export function makeBranchTool(): RegisteredTool {
   return {
     definition: {
@@ -195,16 +188,7 @@ export function makeStageTool(): RegisteredTool {
 
 // ── restore_file ───────────────────────────────────────────────────────────────
 
-/**
- * The sanctioned counterpart to the denylisted `git checkout <ref> -- <path>`.
- *
- * The raw command is refused for a good reason — it overwrites uncommitted work
- * with no reflog entry — but the refusal used to offer `switch_branch` and
- * `git_read` with operation `show` as an alternative, which cannot put a file back. An agent
- * that had just deleted and committed a tracked file hit that wall and had to
- * hand the problem to the user. The capability is legitimate; what it needed
- * was a gate, which being a confirmation-gated tool provides.
- */
+/** Confirmation-gated counterpart to `git checkout <ref> -- <path>`; it restores tracked files while the raw command remains refused because it can overwrite uncommitted work. */
 export function makeRestoreFileTool(): RegisteredTool {
   return {
     definition: {
@@ -283,12 +267,7 @@ export function makeRestoreFileTool(): RegisteredTool {
   };
 }
 
-/**
- * What `restore_file` reports. When a path held uncommitted changes, the result
- * says so: they may be another agent's work in a shared worktree, and the
- * checkpoint snapshot taken before the write is what brings them back. Saying it
- * is the whole safeguard; there is no card for it (owner, 2026-11-17).
- */
+/** Reports replaced uncommitted changes explicitly; per-turn checkpoint Undo is the recovery path. */
 export function restoreResultText(
   ref: string,
   paths: readonly string[],
@@ -387,15 +366,7 @@ async function refuseAmendOfPublishedCommit(repo: GitRepoHandle): Promise<void> 
   );
 }
 
-/**
- * Reject branch names git would refuse or reinterpret.
- *
- * Two failures this guards against: a name beginning with `-` reaching argv as
- * an option, and a name carrying a newline or NUL, which cannot be a ref and
- * would corrupt any later parsing. Everything subtler is left to git's own
- * `check-ref-format` rules, whose error message is clearer than a re-derived
- * one would be.
- */
+/** Refuses option-looking or control-character branch names; git's `check-ref-format` handles the remaining ref syntax. */
 function validateBranchName(tool: string, name: string): string {
   if (typeof name !== 'string' || name.trim() === '') {
     throw new Error(`${tool}: branch name must be a non-empty string`);

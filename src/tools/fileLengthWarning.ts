@@ -3,26 +3,7 @@ import * as vscode from 'vscode';
 import { globToRegExp, normalizePathForMatch } from './secretPaths';
 import { asRelativePath } from '../util/WorkspacePaths';
 
-/**
- * `tools.file_length_warning`, and the ONE place a write result gains the
- * file-length line.
- *
- * Why here rather than in each tool: the text, the line count and the glob
- * match are one decision, and four tools make it. Written into each handler it
- * would drift the moment one of them reworded its own result, and the
- * acceptance test for this feature is exactly "the same line, from the same
- * point, for every tool that writes a file's contents". Each tool calls this
- * once, on its success path, with the path it just wrote.
- *
- * Why the tool and not `ToolDispatch`: dispatching is shared by every tool,
- * including `delete_file`, `move_file` and `format_file`,
- * which do not write content the agent authored — a warning on those is noise
- * the agent did not ask for. Naming the content writers inside the dispatcher
- * would only move the per-tool list from the tools to the dispatcher.
- *
- * The warning is advisory: it never fails a write that succeeded, and a file
- * this cannot read simply gets no line.
- */
+/** Shared advisory file-length warning for successful content writes; unreadable files get no line and writes are never failed by the warning. */
 
 /** `tools.file_length_warning` as config.yaml states it. Absent means off. `warn_at`
  *  and `max` are schema defaults, so a parsed block always holds them; `globs` is
@@ -95,16 +76,7 @@ export function withFileLengthWarning(
   return warning ? `${result}\n${warning}` : result;
 }
 
-/**
- * Whether this written file matches the configured globs.
- *
- * Matched against BOTH the absolute path and the path relative to the open
- * workspace: a glob naming a folder below the root (`src/`, then `**`, then
- * `*.ts`) is written workspace-relative and cannot match an absolute path, while
- * a `**`-prefixed glob matches either way. A pattern that means nothing one way
- * is not a reason to miss the file it was written for. The glob is spelled in
- * pieces here because `**` then `/` then `*` closes a block comment.
- */
+/** Matches configured globs against both absolute and workspace-relative paths; pieces are concatenated so the glob cannot close this comment. */
 function matchesAnyGlob(writtenPath: string, globs: readonly string[]): boolean {
   const candidates = [writtenPath, relativeToWorkspace(writtenPath)]
     .map((candidate) => normalizePathForMatch(candidate))
