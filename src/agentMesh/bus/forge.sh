@@ -38,6 +38,8 @@
 # silently cut off the last lines (the old fixed range dropped the text note
 # when the who line landed).
 usage() { awk 'NR==1{next} /^#/{print;next} {exit}' "$0" >&2; exit 2; }
+# Percent-encode one free-text query value (model names hold spaces; & # + = break a raw query).
+urlencode() { printf '%s' "$1" | sed 's/%/%25/g; s/ /%20/g; s/#/%23/g; s/?/%3F/g; s/&/%26/g; s/\\/%5C/g; s/:/%3A/g; s/+/%2B/g; s/=/%3D/g; s/"/%22/g'; }
 VERB="${1:-}"; [ -n "$VERB" ] || usage
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 EP="$ROOT/endpoint.json"
@@ -636,7 +638,7 @@ if [ "$VERB" = "status" ] || [ "$VERB" = "view" ]; then
   set_optional_sender_identity "$NAME"
   QUERY="from=$NAME"
   [ -n "$SENDER_KIND" ] && QUERY="$QUERY&kind=$SENDER_KIND&sessionId=$SENDER_ID"
-  [ -z "$READ_CONVERSATION_ID" ] || QUERY="$QUERY&conversation_id=$READ_CONVERSATION_ID"
+  [ -z "$READ_CONVERSATION_ID" ] || QUERY="$QUERY&conversation_id=$(urlencode "$READ_CONVERSATION_ID")"
   if [ -n "$COUNT" ]; then
     case "$COUNT" in *[!0-9]*) echo "forge.sh: n is a number (1-10)" >&2; exit 2;; esac
     QUERY="$QUERY&count=$COUNT"
@@ -949,20 +951,20 @@ case "$VERB" in
          case "$CONVERSATION_ID" in ""|*[!A-Za-z0-9._-]*) [ -z "$CONVERSATION_ID" ] || { echo "forge.sh: bad conversation id '$CONVERSATION_ID'" >&2; exit 2; };; esac
          [ -z "$CONVERSATION_ID" ] || [ -z "$TO_RUNNING" ] || usage
          [ -z "$NEW_CHAT" ] || { [ -z "$CONVERSATION_ID" ] && [ -z "$TO_RUNNING" ]; } || usage
-         ROUTE=message; QUERY="from=$ARG$SENDER_QUERY"; [ -n "$MODEL" ] && QUERY="$QUERY&model=$MODEL"; [ -n "$NEW_CHAT" ] && QUERY="$QUERY&new_chat=true"; [ -n "$WORK_FOLDER" ] && QUERY="$QUERY&folder=$(printf '%s' "$WORK_FOLDER" | sed 's/%/%25/g; s/ /%20/g; s/#/%23/g; s/?/%3F/g; s/&/%26/g; s/\\/%5C/g; s/:/%3A/g; s/+/%2B/g; s/=/%3D/g')"; [ -n "$CONVERSATION_ID" ] && QUERY="$QUERY&conversation_id=$CONVERSATION_ID"; [ -n "$TO_RUNNING" ] && QUERY="$QUERY&to_running=true"; [ -n "$COLLECT" ] && QUERY="$QUERY&collect=1" ;;
+         ROUTE=message; QUERY="from=$ARG$SENDER_QUERY"; [ -n "$MODEL" ] && QUERY="$QUERY&model=$(urlencode "$MODEL")"; [ -n "$NEW_CHAT" ] && QUERY="$QUERY&new_chat=true"; [ -n "$WORK_FOLDER" ] && QUERY="$QUERY&folder=$(urlencode "$WORK_FOLDER")"; [ -n "$CONVERSATION_ID" ] && QUERY="$QUERY&conversation_id=$(urlencode "$CONVERSATION_ID")"; [ -n "$TO_RUNNING" ] && QUERY="$QUERY&to_running=true"; [ -n "$COLLECT" ] && QUERY="$QUERY&collect=1" ;;
   send)  case "$ARG" in ""|*[!A-Za-z0-9._-]*) echo "forge.sh: a name is letters, digits, . _ - only" >&2; exit 2;; esac
          case "$CONVERSATION_ID" in ""|*[!A-Za-z0-9._-]*) [ -z "$CONVERSATION_ID" ] || { echo "forge.sh: bad conversation id '$CONVERSATION_ID'" >&2; exit 2; };; esac
          [ -z "$CONVERSATION_ID" ] || [ -z "$TO_RUNNING" ] || usage
-         ROUTE=message; QUERY="from=$ARG&to=$TO$SENDER_QUERY"; [ -n "$CONVERSATION_ID" ] && QUERY="$QUERY&conversation_id=$CONVERSATION_ID"; [ -n "$TO_RUNNING" ] && QUERY="$QUERY&to_running=true"; [ -n "$ORIGIN_CONVERSATION" ] && [ "$TO" != "forge" ] && QUERY="$QUERY&origin_conversation=$ORIGIN_CONVERSATION"; [ -n "$COLLECT" ] && QUERY="$QUERY&collect=1" ;;
+         ROUTE=message; QUERY="from=$ARG&to=$TO$SENDER_QUERY"; [ -n "$CONVERSATION_ID" ] && QUERY="$QUERY&conversation_id=$(urlencode "$CONVERSATION_ID")"; [ -n "$TO_RUNNING" ] && QUERY="$QUERY&to_running=true"; [ -n "$ORIGIN_CONVERSATION" ] && [ "$TO" != "forge" ] && QUERY="$QUERY&origin_conversation=$(urlencode "$ORIGIN_CONVERSATION")"; [ -n "$COLLECT" ] && QUERY="$QUERY&collect=1" ;;
   steer) case "$ARG" in ""|*[!A-Za-z0-9._-]*) echo "forge.sh: a name is letters, digits, . _ - only" >&2; exit 2;; esac
          case "$CONVERSATION_ID" in ""|*[!A-Za-z0-9._-]*) [ -z "$CONVERSATION_ID" ] || { echo "forge.sh: bad conversation id '$CONVERSATION_ID'" >&2; exit 2; };; esac
-         ROUTE=message; QUERY="from=$ARG&to=$TO$SENDER_QUERY&priority=steer"; [ -n "$CONVERSATION_ID" ] && QUERY="$QUERY&conversation_id=$CONVERSATION_ID" ;;
+         ROUTE=message; QUERY="from=$ARG&to=$TO$SENDER_QUERY&priority=steer"; [ -n "$CONVERSATION_ID" ] && QUERY="$QUERY&conversation_id=$(urlencode "$CONVERSATION_ID")" ;;
   stop)  case "$ARG" in ""|*[!A-Za-z0-9._-]*) echo "forge.sh: a name is letters, digits, . _ - only" >&2; exit 2;; esac
          case "$CONVERSATION_ID" in ""|*[!A-Za-z0-9._-]*) [ -z "$CONVERSATION_ID" ] || { echo "forge.sh: bad conversation id '$CONVERSATION_ID'" >&2; exit 2; };; esac
-         ROUTE=stop; QUERY="from=$ARG$SENDER_QUERY"; [ -n "$CONVERSATION_ID" ] && QUERY="$QUERY&conversation_id=$CONVERSATION_ID"; SRC=/dev/null ;;
+         ROUTE=stop; QUERY="from=$ARG$SENDER_QUERY"; [ -n "$CONVERSATION_ID" ] && QUERY="$QUERY&conversation_id=$(urlencode "$CONVERSATION_ID")"; SRC=/dev/null ;;
   reload) case "$ARG" in ""|*[!A-Za-z0-9._-]*) echo "forge.sh: a name is letters, digits, . _ - only" >&2; exit 2;; esac
           case "$CONVERSATION_ID" in ""|*[!A-Za-z0-9._-]*) echo "forge.sh: bad conversation id '$CONVERSATION_ID'" >&2; exit 2;; esac
-          ROUTE=reload; QUERY="from=$ARG$SENDER_QUERY&conversation_id=$CONVERSATION_ID"; [ -n "$FORCE" ] && QUERY="$QUERY&force=true"; [ -n "$REOPEN_CLAUDE_SET" ] && QUERY="$QUERY&reopen_claude_session=$REOPEN_CLAUDE_SESSION"; SRC=/dev/null ;;
+          ROUTE=reload; QUERY="from=$ARG$SENDER_QUERY&conversation_id=$(urlencode "$CONVERSATION_ID")"; [ -n "$FORCE" ] && QUERY="$QUERY&force=true"; [ -n "$REOPEN_CLAUDE_SET" ] && QUERY="$QUERY&reopen_claude_session=$REOPEN_CLAUDE_SESSION"; SRC=/dev/null ;;
   cancel) case "$ARG" in ""|*[!A-Za-z0-9._-]*) echo "forge.sh: a name is letters, digits, . _ - only" >&2; exit 2;; esac
          [ $# -eq 3 ] || usage
          case "$3" in ""|*[!A-Za-z0-9_-]*) echo "forge.sh: bad id '$3' (the id say printed, or all)" >&2; exit 2;; esac

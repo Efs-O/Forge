@@ -129,7 +129,27 @@ describe('forge.sh source usage block', () => {
     expect(source).toContain('forge.sh: --folder requires --new');
     expect(source).toContain('cygpath -w');
     expect(source).toContain('cd "$WORK_FOLDER" 2>/dev/null && pwd -P');
-    expect(source).toContain('folder=$(printf');
+    expect(source).toContain('folder=$(urlencode "$WORK_FOLDER")');
+  });
+
+  it('percent-encodes --model so a name with a space, &, # and + reaches the endpoint intact', (ctx) => {
+    if (!TEST_BASH) return ctx.skip();
+    const source = fs.readFileSync(path.resolve(process.cwd(), 'src/agentMesh/bus/forge.sh'), 'utf8');
+    expect(source).toContain('QUERY="$QUERY&model=$(urlencode "$MODEL")"');
+    const fn = source.split(/\r?\n/).find((line) => line.startsWith('urlencode() {'));
+    expect(fn).toBeDefined();
+    const model = String.raw`strata multi df2 & q#1 + c=d?x:y\z 100%`;
+    // Script on stdin and the name in the environment: Windows argv parsing would mangle backslashes.
+    const run = spawnSync(TEST_BASH, ['-s'], {
+      input: `${fn}\nurlencode "$FORGE_TEST_MODEL"\n`,
+      env: { ...process.env, FORGE_TEST_MODEL: model },
+      encoding: 'utf8',
+    });
+    expect(run.status).toBe(0);
+    const query = `from=claude&model=${run.stdout}&new_chat=true`;
+    const params = new URLSearchParams(query);
+    expect(params.get('model')).toBe(model);
+    expect(params.get('new_chat')).toBe('true');
   });
   it('sends optional session identity on status, view, and wait reads', () => {
     const source = fs.readFileSync(path.resolve(process.cwd(), 'src/agentMesh/bus/forge.sh'), 'utf8');
