@@ -844,6 +844,7 @@ overlaps with an existing owner, extend the owner instead.
 | Shared Zod primitives (groups/spawn/sampling)           | `src/config/schemaShared.ts`         |
 | `tools:` block schema (file-length warning, `edit_diagnostics`) and the `skills:` block | `src/config/toolsSchema.ts` |
 | Config load + validation                                | `src/config/ConfigLoader.ts`         |
+| Warn when two engines on one endpoint report the same model | `src/config/sharedEndpointEngines.ts` |
 | `~/.forge/policy.yaml` schema (the owner's policy file) | `src/config/policySchema.ts`         |
 | Policy file read + "one key, one file" rule             | `src/config/PolicyLoader.ts`         |
 | Phase 3 enforcement: policy keys, program names and unapproved hosts config.yaml may no longer hold | `src/config/PolicyLoader.ts` |

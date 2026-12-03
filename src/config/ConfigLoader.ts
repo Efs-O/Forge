@@ -1,6 +1,10 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import * as vscode from 'vscode';
+import {
+  findIndistinguishableEngines,
+  indistinguishableEnginesWarning,
+} from './sharedEndpointEngines';
 import { ForgeConfigSchema } from './schema';
 import { ENGINE_EXEC_FIELDS, engineNameForModel } from './engineSchema';
 import {
@@ -125,6 +129,11 @@ export function loadConfig(storagePath: string, options: LoadConfigOptions = {})
 
   warnOnSuppressedPermissions(config);
   warnOnModelExecFields(config, policyPath);
+  const sharedEngines = indistinguishableEnginesWarning(findIndistinguishableEngines(config));
+  if (sharedEngines) {
+    getLogger().warn(sharedEngines);
+    warnOnce(sharedEngines);
+  }
   reportLeftoverModelRefs(filePath, leftovers);
   return config;
 }
