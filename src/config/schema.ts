@@ -90,6 +90,7 @@ export const SharedRuntimeSchema = z.object({ enabled: z.boolean() }).optional()
  * give an actionable replacement; otherwise Zod rejects it with a generic enum
  * error first.
  */
+// Tombstone: delete after 1.0.0 (test/unit/Tombstones.test.ts).
 export const SearchConfigSchema = z
   .object({
     provider: z.enum(['duckduckgo', 'tavily', 'brave']),

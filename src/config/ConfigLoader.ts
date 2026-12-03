@@ -459,12 +459,14 @@ function warnOnDeprecatedKeys(parsed: Record<string, unknown>): void {
   const permissions = parsed['permissions'] as Record<string, unknown> | undefined;
   const agents = permissions?.['agents'] as Record<string, unknown> | undefined;
   const exec = permissions?.['exec'] as Record<string, unknown> | undefined;
+  // Tombstone: delete after 1.0.0 (test/unit/Tombstones.test.ts).
   if (agents && 'cloud_workers' in agents) {
     void vscode.window.showWarningMessage(
       'Forge: permissions.agents.cloud_workers is deprecated and has no effect — ' +
         'worker dispatch was removed. You can delete it from config.yaml.',
     );
   }
+  // Tombstone: delete after 1.0.0 (test/unit/Tombstones.test.ts).
   if (exec && 'shell_scripts' in exec) {
     void vscode.window.showWarningMessage(
       'Forge: permissions.exec.shell_scripts is deprecated and has no effect — shell scripts are no longer separately gated. You can delete it from config.yaml.',

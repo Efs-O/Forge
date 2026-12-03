@@ -22,6 +22,7 @@ const PermissionsShape = z.object({
   /** Removed with the approval stand-in in Forge 0.17.117. Declared only so the
    *  refine below can refuse a leftover BY name; it accepts anything, because
    *  the value stops mattering once the key is there, and nothing reads it. */
+  // Tombstone: delete after 1.0.0 (test/unit/Tombstones.test.ts).
   approval_stand_in: z.unknown().optional(),
   /**
    * Paths that need approval to READ, on top of the defaults in

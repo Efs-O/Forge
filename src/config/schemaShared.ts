@@ -40,6 +40,7 @@ export const CapabilitiesSchema = z.array(z.enum(['tool-call', 'vision', 'long-c
 /** What a config that still names the removed `xai` provider is told, and why
  *  Forge will not rewrite the entry itself: `openai-compatible` carries
  *  Strata-specific defaults, so it is a decision for the user to make. */
+// Tombstone: delete after 1.0.0 (test/unit/Tombstones.test.ts).
 export const XAI_REMOVED_MESSAGE =
   'provider "xai" was removed in Forge 0.17.207. To keep using Grok, set provider: openai-compatible, endpoint: https://api.x.ai/v1 and api_key_secret (store the key with "Forge: Set Cloud Provider Token"), or delete the entry.';
 
