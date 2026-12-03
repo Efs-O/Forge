@@ -2,7 +2,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { randomBytes } from 'crypto';
-import { BUS_README, CLIENT_SCRIPT } from './busContent';
+import { BUS_README, CLIENT_SCRIPT, MCP_SERVER_SCRIPT } from './busContent';
 import { writeFileAtomicSync } from '../../util/atomicWrite';
 import { getLogger } from '../../util/logger';
 import { abortableSleep } from '../../util/abortableSleep';
@@ -71,6 +71,7 @@ export function ensureBus(paths: BusPaths): void {
   fs.mkdirSync(paths.outbox, { recursive: true });
   writeIfChanged(path.join(paths.root, 'README.md'), BUS_README);
   writeIfChanged(paths.script, CLIENT_SCRIPT);
+  writeIfChanged(path.join(paths.root, 'forge-mesh-mcp.mjs'), MCP_SERVER_SCRIPT);
   if (process.platform !== 'win32') fs.chmodSync(paths.script, 0o755);
   const legacy = [
     ...LEGACY_FILES.map((name) => path.join(paths.root, name)),

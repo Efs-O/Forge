@@ -24,7 +24,7 @@ export async function extractToolAuditSnapshot() {
       outfile: outputFile,
       alias: { vscode: path.join(ROOT, 'test/support/vscode.ts') },
       external: ['playwright-core', 'node:*'],
-      loader: { '.sh': 'text', '.ps1': 'text' },
+      loader: { '.sh': 'text', '.ps1': 'text', '.mjs.txt': 'text' },
       logLevel: 'silent',
     });
     try {

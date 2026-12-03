@@ -10,11 +10,13 @@ export type ExchangeReadState = 'running' | 'completed' | 'failed';
 export function mapExchangeState(
   state: string | undefined,
   hasVerdict: boolean,
+  detail?: string,
 ): ExchangeReadState {
   if (!state) return 'running';
   if (!TERMINAL_STATES.has(state as never))
     throw new Error(`unmapped terminal exchange state: ${state}`);
-  if (state === 'completed' && hasVerdict) return 'completed';
+  if (state === 'completed' && hasVerdict && !detail?.startsWith('turn failed ('))
+    return 'completed';
   if (state === 'recovered' && hasVerdict) return 'completed';
   return 'failed';
 }
@@ -43,11 +45,13 @@ export function handleAgentExchange(
   const hasVerdict =
     events.some((event) => event.eventId === verdictEventId(id)) &&
     fs.existsSync(verdictArtifactPath(paths.root, id));
-  const result = mapExchangeState(state, hasVerdict);
+  const detail = state
+    ? [...events].reverse().find((event) => event.state === state)?.detail
+    : undefined;
+  const result = mapExchangeState(state, hasVerdict, detail);
   return sendJson(res, 200, {
     state: result,
-    ...(state && result === 'failed'
-      ? { detail: [...events].reverse().find((event) => event.state === state)?.detail ?? state }
-      : {}),
+    ...(result === 'failed' ? { failureState: state, hasVerdict } : {}),
+    ...(state && result === 'failed' ? { detail: detail ?? state } : {}),
   });
 }

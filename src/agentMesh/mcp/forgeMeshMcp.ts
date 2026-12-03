@@ -1,0 +1,258 @@
+import { spawn, type ChildProcess } from 'child_process';
+import * as os from 'os';
+import * as path from 'path';
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
+import { z } from 'zod';
+import { resolveGitBash } from '../../tools/execProgramResolver';
+
+const WAIT_MS = 270_000;
+const NEXT_STEP = 'Next: forge_ask target:"forge" once, which links this session to a Forge chat.';
+const toolText = (text: string) => ({ content: [{ type: 'text' as const, text }] });
+const targetSchema = z.enum(['forge', 'claude', 'codex', 'copilot', 'antigravity']);
+const askSchema = {
+  target: targetSchema,
+  message: z.string().min(1).max(16_000),
+  chat: z.string().min(1).optional(),
+};
+const checkSchema = { exchange_id: z.string().min(1).optional() };
+
+export interface CallerIdentity {
+  kind: 'claude' | 'codex';
+  sessionId: string;
+  missing: string;
+}
+
+export function callerIdentity(env: NodeJS.ProcessEnv, meta: unknown): CallerIdentity | undefined {
+  const claude = env['CLAUDE_CODE_SESSION_ID'];
+  if (claude) return { kind: 'claude', sessionId: claude, missing: 'CLAUDE_CODE_SESSION_ID' };
+  const record = typeof meta === 'object' && meta !== null ? (meta as Record<string, unknown>) : {};
+  const codexTurn = record['x-codex-turn-metadata'];
+  const codex =
+    typeof codexTurn === 'object' && codexTurn !== null
+      ? (codexTurn as Record<string, unknown>)['session_id']
+      : undefined;
+  if (typeof codex === 'string' && codex.length > 0)
+    return { kind: 'codex', sessionId: codex, missing: 'x-codex-turn-metadata.session_id' };
+  return undefined;
+}
+
+export function createForgeMeshServer(
+  options: {
+    env?: NodeJS.ProcessEnv;
+    cwd?: string;
+    spawnChild?: typeof spawn;
+    busScriptPath?: string;
+    sleep?: (ms: number, signal: AbortSignal) => Promise<void>;
+  } = {},
+): { server: McpServer; close: () => void } {
+  const env = options.env ?? process.env;
+  const cwd = options.cwd ?? process.cwd();
+  const children = new Set<ChildProcess>();
+  const close = () => {
+    for (const child of children) child.kill();
+    children.clear();
+  };
+  const server = new McpServer({ name: 'forge-mesh', version: '1.0.0' });
+
+  const run = (args: string[], identity: CallerIdentity, signal: AbortSignal, stdin = '') =>
+    new Promise<{ code: number; stdout: string; stderr: string }>((resolve, reject) => {
+      const bash = process.platform === 'win32' ? resolveGitBash() : 'bash';
+      const script =
+        options.busScriptPath ?? path.join(os.homedir(), '.forge', 'agent-bus', 'forge.sh');
+      const child = (options.spawnChild ?? spawn)(bash, [script, ...args], {
+        cwd,
+        env: {
+          ...env,
+          [identity.kind === 'claude' ? 'CLAUDE_CODE_SESSION_ID' : 'CODEX_SESSION_ID']:
+            identity.sessionId,
+        },
+        stdio: ['pipe', 'pipe', 'pipe'],
+        windowsHide: true,
+      });
+      children.add(child);
+      let stdout = '';
+      let stderr = '';
+      child.stdout?.setEncoding('utf8').on('data', (text: string) => {
+        stdout += text;
+      });
+      child.stderr?.setEncoding('utf8').on('data', (text: string) => {
+        stderr += text;
+      });
+      const abort = () => {
+        child.kill();
+      };
+      signal.addEventListener('abort', abort, { once: true });
+      child.once('error', reject);
+      child.once('close', (code) => {
+        children.delete(child);
+        signal.removeEventListener('abort', abort);
+        resolve({ code: code ?? 1, stdout: stdout.trimEnd(), stderr: stderr.trim() });
+      });
+      child.stdin?.end(stdin);
+    });
+
+  const sleep =
+    options.sleep ??
+    ((ms: number, signal: AbortSignal) =>
+      new Promise<void>((resolve, reject) => {
+        const timer = setTimeout(resolve, ms);
+        signal.addEventListener(
+          'abort',
+          () => {
+            clearTimeout(timer);
+            reject(new Error('cancelled'));
+          },
+          { once: true },
+        );
+      }));
+  const checkExchange = async (
+    id: string,
+    identity: CallerIdentity,
+    signal: AbortSignal,
+    earlierNotices = '',
+  ) => {
+    const state = await run(['exchange', identity.kind, id], identity, signal);
+    if (state.code !== 0) return toolText(resultText(state) ?? state.stdout ?? state.stderr);
+    const parsed = JSON.parse(state.stdout) as {
+      state: string;
+      detail?: string;
+      failureState?: string;
+      hasVerdict?: boolean;
+    };
+    if (parsed.state === 'running') return toolText(stillRunningText(id));
+    const failure =
+      parsed.state === 'failed'
+        ? `Failed: ${parsed.failureState ?? 'failed'} — ${parsed.detail ?? 'exchange failed'}`
+        : undefined;
+    if (failure && !parsed.hasVerdict) return toolText(failure);
+    const verdict = await run(['read-verdict', identity.kind, id], identity, signal);
+    if (verdict.code !== 0)
+      return toolText(failure ?? resultText(verdict) ?? verdict.stdout ?? verdict.stderr);
+    await run(['ack-verdict', identity.kind, id], identity, signal);
+    return toolText(
+      failure
+        ? `${failure}\n\n${verdict.stdout}`
+        : `${verdict.stdout}${waitingFooter([earlierNotices, state.stderr].filter(Boolean).join('\n'))}`,
+    );
+  };
+  const toolCall = async (
+    target: string,
+    message: string,
+    chat: string | undefined,
+    meta: unknown,
+    signal: AbortSignal,
+  ) => {
+    const identity = callerIdentity(env, meta);
+    if (!identity)
+      return toolText(
+        'Forge mesh refused the call: no caller session identity. Missing CLAUDE_CODE_SESSION_ID or x-codex-turn-metadata.session_id.',
+      );
+    if (chat && target !== 'forge') return toolText('chat applies to target forge only');
+    const args =
+      target === 'forge'
+        ? ['say', identity.kind, '--collect', ...(chat ? ['--to', chat] : [])]
+        : ['send', identity.kind, target, '--collect'];
+    const controller = new AbortController();
+    signal.addEventListener('abort', () => controller.abort(), { once: true });
+    const pending = run(args, identity, controller.signal, message);
+    const first = await pending;
+    const result = resultText(first);
+    if (result !== undefined) return toolText(result);
+    const id = extractExchangeId(first.stdout);
+    if (!id)
+      return toolText(first.stdout || first.stderr || 'Forge did not return an exchange id.');
+    const deadline = Date.now() + WAIT_MS;
+    const notices = [first.stderr];
+    while (Date.now() < deadline) {
+      if (signal.aborted)
+        return toolText(
+          `${stillRunningText(id)}${waitingFooter(notices.filter(Boolean).join('\n'))}`,
+        );
+      try {
+        await sleep(2_000, signal);
+      } catch {
+        return toolText(
+          `${stillRunningText(id)}${waitingFooter(notices.filter(Boolean).join('\n'))}`,
+        );
+      }
+      const state = await run(['exchange', identity.kind, id], identity, signal);
+      if (state.code !== 0) return toolText(resultText(state) ?? state.stdout ?? state.stderr);
+      if (state.stderr) notices.push(state.stderr);
+      if ((JSON.parse(state.stdout) as { state: string }).state === 'running') continue;
+      return checkExchange(id, identity, signal, notices.filter(Boolean).join('\n'));
+    }
+    return toolText(`${stillRunningText(id)}${waitingFooter(notices.filter(Boolean).join('\n'))}`);
+  };
+
+  server.tool(
+    'forge_ask',
+    'Ask Forge or another linked agent. If the Forge chat has no session with that agent yet, one is started.',
+    askSchema,
+    async ({ target, message, chat }, extra) =>
+      toolCall(target, message, chat, extra._meta, extra.signal),
+  );
+  server.tool(
+    'forge_check',
+    'Check an exchange id or, without one, the status of this session’s linked Forge chat. Use forge.sh for supervisor actions such as lanes, steer, stop, send-file, notify, remote-* and reload.',
+    checkSchema,
+    async ({ exchange_id }, extra) => {
+      const identity = callerIdentity(env, extra._meta);
+      if (!identity)
+        return toolText(
+          'Forge mesh refused the call: no caller session identity. Missing CLAUDE_CODE_SESSION_ID or x-codex-turn-metadata.session_id.',
+        );
+      if (exchange_id) return checkExchange(exchange_id, identity, extra.signal);
+      const result = await run(['status', identity.kind], identity, extra.signal);
+      return toolText(resultText(result) ?? result.stdout + waitingFooter(result.stderr));
+    },
+  );
+  return { server, close };
+}
+
+function extractExchangeId(text: string): string | undefined {
+  try {
+    const body = JSON.parse(text) as { exchangeId?: unknown };
+    if (typeof body.exchangeId === 'string') return body.exchangeId;
+  } catch {
+    // Error and text responses are not JSON.
+  }
+  return /exchange\s+([A-Za-z0-9_-]+)/u.exec(text)?.[1];
+}
+export function waitingFooter(stderr: string): string {
+  const notices = stderr.split(/\r?\n/u).filter(Boolean);
+  return notices.length ? `\n\nWaiting for you:\n${notices.join('\n')}` : '';
+}
+export function resultText(result: {
+  code: number;
+  stdout: string;
+  stderr: string;
+}): string | undefined {
+  if (result.code === 0) return undefined;
+  const refusal = result.stderr
+    .replace(/\n?forge\.sh: Forge's endpoint did not accept it \(see above\)\.?/u, '')
+    .trim();
+  if (refusal.includes('You are not linked to a Forge chat; message Forge with say first.'))
+    return `${refusal}\n${NEXT_STEP}`;
+  return refusal || result.stdout || 'forge.sh failed without an error message.';
+}
+
+export function stillRunningText(exchangeId: string): string {
+  return `Still running (exchange ${exchangeId}). Call forge_check with this id.`;
+}
+
+async function main(): Promise<void> {
+  const { server, close } = createForgeMeshServer();
+  const transport = new StdioServerTransport();
+  const shutdown = () => {
+    close();
+    void server.close();
+  };
+  transport.onclose = shutdown;
+  process.once('SIGTERM', shutdown);
+  process.once('SIGINT', shutdown);
+  process.stdin.once('end', shutdown);
+  await server.connect(transport);
+}
+
+if (process.argv[1]?.endsWith('forge-mesh-mcp.mjs')) void main();

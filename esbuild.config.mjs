@@ -1,11 +1,13 @@
 import * as esbuild from 'esbuild';
 import { argv } from 'process';
 import { copyFileSync, cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'fs';
+import { buildAgentMeshMcp } from './scripts/buildAgentMeshMcp.mjs';
 
 const watchMode = argv.includes('--watch');
 const buildAll = argv.includes('--all');
 const webviewOnly = argv.includes('--webview');
 const release = argv.includes('--release');
+const mcpOnly = argv.includes('--mcp-only');
 
 const extensionConfig = {
   entryPoints: ['src/extension.ts'],
@@ -20,7 +22,7 @@ const extensionConfig = {
   // The agent-bus client script is a real file bundled as text (MESH_RUN_1_FINDINGS F1).
   // The Windows desktop driver is the same: a .ps1 bundled as text, written to a
   // temp file at driver start and spawned with `pwsh -File` (no script-text interpolation).
-  loader: { '.sh': 'text', '.ps1': 'text', '.md': 'text' },
+  loader: { '.sh': 'text', '.ps1': 'text', '.md': 'text', '.mjs.txt': 'text' },
   format: 'cjs',
   platform: 'node',
   target: 'node20',
@@ -170,6 +172,11 @@ function copyPdfJs() {
 }
 
 async function build() {
+  if (mcpOnly) {
+    await buildAgentMeshMcp();
+    console.log('Agent mesh MCP server built.');
+    return;
+  }
   if (watchMode) {
     const extCtx = await esbuild.context(extensionConfig);
     const webCtx = await esbuild.context(webviewConfig);
@@ -190,6 +197,7 @@ async function build() {
     return;
   }
 
+  await buildAgentMeshMcp();
   await esbuild.build(extensionConfig);
   console.log('Extension built.');
   await esbuild.build(uninstallConfig);

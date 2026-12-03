@@ -7,6 +7,7 @@
  */
 
 import clientScriptSource from './forge.sh';
+import meshServerSource from '../../../.forge/tmp/forge-mesh-mcp.mjs.txt';
 import type { AskAgentOrigin } from '../links/liveSessionDelivery';
 import type { AgentSenderMetadata } from '../links/chatAgentLinks';
 import { agentDisplayName } from '../links/chatAgentLinks';
@@ -19,6 +20,7 @@ export const MAX_INBOUND_CHARS = 16_000;
  * Keep `forge.sh` as a bundled file and strip CRs so CRLF checkouts run in Bash.
  */
 export const CLIENT_SCRIPT = clientScriptSource.replace(/\r\n/g, '\n');
+export const MCP_SERVER_SCRIPT = meshServerSource.replace(/\r\n/g, '\n');
 
 export const BUS_README = `# Forge agent bus
 

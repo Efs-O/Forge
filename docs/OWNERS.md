@@ -1077,6 +1077,8 @@ the configured override stays the existing `video.ffmpeg_path` key.
 | Codex thread liveness for a linked session       | `src/agentMesh/links/codexThreadLiveness.ts` |
 | Authenticated verdict read/ack HTTP handlers     | `src/backend/agentVerdictRoute.ts`|
 | Authenticated agent exchange state route         | `src/backend/agentExchangeRoute.ts`|
+| Forge agent mesh MCP stdio server                | `src/agentMesh/mcp/forgeMeshMcp.ts`|
+| Forge agent mesh MCP bundle build                | `scripts/buildAgentMeshMcp.mjs`|
 
 ## Build / packaging
 

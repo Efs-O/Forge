@@ -19,6 +19,7 @@ import {
 import {
   BUS_README,
   CLIENT_SCRIPT,
+  MCP_SERVER_SCRIPT,
   claudeQuestion,
   forgeInboundPrompt,
 } from '../../src/agentMesh/bus/busContent';
@@ -153,6 +154,7 @@ describe('ensureBus', () => {
     expect(fs.existsSync(paths.outbox)).toBe(true);
     expect(fs.readFileSync(path.join(paths.root, 'README.md'), 'utf8')).toBe(BUS_README);
     expect(fs.readFileSync(paths.script, 'utf8')).toBe(CLIENT_SCRIPT);
+    expect(fs.readFileSync(path.join(paths.root, 'forge-mesh-mcp.mjs'), 'utf8')).toBe(MCP_SERVER_SCRIPT);
   });
 
   it('rewrites a stale client so the disk never drifts from the code', () => {
@@ -189,7 +191,7 @@ describe('ensureBus', () => {
     fs.writeFileSync(path.join(paths.root, 'listening'), '');
     fs.writeFileSync(path.join(paths.inbox, 'fg1-a-forge.md.notified'), '');
     ensureBus(paths);
-    expect(fs.readdirSync(paths.root).sort()).toEqual(['README.md', 'forge.sh', 'inbox', 'outbox']);
+    expect(fs.readdirSync(paths.root).sort()).toEqual(['README.md', 'forge-mesh-mcp.mjs', 'forge.sh', 'inbox', 'outbox']);
     expect(fs.readdirSync(paths.inbox)).toEqual([]);
   });
 

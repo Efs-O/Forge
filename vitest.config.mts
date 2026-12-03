@@ -60,7 +60,12 @@ const SERIAL_SUITES = [
 const scriptAsText = {
   name: 'script-as-text',
   transform(code: string, id: string) {
-    if (id.endsWith('.sh') || id.endsWith('.ps1') || id.endsWith('.md')) {
+    if (
+      id.replace(/\\/gu, '/').endsWith('/.forge/tmp/forge-mesh-mcp.mjs.txt') ||
+      id.endsWith('.sh') ||
+      id.endsWith('.ps1') ||
+      id.endsWith('.md')
+    ) {
       return `export default ${JSON.stringify(code)};`;
     }
     return undefined;

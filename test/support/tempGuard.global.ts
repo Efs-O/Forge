@@ -6,6 +6,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import type { TestProject } from 'vitest/node';
+import { buildAgentMeshMcp } from '../../scripts/buildAgentMeshMcp.mjs';
 
 const RUN_PREFIX = 'forge-test-run-';
 const TEMP_VARS = process.platform === 'win32' ? ['TEMP', 'TMP'] : ['TMPDIR'];
@@ -43,7 +44,8 @@ function sweepDeadRuns(base: string): void {
   }
 }
 
-export default function setup(project: TestProject): () => void {
+export default async function setup(project: TestProject): Promise<() => void> {
+  await buildAgentMeshMcp();
   const base = os.tmpdir();
   sweepDeadRuns(base);
   const runDir = fs.mkdtempSync(path.join(base, `${RUN_PREFIX}${process.pid}-`));
