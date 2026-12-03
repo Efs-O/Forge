@@ -89,25 +89,9 @@ export function coveredByChatRules(
   });
 }
 
-/**
- * Record "allow this for the rest of this chat". Returns the one-line reason it
- * was refused, or undefined when it was taken.
- *
- * It validates before storing, so a key that reaches past the walls (a rule for
- * `~/.forge/`, for the workspace root itself, for `C:/Windows`) can never be
- * stored, and `ruleCovers` can then trust what it reads. It dedupes, so a chat
- * that clicked twice does not grow a list of identical rules.
- *
- * A `net:<host>` is written TWICE on purpose, and not as two rules: the fetch
- * store is what the fetch gate actually reads (`coveredByChatRules` keeps asking
- * it, so `fetch.allowed_hosts` and a click cannot disagree), while this record is
- * the copy that survives a window reload — `seedChatHostApprovals` rebuilds the
- * live set from it wherever conversations load. A `net:prog:` key names a program,
- * not a host, so it is stored here only, exactly as before.
- *
- * It does NOT save the conversation: the caller owns the write, exactly as every
- * other in-place conversation mutation does (`ToolDispatch.ts` stamps
- * `untrusted_since_ms` and the next save carries it).
+/** Record a chat rule after validation and deduplicate existing keys; return a refusal reason.
+ * Persist `net:<host>` in the fetch store and chat record; keep `net:prog:` in the record only.
+ * The caller owns saving the conversation.
  */
 export function allowForChat(
   conversation: ConversationRuntime,
@@ -133,18 +117,8 @@ export function allowForChat(
   return undefined;
 }
 
-/** Rebuild one chat's live approved-host set from the `net:` rules its record
- *  carries. Called where a conversation is loaded or restored — `persistedToRuntime`
- *  in `sessionPersistence.ts`, the one place every record in this window comes
- *  through — because the fetch store is in memory and dies with the window, so
- *  without this an "Allow for this chat" on a host would be gone after a reload
- *  while the chat's own record still said it was allowed.
- *
- *  It ADDS and never removes: a chat that reset its rules starts with an empty
- *  record and an empty store, and a host approved by an ordinary Approve click is
- *  not in the record, so a reload is allowed to forget that one (it asked again
- *  before, and will again). Reading a rule is not re-approving a host nobody used:
- *  these are hosts this chat was already told it may reach.
+/** Rebuild the live approved-host set from persisted `net:` rules when a chat loads.
+ * Add recorded hosts only; ordinary Approve clicks are session-local and must be forgotten on reload.
  */
 export function seedChatHostApprovals(conversation: ConversationRuntime): void {
   for (const rule of conversation.approval_rules ?? []) {

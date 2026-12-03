@@ -141,16 +141,8 @@ function firstOwnerOnlyPath(input: ApprovalKeyInput, ctx: ApprovalKeyContext): s
   return undefined;
 }
 
-/** What is wrong with this requirement as a key, or undefined when it is a sound
- *  one: the key is something a chat may hold, and every target it claims to cover
- *  really is inside it. A `rdelete:` target must be STRICTLY inside the rule's
- *  folder, and must not itself hold a protected folder: a delete of
- *  `C:/Users/someone` is not answered by a rule for `C:/Users`, however wide that
- *  rule is, because it takes `~/.forge` and the session with it.
- *
- *  `ruleCovers` applies the same two checks to a rule a chat already holds, so a
- *  requirement that survives here is one a rule can honestly cover — and phase 4's
- *  `policy.yaml` loader reads this same function through `validateRuleKey`.
+/** Return the refusal reason, if any; targets must be inside a chat-held key.
+ * Recursive-delete targets must be strictly inside and must not contain protected folders.
  */
 function requirementProblem(req: ApprovalRequirement, ctx: ApprovalKeyContext): string | undefined {
   const invalid = validateRuleKey(req.key, ctx);

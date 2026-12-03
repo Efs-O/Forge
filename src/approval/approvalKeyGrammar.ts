@@ -203,24 +203,9 @@ function isDriveOrOsRoot(value: string): boolean {
   return value === '/' || /^[a-z]:\/$/iu.test(value);
 }
 
-/**
- * The folders a `rdelete:` rule may never name, nor sit ABOVE: the owner's
- * profile, Forge's own state folder, every owner-only root, the workspace this
- * chat is working in, and the Windows folders the OS and the apps live in.
- *
- * Everything that answers a card depends on these folders still being there — the
- * guards under `~/.forge/`, the config, the session the owner is reading. A rule
- * that NAMES one of them, or that names a folder CONTAINING one of them, would let
- * a chat approve deleting the ground the guards and the work itself stand on:
- * `rdelete:C:/Users` with the profile at `C:/Users/<name>` deletes the whole
- * user profile, `.forge` included, and `rdelete:D:/projects` deletes the
- * workspace through its parent. That is why the check runs in both directions —
- * "is this folder inside a root" alone never notices an ancestor of one.
- *
- * One list, shared by `validateRuleKey` (the rule side) and `requirementProblem`
- * in `approvalKey.ts` (the target side), so the two halves cannot disagree. A
- * Windows-shaped name is not a path on a POSIX platform, so `C:/Windows` drops out
- * of the list there instead of becoming a folder nobody typed.
+/** Protected folders recursive-delete rules may neither name nor contain: profile, Forge state,
+ * owner-only roots, workspace, and Windows system/app folders. Check both containment directions.
+ * Shared by rule and requirement validation; ignore Windows-shaped paths on POSIX.
  */
 export function protectedFolders(ctx: ApprovalKeyContext): readonly string[] {
   const names = [
@@ -257,20 +242,9 @@ export function holdsProtectedFolder(folder: string, ctx: ApprovalKeyContext): s
   return undefined;
 }
 
-/**
- * Is this a key a chat may hold (and, in phase 4, `policy.yaml` may list)? Returns
- * the one-line reason it is not, naming the rule that refused it, or undefined.
- *
- * The exclusions are the plan §2 list, and they are what makes a rule that may be
- * typed safe to answer with: a drive root, the user-profile root, `C:/Windows` and
- * below, `C:/Program Files*` and below, the workspace root itself, and anything
- * under `~/.forge/` or under an owner-only root. `rdelete:` carries the wide list
- * because a recursive delete is the one key that can destroy a folder it did not
- * name, and it is checked in BOTH directions: a rule may neither name a protected
- * folder nor a folder that CONTAINS one (`protectedFolders`), so `rdelete:C:/Users`
- * is refused for taking the profile and `~/.forge` with it; `write:` and `secret:`
- * carry only the walls, because a write to a folder the owner did not list in
- * `extra_file_roots` is refused by the workspace rule before any key is consulted.
+/** Validate a chat-held key and return the refusal reason, if any.
+ * Refuse drive/profile roots, Windows system/app folders, workspace root, Forge state, and owner-only roots.
+ * `rdelete:` also refuses ancestors of protected folders; `write:` and `secret:` use the same walls.
  */
 export function validateRuleKey(key: string, ctx: ApprovalKeyContext): string | undefined {
   const value = key.trim();
@@ -347,19 +321,8 @@ function sameExactKey(rule: string, need: string, ctx: ApprovalKeyContext): bool
   return foldCase(a, ctx) === foldCase(b, ctx);
 }
 
-/**
- * Does this rule cover this requirement?
- *
- * `write:` and `rdelete:` cover by folder: every target the call names must be
- * inside the rule's folder, so a rule for `D:/Downloads` answers a delete of
- * `D:/Downloads/build` and never one of `D:/Other` — and for `rdelete:` it must be
- * strictly inside, never the folder the owner named itself, so a rule cannot delete
- * the very boundary it draws. Every other key matches
- * exactly, because `net:prog:curl` says nothing about `net:prog:wget` and
- * `cross_chat` is already the whole of what the call does.
- *
- * A rule that fails `validateRuleKey` covers nothing, ever — including a rule a
- * later phase writes into `policy.yaml` by hand and gets wrong.
+/** Match `write:` and `rdelete:` targets only inside the rule folder; `rdelete:` is strictly inside.
+ * Match other keys exactly. Invalid rules cover nothing.
  */
 export function ruleCovers(
   rule: string,
