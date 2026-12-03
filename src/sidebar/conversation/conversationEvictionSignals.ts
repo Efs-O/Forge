@@ -1,14 +1,5 @@
-/**
- * One reading of the conversation eviction gate.
- *
- * The yes/no decision and the explanation of a refusal must come from the same
- * object, or a refusal can claim a reason the rule that produced it never saw.
- * This gathers the signals; `evictionGate.ts` alone decides what they mean.
- *
- * Split out of `wireSidebar` with its sources named rather than captured: a
- * captured `host` or `agentLoop` inside a 25-line closure is the kind of thing
- * that goes stale when the wiring around it is rebuilt, and a named source is
- * obviously a read of a collaborator.
+/** Gather eviction-gate signals; `evictionGate.ts` owns the decision and refusal reason.
+ * Keep sources named so rebuilt wiring is read fresh rather than captured in a closure.
  */
 import { remoteEvictionSignals, type ConversationEvictionSignals } from '../evictionGate';
 import { pendingAgentAsksFor } from '../../agentMesh/links/pendingAgentAsks';

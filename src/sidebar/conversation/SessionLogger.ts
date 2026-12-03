@@ -87,16 +87,8 @@ export class SessionLogger {
       log.warn(`[SessionLogger] sessions directory create failed: ${describeError(err)}`);
     }
     this.filePath = path.join(sessionsDirectory(), `${sessionId}.jsonl`);
-    // A reload builds a fresh logger over the *same* file, since the path comes
-    // from the persisted conversation id. With the cursor living only in
-    // memory, `messages.slice(0)` then re-appended the entire conversation on
-    // the first flush of every run: one audited session had seven copies of its
-    // own history, 14 MB of a 20 MB file, and every per-tool failure rate read
-    // off it was inflated sevenfold.
-    //
-    // Seeding from disk is safe because `conv.messages` is append-only —
-    // compaction is non-destructive (it records a summary and a cut index; see
-    // CompactionService), so the array the cursor indexes into never shrinks.
+    // Seed from disk because reload reuses the same append-only transcript file.
+    // Compaction records a summary/cut index without shrinking `conv.messages`.
     this.writtenCount = readResumeCursor(this.filePath);
   }
 
@@ -127,26 +119,8 @@ export class SessionLogger {
     this.headerWritten = true;
   }
 
-  /**
-   * Records one completed compaction.
-   *
-   * Nothing else on disk marks a compaction. `applyCompactionWindow` builds the
-   * replacement context at request time and never mutates `conv.messages`, so
-   * the summary preamble is not persisted, and the only surviving trace was the
-   * `RESUME_PROMPT` user row — absent entirely for a manual `/compact` or when
-   * `auto_compact.resume` is off.
-   *
-   * `used_tokens` is the exact pre-compaction figure the inference server
-   * reported. The post-compaction size is deliberately NOT recorded: it does
-   * not exist yet at this point (see `opResetReportedContext`) and the only way
-   * to produce one would be the chars-per-token estimate that
-   * `util/contextBudget` forbids from reaching a consumer. The next `usage`
-   * row is the exact "after", so pair on that instead.
-   *
-   * `threshold` is the configured `auto_compact.at` at the moment of the
-   * event, which is what makes a fraction-triggered compaction distinguishable
-   * from one the context-exhaustion path forced below the threshold — without
-   * threading a reason through five files to get here.
+  /** Record exact pre-compaction usage and the configured threshold at the event.
+   * Post-compaction usage is not available yet; pair this row with the next usage row.
    */
   logCompaction(entry: CompactionLogEntry, model: string): void {
     this.ensureHeader(model);
@@ -431,15 +405,8 @@ export class SessionLogger {
     }
   }
 
-  /**
-   * Forge has always had exact counters — the server reports them per round and
-   * the context bar reads them — but they stopped at the sidebar and never
-   * reached the transcript on disk. Anything reading these files afterwards had
-   * to estimate generated volume from character counts, which cannot see
-   * thinking tokens at all. One line per change closes that.
-   *
-   * Written only when a total actually moved, so re-flushing an idle
-   * conversation does not pad the file with identical lines.
+  /** Persist exact server usage when totals change so transcript readers need not estimate tokens.
+   * Skip identical rows on idle flushes.
    */
   private appendUsage(usage: SessionUsage | undefined, model: string): void {
     if (!usage) return;

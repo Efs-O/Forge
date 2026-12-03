@@ -67,17 +67,8 @@ export const slimMsgSchema = z.object({
 });
 export type SlimPersistMessage = z.infer<typeof slimMsgSchema>;
 
-/**
- * Persistence view: keeps tool-call turns and tool results so a reloaded
- * conversation still knows what the agent actually did.
- *
- * `system` is still dropped (rebuilt per request). Array `content` is reduced to
- * its text parts — base64 image data must never land in workspaceState — but the
- * message itself survives now: keying off `role === 'tool'` meant a user prompt
- * sent WITH an attachment had array content, failed the `typeof === 'string'`
- * test, and was dropped whole, losing what the user actually asked. Dropping the
- * pixels silently is its own hazard, so a restored turn carries a note saying the
- * image is gone rather than an intact-looking success line.
+/** Persist tool calls/results and text content so restored conversations retain actions and requests.
+ * Drop system prompts and image bytes; preserve a notice when an attachment is no longer available.
  */
 export function slimPersistMessages(messages: ChatMessage[]): SlimPersistMessage[] {
   const out: SlimPersistMessage[] = [];

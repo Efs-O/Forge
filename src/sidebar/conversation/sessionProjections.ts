@@ -45,15 +45,8 @@ export function textContent(content: ChatMessage['content']): string | null {
   return text || null;
 }
 
-/**
- * Webview view: renderable turns. Completed tool calls are included so reload
- * can reconstruct the work already done. Their body is capped by the same rule
- * as a live ToolResult message, rather than copying an unbounded tool payload
- * into a webview message.
- *
- * An assistant turn that only called a tool is kept when it carries reasoning.
- * Dropping those made every thinking bubble except the final round's vanish the
- * moment a turn ended and SESSION_SYNC rebuilt the transcript.
+/** Project renderable turns for the webview, retaining completed calls with bounded results.
+ * Keep tool-only assistant turns when they contain reasoning.
  */
 export function displayPersistMessages(
   messages: ChatMessage[],
@@ -312,15 +305,8 @@ export function historyMetasFromSession(session: SidebarRuntime): SessionHistory
     });
 }
 
-/**
- * Transcripts for webview sync — display view, not the persistence view.
- *
- * `ids` is the set the webview can actually render right now: the active tab
- * plus anything streaming. It is not an optimisation detail the caller may skip
- * — building every open tab AND all 40 archived conversations put ~16 MB
- * (measured, this workspace) through `postMessage` on every tab switch, model
- * pin and tool round, to render one of them. A transcript the webview has not
- * been sent is requested by id when it becomes renderable.
+/** Build display transcripts only for ids the webview can render: active and streaming tabs.
+ * Request other transcripts by id when they become renderable.
  */
 export function displayTranscriptRowsById(
   session: SidebarRuntime,
@@ -346,19 +332,8 @@ export interface ForgeExchange {
   answer: string;
 }
 
-/**
- * The last `limit` prompt/answer pairs, oldest first.
- *
- * Built on the display projection rather than on `messages` directly, so what a
- * remote `/view` reads back is the same text the sidebar renders — including
- * the fact that a compacted conversation holds its summary and not the answers
- * it replaced. Reporting what the agent can still see is the more useful of the
- * two possible answers, and the only one that stays true as the turn continues.
- *
- * One exchange per PROMPT, not per assistant message: an agentic turn emits
- * text between tool rounds, and pairing each fragment with the same prompt
- * would spend a `/view 3` on three pieces of one turn. The last text of the
- * turn is the outcome, which is what the command is for.
+/** Return the last `limit` prompt/answer pairs, oldest first, using rendered conversation text.
+ * Count one exchange per prompt so intermediate tool-round text does not consume separate slots.
  */
 export function recentExchanges(messages: ChatMessage[], limit: number): ForgeExchange[] {
   const exchanges: ForgeExchange[] = [];

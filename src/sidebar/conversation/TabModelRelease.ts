@@ -21,15 +21,8 @@ export type TabModelReleaseDeps = Pick<
 export class TabModelRelease {
   constructor(private readonly deps: TabModelReleaseDeps) {}
 
-  /**
-   * Is a live turn still holding the outgoing backend?
-   *
-   * Per-conversation, not the pool-wide `isStreaming()`: a turn in another tab
-   * on an unrelated model is no reason to strand this one's VRAM. This tab is
-   * always a holder while it streams — its `active_model` has already been
-   * re-pointed at the incoming model, so it no longer names what its request is
-   * actually running on. A tab that pinned no model followed the old global
-   * default and is counted as a holder too.
+  /** Check whether this conversation still holds the outgoing backend.
+   * Count this tab's stream even after `active_model` changes; ignore unrelated tabs.
    */
   private streamingHolder(outgoing: string, convId: string): boolean {
     const base = this.deps.baseOf(outgoing) ?? outgoing;

@@ -1,14 +1,5 @@
-/**
- * Per-conversation active-agent-time tracker.
- *
- * "Active time" is the interval from generation start to generation finish,
- * minus any time spent waiting for a user approval decision. It is persisted
- * in `ConversationRuntime.active_time_ms` / `active_started_at` so the total
- * survives tab switches and VS Code reloads.
- *
- * The timer calculates from `Date.now()` at each boundary rather than
- * incrementing on a fixed interval, so delayed JavaScript timers do not
- * introduce drift.
+/** Track per-conversation generation time, excluding waits for owner approval.
+ * Persist boundaries and calculate elapsed time from `Date.now()` to avoid interval drift.
  */
 
 import type { ConversationRuntime, SidebarRuntime } from './sessionTypes';
@@ -38,15 +29,8 @@ export class SessionTimer {
     }, 10_000);
   }
 
-  /**
-   * Restore unfinished intervals after a VS Code reload.
-   *
-   * If a persisted record contains `active_started_at`, the turn was in
-   * progress when the window closed. Per the design decision, the elapsed
-   * time through the reload is counted: fold it into `active_time_ms` and
-   * clear `active_started_at`.
-   *
-   * Call once after `loadSidebarSession`, before any turns can start.
+  /** Fold a persisted unfinished interval into `active_time_ms` and clear its start timestamp.
+   * Call once after session load and before any turn starts.
    */
   restoreUnfinishedIntervals(session: SidebarRuntime): void {
     const seen = new Set<string>();

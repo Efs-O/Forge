@@ -1,15 +1,5 @@
-/**
- * The sessions panel's row shapes, mirrored for host + webview.
- *
- * Kept out of `messageBridge.ts` the way `conversationMessages.ts` and
- * `jobPanelMessages.ts` are: the bridge sits at this repo's 500-line gate, and
- * it stays the single import for every message shape by re-exporting these.
- *
- * Both rows carry the same two provenance fields, because the panel badges an
- * open tab and a closed chat the same way: `title_source` is who named it and
- * `origin_agent` is who started it. They travel for one reason — a row cannot
- * tell an agent's brief from a person's sentence without them — and the webview
- * decides what to show from them, never the host.
+/** Host/webview wire shapes for sessions-panel rows.
+ * Preserve `title_source` and `origin_agent`; display decisions belong to the webview.
  */
 import type { TitleSource } from '../../chat/conversationTitle';
 import type { AgentLinks } from '../../agentMesh/links/chatAgentLinks';

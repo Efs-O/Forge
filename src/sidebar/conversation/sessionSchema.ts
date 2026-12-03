@@ -320,18 +320,8 @@ export interface ConversationRuntime {
   /** FORGE.md text this chat's system prompt renders; see forgeInstructionsPin.ts. */
   forgeInstructionsPin?: ForgeInstructionsPin;
   codingTipsPin?: CodingTipsPin;
-  /**
-   * The skills catalog this conversation's system prompt renders, frozen when it
-   * was first built (`src/skills/skillsService.ts`).
-   *
-   * Deliberately NOT persisted — `runtimeToPersisted` is an allowlist and these
-   * two fields are not on it. A reload rebuilds it from the roots as they are
-   * then, which is the plan's "catalog re-read at each new conversation" cell;
-   * within a conversation it never changes, because a skill added mid-chat would
-   * otherwise rewrite the prompt prefix and cost a cold re-read of the whole
-   * transcript. `skillsCatalogSignature` is the roots-and-enabled-flag the text
-   * was built from, so a workspace switch or a config change can invalidate it
-   * without a skill install doing so.
+  /** Skills catalog frozen for this conversation's prompt; not persisted and rebuilt after reload.
+   * Its signature tracks roots and enabled state so config changes can invalidate it.
    */
   skillsCatalog?: string;
   skillsCatalogSignature?: string;
@@ -434,15 +424,8 @@ export function newConversationId(): string {
   }
 }
 
-/**
- * Drop the most recent request's reported context usage.
- *
- * Called wherever the prompt the model will see stops matching the one that was
- * measured — clearing a conversation, or compacting it. The token bar, the
- * status bar and the HalluMeter bridge all read these two counters, so leaving
- * them in place after a /compact left every display insisting the window was
- * still full. They read 0 (bar shows `0 / max`) until the next response
- * reports real numbers; the session totals are cumulative and are not touched.
+/** Clear recent usage when the measured prompt changes, such as on clear or compaction.
+ * Keep cumulative session totals; displays return to zero until the next server report.
  */
 export function opResetReportedContext(conv: ConversationRuntime): void {
   delete conv.last_input_tokens;

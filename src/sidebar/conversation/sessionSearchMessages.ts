@@ -1,25 +1,6 @@
-/**
- * The wire shapes for the sessions panel's content search, mirrored for
- * host + webview the way `jobPanelMessages.ts` and `sessionMetaMessages.ts`
- * are: `messageBridge.ts` stays the single import for every message shape by
- * re-exporting these, and the declarations live with the concern they belong to.
- *
- * Panel-scoped, not conversation-scoped, for the same reason the Jobs section
- * is: `panelId` is the webview's open-panel generation and `requestId` is this
- * panel's query counter. A reply is only applied when both still name the panel
- * that is open and the query that is typed, so rapid typing, a tab change, a
- * close/reopen and a window reload can each only paint over themselves.
- *
- * The scan is deliberately not one instant answer. An archive this size (hundreds
- * of bodies and session logs, measured at ~400 MB in this workspace) cannot be
- * read inside one keystroke, so the host publishes what it has found so far and
- * keeps going: `complete` is false while the scan is still walking, and the panel
- * shows "still searching" rather than a no-match it has not earned.
- *
- * No Zod here, on purpose: this file is imported by the webview, and a schema
- * would pull the whole validation library into the panel's bundle for one
- * message. The shapes are types only; the contract a query has to satisfy is
- * enforced where it is acted on, in `sessionContentSearch.ts`.
+/** Wire shapes for sessions-panel content search, re-exported by the message bridge.
+ * Replies are panel- and query-scoped; `complete: false` means the archive scan continues.
+ * Keep this type-only for webview imports; validate queries in `sessionContentSearch.ts`.
  */
 
 /** The two tabs that hold chats. Jobs search stays in the webview's own list. */

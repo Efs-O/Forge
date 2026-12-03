@@ -1,34 +1,7 @@
-/**
- * The sessions panel's content search: the only place the host reads saved
- * transcripts to answer a search box.
- *
- * Metadata matches can appear immediately from the webview's existing rows
- * (`webview-ui/src/historyFilter.ts`). This bridge evaluates the full query
- * across metadata and saved messages, including exclusions, panel-scoped like
- * `jobPanelUpdates.ts` for the Jobs tab. It holds no copy of the session:
- * every read goes through `getSidebar()` or `ArchivedSessions.readForSearch`,
- * so a chat that closed, was renamed or was deleted mid-scan is searched as it
- * is at the moment the scan reaches it, never as it was when the panel opened.
- *
- * **Why one query is several publishes.** The archive in front of this is not
- * small: measured on this workspace, 211 overflow bodies (191 MB) and 354
- * session logs (253 MB) belong to it. Reading all of it inside one keystroke is
- * not possible, so a pass reads until its time budget is spent, publishes the
- * matches it has reached (`complete: false`), and resumes after a short gap.
- * Each pass reports the whole set it has reached, so the webview replaces rather
- * than merges, and a dropped publish cannot leave half a result behind. The
- * ids a pass has already read are not read again for the same query, so the
- * archive is walked once per query rather than once per pass.
- *
- * **What cancels it:** a newer query for the same panel (the older scan stops at
- * its next check), `closePanel` for the generation that asked, the sidebar view
- * being replaced or disposed (`isCurrent` compares the captured view), and
- * `dispose()` at extension teardown — which also clears the pending resume timer.
- * Nothing here outlives an open panel, and no path waits on a question.
- *
- * **What says a reply belongs to this panel:** the pair `(panelId, view)` plus
- * `requestId` and the echoed `query`. A close/reopen race, a window reload, a
- * second window, a tab change and rapid typing each have their own guard.
+/** Search saved transcripts for the sessions panel; each read uses current session state.
+ * Scans publish cumulative matches in budgeted passes and read each id once per query.
+ * A newer query, panel close, view replacement, or disposal cancels scanning and resume.
+ * Replies apply only when panel id, view, request id, and echoed query still match.
  */
 import type * as vscode from 'vscode';
 import { z } from 'zod';
