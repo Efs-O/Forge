@@ -146,6 +146,27 @@ describe.skipIf(!TEST_BASH)('forge.sh board routing and wait', () => {
     }
   });
 
+  it.runIf(process.platform === 'win32')(
+    'gives the native curl a Windows path for the post body under Git Bash',
+    () => {
+      const fixture = shellFixture();
+      try {
+        const post = spawnSync(
+          TEST_BASH!,
+          [path.join(fixture.root, 'forge.sh'), 'board', 'post', 'claude', '--new', 'hello'],
+          { cwd: fixture.root, encoding: 'utf8', env: fixture.env, input: 'body text\n' },
+        );
+        expect(post.status, post.stderr).toBe(0);
+        // A /tmp/... path after body@ is one the native curl cannot open.
+        expect(fs.readFileSync(path.join(fixture.root, 'curl.log'), 'utf8')).toMatch(
+          /body@[A-Za-z]:\\/u,
+        );
+      } finally {
+        fs.rmSync(fixture.root, { recursive: true, force: true });
+      }
+    },
+  );
+
   it('waits across threads for a later post and exits 124 after the fake one-minute deadline', () => {
     const replies = [
       '{"text":"last seq 17","after":17,"hasEvents":false}',

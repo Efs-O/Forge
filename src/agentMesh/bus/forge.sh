@@ -304,6 +304,13 @@ if [ -n "${WSL_DISTRO_NAME:-}" ] && command -v curl.exe >/dev/null 2>&1; then
     curl.exe "${out[@]}"
   }
 fi
+# A path for curl's name@file fields. Git Bash rewrites a bare @/tmp/... for the
+# native curl but not name@/tmp/..., which curl then cannot open; WSL's wrapper
+# above translates those itself.
+curl_file() {
+  if [ -z "${WSL_DISTRO_NAME:-}" ] && command -v cygpath >/dev/null 2>&1; then cygpath -w "$1"
+  else printf '%s' "$1"; fi
+}
 
 # Board requests use the global event store; their repository key comes from
 # this caller's cwd, so never select a board from the window that answers.
@@ -355,7 +362,7 @@ if [ "$VERB" = "board" ]; then
   if [ "$BOARD_VERB" = post ]; then
     BOARD_TMP="$(mktemp)"; trap 'rm -f "$BOARD_TMP"' EXIT
     if [ -n "$BOARD_FILE" ]; then cp "$BOARD_FILE" "$BOARD_TMP" || exit 2; else cat > "$BOARD_TMP"; fi
-    BOARD_ARGS=(-X POST -H "Authorization: Bearer $TOKEN" --data-urlencode "kind=$SENDER_KIND" --data-urlencode "sessionId=$SENDER_ID" --data-urlencode "cwd=$BOARD_CWD" --data-urlencode "body@$BOARD_TMP")
+    BOARD_ARGS=(-X POST -H "Authorization: Bearer $TOKEN" --data-urlencode "kind=$SENDER_KIND" --data-urlencode "sessionId=$SENDER_ID" --data-urlencode "cwd=$BOARD_CWD" --data-urlencode "body@$(curl_file "$BOARD_TMP")")
     [ -z "$BOARD_THREAD" ] || BOARD_ARGS+=(--data-urlencode "thread=$BOARD_THREAD")
     [ -z "$BOARD_TITLE" ] || BOARD_ARGS+=(--data-urlencode "title=$BOARD_TITLE")
     [ -z "$BOARD_TO" ] || BOARD_ARGS+=(--data-urlencode "to=$BOARD_TO")
@@ -474,7 +481,7 @@ if [ -n "$BRIDGE_MACHINE" ]; then
       PEER_ROUTE=send
       BRIDGE_TMP="$(mktemp)"; trap 'rm -f "$BRIDGE_TMP"' EXIT
       if [ "$BRIDGE_SRC" = '-' ]; then cat > "$BRIDGE_TMP"; else cp "$BRIDGE_SRC" "$BRIDGE_TMP" || exit 2; fi
-      PEER_ARGS+=(-X POST --data-urlencode "target=$BRIDGE_TARGET" --data-urlencode "text@$BRIDGE_TMP")
+      PEER_ARGS+=(-X POST --data-urlencode "target=$BRIDGE_TARGET" --data-urlencode "text@$(curl_file "$BRIDGE_TMP")")
       [ -z "$BRIDGE_CHAT" ] || PEER_ARGS+=(--data-urlencode "conversation_id=$BRIDGE_CHAT");;
   esac
   if PEER_RESULT="$(curl "${PEER_ARGS[@]}" "$URL/agent/peer/$PEER_ROUTE")"; then
@@ -819,7 +826,7 @@ if [ "$VERB" = "send-file" ]; then
     --data-urlencode "path=$FILE_PATH"
   )
   if [ -n "$CAPTION_FILE" ]; then
-    SEND_ARGS+=(--data-urlencode "caption@$CAPTION_FILE")
+    SEND_ARGS+=(--data-urlencode "caption@$(curl_file "$CAPTION_FILE")")
   fi
   curl "${SEND_ARGS[@]}" "$URL/agent/send-file" \
     || { echo "forge.sh: file send was not confirmed; no automatic retry was attempted." >&2; exit 1; }
