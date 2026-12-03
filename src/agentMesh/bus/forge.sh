@@ -201,7 +201,7 @@ resolve_reload_endpoint() {
       UNANSWERED_IDS+=("$WINDOW_ID"); UNANSWERED_URLS+=("$WINDOW_URL")
       continue
     fi
-    case "$HELD" in *'"holdsChat":true'*)
+    case "$HELD" in *'"holdsChat":true'*|*'"closedChat":true'*)
       [ -z "$HOLDER" ] || { echo "forge.sh: more than one live Forge window holds chat \"$CONVERSATION_ID\"." >&2; exit 1; }
       HOLDER="$WINDOW_EP";;
     esac
@@ -299,7 +299,7 @@ if [ -n "${WSL_DISTRO_NAME:-}" ] && command -v curl.exe >/dev/null 2>&1; then
   curl() {
     local a out=()
     for a in "$@"; do
-      case "$a" in @/*) out+=("@$(wslpath -w "${a#@}")");; caption@/*) out+=("caption@$(wslpath -w "${a#caption@}")");; text@/*) out+=("text@$(wslpath -w "${a#text@}")");; *) out+=("$a");; esac
+      case "$a" in @/*) out+=("@$(wslpath -w "${a#@}")");; body@/*) out+=("body@$(wslpath -w "${a#body@}")");; caption@/*) out+=("caption@$(wslpath -w "${a#caption@}")");; text@/*) out+=("text@$(wslpath -w "${a#text@}")");; *) out+=("$a");; esac
     done
     curl.exe "${out[@]}"
   }
@@ -348,7 +348,7 @@ if [ "$VERB" = "board" ]; then
     BOARD_ARGS=(-G -H "Authorization: Bearer $TOKEN" "${BOARD_IDENTITY[@]}")
     [ -z "$BOARD_THREAD" ] || BOARD_ARGS+=(--data-urlencode "thread=$BOARD_THREAD")
     [ -z "$BOARD_SINCE" ] || BOARD_ARGS+=(--data-urlencode "since_seq=$BOARD_SINCE")
-    RESULT="$(curl -sS --fail-with-body "${BOARD_ARGS[@]}" "$BOARD_BASE/read")" || exit 1
+    if ! RESULT="$(curl -sS --fail-with-body "${BOARD_ARGS[@]}" "$BOARD_BASE/read")"; then printf '%s\n' "$RESULT" >&2; exit 1; fi
     printf '%s' "$RESULT" | node -e 'let s="";process.stdin.on("data",d=>s+=d);process.stdin.on("end",()=>process.stdout.write(JSON.parse(s).text))'
     exit 0
   fi
@@ -368,7 +368,12 @@ if [ "$VERB" = "board" ]; then
     [ -z "$CURSOR" ] || BOARD_ARGS+=(--data-urlencode "after=$CURSOR")
     [ -z "$BOARD_THREAD" ] || BOARD_ARGS+=(--data-urlencode "thread=$BOARD_THREAD")
     if RESULT="$(curl -sS --fail-with-body "${BOARD_ARGS[@]}" "$BOARD_BASE/wait-poll")"; then
-      case "$RESULT" in *'"events":[]'*) NEXT="$(printf '%s' "$RESULT" | sed -n 's/.*"after":[[:space:]]*\([0-9][0-9]*\).*/\1/p')"; [ -z "$NEXT" ] || CURSOR="$NEXT"; sleep 5;; *) printf '%s\n' "$RESULT"; exit 0;; esac
+      case "$RESULT" in *'"text":"'*)
+        NEXT="$(printf '%s' "$RESULT" | node -e 'let s="";process.stdin.on("data",d=>s+=d);process.stdin.on("end",()=>{const r=JSON.parse(s);process.stdout.write(String(r.after??""))})')"
+        HAS_EVENTS="$(printf '%s' "$RESULT" | node -e 'let s="";process.stdin.on("data",d=>s+=d);process.stdin.on("end",()=>process.stdout.write(String(JSON.parse(s).hasEvents===true)))')"
+        if [ "$HAS_EVENTS" = true ]; then printf '%s' "$RESULT" | node -e 'let s="";process.stdin.on("data",d=>s+=d);process.stdin.on("end",()=>process.stdout.write(JSON.parse(s).text))'; exit 0; fi
+        [ -z "$NEXT" ] || CURSOR="$NEXT"; sleep 5;;
+      *) printf '%s\n' "$RESULT"; exit 0;; esac
     else printf '%s\n' "$RESULT" >&2; exit 1; fi
   done
   exit 124

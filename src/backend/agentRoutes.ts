@@ -129,7 +129,10 @@ export class AgentRoutes {
           cwdMatch: cwdMatch(this.deps.workspaceRoot, url.searchParams.get('cwd')),
           ...(conversationId === undefined
             ? {}
-            : { holdsChat: this.deps.holdsChat?.(conversationId) === true }),
+            : {
+                holdsChat: this.deps.holdsChat?.(conversationId) === true,
+                closedChat: this.deps.chatClosed?.(conversationId) === true,
+              }),
         });
       } catch (error) {
         if (error instanceof HttpError)

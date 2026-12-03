@@ -170,7 +170,7 @@ describe('AgentBoardPanel', () => {
       threadId: 'picker-thread',
       kind: 'post',
       body: 'Agent reply',
-      from: { kind: 'forge_chat', id: 'agent-id', name: 'Forge agent' },
+      from: { kind: 'cli_agent', id: 'codex:session', name: 'codex' },
     });
     createPanel();
     await send({ type: 'ready' });
@@ -180,9 +180,31 @@ describe('AgentBoardPanel', () => {
     };
     const options = state.toOptions['picker-thread'];
     expect(options).toEqual([
-      { id: 'agent-id', label: 'Forge agent (agent-id)' },
+      { id: 'codex:session', label: 'codex (codex:session)' },
       { id: 'open-chat', label: 'Open chat (open-chat)' },
     ]);
+    expect(options.some(({ id }) => id === 'closed-chat' || id === 'agent-id')).toBe(false);
+  });
+
+  it('pushes changed bus and local chat state and reports the wake result', async () => {
+    createPanel();
+    await send({ type: 'start', title: 'Wake thread', body: 'Start' });
+    const threadId = store.readThreads()[0]!.id;
+    await send({ type: 'ready' });
+    mocks.webview.postMessage.mockClear();
+    chats = [...chats, { id: 'new-chat', title: 'New chat', archived: false }];
+    busEnabled = false;
+    AgentBoardPanel.current!.refresh();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(mocks.webview.postMessage).toHaveBeenLastCalledWith(
+      expect.objectContaining({ type: 'state', busEnabled: false }),
+    );
+    busEnabled = true;
+    await send({ type: 'post', threadId, body: 'Wake', to: 'closed-chat' });
+    expect(mocks.webview.postMessage).toHaveBeenCalledWith({
+      type: 'error',
+      message: 'chat closed-chat is closed; not woken',
+    });
   });
 
   it('refuses writes with the exact read-only text while the bus is off', async () => {

@@ -1,8 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type {
-  ForgeConversationSummary,
-  ForgeHostStatus,
-} from '../../src/sidebar/ForgeHostFacade';
+import type { ForgeConversationSummary, ForgeHostStatus } from '../../src/sidebar/ForgeHostFacade';
 import type { ChatMessageDelivery } from '../../src/sidebar/backgroundExitNotice';
 import { makeMessageChatTool, type MessageChatSidebar } from '../../src/tools/messageChatTool';
 import type { ToolHandlerContext } from '../../src/tools/ToolRegistry';
@@ -50,12 +47,14 @@ function hostStatus(
 }
 
 type DeliverMock = ReturnType<
-  typeof vi.fn<(
-    text: string,
-    id: string,
-    steer?: boolean,
-    unattended?: { job?: { jobId: string; jobName: string } },
-  ) => Promise<ChatMessageDelivery>>
+  typeof vi.fn<
+    (
+      text: string,
+      id: string,
+      steer?: boolean,
+      unattended?: { job?: { jobId: string; jobName: string } },
+    ) => Promise<ChatMessageDelivery>
+  >
 >;
 
 /** Mirrors the router: a busy (streaming or reserved) chat takes a tell, an idle one a turn. */
@@ -112,6 +111,14 @@ describe('message_chat tool contract and handler', () => {
     expect(sidebar.deliverChatMessage).toHaveBeenCalledTimes(1);
     expect(sidebar.deliverChatMessage.mock.calls[0]?.[0]).toContain('New board post.');
     expect(sidebar.deliverChatMessage.mock.calls[0]?.[1]).toBe('idle');
+  });
+
+  it('keeps the closed-chat hint and accepts the turn abort signal on board wakes', async () => {
+    const { tool, sidebar } = makeTool(hostStatus({ archived: true }));
+    const controller = new AbortController();
+    const result = await tool.boardWake('archived', 'Wake text', 'sender', controller.signal);
+    expect(result).toContain('That chat is closed; `view` can still read it.');
+    expect(sidebar.deliverChatMessage).not.toHaveBeenCalled();
   });
 
   it('is advertised with the bus off, because in-window chat work needs no bus', () => {
@@ -201,7 +208,7 @@ describe('message_chat tool contract and handler', () => {
     expect(toDescription).toContain('never this chat');
     expect(toDescription).toContain('closed chat must be read with action: view');
     expect((tool.definition.function as { description: string }).description).toContain(
-      "`list`: show every chat in every window, open ones first.",
+      '`list`: show every chat in every window, open ones first.',
     );
     // `action` is no longer required, and the description says what replaces it,
     // so the model is not asked to guess why a message-only call worked.
@@ -469,7 +476,7 @@ describe('message_chat tool contract and handler', () => {
         context(),
       ),
     ).resolves.toBe(
-        'Error: No open chat matches "5883b8-6b42-4e7f-b77d-175aae1256ff": it looks like a chat id but is not one (a chat id is 8-4-4-4-12 hex digits, like 588357b8-6b42-4e7f-b77d-175aae1256ff). Copy the id exactly from the list below, or use the tab number (#N).\n' +
+      'Error: No open chat matches "5883b8-6b42-4e7f-b77d-175aae1256ff": it looks like a chat id but is not one (a chat id is 8-4-4-4-12 hex digits, like 588357b8-6b42-4e7f-b77d-175aae1256ff). Copy the id exactly from the list below, or use the tab number (#N).\n' +
         'No other Forge window can be reached from here: set `agent_bus.enabled: true` in .forge/config.yaml of both windows, or run this chat in the window that holds the chat.\n\n' +
         'Chats in this window (you are #1):\n' +
         '#1 · Sender · idle · strata-flash · id sender ← you\n' +

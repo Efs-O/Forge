@@ -6,6 +6,11 @@ import { AgentBoardStore } from '../../src/agentMesh/board/agentBoardStore';
 import { resetAgentBoardSizeWarningForTests } from '../../src/agentMesh/board/agentBoardPost';
 import { makeAgentBoardTools } from '../../src/tools/agentBoardTools';
 import { wrapUntrusted } from '../../src/tools/untrustedText';
+import {
+  deliverGuardedBoardWake,
+  postToAgentBoard,
+} from '../../src/agentMesh/board/agentBoardPost';
+import { readPage } from '../../src/agentMesh/board/agentBoardRead';
 
 const roots: string[] = [];
 function make() {
@@ -50,6 +55,9 @@ describe('agent board tools', () => {
       'no board thread missing on this board (threads: 0)',
     );
     expect(await post.handler({ body: 'x' }, caller)).toBe('title is required to start a thread');
+    expect(await post.handler({ title: 'T', body: 'x', to: 'poster' }, caller)).toBe(
+      'to names yourself; leave it out or name another participant',
+    );
     expect(await post.handler({ body: 'x'.repeat(16_001), title: 'T' }, caller)).toBe(
       'body is 16001 characters; the limit is 16000',
     );
@@ -131,6 +139,144 @@ describe('agent board tools', () => {
     expect(limited.length).toBeLessThanOrEqual(220);
   });
 
+  it('pins the exact skipped-range line, forward cursor, cut marker and footer', async () => {
+    const { store } = make();
+    const author = { kind: 'owner' as const, id: 'owner', name: 'owner' };
+    for (let seq = 1; seq <= 4; seq++)
+      await store.append({
+        threadId: 'literal',
+        from: author,
+        kind: seq === 1 ? 'start' : 'post',
+        ...(seq === 1 ? { title: 'Title' } : {}),
+        body: `body ${seq}`,
+        ts: seq,
+      });
+    const defaultPage = readPage(store.readThread('literal')!.events, undefined, 230);
+    expect(defaultPage).toBe(
+      [
+        '[1] 1970-01-01T00:00:00.001Z owner',
+        wrapUntrusted('body 1', 'Board post by owner'),
+        'posts 2-4 not shown; read them with since_seq:1',
+        'last seq 4',
+      ].join('\n'),
+    );
+    const forwardRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-board-forward-'));
+    roots.push(forwardRoot);
+    const forwardStore = new AgentBoardStore({ root: forwardRoot, board: 'repo' });
+    await forwardStore.append({
+      threadId: 'long',
+      from: author,
+      kind: 'start',
+      title: 'Long',
+      body: 'x'.repeat(160),
+      ts: 1,
+    });
+    await forwardStore.append({
+      threadId: 'long',
+      from: author,
+      kind: 'post',
+      body: 'y'.repeat(160),
+      ts: 2,
+    });
+    const forward = readPage(forwardStore.readThread('long')!.events, 0, 220);
+    expect(forward).toBe(
+      [
+        '[1] 1970-01-01T00:00:00.001Z owner',
+        wrapUntrusted(
+          `${'x'.repeat(31)}[cut: 129 more characters; read this post alone with since_seq:0]`,
+          'Board post by owner',
+        ),
+        'more after seq 1',
+        'last seq 2',
+      ].join('\n'),
+    );
+    expect(forward.length).toBeLessThanOrEqual(220);
+    expect(forward.split('\n').at(-1)).toBe('last seq 2');
+    expect(forward.split('\n').at(-2)).toBe('more after seq 1');
+  });
+
+  it('serializes the twentieth wake so only one concurrent post wakes', async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-board-race-'));
+    roots.push(root);
+    const now = 1_700_000_000_000;
+    const store = new AgentBoardStore({ root, board: 'repo', now: () => now });
+    await store.append({
+      threadId: 'race',
+      from: { kind: 'owner', id: 'owner', name: 'owner' },
+      kind: 'start',
+      title: 'Race',
+      body: 'start',
+      ts: now,
+    });
+    for (let i = 1; i <= 19; i++)
+      await store.append({
+        threadId: 'race',
+        from: { kind: 'owner', id: 'owner', name: 'owner' },
+        kind: 'post',
+        body: 'prior',
+        to: `chat-${i}`,
+        ts: now,
+      });
+    const wake = vi.fn(async () => 'woken');
+    const [first, second] = await Promise.all(
+      ['a', 'b'].map((id) =>
+        postToAgentBoard(
+          store,
+          {
+            thread: 'race',
+            body: id,
+            to: 'target-chat',
+            from: { kind: 'forge_chat', id, name: id },
+          },
+          { wake },
+        ),
+      ),
+    );
+    expect(
+      [first, second].filter((result) => result.ok && result.wake.trim() === 'woken'),
+    ).toHaveLength(1);
+    expect(wake).toHaveBeenCalledTimes(1);
+    expect(
+      store.readThread('race')?.events.filter((event) => event.to === 'target-chat'),
+    ).toHaveLength(2);
+  });
+
+  it('pins the guarded chat wake refusals and CLI non-push notice', async () => {
+    const guards = {
+      isClosed: (id: string) => id === 'closed',
+      isHeld: (id: string) => id === 'open',
+      deliver: vi.fn(async () => {}),
+    };
+    expect(await deliverGuardedBoardWake('closed', 'x', guards)).toBe(
+      'chat closed is closed; not woken',
+    );
+    expect(await deliverGuardedBoardWake('missing', 'x', guards)).toBe(
+      'chat missing is not open in any window; not woken',
+    );
+    expect(await deliverGuardedBoardWake('open', 'x', guards)).toBe('woken');
+    const { store } = make();
+    const result = await postToAgentBoard(store, {
+      title: 'CLI target',
+      body: 'x',
+      to: 'codex:session',
+      from: { kind: 'forge_chat', id: 'sender', name: 'Sender' },
+    });
+    expect(result.ok && result.wake).toBe(
+      ' codex is not pushed; it sees this with forge.sh board wait',
+    );
+  });
+
+  it('distinguishes an owner notice without a notifier from a rate limit', async () => {
+    const { store } = make();
+    const result = await postToAgentBoard(store, {
+      title: 'Owner notice',
+      body: 'x',
+      to: 'owner',
+      from: { kind: 'forge_chat', id: 'sender', name: 'Sender' },
+    });
+    expect(result.ok && result.wake).toBe(' owner not notified (no notifier)');
+  });
+
   it('keeps the opening post and skipped-range hint in a default page, and cuts a long post', async () => {
     const { store, read } = make();
     for (let seq = 1; seq <= 8; seq++)
@@ -149,10 +295,10 @@ describe('agent board tools', () => {
     expect(page).toContain('posts ');
     expect(page.length).toBeLessThanOrEqual(600);
     const cut = await read.handler({ thread: 'pages', since_seq: 0 }, {
-      outputLimits: { resultPageChars: 190 },
+      outputLimits: { resultPageChars: 280 },
     } as never);
-    expect(cut).toContain('[cut: ');
-    expect(cut.length).toBeLessThanOrEqual(190);
+    expect(cut).toContain('more after seq 1');
+    expect(cut.length).toBeLessThanOrEqual(280);
   });
 
   it('stores the twenty-first wake without waking and rate-limits owner notices', async () => {
@@ -178,7 +324,9 @@ describe('agent board tools', () => {
       await post!.handler({ thread: 'wakes', body: 'stored', to: 'chat-A' }, {
         conversationId: 'sender',
       } as never),
-    ).toBe('posted seq 21 in "Wakes" (wakes) posted; not woken (wake limit for this thread)');
+    ).toBe(
+      `posted seq 21 in "${wrapUntrusted('Wakes', 'Agent board thread title')}" (wakes) posted; not woken (wake limit for this thread)`,
+    );
     expect(wake).not.toHaveBeenCalled();
     const started = await post!.handler({ title: 'Owner notice', body: 'first', to: 'owner' }, {
       conversationId: 'sender',
@@ -204,9 +352,11 @@ describe('agent board tools', () => {
       conversationId: 'sender-id',
     } as never);
     const threadId = store.readThreads()[0]!.id;
-    expect(result).toBe(`posted seq 1 in "Topic" (${threadId}) woken`);
+    expect(result).toBe(
+      `posted seq 1 in "${wrapUntrusted('Topic', 'Agent board thread title')}" (${threadId}) woken`,
+    );
     expect(wake.mock.calls[0]?.[1]).toBe(
-      `New post in board thread "Topic" (${threadId}) from Research chat. Read it with board_read (load_tool_group agents first if it is not loaded).`,
+      `New post in board thread "${wrapUntrusted('Topic', 'Agent board thread title')}" (${threadId}) from Research chat. Read it with board_read (load_tool_group agents first if it is not loaded).`,
     );
   });
 

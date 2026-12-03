@@ -14,6 +14,7 @@ import {
 } from '../../src/agentMesh/state/exchangeLog';
 import { verdictArtifactPath } from '../../src/agentMesh/state/verdictArtifact';
 import { AgentRoutes } from '../../src/backend/agentRoutes';
+import { wrapUntrusted } from '../../src/tools/untrustedText';
 import { listenLoopback } from '../support/listenLoopback';
 import { inFlightRelayCount } from '../../src/agentMesh/links/agentToAgentRelay';
 import { rebuildIndex } from '../../src/agentMesh/links/chatAgentLinks';
@@ -542,10 +543,13 @@ describe('the routes a production window registers', () => {
       body: `kind=codex&sessionId=${CODEX_SESSION}&cwd=${encodeURIComponent(workspace)}&title=Wake&body=first&to=c1`,
     });
     expect(response.status).toBe(200);
-    expect(await response.json()).toMatchObject({ wake: 'woken' });
+    const posted = (await response.json()) as { wake: string; threadId: string };
+    expect(posted).toMatchObject({ wake: 'woken' });
     expect(boardWakes).toHaveLength(1);
     expect(boardWakes[0]).toMatchObject({ conversationId: 'c1' });
-    expect(boardWakes[0]?.text).toContain('New post in board thread "Wake"');
+    expect(boardWakes[0]?.text).toBe(
+      `New post in board thread "${wrapUntrusted('Wake', 'Agent board thread title')}" (${posted.threadId}) from codex. Read it with board_read (load_tool_group agents first if it is not loaded).`,
+    );
     expect(fs.readFileSync(logPaths.log, 'utf8').trim().split('\n')).toHaveLength(before);
     expect(fakeFacade.getAgentLink?.('c1', 'codex')).toBe(linked);
   });
@@ -556,7 +560,7 @@ describe('the routes a production window registers', () => {
     const initial = await fetch(query('codex', CODEX_SESSION), {
       headers: { Authorization: `Bearer ${token}` },
     });
-    expect(await initial.json()).toEqual({ events: [], after: 0 });
+    expect(await initial.json()).toEqual({ text: 'last seq 0', after: 0, hasEvents: false });
 
     const post = await fetch(`${base}/agent/board/post`, {
       method: 'POST',
@@ -570,10 +574,11 @@ describe('the routes a production window registers', () => {
     const poll = await fetch(query('codex', CODEX_SESSION, '&after=0'), {
       headers: { Authorization: `Bearer ${token}` },
     });
-    expect(await poll.json()).toMatchObject({
-      after: 0,
-      events: [expect.objectContaining({ kind: 'start', title: 'Later', body: 'reply' })],
-    });
+    const response = (await poll.json()) as { after: number; text: string; hasEvents: boolean };
+    expect(response.after).toBe(0);
+    expect(response.hasEvents).toBe(true);
+    expect(response.text).toContain(wrapUntrusted('reply', 'Board post by claude'));
+    expect(response.text.split('\n').at(-1)).toBe('last seq 1');
   });
 
   it('defaults board wait-poll after the caller own newest post', async () => {
@@ -591,7 +596,11 @@ describe('the routes a production window registers', () => {
       `${base}/agent/board/wait-poll?kind=codex&sessionId=${CODEX_SESSION}&cwd=${encodeURIComponent(workspace)}`,
       { headers: { Authorization: `Bearer ${token}` } },
     );
-    expect(await poll.json()).toEqual({ events: [], after: own.seq });
+    expect(await poll.json()).toEqual({
+      text: `last seq ${own.seq}`,
+      after: own.seq,
+      hasEvents: false,
+    });
   });
 
   it('refuses owner identities on CLI board routes', async () => {

@@ -13,6 +13,7 @@ import {
   type BusPaths,
 } from '../../src/agentMesh/bus/agentBus';
 import { AgentRoutes } from '../../src/backend/agentRoutes';
+import { AgentBoardStore } from '../../src/agentMesh/board/agentBoardStore';
 import type { AgentRelayResult } from '../../src/backend/agentRoutesDeps';
 import type { WaitingVerdict } from '../../src/agentMesh/state/verdictArtifact';
 import { InboundAgentChatNotOpenError } from '../../src/agentMesh/links/inboundAgentRouting';
@@ -198,20 +199,53 @@ describe('endpoint.json', () => {
         holdsLink: true,
         cwdMatch: 0,
         holdsChat: true,
+        closedChat: false,
       });
       expect(await read('archived-chat')).toStrictEqual({
         holdsLink: true,
         cwdMatch: 0,
         holdsChat: false,
+        closedChat: false,
       });
       expect(await read('unknown-chat')).toStrictEqual({
         holdsLink: true,
         cwdMatch: 0,
         holdsChat: false,
+        closedChat: false,
       });
       expect(holdsChat).toHaveBeenCalledTimes(3);
     } finally {
       held.dispose();
+    }
+  });
+
+  it('strictly validates board read and wait cursors', async () => {
+    const store = new AgentBoardStore({ root: home, board: 'repo' });
+    const current = new AgentRoutes({
+      paths: () => paths,
+      token: TOKEN,
+      inbox: stubInbox(),
+      board: { forRoot: async () => store },
+    });
+    current.setEnabled(true);
+    current.onListening(base);
+    routes = current;
+    const identity = 'kind=codex&sessionId=00000000-0000-4000-8000-000000000071&cwd=%2Frepo';
+    try {
+      for (const [field, route] of [['since_seq', 'read'], ['after', 'wait-poll']] as const) {
+        for (const value of ['-1', '1.5', 'nope']) {
+          const response = await fetch(`${base}/agent/board/${route}?${identity}&${field}=${value}`, {
+            headers: { Authorization: `Bearer ${TOKEN}` },
+          });
+          expect(response.status).toBe(400);
+        }
+        const empty = await fetch(`${base}/agent/board/${route}?${identity}&${field}=`, {
+          headers: { Authorization: `Bearer ${TOKEN}` },
+        });
+        expect(empty.status).toBe(200);
+      }
+    } finally {
+      current.dispose();
     }
   });
 

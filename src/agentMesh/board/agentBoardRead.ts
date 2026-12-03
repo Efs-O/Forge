@@ -1,93 +1,151 @@
 import type { AgentBoardEvent, AgentBoardThread } from './agentBoardStore';
 import { wrapUntrusted } from '../../tools/untrustedText';
 
-function renderEvent(event: AgentBoardEvent): string {
-  const body =
-    event.body === undefined ? '' : wrapUntrusted(event.body, `Board post by ${event.from.name}`);
-  return `[${event.seq}] ${new Date(event.ts).toISOString()} ${event.from.name}${event.kind === 'close' ? ' closed the thread' : ''}${body ? `\n${body}` : ''}`;
+function renderEventPrefix(event: AgentBoardEvent): string {
+  return `[${event.seq}] ${new Date(event.ts).toISOString()} ${event.from.name}${event.kind === 'close' ? ' closed the thread' : ''}`;
+}
+
+function renderEvent(event: AgentBoardEvent, bodyText = event.body ?? ''): string {
+  const body = bodyText ? wrapUntrusted(bodyText, `Board post by ${event.from.name}`) : '';
+  return `${renderEventPrefix(event)}${body ? `\n${body}` : ''}`;
 }
 
 export function readPage(
   events: AgentBoardEvent[],
   since: number | undefined,
   budget: number,
+  lastSequence = events.at(-1)?.seq ?? 0,
 ): string {
   const posts = events.filter((event) => event.kind === 'start' || event.kind === 'post');
-  const last = events.at(-1)?.seq ?? 0;
-  const footer = `last seq ${last}`;
-  const lines: string[] = [];
-  const skipReserve = since === undefined && posts.length > 1 ? 180 : 0;
-  let remaining = Math.max(0, budget - footer.length - 1 - skipReserve);
-  let hasContent = false;
-  const fit = (event: AgentBoardEvent): string | undefined => {
-    const line = renderEvent(event);
-    if (line.length <= remaining) {
-      remaining -= line.length + 1;
-      hasContent = true;
-      return line;
+  const footer = `last seq ${lastSequence}`;
+  const remainingFor = (reservedLines: string[]): number =>
+    Math.max(
+      0,
+      budget - footer.length - reservedLines.reduce((size, line) => size + line.length + 1, 0),
+    );
+  const fit = (event: AgentBoardEvent, available: number, allowCut = true): string | undefined => {
+    const full = renderEvent(event);
+    if (full.length <= available) return full;
+    if (!allowCut || event.body === undefined) return undefined;
+    const prefix = renderEventPrefix(event);
+    const marker = (omitted: number): string =>
+      `[cut: ${omitted} more characters; read this post alone with since_seq:${event.seq - 1}]`;
+    let low = 0;
+    let high = event.body.length;
+    let best: string | undefined;
+    while (low <= high) {
+      const count = Math.floor((low + high) / 2);
+      const wrapped = `${prefix}\n${wrapUntrusted(`${event.body.slice(0, count)}${marker(event.body.length - count)}`, `Board post by ${event.from.name}`)}`;
+      if (wrapped.length <= available) {
+        best = wrapped;
+        low = count + 1;
+      } else high = count - 1;
     }
-    if (hasContent) return undefined;
-    const marker = `[cut: ${line.length - remaining} more characters; read this post alone with since_seq:${event.seq - 1}]`;
-    const cut = `${line.slice(0, Math.max(0, remaining - marker.length))}${marker}`;
-    remaining = Math.max(0, remaining - cut.length - 1);
-    hasContent = true;
-    return cut;
+    return best;
+  };
+  const joinWithinBudget = (lines: string[]): string => {
+    while (lines.length && [...lines, footer].join('\n').length > budget) lines.pop();
+    return [...lines, footer].join('\n');
   };
   if (since === undefined) {
     const opening = posts[0];
-    if (opening) {
-      const line = fit(opening);
-      if (line) lines.push(line);
-    }
-    const newer = posts.slice(1).reverse();
+    const potentialHint =
+      posts.length > 1
+        ? `posts ${posts[1]!.seq}-${posts.at(-1)!.seq} not shown; read them with since_seq:${posts[1]!.seq - 1}`
+        : '';
+    let openingLine = opening
+      ? fit(opening, remainingFor(potentialHint ? [potentialHint] : []))
+      : undefined;
+    const candidates = posts.slice(1).reverse();
     const chosen: { event: AgentBoardEvent; line: string }[] = [];
-    for (const event of newer) {
-      const line = fit(event);
+    for (const event of candidates) {
+      const selected = new Set(chosen.map(({ event: item }) => item.seq));
+      const skipped = posts.slice(1).filter((item) => !selected.has(item.seq));
+      const hint = skipped.length
+        ? `posts ${skipped[0]!.seq}-${skipped[skipped.length - 1]!.seq} not shown; read them with since_seq:${skipped[0]!.seq - 1}`
+        : '';
+      const reserved = [
+        ...(openingLine ? [openingLine] : []),
+        ...(hint ? [hint] : []),
+        ...chosen.map(({ line }) => line),
+      ];
+      const line = fit(event, remainingFor(reserved));
       if (!line) break;
       chosen.push({ event, line });
     }
-    const shown = new Set(chosen.map(({ event }) => event.seq));
-    const skipped = posts.slice(1).filter((event) => !shown.has(event.seq));
-    if (skipped.length) {
-      const hint = `posts ${skipped[0]!.seq}-${skipped[skipped.length - 1]!.seq} not shown; read them with since_seq:${skipped[0]!.seq - 1}`;
-      while (chosen.length && hint.length + 1 > remaining) {
-        const removed = chosen.shift()!;
-        remaining += removed.line.length + 1;
-        shown.delete(removed.event.seq);
-      }
-      const stillSkipped = posts.slice(1).filter((event) => !shown.has(event.seq));
-      if (stillSkipped.length)
-        lines.push(
-          `posts ${stillSkipped[0]!.seq}-${stillSkipped[stillSkipped.length - 1]!.seq} not shown; read them with since_seq:${stillSkipped[0]!.seq - 1}`,
-        );
+    let selected = new Set(chosen.map(({ event }) => event.seq));
+    let skipped = posts.slice(1).filter((event) => !selected.has(event.seq));
+    let hint = skipped.length
+      ? `posts ${skipped[0]!.seq}-${skipped[skipped.length - 1]!.seq} not shown; read them with since_seq:${skipped[0]!.seq - 1}`
+      : '';
+    while (
+      chosen.length &&
+      [
+        ...(openingLine ? [openingLine] : []),
+        ...(hint ? [hint] : []),
+        ...chosen.map(({ line }) => line),
+      ].join('\n').length +
+        footer.length +
+        (openingLine || hint || chosen.length ? 1 : 0) >
+        budget
+    ) {
+      chosen.pop();
+      selected = new Set(chosen.map(({ event }) => event.seq));
+      skipped = posts.slice(1).filter((event) => !selected.has(event.seq));
+      hint = skipped.length
+        ? `posts ${skipped[0]!.seq}-${skipped[skipped.length - 1]!.seq} not shown; read them with since_seq:${skipped[0]!.seq - 1}`
+        : '';
     }
-    lines.push(...chosen.reverse().map(({ line }) => line));
+    if (opening && !openingLine) openingLine = fit(opening, remainingFor(hint ? [hint] : []));
+    return joinWithinBudget([
+      ...(openingLine ? [openingLine] : []),
+      ...(hint ? [hint] : []),
+      ...chosen.reverse().map(({ line }) => line),
+    ]);
   } else {
     const forward = posts.filter((event) => event.seq > since);
     let lastIncluded = since;
+    const lines: string[] = [];
     for (const event of forward) {
-      const line = fit(event);
+      const reserveMore = `more after seq ${lastIncluded}`;
+      const line = fit(event, remainingFor([...lines, reserveMore]) - 1, lines.length === 0);
       if (!line) {
-        lines.push(`more after seq ${lastIncluded}`);
+        lines.push(reserveMore);
         break;
       }
       lines.push(line);
       lastIncluded = event.seq;
     }
+    return joinWithinBudget(lines);
   }
-  return [...lines, footer].join('\n').slice(0, budget);
 }
 
 export function renderThreadList(threads: AgentBoardThread[], budget: number): string {
-  return (
-    threads
-      .map(
-        (item) =>
-          `${item.id}\t${wrapUntrusted(item.title, 'Agent board thread title')}\t${item.state}\t${[...new Set(item.events.map((event) => `${event.from.name} (${event.from.id})`))].join(', ')}\t${new Date(item.lastActivity).toISOString()}`,
-      )
-      .join('\n')
-      .slice(0, budget) || 'No board threads.'
-  );
+  const lines: string[] = [];
+  for (const item of threads) {
+    const participants = [
+      ...new Set(item.events.map((event) => `${event.from.name} (${event.from.id})`)),
+    ].join(', ');
+    const prefix = `${item.id}\t`;
+    const suffix = `\t${item.state}\t${participants}\t${new Date(item.lastActivity).toISOString()}`;
+    const availableTitle = budget - prefix.length - suffix.length;
+    let low = 0;
+    let high = item.title.length;
+    let wrappedTitle = wrapUntrusted('', 'Agent board thread title');
+    while (low <= high) {
+      const count = Math.floor((low + high) / 2);
+      const candidate = wrapUntrusted(item.title.slice(0, count), 'Agent board thread title');
+      if (candidate.length <= availableTitle) {
+        wrappedTitle = candidate;
+        low = count + 1;
+      } else high = count - 1;
+    }
+    const line = `${prefix}${wrappedTitle}${suffix}`;
+    const combined = [...lines, line].join('\n');
+    if (combined.length > budget) break;
+    lines.push(line);
+  }
+  return lines.join('\n') || 'No board threads.';
 }
 
 export function renderThreadPage(
@@ -95,9 +153,19 @@ export function renderThreadPage(
   since: number | undefined,
   budget: number,
 ): string {
-  const heading = wrapUntrusted(thread.title, 'Agent board thread title');
-  return `${heading}\n${readPage(thread.events, since, Math.max(0, budget - heading.length - 1))}`.slice(
-    0,
-    budget,
-  );
+  const footer = `last seq ${thread.events.at(-1)?.seq ?? 0}`;
+  const maxHeading = Math.max(0, budget - footer.length - 2);
+  let low = 0;
+  let high = thread.title.length;
+  let heading = wrapUntrusted('', 'Agent board thread title');
+  while (low <= high) {
+    const count = Math.floor((low + high) / 2);
+    const candidate = wrapUntrusted(thread.title.slice(0, count), 'Agent board thread title');
+    if (candidate.length <= maxHeading) {
+      heading = candidate;
+      low = count + 1;
+    } else high = count - 1;
+  }
+  const page = readPage(thread.events, since, Math.max(0, budget - heading.length - 1));
+  return `${heading}\n${page}`;
 }

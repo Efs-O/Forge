@@ -80,6 +80,26 @@ describe('AgentBoardStore', () => {
     expect(spy).not.toHaveBeenCalled();
   });
 
+  it('drops a cached board when the log disappears', async () => {
+    const root = temp();
+    const store = new AgentBoardStore({ root, board: 'repo' });
+    const event = await store.append({
+      threadId: 't',
+      from: poster('c:1', 'codex'),
+      kind: 'start',
+      title: 'T',
+      body: 'x',
+    });
+    const original = fs.readFileSync(store.logPath);
+    const stat = fs.statSync(store.logPath);
+    expect(store.readEvents()).toEqual([event]);
+    fs.unlinkSync(store.logPath);
+    expect(store.readEvents()).toEqual([]);
+    fs.writeFileSync(store.logPath, original);
+    fs.utimesSync(store.logPath, stat.atime, stat.mtime);
+    expect(store.readEvents()).toEqual([event]);
+  });
+
   it('serializes 100 appends from two real Node processes', async () => {
     const root = temp();
     const runner = path.resolve('node_modules/vitest/vitest.mjs');

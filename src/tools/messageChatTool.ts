@@ -56,7 +56,12 @@ import { activeBackendPool } from '../backend/activeBackendPool';
  *  the wiring name it from the tool that uses it. */
 export type MessageChatSidebar = MessageChatActionSidebar;
 export type MessageChatTool = RegisteredTool & {
-  boardWake: (targetId: string, text: string, senderId: string) => Promise<string>;
+  boardWake: (
+    targetId: string,
+    text: string,
+    senderId: string,
+    signal?: AbortSignal,
+  ) => Promise<string>;
 };
 
 export function makeMessageChatTool(options: {
@@ -89,13 +94,19 @@ export function makeMessageChatTool(options: {
     return window;
   };
 
-  const boardWake = async (targetId: string, text: string, senderId: string): Promise<string> => {
+  const boardWake = async (
+    targetId: string,
+    text: string,
+    senderId: string,
+    signal?: AbortSignal,
+  ): Promise<string> => {
     const sidebar = options.getSidebar();
     if (!sidebar)
       return 'Error: message_chat needs the Forge sidebar to be open. Open it and retry.';
     const hostFacade = sidebar.getHostFacade();
     const status = hostFacade.status();
     const chats = chatRefs(status);
+    const closed = closedChatRefs(status);
     const sender = chats.find((chat) => chat.id === senderId);
     if (!sender)
       return 'Error: the chat running board_post is no longer open. Retry from an open chat.';
@@ -116,6 +127,7 @@ export function makeMessageChatTool(options: {
             return { unattended: job ? { job } : {} };
           })()
         : {}),
+      ...(signal ? { signal } : {}),
       window,
       at,
       newChatsPerHour,
@@ -143,7 +155,12 @@ export function makeMessageChatTool(options: {
         selfWorkspace: peer.selfWorkspace,
       });
     }
-    return listRefusal(local.reason, chats, senderId);
+    if ('refusal' in peer) return listRefusal(peer.refusal, chats, senderId);
+    return listRefusal(
+      `Error: ${local.reason}${closedChatHint(local, targetId, closed, senderId)}${'note' in peer ? peer.note : ''}`,
+      chats,
+      senderId,
+    );
   };
 
   return {

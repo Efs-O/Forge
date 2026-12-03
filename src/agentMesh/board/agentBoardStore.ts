@@ -78,6 +78,13 @@ export interface AgentBoardStoreOptions extends HostLivenessDeps {
   sizeWarningBytes?: number;
 }
 
+export type AgentBoardAppendDecision =
+  | { ok: false; error: string }
+  | {
+      ok: true;
+      input: Omit<AgentBoardEvent, 'seq' | 'eventId' | 'ts' | 'board'> & { ts?: number };
+    };
+
 /** Durable board event store. Reads are stat-cached; appends serialize in-process and across hosts. */
 export class AgentBoardStore {
   readonly logPath: string;
@@ -97,7 +104,10 @@ export class AgentBoardStore {
     try {
       stat = fs.statSync(this.logPath);
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return [];
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+        caches.delete(this.logPath);
+        return [];
+      }
       throw error;
     }
     const cached = caches.get(this.logPath);
@@ -145,6 +155,19 @@ export class AgentBoardStore {
   append(
     input: Omit<AgentBoardEvent, 'seq' | 'eventId' | 'ts' | 'board'> & { ts?: number },
   ): Promise<AgentBoardEvent> {
+    return this.appendChecked(() => ({ ok: true, input })).then((result) => {
+      if (!result.ok) throw new Error(result.error);
+      return result.event;
+    });
+  }
+
+  now(): number {
+    return (this.options.now ?? Date.now)();
+  }
+
+  appendChecked(
+    decide: (events: AgentBoardEvent[]) => AgentBoardAppendDecision,
+  ): Promise<{ ok: false; error: string } | { ok: true; event: AgentBoardEvent }> {
     return enqueue(async () => {
       const holder = getHostIdentity(this.options);
       try {
@@ -160,12 +183,14 @@ export class AgentBoardStore {
       }
       try {
         const existing = readTolerantNdjson(this.logPath, parseEvent, (event) => event.eventId);
+        const decision = decide(existing);
+        if (!decision.ok) return decision;
         const seq = existing.reduce((max, event) => Math.max(max, event.seq), 0) + 1;
         const event: AgentBoardEvent = {
-          ...input,
+          ...decision.input,
           seq,
           eventId: randomUUID(),
-          ts: input.ts ?? (this.options.now ?? Date.now)(),
+          ts: decision.input.ts ?? this.now(),
           board: this.options.board,
         };
         fs.mkdirSync(path.dirname(this.logPath), { recursive: true });
@@ -176,7 +201,7 @@ export class AgentBoardStore {
         }
         fs.appendFileSync(this.logPath, `${JSON.stringify(event)}\n`, 'utf8');
         caches.delete(this.logPath);
-        return event;
+        return { ok: true, event };
       } finally {
         releaseLock(this.lockPath, holder);
       }

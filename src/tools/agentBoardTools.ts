@@ -1,10 +1,9 @@
 import { z } from 'zod';
 import { AgentBoardStore } from '../agentMesh/board/agentBoardStore';
-import {
-  missingAgentBoardThreadMessage,
-  postToAgentBoard,
-} from '../agentMesh/board/agentBoardPost';
+import { postToAgentBoard } from '../agentMesh/board/agentBoardPost';
 import { renderThreadList, renderThreadPage } from '../agentMesh/board/agentBoardRead';
+import { agentBoardLookupMessage, lookupAgentBoardThread } from '../agentMesh/board/agentBoardPost';
+import { wrapUntrusted } from './untrustedText';
 import type { RegisteredTool, ToolHandlerContext } from './ToolRegistry';
 import { DEFAULT_TOOL_OUTPUT_LIMITS } from './toolOutputLimits';
 import type { ForgeConfig } from '../config/types';
@@ -88,7 +87,7 @@ export function makeAgentBoardTools(options: AgentBoardToolOptions): RegisteredT
         },
       );
       if (!result.ok) return result.error;
-      return `posted seq ${result.event.seq} in "${result.title}" (${result.threadId})${result.wake}`;
+      return `posted seq ${result.event.seq} in "${wrapUntrusted(result.title, 'Agent board thread title')}" (${result.threadId})${result.wake}`;
     },
   };
   const boardRead: RegisteredTool = {
@@ -123,9 +122,9 @@ export function makeAgentBoardTools(options: AgentBoardToolOptions): RegisteredT
       const budget =
         context?.outputLimits?.resultPageChars ?? DEFAULT_TOOL_OUTPUT_LIMITS.resultPageChars;
       if (!thread) return renderThreadList(store.readThreads(), budget);
-      const found = store.readThread(thread);
-      if (!found) return missingAgentBoardThreadMessage(thread, store.readThreads().length);
-      return renderThreadPage(found, since, budget);
+      const lookup = lookupAgentBoardThread(store, thread);
+      if (lookup.kind !== 'found') return agentBoardLookupMessage(lookup, thread) ?? '';
+      return renderThreadPage(lookup.thread, since, budget);
     },
   };
   return [boardPost, boardRead];

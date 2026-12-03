@@ -388,12 +388,15 @@ export function registerAllTools(
           const root = windowWorkspaceRoot();
           if (!root) throw new Error('No workspace folder open for the agent board.');
           return new AgentBoardStore({ root: busPaths().root, board: await agentBoardKey(root) });
-        })();
+        })().catch((error: unknown) => {
+          boardStore = undefined;
+          throw error;
+        });
         return boardStore;
       },
       wake: (target, text, context) =>
         context?.conversationId
-          ? messageChatTool.boardWake(target, text, context.conversationId)
+          ? messageChatTool.boardWake(target, text, context.conversationId, context.abortSignal)
           : Promise.resolve('Error: board_post requires an active chat turn.'),
       getChatTitle: (conversationId) =>
         messageChatSidebar?.()

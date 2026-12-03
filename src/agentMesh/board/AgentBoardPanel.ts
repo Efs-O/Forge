@@ -1,6 +1,6 @@
 import * as vscode from 'vscode';
 import { busPaths } from '../bus/agentBus';
-import { closeAgentBoardThread, postToAgentBoard } from './agentBoardPost';
+import { closeAgentBoardThread, deliverGuardedBoardWake, postToAgentBoard } from './agentBoardPost';
 import { AgentBoardStore, agentBoardKey, type AgentBoardEvent } from './agentBoardStore';
 import { buildAgentBoardHtml } from './agentBoardPanelHtml';
 import type { AgentBoardHostToPanel, AgentBoardPanelToHost } from './AgentBoardPanelMessages';
@@ -28,7 +28,7 @@ export class AgentBoardPanel {
   private readonly store: Promise<AgentBoardStore> | undefined;
   private readonly timer: ReturnType<typeof setInterval>;
   private stopped = false;
-  private previousEvents: AgentBoardEvent[] | undefined;
+  private previousStateKey: string | undefined;
 
   private constructor(
     private readonly options: AgentBoardPanelOptions,
@@ -93,6 +93,7 @@ export class AgentBoardPanel {
   private async pushState(): Promise<void> {
     try {
       const busEnabled = this.options.getConfig().agent_bus?.enabled === true;
+      if (this.stopped) return;
       if (!this.options.workspaceRoot || !this.store) {
         this.post({
           type: 'state',
@@ -105,32 +106,31 @@ export class AgentBoardPanel {
         return;
       }
       const store = await this.store;
+      if (this.stopped) return;
       const events = store.readEvents();
-      if (events === this.previousEvents) return;
-      this.previousEvents = events;
       const chats = this.options
         .getFacade()
         .status()
         .conversations.filter((chat) => !chat.archived)
         .map(({ id, title }) => ({ id, title }));
+      if (this.stopped) return;
+      const stateKey = `${busEnabled}|${events.length}:${events.at(-1)?.seq ?? 0}:${events.at(-1)?.eventId ?? ''}|${chats.map(({ id, title }) => `${id}:${title}`).join('|')}`;
+      if (stateKey === this.previousStateKey) return;
+      this.previousStateKey = stateKey;
       const threads = store.readThreads();
       const toOptions = Object.fromEntries(
         threads.map((thread) => {
           const participants = new Map<string, { id: string; label: string }>();
           for (const event of thread.events) {
-            if (event.from.id !== 'owner')
+            if (event.from.kind === 'cli_agent')
               participants.set(event.from.id, {
                 id: event.from.id,
                 label: `${event.from.name} (${event.from.id})`,
               });
           }
-          return [
-            thread.id,
-            [
-              ...participants.values(),
-              ...chats.map((chat) => ({ id: chat.id, label: `${chat.title} (${chat.id})` })),
-            ],
-          ];
+          for (const chat of chats)
+            participants.set(chat.id, { id: chat.id, label: `${chat.title} (${chat.id})` });
+          return [thread.id, [...participants.values()]];
         }),
       );
       this.post({
@@ -143,13 +143,14 @@ export class AgentBoardPanel {
         ...(busEnabled ? {} : { readOnlyMessage: AGENT_BOARD_READ_ONLY_MESSAGE }),
       });
     } catch (error) {
+      if (this.stopped) return;
       this.post({ type: 'error', message: (error as Error).message });
     }
   }
 
   private async handleMessage(message: AgentBoardPanelToHost): Promise<void> {
     if (message.type === 'ready') {
-      this.previousEvents = undefined;
+      this.previousStateKey = undefined;
       await this.pushState();
       return;
     }
@@ -180,14 +181,27 @@ export class AgentBoardPanel {
             ...(message.to ? { to: message.to } : {}),
           },
           {
-            wake: async (target, text) => {
-              const delivery = await this.options.sidebar.deliverChatMessage(text, target);
-              if (delivery.kind === 'refused') throw new Error(delivery.error);
-              return 'woken';
-            },
+            wake: async (target, text) =>
+              deliverGuardedBoardWake(target, text, {
+                isClosed: (id) =>
+                  this.options
+                    .getFacade()
+                    .status()
+                    .conversations.some((chat) => chat.id === id && chat.archived),
+                isHeld: (id) =>
+                  this.options
+                    .getFacade()
+                    .status()
+                    .conversations.some((chat) => chat.id === id && !chat.archived),
+                deliver: async (id, wakeText) => {
+                  const delivery = await this.options.sidebar.deliverChatMessage(wakeText, id);
+                  if (delivery.kind === 'refused') throw new Error(delivery.error);
+                },
+              }),
           },
         );
         if (!result.ok) this.post({ type: 'error', message: result.error });
+        else if (result.wake.trim()) this.post({ type: 'error', message: result.wake.trim() });
       } else if (message.type === 'close') {
         const result = await closeAgentBoardThread(store, message.threadId, owner);
         if (!result.ok) this.post({ type: 'error', message: result.error });

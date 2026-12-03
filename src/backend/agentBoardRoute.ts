@@ -3,12 +3,23 @@ import { sendJson } from './controlHttp';
 import type { AgentRoutesDeps } from './agentRoutesDeps';
 import { AgentRouteHttpError } from './agentRouteFields';
 import { parseAgentSender } from './agentSenderParsing';
-import type { AgentBoardEvent } from '../agentMesh/board/agentBoardStore';
 import {
-  missingAgentBoardThreadMessage,
+  deliverGuardedBoardWake,
+  agentBoardLookupMessage,
+  lookupAgentBoardThread,
   postToAgentBoard,
 } from '../agentMesh/board/agentBoardPost';
-import { renderThreadList, renderThreadPage } from '../agentMesh/board/agentBoardRead';
+import { readPage, renderThreadList, renderThreadPage } from '../agentMesh/board/agentBoardRead';
+
+function optionalSequence(value: unknown, name: string): number | undefined {
+  if (value === undefined || value === null || value === '') return undefined;
+  if (typeof value !== 'string' || !/^(0|[1-9][0-9]*)$/u.test(value))
+    throw new AgentRouteHttpError(400, `${name} must be a non-negative integer`);
+  const parsed = Number(value);
+  if (!Number.isSafeInteger(parsed))
+    throw new AgentRouteHttpError(400, `${name} must be a non-negative integer`);
+  return parsed;
+}
 
 /** CLI-facing board endpoints. Owner writes remain panel-only and in-process. */
 export async function handleAgentBoardRoute(
@@ -53,14 +64,15 @@ export async function handleAgentBoardRoute(
           ...(deps.notifyOwner
             ? { notifyOwner: (text: string) => deps.notifyOwner!('agent-board', text) }
             : {}),
-          wake: async (chatId, text) => {
-            if (deps.chatClosed?.(chatId)) return `chat ${chatId} is closed; not woken`;
-            if (!deps.holdsChat?.(chatId))
-              return `chat ${chatId} is not open in any window; not woken`;
-            if (!deps.deliverBoardWake) return 'not woken (chat delivery is unavailable)';
-            await deps.deliverBoardWake(chatId, text);
-            return 'woken';
-          },
+          wake: (chatId, text) =>
+            deliverGuardedBoardWake(chatId, text, {
+              isClosed: (id) => deps.chatClosed?.(id) === true,
+              isHeld: (id) => deps.holdsChat?.(id) === true,
+              deliver: async (id, wakeText) => {
+                if (!deps.deliverBoardWake) throw new Error('chat delivery is unavailable');
+                await deps.deliverBoardWake(id, wakeText);
+              },
+            }),
         },
       );
       if (!result.ok) throw new AgentRouteHttpError(400, result.error);
@@ -73,17 +85,17 @@ export async function handleAgentBoardRoute(
     if (route === '/agent/board/read') {
       if (req.method !== 'GET') throw new AgentRouteHttpError(405, 'GET only');
       const threadId = typeof fields['thread'] === 'string' ? fields['thread'] : undefined;
-      const since = Number(fields['since_seq']);
+      const since = optionalSequence(fields['since_seq'], 'since_seq');
       const budget = 24_000;
       if (!threadId)
         return sendJson(res, 200, { text: renderThreadList(store.readThreads(), budget) });
-      const found = store.readThread(threadId);
-      if (!found)
+      const lookup = lookupAgentBoardThread(store, threadId);
+      if (lookup.kind !== 'found')
         return sendJson(res, 200, {
-          text: missingAgentBoardThreadMessage(threadId, store.readThreads().length),
+          text: agentBoardLookupMessage(lookup, threadId),
         });
       return sendJson(res, 200, {
-        text: renderThreadPage(found, Number.isFinite(since) ? since : undefined, budget),
+        text: renderThreadPage(lookup.thread, since, budget),
       });
     }
     if (route === '/agent/board/wait-poll') {
@@ -97,19 +109,20 @@ export async function handleAgentBoardRoute(
             event.from.id === from.id &&
             (!threadId || event.threadId === threadId),
         );
-      const suppliedAfter = Number(fields['after']);
-      const after = Number.isFinite(suppliedAfter)
-        ? suppliedAfter
-        : own.length
-          ? Math.max(...own.map((event) => event.seq))
-          : Math.max(
-              0,
-              ...store
-                .readEvents()
-                .filter((event) => event.board === store.board)
-                .map((event) => event.seq),
-            );
-      const events: AgentBoardEvent[] = store
+      const suppliedAfter = optionalSequence(fields['after'], 'after');
+      const after =
+        suppliedAfter !== undefined
+          ? suppliedAfter
+          : own.length
+            ? Math.max(...own.map((event) => event.seq))
+            : Math.max(
+                0,
+                ...store
+                  .readEvents()
+                  .filter((event) => event.board === store.board)
+                  .map((event) => event.seq),
+              );
+      const events = store
         .readEvents()
         .filter(
           (event) =>
@@ -118,7 +131,11 @@ export async function handleAgentBoardRoute(
             event.from.id !== from.id &&
             (!threadId || event.threadId === threadId),
         );
-      return sendJson(res, 200, { events, after });
+      return sendJson(res, 200, {
+        text: readPage(events, after, 24_000, Math.max(after, ...events.map((event) => event.seq))),
+        after,
+        hasEvents: events.length > 0,
+      });
     }
     return sendJson(res, 404, { error: `no route for ${req.method ?? 'GET'} ${route}` });
   } catch (error) {

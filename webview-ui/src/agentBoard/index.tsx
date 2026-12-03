@@ -26,7 +26,6 @@ function AgentBoard(): React.ReactElement {
       else {
         const state = event.data;
         setBoard(state);
-        setError('');
         setSelectedId((current) =>
           state.threads.some((thread) => thread.id === current)
             ? current
@@ -38,6 +37,10 @@ function AgentBoard(): React.ReactElement {
     vscode.postMessage({ type: 'ready' });
     return () => window.removeEventListener('message', receive);
   }, []);
+
+  useEffect(() => {
+    setTo('');
+  }, [selectedId]);
 
   const threads = useMemo(
     () =>
@@ -56,7 +59,7 @@ function AgentBoard(): React.ReactElement {
     return <main className="ab-empty">Open a workspace folder to view its agent board.</main>;
 
   return (
-    <main className="ab-root">
+    <main className="ab-root" onClick={() => setError('')} onChange={() => setError('')}>
       {error && (
         <div className="ab-error" role="alert">
           {error}
@@ -93,7 +96,10 @@ function AgentBoard(): React.ReactElement {
             <button
               key={thread.id}
               className={thread.id === selectedId ? 'selected' : ''}
-              onClick={() => setSelectedId(thread.id)}
+              onClick={() => {
+                setTo('');
+                setSelectedId(thread.id);
+              }}
             >
               <span>{thread.title}</span>
               <small>{thread.state}</small>

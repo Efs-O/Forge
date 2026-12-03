@@ -1,6 +1,7 @@
 import { randomUUID } from 'crypto';
 import { MAX_INBOUND_CHARS } from '../bus/busContent';
 import type { AgentBoardEvent, AgentBoardStore, AgentBoardThread } from './agentBoardStore';
+import { wrapUntrusted } from '../../tools/untrustedText';
 
 const HOUR = 60 * 60_000;
 const OWNER_WINDOW = 10 * 60_000;
@@ -38,6 +39,54 @@ export function missingAgentBoardThreadMessage(threadId: string, count: number):
   return `no board thread ${threadId} on this board (threads: ${count})`;
 }
 
+export function otherAgentBoardThreadMessage(threadId: string): string {
+  return `thread ${threadId} belongs to another repository's board`;
+}
+
+export function closedAgentBoardThreadMessage(threadId: string): string {
+  return `thread ${threadId} is closed; start a new one`;
+}
+
+export function lookupAgentBoardThread(
+  store: AgentBoardStore,
+  threadId: string,
+):
+  | { kind: 'found'; thread: AgentBoardThread }
+  | { kind: 'other-board' }
+  | { kind: 'missing'; count: number } {
+  const events = store.readEvents();
+  if (events.some((event) => event.threadId === threadId && event.board !== store.board))
+    return { kind: 'other-board' };
+  const thread = store.readThread(threadId);
+  return thread
+    ? { kind: 'found', thread }
+    : { kind: 'missing', count: store.readThreads().length };
+}
+
+export function agentBoardLookupMessage(
+  result: ReturnType<typeof lookupAgentBoardThread>,
+  threadId: string,
+): string | undefined {
+  if (result.kind === 'found') return undefined;
+  if (result.kind === 'other-board') return otherAgentBoardThreadMessage(threadId);
+  return missingAgentBoardThreadMessage(threadId, result.count);
+}
+
+export async function deliverGuardedBoardWake(
+  chatId: string,
+  text: string,
+  guards: {
+    isClosed: (id: string) => boolean;
+    isHeld: (id: string) => boolean;
+    deliver: (id: string, message: string) => Promise<void>;
+  },
+): Promise<string> {
+  if (guards.isClosed(chatId)) return `chat ${chatId} is closed; not woken`;
+  if (!guards.isHeld(chatId)) return `chat ${chatId} is not open in any window; not woken`;
+  await guards.deliver(chatId, text);
+  return 'woken';
+}
+
 export type AgentBoardCloseResult =
   | { ok: false; error: string }
   | { ok: true; event: AgentBoardEvent };
@@ -47,19 +96,22 @@ export async function closeAgentBoardThread(
   threadId: string,
   from: AgentBoardEvent['from'],
 ): Promise<AgentBoardCloseResult> {
-  const thread = store.readThread(threadId);
-  if (!thread)
-    return {
-      ok: false,
-      error: missingAgentBoardThreadMessage(threadId, store.readThreads().length),
-    };
-  if (thread.state === 'closed')
-    return { ok: false, error: `thread ${threadId} is closed; start a new one` };
-  return { ok: true, event: await store.append({ threadId, from, kind: 'close' }) };
-}
-
-function recentEvents(thread: AgentBoardThread | undefined, now: number): AgentBoardEvent[] {
-  return (thread?.events ?? []).filter((event) => event.ts >= now - HOUR);
+  const result = await store.appendChecked((events) => {
+    const boardEvents = events.filter((event) => event.board === store.board);
+    const thread = boardEvents.filter((event) => event.threadId === threadId);
+    if (!thread.length)
+      return {
+        ok: false,
+        error: missingAgentBoardThreadMessage(
+          threadId,
+          new Set(boardEvents.map((event) => event.threadId)).size,
+        ),
+      };
+    if (thread.some((event) => event.kind === 'close'))
+      return { ok: false, error: closedAgentBoardThreadMessage(threadId) };
+    return { ok: true, input: { threadId, from, kind: 'close' as const } };
+  });
+  return result;
 }
 
 export async function postToAgentBoard(
@@ -70,57 +122,94 @@ export async function postToAgentBoard(
   const { thread, body, to, from } = input;
   if (body.length > MAX_INBOUND_CHARS)
     return refusal(`body is ${body.length} characters; the limit is 16000`);
-  const allEvents = store.readEvents();
-  const threads = store.readThreads();
-  if (thread && allEvents.some((event) => event.threadId === thread && event.board !== store.board))
-    return refusal(`thread ${thread} belongs to another repository's board`);
-  const existing = thread ? threads.find((item) => item.id === thread) : undefined;
-  if (thread && !existing) return refusal(missingAgentBoardThreadMessage(thread, threads.length));
-  if (existing?.state === 'closed') return refusal(`thread ${thread} is closed; start a new one`);
   const title = input.title === undefined ? undefined : cleanTitle(input.title);
   if (!thread && !title) return refusal('title is required to start a thread');
   if (to && (to === from.id || (from.kind === 'cli_agent' && to === from.name)))
     return refusal('to names yourself; leave it out or name another participant');
-  if (!thread && threads.filter((item) => item.state === 'open').length >= 50)
-    return refusal('this board has 50 open threads; close one first');
-  const now = Date.now();
-  const recent = recentEvents(existing, now);
-  if (
-    thread &&
-    recent.filter((event) => event.kind === 'start' || event.kind === 'post').length >= 200
-  )
-    return refusal(`thread ${thread} has 200 posts in the last hour; wait or start a new thread`);
   const threadId = thread ?? randomUUID();
-  const priorOwnerNotices = (existing?.events ?? []).filter(
-    (event) => event.to === 'owner' && event.ts >= now - OWNER_WINDOW,
-  );
-  const recentChatWakes = recent.filter(
-    (event) => event.to !== undefined && CHAT_TARGET.test(event.to),
-  );
-  const wakeLimited = Boolean(to && CHAT_TARGET.test(to) && recentChatWakes.length >= 20);
-  const event = await store.append({
-    threadId,
-    from,
-    kind: thread ? 'post' : 'start',
-    ...(title ? { title } : {}),
-    body,
-    ...(to ? { to } : {}),
+  let wakeLimited = false;
+  let ownerLimited = false;
+  let resolvedTitle = title ?? '';
+  const appended = await store.appendChecked((allEvents) => {
+    const now = store.now();
+    const boardEvents = allEvents.filter((event) => event.board === store.board);
+    if (
+      thread &&
+      allEvents.some((event) => event.threadId === thread && event.board !== store.board)
+    )
+      return { ok: false, error: otherAgentBoardThreadMessage(thread) };
+    const threadEvents = thread ? boardEvents.filter((event) => event.threadId === thread) : [];
+    if (thread && !threadEvents.length)
+      return {
+        ok: false,
+        error: missingAgentBoardThreadMessage(
+          thread,
+          new Set(boardEvents.map((event) => event.threadId)).size,
+        ),
+      };
+    if (threadEvents.some((event) => event.kind === 'close'))
+      return { ok: false, error: closedAgentBoardThreadMessage(thread!) };
+    const boardThreads = new Map<string, AgentBoardEvent[]>();
+    for (const event of boardEvents) {
+      const current = boardThreads.get(event.threadId) ?? [];
+      current.push(event);
+      boardThreads.set(event.threadId, current);
+    }
+    if (
+      !thread &&
+      [...boardThreads.values()].filter((items) => !items.some((event) => event.kind === 'close'))
+        .length >= 50
+    )
+      return { ok: false, error: 'this board has 50 open threads; close one first' };
+    const recent = threadEvents.filter((event) => event.ts >= now - HOUR);
+    if (
+      thread &&
+      recent.filter((event) => event.kind === 'start' || event.kind === 'post').length >= 200
+    )
+      return {
+        ok: false,
+        error: `thread ${thread} has 200 posts in the last hour; wait or start a new thread`,
+      };
+    wakeLimited = Boolean(
+      to &&
+      CHAT_TARGET.test(to) &&
+      recent.filter((event) => event.to !== undefined && CHAT_TARGET.test(event.to)).length >= 20,
+    );
+    ownerLimited = threadEvents.some(
+      (event) => event.to === 'owner' && event.ts >= now - OWNER_WINDOW,
+    );
+    resolvedTitle = title ?? threadEvents.find((event) => event.title)?.title ?? '';
+    return {
+      ok: true,
+      input: {
+        threadId,
+        from,
+        kind: thread ? ('post' as const) : ('start' as const),
+        ...(title ? { title } : {}),
+        body,
+        ...(to ? { to } : {}),
+      },
+    };
   });
-  const resolvedTitle = title ?? existing?.title ?? '';
+  if (!appended.ok) return refusal(appended.error);
+  const event = appended.event;
   let wake = '';
   if (wakeLimited) {
     wake = ' posted; not woken (wake limit for this thread)';
   } else if (to && CLI_TARGET.test(to)) {
     wake = ` ${to.split(':')[0]} is not pushed; it sees this with forge.sh board wait`;
   } else if (to === 'owner') {
-    if (priorOwnerNotices.length === 0 && hooks.notifyOwner) {
+    if (!ownerLimited && hooks.notifyOwner) {
       const notice = await hooks.notifyOwner(
         `Agent board: ${resolvedTitle} — ${from.name}: ${body.slice(0, 300)}`,
       );
       wake = notice.kind === 'queued' ? ' owner notified' : ` not notified (${notice.error})`;
-    } else wake = ' owner notification rate limited';
+    } else
+      wake = ownerLimited
+        ? ' owner notification rate limited'
+        : ' owner not notified (no notifier)';
   } else if (to && hooks.wake) {
-    const text = `New post in board thread "${resolvedTitle}" (${threadId}) from ${from.name}. Read it with board_read (load_tool_group agents first if it is not loaded).`;
+    const text = `New post in board thread "${wrapUntrusted(resolvedTitle, 'Agent board thread title')}" (${threadId}) from ${from.name}. Read it with board_read (load_tool_group agents first if it is not loaded).`;
     try {
       wake = ` ${await hooks.wake(to, text)}`;
     } catch (error) {
