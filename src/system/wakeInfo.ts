@@ -1,11 +1,4 @@
-/**
- * Reading and presenting this machine's wake configuration.
- *
- * The pure half of `PowerControl`: parsing what `powercfg`, `Get-NetAdapter`
- * and `schtasks` said, and rendering it for a human. Split from the class so
- * every branch here is testable against captured output — no extension host, no
- * admin rights, and no actually suspending the developer's machine.
- */
+/** Parse and present wake configuration reported by Windows power tools. */
 
 interface WakeAdapter {
   name: string;

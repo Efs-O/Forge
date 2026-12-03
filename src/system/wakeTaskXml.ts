@@ -1,15 +1,5 @@
-/**
- * Pure XML rendering for Task Scheduler wake tasks.
- *
- * Split from `PowerControl` so the XML is testable without Windows: no
- * `schtasks`, no PowerShell, no extension host. Both task kinds (one-shot
- * `ForgeWakeTimer` and recurring `ForgeScheduledWake`) render through the
- * same settings block and principal, so they cannot drift apart.
- *
- * Both use the interactive-user `InteractiveToken` principal, not SYSTEM
- * (`S-1-5-18`). A1 proved the SYSTEM principal cannot be created from a
- * normal (non-elevated) VS Code session; the no-op `cmd /c exit` action does
- * not care who runs it.
+/** Renders one-shot and recurring Task Scheduler wake tasks. Use the
+ * interactive-user token; creating the SYSTEM principal requires elevation.
  */
 
 export type Weekday = 'Mon' | 'Tue' | 'Wed' | 'Thu' | 'Fri' | 'Sat' | 'Sun';

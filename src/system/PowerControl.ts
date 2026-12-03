@@ -1,17 +1,5 @@
-/**
- * Suspending this machine, arming the RTC to bring it back, and reporting what
- * would be needed to wake it from outside.
- *
- * Sole owner of every power-state command Forge issues. Nothing else spawns
- * `powercfg`, `schtasks`, or `rundll32 powrprof`.
- *
- * The load-bearing fact this module exists to make explicit: **once the machine
- * is asleep, no software on it can wake it.** In S3 only two things still have
- * power — the network card, listening for a magic packet, and the RTC, counting
- * down a wake timer. The extension host is frozen with the CPU off, so a remote
- * `/wake` command cannot be served by definition. `armWakeTimer` and
- * `describeWake` are the two honest answers to "wake it from my phone": schedule
- * the return in advance, or send a magic packet from a device that is awake.
+/** Owns machine suspend and wake commands. Once asleep, software cannot issue
+ * a remote wake: arm RTC in advance or send Wake-on-LAN from an awake device.
  */
 
 import * as child_process from 'child_process';

@@ -1,12 +1,5 @@
-/**
- * OS-facing probes for the machine report: `nvidia-smi` for per-GPU totals and
- * one fixed PowerShell script for everything Windows knows and NVML does not.
- *
- * Split from `SystemReport.ts` so the parsers can be unit-tested against
- * captured output without an extension host or a GPU.
- *
- * WDDM counters provide per-process VRAM; `nvidia-smi` provides per-GPU totals,
- * name, utilisation and temperature.
+/** OS probes for the machine report: GPU totals plus Windows and NVML-only
+ * process/sensor details. Keep parsers independent of the extension host.
  */
 
 import * as os from 'os';
@@ -18,11 +11,7 @@ import { spawnAndWait, ExecCommandError, type SpawnResult } from '../util/proces
  *  two orders of magnitude of room either side. */
 export const MIN_VRAM_BYTES = 150 * 1024 * 1024;
 
-/**
- * `Get-Counter` alone measured 1.6 s, the CIM process query 0.5–1 s, and
- * powershell.exe itself costs a cold start on top. The 4 s in the design note
- * predates those measurements being added together.
- */
+/** Bounds the combined Windows counter and process queries. */
 export const PROBE_TIMEOUT_MS = 12_000;
 const NVIDIA_SMI_TIMEOUT_MS = 6_000;
 

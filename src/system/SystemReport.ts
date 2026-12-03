@@ -1,12 +1,5 @@
-/**
- * Canonical owner of Forge's machine report: what the GPUs, RAM and drives are
- * doing, and — the part no external tool can answer — which PIDs are holding
- * VRAM and which of them Forge itself spawned.
- *
- * `collectSystemReport()` returns a typed struct; rendering lives in
- * `formatSystemReport.ts`. Three consumers need the same data at three widths
- * (sidebar `/system`, Telegram `/system`, and the `get_system_status` tool), so
- * collection and presentation are deliberately separate.
+/** Collects the canonical machine report, including GPU-owning PIDs and which
+ * were spawned by Forge. Formatting is handled separately for each consumer.
  */
 
 import * as os from 'os';
