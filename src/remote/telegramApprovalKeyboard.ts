@@ -27,20 +27,9 @@ export interface TelegramApprovalButton {
   callback_data: string;
 }
 
-/**
- * Two rows, so a phone does not truncate them.
- *
- * Four buttons on one row was the 0.17.117 live test's complaint: Telegram fits
- * about three buttons across before it cuts the label, so `Always in this
- * project` — the longest of the four, and the one that writes a rule to
- * `policy.yaml` — arrived as `Always in this …`. The decision row comes first
- * (Decline, Approve: the answers that run or refuse THIS call), and the rule
- * offers come below it, because they answer the same card and change what the
- * NEXT one does.
- *
- * The callback data is checked against Telegram's 64-byte limit here, before
- * anything is sent: a card that cannot be identified cannot be answered, and a
- * button whose data was cut by Telegram would answer the wrong gate.
+/** Put Decline/Approve first, with policy offers below. Check callback data
+ * against Telegram's 64-byte limit before sending; truncated data could answer
+ * the wrong approval gate.
  */
 export function telegramApprovalKeyboard(
   correlationId: string,

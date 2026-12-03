@@ -6,20 +6,9 @@ import { stripConversationIdentity } from './RemoteReplyIdentity';
 import type { ForgeConfig } from '../config/types';
 import type { RemoteChannel } from './types';
 
-/**
- * Speaks an outbound message, after it has already been delivered as text.
- *
- * After, never instead: speech is a second channel for the gist. The written
- * reply carries the code, the paths and the exact wording, and a listener who
- * missed something must be able to scroll up and read it.
- *
- * Every failure here is swallowed on purpose. TTS is an enhancement on a
- * message the user already has; a missing Piper binary, an unreadable voice or a
- * failed upload must never turn a delivered reply into an undelivered one. The
- * one thing it must not do is fail silently forever, so the first failure is
- * surfaced once (§18 R6: capabilities are flagged independently).
- *
- * Plan: docs/VOICE_STT_TTS_IMPLEMENTATION_PLAN.md §11, §12A, §17.
+/** Speaks only after text delivery; speech supplements the readable reply.
+ * TTS/upload failures never undo delivered text, but the first failure is
+ * surfaced once so the optional channel does not fail silently.
  */
 
 export interface SpeechSettings {

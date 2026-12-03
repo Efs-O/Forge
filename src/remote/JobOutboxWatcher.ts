@@ -6,19 +6,9 @@ import {
   renderOutboxMessage,
 } from '../jobs/JobOutbox';
 
-/**
- * Watches the jobs outbox directory and delivers each pending item to the
- * owner chat (B.4). Lives in the window that holds the Telegram lease: that is
- * the only window whose remote sink can actually reach the owner's phone, so
- * it is the one that drains the outbox the scheduler window writes.
- *
- * An item is deleted only after delivery is accepted (the remote outbox
- * recorded it). When the channel has no paired owner, delivery returns 0 and
- * the file stays pending — it is retried on the next scan, and the 24 h cutoff
- * in `renderOutboxMessage` turns a long-sitting item into a count.
- *
- * The deliver callback is injected so this is testable without a transport: a
- * fake that records calls and returns a count is all the logic needs.
+/** Drains pending jobs outbox items from the Telegram-lease window. Delete an
+ * item only after accepted delivery; if no owner is paired, keep it pending for
+ * retry. Old items are summarized by `renderOutboxMessage`.
  */
 export interface JobOutboxWatcherDeps {
   /** The outbox directory to watch. */

@@ -36,18 +36,8 @@ type CanDeliver = (chatId: string) => boolean | Promise<boolean>;
  */
 export type RemoteWaitFooter = Pick<RemoteAgentProgress, 'suspendFooter' | 'resumeFooter'>;
 
-/**
- * Who asked for the turn this message reports.
- *
- * `remote` is a prompt RemoteQueueDrain admitted from a chat: that path opens
- * the message before the turn starts and closes it with the request's outcome,
- * and RemoteNotificationFanout must not also echo the answer.
- *
- * `host` is a turn started in the sidebar, whose message is opened lazily on
- * the first progress event and closed by the turn's own `end`. The fanout is
- * deliberately blind to it -- the live trace and the mirrored answer are two
- * different things there, and suppressing the answer would leave the phone
- * with a truncated tail and no final word.
+/** Origin of a remote progress message. Remote turns already receive their
+ * request outcome; host turns open lazily and still need the final-answer echo.
  */
 export type ProgressOrigin = 'remote' | 'host';
 

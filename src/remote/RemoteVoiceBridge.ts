@@ -18,21 +18,9 @@ import {
   type VoiceBridgeLifecycle,
 } from './remoteVoiceWiring';
 
-/**
- * Turns an inbound voice note into a draft the sender confirms, and nothing more.
- *
- * A transcript is never submitted on arrival (§9.5). The default is inverted
- * from the obvious one on purpose: STT is wrong often enough that auto-submit
- * would spend agent turns on misheard prompts, and the echo doubles as the only
- * mitigation for audio that cut off mid-sentence -- the user sees it end
- * mid-thought, which no exit code reports.
- *
- * Voice is I/O around the existing agent loop, never a second agent mode: a
- * confirmed draft re-enters `RemoteController.handle()` as an ordinary text
- * event, so commands, dedup, length limits and the approval gate all apply
- * unchanged and none of them needed a voice-shaped variant.
- *
- * Plan: docs/VOICE_STT_TTS_IMPLEMENTATION_PLAN.md §5, §9.5, §9.6, §20.1.
+/** Inbound voice notes become drafts for sender confirmation; transcripts are
+ * never submitted on arrival. Confirmed drafts re-enter
+ * `RemoteController.handle()` as ordinary text and use its existing guards.
  */
 
 export interface VoiceBridgeSettings {

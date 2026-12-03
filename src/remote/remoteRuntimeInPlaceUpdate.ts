@@ -8,19 +8,9 @@ import {
 import { voiceRuntimeSignature } from './voiceRuntimeSignature';
 import type { ActiveTransport } from './RemoteTransportManager';
 
-/**
- * The two halves of a config reload that does **not** restart the transports:
- * deciding whether one is possible, and pushing the new config into the
- * transports already running.
- *
- * They live here for two reasons. They read only their arguments — no runtime
- * state, no lifecycle chain, nothing to serialize — so they are the part of
- * `RemoteRuntime` that can leave without changing behaviour; and `RemoteRuntime`
- * is at the ESLint `max-lines` stop, and phase 3 of
- * `docs/plans/TELEGRAM_WORKSPACE_SWITCH_SAFETY_PLAN.md` has to add the window
- * files, the cap and the Close watch to it. The plan names that limit itself
- * ("`RemoteRuntime.ts` (496, and its switch body is extracted)"), so the room
- * comes from here rather than from cramming new logic into the runtime.
+/** Decides whether running transports can accept a config reload in place and
+ * applies it when they can. Argument-driven decisions keep lifecycle
+ * serialization in `RemoteRuntime`.
  */
 
 /** True when the transports already running can absorb this config instead of
