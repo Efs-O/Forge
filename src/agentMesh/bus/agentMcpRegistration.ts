@@ -1,9 +1,11 @@
 /** User-scope Claude Code and Codex MCP registrations owned by Forge. */
 import * as childProcess from 'child_process';
 import * as fs from 'fs';
+import * as os from 'os';
 import * as path from 'path';
 import { promisify } from 'util';
 import { z } from 'zod';
+import { buildCliProcessInvocation, buildCliSpawnEnvironment } from '../../cliAgents/cliProcess';
 import { resolveCliExecutable } from '../../cliAgents/resolveCliExecutable';
 import { writeFileAtomicSync } from '../../util/atomicWrite';
 
@@ -134,9 +136,16 @@ async function defaultRun(
   executable: string,
   args: string[],
 ): Promise<{ stdout: string; stderr: string }> {
-  const result = await execFileAsync(executable, args, {
+  // An npm `.cmd` shim cannot be run by execFile on Windows (spawn EINVAL), so
+  // build the argv the way every other CLI spawn does: the shim's node target
+  // directly, or an escaped cmd.exe line.
+  const invocation = buildCliProcessInvocation({ executable, args, cwd: os.homedir() });
+  const result = await execFileAsync(invocation.file, invocation.args, {
+    cwd: os.homedir(),
+    env: buildCliSpawnEnvironment(process.env, {}, invocation.refreshedPath),
     windowsHide: true,
     maxBuffer: 1024 * 1024,
+    ...(invocation.windowsCmdWrapped ? { windowsVerbatimArguments: true } : {}),
   });
   return { stdout: result.stdout, stderr: result.stderr };
 }
