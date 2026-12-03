@@ -20,6 +20,7 @@ import type { DiscoveredThread } from '../../src/agentMesh/state/codexDiscovery'
 import { sameFolder } from '../../src/sidebar/linkAgentPicker';
 import { loadConfig } from '../../src/config/ConfigLoader';
 import {
+  clearConversationExfilState,
   hasConversationReadSecret,
   markConversationReadSecret,
 } from '../../src/tools/exfilTaint';
@@ -811,7 +812,10 @@ describe('/clearChat clears what belonged to the cleared chat', () => {
     } as unknown as SlashCommandDeps;
     await new SlashCommandHandler(deps).handle('clearChat');
     expect(clearMessages).toHaveBeenCalled();
-    expect(hasConversationReadSecret('chat-clear')).toBe(false);
+    // Both `/clear` and `forge.clearChat` use the wired clearMessages path;
+    // ConversationTabs owns clearing the transcript and its taint state.
+    expect(hasConversationReadSecret('chat-clear')).toBe(true);
+    clearConversationExfilState('chat-clear');
   });
 
   // `docs/plans/EXFIL_GATES_PLAN.md` acceptance 4 says `/clearChat` clears the

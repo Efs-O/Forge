@@ -38,7 +38,6 @@ import {
   resetApprovalsForConversation,
 } from './approval/approvalSlashCommands';
 import { armNewChatClanker, clearChatClanker, clankerNewChatsFor } from './chatClanker';
-import { clearConversationExfilState } from '../tools/exfilTaint';
 import { clearConversationFileReads } from '../agent/fileChangeReminder';
 
 const errorMessage = (error: unknown): string =>
@@ -215,7 +214,6 @@ export class SlashCommandHandler {
           // the history: `/clear` and a new chat are the only two things that clear
           // them, and a cleared chat must not stay gated for a read it no longer has.
           resetChatApprovals(deps.getActiveConv());
-          clearConversationExfilState(conversationId);
           clearConversationFileReads(conversationId);
           // Approval rules and Clanker go with that history too. The flag is posted
           // like any other queue change, so the tab cannot show a mode the record

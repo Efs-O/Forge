@@ -49,6 +49,7 @@ import { deleteRequestDumps } from '../../sessions/requestDump';
 import { confirmDraftClose, confirmDraftDeletion } from './conversationDraftDisposition';
 import { resetConversationTabApprovals } from '../approval/ConversationTabApprovals';
 import { repostPendingCheckpoint } from './ConversationTabCheckpoints';
+import { clearConversationExfilState } from '../../tools/exfilTaint';
 
 const log = getLogger();
 
@@ -161,6 +162,7 @@ export class ConversationTabs {
   clearActive(): void {
     if (this.deps.isStreaming()) return;
     const conv = this.active();
+    clearConversationExfilState(conv.id, conv);
     // opClearMessages also drops the measured context counters, so the token
     // bar and the HalluMeter bridge fall back to 0 rather than describing a
     // transcript that no longer exists.

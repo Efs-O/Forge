@@ -134,9 +134,13 @@ export function conversationsWithUntrustedContent(): string[] {
  * chat that has read nothing, and a half-cleared chat would keep paying egress
  * cards for content its transcript no longer has.
  */
-export function clearConversationExfilState(conversationId?: string): void {
+export function clearConversationExfilState(
+  conversationId?: string,
+  conversation?: Pick<UntrustedFlagConversation, 'untrusted_since_ms'>,
+): void {
   clearConversationSecretState(conversationId);
   clearConversationUntrustedState(conversationId);
+  if (conversation) delete conversation.untrusted_since_ms;
 }
 
 /** Rebuilds the earliest external-content mark from transcript rows so a lost saved timestamp fails closed; classifies rows through the registry because MCP tool names are dynamic. */

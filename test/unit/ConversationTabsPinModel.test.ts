@@ -15,6 +15,12 @@ import {
   isLazyGroupActive,
   resetLazyToolGroups,
 } from '../../src/tools/lazyToolGroups';
+import {
+  hasConversationReadSecret,
+  markConversationReadSecret,
+  markConversationReadUntrusted,
+  hasConversationReadUntrusted,
+} from '../../src/tools/exfilTaint';
 
 const flush = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -448,12 +454,19 @@ describe('ConversationTabs failure streak', () => {
     const reset = vi.spyOn(deps.failureTracker, 'reset');
     resetLazyToolGroups();
     activateLazyGroup('tab0', 'media');
+    const active = deps.getSidebar().conversations[0];
+    active.untrusted_since_ms = 25;
+    markConversationReadSecret('tab0');
+    markConversationReadUntrusted('tab0', 25);
 
     tabs.clearActive();
 
     expect(reset).toHaveBeenCalledWith('tab0');
     expect(reset).not.toHaveBeenCalledWith(undefined);
     expect(isLazyGroupActive('tab0', 'media')).toBe(false);
+    expect(active.untrusted_since_ms).toBeUndefined();
+    expect(hasConversationReadSecret('tab0')).toBe(false);
+    expect(hasConversationReadUntrusted('tab0')).toBe(false);
     resetLazyToolGroups();
   });
 
