@@ -233,7 +233,7 @@ describe('App docked agent dialogs', () => {
         .querySelector<HTMLElement>('#messages')!
         .dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })),
     );
-    expect(posted.some((message) => message.type === 'confirmResponse')).toBe(false);
+    expect(posted.some((message) => (message as { type?: string }).type === 'confirmResponse')).toBe(false);
     expect(container.querySelector('.docked-dialog-panel')).not.toBeNull();
 
     act(() =>
@@ -366,7 +366,7 @@ describe('App docked agent dialogs', () => {
     container.prepend(field);
     act(() => field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
 
-    expect(posted.some((message) => message.type === 'confirmResponse')).toBe(false);
+    expect(posted.some((message) => (message as { type?: string }).type === 'confirmResponse')).toBe(false);
     expect(container.querySelector('.docked-dialog-panel')).not.toBeNull();
   });
 });

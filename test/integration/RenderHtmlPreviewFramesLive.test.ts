@@ -171,10 +171,13 @@ describe('render_html_to_image preview page time against real Chrome', () => {
     extra: Record<string, unknown> = {},
   ): Promise<string | MultimodalToolResult> {
     await fs.writeFile(path.join(root, 'page.html'), html, 'utf8');
-    return tool.handler(
+    const result = await tool.handler(
       { mode: 'preview', path: 'page.html', ...extra },
       { beforeMutate: () => undefined, isVisionModel: true },
     );
+    if (typeof result !== 'string' && !('content' in result))
+      throw new Error('Expected render_html to return text or an image.');
+    return result;
   }
 
   it('captures identical PNGs at exact requested animation times', async (ctx) => {

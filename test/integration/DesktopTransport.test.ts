@@ -279,6 +279,7 @@ describe.skipIf(process.platform !== 'win32')('desktop driver read-only live pat
       return;
     }
     const second = await driver.capture({ kind: 'monitor', index: 1 });
+    if (second.kind !== 'monitor') throw new Error('Second capture must be a monitor capture.');
     expect(second.monitorIndex).toBe(1);
     expect(second.monitorDevice).not.toBe(primary.monitorDevice);
     // A non-primary display left of the primary has a negative origin; either

@@ -11,6 +11,7 @@ import {
   resolveSpawnModel,
   splitModelProfile,
 } from '../../src/config/ConfigResolver';
+import { AgentLinksConfigSchema } from '../../src/config/agentBusSchema';
 import type { ForgeConfig } from '../../src/config/types';
 
 function baseConfig(): ForgeConfig {
@@ -51,6 +52,7 @@ function baseConfig(): ForgeConfig {
       'gemma4-26b-a4b-it-iq3s-worker': 'gemma4-26b-iq3s@worker',
       'gemma4-26b-a4b-it-iq3s-coding': 'gemma4-26b-iq3s@main',
     },
+    agent_links: AgentLinksConfigSchema.parse({}),
     llama_server: { binary: 'llama-server' },
   };
 }
@@ -149,6 +151,7 @@ describe('resolveRequestModel', () => {
       active_model: 'm',
       defaults: { tool_groups: { eager: ['files'] } },
       groups: { coding: { tool_groups: { eager: ['git'] } } },
+      agent_links: AgentLinksConfigSchema.parse({}),
       llama_server: {},
     };
     expect(resolveRequestModel(cfg, 'm').tool_groups).toEqual({ eager: ['memory'] });
@@ -199,6 +202,7 @@ describe('resolveSpawnModel', () => {
         },
       ],
       active_model: 'legacy',
+      agent_links: AgentLinksConfigSchema.parse({}),
       llama_server: { binary: 'llama-server' },
     };
     const m = resolveSpawnModel(cfg, 'legacy');
@@ -272,6 +276,7 @@ describe('groups ("boards") — F7', () => {
           max_output_tokens: 8192,
         },
       },
+      agent_links: AgentLinksConfigSchema.parse({}),
       llama_server: { binary: 'llama-server' },
     };
   }
@@ -293,6 +298,7 @@ describe('groups ("boards") — F7', () => {
         },
       ],
       active_model: 'gemma4-26b-a4b-it-iq3s',
+      agent_links: AgentLinksConfigSchema.parse({}),
       llama_server: { binary: 'llama-server' },
     };
   }
@@ -333,6 +339,7 @@ describe('groups ("boards") — F7', () => {
         a: { num_ctx: 8192, think: true },
         b: { num_ctx: 16384 },
       },
+      agent_links: AgentLinksConfigSchema.parse({}),
       llama_server: { binary: 'llama-server' },
     };
     const merged = mergeGroupsIntoModel(cfg, cfg.models[0]);
@@ -351,6 +358,7 @@ describe('groups ("boards") — F7', () => {
       models: [{ name: 'm', provider: 'llama.cpp', gguf_path: '/m.gguf', group: 'workers' }],
       active_model: 'm',
       groups: { workers: { think: false, num_ctx: 4096 } },
+      agent_links: AgentLinksConfigSchema.parse({}),
       llama_server: { binary: 'llama-server' },
     };
     const merged = mergeGroupsIntoModel(cfg, cfg.models[0]);
@@ -378,6 +386,7 @@ describe('resolveModelName — deterministic fuzzy resolution', () => {
       ],
       active_model: 'gemma4-26b-a4b-it-iq3s',
       aliases: { 'qwen-worker': 'qwen3-30b-worker' },
+      agent_links: AgentLinksConfigSchema.parse({}),
       llama_server: { binary: 'llama-server' },
     };
   }

@@ -140,7 +140,7 @@ export async function runLiveToolLoop(options: {
           options.context,
         );
         result = typeof handled === 'string' ? handled : handled.text;
-        content = typeof handled === 'string' ? handled : handled.content;
+        content = typeof handled !== 'string' && 'content' in handled ? handled.content : result;
       } catch (err) {
         result = `Error: ${(err as Error).message}`;
         content = result;

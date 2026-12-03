@@ -69,7 +69,7 @@ export async function renderPdfPages(
       return await page
         .evaluate(
           async ({ pdfData, mainData, workerData, requested, maxEdge, maxPixels }) => {
-            const decode = (value: string): Uint8Array => {
+            const decode = (value: string): Uint8Array<ArrayBuffer> => {
               const raw = atob(value);
               const bytes = new Uint8Array(raw.length);
               for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);

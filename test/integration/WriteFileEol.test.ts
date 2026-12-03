@@ -3,6 +3,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
+import { workspace as mockWorkspace } from '../support/vscode';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { makeWriteFileTool } from '../../src/tools/builtinTools';
 import { resolveRealWorkspacePath } from '../../src/util/WorkspacePaths';
@@ -12,11 +13,11 @@ describe('write_file line endings', () => {
 
   beforeEach(() => {
     root = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-write-eol-'));
-    vscode.workspace.workspaceFolders.splice(0, Infinity, { uri: vscode.Uri.file(root) });
+    mockWorkspace.workspaceFolders.splice(0, Infinity, { uri: vscode.Uri.file(root) });
   });
 
   afterEach(() => {
-    vscode.workspace.workspaceFolders.splice(0);
+    mockWorkspace.workspaceFolders.splice(0);
     fs.rmSync(root, { recursive: true, force: true });
   });
 

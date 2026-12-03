@@ -18,7 +18,12 @@ export async function uploadTemporaryImage(request: LitterboxUploadRequest): Pro
   const form = new FormData();
   form.append('reqtype', 'fileupload');
   form.append('time', LITTERBOX_LIFETIME);
-  form.append('fileToUpload', new Blob([request.bytes], { type: request.mime }), request.filename);
+  const { buffer, byteOffset, byteLength } = request.bytes;
+  const bytes =
+    buffer instanceof ArrayBuffer
+      ? new Uint8Array(buffer, byteOffset, byteLength)
+      : new Uint8Array(request.bytes);
+  form.append('fileToUpload', new Blob([bytes], { type: request.mime }), request.filename);
 
   const response = await (request.fetchImpl ?? fetch)(LITTERBOX_ENDPOINT, {
     method: 'POST',

@@ -31,7 +31,7 @@ afterEach(() => {
   container.remove();
 });
 
-const COMMANDS = [
+const COMMANDS: import('../../webview-ui/src/slashCommands').SlashCommand[] = [
   { id: 'unloadModel', trigger: 'unload', title: 'Unload Model', description: 'Stop backend.' },
   {
     id: 'newChat',

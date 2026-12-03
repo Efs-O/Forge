@@ -98,7 +98,7 @@ const tabCounts = (): string[] =>
  *  what makes the next render see the change. */
 function setValue(value: string): void {
   const box = container.querySelector<HTMLInputElement>('#history-search')!;
-  const setter = Object.getOwnPropertyDescriptor!(window.HTMLInputElement.prototype, 'value').set!;
+  const setter = Object.getOwnPropertyDescriptor!(window.HTMLInputElement.prototype, 'value')!.set!;
   act(() => {
     setter.call(box, value);
     box.dispatchEvent(new Event('input', { bubbles: true }));
@@ -596,6 +596,7 @@ describe('sessions panel — tabs', () => {
           archived: ARCHIVED,
           expanded: false,
           onDismiss: vi.fn(),
+          onResetApprovals: vi.fn(),
           onRestore: vi.fn(),
           onDelete: vi.fn(),
           onRename: vi.fn(),
@@ -609,6 +610,7 @@ describe('sessions panel — tabs', () => {
           archived: ARCHIVED,
           expanded: true,
           onDismiss: vi.fn(),
+          onResetApprovals: vi.fn(),
           onRestore: vi.fn(),
           onDelete: vi.fn(),
           onRename: vi.fn(),

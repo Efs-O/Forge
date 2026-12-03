@@ -1,4 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import type { input } from 'zod';
+import { AgentLinksConfigSchema } from '../../src/config/agentBusSchema';
+import type { PermissionsSchema } from '../../src/config/permissionsSchema';
 import type { ForgeConfig } from '../../src/config/types';
 import { ForgeConfigSchema } from '../../src/config/schema';
 import { makeOllamaStarterConfig } from '../../src/config/StarterConfig';
@@ -7,12 +10,14 @@ import {
   resolveToolPermissions,
 } from '../../src/tools/PermissionResolver';
 
-function configWith(permissions?: ForgeConfig['permissions']): ForgeConfig {
+function configWith(permissions?: input<typeof PermissionsSchema>): ForgeConfig {
   return {
     models: [{ name: 'test', gguf_path: '/model.gguf' }],
     active_model: 'test',
     llama_server: { binary: '/llama-server' },
-    ...(permissions ? { permissions } : {}),
+    agent_links: AgentLinksConfigSchema.parse({}),
+    // Keep omissions distinct from explicit denials for suppression warnings.
+    ...(permissions ? { permissions: permissions as ForgeConfig['permissions'] } : {}),
   };
 }
 

@@ -2,13 +2,13 @@
 import fs from 'fs';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import type { HostToWebview, SessionSyncMsg } from '../../src/sidebar/messageBridge';
 import {
   chatMessagesFromSlim,
   conversationPersistedSchema,
-  displayPersistMessages,
 } from '../../src/sidebar/conversation/sessionTypes';
+import { displayPersistMessages } from '../../src/sidebar/conversation/sessionProjections';
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -62,6 +62,8 @@ function syncMessage(streaming = false): SessionSyncMsg {
       },
     ],
     history: [],
+    archived: [],
+    waitingIds: [],
     messagesById: { [conversation.id]: displayed },
   };
 }
@@ -69,7 +71,7 @@ function syncMessage(streaming = false): SessionSyncMsg {
 describe.skipIf(!fixturePath)('App saved-session replay', () => {
   let container: HTMLDivElement;
   let root: Root;
-  let consoleError: ReturnType<typeof vi.spyOn>;
+  let consoleError: MockInstance<typeof console.error>;
   const uncaught: unknown[] = [];
   const onWindowError = (event: ErrorEvent): void => {
     uncaught.push(event.error ?? event.message);

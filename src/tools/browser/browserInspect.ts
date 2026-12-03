@@ -344,7 +344,8 @@ export function collectInteractiveElements(args: InspectPageArgs): InspectedDomE
 }
 
 /** Rechecks the original node handle for attachment, visibility, and current facts before input; a selector comparison alone can resolve to a different matching node. */
-export function recheckNode(target: PageElement): NodeRecheck {
+export function recheckNode(node: unknown): NodeRecheck {
+  const target = node as PageElement | null;
   const win = globalThis as unknown as PageWindow;
   if (!target || target.nodeType !== 1 || !target.isConnected) return { attached: false };
 

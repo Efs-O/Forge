@@ -2,6 +2,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import * as vscode from 'vscode';
+import { workspace as mockWorkspace } from '../support/vscode';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { CheckpointStack } from '../../src/checkpoint/CheckpointStack';
 import { makeEditFileTool } from '../../src/tools/editFileTool';
@@ -19,13 +20,13 @@ describe('edit_file one edit per call', () => {
 
   beforeEach(() => {
     root = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-single-edit-'));
-    vscode.workspace.workspaceFolders.splice(0, Infinity, { uri: vscode.Uri.file(root) });
+    mockWorkspace.workspaceFolders.splice(0, Infinity, { uri: vscode.Uri.file(root) });
     fs.mkdirSync(path.join(root, 'src'), { recursive: true });
     fs.writeFileSync(path.join(root, file), original, 'utf8');
   });
 
   afterEach(() => {
-    vscode.workspace.workspaceFolders.splice(0);
+    mockWorkspace.workspaceFolders.splice(0);
     fs.rmSync(root, { recursive: true, force: true });
   });
 
@@ -119,12 +120,12 @@ describe('read_file numbered output', () => {
 
   beforeEach(() => {
     root = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-numbered-read-'));
-    vscode.workspace.workspaceFolders.splice(0, Infinity, { uri: vscode.Uri.file(root) });
+    mockWorkspace.workspaceFolders.splice(0, Infinity, { uri: vscode.Uri.file(root) });
     fs.writeFileSync(path.join(root, 'f.txt'), 'alpha\nbeta\ngamma\n', 'utf8');
   });
 
   afterEach(() => {
-    vscode.workspace.workspaceFolders.splice(0);
+    mockWorkspace.workspaceFolders.splice(0);
     fs.rmSync(root, { recursive: true, force: true });
   });
 

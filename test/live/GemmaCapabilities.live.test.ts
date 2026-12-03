@@ -3,23 +3,20 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import * as vscode from 'vscode';
+import { workspace as mockWorkspace } from '../support/vscode';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { CheckpointStack } from '../../src/checkpoint/CheckpointStack';
 import { EmbeddingClient } from '../../src/search/EmbeddingClient';
 import { cosineSimilarity } from '../../src/search/semanticMath';
-import { makeReadFileTool, makeWriteFileTool } from '../../src/tools/builtinTools';
-import { makeFindFilesTool } from '../../src/tools/dirTools';
+import { makeReadFileTool } from '../../src/tools/builtinTools';
 import { makeSearchCodeTool } from '../../src/tools/searchCodeTool';
-import { makeListDirectoryTool } from '../../src/tools/listDirectoryTool';
 import { makeShellTool } from '../../src/tools/shellTool';
 import { buildFallbackToolInstructions } from '../../src/tools/FallbackToolPrompt';
 import { makeEditFileTool } from '../../src/tools/editFileTool';
 import { makeGitReadTool } from '../../src/tools/gitReadTool';
 import { makeCodeIntelTool } from '../../src/tools/codeIntelTool';
-import { makeApplyLineEditsTool } from '../../src/tools/structuredEditTool';
 import { extractFallbackToolCalls } from '../../src/tools/ToolCallFallback';
 import {
-  ToolRegistry,
   type ToolHandlerContext,
   type ToolPermission,
 } from '../../src/tools/ToolRegistry';
@@ -54,11 +51,11 @@ describe.skipIf(!LIVE)(
 
     beforeEach(() => {
       root = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-live-capabilities-'));
-      vscode.workspace.workspaceFolders.splice(0, Infinity, { uri: vscode.Uri.file(root) });
+      mockWorkspace.workspaceFolders.splice(0, Infinity, { uri: vscode.Uri.file(root) });
     });
 
     afterEach(() => {
-      vscode.workspace.workspaceFolders.splice(0);
+      mockWorkspace.workspaceFolders.splice(0);
       fs.rmSync(root, { recursive: true, force: true });
     });
 

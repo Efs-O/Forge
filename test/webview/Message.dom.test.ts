@@ -38,7 +38,7 @@ describe('Message code blocks', () => {
   it('renders a copy button inside each fenced code block', () => {
     act(() => {
       root.render(
-        React.createElement(Message, {
+        React.createElement(Message, { id: 'fixture-message',
           role: 'assistant',
           content: 'Before\n\n```powershell\nGet-ChildItem\n```\n\nAfter',
         }),
@@ -54,7 +54,7 @@ describe('Message code blocks', () => {
   it('copies only the code content and shows the copied state', async () => {
     act(() => {
       root.render(
-        React.createElement(Message, {
+        React.createElement(Message, { id: 'fixture-message',
           role: 'assistant',
           content: '```js\nconst answer = 42;\n```',
         }),
@@ -74,7 +74,7 @@ describe('chat message bubbles', () => {
   it('renders a matching user message as its sender badge and body only', () => {
     const content = formatChatMessage('Codex: Meeting room A. This chat is long', '08fb1bcd', 'Please check this.');
     act(() => {
-      root.render(React.createElement(Message, { role: 'user', content }));
+      root.render(React.createElement(Message, { id: 'fixture-message', role: 'user', content }));
     });
 
     const bubble = container.querySelector('.msg.user.msg-chat-message');
@@ -87,7 +87,7 @@ describe('chat message bubbles', () => {
   it('leaves a user message unchanged when its header has no matching trailer', () => {
     const content = '📨 Message from Meeting room A (id 08fb1bcd):\nThis is ordinary text.';
     act(() => {
-      root.render(React.createElement(Message, { role: 'user', content }));
+      root.render(React.createElement(Message, { id: 'fixture-message', role: 'user', content }));
     });
 
     expect(container.querySelector('.msg.user.msg-chat-message')).toBeNull();
@@ -99,7 +99,7 @@ describe('chat message bubbles', () => {
     const content =
       '[message_chat from #12 "Legacy room" (id 4a7b)]\nOlder message body.\n\n(Answer with message_chat to "4a7b" only if a reply is needed; do not reply just to acknowledge.)';
     act(() => {
-      root.render(React.createElement(Message, { role: 'user', content }));
+      root.render(React.createElement(Message, { id: 'fixture-message', role: 'user', content }));
     });
 
     const bubble = container.querySelector('.msg.user.msg-chat-message');
@@ -126,7 +126,7 @@ describe('chat message bubbles', () => {
   it('applies the chat bubble treatment to a mid-turn tell', () => {
     const content = formatChatMessage('Tell source', 'c31e', 'One update mid-turn.');
     act(() => {
-      root.render(React.createElement(Message, { role: 'user', content, midTurn: true }));
+      root.render(React.createElement(Message, { id: 'fixture-message', role: 'user', content, midTurn: true }));
     });
 
     expect(container.querySelector('.msg.user.msg-chat-message')?.textContent).toBe(
@@ -141,7 +141,7 @@ describe('assistant answer layout', () => {
   it('renders the saved colon lead and bold label as separate paragraphs', () => {
     act(() => {
       root.render(
-        React.createElement(Message, {
+        React.createElement(Message, { id: 'fixture-message',
           role: 'assistant',
           content: `${lead}\n**Mine:**\n- The renderer now separates the lead.`,
         }),
@@ -159,7 +159,7 @@ describe('assistant answer layout', () => {
   it('applies the same colon lead separation while the message is streaming', () => {
     act(() => {
       root.render(
-        React.createElement(Message, {
+        React.createElement(Message, { id: 'fixture-message',
           role: 'assistant',
           streaming: true,
           content: `${lead}\n**Mine:**\n\n- The renderer now separates the lead.`,
@@ -177,7 +177,7 @@ describe('assistant answer layout', () => {
   it('keeps ordinary assistant prose and code fences in their usual rendering', () => {
     act(() => {
       root.render(
-        React.createElement(Message, {
+        React.createElement(Message, { id: 'fixture-message',
           role: 'assistant',
           content: 'The fix is ready.\nIt handles saved messages too.\n\n```text\n**Mine:**\n```',
         }),
@@ -194,7 +194,7 @@ describe('assistant answer layout', () => {
   it('keeps consecutive list items in one Markdown list', () => {
     act(() => {
       root.render(
-        React.createElement(Message, {
+        React.createElement(Message, { id: 'fixture-message',
           role: 'assistant',
           content: '- First item.\n- Second item',
         }),

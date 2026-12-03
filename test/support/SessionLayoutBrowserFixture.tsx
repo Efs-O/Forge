@@ -136,6 +136,7 @@ function Fixture(): React.ReactElement {
           onOpenJob={(id) => record(`job:${id}`)}
           expanded={expanded}
           onDismiss={() => setExpanded(false)}
+          onResetApprovals={(id) => record(`reset-approvals:${id}`)}
           onRestore={(id) => record(`restore:${id}`)}
           onDelete={(id) => record(`delete:${id}`)}
           onRename={(id, value) => record(`rename:${id}:${value}`)}

@@ -233,7 +233,7 @@ export class UserNotificationService {
    * Do not refill while idle or refund after transport failure; the turn already spent the slot.
    */
   async deliverFile(event: UserNotificationEvent & FileEvent): Promise<FileDeliveryResult> {
-    const path = 'imagePath' in event ? event.imagePath : event.mediaFile.workspacePath;
+    const path = event.imagePath !== undefined ? event.imagePath : event.mediaFile.workspacePath;
     const lease = this.reserveFileDeliveries(event.conversationId, 1);
     if (lease.granted === 0) {
       const spent = FILE_DELIVERY_TURN_LIMIT - lease.remaining;
@@ -247,7 +247,7 @@ export class UserNotificationService {
       };
     }
     const result = await lease.deliver(
-      'imagePath' in event
+      event.imagePath !== undefined
         ? { text: event.text, imagePath: event.imagePath }
         : { text: event.text, mediaFile: event.mediaFile },
     );

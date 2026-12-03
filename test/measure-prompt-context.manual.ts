@@ -21,16 +21,17 @@ import { spawnSync } from 'node:child_process';
 import { loadConfig } from '../src/config/ConfigLoader';
 import { resolveRequestModel } from '../src/config/ConfigResolver';
 import { TemplateEngine } from '../src/llm/TemplateEngine';
-import { ToolRegistry } from '../src/tools/ToolRegistry';
 import { ToolBudget } from '../src/tools/ToolBudget';
 import { UserQuestionService } from '../src/sidebar/UserQuestionService';
 import { UserNotificationService } from '../src/sidebar/UserNotificationService';
 import { registerAllTools } from '../src/tools/registerAllTools';
 import {
+  exfilTaintTestStore,
   hiddenLazyToolNames,
+  lazyToolGroupTestState,
   recordLazyGroupTool,
   resetLazyToolGroups,
-} from '../src/tools/lazyToolGroups';
+} from './support/stateStores';
 import type { IndexManager } from '../src/search/IndexManager';
 import { ALL_TOOL_PERMISSIONS } from '../src/tools/ToolRegistry';
 
@@ -75,7 +76,7 @@ function tokenize(text: string): number | null {
   return m ? Number(m[1]) : null;
 }
 
-function mcpTools(): Array<{ name: string; description: string; inputSchema: unknown }> {
+function mcpTools(): Array<{ name: string; description: string; inputSchema?: Record<string, unknown> }> {
   const exe = 'C:\\Users\\jo smith\\.halluscribe-mcp\\halluscribe-mcp.exe';
   const script = [
     'const { spawn } = require("child_process");',
@@ -101,6 +102,7 @@ describe('prompt context measurement', () => {
   it('breaks down the static per-turn context cost', async () => {
     const t0 = Date.now();
     const config = loadConfig(path.join(ROOT, '.forge'));
+    if (!config.active_model) throw new Error('Select an active model before measuring the prompt.');
     const model = resolveRequestModel(config, config.active_model);
 
     // ── 1. system prompt ──────────────────────────────────────────────────
@@ -131,6 +133,8 @@ describe('prompt context measurement', () => {
       isEnabled: () => true,
     } as unknown as IndexManager;
     registerAllTools(registry, {
+      exfilTaint: exfilTaintTestStore,
+      lazyToolGroups: lazyToolGroupTestState,
       workspaceState,
       secrets,
       searchConfig: config.search,

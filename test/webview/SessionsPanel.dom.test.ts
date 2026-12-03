@@ -36,6 +36,8 @@ function sync(): HostToWebview {
       { id: 'tab-2', title: 'second', createdAt: NOW, updatedAt: NOW, messageCount: 3 },
     ],
     history: [{ id: 'old-1', title: 'archived', createdAt: 1, updatedAt: 2, messageCount: 4 }],
+    archived: [],
+    waitingIds: [],
     messagesById: { 'tab-1': [], 'tab-2': [] },
   };
 }
@@ -170,6 +172,7 @@ describe('sessions panel — jobs section', () => {
     enabled: true,
     description: `Job "${name}" [${id}]`,
     lastOutcomeLabel: 'no runs yet',
+    consecutiveFailures: 0,
     lastRun: null,
     runningConversationId: null,
     ...over,
@@ -190,6 +193,8 @@ describe('sessions panel — jobs section', () => {
         activeId: '',
         tabs: [],
         history: [],
+        archived: [],
+        waitingIds: [],
         messagesById: {},
       });
     });
@@ -213,7 +218,7 @@ describe('sessions panel — jobs section', () => {
       const setter = Object.getOwnPropertyDescriptor!(
         window.HTMLInputElement.prototype,
         'value',
-      ).set!;
+      )!.set!;
       act(() => {
         setter.call(box, 'wobble');
         box.dispatchEvent(new Event('input', { bubbles: true }));

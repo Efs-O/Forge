@@ -3,6 +3,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import * as vscode from 'vscode';
+import { workspace as mockWorkspace } from '../support/vscode';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { makeGitReadTool } from '../../src/tools/gitReadTool';
 import {
@@ -44,11 +45,11 @@ describe('git cwd and path resolution', () => {
     fs.writeFileSync(path.join(nested, 'config.txt'), 'nested old\n', 'utf8');
     git(nested, ['add', 'config.txt']);
     git(nested, ['commit', '-m', 'nested seed']);
-    vscode.workspace.workspaceFolders.splice(0, Infinity, { uri: vscode.Uri.file(ws) });
+    mockWorkspace.workspaceFolders.splice(0, Infinity, { uri: vscode.Uri.file(ws) });
   });
 
   afterEach(() => {
-    vscode.workspace.workspaceFolders.splice(0);
+    mockWorkspace.workspaceFolders.splice(0);
     fs.rmSync(ws, { recursive: true, force: true });
   });
 

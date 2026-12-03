@@ -35,12 +35,12 @@ describe('message timestamps', () => {
         React.createElement(
           React.Fragment,
           null,
-          React.createElement(Message, {
+          React.createElement(Message, { id: 'fixture-message',
             role: 'user',
             content: 'Question',
             createdAt: new Date(2026, 9, 17, 9, 5).getTime(),
           }),
-          React.createElement(Message, {
+          React.createElement(Message, { id: 'fixture-message',
             role: 'assistant',
             content: 'Answer',
             createdAt: new Date(2026, 9, 17, 9, 6).getTime(),
@@ -60,13 +60,13 @@ describe('message timestamps', () => {
         React.createElement(
           React.Fragment,
           null,
-          React.createElement(Message, {
+          React.createElement(Message, { id: 'fixture-message',
             role: 'assistant',
             content: 'Yesterday',
             createdAt: new Date(2026, 9, 16, 23, 45).getTime(),
           }),
-          React.createElement(Message, { role: 'user', content: 'Old row' }),
-          React.createElement(Message, {
+          React.createElement(Message, { id: 'fixture-message', role: 'user', content: 'Old row' }),
+          React.createElement(Message, { id: 'fixture-message',
             role: 'assistant',
             content: 'Bad date',
             createdAt: Number.NaN,

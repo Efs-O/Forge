@@ -37,7 +37,7 @@ export function sdcppBackendConfig(
       },
     ],
   });
-  const backend = parsed.backends[0];
+  const backend = parsed?.backends[0];
   if (!backend || backend.provider !== 'sdcpp') {
     throw new Error('test config did not parse as sdcpp.');
   }

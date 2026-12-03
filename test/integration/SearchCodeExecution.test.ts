@@ -3,10 +3,10 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import * as vscode from 'vscode';
+import { workspace as mockWorkspace } from '../support/vscode';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { logger } from '../../src/util/logger';
 import { makeSearchCodeTool } from '../../src/tools/searchCodeTool';
-import { ToolRegistry } from '../../src/tools/ToolRegistry';
 import {
   clearConversationSecretState,
   exfilTaintTestStore,
@@ -21,11 +21,11 @@ describe('isolated grep_search process execution', () => {
 
   beforeEach(() => {
     root = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-search-code-'));
-    vscode.workspace.workspaceFolders.splice(0, Infinity, { uri: vscode.Uri.file(root) });
+    mockWorkspace.workspaceFolders.splice(0, Infinity, { uri: vscode.Uri.file(root) });
   });
 
   afterEach(async () => {
-    vscode.workspace.workspaceFolders.splice(0);
+    mockWorkspace.workspaceFolders.splice(0);
     // A cancelled search rejects before the killed child (cwd = root) has
     // exited, and Windows refuses to remove a directory a process sits in.
     await removeTreeWhenFree(root);

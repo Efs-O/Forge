@@ -1,5 +1,7 @@
 import { createTestToolRegistry } from './testToolRegistry';
 import type * as vscode from 'vscode';
+import { AgentBusConfigSchema, AgentLinksConfigSchema } from '../../src/config/agentBusSchema';
+import { JobsConfigSchema } from '../../src/config/jobsSchema';
 import type { ForgeConfig } from '../../src/config/types';
 import type { IndexManager } from '../../src/search/IndexManager';
 import type { JobStore } from '../../src/jobs/JobStore';
@@ -8,6 +10,8 @@ import { UserNotificationService } from '../../src/sidebar/UserNotificationServi
 import { registerAllTools } from '../../src/tools/registerAllTools';
 import { ToolRegistry } from '../../src/tools/ToolRegistry';
 import {
+  exfilTaintTestStore,
+  lazyToolGroupTestState,
   recordLazyGroupTool,
   recordNativeLazyTool,
   resetLazyToolGroups,
@@ -49,9 +53,9 @@ export function maximalConfig(): ForgeConfig {
       thumbnails: 4,
       timeout_ms: 60_000,
     },
-    jobs: { enabled: true },
+    jobs: JobsConfigSchema.parse({ enabled: true }),
     // Enables ask_agent, the agent board tools, and the CLI-facing bus surface.
-    agent_bus: { enabled: true },
+    agent_bus: AgentBusConfigSchema.parse({ enabled: true }),
     // `message_chat`'s gated actions are advertised text, so pricing the worst
     // case means pricing them: a window with `permissions.chats` on shows more
     // than one without, and the ceiling has to cover what a user can turn on.
@@ -60,8 +64,11 @@ export function maximalConfig(): ForgeConfig {
     // PowerShell-shaped description — which is how the same tree measured 67,511 on
     // the ubuntu and macOS runners and 68,029 here. The worst case is bash on
     // Windows, so that is what every runner has to measure.
-    permissions: { chats: { new_chat: true, steer: true }, exec: { shell: 'bash' } },
-    agent_links: { open_panel: 'every_ask', panel_live_timeout_ms: 20_000 },
+    permissions: {
+      chats: { new_chat: true, steer: true, new_chats_per_hour: 100 },
+      exec: { terminal: false, headless: false, shell_scripts: false, shell: 'bash' },
+    },
+    agent_links: AgentLinksConfigSchema.parse({ open_panel: 'every_ask' }),
     // `set_checkin` is registered only when this block exists, so pricing the
     // maximally-advertised set means pricing it with the block present.
     elapsed_time_note: { after_minutes: 30 },
@@ -85,6 +92,8 @@ export function makeMaximalRegistry(): ToolRegistry {
     hostFacade: () => undefined,
   };
   registerAllTools(registry, {
+    exfilTaint: exfilTaintTestStore,
+    lazyToolGroups: lazyToolGroupTestState,
     workspaceState,
     secrets,
     searchConfig: { provider: 'tavily', secret_key_name: 'audit-key' },

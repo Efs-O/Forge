@@ -6,7 +6,6 @@ import { createTestToolRegistry } from '../support/testToolRegistry';
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import * as http from 'http';
 import { streamChatCompletion } from '../../src/llm/OpenAIClient';
-import { ToolRegistry } from '../../src/tools/ToolRegistry';
 import type { ChatCompletionRequest } from '../../src/llm/types';
 import { listenLoopback } from '../support/listenLoopback';
 

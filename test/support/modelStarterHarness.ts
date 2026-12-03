@@ -148,10 +148,10 @@ export class FakeStarterPool {
     return [...this.loaded.keys()].join(',');
   }
   canDelegate(): DelegationCheck {
-    return { ok: true } as DelegationCheck;
+    return { safe: true };
   }
-  async acquireForDelegation(): Promise<DelegationHold> {
-    return { release: async () => {} } as DelegationHold;
+  async acquireForDelegation(name: string): Promise<DelegationHold> {
+    return { backend: await this.acquire(name), targetKey: name, bestEffort: false, release() {} };
   }
   parallelCapacity(): number {
     return 1;

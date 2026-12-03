@@ -336,7 +336,7 @@ export function MessageList({
       userScrolledUp.current = false;
       return settleToBottom();
     }
-    if (!active) return;
+    if (!active) return undefined;
     if (!userScrolledUp.current) {
       // Every token is a new messages array. A smooth scroll restarts its
       // animation on each one and never reaches the target, so the view falls
@@ -344,6 +344,7 @@ export function MessageList({
       // tokens are arriving and keep the animation for settled updates.
       scrollToBottom(streaming ? 'auto' : 'smooth');
     }
+    return undefined;
   }, [active, messages, rows, conversationId, scrollToBottom, streaming]);
 
   // Only a bulk arrival needs warming — a loaded or resumed transcript. Rows

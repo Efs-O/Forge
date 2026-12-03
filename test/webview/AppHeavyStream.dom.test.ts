@@ -2,7 +2,7 @@
 import { act } from 'react';
 import { flushSync } from 'react-dom';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import type { HostToWebview } from '../../src/sidebar/messageBridge';
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -38,7 +38,7 @@ const streamingPhrase = (): string =>
 describe('App heavy streaming load', () => {
   let container: HTMLDivElement;
   let root: Root;
-  let consoleError: ReturnType<typeof vi.spyOn>;
+  let consoleError: MockInstance<typeof console.error>;
   const uncaught: unknown[] = [];
   const onWindowError = (event: ErrorEvent): void => {
     uncaught.push(event.error ?? event.message);
@@ -71,6 +71,8 @@ describe('App heavy streaming load', () => {
           },
         ],
         history: [],
+        archived: [],
+        waitingIds: [],
         messagesById: { 'stress-conversation': [] },
       });
       hostMessage({ type: 'generationStarted', conversationId: 'stress-conversation' });
@@ -150,6 +152,8 @@ describe('App heavy streaming load', () => {
           },
         ],
         history: [],
+        archived: [],
+        waitingIds: [],
         messagesById: {
           'stress-conversation': [
             { role: 'user', content: 'redirect the active turn', midTurn: true },
@@ -204,6 +208,8 @@ describe('App heavy streaming load', () => {
           },
         ],
         history: [],
+        archived: [],
+        waitingIds: [],
         messagesById: {
           'stress-conversation': [{ role: 'user', content: tell, midTurn: true }],
         },
