@@ -133,4 +133,19 @@ describe('jobs home-window scheduler gate', () => {
     expect(store.watch).toHaveBeenCalledTimes(1);
     expect(mocks.clearWakesIfUnowned).not.toHaveBeenCalled();
   });
+
+  it('starts the home-window scheduler when jobs is enabled by reload', async () => {
+    const home = path.resolve('forge-home');
+    const current = { current: config(home, false) };
+    vi.spyOn(store, 'watch');
+    const result = setup(current, workspaceIdFor(home));
+
+    expect(mocks.acquireSchedulerLease).not.toHaveBeenCalled();
+    expect(store.watch).not.toHaveBeenCalled();
+    current.current = config(home, true);
+    result.onConfigReloaded();
+    await waitForLeaseAttempts(1);
+
+    expect(store.watch).toHaveBeenCalledTimes(1);
+  });
 });

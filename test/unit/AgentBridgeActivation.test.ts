@@ -160,6 +160,18 @@ describe('bridge activation ownership, takeover and disabled provenance', () => 
     expect(fs.readdirSync(f.root)).toEqual([]);
     expect(bridgeSurface()?.enabled()).toBe(false);
   });
+  it('starts the listener when agent_bridge is enabled by reload', async () => {
+    const f = fixture(false);
+    const wiring = activateAgentBridge(f.options);
+    expect(state.listeners).toHaveLength(0);
+    expect(state.host).not.toHaveBeenCalled();
+
+    f.config.agent_bridge.enabled = true;
+    wiring.applyConfig();
+    await vi.waitFor(() => expect(state.listeners).toHaveLength(1));
+
+    expect(state.host).toHaveBeenCalledTimes(1);
+  });
   it('restores old CLI provenance read-only while disabled and blocks owner APIs after reload', async () => {
     const f = fixture(false);
     const request = f.request('codex');
