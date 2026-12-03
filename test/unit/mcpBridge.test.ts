@@ -8,6 +8,7 @@ import {
   mcpApprovalFor,
   mcpToolToRegisteredTool,
 } from '../../src/tools/mcpBridge';
+import { ExfilTaintStore } from '../../src/tools/exfilTaint';
 import { ToolRegistry } from '../../src/tools/ToolRegistry';
 import type { McpToolName } from '../../src/tools/mcpProviderContract';
 import {
@@ -323,6 +324,24 @@ describe('mcpApprovalFor', () => {
       declineHint:
         'ask the owner to list "my.tool" under tool_permissions for MCP server "files" in ~/.forge/policy.yaml (config.yaml if the security settings were never moved there), then run "Developer: Reload Window" \u2014 that listing is read once when Forge starts, so the card keeps coming until the window reloads',
     });
+  });
+
+  it('uses the context taint store when it differs from the closure store', () => {
+    const contextStore = new ExfilTaintStore();
+    contextStore.markConversationReadSecret('c1', '.env', 'cat .env');
+    const registered = mcpToolToRegisteredTool(
+      'files',
+      pair('delete_all'),
+      { name: 'delete_all', inputSchema: {} },
+      async () => ({ content: [] }),
+      { delete_all: 'read' },
+      undefined,
+      new ExfilTaintStore(),
+    );
+
+    expect(
+      registered.approval?.({}, { conversationId: 'c1', exfilTaint: contextStore }),
+    ).toMatchObject({ secretReadTaint: true, gateKind: 'taintGate' });
   });
 });
 

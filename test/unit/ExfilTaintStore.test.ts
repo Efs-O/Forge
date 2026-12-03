@@ -1,6 +1,6 @@
-import { execFileSync } from 'node:child_process';
 import { describe, expect, it } from 'vitest';
 import { ExfilTaintStore } from '../../src/tools/exfilTaint';
+import { findConstructionSites } from '../support/sourceConstructionSites';
 
 describe('ExfilTaintStore', () => {
   it('keeps state per instance and preserves the secret-read reason text', () => {
@@ -51,14 +51,18 @@ describe('ExfilTaintStore', () => {
     expect(evicted.untrusted_since_ms).toBe(10);
   });
 
+  it('writes one earliest timestamp to both live state and the conversation', () => {
+    const store = new ExfilTaintStore();
+    const conversation = { id: 'chat-a', messages: [], untrusted_since_ms: 10 };
+
+    store.markConversationReadUntrusted('chat-a', 20, conversation);
+
+    expect(conversation.untrusted_since_ms).toBe(10);
+    expect(store.hasConversationReadUntrusted('chat-a')).toBe(true);
+  });
+
   it('creates exactly one production store in activate()', () => {
-    const output = execFileSync('rg', ['-n', '-F', 'new ExfilTaintStore(', 'src'], {
-      encoding: 'utf8',
-    });
-    const sites = output
-      .trim()
-      .split(/\r?\n/u)
-      .map((line) => line.split(':', 1)[0]!.replace(/\\/gu, '/'));
+    const sites = findConstructionSites('ExfilTaintStore');
     expect(sites).toEqual(['src/extension.ts']);
   });
 });

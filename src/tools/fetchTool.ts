@@ -75,12 +75,18 @@ function authHint(url: string, status: number): string {
 export function makeWebFetchTool(dependencies: WebFetchToolDependencies = {}): RegisteredTool {
   const lookup = dependencies.lookup ?? ((hostname) => dnsLookup(hostname, { all: true }));
   const pinnedFetch = dependencies.fetch ?? defaultPinnedFetch;
-  const approvalFor = (args: Record<string, unknown>, context?: { conversationId?: string }) =>
+  const approvalFor = (
+    args: Record<string, unknown>,
+    context?: {
+      conversationId?: string;
+      exfilTaint?: import('./exfilTaint').ExfilTaintStore;
+    },
+  ) =>
     fetchApprovalFor(
       typeof args['url'] === 'string' ? args['url'] : '',
       dependencies.getConfig?.(),
       context?.conversationId,
-      dependencies.exfilTaint,
+      context?.exfilTaint ?? dependencies.exfilTaint,
     );
   return {
     definition: {

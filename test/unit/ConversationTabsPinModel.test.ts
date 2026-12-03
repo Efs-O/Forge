@@ -435,6 +435,32 @@ describe('ConversationTabs checkpoint survival', () => {
 });
 
 describe('ConversationTabs failure streak', () => {
+  it('rehydrates untrusted taint when a closed tab is restored from its archive', async () => {
+    exfilTaintTestStore.resetForTests();
+    const { tabs } = harness();
+    const deps = (tabs as unknown as { deps: ConversationTabsDeps }).deps;
+    const conversation = deps.getSidebar().conversations[0];
+    conversation.messages = [{ role: 'user', content: 'Keep my archived chat.' }];
+    conversation.untrusted_since_ms = 25;
+    exfilTaintTestStore.markConversationReadUntrusted(conversation.id, 25);
+    const dispose = vi
+      .spyOn(deps.agentLoop, 'disposeConversation')
+      .mockImplementation(async (id) => exfilTaintTestStore.evictConversation(id));
+
+    await tabs.close(conversation.id);
+
+    expect(exfilTaintTestStore.hasConversationReadUntrusted(conversation.id)).toBe(false);
+    expect(
+      deps.getSidebar().history.find((item) => item.id === conversation.id)?.untrusted_since_ms,
+    ).toBe(25);
+    const restored = tabs.restore(conversation.id);
+
+    expect(restored?.untrusted_since_ms).toBe(25);
+    expect(exfilTaintTestStore.hasConversationReadUntrusted(conversation.id)).toBe(true);
+    dispose.mockRestore();
+    exfilTaintTestStore.resetForTests();
+  });
+
   it('clears only the closed chat streak when a tab is evicted', async () => {
     // The streak is per conversation, so closing a chat must clear that id and
     // not the shared bucket another tab is still counting in.

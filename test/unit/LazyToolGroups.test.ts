@@ -26,6 +26,7 @@ import { mcpToolToRegisteredTool } from '../../src/tools/mcpBridge';
 import { forgeMcpToolName } from '../../src/tools/mcpProviderContract';
 import { ToolRegistry, type ToolPermission } from '../../src/tools/ToolRegistry';
 import { ToolBudget } from '../../src/tools/ToolBudget';
+import { findConstructionSites } from '../support/sourceConstructionSites';
 
 const ALL_PERMISSIONS = new Set<ToolPermission>(['read']);
 
@@ -92,6 +93,11 @@ describe('lazy tool groups', () => {
     expect(first.isLazyGroupActive('chat-a', 'files')).toBe(true);
     expect(second.isLazyGroupActive('chat-a', 'files')).toBe(false);
   });
+
+  it('creates exactly one production state instance in activate()', () => {
+    expect(findConstructionSites('LazyToolGroupState')).toEqual(['src/extension.ts']);
+  });
+
   beforeEach(() => resetLazyToolGroups());
 
   it('withholds media and files until the conversation loads them, and offers background on the first request', () => {

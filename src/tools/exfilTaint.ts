@@ -78,11 +78,14 @@ export class ExfilTaintStore {
   markConversationReadUntrusted(
     conversationId: string | undefined,
     since: number = Date.now(),
+    conversation?: UntrustedFlagConversation,
   ): void {
     if (!conversationId) return;
     const existing = this.chatsWithUntrustedContent.get(conversationId);
-    if (existing === undefined || since < existing)
-      this.chatsWithUntrustedContent.set(conversationId, since);
+    const persisted = conversation?.untrusted_since_ms;
+    const earliest = Math.min(since, existing ?? since, persisted ?? since);
+    this.chatsWithUntrustedContent.set(conversationId, earliest);
+    if (conversation) conversation.untrusted_since_ms = earliest;
   }
 
   /** Has this chat had outside content in it? */

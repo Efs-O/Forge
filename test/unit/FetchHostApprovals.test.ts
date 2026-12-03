@@ -21,6 +21,7 @@ import {
   exfilTaintTestStore,
 } from '../support/stateStores';
 import { makeWebFetchTool } from '../../src/tools/fetchTool';
+import { ExfilTaintStore } from '../../src/tools/exfilTaint';
 import type { ForgeConfig } from '../../src/config/types';
 
 const config = (hosts?: string[]): ForgeConfig =>
@@ -513,6 +514,18 @@ describe('web_fetch carries the gate to the card and to the result', () => {
     expect(
       tool({ hosts: ['docs.python.org'] }).approval?.({ url: 'https://docs.python.org/3/' }),
     ).toMatchObject({ cardTextOnly: true, approvalKey: 'net:docs.python.org' });
+  });
+
+  it('uses the context taint store when it differs from the closure store', () => {
+    const contextStore = new ExfilTaintStore();
+    contextStore.markConversationReadSecret('fetch-context', '.env', 'cat .env');
+
+    const card = tool({}).approval?.(
+      { url: 'https://docs.python.org/3/' },
+      { conversationId: 'fetch-context', exfilTaint: contextStore },
+    );
+
+    expect(card).toMatchObject({ secretReadTaint: true, gateKind: 'taintGate' });
   });
 
   // Rule 6: the host is logged in the result, so an autonomous run that never

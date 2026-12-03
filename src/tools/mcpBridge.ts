@@ -86,7 +86,13 @@ export function mcpToolToRegisteredTool(
     /** Whether this call has to ask, decided by `mcpApprovalFor` below: a tool the
      *  user never listed, or any call in a chat that has read a secret. */
     approval: (_args, context) =>
-      mcpApprovalFor(serverName, name, listed !== undefined, context?.conversationId, exfilTaint),
+      mcpApprovalFor(
+        serverName,
+        name,
+        listed !== undefined,
+        context?.conversationId,
+        context?.exfilTaint ?? exfilTaint,
+      ),
     handler: async (args) => {
       const result = await callTool(args);
       const text = extractTextContent(result.content);
