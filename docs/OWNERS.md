@@ -1079,6 +1079,7 @@ the configured override stays the existing `video.ffmpeg_path` key.
 | The three static checks side by side, and their caches       | `scripts/ci-static.mjs`                    |
 | Proof a comment-diet commit changed nothing but comments (`npm run check:comment-diet`) | `scripts/comment-diet-check.mjs` |
 | Comment numbers of a folder — a report, never a gate (`npm run comment:report`) | `scripts/comment-report.mjs` |
+| Architecture overview: layers (generated from `check-cycles.mjs`), what CI guarantees, recorded decisions | `docs/ARCHITECTURE.md` (layer list: `scripts/gen-architecture-layers.mjs`, kept current by `test/unit/ArchitectureDoc.test.ts`) |
 | Tool-shapes baseline kit (fixture, reset, check, session measure) | `scripts/tool-shapes-bench/` |
 | Test temp containment: per-run folder + dead-run sweep     | `test/support/tempGuard.global.ts`        |
 | Test temp leak check: per-file folder, fails a leaking file | `test/support/tempGuard.setup.ts`         |
