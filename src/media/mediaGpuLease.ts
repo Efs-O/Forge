@@ -15,14 +15,9 @@ export interface MediaGpuLeaseRecord {
 export interface MediaGpuLeaseHandle {
   /** The record this handle holds now; `transfer` replaces it and `release` compares against it. */
   readonly record: MediaGpuLeaseRecord;
-  /**
-   * Replace this handle's lease with the same record naming another live
-   * process — the child that will outlive this window when it is force-killed.
-   * Only the two identity fields change, so the wire format and every other
-   * taker stay as they are. Atomic: `lease.json` carries either the old record
-   * or the new one, never a partial write. Refuses, leaving the file alone,
-   * when the lease is no longer this handle's.
-   */
+  /** Atomically transfer this lease to another live process, changing only its
+ * identity. Refuse without writing if this handle no longer owns the lease.
+ */
   transfer(pid: number, processStartTime: number): Promise<void>;
   release(): Promise<void>;
 }

@@ -1,12 +1,5 @@
-/**
- * The durable half of a remote media job (docs/plans/LAPTOP_REMOTE_MEDIA_PLAN.md):
- * one folder per job, one `job.json` in it, and the file list that folder is
- * willing to serve.
- *
- * Split from `remoteMediaJobs.ts` by the 500-line gate and by the concern: this
- * file answers "what does the store hold", and never decides whether a job may
- * run. Every row of the plan's state × lifecycle ledger that names a file lives
- * here; the queue and the gate that drive it live next door.
+/** Durable store for remote media jobs: one folder and job record per job,
+ * plus the files it is allowed to serve. Execution policy lives elsewhere.
  */
 import * as fs from 'fs/promises';
 import * as path from 'path';

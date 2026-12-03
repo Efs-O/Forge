@@ -1,11 +1,5 @@
-/**
- * The wire contract between a laptop Forge and the desktop Forge that renders
- * its media (docs/plans/LAPTOP_REMOTE_MEDIA_PLAN.md). Both sides import these
- * schemas and texts, so a route or field changes in one place only.
- *
- * The routes are served by the cloud relay listener (8797). The listener
- * matches `"<METHOD> <path>"` exactly, so ids travel in the query string or the
- * body, never in the path.
+/** Shared wire schemas and texts for laptop-to-desktop media requests. Routes
+ * match method and path exactly; IDs belong in query/body data, not paths.
  */
 import { z } from 'zod';
 

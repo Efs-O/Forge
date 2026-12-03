@@ -1,13 +1,5 @@
-/**
- * The five media routes on the desktop's cloud relay
- * (docs/plans/LAPTOP_REMOTE_MEDIA_PLAN.md).
- *
- * This file owns the HTTP shape and nothing else: it builds no tool, reads no
- * secret, and holds no job. `CI`-locked by `CloudRelaySurface.test.ts`, which
- * keeps it that way — the relay is the one listener a laptop can reach without
- * a token, so the code that answers it must stay free of the machinery that
- * costs money or reads a key. All of that lives behind `RemoteMediaPort`, which
- * `RemoteMediaJobs` implements.
+/** HTTP surface for desktop media jobs. Keep routes schema-driven and free of
+ * tool, secret, and job ownership; those live behind RemoteMediaPort.
  */
 import * as http from 'http';
 import type { Readable } from 'stream';
