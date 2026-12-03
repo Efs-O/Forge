@@ -1,18 +1,6 @@
-/**
- * `/jobs` and `/job <n|name> <action>` for a paired chat (B3).
- *
- * Split from `RemoteCommandHandler` like `RemotePowerCommands`: these two carry
- * state no other command does — a `/job <n> delete` must be confirmed before it
- * lands, and the confirmation is a second message (there is no button
- * affordance on `RemoteChannel`). The commands are a thin owner-facing surface
- * over the same `JobStore` the `manage_jobs` tool (B2) edits, so a job changed
- * on the phone and a job changed in a chat are the same files.
- *
- * `run` writes a `run_requests/<id>` marker the scheduler consumes on its next
- * tick, so a run requested from the Telegram window still runs in whichever
- * window holds the jobs lease. `approve` is the B5 `llamacpp_update` approval
- * and is not implementable until that phase; it answers with a clear "not yet"
- * rather than a silent no-op.
+/** Paired-chat `/jobs` and `/job` commands over the shared `JobStore`.
+ * Confirm destructive actions. Run requests are queued for the scheduler, so
+ * the window holding the jobs lease performs them.
  */
 
 import type { JobStore } from '../jobs/JobStore';

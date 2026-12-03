@@ -1,18 +1,6 @@
-/**
- * `/tell <agent> <msg>` — a one-way note
- * from Telegram into a live session's FIFO, through the same door
- * `ask_agent` uses.
- *
- * It is deliberately a **tell**, never an ask: a notification has no expected
- * answer, no correlation id, and no reply contract. The wording of every
- * success here says "accepted", never "started" or "delivered", because
- * `tell()` returns as soon as the message is durably queued. The outcome's
- * `observing` flag describes session ownership, not proof that anything has
- * run yet, so it is not reported either — a remote user who is told "started"
- * will wait for an answer that this command never promised.
- *
- * The unattended-CLI gate is NOT applied here — it exists for unattended
- * turns, and a command a person typed into Telegram is attended.
+/** `/tell` durably queues a one-way note into a live session's FIFO. Report
+ * acceptance, not delivery or execution; no reply is promised. Telegram commands
+ * are attended, so the unattended-CLI gate does not apply.
  */
 
 /** Telegram command token to the agent kind linked to the bound Forge chat. */

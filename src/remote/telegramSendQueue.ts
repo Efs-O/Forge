@@ -27,24 +27,9 @@ const TELEGRAM_LONG_POLL_GRACE_MS = 10_000;
 
 type Fetch = typeof fetch;
 
-/**
- * One FIFO lane per chat for everything Forge sends to Telegram.
- *
- * Order used to be a race. Several independent producers write to the same
- * chat -- the durable outbox loop (with its own 1s-to-60s retry backoff), the
- * live progress channel's narration and warning sends, command replies,
- * approval prompts, `/view`, selection pages -- and each was orderly only
- * within itself. Two `sendMessage` calls in flight at once are ordered by
- * whichever reaches Telegram's server first, so an older message could and did
- * land after a newer one. Shipping mid-turn narration (0.15.33) raised the
- * volume from roughly one message per turn to one per round and made the race
- * routine rather than theoretical.
- *
- * This is the one chokepoint every producer already passes through, so
- * serializing here fixes all of them without a single caller change. Calls with
- * no `chat_id` -- `getUpdates`' long poll above all -- are deliberately not
- * queued: they address no chat, and putting the poll behind a slow send would
- * stall inbound traffic.
+/** FIFO send lane per Telegram chat, shared by every producer to preserve
+ * message order. Calls without `chat_id` (such as `getUpdates`) bypass the
+ * queue so a slow send cannot block inbound polling.
  */
 export class TelegramChatQueue {
   private readonly lanes = new Map<string, Promise<unknown>>();

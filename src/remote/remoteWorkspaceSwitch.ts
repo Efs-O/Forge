@@ -1,20 +1,6 @@
-/**
- * The two modes of `/workspace <name>`, and everything one window does around
- * a switch it started: record the departure, open the target, undo it if nobody
- * claims, and claim a chat that arrived here.
- *
- * Two modes, because the old single behaviour destroyed work:
- * - `replace` reloads this window, so the phone's connection moves with it and
- *   every turn in the window dies. It is what has always happened, and stays
- *   the default for an idle switch.
- * - `new-window` opens the target in a **second** VS Code window and keeps this
- *   one alive — but this window still stops its transports and releases the
- *   lease, so the phone follows the new window instead of answering in two
- *   places at once.
- *
- * The lease decides which window serves the chat, so both claim paths take it
- * **before** touching the handoff record: a window that cannot have it says
- * nothing and leaves the record for whoever can.
+/** Implements `/workspace` handoff and rollback. `replace` reloads this window;
+ * `new-window` moves service to a second window. Claim the transport lease
+ * before claiming a handoff record, so only its holder can serve the chat.
  */
 import * as path from 'path';
 import type { ForgeConfig } from '../config/types';
@@ -182,24 +168,9 @@ export function switchWorkspacePreflight(
   return outcome.ok ? undefined : outcome.reason;
 }
 
-/**
- * Activation's lease take, with the one decision activation should not make on
- * its own: how long to wait, and whether a refusal is worth saying.
- *
- * It always waits `TAKEOVER_RACE_DEADLINE_MS`, whatever a pending record says,
- * because the long wait belongs to `RemoteWindowWatch`: that watch is started
- * before this runs, is cancelled by `dispose()`, and re-reads the record from
- * disk, so it stops retrying the moment the chat lands somewhere else. Nothing
- * but `dispose()` aborts a wait inside `takeOver`, and a window forced open onto
- * a folder another window already had used to hold the rest of `activate`
- * behind a 90 s lease contest (review of `784abad1`).
- *
- * A refusal **with a chat on its way** returns `true` instead of throwing: the
- * window holding the lease is answering this chat right now, so anything said
- * here would contradict it, and `remoteRuntimeSetup` would otherwise show
- * "Forge remote failed to start" for a switch that is working as planned. Every
- * other error, and a refusal with no chat waiting, still throws, because that
- * is the failure `replaceWithRetry` reports and `RemoteStartRetry` times.
+/** Activation takeover uses a fixed race deadline; `RemoteWindowWatch` owns
+ * longer retries and stops when the handoff moves. Suppress lease refusal only
+ * when a chat is waiting for another window to claim; propagate other failures.
  */
 export async function takeTransportsForActivation(
   manager: RemoteTransportManager,
@@ -219,24 +190,9 @@ export async function takeTransportsForActivation(
   }
 }
 
-/** True when a live window already holds the lease for **every** transport this
- *  config would start, so this window could serve nothing even if it tried: the
- *  read-only peek that keeps a window which is merely not serving from rewriting
- *  the shared state every tick. `RemoteTransportManager.startTransport` calls
- *  `reconcileDeadClaims()` — a write to `remote-state-v2.json` — **before** it
- *  tries the lease, so an attempt that was always going to be refused would
- *  rewrite that file every 5 s forever, and every other window's coordinator poll
- *  is gated on its modified time, so each of them would re-read the whole state
- *  every tick too. That is the cost the plan's audit 3.3 refuses heartbeat writes
- *  for, arriving by a different route.
- *
- *  The folder and the key are the ones `startTransport` uses: `remote-leases`
- *  under this window's storage directory (`globalStoragePath` is that same value,
- *  handed here as `options.storageDirectory`), and the channel name. A channel
- *  that is off is not checked, and a config with no channel on has nothing to
- *  take, so it counts as held. `isHeld` is not a mutex (see its doc), so this
- *  never wins a lease for anyone: it only says an attempt would be a write for
- *  nothing.
+/** Read-only check that every enabled transport lease is held elsewhere.
+ * Avoid futile takeover attempts that rewrite shared state; this peek is not a
+ * mutex and never claims a lease.
  */
 async function everyEnabledLeaseIsHeld(
   deps: WorkspaceHandoffRuntimeDeps,

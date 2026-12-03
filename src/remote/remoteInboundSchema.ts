@@ -157,20 +157,8 @@ export const RemoteInboundEventSchema = z.discriminatedUnion('kind', [
 
 export type RemoteInboundEvent = z.infer<typeof RemoteInboundEventSchema>;
 
-/**
- * The channels a history row may badge, read from the binding list the remote
- * store already keeps: a chat bound to one of these arrived on a phone, not at
- * this machine. Telegram is the only one. `fake` is the test transport, and a
- * binding naming anything else badges nothing — the panel owns what a channel
- * is allowed to say. A retired transport's bindings never reach this question:
- * the store drops those rows when it loads.
- *
- * `Extract` rather than a bare `'telegram'` so this line breaks when the
- * channel enum renames or drops the name, instead of quietly badgeing nothing.
- *
- * This sits beside the channel enum rather than in `types.ts` because the
- * sessions panel reads it, and `types.ts` carries `ForgeHostFacade`: routing
- * the webview through that would drag the agent-bus client script into a
- * program that has no loader for a `.sh` import.
+/** Channel eligible for the remote-origin history badge. Derive it from the
+ * inbound event union so channel renames fail at compile time; retired or
+ * unsupported bindings produce no badge.
  */
 export type RemoteOriginChannel = Extract<RemoteInboundEvent['channel'], 'telegram'>;

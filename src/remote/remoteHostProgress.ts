@@ -32,32 +32,15 @@ export interface HostProgressOpenerDeps {
   onError?: (message: string) => void;
 }
 
-/**
- * Gives a turn started in the sidebar the same live remote message a turn
- * started from a chat gets.
- *
- * RemoteQueueDrain opens that message when it admits a prompt, so it only ever
- * existed for chat-originated work -- and `RemoteAgentProgress.handle` drops
- * every event for a conversation with no open message. The whole mid-turn
- * channel (streamed commentary, tool milestones, phase headlines, and the
- * notice/warning rows SidebarProvider folds in) was therefore invisible to a
- * phone watching a turn the user had started at the keyboard, which is exactly
- * the case remote control exists for. Only the finished answer reached them.
- *
- * Lives outside RemoteController because the buffering below is a real piece of
- * behaviour, not a delegation: the first events of a turn arrive before the
- * message exists, and dropping them is what the split avoids.
+/** Opens a remote progress message for sidebar-started turns and buffers early
+ * events until the message exists. Without it, remote clients see only the
+ * finished answer because events for unopened messages are dropped.
  */
 export class HostProgressOpener {
   /** Conversations whose opening message has been requested but not returned. */
   private readonly opening = new Map<string, AgentProgressEvent[]>();
-  /**
-   * Conversations whose opening send the transport refused this turn. Cleared
-   * by the turn's `end`. An UNPAIRED conversation is not latched here: pairing
-   * is re-checked on every event (an in-memory lookup), so a chat paired
-   * mid-turn starts watching at once. The latch used to cover "unpaired" too,
-   * and a bus-started run is one long turn — a phone paired a minute after it
-   * began saw nothing for the rest of it.
+  /** Opening sends refused for this turn; cleared at `end`. Do not latch
+   * unpaired conversations, so a chat paired mid-turn can start watching.
    */
   private readonly declined = new Set<string>();
   private readonly lockedCheckedAt = new Map<string, number>();

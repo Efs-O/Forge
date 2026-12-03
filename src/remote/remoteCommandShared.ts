@@ -42,21 +42,10 @@ export function globalBusyReason(context: {
   return context.store.queued().length > 0 ? 'Forge has queued remote requests' : undefined;
 }
 
-/**
- * What a switch that stops this window's transports would actually cut: a
- * conversation **this workspace is bound to** that is streaming, sitting in a
- * request chain, or holding the pending approval, plus the queued prompts this
- * window is holding. Narrower than {@link globalBusyReason} on purpose —
- * `RemoteController.stop()` cancels the conversations bound to the transports it
- * stops and nothing else, so a turn typed into another window's chat is not this
- * switch's business, and refusing `new-window` for it would make the owner give
- * up a move that costs them nothing. `replace` still uses the global check: a
- * window reload does kill everything in the window.
- *
- * It is **not** filtered to the channel the command came from: `stopActive()`
- * stops every transport this window runs, so a turn answering on one transport
- * is cut by a switch asked on another, and an unfiltered check is the only way
- * to warn about it.
+/** Reports work a transport stop would cut: bound conversations and queued
+ * prompts across all channels, since `stopActive()` stops every transport.
+ * This is narrower than `globalBusyReason` for new-window switches; replace
+ * still checks all work because it reloads the whole window.
  */
 export function transportsBusyReason(context: {
   host: ForgeHostFacade;
