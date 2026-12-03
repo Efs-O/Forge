@@ -32,6 +32,19 @@ function initializeGitRepo(root: string): void {
   execFileSync('git', ['add', 'tracked.txt'], { cwd: root });
   execFileSync('git', ['commit', '-m', 'fixture commit'], { cwd: root });
 }
+
+function initializeNpmFixture(root: string): void {
+  fs.writeFileSync(
+    path.join(root, 'package.json'),
+    JSON.stringify({
+      scripts: {
+        test: 'node -e "console.log(\'fixture tests passed\')"',
+        build: 'node -e "console.log(\'fixture build passed\')"',
+      },
+    }),
+    'utf8',
+  );
+}
 import { makeGitReadTool } from '../../src/tools/gitReadTool';
 import {
   makeBranchTool,
@@ -39,6 +52,7 @@ import {
   makeStageTool,
 } from '../../src/tools/gitTools';
 import { makeWebSearchTool } from '../../src/tools/searchTool';
+import { removeTreeWhenFree } from '../support/removeTempTree';
 
 describe('isolated process, Git, and web tool execution', () => {
   let root: string;
@@ -48,26 +62,16 @@ describe('isolated process, Git, and web tool execution', () => {
     vscode.workspace.workspaceFolders.splice(0, Infinity, { uri: vscode.Uri.file(root) });
   });
 
-  afterEach(() => {
+  afterEach(async () => {
     vscode.workspace.workspaceFolders.splice(0);
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
-    fs.rmSync(root, { recursive: true, force: true });
+    await removeTreeWhenFree(root);
   });
 
   it.skipIf(!TEST_BASH)(
-    'executes shell pipelines and project scripts in the temporary workspace',
+    'executes a shell command in the temporary workspace',
     async () => {
-      fs.writeFileSync(
-        path.join(root, 'package.json'),
-        JSON.stringify({
-          scripts: {
-            test: 'node -e "console.log(\'fixture tests passed\')"',
-            build: 'node -e "console.log(\'fixture build passed\')"',
-          },
-        }),
-        'utf8',
-      );
       await expect(
         makeShellTool({
           bashPath: TEST_BASH,
@@ -81,12 +85,28 @@ describe('isolated process, Git, and web tool execution', () => {
           { beforeMutate: () => {} },
         ),
       ).resolves.toContain('fixture command');
+    },
+    10_000,
+  );
+
+  it.skipIf(!TEST_BASH)(
+    'executes the temporary workspace package test script through npm',
+    async () => {
+      initializeNpmFixture(root);
       await expect(
         makeShellTool({ bashPath: TEST_BASH }).handler(
           { command: 'npm test', cwd: '.' },
           { beforeMutate: () => {} },
         ),
       ).resolves.toContain('fixture tests passed');
+    },
+    15_000,
+  );
+
+  it.skipIf(!TEST_BASH)(
+    'executes the temporary workspace package build script through npm',
+    async () => {
+      initializeNpmFixture(root);
       await expect(
         makeShellTool({ bashPath: TEST_BASH }).handler(
           { command: 'npm run build', cwd: '.' },
