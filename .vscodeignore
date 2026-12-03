@@ -41,7 +41,7 @@ benchmarks/**
 .githooks/**
 esbuild.config.mjs
 tsconfig.json
-.eslintrc.json
+eslint.config.mjs
 .prettierrc
 vitest.config.*
 *.md
