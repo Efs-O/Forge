@@ -5,7 +5,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { promisify } from 'util';
 import { z } from 'zod';
-import { buildCliProcessInvocation, buildCliSpawnEnvironment } from '../../cliAgents/cliProcess';
+import { buildCliProcessInvocation, buildCliSpawnEnvironment } from '../../cliAgents/cliInvocation';
 import { resolveCliExecutable } from '../../cliAgents/resolveCliExecutable';
 import { writeFileAtomicSync } from '../../util/atomicWrite';
 

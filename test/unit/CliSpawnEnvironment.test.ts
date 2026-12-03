@@ -3,9 +3,11 @@ import * as path from 'path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   buildCliSpawnEnvironment,
+  type CliProcessInvocation,
+} from '../../src/cliAgents/cliInvocation';
+import {
   spawnCliProcess,
   waitForCliProcessExit,
-  type CliProcessInvocation,
 } from '../../src/cliAgents/cliProcess';
 
 // The start log line is what issue 4 of the Windows report asked for, so the

@@ -447,6 +447,7 @@ overlaps with an existing owner, extend the owner instead.
 | Concern                                              | Owner                                    |
 | ---------------------------------------------------- | ---------------------------------------- |
 | Shared CLI spawn and process-tree cleanup            | `src/cliAgents/cliProcess.ts`            |
+| CLI spawn argv and child environment (no vscode, uninstall-safe) | `src/cliAgents/cliInvocation.ts` |
 | One-shot delegation CLI execution                    | `src/cliAgents/CliAgentDriver.ts`        |
 | Warm direct-chat CLI process lifecycle               | `src/cliAgents/CliAgentSession.ts`       |
 | Warm CLI start gating and failure reporting          | `src/cliAgents/cliStartFailure.ts`      |

@@ -4,9 +4,11 @@ import * as path from 'path';
 import { describe, expect, it, vi } from 'vitest';
 import {
   buildCliProcessInvocation,
+  type CliInvocationDeps,
+} from '../../src/cliAgents/cliInvocation';
+import {
   spawnCliProcess,
   waitForCliProcessExit,
-  type CliInvocationDeps,
 } from '../../src/cliAgents/cliProcess';
 import {
   buildWindowsCmdShellInvocation,
