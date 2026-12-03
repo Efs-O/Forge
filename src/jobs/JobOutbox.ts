@@ -6,24 +6,8 @@ import { writeFileAtomicSync } from '../util/atomicWrite';
 import { getLogger } from '../util/logger';
 import { describeError } from '../util/describeError';
 
-/**
- * The coalescing file outbox (D2).
- *
- * The job scheduler runs in whichever window holds the `jobs-scheduler` lease,
- * which may not be the window that holds the Telegram lease. A job notification
- * cannot therefore call the remote sink directly — the remote outbox is held in
- * memory by the Telegram window, and a different window's `notify()` never
- * reaches it (the sink drops a conversation-less event).
- *
- * Instead the scheduler writes one file per job here, and the window holding
- * the Telegram lease watches this directory and delivers each item to the
- * owner chat. Coalescing is automatic: a job has at most one pending file, a
- * new change replaces the text and bumps a count, and an item that has been
- * sitting for more than 24 h is delivered as a count, not a flood of messages.
- *
- * All writes are atomic (`writeFileAtomicSync`): the Telegram watcher reads
- * these files while the scheduler writes them, so a torn read must be
- * impossible.
+/** Coalescing file outbox transfers job notices from the scheduler lease holder to Telegram.
+ * Keep one pending atomic-write file per job; coalesce changes and summarize stale items by count.
  */
 
 const log = getLogger();
@@ -132,28 +116,8 @@ async function restoreClaim(claim: string, file: string): Promise<void> {
   }
 }
 
-/**
- * Delete a job's pending item after it has been delivered.
- *
- * `expectedChangedAt` makes this a compare-and-delete, and the watcher must
- * pass it. Delivery is not instantaneous: the scheduler can write a NEWER
- * change for the same job between the moment the watcher handed the text to the
- * transport and the moment it unlinks. Because coalescing keeps exactly one
- * file per job, that newer change lands on the very file about to be removed,
- * and a blind unlink would drop a change nothing counted — the one outcome the
- * outbox exists to prevent. When the file on disk no longer carries the
- * `changed_at` that was delivered, the delete is skipped and the next drain
- * sends the newer text.
- *
- * The compare and the claim are one step now. The old form read the file, then
- * unlinked it, and a newer change landing between those two awaits was removed
- * with it - the one loss the outbox exists to prevent, and a window a slow
- * transport made real. Renaming first makes the hand-off atomic: whatever is
- * pending at the moment of the claim is what this delivery settles, and a change
- * that arrives after it lands on a fresh file the claim never touches.
- *
- * Omitting `expectedChangedAt` deletes unconditionally: that is for a caller
- * discarding an item outright (a deleted job), not for a delivery.
+/** Claim a delivery by atomic rename, then delete only if `changed_at` still matches.
+ * This preserves newer coalesced changes; omit `expectedChangedAt` only when discarding an item.
  */
 export async function deleteOutboxItem(
   dir: string,
@@ -203,22 +167,8 @@ export async function deleteOutboxItem(
   await restoreClaim(claim, file);
 }
 
-/**
- * Reclaim claims left behind by a delivery that died between the claim and the
- * settle, and drop the ones nothing can settle. Called by the drain before it
- * reads the pending set.
- *
- * A claim is made only once the text reached an owner chat, so an orphan is
- * bytes already delivered: it goes back to the pending set only when nothing
- * newer is waiting there, and is dropped otherwise. Without this, a window that
- * died mid-delivery would strand its claim and with it the job's newest change.
- *
- * Delivery is at-least-once, and this is where the repeat comes from: an orphan
- * whose text did reach a chat is restored and sent again. Losing a change is
- * the outcome the outbox exists to prevent, so the repeat is the right side to
- * err on. One known cost: a `writeOutboxItem` landing while a newer item is
- * claimed cannot see the claimed file, so it restarts `earlier_count` and
- * `first_undelivered_at`. The newest text still wins; only the count is off.
+/** Reclaim unsettled claims before draining: restore only when no newer pending item exists.
+ * Delivery is at-least-once, so a crash after send may repeat text rather than lose a change.
  */
 export async function reclaimOutboxClaims(
   dir: string,

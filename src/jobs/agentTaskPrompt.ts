@@ -74,16 +74,8 @@ export async function buildAgentTaskPrompt(
  */
 export type ResultKind = 'ok' | 'no_change' | 'skipped' | 'failed';
 
-/**
- * Parse the `RESULT:` line (and an optional `RESTART:` line) from final text.
- *
- * The contract asks for `RESULT: ok | no_change | failed — <one sentence>`, but
- * a task that names its own kinds makes the agent copy those words: the Maya
- * updater ends its log with `RESULT: updated - engine rebuilt`, and its task
- * text says "copied from the script", so the turn sent `updated` and `skipped`
- * with an ASCII dash. Both wordings are accepted, and the kind word is taken
- * out of the sentence either way — leaving it in put `failed - ` inside every
- * failure summary and a status prefix in front of every success one.
+/** Parse `RESULT:` and optional `RESTART:` from final text, including known task-script spellings.
+ * Strip the status prefix so summaries contain only the explanation sentence.
  */
 export function parseResult(finalText: string): {
   kind: ResultKind;

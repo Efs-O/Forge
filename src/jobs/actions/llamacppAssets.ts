@@ -7,25 +7,8 @@ export interface ReleaseAsset {
   downloadUrl: string;
 }
 
-/**
- * Pick the assets to download for a tag: the main build zip and its cudart
- * (both required for a CUDA build).
- *
- * The main asset is chosen by the job's `asset_pattern` (a `*`-glob on the
- * file name), not by upload order — GitHub lists assets in upload order, where
- * a `cpu-arm64` zip can come first. Among the pattern-matching `llama-<tag>-`
- * assets, the one with the highest CUDA version wins, since a pattern like
- * `llama-*-bin-win-cuda-*-x64.zip` wants the newest CUDA build. A pattern that
- * matches nothing is a misconfiguration (the check and the action would watch
- * different builds) and fails loudly.
- *
- * The cudart is the zip that pairs with the picked main build, keyed off its
- * suffix (everything after `llama-<tag>-`). Upstream has renamed it over
- * time: older builds are `cudart-llama-<tag>-<suffix>`, newer ones dropped
- * the tag, `cudart-llama-<suffix>` — both shapes are matched. A missing cudart
- * is a hard failure: a CUDA build without its cudart would extract and then
- * fail at first load, which is exactly the "config on a broken build" state
- * the post-check exists to prevent. Failing here is cheaper and earlier.
+/** Select the main build by `asset_pattern`, preferring the highest CUDA version, then its paired cudart.
+ * Fail on no match or missing cudart so a broken build is never installed.
  */
 export function pickAssets(
   release: { tag: string; assets: ReleaseAsset[] },

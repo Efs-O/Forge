@@ -143,19 +143,8 @@ export function pickRetitleCandidates(
   return chosen;
 }
 
-/**
- * The request for one title. Kept here so the shape of the question is a
- * decision of this module, not of the runner, and so a test can read it.
- *
- * The input is capped hard: the job runs on the chat model, and pasting a whole
- * transcript to name a chat would cost more than the title is worth. The two
- * passages share the cap, so neither can crowd the other out.
- *
- * What the wording is for, in order: name the work, not the last instruction (the
- * first 150 applied titles read like "Cleanup commit push CI green" because the
- * only thing the model saw was the first line of a long session); keep identifiers
- * verbatim; one language and one case style; and never reuse a name another chat
- * already carries.
+/** Build a bounded title request so transcript text cannot dominate the model input.
+ * Ask for the work, preserve identifiers, use one language/style, and avoid existing titles.
  */
 export const RETITLE_INPUT_CAP_CHARS = 4000;
 

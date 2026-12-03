@@ -10,16 +10,8 @@ import type { JobsFetchCacheEntry, JobsFetchResult } from '../jobsFetch';
  * including cached bodies returned after an ETag 304.
  */
 export interface CheckResult {
-  /**
-   * The value to store as the new `last_observation`, or `null` when the check
-   * has nothing to record.
-   *
-   * `null` rather than `''` is load-bearing. "Changed" is decided by
-   * `lastObservation !== null` — the rule that a first run only establishes a
-   * baseline and never reports a change (B.2). An empty-string sentinel is not
-   * null, so it silently converts the *next* run into a spurious "changed",
-   * which for a `llamacpp_update` job means a real install attempt for a
-   * release the user already has.
+  /** New `last_observation`, or `null` when there is no value to record.
+   * Preserve null as the first-run baseline; an empty string would trigger a false change.
    */
   observation: string | null;
   /** Whether the check reports a change worth acting on. */

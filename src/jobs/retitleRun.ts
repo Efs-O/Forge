@@ -30,24 +30,8 @@ import {
 } from './retitleCandidates';
 import { readRetitleRecords, type RetitleDirs } from './retitleRecords';
 
-/**
- * The `retitle` action: a daily job that gives the chats still named after
- * their first prompt a name a person would search for.
- *
- * Two decisions from `docs/plans/V1_FINISH_PLAN.md` shape this file. The title
- * comes back from the model as a plain string and the host applies it — there
- * is no tool for the agent to call, so a job cannot rename something the filter
- * did not offer. And the read side goes through the store files rather than the
- * live sidebar: the job runs while the owner is doing something else, and a
- * chat it might disturb is exactly the one it must not touch.
- *
- * The write goes through `applyAutoTitle` on the host facade, which is the same
- * path the sidebar rename uses, so the in-memory list, the archive index and the
- * body files all move together — a job that wrote the JSON files itself would
- * be overwritten by the next save from the window.
- *
- * Reading those files is `retitleRecords.ts`; this file is the deciding half —
- * when a pass may run, what it asks the model, and what it reports back.
+/** Retitle eligible chats from stored records; the host applies the model's plain-string title.
+ * Read stored data and use the sidebar title path so archive and in-memory state stay consistent.
  */
 
 /** The `retitle` action, narrowed from the discriminated union. */

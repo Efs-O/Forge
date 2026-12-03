@@ -104,17 +104,8 @@ function gateHost(url: string, allowedHosts: readonly string[], what: string): s
   return host;
 }
 
-/**
- * Fetch with the host gate re-checked at EVERY redirect hop.
- *
- * `redirect: 'manual'` is the whole point: the platform's default `follow`
- * checks the gate once, on the URL we hand it, and then streams the body from
- * wherever the server points — which is not a gate at all. GitHub asset URLs
- * 302 to a CDN on a different host, so both the API path and the download path
- * need this, and having it in one place is what stops them drifting apart
- * again (they had: the download re-gated, the API did not).
- *
- * Returns the final non-redirect response and the host that served it.
+/** Fetch with the host gate re-checked at every redirect hop.
+ * Return the final non-redirect response and the host that served it.
  */
 async function fetchGated(
   url: string,

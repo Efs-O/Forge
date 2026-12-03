@@ -68,24 +68,8 @@ const TASK_RUN_HEARTBEAT_MS = 30_000;
 /** A `task_run` not refreshed for this long belongs to a window that died. */
 const TASK_RUN_STALE_MS = 120_000;
 
-/**
- * Keep a run's `task_run` marker fresh so a scheduler that takes the lease over
- * while this window is still alive leaves the run alone.
- *
- * Two rules exist because the caller cannot stop the beat at the exact moment
- * the marker is cleared: `finish()` releases the model and delivers the report
- * before it clears the marker, and the beat is the only thing keeping another
- * window's scheduler from calling a finished run interrupted. So (1) every beat
- * re-reads the state and patches only while the marker still names THIS run's
- * `started_at` - a marker that is gone, or belongs to a newer run, is left
- * alone; and (2) stopping the beat clears the marker once more, in case a beat
- * that had already read the state lands after the clear and puts it back.
- *
- * The stop function takes one argument: whether the run's own `finish()` got
- * through. `false` stops the beat but leaves the marker, because nothing wrote
- * the run's row or its notice — recovery is then what reports it, as it would
- * for any dead window. Clearing the marker on a failed finish would drop the
- * run from the record entirely.
+/** Refresh `task_run` while it still names this run; leave absent or newer markers untouched.
+ * Clear once more on successful stop to cover an in-flight beat; failed finish leaves recovery's marker.
  */
 export function startTaskRunHeartbeat(
   store: JobStore,
@@ -136,21 +120,9 @@ function taskRunIsLive(state: JobState, now: number): boolean {
   return now - (run.heartbeat_at ?? run.started_at) < TASK_RUN_STALE_MS;
 }
 
-/**
- * Crash / reload recovery (CI-enforced). A job whose state still holds a
- * `task_run` that nobody refreshes was running when the window that started it
- * stopped beating — its process may have died, or only stopped writing the
- * marker — so report it through the outbox, record a `failed` run row, and
- * clear the marker. Not retried automatically; the next tick runs it.
- * Idempotent, and each job is re-read before it is acted on, since the list
- * above is a snapshot taken at the start of the tick.
- *
- * A marker this window owns (`isOwn`) or one still heartbeating is left alone:
- * the scheduler lease can move to another window while the old one is alive
- * (an extension host blocked past the lease timeout), and clearing its marker
- * would let the new owner start the same task a second time.
- *
- * Returns the ids it cleared; `jobs` lets a tick pass the files it already read.
+/** Recover stale `task_run` markers with an outbox notice and failed run row; do not retry automatically.
+ * Re-read each job and leave owned or heartbeating markers untouched to prevent duplicate runs.
+ * Return cleared ids; `jobs` reuses the tick's initial file list.
  */
 export async function recoverInterruptedRuns(
   store: JobStore,

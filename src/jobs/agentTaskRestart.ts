@@ -5,20 +5,9 @@ import type { IBackendPool } from '../backend/poolTypes';
 import type { AgentTaskOutcome } from './agentTaskReport';
 import { sleepWithAbort } from './agentTaskCap';
 
-/**
- * Step 7 of the agent-task runner (AGENT_TASK_JOBS_PLAN phase 4): after the
- * turn has fully ended, restart the backend on the new binary when the agent
- * asked for it (`RESTART: yes`) and reported `RESULT: ok`. If the new binary
- * does not come up, restore config.yaml from the pre-turn snapshot and restart
- * once more. This is deterministic runner code, not the model: the model runs
- * on the backend being replaced, so it cannot restart itself.
- *
- * It deliberately does NOT import from `src/jobs/actions/llamacpp*` (retired in
- * phase 5); it carries over that code's lessons instead:
- * - no model loaded → nothing to restart; the new binary takes effect on the
- *   next load;
- * - a restore restart that also fails is never swallowed: the report says so
- *   and that `llama_server.binary` needs a manual fix.
+/** After the turn ends, restart only when requested and the result is successful.
+ * Restore the prior config and retry once on failure; report a failed restore for manual repair.
+ * With no model loaded, defer the binary change until the next load.
  */
 
 /** The wall-clock cap on a single restart. A cap hit counts as a failed restart. */

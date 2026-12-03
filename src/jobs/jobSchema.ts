@@ -1,16 +1,7 @@
 import { z } from 'zod';
 
-/**
- * The Zod schemas for a persistent agent job (B.1): its definition, its
- * mutable run state, and a single run-log row.
- *
- * Layout (D1): `~/.forge/jobs/` — one `<id>.json` per job (the definition),
- * its state in a separate `state/<id>.json`, and an append-only
- * `runs/<id>.jsonl` run log. The state is a separate file so a user edit of the
- * definition never races a run writing state.
- *
- * Kept separate from the config schema: a job is data the user (or the
- * `manage_jobs` tool) edits, not a machine-local config knob.
+/** Schemas for persistent job definitions, mutable run state, and run-log rows.
+ * Jobs are user-edited data, separate from machine-local config.
  */
 
 /** `owner/name` GitHub repository. */

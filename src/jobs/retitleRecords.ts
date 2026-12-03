@@ -1,14 +1,5 @@
-/**
- * The read side of the `retitle` job: every chat this workspace knows, shaped
- * the way `retitleCandidates.ts` wants it. Split out of `retitleRun.ts` because
- * the two halves change for different reasons — this one for where the stores
- * live and what a stored body holds, that one for the gates, the ask and the
- * report — and the runner had run into the repo's 500-line stop.
- *
- * Nothing here reads the live sidebar. The job runs while the owner is doing
- * something else, so it decides from the store files, which is also the only
- * way it can see the archived chats whose bodies are session logs
- * (docs/plans/V1_FINISH_PLAN.md lane 4 phase 2).
+/** Read retitle candidates from stored records, including archived chats; never read the live sidebar.
+ * Shape each record for `retitleCandidates.ts`.
  */
 import * as fs from 'fs';
 import * as path from 'path';

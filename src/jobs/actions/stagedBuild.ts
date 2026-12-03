@@ -5,19 +5,8 @@ import { writeFileAtomicSync } from '../../util/atomicWrite';
 import { resolveModelEntry } from '../../config/ConfigResolver';
 import type { ForgeConfig } from '../../config/types';
 
-/**
- * The staged metadata for a `llamacpp_update` action (B5). When the action
- * stages a build (downloads, verifies, extracts, smoke-tests it) it writes this
- * file so the switch (stages 7-8) can find the new binary, the binary to
- * restore on post-check failure, and when the staging happened (for the 24 h
- * approval expiry). It lives under the jobs root, in its own `staged/` dir, so
- * it is per-machine state, not a job definition, and a job delete does not
- * sweep it by accident.
- *
- * `switch_pending` is the single flag that drives the switch: the scheduler's
- * idle-tick pass performs the switch for any staged build with this set (and
- * not expired). `prepare` mode sets it only when the owner approves
- * (`/job <n> approve`); `apply` mode sets it immediately after staging.
+/** Persist staged build, prior binary, and expiry time under the jobs root.
+ * `switch_pending` is the only switch trigger; prepare waits for approval, apply sets it immediately.
  */
 export interface StagedBuild {
   job_id: string;
@@ -73,18 +62,8 @@ export interface PruneResult {
   failed: string[];
 }
 
-/**
- * Delete every `llama.cpp-b<N>` build folder under `root` except the ones
- * holding a binary in `keep`: the build just switched to, the one it
- * replaced (the restore target, which may still be loaded by a running
- * server), and any build a model pins with its own `llama_server_binary`
- * (`modelPinnedBinaries`). Each release is ~700 MB, so without this they pile up.
- *
- * Kept builds are matched by folder name, so a relative or differently cased
- * binary path still protects its build. Only folders named like this
- * pipeline's own are touched — a binary configured anywhere else is never
- * deleted. A folder that cannot be removed is reported, not thrown: by the
- * time this runs the switch has already succeeded.
+/** Remove old `llama.cpp-b<N>` folders except switched, restore-target, and model-pinned builds.
+ * Match protected builds by folder name; never delete other folders, and report removal failures.
  */
 export function pruneOldBuilds(root: string, keep: readonly (string | undefined)[]): PruneResult {
   const kept = new Set(

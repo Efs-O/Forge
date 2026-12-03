@@ -4,17 +4,8 @@ import type { JobStore } from './JobStore';
 import { describeError } from '../util/describeError';
 import { getLogger } from '../util/logger';
 
-/**
- * Turning a check result into something the user actually sees (§B.4).
- *
- * Split out of `JobScheduler` because it is a separate concern with a separate
- * design section, not merely to shed lines: the scheduler decides *when* a job
- * runs, this decides *what the user is told and when they are told it*. The two
- * rules that live here are both about timing rather than scheduling — a
- * `summarize` must wait for an idle backend so it never fights a live chat for
- * the GPU, and every user-facing fact goes to the coalescing file outbox
- * because the window running the scheduler may not be the window holding the
- * Telegram transport.
+/** Turn check results into user-facing job notices.
+ * Wait for an idle backend before summary and route notices through the coalescing file outbox.
  */
 /** First retry delay for a failed pending summary; doubles per failure. */
 const SUMMARY_RETRY_BASE_MS = 60_000;
@@ -112,20 +103,8 @@ export class JobDelivery {
     await this.deliver(jobFile.job, text);
   }
 
-  /**
-   * What the job wants NOW, re-read from disk. A check and a summary are both
-   * slow, and the owner can change their mind while either runs.
-   *
-   * A `check: none` job reports a change on every tick because nothing can
-   * observe anything (see `checks/runCheck.ts`). Delivering that is a live
-   * notification each cycle: the lab's student created one such job and got a
-   * phone ping every tick. `changed` stays true so an `agent_task` action still
-   * runs on schedule; only the delivery is suppressed. Mute or restore a job's
-   * notifications with `on_change`, never by inventing a check.
-   *
-   * `keep` is the paused case: audit A8 says a paused job keeps its recorded
-   * change pending until it is resumed, so a pause must never clear it. Only
-   * `none` or a deleted job clears.
+  /** Re-read current job state before delivery because checks and summaries can be slow.
+   * Suppress notifications for `check: none` without suppressing scheduled actions; retain pending changes while paused.
    */
   private async liveIntent(
     jobId: string,

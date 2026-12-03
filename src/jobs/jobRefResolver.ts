@@ -1,14 +1,5 @@
-/**
- * The one job-reference resolver. The `manage_jobs` tool and the remote
- * `/job <n|name>` commands answer the same question — which job does this
- * reference name — and both load the list from the same `JobStore`, so they
- * must not carry two copies of the matching rules: a reference that resolves
- * in one surface and not the other is a bug the owner cannot see coming.
- *
- * The remote surface also lets the owner name a job by its position in the
- * `/jobs` list. That precedence is remote-only (the tool has no list numbering
- * to point at), so it stays a wrapper in `remote/RemoteJobCommands.ts`, which
- * resolves a bare number against its own list before delegating here.
+/** Shared job-reference resolver for `manage_jobs` and remote `/job` commands.
+ * Remote list-number resolution remains in `RemoteJobCommands.ts` before delegation.
  */
 import type { JobFile } from './jobSchema';
 

@@ -1,16 +1,8 @@
 import type { CheckContext, CheckResult } from './checkTypes';
 import type { GithubIssueCheck, GithubReleaseCheck } from '../jobSchema';
 
-/**
- * The GitHub checks: `github_release` (watch a repo's latest release) and
- * `github_issue` (watch an issue's last-updated time, so a new comment or state
- * change is a change). Both go through the gated `ctx.fetch` (D5), which
- * supplies cached bodies after ETag 304s so observations are re-derived.
- *
- * The observation is a stable JSON string of the structured value the check
- * tracks (B.2). For a release that is the tag, publish time, matching asset
- * names + digests, and a bounded body — the body is what gives a `summarize`
- * action something to work with.
+/** GitHub release and issue checks use gated `ctx.fetch` and stable structured observations.
+ * Release observations include tag, publish time, matching asset names/digests, and bounded body.
  */
 
 /** Match an asset file name against a `*`-glob pattern (e.g. `*win-cuda-13.3-x64.zip`). */

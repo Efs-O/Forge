@@ -38,18 +38,8 @@ export function isJobDefinitionName(name: string): boolean {
 /** `defaultState` lives in `jobStatePatch.ts`; re-exported so existing importers keep working. */
 export { defaultState } from './jobStatePatch';
 
-/**
- * The on-disk store for persistent agent jobs.
- *
- * Layout (D1): `~/.forge/jobs/` — one `<id>.json` per job (the definition),
- * its state in a separate `state/<id>.json`, and an append-only
- * `runs/<id>.jsonl` run log. The state is a separate file so a user edit of the
- * definition never races a run writing state. Deliberately outside
- * `~/.forge/sessions/` so notification-only runs never get titled, never enter
- * chat history, and are never swept by HalluScribe.
- *
- * All writes are atomic (`writeFileAtomicSync`): a crash mid-write must never
- * leave a half-written file that the next load cannot parse.
+/** Persist each job definition, state, and append-only run log in separate files outside session history.
+ * Use atomic writes so crashes cannot leave partial files.
  */
 export class JobStore {
   private readonly jobsDir: string;
@@ -327,26 +317,8 @@ export class JobStore {
     return result.data;
   }
 
-  /**
-   * Delete every durable trace of a job: its definition, state, run log, any
-   * pending `run_now` marker, any staged `llamacpp_update` build, and any
-   * pending outbox notification.
-   *
-   * The last two are not optional tidiness. `processPendingSwitches` enumerates
-   * `staged/` directly and never consults this store, so a staged build left
-   * behind by a delete will still write `llama_server.binary` and restart the
-   * backend for a job that no longer exists — the one action in the feature
-   * that mutates the machine, surviving the command whose whole purpose is to
-   * stop it. A left-behind outbox item is the milder version: a notification
-   * arrives for a job the user just removed.
-   *
-   * The invariant to preserve when adding a new per-job artifact: **every
-   * directory under the jobs root must be cleaned here.** `JobStore.test.ts`
-   * enforces it by enumerating the root with `readdir` rather than a fixed
-   * list, so a later phase that invents a new directory fails this test.
-   *
-   * Each artifact is removed through its owning module (`clearStaged`,
-   * `deleteOutboxItem`) rather than by re-deriving its path here.
+  /** Delete every durable per-job artifact, including staged builds and outbox items.
+   * Remove each artifact through its owning module; every new jobs-root directory must be cleaned here.
    */
   async delete(id: string): Promise<void> {
     this.deletedJobs.add(id);

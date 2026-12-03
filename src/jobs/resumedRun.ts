@@ -1,44 +1,7 @@
-/**
- * Closing a job run the owner stopped and then finished by hand.
- *
- * A stopped `agent_task` turn is a real failure: `AgentTaskRunner` writes a
- * `failed` row (`the turn was cancelled`), counts it against the job, and tells
- * Telegram. When the owner then types "Resume" in that same job chat — the chat
- * `state.conversation_id` names — and the work completes, nothing links that
- * turn back to the job, so the sessions-panel card stays "failed … failing ×1"
- * and `last_ok_at` stays on the previous run forever. This module writes what
- * the reconciliation needs: one `ok` run row, and the three state fields that
- * turn the card green.
- *
- * **What says this turn belongs to this job, and to this run:** four checks,
- * all in `resumedRunDecision` — `state.conversation_id` must equal the
- * conversation the turn ran in; `state.task_run` must be null; the chat must
- * not be unattended; and `turnStartedAt` must be later than the last row. The
- * second and third are what keep a job's own turn from closing its own
- * cancelled row: while `SendPipeline`'s post-turn hook runs, the runner has
- * not yet disposed its unattended marker or cleared `task_run` (it does both
- * after `send()` returns, in its `finally`), so the job's completed turn fails
- * both guards and the row it writes is the runner's own.
- *
- * Only the two stopped-turn sentences are reconciled. A timeout, a config
- * error, a restart failure or any other `failed` row is evidence about the job
- * rather than about a turn the owner meant to finish, so it stays red — and so
- * does a row whose error was prefixed with a stale-build window, because the
- * match is exact.
- *
- * The schedule is deliberately left alone: `next_due_at` and `last_observation`
- * are already correct, and a check-driven job will report its change again on
- * the next tick rather than this one guessing which observation the owner's
- * turn acted on. There is no Telegram delivery either: the owner was in the
- * chat and already has the answer.
- *
- * **What cancels it:** nothing waits. The whole reconciliation is one
- * fire-and-forget promise chain — no timer, no child process, no queue — and
- * every failure is caught and logged with the job id, so a turn never fails,
- * stalls or blocks because a reconciliation could not happen.
- *
- * **The once-guard:** the written `ok` row becomes the last row, so the next
- * completed turn in the same chat matches nothing. No flag, no state field.
+/** Reconcile only an owner's successful manual resume of a stopped job turn.
+ * Match conversation, cleared task marker, attended chat, and start time; leave other failures unchanged.
+ * Update run status only; preserve schedule state and do not send a duplicate Telegram notice.
+ * Fire-and-forget with logged failures; the new last row makes reconciliation one-shot.
  */
 import type { ContextThresholdAction } from '../sidebar/ContextBudgetPublisher';
 import type { RequestChainContext } from '../sidebar/RequestChainLifecycle';
@@ -125,19 +88,8 @@ export function resumedRunDecision(
   };
 }
 
-/**
- * The async half, run after every completed turn: find the job whose chat this
- * is, read its last run row, and write the reconciliation when the decision
- * says so. `loadAll()` is the index — a chat is linked to a job only by
- * `state.conversation_id`, so there is no second table to keep in step.
- *
- * The decision is re-run against a fresh read before anything is written: a job
- * deleted in another window, or a run the scheduler started in the meantime,
- * would otherwise land a row under a newer one, or revive a deleted job's
- * `state/<id>.json` through `patchState`.
- *
- * Never throws: an unreadable store, a torn run log or a failed write is logged
- * with the job id and the reason, and the card stays red until the next run.
+/** Re-read job and run state before writing to avoid racing a delete or scheduler start.
+ * Never throw; log failures with the job id and leave the card unchanged.
  */
 export async function recordResumedRun(
   store: JobStore,

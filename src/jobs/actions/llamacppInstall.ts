@@ -7,23 +7,9 @@ import { pickAssets } from './llamacppAssets';
 import { jobsDownloadBinary, jobsFetchReleaseByTag, type JobsFetchOptions } from '../jobsFetch';
 import { buildDirForTag, newBinaryPath, stagingDir } from './stagedBuild';
 
-/**
- * Stages 2-5 of a llama.cpp install — download, verify, extract, smoke test —
- * with no job attached. The `llamacpp_update` job action stages its build
- * through this (an on-demand install is `manage_jobs` `run_now` on that job), so
- * there is one pipeline. Nothing here touches config.yaml;
- * switching `llama_server.binary` is the caller's decision.
- *
- *   2. Download the tag's main zip + its cudart (gated by allowed hosts).
- *   3. Verify each against the release API digest; no digest or a mismatch
- *      stops before anything is written.
- *   4. Extract both into `llama.cpp-<tag>\`; if that folder exists, stop.
- *   5. Smoke test: `--version` reports the tag, `--list-devices` runs, and (when
- *      embeddings are configured) one embedding round-trip on a free port.
- *
- * The zips are deleted on success and on failure; a build folder this run
- * created is removed on failure. Older build folders are not this stage's
- * business: the caller prunes them after a successful switch (`pruneOldBuilds`).
+/** Download, verify, extract, and smoke-test one build; never change config here.
+ * Require valid digests before writing and remove downloaded/new files on failure.
+ * The caller switches binaries and prunes old builds after success.
  */
 
 export interface LlamacppInstallEnv {
@@ -222,21 +208,8 @@ export interface FreePortProbe {
   close(onClosed: (err?: Error) => void): unknown;
 }
 
-/**
- * A port on `host` that this process can bind AND `fetch()`.
- *
- * `listen(0)` lets the OS choose, and this machine's dynamic range starts at
- * 1024, so it can answer with a port the Fetch standard blocks (6000, 6566,
- * 6665-6669, 6697, 10080, …). `waitHealthy` below polls with `fetch`, which
- * refuses such a port before contacting anything, so a perfectly good build
- * read as "embedding server did not become healthy" — the same trap 8198f960
- * fixed in the tests (`test/support/listenLoopback.ts`). Rebind until the
- * answer is a port `fetch` accepts; port 0 is in that list, so this never
- * resolves 0, which the old code reported whenever `address()` was no object
- * and the caller then polled a URL naming port 0 while the server started on
- * the port the OS had really given it.
- *
- * `createServer` is injectable for tests; production binds a real socket.
+/** Find a port this process can bind and `fetch()` can reach; retry blocked ports from `listen(0)`.
+ * `createServer` is injectable; production binds a real socket.
  */
 export async function findFreePort(
   host: string,

@@ -16,27 +16,9 @@ import {
   type StagedBuild,
 } from './stagedBuild';
 
-/**
- * The `llamacpp_update` action (B5) — the only mutating job action. Fixed
- * stages, no model-authored steps:
- *
- *   2. Download the tag's `llama-b<tag>` + `cudart-llama-b<tag>` zips (gated).
- *   3. Verify each against the release API digest; no digest or a mismatch
- *      stops before anything is written.
- *   4. Extract both into `llama.cpp-<tag>\`; if that folder exists, stop.
- *   5. Smoke test: `--version` reports the tag, `--list-devices` runs, and (when
- *      embeddings are configured) one embedding round-trip on a free port.
- *   6. `prepare` stops here and asks for approval (24 h expiry). `apply` skips
- *      the gate and requests the switch immediately.
- *   7. Switch: write only `llama_server.binary` (comments preserved), restart
- *      the backend only when no turn is streaming and the active model spawns
- *      a llama-server, else defer to the next idle tick.
- *   8. Post-check the backend; on failure restore the previous binary, restart,
- *      and report.
- *
- * Stages 2-5 are `installLlamacppBuild` (llamacppInstall.ts); stage 6 is `stageLlamacppUpdate`; stages 7-8 are `performSwitch`, driven
- * by `processPendingSwitches` on the scheduler's idle tick. A successful switch
- * deletes the older build folders except the one it replaced (`pruneOldBuilds`).
+/** `llamacpp_update` is the only mutating job action and follows fixed host-defined stages.
+ * Verify digests before extraction, test before switching, and restore the old binary if post-check fails.
+ * Prepare requests approval; apply switches at idle without interrupting a streaming turn.
  */
 
 export interface LlamacppUpdateEnv extends LlamacppInstallEnv {
