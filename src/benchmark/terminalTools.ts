@@ -4,7 +4,9 @@ import { runProcess } from './process';
 
 const MAX_RESULT_CHARS = 12_000;
 
-/** Preserve each terminal tool's timeout key; dispatch rejects retired shapes. */
+/**
+ * Preserve each terminal tool's timeout key; dispatch rejects retired shapes.
+ */
 type TimeoutKey = 'timeout' | 'timeout_ms';
 
 function bounded(text: string): string {
