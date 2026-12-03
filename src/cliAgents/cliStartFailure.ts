@@ -17,16 +17,9 @@ export function cliSpawnFailureMessage(label: string, executable: string, error:
   );
 }
 
-/** Gates a warm session's first stdin write on the child's start outcome: it
- *  resolves `undefined` once the child reports `spawn`, or the start-failure
- *  message once it reports `error`. Node emits exactly one of the two first, so
- *  a caller that attaches these listeners straight after `spawn()` cannot miss
- *  either. `onStartFailure` runs synchronously inside the error listener —
- *  before any stop handler can choose a different message — so which handler
- *  wins a race no longer decides what the user is told.
- *  Create it once, with the process, and keep it: `spawn` is reported once, so
- *  a warm session's next send must await the same promise rather than attach
- *  new listeners and wait for an event that already happened. */
+/** Gate a warm session's first stdin write on the single `spawn` or `error` event.
+ * Create once and reuse the promise; later sends cannot observe a second spawn event.
+ */
 export function waitForCliSpawn(
   child: ChildProcess,
   label: string,

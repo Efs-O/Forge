@@ -4,16 +4,8 @@ export interface CodexApprovalDecision {
   status: string;
 }
 
-/**
- * Codex runs with `approval_policy="never"`, so it should never ask. This
- * exists for the requests that arrive anyway (an older CLI, a tool that asks
- * regardless): an unanswered request stalls the turn forever, so answer it the
- * way the unrestricted session implies — accept — rather than leaving it open.
- *
- * A permissions request is not answered with a `decision`: its response
- * (`PermissionsRequestApprovalResponse`, from `codex app-server
- * generate-json-schema`) requires the granted `permissions` profile. Forge
- * grants exactly the profile requested, for this turn only.
+/** Resolve unexpected approval requests so the turn cannot stall under `approval_policy="never"`.
+ * Permissions requests receive exactly their requested profile for this turn only.
  */
 export function decideCodexApproval(
   method: string,

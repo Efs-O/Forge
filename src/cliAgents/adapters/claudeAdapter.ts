@@ -21,14 +21,7 @@ function summarizeToolInput(name: string, input: unknown): string {
   return name;
 }
 
-/**
- * The text to report for a failed `result` line. Claude Code puts the reason for
- * a failure in `errors`, not in `result`: resuming a session this machine never
- * had answers
- * `{"type":"result","subtype":"error_during_execution","is_error":true,"errors":["No conversation found with session ID: …"]}`
- * with no `result` key at all. Reading only `result` reported the generic
- * sentence, which `isGoneMessage` cannot match, so the unlink-and-start-a-new-
- * session path never ran and every later ask failed the same way.
+/** Read failed-result text from `errors` when `result` is absent, so missing sessions can be detected.
  */
 function errorTextFor(obj: Record<string, unknown>): string {
   const result = typeof obj['result'] === 'string' ? obj['result'] : '';

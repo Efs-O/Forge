@@ -1,19 +1,5 @@
-/**
- * npm-installed CLIs (claude, codex) ship as `.cmd` shims on Windows, which
- * Node refuses to CreateProcess directly (EINVAL) — they must run through
- * `cmd.exe`. `spawn(..., { shell: true })` looked like the fix but Node does
- * NOT escape array `args` for shell:true (see DEP0190: "arguments are not
- * escaped, only concatenated"), which corrupts any argument containing a
- * space — exactly what task text and workspace paths are. Instead we build the
- * command line ourselves and invoke `cmd.exe /d /s /c "<line>"` with
- * `windowsVerbatimArguments: true` so nothing double-escapes it.
- *
- * Two parsers read that line, so each argument gets two layers (the scheme
- * cross-spawn uses): MSVCRT quoting for the program's own argv parser, then a
- * caret before every cmd metacharacter, including the quotes themselves, so
- * cmd never enters a quoted state and treats nothing as an operator. The
- * carets are applied twice for arguments, because the shim's `%*` hands the
- * line to cmd a second time. Quoting alone let `x&whoami` run `whoami`.
+/** Run npm-installed Windows `.cmd` shims through `cmd.exe` with verbatim argv.
+ * Escape for both MSVCRT and cmd parsing; `shell: true` concatenates args without escaping.
  */
 
 import * as fs from 'fs';
@@ -80,26 +66,9 @@ export interface ShimNodeLookupDeps {
   which?: (program: string, pathValue: string) => string | undefined;
 }
 
-/** Locates the Node that runs an npm shim's node script, in the order npm's own
- *  cmd-shim uses it: a `node.exe` beside the shim wins (npm puts one there when
- *  the package ships its own runtime), otherwise `node.exe` on `pathValue` —
- *  normally the refreshed Windows PATH from `windowsUserPath.ts`, so the
- *  launcher is found the way a freshly opened terminal would find it — and then
- *  a refusal that names the fix.
- *
- *  It never returns the bare name `node`. `spawn` resolves a name against the
- *  child's PATH, and that PATH is VS Code's startup snapshot unless the caller
- *  refreshed it, so `'node'` was a hidden fallback (CLAUDE.md: no fallbacks
- *  unless requested) that reported `spawn node ENOENT` — a stream error — where
- *  the truth is "Node is not installed". Nothing here picks a substitute
- *  program silently: the vendored `codex.exe` inside the npm package is the
- *  *user's* fix, named in the refusal, not Forge's choice.
- *
- *  `path.join` (not `path.win32.join`) is deliberate: this module is called on
- *  Windows in production, and its unit tests run on the ubuntu and macOS CI
- *  runners too, where a backslash-joined path would not be the file the test
- *  just created. `toPathSeparators` above already normalises the shim's own
- *  `\` separators for that reason. */
+/** Find shim-local Node, then PATH Node; otherwise refuse with the required fix.
+ * Never return bare `node`, and use platform-native `path.join` so CI tests work off Windows.
+ */
 export function resolveShimNodeExecutable(
   shimDir: string,
   cliLabel: string,
@@ -184,14 +153,8 @@ export function needsWindowsCmdShellWrap(executable: string): boolean {
   return /\.(cmd|bat)$/i.test(executable);
 }
 
-/** Builds the `cmd.exe` argv for running `executable args...` through the
- *  shell as one command-line string.
- *
- * The line is wrapped in an OUTER quote pair, the documented `cmd /s /c`
- * contract: `/s` strips the first and last quote of the line, and with the
- * wrap those are the outer ones. Every quote inside is caret-escaped, so a
- * spaced executable path (`C:\Users\jo smith\npm\codex.cmd`) is held
- * together by its escaped spaces rather than by quotes.
+/** Build the `cmd.exe` argv as one command string wrapped for `/s /c` parsing.
+ * Caret-escape inner quotes so spaced executable paths remain one argument.
  */
 export function buildWindowsCmdShellInvocation(
   executable: string,

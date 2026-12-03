@@ -125,20 +125,8 @@ export class CodexAppServerSession {
     await this.stop('CLI agent session disposed.');
   }
 
-  /**
-   * Eager-start seam: run the spawn + `initialize` + `thread/resume` (or
-   * `thread/start`) now, so a caller can learn the resume result at resolve
-   * time rather than on the first `send`. Idempotent: `send()` awaits the same
-   * `startPromise`, so it does not start twice. Refuses after `dispose()` —
-   * `stop()` clears `startPromise`, so without this guard a post-dispose eager
-   * start would spawn a fresh app-server nobody is waiting on.
-   *
-   * `signal` is what makes a cold start cancellable. Without it, an
-   * app-server that accepts the connection and then never answers is
-   * uncancellable: the await has nothing to abort, because the request itself
-   * has no timeout and no listener. Cancelling terminates the child, which is
-   * the only thing that unwinds a start that is waiting on a reply that will
-   * never come — the exit watcher then fails every in-flight request.
+  /** Start and initialize once so callers learn resume status before first send.
+   * Refuse after disposal; aborting `signal` terminates a child stuck awaiting its first reply.
    */
   async ensureStarted(signal?: AbortSignal): Promise<void> {
     if (this.currentState === 'disposed') throw new Error('CLI agent session is disposed.');

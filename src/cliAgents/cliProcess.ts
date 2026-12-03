@@ -181,18 +181,9 @@ function redactArgvTokens(argv: readonly string[]): string[] {
   return out;
 }
 
-/** The Forge output channel is loaded lazily, on purpose. `src/util/logger`
- *  creates that channel the moment it is imported, and `cliProcess.ts` is pulled
- *  in by modules that only want `terminateProcessTree` (`src/util/processSpawn.ts`,
- *  `src/tools/shellTool.ts`) and by tests that mock `vscode` minimally — an
- *  eager import here would make importing this module require VS Code. The line
- *  lands one microtask after the spawn; every later CLI line comes from a
- *  process event, a whole turn later, so the start line still precedes them.
- *  A logging failure must never fail a spawn, and never goes unreported: when
- *  the channel cannot be reached the line goes to `console.error` below, which
- *  needs no vscode and still lands in the host's output. (`no-console` is
- *  disabled for that one line: here the console is the report, not debug
- *  chatter.) */
+/** Load the Forge output channel lazily to keep process helpers importable without VS Code.
+ * Logging failure must not fail spawn; report it to `console.error` instead.
+ */
 function logCliStart(line: string): void {
   void import('../util/logger')
     .then(({ getLogger }) => getLogger().info(line))
@@ -257,16 +248,8 @@ export interface WindowsTreeDeps {
   settle?: (done: () => void, ms: number) => void;
 }
 
-/**
- * Kill one Windows process tree: mark the job stopping, `taskkill /T /F`, then
- * close the job with the kill flag set.
- *
- * Spend the stop token before the walk and keep the parent alive until `taskkill /T` returns; releasing or closing first can leave descendants running.
- *
- * `taskkill /T` still runs, for the trees this module never protected: a
- * command started before the keeper was up, or a job whose assignment failed.
- * The parent's exit is not the signal either: the tree is gone only when
- * taskkill returns and the job close has followed it.
+/** Stop one Windows process tree by marking the job, running `taskkill /T /F`, then closing it.
+ * Keep the parent and stop token until taskkill returns; still run it for unprotected trees.
  */
 export function signalWindowsTree(
   proc: ChildProcess,
