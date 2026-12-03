@@ -1,15 +1,4 @@
-/**
- * A message addressed to Forge: admitted into this window's inbox, steered when
- * asked, and answered with the 202 the sender reads.
- *
- * Split out of `agentRoutes.ts` because this is the only inbound branch that is
- * a transaction rather than a delegation — admission, the pre-accept steer
- * guard, `accept` with `hold`, the `interruptForge` backstop, `release`, and the
- * rollback that takes back a pending reply or a queued message on every failure
- * path. The router keeps the route table, the token gate and the sender
- * validation the other branches share, and calls here once: awaited, so an
- * `AgentRouteHttpError` thrown here still reaches the router's status mapping.
- */
+/** Admit Forge-directed messages, apply steer guards, and roll back every failed admission. */
 import type * as http from 'http';
 import { MAX_INBOUND_CHARS, forgeInboundPrompt } from '../agentMesh/bus/busContent';
 import type { AgentInbox, InboxMessageOptions } from '../agentMesh/bus/agentInbox';
@@ -69,17 +58,8 @@ export async function sendForgeInboundMessage(
   const target = admission.target;
   const pendingReplyId = admission.pendingReplyId;
   const queuedBehindRunningTurn = admission.queuedBehindRunningTurn ?? false;
-  // A steer is refused before anything is queued, and its last check runs
-  // AFTER admission with the queue holding the message unstarted until it
-  // passes: `accept` can start the drain in the same tick, so a message
-  // cancelled after the answer came back is not reliably withdrawn — it may
-  // already be the turn this one meant to replace. `steer_epoch` is the
-  // chain the sender read, so a steer written against a turn that has since
-  // been followed by the owner's own message is refused rather than
-  // interrupting the newer work. A steer whose chat cannot be named, or
-  // with no guard to check it against, is refused here while nothing is
-  // queued: after acceptance no answer could honestly say "nothing was
-  // queued".
+  // Refuse an unguarded or stale steer before queueing; the final epoch check runs
+  // after admission while the item remains unstarted, preventing interruption of newer work.
   let expectedEpoch: number | undefined;
   if (steerForge) {
     expectedEpoch = steerEpochField === '' ? undefined : Number(steerEpochField);

@@ -268,19 +268,7 @@ const INSTANCE_ARGS = new Set(['--host', '--port']);
 /** argv flags whose value is a path and must be canonicalized before hashing. */
 const PATH_ARGS = new Set(['-m', '--mmproj']);
 
-/**
- * Identity of the llama-server a model would spawn — two windows may share a
- * runtime only when these match.
- *
- * Derived from `composeLlamaServerArgs` rather than a hand-listed set of
- * fields, so anything that changes the spawned argv changes the identity
- * automatically. A parallel field list would silently drift: `--threads` and
- * `--threads-batch` were already missing from one.
- *
- * Argument ORDER is preserved, never sorted: llama.cpp honours later-option
- * precedence, so a repeated flag is not order-independent, and
- * `extra_llama_server_args` is passed through verbatim.
- */
+/** Hash the composed argv for runtime identity; preserve argument order because duplicate flags can override. */
 export function sharedRuntimeKey(model: ModelConfig, server: LlamaServerConfig): string {
   const argv = composeLlamaServerArgs('', model, server, 'identity', 0);
   // The binary is not in argv, but two builds are two servers: the same

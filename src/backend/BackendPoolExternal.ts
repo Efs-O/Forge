@@ -174,19 +174,8 @@ export async function unloadManagedForLocalLoad(
 ): Promise<void> {
   const external = ctx.external;
   if (!external) return;
-  // The check happens inside the lock, never before it (BL-020, Codex's second
-  // reject): a window that is holding the lock while it frees GPUs has not
-  // published its claim yet, so an unlocked "nothing is loaded and nobody is
-  // holding one" test would let this load walk over that server and start a
-  // local model beside it. Residency is not the gate either — a claim for a
-  // model still starting is not in `loadedNames()` yet.
-  // BL-032: the residency re-read is a network wait (up to ~4 s of two 2 s reads per
-  // endpoint), and the lock below is the one another window's first managed turn waits
-  // 5 s on — so it runs before the lock, and only the check stays inside it. The token
-  // makes that safe the same way `prepareExternalForRequest` does, including the case
-  // Codex named: another window that loads a server, finishes its turn and releases its
-  // hold while this probe is in flight leaves no hold to find, so an unprovable map means
-  // every managed server is freed rather than the map's subset.
+  // Reconcile residency before locking; the generation token detects stale probes.
+  // Check holds under the lock: a starting server may not yet appear in loadedNames().
   const reconcileNames = external.managedNames();
   const generation = ctx.registry.externalResidencyGeneration();
   await external.reconcileForFree(reconcileNames);

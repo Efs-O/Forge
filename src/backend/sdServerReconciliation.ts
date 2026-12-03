@@ -10,17 +10,7 @@ import {
   type SdServerOwnerRecord,
 } from './sdServerOwnerRecord';
 
-/**
- * The two Windows process-identity decisions `SdServerBackend` makes when it
- * starts, kept apart from the process itself: what an existing owner record
- * means for this window, and what a freshly spawned child must be proven to be
- * before it gets a record. Both exist because Windows reuses PIDs, so "alive"
- * means pid plus creation time, and killing the wrong pid is the worst failure
- * this backend has. `SdServerBackend` owns the child and its record writes;
- * the two watchers that stop an idle server — the owner window's local deadline
- * timer and the sweep for a record whose starter died — both live in
- * `sdServerIdle.ts`, which comes back here for the identity decision.
- */
+/** Validate process identity by PID and creation time; Windows may reuse PIDs. */
 
 export interface SdProcessLookup {
   lookupProcess: (pid: number) => Promise<SdProcessIdentity | undefined>;

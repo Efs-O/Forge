@@ -77,16 +77,7 @@ export class DelegationGate {
     return { safe: false, reason: this.noFreeSlotReason(targetKey) };
   }
 
-  /**
-   * Atomically check capacity and acquire the target without evicting
-   * anything. Pins primary + target for the life of the returned hold so a
-   * concurrent acquire() cannot LRU-evict either. The check, the pins, and
-   * the slot claim inside acquireNonEvicting all run in the same synchronous
-   * segment, so no interleaved acquire can invalidate the check. Throws (and
-   * unpins) on capacity or boot failure; the caller must release() the hold
-   * exactly once on success, cancellation, and failure paths alike (extra
-   * releases are safe no-ops).
-   */
+  /** Atomically pin primary and target, then acquire without eviction; callers release the hold on all paths. */
   async acquire(primaryModel: string, targetModel: string): Promise<DelegationHold> {
     const group = await this.acquireGroup(primaryModel, [targetModel]);
     const backend = group.backends[0];

@@ -1,13 +1,4 @@
-/**
- * Which `/agent/*` paths this window serves.
- *
- * Extracted from `agentRoutes.ts` so the route table can grow — cross-window
- * chat adds `GET /agent/chats` and `GET /agent/peer-view`, both answered on the
- * bus token alone — without that file passing its line budget. What it encodes
- * is a gate, not a router: a path that is unknown, or known but not enabled
- * here, answers 404 before the token is checked, so a caller cannot probe which
- * features a window has.
- */
+/** Gate known agent routes before token checks so callers cannot probe disabled features. */
 
 /** The optional dependencies whose presence decides whether a route exists.
  *  Structural rather than `AgentRoutesDeps`, because that type lives in

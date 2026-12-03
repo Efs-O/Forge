@@ -32,18 +32,7 @@ export function controlServerRegistryPath(
   return home ? path.join(home, '.forge', 'control-server.json') : null;
 }
 
-/**
- * The bearer token a running window published, or null when no record can be
- * read. Every model route demands it (`ControlServer.ts` `MODEL_ROUTES`) and
- * answers 401 without it, so each external consumer asks here instead of
- * re-implementing the path and the shape — which is where the benchmark
- * originally lost them (BL-045). The token is regenerated on every server start,
- * so callers read it per request rather than caching it.
- *
- * `filePath` defaults to the machine-wide record, resolved at call time so a
- * caller (or a test) that moves `LOCALAPPDATA`/`HOME` is not pinned to whatever
- * the environment said when this module was first imported.
- */
+/** Read the current control-server bearer token; callers must not cache it across server starts. */
 export function readControlServerToken(
   filePath = controlServerRegistryPath() ?? '',
 ): string | null {

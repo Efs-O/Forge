@@ -426,16 +426,7 @@ export class ControlServer implements vscode.Disposable {
     return splitModelProfile(expandAlias(this.config, model)).base;
   }
 
-  /**
-   * Resolve a control-API model id (possibly fuzzy/short, per CONFIG_OVERHAUL_PLAN
-   * §4 step 8) to a base config model name. Alias expansion and @profile
-   * stripping run first (F6); if the result isn't an exact model name, the F7
-   * fuzzy resolver (name/alias/short_name, prefix, substring) runs on it. An
-   * ambiguous fuzzy match returns a 400 with every candidate — never guesses.
-   * A name that resolves to nothing (truly unknown) is passed through
-   * unchanged so the existing per-route 404 handling stays in charge of the
-   * "unknown model" response shape.
-   */
+  /** Resolve aliases and profiles before fuzzy matching; ambiguity is a 400 and unknown names reach route 404s. */
   private resolveBase(requested: string): { name: string } | EnsureResult {
     const base = this.baseName(requested);
     if (this.config.models.some((m) => m.name === base)) return { name: base };

@@ -184,17 +184,7 @@ async function defaultScanDirs(): Promise<string[]> {
   return dirs;
 }
 
-/**
- * Scan model directories for .gguf files.
- * Directories searched in order:
- * 1. User-configured model_dirs from config (extraDirs)
- * 2. Default HF cache on home drive
- * 3. (Windows) HF cache on all other mounted drives
- *
- * Bounded by depth (MAX_DEPTH), result count (MAX_RESULTS) and an overall
- * wall-clock deadline (SCAN_DEADLINE_MS); all filesystem access is async so the
- * extension host is never blocked.
- */
+/** Scan configured and default Hugging Face model directories with depth, result-count, and time bounds. */
 export async function scanForGgufs(extraDirs: string[] = []): Promise<GgufCandidate[]> {
   const deadline = Date.now() + SCAN_DEADLINE_MS;
   const dirsToSearch = [...extraDirs, ...(await defaultScanDirs())];

@@ -35,17 +35,7 @@ interface SpawnCandidate {
   args: string[];
 }
 
-/**
- * Candidate launch commands, most explicit first: config override, then
- * `ollama serve` (CLI from the standard %LOCALAPPDATA% install or PATH —
- * never a hardcoded user path), then the Windows tray app as a last resort.
- * Bare `ollama serve` is preferred: launched programmatically it came up
- * reliably in seconds, while the tray app repeatedly spawned without ever
- * starting its server (its retry loop only re-connects, it does not
- * re-spawn). Note `ollama serve` reads only env vars — users with a custom
- * model directory must set OLLAMA_MODELS, the app-side setting does not
- * apply to it.
- */
+/** Prefer configured command, then `ollama serve`, then the Windows app; CLI model paths use `OLLAMA_MODELS`. */
 function ollamaLaunchCandidates(configured?: string): SpawnCandidate[] {
   const candidates: SpawnCandidate[] = [];
   if (configured) {

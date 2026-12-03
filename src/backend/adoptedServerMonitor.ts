@@ -1,17 +1,6 @@
 import { parseLlamaSlots } from '../monitor/llamaServerStats';
 
-/**
- * Health polling for a llama-server this window adopted rather than spawned.
- *
- * Split out of `DirectBackend`. An adopted process has no child handle, so its
- * death cannot be observed through an 'exit' event — polling is the only signal
- * that the backend went away, and the slot must be freed when it does.
- *
- * Two consecutive `/health` misses mark the process dead. Do not use `/slots`:
- * a long prefill blocks its main loop even while the HTTP health thread answers.
- * Releasing a live server's slot can assign its port to another model, whose
- * start then fails. (see 249415a4)
- */
+/** Poll adopted servers: two `/health` misses indicate death; `/slots` can stall during prefill. */
 
 const POLL_INTERVAL_MS = 5000;
 const PROBE_TIMEOUT_MS = 3000;

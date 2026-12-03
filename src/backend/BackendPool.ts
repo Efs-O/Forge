@@ -273,16 +273,7 @@ export class BackendPool implements IBackendPool {
     };
   }
 
-  /**
-   * Hot-reload the config, PINNING the settings baked into the physical pool.
-   *
-   * `freePorts` is built once in the constructor. Letting a reload change
-   * `max_simultaneous_models` or `llama_server.port` in `this.config` would
-   * leave capacity policy (DelegationGate.maxSlots) reading a value the actual
-   * slot table does not implement — a warning alone does not close that gap,
-   * so the old values are carried forward and the user is told a reload is
-   * required. Everything else applies immediately.
-   */
+  /** Apply hot reload while pinning settings that define the constructed slot layout. */
   applyForgeConfig(next: ForgeConfig): void {
     const changed = changedStructuralSettings(this.structural, next);
     this.config = changed.length === 0 ? next : withPinnedStructuralSettings(this.structural, next);
@@ -472,16 +463,7 @@ export class BackendPool implements IBackendPool {
       { config: this.config, registry: this.sharedRegistry, key },
       modelName,
       (record) => {
-        // Re-borrowing replaces the slot record, so any lease the previous
-        // attachment held must be released HERE — once the record is
-        // overwritten its leaseId is unrecoverable, and the file it left
-        // behind names a pid that is still very much alive (our own). The
-        // owner would then see a live borrower forever and never be able to
-        // unload: precisely the failure shared leases exist to prevent.
-        //
-        // Reached whenever a borrowed backend goes not-ready and is borrowed
-        // again — the owner's llama-server dying and being respawned is the
-        // ordinary way in.
+        // Release the prior lease before overwriting its record; otherwise its live PID can pin unload forever.
         const previous = this.sharedSlots.get(modelName);
         if (previous) this.sharedRegistry.releaseLease(previous.key, previous.leaseId);
         this.sharedSlots.set(modelName, record);

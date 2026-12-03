@@ -91,20 +91,7 @@ export function forgeServicePorts(config: ForgeConfig, starter: ModelStarterConf
  *  remotely servable"). */
 const OLLAMA_DAEMON_PORT = 11434;
 
-/**
- * `model` must already be group-resolved: `provider` and `endpoint` are
- * routinely inherited from a `group`, and reading the raw entry would classify
- * every group-inherited model as llama.cpp (the defect ControlModelCatalog
- * .entryFor fixed).
- *
- * `remote` is the pass-through's target set: every model marked true here is
- * one the starter will forward model traffic to, and every one marked false is
- * refused before a byte is dialed. It no longer asks whether the model's own
- * port is shared — that question belonged to the direct-dial route, and the
- * pass-through made it optional — but the answer is still reported, as
- * `port_shared`, because old laptop entries dial the model port directly and
- * have to be told whether that road is still open.
- */
+/** Use resolved provider/endpoint values; the pass-through refuses unservable targets before dialing. */
 export function remoteServability(
   model: ModelConfig,
   config: ForgeConfig,
@@ -232,17 +219,7 @@ export function buildStarterModelEntry(
   };
 }
 
-/**
- * `POST /ensure`: make this model answer, and hold it. Runs on the control
- * server's chain, so a remote ensure and a `POST /ensure` from :8799 cannot
- * both `makeRoom` and both spawn.
- *
- * Renewal does NOT reload: re-running `ensureModelLoaded` for every heartbeat
- * would take a second hold each time, and the lease could only ever release
- * one. A lease implies the model was loaded and pinned here, so while it is
- * still ready the lease is simply pushed out; when it is not, the cached port
- * is stale and the lease is dropped and re-earned.
- */
+/** Ensure and hold the model; renew a live lease without taking another hold, reacquire stale leases. */
 export async function ensureForRemote(deps: {
   ctx: ModelLifecycleContext;
   pool: StarterPool;

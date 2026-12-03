@@ -1,16 +1,4 @@
-/**
- * Which config settings are baked into the pool's physical slot layout, and
- * what a hot reload is allowed to do with them.
- *
- * `BackendPool.freePorts` is built once, in the constructor. If a reload could
- * change the settings it was derived from, capacity policy
- * (`DelegationGate.maxSlots`) would read a layout the slot table does not
- * implement. A warning alone does not close that gap, so these values are
- * pinned to their construction-time snapshot and the user is told that a
- * window reload is required.
- *
- * Split out of `BackendPool`, which keeps slot allocation and lifecycle.
- */
+/** Structural pool settings are pinned at construction because they define slot layout. */
 
 import * as vscode from 'vscode';
 import type { ForgeConfig } from '../config/types';
