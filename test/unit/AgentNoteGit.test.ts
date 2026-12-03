@@ -425,7 +425,7 @@ describe('taking Forge’s exclude lines back out', () => {
     expect(readNoteFiles(registry)).toEqual([]);
   });
 
-  it('does the same on uninstall, with no git asked at all', () => {
+  it('does the same on uninstall, with no git asked at all', async () => {
     const home = fs.mkdtempSync(path.join(dir, 'home-'));
     const root = initRepo(dir);
     const exclude = excludeFileOf(root);
@@ -433,7 +433,7 @@ describe('taking Forge’s exclude lines back out', () => {
     const installed = installAgentMeshNote([root], facts, noteFilesRegistryPath(home));
     recordNoteFiles(noteFilesRegistryPath(home), installed);
 
-    expect(runUninstall(home).map((r) => r.status)).toEqual(['deleted', 'deleted']);
+    expect((await runUninstall(home)).map((r) => r.status)).toEqual(['deleted', 'deleted']);
     expect(fs.existsSync(path.join(root, 'AGENTS.md'))).toBe(false);
     expect(fs.existsSync(path.join(root, 'CLAUDE.md'))).toBe(false);
     expect(fs.readFileSync(exclude, 'utf8')).toBe(original);

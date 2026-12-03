@@ -243,13 +243,13 @@ describe('installing the CLI-agent skills', () => {
 });
 
 describe('removing the skill folders through the note registry', () => {
-  it('runUninstall deletes both homes of every recorded skill and empties the registry', () => {
+  it('runUninstall deletes both homes of every recorded skill and empties the registry', async () => {
     const registry = noteFilesRegistryPath(home);
     const results = installCliSkills(home, extensionRoot, BUS_DIR);
     recordNoteFiles(registry, results);
     expect(readNoteFiles(registry)).toHaveLength(results.length);
 
-    const removal = runUninstall(home);
+    const removal = await runUninstall(home);
     expect(removal.every((result) => result.status === 'skill-removed')).toBe(true);
     for (const skillHome of skillHomes()) {
       for (const name of FIXTURE_SKILLS) {
@@ -261,14 +261,14 @@ describe('removing the skill folders through the note registry', () => {
     expect(fs.existsSync(registry)).toBe(false);
   });
 
-  it('keeps an unmarked folder the registry names, and spends its entry as today', () => {
+  it('keeps an unmarked folder the registry names, and spends its entry as today', async () => {
     const registry = noteFilesRegistryPath(home);
     const mine = path.join(home, 'own-skill');
     writeFile(path.join(mine, 'SKILL.md'), '# Mine\n');
     recordNoteFiles(registry, [{ path: mine, status: 'created' }]);
     expect(removeNoteFromFile(mine, true).status).toBe('none');
     expect(read(path.join(mine, 'SKILL.md'))).toBe('# Mine\n');
-    expect(runUninstall(home).map((result) => result.status)).toEqual(['none']);
+    expect((await runUninstall(home)).map((result) => result.status)).toEqual(['none']);
     expect(fs.existsSync(mine)).toBe(true);
   });
 
@@ -298,7 +298,7 @@ describe('the CI-enforceable ledger row', () => {
     return [...names].sort();
   }
 
-  it('installs and removes every shipped CLI-agent skill, leaving nothing behind', () => {
+  it('installs and removes every shipped CLI-agent skill, leaving nothing behind', async () => {
     const names = shippedNames();
     expect(names.length).toBeGreaterThan(0);
     const registry = noteFilesRegistryPath(home);
@@ -312,7 +312,7 @@ describe('the CI-enforceable ledger row', () => {
       }
     }
     recordNoteFiles(registry, results);
-    expect(runUninstall(home).every((result) => result.status === 'skill-removed')).toBe(true);
+    expect((await runUninstall(home)).every((result) => result.status === 'skill-removed')).toBe(true);
     for (const name of names) {
       for (const skillHome of skillHomes()) {
         expect(fs.existsSync(path.join(skillHome, name))).toBe(false);

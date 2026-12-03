@@ -53,8 +53,13 @@ vi.mock('../../src/llm/ForgeInstructionsLoader', () => ({
   discoverWorkspaceRepositoryRoots: async (root: string) => [root],
   ensureForgeInstructionsFile: vi.fn(() => ({ status: 'exists', path: 'FORGE.md' })),
 }));
+vi.mock('../../src/agentMesh/bus/agentMcpRegistration', () => ({
+  reconcileAgentMcpRegistrations: vi.fn(),
+}));
 
 const { bootstrapWorkspace } = await import('../../src/vscode/workspaceBootstrap');
+const { reconcileAgentMcpRegistrations } =
+  await import('../../src/agentMesh/bus/agentMcpRegistration');
 const { NOTE_INSTALLED_MARKER, NOTE_HASH_MARKER } =
   await import('../../src/vscode/agentMeshNoteSetup');
 const { readNoteFiles, noteFilesRegistryPath } =
@@ -420,6 +425,19 @@ describe('the desktop bridge on workspace bootstrap', () => {
     expect(workspace.get(MARKER)).toBe(true);
     expect(workspace.get(NOTE_INSTALLED_MARKER)).toBeUndefined();
     expect(fs.existsSync(path.join(scratch, 'AGENTS.md'))).toBe(false);
+    expect(reconcileAgentMcpRegistrations).toHaveBeenCalledWith(
+      fakeHome.dir,
+      expect.stringContaining(path.join('agent-bus', 'forge-mesh-mcp.mjs')),
+      true,
+      expect.any(Object),
+    );
+    await bootstrapWorkspace(context, '', meshOff as never, 'C:/Users/x/config.yaml', getMeshOff);
+    expect(reconcileAgentMcpRegistrations).toHaveBeenLastCalledWith(
+      fakeHome.dir,
+      expect.stringContaining(path.join('agent-bus', 'forge-mesh-mcp.mjs')),
+      false,
+      expect.any(Object),
+    );
   });
 });
 

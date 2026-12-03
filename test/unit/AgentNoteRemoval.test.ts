@@ -315,7 +315,7 @@ describe('cleaning a workspace root', () => {
 });
 
 describe('the uninstall sweep over every recorded file', () => {
-  it('clears the user-wide copy and the workspace copies, and forgets them', () => {
+  it('clears the user-wide copy and the workspace copies, and forgets them', async () => {
     const userClaude = write(path.join(home, '.claude', 'CLAUDE.md'), `mine\n\n${note}\n`);
     const workspaceAgents = write(path.join(home, 'repo', 'AGENTS.md'), `${note}\n`);
     recordNoteFiles(registry, [
@@ -323,7 +323,7 @@ describe('the uninstall sweep over every recorded file', () => {
       { path: workspaceAgents, status: 'created' },
     ]);
 
-    expect(runUninstall(home).map((r) => r.status)).toEqual(['removed', 'deleted']);
+    expect((await runUninstall(home)).map((r) => r.status)).toEqual(['removed', 'deleted']);
     expect(fs.readFileSync(userClaude, 'utf8')).toBe('mine\n');
     expect(fs.existsSync(workspaceAgents)).toBe(false);
     expect(fs.existsSync(registry)).toBe(false);
@@ -331,11 +331,11 @@ describe('the uninstall sweep over every recorded file', () => {
     expect(removeRecordedAgentNotes(registry)).toEqual([]);
   });
 
-  it('strips its section from the Antigravity user file and keeps the owner rules', () => {
+  it('strips its section from the Antigravity user file and keeps the owner rules', async () => {
     const geminiMd = write(path.join(home, '.gemini', 'config', 'GEMINI.md'), `mine\n\n${note}\n`);
     recordNoteFiles(registry, [{ path: geminiMd, status: 'appended' }]);
 
-    expect(runUninstall(home).map((r) => r.status)).toEqual(['removed']);
+    expect((await runUninstall(home)).map((r) => r.status)).toEqual(['removed']);
     expect(fs.readFileSync(geminiMd, 'utf8')).toBe('mine\n');
     // `~/.gemini/config/` is Antigravity's own folder — Forge only ever wrote
     // inside it, so the uninstall leaves the folder and everything else in it.
@@ -343,11 +343,11 @@ describe('the uninstall sweep over every recorded file', () => {
     expect(fs.existsSync(registry)).toBe(false);
   });
 
-  it('deletes an Antigravity file Forge created and left holding only its section', () => {
+  it('deletes an Antigravity file Forge created and left holding only its section', async () => {
     const geminiMd = write(path.join(home, '.gemini', 'config', 'GEMINI.md'), `${note}\n`);
     recordNoteFiles(registry, [{ path: geminiMd, status: 'created' }]);
 
-    expect(runUninstall(home).map((r) => r.status)).toEqual(['deleted']);
+    expect((await runUninstall(home)).map((r) => r.status)).toEqual(['deleted']);
     expect(fs.existsSync(geminiMd)).toBe(false);
     // Only the file goes: Forge never made the folder, so it does not take it
     // back out either.
@@ -355,13 +355,13 @@ describe('the uninstall sweep over every recorded file', () => {
     expect(fs.existsSync(registry)).toBe(false);
   });
 
-  it('spends the Antigravity entry when the owner deleted the folder already', () => {
+  it('spends the Antigravity entry when the owner deleted the folder already', async () => {
     // The registry names a file whose whole folder is gone. A missing path is
     // as spent as a removed one, so the entry does not outlive the file.
     const geminiMd = path.join(home, '.gemini', 'config', 'GEMINI.md');
     recordNoteFiles(registry, [{ path: geminiMd, status: 'created' }]);
 
-    expect(runUninstall(home).map((r) => r.status)).toEqual(['none']);
+    expect((await runUninstall(home)).map((r) => r.status)).toEqual(['none']);
     expect(fs.existsSync(registry)).toBe(false);
   });
 });

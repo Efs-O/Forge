@@ -24,6 +24,7 @@ import {
   removeWorkspaceAgentNotes,
 } from '../agentMesh/bus/agentNoteRemoval';
 import { describeSkillInstall, installCliSkills } from '../agentMesh/bus/agentSkillInstall';
+import { reconcileAgentMcpRegistrations } from '../agentMesh/bus/agentMcpRegistration';
 import { registerDesktopConnectCommands } from './desktopConnect';
 import { registerDesktopShareCommands } from './desktopShare';
 import { registerDesktopCheckConnectionCommands } from './desktopCheckConnection';
@@ -103,6 +104,16 @@ export async function bootstrapWorkspace(
   registerUpdateAllAgentNotesCommand(context, {
     getBusDir: () => agentMeshNoteFacts(getConfig(), configPath).busDir,
   });
+  // User-scope CLI registrations do not belong to a workspace. Reconcile them
+  // before the no-folder return so `agent_bus.enabled: false` also opts out in
+  // an empty VS Code window.
+  const mcpBusDir = agentMeshNoteFacts(config, configPath).busDir;
+  await reconcileAgentMcpRegistrations(
+    os.homedir(),
+    path.join(mcpBusDir, 'forge-mesh-mcp.mjs'),
+    config.agent_bus?.enabled === true,
+    { log: (message) => log.info(message) },
+  );
   if (!workspaceRoot) return;
   const meshOn = config.agent_bus?.enabled === true;
   const repositoryRoots =

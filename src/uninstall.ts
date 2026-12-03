@@ -7,29 +7,52 @@
  */
 
 import * as os from 'os';
+import * as fs from 'fs';
+import * as path from 'path';
 import {
   noteFilesRegistryPath,
   removeRecordedAgentNotes,
   type NoteRemovalResult,
 } from './agentMesh/bus/agentNoteRemoval';
+import {
+  reconcileAgentMcpRegistrations,
+  type AgentMcpRegistrationDeps,
+} from './agentMesh/bus/agentMcpRegistration';
 
 /** Remove the note from every file the registry under `home` names. Exported so
  *  a test can point it at a temporary home instead of the operator's own. */
-export function runUninstall(home: string): NoteRemovalResult[] {
-  return removeRecordedAgentNotes(noteFilesRegistryPath(home));
+export function runUninstall(
+  home: string,
+  registrationDeps: AgentMcpRegistrationDeps = {},
+): Promise<NoteRemovalResult[]> {
+  const removed = removeRecordedAgentNotes(noteFilesRegistryPath(home));
+  const busDir = path.join(home, '.forge', 'agent-bus');
+  return reconcileAgentMcpRegistrations(
+    home,
+    path.join(busDir, 'forge-mesh-mcp.mjs'),
+    false,
+    registrationDeps,
+  ).then(() => {
+    fs.rmSync(path.join(busDir, 'mcp-registrations.json'), { force: true });
+    fs.rmSync(path.join(busDir, 'forge-mesh-mcp.mjs'), { force: true });
+    fs.rmSync(path.join(busDir, 'forge.sh'), { force: true });
+    return removed;
+  });
 }
 
 if (require.main === module) {
   // An uninstall runs with nobody watching: whatever happens, the removals that
   // did happen are reported and the process still says it finished.
-  try {
-    for (const result of runUninstall(os.homedir())) {
+  void runUninstall(os.homedir())
+    .then((results) => {
+      for (const result of results) {
+        // eslint-disable-next-line no-console -- A CLI's stdout is its only output.
+        console.log(`${result.status} ${result.path}${result.reason ? `: ${result.reason}` : ''}`);
+      }
+    })
+    .catch((error: unknown) => {
       // eslint-disable-next-line no-console -- A CLI's stdout is its only output.
-      console.log(`${result.status} ${result.path}${result.reason ? `: ${result.reason}` : ''}`);
-    }
-  } catch (error) {
-    // eslint-disable-next-line no-console -- A CLI's stdout is its only output.
-    console.error(`agent note uninstall cleanup failed: ${(error as Error).message}`);
-  }
-  process.exitCode = 0;
+      console.error(`agent note uninstall cleanup failed: ${(error as Error).message}`);
+      process.exitCode = 1;
+    });
 }
