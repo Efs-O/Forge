@@ -1,31 +1,6 @@
-/**
- * Loading and budgeting for the coding-tips table.
- *
- * The table is the exact-syntax list that stops an agent re-making a mistake it
- * already paid for. Until now it reached the model only because this repository
- * pasted a copy into its own instruction file — so every other user's agent got
- * nothing, and this repo paid for the same text twice. Loading it here means no
- * model has to remember to open a file.
- *
- * Two sources, one block:
- *  - the SHIPPED table, read-only, inside the install folder (a user cannot edit
- *    it, and an agent must not: it is the vendor's list). In this repository the
- *    workspace's own `resources/tips/CODING_TIPS.md` replaces it, so an edit here
- *    is what the next turn reads; see `workspaceShippedTipsPath`;
- *  - the PROJECT table, `docs/CODING_TIPS.md`, this repository's own rows. It is
- *    the write target when the owner asks for a tip, so it grows.
- *
- * Budgets are per source and deliberately NOT the instruction-chain budget: a
- * repository that fills its instruction file to the chain cap must not be able to
- * evict the tips, which is the failure the plan names. Each source is clamped on
- * its own and says so, so a long project table loses its own tail instead of
- * silently shrinking the shipped one.
- *
- * The shipped text is found relative to the running bundle, the same way
- * `src/documents/pdfRenderer.ts` finds its bundled `pdfjs` — `__dirname` is
- * `<extension>/dist` in a build and `<repo>/src/llm` under vitest, so both
- * candidates below resolve to a real `resources/tips/` without plumbing the
- * extension path through every prompt caller.
+/** Loads the shipped tips and the project tips into one block. Each source has
+ * its own byte budget so a long project table cannot displace shipped guidance.
+ * The shipped table is read-only; project rows remain the owner-editable source.
  */
 
 import * as fs from 'fs';

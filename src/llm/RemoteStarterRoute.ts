@@ -1,28 +1,8 @@
-/**
- * Which of the addresses in `remote_start.starter` this laptop should use
- * (docs/plans/LAPTOP_LAN_ACCESS_PLAN.md Phase 1, "Autoswitch").
- *
- * A laptop has two ways to reach the desktop — the LAN forwarder at home, the
- * tailnet address when away — and which one works depends on where the laptop
- * is, not on what its config says. So the config lists both, in that order, and
- * this file decides which to dial: probe each address in config order with
- * `GET /models` and use the first that answers like a Forge model starter.
- *
- * It also remembers the answer, because choosing on every request would cost a
- * round trip per prompt: `StarterRouter` below holds the winner, the network it
- * was chosen on and the last time it answered, and applies the plan's re-choose
- * rules (a)-(d). Which address to dial is therefore owned here, and what to ask
- * of it (leases, ports, heartbeats) stays in `RemoteStarterClient.ts`.
- *
- * The probe has to be a real request that has to be answered, not a TCP
- * connect: on a network that happens to hand out the desktop's LAN address to
- * something else, the address answers HTTP just fine and even 200, but not with
- * a `models` list, so it does not win. And the LAST address is never probed —
- * the `/ensure` sent to it reports its own failure — because away mode would
- * otherwise pay the same round trip twice.
- *
- * No probing and no choosing at all for a one-address config: that is the
- * behaviour that shipped in 0.17.84, and it must stay exactly as it was.
+/** Selects and caches a reachable address from `remote_start.starter`. Probe
+ * in config order with `GET /models`; require a Forge model list and do not
+ * probe the last address because `/ensure` reports its failure. A single
+ * configured address is used directly. Lease behavior lives in
+ * `RemoteStarterClient.ts`.
  */
 
 import * as os from 'os';

@@ -1,21 +1,6 @@
-/**
- * Which project tips the owner's reviewer has already decided to keep.
- *
- * `docs/CODING_TIPS.md` keeps tips that name a path or fact of one repo or PC,
- * so after a review most of them stay where they are. The every-tenth review
- * ping (`src/tools/tipsWriteGuard.ts`) counts only the tips that are neither in
- * the shipped table nor marked here, so a reviewed keeper never triggers another
- * review.
- *
- * The mark is one HTML comment line at the end of the project file:
- * `<!-- tips reviewed: 1a2b3c4d 5e6f7a8b … -->`, one 8-hex hash per kept tip.
- * A hash covers the tip's text, so a tip that is later reworded counts as new
- * and gets reviewed again. `src/llm/codingTips.ts` strips the line before the
- * table reaches a prompt. `scripts/mark-tips-reviewed.mjs` rewrites it after a
- * review.
- *
- * Leaf module, Node built-ins only: the script loads it with Node's type
- * stripping, which cannot follow extensionless relative imports.
+/** Tracks reviewed project tips by hash of their normalized text. Reworded tips
+ * become unreviewed; the marker is stripped before tips enter prompts. Keep this
+ * module Node-built-in-only for the standalone review script.
  */
 
 import { createHash } from 'crypto';

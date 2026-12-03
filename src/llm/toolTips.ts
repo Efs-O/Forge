@@ -1,19 +1,6 @@
-/**
- * A Forge-tool tip belongs in the description of the tool it names.
- *
- * Both tips tables (`resources/tips/CODING_TIPS.md`, `docs/CODING_TIPS.md`) may
- * hold a `## FORGE_TOOLS` section, one row per mistake with a Forge tool:
- *
- *     1. `find_files` · `path:"src"` → refused: unknown argument. put the folder in the pattern
- *
- * Those rows leave the big table and are appended to that tool's description
- * instead, because that is the text the model is reading at the moment it builds
- * the call: a row among ~140, thousands of tokens away, loses to the schema in
- * front of it (docs/reports/CODING_TIPS_EFFECTIVENESS_2026_11_18.md). The rows
- * are still written only in the MD file — this module moves them at request time.
- *
- * Leaf module by design: it imports types only, so the pin module can use it
- * without reaching the instruction chain that `codingTips.ts` pulls in.
+/** Moves Forge-tool tips from the shared table into the matching tool
+ * description, where the model sees them while building that call. Keep rows
+ * authored in the tips files and this module type-only to avoid prompt cycles.
  */
 
 import type { ToolDefinition } from './types';

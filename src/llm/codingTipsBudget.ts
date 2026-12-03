@@ -1,19 +1,6 @@
-/**
- * The coding-tips budget, in a module that imports nothing on purpose.
- *
- * Two modules have to agree on these numbers: `codingTips.ts` clamps each table
- * to its allowance, and `src/sidebar/pinSchemas.ts` bounds the block that
- * reaches the persisted session. The pin module is a leaf that imports only
- * `zod` (its header explains the cycle that breaks at module EVALUATION), so it
- * cannot import `codingTips.ts` — which reaches `forgeInstructionsChain`. The
- * numbers therefore live here, where both can import them.
- *
- * The ceiling is DERIVED and must stay derived. It used to be a hand-tuned
- * number of its own, and commit 2aa62b7b raised the two allowances from 16 KB /
- * 8 KB to 32 KB / 16 KB without it: a block legal under the new allowances
- * measured 48,163 characters against a 32,000 ceiling, `conversationPersistedSchema`
- * rejected the record, and the whole chat body was quarantined at load.
- * `CodingTipsInjection.test.ts` now pins the relationship.
+/** Shared byte limits for tips injection and persisted session validation.
+ * Keep this dependency-free leaf and derive the pin ceiling from both source
+ * allowances plus block headroom to prevent valid tips from exceeding it.
  */
 
 /** The table's shape, pinned by `CodingTipsDoc.test.ts` and used to size both

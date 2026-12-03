@@ -1,21 +1,6 @@
-/**
- * The HTTP half of the laptop's model-starter traffic (docs/plans/
- * LAPTOP_LAN_ACCESS_PLAN.md Phase 1 step 2): pure functions that turn a
- * `Response`, an HTTP status, or a thrown error into a value, a message, or a
- * yes/no about connectivity.
- *
- * Split out of `RemoteStarterClient.ts` because that file is a state machine
- * (which address to use, which lease is held, when to renew) and these are not.
- * They answer "what did this response say" and "is this failure a dead path",
- * and `RemoteStarterRoute.ts` needs both for its `GET /models` probes just as
- * the client needs them for `POST /ensure` — a second copy of either would be
- * two definitions of what "unreachable" means on a machine that reaches the
- * desktop through `tailscale serve`, where a stopped listener RESETS the
- * connection instead of refusing it.
- *
- * No silent fallback: every message names the address and the cause, because a
- * laptop that quietly used a stale route would fail at the model server
- * instead, where the message says nothing about the desktop.
+/** Pure HTTP parsing and connectivity rules shared by starter routing and
+ * requests. Keep one definition of unreachable responses and report each
+ * failure with its address and cause; do not silently use a stale route.
  */
 
 import { normalizeOpenAiCompatibleBaseUrl } from './CloudProviders';

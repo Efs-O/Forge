@@ -1,33 +1,7 @@
-/**
- * The laptop half of the model starter (docs/plans/LAPTOP_MODEL_STARTER_PLAN.md
- * Phase 2): before a request to a `remote_start` model, ask the desktop's
- * starter to start or load it, and use the port that answer reports.
- *
- * Two problems this solves that a laptop cannot solve by itself. It cannot
- * START a desktop server (`start_command` runs on the machine Forge runs on),
- * and it cannot know which llama.cpp slot port a quant landed on — the desktop
- * hands out 8080-8083 in whatever order slots free up. The starter's `/ensure`
- * answers both: it starts the server if it is down and returns the port it is
- * answering on.
- *
- * The second half is the LEASE. Each `POST /ensure` holds the model on the
- * desktop for `lease_ttl_s`, and this client renews it every third of that while
- * its own turn is running — without renewal, a long generation (200K tokens at
- * 40 t/s is about 83 minutes) would outlive the lease and the desktop would
- * evict or stop the server mid-turn. Renewal stops the moment the turn does, so
- * an abandoned model is freed by TTL rather than by someone noticing.
- *
- * The third is WHICH ADDRESS to ask (docs/plans/LAPTOP_LAN_ACCESS_PLAN.md):
- * `remote_start.starter` may list the desktop's LAN forwarder and its tailnet
- * address. Choosing among them, remembering which one answered and re-choosing
- * when the laptop moves or the address goes quiet is `StarterRouter`'s job in
- * `RemoteStarterRoute.ts`; this file says what to ask of the address it picks,
- * and keeps the lease. A config with one address never probes and behaves
- * exactly as it did before this file grew.
- *
- * No silent fallback: every failure names its cause, because a laptop that
- * quietly used a stale port would fail at the model server instead, where the
- * message says nothing about the desktop.
+/** Before a remote model request, ensure the desktop model is loaded and use
+ * the reported port. Renew its lease while the turn runs; stop renewal when the
+ * turn ends. `RemoteStarterRoute` selects the address. Surface failures instead
+ * of silently falling back to a stale port.
  */
 
 import * as os from 'os';

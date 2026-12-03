@@ -1,28 +1,7 @@
-/**
- * The one place that knows what a VS Code Remote window does with a key-based
- * cloud model: it holds no key of its own, so the request goes to the desktop's
- * cloud relay.
- *
- * A remote window's extension host runs ON the desktop, but its SecretStorage is
- * the keychain of the machine being typed on, which by owner rule holds no API
- * keys. So OpenRouter, OpenAI and keyed `openai-compatible` models would
- * fail there with "no bearer token" — on a machine that has the desktop's
- * models, the desktop's GPUs and none of the desktop's keys. The desktop's own
- * (non-remote) Forge window already holds the keys and already runs the relay on
- * loopback, and this window is on the same machine, so it can reach that port
- * directly. No key crosses to the laptop, and none is read here.
- *
- * This is a rule, not a fallback: in a hosted window a key-based model ALWAYS
- * goes through the relay, and the window NEVER reads SecretStorage for it. In a
- * local window nothing changes, and neither does a WSL, container or Codespaces
- * window: `vscode/remoteWindowKind.ts` counts those as this computer's own,
- * because the keychain VS Code reads is this machine's, so they keep reading
- * their keys and calling the provider directly.
- *
- * `CloudRelayServer.ts` is the other half — it resolves the key and the real
- * endpoint on the desktop — and the guard in `vscode/tailnetServicesSetup.ts`
- * is what guarantees a hosted window never serves the relay itself, which would
- * mean forwarding its own requests to itself.
+/** In hosted remote windows, route key-based cloud models through the desktop's
+ * relay and never read SecretStorage locally. Local, WSL, container, and
+ * Codespaces windows call providers directly. The desktop resolves the key;
+ * hosted windows must not serve their own relay.
  */
 
 import { getCloudProviderLabel, isCloudProvider } from './CloudProviders';
