@@ -551,6 +551,7 @@
     "type-check": "npm run type-check:ext && npm run type-check:webview",
     "type-check:ext": "tsc --noEmit --incremental --tsBuildInfoFile .forge/tmp/tsbuildinfo-ext",
     "type-check:webview": "tsc -p webview-ui/tsconfig.json --noEmit --incremental --tsBuildInfoFile .forge/tmp/tsbuildinfo-webview",
+    "typecheck:test": "tsc --noEmit -p tsconfig.test.json",
     "lint": "eslint src webview-ui --cache --cache-location .forge/tmp/eslintcache",
     "lint:fix": "eslint src webview-ui --fix",
     "test": "vitest run",
