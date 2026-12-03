@@ -8,11 +8,15 @@ import { globalBusyReason } from './remoteCommandShared';
 import { windowDirectory } from './RemoteWindowRegistry';
 import { reportCloseResults, runWindowClose } from './RemoteWindowClose';
 import { currentWorkspaceIdentity, workspaceAliases } from './remoteControllerOptions';
+import { getLogger } from '../util/logger';
+import { describeError } from '../util/describeError';
 import {
   claimWorkspaceArrivals,
   comeBackIntoService,
   type WorkspaceHandoffRuntimeDeps,
 } from './remoteWorkspaceSwitch';
+
+const log = getLogger();
 
 export interface WindowWatchDeps {
   tickIntervalMs?: number;
@@ -128,9 +132,13 @@ export class RemoteWindowWatch {
       this.checking = true;
       try {
         await this.deps.refreshHandoff();
-      } catch {
-        // A state file this window cannot read at this moment says nothing
-        // about the record, so it is not a reason to stop a running attempt.
+      } catch (err) {
+        const failure = `Forge remote could not refresh the handoff state: ${describeError(err)}`;
+        if (!this.inboxReported.has(failure)) {
+          this.inboxReported.add(failure);
+          log.warn(`[RemoteWindowWatch] ${failure}`);
+        }
+        // A refresh failure says nothing about the record; keep the in-flight retry running.
       } finally {
         this.checking = false;
       }

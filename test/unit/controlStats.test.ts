@@ -1,8 +1,9 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createControlStatsBuilder, controlStatsSchema } from '../../src/backend/controlStats';
+import { getLogger } from '../../src/util/logger';
 
 const FIXED_NOW = new Date(2026, 9, 5, 12).getTime();
 const today = new Date(FIXED_NOW);
@@ -11,6 +12,7 @@ const yesterday = new Date(2026, 9, 4, 12).getTime();
 describe('control stats', () => {
   const dirs: string[] = [];
   afterEach(() => {
+    vi.restoreAllMocks();
     for (const dir of dirs.splice(0)) fs.rmSync(dir, { recursive: true, force: true });
   });
 
@@ -38,12 +40,17 @@ describe('control stats', () => {
     };
   }
 
-  function builder(dir: string, now: () => number = () => FIXED_NOW) {
+  function builder(
+    dir: string,
+    now: () => number = () => FIXED_NOW,
+    statSync?: (filePath: string) => fs.Stats,
+  ) {
     return createControlStatsBuilder({
       sessionsDir: dir,
       now,
       forgeVersion: 'test-version',
       contextLimitFor: (model) => (model === 'model-a' ? 8192 : null),
+      ...(statSync ? { statSync } : {}),
     });
   }
 
@@ -104,6 +111,36 @@ describe('control stats', () => {
       at: Math.floor((FIXED_NOW + 3) / 1_000),
     });
     expect(controlStatsSchema.parse(result)).toEqual(result);
+  });
+
+  it('silently skips a session log that disappears before stat', () => {
+    const env = setup();
+    env.write('gone.jsonl', [{ type: 'session_start', timestamp_ms: FIXED_NOW }]);
+    const warning = vi.spyOn(getLogger(), 'warn').mockImplementation(() => undefined);
+    const missing = Object.assign(new Error('gone'), { code: 'ENOENT' });
+
+    expect(
+      builder(env.dir, () => FIXED_NOW, () => {
+        throw missing;
+      }).build().skipped_files,
+    ).toBe(0);
+    expect(warning).not.toHaveBeenCalled();
+  });
+
+  it('warns with the file path when a session log stat fails for another reason', () => {
+    const env = setup();
+    const file = env.write('denied.jsonl', [{ type: 'session_start', timestamp_ms: FIXED_NOW }]);
+    const warning = vi.spyOn(getLogger(), 'warn').mockImplementation(() => undefined);
+    const denied = Object.assign(new Error('permission denied'), { code: 'EACCES' });
+
+    expect(
+      builder(env.dir, () => FIXED_NOW, () => {
+        throw denied;
+      }).build().skipped_files,
+    ).toBe(0);
+    expect(warning).toHaveBeenCalledWith(
+      `[controlStats] could not stat session log ${file}: permission denied (EACCES)`,
+    );
   });
 
   it('counts only the owner messages as turns, not Forge notes or mid-turn tells', () => {

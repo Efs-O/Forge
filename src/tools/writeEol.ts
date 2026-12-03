@@ -1,6 +1,11 @@
 import * as fs from 'fs';
 import * as path from 'path';
+import { getLogger } from '../util/logger';
+import { describeError } from '../util/describeError';
 import { applyEol, dominantEol } from './editMatch';
+import { GitDiscoveryError } from './gitDiscovery';
+
+const log = getLogger();
 
 export type EolChoice = { eol: '\n' | '\r\n'; reason: string } | { eol: 'none' };
 
@@ -27,9 +32,14 @@ export async function chooseWriteEol(
     if (values.get('text') === 'unset') return { eol: 'none' };
     if (values.get('eol') === 'lf') return { eol: '\n', reason: 'from Git eol=lf' };
     if (values.get('eol') === 'crlf') return { eol: '\r\n', reason: 'from Git eol=crlf' };
-  } catch {
-    // A missing repository or Git executable uses the documented default.
-    // Other Git failures also use it, without claiming Git supplied the choice.
+  } catch (err) {
+    if (
+      !(err instanceof GitDiscoveryError) ||
+      (err.kind !== 'not-a-repository' && err.kind !== 'git-missing')
+    ) {
+      log.warn(`[writeEol] Git EOL lookup failed for ${filePath}: ${describeError(err)}`);
+    }
+    // No repository and no Git executable are routine; use the documented default.
   }
 
   return defaultEol(filePath);

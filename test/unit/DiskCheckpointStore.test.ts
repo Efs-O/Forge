@@ -1,9 +1,11 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CheckpointStack } from '../../src/checkpoint/CheckpointStack';
 import { assertCheckpointWithinLimits } from '../../src/checkpoint/CheckpointPolicy';
+import { inventoryCheckpointCoverage } from '../../src/checkpoint/CheckpointInventory';
+import { getLogger } from '../../src/util/logger';
 
 const testRoots: string[] = [];
 
@@ -21,6 +23,7 @@ function fixture(limits = { maxBytes: 32 * 1024 * 1024, maxFiles: 10_000 }): {
 }
 
 afterEach(() => {
+  vi.restoreAllMocks();
   for (const root of testRoots.splice(0)) fs.rmSync(root, { recursive: true, force: true });
 });
 
@@ -30,6 +33,52 @@ afterEach(() => {
 // default per-test timeout. The file takes 488 ms on its own, and no assertion
 // here is timing-based. Same remedy as test/unit/RequestDump.test.ts (6b8d7e7a).
 describe('disk-backed workspace checkpoints', { timeout: 20_000 }, () => {
+  it('silently treats ENOENT on a symlink target stat as a dangling file link', async () => {
+    const { root } = fixture();
+    const link = path.join(root, 'dangling-link');
+    vi.spyOn(fs.promises, 'lstat').mockResolvedValue({ isSymbolicLink: () => true } as fs.Stats);
+    const originalStat = fs.promises.stat;
+    const missing = Object.assign(new Error('target gone'), { code: 'ENOENT' });
+    vi.spyOn(fs.promises, 'stat').mockImplementation((target, options) =>
+      path.resolve(String(target)) === link ? Promise.reject(missing) : originalStat(target, options),
+    );
+    vi.spyOn(fs.promises, 'readlink').mockResolvedValue('missing-target');
+    const warning = vi.spyOn(getLogger(), 'warn').mockImplementation(() => undefined);
+
+    const inventory = await inventoryCheckpointCoverage(
+      root,
+      { kind: 'paths', relativePaths: ['dangling-link'] },
+      new AbortController().signal,
+      'inventory',
+    );
+    expect(inventory.entries[0]).toMatchObject({ kind: 'symlink', linkType: 'file' });
+    expect(warning).not.toHaveBeenCalled();
+  });
+
+  it('warns with the symlink path when target stat fails for a non-dangling reason', async () => {
+    const { root } = fixture();
+    const link = path.join(root, 'denied-link');
+    vi.spyOn(fs.promises, 'lstat').mockResolvedValue({ isSymbolicLink: () => true } as fs.Stats);
+    const originalStat = fs.promises.stat;
+    const denied = Object.assign(new Error('permission denied'), { code: 'EACCES' });
+    vi.spyOn(fs.promises, 'stat').mockImplementation((target, options) =>
+      path.resolve(String(target)) === link ? Promise.reject(denied) : originalStat(target, options),
+    );
+    vi.spyOn(fs.promises, 'readlink').mockResolvedValue('target');
+    const warning = vi.spyOn(getLogger(), 'warn').mockImplementation(() => undefined);
+
+    const inventory = await inventoryCheckpointCoverage(
+      root,
+      { kind: 'paths', relativePaths: ['denied-link'] },
+      new AbortController().signal,
+      'inventory',
+    );
+    expect(inventory.entries[0]).toMatchObject({ kind: 'symlink', linkType: 'file' });
+    expect(warning).toHaveBeenCalledWith(
+      `[CheckpointInventory] could not stat symlink target ${link}: permission denied (EACCES)`,
+    );
+  });
+
   it('rejects a multi-gigabyte logical inventory without allocating its contents', () => {
     expect(() =>
       assertCheckpointWithinLimits(

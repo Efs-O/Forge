@@ -1,6 +1,10 @@
 import * as fs from 'fs';
 import * as path from 'path';
+import { getLogger } from '../util/logger';
+import { describeError } from '../util/describeError';
 import { fromManifestPath, toManifestPath } from './CheckpointManifest';
+
+const log = getLogger();
 
 const EXCLUDED_TOP_LEVEL = new Set(['.git', '.hg', '.svn', 'node_modules', '.venv', 'venv']);
 
@@ -122,8 +126,14 @@ async function walkTarget(
     let targetIsDirectory = false;
     try {
       targetIsDirectory = (await fs.promises.stat(absolute)).isDirectory();
-    } catch {
-      // Broken links are restored as file links because their target type is unknowable.
+    } catch (err) {
+      const code = (err as NodeJS.ErrnoException).code;
+      if (code !== 'ENOENT' && code !== 'ENOTDIR') {
+        log.warn(
+          `[CheckpointInventory] could not stat symlink target ${absolute}: ${describeError(err)}`,
+        );
+      }
+      // ENOENT/ENOTDIR means a dangling link; its target type is unknowable, so restore it as a file link.
     }
     entries.set(relativePath, {
       kind: 'symlink',

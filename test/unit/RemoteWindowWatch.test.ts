@@ -14,6 +14,7 @@ import * as path from 'path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RemoteRequestStore } from '../../src/remote/RemoteRequestStore';
 import { RemoteWindowWatch } from '../../src/remote/RemoteWindowWatch';
+import { getLogger } from '../../src/util/logger';
 
 const TICK_MS = 20;
 /** Comfortable margin over two ticks, so the assertions are about behaviour and
@@ -74,6 +75,41 @@ function watchFixture(overrides: Partial<Parameters<typeof RemoteWindowWatch>[0]
 }
 
 describe('RemoteWindowWatch', { timeout: 30_000 }, () => {
+  it('does not warn when the in-flight handoff refresh succeeds', async () => {
+    const warning = vi.spyOn(getLogger(), 'warn').mockImplementation(() => undefined);
+    let refreshes = 0;
+    const fixture = watchFixture({
+      refreshHandoff: async () => {
+        refreshes += 1;
+      },
+      retryClaim: async () => new Promise<void>(() => undefined),
+    });
+    fixture.watch.start();
+    await vi.waitFor(() => expect(refreshes).toBeGreaterThan(0));
+    expect(warning).not.toHaveBeenCalled();
+    fixture.watch.dispose();
+  });
+
+  it('warns once per refresh error message while keeping the claim retry alive', async () => {
+    const warning = vi.spyOn(getLogger(), 'warn').mockImplementation(() => undefined);
+    let attempts = 0;
+    const failure = Object.assign(new Error('handoff state unreadable'), { code: 'EACCES' });
+    const fixture = watchFixture({
+      refreshHandoff: async () => {
+        attempts += 1;
+        throw failure;
+      },
+      retryClaim: async () => new Promise<void>(() => undefined),
+    });
+    fixture.watch.start();
+    await vi.waitFor(() => expect(attempts).toBeGreaterThan(1));
+    expect(warning).toHaveBeenCalledTimes(1);
+    expect(warning).toHaveBeenCalledWith(
+      '[RemoteWindowWatch] Forge remote could not refresh the handoff state: handoff state unreadable (EACCES)',
+    );
+    fixture.watch.dispose();
+  });
+
   it('retries the claim while a handoff is pending and this window is not serving', async () => {
     const calls: AbortSignal[] = [];
     const fixture = watchFixture({

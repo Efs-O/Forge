@@ -7,6 +7,10 @@ import type { ForgeConfig } from '../config/types';
 import { resolveRequestModel } from '../config/ConfigResolver';
 import { perSlotContext } from '../util/contextBudget';
 import { sessionsDirectory } from '../sidebar/conversation/SessionLogger';
+import { getLogger } from '../util/logger';
+import { describeError } from '../util/describeError';
+
+const log = getLogger();
 
 export const controlStatsSchema = z.object({
   forge_version: z.string(),
@@ -94,6 +98,8 @@ export interface ControlStatsOptions {
   now: () => number;
   contextLimitFor: (model: string) => number | null;
   forgeVersion: string;
+  /** Filesystem stat reader; injectable so a disappearing or denied candidate can be tested. */
+  statSync?: (filePath: string) => fs.Stats;
 }
 
 function localDay(epochMs: number): string {
@@ -407,12 +413,14 @@ export class ControlStatsBuilder {
       if (!name.endsWith('.jsonl')) continue;
       const filePath = path.join(this.options.sessionsDir, name);
       try {
-        const stat = fs.statSync(filePath);
+        const stat = this.options.statSync?.(filePath) ?? fs.statSync(filePath);
         if (!stat.isFile() || localDay(stat.mtimeMs) !== day) continue;
         files.push({ path: filePath, size: stat.size, mtimeMs: stat.mtimeMs });
-      } catch {
-        // A disappearing or unreadable candidate is counted by the read path
-        // only when it was successfully identified as today's file.
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException).code !== 'ENOENT') {
+          log.warn(`[controlStats] could not stat session log ${filePath}: ${describeError(err)}`);
+        }
+        // ENOENT means the candidate disappeared before it could be read; it is no longer counted.
       }
     }
     return files;
