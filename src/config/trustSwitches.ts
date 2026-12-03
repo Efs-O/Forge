@@ -1,28 +1,7 @@
-/**
- * The trust switches a fresh install asks for — the one place their labels,
- * their Step 0 question and the config keys they turn on are written down.
- *
- * These ship off in the starter configs (`StarterConfig.ts`, `config/starter/*.yaml`),
- * and setup asks for each one and enables only what the user picks. A switch
- * marked `defaultOn` ships `true`
- * and setup writes `false` only when the user was offered it and left it
- * unticked. `control_server` is not here: it stays on, loopback-only and
- * token-protected, because the setup checks themselves use it.
- *
- * `question` is which Step 0 question the switch is offered in (3 coding
- * agents, 4 PC control, 5 file actions). `configKeys` are dotted paths inside
- * the Forge config; `crossSessionInbound` and `globalNote` are absent because
- * they are not config keys — they write `~/.claude/settings.json` and
- * `~/.claude/CLAUDE.md`.
- *
- * `wizardSwitchQuestions` and `applyTrustPicks` are the same questions for the
- * fallback wizard (`src/sidebar/FirstRunWizard.ts`, for a user with no coding
- * agent): the same wording, the same keys, minus the switches no config file
- * can hold. `test/unit/TrustSwitches.test.ts` pins this table whole, checks every key in
- * `STARTER_OFF_KEYS` really is false in every starter, checks every `defaultOn`
- * switch reads `true` there, and checks each
- * `- **label**: description` line appears verbatim in `AI_SETUP.md`, so the
- * guide and the data cannot drift apart.
+/** Canonical fresh-install trust switches: labels, setup questions, and config
+ * keys. Setup enables only selected switches; `defaultOn` controls starter
+ * values. `control_server` remains loopback-only and token-protected. Non-config
+ * switches target user files; the fallback wizard reuses these questions.
  */
 import type { ForgeConfig } from './types';
 

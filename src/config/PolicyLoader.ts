@@ -13,34 +13,11 @@ import {
 import { ENGINE_EXEC_FIELDS } from './engineSchema';
 import { validateRuleKey, type ApprovalKeyContext } from '../approval/approvalKey';
 
-/**
- * Reading and checking `~/.forge/policy.yaml` — the owner's file, beside the
- * session logs, the jobs and the skills, NOT beside `config.yaml`. It is
- * machine-wide on purpose: a policy file inside a workspace is inside an agent's
- * reach, and the whole point of the split is that an agent cannot widen its own
- * permissions by editing a file it can also write.
- *
- * Enforcement turns on with the file. While `~/.forge/policy.yaml` does not exist
- * the pair loads exactly as phase 2 left it: `config.yaml` may hold any policy key,
- * because there is nowhere else for it to live, and `ownerPaths.ts` keeps that file
- * owner-only for the same reason. Once the file exists — whether the owner ran the
- * migration or made it by hand — `config.yaml` may not hold a policy key, may not
- * name a program Forge runs, and may not point a model at a host the owner did not
- * allow, because from that moment an agent can edit `config.yaml`. The gate is the
- * file and not a flag, because the file is the fact that matters: the guards can
- * only leave `config.yaml` once there is somewhere else for them to live. It fails
- * closed — delete policy.yaml and the owner-only wall on config.yaml is back.
- *
- * Two rules hold in both states. A key in BOTH files is an error naming it, never a
- * merge: which copy wins would otherwise be decided by the order the loader happens
- * to read them in, and a stale copy in one file could quietly out-veto the owner's
- * edit in the other; that is also the rule that makes a migration interrupted
- * between its two writes safe to leave sitting. And policy.yaml may not hold a
- * config.yaml-only key (`assertPolicyKeys`), which the merged schema would otherwise
- * accept as if the agent could not edit it.
- *
- * vscode-free: `loadConfig` is used from plain node in tests and by the remote
- * runtime, and a policy file must parse the same way in both.
+/** Reads and validates the machine-wide owner policy at `~/.forge/policy.yaml`.
+ * Its presence activates enforcement: policy keys/programs are rejected from
+ * `config.yaml`; deleting it restores the owner-only config guard. Duplicate
+ * keys across files and config-only keys in policy are errors, never merges.
+ * Kept VS Code-free for node callers.
  */
 
 /** The file name, so `ConfigWriter` can tell the two files apart by name. */

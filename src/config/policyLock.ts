@@ -2,48 +2,10 @@ import * as cp from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
 
-/**
- * `Forge: Lock policy.yaml` and `Forge: Unlock policy.yaml` — the owner's switch on
- * the file that says what an agent may do.
- *
- * From phase 3 an agent can edit `config.yaml`, and `ConfigLoader` refuses the policy
- * keys and the program names if they come back. Those keys now live in
- * `~/.forge/policy.yaml`, and this lock is what keeps Forge's own writers from editing
- * them while a feature is running — a llama.cpp install, `/chatMode`, a remote toggle
- * — and what closes the `setx` route that would otherwise point the next start at a
- * policy file inside a workspace.
- *
- * What the lock DOES and does NOT do, because the toast, `/config`, the README and
- * `docs/COMMANDS.md` all have to say it the same way:
- *
- * - It stops Forge's own writers being used as a proxy for the agent: every feature
- *   that edits a policy key asks `policyFileIsLocked` first and refuses.
- * - It stops accidental edits — the owner's blunt write, and any in-place write.
- * - It does NOT stop a process running as this user. The owner of a file can always
- *   rewrite its permissions (`icacls … /reset`, which is what `unlockPolicyFile`
- *   runs, needs no elevation), and `~/.forge` grants this user "delete child", so a
- *   script can rename a new file over the locked one: measured in
- *   `test/integration/PolicyLockFile.test.ts`, which pins that a locked file is
- *   still rename-replaceable on Windows. Against the agent, the owner-only argument
- *   guard in `src/tools/ownerPaths.ts` is the only thing in the way, and a script
- *   that computes the path at run time gets past even that.
- *
- * The real wall — an elevated, owner-run move of the file into a folder owned by
- * Administrators that the user cannot delete from — is proposal P4 in
- * `docs/plans/SECURITY_SIMPLIFICATION_PLAN.md` §4, left for the owner and NOT built
- * here, so no phase 4 code may assume the lock covers replacement or an ACL change.
- *
- * The commands are the owner's and Forge never runs either on its own: a lock the
- * protected code could set could also be undone by it, which is the point of locking.
- * `docs/plans/SECURITY_SIMPLIFICATION_PLAN.md` §4 keeps the rule: create = the lock
- * command, delete = the unlock command, "pause" = unlock, and the state lives on the
- * file, not in memory, so a crash or a window death cannot leave Forge believing
- * something the file contradicts. Every report here is read back FROM the file after
- * the change, and the writability half is measured by opening the file the way the
- * next Forge write would, not by trusting `icacls`'s text or the read-only attribute.
- *
- * vscode-free: the commands live in `nativeCommands.ts`, but the state is useful to
- * plain node (tests, the remote runtime) and must not need an editor to answer.
+/** Lock/unlock `~/.forge/policy.yaml` so Forge writers refuse edits while locked.
+ * This guards Forge writes, not same-user processes: they can change permissions
+ * or replace the file through its parent. Commands are owner-run; state comes from
+ * disk and writability is verified by opening the file. Kept VS Code-free.
  */
 
 export type PolicyLockState = 'absent' | 'locked' | 'unlocked';
@@ -291,36 +253,11 @@ export function policyLockSentence(report: PolicyLockReport): string {
   );
 }
 
-/**
- * `Forge: Lock policy.yaml`: read-only for this user, so an in-place write is refused
- * and only an elevated prompt (Administrators) or SYSTEM can write the file in place.
- *
- * `icacls <file> /inheritance:r /grant:r *<sid>:R /grant:r *S-1-5-32-544:F
- * /grant:r *S-1-5-18:F /deny *<sid>:(DE)` — the plan's command, with two changes
- * that were measured rather than assumed.
- *
- * The user is spelled as a SID for the reason in `currentUserAccount`. The
- * `/deny …(DE)` is the one the plan did not have, and it is what makes the lock
- * real: an owner has DELETE on their own file implicitly, so a grant of read alone
- * does not stop them replacing it. Measured on this machine, without the deny ACE
- * `fs.renameSync` and Forge's own atomic writer SUCCEEDED over a "read-only"
- * policy.yaml, while `Set-Content` failed — so the lock would have stopped the
- * blunt write and let the sneaky one through, which is the same hole as an agent
- * writing a new file into `~/.forge` and moving it over the top. With the deny ACE,
- * deleting or moving THIS file fails for this user, read still works, and Administrators
- * and SYSTEM keep full control, so an elevated prompt is the way back, as planned.
- *
- * It is not the whole story, and the comment used to overstate it: the deny entry
- * covers the file itself, not a replacement. A rename of some other file INTO this
- * folder over the locked one still succeeds on Windows, because the parent's "delete
- * child" grant outranks the child's own entry — `test/integration/PolicyLockFile.test.ts`
- * measures it, and it is why `policyFileIsLocked` is asked before every Forge write
- * instead of trusting the ACL to stop `writeFileAtomicSync`.
- *
- * `/inheritance:r` is what removes the folder's "modify" grant; without it the
- * inherited entry would still let this user write, and the lock would report success
- * while doing nothing. On a POSIX file system the same effect is the write bits:
- * `chmod` them off, and the owner's tools and Forge alike are refused.
+/** Lock for the current user: grant read, deny delete/write, and retain full
+ * control for Administrators and SYSTEM. The deny protects this file, not a
+ * replacement through its parent, so Forge writers must also check
+ * `policyFileIsLocked`. Remove inherited write grants; on POSIX clear write bits.
+ * Verify actual writability instead of trusting ACL text.
  */
 export function lockPolicyFile(policyPath: string, deps: PolicyLockDeps = {}): PolicyLockReport {
   requireExisting(policyPath);
