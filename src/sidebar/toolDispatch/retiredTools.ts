@@ -136,15 +136,8 @@ function firstWordToolName(
   return hits.length === 1 ? hits[0]?.function.name : undefined;
 }
 
-/**
- * What the model is told when it calls a tool that is not there.
- *
- * Kept beside `retiredToolResult` because both answer the same question — "this
- * name is not a tool you can call, so what should the model do instead?" — and a
- * model that gets a bare `unknown tool` goes hunting for a workaround. When
- * exactly one live tool starts with the name it typed, that is the answer; when
- * the tool sits behind an unloaded group, the row has to say how to get it, or
- * the model retries the same blind call.
+/** Explain unavailable tools with the unique live alternative or the steps to load its group.
+ * Avoid a bare `unknown tool` that invites blind retries.
  */
 export function unknownToolResult(
   name: string,

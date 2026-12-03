@@ -6,15 +6,8 @@ import { isExistingDirectory } from './callDiffBase';
 import type { CheckpointSession } from '../../checkpoint/CheckpointStack';
 import type { RecordedFileDiff } from './toolDispatchTypes';
 
-/**
- * The card showing this call's change for ONE file, built from the pre-call
- * snapshot the checkpoint stack holds.
- *
- * It lives here rather than inside `ToolDispatch.ts` because that file sits at
- * the eslint `max-lines` cap and Phase 1 of `docs/plans/EVENT_REMINDERS_PLAN.md`
- * needs room in it; the behaviour is unchanged. The base is `callBase` (the
- * content just before this call, `callDiffBase.ts`), not the turn checkpoint, so
- * a second edit in one turn shows its own diff rather than the whole turn's.
+/** Build a one-file change card from its pre-call snapshot, not the turn checkpoint.
+ * Each call's card shows only that call's edits.
  */
 export function postFileDiff(
   /** Where the card goes: `ToolDispatch`'s own `post`, or the buffered one a

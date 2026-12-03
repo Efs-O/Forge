@@ -48,18 +48,8 @@ export function invalidJsonAdvice(raw: string, parserMessage: string): string {
   return 'Resend the arguments as one complete JSON object.';
 }
 
-/**
- * A tool-call argument value that holds a whole parameter block: the engine's
- * tool-call parser folded a second `<parameter=NAME>` block into this value
- * instead of ending the call, so what reached the tool is not what was meant.
- *
- * Only positional shapes are matched. A lone markup token inside a value is
- * usually content the model was asked to write — Forge's own sources quote
- * these tags — so a bare substring test would refuse legitimate edits. Every
- * shape here is one a value only takes by leaking: a closing tag immediately
- * followed by an opening one, a value that begins with an opening tag, a value
- * that ends on a closing tag while holding an opening one, or a newline-then
- * opening tag naming one of this tool's own parameters.
+/** Detect leaked `<parameter=NAME>` blocks only in boundary positions, never by substring alone.
+ * A lone markup token may be legitimate file content requested by the user.
  */
 export function markupLeakInArgs(
   name: string,
