@@ -1,12 +1,5 @@
-/**
- * Single owner for inspecting and replacing `image_url` content parts.
- *
- * Images leave a conversation for three unrelated reasons, and the note left
- * behind must say which one — a model told "the image is gone" when the image is
- * in fact still in the transcript will contradict what the user can see, and a
- * model told nothing at all will confabulate a description that nothing can
- * refute. Every replacement in Forge goes through `stripImageParts` so the three
- * cases cannot drift apart.
+/** Own inspection and replacement of `image_url` parts so every removal has the correct explanation.
+ * Distinguish missing, unsupported, expired, and summarized images.
  */
 
 import type { ChatMessage, ContentPart } from '../llm/types';
@@ -38,17 +31,8 @@ const USER_IMAGE_DROPPED_NOTE =
   '[The user attached an image here. It was not retained across the reload and is NOT ' +
   'visible to you now. Ask the user to re-attach it before describing it.]';
 
-/**
- * Why the image is not in the message any more.
- *
- * - `persist`   the pixels are genuinely gone (never written to workspaceState).
- * - `no-vision` the image still exists in the transcript; the ACTIVE model just
- *               has no projector. Needs the model name to be actionable.
- * - `aged-out`  dropped from the model-facing copy to reclaim context. It is
- *               recoverable — say how.
- * - `summarized` the compaction summarizer's copy: the image exists, but the
- *               summary turn is text-only. The summary should record that it
- *               existed, never what it showed.
+/** Explain image absence: `persist` is gone, `no-vision` lacks a projector, `aged-out` is recoverable,
+ * and `summarized` means text-only compaction. Never claim what a summarized image showed.
  */
 export type ImageStripOptions =
   | { reason: 'persist' }
@@ -190,17 +174,8 @@ export function textWithImageNotes(
     .join('\n');
 }
 
-/**
- * Drop images the conversation has moved past, keeping the recent ones.
- *
- * Retention counts **subsequent user messages**, not assistant/tool protocol
- * messages: a tool-heavy round would otherwise evict an image the user attached
- * one prompt ago. `0` keeps an image for the whole user turn that introduced it
- * and removes it on the next user prompt, so the newest image is never removed
- * from the turn in which it arrived.
- *
- * `undefined` retention means the feature is off — today's behaviour, and the
- * default. There is no implicit numeric fallback.
+/** Drop images after the configured number of subsequent user messages, not assistant/tool messages.
+ * `0` retains through the introducing turn; `undefined` disables retention with no numeric fallback.
  */
 export function ageOutImageParts(
   messages: ChatMessage[],

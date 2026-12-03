@@ -1,23 +1,7 @@
-/**
- * The gate record: one `gate` row in the session transcript for every approval
- * card and every guard refusal.
- *
- * It makes approval cards and guard refusals visible in session logs for later review.
- *
- * Two sources, one row shape, deliberately:
- * - `GateEventLog` is a `ToolApprovalSink`, so it sees the cards the queue
- *   already emits — no new approval state, no new timer, and it disappears when
- *   the sink is disposed.
- * - `classifyGateRefusal` reads a tool result's text, because a guard refusal
- *   never reaches the approval queue at all: it is thrown inside the tool and
- *   comes back as the tool's result. Reading it here means one recording point
- *   instead of one per guard, so a guard added next month is recorded too.
- *   Classification is for the record only — nothing about behaviour depends on
- *   it, and a missed signature loses a row, not a wall.
- *
- * Rows written by an older Forge stay readable: a log reader takes every line
- * as an opaque record (`sessionLogRows.ts`), so a `kind` it no longer writes
- * is a row it does not understand, never a parse failure.
+/** Write one transcript gate row for each approval card and guard refusal.
+ * Cards arrive through `ToolApprovalSink`; tool-result classification records refusals
+ * in one place. Classification affects logging only, never the guard outcome.
+ * Readers treat unknown historical row kinds as opaque records.
  */
 import { SECRET_TAINT_REFUSAL_REASON } from './approval/toolApprovalOutcome';
 import type {

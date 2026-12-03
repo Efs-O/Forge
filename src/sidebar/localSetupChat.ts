@@ -1,17 +1,5 @@
-/**
- * The chat that walks the post-wizard steps only the human can do.
- *
- * Two of the wizard's Q6 extras end in work no code can finish: Telegram needs
- * @BotFather, a pairing code typed into a bot and an authenticator; the other
- * computer needs a Tailscale sign-in on each machine. The wizard cannot walk
- * them, because it runs with **no config loaded** — there is no model to answer
- * and no chat to answer in. So the wizard leaves a one-shot marker in
- * `context.globalState`, and the next activation — which by definition has a
- * loaded config and a sidebar host — consumes it and opens one chat.
- *
- * No `vscode` import: the memento and host slices this needs are declared as
- * interfaces, so `test/unit/LocalSetupChat.test.ts` runs the whole thing
- * without an extension host.
+/** Continue first-run steps that require human action after the wizard has configured a model.
+ * The wizard writes a one-shot global-state marker; activation consumes it and opens one chat.
  */
 import type { WizardExtra } from './wizardExtras';
 import type { ForgeHostFacade } from './ForgeHostFacade';

@@ -1,14 +1,5 @@
-/**
- * The one projection from a stored conversation to the summary a host caller
- * sees (`ForgeConversationSummary` in `ForgeHostFacade.ts`).
- *
- * Split out because `ForgeHostFacade.ts` sits at its 500-line stop and this is
- * field-by-field projection with no behaviour: the facade keeps the behaviour.
- *
- * `titleSource` is part of the summary because the daily retitle job runs
- * outside the sidebar and a summary is the only view of a chat it has: which
- * chats may be renamed is decided from this field
- * (`src/jobs/retitleCandidates.ts`).
+/** Project a stored conversation into the host-facing summary.
+ * Include `titleSource` so external retitle jobs can determine rename eligibility.
  */
 import type { ConversationRuntime } from './conversation/sessionTypes';
 import type { ForgeConversationSummary } from './ForgeHostFacade';

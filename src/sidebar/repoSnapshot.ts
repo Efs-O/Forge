@@ -48,18 +48,8 @@ function statusLines(status: string): string {
   return `${shown.join('\n')}${more}`;
 }
 
-/**
- * The working tree as git sees it, for a resumed agent to check its own ledger
- * against without spending a tool call.
- *
- * `git diff --stat` alone is NOT repo state: it reports unstaged changes to
- * tracked files and silently omits both staged changes and untracked files. An
- * agent that had just created and staged three files would read an empty diff
- * and conclude nothing happened — the exact failure this block exists to
- * prevent. So all three views are captured and each is labelled for what it is.
- *
- * Returns '' on any failure. A missing block costs the agent one verification
- * round; a throw here would lose the whole summary.
+/** Return labeled staged, unstaged, and untracked views; `git diff --stat` alone misses two of them.
+ * Return an empty string on failure so snapshot errors do not discard the whole summary.
  */
 export async function snapshotRepoState(): Promise<string> {
   try {

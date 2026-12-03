@@ -1,12 +1,5 @@
-/**
- * What happens to a request once its conversation chain is reserved: the turn
- * loop and its session-log rows, continuations, the fate of undelivered tells,
- * and the end-of-turn wake. `SendPipeline` owns admission — whether a send may
- * start at all; this module owns running it.
- *
- * Split out of `SendPipeline`. Every guard here exists because a second turn on
- * a conversation that is still streaming corrupts its transcript, and because a
- * tell the user typed during a turn must never be stranded in the inbox.
+/** Execute an admitted request, including turn logging, continuations, tell settlement, and wake.
+ * Keep the single-turn guard and ensure user tells are never stranded.
  */
 
 import type { AttachmentData } from './messageBridge';

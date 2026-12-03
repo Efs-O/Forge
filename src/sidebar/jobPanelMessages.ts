@@ -1,16 +1,7 @@
 import type { JobPanelMeta } from '../jobs/jobPanelSnapshot';
 
-/**
- * The wire shapes for the sessions panel's Jobs section. Kept out of
- * `messageBridge.ts` the way `conversationMessages.ts` and `openMessages.ts`
- * are: the bridge sits at this repo's 500-line gate, and the bridge stays the
- * single import for message shapes by re-exporting these.
- *
- * Panel-scoped, not conversation-scoped: `panelId` is the webview's open-panel
- * generation. The host stamps every snapshot with the generation it was opened
- * for, and the webview drops snapshots and acknowledgements from any other —
- * a close/reopen race cannot make a stale jobs list paint over a fresh panel,
- * and a stale `openJob` click cannot navigate after the panel was replaced.
+/** Wire shapes for the sessions panel's Jobs section, re-exported by the message bridge.
+ * Scope snapshots and acknowledgements to `panelId` so replaced panels discard stale messages.
  */
 export type { JobPanelMeta };
 

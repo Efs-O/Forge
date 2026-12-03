@@ -1,18 +1,5 @@
-/**
- * Where a chat's Clanker mode lives: one field on the conversation record
- * (`conversation.clanker`), not a window-wide key, because the mode is a property of
- * one conversation. It used to be `workspaceState['forge.clankerMode']`, which meant
- * arming one chat armed every tab in the window — including a tab that had taken in
- * a page its owner never approved — and the owner could not see which chat was armed
- * without reading every banner. The key is cleared once at startup so a value set by
- * an older Forge does not linger in the workspace.
- *
- * The queue (`ToolApprovalService.ts`) is still the sole writer and the one that
- * announces, but it reads and writes through the pair this module builds, so the
- * record is the only copy that has to be right: a tab restored from the archive
- * mid-window keeps the mode its owner armed because the flag travels with its record,
- * and a window reload is not a reset for the same reason. Every chat starts off,
- * because a record written before this field exists has none.
+/** Store Clanker mode on each conversation record so it is isolated and survives reloads.
+ * The approval queue is the sole writer; records without the field start disabled.
  */
 import type { ForgeConfig } from '../config/types';
 import type { ConversationRuntime } from './conversation/sessionTypes';

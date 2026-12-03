@@ -1,12 +1,5 @@
-/**
- * The history panel's size: the shared half — the shape, the bounds, the clamps,
- * and the webview's one message about it.
- *
- * Deliberately dependency-free, because the webview imports it: a value import
- * here pulls its whole import graph into the sidebar bundle, and the store half
- * below needs `zod` and the Forge log channel, which the webview has neither.
- * The host reads this file to validate what it stores; the webview reads it to
- * apply what it stored. Neither invents its own numbers.
+/** Shared history-panel size shape, bounds, clamps, and webview message; keep dependency-free.
+ * Host validation and webview sizing read the same values.
  */
 
 /** The key's shape. Pixels, integers, chosen by a person dragging a grip. */

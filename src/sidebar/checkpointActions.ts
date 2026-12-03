@@ -1,12 +1,5 @@
-/**
- * The checkpoint bar's actions — Review, Undo, Keep — and what Undo tells the
- * model afterwards.
- *
- * Split out of `SidebarProvider` because the provider is the wiring file: these
- * actions reach the checkpoint stack, the code lens and the transcript, none of
- * which the provider owns. `SidebarProvider` keeps one-line methods of the same
- * names, so every caller (the webview router, `/undo`, the code lens) is
- * unchanged.
+/** Handle checkpoint bar actions and the model-facing notice after Undo.
+ * `SidebarProvider` exposes these through its existing methods.
  */
 
 import type { CheckpointStack } from '../checkpoint/CheckpointStack';

@@ -20,18 +20,8 @@ export interface ChatAttachmentSaveResult {
   failures: ChatAttachmentSaveFailure[];
 }
 
-/**
- * On-disk home for the files a prompt carried, so the transcript can show them.
- *
- * The transcript cannot hold the pixels itself: `slimPersistMessages` strips
- * image parts precisely so base64 never reaches `workspaceState`. What survives
- * a reload is therefore a reference — name, type, size and a path under this
- * root — and the webview loads the bytes back through a webview URI.
- *
- * globalStorage rather than the workspace: an image pasted into a chat is not
- * project content, and writing it into the user's repo would put it in front of
- * `git status`. `.forge/remote-inbox` (RemoteAttachmentStore) stays where it is;
- * it holds a transport's inbox, not a transcript's history.
+/** Store attachment bytes outside the transcript; persistence keeps only metadata and a path.
+ * Use global storage because chat images are not workspace project content.
  */
 
 const EXTENSIONS: Record<string, string> = {

@@ -1,17 +1,5 @@
-/**
- * Publishes how full the model's context window is: the sidebar bar, the
- * HalluMeter bridge file, the 85% warning, and the auto-compact trigger.
- *
- * Split out of `SidebarProvider`. All of it hangs off one number, and all of it
- * has to agree about which conversation and which model that number describes.
- *
- * That number is `reportedContextTokens(conv)` — prompt + completion as the
- * inference server counted them. This used to fall back to a chars-per-token
- * estimate of the transcript whenever an exact figure was missing, which meant
- * the bar, the bridge, and the compaction trigger could all be acting on a
- * guess whose known residual error was the whole system prompt. Before the
- * first response there is no measurement, so `used` is 0 and the bar reads
- * `0 / max`; it is never backfilled with an approximation.
+/** Publish exact reported context usage to the sidebar, bridge, warning, and auto-compact trigger.
+ * Before the first server measurement, report zero; never substitute a transcript estimate.
  */
 
 import * as fs from 'fs';

@@ -75,15 +75,8 @@ interface GenerationStartedMsg {
   type: 'generationStarted';
   conversationId?: string;
 }
-/**
- * A prompt this webview did NOT type: one sent from a paired chat, or by a VS
- * Code command.
- *
- * The user bubble is normally drawn by the webview from its own USER_SEND, so a
- * remote prompt used to start a turn with nothing above it. `sessionSync` could
- * not repair that either -- it deliberately keeps the local transcript for a
- * conversation that is streaming, which is exactly the state a remote turn is
- * in from the moment it is admitted.
+/** Prompt admitted from a paired chat or VS Code command rather than local webview input.
+ * Persist its user bubble before streaming; session sync preserves local streaming transcripts.
  */
 interface UserPromptMsg {
   type: 'userPrompt';

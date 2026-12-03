@@ -1,16 +1,5 @@
-/**
- * The optional extras the fallback first-run wizard offers after the trust
- * switches: Q6 of `docs/plans/FIRST_RUN_QUESTIONNAIRE.md`, in its order and
- * words. "Daily chat retitle" is not here yet — it needs a job created after
- * the reload, which this wizard cannot do before one.
- *
- * `search` and `remote` are policy keys: an agent's `edit_file` is refused on
- * them (`src/config/policySchema.ts`, `ownerPaths.ts`), so the setup agent can
- * only show the owner the YAML to paste. The wizard is the owner's own UI, so
- * it writes those blocks itself.
- *
- * No `vscode` import: the module is data plus plain object copies, so
- * `test/unit/WizardExtras.test.ts` runs it without an extension host.
+/** Data for optional first-run extras after the trust switches.
+ * The wizard writes `search` and `remote` policy blocks because agent edits are refused there.
  */
 import { NetPermissionSchema } from '../config/permissionsSchema';
 import { RemoteConfigSchema } from '../config/remoteSchema';

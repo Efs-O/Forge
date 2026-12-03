@@ -1,19 +1,5 @@
-/**
- * The history panel's stored size: the host half — one `globalState` key, one
- * schema, and the two operations the host performs on it.
- *
- * `globalState`, not `workspaceState`, because the size belongs to the person
- * who sized it: every window on this machine should open the panel the same
- * width and height, and a second window has no way to learn the size except by
- * reading the key back. It is the panel's only stored preference, so this file
- * is the whole of its persistence — read, validate, store, forget. The shape
- * and the bounds live in `historyPanelSize.ts`, which the webview also reads;
- * this one is host-only, because it needs `zod` and the Forge log channel.
- *
- * The host validates what the webview sends and stores what it validated. A
- * stored value it cannot use is deleted rather than left to fail on every load,
- * and the line that says so names the key, so a hand-edited state database is
- * findable from the log alone.
+/** Persist the history panel size in global state so all windows share it.
+ * Validate webview values before storing; delete invalid persisted values and log the key.
  */
 import { z } from 'zod';
 import type * as vscode from 'vscode';

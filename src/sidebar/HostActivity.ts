@@ -1,13 +1,5 @@
-/**
- * Host-originated news worth telling a paired remote chat about.
- *
- * Forge's outbound surface used to be three hooks — compaction, notify_user,
- * and streamed progress — so anything else the window did (unloading a model,
- * restarting the backend, finishing a turn nobody asked for from a chat) left
- * the window silently. This is the fourth, and it is deliberately one event
- * rather than one per action: every case is "the host did something and nobody
- * outside heard", and a hook per verb would multiply the wiring without
- * telling a transport anything more.
+/** Host-originated events that a paired remote chat should hear about.
+ * Use one event for host actions not covered by compaction, notify_user, or streamed progress.
  */
 export interface HostActivityEvent {
   /** Ready to send. The host phrases it; transports do not compose text. */
@@ -19,18 +11,8 @@ export interface HostActivityEvent {
    * conversation would skip a paired chat bound to a different one.
    */
   conversationId?: string;
-  /**
-   * Everything unkinded is a state change the user asked nothing about, so it
-   * rides `/notify` with compaction and notify_user. Without the distinction,
-   * muting the answers would also mute "chat cleared", which is not what
-   * either switch means.
-   *
-   * `turn` marks the echo of a finished answer; `failure` marks a turn that
-   * ended without one. Both concern a single turn, and both can duplicate
-   * something a chat already saw, so each declines when a remote progress
-   * message already owns that turn. They differ in what silences them:
-   * `/mirror off` is about not wanting answers repeated, and must never
-   * suppress the news that the work stopped.
+  /** Untyped state changes follow `/notify`; muting answer echoes must not hide events like chat cleared.
+   * Turn and failure echoes defer to remote progress; `/mirror off` suppresses answers, not failures.
    */
   kind?: 'turn' | 'failure' | 'prompt';
   /** This activity opens the agent-originated answer sequence; skip progress edits for that turn. */

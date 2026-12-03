@@ -9,17 +9,8 @@
 export const PLAN_STATUSES = ['pending', 'active', 'done'] as const;
 export type PlanStatus = (typeof PLAN_STATUSES)[number];
 
-/**
- * Statuses a model writes that mean a canonical one: accepted at the door and
- * stored as the canonical spelling.
- *
- * Accept only the explicit aliases; this is not a synonym table, so `doing`,
- * `ongoing` and `complete` still get the refusal that names the three, because a
- * word the model invented is a guess about which state it meant, and a ledger
- * that silently maps a guess is a ledger no reader can trust.
- *
- * The alias is repaired here rather than carried downstream, so `renderPlan`, the
- * webview, `isPlanFinished` and every saved record see only the three.
+/** Accept only explicit status aliases and store canonical spellings.
+ * Refuse unknown synonyms; every downstream reader sees only the three canonical states.
  */
 export const PLAN_STATUS_ALIASES: Partial<Record<string, PlanStatus>> = {
   in_progress: 'active',

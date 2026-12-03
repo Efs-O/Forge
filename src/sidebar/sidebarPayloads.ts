@@ -45,13 +45,7 @@ export function modelsMessageFor(
   return buildModelsMessage(config, pool, active?.active_model ?? config.active_model);
 }
 
-/**
- * The model list and current selection for the picker.
- *
- * Must follow every change of active conversation: `sessionSync` carries no
- * model, and the webview's selection is only ever set from this message, so a
- * tab switch used to leave the header showing the previous tab's model while
- * the host had already switched to this tab's.
+/** Publish the model list and active selection; session sync does not carry a model.
  */
 /** Residency the pool can speak to. Remote routes get `undefined` — see
  *  `ModelEntry.residency`. */
@@ -102,16 +96,8 @@ export function buildModelsMessage(
   };
 }
 
-/**
- * Tabs, history and slimmed transcripts — everything the webview redraws from.
- *
- * Transcripts are limited to what the webview can render this instant: the
- * active tab, plus anything streaming (a background turn still has to reconcile
- * its tool rows). Shipping all 52 conversations, as this did, is what made a tab
- * switch cost 1–2 s — see `docs/plans/SIDEBAR_SWITCH_LATENCY_PLAN.md`. The
- * active id is always in the set, so the webview can never be told to show a
- * tab it has no rows for; it treats `messagesById` as a partial update and
- * caches the rest, so an absent id means "unchanged", never "empty".
+/** Build the webview payload from the active tab and streaming conversations only.
+ * Preserve active rows; absent `messagesById` entries mean unchanged, not empty.
  */
 export function buildSessionSyncMessage(
   sidebar: SidebarRuntime,

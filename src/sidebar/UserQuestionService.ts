@@ -37,16 +37,8 @@ export interface UserQuestionResult {
 export interface UserQuestionSink {
   asked(event: UserQuestionRequestEvent): void;
   answered(event: UserQuestionAnsweredEvent): void;
-  /**
-   * Whether this sink is rendering the question in front of the user AT THE
-   * MACHINE right now -- the sidebar webview, in practice.
-   *
-   * When one says yes, the VS Code input box is not raised at all. The box was
-   * the original and only local surface, which is why a multiple-choice
-   * question opened the command palette's quick pick over the editor instead of
-   * appearing in the sidebar where the rest of the turn is. It stays as the
-   * fallback for a window whose sidebar view has never been resolved, so a
-   * question is never asked into a void.
+  /** True when a sink renders the question locally; in that case do not also raise a VS Code input box.
+   * Keep the input box as fallback until the sidebar view is resolved.
    */
   presentsLocally?(): boolean;
 }

@@ -73,19 +73,8 @@ export function createWebviewSendAction(
   };
 }
 
-/**
- * Echo a turn's outcome — answer or failure — to the chats bound to it.
- *
- * Decorates `onGenerationFinished` the way wireSessionTimer does, for the same
- * reason: the event already fires at exactly the right moment and carries the
- * conversationId, so the alternative is a second event firing beside it.
- *
- * This fires for EVERY turn, including ones a remote chat asked for.
- * De-duplication is not attempted here on purpose — the fact that decides it
- * is "does a remote progress message already own this turn", which only
- * RemoteAgentProgress knows. RemoteController.mirrorTurn asks it there.
- * Guessing at origin from this side would mean threading a flag through the
- * whole turn path to answer the same question worse.
+/** Echo every turn outcome to chats bound to its conversation.
+ * Remote progress owns de-duplication because only it knows whether progress already covered the turn.
  */
 export function wireTurnMirror(events: SidebarProviderEvents, deps: TurnMirrorWiring): void {
   // The turn's speed sums open and close with the turn, on the same events that
@@ -161,18 +150,8 @@ ${next}`,
   };
 }
 
-/**
- * The progress row a posted webview message should also produce, if any, so a
- * paired chat sees what the sidebar sees.
- *
- * Applied by decorating the provider's `post` rather than the emit sites, the
- * same technique `wireTurnMirror` uses on `onGenerationFinished`: notices are
- * raised from 12 places and mid-turn errors from 27, and threading a mirror
- * call through each would leave the next new one silent by default.
- *
- * Only *addressed* messages are mirrored. An unaddressed notice would have to be
- * attributed to the active tab, which is right in the webview and wrong here --
- * a background conversation's chat would be told about a turn not its own.
+/** Map posted webview messages to progress rows for paired chats.
+ * Mirror only addressed messages; never attribute background events to the active tab.
  */
 export function statusRowProgress(
   msg: HostToWebview,

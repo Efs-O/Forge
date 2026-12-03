@@ -1,15 +1,5 @@
-/**
- * The contact-prompt capacity gate.
- *
- * A contact prompt must run on a model slot that is already loaded and ready,
- * and it must not allow PromptRun to cold-start or evict a model. The gate owns
- * the reservation counter so that two contact batches cannot both observe the
- * same free slot: the reservation is taken synchronously with the capacity
- * decision, before the async acquire.
- *
- * Extracted from `AgentLoop` (pure move — no behaviour change). The loop keeps
- * a thin `runContactPrompt`/`cancelContactPrompts` delegate so existing callers
- * (the sidebar facade) are unaffected.
+/** Reserve an already-loaded model slot for contact prompts; never cold-start or evict a model.
+ * Reserve synchronously with the capacity check so concurrent batches cannot claim one slot.
  */
 
 import type { ConversationRuntime } from './conversation/sessionTypes';

@@ -1,15 +1,5 @@
-/**
- * Builds the `WebviewActions` bundle `routeWebviewMessage` dispatches into.
- *
- * Split out of `SidebarProvider` for the 500-line `max-lines` stop: the provider
- * was at 495 and the Jobs section needed three more webview actions plus its own
- * lifecycle, which it could not fit. The provider keeps its methods; this file
- * names the hand-offs, and `webviewMessageRouter.ts` stays the single switch. A
- * new webview action now costs a capability here rather than provider lines.
- *
- * Every entry is a thunk over the provider's own subsystems, so nothing is
- * captured at construction time and a subsystem that is replaced later (the
- * sidebar session, the view) is read fresh on the message that needs it.
+/** Build the action bundle consumed by `routeWebviewMessage`.
+ * Entries are thunks so each message reads current provider subsystems.
  */
 import type { AgentLoop } from './AgentLoop';
 import type { ChatAttachmentStore } from './ChatAttachmentStore';

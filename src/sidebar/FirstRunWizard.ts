@@ -1,19 +1,6 @@
-/**
- * The fallback first-run wizard: the setup path for someone with no coding
- * agent installed, who therefore cannot run the `AI_SETUP.md` walkthrough.
- *
- * It gets one local model running and asks the same trust-switch questions
- * Step 0 asks, plus the Step 0 extras (Q6), so a wizard user can turn a switch
- * on without editing YAML: one pick over every GGUF and Ollama model it can
- * find, then (for a GGUF) which `llama-server` to run, then the questions, then
- * a check of the file it wrote and the engine it configured before the reload
- * is offered.
- *
- * The config always goes to Forge's global storage — the file `bootstrapConfig`
- * reads at activation (`src/extension.ts`), so one setup works in every folder.
- * Someone who wants a workspace config instead sets `forge.configFile`
- * themselves; the wizard no longer asks, because a workspace config is the one
- * thing a first run cannot get wrong on its own.
+/** Fallback setup wizard for users without an installed coding agent.
+ * Config is written to global storage so setup applies across workspace folders.
+ * It verifies the written config and selected engine before offering reload.
  */
 import * as vscode from 'vscode';
 import * as fs from 'fs';

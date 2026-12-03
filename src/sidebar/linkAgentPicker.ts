@@ -9,21 +9,9 @@ import {
 } from '../agentMesh/links/chatAgentLinks';
 import type { ForgeConfig } from '../config/types';
 
-/**
- * The chat header's 🔗 button and `/link`: after the kind is picked, list the
- * sessions of that kind that belong to this workspace folder, newest first, so
- * the owner picks a name instead of hunting for a session id. The raw-id path stays as the last
- * item, because a session this list cannot see — a past Claude transcript, or
- * one started in another folder — can still be linked by id.
- *
- * Only what each lister can really see is offered: Claude Code's own registry
- * of live interactive sessions (`readClaudeSessions`) and the Codex daemon's
- * live thread list (`CodexDiscovery`, the same source `codexThreadIsLive`
- * uses). Copilot has no lister, so it goes straight to the by-hand box.
- *
- * Out of scope on purpose: Claude sessions that are no longer running. Their
- * transcripts live under `~/.claude/projects` and would need a new reader;
- * such a session links itself the first time it messages Forge.
+/** List visible live sessions for `/link`, newest first, with raw-id entry as a fallback.
+ * Claude and Codex use their live registries; Copilot uses the manual entry path.
+ * Past Claude transcripts are not listed; a session can link itself by messaging Forge.
  */
 
 /** The last item of every list, whatever the listing found or failed to find. */

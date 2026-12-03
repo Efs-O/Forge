@@ -54,17 +54,8 @@ export interface PromptRunContext {
   post?: (message: HostToWebview) => void;
 }
 
-/**
- * Per-caller overrides. Every field is optional and every existing caller
- * passes none, so `/review`, `/initForge` and `commandHelpers` are unaffected.
- *
- * These exist because compaction needs a different request shape from the rest:
- * measured, not assumed — a minimal system prompt scored 1.00 written-file
- * recall against the agent persona's 0.81, with zero fabricated paths and no
- * run-to-run variance (docs/plans/COMPACTION_SUMMARIZER_REQUEST_PLAN.md).
- *
- * Compaction can choose low reasoning for this isolated request without
- * changing the model's normal coding effort.
+/** Optional per-caller request overrides; existing callers pass none.
+ * Compaction may choose a minimal prompt and low reasoning without changing normal coding effort.
  */
 export interface PromptRunOptions {
   /** Model to serve this run. Defaults to `config.active_model`. */

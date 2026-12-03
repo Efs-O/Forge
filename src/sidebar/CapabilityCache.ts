@@ -10,18 +10,8 @@ export type CapabilityProbe = (
   model?: ModelConfig,
 ) => Promise<RuntimeModelCapabilities>;
 
-/**
- * Per-model memo of the running backend's real capabilities, plus the
- * one-shot warning ledger that goes with it.
- *
- * Only a `runtime`-sourced answer is retained. `inspectRuntimeModelCapabilities`
- * degrades to name heuristics whenever `/props` is unreachable — which is
- * exactly what happens when the first turn of a session races the backend
- * coming up. A heuristic answer reports `likelySupportsThinking: null`, so
- * caching it would strand a thinking-capable model without its thinking kwargs
- * — and warn the user it "does not appear to support" them — for the rest of
- * the session, with no way back short of a config change. Evicting the
- * degraded entry costs one extra `/props` call on the next turn and self-heals.
+/** Cache only runtime-confirmed backend capabilities and their one-shot warnings.
+ * Do not retain degraded name-heuristic results; retry runtime inspection next turn.
  */
 export class CapabilityCache {
   private readonly entries = new Map<string, Promise<RuntimeModelCapabilities>>();

@@ -1,33 +1,8 @@
-/**
- * The sessions panel's Jobs section: the only place the sidebar reads the job
- * store, and the only thing that keeps an open panel current.
- *
- * Three sources feed one refresh path. Successful writes in this process arrive
- * through `JobStore.addLocalChangeListener` (the scheduler, `manage_jobs`, and
- * Telegram `/job` all write through `JobStore`, so none of them needs its own
- * panel callback); writes from another window arrive through `fs.watch` on the
- * three directories the store owns; and, while the panel is open, a 60 s pulse
- * re-reads on its own. All three land on the same reload, so a burst of writes
- * — a run row and the state patch that follows it — converges on a single
- * snapshot rather than two.
- *
- * The pulse is what keeps a card's "23h ago" honest: `formatWhen()` runs
- * host-side when the snapshot is built, so a row nothing writes to would keep
- * its time text frozen at whatever moment the last write happened, however
- * long the panel stayed open.
- *
- * **What cancels it:** `jobsPanelClosed` for the generation that opened it,
- * the sidebar view's own disposal, and `dispose()` at extension teardown each
- * release the store listener, all three watchers, the debounce timer, the
- * refresh pulse, and the in-flight read's right to publish (its guard below
- * fails once the panel is gone). Nothing here outlives an open panel.
- *
- * **What says this snapshot belongs to this panel:** the pair `(panelId, view)`.
- * `panelId` is the webview's open-panel generation and `view` is the exact
- * `WebviewView` that asked, so a close/reopen race, a window reload (which
- * resets the generation but hands back a new view), a second window, or a read
- * superseded by a newer one all drop the stale publish instead of painting an
- * older jobs list over a fresher one.
+/** Keep the sessions panel's Jobs section current through one shared refresh path.
+ * Local writes, filesystem watches, and the refresh pulse converge on one snapshot.
+ * Closing the panel or disposing its view/service releases listeners, timers, watches,
+ * and prevents in-flight reads from publishing.
+ * A snapshot applies only to its `(panelId, view)` pair; stale reads are discarded.
  */
 import * as fs from 'fs';
 import * as path from 'path';
@@ -163,15 +138,8 @@ export class JobsPanelBridge {
     this.release();
   }
 
-  /**
-   * Focus the job's chat. An `agent_task` whose `state.conversation_id` still
-   * resolves activates that chat — that is where its turn is streaming live, so
-   * clicking a Running row takes you to the turn rather than starting a second
-   * one. A stale id goes through `openDiscussChat`, which restores-or-creates
-   * and seeds, and refuses while a task run is in flight rather than
-   * double-turning a chat. A chat cap that is full is rethrown instead: the
-   * discuss path answers first with its own reason, and for a Running job that
-   * reason — "is running" — is not the one the user has to act on.
+  /** Focus an active job chat when its id resolves; otherwise restore/create through `openDiscussChat`.
+   * Rethrow chat-cap errors so Running jobs retain their actionable refusal reason.
    */
   private async navigate(jobFile: JobFile): Promise<void> {
     const host = this.deps.hostFacade();

@@ -60,20 +60,8 @@ export interface FileDeliveryLease {
  */
 const NO_CONVERSATION = '\0no-conversation';
 
-/**
- * The single owner of a message the agent pushes to the user mid-turn.
- *
- * Transport-neutral for the same reason UserQuestionService is: a turn driven
- * from Telegram must not signal the user by lighting up a VS Code window nobody
- * is looking at. Sinks are registered by whatever transports are live, and the
- * fan-out reports how many chats actually took the message.
- *
- * That count is load-bearing, not decoration. It is the only thing that lets
- * notify_user tell the model the truth about whether the user was reached:
- * ask_user shipped returning a bare "(cancelled)" the model read as a real
- * answer, and a notify_user that reported "sent" into a void would repeat that
- * failure with a longer fuse -- the agent claiming it had notified the user
- * while their phone stayed silent.
+/** Own transport-neutral delivery of mid-turn notifications to registered sinks.
+ * Report how many chats received the message so callers never claim an undelivered notice.
  */
 export class UserNotificationService {
   private readonly sinks = new Set<UserNotificationSink>();
@@ -241,18 +229,8 @@ export class UserNotificationService {
     };
   }
 
-  /**
-   * Queues a file for delivery, charging the shared per-turn file budget.
-   *
-   * `send_file` and `render_html_to_image` share one counter: the limit is on
-   * what the phone receives, not on which tool made the bytes. The check and
-   * the charge are one method rather than a `canSend` probe plus a send, so a
-   * caller cannot forget the check or race its own budget.
-   *
-   * No idle refill, unlike `notify`: a refused file send costs the user nothing
-   * they cannot recover -- the file is on disk and the tool result names its
-   * path -- so a per-turn ceiling is enough. A queued send is NOT refunded when
-   * the later transport fails; the turn already spent the slot it was given.
+  /** Queue a file and atomically charge the shared per-turn budget for all file-delivery tools.
+   * Do not refill while idle or refund after transport failure; the turn already spent the slot.
    */
   async deliverFile(event: UserNotificationEvent & FileEvent): Promise<FileDeliveryResult> {
     const path = 'imagePath' in event ? event.imagePath : event.mediaFile.workspacePath;
