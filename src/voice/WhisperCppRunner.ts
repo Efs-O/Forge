@@ -7,16 +7,7 @@ import {
   type WhisperRunner,
 } from './VoiceTypes';
 
-/**
- * `WhisperRunner` over whisper.cpp's `whisper-cli`.
- *
- * whisper.cpp is the decided backend, and the reason is deployment rather than
- * speed: it is one .exe and one .bin, where faster-whisper's CUDA path needs a
- * `cublas64_12.dll` that its own wheel does not ship. Measured on this machine,
- * that DLL is simply absent and the engine cannot start -- a failure an end user
- * would have to fix themselves. See §6.1b.
- *
- * Plan: docs/VOICE_STT_TTS_IMPLEMENTATION_PLAN.md §6.1b, §6.4, §7.
+/** Implements `WhisperRunner` with whisper.cpp’s `whisper-cli`.
  */
 
 export interface WhisperCppOptions {
@@ -43,18 +34,7 @@ export interface WhisperCppOptions {
   readonly timeoutMs?: number | undefined;
 }
 
-/**
- * Builds whisper-cli's argv.
- *
- * Split out and exported so the flag mapping is testable without spawning a
- * 3 GB model: a wrong `-dev` is invisible in a transcript -- the text comes back
- * correct off whichever card ran it -- so the argv is the only thing that can be
- * asserted on.
- *
- * Every knob is omitted when unset. Passing whisper-cli's documented default
- * back to it would look harmless but silently pins a value the next build may
- * have moved.
- */
+/** Build whisper-cli arguments; unset options stay unset to honor CLI defaults. */
 export function buildWhisperArgs(
   options: WhisperCppOptions,
   wavPath: string,

@@ -1,20 +1,10 @@
 import type { VoiceRejectionReason } from './VoiceTypes';
 
-/**
- * The admission rule: whether a transcript may become a user prompt.
- *
- * "Never admit a partial transcript" is not testable as prose, so it is six
- * explicit conditions here. Note what this deliberately does NOT promise:
- * audio that cut off mid-sentence transcribes cleanly and exits 0, and neither
- * whisper.cpp nor faster-whisper exposes a signal for it. The draft echo (§9.5)
- * is the real mitigation for that case -- the user sees it end mid-thought.
- *
- * Plan: docs/VOICE_STT_TTS_IMPLEMENTATION_PLAN.md §7, §27.2.
- */
+/** Admission checks for transcript text before it becomes a user prompt. */
 
-/**
- * Marker tokens backends emit for non-speech audio. Stripped before the
- * emptiness check, or a note of pure silence reads as a real prompt.
+/** Admission rule for transcripts that may become user prompts. It cannot
+ * detect cleanly transcribed cut-off audio; the draft echo lets the sender
+ * review and correct it before submission.
  */
 const MARKER_TOKENS = [
   '[BLANK_AUDIO]',
@@ -26,15 +16,7 @@ const MARKER_TOKENS = [
   '[INAUDIBLE]',
 ];
 
-/**
- * Phrases a transcription model produces INSTEAD of transcribing. Ported from
- * Gemma4kids `src/shared/transcription.ts` (§27.2).
- *
- * whisper.cpp is not instruction-following and rarely does this, but the
- * check costs nothing and the failure it prevents is severe: admitting
- * "I cannot transcribe this audio" as a user prompt is the `ask_user`
- * `(cancelled)` bug again -- a tool that lies costs more than one that fails.
- */
+/** Common refusal text that must not be admitted as a user prompt. */
 const REFUSAL_PATTERNS = [
   /^i (?:can(?:no|')t|am unable to|cannot) (?:transcribe|hear|make out|understand)/i,
   /^(?:there is |there's )?no (?:audible )?(?:speech|audio|sound)\b/i,

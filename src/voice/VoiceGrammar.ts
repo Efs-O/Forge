@@ -1,16 +1,11 @@
-/**
- * The closed spoken-command grammar and the correlation rule that decides when
- * a matched word may actually authorize something.
- *
- * Plan: docs/VOICE_STT_TTS_IMPLEMENTATION_PLAN.md §8A, §22A R1-revised.
+/** Closed spoken-command grammar and correlation rule for authorization.
+ * Keep recognized words explicit and matched commands subject to correlation.
  */
 
 export type VoiceCommand = 'approve' | 'deny' | 'stop' | 'status';
 
-/**
- * Whole utterances only, English and Greek. Deliberately tiny: closed
- * vocabulary is the easiest thing an STT system does, and every entry added
- * here is a new way to authorize something by accident.
+/** Whole-utterance matching keeps the authorization vocabulary deliberately
+ * small; every added phrase creates another way to authorize an action.
  */
 const GRAMMAR: ReadonlyArray<readonly [VoiceCommand, readonly string[]]> = [
   ['approve', ['approve', 'yes', 'ok', 'εγκρίνω', 'ναι', 'εντάξει']],
@@ -19,21 +14,7 @@ const GRAMMAR: ReadonlyArray<readonly [VoiceCommand, readonly string[]]> = [
   ['status', ['status', 'κατάσταση']],
 ];
 
-/**
- * Case, trailing punctuation, and Greek diacritics.
- *
- * Diacritic folding is not cosmetic: uppercase Greek is written without
- * accents, so `ΕΝΤΑΞΕΙ`.toLowerCase() is `ενταξει`, which never equals
- * `εντάξει`. Whisper emits Greek both ways depending on casing and confidence,
- * and a user saying "εντάξει" would otherwise be matched or missed at random.
- * Stripping combining marks could merge two distinct words in a large
- * vocabulary; across these six entries it cannot, and the alternative is a
- * grammar that silently fails half the time.
- *
- * Trailing punctuation only -- whisper ends most utterances with a period, so
- * literal equality would never match. Stripping more would start matching
- * phrases, which is the failure this whole module exists to prevent.
- */
+/** Fold case and Greek diacritics; strip trailing punctuation without broadening phrase matches. */
 function normalizeUtterance(text: string): string {
   return text
     .trim()
@@ -98,25 +79,7 @@ export function recordingWindow(sentAtMs: number, durationMs: number): Recording
   return { startedAt: sentAtMs - Math.max(0, durationMs), endedAt: sentAtMs };
 }
 
-/**
- * Decides whether a spoken approve/deny/stop may resolve a gate.
- *
- * The button path in `RemoteApprovalBridge.resolveAction()` correlates three
- * ways -- actionId, chatId and a nonce -- and refuses on any mismatch. A spoken
- * word carries none of them, and `approvals` is a Map, so several gates can be
- * open at once. Requiring an explicit reply would restore correlation but
- * remove the hands-free property that justifies spoken commands at all: the
- * user would already be holding the phone with the message on screen, where the
- * inline button is one tap.
- *
- * So: resolve only when exactly ONE gate was open for the entire recording
- * window and is still unresolved. Anything ambiguous refuses and asks for a
- * reply or a tap, which is where strictness belongs.
- *
- * @param replyTo An explicit reply always wins over the timing heuristic. It is
- *   the transport message id the voice note replied to, matched against the
- *   messages that showed each gate (or the gate id itself).
- */
+/** Resolve only one unresolved gate open for the full recording; explicit replies take precedence. */
 export function correlateGate(
   gates: readonly PendingGate[],
   chatId: string,

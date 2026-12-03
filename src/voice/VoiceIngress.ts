@@ -11,17 +11,7 @@ import {
   type WhisperRunner,
 } from './VoiceTypes';
 
-/**
- * Audio in, transcript out: the one cancellable unit between a recorded
- * utterance and the existing prompt-admission path.
- *
- * The entry point takes a FILE PATH, never a microphone handle, a Telegram
- * file_id or a network stream -- those belong to the callers above it. That one
- * constraint is what makes the whole path testable from a WAV fixture, and
- * with `FakeWhisperRunner` testable with no model, GPU or network at all.
- *
- * Plan: docs/VOICE_STT_TTS_IMPLEMENTATION_PLAN.md §5, §7, §20.1.
- */
+/** Cancellable file-based transcription path before prompt admission. */
 
 export interface VoiceIngressOptions {
   readonly surface: VoiceSurface;
@@ -36,14 +26,7 @@ export type IngressResult =
   | { ok: true; text: string; transcript: VoiceTranscript }
   | { ok: false; reason: VoiceRejectionReason; detail: string };
 
-/**
- * The normalize step, injectable so a test does not need a real ffmpeg.
- *
- * `AudioNormalizer` stays the sole owner of the conversion; this is a seam, not
- * a second implementation. Without it every unit test that walks this path
- * spawns ffmpeg, which is why CI was red on all three runners from 0.15.13
- * onward while passing on a developer machine that happened to have one.
- */
+/** Injectable normalization step; implementation lives in AudioNormalizer. */
 export type NormalizeStep = typeof normalizeToWav;
 
 export class VoiceIngress {

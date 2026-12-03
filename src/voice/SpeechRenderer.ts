@@ -20,25 +20,8 @@ function codeBlockPhrase(lines: number, language: 'en' | 'el'): string {
   return lines === 1 ? ' One line of code. ' : ` Code block, ${lines} lines. `;
 }
 
-/**
- * A path, in three shapes, assembled from a string so each branch can be read.
- *
- * The branches differ in what counts as EVIDENCE that a slash is a path
- * separator rather than punctuation, because `and/or` must survive:
- *
- * 1. A drive letter settles it outright, so one segment is enough -- and only
- *    here are spaces allowed inside a segment. A home directory like
- *    `C:/Users/jo smith/` is the case that forced it: without that the match
- *    stopped at the space and left the orphan word `jo` to be read aloud. It is
- *    confined to this
- *    branch because a space-tolerant segment elsewhere would happily swallow
- *    the prose in front of a path ("Open the src/a.ts file" -> "Open a.ts").
- * 2. Two or more separators.
- * 3. One separator, where the final name carries a dot -- `.forge/config.yaml`.
- *
- * The drive branch must not be folded into the others as an optional prefix: it
- * then matches empty, the match begins at the first directory, and the drive
- * root survives to be spoken as "C colon backslash".
+/** Recognize drive paths (spaces allowed), multi-separator paths, or dotted single-separator paths.
+ * Keep spaces confined to drive paths to avoid swallowing surrounding prose.
  */
 const SEGMENT = String.raw`[\w.-]+`;
 const SEGMENT_WITH_SPACES = String.raw`[\w.-]+(?:\x20[\w.-]+)*`;

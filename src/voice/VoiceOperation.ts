@@ -5,17 +5,8 @@ import * as path from 'path';
 import { isPathInside } from '../util/pathContainment';
 import type { VoiceAudioHandle } from './VoiceTypes';
 
-/**
- * Owns every temp file one utterance creates, and deletes them on every
- * terminal path -- success, rejection, refusal, cancellation, timeout, and a
- * draft that expires unconfirmed.
- *
- * Ownership lives here rather than in a `finally` at each call site because
- * there are six terminal paths and a missed one leaks the user's audio. The
- * operation id it mints is the correlation key for the §20.1 audit rows, so one
- * grep reconstructs an operation from ingress to admission.
- *
- * Plan: docs/VOICE_STT_TTS_IMPLEMENTATION_PLAN.md §9.2, §20.1.
+/** Owns and deletes an utterance’s temporary files on every terminal path.
+ * The operation ID correlates audit rows from ingress through admission.
  */
 export class VoiceOperation {
   private readonly owned: string[] = [];

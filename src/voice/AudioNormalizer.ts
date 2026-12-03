@@ -4,32 +4,11 @@ import type { VoiceAudioHandle } from './VoiceTypes';
 import { VoiceTranscriptionError } from './VoiceTypes';
 import type { VoiceOperation } from './VoiceOperation';
 
-/**
- * Anything -> 16 kHz mono s16 WAV, the input both STT candidates want.
- *
- * ffmpeg discovery is NOT reimplemented here: `src/tools/ffmpegLocate.ts` owns
- * it, including the WinGet walk and the typed missing-binary error whose
- * message names the install command. The configured override stays the existing
- * `video.ffmpeg_path` key -- a second ffmpeg path setting would be two owners
- * for one concern.
- *
- * Plan: docs/VOICE_STT_TTS_IMPLEMENTATION_PLAN.md §10, §24 (silence trimming).
- */
+/** Normalize audio to 16 kHz mono s16 WAV; ffmpeg lookup stays in ffmpegLocate.ts. */
 
-/**
- * Trailing-silence trim, tuned CONSERVATIVELY on purpose.
- *
- * whisper.cpp appends spurious end-of-audio lines (a line repeated x4, a stray
- * "Thank you") -- measured, §27.1 -- and trimming silence is the cheap
- * mitigation. But the same filter clips soft initial/final consonants (Greek θ,
- * φ, σ; English fricatives) and short negations, which are exactly the tokens
- * the R3 safety corpus is built from. An over-trimmed "μην" is a safety
- * failure; retained silence costs at worst a hallucinated trailing line that
- * the draft echo catches. So the bias is toward keeping audio.
- *
- * Phase 0 must sweep these across microphones and noise levels and record the
- * chosen values with the benchmark result (R7). They are deliberately loose
- * until that measurement exists.
+/** Trim trailing silence conservatively: the filter can clip soft consonants or
+ * short negations. Retained silence risks only a trailing hallucination, which
+ * the draft echo exposes before submission.
  */
 const SILENCE_TRIM_FILTER =
   'silenceremove=start_periods=1:start_duration=0.15:start_threshold=-50dB:' +
@@ -149,18 +128,7 @@ function runFfmpeg(
   });
 }
 
-/**
- * WAV -> OGG/Opus, the format Telegram plays inline as a voice message.
- *
- * `sendAudio` would accept the WAV, but it renders as a file attachment with a
- * download step; `sendVoice` requires OGG/Opus and renders as a waveform that
- * plays on tap. For a reply you are meant to just hear, that difference is the
- * whole feature.
- *
- * 24 kHz mono at 32 kbps: Piper emits 22.05 kHz mono, and Opus resamples to its
- * own internal rates regardless, so bitrate is the only real lever. 32k is
- * transparent for a single speaking voice.
- */
+/** Encode WAV as OGG/Opus for Telegram's inline voice playback. */
 export async function encodeToOpus(
   operation: VoiceOperation,
   wavPath: string,
