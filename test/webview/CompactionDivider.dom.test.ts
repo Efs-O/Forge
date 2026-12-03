@@ -20,7 +20,6 @@ const messages: ChatMessage[] = [
   { role: 'assistant', content: 'second result' },
 ];
 const displayed = displayTranscriptRows(messages, [], {
-  summary: 'second result is complete',
   fromIndex: 4,
   generation: 2,
   dividers: [

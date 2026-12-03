@@ -3,6 +3,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import * as vscode from 'vscode';
+import { workspace as mockWorkspace } from '../support/vscode';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   ownerOnlySetFor,
@@ -22,7 +23,7 @@ import { makeFormatFileTool } from '../../src/tools/formatFileTool';
 import { makeApplyCodeActionTool } from '../../src/tools/codeActionTools';
 import { makeEditNotebookCellTool } from '../../src/tools/notebookTools';
 import { makeRestoreFileTool } from '../../src/tools/gitTools';
-import { ToolRegistry } from '../../src/tools/ToolRegistry';
+import type { RegisteredTool } from '../../src/tools/ToolRegistry';
 import { findConfigPath } from '../../src/config/ConfigLoader';
 import { openForgeFileRoots } from '../../src/tools/ownerPathsOpen';
 
@@ -63,7 +64,7 @@ describe('Forge own configuration is refused by the file tools', () => {
     fs.mkdirSync(path.join(home, '.forge'), { recursive: true });
     fs.writeFileSync(path.join(home, '.forge', 'note.txt'), 'owner notes\n');
     fs.writeFileSync(path.join(home, '.forge', 'config.yaml'), CONFIG_TEXT);
-    vscode.workspace.workspaceFolders?.splice(0, Infinity, { uri: vscode.Uri.file(workspace) });
+    mockWorkspace.workspaceFolders?.splice(0, Infinity, { uri: vscode.Uri.file(workspace) });
     set = ownerOnlySetFor({
       configPath: path.join(home, '.forge', 'config.yaml'),
       workspaceRoot: workspace,
@@ -73,13 +74,13 @@ describe('Forge own configuration is refused by the file tools', () => {
   });
 
   afterEach(() => {
-    vscode.workspace.workspaceFolders?.splice(0);
+    mockWorkspace.workspaceFolders?.splice(0);
     for (const dir of [workspace, home, globalStorage]) {
       fs.rmSync(extendedPath(dir), { recursive: true, force: true });
     }
   });
 
-  const wrapped = <T extends { definition: { function: { name: string } } }>(tool: T) =>
+  const wrapped = (tool: RegisteredTool) =>
     applyOwnerOnlyWriteGuard(tool, () => set);
   const writeFile = () => wrapped(makeWriteFileTool(extraRoots));
   const editFile = () => wrapped(makeEditFileTool(extraRoots));

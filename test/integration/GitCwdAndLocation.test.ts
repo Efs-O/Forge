@@ -2,6 +2,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import * as vscode from 'vscode';
+import { workspace as mockWorkspace } from '../support/vscode';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { execFileSync } from 'child_process';
 import { getRepo, getRepoForPaths, gitCwd, withGitError } from '../../src/tools/gitRepo';
@@ -47,13 +48,13 @@ describe('git repository discovery', () => {
     initRepo(path.join(root, 'subproject'));
     fs.mkdirSync(path.join(root, 'subproject', 'src'), { recursive: true });
     fs.writeFileSync(path.join(root, 'subproject', 'src', 'a.ts'), 'export const a = 1;', 'utf8');
-    vscode.workspace.workspaceFolders.splice(0, Infinity, { uri: vscode.Uri.file(root) });
+    mockWorkspace.workspaceFolders.splice(0, Infinity, { uri: vscode.Uri.file(root) });
     // No Git extension: discovery must stand on the CLI alone.
     vi.spyOn(vscode.extensions, 'getExtension').mockReturnValue(undefined as never);
   });
 
   afterEach(() => {
-    vscode.workspace.workspaceFolders.splice(0);
+    mockWorkspace.workspaceFolders.splice(0);
     vi.restoreAllMocks();
     fs.rmSync(root, { recursive: true, force: true });
   });
@@ -131,12 +132,12 @@ describe('Git repository selection', () => {
     initRepo(nested);
     fs.mkdirSync(path.join(nested, 'src'), { recursive: true });
     fs.mkdirSync(path.join(nested, 'test'), { recursive: true });
-    vscode.workspace.workspaceFolders.splice(0, Infinity, { uri: vscode.Uri.file(root) });
+    mockWorkspace.workspaceFolders.splice(0, Infinity, { uri: vscode.Uri.file(root) });
     vi.spyOn(vscode.extensions, 'getExtension').mockReturnValue(undefined as never);
   });
 
   afterEach(() => {
-    vscode.workspace.workspaceFolders.splice(0);
+    mockWorkspace.workspaceFolders.splice(0);
     vi.restoreAllMocks();
     fs.rmSync(root, { recursive: true, force: true });
   });
@@ -213,11 +214,11 @@ describe('definition location rendering', () => {
   beforeEach(() => {
     root = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-lsp-loc-'));
     fs.writeFileSync(path.join(root, 'Game.js'), 'export class Game {}\n', 'utf8');
-    vscode.workspace.workspaceFolders.splice(0, Infinity, { uri: vscode.Uri.file(root) });
+    mockWorkspace.workspaceFolders.splice(0, Infinity, { uri: vscode.Uri.file(root) });
   });
 
   afterEach(() => {
-    vscode.workspace.workspaceFolders.splice(0);
+    mockWorkspace.workspaceFolders.splice(0);
     fs.rmSync(root, { recursive: true, force: true });
     vi.restoreAllMocks();
   });
@@ -287,11 +288,11 @@ describe('LSP tools prime the language service', () => {
   beforeEach(() => {
     root = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-lsp-open-'));
     fs.writeFileSync(path.join(root, 'Game.js'), 'export class Game {}\n', 'utf8');
-    vscode.workspace.workspaceFolders.splice(0, Infinity, { uri: vscode.Uri.file(root) });
+    mockWorkspace.workspaceFolders.splice(0, Infinity, { uri: vscode.Uri.file(root) });
   });
 
   afterEach(() => {
-    vscode.workspace.workspaceFolders.splice(0);
+    mockWorkspace.workspaceFolders.splice(0);
     fs.rmSync(root, { recursive: true, force: true });
     vi.restoreAllMocks();
   });

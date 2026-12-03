@@ -4,6 +4,7 @@ import * as path from 'path';
 import { EventEmitter } from 'events';
 import type { ChildProcess, spawn } from 'child_process';
 import * as vscode from 'vscode';
+import { workspace as mockWorkspace } from '../support/vscode';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { makeFindFilesTool } from '../../src/tools/dirTools';
 import { MemoryStore, attachMemoryStore } from '../../src/memory/memoryStore';
@@ -51,11 +52,11 @@ describe('isolated editor, language, search, and memory tool execution', () => {
   beforeEach(() => {
     root = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-editor-tools-'));
     fs.writeFileSync(path.join(root, 'sample.ts'), 'const sample = 1;\n', 'utf8');
-    vscode.workspace.workspaceFolders.splice(0, Infinity, { uri: vscode.Uri.file(root) });
+    mockWorkspace.workspaceFolders.splice(0, Infinity, { uri: vscode.Uri.file(root) });
   });
 
   afterEach(() => {
-    vscode.workspace.workspaceFolders.splice(0);
+    mockWorkspace.workspaceFolders.splice(0);
     vi.restoreAllMocks();
     fs.rmSync(root, { recursive: true, force: true });
   });
@@ -219,11 +220,11 @@ describe('isolated editor, language, search, and memory tool execution', () => {
     expect(clipboardText.endsWith('</UNTRUSTED_CONTENT>')).toBe(true);
     expect(makeReadClipboardTool().untrustedResult).toBe(true);
     await expect(
-      makeOpenUrlTool({ spawnProcess }).handler({ url: 'https://example.com/' }),
+      makeOpenUrlTool({ spawnProcess: spawnProcess as unknown as typeof spawn }).handler({ url: 'https://example.com/' }),
     ).resolves.toBe('Opened https://example.com/ in the default browser.');
     expect(spawnProcess).toHaveBeenCalledOnce();
     await expect(
-      makeOpenUrlTool({ spawnProcess }).handler({ url: 'file:///secret' }),
+      makeOpenUrlTool({ spawnProcess: spawnProcess as unknown as typeof spawn }).handler({ url: 'file:///secret' }),
     ).rejects.toThrow('must start with');
   });
 

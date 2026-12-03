@@ -106,10 +106,13 @@ describe('render_html_to_image preview against real Chrome', () => {
     isVisionModel = false,
   ): Promise<string | MultimodalToolResult> {
     await fs.writeFile(path.join(root, 'page.html'), html, 'utf8');
-    return tool.handler(
+    const result = await tool.handler(
       { mode: 'preview', path: 'page.html', ...extra },
       { beforeMutate: () => undefined, isVisionModel },
     );
+    if (typeof result !== 'string' && !('content' in result))
+      throw new Error('Expected render_html to return text or an image.');
+    return result;
   }
 
   it('runs a shader check behind the socket walls without making local TCP or UDP connections', async (ctx) => {

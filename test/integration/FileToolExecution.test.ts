@@ -2,6 +2,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import * as vscode from 'vscode';
+import { workspace as mockWorkspace } from '../support/vscode';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { makeWriteFileTool } from '../../src/tools/builtinTools';
 import { makeReadFileTool } from '../../src/tools/readFileTool';
@@ -24,11 +25,11 @@ describe('isolated file and directory tool execution', () => {
 
   beforeEach(() => {
     root = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-file-tools-'));
-    vscode.workspace.workspaceFolders.splice(0, Infinity, { uri: vscode.Uri.file(root) });
+    mockWorkspace.workspaceFolders.splice(0, Infinity, { uri: vscode.Uri.file(root) });
   });
 
   afterEach(() => {
-    vscode.workspace.workspaceFolders.splice(0);
+    mockWorkspace.workspaceFolders.splice(0);
     fs.rmSync(extendedPath(root), { recursive: true, force: true });
     trashRefusal.clearTrashRefusals();
     vi.restoreAllMocks();
@@ -170,10 +171,10 @@ describe('isolated file and directory tool execution', () => {
     fs.writeFileSync(path.join(root, 'recycled.txt'), 'bin me', 'utf8');
     trashRefusal.rememberTrashRefusal(path.join(root, 'recycled.txt'), 'old refusal');
     const diagnose = vi.spyOn(trashRefusal, 'diagnoseTrashRefusal');
-    vscode.workspace.fs.lastDeleteOptions = undefined;
+    mockWorkspace.fs.lastDeleteOptions = undefined;
 
     const trashed = await makeDeleteFileTool().handler({ path: 'recycled.txt' });
-    expect(vscode.workspace.fs.lastDeleteOptions).toEqual({ recursive: false, useTrash: true });
+    expect(mockWorkspace.fs.lastDeleteOptions).toEqual({ recursive: false, useTrash: true });
     expect(trashed).toContain('recycle bin');
     expect(fs.existsSync(path.join(root, 'recycled.txt'))).toBe(false);
     expect(diagnose).not.toHaveBeenCalled();
@@ -183,9 +184,9 @@ describe('isolated file and directory tool execution', () => {
     ).not.toContain('Recycle bin refused it:');
 
     fs.writeFileSync(path.join(root, 'gone.txt'), 'forever', 'utf8');
-    vscode.workspace.fs.lastDeleteOptions = undefined;
+    mockWorkspace.fs.lastDeleteOptions = undefined;
     const purged = await makeDeleteFileTool().handler({ path: 'gone.txt', to_trash: false });
-    expect(vscode.workspace.fs.lastDeleteOptions).toBeUndefined();
+    expect(mockWorkspace.fs.lastDeleteOptions).toBeUndefined();
     expect(purged).toContain('Permanently deleted');
     expect(fs.existsSync(path.join(root, 'gone.txt'))).toBe(false);
   });
@@ -250,7 +251,7 @@ describe('isolated file and directory tool execution', () => {
     // an 8.3 short path and only that resolver expands it, so the root is real-pathed
     // the same way — `fs.realpathSync` would leave the two spellings apart.
     const realRoot = await fs.promises.realpath(root);
-    vscode.workspace.workspaceFolders.splice(0, Infinity, { uri: vscode.Uri.file(realRoot) });
+    mockWorkspace.workspaceFolders.splice(0, Infinity, { uri: vscode.Uri.file(realRoot) });
     const tips = path.join(realRoot, 'docs', 'CODING_TIPS.md');
     fs.mkdirSync(path.dirname(tips), { recursive: true });
     fs.writeFileSync(tips, '## EDIT\n1. alpha → one\n', 'utf8');

@@ -3,6 +3,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import * as vscode from 'vscode';
+import { workspace as mockWorkspace } from '../support/vscode';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { makeShellTool } from '../../src/tools/shellTool';
 import { TEST_BASH } from '../support/bash';
@@ -57,11 +58,11 @@ describe('isolated process, Git, and web tool execution', () => {
 
   beforeEach(() => {
     root = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-process-tools-'));
-    vscode.workspace.workspaceFolders.splice(0, Infinity, { uri: vscode.Uri.file(root) });
+    mockWorkspace.workspaceFolders.splice(0, Infinity, { uri: vscode.Uri.file(root) });
   });
 
   afterEach(async () => {
-    vscode.workspace.workspaceFolders.splice(0);
+    mockWorkspace.workspaceFolders.splice(0);
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
     await removeTreeWhenFree(root);

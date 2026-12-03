@@ -432,7 +432,7 @@ describe.skipIf(!LIVE || !WIN)('live desktop text round trip (Notepad, manual ga
   it('sends no input when the approved target has lost focus', async () => {
     const w = fixture as DesktopWindow;
     // Move the foreground away using a SECOND test-owned Notepad.
-    const second = await launchVisible(secondPath);
+    await launchVisible(secondPath);
     const other = await waitForWindow(secondName, 20_000);
     if (!other) throw new Error('the second Notepad window never appeared');
     // The window used to steal focus must be a different HWND from the approved

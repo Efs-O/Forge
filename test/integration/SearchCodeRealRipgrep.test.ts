@@ -3,6 +3,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import * as vscode from 'vscode';
+import { workspace as mockWorkspace } from '../support/vscode';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { makeSearchCodeTool } from '../../src/tools/searchCodeTool';
 import { resolveRipgrep } from '../../src/tools/RipgrepResolver';
@@ -33,7 +34,7 @@ describe.skipIf(realRg === undefined || !gitAvailable)(
     beforeEach(() => {
       root = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-search-real-'));
       execFileSync('git', ['init', '-q'], { cwd: root });
-      vscode.workspace.workspaceFolders.splice(0, Infinity, { uri: vscode.Uri.file(root) });
+      mockWorkspace.workspaceFolders.splice(0, Infinity, { uri: vscode.Uri.file(root) });
       fs.writeFileSync(path.join(root, '.gitignore'), 'ignored/\n');
       for (const [file, text] of [
         ['keep.ts', 'needle here'],
@@ -49,7 +50,7 @@ describe.skipIf(realRg === undefined || !gitAvailable)(
     });
 
     afterEach(async () => {
-      vscode.workspace.workspaceFolders.splice(0);
+      mockWorkspace.workspaceFolders.splice(0);
       // A cancelled search rejects before the killed child (cwd = root) has
       // exited, and Windows refuses to remove a directory a process sits in.
       await removeTreeWhenFree(root);
@@ -163,6 +164,7 @@ describe.skipIf(realRg === undefined || !gitAvailable)(
         context: 20,
       });
       for (const n of [6, 21, 36]) expect(result).toContain(`> ${n}: needle here ${n - 1}`);
+      if (typeof result !== 'string') throw new Error('Expected text search output.');
       expect(result.split('\n').filter((line) => line.startsWith('>'))).toHaveLength(3);
     });
 

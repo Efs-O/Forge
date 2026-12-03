@@ -60,7 +60,7 @@ export async function probeExternalModelResidency(
   fetchImpl: typeof fetch,
 ): Promise<ExternalModelResidencyProbeResult> {
   const base = endpoint.replace(/\/+$/, '');
-  const headers = token ? { Authorization: `Bearer ${token}` } : {};
+  const headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
   const models = await readJson(`${base}/v1/models`, headers, fetchImpl);
   if (models.state !== 'ok') return models;
 
@@ -107,7 +107,7 @@ export async function readServedModelIds(
   fetchImpl: typeof fetch,
 ): Promise<string[] | undefined> {
   const base = endpoint.replace(/\/+$/, '');
-  const headers = token ? { Authorization: `Bearer ${token}` } : {};
+  const headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
   const models = await readJson(`${base}/v1/models`, headers, fetchImpl);
   if (models.state === 'ok') {
     const parsed = ModelsSchema.safeParse(models.body);

@@ -40,9 +40,9 @@ class DeterministicFileReader extends FileReader {
 
 let container: HTMLDivElement;
 let root: Root;
-let onSend: ReturnType<typeof vi.fn>;
-let onDraftBearingConversationIds: ReturnType<typeof vi.fn>;
-let onNextSuggestionCleared: ReturnType<typeof vi.fn>;
+let onSend: ReturnType<typeof vi.fn<React.ComponentProps<typeof InputRow>['onSend']>>;
+let onDraftBearingConversationIds: ReturnType<typeof vi.fn<React.ComponentProps<typeof InputRow>['onDraftBearingConversationIds']>>;
+let onNextSuggestionCleared: ReturnType<typeof vi.fn<NonNullable<React.ComponentProps<typeof InputRow>['onNextSuggestionCleared']>>>;
 
 beforeEach(() => {
   vi.stubGlobal('FileReader', DeterministicFileReader);

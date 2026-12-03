@@ -13,7 +13,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SESSION_SEARCH_DEBOUNCE_MS } from '../../src/sidebar/conversation/sessionSearchMessages';
-import type { HostToWebview } from '../../src/sidebar/messageBridge';
+import type { HostToWebview, WebviewToHost } from '../../src/sidebar/messageBridge';
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -60,6 +60,7 @@ function render(over: Record<string, unknown> = {}): void {
         expanded: true,
         panelId: 1,
         onDismiss: vi.fn(),
+        onResetApprovals: vi.fn(),
         onRestore: vi.fn(),
         onDelete: vi.fn(),
         onRename: vi.fn(),
@@ -80,7 +81,7 @@ const openTab = (id: 'chats' | 'archived' | 'jobs'): void =>
 /** Typing, then the debounce. `advanceMs` lets a test stop short of it. */
 function type(value: string, advanceMs = SESSION_SEARCH_DEBOUNCE_MS): void {
   const box = container.querySelector<HTMLInputElement>('#history-search')!;
-  const setter = Object.getOwnPropertyDescriptor!(window.HTMLInputElement.prototype, 'value').set!;
+  const setter = Object.getOwnPropertyDescriptor!(window.HTMLInputElement.prototype, 'value')!.set!;
   act(() => {
     setter.call(box, value);
     box.dispatchEvent(new Event('input', { bubbles: true }));
@@ -90,9 +91,9 @@ function type(value: string, advanceMs = SESSION_SEARCH_DEBOUNCE_MS): void {
   });
 }
 
-const requests = (): Extract<{ type: 'sessionSearchQuery' }, unknown>[] =>
+const requests = (): Extract<WebviewToHost, { type: 'sessionSearchQuery' }>[] =>
   posted.filter(
-    (msg): msg is { type: 'sessionSearchQuery'; panelId: number; requestId: number; tab: string; query: string } =>
+    (msg): msg is Extract<WebviewToHost, { type: 'sessionSearchQuery' }> =>
       (msg as { type?: string }).type === 'sessionSearchQuery' &&
       (msg as { query?: string }).query !== '',
   );

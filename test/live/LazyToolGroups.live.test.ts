@@ -16,6 +16,7 @@ import { createTestToolRegistry } from '../support/testToolRegistry';
 import { describe, expect, it, beforeAll, afterAll } from 'vitest';
 import * as path from 'path';
 import * as vscode from 'vscode';
+import { workspace as mockWorkspace, env as mockEnv } from '../support/vscode';
 import { loadConfig } from '../../src/config/ConfigLoader';
 import type { ForgeConfig } from '../../src/config/types';
 import { connectMcpServers } from '../../src/tools/mcpBridge';
@@ -23,6 +24,8 @@ import { registerAllTools } from '../../src/tools/registerAllTools';
 import {
   hiddenLazyToolNames,
   isLazyGroupAvailable,
+  exfilTaintTestStore,
+  lazyToolGroupTestState,
   resetLazyToolGroups,
 } from '../support/stateStores';
 import {
@@ -115,6 +118,9 @@ async function buildRegistry(): Promise<void> {
   resetLazyToolGroups();
   registry = createTestToolRegistry();
   registerAllTools(registry, {
+    exfilTaint: exfilTaintTestStore,
+    lazyToolGroups: lazyToolGroupTestState,
+    searchConfig: undefined,
     workspaceState: {
       get: () => undefined,
       update: async () => undefined,
@@ -156,7 +162,7 @@ describe.runIf(LIVE)('lazy tool groups against a live Qwen3.8', () => {
       );
     }
     // Real Forge always has the repo open; without it every path tool throws.
-    vscode.workspace.workspaceFolders.splice(0, Infinity, { uri: vscode.Uri.file(ROOT) });
+    mockWorkspace.workspaceFolders.splice(0, Infinity, { uri: vscode.Uri.file(ROOT) });
     // The mock's appRoot is undefined, so find_files/grep_search would fall back
     // to a bare `rg` that is not on PATH. Point it at the real VS Code app root.
     const appRoot = resolveLiveAppRoot();
@@ -165,7 +171,7 @@ describe.runIf(LIVE)('lazy tool groups against a live Qwen3.8', () => {
         'No VS Code install found for the bundled ripgrep; set FORGE_LIVE_APP_ROOT to <install>/<hash>/resources/app',
       );
     }
-    vscode.env.appRoot = appRoot;
+    mockEnv.appRoot = appRoot;
     await buildRegistry();
     // Every native and MCP lazy group must be registered.
     for (const group of [
@@ -211,8 +217,8 @@ describe.runIf(LIVE)('lazy tool groups against a live Qwen3.8', () => {
   }, 120_000);
 
   afterAll(() => {
-    vscode.workspace.workspaceFolders.splice(0);
-    vscode.env.appRoot = undefined;
+    mockWorkspace.workspaceFolders.splice(0);
+    mockEnv.appRoot = undefined;
     mcp?.dispose();
     expect(wrongGroupLoads).toBeLessThanOrEqual(1);
   });

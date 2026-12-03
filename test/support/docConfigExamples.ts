@@ -46,7 +46,7 @@ export function yamlBlocks(markdown: string): YamlBlock[] {
   return blocks;
 }
 
-const issueText = (error: { issues: { path: (string | number)[]; message: string }[] }): string =>
+const issueText = (error: { issues: { path: PropertyKey[]; message: string }[] }): string =>
   error.issues
     .map((issue) => `${issue.path.map(String).join('.') || '(root)'}: ${issue.message}`)
     .join(' · ');
@@ -75,7 +75,7 @@ export function validateConfigExample(content: string): string[] {
         section as {
           safeParse(value: unknown): {
             success: boolean;
-            error?: { issues: { path: (string | number)[]; message: string }[] };
+            error?: { issues: { path: PropertyKey[]; message: string }[] };
           };
         }
       ).safeParse(sectionValue);

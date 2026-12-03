@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { SidebarHostFacade } from '../../src/sidebar/ForgeHostFacade';
+import { ChatCapacityError, SidebarHostFacade } from '../../src/sidebar/ForgeHostFacade';
 import {
   createSidebarHostFacade,
   type SidebarFacadeDeps,
@@ -7,6 +7,7 @@ import {
 import type { ConversationRuntime } from '../../src/sidebar/conversation/sessionTypes';
 import { MAX_CONVERSATIONS } from '../../src/sidebar/conversation/sessionTypes';
 import { ToolApprovalService } from '../../src/sidebar/approval/ToolApprovalService';
+import type { SidebarHostFacadeDeps } from '../../src/sidebar/hostFacadeDeps';
 import { chatClankerRecords, NEW_CHAT_CLANKER_NOTICE } from '../../src/sidebar/chatClanker';
 
 function conversation(id: string): ConversationRuntime {
@@ -19,6 +20,31 @@ function conversation(id: string): ConversationRuntime {
     active_model: 'local',
   } as ConversationRuntime;
 }
+
+const unusedHostOperation = (): never => {
+  throw new Error('Unexpected host operation in facade fixture.');
+};
+
+const hostFixtureDefaults = {
+  interrupt: unusedHostOperation,
+  pendingApprovalForConversation: () => undefined,
+  hasPendingQuestion: () => false,
+  routeInboundAgent: unusedHostOperation,
+  getAgentLink: () => undefined,
+  setRecoveryReplyRoute: unusedHostOperation,
+  askAgent: unusedHostOperation,
+  showConversationNotice: unusedHostOperation,
+  recordConversationNotice: unusedHostOperation,
+  clankerMode: () => false,
+  setClankerMode: unusedHostOperation,
+  contextBudget: () => undefined,
+  compact: unusedHostOperation,
+  setConversationModel: unusedHostOperation,
+  unloadModels: unusedHostOperation,
+  unloadConversationModel: unusedHostOperation,
+  restartModel: unusedHostOperation,
+  onAgentProgress: unusedHostOperation,
+} satisfies Partial<SidebarHostFacadeDeps>;
 
 function clankerFacade(initial: ConversationRuntime[] = [], clankerNewChats = false) {
   const conversations = [...initial];
@@ -72,6 +98,7 @@ describe('SidebarHostFacade', () => {
       '2 bound to a remote chat',
     ]);
     const facade = new SidebarHostFacade({
+      ...hostFixtureDefaults,
       createConversation,
       restoreConversation: () => created,
       send: vi.fn(),
@@ -95,8 +122,9 @@ describe('SidebarHostFacade', () => {
     });
     await expect(facade.createConversation()).resolves.toMatchObject({ id: 'created' });
     const failure = await facade.createConversation().catch((err: unknown) => err as Error);
+    if (!(failure instanceof ChatCapacityError)) throw new Error('Expected chat capacity error.');
     // A transport needs the reasons as data, not one sentence it cannot count.
-    expect((failure as { atCapReason?: readonly string[] }).atCapReason).toEqual([
+    expect(failure.atCapReason).toEqual([
       '7 running a turn',
       '3 waiting on a tool approval',
       '2 bound to a remote chat',
@@ -114,6 +142,7 @@ describe('SidebarHostFacade', () => {
   it('a restore blocked by the cap carries the reasons too', async () => {
     const open = Array.from({ length: MAX_CONVERSATIONS }, (_, i) => conversation(`c${i}`));
     const facade = new SidebarHostFacade({
+      ...hostFixtureDefaults,
       createConversation: () => undefined,
       restoreConversation: () => undefined,
       send: vi.fn(),
@@ -138,11 +167,13 @@ describe('SidebarHostFacade', () => {
     const failure = await facade
       .restoreConversation('archived')
       .catch((err: unknown) => err as { message: string; atCapReason?: readonly string[] });
+    if (!(failure instanceof ChatCapacityError)) throw new Error('Expected chat capacity error.');
     expect(failure.atCapReason).toEqual(['12 running a turn']);
   });
 
   it('a restore of an unknown id is still a plain not-found, not a cap error', async () => {
     const facade = new SidebarHostFacade({
+      ...hostFixtureDefaults,
       createConversation: () => undefined,
       restoreConversation: () => undefined,
       send: vi.fn(),
@@ -198,6 +229,7 @@ describe('SidebarHostFacade', () => {
     const createConversation = vi.fn(() => created);
     const restoreConversation = vi.fn(() => restored);
     const facade = new SidebarHostFacade({
+      ...hostFixtureDefaults,
       createConversation,
       restoreConversation,
       send: vi.fn(),
@@ -422,6 +454,7 @@ describe('SidebarHostFacade', () => {
     const conv = conversation('c1');
     const send = vi.fn(async () => ({ kind: 'completed' as const, finalText: 'done' }));
     const facade = new SidebarHostFacade({
+      ...hostFixtureDefaults,
       createConversation: () => conv,
       restoreConversation: () => conv,
       send,
@@ -459,6 +492,7 @@ describe('SidebarHostFacade', () => {
 
   it('reports the host-activity listener count (0 when the sink is not wired)', () => {
     const deps = {
+      ...hostFixtureDefaults,
       createConversation: () => conversation('c1'),
       restoreConversation: () => conversation('c1'),
       send: vi.fn(),

@@ -12,6 +12,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import * as vscode from 'vscode';
+import { workspace as mockWorkspace } from '../support/vscode';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { execFileSync } from 'child_process';
 import {
@@ -58,12 +59,12 @@ describe('git awareness around delete and restore', () => {
     // The generated twin: identical bytes, deliberately not tracked.
     fs.writeFileSync(path.join(root, 'CHANGELOG.md'), '# 1.0\n', 'utf8');
     fs.writeFileSync(path.join(root, 'scratch.txt'), 'untracked\n', 'utf8');
-    vscode.workspace.workspaceFolders.splice(0, Infinity, { uri: vscode.Uri.file(root) });
+    mockWorkspace.workspaceFolders.splice(0, Infinity, { uri: vscode.Uri.file(root) });
     vi.spyOn(vscode.extensions, 'getExtension').mockReturnValue(undefined as never);
   });
 
   afterEach(() => {
-    vscode.workspace.workspaceFolders.splice(0);
+    mockWorkspace.workspaceFolders.splice(0);
     vi.restoreAllMocks();
     fs.rmSync(root, { recursive: true, force: true });
   });

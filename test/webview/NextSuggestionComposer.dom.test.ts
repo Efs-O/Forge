@@ -25,11 +25,11 @@ const React = await import('react');
 
 let container: HTMLDivElement;
 let root: Root;
-let onSend: ReturnType<typeof vi.fn>;
-let onRunSlashCommand: ReturnType<typeof vi.fn>;
-let onNextSuggestionCleared: ReturnType<typeof vi.fn>;
+let onSend: ReturnType<typeof vi.fn<React.ComponentProps<typeof InputRow>['onSend']>>;
+let onRunSlashCommand: ReturnType<typeof vi.fn<React.ComponentProps<typeof InputRow>['onRunSlashCommand']>>;
+let onNextSuggestionCleared: ReturnType<typeof vi.fn<NonNullable<React.ComponentProps<typeof InputRow>['onNextSuggestionCleared']>>>;
 
-const COMMANDS = [
+const COMMANDS: import('../../webview-ui/src/slashCommands').SlashCommand[] = [
   { id: 'newChat', trigger: 'new', title: 'New Chat', description: 'Open a tab.' },
 ];
 
@@ -247,7 +247,7 @@ describe('the hint in webview state', () => {
 });
 
 describe('switching chat forgets every hint', () => {
-  let dispatch: ReturnType<typeof vi.fn>;
+  let dispatch: ReturnType<typeof vi.fn<(action: import('../../webview-ui/src/appState').Action) => void>>;
 
   function Harness({ state }: { state: ReturnType<typeof reducer> }) {
     const hint = useNextSuggestion(state, dispatch);

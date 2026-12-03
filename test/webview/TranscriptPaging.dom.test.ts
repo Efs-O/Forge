@@ -93,8 +93,8 @@ describe('transcript paging', () => {
       scrollHeight: { configurable: true, get: height },
       clientHeight: { configurable: true, get: () => 300 },
     });
-    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function () {
-      const index = rows().indexOf(this as HTMLElement);
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      const index = rows().indexOf(this);
       const y = index < 0 ? 0 : index * 40 + (earlier() ? 40 : 0) - top;
       return { top: y, bottom: y + 40 } as DOMRect;
     });
@@ -180,10 +180,10 @@ describe('transcript paging', () => {
       // The grouped view folds the whole page into one group, and the window's
       // top edge cuts that group, so its row carries the stable window-head key.
       expect(old.dataset.transcriptRow).toBe(mode === 'grouped' ? 'window-head' : 't200');
-      expect(earlier().textContent).toContain('200 earlier');
+      expect(earlier()?.textContent).toContain('200 earlier');
       act(() => earlier()!.click());
       expect(old.isConnected).toBe(true);
-      expect(earlier().textContent).toContain('100 earlier');
+      expect(earlier()?.textContent).toContain('100 earlier');
       act(() => earlier()!.click());
       expect(earlier()).toBeNull();
       expect(rows().some((row) => row.dataset.transcriptRow === 't0')).toBe(true);

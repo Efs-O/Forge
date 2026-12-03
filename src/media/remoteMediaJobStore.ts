@@ -164,7 +164,7 @@ export class JobNotifier extends UserNotificationService {
   override async deliverFile(
     event: Parameters<UserNotificationService['deliverFile']>[0],
   ): Promise<FileDeliveryResult> {
-    this.record('imagePath' in event ? event.imagePath : event.mediaFile.workspacePath);
+    this.record(event.imagePath !== undefined ? event.imagePath : event.mediaFile.workspacePath);
     return { kind: 'queued', chats: 0 };
   }
 

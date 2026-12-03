@@ -129,19 +129,19 @@ describe('open conversation signature', () => {
     expect(openConversationSignature(value)).not.toBe(withContent);
   });
 
-  it.each([
-    ['id', (value: ConversationRuntime) => (value.id = 'chat-2')],
-    ['title', (value: ConversationRuntime) => (value.title = 'Renamed')],
-    ['createdAt', (value: ConversationRuntime) => (value.createdAt = 3)],
-    ['updatedAt', (value: ConversationRuntime) => (value.updatedAt = 3)],
+  const mutations: ReadonlyArray<readonly [string, (value: ConversationRuntime) => void]> = [
+    ['id', (value) => (value.id = 'chat-2')],
+    ['title', (value) => (value.title = 'Renamed')],
+    ['createdAt', (value) => (value.createdAt = 3)],
+    ['updatedAt', (value) => (value.updatedAt = 3)],
     [
       'messages',
-      (value: ConversationRuntime) =>
+      (value) =>
         (value.messages[0] = { role: 'assistant', content: 'changed' }),
     ],
     [
       'agentLinks',
-      (value: ConversationRuntime) => {
+      (value) => {
         value.agentLinks = {
           copilot: {
             kind: 'copilot',
@@ -155,36 +155,38 @@ describe('open conversation signature', () => {
         };
       },
     ],
-    ['opened_by', (value: ConversationRuntime) => (value.opened_by = 'opener-chat')],
-    ['workFolder', (value: ConversationRuntime) => (value.workFolder = 'worktree')],
-    ['active_model', (value: ConversationRuntime) => (value.active_model = 'local-model')],
-    ['cli_sessions', (value: ConversationRuntime) => (value.cli_sessions = { codex: 'session-1' })],
+    ['opened_by', (value) => (value.opened_by = 'opener-chat')],
+    ['workFolder', (value) => (value.workFolder = 'worktree')],
+    ['active_model', (value) => (value.active_model = 'local-model')],
+    ['cli_sessions', (value) => (value.cli_sessions = { codex: 'session-1' })],
     [
       'compaction',
-      (value: ConversationRuntime) =>
+      (value) =>
         (value.compaction = { summary: 'summary', fromIndex: 1, generation: 1 }),
     ],
     [
       'plan',
-      (value: ConversationRuntime) =>
+      (value) =>
         (value.plan = { items: [{ text: 'step', status: 'pending' }], updatedAt: 3 }),
     ],
     [
       'coding_tips_pin',
-      (value: ConversationRuntime) => (value.codingTipsPin = { text: 'tips', windowStart: 0 }),
+      (value) => (value.codingTipsPin = { text: 'tips', windowStart: 0 }),
     ],
-    ['display_diffs', (value: ConversationRuntime) => (value.displayDiffs = [])],
-    ['active_time_ms', (value: ConversationRuntime) => (value.active_time_ms = 10)],
-    ['active_started_at', (value: ConversationRuntime) => (value.active_started_at = 10)],
-    ['input_tokens', (value: ConversationRuntime) => (value.input_tokens = 10)],
-    ['output_tokens', (value: ConversationRuntime) => (value.output_tokens = 10)],
-    ['last_input_tokens', (value: ConversationRuntime) => (value.last_input_tokens = 10)],
-    ['last_output_tokens', (value: ConversationRuntime) => (value.last_output_tokens = 10)],
-    ['model_request_count', (value: ConversationRuntime) => (value.model_request_count = 1)],
-    ['tool_call_count', (value: ConversationRuntime) => (value.tool_call_count = 1)],
-    ['approval_rules', (value: ConversationRuntime) => (value.approval_rules = ['cross_chat'])],
-    ['clanker', (value: ConversationRuntime) => (value.clanker = true)],
-  ] as const)('changes the signature when %s changes', (_field, mutate) => {
+    ['display_diffs', (value) => (value.displayDiffs = [])],
+    ['active_time_ms', (value) => (value.active_time_ms = 10)],
+    ['active_started_at', (value) => (value.active_started_at = 10)],
+    ['input_tokens', (value) => (value.input_tokens = 10)],
+    ['output_tokens', (value) => (value.output_tokens = 10)],
+    ['last_input_tokens', (value) => (value.last_input_tokens = 10)],
+    ['last_output_tokens', (value) => (value.last_output_tokens = 10)],
+    ['model_request_count', (value) => (value.model_request_count = 1)],
+    ['tool_call_count', (value) => (value.tool_call_count = 1)],
+    ['approval_rules', (value) => (value.approval_rules = ['cross_chat'])],
+    ['clanker', (value) => (value.clanker = true)],
+  ];
+
+  it.each(mutations)('changes the signature when %s changes', (_field, mutate) => {
     const value = conversation();
     const original = openConversationSignature(value);
 
