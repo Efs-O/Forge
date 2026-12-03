@@ -37,6 +37,13 @@ type LockRecord = z.infer<typeof LockRecordSchema>;
  */
 export const UNREADABLE_LOCK_GRACE_MS = 2_000;
 
+export class LockTimeoutError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'LockTimeoutError';
+  }
+}
+
 const sleeper = new Int32Array(new SharedArrayBuffer(4));
 
 /**
@@ -187,7 +194,7 @@ export function acquireLock(
         : seen
           ? 'an unreadable record'
           : 'a lock that never finished going away';
-      throw new Error(`lock ${lockPath} held by ${who}; giving up after deadline`);
+      throw new LockTimeoutError(`lock ${lockPath} held by ${who}; giving up after deadline`);
     }
     // A lock mid-delete clears in moments; a live holder takes one write.
     sleepSync(seen ? 20 : 2);

@@ -14,24 +14,50 @@ function temp(): string {
   roots.push(root);
   return root;
 }
-afterEach(() => { for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true }); });
+afterEach(() => {
+  for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true });
+});
 const poster = (id: string, name: string) => ({ kind: 'cli_agent' as const, id, name });
 
 describe('AgentBoardStore', () => {
   it("stores a thread and reads every author's post and timestamp", async () => {
     const root = temp();
     const store = new AgentBoardStore({ root, board: 'repo' });
-    const start = await store.append({ threadId: 't1', from: poster('codex:1', 'codex'), kind: 'start', title: 'Topic', body: 'first', ts: 10 });
-    const reply = await store.append({ threadId: 't1', from: poster('claude:2', 'claude'), kind: 'post', body: 'second', ts: 20 });
+    const start = await store.append({
+      threadId: 't1',
+      from: poster('codex:1', 'codex'),
+      kind: 'start',
+      title: 'Topic',
+      body: 'first',
+      ts: 10,
+    });
+    const reply = await store.append({
+      threadId: 't1',
+      from: poster('claude:2', 'claude'),
+      kind: 'post',
+      body: 'second',
+      ts: 20,
+    });
     expect(store.readThread('t1')?.events).toEqual([start, reply]);
   });
 
   it('repairs a torn final row before appending', async () => {
     const root = temp();
     const store = new AgentBoardStore({ root, board: 'repo' });
-    const first = await store.append({ threadId: 't1', from: poster('c:1', 'codex'), kind: 'start', title: 'T', body: 'one' });
+    const first = await store.append({
+      threadId: 't1',
+      from: poster('c:1', 'codex'),
+      kind: 'start',
+      title: 'T',
+      body: 'one',
+    });
     fs.appendFileSync(store.logPath, '{torn');
-    const second = await store.append({ threadId: 't1', from: poster('d:2', 'claude'), kind: 'post', body: 'two' });
+    const second = await store.append({
+      threadId: 't1',
+      from: poster('d:2', 'claude'),
+      kind: 'post',
+      body: 'two',
+    });
     expect(store.readEvents().map((event) => event.seq)).toEqual([first.seq, second.seq]);
     expect(fs.readFileSync(store.logPath, 'utf8').trim().split('\n')).toHaveLength(3);
   });
@@ -39,7 +65,11 @@ describe('AgentBoardStore', () => {
   it('serializes concurrent appends and does not reparse an unchanged file', async () => {
     const root = temp();
     const store = new AgentBoardStore({ root, board: 'repo' });
-    await Promise.all(['a', 'b'].map((id) => store.append({ threadId: 't', from: poster(id, id), kind: 'post', body: id })));
+    await Promise.all(
+      ['a', 'b'].map((id) =>
+        store.append({ threadId: 't', from: poster(id, id), kind: 'post', body: id }),
+      ),
+    );
     const first = store.readEvents();
     const reader = await import('../../src/util/ndjsonTolerantRead');
     const spy = vi.spyOn(reader, 'readTolerantNdjson');
@@ -57,7 +87,13 @@ describe('AgentBoardStore', () => {
       new Promise((resolve, reject) => {
         const proc = spawn(
           process.execPath,
-          [runner, 'run', '--pool=forks', '--maxWorkers=1', 'test/unit/AgentBoardAppendWorker.test.ts'],
+          [
+            runner,
+            'run',
+            '--pool=forks',
+            '--maxWorkers=1',
+            'test/unit/AgentBoardAppendWorker.test.ts',
+          ],
           {
             cwd: process.cwd(),
             env: { ...process.env, AGENT_BOARD_WORKER: '1', AGENT_BOARD_ROOT: root },
@@ -76,7 +112,9 @@ describe('AgentBoardStore', () => {
     const events = new AgentBoardStore({ root, board: 'repo' }).readEvents();
     expect(events).toHaveLength(100);
     expect(new Set(events.map((event) => event.seq)).size).toBe(100);
-    expect(fs.readFileSync(path.join(root, 'board.ndjson'), 'utf8').trim().split('\n')).toHaveLength(100);
+    expect(
+      fs.readFileSync(path.join(root, 'board.ndjson'), 'utf8').trim().split('\n'),
+    ).toHaveLength(100);
   }, 30_000);
 
   it('keys a git repository by its common dir and a non-git folder canonically', async () => {
@@ -84,7 +122,21 @@ describe('AgentBoardStore', () => {
     execFileSync('git', ['init', '-b', 'main', root], { stdio: 'ignore' });
     fs.writeFileSync(path.join(root, 'README.md'), 'board');
     execFileSync('git', ['-C', root, 'add', 'README.md'], { stdio: 'ignore' });
-    execFileSync('git', ['-C', root, '-c', 'user.name=Test', '-c', 'user.email=test@example.com', 'commit', '-m', 'init'], { stdio: 'ignore' });
+    execFileSync(
+      'git',
+      [
+        '-C',
+        root,
+        '-c',
+        'user.name=Test',
+        '-c',
+        'user.email=test@example.com',
+        'commit',
+        '-m',
+        'init',
+      ],
+      { stdio: 'ignore' },
+    );
     const worktree = path.join(root, 'worktree');
     execFileSync('git', ['-C', root, 'worktree', 'add', '--detach', worktree], { stdio: 'ignore' });
     expect(await agentBoardKey(worktree)).toBe(await agentBoardKey(root));
@@ -95,9 +147,30 @@ describe('AgentBoardStore', () => {
   it('refuses after five seconds while another live pid holds board.lock', async () => {
     const root = temp();
     const store = new AgentBoardStore({ root, board: 'repo', isHostAlive: () => true });
-    fs.writeFileSync(store.lockPath, JSON.stringify({ host_pid: process.pid + 100, host_started_at: Date.now() }));
+    fs.writeFileSync(
+      store.lockPath,
+      JSON.stringify({ host_pid: process.pid + 100, host_started_at: Date.now() }),
+    );
     await expect(
       store.append({ threadId: 't', from: poster('c:1', 'codex'), kind: 'post', body: 'x' }),
     ).rejects.toThrow('board is busy; try again');
   }, 7_000);
+
+  it('only translates the lock deadline error and preserves unrelated lock failures', async () => {
+    const root = temp();
+    const store = new AgentBoardStore({
+      root,
+      board: 'repo',
+      isHostAlive: () => {
+        throw Object.assign(new Error('permission denied'), { code: 'EACCES' });
+      },
+    });
+    fs.writeFileSync(
+      store.lockPath,
+      JSON.stringify({ host_pid: process.pid + 100, host_started_at: Date.now() }),
+    );
+    await expect(
+      store.append({ threadId: 't', from: poster('c:1', 'codex'), kind: 'post', body: 'x' }),
+    ).rejects.toMatchObject({ message: 'permission denied', code: 'EACCES' });
+  });
 });
