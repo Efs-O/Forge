@@ -7,21 +7,9 @@ import {
   type PromptRequestSnapshot,
 } from './llamaContextBudget';
 
-/**
- * Context accounting for the agent loop and the sidebar's token bar.
- *
- * Two distinct jobs live here, and confusing them is what the token bar used to
- * do:
- *
- * - MEASURING THE LAST REQUEST — `reportedContextTokens`. Provider-reported,
- *   exact, and the only thing the token bar, the status bar, the HalluMeter
- *   bridge, and the compaction trigger are allowed to display or act on.
- * - PREDICTING THE NEXT REQUEST — `estimateTokens` / `computeContextBudget`.
- *   A chars-per-token approximation, because the request has not been sent and
- *   nobody has tokenized it yet. Its only consumer is the output budget that
- *   sizes `max_tokens` (see docs/plans/TOOL_CALL_TRUNCATION_PLAN.md). It must never reach
- *   a display: a bar that reads 0.85 when the truth is 0.95 is worse than no
- *   bar at all.
+/** Separates exact provider-reported usage from estimates for the next request.
+ * Only reported usage may be displayed or trigger compaction; estimates size
+ * output budgets and must never appear as measured context.
  */
 
 export {

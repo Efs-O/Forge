@@ -4,18 +4,9 @@ import * as path from 'path';
 import { randomUUID } from 'crypto';
 import { z } from 'zod';
 
-/**
- * A cross-process single-owner lease backed by an exclusive-creation file.
- *
- * Moved out of `src/remote/RemoteTransportLease.ts` (which now re-exports it)
- * so the job scheduler can hold its own `jobs-scheduler` lease without
- * importing from the remote subsystem. The mechanism is identical: one file
- * per key, created with `wx` (exclusive), heartbeated, and reclaimed when the
- * owner's heartbeat goes stale.
- *
- * The lease is advisory and cooperative — it is not a guarantee against a
- * process that ignores it, but it is enough to stop two VS Code windows from
- * both running the scheduler for the same workspace.
+/** Cooperative cross-process lease using an exclusive-create file and
+ * heartbeat. Reclaim stale owners; callers that ignore the lease are not
+ * controlled by it.
  */
 
 const LeaseSchema = z.object({

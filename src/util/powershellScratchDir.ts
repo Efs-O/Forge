@@ -2,23 +2,9 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 
-/**
- * A temp folder of our own for a PowerShell child that compiles with `Add-Type`.
- *
- * `Add-Type -TypeDefinition` runs through .NET's CodeDom provider, which writes
- * five scratch files named after eight random characters - `cug3etsd.0.cs`,
- * `.dll`, `.err`, `.out`, `.cmdline` - into whatever `TMP`/`TEMP` the child
- * inherits. Left in the system temp they pile up there for the life of the
- * machine, and in the test suite they trip the temp guard
- * (`test/support/tempGuard.setup.ts`), which fails the whole test file that was
- * running when the child died. Dying is the normal outcome under load: both the
- * Restart Manager probe and the job keeper give the child three seconds, and a
- * cold PowerShell plus a compile spends them when the machine is busy.
- *
- * So every PowerShell child that compiles gets a folder this module owns, which
- * the caller removes once that child has exited. `~/.forge/job-keeper/` already
- * worked this way; this is that recipe, in one place, with the removal the
- * keeper could not do because its child outlived the call.
+/** Gives compiling PowerShell children an owned temp directory so abandoned
+ * compiler scratch files do not accumulate in system temp. The caller removes
+ * the directory after the child exits; stale directories are pruned on later starts.
  */
 
 /** How long a finished child's scratch folder waits before a later start prunes

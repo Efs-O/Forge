@@ -1,17 +1,6 @@
-/**
- * Incremental head+tail output cap for a stream that is read as it arrives.
- *
- * `spawnAndWait` (and the background path) consume a child's stdout/stderr in
- * `data` chunks. Accumulating the whole stream in a string lets a command that
- * writes gigabytes pin that much in the extension host's memory for the life of
- * the call. This keeps only the first quarter and the last three quarters of a
- * fixed budget, discarding the middle as it goes, so the retained buffer never
- * grows past `maxChars` no matter how much the child writes — while the pipes
- * keep draining (every chunk is consumed; only the middle is dropped).
- *
- * What a reader gets is a faithful head+tail of the real output: only the
- * middle is dropped, and `text()` marks where it was. The 200k budget matches
- * the background path's `MAX_BACKGROUND_OUTPUT_CHARS`.
+/** Incrementally caps streamed output by retaining its head and tail and
+ * discarding the middle. Memory stays bounded while pipes continue draining;
+ * `text()` marks the omitted section.
  */
 export const MAX_FOREGROUND_OUTPUT_CHARS = 200_000;
 

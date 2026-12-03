@@ -1,19 +1,9 @@
 import * as fs from 'fs';
 import * as path from 'path';
 
-/**
- * The folder a missing path was meant to name, when the difference is only that
- * the model wrote a separator where the real folder name has a space:
- * `N:/vs code/apps/Forge` for `N:/vs code apps/Forge`.
- *
- * The tool description and tips explain the space, but models still sometimes
- * write the separator; this recognises that specific path slip.
- *
- * Walks from the root: a segment that exists is taken as it stands; otherwise
- * it is joined with the following segments, one space per join, and the first
- * join that exists is taken. Returns `undefined` when nothing along the way
- * exists, and when the answer is the input itself or not a folder — a path that
- * exists is nobody's business, and a file is not a working directory.
+/** Finds an existing directory when a missing path differs only by spaces
+ * replacing separators. Walk from the root, joining missing segments with
+ * spaces; return undefined for unchanged paths, files, or unresolved folders.
  */
 export function respacedExistingDir(missing: string): string | undefined {
   if (!path.isAbsolute(missing)) return undefined;

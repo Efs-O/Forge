@@ -1,19 +1,6 @@
-/**
- * The machine's local calendar and wall clock, as the model is allowed to see
- * them.
- *
- * Two consumers, two different rules, and the split is the point:
- *
- * - `localDate()` goes in the per-turn context (turnContext.ts), snapshotted
- *   once per turn. DATE only. It used to sit in the system prompt on the
- *   theory that it moves at an hour nobody is mid-turn; long unattended chats
- *   were, and each midnight cost a full re-read of the conversation.
- * - `localTimeOfDay()` goes in a TOOL RESULT, never the prompt. A tool result
- *   is appended after everything already cached, so a clock there costs no
- *   re-evaluation, and it arrives at the one moment it is true.
- *
- * The model needs local time to report clock-based schedules accurately;
- * durations alone do not identify the current time.
+/** Local date is snapshotted once per turn; local time is provided in tool
+ * results so it reflects the moment of use without invalidating the prompt.
+ * Both values use the machine's local clock for schedule interpretation.
  */
 
 const pad = (value: number): string => String(value).padStart(2, '0');
@@ -23,11 +10,7 @@ export function localDate(now: Date = new Date()): string {
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
 }
 
-/**
- * The wall clock, local, as 24-hour `HH:MM`. No seconds: the coarsest form
- * that still answers "how long has this been going", and one that reads the
- * same as the timestamps the user sees on their own messages.
- */
+/** Local wall clock in 24-hour `HH:MM` form. */
 export function localTimeOfDay(now: Date = new Date()): string {
   return `${pad(now.getHours())}:${pad(now.getMinutes())}`;
 }

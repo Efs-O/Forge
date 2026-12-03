@@ -1,19 +1,6 @@
-/**
- * Turns a thrown value into the most specific sentence available, by walking
- * the `cause` chain.
- *
- * This exists because of `TypeError: fetch failed`. Node's undici reports every
- * transport fault under that one message — a refused connection, a reset
- * socket, a headers timeout, a dead port, a server that closed mid-stream — and
- * puts the only distinguishing information in `error.cause`. Reading `.message`
- * alone therefore collapses several unrelated faults into four words that name
- * none of them.
- *
- * Keeping the cause distinguishes transport failures that share the wrapper
- * message `fetch failed`, so the user can act on the actual fault. (see f8825469)
- *
- * Errors are joined outermost-first, so the familiar wrapper still leads and
- * the specific reason follows: `fetch failed: read ECONNRESET`.
+/** Builds a specific error sentence by walking the `cause` chain; transport
+ * failures often share a generic wrapper message. Keep the outer message first
+ * and include the distinguishing cause. (see f8825469)
  */
 
 /** Depth guard. A cause chain this long is a bug in the thrower, not a report. */

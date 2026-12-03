@@ -1,20 +1,6 @@
-/**
- * Single owner for "which TCP ports will `fetch()` refuse before it ever
- * contacts the host?".
- *
- * The WHATWG Fetch standard blocks a fixed list of ports, and Node's `fetch`
- * enforces it: `fetch('http://127.0.0.1:6000')` fails with "bad port" without
- * sending a packet, whatever is listening there. A machine whose dynamic port
- * range starts at 1024 — `netsh int ipv4 show dynamicport tcp` reports exactly
- * that here — can therefore hand `server.listen(0)` a port its own client
- * cannot use. Anything that binds an ephemeral port and then polls it with
- * `fetch` must rebind past these, or a healthy server reads as a dead one.
- *
- * WHATWG Fetch Standard § 2.9 "Port blocking":
- * https://fetch.spec.whatwg.org/#port-blocking
- *
- * Port 0 is in the list on purpose: it is what an unbound socket reports, so a
- * caller that treats "no port" as "a free port" is caught by the same check.
+/** Ports refused by WHATWG Fetch before a request is sent. Callers that bind an
+ * ephemeral port and poll it with fetch must skip this set; port 0 also catches
+ * an unbound socket mistaken for a usable port. See the Fetch port-blocking rule.
  */
 const FETCH_BLOCKED_PORTS = new Set<number>([
   0, 1, 7, 9, 11, 13, 15, 17, 19, 20, 21, 22, 23, 25, 37, 42, 43, 53, 69, 77, 79, 87, 95, 101, 102,

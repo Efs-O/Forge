@@ -1,18 +1,6 @@
-/**
- * The one place a Windows drive spelled the way a POSIX shell spells it becomes
- * the path the Windows API reads. Git Bash, Cygwin and MSYS write `N:\x` as
- * `/n/x` or `/cygdrive/n/x`; `path.win32` takes either as a folder under the
- * CURRENT drive's root, so the same file is one path to the secret matcher and
- * another to the workspace sandbox — measured: six refusals in one weekend, two
- * of them `read_file` reporting a file that exists as "nothing exists there".
- * On any other OS `/n/x` really is a folder, so this is a no-op there.
- *
- * This file imports nothing but `path`, on purpose. The secret matcher
- * (`tools/secretPaths.ts`) is consumed by `config/permissionsSchema.ts`,
- * `config/types.ts`, `tools/exfilTaint.ts`, `tools/ownerPaths.ts` and the
- * document converters, and those must not acquire a dependency on VS Code just
- * to fold a drive letter. `util/WorkspacePaths.ts` imports `vscode`, so the
- * fold cannot live there.
+/** Converts POSIX-shell spellings of Windows drive paths before Windows path
+ * checks. Leave POSIX paths unchanged on other platforms. Keep this helper
+ * independent of VS Code so config and security checks can import it.
  */
 import * as path from 'path';
 

@@ -1,56 +1,21 @@
 import type { ChatMessage, ContentPart } from '../llm/types';
 
-/**
- * Chars-per-token used for prompt estimates.
- *
- * The English-prose figure 4 is too generous for this workload. Measured
- * against the live llama-server tokenizer
- * (Qwen3.8-27B): 200,000 chars of real Forge transcript — tool-call JSON, tool
- * results, source excerpts — tokenized to 63,403 tokens, i.e. 3.15 chars/token.
- * At 4 the bar read ~21% under, and since `auto_compact.at` and the 75% warning
- * are both fractions of this number, a bar showing 0.85 was really ~0.95 of the
- * window.
- *
- * 3.1 rather than the measured 3.15 keeps the estimate pessimistic (~2% high),
- * which is the safe direction for a compaction trigger.
+/** Conservative chars-per-token estimate for mixed prompts. Slight
+ * overestimation is safer for compaction than understating context usage.
  */
 export const CHARS_PER_TOKEN = 3.1;
 
 /** Pessimistic conversion for a proposal that has not been tokenized yet. */
 export const COMPACTION_CHARS_PER_TOKEN = 2.5;
 
-/**
- * Chars-per-token for a TOOL RESULT body, which is most of an agentic prompt.
- *
- * `CHARS_PER_TOKEN` was measured over a whole mixed transcript, but tool
- * results are not the same text as the model's own prose: source excerpts,
- * `git grep` output and JSON payloads carry long runs the BPE merges well.
- * Measured against the live llama-server tokenizer
- * (Qwen3.8-Flash-Next) over the 138,571 chars of tool results from session
- * 3c073ca7: 38,155 tokens, i.e. 3.63 chars/token. Assistant `tool_calls` JSON
- * from the same session measured 3.20, close enough to the general figure to
- * leave alone.
- *
- * 3.4 rather than the measured 3.63 keeps this pessimistic (~6% high) for the
- * same reason `CHARS_PER_TOKEN` is: over-estimating the prompt only costs some
- * excerpting, while under-estimating it can overrun the slot.
+/** Tool results use a separate conservative rate because source and JSON text
+ * tokenize differently from assistant prose. Overestimation costs excerpting;
+ * underestimation can overrun the context slot.
  */
 const TOOL_RESULT_CHARS_PER_TOKEN = 3.4;
 
-/**
- * Prompt scaffolding the message estimate cannot see (chat template, BOS/EOS,
- * role tags) AND the system prompt.
- *
- * The system prompt is the reason this is not small. `injectSystemPrompt`
- * builds it into a NEW array at request time, so it never reaches the
- * `conv.messages` that `estimateTokens` walks — it is invisible to the estimate
- * and has to be carried here. Measured on the live tokenizer: the
- * rendered `execute` template plus FORGE.md is 659 tokens before any per-turn
- * context (open-file lists, workspace facts) the template also renders in.
- *
- * 900 covers that measurement plus chat-template scaffolding. It is a floor,
- * not an exact figure: a large FORGE.md will exceed it, so this stays the
- * estimate's known residual error.
+/** Floor for prompt content `estimateTokens` cannot see: the injected system
+ * prompt plus chat-template framing. Large instruction files can exceed it.
  */
 export const SYSTEM_AND_TEMPLATE_OVERHEAD = 900;
 

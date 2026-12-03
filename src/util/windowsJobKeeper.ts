@@ -4,40 +4,11 @@ import { ChildProcess, spawn } from 'child_process';
 import { powershellScratch, type PowershellScratch } from './powershellScratchDir';
 import { KEEPER_SCRIPT } from './windowsJobKeeperScript';
 
-/**
- * Windows job objects, so stopping a Forge-owned command takes its whole tree.
- *
- * `taskkill /PID <pid> /T /F` walks the kernel's parent links, and MSYS2 breaks
- * them: Git Bash's `fork()` runs a short-lived forker that creates the real
- * child and exits, so the child's recorded parent is a dead pid. Measured on
- * this machine (lab BUG-27): stopping a background `sleep 90 && echo late`
- * killed the recorded launcher, its conhost and the real bash, and `taskkill`
- * reported success — while `sleep.exe` was still running with `ppid` pointing
- * at a forker that no longer existed, so a repeat `taskkill /T` answered
- * "process not found" and the orphan slept out its ninety seconds.
- *
- * A job object does not care about parent links: every process created by a
- * member joins the job, and closing the last handle with
- * `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE` set asks the kernel to terminate every
- * process still in it. The handle has to be held by a process that outlives the
- * spawn, so this module keeps one PowerShell per extension host, already
- * started, that creates the jobs and answers two commands per process: `kill`
- * (stop: survivors die) and `release` (the command exited on its own: survivors
- * live, which is what `explorer.exe <thing>` detached launches depend on).
- *
- * Two limits worth knowing:
- *  - The keeper starts lazily and costs about 270 ms cold (measured: 126 ms for
- *    PowerShell plus the `Add-Type` compile), and a grandchild created while it
- *    is still compiling escapes the job — Git Bash reaches its first fork 141 ms
- *    after a spawn. That is why a spawn path that can be stopped calls
- *    `warmWindowsJobKeeper` before it spawns: with the keeper already answering,
- *    the assignment lands about a millisecond after the spawn.
- *  - Nothing here dies hard. A missing PowerShell, a failed assignment or a
- *    keeper that exited mid-command leaves the old `taskkill` behaviour, which
- *    is what Windows users had before this module existed.
- *  - A stop is two calls, not one. `beginTreeStop` spends the token and leaves
- *    the job open so `taskkill /T` can still walk from a live parent; only
- *    `finishStoppedTree` closes it. Closing it first can orphan grandchildren.
+/** Keeps stoppable child trees in Windows job objects; parent traversal alone
+ * misses MSYS2 forked descendants. Warm the keeper before spawning to prevent
+ * early children escaping assignment. `kill` terminates survivors; `release`
+ * preserves detached children. Keep the job open through `taskkill /T`, then
+ * close it. If PowerShell or assignment fails, retain the prior taskkill path.
  */
 
 /**
