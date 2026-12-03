@@ -304,6 +304,7 @@ export const RunRowSchema = z.object({
   resumed: z.boolean().optional(),
 });
 export type RunRow = z.infer<typeof RunRowSchema>;
+export type RunRowInput = z.input<typeof RunRowSchema>;
 
 /**
  * A job's mutable run state. Written by the scheduler after each run. Lives in
@@ -396,6 +397,7 @@ export const JobStateSchema = z.object({
   task_scheduled_due_at: z.number().int().nonnegative().nullable().default(null),
 });
 export type JobState = z.infer<typeof JobStateSchema>;
+export type JobStateInput = z.input<typeof JobStateSchema>;
 
 /**
  * The in-memory combination of a job's definition and its state. The two live

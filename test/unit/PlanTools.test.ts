@@ -98,6 +98,7 @@ describe('update_plan', () => {
     const result = await tool.handler({ plan }, ctx);
     expect(result).toContain('21 steps');
     expect(result).toContain(`limit is ${PLAN_MAX_ITEMS}`);
+    if (typeof result !== 'string') throw new Error('Expected a text tool result.');
     expect(result.length).toBeLessThanOrEqual(200);
     expect(written).toEqual([]);
   });
@@ -119,6 +120,7 @@ describe('update_plan', () => {
     );
     expect(result).toContain(`plan[0].step is ${invalidLength} characters`);
     expect(result).toContain(`limit is ${PLAN_ITEM_MAX_CHARS}`);
+    if (typeof result !== 'string') throw new Error('Expected a text tool result.');
     expect(result.length).toBeLessThanOrEqual(200);
     expect(rejected.written).toEqual([]);
   });
@@ -129,6 +131,7 @@ describe('update_plan', () => {
     const result = await tool.handler({ plan: [{ step: 'ok', status: 'doing' }] }, ctx);
     expect(result).toContain('"doing"');
     expect(result).toContain('pending, in_progress, or completed');
+    if (typeof result !== 'string') throw new Error('Expected a text tool result.');
     expect(result.length).toBeLessThanOrEqual(200);
     expect(written).toEqual([]);
   });
@@ -184,10 +187,12 @@ describe('update_plan', () => {
       context().ctx,
     );
     expect(extraField).toContain('unexpected field "id" at plan[0]');
+    if (typeof extraField !== 'string') throw new Error('Expected a text tool result.');
     expect(extraField.length).toBeLessThanOrEqual(200);
 
     const missingPlan = await tool.handler({}, context().ctx);
     expect(missingPlan).toContain('missing "plan"');
+    if (typeof missingPlan !== 'string') throw new Error('Expected a text tool result.');
     expect(missingPlan.length).toBeLessThanOrEqual(200);
   });
 

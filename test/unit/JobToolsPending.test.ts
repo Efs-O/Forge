@@ -2,6 +2,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { AgentLinksConfigSchema } from '../../src/config/agentBusSchema';
 import type { ForgeConfig } from '../../src/config/types';
 import { JobStore } from '../../src/jobs/JobStore';
 import { JobSchema } from '../../src/jobs/jobSchema';
@@ -17,6 +18,7 @@ beforeEach(async () => {
   const config: ForgeConfig = {
     active_model: 'local',
     llama_server: {},
+    agent_links: AgentLinksConfigSchema.parse({}),
     models: [{ name: 'local', gguf_path: 'local.gguf' }],
     jobs: { enabled: true, allowed_hosts: [], max_concurrent: 1, allow_cli_agents: false },
   };

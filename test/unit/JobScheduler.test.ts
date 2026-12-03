@@ -395,7 +395,7 @@ describe('JobScheduler maxConcurrent (AC4)', () => {
         id,
         name: id,
         check: { kind: 'none' },
-        action: { kind: 'agent_task', task: 'run' },
+        action: { kind: 'agent_task', task: 'run', report: 'always' },
       }));
       store.patchState(id, { task_pending: true });
     }
@@ -413,6 +413,7 @@ describe('JobScheduler maxConcurrent (AC4)', () => {
         store, power, outboxDir,
         notifyLocal: vi.fn(), busy: () => undefined, now: () => nowMs,
         host: () => undefined, pool: () => undefined, defaultModel: () => undefined,
+        externalTurnHolds: () => [],
       },
     });
     await scheduler.start({ immediate: false });
@@ -434,7 +435,7 @@ describe('JobScheduler maxConcurrent (AC4)', () => {
         id: 'model',
         name: 'model',
         check: { kind: 'none' },
-        action: { kind: 'agent_task', task: 'run' },
+        action: { kind: 'agent_task', task: 'run', report: 'always' },
       }),
     );
     store.patchState('model', { task_pending: true, task_pending_since: nowMs });
@@ -456,6 +457,7 @@ describe('JobScheduler maxConcurrent (AC4)', () => {
         store, power, outboxDir,
         notifyLocal: vi.fn(), busy: () => undefined, now: () => nowMs,
         host: () => undefined, pool: () => undefined, defaultModel: () => undefined,
+        externalTurnHolds: () => [],
       },
     });
     await scheduler.start({ immediate: false });
@@ -479,7 +481,7 @@ describe('JobScheduler maxConcurrent (AC4)', () => {
           id,
           name: id,
           check: { kind: 'none' },
-          action: { kind: 'agent_task', task: 'run' },
+          action: { kind: 'agent_task', task: 'run', report: 'always' },
         }),
       );
     }
@@ -508,6 +510,7 @@ describe('JobScheduler maxConcurrent (AC4)', () => {
         store, power, outboxDir,
         notifyLocal: vi.fn(), busy: () => undefined, now: () => nowMs,
         host: () => undefined, pool: () => undefined, defaultModel: () => undefined,
+        externalTurnHolds: () => [],
       },
     });
     await scheduler.start({ immediate: false });

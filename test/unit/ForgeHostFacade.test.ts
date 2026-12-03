@@ -491,7 +491,7 @@ describe('SidebarHostFacade', () => {
   });
 
   it('reports the host-activity listener count (0 when the sink is not wired)', () => {
-    const deps = {
+    const deps: SidebarHostFacadeDeps = {
       ...hostFixtureDefaults,
       createConversation: () => conversation('c1'),
       restoreConversation: () => conversation('c1'),

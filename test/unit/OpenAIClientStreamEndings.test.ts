@@ -1,10 +1,9 @@
 import { createTestToolRegistry } from '../support/testToolRegistry';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { ToolCall } from '../../src/llm/types';
+import type { ChatCompletionRequest, ToolCall } from '../../src/llm/types';
 import { streamChatCompletion } from '../../src/llm/OpenAIClient';
 import { ToolCallTruncatedError } from '../../src/llm/ToolCallTruncatedError';
 import { preflightToolCall } from '../../src/sidebar/toolDispatch/toolCallPreflight';
-import { ToolRegistry } from '../../src/tools/ToolRegistry';
 
 const { logLines } = vi.hoisted(() => ({ logLines: [] as string[] }));
 
@@ -47,7 +46,7 @@ function handlers() {
   };
 }
 
-const request = { model: 'm', messages: [], stream: true } as const;
+const request: ChatCompletionRequest = { model: 'm', messages: [], stream: true };
 const CUT_ARGS = { tool_calls: [{ index: 0, id: 'c1', function: { name: 'read_file', arguments: '{"path":"a' } }] };
 
 async function run(lines: string[]) {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { isDue, jsDayToWeekday, nextDue, wakeTimesFor } from '../../src/jobs/schedule';
-import type { Job, JobState } from '../../src/jobs/jobSchema';
+import { JobStateSchema, type Job, type JobState } from '../../src/jobs/jobSchema';
 
 /** A minimal enabled job with a given schedule. */
 function job(schedule: Job['schedule']): Job {
@@ -128,6 +128,7 @@ describe('wakeTimesFor', () => {
 
 describe('isDue', () => {
   const state = (next_due_at: number | null): JobState => ({
+    ...JobStateSchema.parse({}),
     last_run_at: null,
     last_ok_at: null,
     last_observation: null,

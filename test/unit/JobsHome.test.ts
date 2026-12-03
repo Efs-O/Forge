@@ -41,7 +41,7 @@ describe('jobs.home_workspace', () => {
 
   it('requires an absolute path and names the field in the validation error', () => {
     const absolute = path.resolve('forge-home');
-    expect(JobsConfigSchema.parse({ home_workspace: absolute }).home_workspace).toBe(absolute);
+    expect(JobsConfigSchema.parse({ home_workspace: absolute })?.home_workspace).toBe(absolute);
 
     try {
       JobsConfigSchema.parse({ home_workspace: 'relative/forge-home' });

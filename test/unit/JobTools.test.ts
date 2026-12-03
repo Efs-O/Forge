@@ -9,7 +9,9 @@ import { jobSlug, uniqueJobId } from '../../src/jobs/jobId';
 import { JobSchema, type Job } from '../../src/jobs/jobSchema';
 import { CLI_AGENT_CONSENT_DETAIL } from '../../src/jobs/cliAgentGate';
 import { makeManageJobsTool, type ManageJobsDeps } from '../../src/tools/jobTools';
-import { ToolRegistry, type RegisteredTool } from '../../src/tools/ToolRegistry';
+import type { RegisteredTool } from '../../src/tools/ToolRegistry';
+import type { input } from 'zod';
+import { JobsConfigSchema } from '../../src/config/jobsSchema';
 import type { ForgeConfig } from '../../src/config/types';
 import { pathIsInWorkspace } from '../../src/util/WorkspacePaths';
 
@@ -38,12 +40,12 @@ let jobsEnabled: boolean;
 let getConfig: () => ForgeConfig;
 let tool: RegisteredTool;
 
-function makeConfig(jobs?: ForgeConfig['jobs']): ForgeConfig {
+function makeConfig(jobs?: input<typeof JobsConfigSchema>): ForgeConfig {
   return {
     active_model: 'primary',
     llama_server: {},
     models: [{ name: 'primary', gguf_path: '/primary.gguf' }],
-    ...(jobs ? { jobs } : {}),
+    ...(jobs ? { jobs: JobsConfigSchema.parse(jobs) } : {}),
   } as ForgeConfig;
 }
 

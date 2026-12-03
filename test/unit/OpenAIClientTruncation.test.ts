@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { streamChatCompletion } from '../../src/llm/OpenAIClient';
 import { ToolCallTruncatedError } from '../../src/llm/ToolCallTruncatedError';
 import { StreamStallError } from '../../src/llm/streamWatchdog';
+import type { ChatCompletionRequest } from '../../src/llm/types';
 
 const { logLines } = vi.hoisted(() => ({ logLines: [] as string[] }));
 
@@ -44,7 +45,7 @@ function handlers() {
   };
 }
 
-const request = { model: 'm', messages: [], stream: true } as const;
+const request: ChatCompletionRequest = { model: 'm', messages: [], stream: true };
 
 afterEach(() => {
   vi.unstubAllGlobals();

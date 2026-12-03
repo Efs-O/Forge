@@ -73,7 +73,7 @@ const outboxFiles = (): string[] =>
 
 const noneCheck: Job['check'] = { kind: 'none' };
 const watchingCheck: Job['check'] = { kind: 'disk_space', path: os.tmpdir(), min_free_gb: 1 };
-const summarizeOn: Job['on_change'] = { kind: 'summarize', focus: ['releases'] };
+const summarizeOn: Job['on_change'] = { kind: 'summarize', focus: ['release_notes'] };
 const notifyOn: Job['on_change'] = { kind: 'notify' };
 
 /** A pending summary as an older build or a switched job would leave it. */
@@ -355,7 +355,7 @@ describe('a failure notice for a job the owner stopped mid-run', () => {
   });
 
   it('still reports for a job with an action — action reports are not suppressed', async () => {
-    const withAction = (job: Job): Job => ({ ...job, action: { kind: 'agent_task', task: 'go' } });
+    const withAction = (job: Job): Job => ({ ...job, action: { kind: 'agent_task', task: 'go', report: 'always' } });
     const harness = backoffStore(withAction(jobOf(noneCheck, notifyOn)));
 
     await applyJobBackoff(
