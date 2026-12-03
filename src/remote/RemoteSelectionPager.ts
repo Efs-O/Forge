@@ -114,18 +114,7 @@ export async function sendModelSelection(
   return { kind: 'handled' };
 }
 
-/**
- * Alias lists are short, so this exists for the numbering rather than the
- * paging: `/workspace 2` should work the way `/model 2` and `/chat 2` already
- * do. Sharing the pager also means the list gets expiry and the page keyboard
- * for free once discovery starts returning more than ten workspaces.
- *
- * Deliberately takes NO page argument. `/workspace` numbers the workspaces
- * 1-N, so reinterpreting a number as a page put two number spaces on one
- * command: `/workspace 27` was answered with "takes a page number (1-3)" when
- * 27 was exactly the workspace the user meant. The inline next/prev keyboard
- * pages the list, which is the only paging anyone needed.
- */
+/** Number workspaces directly; paging is handled only by the inline keyboard. */
 export async function sendWorkspaceSelection(
   event: TextEvent,
   context: RemoteSelectionContext,
@@ -319,16 +308,7 @@ function renderPage(
   };
 }
 
-/**
- * `/workspace 23` reads as "workspace 23" and parses as "page 23". Both
- * numbers are read off the same list, so the two meanings are
- * indistinguishable to the person typing -- and the bare range usage that came
- * back sent them looking for a paging mistake they had not made.
- *
- * Deliberately a hint and not a redirect: on a three-page list every number
- * from 1 to 3 is a valid page AND a valid item, so acting on the guess would
- * silently do the wrong thing for exactly the numbers typed most often.
- */
+/** Hint when a number could mean a page or item; never guess between the two meanings. */
 function pageRejection(
   context: RemoteSelectionContext,
   kind: SelectionKind,

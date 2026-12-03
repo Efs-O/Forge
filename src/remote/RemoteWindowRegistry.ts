@@ -186,17 +186,7 @@ function pruneDeadByName(name: string, isAlive: (pid: number) => boolean): boole
   return !isAlive(Number(stem.split('-')[0]));
 }
 
-/**
- * Is the window this `windowId` names proven **gone** — the proof a `closed`
- * report has to wait for, so the phone is never told a success that did not
- * happen. Two ways, in order: its record file is absent (a cleanly closed window
- * gives it up at `deactivate()`, and a reader has already pruned a dead one), or
- * its host is proven dead by `isHostAlive` — the same proof `readWindowRecords`
- * prunes on, so a crash or a kill is caught too. A record this build cannot read
- * is not evidence of death: only the pid in the window id can prove it, exactly
- * as `readWindowRecords` treats an unreadable file. Age proves nothing here, as
- * everywhere in this folder: a window that is merely slow keeps its record.
- */
+/** Prove closure by a missing record or dead host; unreadable or old records do not prove death. */
 export async function windowRecordIsGone(input: {
   directory: string;
   /** A parsed record's or result's `windowId`, which is `<pid>-<startMs>`. */

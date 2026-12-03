@@ -286,18 +286,7 @@ export class RemoteTransportManager {
     }
   }
 
-  /**
-   * Take the lease and start every configured transport, retrying until
-   * `deadlineMs` passes, then **throwing** the last lease refusal instead of
-   * returning quietly — a caller that cannot tell success from giving up cannot
-   * tell whether the chat it just claimed is being served.
-   *
-   * The source window releases its lease before opening the target folder, but
-   * the two windows are separate processes: a few seconds of overlap is normal
-   * and is not a reason to refuse the chat, which is why this waits at all.
-   * `signal` is what `dispose()` aborts, so a window that is going away stops
-   * retrying instead of holding the lifecycle chain for the whole deadline.
-   */
+  /** Retry lease acquisition until the deadline, then throw; disposal aborts retries. */
   async takeOver(
     config: ForgeConfig,
     opts: { deadlineMs?: number; signal?: AbortSignal } = {},

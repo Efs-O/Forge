@@ -30,17 +30,7 @@ const ORPHAN_TEMP_TTL_MS = 10 * 60_000;
 const log = getLogger();
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
-/**
- * Whether an errno means "someone else holds this lock right now".
- *
- * Windows does not reserve one code for contention. A create-exclusive race on
- * a lock file surfaces as EPERM; EBUSY and EACCES appear too. Treating only
- * EEXIST as contention (which is what the lock loop used to do) turned an
- * ordinary overlap into a raw EPERM thrown out of a store write.
- *
- * A genuine permission problem is not hidden: it burns the bounded wait and
- * then reports the real error.
- */
+/** Classify Windows lock-contention errnos; unrelated failures still surface after the bounded wait. */
 const CONTENTIOUS_ERRNOS = new Set(['EEXIST', 'EPERM', 'EBUSY', 'EACCES']);
 
 export function isLockContention(code: string | undefined): boolean {

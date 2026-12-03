@@ -348,30 +348,9 @@ export interface RemoteChannel {
     targetPath: string,
     signal?: AbortSignal,
   ): Promise<{ bytes: number; mediaType: string }>;
-  /**
-   * Drop the approve/deny buttons from a prompt that has been resolved.
-   *
-   * Telegram keeps an inline keyboard on a message forever unless the message
-   * is edited, so a resolved prompt stays pressable and — with several
-   * identical prompts stacked — unreadable. Optional: channels with no such
-   * affordance simply do not implement it.
-   */
+  /** Remove buttons from a resolved prompt, when supported. */
   retractPrompt?(chatId: string, correlationId: string, signal?: AbortSignal): Promise<void>;
-  /**
-   * Replace a resolved approval's buttons with one disabled button naming the
-   * outcome, for every message that carried a keyboard for that correlation id.
-   *
-   * Telegram keeps an inline keyboard on a message until the message is edited,
-   * so an Approve/Deny row that simply vanishes leaves no trace of the decision
-   * the user just made. Optional: channels with no such affordance fall back to
-   * `retractPrompt`. Rejects when a button could not be resolved — the caller
-   * reports it, because a keyboard left pressable is worth a visible complaint.
-   *
-   * `decision` is the answer as the four choices every surface uses, so the
-   * button a card keeps says which of them was clicked: `Allow for this chat`
-   * wrote a rule, `Approve` did not, and a receipt that cannot tell them apart
-   * tells the owner nothing about what will happen next time.
-   */
+  /** Replace resolved approval buttons with the outcome; reject unresolved buttons for caller reporting. */
   resolvePromptKeyboard?(
     chatId: string,
     correlationId: string,

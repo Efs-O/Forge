@@ -58,17 +58,7 @@ export function renderExchange(
   return `${note ? `Forge: ${note}\n\n` : ''}${header}\n\n${answer}`;
 }
 
-/**
- * Sends the exchanges oldest first, one message each.
- *
- * Oldest first because that is reading order -- Telegram appends downward, so
- * newest-first would have to be read bottom-up. One message each because a
- * single answer runs to thousands of characters against a 4096 limit: packing
- * several into one means cutting each to a few hundred, which destroys exactly
- * the detail the command exists to recover. An answer that does not fit is cut
- * with a marker rather than split, because half an answer arriving as two
- * notifications is worse than a whole one that says it was cut.
- */
+/** Send exchanges oldest first, one message each; oversized answers are clipped with a marker. */
 export async function sendTranscriptView(
   channel: RemoteChannel,
   chatId: string,

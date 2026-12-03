@@ -70,16 +70,7 @@ export const RemoteInboundEventSchema = z.discriminatedUnion('kind', [
     action: z.enum(['approve', 'deny', 'allow_chat', 'always_project']),
     correlationId: z.string().min(1).max(256),
   }),
-  /**
-   * A media type Forge does not handle — a video, sticker, live photo, poll.
-   *
-   * Before this, such a message matched no branch of the Telegram mapping, so
-   * it produced no event while the polling cursor still advanced: the update
-   * was consumed and the sender saw nothing (the same failure shape the voice
-   * note had before it was mapped). The type is a closed enum rather than a
-   * free string because it is echoed back to the sender in the rejection text,
-   * and only names the transport can actually produce belong there.
-   */
+  /** Unsupported media event; enum values are echoed in the sender-facing rejection. */
   InboundBaseSchema.extend({
     kind: z.literal('unsupported_media'),
     mediaType: z.enum([

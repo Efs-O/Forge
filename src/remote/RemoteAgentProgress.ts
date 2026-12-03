@@ -23,17 +23,7 @@ const MAX_SEEN_NARRATIONS = 32;
 
 type CanDeliver = (chatId: string) => boolean | Promise<boolean>;
 
-/**
- * The part of the progress owner a bridge needs when its own message stops the
- * turn until the owner answers it.
- *
- * A question board and an approval card both sit below the bubble carrying the
- * `Forge: working…` line, and Telegram never moves a message, so the line has
- * to come off for the length of the wait and reopen below the board and its
- * receipt. `RemoteController` hands this to each bridge's `start()`; a bridge
- * that gets nothing (a rig, a transport with no progress bubble) changes
- * nothing.
- */
+/** Footer controls for hiding progress while a bridge waits for the owner. */
 export type RemoteWaitFooter = Pick<RemoteAgentProgress, 'suspendFooter' | 'resumeFooter'>;
 
 /** Origin of a remote progress message. Remote turns already receive their

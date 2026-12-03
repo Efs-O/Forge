@@ -286,19 +286,7 @@ export class RemoteRuntime {
     await this.applySerializedStop();
   }
 
-  /**
-   * Persist `voice.output.enabled` to config.yaml and apply it without a window
-   * reload. The write is schema-validated and atomic (temp + rename, .bak
-   * backup) by updateForgeKeyFile. Re-reading the file keeps the in-memory config
-   * and the file in agreement. `output.enabled` is excluded from the voice
-   * runtime signature, so this takes the in-place path (speech.setEnabled) and
-   * the controller -- with the pending auto-deletes of this very command --
-   * survives.
-   *
-   * Routed through lifecycleTail (like applyConfig) so a /voice toggle cannot
-   * interleave a second replace() over the active map with a concurrent
-   * config reload.
-   */
+  /** Persist the voice output toggle, reload config, and serialize its in-place update with lifecycle changes. */
   async setVoiceOutput(on: boolean): Promise<void> {
     if (!this.options.configPath) throw new Error('config path is not available');
     const ask = ++this.configAsks;

@@ -305,16 +305,7 @@ export async function drainRemoteQueue(
   }
 }
 
-/**
- * What the working line becomes at the end of a turn.
- *
- * Nothing, when the answer has landed for a completed request: the reply is
- * already its own message on screen, so an outcome line would be a second
- * message saying nothing, deleted ten seconds later for the owner's scroll.
- * `failed`, `cancelled` and `queued` keep theirs, and so does a completed
- * request whose answer could not be delivered — there the line is the only
- * signal that the turn is over.
- */
+/** Show terminal status unless a delivered completed answer already reports the outcome. */
 function progressTerminalText(outcome: ProgressOutcome, delivered: boolean): string | undefined {
   if (outcome === 'completed') return delivered ? undefined : 'Forge: completed.';
   if (outcome === 'cancelled') return 'Forge: cancelled.';

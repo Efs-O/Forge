@@ -1,14 +1,4 @@
-/**
- * The records behind owner-approved remote contacts: who may speak to Forge
- * from a phone number, which group a contact is bound to, what an admitted
- * request has produced, and what the owner has sent outward.
- *
- * Split out of `types.ts` because that file is the one import site for the
- * remote surface and had reached the lint line limit again — the same reason
- * the inbound event contract lives in `remoteInboundSchema.ts` and is
- * re-exported from the barrel. These shapes depend on nothing but primitives,
- * so the split needs no imports and changes no import site.
- */
+/** Record shapes for owner-approved contacts and their remote activity. */
 
 type RemoteContactStatus = 'active' | 'disabled';
 type RemoteContactGroupStatus = 'unbound' | 'link_pending' | 'bound';

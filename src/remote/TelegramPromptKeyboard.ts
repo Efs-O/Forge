@@ -1,14 +1,4 @@
-/**
- * The approval keyboard a Telegram prompt message carries.
- *
- * A gate is sent with Approve/Deny buttons; when it is answered, times out or
- * is cancelled, those buttons must stop looking pressable. That needs the
- * message id of every send that carried a keyboard for this correlation id —
- * a republished gate leaves more than one — so the ids are remembered here,
- * bounded, and used to rewrite the row in place.
- *
- * `TelegramOutbound` owns the text of a bubble; this owns its fate.
- */
+/** Track bounded prompt message ids so resolved approval keyboards can be disabled. */
 import { describeError } from '../util/describeError';
 import { resolvedApprovalButton, telegramApprovalKeyboard } from './telegramApprovalKeyboard';
 import type { ApprovalDecision } from '../sidebar/approval/approvalMessages';

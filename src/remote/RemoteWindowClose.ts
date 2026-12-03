@@ -26,18 +26,7 @@ import {
 /** How long an unconsumed close-request or an unreported close-result survives. */
 export const CLOSE_TTL_MS = 60_000;
 
-/**
- * How long a window that wrote “closed” is given before it stops believing its
- * own claim. `workbench.action.closeWindow` can be vetoed, and a window that is
- * still ticking 15 s later did not close — the phone must not be told a success
- * that did not happen, which is the difference between `closed` and `unknown`.
- *
- * Fifteen seconds plus the one 5 s tick it takes to notice is well inside
- * `CLOSE_TTL_MS`, so the rewritten `unknown` is reported long before the claim it
- * replaces could expire — which matters because `reportCloseResults` holds a
- * `closed` report while the target is still alive, so the phone hears exactly one
- * message about a vetoed close, never a success and then its reversal.
- */
+/** Rewrite a vetoed close to `unknown` before its result expires, never reporting a false success. */
 export const STILL_ALIVE_REWRITE_MS = 15_000;
 
 /** What the target window found in its own inbox, in the shape its handler needs. */
@@ -191,26 +180,9 @@ export async function runWindowClose(deps: {
   return { outcome: 'closed' };
 }
 
-/**
- * Read the close outcomes this folder holds and send them to the chats that
- * asked, then clear them. Only the window holding the lease calls this: a window
- * that is not serving cannot message the phone.
- *
- * A `closed` claim is **held until the window it names is proven gone**, because
- * VS Code can veto a close — hot exit, a notebook or custom editor's save prompt
- * that `hasUnsavedEditors` cannot see, or an extension that refuses — and the
- * window that wrote the claim is the one window that cannot say so. While the
- * target is still alive the file stays for the next tick; the target's own tick
- * turns a `closed` claim it cannot keep into `unknown` at
- * `STILL_ALIVE_REWRITE_MS` (15 s), well inside this file's 60 s TTL, so a veto
- * reaches the phone as `unknown` rather than as a success the phone already
- * believed. `refused` and `unknown` are facts the target already knows, so they
- * go out at once.
- *
- * A result whose send fails stays for the next tick, and every file here expires
- * at 60 s, so a report nobody can receive dies with the request that caused it
- * instead of arriving late. An unreadable result is reported as `unknown`, never
- * as success.
+/** Deliver held close outcomes to the requester, then clear them.
+ * Keep `closed` pending until the target is gone; a veto rewrites it to `unknown`.
+ * Failed sends remain retryable, expired claims are dropped, and unreadable state is never success.
  */
 export async function reportCloseResults(deps: {
   directory: string;

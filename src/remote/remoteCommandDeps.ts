@@ -8,16 +8,7 @@ import {
 import type { RemoteControllerOptions } from './remoteControllerOptions';
 import type { RemoteInboundEvent } from './types';
 
-/**
- * The workspace fields every command and every selection keyboard needs.
- *
- * `switchWorkspace` rides along because the workspace confirm keyboard must be
- * able to run the switch it was offering: a `select` tap arrives through the
- * selection path, not the command path, and without this it could only say
- * "workspace switching is unavailable in this window" after the owner accepted
- * the warning. `RemoteController.ts` sits at the ESLint line stop, so the field
- * joins the shared spread here rather than being added to its call site.
- */
+/** Shared workspace dependencies for command and selection handlers. */
 export function workspaceContextOf(
   options: RemoteControllerOptions,
 ): Pick<

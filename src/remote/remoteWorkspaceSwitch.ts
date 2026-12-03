@@ -241,19 +241,7 @@ export async function comeBackIntoService(
   }
 }
 
-/**
- * A handoff addressed here, claimed by this window.
- *
- * The lease is taken **before** the record is claimed — it is the only
- * cross-process mutex there is, so letting it decide keeps two windows on the
- * same folder from both binding the chat, and leaves the record pending for the
- * source window to take back when this window cannot serve it at all. A window
- * that cannot have the lease says nothing: the window that does have it is
- * answering this chat right now, and a second receipt would contradict it.
- *
- * Runs inside the lifecycle chain (the coordinator serializes it), so it must
- * not enqueue again.
- */
+/** Take the cross-process lease before claiming a handoff; otherwise leave it pending for the source window. */
 export async function claimWorkspaceArrivals(
   deps: WorkspaceHandoffRuntimeDeps,
   opts: { signal?: AbortSignal } = {},

@@ -24,18 +24,7 @@ export interface HostSubscriptionHandlers {
   ) => Promise<void>;
 }
 
-/**
- * Bind one controller to every outbound hook the host offers, as one unit.
- *
- * They are created and disposed together in all three places the runtime
- * touches them — startup, a failed start, and shutdown — and each was its own
- * field, its own line in the `active` record, and its own `?.dispose()` in two
- * separate paths. That is five edits to add a fourth hook, and the failure
- * mode of missing one is a listener that outlives its transport.
- *
- * Every hook is optional on the facade: a fake that omits one keeps working,
- * and a missing hook is a no-op rather than an error.
- */
+/** Bind available host hooks as one disposable unit; missing optional hooks are no-ops. */
 export function subscribeHostToRemote(
   host: ForgeHostFacade,
   controller: RemoteController,

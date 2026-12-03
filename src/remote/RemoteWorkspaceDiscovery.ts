@@ -1,16 +1,4 @@
-/**
- * Finds the user's other projects for `/workspace list` without any config.
- *
- * Telegram is served by one window, and the only way to move it is
- * `/new <alias>` against `remote.workspace_aliases` — a block that is empty on
- * every install, so the feature was unreachable by default. Asking someone to
- * hand-write four path/display pairs before it does anything is exactly why.
- *
- * The search root is derived, never configured and never hardcoded: the parent
- * of the folder this window has open. For `N:\vs code apps\Forge` that is
- * `N:\vs code apps`; for `~/dev/thing` it is `~/dev`. Correct for every user,
- * right on first run.
- */
+/** Discover sibling projects under the parent of the current workspace, without config. */
 
 import * as fs from 'fs';
 import * as path from 'path';

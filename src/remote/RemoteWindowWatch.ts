@@ -40,18 +40,7 @@ export interface WindowWatchDeps {
    *  silent inside `comeBackIntoService`, so a window that is merely waiting
    *  for the lease says nothing every tick. */
   comeBack: (signal: AbortSignal) => Promise<void>;
-  /** True while this window is waiting for a window **it** asked to be opened
-   *  to claim a chat: an armed rollback from its own `new-window` switch. That
-   *  switch stopped its transports and released the lease on purpose, and the
-   *  target gets the whole claim window (`NEW_WINDOW_ROLLBACK_MS`, 73 s
-   *  open→activation measured in phase 0) before this window may undo it, so a
-   *  come-back here would take the free lease one tick after the switch, leave
-   *  the cold target unable to get the phone at all, and report "could not
-   *  switch" for a move that would have worked. Only the come-back is gated: a
-   *  record addressed **here** is this window's own business, and the switch is
-   *  addressed to another window. The rollback clears itself — it fires, or the
-   *  target claims and this window's attempts are refused by a live lease — so
-   *  the gate cannot outlive the switch it belongs to. */
+  /** Suppress lease reacquisition while this window awaits its requested target. */
   waitingForTargetWindow: () => boolean;
   isDisposed: () => boolean;
   notifyLocal: (message: string) => void;

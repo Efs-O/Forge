@@ -232,21 +232,8 @@ export function telegramChatType(value: string): RemoteInboundEvent['chatType'] 
   return value === 'channel' ? 'channel' : 'group';
 }
 
-/**
- * The photo of a Telegram album (photo group) update, or `undefined` if this
- * update is not one. An album is a burst of separate `photo` updates sharing a
- * `media_group_id`; the channel buffers them into one multi-image prompt rather
- * than letting each become its own queued request. A single photo with no group
- * id is NOT an album and keeps flowing through `telegramUpdateToEvent`
- * untouched, so this helper never changes single-photo behaviour.
- *
- * A message that also carries unsupported media is declined, even when it has a
- * `media_group_id`. `TelegramPolling` asks the album coordinator before it asks
- * the mapper, so anything accepted here never reaches the `unsupported_media`
- * branch — and Telegram's own `live_photo` sets `photo` alongside it for
- * backward compatibility, which would otherwise let a live photo in an album be
- * admitted as an ordinary still image while a lone live photo gets the notice.
- * Declining hands the update to `telegramUpdateToEvent`, which rejects it.
+/** Return album photos for batching; single photos pass through unchanged.
+ * Decline groups carrying unsupported media, including Telegram live photos.
  */
 export function albumPhotoFromUpdate(
   update: z.infer<typeof TelegramUpdateSchema>,
@@ -278,17 +265,7 @@ const UNSUPPORTED_USER_MEDIA = [
 
 type RemoteUnsupportedMediaEvent = Extract<RemoteInboundEvent, { kind: 'unsupported_media' }>;
 
-/**
- * Which unhandled media a message carries, or `undefined` if it carries none.
- *
- * Deliberately keyed off the named fields only: a service message
- * (`new_chat_members`, `pinned_message`, a giveaway) sets none of them, so it
- * cannot be mislabeled as media the user should be told about, and an ordinary
- * empty message is not media either.
- *
- * Also consulted by `albumPhotoFromUpdate`, because the album path is asked
- * before the mapper and `live_photo` arrives with `photo` set beside it.
- */
+/** Identify unsupported user media from explicit media fields; service and empty messages are ignored. */
 function unsupportedUserMedia(
   message: NonNullable<z.infer<typeof TelegramUpdateSchema>['message']>,
   allowMusicAudio = false,

@@ -147,17 +147,7 @@ export async function switchWorkspaceCommand(
   context: WorkspaceSwitchContext,
   verb?: string,
 ): Promise<RemoteInboundDisposition> {
-  // A number means the last `/workspace` list, matching /model <n> and
-  // /chat <n>; an alias keeps working so a remembered name does not depend on
-  // having listed first.
-  //
-  // A live confirm keyboard means the list is gone, because the keyboard reuses
-  // the same `workspaces` record and holds only `replace`/`cancel`. Numbers and
-  // the two mode words must then be refused rather than resolved: answering
-  // `/workspace 4` with "pick 1-2 from the last list" is a lie, and resolving
-  // `/workspace 1` to the string `replace` would switch the chat to an alias
-  // called `replace` if one ever existed. An alias typed in full still works,
-  // because that is how the verbs reach a transport without choice buttons.
+  // Numbers use the last workspace list; refuse them while its record holds a confirmation.
   const stored = context.store.selection(event.channel, event.chatId, 'workspaces');
   // A window list can sit in the same `workspaces` record as the alias list (a
   // new selection `kind` would make an older window's parse throw), so a number
@@ -268,17 +258,7 @@ export async function switchWorkspaceCommand(
   return offerSwitchConfirm(context, event, alias, '', blocked);
 }
 
-/**
- * The refusal, the warning and the two buttons, plus plain text on a transport
- * without native choice buttons so the verbs work everywhere.
- *
- * Reuses the `workspaces` selection record, which means it replaces the
- * numbered list this chat was reading: the alias is carried by the pending
- * confirmation instead, and `switchWorkspaceCommand` refuses a number while
- * that record is live rather than answering with a stale range. A cleaner
- * selection `kind` is not available — an older window's parse of an unknown
- * kind throws instead of stripping.
- */
+/** Offer confirmation using buttons when available, otherwise plain-text verbs. */
 async function offerSwitchConfirm(
   context: WorkspaceSwitchContext,
   event: Extract<RemoteInboundEvent, { kind: 'text' }>,

@@ -106,17 +106,7 @@ export function numberedSelectionMiss(
   return `pick 1-${selection.values.length} from the last /workspace list`;
 }
 
-/**
- * A `/model` argument: a pager number, a position in the canonical model list,
- * or a model name.
- *
- * The pager comes first because it preserves the exact list the person saw. The
- * number then falls back to the same order `/models` displays, so `/model 4`
- * works without having run `/models` first — matching `/chat 2`, which resolves
- * off the recent-conversation list rather than demanding a prior `/chats`. A
- * non-numeric argument is a name the person read in the sidebar, so it is left
- * for the handler to check against the configured models.
- */
+/** Resolve a pager index, canonical model-list index, or leave a model name for the handler. */
 export function resolveModelSelection(
   context: SelectionLookup,
   event: TextEvent,

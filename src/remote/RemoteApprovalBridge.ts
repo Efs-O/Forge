@@ -239,16 +239,7 @@ export class RemoteApprovalBridge {
     void this.publish(event.id).catch((err: unknown) => this.report('approval publish', err));
   }
 
-  /**
-   * The gate is waiting for a person, and for nothing else: the card is one
-   *  no automated answer is allowed for.
-   *
-   * `requested` fires first in both cases, and for a card that opens already
-   * waiting it carries the same flag, so the card and this line come out of
-   * one entry and `waitingNoticeSent` makes the line exactly-once whichever of
-   * the two paths raises it. No entry means no chat was ever asked about this
-   * gate, so there is nobody to tell.
-   */
+  /** Publish one waiting notice per requested approval; gates never receive automated answers. */
   private onWaitingForOwner(event: ToolApprovalRequestEvent): void {
     if (!this.approvals.get(event.id)) return;
     void this.publishWaitingForOwner(event.id).catch((err: unknown) =>
@@ -256,16 +247,7 @@ export class RemoteApprovalBridge {
     );
   }
 
-  /**
-   * Which chat is asked to open this gate.
-   *
-   * The queued request first, so a chat that asked for the turn is the one
-   * answering for it even if a second chat is bound to the conversation. The
-   * binding is the fallback, and it is what makes a gate reachable at all for
-   * a turn started in the sidebar: that turn has no remote request behind it,
-   * so this used to return nothing and the phone was never told the work had
-   * stopped on a confirmation the user had walked away from.
-   */
+  /** Prefer the requesting chat; fall back to the conversation binding for sidebar turns. */
   private chatFor(conversationId: string): string | undefined {
     const chain = this.host
       .status()

@@ -67,17 +67,7 @@ export function telegramApprovalKeyboard(
   return rows;
 }
 
-/**
- * The one button a resolved approval leaves behind, greyed out by Telegram's
- * `DisabledButton` — an object with no fields, not a Boolean.
- *
- * The label names the choice that was actually made. `approved` alone could not
- * tell `Approve` from `Allow for this chat`, and the difference is the whole
- * feature: one ran this call, the other wrote a rule that answers every future
- * one. A card that says `Approved ✓` after the owner allowed the rule for the
- * chat reads as if nothing was remembered — so the decision is carried down from
- * the bridge, which has it, and shown here.
- */
+/** Leave one disabled button labeled with the actual decision, including persistent allow rules. */
 export function resolvedApprovalButton(
   approved: boolean,
   reason?: 'resolved' | 'cancelled' | 'timeout',

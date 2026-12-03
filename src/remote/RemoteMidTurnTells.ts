@@ -1,13 +1,4 @@
-/**
- * Claims a conversation's queued, normal-priority, text-only remote request as a
- * mid-turn tell so it reaches the running turn at the next tool-round gap
- * instead of waiting for the turn to end (MID_TURN_TELL_PLAN, Phase 3).
- *
- * The claim is atomic against `RemoteQueueDrain`: `claimMidTurnTell` re-checks
- * that the record is still `queued` inside the store's serialized mutation, so a
- * record the drain already took is skipped, not injected. The returned `settle`
- * finishes the record only after the injected message has been persisted.
- */
+/** Inject eligible queued text at a tool-round gap; settle only after persistence and skip records already drained. */
 
 import type { MidTurnDrainResult } from '../agent/MidTurnInbox';
 import type { RemoteRequestStore } from './RemoteRequestStore';

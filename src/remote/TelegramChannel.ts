@@ -262,18 +262,7 @@ export class TelegramChannel implements RemoteChannel {
     }
   }
 
-  /**
-   * Bounds how often one update may be redelivered before it is given up on.
-   *
-   * A `retry` disposition breaks the batch WITHOUT advancing the offset, so
-   * Telegram hands back the same update immediately. That is the right answer
-   * for a transient host error, and a trap for a permanent one: `/select <n>`
-   * on an unrestorable conversation threw on every attempt, and the resulting
-   * hot loop produced ~30 inbound events in four seconds until the rate limiter
-   * turned them into rejections. The sender saw "rate limit exceeded" and never
-   * saw the real cause. Three attempts, then reject with the last error and move
-   * on — a poisoned update must never be able to spin.
-   */
+  /** Bound retries for a poisoned update; retry dispositions do not advance Telegram's cursor. */
   private async poll(signal: AbortSignal): Promise<void> {
     return pollTelegramUpdates(signal, {
       call: (method, body, callSignal) => this.call(method, body, callSignal),

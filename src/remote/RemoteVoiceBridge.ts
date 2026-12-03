@@ -260,19 +260,7 @@ export class RemoteVoiceBridge {
     return resolution.text;
   }
 
-  /**
-   * Applies a matched command to a pending gate, or refuses and says why.
-   *
-   * Returns false when the utterance should fall through to the draft path --
-   * `status` has no gate to resolve, and a command with nothing pending is
-   * usually the user dictating an ordinary prompt that happens to be one word.
-   *
-   * The correlation rule is `correlateGate`: exactly one gate open for the whole
-   * recording window, still unresolved, same chat. Anything ambiguous refuses.
-   * That is where strictness belongs -- the unambiguous case is the one that
-   * keeps this hands-free, which is the only reason spoken approval beats the
-   * inline button that is already one tap away.
-   */
+  /** Apply a matched command only to one unresolved gate in the same chat and recording window. */
   private async runSpokenCommand(
     operationId: string,
     event: Extract<RemoteInboundEvent, { kind: 'voice' }>,

@@ -72,17 +72,7 @@ export function peekClaimable(
     .map((item) => structuredClone(item));
 }
 
-/**
- * Claim, bind and complete one handoff in a single draft write.
- *
- * Returns `false` when another window got there first, which is the whole
- * point: the old order claimed the record, then awaited the conversation
- * open, then wrote the binding, so a reload or crash in that gap left the
- * record `claimed` — and only `pending` records are claimable, so nothing
- * could take it back while the source window had already stopped serving.
- * Completing in the same write means there is no observable middle state to
- * strand, so no `claimedBy` field and no dead-claimer recovery is needed.
- */
+/** Claim, bind, and complete in one draft write so crashes cannot strand an intermediate claim. */
 export function claimBindAndComplete(
   state: RemoteStoreState,
   handoffId: string,

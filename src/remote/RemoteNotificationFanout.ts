@@ -19,28 +19,13 @@ export interface NotificationFanoutDeps {
   outbox?: RemoteOutboxDelivery;
 }
 
-/**
- * Who hears a host-originated message, and what silences it.
- *
- * Split from RemoteController because addressing is a different question from
- * admission and execution: the controller decides whether work runs, this
- * decides who is told about it. Every method returns the number of chats
- * reached — notify_user reports that straight to the model, so a silent zero
- * is what stops the agent claiming it notified a user whose phone never buzzed.
- *
- * Both toggles live here and are in memory: a remote switch must not outlive
- * the window it was set from. `/clanker` is the remote switch that does survive, and
- * it survives with the chat it was armed for, not with the window (`chatClanker.ts`).
+/** Address host notifications to chats and return delivery counts to callers.
+ * Per-window toggles stay in memory; `/clanker` is scoped to its chat.
  */
 export class RemoteNotificationFanout {
   /** Chats that have run /notify off. */
   private readonly muted = new Set<string>();
-  /**
-   * Chats that have run /mirror off. Separate from `muted` because the two
-   * carry very different volumes: notify_user is rare and agent-authored,
-   * while a mirrored turn fires on every answer. Wanting the first without the
-   * second is a real preference, not a hypothetical one.
-   */
+  /** Chats that disabled turn mirroring, independent of notify_user. */
   private readonly unmirrored = new Set<string>();
 
   constructor(private readonly deps: NotificationFanoutDeps) {}
@@ -156,35 +141,13 @@ export class RemoteNotificationFanout {
     }
   }
 
-  /**
-   * A turn that ended in failure rather than an answer.
-   *
-   * Declines on the same test `mirrorTurn` uses — a live progress message
-   * means the prompt came from a chat and RemoteQueueDrain already reports
-   * "Forge request failed: …" there. What is left is the case that had no
-   * reporter at all: a turn started in the sidebar, failing while the person
-   * who started it is watching from a phone.
-   *
-   * Unlike `mirrorTurn` this ignores `/mirror off`. That switch means "stop
-   * repeating answers to me", never "stop telling me the work died".
-   */
+  /** Notify bound chats of failures when no live progress channel already reports them. */
   async failureNotice(conversationId: string, text: string): Promise<number> {
     if (this.deps.ownsProgress(conversationId)) return 0;
     return this.send(this.chatsOn(conversationId), text);
   }
 
-  /**
-   * The chat that should watch a sidebar-started turn on this conversation.
-   *
-   * Exactly `mirrorTurn`'s predicate, deliberately: the live trace and the
-   * echoed answer are the same content arriving at different times, so a chat
-   * that silenced one and not the other would be reading half a turn.
-   *
-   * One chat, not the list: a progress message is edited in place and the
-   * component holding it keys one message per conversation. Two chats bound to
-   * one conversation is already an odd shape -- the second still gets the
-   * mirrored answer, which is the part that carries the result.
-   */
+  /** Select one chat for progress mirroring using the same mute rule as final answers. */
   mirrorTarget(conversationId: string): string | undefined {
     return this.chatsOn(conversationId).find((chatId) => !this.unmirrored.has(chatId));
   }

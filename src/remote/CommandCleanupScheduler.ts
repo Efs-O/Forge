@@ -31,16 +31,7 @@ export interface CommandCleanupSchedulerDeps {
   onError?: ((message: string) => void) | undefined;
 }
 
-/**
- * Schedules the best-effort deletion of a processed owner command message — and
- * of Forge's reply to it — from Telegram after configurable delays.
- *
- * Extracted from `RemoteController` (which sits at its line-count lint limit)
- * so the timer bookkeeping has a single owner and can be tested in isolation.
- * The delete is detached from the command path: it fires later on a timer, and
- * a failure is swallowed and reported only through `onError`, so it can never
- * alter command execution.
- */
+/** Schedule best-effort message deletion; timer failures report through `onError` without affecting commands. */
 export class CommandCleanupScheduler {
   private readonly pending = new Set<ReturnType<typeof setTimeout>>();
   /**

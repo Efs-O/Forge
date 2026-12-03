@@ -1,23 +1,9 @@
-/**
- * A running target window claims its handoff without restarting; the source
- * window rolls back if no target claims it. This keeps the chat served across
- * workspace switches. (see 5f55b6be)
- */
+/** Coordinate workspace handoffs while keeping the chat served across switches. */
 
 import * as fs from 'fs/promises';
 import type { RemoteRequestStore } from './RemoteRequestStore';
 
-/**
- * How long a `new-window` target gets before the window that asked for it is
- * allowed to undo the switch. `replace` keeps the 20 s it has always had,
- * because the window that asked is reloading and its claim runs on activation;
- * a new window may not exist yet, so a 20 s timer used to fire while the target
- * was still starting and the source took the chat back out from under it.
- *
- * 90 s covers the measured 73 s worst-case open-to-activation delay. Activation
- * precedes store load, lease acquisition and claim, so this deadline must cover
- * the full startup path. `TAKEOVER_CLAIM_DEADLINE_MS` uses the same bound.
- */
+/** Allow target startup and lease claim before the source rolls back a new-window handoff. */
 export const NEW_WINDOW_ROLLBACK_MS = 90_000;
 
 export interface HandoffRollbackContext {
@@ -86,16 +72,7 @@ export class RemoteHandoffCoordinator {
     this.rollbackTimer = undefined;
   }
 
-  /**
-   * Called once this window has recorded a departure and stopped its
-   * transports. If the window is still alive when this fires, `openFolder` did
-   * not reload it, and either another window has taken the chat over or the
-   * switch simply did not happen.
-   *
-   * The wait is per mode — see {@link NEW_WINDOW_ROLLBACK_MS}. A
-   * `rollbackDelayMs` from `handoffWatch` overrides both, which is how the
-   * tests drive a rollback without waiting 90 s for it.
-   */
+  /** Roll back an unclaimed departure; `rollbackDelayMs` may override the mode default. */
   armRollback(context: HandoffRollbackContext): void {
     if (this.rollbackTimer) clearTimeout(this.rollbackTimer);
     this.rollbackTimer = setTimeout(

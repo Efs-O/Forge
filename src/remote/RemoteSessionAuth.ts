@@ -48,14 +48,7 @@ export function totpSecretKey(channel: RemoteInboundEvent['channel']): string {
  * Pairing remains in RemoteAuth; callers must establish the exact owner before
  * presenting an event to this boundary.
  */
-/**
- * Event kinds an authenticated owner may act with.
- *
- * A named set rather than an inline chain because adding an inbound kind must
- * force a decision here. When it was a chain, `voice` was added to the system
- * and simply never considered -- the gate denied it, and the denial named
- * authentication, which is the one thing that was not wrong.
- */
+/** Explicit allowlist of inbound kinds an authenticated owner may act with. */
 const ACTIONABLE_WHEN_AUTHENTICATED = new Set<RemoteInboundEvent['kind']>([
   'action',
   'contact_action',
@@ -69,19 +62,7 @@ const ACTIONABLE_WHEN_AUTHENTICATED = new Set<RemoteInboundEvent['kind']>([
   'send_now_action',
   'text',
   'voice',
-  /**
-   * A media type Forge does not handle yet: a sticker, an audio file, a poll.
-   *
-   * Missing for the same reason `voice` was -- this set predates the kind --
-   * with the same wrong answer: an authenticated owner who sent a sticker was
-   * told "remote authentication is required" rather than being told the type is
-   * unsupported, and went looking for a code that could never have helped.
-   *
-   * It is the weakest kind in this set, and deliberately still here after video
-   * became work: it never reaches the model, produces only the ephemeral
-   * "not supported yet" notice, and a locked chat still has to authenticate
-   * first, so admitting it teaches a stranger nothing it did not already know.
-   */
+  /** Unsupported media produces only a notice; locked chats still authenticate before it. */
   'unsupported_media',
 ]);
 

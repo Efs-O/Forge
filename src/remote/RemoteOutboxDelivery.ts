@@ -94,18 +94,7 @@ export class RemoteOutboxDelivery {
     void this.ensureRunning();
   }
 
-  /**
-   * Deliver what this chat has queued and wait for it to land, so a caller can
-   * put a reply on screen before it tears down the message that was standing in
-   * for it.
-   *
-   * `kick()` cannot be awaited: it is a no-op while a delivery is already
-   * running, and the queue drain needs the answer, not a promise that one was
-   * started. Two rounds, so a locked chat or a failing send returns instead of
-   * spinning — the exponential retry timer below already owns the long tail.
-   * False means nothing for this chat has landed, which is the caller's signal
-   * that something still has to say the turn is over.
-   */
+  /** Drain this chat's queue for at most two rounds; false leaves the caller responsible for a completion notice. */
   async flush(chatId: string): Promise<boolean> {
     if (this.stopped || this.signal.aborted) return false;
     for (let round = 0; round < 2; round += 1) {

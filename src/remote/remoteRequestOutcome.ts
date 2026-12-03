@@ -1,13 +1,4 @@
-/**
- * What a finished remote turn becomes in the durable draft: the request row's
- * terminal state, the reply that must be delivered, and the one-way announce
- * flag on the binding that has already been told.
- *
- * Split from `RemoteRequestStore` on the same seam as `remoteQueueOrdering`
- * and `RemoteHandoffState`: a pure function over the locked draft, so the
- * store keeps sole ownership of loading, serializing and persisting state
- * while these decide what a record becomes.
- */
+/** Durable terminal state, reply, and one-way announcement updates for a finished remote turn. */
 
 import { randomUUID } from 'crypto';
 import type { RemoteExecutionState, RemoteOutboxRecord } from './types';

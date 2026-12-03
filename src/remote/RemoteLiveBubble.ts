@@ -141,19 +141,7 @@ export class RemoteLiveBubble {
     this.request();
   }
 
-  /**
-   * Takes the working line away for as long as the chat waits on the owner: a
-   * question board or an approval card has just been sent, and a footer left on
-   * the newest bubble would sit above the buttons, out of sight.
-   *
-   * A bubble carrying words is edited to those words alone and keeps its Stop
-   * button, so "Send now" still works while the owner is answering. A bubble
-   * carrying only the footer is deleted: Telegram rejects an empty message, and
-   * a status-only bubble is already what `settle()` treats as nothing worth
-   * keeping once the footer has moved on. Nothing is redrawn until `resume()`,
-   * so the agent's own words, a `request()` or the clock cannot bring the line
-   * back on the bubble above the board.
-   */
+  /** Hide the footer while the owner answers; keep Stop on content bubbles and redraw only on resume. */
   suspend(): void {
     // No message drawn yet means no line to hide: the next send lands below the
     // board anyway and carries the footer with it.

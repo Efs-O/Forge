@@ -1,15 +1,6 @@
 import type { RemoteExecutionState, RemoteRequestRecord } from './types';
 
-/**
- * Queue order for one conversation, and the draft mutations that depend on it.
- *
- * Split from `RemoteRequestStore` on the same seam as `RemoteHandoffState` and
- * `RemoteSelectionState`: pure functions over a mutable draft, so the store
- * keeps sole ownership of loading, serializing and persisting state while the
- * ordering rules live where they can be read in one sitting. Every caller must
- * go through `compareQueuedRequests` — a second sort written inline is how a
- * steer record saved before `/steer` was removed silently stops being next.
- */
+/** Queue one conversation by steer priority, then admission time. */
 export function compareQueuedRequests(
   left: RemoteRequestRecord,
   right: RemoteRequestRecord,

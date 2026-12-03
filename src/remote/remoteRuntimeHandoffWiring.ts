@@ -13,17 +13,7 @@ import type { RemoteRequestStore } from './RemoteRequestStore';
 import type { RemoteTransportManager } from './RemoteTransportManager';
 import type { RemoteRuntimeOptions } from './types';
 
-/**
- * The runtime's workspace-handoff wiring, built once: the arrival coordinator,
- * the bundle `remoteWorkspaceSwitch.ts` calls `WorkspaceHandoffRuntimeDeps`, and
- * this window's own 5 s watch.
- *
- * Assembling those three is the handoff subsystem's concern, not the transport
- * lifecycle's, so it lives here next to the modules it wires instead of in
- * `RemoteRuntime.ts`, which is at the ESLint `max-lines` stop: every change to
- * this assembly (`announceOnce`, the rollback's `takeTransportsForRollback`, the
- * watch tick) had to buy its room by cutting something unrelated there.
- */
+/** Wires the workspace-handoff coordinator, dependencies, and window watch. */
 export interface RemoteRuntimeHandoffInput {
   /** Read for `workspaceId`, `host`, `storageDirectory`, `notifyLocal`,
    *  `userConfigFileSetting`, `handoffWatch` and the optional window actions. */

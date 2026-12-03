@@ -18,18 +18,7 @@ interface HeldPrompt {
   heldAt: number;
 }
 
-/**
- * The one held prompt per chat, kept while its sender clears the TOTP
- * challenge and replayed once they do.
- *
- * Holding is safe because identity is settled before the gate: a non-owner is
- * rejected in RemoteController.handle() and again inside RemoteSessionAuth.gate()
- * when the enrolled owner does not match. A held prompt is therefore provably
- * the owner's, with only the second factor outstanding -- and it runs only once
- * that factor is satisfied.
- *
- * Memory-only, matching the sessions it shadows: a window reload drops both.
- */
+/** Hold one authenticated owner's text per chat during TOTP and replay it once after success. */
 export class RemotePendingPrompt {
   private readonly held = new Map<string, HeldPrompt>();
 
