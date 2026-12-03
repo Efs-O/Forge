@@ -49,6 +49,21 @@ export async function allowed(
   return sender && !sender.ok ? sender.error : undefined;
 }
 
+/** Both verdict routes answer 404 with this once the authorization row exists
+ *  but the artifact does not. Past that row the file leaves `verdicts/` two
+ *  ways: `acknowledgeVerdict` deleted it and wrote no row of its own, or the
+ *  maintenance sweep pruned an answer nobody read past 24 h
+ *  (`verdictArtifact.ts` `pruneStaleVerdicts`). Either way it is not coming
+ *  back, and the exchange itself still reads `completed`, so the caller needs
+ *  the reason, not a refusal that reads like it named the wrong sender. */
+const VERDICT_ARTIFACT_GONE =
+  'verdict is gone for this sender and exchange: it was already acknowledged, or it expired unread after 24 h';
+
+/** True when authorization passed and only the file was missing. */
+function isMissingArtifact(error: unknown): boolean {
+  return (error as NodeJS.ErrnoException)?.code === 'ENOENT';
+}
+
 export async function handleVerdictRead(
   req: http.IncomingMessage,
   res: http.ServerResponse,
@@ -78,7 +93,8 @@ export async function handleVerdictRead(
       appendWaitingVerdictTrailer(body, noticesForSender(deps.waitingVerdicts, identity.sessionId)),
     );
     return;
-  } catch {
+  } catch (error) {
+    if (isMissingArtifact(error)) return sendJson(res, 404, { error: VERDICT_ARTIFACT_GONE });
     return sendJson(res, 404, { error: 'verdict unavailable for this sender and exchange' });
   }
 }
@@ -106,7 +122,8 @@ export async function handleVerdictAck(
   if (error) return sendJson(res, 400, { error });
   try {
     acknowledgeVerdict(deps.paths(), id, from, identity.sessionId);
-  } catch {
+  } catch (error) {
+    if (isMissingArtifact(error)) return sendJson(res, 404, { error: VERDICT_ARTIFACT_GONE });
     return sendJson(res, 404, { error: 'verdict unavailable for this sender and exchange' });
   }
   // Asked after the acknowledgment, so the one it just acked is already off the

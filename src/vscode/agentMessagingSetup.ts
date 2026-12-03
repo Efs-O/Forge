@@ -5,6 +5,10 @@ import { rememberClaudeReopen } from '../agentMesh/bus/claudeReopen';
 import { claudeSessionIsLive } from '../agentMesh/bus/claudePeer';
 import { clearSelfWindow, setSelfWindow } from '../agentMesh/bus/selfWindow';
 import { EXCHANGES_LOG_NAME } from '../agentMesh/state/exchangeLog';
+import {
+  MESH_MAINTENANCE_INTERVAL_MS,
+  runMeshMaintenance,
+} from '../agentMesh/state/meshMaintenance';
 import { setBoardContext } from '../agentMesh/state/meshContext';
 import { AgentInbox, type InboxMessageOptions } from '../agentMesh/bus/agentInbox';
 import { AgentRoutes } from '../backend/agentRoutes';
@@ -171,6 +175,21 @@ export function setupAgentMessaging(
     workspace: workspaceRoot,
     log: path.join(paths.root, EXCHANGES_LOG_NAME),
   });
+  // The exchange log's compaction lost its caller when the alias layer's
+  // maintenance service was deleted (538f0de8), and nothing has run it since:
+  // the log only grows, every bus read re-parses it, and an exchange that never
+  // finishes never gets its M8 `timeout` row. One pass at activation, then on a
+  // timer; `compact` takes the interprocess lock, so two windows never rewrite
+  // at once, and a failed pass is logged rather than silent.
+  const runMaintenance = (): void => {
+    void runMeshMaintenance(paths.root).catch((error: unknown) => {
+      log.error(`[agentMessagingSetup] mesh maintenance failed: ${String(error)}`);
+    });
+  };
+  runMaintenance();
+  const maintenanceTimer = setInterval(runMaintenance, MESH_MAINTENANCE_INTERVAL_MS);
+  maintenanceTimer.unref?.();
+  context.subscriptions.push({ dispose: () => clearInterval(maintenanceTimer) });
   const pendingReplies = new PendingAgentReplies(busPaths().root);
   const askRuntime: AskAgentRuntime = makeAskAgentRuntime({ getConfig });
   const replyLifecycle = makeAgentReplyLifecycle({

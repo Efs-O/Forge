@@ -98,6 +98,36 @@ export function acknowledgeVerdict(
   fs.unlinkSync(verdictArtifactPath(paths.root, exchangeId));
 }
 
+/** Delete a retained answer once it is past the age at which it stops being
+ *  announced. Acknowledgment is the normal delete; this is the one for an answer
+ *  nobody ever read, and it has to happen: the log keeps every exchange whose
+ *  verdict file still exists (`exchangeLog.ts` compaction), so an answer nobody
+ *  reads pins its exchange rows past the log's own cap forever as well. Returns
+ *  how many files went. */
+export function pruneStaleVerdicts(root: string, now: number = Date.now()): number {
+  const dir = path.join(root, VERDICT_DIR);
+  let names: string[];
+  try {
+    names = fs.readdirSync(dir);
+  } catch {
+    return 0; // No folder yet: nothing to prune.
+  }
+  let removed = 0;
+  for (const name of names) {
+    if (!name.endsWith('.md')) continue;
+    const full = path.join(dir, name);
+    try {
+      if (now - fs.statSync(full).mtimeMs > WAITING_VERDICT_MAX_AGE_MS) {
+        fs.unlinkSync(full);
+        removed += 1;
+      }
+    } catch {
+      // Vanished between readdir and stat: another window cleaned it first.
+    }
+  }
+  return removed;
+}
+
 // ---------------------------------------------------------------------------
 // Which retained answers are still WAITING, and for whom
 // ---------------------------------------------------------------------------

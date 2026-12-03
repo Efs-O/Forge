@@ -97,6 +97,27 @@ describe('authenticated full-verdict routes', () => {
     expect(fs.existsSync(artifact())).toBe(true);
   });
 
+  it('a read and an ack of a pruned answer say it is gone, not that the sender is wrong', async () => {
+    // The maintenance sweep removes an answer nobody read once it passes the
+    // 24 h the notice window gives it (`pruneStaleVerdicts`), while its
+    // authorization row stands. A session resuming a day later then reads a
+    // gone answer: it needs to hear the answer is not coming back, not the
+    // wrong-sender refusal it used to get.
+    fs.unlinkSync(artifact());
+    const read = await fetch(`${base}/agent/read-verdict?from=codex&id=x1`, {
+      headers: headers(),
+    });
+    expect(read.status).toBe(404);
+    expect((await read.json()).error).toContain('expired unread after 24 h');
+    const ack = await fetch(`${base}/agent/ack-verdict`, {
+      method: 'POST',
+      headers: { ...headers(), 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: 'from=codex&id=x1',
+    });
+    expect(ack.status).toBe(404);
+    expect((await ack.json()).error).toContain('expired unread after 24 h');
+  });
+
   // Bridge review (V1_FINISH_PLAN lane 2, phase 2.0): a session-bound exchange
   // must not be readable by a caller that merely names its sender kind. Every
   // `forge.sh read-verdict`/`ack-verdict` sends the kind-specific identity

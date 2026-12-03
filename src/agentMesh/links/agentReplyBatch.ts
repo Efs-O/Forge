@@ -217,10 +217,12 @@ export function makeAgentReplyBatch(deps: AgentReplyBatchDeps) {
    * Read the member the way its sender will, not by file existence.
    *
    * A missing artifact is only forgiven when authorization passed and the read
-   * failed with `ENOENT`: that is the acknowledgment path, where
-   * `acknowledgeVerdict` deleted the file and wrote no row of its own. Such a
-   * member counts as already answered — recreating its artifact would hand back
-   * a copy the sender already consumed.
+   * failed with `ENOENT`: past its authorization row the file leaves `verdicts/`
+   * two ways — `acknowledgeVerdict` deleted it and wrote no row of its own, or
+   * the maintenance sweep pruned an answer nobody read past 24 h
+   * (`verdictArtifact.ts` `pruneStaleVerdicts`). Either way such a member counts
+   * as already answered — recreating its artifact would hand back a copy the
+   * sender consumed, or resurrect one the notice window had already let go.
    */
   function assertMemberReadable(exchangeId: string, sender: AgentSenderMetadata): void {
     try {
@@ -234,8 +236,9 @@ export function makeAgentReplyBatch(deps: AgentReplyBatchDeps) {
   }
 
   /** True once the canonical authorization row for this exchange is in the log.
-   *  Past that row a missing artifact can only mean the sender acknowledged the
-   *  answer, because the artifact is always written before the row. */
+   *  Past that row a missing artifact means the answer is over — acknowledged,
+   *  or pruned unread after 24 h — never that its write was lost, because the
+   *  artifact is always written before the row. */
   function isAuthorized(exchangeId: string): boolean {
     return readEvents(deps.logPaths.log).some(
       (event) => event.eventId === verdictEventId(exchangeId),
@@ -246,8 +249,9 @@ export function makeAgentReplyBatch(deps: AgentReplyBatchDeps) {
    * One member, idempotently: finished state, artifact, authorization, readable.
    *
    * The artifact is written before its authorization row, so a member that is
-   * already authorized and has no artifact was acknowledged — and an
-   * acknowledged answer must not be written back. Everything else replays
+   * already authorized and has no artifact was answered — acknowledged, or
+   * pruned unread after 24 h — and an answer already consumed must not be
+   * written back. Everything else replays
    * safely: `retainVerdict` keeps an artifact that is already there, and the
    * log skips a row whose event id it has seen.
    */

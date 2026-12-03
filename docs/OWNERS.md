@@ -1074,6 +1074,7 @@ the configured override stays the existing `video.ffmpeg_path` key.
 | Host identity + process liveness                | `src/agentMesh/state/hostIdentity.ts`    |
 | Exchange state transitions                      | `src/agentMesh/state/deliveryState.ts`  |
 | Durable exchange event log and interprocess lock | `src/agentMesh/state/exchangeLog.ts`    |
+| One bus housekeeping pass: drop unread retained answers, then compact the exchange log | `src/agentMesh/state/meshMaintenance.ts` |
 | Tolerant NDJSON line reader shared by durable event logs | `src/util/ndjsonTolerantRead.ts` |
 | Exchange file lock                              | `src/agentMesh/state/lock.ts`           |
 | Full verdict retention and acknowledgment        | `src/agentMesh/state/verdictArtifact.ts`|

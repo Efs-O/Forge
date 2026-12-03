@@ -66,6 +66,13 @@ const NON_TERMINAL_DEADLINE_MS = 24 * 60 * 60_000;
 export const EXCHANGES_LOG_NAME = 'exchanges.jsonl';
 export const EXCHANGES_LOCK_NAME = 'exchanges.lock';
 
+/** The two files the exchange log lives in, under any bus root. Every caller
+ *  builds the pair from these names, so the log and its lock cannot drift onto
+ *  different roots. */
+export function exchangeLogPaths(root: string): ExchangeLogPaths {
+  return { log: path.join(root, EXCHANGES_LOG_NAME), lock: path.join(root, EXCHANGES_LOCK_NAME) };
+}
+
 // ---------------------------------------------------------------------------
 // Lock (M1)
 // ---------------------------------------------------------------------------
