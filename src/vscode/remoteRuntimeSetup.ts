@@ -33,6 +33,41 @@ import {
 const log = getLogger();
 const RELOAD_NOTICE_KEY = 'forge.remote.telegramReloadNotice';
 
+/** Hold the remote runtime until the remote flag is enabled. A failed create
+ *  clears the hold so a later config reload can retry. */
+export function createLazyRemoteRuntime(
+  create: () => Promise<RemoteRuntime>,
+  onActive: (runtime: RemoteRuntime) => void,
+): {
+  ensure(): Promise<RemoteRuntime>;
+  onConfigReloaded(config: ForgeConfig, report: (error: Error) => void): void;
+} {
+  let runtimePromise: Promise<RemoteRuntime> | undefined;
+  const ensure = (): Promise<RemoteRuntime> => {
+    runtimePromise ??= create()
+      .then((runtime) => {
+        onActive(runtime);
+        return runtime;
+      })
+      .catch((error: unknown) => {
+        runtimePromise = undefined;
+        throw error;
+      });
+    return runtimePromise;
+  };
+
+  return {
+    ensure,
+    onConfigReloaded: (config, report) => {
+      if (config.remote?.enabled === true && !runtimePromise) {
+        void ensure().catch((error: Error) => report(error));
+      } else if (runtimePromise) {
+        void runtimePromise.then((runtime) => runtime.applyConfig(config)).catch(report);
+      }
+    },
+  };
+}
+
 /**
  * Build and start the remote runtime: the channel factories (Telegram from
  * SecretStorage), the config setters, the wake relay,

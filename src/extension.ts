@@ -17,7 +17,7 @@ import { configureRemoteWindowRoute } from './llm/RemoteWindowRoute';
 import { thisWindowHostedElsewhere } from './vscode/remoteWindowKind';
 import { registerAgentSetupCommand } from './vscode/agentSetupCommand';
 import { bootstrapConfig } from './vscode/configBootstrap';
-import { setupRemoteRuntime } from './vscode/remoteRuntimeSetup';
+import { createLazyRemoteRuntime, setupRemoteRuntime } from './vscode/remoteRuntimeSetup';
 import { registerRemoteCommands } from './vscode/remoteCommands';
 import { disposeLocalLlamaFetch } from './llm/localLlamaFetch';
 import { bootstrapWorkspace } from './vscode/workspaceBootstrap';
@@ -310,19 +310,10 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       sidebarProvider,
       jobStore: jobsStore,
     });
-  let remoteRuntimePromise: Promise<RemoteRuntime> | undefined;
-  const ensureRemoteRuntime = (): Promise<RemoteRuntime> => {
-    remoteRuntimePromise ??= createRemoteRuntime()
-      .then((runtime) => {
-        activeRemoteRuntime = runtime;
-        return runtime;
-      })
-      .catch((error: unknown) => {
-        remoteRuntimePromise = undefined;
-        throw error;
-      });
-    return remoteRuntimePromise;
-  };
+  const lazyRemoteRuntime = createLazyRemoteRuntime(createRemoteRuntime, (runtime) => {
+    activeRemoteRuntime = runtime;
+  });
+  const ensureRemoteRuntime = lazyRemoteRuntime.ensure;
   registerRemoteCommands(context, ensureRemoteRuntime, getConfig, activeConfigPath);
   if (config.remote?.enabled === true) await ensureRemoteRuntime();
   sidebarProvider.startConversationRetention();
@@ -382,23 +373,10 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
         // A reload can disable jobs (delete the recurring wake task) or change
         // a schedule (re-register it). Reconcile either way.
         jobsSetup?.onConfigReloaded();
-        if (config.remote?.enabled === true && !remoteRuntimePromise) {
-          void ensureRemoteRuntime().catch((err) => {
-            getLogger().error(`[remote] start failed: ${(err as Error).message}`);
-            void vscode.window.showErrorMessage(
-              `Forge remote failed to reload: ${(err as Error).message}`,
-            );
-          });
-        } else if (remoteRuntimePromise) {
-          void remoteRuntimePromise
-            .then((runtime) => runtime.applyConfig(config))
-            .catch((err) => {
-              getLogger().error(`[remote] start failed: ${(err as Error).message}`);
-              void vscode.window.showErrorMessage(
-                `Forge remote failed to reload: ${(err as Error).message}`,
-              );
-            });
-        }
+        lazyRemoteRuntime.onConfigReloaded(config, (err) => {
+          getLogger().error(`[remote] start failed: ${err.message}`);
+          void vscode.window.showErrorMessage(`Forge remote failed to reload: ${err.message}`);
+        });
       },
     }),
   );
