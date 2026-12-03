@@ -1,34 +1,8 @@
-/**
- * The pure half of "Forge: Connect to my desktop" (docs/plans/V1_FINISH_PLAN.md
- * lane 3 phase 3.2, built on docs/plans/IMPORT_DESKTOP_MODELS_PLAN.md).
- *
- * One command replaces the seventeen hand-written laptop entries that setting up
- * the laptop used to cost. It reads the desktop's two lists (`GET /models` on the
- * model starter, `GET /v1/models` on the cloud relay — both read-only, so nothing
- * is started, loaded or leased) and writes an entry for EVERY model the desktop
- * will serve: there is no picking list, and the models the desktop refuses are
- * reported with the desktop's own reason rather than quietly dropped.
- *
- * Three rules are what make this safe to run on a config the owner built by
- * hand, and this file is where they are decided rather than where they are
- * enforced:
- *
- * 1. An entry whose name already exists is never touched. It is counted as
- *    "already there" and its bytes must come out of the write identical — the
- *    owner's hand-written `sampling`, comment or `display_name` is theirs, not
- *    the tool's. There is no three-way choice: re-running Connect after deleting
- *    an entry is how a changed entry is replaced.
- * 2. Exactly one `updateConfigFile` call for the whole run, so the config either
- *    has all the new entries or none, and every entry written has to parse with
- *    `ForgeConfigSchema` before the atomic rename.
- * 3. No key, ever. The relay resolves its own tokens on the desktop, so a
- *    laptop entry for a cloud model is a `group` and a name — nothing secret.
- *
- * Since the pass-through (phase 3.1) a new entry points at the desktop's ONE
- * shared port with the desktop's model name as a path prefix, so a new desktop
- * model needs no new `tailscale serve` share, no new ACL line and no
- * `shared_ports` entry. A desktop too old to report a shared port keeps the old
- * direct-port shape, and that is decided here rather than guessed later.
+/** Pure planner for Connect: read-only desktop model lists, then plan entries
+ * for every served model. Preserve existing entries byte-for-byte; validate the
+ * single config write atomically, and never copy API keys. New models use the
+ * shared pass-through port when reported; older desktops retain direct-port
+ * routing. Refused models keep the desktop's reason.
  */
 
 import { normalizeOpenAiCompatibleBaseUrl } from '../llm/CloudProviders';

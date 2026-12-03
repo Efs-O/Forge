@@ -1,31 +1,8 @@
-/**
- * "Forge: Connect to my desktop" — the laptop command, and the notice that keeps
- * a laptop up to date with the models its desktop offers
- * (docs/plans/V1_FINISH_PLAN.md lane 3 phase 3.2).
- *
- * This file is the IO half; `desktopConnectPlan.ts` holds every decision
- * (which entry to write, which name to leave alone, which group to create) so
- * the tests can drive those decisions without a laptop, a desktop or Tailscale.
- * What lives here is only: which address answers, what the desktop says, and one
- * write to `config.yaml`.
- *
- * Two invariants the tests pin:
- *
- * - **It writes, it never runs.** Every desktop read is `GET /models` or
- *   `GET /v1/models`. No `POST /ensure`, no `/release`, no `/unload`: Connect
- *   must work against a sleeping desktop, and a config edit that quietly started
- *   the desktop's GPU work would be the defect `IMPORT_DESKTOP_MODELS_PLAN.md`
- *   made a CI test out of.
- * - **No key, ever.** Connect reads nothing from SecretStorage and writes no
- *   `api_key_secret`: the cloud entries it writes are a name plus a group, and
- *   the desktop's relay resolves its own tokens when the laptop uses them.
- *
- * Tailscale is used for one thing only, and only when this laptop has no
- * `remote_start` entries yet: `tailscale status --json`, read, to offer the
- * online machines by name. Connect never runs `tailscale serve`, never touches
- * the ACL, Tailnet Lock or sign-in, and there is no pairing code — the starter
- * has no token by design, so nothing secret is exchanged. The CLI is injected,
- * so no test ever runs it.
+/** I/O half of Connect; `desktopConnectPlan.ts` owns entry decisions. Desktop
+ * requests are reads only: no ensure, release, or unload. Never read or copy
+ * keys; cloud entries contain only a name and group. Tailscale is queried only
+ * to offer peers before any desktop is configured; no serve, ACL, lock, or
+ * sign-in changes occur. The CLI is injected.
  */
 
 import * as fs from 'fs';

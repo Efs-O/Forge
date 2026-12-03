@@ -1,42 +1,8 @@
-/**
- * The pure half of `Forge: Refresh desktop models`
- * (docs/plans/DESKTOP_MODEL_REFRESH_PLAN.md).
- *
- * `Forge: Connect to my desktop` only ever ADDS: an entry that already exists is
- * left byte-identical, so a desktop that renamed a model, changed a context
- * window, or dropped one left the laptop config lying forever. A refresh is the
- * other half — it re-reads the entries this laptop dials at THIS desktop and
- * brings them in line: entries whose model is gone are removed, entries still
- * there get their six desktop-owned fields re-projected, and a remote identity
- * nothing represents yet is handed to Connect's addition planner.
- *
- * What makes this safe to run against a hand-built config, and what the tests
- * pin:
- *
- * - **Ownership is identity, not name.** An entry belongs to the desktop that
- *   answers when its `remote_start.starter` list contains that address. The
- *   remote identity it represents is `remote_start.model`, which is often NOT
- *   the laptop's name for it — so a renamed laptop entry still represents its
- *   remote model and never acquires a duplicate beside it. Nothing without
- *   `remote_start` (cloud, Ollama, CLI, a local llama.cpp server) is ever read,
- *   changed or removed, and an entry belonging to another starter is left alone.
- * - **An unusable snapshot is never permission to delete.** A desktop that
- *   answers with zero `remote: true` rows, or lists the same model twice, is
- *   treated as unreachable/ambiguous: the plan refuses and writes nothing,
- *   rather than reading a broken answer as "everything you had is gone".
- * - **The six fields are replaced, not merged.** `desktopModelMetadata.ts`
- *   projects the row; anything it could not supply is an explicit delete of the
- *   stale value, so a context window or capability the desktop stopped reporting
- *   cannot keep feeding the budget maths. Every other field — `sampling`,
- *   `endpoint`, `remote_start`, comments — stays as the laptop has it.
- * - **Anything the write would break is refused, not guessed.** A new remote
- *   model whose name is already taken by an unrelated entry, an alias that would
- *   be left naming a removed entry, an `active_model` pointing at a removed
- *   entry through a profile: each refuses the whole write with a concrete reason.
- *
- * Pure: no fetch, no file, no vscode. The caller supplies the answered address,
- * the rows it reported, and the same `ConnectTargets` Connect writes entries
- * with, so the port a new entry gets is the one the desktop validated.
+/** Pure refresh plan, keyed by `remote_start.model` identity. Only entries for
+ * the answered starter can change; malformed snapshots and broken aliases or
+ * active-model references refuse the whole plan. Replace desktop-owned fields,
+ * preserve laptop settings/comments, and leave unrelated providers untouched.
+ * The caller supplies the snapshot and Connect targets; this module does no I/O.
  */
 
 import type { ForgeConfig, ModelConfig } from '../config/types';

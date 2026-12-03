@@ -1,54 +1,9 @@
-/**
- * What `Forge: Share this computer` and `Forge: Stop sharing this computer`
- * decide (docs/plans/V1_FINISH_PLAN.md lane 3 phase 3.3). Pure on purpose: the
- * two commands differ only in which way they move the same two switches, and
- * every rule that the acceptance criteria pin — the exact commands shown before
- * anything runs, the two config switches in one write, and never naming the
- * control port or the Ollama daemon port — is a rule this module can answer
- * without a tailnet, a Tailscale install or a desktop.
- *
- * The rules, and why they are what they are:
- *
- * - **Only the two ports Forge listens on are shared**: `model_starter.port`
- *   (8798) and `cloud_relay.port` (8797). The control server and the Ollama
- *   daemon are never in a command, never in a note and never in a message,
- *   because a computer that shares its control port has exposed a loopback
- *   admin API to a whole tailnet, and one that shares 11434 has exposed a daemon
- *   that answers any request with any model. The tests assert those two numbers
- *   appear nowhere in what Share says or runs.
- * - **`model_starter.enabled` needs `control_server.enabled`** — the starter
- *   shares the control server's lifecycle state and serialisation chain, and the
- *   schema refuses the pair otherwise. So Share turns that one on too when it is
- *   off, and says so: it is loopback-only and stays unshared.
- * - **A created `model_starter` block gets `shared_ports: [<its own port>]`.**
- *   That field mirrors the ACL by hand, and the only port this command shares is
- *   the starter's own: model ports stay loopback-only and a laptop's model
- *   traffic comes through the pass-through on that port. Listing the model ports
- *   instead would promise a route the tailnet does not have.
- * - **A created `cloud_relay` block needs an allowlist**, and an allowlist of
- *   models that actually need a relay: the keyed cloud models this config knows.
- *   A desktop with none has nothing to share, so the relay stays off rather than
- *   getting an empty block the schema would reject.
- * - **Nothing is run twice and nothing is removed that is not Forge's.** A port
- *   `serve` already forwards is reported, not re-shared — unless it forwards
- *   somewhere else, in which case the command re-points it and the note says so.
- *   `Stop sharing` flips the two switches and turns off only the shares it made
- *   for those two ports; every other share on the machine is left alone — and
- *   named, because on this desktop nine hand-shared model ports (8070,
- *   8080-8083, 8090-8092, 8094) are still forwarded to loopback after either
- *   command, and a run that said nothing about them would read as "this computer
- *   is closed to the tailnet" when it is not.
- * - **The messages after a run, the ACL warning and the hosted-window message
- *   live in `desktopShareText.ts`**: a message is not a decision, and this module
- *   has to be able to say what a run does without knowing how it will be phrased.
- * - **The candidate config is validated before anything changes**: the caller
- *   parses `candidate` with `ForgeConfigSchema` and aborts before running a
- *   `serve` command or writing the file, so a config that would not come back
- *   valid never touches the tailnet.
- * - **The `serve` command text and its status parse live in `tailscaleServe.ts`**,
- *   which owns the argv, the string the owner pastes and `serve status --json`.
- *   This module only decides which ports go into them and which switches the
- *   write moves, so the two files can be tested apart from each other.
+/** Decide Share's ports and config switches without requiring a live tailnet.
+ * Share only the starter and relay ports; keep the control server and model
+ * ports loopback-only. Enable the starter's required, unshared control server;
+ * enable the relay only with a valid keyed-model allowlist. Reuse forwards and
+ * stop only Forge-created shares. The caller validates before any command/write;
+ * `desktopShareText.ts` owns messages and `tailscaleServe.ts` owns CLI parsing.
  */
 
 import { mergeGroupsIntoModel } from '../config/ConfigResolver';

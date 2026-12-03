@@ -1,37 +1,8 @@
-/**
- * The one service behind `Forge: Refresh desktop models`
- * (docs/plans/DESKTOP_MODEL_REFRESH_PLAN.md).
- *
- * Three triggers want the same thing — a laptop's desktop entries brought in step
- * with what the desktop actually serves — and they must not grow three
- * implementations: the command the owner clicks, the opt-in refresh at start-up,
- * and the refresh that follows a `Forge: Check connection` whose starter link was
- * just proven. So they all call this one service, and the rules that only make
- * sense with a single entry point live here:
- *
- * - **One run at a time.** Start-up, a check and a click can land together; the
- *   second caller is handed the first run's promise instead of starting a second
- *   read and a second write of the same file.
- * - **A background trigger never outranks the owner.** While a manual refresh is
- *   waiting for the owner to answer its confirmation, an automatic trigger does
- *   not start a run, so it cannot write the file the owner is being shown.
- * - **Off means off.** `remote_models.auto_refresh` must be exactly `true`, and it
- *   is read live for every automatic trigger: a disabled start-up fetches nothing,
- *   writes nothing and shows nothing.
- * - **A cancelled window writes nothing and says nothing.** The window's abort is
- *   checked again before the write and before every notification, so a refresh
- *   that finished after its window closed cannot toast from the dead.
- * - **The check's own read is the refresh's read.** A validated starter snapshot
- *   is handed over, so a check followed by a refresh is one `GET /models`, not
- *   two — and a refresh triggered that way still runs when a later diagnostic in
- *   the check failed, because what was proven is the starter link.
- * - **A desktop answer that cannot be read is a refusal, not an empty desktop.**
- *   One unreadable row (no name, no `remote` flag, the same name twice) stops the
- *   whole refresh rather than being dropped: dropping it would read as "that
- *   model is gone" and delete a live entry. And "off means off" holds to the last
- *   moment: `auto_refresh` is read live again immediately before an automatic
- *   write, so a switch turned off while the desktop was being read still writes
- *   nothing.
+/** Shared service for manual, startup, and post-check desktop refreshes. Only
+ * one run proceeds at a time; automatic runs require live
+ * `remote_models.auto_refresh === true` and never override manual confirmation.
+ * Abort prevents writes/toasts. Reuse validated snapshots; malformed or
+ * duplicate rows refuse the refresh, and recheck the setting before writing.
  */
 
 import * as vscode from 'vscode';

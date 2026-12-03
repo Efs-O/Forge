@@ -1,33 +1,7 @@
-/**
- * The keeping-up notice — the last bullet of docs/plans/V1_FINISH_PLAN.md lane 3
- * phase 3.2: once per laptop window, when the desktop answers and lists models
- * this laptop does not have.
- *
- * It lives apart from `desktopConnect.ts` because it is the other half of the
- * same feature with a different shape: the command is a read that WRITES (the
- * owner asked for it), and this is a read that only ASKS. It has its own
- * lifetime (one window, one notice), its own abort (the window closing must
- * cancel it) and its own deadline, and it reuses the command's write path rather
- * than duplicating it — which is the whole reason "Add them" can be one button.
- *
- * The rules it has to honour, and what the tests pin:
- *
- * - **One notice per window, and "Not now" is remembered for that window only.**
- *   Nothing is written to disk, so a laptop that dismissed it is asked again next
- *   start — which is what the plan says, and what keeps a permanently-ignored
- *   desktop model from vanishing forever.
- * - **It never POSTs.** `GET /models` and nothing else: an activation-time read
- *   that started the desktop's GPU would be the defect Connect's own test guards,
- *   arriving on a machine that only wanted to know what was new.
- * - **It does not delete.** A desktop model that went away is left in the laptop
- *   config; the leftover-names warning already reports it, and deleting an entry
- *   the owner hand-wrote is not this notice's job.
- * - **A laptop that has not connected is not noticed.** With no `remote_start`
- *   entries there is no desktop to ask, and Connect's own picker is the right
- *   place to discover one.
- *
- * A desktop that does not answer is not reported here either: that is what
- * "Forge: Check connection" (phase 3.4) is for.
+/** One cancellable notice per laptop window when a connected desktop offers
+ * missing models. It only reads `GET /models`, never starts or deletes models,
+ * and does not persist dismissal. Reuse Connect's write path for “Add them”;
+ * connection failures belong to `Forge: Check connection`.
  */
 
 import * as vscode from 'vscode';

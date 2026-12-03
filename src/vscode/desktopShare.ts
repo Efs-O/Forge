@@ -1,35 +1,8 @@
-/**
- * The desktop-side half of the tailnet bridge: `Forge: Share this computer` and
- * `Forge: Stop sharing this computer` (docs/plans/V1_FINISH_PLAN.md lane 3
- * phase 3.3). What lives here is only the parts that need a window, a file or a
- * child process; every rule about which ports, which switches and what the owner
- * is told is in `desktopSharePlan.ts`, where a test can ask it without a tailnet.
- *
- * The invariants, and what the tests pin:
- *
- * - **The commands are shown before anything runs, and run only after the owner
- *   confirms that dialog.** Share is the first thing in Forge that changes
- *   something outside this computer, so it asks first and says exactly what it
- *   will do. Cancelling leaves the file and the tailnet exactly as they were.
- * - **Nothing is touched until the resulting config has been validated.** A
- *   `config.yaml` that would come back invalid — `model_starter` turned on while
- *   `control_server` is off, a port that collides with the control server, a
- *   relay allowlist naming a model that was deleted — is refused before a single
- *   `serve` command runs, so a bad config never leaves a share behind.
- * - **One write, comments kept, the other settings untouched.** The switches are
- *   scalars `setNestedField` edits in place; a block that does not exist is
- *   created whole with the fields its schema requires. The verify hook re-reads
- *   the file and compares, so the guarantee is enforced by the writer rather than
- *   asserted by a test.
- * - **A tunnel or SSH window does nothing at all.** `remoteWindowKind.ts` decides
- *   which kinds those are; in them the desktop's own Forge window owns both
- *   ports and holds nothing here, so Share reads no config, runs no command and
- *   writes nothing, and says which window to run it in.
- * - **The Tailscale CLI is never run in tests** (the lane rule), so it is
- *   injected. In production every call has its own deadline — 4 s for a read,
- *   15 s for a tailnet change — and is cut by this window's abort, so a hung
- *   daemon cannot hang a palette command and a window that closes while a
- *   command is in flight does not leave a child process behind.
+/** Window/file/process half of Share and Stop sharing; `desktopSharePlan.ts`
+ * owns the port and switch rules. Confirm before changing the tailnet, validate
+ * config before running commands, and preserve YAML comments/settings. Hosted
+ * windows do nothing. Inject the CLI; bound and abort each call so a closed
+ * window or hung daemon cannot leave a child process running.
  */
 
 import * as fs from 'fs';

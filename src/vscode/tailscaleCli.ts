@@ -1,32 +1,8 @@
-/**
- * The Tailscale CLI, run argv-only, from one place.
- *
- * Two of the lane-3 commands need it: `Forge: Connect to my desktop` (laptop)
- * reads `status --json` to offer the online machines by name, and `Forge: Share
- * this computer` / `Forge: Stop sharing this computer` (desktop) read
- * `serve status --json` and apply `serve` changes. Both are forbidden from
- * running it in tests (`docs/plans/V1_FINISH_PLAN.md` lane 3: "never run
- * tailscale in tests"), so every caller takes an injected runner and this module
- * is what production passes.
- *
- * The rules that live here, and why:
- *
- * - `execFile` with an argv array, never a shell command string: a peer name or
- *   a port read back from Tailscale cannot become a command line. This is the
- *   same shape `agentMesh/state/hostIdentity.ts` uses.
- * - Every call carries its own deadline and honours the caller's abort, so a
- *   machine where Tailscale is stopped, hung or not installed costs a fallback
- *   rather than a stuck command. Nothing here waits forever.
- * - `ENOENT` at one location tries the next one; every location failing is
- *   reported as one failure with one message, not four.
- * - Nothing here ever writes to the tailnet: which command to run is decided by
- *   the caller, and `--bg` is what makes a `serve` change apply without an
- *   interactive prompt.
- * - The location list is injectable, because this machine HAS a Tailscale: a
- *   test that wants to know what a hung daemon, a missing CLI or a normal
- *   answer looks like must not be the one that runs the owner's `tailscale`, so
- *   it passes its own locations (a real `node`, a path that does not exist) and
- *   still gets a real child process, real stdout and real errors.
+/** Runs the Tailscale CLI from one place using argv-only `execFile`. Callers
+ * inject the runner and choose commands; this module never builds shell text.
+ * Each call is bounded and abortable, tries configured locations on `ENOENT`,
+ * and reports one final failure. Tests can inject locations without invoking
+ * the user's Tailscale installation.
  */
 
 import { execFile } from 'child_process';

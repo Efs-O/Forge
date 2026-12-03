@@ -1,43 +1,7 @@
-/**
- * `Forge: Check connection` — the laptop's walk down its own path to the
- * desktop (docs/plans/V1_FINISH_PLAN.md lane 3 phase 3.4, acceptance criterion 8).
- *
- * The command exists because the failure it replaces was guesswork: a laptop
- * that cannot reach its desktop gets one message, "not reachable", and has five
- * things it could be — Tailscale not running on the laptop, the desktop not
- * online in Tailscale, the starter not answering (no Forge window open there, or
- * sharing off), the relay not answering, and one named model the desktop refuses
- * for its own reason. This walks the links in that order and says which one is
- * broken, in the words the owner can act on, then stops: a laptop whose Tailscale
- * is down learns nothing more from probing the desktop, and every link after the
- * first broken one is a round trip that would fail for the same reason again.
- *
- * The rules, and what the tests pin:
- *
- * - **No second probe implementation.** Which address to dial is
- *   `RemoteStarterRoute.chooseStarter`'s decision — its 2.5 s `GET /models`
- *   probe, its "200 without a `models` list is not a Forge starter" rule and its
- *   never-probe-the-last-address rule. Check connection asks it and reports what
- *   it got: a second definition of "the desktop answered" would drift from it.
- * - **It starts nothing.** Every read is `GET /models` or `GET /v1/models`: a
- *   check that answered "yes, everything works" by loading a model would have
- *   cost the owner a GPU spin-up to learn something the desktop had already
- *   said with `remote: true`. The fifth link is therefore the desktop's own
- *   refusal for a named model — the reason its `/models` reports, which is the
- *   reason its `POST /ensure` would have given — not a real ensure.
- * - **Every wait is bounded, and one abort cancels the lot.** The Tailscale read
- *   gets its 4 s, the probes their 2.5 s each, the starter read its 10 s and the
- *   relay read the 5 s `Connect to my desktop` already gives it (both owned by
- *   `firstAnsweringRelay`, which this check calls rather than reimplementing),
- *   and `registerDesktopCheckConnectionCommands` pushes an abort into
- *   `context.subscriptions` so a window that closes or deactivates mid-check does
- *   not leave requests running against a desktop nobody is asking any more.
- * - **Nothing is written, and nothing is secret.** Check connection reads the
- *   config and the tailnet; it never touches `config.yaml`, never reads
- *   SecretStorage and never runs a `tailscale` command that changes anything.
- *   `serve status` is Share's, not this one's: the starter's own answer already
- *   says whether its port is reachable, and a check that also read the tailnet
- *   configuration would report a share as "fine" while the ACL still refused.
+/** `Forge: Check connection` reports the first broken laptop-to-desktop link.
+ * `RemoteStarterRoute.chooseStarter` owns starter selection. Requests are
+ * bounded, cancellable reads: they start no models, write nothing, read no
+ * secrets, and run no mutating Tailscale command.
  */
 
 import * as vscode from 'vscode';

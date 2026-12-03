@@ -1,29 +1,7 @@
-/**
- * The six config fields a desktop's `GET /models` row is allowed to own, and the
- * one place those rules live.
- *
- * `Forge: Connect to my desktop` (which writes a new laptop entry) and
- * `Forge: Refresh desktop models` (which re-reads one that exists) both fill
- * `display_name`, `num_ctx`, `capabilities`, `model`, `token_count` and
- * `reasoning_effort` from the same desktop row. Before this module the rules
- * existed once, inside the entry builder, and a refresh that copied them by hand
- * would have drifted the moment one rule was sharpened — which is exactly what
- * the plan's review called out. So the projection lives here and both commands
- * call it.
- *
- * Two decisions worth seeing spelled out, because they are the ones a caller
- * could get wrong:
- *
- * - **A value is only copied when the real config schema accepts it.** Every
- *   produced value is parsed with its own `ModelConfigSchema` field shape, so a
- *   desktop build that invents a capability, or reports a 61-character display
- *   name, costs that one field rather than the whole write (an unknown string
- *   would fail `ForgeConfigSchema` and refuse every other model in the file).
- * - **No usable value is reported as missing, not as "keep what is there".**
- *   Connect leaves the field out of a new entry; a refresh has to *delete* the
- *   stale value, because a capability or a context window the desktop no longer
- *   reports would otherwise sit in the laptop config forever and feed the budget
- *   maths a number the desktop cannot honour. `missing` is how that is said.
+/** Shared projection of the six desktop-owned model fields used by Connect and
+ * Refresh. Copy only values accepted by the config schema; report unusable or
+ * absent values as missing so refresh deletes stale metadata instead of keeping
+ * capabilities or limits the desktop no longer reports.
  */
 
 import { CapabilitiesSchema, ReasoningEffortSchema } from '../config/schemaShared';
