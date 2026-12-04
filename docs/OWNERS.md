@@ -1113,6 +1113,9 @@ the configured override stays the existing `video.ffmpeg_path` key.
 | Shared Telegram contact fixtures and completion signals    | `test/support/telegramContactFixture.ts`  |
 | Shared model starter fixtures: fake pool, live loopback listener, request helper | `test/support/modelStarterHarness.ts` |
 | Canary: plant one known bug per gate in a throwaway worktree and check the gate goes red (`npm run canary`) | `scripts/canary.mjs` (plant list: `test/fixtures/canary-cases.json`, kept plantable by `test/unit/CanaryCases.test.ts`) |
+| Forge log scan: group Forge's own WARN and ERROR lines in the VS Code output logs by signature | `scripts/log-scan/scan_forge_logs.py` |
+| What the log scanner must keep doing: signature placeholders, cutoff written last, no token in any output | `scripts/log-scan/test_scan_forge_logs.py` |
+| Log scanner run line, output formats and normalisation rules | `scripts/log-scan/README.md` |
 
 ## Test support
 
