@@ -3,6 +3,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import * as vscode from 'vscode';
+import { setWorkspaceFolders } from '../support/workspaceFolders';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { HostToWebview } from '../../src/sidebar/messageBridge';
 import { ToolApprovalService } from '../../src/sidebar/approval/ToolApprovalService';
@@ -132,11 +133,11 @@ beforeEach(() => {
   fs.writeFileSync(path.join(workspace, '.forge', 'config.yaml'), 'active_model: none\n');
   fs.mkdirSync(path.join(home, '.forge'), { recursive: true });
   fs.writeFileSync(path.join(home, '.forge', 'note.txt'), 'owner notes\n');
-  vscode.workspace.workspaceFolders?.splice(0, Infinity, { uri: vscode.Uri.file(workspace) });
+  setWorkspaceFolders({ uri: vscode.Uri.file(workspace) });
 });
 
 afterEach(() => {
-  vscode.workspace.workspaceFolders?.splice(0);
+  setWorkspaceFolders();
   for (const dir of [workspace, home]) fs.rmSync(dir, { recursive: true, force: true });
 });
 

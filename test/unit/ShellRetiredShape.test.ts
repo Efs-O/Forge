@@ -3,6 +3,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import * as vscode from 'vscode';
+import { setWorkspaceFolders } from '../support/workspaceFolders';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { removeTreeWhenFree } from '../support/removeTempTree';
 import { retiredShapeRefusal } from '../../src/tools/argumentAliases';
@@ -165,11 +166,11 @@ describe('the new shape works everywhere the old one did', () => {
   beforeEach(() => {
     root = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-shell-shape-'));
     previous = [...(vscode.workspace.workspaceFolders ?? [])];
-    vscode.workspace.workspaceFolders?.splice(0, Infinity, { uri: vscode.Uri.file(root) });
+    setWorkspaceFolders({ uri: vscode.Uri.file(root) });
   });
 
   afterEach(async () => {
-    vscode.workspace.workspaceFolders?.splice(0, Infinity, ...previous);
+    setWorkspaceFolders(...previous);
     // A killed foreground command still holds its cwd for a moment, and
     // `fs.rmSync`'s own retries do not cover EPERM.
     await removeTreeWhenFree(root);

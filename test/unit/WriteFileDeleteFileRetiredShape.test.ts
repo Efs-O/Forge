@@ -3,6 +3,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import * as vscode from 'vscode';
+import { setWorkspaceFolders } from '../support/workspaceFolders';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { retiredShapeRefusal } from '../../src/tools/argumentAliases';
 import { ToolRegistry, type ToolPermission } from '../../src/tools/ToolRegistry';
@@ -74,11 +75,11 @@ describe('an old-shape call runs nothing', () => {
 
   beforeEach(() => {
     root = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-write-shape-'));
-    vscode.workspace.workspaceFolders.splice(0, Infinity, { uri: vscode.Uri.file(root) });
+    setWorkspaceFolders({ uri: vscode.Uri.file(root) });
   });
 
   afterEach(() => {
-    vscode.workspace.workspaceFolders.splice(0);
+    setWorkspaceFolders();
     fs.rmSync(root, { recursive: true, force: true });
   });
 
@@ -142,11 +143,11 @@ describe('the new shape works everywhere the old one did', () => {
 
   beforeEach(() => {
     root = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-write-new-'));
-    vscode.workspace.workspaceFolders.splice(0, Infinity, { uri: vscode.Uri.file(root) });
+    setWorkspaceFolders({ uri: vscode.Uri.file(root) });
   });
 
   afterEach(() => {
-    vscode.workspace.workspaceFolders.splice(0);
+    setWorkspaceFolders();
     fs.rmSync(root, { recursive: true, force: true });
   });
 
@@ -368,7 +369,7 @@ describe('a saved chat written before the switch still feeds the readers', () =>
     const ws = path.join(os.tmpdir(), 'forge-write-shape-reminder');
     fs.rmSync(ws, { recursive: true, force: true });
     fs.mkdirSync(ws, { recursive: true });
-    vscode.workspace.workspaceFolders.splice(0, Infinity, { uri: vscode.Uri.file(ws) });
+    setWorkspaceFolders({ uri: vscode.Uri.file(ws) });
     setFileChangeReminderEnabled(() => true);
     clearConversationFileReads();
     const target = path.join(ws, 'a.ts');

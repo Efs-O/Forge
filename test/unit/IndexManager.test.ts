@@ -3,6 +3,7 @@ import * as fs from 'fs/promises';
 import * as chunking from '../../src/search/chunking';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as vscode from 'vscode';
+import { setWorkspaceFolders } from '../support/workspaceFolders';
 import { IndexManager } from '../../src/search/IndexManager';
 import { EmbeddingClient } from '../../src/search/EmbeddingClient';
 import type { EmbeddingBackend } from '../../src/backend/EmbeddingBackend';
@@ -47,7 +48,7 @@ describe('IndexManager dirty paths (D-01)', () => {
   let build: ReturnType<typeof vi.spyOn>;
 
   beforeEach(() => {
-    vscode.workspace.workspaceFolders.splice(0, Infinity, { uri: vscode.Uri.file(ROOT) });
+    setWorkspaceFolders({ uri: vscode.Uri.file(ROOT) });
     vi.spyOn(EmbeddingClient.prototype, 'embedQuery').mockResolvedValue([1]);
     vi.spyOn(internals, 'loadIndex').mockResolvedValue({
       chunks: [],
@@ -60,7 +61,7 @@ describe('IndexManager dirty paths (D-01)', () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
-    vscode.workspace.workspaceFolders.splice(0);
+    setWorkspaceFolders();
   });
 
   it('keeps a file saved while its old text was being embedded', async () => {
@@ -108,7 +109,7 @@ describe('IndexManager file freshness', () => {
   beforeEach(async () => {
     root = await fs.mkdtemp(path.join(process.cwd(), 'index-manager-'));
     files = [];
-    vscode.workspace.workspaceFolders.splice(0, Infinity, { uri: vscode.Uri.file(root) });
+    setWorkspaceFolders({ uri: vscode.Uri.file(root) });
     vi.spyOn(internals, 'findWorkspaceFiles').mockImplementation(async () => [...files]);
     vi.spyOn(internals, 'loadIndex').mockResolvedValue(null);
     vi.spyOn(EmbeddingClient.prototype, 'embedQuery').mockResolvedValue([1]);
@@ -130,7 +131,7 @@ describe('IndexManager file freshness', () => {
 
   afterEach(async () => {
     vi.restoreAllMocks();
-    vscode.workspace.workspaceFolders.splice(0);
+    setWorkspaceFolders();
     await fs.rm(root, { recursive: true, force: true });
   });
 

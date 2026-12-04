@@ -3,6 +3,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import * as vscode from 'vscode';
+import { setWorkspaceFolders } from '../support/workspaceFolders';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   countLinesAsWcL,
@@ -42,14 +43,14 @@ let root: string;
 
 beforeEach(() => {
   root = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-length-'));
-  vscode.workspace.workspaceFolders.splice(0, Infinity, {
+  setWorkspaceFolders({
     uri: vscode.Uri.file(root),
     name: 'length-fixture',
   });
 });
 
 afterEach(() => {
-  vscode.workspace.workspaceFolders.splice(0);
+  setWorkspaceFolders();
   fs.rmSync(root, { recursive: true, force: true });
 });
 

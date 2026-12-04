@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as vscode from 'vscode';
+import { setWorkspaceFolders } from '../support/workspaceFolders';
 import * as fs from 'fs';
 const { registryDir } = vi.hoisted(() => ({
   registryDir: `${process.cwd()}/.test-tmp/background-notify`,
@@ -77,8 +78,7 @@ describe('background shell exit notification', () => {
     const startSpy = vi.spyOn(backgroundExecutionManager, 'start').mockReturnValue({
       id: 'exec-shell', status: 'running', pid: 22, startedAt: Date.now(),
     });
-    const previousFolders = [...(vscode.workspace.workspaceFolders ?? [])];
-    vscode.workspace.workspaceFolders?.splice(0, Infinity, { uri: vscode.Uri.file(process.cwd()) });
+    const restorePreviousFolders = setWorkspaceFolders({ uri: vscode.Uri.file(process.cwd()) });
     try {
       const tool = makeShellTool();
       await expect(tool.handler({ command: 'echo hi', notify_on_exit: true }, { beforeMutate: () => {} }))
@@ -91,7 +91,7 @@ describe('background shell exit notification', () => {
       expect(startSpy).toHaveBeenCalledWith(expect.objectContaining({ notifyConversationId: 'the-chat' }));
     } finally {
       startSpy.mockRestore();
-      vscode.workspace.workspaceFolders?.splice(0, Infinity, ...previousFolders);
+      restorePreviousFolders();
     }
   });
 
@@ -288,12 +288,11 @@ describe('background shell exit notification', () => {
       .replace('execution_id: ', '');
 
   const inWorkspace = async <T>(run: () => Promise<T>): Promise<T> => {
-    const previousFolders = [...(vscode.workspace.workspaceFolders ?? [])];
-    vscode.workspace.workspaceFolders?.splice(0, Infinity, { uri: vscode.Uri.file(process.cwd()) });
+    const restorePreviousFolders = setWorkspaceFolders({ uri: vscode.Uri.file(process.cwd()) });
     try {
       return await run();
     } finally {
-      vscode.workspace.workspaceFolders?.splice(0, Infinity, ...previousFolders);
+      restorePreviousFolders();
     }
   };
 

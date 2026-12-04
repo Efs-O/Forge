@@ -2,6 +2,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import * as vscode from 'vscode';
+import { setWorkspaceFolders } from '../support/workspaceFolders';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   diffProblems,
@@ -121,13 +122,13 @@ describe('written path casing on Windows', () => {
       const foldedPath = existingPath.toLowerCase();
       const source = new FakeSource([[foldedPath, [problem(12)]]]);
 
-      const existingWatch = await watcherFor(source, { settle_ms: 0 })(existingPath)!;
+      const existingWatch = await (watcherFor(source, { settle_ms: 0 })(existingPath)!);
       expect(source.opened[0]).toBe(existingPath);
       expect(source.opened).not.toContain(existingPath.toLowerCase());
       source.setProblems(foldedPath, []);
       expect(await existingWatch.settle()).toContain('1 problem this file had before is gone');
 
-      const createdWatch = await watcherFor(source, { settle_ms: 0 })(createdPath)!;
+      const createdWatch = await (watcherFor(source, { settle_ms: 0 })(createdPath)!);
       expect(source.opened).toHaveLength(1);
       fs.writeFileSync(createdPath, 'const r = 2;\n');
       await createdWatch.settle();
@@ -152,7 +153,7 @@ describe('the note a write result appends', () => {
 
   it('names the problem an edit introduced, in the same format the diagnostics tool uses', async () => {
     const source = new FakeSource([[FILE, []]]);
-    const watch = await watcherFor(source, { settle_ms: 0 })(FILE)!;
+    const watch = await (watcherFor(source, { settle_ms: 0 })(FILE)!);
     source.setProblems(FILE, [problem(41)]);
     const note = await watch.settle();
     expect(note).toContain('New problems after this edit (TypeScript):');
@@ -172,7 +173,7 @@ describe('the note a write result appends', () => {
   // its edit did something rather than nothing.
   it('does not list a problem the edit fixed, and says it is gone', async () => {
     const source = new FakeSource([[FILE, [problem(41)]]]);
-    const watch = await watcherFor(source, { settle_ms: 0 })(FILE)!;
+    const watch = await (watcherFor(source, { settle_ms: 0 })(FILE)!);
     source.setProblems(FILE, []);
     const note = await watch.settle();
     expect(note).toBe('No new problems after this edit; 1 problem this file had before is gone.');
@@ -185,7 +186,7 @@ describe('the note a write result appends', () => {
   // calling that a clean check reports a verification that never happened.
   it('names an unverified edit when nothing moved and no event arrived', async () => {
     const source = new FakeSource([[FILE, [problem(41)]]]);
-    const watch = await watcherFor(source, { settle_ms: 0 })(FILE)!;
+    const watch = await (watcherFor(source, { settle_ms: 0 })(FILE)!);
     source.setProblems(FILE, [problem(41)]);
     const note = await watch.settle();
     expect(note).toContain('was not checked');
@@ -199,7 +200,7 @@ describe('the note a write result appends', () => {
   // whose language has no provider at all.
   it('says so when no language service reported on the file, before or after', async () => {
     const source = new FakeSource([['/workspace/src/other.ts', [problem(3)]]]);
-    const watch = await watcherFor(source, { settle_ms: 0 })(FILE)!;
+    const watch = await (watcherFor(source, { settle_ms: 0 })(FILE)!);
     const note = await watch.settle();
     expect(note).toContain('No language service reported on this file');
     expect(note).toContain('not proof it is clean');
@@ -215,7 +216,7 @@ describe('the note a write result appends', () => {
   // the model asked for.
   it('names problems on a file nothing had reported on as what it shows now, not as new', async () => {
     const source = new FakeSource([]);
-    const watch = await watcherFor(source, { settle_ms: 0 })(FILE)!;
+    const watch = await (watcherFor(source, { settle_ms: 0 })(FILE)!);
     source.setProblems(FILE, [problem(2)]);
     const note = await watch.settle();
     expect(note).toContain('it had not been checked before, so some may predate it');
@@ -232,7 +233,7 @@ describe('the note a write result appends', () => {
 
   it('caps the list at max_items and says how many it left out', async () => {
     const source = new FakeSource([[FILE, []]]);
-    const watch = await watcherFor(source, { settle_ms: 0, max_items: 2 })(FILE)!;
+    const watch = await (watcherFor(source, { settle_ms: 0, max_items: 2 })(FILE)!);
     source.setProblems(
       FILE,
       [1, 2, 3, 4, 5].map((line) => problem(line, { message: `Error ${line}.` })),
@@ -249,7 +250,7 @@ describe('the note a write result appends', () => {
   // edit being wrong: two of them on every edit would bury the error.
   it('reports errors and warnings, not info or hint', async () => {
     const quiet = new FakeSource([[FILE, []]]);
-    const first = await watcherFor(quiet, { settle_ms: 0 })(FILE)!;
+    const first = await (watcherFor(quiet, { settle_ms: 0 })(FILE)!);
     quiet.setProblems(FILE, [
       problem(1, { severity: 2, message: 'Prefer const.' }),
       problem(2, { severity: 3, message: 'Unused.' }),
@@ -257,7 +258,7 @@ describe('the note a write result appends', () => {
     expect(await first.settle()).toBe('No new problems after this edit.');
 
     const loud = new FakeSource([[FILE, []]]);
-    const second = await watcherFor(loud, { settle_ms: 0 })(FILE)!;
+    const second = await (watcherFor(loud, { settle_ms: 0 })(FILE)!);
     loud.setProblems(FILE, [problem(1, { severity: 1, message: 'Unused variable.' })]);
     expect(await second.settle()).toContain('New problems after this edit');
   });
@@ -299,7 +300,7 @@ describe('the wait for the language service to catch up', () => {
   // wait must not go past the deadline, and must read exactly once.
   it('reads once at the deadline when no event arrives', async () => {
     const source = new FakeSource([[FILE, []]]);
-    const watch = await watcherFor(source, { settle_ms: 2_000 })(FILE)!;
+    const watch = await (watcherFor(source, { settle_ms: 2_000 })(FILE)!);
     source.setProblems(FILE, [problem(9)]);
     let resolved = false;
     const pending = watch.settle().then((note) => {
@@ -321,7 +322,7 @@ describe('the wait for the language service to catch up', () => {
   // cost: a service that answers at 500 ms answers the model at 800 ms.
   it('reads 300 ms after a matching event instead of waiting the full deadline', async () => {
     const source = new FakeSource([[FILE, []]]);
-    const watch = await watcherFor(source, { settle_ms: 2_000 })(FILE)!;
+    const watch = await (watcherFor(source, { settle_ms: 2_000 })(FILE)!);
     source.setProblems(FILE, [problem(9)]);
     let resolved = false;
     const pending = watch.settle().then((note) => {
@@ -343,7 +344,7 @@ describe('the wait for the language service to catch up', () => {
   // settled for THIS file.
   it('ignores events for other files', async () => {
     const source = new FakeSource([[FILE, []]]);
-    const watch = await watcherFor(source, { settle_ms: 2_000 })(FILE)!;
+    const watch = await (watcherFor(source, { settle_ms: 2_000 })(FILE)!);
     let resolved = false;
     const pending = watch.settle().then((note) => {
       resolved = true;
@@ -363,7 +364,7 @@ describe('the wait for the language service to catch up', () => {
   // for calls that no longer exist.
   it('returns at once on Stop and leaves no listener behind', async () => {
     const source = new FakeSource([[FILE, []]]);
-    const watch = await watcherFor(source, { settle_ms: 2_000 })(FILE)!;
+    const watch = await (watcherFor(source, { settle_ms: 2_000 })(FILE)!);
     source.setProblems(FILE, [problem(9)]);
     const controller = new AbortController();
     let resolved = false;
@@ -384,7 +385,7 @@ describe('the wait for the language service to catch up', () => {
   // time the service had rather than the number the test happened to use.
   it('says the edit was not checked when the deadline passed with no event and nothing moved', async () => {
     const source = new FakeSource([[FILE, [problem(41)]]]);
-    const watch = await watcherFor(source, { settle_ms: 2_000 })(FILE)!;
+    const watch = await (watcherFor(source, { settle_ms: 2_000 })(FILE)!);
     let resolved = false;
     const pending = watch.settle().then((note) => {
       resolved = true;
@@ -405,7 +406,7 @@ describe('the wait for the language service to catch up', () => {
   // the model has to be told about.
   it('says the same thing when the turn was stopped before the service answered', async () => {
     const source = new FakeSource([[FILE, [problem(41)]]]);
-    const watch = await watcherFor(source, { settle_ms: 2_000 })(FILE)!;
+    const watch = await (watcherFor(source, { settle_ms: 2_000 })(FILE)!);
     const controller = new AbortController();
     const pending = watch.settle(controller.signal);
     controller.abort();
@@ -421,7 +422,7 @@ describe('the wait for the language service to catch up', () => {
   // there would be the opposite error.
   it('says nothing is gone when nothing was, once the service has reported on the file', async () => {
     const source = new FakeSource([[FILE, [problem(41)]]]);
-    const watch = await watcherFor(source, { settle_ms: 2_000 })(FILE)!;
+    const watch = await (watcherFor(source, { settle_ms: 2_000 })(FILE)!);
     const pending = watch.settle();
     source.fire([FILE]);
     await vi.advanceTimersByTimeAsync(300);
@@ -432,7 +433,7 @@ describe('the wait for the language service to catch up', () => {
   // keeps the answer it earned instead of being swallowed by the new sentence.
   it('still reports a picture that moved with no event at all', async () => {
     const source = new FakeSource([[FILE, [problem(41)]]]);
-    const watch = await watcherFor(source, { settle_ms: 2_000 })(FILE)!;
+    const watch = await (watcherFor(source, { settle_ms: 2_000 })(FILE)!);
     source.setProblems(FILE, []);
     const pending = watch.settle();
     await vi.advanceTimersByTimeAsync(2_000);
@@ -447,7 +448,7 @@ describe('the wait for the language service to catch up', () => {
   // full deadline, because there the wait buys a real diff.
   it('gives up on an unserved file after one second, not after the whole settle_ms', async () => {
     const source = new FakeSource([['/workspace/src/other.ts', [problem(3)]]]);
-    const watch = await watcherFor(source, { settle_ms: 2_000 })(FILE)!;
+    const watch = await (watcherFor(source, { settle_ms: 2_000 })(FILE)!);
     let resolved = false;
     const pending = watch.settle().then((note) => {
       resolved = true;
@@ -467,7 +468,7 @@ describe('the wait for the language service to catch up', () => {
   // is said differently from the "no new problems" claim only a diff supports.
   it('says the file is clean when the service answered on a file it had not seen', async () => {
     const source = new FakeSource([]);
-    const watch = await watcherFor(source, { settle_ms: 2_000 })(FILE)!;
+    const watch = await (watcherFor(source, { settle_ms: 2_000 })(FILE)!);
     const pending = watch.settle();
     source.fire([FILE]);
     await vi.advanceTimersByTimeAsync(300);
@@ -476,7 +477,7 @@ describe('the wait for the language service to catch up', () => {
 
   it('settles immediately when settle_ms is 0', async () => {
     const source = new FakeSource([[FILE, []]]);
-    const watch = await watcherFor(source, { settle_ms: 0 })(FILE)!;
+    const watch = await (watcherFor(source, { settle_ms: 0 })(FILE)!);
     source.setProblems(FILE, [problem(9)]);
     expect(await watch.settle()).toContain('New problems after this edit');
     expect(source.reportedCalls).toBe(2);
@@ -504,7 +505,7 @@ describe('a file nothing has reported on yet — the common agent case', () => {
 
   it('opens a closed file before the write so the service can report on it', async () => {
     const source = new FakeSource([]);
-    const watch = await watcherFor(source, { settle_ms: 0 })(onDisk)!;
+    const watch = await (watcherFor(source, { settle_ms: 0 })(onDisk)!);
     expect(source.opened).toHaveLength(1);
     expect(source.opened[0]).toContain(path.basename(onDisk));
     source.setProblems(onDisk, [problem(2)]);
@@ -518,7 +519,7 @@ describe('a file nothing has reported on yet — the common agent case', () => {
   it('says the edit was not checked because the file was too large to open', async () => {
     const reason = 'the file is 6.0 MB and this host opens only files up to 5 MB for checking';
     const source = new FakeSource([], reason);
-    const watch = await watcherFor(source, { settle_ms: 0 })(onDisk)!;
+    const watch = await (watcherFor(source, { settle_ms: 0 })(onDisk)!);
     expect(source.opened).toHaveLength(0);
     const note = await watch.settle();
     expect(note).toContain(`because ${reason}`);
@@ -538,7 +539,7 @@ describe('a file nothing has reported on yet — the common agent case', () => {
     const reason = 'the file is 6.0 MB and this host opens only files up to 5 MB for checking';
     const source = new FakeSource([], reason);
     vi.useFakeTimers();
-    const watch = await watcherFor(source, { settle_ms: 2_000 })(onDisk)!;
+    const watch = await (watcherFor(source, { settle_ms: 2_000 })(onDisk)!);
     const note = await watch.settle();
     expect(source.listeners).toHaveLength(0);
     expect(note).toBe(
@@ -552,7 +553,7 @@ describe('a file nothing has reported on yet — the common agent case', () => {
   // any chance to answer. This is the case the plan's "skip the open" line meant.
   it('does not open a file before the write when the write creates it', async () => {
     const source = new FakeSource([]);
-    const watch = await watcherFor(source, { settle_ms: 0 })(created)!;
+    const watch = await (watcherFor(source, { settle_ms: 0 })(created)!);
     expect(source.opened).toHaveLength(0);
     fs.writeFileSync(created, 'const q = 1;\n');
     source.setProblems(created, [problem(1)]);
@@ -566,7 +567,7 @@ describe('a file nothing has reported on yet — the common agent case', () => {
   // looking at it.
   it('opens a file once, not once per phase of the wait', async () => {
     const source = new FakeSource([]);
-    const watch = await watcherFor(source, { settle_ms: 0 })(onDisk)!;
+    const watch = await (watcherFor(source, { settle_ms: 0 })(onDisk)!);
     await watch.settle();
     expect(source.opened).toHaveLength(1);
   });
@@ -575,7 +576,7 @@ describe('a file nothing has reported on yet — the common agent case', () => {
   // exists for it, so the note may only say that nothing reported on it.
   it('says so for a file with no language service, and does not claim it is clean', async () => {
     const source = new FakeSource([['/workspace/src/other.ts', [problem(3)]]]);
-    const watch = await watcherFor(source, { settle_ms: 0 })(FILE)!;
+    const watch = await (watcherFor(source, { settle_ms: 0 })(FILE)!);
     const note = await watch.settle();
     expect(note).toContain('No language service reported on this file');
     expect(note).toContain('not proof it is clean');
@@ -718,12 +719,12 @@ describe('the three write tools call it from the same point', () => {
   // folder open", which would have made every call-site test here fail for a
   // reason that has nothing to do with the note.
   beforeEach(() => {
-    vscode.workspace.workspaceFolders.splice(0, Infinity, {
+    setWorkspaceFolders({
       uri: vscode.Uri.file(process.cwd()),
     } as unknown as vscode.WorkspaceFolder);
   });
   afterEach(() => {
-    vscode.workspace.workspaceFolders.splice(0, Infinity);
+    setWorkspaceFolders();
   });
 
   /** A watcher that says one fixed line, so the test is about the call site. */

@@ -2,6 +2,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import * as vscode from 'vscode';
+import { setWorkspaceFolders } from '../support/workspaceFolders';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { makeFindFilesTool } from '../../src/tools/dirTools';
 
@@ -27,10 +28,10 @@ function stubRipgrep(lines: string[], captureArgs = false) {
 describe('find_files backed by ripgrep', () => {
   beforeEach(() => {
     scriptDir = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-find-files-'));
-    vscode.workspace.workspaceFolders.splice(0, Infinity, { uri: vscode.Uri.file(process.cwd()) });
+    setWorkspaceFolders({ uri: vscode.Uri.file(process.cwd()) });
   });
   afterEach(() => {
-    vscode.workspace.workspaceFolders.splice(0);
+    setWorkspaceFolders();
     fs.rmSync(scriptDir, { recursive: true, force: true });
   });
 
@@ -74,7 +75,7 @@ describe('find_files backed by ripgrep', () => {
       fs.mkdirSync(path.join(root, 'docs', 'plans'), { recursive: true });
       fs.writeFileSync(path.join(root, '.gitignore'), 'docs/plans/\n');
       fs.writeFileSync(path.join(root, relative), 'local plan');
-      vscode.workspace.workspaceFolders.splice(0, Infinity, { uri: vscode.Uri.file(root) });
+      setWorkspaceFolders({ uri: vscode.Uri.file(root) });
 
       const script = path.join(scriptDir, 'ignore-aware-rg.js');
       fs.writeFileSync(

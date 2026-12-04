@@ -3,6 +3,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as vscode from 'vscode';
+import { setWorkspaceFolders } from '../support/workspaceFolders';
 
 vi.mock('vscode', () => ({
   window: {
@@ -72,7 +73,7 @@ describe('format_file', () => {
     // resolveRealWorkspacePath, which real-paths the workspace root, so the
     // old fake '/ws' (absent on disk) would fail the containment check.
     root = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-format-'));
-    vscode.workspace.workspaceFolders.splice(0, Infinity, { uri: vscode.Uri.file(root) });
+    setWorkspaceFolders({ uri: vscode.Uri.file(root) });
     vi.clearAllMocks();
     win.visibleTextEditors = [];
     ws.applyEdit.mockImplementation(async () => {
@@ -83,7 +84,7 @@ describe('format_file', () => {
     ws.getConfiguration.mockReturnValue({ get: () => undefined });
   });
   afterEach(() => {
-    vscode.workspace.workspaceFolders.splice(0);
+    setWorkspaceFolders();
     fs.rmSync(root, { recursive: true, force: true });
   });
 
@@ -200,7 +201,7 @@ describe("format_file prefers the formatter the project chose", () => {
 
   beforeEach(() => {
     root = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-format-project-'));
-    vscode.workspace.workspaceFolders.splice(0, Infinity, { uri: vscode.Uri.file(root) });
+    setWorkspaceFolders({ uri: vscode.Uri.file(root) });
     vi.clearAllMocks();
     dirtyDuringRun = false;
     win.visibleTextEditors = [];
@@ -213,7 +214,7 @@ describe("format_file prefers the formatter the project chose", () => {
     );
   });
   afterEach(async () => {
-    vscode.workspace.workspaceFolders.splice(0);
+    setWorkspaceFolders();
     // A formatter killed by Stop can hold the folder it ran in for a moment after
     // it exits, and Windows refuses to remove a directory a process still uses —
     // EPERM, which `maxRetries` does not retry. Wait until it can go, then go.

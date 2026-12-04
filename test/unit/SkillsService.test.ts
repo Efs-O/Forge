@@ -6,6 +6,7 @@ import { TemplateEngine } from '../../src/llm/TemplateEngine';
 import { SkillsService } from '../../src/skills/skillsService';
 import type { ConversationRuntime } from '../../src/sidebar/conversation/sessionTypes';
 import type { ForgeConfig } from '../../src/config/types';
+import { testConfig } from '../support/configFixture';
 
 const REPO_ROOT = path.resolve(__dirname, '..', '..');
 const BUILTIN_TEMPLATES = path.join(REPO_ROOT, 'config', 'templates', 'builtin');
@@ -38,12 +39,11 @@ function serviceFor(
   overrides: Partial<ForgeConfig> = {},
   engine: TemplateEngine | undefined = new TemplateEngine(BUILTIN_TEMPLATES),
 ): SkillsService {
-  const config: ForgeConfig = {
+  const config: ForgeConfig = testConfig({
     active_model: null,
     models: [],
-    llama_server: {},
     ...overrides,
-  };
+  });
   return new SkillsService({
     getConfig: () => config,
     getTemplateEngine: () => engine,
@@ -101,12 +101,11 @@ describe('SkillsService', () => {
   it('lists skills when config is absent and omits the catalog only when explicitly disabled', () => {
     makeSkill(userRoot, 'first');
     writeManifest(path.join(userRoot, 'first'), manifest('first'));
-    let config: ForgeConfig = {
+    let config: ForgeConfig = testConfig({
       active_model: null,
       models: [],
-      llama_server: {},
       skills: { enabled: false },
-    };
+    });
     const service = new SkillsService({
       getConfig: () => config,
       extensionPath: fakeExtension,
@@ -117,7 +116,7 @@ describe('SkillsService', () => {
     const conv = conversation();
     expect(service.catalogFor(conv)).toBeUndefined();
     expect(conv.skillsCatalog).toBeUndefined();
-    config = { active_model: null, models: [], llama_server: {} };
+    config = testConfig({ active_model: null, models: [] });
     expect(service.catalogFor(conv)).toContain('first');
   });
 
@@ -129,10 +128,9 @@ describe('SkillsService', () => {
     );
     let workspace = workspaceRoot;
     const service = new SkillsService({
-      getConfig: () => ({
+      getConfig: () => testConfig({
         active_model: null,
         models: [],
-        llama_server: {},
         skills: { enabled: true },
       }),
       extensionPath: fakeExtension,
@@ -164,10 +162,9 @@ describe('SkillsService', () => {
     makeSkill(userRoot, 'broken');
     writeManifest(path.join(userRoot, 'broken'), '# nothing to parse\n');
     const service = new SkillsService({
-      getConfig: () => ({
+      getConfig: () => testConfig({
         active_model: null,
         models: [],
-        llama_server: {},
         skills: { enabled: true },
       }),
       getTemplateEngine: () => new TemplateEngine(BUILTIN_TEMPLATES),

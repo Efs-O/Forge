@@ -34,6 +34,7 @@ export const STATIC_SCRIPTS = [
   'check:cycles',
   'check:mocks',
   'check:owners',
+  'check:test-types',
 ];
 
 /** Where the cache files go; created before the children start. */

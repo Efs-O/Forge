@@ -2,6 +2,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import * as vscode from 'vscode';
+import { setWorkspaceFolders } from '../support/workspaceFolders';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { resolveRealWorkspacePath } from '../../src/util/WorkspacePaths';
 import { makeWriteFileTool } from '../../src/tools/builtinTools';
@@ -51,10 +52,10 @@ afterAll(() => {
 
 describe.runIf(linkSupported)('symlink escape is refused by every write/move/delete tool', () => {
   beforeEach(() => {
-    vscode.workspace.workspaceFolders.splice(0, Infinity, { uri: vscode.Uri.file(root) });
+    setWorkspaceFolders({ uri: vscode.Uri.file(root) });
   });
   afterEach(() => {
-    vscode.workspace.workspaceFolders.splice(0);
+    setWorkspaceFolders();
   });
 
   // The shared resolver is the actual security boundary; every tool below is a

@@ -2,6 +2,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import * as vscode from 'vscode';
+import { setWorkspaceFolders } from '../support/workspaceFolders';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { makeWriteFileTool } from '../../src/tools/builtinTools';
 import { makeDeleteFileTool, makeMoveFileTool } from '../../src/tools/fileEditTools';
@@ -24,10 +25,10 @@ afterAll(() => {
 
 describe('every file-writing tool honours extra_file_roots', () => {
   beforeEach(() => {
-    vscode.workspace.workspaceFolders.splice(0, Infinity, { uri: vscode.Uri.file(root) });
+    setWorkspaceFolders({ uri: vscode.Uri.file(root) });
   });
   afterEach(() => {
-    vscode.workspace.workspaceFolders.splice(0);
+    setWorkspaceFolders();
   });
 
   it('writes, appends, edits, line-edits and moves inside an extra root', async () => {

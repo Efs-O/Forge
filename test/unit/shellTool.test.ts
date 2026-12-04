@@ -3,6 +3,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import * as vscode from 'vscode';
+import { setWorkspaceFolders } from '../support/workspaceFolders';
 import { describe, expect, it, vi } from 'vitest';
 import {
   formatResult,
@@ -27,8 +28,7 @@ const bashArgs = (command: string) => ({
 describe.skipIf(!TEST_BASH)('shell bash execution', () => {
   it('runs Git Bash with -c (or bash -c elsewhere) and returns ordered pipeline output', async () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-shell-run-'));
-    const previous = [...(vscode.workspace.workspaceFolders ?? [])];
-    vscode.workspace.workspaceFolders?.splice(0, Infinity, { uri: vscode.Uri.file(root) });
+    const restorePrevious = setWorkspaceFolders({ uri: vscode.Uri.file(root) });
     try {
       const direct = spawnSync(TEST_BASH!, ['-c', 'printf "git-bash-ready"'], { encoding: 'utf8' });
       expect(direct.status).toBe(0);
@@ -40,15 +40,14 @@ describe.skipIf(!TEST_BASH)('shell bash execution', () => {
         ),
       ).resolves.toContain('beta');
     } finally {
-      vscode.workspace.workspaceFolders?.splice(0, Infinity, ...previous);
+      restorePrevious();
       fs.rmSync(root, { recursive: true, force: true });
     }
   });
 
   it('puts the bundled ripgrep folder on PATH so a bare `rg` resolves', async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-shell-rg-'));
-    const previous = [...(vscode.workspace.workspaceFolders ?? [])];
-    vscode.workspace.workspaceFolders?.splice(0, Infinity, { uri: vscode.Uri.file(dir) });
+    const restorePrevious = setWorkspaceFolders({ uri: vscode.Uri.file(dir) });
     fs.writeFileSync(path.join(dir, 'forge-probe-rg'), '#!/bin/sh\necho probe-rg-ran\n', {
       mode: 0o755,
     });
@@ -60,15 +59,14 @@ describe.skipIf(!TEST_BASH)('shell bash execution', () => {
         ),
       ).resolves.toContain('probe-rg-ran');
     } finally {
-      vscode.workspace.workspaceFolders?.splice(0, Infinity, ...previous);
+      restorePrevious();
       fs.rmSync(dir, { recursive: true, force: true });
     }
   });
 
   it('kills the process tree at timeout and on abort', async () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-shell-kill-'));
-    const previous = [...(vscode.workspace.workspaceFolders ?? [])];
-    vscode.workspace.workspaceFolders?.splice(0, Infinity, { uri: vscode.Uri.file(root) });
+    const restorePrevious = setWorkspaceFolders({ uri: vscode.Uri.file(root) });
     // A native grandchild records its own OS pid. Windows used to kill bash
     // first, so taskkill /T found no tree and the grandchild kept running,
     // holding the cwd. (Background `&` jobs are out of reach either way: Git
@@ -154,7 +152,7 @@ describe.skipIf(!TEST_BASH)('shell bash execution', () => {
       await expect(running).resolves.toContain('exit');
       await expectExited('abort.pid');
     } finally {
-      vscode.workspace.workspaceFolders?.splice(0, Infinity, ...previous);
+      restorePrevious();
       fs.rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
     }
   }, 15_000);
@@ -163,8 +161,7 @@ describe.skipIf(!TEST_BASH)('shell bash execution', () => {
 describe('shell tool validation and PowerShell', () => {
   it('refuses missing pwsh with the install/config fix', async () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-shell-missing-'));
-    const previous = [...(vscode.workspace.workspaceFolders ?? [])];
-    vscode.workspace.workspaceFolders?.splice(0, Infinity, { uri: vscode.Uri.file(root) });
+    const restorePrevious = setWorkspaceFolders({ uri: vscode.Uri.file(root) });
     try {
       await expect(
         makeShellTool({
@@ -174,15 +171,14 @@ describe('shell tool validation and PowerShell', () => {
         }).handler({ command: 'Get-Date' }, context()),
       ).rejects.toThrow(/Install PowerShell 7.*permissions\.exec\.shell: powershell/u);
     } finally {
-      vscode.workspace.workspaceFolders?.splice(0, Infinity, ...previous);
+      restorePrevious();
       fs.rmSync(root, { recursive: true, force: true });
     }
   });
 
   it('reports a missing cwd before the pwsh missing-executable hint', async () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-shell-missing-cwd-'));
-    const previous = [...(vscode.workspace.workspaceFolders ?? [])];
-    vscode.workspace.workspaceFolders?.splice(0, Infinity, { uri: vscode.Uri.file(root) });
+    const restorePrevious = setWorkspaceFolders({ uri: vscode.Uri.file(root) });
     try {
       await expect(
         makeShellTool({
@@ -192,7 +188,7 @@ describe('shell tool validation and PowerShell', () => {
         }).handler({ command: 'Get-Date', cwd: 'not-created' }, context()),
       ).rejects.toThrow(/cwd "not-created" does not exist/u);
     } finally {
-      vscode.workspace.workspaceFolders?.splice(0, Infinity, ...previous);
+      restorePrevious();
       fs.rmSync(root, { recursive: true, force: true });
     }
   });
@@ -201,8 +197,7 @@ describe('shell tool validation and PowerShell', () => {
     'runs a pwsh pipeline and returns the native exit code',
     async () => {
       const root = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-shell-pwsh-'));
-      const previous = [...(vscode.workspace.workspaceFolders ?? [])];
-      vscode.workspace.workspaceFolders?.splice(0, Infinity, { uri: vscode.Uri.file(root) });
+      const restorePrevious = setWorkspaceFolders({ uri: vscode.Uri.file(root) });
       try {
         const result = await makeShellTool({ getConfig: () => pwshConfig }).handler(
           { command: "Write-Output 'one','two' | Select-Object -Last 1; exit 7" },
@@ -211,7 +206,7 @@ describe('shell tool validation and PowerShell', () => {
         expect(result).toContain('two');
         expect(result).toMatch(/^exit 7 ·/u);
       } finally {
-        vscode.workspace.workspaceFolders?.splice(0, Infinity, ...previous);
+        restorePrevious();
         fs.rmSync(root, { recursive: true, force: true });
       }
     },
@@ -226,8 +221,7 @@ describe('shell tool validation and PowerShell', () => {
       .spyOn(manager, 'start')
       .mockReturnValue({ id: 'exec-shell', status: 'running', pid: 22, startedAt: Date.now() });
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-shell-background-'));
-    const previous = [...(vscode.workspace.workspaceFolders ?? [])];
-    vscode.workspace.workspaceFolders?.splice(0, Infinity, { uri: vscode.Uri.file(root) });
+    const restorePrevious = setWorkspaceFolders({ uri: vscode.Uri.file(root) });
     try {
       const tool = makeShellTool({ manager, bashPath: TEST_BASH });
       await expect(
@@ -253,7 +247,7 @@ describe('shell tool validation and PowerShell', () => {
       );
     } finally {
       manager.dispose();
-      vscode.workspace.workspaceFolders?.splice(0, Infinity, ...previous);
+      restorePrevious();
       fs.rmSync(root, { recursive: true, force: true });
     }
   });
@@ -264,8 +258,7 @@ describe('shell tool validation and PowerShell', () => {
       .spyOn(manager, 'start')
       .mockReturnValue({ id: 'exec-shell', status: 'running', pid: 22, startedAt: Date.now() });
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-shell-wake-'));
-    const previous = [...(vscode.workspace.workspaceFolders ?? [])];
-    vscode.workspace.workspaceFolders?.splice(0, Infinity, { uri: vscode.Uri.file(root) });
+    const restorePrevious = setWorkspaceFolders({ uri: vscode.Uri.file(root) });
     try {
       const tool = makeShellTool({ manager, bashPath: TEST_BASH });
       const mark = unattendedConversations.mark('job-chat', {
@@ -304,7 +297,7 @@ describe('shell tool validation and PowerShell', () => {
     } finally {
       start.mockRestore();
       void manager.dispose();
-      vscode.workspace.workspaceFolders?.splice(0, Infinity, ...previous);
+      restorePrevious();
       fs.rmSync(root, { recursive: true, force: true });
     }
   });
@@ -415,8 +408,7 @@ describe.skipIf(!TEST_BASH)('the exit 134 note from the real foreground handler'
     // The command that aborts is what the tool sees; the note must reach the
     // result the agent reads, with the output that did print kept above it.
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-shell-134-'));
-    const previous = [...(vscode.workspace.workspaceFolders ?? [])];
-    vscode.workspace.workspaceFolders?.splice(0, Infinity, { uri: vscode.Uri.file(root) });
+    const restorePrevious = setWorkspaceFolders({ uri: vscode.Uri.file(root) });
     try {
       const result = await makeShellTool({ bashPath: TEST_BASH! }).handler(
         bashArgs('echo listing-line; exit 134'),
@@ -426,7 +418,7 @@ describe.skipIf(!TEST_BASH)('the exit 134 note from the real foreground handler'
       expect(result).toContain('SIGABRT');
       expect(result).toContain('find_files / grep_search');
     } finally {
-      vscode.workspace.workspaceFolders?.splice(0, Infinity, ...previous);
+      restorePrevious();
       fs.rmSync(root, { recursive: true, force: true });
     }
   });

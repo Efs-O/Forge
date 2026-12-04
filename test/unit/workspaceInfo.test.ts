@@ -1,14 +1,15 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import * as vscode from 'vscode';
+import { setWorkspaceFolders } from '../support/workspaceFolders';
 import { workspaceInfoMessage } from '../../src/sidebar/workspaceInfo';
 
 const setFolders = (folders: Array<{ name: string; fsPath: string }>): void => {
-  vscode.workspace.workspaceFolders.splice(0);
-  for (const folder of folders)
-    vscode.workspace.workspaceFolders.push({ name: folder.name, uri: { fsPath: folder.fsPath } });
+  setWorkspaceFolders(...folders.map((folder) => ({
+    name: folder.name,
+    uri: { fsPath: folder.fsPath },
+  })));
 };
 
-afterEach(() => vscode.workspace.workspaceFolders.splice(0));
+afterEach(() => setWorkspaceFolders());
 
 describe('workspaceInfoMessage', () => {
   it('reports the first folder, which is the only one tools resolve against', () => {

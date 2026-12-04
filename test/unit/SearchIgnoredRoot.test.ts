@@ -3,6 +3,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import * as vscode from 'vscode';
+import { setWorkspaceFolders } from '../support/workspaceFolders';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { makeFindFilesTool } from '../../src/tools/dirTools';
 import { resolveRipgrep } from '../../src/tools/RipgrepResolver';
@@ -38,10 +39,10 @@ function makeWorkspace(): string {
 describe.skipIf(!canRunRipgrep)('searches a gitignored folder named by a glob', () => {
   beforeEach(() => {
     workspace = makeWorkspace();
-    vscode.workspace.workspaceFolders.splice(0, Infinity, { uri: vscode.Uri.file(workspace) });
+    setWorkspaceFolders({ uri: vscode.Uri.file(workspace) });
   });
   afterEach(() => {
-    vscode.workspace.workspaceFolders.splice(0);
+    setWorkspaceFolders();
     fs.rmSync(workspace, { recursive: true, force: true });
   });
 

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import * as vscode from 'vscode';
+import { setWorkspaceFolders } from '../support/workspaceFolders';
 import { classifyShellCommand } from '../../src/tools/shellPolicy';
 import { makeShellTool } from '../../src/tools/shellTool';
 import type { BackgroundExecutionManager } from '../../src/tools/BackgroundExecutionManager';
@@ -329,10 +330,7 @@ describe('the shell tool carries the gate to the card', () => {
     beforeEach(() => {
       // The handler resolves `cwd` against the workspace, and this file's shared
       // vscode mock starts with no folder open.
-      const folders = vscode.workspace.workspaceFolders;
-      const previous = folders ? [...folders] : undefined;
-      folders?.splice(0, Infinity, { uri: vscode.Uri.file(process.cwd()) });
-      restoreWorkspace = () => folders?.splice(0, Infinity, ...(previous ?? []));
+      restoreWorkspace = setWorkspaceFolders({ uri: vscode.Uri.file(process.cwd()) });
     });
 
     afterEach(() => restoreWorkspace());

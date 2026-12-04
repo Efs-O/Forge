@@ -18,7 +18,7 @@ const check = (script: string, seconds: number, code: number | null = 0): CheckR
 });
 
 describe('the ci-static step', () => {
-  it('runs the two type-checks, lint, the cycle, mock-path and OWNERS-path checks, and nothing else', () => {
+  it('runs the two type-checks, lint, cycle, mock-path, OWNERS-path and test-type checks', () => {
     expect(STATIC_SCRIPTS).toEqual([
       'type-check:ext',
       'type-check:webview',
@@ -26,6 +26,7 @@ describe('the ci-static step', () => {
       'check:cycles',
       'check:mocks',
       'check:owners',
+      'check:test-types',
     ]);
   });
 
