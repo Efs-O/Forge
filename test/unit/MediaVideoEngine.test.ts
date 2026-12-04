@@ -26,6 +26,8 @@ import type { MediaConfig } from '../../src/config/mediaSchema';
 import { MediaConfigSchema } from '../../src/config/mediaSchema';
 import type { MediaToolDeps } from '../../src/tools/media/mediaToolDeps';
 import { makeGenerateVideoTool } from '../../src/tools/media/generateVideoTool';
+import { BackgroundExecutionManager } from '../../src/tools/BackgroundExecutionManager';
+import { testConfig } from '../support/configFixture';
 
 let root: string;
 beforeEach(async () => {
@@ -130,20 +132,20 @@ function toolFor(
     transfer: async () => undefined,
     release: async () => undefined,
   });
-  const background = {
-    start: (spec: { command: string; args: readonly string[] }) => {
-      starts.push({ args: spec.args });
-      return { id: 'exec-1', status: 'running', pid: 5150, startedAt: Date.now() };
-    },
-    waitFinished: () => new Promise<unknown>(() => undefined),
-  };
+  const background = new BackgroundExecutionManager();
+  vi.spyOn(background, 'start').mockImplementation((spec) => {
+    starts.push({ args: spec.args });
+    return { id: 'exec-1', status: 'running', pid: 5150, startedAt: Date.now() };
+  });
+  vi.spyOn(background, 'waitFinished').mockImplementation(() => new Promise(() => undefined));
   const tool = makeGenerateVideoTool({
-    getConfig: () => ({
-      active_model: 'primary',
-      llama_server: { binary: 'llama-server' },
-      models: [{ name: 'primary', gguf_path: '/p.gguf' }],
-      media,
-    }),
+    getConfig: () =>
+      testConfig({
+        active_model: 'primary',
+        llama_server: { binary: 'llama-server' },
+        models: [{ name: 'primary', gguf_path: '/p.gguf' }],
+        media,
+      }),
     adaptersDir: path.join(root, 'resources', 'media'),
     workspaceRoot: root,
     lifecycle: {

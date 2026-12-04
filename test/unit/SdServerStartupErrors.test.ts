@@ -111,12 +111,14 @@ describe('sdcpp startup errors name the config key (criterion 8)', () => {
   it('names the binary key and the server stderr when it exits during startup', async () => {
     const config = localConfig();
     let child!: ChildProcess;
+    let stderr!: PassThrough;
     const { backend } = rig(config, () => {
+      stderr = new PassThrough();
       child = Object.assign(new EventEmitter(), {
         pid: 200,
         exitCode: null as number | null,
         signalCode: null,
-        stderr: new PassThrough(),
+        stderr,
         stdout: new PassThrough(),
         kill: vi.fn(() => true),
       }) as unknown as ChildProcess;
@@ -129,7 +131,7 @@ describe('sdcpp startup errors name the config key (criterion 8)', () => {
     await vi.waitFor(() =>
       expect(fs.existsSync(sdServerRecordPath(recordDir, config.name))).toBe(true),
     );
-    child.stderr?.write('ggml_cuda_init: cannot allocate on device 2\n');
+    stderr.write('ggml_cuda_init: cannot allocate on device 2\n');
     (child as ChildProcess & { exitCode: number | null }).exitCode = 1;
     child.emit('exit', 1, null);
 

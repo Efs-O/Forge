@@ -37,7 +37,7 @@ function imageBackend(provider: string) {
   });
 }
 
-function issuesFor(result: { success: false; error: { issues: unknown[] } }, path: string[]) {
+function issuesFor(result: { success: false; error: { issues: unknown[] } }, path: (string | number)[]) {
   return (result.error.issues as { path: (string | number)[]; message: string }[]).filter(
     (issue) => issue.path.join('.') === path.join('.'),
   );

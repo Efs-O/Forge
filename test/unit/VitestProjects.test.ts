@@ -5,23 +5,32 @@ import config, { projectTestOptions } from '../../vitest.config.mts';
 
 const REPO_ROOT = path.resolve(import.meta.dirname, '..', '..');
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function projects(): unknown[] {
+  const declared = config.test?.projects;
+  if (!declared) throw new Error('vitest.config.mts declares no projects');
+  return Object.values(declared);
+}
+
 /** The two projects `vitest.config.mts` declares, by name. */
 function project(name: string): Record<string, unknown> {
-  const projects = (config.test as { projects?: Record<string, { test?: Record<string, unknown> }> })
-    .projects as { test?: Record<string, unknown> }[];
-  const found = projects.find((entry) => (entry.test as { name?: string })?.name === name);
-  if (!found) throw new Error(`vitest.config.mts declares no project named ${name}`);
-  return found.test as Record<string, unknown>;
+  const found = projects().find((entry) =>
+    isRecord(entry) && isRecord(entry['test']) && entry['test']['name'] === name,
+  );
+  if (!isRecord(found) || !isRecord(found['test']))
+    throw new Error(`vitest.config.mts declares no project named ${name}`);
+  return found['test'];
 }
 
 /** The whole project entry: `plugins` and `resolve` sit beside `test`, not in it. */
 function projectEntry(name: string): Record<string, unknown> {
-  const projects = (config.test as { projects?: Record<string, unknown>[] }).projects as Record<
-    string,
-    unknown
-  >[];
-  const found = projects.find((entry) => (entry.test as { name?: string } | undefined)?.name === name);
-  if (!found) throw new Error(`vitest.config.mts declares no project named ${name}`);
+  const found = projects().find((entry) =>
+    isRecord(entry) && isRecord(entry['test']) && entry['test']['name'] === name,
+  );
+  if (!isRecord(found)) throw new Error(`vitest.config.mts declares no project named ${name}`);
   return found;
 }
 

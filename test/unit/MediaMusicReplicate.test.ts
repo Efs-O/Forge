@@ -25,12 +25,22 @@ import { mediaOutcomeNotice } from '../../src/tools/media/mediaManifest';
 import { acquireMediaGpuLease } from '../../src/media/mediaGpuLease';
 import { makeGenerateMusicTool } from '../../src/tools/media/generateMusicTool';
 import {
+  BackgroundExecutionManager,
+  type BackgroundExecutionCompletion,
+} from '../../src/tools/BackgroundExecutionManager';
+import type { RegisteredTool, ToolHandlerContext } from '../../src/tools/ToolRegistry';
+import { testConfig } from '../support/configFixture';
+import {
   flamingoCaption,
   resolveSuppliedLyrics,
   writeLyricsFile,
 } from '../../src/tools/media/mediaLyrics';
 
 let root: string;
+const TOOL_CONTEXT: ToolHandlerContext = {
+  beforeMutate: () => undefined,
+  conversationId: 'conversation-1',
+};
 beforeEach(async () => {
   root = await fs.mkdtemp(path.join(os.tmpdir(), 'forge-media-replicate-'));
 });
@@ -125,35 +135,48 @@ function toolFor(
   const leaseReleased = new Promise<void>((resolve) => {
     resolveLeaseRelease = resolve;
   });
-  const background = {
-    start: (spec: { command: string; args: readonly string[] }) => {
-      started.push({ jobFile: spec.args[1], command: spec.command });
-      for (const [count, waiters] of stageWaiters) {
-        if (started.length >= count) {
-          stageWaiters.delete(count);
-          for (const resolve of waiters) resolve();
-        }
+  const background = new BackgroundExecutionManager();
+  vi.spyOn(background, 'start').mockImplementation((spec) => {
+    const jobFile = spec.args[1];
+    if (!jobFile) throw new Error('expected a media job file argument');
+    started.push({ jobFile, command: spec.command });
+    for (const [count, waiters] of stageWaiters) {
+      if (started.length >= count) {
+        stageWaiters.delete(count);
+        for (const resolve of waiters) resolve();
       }
-      gates.push(() => undefined);
-      return {
-        id: `exec-${started.length}`,
-        status: 'running',
-        pid: 700 + started.length,
-        startedAt: Date.now(),
-      };
-    },
-    waitFinished: () =>
-      new Promise<unknown>((resolve) => {
-        gates[gates.length - 1] = () => resolve(undefined);
+    }
+    gates.push(() => undefined);
+    return {
+      id: `exec-${started.length}`,
+      status: 'running',
+      pid: 700 + started.length,
+      startedAt: Date.now(),
+    };
+  });
+  vi.spyOn(background, 'waitFinished').mockImplementation(
+    (id) =>
+      new Promise<BackgroundExecutionCompletion>((resolve) => {
+        gates[gates.length - 1] = () =>
+          resolve({
+            id,
+            status: 'completed',
+            exitCode: 0,
+            error: undefined,
+            pid: 700,
+            startedAt: 0,
+            finishedAt: 0,
+          });
       }),
-  };
+  );
   const tool = makeGenerateMusicTool({
-    getConfig: () => ({
-      active_model: 'primary',
-      llama_server: { binary: 'llama-server' },
-      models: [{ name: 'primary', gguf_path: '/p.gguf' }],
-      media,
-    }),
+    getConfig: () =>
+      testConfig({
+        active_model: 'primary',
+        llama_server: { binary: 'llama-server' },
+        models: [{ name: 'primary', gguf_path: '/p.gguf' }],
+        media,
+      }),
     adaptersDir: path.join(root, 'resources', 'media'),
     workspaceRoot: root,
     lifecycle: {
@@ -247,7 +270,7 @@ describe('generate_music: replicate copies the analysis, it does not paraphrase'
     void sung;
     const text = (await handler(
       { lyrics: 'agent', lyrics_path: sung, replicate: true, source_audio_path: source },
-      { conversationId: 'conversation-1' },
+      TOOL_CONTEXT,
     )) as string;
     expect(text).toContain('analysis stage started');
     const analysisJob = await jobAt(started, 0);
@@ -298,7 +321,7 @@ describe('generate_music: replicate copies the analysis, it does not paraphrase'
     const words = await writeFileFixture(path.join(root, 'words2.txt'), 'Second set of words.');
     await handler(
       { lyrics: 'agent', lyrics_path: words, replicate: true, source_audio_path: source },
-      { conversationId: 'conversation-1' },
+      TOOL_CONTEXT,
     );
     const runDir = await runDirOf(started, 0);
     await writeFileFixture(
@@ -336,7 +359,7 @@ describe('generate_music: replicate copies the analysis, it does not paraphrase'
         replicate: true,
         source_audio_path: source,
       },
-      { conversationId: 'conversation-1' },
+      TOOL_CONTEXT,
     );
     const analysisJob = await jobAt(started, 0);
     const copiedSource = (analysisJob.inputs as Record<string, string>).source_audio_path as string;
@@ -352,7 +375,7 @@ describe('generate_music: replicate copies the analysis, it does not paraphrase'
     const lyricsPath = path.join(root, 'chosen-lyrics.txt');
     await handler(
       { lyrics: 'analysis', lyrics_path: lyricsPath, replicate: true, source_audio_path: source },
-      { conversationId: 'conversation-1' },
+      TOOL_CONTEXT,
     );
     const runDir = await runDirOf(started, 0);
     await writeFileFixture(
@@ -391,7 +414,7 @@ describe('generate_music: replicate copies the analysis, it does not paraphrase'
         style: 'A cover of the source.',
         source_audio_path: source,
       },
-      { conversationId: 'conversation-1' },
+      TOOL_CONTEXT,
     );
     const runDir = await runDirOf(started, 0);
     await writeFileFixture(
@@ -428,7 +451,7 @@ describe('generate_music: replicate copies the analysis, it does not paraphrase'
         replicate: true,
         source_audio_path: source,
       },
-      { conversationId: 'conversation-1' },
+      TOOL_CONTEXT,
     );
     const runDir = await runDirOf(started, 0);
     // Leading spaces, a blank line and a trailing newline: all of it is the
@@ -463,7 +486,7 @@ describe('generate_music: replicate copies the analysis, it does not paraphrase'
     const source = await writeFileFixture(path.join(root, 'instrumental.mp3'), 'fake mp3 bytes');
     await handler(
       { lyrics: 'none', replicate: true, source_audio_path: source },
-      { conversationId: 'conversation-1' },
+      TOOL_CONTEXT,
     );
     const runDir = await runDirOf(started, 0);
     const rawText =

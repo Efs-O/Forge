@@ -302,7 +302,9 @@ describe('unwrapNpmCmdShim', () => {
   it('runs a node-script shim through an absolute node, never the bare name', () => {
     const tree = npmNodeScriptTree('@openai/codex');
     try {
-      const which = vi.fn(() => 'C:\\Program Files\\nodejs\\node.exe');
+      const which = vi.fn<(program: string, pathValue: string) => string | undefined>(
+        () => 'C:\\Program Files\\nodejs\\node.exe',
+      );
       expect(
         unwrapNpmCmdShim(tree.shim, {
           nodePath: 'C:\\Windows;C:\\Program Files\\nodejs',
@@ -392,7 +394,9 @@ describe('buildCliProcessInvocation PATH decision', () => {
   it('searches the PATH the child actually gets when the registry cannot answer', () => {
     const tree = npmShimTree();
     try {
-      const which = vi.fn(() => 'C:\\Program Files\\nodejs\\node.exe');
+      const which = vi.fn<(program: string, pathValue: string) => string | undefined>(
+        () => 'C:\\Program Files\\nodejs\\node.exe',
+      );
       const invocation = buildCliProcessInvocation(
         { executable: tree.shim, args: [], cwd: tree.dir },
         'win32',

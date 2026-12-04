@@ -1,17 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ChatMessage, ToolCall } from '../../src/llm/types';
+import type { ChatCompletionRequest, ChatMessage, ToolCall } from '../../src/llm/types';
+import type { ModelConfig } from '../../src/config/types';
 import type { ToolCallingLoopOptions } from '../../src/agent/ToolCallingLoop';
-const { stream } = vi.hoisted(() => ({ stream: vi.fn() }));
+type StreamModelChatCompletion = typeof import('../../src/llm/ChatClient').streamModelChatCompletion;
+const { stream } = vi.hoisted(() => ({ stream: vi.fn<StreamModelChatCompletion>() }));
 vi.mock('../../src/llm/ChatClient', () => ({ streamModelChatCompletion: stream }));
 import { runToolCallingLoop } from '../../src/agent/ToolCallingLoop';
 
-interface Handlers {
-  onToken(t: string): void;
-  onReasoning(t: string): void;
-  onDone(reason: string | null): void;
-  onError(error: Error): void;
-  onToolCalls(calls: ToolCall[]): void;
-}
+type StreamHandlers = Parameters<StreamModelChatCompletion>[3];
+
 const call: ToolCall = {
   id: 'c',
   type: 'function',
@@ -49,9 +46,20 @@ function fixture(enabled = true) {
   return { options, messages, emitted, done, ctrl };
 }
 function answer(chunks: string[], reason: string | null = 'stop', reasoning = '') {
-  return async (_url: unknown, _request: unknown, _model: unknown, h: Handlers) => {
-    if (reasoning) h.onReasoning(reasoning);
-    chunks.forEach((chunk) => h.onToken(chunk));
+  return async (
+    _url: string,
+    _request: ChatCompletionRequest,
+    _model: ModelConfig | undefined,
+    h: StreamHandlers,
+    _signal?: AbortSignal,
+    _apiKey?: string,
+  ) => {
+    if (reasoning) {
+      if (!h.onReasoning) throw new Error('reasoning callback is required for this fixture');
+      h.onReasoning(reasoning);
+    }
+    if (!h.onToken || !h.onDone) throw new Error('token and done callbacks are required');
+    chunks.forEach((chunk) => h.onToken?.(chunk));
     h.onDone(reason);
   };
 }
@@ -119,7 +127,9 @@ describe('eligible generated-answer suggestion integration', () => {
   it('strips tool-round narration without assigning its hint, then keeps a fresh final hint', async () => {
     const f = fixture();
     stream
-      .mockImplementationOnce(async (_u, _r, _m, h: Handlers) => {
+      .mockImplementationOnce(async (_u, _r, _m, h: StreamHandlers) => {
+        if (!h.onToken || !h.onToolCalls || !h.onDone)
+          throw new Error('tool round callbacks are required');
         h.onToken('Reading\n<next>stale</next>');
         h.onToolCalls([call]);
         h.onDone('tool_calls');
@@ -162,7 +172,8 @@ describe('eligible generated-answer suggestion integration', () => {
   });
   it('does not drop an ordinary partial prefix when the stream fails', async () => {
     const f = fixture();
-    stream.mockImplementation(async (_u, _r, _m, h: Handlers) => {
+    stream.mockImplementation(async (_u, _r, _m, h: StreamHandlers) => {
+      if (!h.onToken || !h.onError) throw new Error('error stream callbacks are required');
       h.onToken('Body\n<ne');
       h.onError(new Error('offline'));
     });

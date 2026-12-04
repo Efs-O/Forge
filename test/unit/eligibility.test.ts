@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { ForgeConfig } from '../../src/config/types';
 import { resolveDelegationTarget } from '../../src/agentMesh/links/eligibility';
+import { testConfig } from '../support/configFixture';
 
 function config(models: ForgeConfig['models']): ForgeConfig {
-  return { models, active_model: models[0]?.name ?? null, llama_server: {} };
+  return testConfig({ models, active_model: models[0]?.name ?? null });
 }
 
 describe('resolveDelegationTarget provider: cli', () => {

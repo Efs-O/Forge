@@ -26,7 +26,7 @@ const arrayLine = fc
 const scalarLine = fc
   .oneof(
     fc.integer(),
-    fc.double({ noNaN: true, noDefaultNaN: true }),
+    fc.double({ noNaN: true }),
     fc.boolean(),
     fc.string({ maxLength: 8 }),
     fc.constant(null),

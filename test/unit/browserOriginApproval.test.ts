@@ -55,7 +55,9 @@ describe('browser input origin approval', () => {
     );
     expect(tabs).toBeDefined();
     const approval = tabs!.approval!;
-    expect(approval({ action: 'new', url: 'https://b.test/x' })?.detail).toMatch(/b\.test/);
+    const originApproval = approval({ action: 'new', url: 'https://b.test/x' });
+    if (originApproval instanceof Promise) throw new Error('expected synchronous approval');
+    expect(originApproval?.detail).toMatch(/b\.test/);
     for (const args of [
       { action: 'new' }, // a blank tab reaches no origin
       { action: 'list' },

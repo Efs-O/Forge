@@ -15,6 +15,7 @@ vi.mock('vscode', () => ({
 }));
 
 import type { ForgeConfig, ImageGenerationConfig } from '../../src/config/types';
+import type { RegisteredTool, ToolApprovalMetadata } from '../../src/tools/ToolRegistry';
 import { ImageGenerationConfigSchema } from '../../src/config/imageGenerationSchema';
 import type { SdServerBackend } from '../../src/backend/SdServerBackend';
 import {
@@ -38,6 +39,15 @@ import { runInWorkFolder } from '../../src/util/workFolderScope';
 
 const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]);
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+
+function syncApproval(
+  tool: Pick<RegisteredTool, 'approval'>,
+  args: Record<string, unknown>,
+): ToolApprovalMetadata | undefined {
+  const result = tool.approval?.(args);
+  if (result instanceof Promise) throw new Error('expected synchronous approval');
+  return result;
+}
 
 let root: string;
 
@@ -175,14 +185,14 @@ describe('generate_image', () => {
 
   it('forces a dangerous confirmation for a billed backend but not for an opted-out one', () => {
     const { tool } = rig();
-    expect(tool.approval?.({ prompt: 'a fox' })).toMatchObject({ dangerous: true });
+    expect(syncApproval(tool, { prompt: 'a fox' })).toMatchObject({ dangerous: true });
     // A billed call is a gate of its own, so its text is not merely card wording.
-    expect(tool.approval?.({ prompt: 'a fox' })?.cardTextOnly).toBe(false);
-    expect(tool.approval?.({ prompt: 'a fox' })?.detail).toContain('billed per image');
-    expect(tool.approval?.({ prompt: 'a fox', backend: 'other-api' })).toMatchObject({
+    expect(syncApproval(tool, { prompt: 'a fox' })?.cardTextOnly).toBe(false);
+    expect(syncApproval(tool, { prompt: 'a fox' })?.detail).toContain('billed per image');
+    expect(syncApproval(tool, { prompt: 'a fox', backend: 'other-api' })).toMatchObject({
       dangerous: false,
     });
-    expect(tool.approval?.({ prompt: 'a fox', backend: 'other-api' })?.cardTextOnly).toBe(true);
+    expect(syncApproval(tool, { prompt: 'a fox', backend: 'other-api' })?.cardTextOnly).toBe(true);
   });
 
   it('saves with the returned format, snapshots before writing, and delivers remotely', async () => {
@@ -300,15 +310,25 @@ describe('generate_image with a job workspaceRoot', () => {
 describe('generateCloudImage', () => {
   const secrets = { get: async () => 'plain-api-key' } as unknown as vscode.SecretStorage;
   const backends = imageConfig().backends;
-  const cloud = backends[0]!;
-  const custom = backends[1]!;
+  const firstBackend = backends[0];
+  const secondBackend = backends[1];
+  if (!firstBackend || firstBackend.provider === 'sdcpp') throw new Error('expected cloud backend');
+  if (!secondBackend || secondBackend.provider === 'sdcpp') throw new Error('expected cloud backend');
+  const cloud = firstBackend;
+  const custom = secondBackend;
 
   function imageFetchDependencies(
     fetchImage: (url: string | URL | Request, init?: RequestInit) => Promise<Response>,
   ): WebFetchDependencies {
     return {
       lookup: async () => [{ address: '93.184.216.34', family: 4 }],
-      fetch: (url, _address, init) => fetchImage(url, init),
+      fetch: (url, _address, init) =>
+        fetchImage(url, {
+          redirect: init.redirect,
+          signal: init.signal,
+          method: init.method,
+          headers: init.headers,
+        }),
     };
   }
 
@@ -557,14 +577,14 @@ describe('generate_image with an sdcpp backend', () => {
 
   it('asks a dangerous confirmation for a billed backend and a plain one for a warm local backend', () => {
     const { tool, startApproval } = localRig();
-    expect(tool.approval?.({ prompt: 'a fox' })).toMatchObject({ dangerous: false });
-    expect(tool.approval?.({ prompt: 'a fox' })?.cardTextOnly).toBe(true);
-    expect(tool.approval?.({ prompt: 'a fox' })?.detail).toContain('local · free');
-    expect(tool.approval?.({ prompt: 'a fox' })?.detail).not.toContain('billed per image');
-    expect(tool.approval?.({ prompt: 'a fox', backend: 'grok-imagine' })).toMatchObject({
+    expect(syncApproval(tool, { prompt: 'a fox' })).toMatchObject({ dangerous: false });
+    expect(syncApproval(tool, { prompt: 'a fox' })?.cardTextOnly).toBe(true);
+    expect(syncApproval(tool, { prompt: 'a fox' })?.detail).toContain('local · free');
+    expect(syncApproval(tool, { prompt: 'a fox' })?.detail).not.toContain('billed per image');
+    expect(syncApproval(tool, { prompt: 'a fox', backend: 'grok-imagine' })).toMatchObject({
       dangerous: true,
     });
-    expect(tool.approval?.({ prompt: 'a fox', backend: 'grok-imagine' })?.cardTextOnly).toBe(false);
+    expect(syncApproval(tool, { prompt: 'a fox', backend: 'grok-imagine' })?.cardTextOnly).toBe(false);
     expect(startApproval).toHaveBeenCalled();
   });
 
@@ -572,7 +592,7 @@ describe('generate_image with an sdcpp backend', () => {
     const cold = localRig({
       startDetail: 'Start qwen-local (qwen_image_2.1-Q4_K.gguf) on CUDA device 2',
     });
-    const coldApproval = cold.tool.approval?.({ prompt: 'a fox' });
+    const coldApproval = syncApproval(cold.tool, { prompt: 'a fox' });
     expect(coldApproval?.detail).toContain(
       'Start qwen-local (qwen_image_2.1-Q4_K.gguf) on CUDA device 2',
     );
@@ -580,9 +600,9 @@ describe('generate_image with an sdcpp backend', () => {
     expect(coldApproval).toMatchObject({ dangerous: true });
     expect(coldApproval?.cardTextOnly).toBe(false);
     const warm = localRig();
-    expect(warm.tool.approval?.({ prompt: 'a fox' })?.detail).not.toContain('Start qwen-local');
-    expect(warm.tool.approval?.({ prompt: 'a fox' })).toMatchObject({ dangerous: false });
-    expect(warm.tool.approval?.({ prompt: 'a fox' })?.cardTextOnly).toBe(true);
+    expect(syncApproval(warm.tool, { prompt: 'a fox' })?.detail).not.toContain('Start qwen-local');
+    expect(syncApproval(warm.tool, { prompt: 'a fox' })).toMatchObject({ dangerous: false });
+    expect(syncApproval(warm.tool, { prompt: 'a fox' })?.cardTextOnly).toBe(true);
   });
 
   it('lists backends with cost tags and never an undefined model', () => {

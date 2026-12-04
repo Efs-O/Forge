@@ -8,6 +8,7 @@ import { catalogHeaderLines, renderCatalog } from '../../src/skills/catalog';
 import { SkillsService } from '../../src/skills/skillsService';
 import { ToolRegistry } from '../../src/tools/ToolRegistry';
 import type { ForgeConfig } from '../../src/config/types';
+import { testConfig } from '../support/configFixture';
 import { isLazyGroupActive, resetLazyToolGroups } from '../support/stateStores';
 
 const HEADER =
@@ -32,12 +33,7 @@ function writeSkill(name: string, requiresTools: readonly string[]): string {
 }
 
 function serviceFor(): SkillsService {
-  const config: ForgeConfig = {
-    active_model: null,
-    models: [],
-    llama_server: {},
-    skills: { enabled: true },
-  };
+  const config: ForgeConfig = testConfig({ active_model: null, models: [], skills: { enabled: true } });
   return new SkillsService({
     getConfig: () => config,
     extensionPath,

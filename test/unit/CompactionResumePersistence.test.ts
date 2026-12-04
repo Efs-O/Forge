@@ -16,7 +16,11 @@ describe('persisted compaction resume note', () => {
       last_input_tokens: 257_057, last_output_tokens: 649,
       input_tokens: 500_000, output_tokens: 2_000,
     };
-    const saved = runtimeToPersisted({ conversations: [conversation], history: [] }).conversations[0]!;
+    const saved = runtimeToPersisted({
+      activeConversationId: conversation.id,
+      conversations: [conversation],
+      history: [],
+    }).conversations[0]!;
     const restored = persistedToRuntime(saved);
     expect(restored.last_input_tokens).toBe(later ? 257_057 : undefined);
     expect(restored.last_output_tokens).toBe(later ? 649 : undefined);

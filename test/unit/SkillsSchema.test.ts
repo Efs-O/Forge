@@ -20,6 +20,7 @@ import { makeOllamaStarterConfig } from '../../src/config/StarterConfig';
 import { ALL_TOOL_PERMISSIONS, ToolRegistry } from '../../src/tools/ToolRegistry';
 import { makeLoadSkillTool } from '../../src/tools/loadSkillTool';
 import type { ForgeConfig } from '../../src/config/types';
+import { testConfig } from '../support/configFixture';
 
 const REPO_ROOT = path.resolve(__dirname, '..', '..');
 
@@ -34,18 +35,17 @@ function parseConfig(skills: unknown) {
 /** A registry with one tool: the one under test, against one config value. */
 function registryWithSkills(skills: ForgeConfig['skills']): ToolRegistry {
   const registry = createTestToolRegistry();
-  const config: ForgeConfig = {
+  const config: ForgeConfig = testConfig({
     active_model: null,
     models: [],
-    llama_server: {},
     ...(skills ? { skills } : {}),
-  };
+  });
   registry.register(
     makeLoadSkillTool({
       // The same rule `SkillsService.isEnabled()` implements: only false opts out.
       isEnabled: () => config.skills?.enabled !== false,
       listCatalogEntries: () => [],
-      loadSkill: async () => null,
+      loadSkillByName: async () => null,
     }),
   );
   return registry;

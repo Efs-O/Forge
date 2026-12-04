@@ -68,7 +68,7 @@ function makeChild(pid: number): ChildProcess {
 interface Rig {
   backend: SdServerBackend;
   config: SdcppImageBackendConfig;
-  spawn: ReturnType<typeof vi.fn>;
+  spawn: ReturnType<typeof vi.fn<NonNullable<SdServerBackendDeps['spawn']>>>;
   kill: ReturnType<typeof vi.fn>;
   terminate: ReturnType<typeof vi.fn>;
   lookup: ReturnType<typeof vi.fn>;
@@ -183,6 +183,7 @@ describe('sdcpp image_generation schema', () => {
         },
       ],
     });
+    if (!cloud) throw new Error('expected parsed image_generation config');
     expect(cloud.backends[0]).toMatchObject({ provider: 'openai', confirm_each: true });
     expect(sdcppBackendConfig(root).media_gpu_lease_enabled).toBe(false);
 

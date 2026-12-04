@@ -25,6 +25,7 @@ import {
   type ApprovalRequirement,
 } from '../../src/approval/approvalKey';
 import type { ApprovalKeyContext } from '../../src/approval/approvalKeyGrammar';
+import type { RegisteredTool, ToolApprovalMetadata } from '../../src/tools/ToolRegistry';
 
 const HOME = 'C:/Users/someone';
 const WORKSPACE = 'N:/ws/project';
@@ -35,6 +36,17 @@ const CTX: ApprovalKeyContext = {
   ownerOnly: [`${HOME}/.forge`],
   extraFileRoots: ['N:/Strata'],
 };
+
+function syncApproval(
+  approval: RegisteredTool['approval'],
+  args: Record<string, unknown>,
+  context?: Parameters<NonNullable<RegisteredTool['approval']>>[1],
+): ToolApprovalMetadata | undefined {
+  if (!approval) throw new Error('tool has no approval callback');
+  const result = approval(args, context);
+  if (result instanceof Promise) throw new Error('expected synchronous approval');
+  return result;
+}
 
 /** The same call, told three ways: a flagged exit, a tool gate, and a write outside. */
 function input(over: Partial<ApprovalKeyInput> = {}): ApprovalKeyInput {
@@ -115,7 +127,7 @@ describe('approvalKeysFor, the plan §2 table', () => {
     ['https://example.com/', 'net:example.com'],
     ['https://Example.COM:8443/a?b=1', 'net:example.com'],
   ])('keys open_url_in_browser %s by its host', (url, expected) => {
-    const metadata = makeOpenUrlTool().approval?.({ url });
+    const metadata = syncApproval(makeOpenUrlTool().approval, { url });
     expect(metadata?.approvalKey).toBe(expected);
     expect(
       keysOf(
@@ -131,7 +143,7 @@ describe('approvalKeysFor, the plan §2 table', () => {
   });
 
   it('covers an open_url_in_browser gate only with a rule for the same host', () => {
-    const metadata = makeOpenUrlTool().approval?.({ url: 'https://example.com/' });
+    const metadata = syncApproval(makeOpenUrlTool().approval, { url: 'https://example.com/' });
     const requirement = approvalKeysFor(
       input({
         toolName: 'open_url_in_browser',
@@ -152,7 +164,8 @@ describe('approvalKeysFor, the plan §2 table', () => {
     const conversationId = 'approval-key-secret-browser';
     markConversationReadSecret(conversationId);
     try {
-      const metadata = makeOpenUrlTool({ exfilTaint: exfilTaintTestStore }).approval?.(
+      const metadata = syncApproval(
+        makeOpenUrlTool({ exfilTaint: exfilTaintTestStore }).approval,
         { url: 'https://example.com/' },
         { conversationId },
       );
@@ -179,13 +192,13 @@ describe('approvalKeysFor, the plan §2 table', () => {
   });
 
   it('gives an unparsable https url no key instead of throwing', () => {
-    const metadata = makeOpenUrlTool().approval?.({ url: 'https://' });
+    const metadata = syncApproval(makeOpenUrlTool().approval, { url: 'https://' });
     expect(metadata?.dangerous).toBe(true);
     expect(metadata?.approvalKey).toBeUndefined();
   });
 
   it('does not ask approval for a non-HTTP(S) browser URL', () => {
-    expect(makeOpenUrlTool().approval?.({ url: 'file:///tmp/page.html' })).toBeUndefined();
+    expect(syncApproval(makeOpenUrlTool().approval, { url: 'file:///tmp/page.html' })).toBeUndefined();
   });
 
   it.each([

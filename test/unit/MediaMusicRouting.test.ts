@@ -30,6 +30,10 @@ import { MediaConfigSchema } from '../../src/config/mediaSchema';
 import { makeGenerateMusicTool } from '../../src/tools/media/generateMusicTool';
 import type { MediaRenderDeps } from '../../src/tools/media/mediaRenderRunner';
 import type { MediaToolDeps } from '../../src/tools/media/mediaToolDeps';
+import {
+  BackgroundExecutionManager,
+  type BackgroundExecutionCompletion,
+} from '../../src/tools/BackgroundExecutionManager';
 import type { RegisteredTool, ToolHandlerContext } from '../../src/tools/ToolRegistry';
 
 const TOOLS = { ffmpeg: '/bin/ffmpeg', ffprobe: '/bin/ffprobe' };
@@ -114,29 +118,37 @@ function toolFor(
   gpuProbe?: NonNullable<MediaToolDeps['gpuProbe']>,
 ): { tool: RegisteredTool; release: () => void } {
   const gates: Array<() => void> = [];
-  const background = {
-    start: (spec: StartOptions) => {
-      starts.push({
-        command: spec.command,
-        args: spec.args,
-        ...(spec.env ? { env: spec.env } : {}),
-        ...(spec.notifyConversationId
-          ? { notifyConversationId: spec.notifyConversationId }
-          : {}),
-      });
-      gates.push(() => undefined);
-      return {
-        id: `exec-${starts.length}`,
-        status: 'running',
-        pid: 900 + starts.length,
-        startedAt: Date.now(),
-      };
-    },
-    waitFinished: (id: string) =>
-      new Promise((resolve) => {
-        gates[gates.length - 1] = () => resolve(undefined);
+  const background = new BackgroundExecutionManager();
+  vi.spyOn(background, 'start').mockImplementation((spec) => {
+    starts.push({
+      command: spec.command,
+      args: spec.args,
+      ...(spec.env ? { env: spec.env } : {}),
+      ...(spec.notifyConversationId ? { notifyConversationId: spec.notifyConversationId } : {}),
+    });
+    gates.push(() => undefined);
+    return {
+      id: `exec-${starts.length}`,
+      status: 'running',
+      pid: 900 + starts.length,
+      startedAt: Date.now(),
+    };
+  });
+  vi.spyOn(background, 'waitFinished').mockImplementation(
+    (id) =>
+      new Promise<BackgroundExecutionCompletion>((resolve) => {
+        gates[gates.length - 1] = () =>
+          resolve({
+            id,
+            status: 'completed',
+            exitCode: 0,
+            error: undefined,
+            pid: 900,
+            startedAt: 0,
+            finishedAt: 0,
+          });
       }),
-  };
+  );
   void onStart;
   const deps: MediaToolDeps = {
     getConfig: () => ({
@@ -180,22 +192,7 @@ function toolFor(
   };
 }
 
-type StartOptions = Parameters<BackgroundExecutionStartLike['start']>[0];
-
-interface BackgroundExecutionStartLike {
-  start: (spec: {
-    command: string;
-    args: readonly string[];
-    cwd: string;
-    env?: NodeJS.ProcessEnv;
-    notifyConversationId?: string;
-    exitSummary?: () => Promise<string>;
-    timeoutMs?: number;
-  }) => { id: string; status: string; pid: number | undefined; startedAt: number };
-  waitFinished: (id: string, signal?: AbortSignal) => Promise<unknown>;
-}
-
-const CONTEXT: ToolHandlerContext = { conversationId: 'conversation-1' };
+const CONTEXT: ToolHandlerContext = { beforeMutate: () => {}, conversationId: 'conversation-1' };
 
 async function jobOf(starts: Started[], index: number): Promise<Record<string, unknown>> {
   return JSON.parse(await fs.readFile(starts[index].args[1], 'utf8')) as Record<string, unknown>;

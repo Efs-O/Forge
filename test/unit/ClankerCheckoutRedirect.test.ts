@@ -26,7 +26,7 @@ import { makeShellTool } from '../../src/tools/shellTool';
 import { getBuiltinDenyList } from '../../src/tools/DenyList';
 import { makeRestoreFileTool } from '../../src/tools/gitTools';
 import { makeEditFileTool } from '../../src/tools/editFileTool';
-import type { ToolApprovalMetadata } from '../../src/tools/ToolRegistry';
+import type { RegisteredTool, ToolApprovalMetadata } from '../../src/tools/ToolRegistry';
 
 /**
  * Phase 1 of `docs/plans/CLANKER_CHECKOUT_REDIRECT_PLAN.md`.
@@ -53,12 +53,22 @@ const EXACT_REFUSAL =
 
 const shellTool = makeShellTool({ platform: 'linux', bashPath: '/bin/bash' });
 
+function syncApproval(
+  approval: RegisteredTool['approval'],
+  args: Record<string, unknown>,
+): ToolApprovalMetadata | undefined {
+  if (!approval) throw new Error('tool has no approval callback');
+  const result = approval(args);
+  if (result instanceof Promise) throw new Error('expected synchronous approval');
+  return result;
+}
+
 /** What the real gate raises for a command, and what the queue is handed. */
 function gateFor(command: string): {
   metadata: ToolApprovalMetadata | undefined;
   options: ToolApprovalCallOptions;
 } {
-  const metadata = shellTool.approval?.({ command });
+  const metadata = syncApproval(shellTool.approval, { command });
   return { metadata, options: approvalCallOptions(metadata, { card: true }, undefined, 'none') };
 }
 
@@ -217,7 +227,7 @@ describe('a Clanker chat redirects a deny-list file checkout instead of carding 
   });
 
   it('leaves restore_file and edit_file alone under Clanker', async () => {
-    const restore = makeRestoreFileTool().approval?.({ paths: ['src/a.ts'] });
+    const restore = syncApproval(makeRestoreFileTool().approval, { paths: ['src/a.ts'] });
     expect(restore?.gateKind).toBeUndefined();
     const { service, cards } = harness();
     service.setClankerMode(CHAT, true);

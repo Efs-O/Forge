@@ -102,7 +102,7 @@ function harness(options: {
 } = {}) {
   const clock = new FakeClock();
   clock.time = options.now ?? 1_000;
-  let minutes = options.minutes ?? 1;
+  let minutes: unknown = options.minutes ?? 1;
   let state: SidebarRuntime = {
     activeConversationId: 'active',
     conversations: options.conversations ?? [chat('active'), chat('background')],

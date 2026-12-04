@@ -48,8 +48,10 @@ describe('injectSystemPrompt', () => {
 
   it.each([undefined, '   '])('replace prompt %s falls back to the template', (prompt) => {
     const [system] = injectSystemPrompt(user, engine, {}, prompt, 'replace');
-    expect(system!.content).toContain('Coding assistant rules');
-    expect(system!.content.trim().length).toBeGreaterThan(0);
+    if (!system || typeof system.content !== 'string')
+      throw new Error('expected a text system message');
+    expect(system.content).toContain('Coding assistant rules');
+    expect(system.content.trim().length).toBeGreaterThan(0);
   });
 
   it('replaces an existing system message rather than stacking', () => {

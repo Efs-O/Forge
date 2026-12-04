@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { toRows, type ActivityViewMode } from '../../webview-ui/src/activityRows';
+import {
+  groupMessages,
+  stepMessages,
+  toRows,
+  type ActivityViewMode,
+} from '../../webview-ui/src/activityRows';
 import type { AppMessage } from '../../webview-ui/src/messageOps';
 
 function row(id: string, role: AppMessage['role'], content: string, extra = {}): AppMessage {
@@ -38,7 +43,11 @@ describe('activity row folding', () => {
           ? item.diffs.map((message) => message.id)
           : item.kind === 'thinkingGroup'
             ? item.steps.map((message) => message.id)
-            : item.tools.map((message) => message.id),
+            : item.kind === 'toolGroup'
+              ? item.tools.map((message) => message.id)
+              : item.kind === 'step'
+                ? stepMessages(item.step).map((message) => message.id)
+                : groupMessages(item.items).map((message) => message.id),
     ])).toEqual([
       ['thinkingGroup', ['r1']],
       ['toolGroup', ['t1']],

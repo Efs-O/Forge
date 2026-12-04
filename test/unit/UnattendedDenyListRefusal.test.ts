@@ -65,6 +65,7 @@ const DENIED: Array<[string, string[]]> = [
 /** What `approval()` returns for a command, as a card would be raised. */
 function metadataFor(command: string): ToolApprovalMetadata {
   const metadata = shellTool.approval?.({ command });
+  if (metadata instanceof Promise) throw new Error('expected synchronous approval');
   if (!metadata) throw new Error(`${command} raised no approval at all`);
   return metadata;
 }

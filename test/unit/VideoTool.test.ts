@@ -93,7 +93,8 @@ describe('view_video handler', () => {
     writeClip('clips/ss01.mp4');
     const result = await makeViewVideoTool().handler({ path: 'clips/ss01.mp4' });
 
-    if (typeof result === 'string') throw new Error('expected multimodal result');
+    if (typeof result === 'string' || !('content' in result))
+      throw new Error('expected multimodal result');
     // summary + 3 x (label, image)
     const kinds = result.content.map((part) => part.type);
     expect(kinds).toEqual(['text', 'text', 'image_url', 'text', 'image_url', 'text', 'image_url']);

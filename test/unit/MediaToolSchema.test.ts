@@ -10,7 +10,7 @@ import { createTestToolRegistry } from '../support/testToolRegistry';
  * nothing accepts a free-form object; and the tools appear only while a config
  * turns media on.
  */
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import type * as vscode from 'vscode';
 import type { ForgeConfig } from '../../src/config/types';
 import type { IndexManager } from '../../src/search/IndexManager';
@@ -18,7 +18,12 @@ import { UserQuestionService } from '../../src/sidebar/UserQuestionService';
 import { UserNotificationService } from '../../src/sidebar/UserNotificationService';
 import { registerAllTools } from '../../src/tools/registerAllTools';
 import { ToolRegistry } from '../../src/tools/ToolRegistry';
-import { lazyGroupForTool, resetLazyToolGroups } from '../support/stateStores';
+import {
+  exfilTaintTestStore,
+  lazyGroupForTool,
+  lazyToolGroupTestState,
+  resetLazyToolGroups,
+} from '../support/stateStores';
 import { makeGenerateMusicTool } from '../../src/tools/media/generateMusicTool';
 import { makeGenerateVideoTool } from '../../src/tools/media/generateVideoTool';
 import {
@@ -27,14 +32,16 @@ import {
 } from '../../src/tools/media/mediaEngineSetup';
 import type { MediaToolDeps } from '../../src/tools/media/mediaToolDeps';
 import { MediaConfigSchema } from '../../src/config/mediaSchema';
+import { testConfig } from '../support/configFixture';
 
 const DEPS: MediaToolDeps = {
-  getConfig: () => ({
-    active_model: 'primary',
-    llama_server: { binary: 'llama-server' },
-    models: [{ name: 'primary', gguf_path: '/p.gguf' }],
-    media: { enabled: true, output_dir: 'media' },
-  }),
+  getConfig: () =>
+    testConfig({
+      active_model: 'primary',
+      llama_server: { binary: 'llama-server' },
+      models: [{ name: 'primary', gguf_path: '/p.gguf' }],
+      media: MediaConfigSchema.parse({ enabled: true, output_dir: 'media' }),
+    }),
   adaptersDir: '/ext/resources/media',
   lifecycle: {
     loadedModels: () => [],
@@ -108,13 +115,15 @@ describe('media tool schemas: strict, structured, no blob argument', () => {
     expect(properties.engine.enum).toBeUndefined();
     const withEngines = makeGenerateMusicTool({
       ...DEPS,
-      getConfig: () => ({
-        ...DEPS.getConfig(),
-        media: {
-          ...DEPS.getConfig().media,
-          music: { engines: [{ id: 'ace_step', kind: 'ace_standalone' }] },
-        },
-      }),
+      getConfig: () =>
+        testConfig({
+          ...DEPS.getConfig(),
+          media: MediaConfigSchema.parse({
+            enabled: true,
+            output_dir: 'media',
+            music: { engines: [{ id: 'ace_step', kind: 'ace_standalone' }] },
+          }),
+        }),
     });
     const describedWith = withEngines.describe!();
     const engineSpec = (
@@ -184,6 +193,9 @@ function registryFor(media: Record<string, unknown> | undefined): ToolRegistry {
     isEnabled: () => true,
   } as unknown as IndexManager;
   registerAllTools(registry, {
+    exfilTaint: exfilTaintTestStore,
+    lazyToolGroups: lazyToolGroupTestState,
+    searchConfig: undefined,
     workspaceState,
     secrets,
     indexManager,

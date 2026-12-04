@@ -41,6 +41,7 @@ import { createContextTrimState } from '../../src/agent/toolResultContext';
 import type { TemplateEngine } from '../../src/llm/TemplateEngine';
 import type { ForgeInstructionsLoader } from '../../src/llm/ForgeInstructionsLoader';
 import type { ForgeConfig, ModelConfig } from '../../src/config/types';
+import { testConfig } from '../support/configFixture';
 
 const repoRoot = path.resolve(__dirname, '..', '..');
 
@@ -431,12 +432,13 @@ describe('the tips reach the prompt on the round that supplied them', () => {
       isVisionModel: false,
       model,
       templateEngine,
-      config: { models: [model] } as unknown as ForgeConfig,
+      config: testConfig({ models: [model] }),
       forgeLoader: {
         root: 'N:/nowhere',
         instructionsFor: () => undefined,
       } as unknown as ForgeInstructionsLoader,
       activeFile: undefined,
+      forgeInstructions: undefined,
       workspaceIsProjectRoot: true,
       codingTips,
       turnContext: {},

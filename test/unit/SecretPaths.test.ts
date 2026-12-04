@@ -19,6 +19,7 @@ import {
 // the secret gate; the matcher they use still lives in `secretPaths.ts`.
 import { shellStatementReadsSecret } from '../../src/tools/shellSecretReads';
 import type { ForgeConfig } from '../../src/config/types';
+import { testConfig } from '../support/configFixture';
 
 const HOME = 'C:/Users/someone';
 const win = { home: HOME, platform: 'win32' as const };
@@ -343,11 +344,10 @@ describe('permissions.secret_paths_allow is the escape hatch', () => {
 // `.env`, was never marked, and then fetched a new host with no card at all. Two
 // questions, one matcher, and this file pins the difference between them.
 describe('the taint question ignores the allow list', () => {
-  const allow = (paths: string[]): ForgeConfig =>
-    ({ permissions: { secret_paths_allow: paths } }) as ForgeConfig;
-  const card = (raw: string, config: ForgeConfig) =>
+  const allow = (paths: string[]): ForgeConfig => testConfig({ permissions: { secret_paths_allow: paths } });
+  const card = (raw: string, config: ForgeConfig | undefined) =>
     secretPatternForArgument(raw, config, (value) => value, runner);
-  const taint = (raw: string, config: ForgeConfig) =>
+  const taint = (raw: string, config: ForgeConfig | undefined) =>
     secretPatternForTaint(raw, config, (value) => value, runner);
 
   it('still names the pattern for the exact path the owner allowed', () => {

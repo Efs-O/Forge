@@ -552,7 +552,7 @@ describe('control stats', () => {
       { type: 'turn_error', message: 'LEAK_MESSAGE_96', timestamp_ms: FIXED_NOW },
       { type: 'compaction', summary: 'LEAK_COMPACTION_97', timestamp_ms: FIXED_NOW },
     ]);
-    const serialized = JSON.stringify(builder(env.dir, env.now, () => 'private').build());
+    const serialized = JSON.stringify(builder(env.dir, env.now).build());
     for (const secret of [
       'LEAK_TITLE_91',
       'LEAK_CONTENT_92',

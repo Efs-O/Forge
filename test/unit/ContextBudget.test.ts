@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ForgeConfig, LlamaServerConfig, ModelConfig } from '../../src/config/types';
+import { testConfig } from '../support/configFixture';
 import { mergeGroupsIntoModel } from '../../src/config/ConfigResolver';
 import { composeLlamaServerArgs } from '../../src/backend/LlamaServerArgs';
 import type { ChatCompletionRequest, ChatMessage, ToolDefinition } from '../../src/llm/types';
@@ -97,10 +98,10 @@ describe('perSlotContext', () => {
 
   it('does not apply llama-server defaults to an Ollama provider inherited from its group', () => {
     const raw = { name: 'ollama-model', group: 'ollama', num_ctx: 131072 } as ModelConfig;
-    const config = {
+    const config: ForgeConfig = testConfig({
       models: [raw],
       groups: { ollama: { provider: 'ollama' } },
-    } as ForgeConfig;
+    });
     const merged = mergeGroupsIntoModel(config, raw);
     const provider = merged.provider ?? 'llama.cpp';
     const server = { default_num_ctx: 4096, n_parallel: 4 } as LlamaServerConfig;

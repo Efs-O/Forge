@@ -4,7 +4,6 @@ import { describe, expect, it, vi } from 'vitest';
 import { retiredShapeRefusal } from '../../src/tools/argumentAliases';
 import {
   ALL_TOOL_PERMISSIONS,
-  ToolRegistry,
   type ToolHandlerContext,
 } from '../../src/tools/ToolRegistry';
 import {
@@ -19,7 +18,6 @@ import {
   SESSION_KEY_V1,
   loadSidebarSession,
   type PlanItem,
-  type SidebarRuntime,
 } from '../../src/sidebar/conversation/sessionTypes';
 import { injectTurnContext } from '../../src/sidebar/turn/turnContext';
 import type { ChatMessage } from '../../src/llm/types';
@@ -241,6 +239,7 @@ describe('the new shape stores the plan it always stored', () => {
     const tool = makeUpdatePlanTool();
     const { ctx, written } = context();
     const result = await tool.handler({ plan: [{ step: 'a', status: 'ongoing' }] }, ctx);
+    if (typeof result !== 'string') throw new Error('expected text refusal');
     expect(result).toContain(
       'plan[0].status "ongoing" is invalid; use pending, in_progress, or completed.',
     );

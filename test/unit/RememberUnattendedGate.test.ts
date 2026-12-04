@@ -4,13 +4,13 @@ import * as os from 'os';
 import * as path from 'path';
 import * as vscode from 'vscode';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ToolDispatch } from '../../src/sidebar/toolDispatch/ToolDispatch';
+import { ToolDispatch, type ToolDispatchDeps } from '../../src/sidebar/toolDispatch/ToolDispatch';
 import { answerBeforeCard } from '../../src/sidebar/approval/approvalAutoAnswer';
 import { createChatRuleApproval } from '../../src/sidebar/approval/chatRuleApproval';
 import { unattendedConversations } from '../../src/chat/unattendedConversations';
 import { MemoryStore, attachMemoryStore } from '../../src/memory/memoryStore';
 import { makeRememberTool } from '../../src/tools/memoryTools';
-import { ToolRegistry } from '../../src/tools/ToolRegistry';
+import { ToolRegistry, type ToolPermission } from '../../src/tools/ToolRegistry';
 import type { ChatMessage, ToolCall } from '../../src/llm/types';
 import type { CheckpointStack } from '../../src/checkpoint/CheckpointStack';
 import type { KeepUndoCodeLensProvider } from '../../src/sidebar/KeepUndoCodeLens';
@@ -45,7 +45,7 @@ vi.mock('vscode', () => {
   };
 });
 
-const ALLOWED = new Set(['read']) as never;
+const ALLOWED = new Set<ToolPermission>(['read']);
 
 function makeToolCall(name: string, args: Record<string, unknown>): ToolCall {
   return {
@@ -73,8 +73,8 @@ let store: MemoryStore;
 let registry: ToolRegistry;
 let checkpoints: CheckpointStack;
 let failureTracker: ToolFailureTracker;
-let post: ReturnType<typeof vi.fn>;
-let requestApproval: ReturnType<typeof vi.fn>;
+let post: ToolDispatchDeps['post'];
+let requestApproval: ReturnType<typeof vi.fn<ToolDispatchDeps['requestApproval']>>;
 
 function dispatchWith(config: unknown, clankerMode?: () => boolean): ToolDispatch {
   const chatRules = createChatRuleApproval({
@@ -100,6 +100,14 @@ async function runRemember(dispatch: ToolDispatch, conversationId: string): Prom
     allowed: ALLOWED,
     messages,
     convId: conversationId,
+    signal: undefined,
+    checkpoint: undefined,
+    budget: undefined,
+    recordFileDiff: undefined,
+    unavailableTools: undefined,
+    setPlan: undefined,
+    tellArrived: undefined,
+    modelContext: undefined,
   });
   return messages;
 }
@@ -109,11 +117,12 @@ beforeEach(async () => {
   const data = new Map<string, unknown>();
   state = {
     get: <T>(key: string): T | undefined => data.get(key) as T | undefined,
+    keys: () => [...data.keys()],
     update: async (key: string, value: unknown) => {
       if (value === undefined) data.delete(key);
       else data.set(key, value);
     },
-  } as vscode.Memento;
+  };
   store = await MemoryStore.migrate(path.join(root, 'memories'), state);
   attachMemoryStore(state, store);
 
@@ -129,23 +138,19 @@ beforeEach(async () => {
     reset: vi.fn(),
     shouldStrip: vi.fn().mockReturnValue(false),
   } as unknown as ToolFailureTracker;
-  post = vi.fn();
+  post = vi.fn<ToolDispatchDeps['post']>();
   // The real pre-card answer, and nothing after it: a card would need a sidebar,
   // and reaching for one is exactly what these tests assert never happens.
-  requestApproval = vi.fn(
-    (
-      toolName: string,
-      detail: string,
-      dangerous: boolean,
-      conversationId: string | undefined,
-      signal: AbortSignal | undefined,
-      options: Parameters<typeof answerBeforeCard>[4],
-    ) =>
-      answerBeforeCard(toolName, detail, dangerous, conversationId, options, {
+  requestApproval = vi.fn<ToolDispatchDeps['requestApproval']>(
+    async (toolName, detail, isDangerous = false, conversationId, _signal, options) => {
+      const answer = answerBeforeCard(toolName, detail, isDangerous, conversationId, options, {
         unattended: unattendedConversations,
         clankerEnabled: false,
         autoApproved: () => undefined,
-      }),
+      });
+      if (answer === 'needs-card') throw new Error('test harness has no approval card');
+      return answer;
+    },
   );
 });
 

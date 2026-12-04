@@ -6,7 +6,7 @@ import type { SdServerHandle, SdcppFetch } from '../../src/tools/imageGeneration
 import {
   firstImageBase64,
   runSdcppImageJob,
-  type SdcppJobRequest,
+  type SdcppImageJobRequest,
 } from '../../src/tools/imageGeneration/sdcppJobPoll';
 
 /**
@@ -43,7 +43,7 @@ function sdcppConfig(overrides: Record<string, unknown> = {}): SdcppImageBackend
       },
     ],
   });
-  const backend = parsed.backends[0];
+  const backend = parsed?.backends[0];
   if (!backend || backend.provider !== 'sdcpp') throw new Error('config did not parse as sdcpp.');
   return backend;
 }
@@ -117,7 +117,7 @@ function fetchFor(answers: JobAnswer): SdcppFetch & { calls: string[]; bodies: u
   return impl;
 }
 
-function request(overrides: Partial<SdcppJobRequest> = {}): SdcppJobRequest {
+function request(overrides: Partial<SdcppImageJobRequest> = {}): SdcppImageJobRequest {
   const server = fakeServer();
   return {
     backend: sdcppConfig(),

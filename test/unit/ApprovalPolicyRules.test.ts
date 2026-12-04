@@ -18,6 +18,7 @@ import { unattendedConversations } from '../../src/chat/unattendedConversations'
 import type { ChatRuleCall } from '../../src/sidebar/approval/chatRuleApproval';
 import type { HostToWebview } from '../../src/sidebar/messageBridge';
 import type { ConversationRuntime } from '../../src/sidebar/conversation/sessionTypes';
+import { testConfig } from '../support/configFixture';
 
 const HOME = 'C:/Users/someone';
 /** A project folder, in the spelling every runner calls absolute: `policy.yaml` checks
@@ -30,11 +31,8 @@ const WORKSPACE = path
 const OTHER_WORKSPACE = path
   .resolve('/ws/other')
   .replace(/\\/gu, '/');
-const configFor = (approvals?: ForgeConfig['approvals']): ForgeConfig => ({
-  models: [],
-  active_model: null,
-  ...(approvals ? { approvals } : {}),
-});
+const configFor = (approvals?: ForgeConfig['approvals']): ForgeConfig =>
+  testConfig({ models: [], ...(approvals ? { approvals } : {}) });
 const context = approvalEnvFor({
   getConfig: () => configFor(),
   home: HOME,
@@ -340,9 +338,10 @@ describe('owner-clicked Always in this project writes', () => {
   it.skipIf(process.platform !== 'win32')(
     'rejects policy approval keys that try to cover a drive root',
     () => {
-    directory = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-approval-policy-invalid-'));
-    const configPath = path.join(directory, 'config.yaml');
-    const policyPath = path.join(directory, 'policy.yaml');
+    const invalidDirectory = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-approval-policy-invalid-'));
+    directory = invalidDirectory;
+    const configPath = path.join(invalidDirectory, 'config.yaml');
+    const policyPath = path.join(invalidDirectory, 'policy.yaml');
     fs.writeFileSync(
       configPath,
       'models:\n  - name: test\n    provider: ollama\n    endpoint: http://127.0.0.1:11434\n' +
@@ -352,7 +351,7 @@ describe('owner-clicked Always in this project writes', () => {
       policyPath,
       'approvals:\n  always:\n    - key: rdelete:C:/\n      workspace: N:/ws/project\n',
     );
-    expect(() => loadConfig(directory, { policyPath })).toThrow(
+    expect(() => loadConfig(invalidDirectory, { policyPath })).toThrow(
       /approvals\.always\.0\.key: rdelete:C:\/.*root/u,
     );
   });

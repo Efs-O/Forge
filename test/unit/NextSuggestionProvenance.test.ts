@@ -96,7 +96,7 @@ describe('explicit pre-commit suggestion provenance', () => {
       updatedAt: 0,
       clanker: true,
     } as unknown as ConversationRuntime;
-    const run = vi.fn(async () => ({
+    const run = vi.fn<TurnServices['runModelTurn']>(async () => ({
       finalText: 'done',
       finishReason: 'stop',
       rounds: 1,

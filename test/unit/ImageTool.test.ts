@@ -56,7 +56,8 @@ describe('view_image', () => {
     const result = await makeViewImageTool().handler({ path: 'assets/diagram.png' });
 
     expect(typeof result).toBe('object');
-    if (typeof result === 'string') throw new Error('expected multimodal result');
+    if (typeof result === 'string' || !('content' in result))
+      throw new Error('expected multimodal result');
     expect(result.text).toContain('assets' + path.sep + 'diagram.png');
     expect(result.content).toEqual([
       { type: 'text', text: result.text },
@@ -78,8 +79,10 @@ describe('view_image', () => {
       pages: '2-3',
     });
     expect(renderer).toHaveBeenCalledWith(expect.any(Buffer), [2, 3], undefined, undefined);
-    expect(typeof result === 'string' ? result : result.content).toHaveLength(3);
-    expect(typeof result === 'string' ? result : result.text).toContain('pages 2, 3');
+    if (typeof result === 'string' || !('content' in result))
+      throw new Error('expected multimodal result');
+    expect(result.content).toHaveLength(3);
+    expect(result.text).toContain('pages 2, 3');
   });
 
   it('reads an image outside the workspace and names it by absolute path', async () => {

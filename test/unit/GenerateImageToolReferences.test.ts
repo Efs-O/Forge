@@ -21,7 +21,10 @@ import type { FfmpegTools } from '../../src/tools/ffmpegLocate';
 import { makeGenerateImageTool } from '../../src/tools/imageGeneration/generateImageTool';
 import { targetPath } from '../../src/tools/imageGeneration/generateImageToolFormat';
 import type { SdcppImageRequest } from '../../src/tools/imageGeneration/sdcppImageBackend';
-import type { SdcppJobRequest, SdcppJobResult } from '../../src/tools/imageGeneration/sdcppJobPoll';
+import type {
+  SdcppImageJobRequest,
+  SdcppJobResult,
+} from '../../src/tools/imageGeneration/sdcppJobPoll';
 import type { RunFfmpeg } from '../../src/tools/imageGeneration/sdcppReferenceInput';
 import { UserNotificationService } from '../../src/sidebar/UserNotificationService';
 
@@ -79,20 +82,21 @@ const TOOLS: FfmpegTools = { ffmpeg: 'ffmpeg.exe', ffprobe: 'ffprobe.exe' };
 /** ffprobe answers 1280x1253; ffmpeg answers with the PNG header. Nothing is spawned. */
 function fakeFfmpeg(): RunFfmpeg & { calls: { bin: string; argv: string[] }[] } {
   const calls: { bin: string; argv: string[] }[] = [];
-  const run = (async (bin: string, argv: string[]) => {
-    calls.push({ bin, argv });
-    if (bin === 'ffprobe.exe') {
-      return {
-        code: 0,
-        stdout: JSON.stringify({ streams: [{ width: 1280, height: 1253 }] }),
-        stderr: '',
-      };
-    }
-    fs.writeFileSync(argv[argv.length - 1] as string, PNG);
-    return { code: 0, stdout: '', stderr: '' };
-  }) as RunFfmpeg & { calls: typeof calls };
-  run.calls = calls;
-  return run;
+  return Object.assign(
+    async (bin: string, argv: string[]): ReturnType<RunFfmpeg> => {
+      calls.push({ bin, argv });
+      if (bin === 'ffprobe.exe') {
+        return {
+          code: 0,
+          stdout: JSON.stringify({ streams: [{ width: 1280, height: 1253 }] }),
+          stderr: '',
+        };
+      }
+      fs.writeFileSync(argv[argv.length - 1] as string, PNG);
+      return { code: 0, stdout: '', stderr: '' };
+    },
+    { calls },
+  );
 }
 
 function jobResult(seed: number): SdcppJobResult {
@@ -109,7 +113,7 @@ function jobResult(seed: number): SdcppJobResult {
 
 interface RigOptions {
   config?: ImageGenerationConfig;
-  job?: (request: SdcppJobRequest) => Promise<SdcppJobResult>;
+  job?: (request: SdcppImageJobRequest) => Promise<SdcppJobResult>;
   seeds?: number[];
   /** The job-scoped root a remote media job passes; absent means the workspace. */
   workspaceRoot?: string;
@@ -117,7 +121,7 @@ interface RigOptions {
 
 function rig(options: RigOptions = {}) {
   const config = options.config ?? localConfig();
-  const job = vi.fn(options.job ?? (async (request: SdcppJobRequest) => jobResult(request.seed)));
+  const job = vi.fn(options.job ?? (async (request: SdcppImageJobRequest) => jobResult(request.seed)));
   const generateLocal = vi.fn(async (request: SdcppImageRequest & { seed?: () => number }) => ({
     bytes: PNG,
     mime: 'image/png',
@@ -215,7 +219,7 @@ describe('reference_paths at the tool layer (A2, A8, A15, A22, A26)', () => {
     );
     expect(generateLocal).not.toHaveBeenCalled();
     expect(job).toHaveBeenCalledTimes(1);
-    const request = job.mock.calls[0]?.[0] as SdcppJobRequest;
+    const request = job.mock.calls[0]?.[0] as SdcppImageJobRequest;
     expect(request.referenceImages).toHaveLength(1);
     expect(request.width).toBe(1328);
     expect(request.height).toBe(1328);
@@ -243,7 +247,7 @@ describe('reference_paths at the tool layer (A2, A8, A15, A22, A26)', () => {
       { prompt: 'x', reference_paths: [reference, respelled, reference] },
       noSnapshot,
     );
-    expect((job.mock.calls[0]?.[0] as SdcppJobRequest).referenceImages).toHaveLength(1);
+    expect((job.mock.calls[0]?.[0] as SdcppImageJobRequest).referenceImages).toHaveLength(1);
     expect(result).toContain('1 reference image(s), 2 duplicate path removed.');
   });
 

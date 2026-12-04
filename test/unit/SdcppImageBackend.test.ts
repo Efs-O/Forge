@@ -48,7 +48,7 @@ function sdcppConfig(overrides: Record<string, unknown> = {}): SdcppImageBackend
       },
     ],
   });
-  const backend = parsed.backends[0];
+  const backend = parsed?.backends[0];
   if (!backend || backend.provider !== 'sdcpp') throw new Error('config did not parse as sdcpp.');
   return backend;
 }
@@ -388,7 +388,8 @@ describe('sdcpp abort and timeout (criterion 9)', () => {
   it('stops the owned server when the turn is cancelled mid-render', async () => {
     const controller = new AbortController();
     const fetchImpl = vi.fn(
-      async (_url: string | URL | Request, init?: RequestInit) => rejectOnAbort(init?.signal),
+      async (_url: string | URL | Request, init?: RequestInit) =>
+        rejectOnAbort(init?.signal ?? undefined),
     ) as unknown as typeof fetch;
     const server = fakeServer();
 
@@ -414,7 +415,8 @@ describe('sdcpp abort and timeout (criterion 9)', () => {
   it('leaves an adopted server running and says whose it is', async () => {
     const controller = new AbortController();
     const fetchImpl = vi.fn(
-      async (_url: string | URL | Request, init?: RequestInit) => rejectOnAbort(init?.signal),
+      async (_url: string | URL | Request, init?: RequestInit) =>
+        rejectOnAbort(init?.signal ?? undefined),
     ) as unknown as typeof fetch;
     const server = fakeServer({ adopted: true });
     controller.abort();
@@ -437,7 +439,8 @@ describe('sdcpp abort and timeout (criterion 9)', () => {
 
   it('names request_timeout_ms and the alternative backend when the render times out', async () => {
     const fetchImpl = vi.fn(
-      async (_url: string | URL | Request, init?: RequestInit) => rejectOnAbort(init?.signal),
+      async (_url: string | URL | Request, init?: RequestInit) =>
+        rejectOnAbort(init?.signal ?? undefined),
     ) as unknown as typeof fetch;
     await expect(
       generateSdcppImage({

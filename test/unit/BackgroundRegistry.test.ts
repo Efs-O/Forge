@@ -6,6 +6,14 @@ import { BackgroundRegistry, type BackgroundRegistryDeps } from '../../src/tools
 import { ExecCommandError } from '../../src/util/processSpawn';
 
 const root = path.join(process.cwd(), '.test-tmp', 'background-registry');
+function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
+  let resolve: (value: T) => void = () => undefined;
+  const promise = new Promise<T>((settle) => {
+    resolve = settle;
+  });
+  return { promise, resolve };
+}
+
 const entries = (): string[] => {
   try {
     return fs.readdirSync(root).filter((name) => name.endsWith('.json'));
@@ -47,7 +55,7 @@ describe('background execution registry', () => {
   });
 
   it('writes after asynchronous identity lookup, then removes on exit and stop', async () => {
-    const identity = Promise.withResolvers<number | undefined>();
+    const identity = deferred<number | undefined>();
     const registry = new BackgroundRegistry(root, deps({ processStartMsAsync: () => identity.promise }));
     const manager = new BackgroundExecutionManager(registry);
     const first = manager.start({
@@ -76,7 +84,7 @@ describe('background execution registry', () => {
   });
 
   it('does not write a stale record when the execution exits before lookup resolves', async () => {
-    const identity = Promise.withResolvers<number | undefined>();
+    const identity = deferred<number | undefined>();
     const registry = new BackgroundRegistry(root, deps({ processStartMsAsync: () => identity.promise }));
     const manager = new BackgroundExecutionManager(registry);
     const started = manager.start({ command: process.execPath, args: ['-e', 'process.exit(0)'], cwd: process.cwd() });
@@ -128,7 +136,7 @@ describe('background execution registry', () => {
   });
 
   it('treats an entry deleted by another activating window as handled', async () => {
-    const proceed = Promise.withResolvers<void>();
+    const proceed = deferred<void>();
     const killTree = vi.fn(async () => { await proceed.promise; });
     const registry = new BackgroundRegistry(root, deps({
       owner: { pid: 10, startedAt: 100 },
@@ -140,7 +148,7 @@ describe('background execution registry', () => {
     const first = registry.reap();
     const second = registry.reap();
     await vi.waitFor(() => expect(killTree).toHaveBeenCalledTimes(2));
-    proceed.resolve();
+    proceed.resolve(undefined);
     await expect(Promise.all([first, second])).resolves.toHaveLength(2);
     expect(entries()).toHaveLength(0);
   });

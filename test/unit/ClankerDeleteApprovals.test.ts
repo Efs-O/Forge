@@ -10,6 +10,7 @@ import { unattendedConversations } from '../../src/chat/unattendedConversations'
 import { makeForgetTool } from '../../src/tools/memoryTools';
 import { makeManageJobsTool } from '../../src/tools/jobTools';
 import type { ToolApprovalMetadata } from '../../src/tools/toolContract';
+import type { RegisteredTool } from '../../src/tools/ToolRegistry';
 
 const CONVERSATION = 'clanker-delete-test';
 
@@ -39,14 +40,24 @@ const manageJobs = makeManageJobsTool({
   getConfig: () => ({ jobs: { enabled: true } }) as ForgeConfig,
 });
 
+async function resolveApproval(
+  approval: RegisteredTool['approval'],
+  args: Record<string, unknown>,
+): Promise<ToolApprovalMetadata> {
+  if (!approval) throw new Error('tool has no approval callback');
+  const result = await approval(args);
+  if (!result) throw new Error('expected approval metadata');
+  return result;
+}
+
 const requests: Array<{ tool: string; metadata: ToolApprovalMetadata }> = [
   {
     tool: 'forget',
-    metadata: forget.approval!({ key: 'favorite' })!,
+    metadata: await resolveApproval(forget.approval, { key: 'favorite' }),
   },
   {
     tool: 'manage_jobs',
-    metadata: (await manageJobs.approval!({ action: 'delete', job: 'nightly' }))!,
+    metadata: await resolveApproval(manageJobs.approval, { action: 'delete', job: 'nightly' }),
   },
 ];
 

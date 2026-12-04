@@ -3,8 +3,10 @@ import {
   detectSetupAgent,
   setupPlaceholderHtml,
   SETUP_AGENT_LABELS,
+  type SetupAgentName,
 } from '../../src/sidebar/SetupMode';
-import type { CliAgentName } from '../../src/cliAgents/types';
+
+const SETUP_AGENT_NAMES = ['claude', 'codex', 'copilot'] satisfies SetupAgentName[];
 
 describe('setup placeholder webview', () => {
   it('uses its single acquired VS Code API instance for both buttons', () => {
@@ -50,10 +52,11 @@ describe('setup placeholder webview', () => {
     expect(html).toContain('Found GitHub Copilot on this PC.');
   });
 
-  it.each(Object.keys(SETUP_AGENT_LABELS))(
+  it.each(SETUP_AGENT_NAMES)(
     'still reaches the wizard from the %s screen',
     (agent) => {
-      const html = setupPlaceholderHtml(agent as CliAgentName);
+      expect(Object.keys(SETUP_AGENT_LABELS)).toEqual(SETUP_AGENT_NAMES);
+      const html = setupPlaceholderHtml(agent);
 
       expect(html).toContain("vscode.postMessage({type:'wizard'})");
       expect(html).toContain('>Set up without an AI agent</a>');
@@ -63,7 +66,7 @@ describe('setup placeholder webview', () => {
 
 describe('detectSetupAgent', () => {
   it('returns the first agent that resolves, trying claude before codex', async () => {
-    const resolve = vi.fn(async (cli: string): Promise<string> => {
+    const resolve = vi.fn<(cli: string, name: SetupAgentName) => Promise<string>>(async (cli) => {
       if (cli === 'claude') throw new Error('claude CLI not found on PATH');
       return `C:/tools/${cli}.cmd`;
     });
@@ -82,7 +85,9 @@ describe('detectSetupAgent', () => {
   });
 
   it('stops at the first hit and never probes the agents after it', async () => {
-    const resolve = vi.fn(async (): Promise<string> => 'C:/tools/claude.cmd');
+    const resolve = vi.fn<(cli: string, name: SetupAgentName) => Promise<string>>(
+      async (): Promise<string> => 'C:/tools/claude.cmd',
+    );
 
     await expect(detectSetupAgent(resolve)).resolves.toBe('claude');
     const names = resolve.mock.calls.map((call) => call[1]);

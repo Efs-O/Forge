@@ -8,77 +8,7 @@ interface CheckpointStatsShape {
 }
 const NO_STATS: CheckpointStatsShape = { fileCount: 0, added: 0, removed: 0, uncountedFiles: 0 };
 
-interface AppModule {
-  initialState: {
-    messagesById: Record<
-      string,
-      Array<{ role: string; content: string; toolName?: string; toolResult?: string }>
-    >;
-    streamingIds: Set<string>;
-    generatingIds: Set<string>;
-    models: string[];
-    activeModel: string | null;
-    backendReady: boolean;
-    checkpointPendingIds: Set<string>;
-    sessionHydrated: boolean;
-    tabs: unknown[];
-    history: unknown[];
-    activeConversationId: string;
-  };
-  reducer: (
-    state: AppModule['initialState'],
-    action:
-      | { type: 'MODELS'; names: string[]; active: string | null }
-      | { type: 'GENERATION_STARTED'; convId?: string }
-      | { type: 'CHECKPOINT_READY'; convId?: string; stats: CheckpointStatsShape }
-      | { type: 'CHECKPOINT_DISMISSED'; convId?: string }
-      | { type: 'TOOL_ACTIVITY'; toolName: string; toolCallId?: string; detail?: string; convId?: string }
-      | {
-          type: 'TOOL_RESULT';
-          toolName: string;
-          label: string;
-          text: string;
-          totalChars: number;
-          filePath?: string;
-          isError?: boolean;
-          convId?: string;
-        }
-      | { type: 'USER_SEND'; text: string; convId?: string }
-      | { type: 'MID_TURN_TELL'; text: string; convId?: string }
-      | { type: 'TOKEN'; text: string; convId?: string }
-      | { type: 'DONE'; convId?: string }
-      | { type: 'ERROR'; message: string; convId?: string }
-      | { type: 'FILE_DIFF'; toolCallId?: string; filePath: string; hunks: null; isNew: boolean; isDeleted: boolean; convId?: string }
-      | { type: 'READY'; convId?: string }
-      | { type: 'BACKEND_DOWN'; message: string; convId?: string }
-      | {
-          type: 'SESSION_SYNC';
-          activeId: string;
-          tabs: Array<{
-            id: string;
-            title: string;
-            createdAt: number;
-            updatedAt: number;
-            messageCount: number;
-            active_model?: string;
-          }>;
-          history: Array<{
-            id: string;
-            title: string;
-            createdAt: number;
-            updatedAt: number;
-            messageCount: number;
-            active_model?: string;
-          }>;
-          messagesById: Record<
-            string,
-            Array<{ role: 'user' | 'assistant'; content: string; reasoning?: string }>
-          >;
-        },
-  ) => AppModule['initialState'];
-  selectCheckpointPending: (state: AppModule['initialState']) => boolean;
-  selectCheckpointStats: (state: AppModule['initialState']) => CheckpointStatsShape | undefined;
-}
+type AppModule = typeof import('../../webview-ui/src/reducer');
 
 let appModule: AppModule;
 let hostUserPromptToAction: typeof import('../../webview-ui/src/hostActions').hostUserPromptToAction;
@@ -98,7 +28,7 @@ beforeAll(async () => {
     setState: () => undefined,
   });
 
-  appModule = (await import('../../webview-ui/src/reducer')) as AppModule;
+  appModule = await import('../../webview-ui/src/reducer');
   ({ hostUserPromptToAction } = await import('../../webview-ui/src/hostActions'));
 });
 
@@ -280,6 +210,7 @@ describe('webview App reducer — transcript rows', () => {
         },
       ],
       history: [],
+      archived: [],
       // This snapshot was created before the latest reasoning tokens arrived.
       messagesById: { 'tab-1': [] },
     });
@@ -305,6 +236,7 @@ describe('webview App reducer — transcript rows', () => {
       activeId: 'chat-a',
       tabs: [tab('chat-a')],
       history: [],
+      archived: [],
       messagesById: { 'chat-a': history },
     });
     // Single-view: switching away evicts chat-a's rows.
@@ -313,6 +245,7 @@ describe('webview App reducer — transcript rows', () => {
       activeId: 'chat-b',
       tabs: [tab('chat-b')],
       history: [],
+      archived: [],
       messagesById: { 'chat-b': [] },
     });
     expect(state.messagesById['chat-a']).toBeUndefined();
@@ -324,6 +257,7 @@ describe('webview App reducer — transcript rows', () => {
       activeId: 'chat-a',
       tabs: [tab('chat-a', true)],
       history: [],
+      archived: [],
       messagesById: { 'chat-a': [...history, { role: 'user', content: 'New question' }] },
     });
 
@@ -420,6 +354,7 @@ describe('webview App reducer — transcript rows', () => {
         activeId: 'tab-1',
         tabs: [{ id: 'tab-1', title: 'Chat', createdAt: 1, updatedAt: 2, messageCount: 1 }],
         history: [],
+        archived: [],
         messagesById: { 'tab-1': [{ role: 'user', content: 'hello' }] },
       });
 
@@ -443,6 +378,7 @@ describe('webview App reducer — transcript rows', () => {
         activeId: 'tab-2',
         tabs: twoTabs,
         history: [],
+        archived: [],
         messagesById: { 'tab-2': [{ role: 'user', content: 'two' }] },
       });
 
@@ -451,6 +387,7 @@ describe('webview App reducer — transcript rows', () => {
         activeId: 'tab-1',
         tabs: twoTabs,
         history: [],
+        archived: [],
         messagesById: { 'tab-1': [{ role: 'user', content: 'one' }] },
       });
 
@@ -464,6 +401,7 @@ describe('webview App reducer — transcript rows', () => {
         activeId: 'tab-2',
         tabs: twoTabs,
         history: [],
+        archived: [],
         messagesById: { 'tab-2': [{ role: 'user', content: 'two' }] },
       });
 
@@ -472,6 +410,7 @@ describe('webview App reducer — transcript rows', () => {
         activeId: 'tab-1',
         tabs: [twoTabs[0]!],
         history: [],
+        archived: [],
         messagesById: { 'tab-1': [{ role: 'user', content: 'one' }] },
       });
 

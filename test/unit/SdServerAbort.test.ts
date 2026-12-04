@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ChildProcess } from 'child_process';
 import { SdServerBackend, type SdServerBackendDeps } from '../../src/backend/SdServerBackend';
 import {
+  readSdServerRecord,
   sdServerRecordPath,
   writeSdServerRecord,
   type SdProcessIdentity,
@@ -134,9 +135,10 @@ describe('sdcpp abort teardown (criterion 9)', () => {
     const server = rig();
     await server.backend.start();
     // Another window touched the shared record just now: a render may be in flight.
-    const shared = JSON.parse(fs.readFileSync(server.recordPath, 'utf8')) as Record<string, unknown>;
+    const shared = await readSdServerRecord(server.recordPath, () => {});
+    if (!shared) throw new Error('expected owner record');
     await writeSdServerRecord(server.recordPath, {
-      ...(shared as never),
+      ...shared,
       lastUsedAt: 10_000 + server.config.request_timeout_ms - 1,
     });
     server.setNow(10_000 + server.config.request_timeout_ms);

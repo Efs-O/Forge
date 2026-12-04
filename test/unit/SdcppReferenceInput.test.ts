@@ -48,23 +48,24 @@ function fakeRun(
   } = {},
 ): RunFfmpeg & { calls: { bin: string; argv: string[] }[] } {
   const calls: { bin: string; argv: string[] }[] = [];
-  const run = (async (bin: string, argv: string[]) => {
-    calls.push({ bin, argv });
-    if (bin === 'ffprobe.exe') {
-      const size = responses.dimensions ?? { width: 1280, height: 1253 };
-      return {
-        code: responses.code ?? 0,
-        stdout: JSON.stringify({ streams: [size] }),
-        stderr: responses.stderr ?? '',
-      };
-    }
-    // Real ffmpeg writes the PNG to the output path (the last argv entry);
-    // stdout carries nothing, and spawnAndWait would corrupt binary there.
-    if ((responses.code ?? 0) === 0) fs.writeFileSync(argv[argv.length - 1] as string, PNG);
-    return { code: responses.code ?? 0, stdout: '', stderr: responses.stderr ?? '' };
-  }) as RunFfmpeg & { calls: typeof calls };
-  run.calls = calls;
-  return run;
+  return Object.assign(
+    async (bin: string, argv: string[]): ReturnType<RunFfmpeg> => {
+      calls.push({ bin, argv });
+      if (bin === 'ffprobe.exe') {
+        const size = responses.dimensions ?? { width: 1280, height: 1253 };
+        return {
+          code: responses.code ?? 0,
+          stdout: JSON.stringify({ streams: [size] }),
+          stderr: responses.stderr ?? '',
+        };
+      }
+      // Real ffmpeg writes the PNG to the output path (the last argv entry);
+      // stdout carries nothing, and spawnAndWait would corrupt binary there.
+      if ((responses.code ?? 0) === 0) fs.writeFileSync(argv[argv.length - 1] as string, PNG);
+      return { code: responses.code ?? 0, stdout: '', stderr: responses.stderr ?? '' };
+    },
+    { calls },
+  );
 }
 
 function write(name: string, bytes: Buffer): string {
@@ -106,7 +107,7 @@ function sdcppConfig(overrides: Record<string, unknown> = {}): SdcppImageBackend
       },
     ],
   });
-  const backend = result.backends[0];
+  const backend = result?.backends[0];
   if (!backend || backend.provider !== 'sdcpp') throw new Error('config did not parse as sdcpp.');
   return backend;
 }

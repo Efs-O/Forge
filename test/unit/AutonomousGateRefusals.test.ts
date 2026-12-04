@@ -224,7 +224,7 @@ describe('attended Clanker answers every gate except its three stops', () => {
     await vi.advanceTimersByTimeAsync(31 * 60_000);
     expect(settled).toBe(false);
     expect(cards()).toHaveLength(1);
-    service.resolve(cards()[0]!.id, 'approve');
+    service.resolve(cards()[0]!.id, 'approve', 'webview');
     await expect(pending).resolves.toBe('approved');
     vi.useRealTimers();
   });

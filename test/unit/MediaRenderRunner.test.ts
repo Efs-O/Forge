@@ -200,13 +200,22 @@ describe('startMediaRender: the lease is released on every exit path', () => {
   it('releases the lease when the spawn itself throws, and reports the failure', async () => {
     const manager = fakeManager(false);
     const deps = depsFor(manager);
-    const throwing = {
+    const throwing: MediaRenderDeps = {
       ...deps,
       background: {
         start: () => {
           throw new Error('background execution limit reached');
         },
-        waitFinished: () => Promise.resolve(undefined),
+        waitFinished: () =>
+          Promise.resolve({
+            id: 'exec-0',
+            status: 'completed',
+            exitCode: 0,
+            error: undefined,
+            pid: undefined,
+            startedAt: 0,
+            finishedAt: 0,
+          }),
       },
     };
     await expect(startMediaRender(request(), throwing)).rejects.toThrow(

@@ -9,7 +9,6 @@ import {
 } from '../../src/sidebar/compaction/CompactionService';
 import {
   buildSummaryPrompt,
-  COMPACTION_SUMMARY_MAX_CHARS,
   SUMMARY_PROMPT_CLOSING,
   unusableSummaryReason,
 } from '../../src/sidebar/compaction/compactionPrompt';
@@ -659,7 +658,7 @@ describe('runCompaction', () => {
       { role: 'user', content: 'continue' },
     ]);
     const h = harness(c, async () => long('summary'));
-    const runPrompt = vi.fn(async () => long('summary'));
+    const runPrompt = vi.fn<CompactionDeps['runPromptToMarkdown']>(async () => long('summary'));
     h.deps.runPromptToMarkdown = runPrompt;
 
     await expect(runCompaction(h.deps, c.id, { auto: true })).resolves.toBe('compacted');
@@ -1088,7 +1087,7 @@ describe('runCompaction', () => {
 
     expect(c.compaction?.dividers).toEqual([
       { generation: 1, fromIndex: first.fromIndex, source: 'auto' },
-      { generation: 2, fromIndex: c.compaction.fromIndex, source: 'manual' },
+      { generation: 2, fromIndex: c.compaction?.fromIndex, source: 'manual' },
     ]);
   });
 

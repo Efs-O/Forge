@@ -107,7 +107,7 @@ describe('media GPU lease protocol', () => {
     let rejectOnce = true;
     const leaseDeps = {
       leasePath, pid: 10, processStartTime: 1000, lookupProcessStartTime: lookup,
-      unlink: async (target: fs.PathLike) => {
+      unlink: async (target: Parameters<typeof fs.unlink>[0]) => {
         if (String(target) === leasePath && rejectOnce) {
           rejectOnce = false;
           throw Object.assign(new Error('busy'), { code: 'EBUSY' });

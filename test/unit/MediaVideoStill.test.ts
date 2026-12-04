@@ -23,6 +23,10 @@ import { acquireMediaGpuLease } from '../../src/media/mediaGpuLease';
 import { makeGenerateVideoTool } from '../../src/tools/media/generateVideoTool';
 import type { MediaToolDeps } from '../../src/tools/media/mediaToolDeps';
 import type { SdcppImageBackendConfig } from '../../src/config/types';
+import { BackgroundExecutionManager } from '../../src/tools/BackgroundExecutionManager';
+import type { SdServerHandle } from '../../src/tools/imageGeneration/sdcppImageBackend';
+import type { ToolHandlerContext } from '../../src/tools/ToolRegistry';
+import { testConfig } from '../support/configFixture';
 
 let root: string;
 beforeEach(async () => {
@@ -138,7 +142,7 @@ function toolFor(
   started: Started[],
   stillCalls: { sizeName: string; outDir: string }[],
   acquireLease?: MediaToolDeps['acquireLease'],
-): RegisteredTool {
+): VideoStillTool {
   const fakeAcquireLease: NonNullable<MediaToolDeps['acquireLease']> = async (owner, gpu) => ({
     record: {
       pid: 10,
@@ -150,24 +154,29 @@ function toolFor(
     transfer: async () => undefined,
     release: async () => undefined,
   });
-  const background = {
-    start: (spec: { command: string; args: readonly string[] }) => {
-      started.push({ args: spec.args });
-      return { id: 'exec-1', status: 'running', pid: 5150, startedAt: Date.now() };
-    },
-    waitFinished: () => new Promise<unknown>(() => undefined),
+  const background = new BackgroundExecutionManager();
+  vi.spyOn(background, 'start').mockImplementation((spec) => {
+    started.push({ args: spec.args });
+    return { id: 'exec-1', status: 'running', pid: 5150, startedAt: Date.now() };
+  });
+  vi.spyOn(background, 'waitFinished').mockImplementation(() => new Promise(() => undefined));
+  const fakeSdServer: SdServerHandle = {
+    baseUrl: () => 'http://127.0.0.1:8093',
+    withActivity: (op) => op(),
+    stopAfterAbort: async () => '',
   };
-  return makeGenerateVideoTool({
-    getConfig: () => ({
-      active_model: 'primary',
-      llama_server: { binary: 'llama-server' },
-      models: [{ name: 'primary', gguf_path: '/p.gguf' }],
-      image_generation: { backends: [BACKEND], output_dir: 'images' },
-      media,
-    }),
+  const registered = makeGenerateVideoTool({
+    getConfig: () =>
+      testConfig({
+        active_model: 'primary',
+        llama_server: { binary: 'llama-server' },
+        models: [{ name: 'primary', gguf_path: '/p.gguf' }],
+        image_generation: { backends: [BACKEND], output_dir: 'images' },
+        media,
+      }),
     adaptersDir: path.join(root, 'resources', 'media'),
     workspaceRoot: root,
-    sdServers: () => new Map([['sdcpp-local', {}]]),
+    sdServers: () => new Map([['sdcpp-local', fakeSdServer]]),
     lifecycle: {
       loadedModels: () => [{ name: 'strata', gpus: [0, 1] }],
       isBusy: () => false,
@@ -197,10 +206,22 @@ function toolFor(
     },
     log: () => {},
   });
+  return {
+    handler: async (args, context) => {
+      const result = await registered.handler(
+        args,
+        context ? { beforeMutate: () => {}, ...context } : undefined,
+      );
+      return typeof result === 'string' ? result : result.text;
+    },
+  };
 }
 
-interface RegisteredTool {
-  handler: (args: Record<string, unknown>, context?: object) => Promise<string>;
+interface VideoStillTool {
+  handler: (
+    args: Record<string, unknown>,
+    context?: Partial<ToolHandlerContext>,
+  ) => Promise<string>;
 }
 
 describe('generate_video: the still comes from the configured image backend', () => {

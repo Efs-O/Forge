@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { ModelConfig } from '../../src/config/types';
 import { neutralizeMediaMarkers } from '../../src/llm/mediaMarkerGuard';
 import { normalizeRequestForModel } from '../../src/llm/RequestNormalizer';
-import type { ChatMessage } from '../../src/llm/types';
+import type { ChatCompletionRequest, ChatMessage } from '../../src/llm/types';
 
 // The marker llama-server b11243 published in GET /props on 2026-09-30; a
 // Phase-0 turn that curled /props died on the next request with it in history.
@@ -47,7 +47,11 @@ describe('neutralizeMediaMarkers', () => {
   });
 
   it('is applied to llama.cpp requests and not to other providers', () => {
-    const request = { messages: [{ role: 'user' as const, content: RANDOM }] };
+    const request: ChatCompletionRequest = {
+      model: 'test-model',
+      stream: true,
+      messages: [{ role: 'user', content: RANDOM }],
+    };
     const llama: ModelConfig = { name: 'local', provider: 'llama.cpp' } as ModelConfig;
     const cloud: ModelConfig = { name: 'grok', provider: 'openrouter' } as ModelConfig;
     expect(JSON.stringify(normalizeRequestForModel(request, llama))).not.toContain(RANDOM);

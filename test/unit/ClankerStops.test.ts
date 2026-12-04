@@ -16,12 +16,11 @@ vi.mock('vscode', () => ({
   },
 }));
 
-import type { ForgeConfig } from '../../src/config/types';
+import { testConfig } from '../support/configFixture';
 import { createChatRuleApproval } from '../../src/sidebar/approval/chatRuleApproval';
 import type { ChatRuleCall } from '../../src/sidebar/approval/chatRuleApproval';
 import type { ConversationRuntime } from '../../src/sidebar/conversation/sessionTypes';
 import { ToolApprovalService } from '../../src/sidebar/approval/ToolApprovalService';
-import { chatClankerRecords } from '../../src/sidebar/chatClanker';
 import { approvalCallOptions } from '../../src/sidebar/approval/approvalCallOptions';
 import { unattendedConversations } from '../../src/chat/unattendedConversations';
 import { makeShellTool } from '../../src/tools/shellTool';
@@ -32,7 +31,7 @@ const HOME = 'C:/Users/someone';
 const WORKSPACE = 'N:/ws/project';
 const FORGE_DIR = `${HOME}/.forge`;
 const CLANKER_CHAT = 'clanker-chat';
-const config: ForgeConfig = { models: [], active_model: null };
+const config = testConfig({ models: [] });
 const conversation: ConversationRuntime = {
   id: CLANKER_CHAT,
   title: 'Test',
