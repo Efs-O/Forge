@@ -105,7 +105,9 @@ describe('usesLocalGpu', () => {
 
 describe('jobs.gpu_gate schema', () => {
   it('requires a non-empty GPU list and defaults the other settings', () => {
-    expect(JobsConfigSchema.parse({ gpu_gate: { gpus: [0, 1] } }).gpu_gate).toEqual({
+    const parsed = JobsConfigSchema.parse({ gpu_gate: { gpus: [0, 1] } });
+    if (!parsed?.gpu_gate) throw new Error('jobs config or gpu_gate missing');
+    expect(parsed.gpu_gate).toEqual({
       gpus: [0, 1],
       max_util_percent: 1,
       max_idle_vram_mb: 1024,

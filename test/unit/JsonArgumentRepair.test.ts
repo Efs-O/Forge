@@ -11,7 +11,6 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { makeApplyLineEditsTool } from '../../src/tools/structuredEditTool';
-import { ToolRegistry } from '../../src/tools/ToolRegistry';
 import {
   parseJsonArgumentText,
   repairDeclaredJsonArguments,

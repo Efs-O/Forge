@@ -16,10 +16,12 @@ const MINIMAL = {
 };
 
 function parse(block: Record<string, unknown>) {
-  return ImageGenerationConfigSchema.parse({
+  const parsed = ImageGenerationConfigSchema.parse({
     backends: [{ name: 'grok', provider: 'openai', model: 'img', api_key_secret: 'image-key', confirm_each: true }],
     upscale: block,
   });
+  if (!parsed) throw new Error('image_generation block missing');
+  return parsed;
 }
 
 describe('image_generation.upscale schema', () => {

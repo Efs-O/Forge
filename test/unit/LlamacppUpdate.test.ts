@@ -83,7 +83,7 @@ function makeEnv() {
       embeddings: undefined,
       llama_server: undefined,
     }),
-    runCommand: async (binary, args) => {
+    runCommand: async (_binary, args) => {
       if (args[0] === '--version') return { code: versionCode, stdout: versionOut, stderr: '' };
       if (args[0] === '--list-devices') return { code: devicesCode, stdout: 'CUDA0', stderr: '' };
       return { code: 0, stdout: '', stderr: '' };

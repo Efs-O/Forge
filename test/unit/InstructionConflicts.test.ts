@@ -120,7 +120,7 @@ describe('instruction sources state the limits the code enforces', () => {
     // A schema that stopped advertising the bound would give NaN here and fail
     // every check below rather than pass vacuously.
     for (const [tool, values] of Object.entries(bounds)) {
-      expect(values, tool).toEqual(values.map((v) => expect.any(Number)));
+      expect(values, tool).toEqual(values.map((_v) => expect.any(Number)));
       expect(values.some((v) => Number.isFinite(v) && v > 0), tool).toBe(true);
     }
   });
