@@ -25,7 +25,6 @@ vi.mock('vscode', () => ({
   OverviewRulerLane: { Right: 4 },
 }));
 
-import * as vscode from 'vscode';
 import { DiffDecorations } from '../../src/sidebar/DiffDecorations';
 
 interface FakeEditor {

@@ -1,6 +1,6 @@
 import { createTestToolRegistry } from '../support/testToolRegistry';
 import { describe, expect, it } from 'vitest';
-import { ToolRegistry, type RegisteredTool } from '../../src/tools/ToolRegistry';
+import type { RegisteredTool } from '../../src/tools/ToolRegistry';
 import { makeFindFilesTool } from '../../src/tools/dirTools';
 
 /**

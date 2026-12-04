@@ -18,7 +18,6 @@ import * as atomicWrite from '../../src/util/atomicWrite';
 import { makeExportDocumentTool } from '../../src/tools/exportDocumentTool';
 import { ownerOnlySetFor } from '../../src/tools/ownerPaths';
 import { applyOwnerOnlyWriteGuard } from '../../src/tools/ownerPathsWriteGuard';
-import { ToolRegistry } from '../../src/tools/ToolRegistry';
 import type { ForgeConfig } from '../../src/config/types';
 
 const root = vscode.workspace.workspaceFolders![0]!.uri.fsPath;

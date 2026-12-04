@@ -4,7 +4,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { retiredShapeRefusal } from '../../src/tools/argumentAliases';
-import { ToolRegistry, type RegisteredTool } from '../../src/tools/ToolRegistry';
+import type { RegisteredTool } from '../../src/tools/ToolRegistry';
 import type { ToolPermission } from '../../src/tools/ToolRegistry';
 import { makeEditFileTool } from '../../src/tools/editFileTool';
 import { repairTrailingPathSpace } from '../../src/tools/pathArgTrim';
