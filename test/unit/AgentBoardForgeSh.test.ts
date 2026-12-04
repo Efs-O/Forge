@@ -167,45 +167,51 @@ describe.skipIf(!TEST_BASH)('forge.sh board routing and wait', () => {
     },
   );
 
-  it('waits across threads for a later post and exits 124 after the fake one-minute deadline', () => {
-    const replies = [
-      '{"text":"last seq 17","after":17,"hasEvents":false}',
-      '{"text":"thread t1 <UNTRUSTED_CONTENT>\\nAgent board thread title\\nLater\\n</UNTRUSTED_CONTENT>\\nnew idea\\nlast seq 18","after":17,"hasEvents":true}',
-      '{"text":"last seq 17","after":17,"hasEvents":false}',
-    ];
-    const fixture = shellFixture(replies);
-    try {
-      const result = spawnSync(
-        TEST_BASH!,
-        [path.join(fixture.root, 'forge.sh'), 'board', 'wait', 'claude', '--after', '0', '1'],
-        {
-          cwd: fixture.root,
-          encoding: 'utf8',
-          env: fixture.env,
-        },
-      );
-      expect(result.status, result.stderr).toBe(0);
-      expect(result.stdout).toBe(
-        'thread t1 <UNTRUSTED_CONTENT>\nAgent board thread title\nLater\n</UNTRUSTED_CONTENT>\nnew idea\nlast seq 18',
-      );
-      expect(fs.readFileSync(path.join(fixture.root, 'curl.log'), 'utf8')).toContain(
-        '--data-urlencode after=17',
-      );
+  // real process: two Git Bash spawns, whose startup exceeded the 5 s default
+  // under full-suite load (this file passes in about 1 s on its own).
+  it(
+    'waits across threads for a later post and exits 124 after the fake one-minute deadline',
+    { timeout: 20_000 },
+    () => {
+      const replies = [
+        '{"text":"last seq 17","after":17,"hasEvents":false}',
+        '{"text":"thread t1 <UNTRUSTED_CONTENT>\\nAgent board thread title\\nLater\\n</UNTRUSTED_CONTENT>\\nnew idea\\nlast seq 18","after":17,"hasEvents":true}',
+        '{"text":"last seq 17","after":17,"hasEvents":false}',
+      ];
+      const fixture = shellFixture(replies);
+      try {
+        const result = spawnSync(
+          TEST_BASH!,
+          [path.join(fixture.root, 'forge.sh'), 'board', 'wait', 'claude', '--after', '0', '1'],
+          {
+            cwd: fixture.root,
+            encoding: 'utf8',
+            env: fixture.env,
+          },
+        );
+        expect(result.status, result.stderr).toBe(0);
+        expect(result.stdout).toBe(
+          'thread t1 <UNTRUSTED_CONTENT>\nAgent board thread title\nLater\n</UNTRUSTED_CONTENT>\nnew idea\nlast seq 18',
+        );
+        expect(fs.readFileSync(path.join(fixture.root, 'curl.log'), 'utf8')).toContain(
+          '--data-urlencode after=17',
+        );
 
-      fs.writeFileSync(path.join(fixture.root, 'curl.count'), '');
-      fs.writeFileSync(path.join(fixture.root, 'date.count'), '');
-      const timeout = spawnSync(
-        TEST_BASH!,
-        [path.join(fixture.root, 'forge.sh'), 'board', 'wait', 'claude', '1'],
-        {
-          cwd: fixture.root,
-          encoding: 'utf8',
-          env: { ...fixture.env, FAKE_TIMEOUT: '1' },
-        },
-      );
-      expect(timeout.status).toBe(124);
-    } finally {
-      fs.rmSync(fixture.root, { recursive: true, force: true });
-    }
-  });
+        fs.writeFileSync(path.join(fixture.root, 'curl.count'), '');
+        fs.writeFileSync(path.join(fixture.root, 'date.count'), '');
+        const timeout = spawnSync(
+          TEST_BASH!,
+          [path.join(fixture.root, 'forge.sh'), 'board', 'wait', 'claude', '1'],
+          {
+            cwd: fixture.root,
+            encoding: 'utf8',
+            env: { ...fixture.env, FAKE_TIMEOUT: '1' },
+          },
+        );
+        expect(timeout.status).toBe(124);
+      } finally {
+        fs.rmSync(fixture.root, { recursive: true, force: true });
+      }
+    },
+  );
 });

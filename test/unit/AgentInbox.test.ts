@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   AgentInbox,
   busTurnEndLine,
@@ -11,7 +11,15 @@ import {
 } from '../../src/agentMesh/bus/agentInbox';
 import { parseForgeInboundPrompt } from '../../src/agentMesh/bus/busContent';
 
-const tick = (ms = 20): Promise<void> => new Promise((r) => setTimeout(r, ms));
+/** Virtual-time flush: the inbox re-scans on its own `setTimeout` poll (the
+ *  `pollMs` constructor argument), so advancing a fake clock runs that poll and
+ *  drains the promise chains around it without spending real time. */
+const tick = async (ms = 20): Promise<void> => {
+  await vi.advanceTimersByTimeAsync(ms);
+};
+
+beforeEach(() => vi.useFakeTimers());
+afterEach(() => vi.useRealTimers());
 
 function host(overrides: Partial<InboxHost> = {}): InboxHost & {
   submitted: string[];

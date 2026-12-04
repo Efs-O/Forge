@@ -1144,7 +1144,9 @@ describe('routes', () => {
       // between the guard finishing and the message being accepted — the
       // exact window that made the pre-accept-only check a race.
       steerGuard: async () => {
-        await new Promise((resolve) => setTimeout(resolve, 0));
+        // A microtask yield instead of a 0 ms timer: the guard being
+        // asynchronous is all this test needs from it.
+        await Promise.resolve();
         return undefined;
       },
       // The backstop must carry the epoch the sender read, not drop it: that

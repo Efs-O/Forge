@@ -315,9 +315,12 @@ describe('AgentBoardPanel', () => {
     chats = [...chats, { id: 'new-chat', title: 'New chat', archived: false }];
     busEnabled = false;
     AgentBoardPanel.current!.refresh();
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(mocks.webview.postMessage).toHaveBeenLastCalledWith(
-      expect.objectContaining({ type: 'state', busEnabled: false }),
+    // The refresh posts its state asynchronously: wait for that post, not for
+    // a tick of the clock.
+    await vi.waitFor(() =>
+      expect(mocks.webview.postMessage).toHaveBeenLastCalledWith(
+        expect.objectContaining({ type: 'state', busEnabled: false }),
+      ),
     );
     busEnabled = true;
     await send({ type: 'post', threadId, body: 'Wake', to: 'closed-chat' });

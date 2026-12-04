@@ -168,6 +168,8 @@ describe('agent bus conversation targeting', () => {
 
     const startedAt = Date.now();
     const stop = stopForgeForSender(facade, 'codex', 'target-chat');
+    // kept: a deadline guard, not a sleep — the race resolves with `stop` as
+    // soon as it answers, and the 2 s arm only speaks when it does not.
     const outcome = await Promise.race([
       stop,
       new Promise((resolve) => setTimeout(() => resolve('STILL WAITING'), 2_000)),
@@ -375,7 +377,9 @@ describe('a --new without --model uses the configured default', () => {
         const id = `new-${++created}`;
         models.set(id, 'configured-default');
         activeConversationId = id;
-        await new Promise((resolve) => setTimeout(resolve, 10));
+        // A macrotask boundary instead of a 10 ms timer: it holds the create
+        // open across the event loop, which is all the overlap needs.
+        await new Promise((resolve) => setImmediate(resolve));
         return { id } as never;
       }),
       setConversationModel: vi.fn(async (id: string, model: string) => {
