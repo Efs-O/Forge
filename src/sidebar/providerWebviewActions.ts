@@ -8,7 +8,7 @@ import type { IBackendPool } from '../backend/BackendPool';
 import type { SlashCommandHandler } from './SlashCommandHandler';
 import type { SidebarPromptRouter } from './backgroundExitNotice';
 import type { UserQuestionService } from './UserQuestionService';
-import type { ForgeHostFacade } from './ForgeHostFacade';
+import type { HostActivity, HostConversations, HostSending } from './hostFacadeRoles';
 import type { HostToWebview } from './messageBridge';
 import { storeHistoryPanelSize } from './historyPanelSizeStore';
 import type { WebviewQueueState } from './evictionGate';
@@ -43,7 +43,7 @@ export interface ProviderWebviewCapabilities {
   cancelAgentAsk: (conversationId: string) => void;
   webviewQueue: WebviewQueueState;
   attachmentStore?: ChatAttachmentStore;
-  hostFacade: () => ForgeHostFacade;
+  hostFacade: () => HostConversations & HostSending & HostActivity;
   getRemoteStatus: () => { transports: string[]; paired: boolean };
   /** The Jobs panel bridge, or undefined when this window has no job store. */
   jobsBridge: () => JobsPanelBridge | undefined;

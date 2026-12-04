@@ -2,7 +2,7 @@
  * The wizard writes a one-shot global-state marker; activation consumes it and opens one chat.
  */
 import type { WizardExtra } from './wizardExtras';
-import type { ForgeHostFacade } from './ForgeHostFacade';
+import type { HostConversations, HostSending } from './hostFacadeRoles';
 
 /** The `globalState` key holding the one-shot marker. */
 export const PENDING_LOCAL_SETUP_KEY = 'forge.firstRun.pendingLocalSetup';
@@ -92,7 +92,7 @@ function markerExtras(marker: unknown): LocalSetupExtra[] | undefined {
  */
 export async function openPendingLocalSetup(
   state: SetupMemento,
-  host: Pick<ForgeHostFacade, 'createConversation' | 'send'>,
+  host: Pick<HostConversations, 'createConversation'> & Pick<HostSending, 'send'>,
 ): Promise<string | undefined> {
   const marker = state.get<unknown>(PENDING_LOCAL_SETUP_KEY);
   if (marker === undefined) return undefined;

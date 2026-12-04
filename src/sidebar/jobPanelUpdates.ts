@@ -12,7 +12,8 @@ import { isJobDefinitionName, type JobStore } from '../jobs/JobStore';
 import { buildJobsPanelSnapshot } from '../jobs/jobPanelSnapshot';
 import type { JobFile } from '../jobs/jobSchema';
 import { getLogger } from '../util/logger';
-import { ChatCapacityError, type ForgeHostFacade } from './ForgeHostFacade';
+import { ChatCapacityError } from './ForgeHostFacade';
+import type { HostConversations, HostSending } from './hostFacadeRoles';
 import type { HostToWebview } from './messageBridge';
 
 /** How long a burst of store writes has to settle before the panel re-reads. */
@@ -37,7 +38,7 @@ export interface JobsPanelBridgeDeps {
   store: JobStore;
   /** The sidebar's current view, or undefined once it is disposed. */
   getView: () => vscode.WebviewView | undefined;
-  hostFacade: () => ForgeHostFacade;
+  hostFacade: () => HostConversations & HostSending;
 }
 
 /** The panel this bridge is currently pushing to. */
