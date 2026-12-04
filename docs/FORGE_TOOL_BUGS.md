@@ -283,3 +283,12 @@ Entry shape (copy it, fill it, newest entry last):
 - Should: name the bulk form too. `git checkout-index -f -a` writes index content back over the working tree — exactly the "put a tracked path back the way git has it" the refusal asks for — and it left 33 staged renames intact.
 - Workaround: `git checkout-index -f -a`, 1.4 s, all 1,881 files restored, `git diff` clean, renames still staged.
 - Status: open
+
+## `shell` refuses a pure read of `~/.forge/` when the command is `Get-Item`/`stat`
+
+- Seen: 2026-12-04, Forge 0.17.243, chat 58dc2ed2
+- Tool: `shell`, `powershell -NoProfile -Command "$f=Get-Item -LiteralPath 'C:\Users\efso office\.forge\policy.yaml'; ...LastWriteTime..."` — and the same for `stat -c '%y' "$HOME/.forge/policy.yaml"`.
+- Did: both refused with `refuses to change Forge's own files ... (deny list)`. Neither command writes; they only read a timestamp, which is exactly what the guard's own message says is allowed ("Reading them with `read_file`, or with the shell (`rg`), is allowed").
+- Should: allow read-only stat/LastWriteTime reads, or say so in the refusal. The practical loss: the owner asked whether a file's displayed mtime was a timezone bug, and only Git Bash's `ls` rendering was reachable — Windows' own `LastWriteTime` could not be read to cross-check it, so the answer stayed unverified.
+- Workaround: `ls -la --time-style=full-iso "$HOME/.forge/" | rg policy.yaml` (accepted). It prints an explicit `+0200`, but it is still one source, not two.
+- Status: open
