@@ -53,11 +53,12 @@ describe('CloudRelayForward', () => {
           logLine: (line) => log.info(line),
         }),
     });
+    const started = relay;
     // real socket: the relay binds its own port asynchronously, so wait for the
     // bind to land rather than counting 1 ms attempts and giving up silently.
     return vi.waitFor(
       () => {
-        const port = relay.boundAddress()?.port;
+        const port = started.boundAddress()?.port;
         if (!port) throw new Error('relay did not bind');
         return port;
       },
