@@ -2,7 +2,7 @@ import { createTestToolRegistry } from '../support/testToolRegistry';
 import { describe, expect, it } from 'vitest';
 import { IndexManager } from '../../src/search/IndexManager';
 import { makeSearchCodebaseTool } from '../../src/tools/semanticSearchTool';
-import { ToolRegistry, type ToolPermission } from '../../src/tools/ToolRegistry';
+import type { ToolPermission } from '../../src/tools/ToolRegistry';
 import type { EmbeddingBackend } from '../../src/backend/EmbeddingBackend';
 import type { ForgeConfig } from '../../src/config/types';
 

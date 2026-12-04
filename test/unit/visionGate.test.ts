@@ -1,6 +1,5 @@
 import { createTestToolRegistry } from '../support/testToolRegistry';
 import { describe, it, expect } from 'vitest';
-import { ToolRegistry } from '../../src/tools/ToolRegistry';
 import { buildVisionRefusals, visionGatedNames } from '../../src/sidebar/turn/visionGate';
 
 function def(name: string) {

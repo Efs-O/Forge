@@ -4,7 +4,6 @@ import type { ChatMessage, ToolCall } from '../../src/llm/types';
 import { ToolLoopDetectedError, ToolLoopGuard } from '../../src/agent/ToolLoopGuard';
 import {
   ALL_TOOL_PERMISSIONS,
-  ToolRegistry,
   type RegisteredTool,
 } from '../../src/tools/ToolRegistry';
 import { isMutatingTool, READ_ONLY_PERMISSIONS } from '../../src/tools/toolContract';

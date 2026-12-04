@@ -23,7 +23,6 @@ import type { ForgeConfig, ModelConfig } from '../../src/config/types';
 
 const HOME = 'http://192.0.2.10:8798';
 const AWAY = 'http://100.64.0.10:8798';
-const HOME_HOST = 'http://192.0.2.10';
 const AWAY_HOST = 'http://100.64.0.10';
 
 /** One desktop's behaviour, per address: whether `GET /models` says it is a Forge

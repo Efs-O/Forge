@@ -1,5 +1,4 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { ForgeHostFacade } from '../../src/sidebar/ForgeHostFacade';
 import type { RemoteCommandContext } from '../../src/remote/RemoteCommandHandler';
 import { FakeRemoteChannel } from '../support/FakeRemoteChannel';
 import { handleRemoteSettingsCommand } from '../../src/remote/remoteSettingsCommands';
