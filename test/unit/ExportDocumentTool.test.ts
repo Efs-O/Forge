@@ -20,6 +20,8 @@ import { ownerOnlySetFor } from '../../src/tools/ownerPaths';
 import { applyOwnerOnlyWriteGuard } from '../../src/tools/ownerPathsWriteGuard';
 import type { ForgeConfig } from '../../src/config/types';
 
+/* eslint-disable no-control-regex -- the raw-zip scans name NUL so a part name cannot run past the entry that ends in one. */
+
 const root = vscode.workspace.workspaceFolders![0]!.uri.fsPath;
 const copy = (fixture: string, name: string) =>
   fs.copyFileSync(

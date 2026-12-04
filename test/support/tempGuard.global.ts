@@ -39,6 +39,7 @@ function sweepDeadRuns(base: string): void {
     } catch (error) {
       // An orphan from that run still holds a file. It is not this run's folder,
       // so name it and go on rather than failing every run until it is found.
+      // eslint-disable-next-line no-console -- a global teardown has no test to fail, so the log is its channel.
       console.warn(`tempGuard: could not remove ${dir} (${(error as Error).message})`);
     }
   }
@@ -70,6 +71,7 @@ export default async function setup(project: TestProject): Promise<() => void> {
     } catch (error) {
       const code = (error as NodeJS.ErrnoException).code;
       if (code !== 'EBUSY' && code !== 'EPERM') throw error;
+      // eslint-disable-next-line no-console -- a global teardown has no test to fail, so the log is its channel.
       console.warn(`tempGuard: could not remove ${runDir} (${(error as Error).message})`);
     }
   };

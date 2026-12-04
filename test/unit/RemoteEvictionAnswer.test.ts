@@ -41,6 +41,7 @@ describe('RemoteRuntime.blocksConversationEviction', () => {
     const remote = runtime();
     await remote.applyConfig({} as ForgeConfig);
     expect(remote.blocksConversationEviction('c1')).toBe(false);
-    remote.dispose();
+    // void: dispose() has nothing left to assert; the runtime is being thrown away.
+    void remote.dispose();
   });
 });

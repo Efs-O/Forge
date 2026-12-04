@@ -220,7 +220,8 @@ describe('open conversations persistence', () => {
     const held = holdUpdate(store, OPEN_CONVERSATIONS_KEY_V2);
     const loaded = loadSidebarSession(held.memento, archive);
 
-    saveSidebarSession(held.memento, loaded, archive);
+    // void: no assertion reads this promise; the awaited wait below settles the write.
+    void saveSidebarSession(held.memento, loaded, archive);
     await held.waitForHold();
 
     expect(fs.existsSync(body(directory, 'first'))).toBe(true);
@@ -257,12 +258,14 @@ describe('open conversations persistence', () => {
     const current = sidebar([chat('active', 'first'), chat('other', 'second', 2)]);
     const store: Record<string, unknown> = {};
     const memento = makeMemento(store);
-    saveSidebarSession(memento, current, archive);
+    // void: no assertion reads this promise; the awaited wait below settles the write.
+    void saveSidebarSession(memento, current, archive);
     await settle();
 
     const write = vi.spyOn(atomicWrites, 'writeFileAtomicSync');
     current.conversations[0]!.messages.push({ role: 'assistant', content: 'tool round result' });
-    saveSidebarSession(memento, current, archive, 'active');
+    // void: no assertion reads this promise; the awaited wait below settles the write.
+    void saveSidebarSession(memento, current, archive, 'active');
     await settle();
 
     expect(write).toHaveBeenCalledTimes(1);
@@ -270,7 +273,8 @@ describe('open conversations persistence', () => {
     expect((store[OPEN_CONVERSATIONS_KEY_V2] as { inline: unknown[] }).inline).toEqual([]);
 
     write.mockClear();
-    saveSidebarSession(memento, current, archive);
+    // void: no assertion reads this promise; the awaited wait below settles the write.
+    void saveSidebarSession(memento, current, archive);
     await settle();
     expect(write).not.toHaveBeenCalled();
   });
@@ -289,7 +293,8 @@ describe('open conversations persistence', () => {
       },
     );
 
-    saveSidebarSession(makeMemento(store), current, archive);
+    // void: no assertion reads this promise; the awaited wait below settles the write.
+    void saveSidebarSession(makeMemento(store), current, archive);
     await settle();
 
     expect(fs.existsSync(body(directory, 'failed'))).toBe(false);
@@ -384,7 +389,8 @@ describe('open conversations persistence', () => {
     current.conversations[1]!.keep_open = false;
     const store: Record<string, unknown> = {};
     const memento = makeMemento(store);
-    saveSidebarSession(memento, current, archive);
+    // void: no assertion reads this promise; the awaited wait below settles the write.
+    void saveSidebarSession(memento, current, archive);
     await settle();
 
     const reloaded = loadSidebarSession(makeMemento(store), archiveFor(directory));
@@ -400,7 +406,8 @@ describe('open conversations persistence', () => {
 
     const held = holdUpdate(store, OPEN_CONVERSATIONS_KEY_V2);
     current.conversations = [current.conversations[0]!];
-    saveSidebarSession(held.memento, current, archive);
+    // void: no assertion reads this promise; the awaited wait below settles the write.
+    void saveSidebarSession(held.memento, current, archive);
     await held.waitForHold();
     expect(fs.existsSync(body(directory, 'remove'))).toBe(true);
 
@@ -441,7 +448,8 @@ describe('open conversations persistence', () => {
     const loaded = loadSidebarSession(memento, archive);
     expect(loaded.conversations.map((conversation) => conversation.id)).toEqual(['keep']);
 
-    saveSidebarSession(memento, loaded, archive);
+    // void: no assertion reads this promise; the awaited wait below settles the write.
+    void saveSidebarSession(memento, loaded, archive);
     await settle();
     expect(fs.existsSync(body(directory, 'orphan'))).toBe(false);
     expect(fs.existsSync(body(directory, 'keep'))).toBe(true);
@@ -456,13 +464,15 @@ describe('open conversations persistence', () => {
     current.activeConversationId = 'active';
     const store: Record<string, unknown> = {};
     const memento = makeMemento(store);
-    saveSidebarSession(memento, current, archive);
+    // void: no assertion reads this promise; the awaited wait below settles the write.
+    void saveSidebarSession(memento, current, archive);
     await settle();
 
     const held = holdUpdate(store, OPEN_CONVERSATIONS_KEY_V2);
     current.conversations = [current.conversations[1]!];
     current.history = [moving];
-    saveSidebarSession(held.memento, current, archive);
+    // void: no assertion reads this promise; the awaited wait below settles the write.
+    void saveSidebarSession(held.memento, current, archive);
     await held.waitForHold();
 
     const historyBody = path.join(directory, 'history', 'moving.json');
@@ -503,7 +513,8 @@ describe('open conversations persistence', () => {
     ]);
     expect(loaded.activeConversationId).toBe('existing');
 
-    saveSidebarSession(memento, loaded, archive);
+    // void: no assertion reads this promise; the awaited wait below settles the write.
+    void saveSidebarSession(memento, loaded, archive);
     await settle();
     expect(fs.existsSync(body(directory, 'from-old-build'))).toBe(true);
     expect((store[OPEN_CONVERSATIONS_KEY_V2] as { order: string[] }).order).toEqual([
@@ -537,7 +548,8 @@ describe('open conversations persistence', () => {
     expect(loaded.conversations).toHaveLength(1);
     expect(loaded.conversations[0]!.updatedAt).toBe(9);
 
-    saveSidebarSession(memento, loaded, archive);
+    // void: no assertion reads this promise; the awaited wait below settles the write.
+    void saveSidebarSession(memento, loaded, archive);
     await settle();
     const onDisk = JSON.parse(fs.readFileSync(body(directory, 'shared'), 'utf8')) as {
       updatedAt: number;
@@ -548,7 +560,8 @@ describe('open conversations persistence', () => {
   it('keeps open and history bodies inline when no workspace storage directory exists', async () => {
     const current = sidebar([chat('open', 'open body')], [chat('history', 'history body', 2)]);
     const store: Record<string, unknown> = {};
-    saveSidebarSession(makeMemento(store), current);
+    // void: no assertion reads this promise; the awaited wait below settles the write.
+    void saveSidebarSession(makeMemento(store), current);
     await settle();
 
     const v2 = store[OPEN_CONVERSATIONS_KEY_V2] as {

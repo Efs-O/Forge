@@ -154,7 +154,7 @@ describe('tool names in model-facing text', () => {
     for (const match of source.matchAll(/^\s*([a-z][a-z0-9]+(?:_[a-z0-9]+)+)\s*:/gm)) {
       declaredNames.add(match[1]!);
     }
-    for (const match of source.matchAll(/['\"]([a-z][a-z0-9]+(?:_[a-z0-9]+)+)['\"]/g)) {
+    for (const match of source.matchAll(/['"]([a-z][a-z0-9]+(?:_[a-z0-9]+)+)['"]/g)) {
       declaredNames.add(match[1]!);
     }
   }

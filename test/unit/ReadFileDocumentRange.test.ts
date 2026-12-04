@@ -4,9 +4,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // Same workspace-root mock as `ReadFileLineCount.test.ts`: `resolveWorkspacePath`
 // needs a workspace folder, and the temp folder is where the target files go.
-vi.mock('vscode', () => ({
+vi.mock('vscode', async () => ({
   workspace: {
-    workspaceFolders: [{ uri: { fsPath: require('os').tmpdir() } }],
+    // await import: the factory runs before this file's own imports are initialized.
+    workspaceFolders: [{ uri: { fsPath: (await import('os')).tmpdir() } }],
   },
 }));
 

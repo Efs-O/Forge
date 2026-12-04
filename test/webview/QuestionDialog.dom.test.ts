@@ -103,7 +103,9 @@ describe('QuestionDialog', () => {
 
     const note = container.querySelector<HTMLTextAreaElement>('.question-note')!;
     act(() => note.focus());
-    act(() => note.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+    act(() => {
+      note.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    });
     expect(document.activeElement).toBe(panel);
     expect(onSkip).not.toHaveBeenCalled();
   });
@@ -227,9 +229,13 @@ describe('QuestionDialog', () => {
     const answer = container.querySelector<HTMLButtonElement>('.question-answer')!;
     expect(answer.disabled).toBe(true);
     const panel = container.querySelector<HTMLElement>('[role="dialog"]')!;
-    act(() => panel.dispatchEvent(new KeyboardEvent('keydown', { key: '1', bubbles: true })));
+    act(() => {
+      panel.dispatchEvent(new KeyboardEvent('keydown', { key: '1', bubbles: true }));
+    });
     expect(container.querySelector('.question-option')?.getAttribute('aria-checked')).toBe('true');
-    act(() => panel.dispatchEvent(new KeyboardEvent('keydown', { key: '1', bubbles: true })));
+    act(() => {
+      panel.dispatchEvent(new KeyboardEvent('keydown', { key: '1', bubbles: true }));
+    });
     expect(container.querySelector('.question-option')?.getAttribute('aria-checked')).toBe('false');
     act(() => container.querySelector<HTMLButtonElement>('.question-write-link')!.click());
     const note = container.querySelector<HTMLTextAreaElement>('.question-note')!;
@@ -255,15 +261,15 @@ describe('QuestionDialog', () => {
     expect(next().textContent).toBe('Next');
     const firstTab = container.querySelector<HTMLButtonElement>('#question-tab-0')!;
     act(() => firstTab.focus());
-    act(() =>
-      firstTab.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })),
-    );
+    act(() => {
+      firstTab.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    });
     expect(document.activeElement).toBe(container.querySelector('#question-tab-1'));
-    act(() =>
+    act(() => {
       container
         .querySelector<HTMLButtonElement>('#question-tab-1')!
-        .dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true })),
-    );
+        .dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
+    });
     expect(document.activeElement).toBe(container.querySelector('#question-tab-0'));
     act(() => next().click());
     expect(container.querySelector('.question-prompt')?.textContent).toBe('Enable cache?');
@@ -327,13 +333,15 @@ describe('QuestionDialog', () => {
     const { onAnswer } = render([{ prompt: 'Your answer?', multiSelect: false, options: [] }]);
     const note = container.querySelector<HTMLTextAreaElement>('.question-note')!;
     act(() => type(note, 'A written answer'));
-    act(() =>
+    act(() => {
       note.dispatchEvent(
         new KeyboardEvent('keydown', { key: 'Enter', shiftKey: true, bubbles: true }),
-      ),
-    );
+      );
+    });
     expect(onAnswer).not.toHaveBeenCalled();
-    act(() => note.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
+    act(() => {
+      note.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    });
     expect(onAnswer).toHaveBeenCalledWith({ answers: [{ picks: [], note: 'A written answer' }] });
   });
 });

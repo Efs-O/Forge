@@ -328,6 +328,7 @@ describe('remote owner commands', () => {
     let sink: { requested: (e: never) => void; resolved: (e: never) => void } | undefined;
     // The chain is what ties an approval back to the remote request that caused
     // it; filled in once the prompt below has been admitted.
+    // eslint-disable-next-line prefer-const -- the sink closure reads this before the assignment below, which is the order the test pins.
     let chainRequestId: string | undefined;
     const { channel, controller, forgeHost, auth } = await ownerController({
       addApprovalSink: (registered: never) => {

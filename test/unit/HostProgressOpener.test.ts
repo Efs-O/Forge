@@ -130,6 +130,7 @@ describe('HostProgressOpener', () => {
       maxMessageChars: 3_900,
       editIntervalMs: 0,
     });
+    // eslint-disable-next-line prefer-const -- HostProgressOpener's target() reads this before the assignment below, which is the order the test pins.
     let chatId: string | undefined;
     const opener = new HostProgressOpener({
       channel,
@@ -160,6 +161,7 @@ describe('HostProgressOpener', () => {
       maxMessageChars: 3_900,
       editIntervalMs: 0,
     });
+    // eslint-disable-next-line prefer-const -- HostProgressOpener's target() reads this before the assignment below, which is the order the test pins.
     let chatId: string | undefined;
     const opener = new HostProgressOpener({
       channel,

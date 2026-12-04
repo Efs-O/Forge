@@ -56,7 +56,7 @@ describe('a for loop over Forge own files', () => {
     // braces and escaped quotes).
     const verbatim = `for pair in "1ffa4944:" "65fe80e8:agentReplyBatch" "c0e73c85:CODING_TIPS" "f7fdf4dc:DesktopRefreshWrite"; do
   c=\${pair%%:*}; pat=\${pair#*:}
-  F=$(ls ~/.forge/sessions/ | grep -i "^\$c")
+  F=$(ls ~/.forge/sessions/ | grep -i "^$c")
   echo "=== chat $c pattern '$pat' ==="
   if [ -z "$pat" ]; then
     grep -o '"name":"edit_file","input":{[^}]\\{0,160\\}' ~/.forge/sessions/$F 2>/dev/null | head -3

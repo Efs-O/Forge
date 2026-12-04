@@ -301,7 +301,9 @@ describe('sessions panel — overlay contract', () => {
 
     // Without this the press would both dismiss here and toggle there, so the
     // panel would close and reopen on one click.
-    act(() => toggle.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })));
+    act(() => {
+      toggle.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+    });
     expect(onDismiss).not.toHaveBeenCalled();
     toggle.remove();
   });

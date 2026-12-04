@@ -7,12 +7,14 @@ import type { ChatMessage } from '../../src/llm/types';
 // be in place before SessionLogger is imported.
 // Created inside vi.hoisted so the directory exists before SessionLogger's
 // module body computes SESSIONS_DIR from os.homedir().
+/* eslint-disable @typescript-eslint/no-require-imports -- vi.hoisted() runs before this file's imports are initialized, so only require() is available inside it. */
 const { fakeHome } = vi.hoisted(() => {
   const nodeFs = require('fs') as typeof import('fs');
   const nodeOs = require('os') as typeof import('os');
   const nodePath = require('path') as typeof import('path');
   return { fakeHome: { dir: nodeFs.mkdtempSync(nodePath.join(nodeOs.tmpdir(), 'forge-slog-')) } };
 });
+/* eslint-enable @typescript-eslint/no-require-imports */
 vi.mock('os', async (importOriginal) => {
   const actual = await importOriginal<typeof import('os')>();
   return { ...actual, default: actual, homedir: () => fakeHome.dir };

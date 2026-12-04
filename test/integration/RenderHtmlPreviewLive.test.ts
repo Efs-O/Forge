@@ -319,7 +319,7 @@ describe('render_html_to_image preview against real Chrome', () => {
       result = await preview(
         '<script>(async()=>{const a=await navigator.gpu.requestAdapter();' +
           'if(!a){console.log("no-adapter");return}const d=await a.requestDevice();' +
-          'd.createShaderModule({code:"@compute @workgroup_size(1)\\nfn main() {\\n let x: f32 = \\\"bad\\\";\\n}"});' +
+          'd.createShaderModule({code:"@compute @workgroup_size(1)\\nfn main() {\\n let x: f32 = \\"bad\\";\\n}"});' +
           '})();</script>',
         { wait_ms: 1_000, width: 300, height: 200 },
       );

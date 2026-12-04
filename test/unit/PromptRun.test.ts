@@ -10,8 +10,16 @@
 
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import type { ChatCompletionRequest } from '../../src/llm/types';
+import type { StreamHandlers } from '../../src/llm/OpenAIClient';
 import type { ForgeConfig } from '../../src/config/types';
 import type { IBackendPool } from '../../src/backend/BackendPool';
+
+/** The callbacks these fakes drive. `onDone` takes the finish reason optionally
+ * because a fake that ends a stream cleanly calls it with nothing. */
+type FakeStreamHandlers = Pick<StreamHandlers, 'onToken'> & {
+  onReasoning: NonNullable<StreamHandlers['onReasoning']>;
+  onDone: (finishReason?: string | null) => void;
+};
 
 const { streamModelChatCompletion } = vi.hoisted(() => ({
   streamModelChatCompletion: vi.fn(),
@@ -100,7 +108,12 @@ const ctx = (): PromptRunContext => ({
 beforeEach(() => {
   reply = 'ok';
   streamModelChatCompletion.mockImplementation(
-    (_url: string, request: ChatCompletionRequest, _model: unknown, handlers: any) => {
+    (
+      _url: string,
+      request: ChatCompletionRequest,
+      _model: unknown,
+      handlers: FakeStreamHandlers,
+    ) => {
       sent = request;
       handlers.onToken(reply);
       handlers.onDone();
@@ -238,7 +251,7 @@ describe('runPromptToMarkdown options', () => {
         u: string,
         request: ChatCompletionRequest,
         _m: unknown,
-        handlers: any,
+        handlers: FakeStreamHandlers,
         _s: unknown,
         k?: string,
       ) => {
@@ -284,7 +297,7 @@ describe('runPromptToMarkdown options', () => {
 
   it('gives a thinking model with no reasoning reserve its own output cap', async () => {
     streamModelChatCompletion.mockImplementation(
-      (_u: string, request: ChatCompletionRequest, _m: unknown, handlers: any) => {
+      (_u: string, request: ChatCompletionRequest, _m: unknown, handlers: FakeStreamHandlers) => {
         sent = request;
         handlers.onToken('summary');
         handlers.onDone('stop');
@@ -423,7 +436,7 @@ describe('runPromptToMarkdown options', () => {
 
   it('names the budget when a reply is all thinking and no answer', async () => {
     streamModelChatCompletion.mockImplementation(
-      (_u: string, request: ChatCompletionRequest, _m: unknown, handlers: any) => {
+      (_u: string, request: ChatCompletionRequest, _m: unknown, handlers: FakeStreamHandlers) => {
         sent = request;
         handlers.onReasoning('thinking '.repeat(100));
         handlers.onDone('length');
@@ -437,7 +450,7 @@ describe('runPromptToMarkdown options', () => {
 
   it('rejects nonempty prose stopped at length when the caller requires a complete result', async () => {
     streamModelChatCompletion.mockImplementation(
-      (_u: string, _request: ChatCompletionRequest, _m: unknown, handlers: any) => {
+      (_u: string, _request: ChatCompletionRequest, _m: unknown, handlers: FakeStreamHandlers) => {
         handlers.onToken('partial but plausible summary');
         handlers.onDone('length');
       },
@@ -450,7 +463,7 @@ describe('runPromptToMarkdown options', () => {
 
   it('attaches the cut-off text only for a caller that opts in', async () => {
     streamModelChatCompletion.mockImplementation(
-      (_u: string, _request: ChatCompletionRequest, _m: unknown, handlers: any) => {
+      (_u: string, _request: ChatCompletionRequest, _m: unknown, handlers: FakeStreamHandlers) => {
         handlers.onToken('<think>planning</think>Goal: partial');
         handlers.onDone('length');
       },

@@ -16,6 +16,8 @@ import {
   lazyGroupMembers,
 } from '../support/stateStores';
 
+/* eslint-disable no-console -- this test exists to print the SURFACE_* measurements to the CI log. */
+
 const ALL_PERMISSIONS = new Set(ALL_TOOL_PERMISSIONS);
 
 /**

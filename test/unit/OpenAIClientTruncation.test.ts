@@ -128,7 +128,7 @@ describe('OpenAIClient truncation handling', () => {
               {
                 index: 0,
                 id: 'call-1',
-                function: { name: 'read_file', arguments: '{\"path\":\"a' },
+                function: { name: 'read_file', arguments: '{"path":"a' },
               },
             ],
           }),

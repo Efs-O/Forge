@@ -32,7 +32,7 @@ describe('neutralizeMediaMarkers', () => {
     expect(wire).not.toContain(RANDOM);
     expect(wire).not.toContain(LEGACY);
     expect(out[0]?.content).toBe(
-      `{"media_marker":"<__media​_Wzm8X40uj5dnDZkjB7xftebaQrK7IJj9__>"}`,
+      '{"media_marker":"<__media\u200b_Wzm8X40uj5dnDZkjB7xftebaQrK7IJj9__>"}',
     );
     // The original transcript is not mutated.
     expect(messages[0]?.content).toContain(RANDOM);

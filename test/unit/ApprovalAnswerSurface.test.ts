@@ -99,7 +99,8 @@ describe('who may answer an approval card', () => {
 
   it('records a sidebar answer as the sidebar, never as an unnamed owner', () => {
     const h = rig();
-    h.service.request('shell', 'rm the log', true, 'chat-A');
+    // void: that promise settles when the card below is answered, not before.
+    void h.service.request('shell', 'rm the log', true, 'chat-A');
     const card = h.card();
     h.setActive('chat-A');
     h.answerFromSidebar(card.id, 'approve');
@@ -109,10 +110,12 @@ describe('who may answer an approval card', () => {
 
   it('records a Telegram button as telegram and a spoken answer as voice', () => {
     const h = rig();
-    h.service.request('shell', 'rm the log', true, 'chat-A');
+    // void: that promise settles when the card below is answered, not before.
+    void h.service.request('shell', 'rm the log', true, 'chat-A');
     const first = h.card();
     h.service.resolve(first.id, 'approve', 'telegram');
-    h.service.request('shell', 'rm the cache', true, 'chat-A');
+    // void: that promise settles when the card below is answered, not before.
+    void h.service.request('shell', 'rm the cache', true, 'chat-A');
     const second = h.posted.filter((item) => item.type === 'confirmRequest').at(-1)!;
     if (second.type !== 'confirmRequest') throw new Error('no second card');
     h.service.resolve(second.id, 'decline', 'voice');
@@ -137,7 +140,8 @@ describe('who may answer an approval card', () => {
   it('still lets a card with no chat be answered from the sidebar', () => {
     const h = rig();
     h.setActive('chat-A');
-    h.service.request('shell', 'rm the log', true);
+    // void: that promise settles when the card below is answered, not before.
+    void h.service.request('shell', 'rm the log', true);
     const card = h.card();
     h.answerFromSidebar(card.id, 'approve');
     expect(h.rows[0]?.answered_by).toBe('webview');

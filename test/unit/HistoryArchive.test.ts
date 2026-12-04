@@ -92,7 +92,8 @@ describe('HistoryArchive', () => {
     const loaded = loadSidebarSession(memento, archive);
     expect(loaded.history.map((conversation) => conversation.id)).toEqual(['old']);
 
-    saveSidebarSession(memento, loaded, archive);
+    // void: no assertion reads this promise; the awaited wait below settles the write.
+    void saveSidebarSession(memento, loaded, archive);
     await settle();
     expect((store[SESSION_KEY_V1] as { history?: unknown }).history).toBeUndefined();
     expect(JSON.parse(fs.readFileSync(bodyPath(file, 'old'), 'utf8'))).toMatchObject({
@@ -129,7 +130,8 @@ describe('HistoryArchive', () => {
     history[0]!.retention_activity_at = 456;
     history[0]!.keep_open = true;
     const current = session(history);
-    saveSidebarSession(makeMemento({}), current, archive);
+    // void: no assertion reads this promise; the save's synchronous effect is what is checked.
+    void saveSidebarSession(makeMemento({}), current, archive);
     expect(current.history).toHaveLength(40);
     expect(current.history.some((conversation) => conversation.id === 'c0')).toBe(false);
     expect(archive.overflow.list().map((row) => row.id)).toEqual(['c0']);
@@ -143,16 +145,19 @@ describe('HistoryArchive', () => {
   it('does not rewrite history bodies during an unchanged tool round', () => {
     const archive = new HistoryArchive(file);
     const current = session([conv('a', 'x')]);
-    saveSidebarSession(makeMemento({}), current, archive);
+    // void: no assertion reads this promise; the save's synchronous effect is what is checked.
+    void saveSidebarSession(makeMemento({}), current, archive);
     const body = bodyPath(file, 'a');
     fs.writeFileSync(body, 'sentinel');
 
     current.conversations[0]!.messages.push({ role: 'assistant', content: 'a tool round' });
-    saveSidebarSession(makeMemento({}), current, archive);
+    // void: no assertion reads this promise; the save's synchronous effect is what is checked.
+    void saveSidebarSession(makeMemento({}), current, archive);
     expect(fs.readFileSync(body, 'utf8')).toBe('sentinel');
 
     current.history.unshift(conv('b', 'closed tab', 2));
-    saveSidebarSession(makeMemento({}), current, archive);
+    // void: no assertion reads this promise; the save's synchronous effect is what is checked.
+    void saveSidebarSession(makeMemento({}), current, archive);
     expect(fs.readFileSync(bodyPath(file, 'b'), 'utf8')).not.toBe('sentinel');
   });
 
@@ -160,12 +165,14 @@ describe('HistoryArchive', () => {
     const write = vi.spyOn(atomicWrites, 'writeFileAtomicSync');
     const archive = new HistoryArchive(file);
     const current = session([conv('a', 'first')]);
-    saveSidebarSession(makeMemento({}), current, archive);
+    // void: no assertion reads this promise; the save's synchronous effect is what is checked.
+    void saveSidebarSession(makeMemento({}), current, archive);
     const firstBody = fs.readFileSync(bodyPath(file, 'a'), 'utf8');
 
     write.mockClear();
     current.history.unshift(conv('b', 'second', 2));
-    saveSidebarSession(makeMemento({}), current, archive);
+    // void: no assertion reads this promise; the save's synchronous effect is what is checked.
+    void saveSidebarSession(makeMemento({}), current, archive);
     expect(write).toHaveBeenCalledTimes(1);
     expect(write.mock.calls[0]?.[0]).toBe(bodyPath(file, 'b'));
     expect(fs.readdirSync(bodyDir(file)).sort()).toEqual(['a.json', 'b.json']);
@@ -193,13 +200,15 @@ describe('HistoryArchive', () => {
       conv('remove', 'two', 2),
       conv('stay', 'three', 3),
     ]);
-    saveSidebarSession(memento, current, archive);
+    // void: no assertion reads this promise; the awaited wait below settles the write.
+    void saveSidebarSession(memento, current, archive);
     await settle();
 
     current.history = current.history.filter((conversation) => conversation.id !== 'remove');
     updates.length = 0;
     write.mockClear();
-    saveSidebarSession(memento, current, archive);
+    // void: no assertion reads this promise; the save's synchronous effect is what is checked.
+    void saveSidebarSession(memento, current, archive);
     expect(write).not.toHaveBeenCalled();
     expect(fs.existsSync(bodyPath(file, 'remove'))).toBe(true);
     expect(updates).toEqual([]);
@@ -217,7 +226,8 @@ describe('HistoryArchive', () => {
       conv('restored', 'two', 2),
       conv('stay', 'three', 3),
     ]);
-    saveSidebarSession(makeMemento({}), initial, original);
+    // void: no assertion reads this promise; the awaited wait below settles the write.
+    void saveSidebarSession(makeMemento({}), initial, original);
     await settle();
 
     const open: SidebarRuntime = {
@@ -234,7 +244,8 @@ describe('HistoryArchive', () => {
       recovered.conversations.filter((conversation) => conversation.id === 'restored'),
     ).toHaveLength(1);
     expect(recovered.history.some((conversation) => conversation.id === 'restored')).toBe(false);
-    saveSidebarSession(makeMemento(crashStore), recovered, freshArchive);
+    // void: no assertion reads this promise; the awaited wait below settles the write.
+    void saveSidebarSession(makeMemento(crashStore), recovered, freshArchive);
     await settle();
     expect(fs.existsSync(bodyPath(file, 'restored'))).toBe(false);
   });
@@ -243,7 +254,12 @@ describe('HistoryArchive', () => {
     const error = vi.spyOn(getLogger(), 'error');
     fs.mkdirSync(bodyPath(file, 'keep'), { recursive: true });
     const store: Record<string, unknown> = {};
-    saveSidebarSession(makeMemento(store), session([conv('keep', 'me')]), new HistoryArchive(file));
+    // void: no assertion reads this promise; the awaited wait below settles the write.
+    void saveSidebarSession(
+      makeMemento(store),
+      session([conv('keep', 'me')]),
+      new HistoryArchive(file),
+    );
     await settle();
     expect(
       (store[OPEN_CONVERSATIONS_KEY_V2] as { inline: Array<{ id: string }> }).inline.map(
@@ -333,7 +349,8 @@ describe('HistoryArchive', () => {
   it('loads archive bodies when a non-empty memento history wins and seeds written signatures', async () => {
     const archive = new HistoryArchive(file);
     const diskHistory = [conv('already-written', 'disk', 4), conv('orphan', 'disk orphan', 3)];
-    saveSidebarSession(makeMemento({}), session(diskHistory), archive);
+    // void: no assertion reads this promise; the save's synchronous effect is what is checked.
+    void saveSidebarSession(makeMemento({}), session(diskHistory), archive);
     const winningStore: Record<string, unknown> = {
       [SESSION_KEY_V1]: runtimeToPersisted(session([conv('already-written', 'memento', 4)])),
     };
@@ -344,7 +361,8 @@ describe('HistoryArchive', () => {
       'memento',
     ]);
     fs.writeFileSync(bodyPath(file, 'already-written'), 'sentinel');
-    saveSidebarSession(makeMemento(winningStore), loaded, loadedArchive);
+    // void: no assertion reads this promise; the awaited wait below settles the write.
+    void saveSidebarSession(makeMemento(winningStore), loaded, loadedArchive);
     await settle();
     expect(fs.readFileSync(bodyPath(file, 'already-written'), 'utf8')).toBe('sentinel');
     expect(fs.existsSync(bodyPath(file, 'orphan'))).toBe(false);
@@ -366,7 +384,8 @@ describe('HistoryArchive', () => {
 
   it('an empty memento history does not erase the file archive', () => {
     const memento = makeMemento({});
-    saveSidebarSession(memento, session([conv('kept', 'x')]), new HistoryArchive(file));
+    // void: no assertion reads this promise; the save's synchronous effect is what is checked.
+    void saveSidebarSession(memento, session([conv('kept', 'x')]), new HistoryArchive(file));
     const store: Record<string, unknown> = {
       [SESSION_KEY_V1]: runtimeToPersisted(session([])),
     };

@@ -570,7 +570,8 @@ describe('ConversationTabs.setModelById', () => {
     expect(addressed.refreshUi).toHaveBeenCalledOnce();
 
     const picked = harness({ tabs: ['12b', '12b'] });
-    picked.tabs.pinModel('27b');
+    // void: no assertion reads this promise; the awaited wait below settles the write.
+    void picked.tabs.pinModel('27b');
     await flush();
     expect(picked.refreshUi).toHaveBeenCalledOnce();
   });
@@ -580,7 +581,8 @@ describe('ConversationTabs.pinModel VRAM release', () => {
   it('frees the outgoing local model when the tab switches away from it', async () => {
     const { tabs, release, posted } = harness();
 
-    tabs.pinModel('27b');
+    // void: no assertion reads this promise; the awaited wait below settles the write.
+    void tabs.pinModel('27b');
     await flush();
 
     // Without this the pool kept the 12B resident and spawned a second
@@ -592,7 +594,8 @@ describe('ConversationTabs.pinModel VRAM release', () => {
   it('keeps the model loaded while another tab still has it pinned', async () => {
     const { tabs, release } = harness({ tabs: ['12b', '12b'] });
 
-    tabs.pinModel('27b');
+    // void: no assertion reads this promise; the awaited wait below settles the write.
+    void tabs.pinModel('27b');
     await flush();
 
     expect(release).not.toHaveBeenCalled();
@@ -601,7 +604,8 @@ describe('ConversationTabs.pinModel VRAM release', () => {
   it('does not stop a backend mid-stream', async () => {
     const { tabs, release, posted } = harness({ streamingIds: ['tab0'] });
 
-    tabs.pinModel('27b');
+    // void: no assertion reads this promise; the awaited wait below settles the write.
+    void tabs.pinModel('27b');
     await flush();
 
     expect(release).not.toHaveBeenCalled();
@@ -619,7 +623,8 @@ describe('ConversationTabs.pinModel VRAM release', () => {
     // next prompt spawned a second llama-server next to it.
     const { tabs, release } = harness({ streamingIds: ['tab0'], cancelClearsStreaming: true });
 
-    tabs.pinModel('27b');
+    // void: no assertion reads this promise; the awaited wait below settles the write.
+    void tabs.pinModel('27b');
     await flush();
 
     expect(release).toHaveBeenCalledWith('12b');
@@ -628,7 +633,8 @@ describe('ConversationTabs.pinModel VRAM release', () => {
   it('is not blocked by a turn streaming on a different model in another tab', async () => {
     const { tabs, release } = harness({ tabs: ['12b', '27b'], streamingIds: ['tab1'] });
 
-    tabs.pinModel('grok');
+    // void: no assertion reads this promise; the awaited wait below settles the write.
+    void tabs.pinModel('grok');
     await flush();
 
     expect(release).toHaveBeenCalledWith('12b');
@@ -637,7 +643,8 @@ describe('ConversationTabs.pinModel VRAM release', () => {
   it('ignores cloud models, which hold no VRAM', async () => {
     const { tabs, release } = harness({ tabs: ['grok'], loaded: ['grok'] });
 
-    tabs.pinModel('27b');
+    // void: no assertion reads this promise; the awaited wait below settles the write.
+    void tabs.pinModel('27b');
     await flush();
 
     expect(release).not.toHaveBeenCalled();
@@ -646,7 +653,8 @@ describe('ConversationTabs.pinModel VRAM release', () => {
   it('is a no-op when re-picking the same base model under a different profile', async () => {
     const { tabs, release } = harness({ tabs: ['12b@main'] });
 
-    tabs.pinModel('12b@worker');
+    // void: no assertion reads this promise; the awaited wait below settles the write.
+    void tabs.pinModel('12b@worker');
     await flush();
 
     expect(release).not.toHaveBeenCalled();
@@ -656,7 +664,8 @@ describe('ConversationTabs.pinModel VRAM release', () => {
     const { tabs, release, posted } = harness();
     release.mockRejectedValueOnce(new Error('an active delegation hold is using it'));
 
-    tabs.pinModel('27b');
+    // void: no assertion reads this promise; the awaited wait below settles the write.
+    void tabs.pinModel('27b');
     await flush();
 
     expect(posted).toContainEqual({

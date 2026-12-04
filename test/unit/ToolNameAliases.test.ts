@@ -26,9 +26,10 @@ import {
 } from '../../src/tools/toolNameAliases';
 import { extractToolAuditSnapshot } from '../../scripts/tool-audit-catalog.mjs';
 
-vi.mock('vscode', () => {
-  const p = require('path') as typeof import('path');
-  const o = require('os') as typeof import('os');
+vi.mock('vscode', async () => {
+  // await import: this factory runs before the file's own imports are initialized.
+  const p = await import('path');
+  const o = await import('os');
   const workspace = p.join(o.tmpdir(), 'forge-tool-alias-workspace');
   return {
     workspace: {

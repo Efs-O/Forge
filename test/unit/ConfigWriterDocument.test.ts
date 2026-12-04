@@ -157,13 +157,16 @@ describe('setNestedField', () => {
     '',
   ].join('\n');
 
+  /** What `toJS()` hands back, narrowed to the three levels these tests read. */
+  type YamlTree = Record<string, Record<string, Record<string, unknown>>>;
+
   const parse = (s: string): YAML.Document => YAML.parseDocument(s);
 
   it('sets a field on an existing nested block and preserves siblings', () => {
     const doc = parse(VOICE_YAML);
     setNestedField(doc, ['voice', 'output', 'enabled'], false);
 
-    const js = doc.toJS() as Record<string, any>;
+    const js = doc.toJS() as YamlTree;
     expect(js.voice.output.enabled).toBe(false);
     // Sibling keys on the same block survive.
     expect(js.voice.output.piper_binary).toBe('N:/AI/piper.exe');
@@ -186,7 +189,7 @@ describe('setNestedField', () => {
     const doc = parse(VOICE_YAML);
     setNestedField(doc, ['voice', 'input', 'max_seconds'], 90);
 
-    const js = doc.toJS() as Record<string, any>;
+    const js = doc.toJS() as YamlTree;
     expect(js.voice.input.max_seconds).toBe(90);
     // The pre-existing output block is untouched by creating a sibling block.
     expect(js.voice.output.enabled).toBe(true);
@@ -197,7 +200,7 @@ describe('setNestedField', () => {
     const doc = parse(VOICE_YAML);
     setNestedField(doc, ['search', 'provider'], 'tavily');
 
-    const js = doc.toJS() as Record<string, any>;
+    const js = doc.toJS() as YamlTree;
     expect(js.search.provider).toBe('tavily');
     // The voice block, untouched, is still there.
     expect(js.voice.output.enabled).toBe(true);
@@ -207,7 +210,7 @@ describe('setNestedField', () => {
     const doc = parse(VOICE_YAML);
     setNestedField(doc, ['voice', 'output', 'max_chars'], undefined);
 
-    const js = doc.toJS() as Record<string, any>;
+    const js = doc.toJS() as YamlTree;
     expect(js.voice.output.max_chars).toBeUndefined();
     expect(js.voice.output.enabled).toBe(true);
   });
@@ -216,7 +219,7 @@ describe('setNestedField', () => {
     const doc = parse('');
     setNestedField(doc, ['voice', 'output', 'enabled'], true);
 
-    const js = doc.toJS() as Record<string, any>;
+    const js = doc.toJS() as YamlTree;
     expect(js.voice.output.enabled).toBe(true);
   });
 });

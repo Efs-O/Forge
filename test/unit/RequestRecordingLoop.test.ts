@@ -5,6 +5,7 @@ import type { ForgeConfig } from '../../src/config/types';
 import type { ChatMessage, ToolCall } from '../../src/llm/types';
 import type { RequestCapture } from '../../src/sessions/requestStats';
 
+/* eslint-disable @typescript-eslint/no-require-imports -- vi.hoisted() runs before this file's imports are initialized, so only require() is available inside it. */
 const { fakeHome, streamModelChatCompletion, outputLines } = vi.hoisted(() => {
   const nodeFs = require('fs') as typeof import('fs');
   const nodeOs = require('os') as typeof import('os');
@@ -15,6 +16,7 @@ const { fakeHome, streamModelChatCompletion, outputLines } = vi.hoisted(() => {
     outputLines: [] as string[],
   };
 });
+/* eslint-enable @typescript-eslint/no-require-imports */
 
 vi.mock('os', async (importOriginal) => {
   const actual = await importOriginal<typeof import('os')>();

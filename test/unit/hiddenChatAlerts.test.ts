@@ -20,17 +20,19 @@ const questionEvent = (conversationId?: string) => ({
   conversationId,
 });
 
-function fixture(onFinished?: NonNullable<ReturnType<typeof makeEvents>['onGenerationFinished']>) {
+type GenerationFinished = (
+  model: string | null,
+  id: string | undefined,
+  text: string | undefined,
+  outcome: 'completed' | 'failed' | 'cancelled' | 'interrupted',
+) => void;
+
+function fixture(onFinished?: GenerationFinished) {
   let approval: ToolApprovalSink | undefined;
   let question: UserQuestionSink | undefined;
   const events: {
     onGenerationStarted?: (model: string | null, id?: string) => void;
-    onGenerationFinished?: (
-      model: string | null,
-      id: string | undefined,
-      text: string | undefined,
-      outcome: 'completed' | 'failed' | 'cancelled' | 'interrupted',
-    ) => void;
+    onGenerationFinished?: GenerationFinished;
     onTurnFailed?: (id: string | undefined, message: string) => void;
   } = onFinished ? { onGenerationFinished: onFinished } : {};
   let active = 'visible';
@@ -70,17 +72,6 @@ function fixture(onFinished?: NonNullable<ReturnType<typeof makeEvents>['onGener
     setFocused: (value: boolean) => {
       focused = value;
     },
-  };
-}
-
-function makeEvents() {
-  return {
-    onGenerationFinished: (
-      _model: string | null,
-      _id: string | undefined,
-      _text: string | undefined,
-      _outcome: 'completed' | 'failed' | 'cancelled' | 'interrupted',
-    ) => {},
   };
 }
 

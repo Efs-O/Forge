@@ -322,13 +322,7 @@ describe('compaction summary section repair', () => {
   });
 
   it('does not make a repair call when the first summary is complete', async () => {
-    let calls = 0;
-    const result = await summarizeCompaction(
-      input(async () => {
-        calls += 1;
-        return completeSummary;
-      }),
-    );
+    const result = await summarizeCompaction(input(async () => completeSummary));
 
     expect(result.summary).toBe(completeSummary);
     expect(result.calls).toBe(1);

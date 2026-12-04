@@ -69,7 +69,9 @@ describe('MessageList scroll intent', () => {
     const pane = container.querySelector<HTMLElement>('.messages-pane')!;
     setScrollGeometry(pane);
     scrollTop = 400;
-    act(() => pane.dispatchEvent(new Event('scroll')));
+    act(() => {
+      pane.dispatchEvent(new Event('scroll'));
+    });
 
     render([{ id: 'a1', role: 'assistant', content: 'New streamed text' }]);
     expect(scrollTop).toBe(1200);
@@ -79,9 +81,13 @@ describe('MessageList scroll intent', () => {
     render([]);
     const pane = container.querySelector<HTMLElement>('.messages-pane')!;
     setScrollGeometry(pane);
-    act(() => pane.dispatchEvent(new WheelEvent('wheel', { deltaY: -80 })));
+    act(() => {
+      pane.dispatchEvent(new WheelEvent('wheel', { deltaY: -80 }));
+    });
     scrollTop = 400;
-    act(() => pane.dispatchEvent(new Event('scroll')));
+    act(() => {
+      pane.dispatchEvent(new Event('scroll'));
+    });
 
     render([{ id: 'a1', role: 'assistant', content: 'New streamed text' }]);
     expect(scrollTop).toBe(400);
@@ -91,9 +97,13 @@ describe('MessageList scroll intent', () => {
     render([]);
     const pane = container.querySelector<HTMLElement>('.messages-pane')!;
     setScrollGeometry(pane);
-    act(() => pane.dispatchEvent(new KeyboardEvent('keydown', { key: 'PageUp', bubbles: true })));
+    act(() => {
+      pane.dispatchEvent(new KeyboardEvent('keydown', { key: 'PageUp', bubbles: true }));
+    });
     scrollTop = 400;
-    act(() => pane.dispatchEvent(new Event('scroll')));
+    act(() => {
+      pane.dispatchEvent(new Event('scroll'));
+    });
 
     render([{ id: 'a1', role: 'assistant', content: 'New streamed text' }]);
     expect(scrollTop).toBe(400);

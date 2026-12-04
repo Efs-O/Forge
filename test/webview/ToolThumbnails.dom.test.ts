@@ -49,7 +49,9 @@ describe('ToolRowThumbnails screenshot', () => {
     expect(image?.getAttribute('src')).toBe(
       'https://file.vscode-resource/screenshots/conv1/capture.png',
     );
-    act(() => image!.dispatchEvent(new Event('error')));
+    act(() => {
+      image!.dispatchEvent(new Event('error'));
+    });
 
     expect(container.querySelector('.tool-image-missing')?.textContent).toBe(
       'image no longer on disk',

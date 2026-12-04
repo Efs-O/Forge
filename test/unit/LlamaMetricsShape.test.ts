@@ -210,7 +210,7 @@ describe('llamaMetricsShape: the request ring', () => {
 
   it('an outcome with no finish word of its own still names one the table understands', () => {
     const ring = createRequestRing();
-    for (const [outcome, _finish] of [
+    for (const [outcome] of [
       ['aborted', 'cancel'],
       ['truncated', 'length'],
       ['error', 'error'],

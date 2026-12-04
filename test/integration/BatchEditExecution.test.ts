@@ -130,7 +130,8 @@ describe('edit_file one edit per call', () => {
       new_string: 'const c = 33;',
     });
     kept.commitTurn();
-    kept.keep();
+    // void: keep() only discards the on-disk snapshots; the file is already written.
+    void kept.keep();
     expect(read()).toContain('const c = 33;');
   });
 });

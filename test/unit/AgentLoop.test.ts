@@ -238,7 +238,7 @@ describe('AgentLoop', () => {
     expect(partialToolPath('{"other_path":"wrong","path":"src/a.ts","content":"x')).toBe(
       'src/a.ts',
     );
-    expect(partialToolPath('{"path":"a\\\"b.ts"}')).toBe('a"b.ts');
+    expect(partialToolPath('{"path":"a\\"b.ts"}')).toBe('a"b.ts');
   });
   afterEach(() => {
     vi.clearAllMocks();

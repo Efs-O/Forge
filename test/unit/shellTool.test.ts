@@ -247,7 +247,8 @@ describe('shell tool validation and PowerShell', () => {
         }),
       );
     } finally {
-      manager.dispose();
+      // void: cleanup in the finally; its promise has nothing to assert.
+      void manager.dispose();
       restorePrevious();
       fs.rmSync(root, { recursive: true, force: true });
     }

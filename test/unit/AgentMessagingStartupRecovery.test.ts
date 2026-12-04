@@ -13,6 +13,7 @@ import type { ForgeHostFacade } from '../../src/sidebar/ForgeHostFacade';
 import { setupAgentMessaging } from '../../src/vscode/agentMessagingSetup';
 import { MidTurnTellDrain } from '../../src/agent/MidTurnTellDrain';
 
+/* eslint-disable @typescript-eslint/no-require-imports -- vi.hoisted() runs before this file's imports are initialized, so only require() is available inside it. */
 const { fakeHome, warnings } = vi.hoisted(() => {
   const nodeFs = require('fs') as typeof import('fs');
   const nodeOs = require('os') as typeof import('os');
@@ -24,6 +25,7 @@ const { fakeHome, warnings } = vi.hoisted(() => {
     warnings: [] as string[],
   };
 });
+/* eslint-enable @typescript-eslint/no-require-imports */
 
 // `setupAgentMessaging` builds the bus paths itself from `os.homedir()`, so the
 // window under test gets a temporary profile: its pending-reply store, outbox
@@ -127,6 +129,7 @@ describe('pending-reply recovery at window startup', () => {
     // hands back nothing — the state that produced one warning per pending
     // reply on 2026-10-30 ("Cannot read properties of undefined (reading
     // 'getHostFacade')").
+    // eslint-disable-next-line prefer-const -- setupAgentMessaging's closure reads this before the assignment below, which is the order the test pins.
     let sidebar: WindowSidebar | undefined;
     warnings.length = 0;
     const wiring = setupAgentMessaging(
@@ -183,6 +186,7 @@ describe('pending-reply recovery at window startup', () => {
       end: { kind: 'completed', finalText: 'the answer they were owed' },
     });
 
+    // eslint-disable-next-line prefer-const -- setupAgentMessaging's closure reads this before the assignment below, which is the order the test pins.
     let sidebar: WindowSidebar | undefined;
     warnings.length = 0;
     const wiring = setupAgentMessaging(

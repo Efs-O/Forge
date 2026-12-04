@@ -55,9 +55,9 @@ describe('ConfirmationDialog', () => {
     expect(buttons.every((button) => button.disabled)).toBe(true);
     for (const button of buttons) {
       act(() => button.click());
-      act(() =>
-        button.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })),
-      );
+      act(() => {
+        button.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      });
     }
     expect(actions.deny).not.toHaveBeenCalled();
     expect(actions.allow).not.toHaveBeenCalled();

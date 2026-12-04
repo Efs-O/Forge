@@ -810,7 +810,8 @@ describe('active conversation pointer', () => {
     const session = createDefaultSession();
     const second = { ...session.conversations[0]!, id: 'second', messages: [] };
     session.conversations.push(second);
-    saveSidebarSession(memento, session);
+    // void: no assertion reads this promise; the save's synchronous effect is what is checked.
+    void saveSidebarSession(memento, session);
 
     // A tab switch writes only this - the 16 MB blob beside it still names the
     // conversation that was active before the switch.
@@ -832,7 +833,8 @@ describe('active conversation pointer', () => {
     } as unknown as Memento;
 
     const session = createDefaultSession();
-    saveSidebarSession(memento, session);
+    // void: no assertion reads this promise; the save's synchronous effect is what is checked.
+    void saveSidebarSession(memento, session);
     saveActiveConversationId(memento, 'closed-since');
 
     await new Promise<void>((resolve) => setTimeout(resolve, 0));

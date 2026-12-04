@@ -211,8 +211,8 @@ describe("the panel's search box", () => {
   });
 
   it('says nothing matches, quoting what was typed', () => {
-    expect(noMatchMessage('zzz')).toBe('Nothing matches \"zzz\".');
-    expect(noMatchMessage('  zzz  ')).toBe('Nothing matches \"zzz\".');
+    expect(noMatchMessage('zzz')).toBe('Nothing matches "zzz".');
+    expect(noMatchMessage('  zzz  ')).toBe('Nothing matches "zzz".');
   });
 });
 

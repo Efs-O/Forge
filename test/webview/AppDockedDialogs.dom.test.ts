@@ -228,21 +228,21 @@ describe('App docked agent dialogs', () => {
     // A key aimed at the transcript above the card is not an answer to it: the
     // measured incident had a card declined 1.3 s after it opened, with no owner
     // action behind it.
-    act(() =>
+    act(() => {
       container
         .querySelector<HTMLElement>('#messages')!
-        .dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })),
-    );
+        .dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    });
     expect(
       posted.some((message) => (message as { type?: string }).type === 'confirmResponse'),
     ).toBe(false);
     expect(container.querySelector('.docked-dialog-panel')).not.toBeNull();
 
-    act(() =>
+    act(() => {
       container
         .querySelector<HTMLElement>('.docked-dialog-panel')!
-        .dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })),
-    );
+        .dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    });
 
     expect(posted).toContainEqual({
       type: 'confirmResponse',
@@ -368,7 +368,9 @@ describe('App docked agent dialogs', () => {
     // The dialog is not modal, so the user can be renaming a chat meanwhile.
     const field = document.createElement('input');
     container.prepend(field);
-    act(() => field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+    act(() => {
+      field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    });
 
     expect(
       posted.some((message) => (message as { type?: string }).type === 'confirmResponse'),

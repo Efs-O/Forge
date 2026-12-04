@@ -289,7 +289,8 @@ describe('plan persistence', () => {
     // added to only one is silently dropped from archived chats.
     const store: Record<string, unknown> = {};
     const memento = makeMemento(store);
-    saveSidebarSession(memento, session({ items: ITEMS, updatedAt: 1234 }));
+    // void: no assertion reads this promise; the awaited wait below settles the write.
+    void saveSidebarSession(memento, session({ items: ITEMS, updatedAt: 1234 }));
     await new Promise<void>((resolve) => setTimeout(resolve, 0));
 
     const loaded = loadSidebarSession(memento);

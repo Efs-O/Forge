@@ -78,6 +78,7 @@ vi.mock('../../src/config/PolicyLoader', async (importOriginal) => {
 
 // Registered before the test file's own hooks, so with vitest's default `stack`
 // hook order it runs after them: the file's cleanup has had its chance.
+// eslint-disable-next-line no-empty-pattern -- vitest refuses a hook's first argument unless it is an object pattern, and only the suite is used.
 afterAll(({}, suite) => {
   const testFile = path.relative(REPO_ROOT, suite.file.filepath).split(path.sep).join('/');
   const left = fs.readdirSync(fileDir).filter((name) => !NOT_OURS.some((re) => re.test(name)));
@@ -116,6 +117,7 @@ afterAll(({}, suite) => {
       fs.rmSync(homeDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 });
     } catch (error) {
       const code = (error as NodeJS.ErrnoException).code;
+      // eslint-disable-next-line no-unsafe-finally -- a real fault in the guard must go up even over an earlier error.
       if (code !== 'EBUSY' && code !== 'EPERM') throw error;
     }
   }

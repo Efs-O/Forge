@@ -625,7 +625,7 @@ describe('message_chat tool contract and handler', () => {
       ],
     ]);
     const emittedText = sidebar.emitHostActivity.mock.calls.map((call) => call[0].text);
-    expect([result, delivered, ...emittedText].some((text) => text.includes('\\\"'))).toBe(false);
+    expect([result, delivered, ...emittedText].some((text) => text.includes('\\"'))).toBe(false);
   });
 
   it('does not emit activity for a refused delivery', async () => {

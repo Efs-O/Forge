@@ -86,7 +86,7 @@ describe('parseJsonArgumentText', () => {
     expect((parsed?.value as Array<{ old_string: string }>)[0].old_string).toBe("'it\\'s'");
   });
 
-  it('keeps regex escapes: \d, \. and \p{L} all survive with their backslashes', () => {
+  it('keeps regex escapes: d, . and p{L} all survive with their backslashes', () => {
     const parsed = parseJsonArgumentText('[{"old_string": "/\\d+\\.\\p{L}/u", "new_string": "y"}]');
     expect((parsed?.value as Array<{ old_string: string }>)[0].old_string).toBe('/\\d+\\.\\p{L}/u');
   });
@@ -109,7 +109,7 @@ describe('repairDeclaredJsonArguments', () => {
     const args: Record<string, unknown> = { path: 'a.ts', edits: '[{"old_string": "a\'b"}]' };
     const report = repairDeclaredJsonArguments(properties, args);
     expect(report.replacedKeys).toEqual(['edits']);
-    expect(args['edits']).toEqual([{ old_string: "a\'b" }]);
+    expect(args['edits']).toEqual([{ old_string: "a'b" }]);
   });
 
   it('never touches a declared string, nor an array-shaped value already parsed', () => {

@@ -84,7 +84,8 @@ describe('worker chat turn-end wake', () => {
           ? { kind, finalText: 'done' }
           : { kind, error: 'provider failed', finalText: '' };
 
-      h.wake(h.worker.id, outcome);
+      // void: no assertion reads this promise; the routing it drives is synchronous.
+      void h.wake(h.worker.id, outcome);
 
       expect(h.addTell).toHaveBeenCalledOnce();
       expect(h.addTell).toHaveBeenCalledWith(
@@ -106,7 +107,8 @@ describe('worker chat turn-end wake', () => {
   it('starts one internal turn when the opener is idle', () => {
     const h = makeWake(false);
 
-    h.wake(h.worker.id, { kind: 'completed', finalText: 'done' });
+    // void: no assertion reads this promise; the routing it drives is synchronous.
+    void h.wake(h.worker.id, { kind: 'completed', finalText: 'done' });
 
     expect(h.send).toHaveBeenCalledOnce();
     expect(h.send).toHaveBeenCalledWith(
@@ -126,7 +128,8 @@ describe('worker chat turn-end wake', () => {
     const h = makeWake(true);
     const outcome: ForgeRequestOutcome = { kind };
 
-    h.wake(h.worker.id, outcome);
+    // void: no assertion reads this promise; the routing it drives is synchronous.
+    void h.wake(h.worker.id, outcome);
 
     expect(h.routeInternal).not.toHaveBeenCalled();
     expect(h.logDrop).not.toHaveBeenCalled();
@@ -135,7 +138,8 @@ describe('worker chat turn-end wake', () => {
   it('logs once and drops the wake when its opener is closed', () => {
     const h = makeWake(false, false);
 
-    h.wake(h.worker.id, { kind: 'completed', finalText: 'done' });
+    // void: no assertion reads this promise; the routing it drives is synchronous.
+    void h.wake(h.worker.id, { kind: 'completed', finalText: 'done' });
 
     expect(h.routeInternal).not.toHaveBeenCalled();
     expect(h.send).not.toHaveBeenCalled();
@@ -146,8 +150,10 @@ describe('worker chat turn-end wake', () => {
   it('coalesces repeated busy wakes from one worker to the latest text', () => {
     const h = makeWake(true);
 
-    h.wake(h.worker.id, { kind: 'completed', finalText: 'first' });
-    h.wake(h.worker.id, { kind: 'failed', error: 'second', finalText: '' });
+    // void: both wakes land synchronously; the coalescing is what the assertions read.
+    void h.wake(h.worker.id, { kind: 'completed', finalText: 'first' });
+    // void: both wakes land synchronously; the coalescing is what the assertions read.
+    void h.wake(h.worker.id, { kind: 'failed', error: 'second', finalText: '' });
 
     const tells = h.inbox.takeUndelivered(h.opener.id);
     expect(tells).toHaveLength(1);

@@ -171,7 +171,8 @@ describe('the new shape works everywhere the old one did', () => {
     kept.snapshotBefore(absolute);
     await makeWriteFileTool().handler({ file_path: 'note.txt', content: 'third\n' });
     kept.commitTurn();
-    kept.keep();
+    // void: keep() only discards the on-disk snapshots; the file is already written.
+    void kept.keep();
     expect(fs.readFileSync(absolute, 'utf8')).toBe('third\n');
   });
 

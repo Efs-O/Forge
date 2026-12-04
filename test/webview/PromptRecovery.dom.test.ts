@@ -30,23 +30,23 @@ it('recovers a user prompt into its own tab while preserving both drafts', () =>
     act(() => draft.setText('target draft'));
     show('visible');
     act(() => draft.setText('visible draft'));
-    act(() =>
+    act(() => {
       window.dispatchEvent(
         new MessageEvent('message', {
           data: { type: 'setInput', conversationId: 'target', text: 'genuine failed user prompt' },
         }),
-      ),
-    );
+      );
+    });
     expect(div.textContent).toBe('visible draft');
     show('target');
     expect(div.textContent).toBe('target draft\n\ngenuine failed user prompt');
-    act(() =>
+    act(() => {
       window.dispatchEvent(
         new MessageEvent('message', {
           data: { type: 'setInput', conversationId: 'target', text: 'genuine failed user prompt' },
         }),
-      ),
-    );
+      );
+    });
     expect(div.textContent).toBe('target draft\n\ngenuine failed user prompt');
     show('visible');
     expect(div.textContent).toBe('visible draft');

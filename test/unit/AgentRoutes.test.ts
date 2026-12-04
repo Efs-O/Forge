@@ -2010,9 +2010,7 @@ describe.skipIf(!TEST_BASH)('forge.sh against the routes', () => {
     expect(said.code, said.out).toBe(0);
     expect(accepted).toHaveLength(1);
     expect(accepted[0]).toContain('check holder routing');
-    expect(said.out).toContain(
-      '"receipt":"Forge received your message (chat \\\"Holder chat\\\")"',
-    );
+    expect(said.out).toContain('"receipt":"Forge received your message (chat \\"Holder chat\\")"');
   }, 30_000);
 
   it('routes every read verb to the window holding the sender link, not the focused one', async (ctx) => {

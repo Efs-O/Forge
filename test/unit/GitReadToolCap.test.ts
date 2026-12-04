@@ -1,12 +1,14 @@
 import * as fs from 'fs';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 
+/* eslint-disable @typescript-eslint/no-require-imports -- vi.hoisted() runs before this file's imports are initialized, so only require() is available inside it. */
 const { outputHome } = vi.hoisted(() => {
   const fs = require('fs') as typeof import('fs');
   const os = require('os') as typeof import('os');
   const path = require('path') as typeof import('path');
   return { outputHome: fs.mkdtempSync(path.join(os.tmpdir(), 'forge-git-cap-')) };
 });
+/* eslint-enable @typescript-eslint/no-require-imports */
 vi.mock('os', async (original) => ({
   ...(await original<typeof import('os')>()),
   homedir: () => outputHome,

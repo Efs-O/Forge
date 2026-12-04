@@ -163,9 +163,13 @@ describe('ActivityRow', () => {
     expect(header.tabIndex).toBe(0);
     expect(container.querySelector('.activity-row-diff-link')?.tagName).toBe('BUTTON');
 
-    act(() => header.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
+    act(() => {
+      header.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    });
     expect(header.getAttribute('aria-expanded')).toBe('true');
-    act(() => header.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true })));
+    act(() => {
+      header.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
+    });
     expect(header.getAttribute('aria-expanded')).toBe('false');
   });
 

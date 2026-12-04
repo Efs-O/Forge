@@ -14,9 +14,10 @@ import {
 // `resolveWorkspacePath` needs a workspace folder and the temp folder is where
 // the PDF goes — the same fake `ReadFileDocumentRange.test.ts` uses, needed
 // here because the last two tests go through `read_file` itself.
-vi.mock('vscode', () => ({
+vi.mock('vscode', async () => ({
   workspace: {
-    workspaceFolders: [{ uri: { fsPath: require('os').tmpdir() } }],
+    // await import: the factory runs before this file's own imports are initialized.
+    workspaceFolders: [{ uri: { fsPath: (await import('os')).tmpdir() } }],
   },
 }));
 

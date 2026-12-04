@@ -522,7 +522,8 @@ describe('C3: an unattended opener gets the answer inside the run', () => {
     );
     // The answer is already coming to this chat, so the wake that says "your
     // worker finished" would be the same text twice for a job nobody reads.
-    wake('new-1', { kind: 'completed', finalText: 'The review is done; two notes.' });
+    // void: wake() is fire-and-forget here; the assertion is that nothing was routed.
+    void wake('new-1', { kind: 'completed', finalText: 'The review is done; two notes.' });
     expect(routed).toEqual([]);
     await notifyConversationSettled('new-1', {
       kind: 'completed',
@@ -533,7 +534,8 @@ describe('C3: an unattended opener gets the answer inside the run', () => {
     // The wake comes back the moment the wait ends: a parent that stopped waiting
     // still gets told, once, when the worker finishes.
     expect(workerWakeSuppression.isSuppressed('new-1')).toBe(false);
-    wake('new-1', { kind: 'completed', finalText: 'late' });
+    // void: wake() is fire-and-forget here; the assertion is that nothing was routed.
+    void wake('new-1', { kind: 'completed', finalText: 'late' });
     expect(routed).toHaveLength(1);
     marker.dispose();
   });

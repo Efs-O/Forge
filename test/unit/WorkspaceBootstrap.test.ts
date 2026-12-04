@@ -20,12 +20,14 @@ const logged = vi.hoisted(() => ({ lines: [] as string[] }));
 // (see `src/vscode/agentUserNote.ts`), so the window under test gets a
 // temporary home: the `~/.claude` and `~/.codex` files it could rewrite live in
 // this folder, and the operator's own are never opened.
+/* eslint-disable @typescript-eslint/no-require-imports -- vi.hoisted() runs before this file's imports are initialized, so only require() is available inside it. */
 const fakeHome = vi.hoisted(() => {
   const nodeFs = require('fs') as typeof import('fs');
   const nodePath = require('path') as typeof import('path');
   const nodeOs = require('os') as typeof import('os');
   return { dir: nodeFs.mkdtempSync(nodePath.join(nodeOs.tmpdir(), 'forge-note-home-')) };
 });
+/* eslint-enable @typescript-eslint/no-require-imports */
 
 vi.mock('os', async (importOriginal) => {
   const actual = await importOriginal<typeof import('os')>();

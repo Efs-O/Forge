@@ -25,6 +25,7 @@ import * as path from 'path';
  * and read_file refuse to show it at all. Everything remaining has no
  * legitimate use in source.
  */
+// eslint-disable-next-line no-control-regex -- this rule's own subject is control characters.
 const FORBIDDEN = /[\x00\x01-\x08\x0b\x0c\x0e-\x1f]/;
 
 describe('source hygiene', () => {

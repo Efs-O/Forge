@@ -423,7 +423,8 @@ describe('chat agent link ownership', () => {
         history: [stored],
       };
       const store: Record<string, unknown> = {};
-      saveSidebarSession(memento(store), sidebar, archive);
+      // void: no assertion reads this promise; the awaited wait below settles the write.
+      void saveSidebarSession(memento(store), sidebar, archive);
       await settle();
 
       const reloadedArchive = new HistoryArchive(archiveFile);
@@ -435,7 +436,8 @@ describe('chat agent link ownership', () => {
 
       restored.history = [];
       forgetConversation('linked-chat');
-      saveSidebarSession(memento(store), restored, reloadedArchive);
+      // void: no assertion reads this promise; the awaited wait below settles the write.
+      void saveSidebarSession(memento(store), restored, reloadedArchive);
       await settle();
       expect(new HistoryArchive(archiveFile).load()).toEqual([]);
       expect(fs.existsSync(path.join(directory, 'history', 'linked-chat.json'))).toBe(false);

@@ -110,7 +110,9 @@ describe('transcript paging', () => {
     expect(rows()).toHaveLength(201);
     expect(top).toBe(readingTop);
     top = height() - 300;
-    act(() => pane.dispatchEvent(new Event('scroll')));
+    act(() => {
+      pane.dispatchEvent(new Event('scroll'));
+    });
     expect(rows()).toHaveLength(100);
     expect(top).toBe(height()); // jsdom doesn't clamp scrollTop; the browser does.
   });
@@ -123,7 +125,9 @@ describe('transcript paging', () => {
       clientHeight: { configurable: true, get: () => 300 },
       scrollTop: { configurable: true, writable: true, value: 0 },
     });
-    act(() => pane.dispatchEvent(new WheelEvent('wheel', { deltaY: -1 })));
+    act(() => {
+      pane.dispatchEvent(new WheelEvent('wheel', { deltaY: -1 }));
+    });
     const holdCount = rows().length;
     render(messages(600));
     expect(rows().length).toBeLessThanOrEqual(300 + holdCount);
@@ -150,23 +154,31 @@ describe('transcript paging', () => {
       scrollHeight: { configurable: true, get: () => rows().length * 40 },
       clientHeight: { configurable: true, get: () => 300 },
     });
-    act(() => pane.dispatchEvent(new WheelEvent('wheel', { deltaY: -1 })));
+    act(() => {
+      pane.dispatchEvent(new WheelEvent('wheel', { deltaY: -1 }));
+    });
     render([...items, { id: 'm150', role: 'assistant', content: 'New tail' }]);
     expect(container.querySelector('.transcript-newer')).toBeNull();
     top = pane.scrollHeight - pane.clientHeight;
-    act(() => pane.dispatchEvent(new Event('scroll')));
+    act(() => {
+      pane.dispatchEvent(new Event('scroll'));
+    });
     expect(rows()).toHaveLength(100);
     expect(rows().at(-1)!.dataset.transcriptRow).toBe('m150');
 
     render(messages(150));
-    act(() => pane.dispatchEvent(new WheelEvent('wheel', { deltaY: -1 })));
+    act(() => {
+      pane.dispatchEvent(new WheelEvent('wheel', { deltaY: -1 }));
+    });
     render(messages(600));
     const cappedCount = rows().length;
     expect(container.querySelector('.transcript-newer')?.textContent).toBe(
       'Show latest messages (250 newer)',
     );
     top = pane.scrollHeight - pane.clientHeight;
-    act(() => pane.dispatchEvent(new Event('scroll')));
+    act(() => {
+      pane.dispatchEvent(new Event('scroll'));
+    });
     expect(rows()).toHaveLength(cappedCount);
     expect(container.querySelector('.transcript-newer')).not.toBeNull();
   });

@@ -41,6 +41,9 @@ export default tseslint.config(
         {
           argsIgnorePattern: '^_',
           varsIgnorePattern: '^BENCHMARK_ARMS$',
+          // `const { gone, ...rest } = value` means "drop gone", so the dropped
+          // name is not an unused variable. 9 test files use that idiom.
+          ignoreRestSiblings: true,
         },
       ],
       // These rules were added to the v8 recommended set after the v7 baseline.

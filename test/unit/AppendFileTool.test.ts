@@ -5,12 +5,13 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 
-vi.mock('vscode', () => ({
+vi.mock('vscode', async () => ({
   window: {
     createOutputChannel: () => ({ appendLine: () => {}, show: () => {}, dispose: () => {} }),
   },
   workspace: {
-    workspaceFolders: [{ uri: { fsPath: require('os').tmpdir() } }],
+    // await import: the factory runs before this file's own imports are initialized.
+    workspaceFolders: [{ uri: { fsPath: (await import('os')).tmpdir() } }],
   },
 }));
 

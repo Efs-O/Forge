@@ -55,7 +55,9 @@ describe('compaction divider webview replay', () => {
     document.body.appendChild(container);
     root = createRoot(container);
     act(() => root.render(React.createElement(App)));
-    act(() => window.dispatchEvent(new MessageEvent('message', { data: sync })));
+    act(() => {
+      window.dispatchEvent(new MessageEvent('message', { data: sync }));
+    });
   });
 
   afterEach(() => {
