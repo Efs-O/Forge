@@ -12,7 +12,6 @@ import {
   childProof,
   BridgeError,
 } from '../../src/agentMesh/bridge/agentBridgeProtocol';
-import { ToolRegistry } from '../../src/tools/ToolRegistry';
 import { preflightToolCall } from '../../src/sidebar/toolDispatch/toolCallPreflight';
 import { busPaths } from '../../src/agentMesh/bus/agentBus';
 import { AgentRoutes } from '../../src/backend/agentRoutes';

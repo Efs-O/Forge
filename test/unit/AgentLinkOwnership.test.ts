@@ -279,7 +279,7 @@ describe('chat agent link ownership', () => {
       isStreaming: () => false,
       getConfig: () => ({ active_model: null }),
       getSidebar: () => sidebar,
-      setSidebar: (next) => {
+      setSidebar: (next: SidebarRuntime) => {
         sidebar = next;
       },
       failureTracker: { reset: vi.fn() },
@@ -320,7 +320,7 @@ describe('chat agent link ownership', () => {
         isStreaming: () => false,
         getConfig: () => ({ active_model: null }),
         getSidebar: () => sidebar,
-        setSidebar: (next) => {
+        setSidebar: (next: SidebarRuntime) => {
           sidebar = next;
         },
         failureTracker: { reset: vi.fn() },

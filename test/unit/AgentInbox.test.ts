@@ -485,7 +485,7 @@ describe('AgentInbox admission receipts', () => {
   it('carries the settle callback into submit, where the accurate startup hook reaches it', async () => {
     const seen: InboxMessageOptions[] = [];
     const h = host({
-      submit: (prompt, options) => {
+      submit: (_prompt, options) => {
         seen.push(options ?? {});
         return Promise.resolve({ kind: 'completed' });
       },

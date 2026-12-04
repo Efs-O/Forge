@@ -6,7 +6,6 @@ import { spawn } from 'node:child_process';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AgentBoardStore, agentBoardKey } from '../../src/agentMesh/board/agentBoardStore';
 import { canonicalPath } from '../../src/tools/gitDiscovery';
-import { getHostIdentity } from '../../src/agentMesh/state/hostIdentity';
 
 const roots: string[] = [];
 function temp(): string {
