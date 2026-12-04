@@ -62,7 +62,7 @@ let activeTailnetServices: TailnetServicesWiring | undefined;
 export async function activate(context: vscode.ExtensionContext): Promise<void> {
   initLogger(context);
   const log = getLogger();
-  log.info('Forge activating');
+  log.info(`Forge activating (v${context.extension.packageJSON.version})`);
   setRenameContentionListener((message) => log.warn(message));
   try {
     await backgroundRegistry.reap();
