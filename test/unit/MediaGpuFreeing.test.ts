@@ -9,7 +9,7 @@
  * never unloaded, and an entry that never named its cards is unloaded
  * conservatively with the reason logged.
  */
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import {
   freeGpusForEngine,
   type MediaLoadedModel,
@@ -95,7 +95,7 @@ describe('freeGpusForEngine: overlap selection', () => {
         lifecycle: lifecycle(
           [{ name: 'worker', gpus: [2] }],
           // Busy for the first two polls, idle on the third.
-          (model, call) => call < 3,
+          (_model, call) => call < 3,
           calls,
         ),
         wait: (ms) => {

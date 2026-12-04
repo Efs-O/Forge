@@ -38,7 +38,6 @@ import {
   RunRowSchema,
   type Job,
   type JobFile,
-  type JobState,
   type RunRow,
 } from '../../src/jobs/jobSchema';
 import type { RequestChainContext } from '../../src/sidebar/RequestChainLifecycle';

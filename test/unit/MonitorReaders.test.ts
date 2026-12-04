@@ -2,7 +2,6 @@ import * as net from 'net';
 import { readFileSync } from 'fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { parseLlamaPrometheus, parseLlamaSlots, readLlamaStats } from '../../src/monitor/llamaServerStats';
-import { readNutStats } from '../../src/monitor/nutClient';
 import { readStrataMetrics } from '../../src/monitor/strataStats';
 import { ForgeConfigSchema } from '../../src/config/schema';
 import { ModelConfigSchema } from '../../src/config/modelSchema';
@@ -13,14 +12,6 @@ const VENDOR = 'webview-ui/vendor/strata-monitor';
 
 const servers: net.Server[] = [];
 const sockets: net.Socket[] = [];
-async function rejectionMessage(promise: Promise<unknown>): Promise<string> {
-  try {
-    await promise;
-  } catch (error) {
-    return error instanceof Error ? error.message : String(error);
-  }
-  throw new Error('expected the operation to reject');
-}
 
 afterEach(async () => {
   for (const socket of sockets.splice(0)) socket.destroy();
