@@ -25,9 +25,8 @@ const DOCS_WITH_THE_NOTE = [
   'src/agentMesh/bus/forge.sh',
   'src/agentMesh/bus/busContent.ts',
   'resources/agent-skills/forge-agent-bus/SKILL.md',
-  // `CLAUDE.md` is the instruction source and is machine-local (gitignored): the
-  // check runs where the file is there and says nothing where it is not.
-  'CLAUDE.md',
+  // Not `CLAUDE.md`: since 2026-12-03 it points agents at the skill above for the
+  // bus verbs instead of carrying its own copy of them.
   'AI_SETUP.md',
 ];
 
