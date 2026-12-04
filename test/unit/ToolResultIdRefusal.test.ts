@@ -111,16 +111,26 @@ describe('read_tool_result shape recovery', () => {
 
   it('states the full search modes and that message_index includes tool results', () => {
     const fn = makeReadToolResultTool().definition.function;
+    const properties = fn.parameters?.properties;
+    if (typeof properties !== 'object' || properties === null ||
+      !('max_matches' in properties) || !('tool_call_id' in properties) || !('message_index' in properties)) {
+      throw new Error('Expected all read_tool_result modes to be declared');
+    }
+    const description = (property: unknown): string => {
+      if (typeof property !== 'object' || property === null ||
+        !('description' in property) || typeof property.description !== 'string') {
+        throw new Error('Expected a schema description');
+      }
+      return property.description;
+    };
     expect(fn.description).toBe(
       'Search and read earlier text in this conversation, including messages before a compaction. Use exactly one mode: query (literal search), tool_call_id (an exact id, a unique prefix of 8 or more, or a tool name), or message_index (any message or tool row by its zero-based index).',
     );
-    expect(fn.parameters?.properties['max_matches']?.description).toBe(
-      'Search result limit (1 to 10); defaults to 6.',
-    );
-    expect(fn.parameters?.properties['tool_call_id']?.description).toBe(
+    expect(description(properties.max_matches)).toBe('Search result limit (1 to 10); defaults to 6.');
+    expect(description(properties.tool_call_id)).toBe(
       "Tool-result mode: the exact id, a unique prefix of 8 or more characters, or the tool's name — the name reads that tool's most recent result. A prefix under 8, one matching several, or nothing that matches here is refused.",
     );
-    expect(fn.parameters?.properties['message_index']?.description).toBe(
+    expect(description(properties.message_index)).toBe(
       'Exact-message mode: zero-based conversation message index, including tool results.',
     );
   });

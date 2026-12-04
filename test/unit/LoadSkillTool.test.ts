@@ -24,6 +24,7 @@ import { makeLoadSkillTool } from '../../src/tools/loadSkillTool';
 import { lazyGroupForTool, resetLazyToolGroups } from '../support/stateStores';
 import { ALL_TOOL_PERMISSIONS, ToolRegistry } from '../../src/tools/ToolRegistry';
 import type { ForgeConfig } from '../../src/config/types';
+import { testConfig } from '../support/configFixture';
 
 let base: string;
 let fakeExtension: string;
@@ -71,12 +72,12 @@ function writeSkill(
 }
 
 function serviceFor(configOverrides: Partial<ForgeConfig> = {}): SkillsService {
-  const config: ForgeConfig = {
+  const config: ForgeConfig = testConfig({
     active_model: null,
     models: [],
     llama_server: {},
     ...configOverrides,
-  };
+  });
   return new SkillsService({
     getConfig: () => config,
     // A fake install folder inside this file's temp dir: pointing the shipped

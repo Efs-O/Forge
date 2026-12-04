@@ -24,7 +24,6 @@ import {
   canonicalToolName,
   recordToolNameAliasHit,
 } from '../../src/tools/toolNameAliases';
-// @ts-expect-error -- the standalone catalog is a plain ESM script
 import { extractToolAuditSnapshot } from '../../scripts/tool-audit-catalog.mjs';
 
 vi.mock('vscode', () => {
@@ -97,6 +96,18 @@ afterEach(() => {
   delete process.env.FORGE_TOOL_ALIAS_FILE;
   fs.rmSync(temp, { recursive: true, force: true });
 });
+
+const dispatchDefaults = {
+  convId: undefined,
+  signal: undefined,
+  checkpoint: undefined,
+  budget: undefined,
+  recordFileDiff: undefined,
+  unavailableTools: undefined,
+  setPlan: undefined,
+  tellArrived: undefined,
+  modelContext: undefined,
+};
 
 describe('the alias table', () => {
   it('answers every foreign name with one live tool, and never shadows a real name', async () => {
@@ -225,6 +236,7 @@ describe('a call that names another dialect', () => {
   async function dispatchNamed(name: string, registry: ToolRegistry): Promise<string> {
     const messages: ChatMessage[] = [];
     await createDispatch(registry).dispatch([call(name)], {
+      ...dispatchDefaults,
       allowed,
       messages,
       convId: 'conv-alias',

@@ -6,7 +6,7 @@ import * as vscode from 'vscode';
 import { setWorkspaceFolders } from '../support/workspaceFolders';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { retiredShapeRefusal } from '../../src/tools/argumentAliases';
-import { ToolRegistry, type ToolPermission } from '../../src/tools/ToolRegistry';
+import { type ToolPermission } from '../../src/tools/ToolRegistry';
 import { makeWriteFileTool } from '../../src/tools/builtinTools';
 import { makeDeleteFileTool } from '../../src/tools/fileEditTools';
 import { CheckpointStack } from '../../src/checkpoint/CheckpointStack';
@@ -42,7 +42,7 @@ const DELETE_REFUSAL =
 const allowed = new Set<ToolPermission>(['read', 'write', 'delete']);
 
 describe('retiredShapeRefusal for write_file and delete_file', () => {
-  it('refuses write_file `path` even beside the new keys', () => {
+  it('refuses write_file `path` even beside the new keys', async () => {
     expect(retiredShapeRefusal('write_file', { path: 'src/a.ts', content: 'x' })).toBe(
       WRITE_REFUSAL,
     );
@@ -51,7 +51,7 @@ describe('retiredShapeRefusal for write_file and delete_file', () => {
     ).toBe(WRITE_REFUSAL);
   });
 
-  it('refuses delete_file `paths` even beside `path`, and leaves `path` alone', () => {
+  it('refuses delete_file `paths` even beside `path`, and leaves `path` alone', async () => {
     expect(retiredShapeRefusal('delete_file', { paths: ['a'] })).toBe(DELETE_REFUSAL);
     expect(retiredShapeRefusal('delete_file', { path: 'a', paths: ['b'] })).toBe(DELETE_REFUSAL);
     expect(retiredShapeRefusal('delete_file', { path: 'a', recursive: true })).toBeUndefined();
@@ -60,7 +60,7 @@ describe('retiredShapeRefusal for write_file and delete_file', () => {
     ).toBeUndefined();
   });
 
-  it('writes the new shapes as the schema declares them', () => {
+  it('writes the new shapes as the schema declares them', async () => {
     const write = makeWriteFileTool().definition.function.parameters;
     expect(Object.keys(write.properties ?? {})).toEqual(['file_path', 'content', 'mode']);
     expect(write.required).toEqual(['file_path', 'content']);
@@ -83,7 +83,7 @@ describe('an old-shape call runs nothing', () => {
     fs.rmSync(root, { recursive: true, force: true });
   });
 
-  it('is refused in preflight, before invalidArgs, approval and the handler', () => {
+  it('is refused in preflight, before invalidArgs, approval and the handler', async () => {
     const registry = createTestToolRegistry();
     registry.register(makeWriteFileTool());
     registry.register(makeDeleteFileTool());
@@ -129,7 +129,7 @@ describe('an old-shape call runs nothing', () => {
     expect(fs.readdirSync(root)).toEqual([]);
   });
 
-  it('answers a write_file with no target with the ordinary missing-argument error', () => {
+  it('answers a write_file with no target with the ordinary missing-argument error', async () => {
     const registry = createTestToolRegistry();
     const write = makeWriteFileTool();
     expect(registry.invalidArgs(write, { content: 'x' })).toBe(
@@ -208,7 +208,7 @@ describe('the new shape works everywhere the old one did', () => {
     expect(fs.readFileSync(path.join(root, 'part.txt'), 'utf8')).toBe('one\ntwo\n');
   });
 
-  it('names the target of a cut-off write as file_path in the recovery text', () => {
+  it('names the target of a cut-off write as file_path in the recovery text', async () => {
     const guidance = truncationGuidance(
       new ToolCallTruncatedError({ finishReason: 'length', message: 'cut off', toolName: 'write_file' }),
       undefined,
@@ -227,7 +227,7 @@ describe('the new shape works everywhere the old one did', () => {
     );
   });
 
-  it('repairs a file_path that ends in a space before approval', () => {
+  it('repairs a file_path that ends in a space before approval', async () => {
     const tool = makeWriteFileTool();
     const args: Record<string, unknown> = { file_path: 'note.txt ', content: 'x' };
     expect(repairTrailingPathSpace(tool.definition.function.parameters, args)).toEqual([
@@ -270,11 +270,11 @@ describe('the new shape works everywhere the old one did', () => {
   it('still asks the dangerous-delete approval for to_trash: false and names that one target', async () => {
     const target = path.join(root, 'forever.txt');
     fs.writeFileSync(target, 'gone for good', 'utf8');
-    const metadata = makeDeleteFileTool().approval?.({ path: 'forever.txt', to_trash: false });
+    const metadata = await makeDeleteFileTool().approval?.({ path: 'forever.txt', to_trash: false });
     expect(metadata?.dangerous).toBe(true);
     expect(metadata?.approvalTargets).toEqual([resolveWorkspacePath('forever.txt')]);
     expect(String(metadata?.approvalKey)).toMatch(/^rdelete:/u);
-    expect(makeDeleteFileTool().approval?.({ path: 'forever.txt' })).toBeUndefined();
+    expect(await makeDeleteFileTool().approval?.({ path: 'forever.txt' })).toBeUndefined();
 
     const text = await describeDelete({ path: target, to_trash: false });
     expect(text.startsWith(`About to permanently delete:\nTarget: ${target}`)).toBe(true);
@@ -287,7 +287,7 @@ describe('the new shape works everywhere the old one did', () => {
 });
 
 describe('the reshaped descriptions', () => {
-  it('write_file names file_path and content in three sentences', () => {
+  it('write_file names file_path and content in three sentences', async () => {
     expect(makeWriteFileTool().definition.function.description).toBe(
       'Write content to a file, creating it (and any missing directories) if needed. ' +
         'Overwrites any existing content. Write the whole file in one call, even when large; ' +
@@ -295,7 +295,7 @@ describe('the reshaped descriptions', () => {
     );
   });
 
-  it('delete_file keeps the roots, the bin default, the dangerous switch and the recursive switch', () => {
+  it('delete_file keeps the roots, the bin default, the dangerous switch and the recursive switch', async () => {
     expect(makeDeleteFileTool().definition.function.description).toBe(
       'Delete one path (absolute or workspace-relative) that sits in the workspace or ' +
         'inside extra_file_roots; several targets are several calls. Targets move to the OS ' +
@@ -305,7 +305,7 @@ describe('the reshaped descriptions', () => {
     );
   });
 
-  it('delete_file says to_trash: false is the only delete that cannot be undone', () => {
+  it('delete_file says to_trash: false is the only delete that cannot be undone', async () => {
     // A GLM quiz on 0.17.233 did not know which spelling loses the file for
     // good. The main description calls it the dangerous delete; the property
     // text is what the model is reading when it writes the flag, so it has to
@@ -335,7 +335,7 @@ describe('a saved chat written before the switch still feeds the readers', () =>
     tool_call_id: id,
   });
 
-  it('counts both spellings of the written target in the compaction ledger', () => {
+  it('counts both spellings of the written target in the compaction ledger', async () => {
     const files = collectWrittenFiles([
       assistantCall('old', 'write_file', { path: 'src\\win.ts', content: 'a' }),
       assistantCall('new', 'write_file', { file_path: 'src/linux.ts', content: 'b' }),
@@ -345,7 +345,7 @@ describe('a saved chat written before the switch still feeds the readers', () =>
     expect(files).toEqual(['src/win.ts', 'src/linux.ts', 'src/deleted.ts', 'src/removed.ts']);
   });
 
-  it('annotates a re-read of a file an old-shaped write touched, and a new-shaped one', () => {
+  it('annotates a re-read of a file an old-shaped write touched, and a new-shaped one', async () => {
     for (const write of [
       { id: 'w1', args: { path: 'src/app.ts', content: 'beta' } },
       { id: 'w2', args: { file_path: 'src/app.ts', content: 'beta' } },

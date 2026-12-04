@@ -23,7 +23,6 @@
  * **No string that names a model sends the reader to `config.yaml`** — step E's
  * half of the same line, in the third test below.
  */
-// @ts-expect-error -- the standalone catalog is a plain ESM script
 import { extractToolAuditSnapshot } from '../../scripts/tool-audit-catalog.mjs';
 import * as fs from 'fs';
 import * as path from 'path';

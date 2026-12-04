@@ -10,6 +10,7 @@ import {
 import { writeConfigSafely } from '../../src/config/ConfigWriter';
 import { loadConfig } from '../../src/config/ConfigLoader';
 import type { ForgeConfig } from '../../src/config/types';
+import { testConfig } from '../support/configFixture';
 
 describe('modelManager scanOps', () => {
   let dir: string;
@@ -31,11 +32,11 @@ describe('modelManager scanOps', () => {
     fs.writeFileSync(configuredPath, Buffer.alloc(16));
     fs.writeFileSync(newPath, Buffer.alloc(16));
 
-    const config: ForgeConfig = {
+    const config: ForgeConfig = testConfig({
       models: [{ name: 'existing', provider: 'llama.cpp', gguf_path: configuredPath }],
       active_model: 'existing',
       llama_server: { binary: '/bin/llama-server' },
-    };
+    });
 
     const candidates = await scanDirectoryForCandidates(config, scanDir);
     const existing = candidates.find((c) => c.ggufPath === configuredPath);
@@ -47,11 +48,11 @@ describe('modelManager scanOps', () => {
   });
 
   it('generates a gemma entry with family convention sampling when no matching group exists', () => {
-    const config: ForgeConfig = {
+    const config: ForgeConfig = testConfig({
       models: [],
       active_model: null,
       llama_server: { binary: '/bin/llama-server' },
-    };
+    });
     const ggufPath = path.join(scanDir, 'gemma-4-27b-it-Q4_K_M.gguf');
     const entry = buildModelConfigForPick(config, { ggufPath, name: 'gemma-27b' });
     expect(entry.provider).toBe('llama.cpp');
@@ -62,7 +63,7 @@ describe('modelManager scanOps', () => {
   });
 
   it('attaches an existing group when a same-family model already uses one', () => {
-    const config: ForgeConfig = {
+    const config: ForgeConfig = testConfig({
       models: [
         {
           name: 'gemma-existing',
@@ -74,7 +75,7 @@ describe('modelManager scanOps', () => {
       active_model: 'gemma-existing',
       groups: { 'llamacpp-gemma': { spawn: { num_ctx: 32768 } } },
       llama_server: { binary: '/bin/llama-server' },
-    };
+    });
     const entry = buildModelConfigForPick(config, {
       ggufPath: path.join(scanDir, 'gemma-4-27b-Q4_K_M.gguf'),
       name: 'gemma-27b',
@@ -84,7 +85,7 @@ describe('modelManager scanOps', () => {
   });
 
   it('suggests the sibling mmproj as mmproj_path on the generated entry', () => {
-    const config: ForgeConfig = { models: [], active_model: null, llama_server: { binary: '/bin/llama-server' } };
+    const config: ForgeConfig = testConfig({ models: [], active_model: null, llama_server: { binary: '/bin/llama-server' } });
     const ggufPath = path.join(scanDir, 'llava-Q4_K_M.gguf');
     const mmprojPath = path.join(scanDir, 'mmproj-llava.gguf');
     const entry = buildModelConfigForPick(config, { ggufPath, name: 'llava', mmprojPath });

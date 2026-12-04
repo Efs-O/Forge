@@ -4,6 +4,7 @@ import * as path from 'path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { buildModelManagerState } from '../../src/sidebar/modelManager/modelSnapshot';
 import type { ForgeConfig } from '../../src/config/types';
+import { testConfig } from '../support/configFixture';
 
 describe('buildModelManagerState', () => {
   let dir: string;
@@ -23,7 +24,7 @@ describe('buildModelManagerState', () => {
   afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
 
   function baseConfig(overrides: Partial<ForgeConfig> = {}): ForgeConfig {
-    return {
+    return testConfig({
       models: [
         {
           name: 'gemma-local',
@@ -47,7 +48,7 @@ describe('buildModelManagerState', () => {
       },
       llama_server: { binary: '/usr/bin/llama-server' },
       ...overrides,
-    };
+    });
   }
 
   it('assembles size, quant/family, active/loaded, and dead-entry flags', async () => {

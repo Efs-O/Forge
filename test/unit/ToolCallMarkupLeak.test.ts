@@ -6,6 +6,7 @@ import type { CheckpointStack } from '../../src/checkpoint/CheckpointStack';
 import type { DiffDecorations } from '../../src/sidebar/DiffDecorations';
 import type { KeepUndoCodeLensProvider } from '../../src/sidebar/KeepUndoCodeLens';
 import type { ToolFailureTracker } from '../../src/tools/StripTools';
+import type { ToolHandler } from '../../src/tools/toolContract';
 import { ToolRegistry } from '../../src/tools/ToolRegistry';
 
 vi.mock('vscode', () => {
@@ -47,6 +48,18 @@ const OPEN_SP = '<' + 'parameter ';
  * still runs, and an edit writes the markup into the file. Preflight refuses it.
  * Measured across the session logs: 11 real cases, all on local engine entries.
  */
+const dispatchDefaults = {
+  convId: undefined,
+  signal: undefined,
+  checkpoint: undefined,
+  budget: undefined,
+  recordFileDiff: undefined,
+  unavailableTools: undefined,
+  setPlan: undefined,
+  tellArrived: undefined,
+  modelContext: undefined,
+};
+
 describe('a tool call whose value swallowed a parameter block', () => {
   let registry: ToolRegistry;
   let dispatch: ToolDispatch;
@@ -74,7 +87,7 @@ describe('a tool call whose value swallowed a parameter block', () => {
   function register(
     name: string,
     properties: Record<string, unknown>,
-    handler: ReturnType<typeof vi.fn>,
+    handler: ToolHandler,
   ): void {
     registry.register({
       definition: {
@@ -96,6 +109,7 @@ describe('a tool call whose value swallowed a parameter block', () => {
       { role: 'assistant', content: null, tool_calls: [toolCall] },
     ];
     await dispatch.dispatch([toolCall], {
+      ...dispatchDefaults,
       allowed,
       messages,
     });
@@ -103,7 +117,7 @@ describe('a tool call whose value swallowed a parameter block', () => {
   }
 
   it('refuses the shape where a second block was folded into a message value', async () => {
-    const handler = vi.fn().mockResolvedValue('asked');
+    const handler = vi.fn<ToolHandler>().mockResolvedValue('asked');
     register(
       'ask_agent',
       { agent: { type: 'string' }, subject: { type: 'string' }, message: { type: 'string' } },

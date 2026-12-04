@@ -75,8 +75,16 @@ async function waitForRenderTo(probe: () => boolean, label: string): Promise<voi
 
 describe('render_html_to_image input validation', () => {
   it('describes exact preview page-time frames', () => {
-    const frameSchema = rig().tool.definition.function.parameters.properties?.['frames'];
-    expect(frameSchema?.description).toBe(
+    const properties = rig().tool.definition.function.parameters.properties;
+    if (typeof properties !== 'object' || properties === null || !('frames' in properties)) {
+      throw new Error('Expected frames schema');
+    }
+    const frameSchema = properties.frames;
+    if (
+      typeof frameSchema !== 'object' || frameSchema === null ||
+      !('description' in frameSchema) || typeof frameSchema.description !== 'string'
+    ) throw new Error('Expected frames description');
+    expect(frameSchema.description).toBe(
       'Preview only: 1–4 strictly ascending capture times in ms, each 0–30000 ms, counted from after the last key (or from load). Each frame shows the page at exactly that page time (timers, requestAnimationFrame, performance.now, Date), so the same time-driven animation gives the same still every run; CSS animations, video, workers and Math.random are not controlled. If wait_ms is also given, frames sets the capture times and the result says wait_ms was ignored.',
     );
   });
@@ -160,7 +168,7 @@ describe('render_html_to_image input validation', () => {
 
 describe('render_html_to_image rendering hardening', () => {
   it('launches headless with the exact hardened args and no localhost hole', async () => {
-    const { tool } = rig({ config: { browser: { channel: 'msedge' } } });
+    const { tool } = rig({ config: { browser: { channel: 'msedge', headless: true } } });
     await tool.handler({ html: '<p>x</p>' }, context());
     expect(renderFake.launchCalls).toHaveLength(1);
     const launch = renderFake.launchCalls[0]!;
@@ -217,7 +225,7 @@ describe('render_html_to_image rendering hardening', () => {
 
   it('names the config fix when the browser channel cannot be launched', async () => {
     renderFake.launchError = "Executable doesn't exist";
-    const { tool } = rig({ config: { browser: { channel: 'chromium' } } });
+    const { tool } = rig({ config: { browser: { channel: 'chromium', headless: true } } });
     await expect(tool.handler({ html: '<p>x</p>' }, context())).rejects.toThrow(
       /chromium could not be launched/,
     );
@@ -372,7 +380,7 @@ describe('render_html_to_image cleanup', () => {
     // reported as "chromium could not be launched" and sent the user off to
     // change a setting that was not the problem (review NOTE, 2026-10-03).
     renderFake.screenshotError = 'The page crashed during a renderer relaunch';
-    const { tool } = rig({ config: { browser: { channel: 'chromium' } } });
+    const { tool } = rig({ config: { browser: { channel: 'chromium', headless: true } } });
     const message = await tool
       .handler({ html: '<p>x</p>' }, context())
       .catch((err: Error) => err.message);
@@ -395,7 +403,7 @@ describe('render_html_to_image cleanup', () => {
     expect(message).toContain('Nothing was rendered.');
     // Asked about the same conversation the delivery would charge: reading
     // someone else's budget would refuse the wrong turn.
-    expect(remainingFileDeliveries!.mock.calls.map((call) => call[0])).toEqual(['c1']);
+    expect(remainingFileDeliveries).toHaveBeenCalledWith('c1');
     expect(renderFake.launchCalls).toHaveLength(0);
     expect(deliverFile).not.toHaveBeenCalled();
     // Nothing at all was created — not even the output directory, which the tool

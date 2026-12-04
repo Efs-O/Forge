@@ -21,7 +21,6 @@ import * as path from 'path';
 import * as vscode from 'vscode';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ChatMessage, ToolCall } from '../../src/llm/types';
-import { ToolRegistry } from '../../src/tools/ToolRegistry';
 import { makeReadFileTool, makeWriteFileTool } from '../../src/tools/builtinTools';
 import { makeEditFileTool } from '../../src/tools/editFileTool';
 import { makeDeleteFileTool } from '../../src/tools/fileEditTools';
@@ -129,6 +128,7 @@ function harness(options: { clanker?: boolean } = {}) {
       function: { name, arguments: JSON.stringify(args) },
     };
     const pending = dispatch.dispatch([toolCall], {
+      ...dispatchDefaults,
       allowed,
       messages,
       convId: CONV,
@@ -184,6 +184,18 @@ beforeEach(() => {
   fs.rmSync(MEMORY_FILE, { force: true });
 });
 
+const dispatchDefaults = {
+  convId: undefined,
+  signal: undefined,
+  checkpoint: undefined,
+  budget: undefined,
+  recordFileDiff: undefined,
+  unavailableTools: undefined,
+  setPlan: undefined,
+  tellArrived: undefined,
+  modelContext: undefined,
+};
+
 describe('a write into ~/.forge/skills', () => {
   it('opens a card that names why, and offers nothing to allow', async () => {
     const probe = harness();
@@ -238,7 +250,7 @@ describe('a write into ~/.forge/skills', () => {
     const removal = probe.call('delete_file', { path: SKILL_FILE, to_trash: false });
     await vi.waitFor(() => expect(probe.cards()).toHaveLength(1));
     expect(probe.cards()[0]!.cardReason).toBe(SKILL_WRITE_REASON);
-    probe.service.resolve(probe.cards()[0]!.id, 'decline');
+    probe.service.resolve(probe.cards()[0]!.id, 'decline', 'webview');
     await removal;
     expect(fs.existsSync(SKILL_FILE)).toBe(true);
 
@@ -249,7 +261,7 @@ describe('a write into ~/.forge/skills', () => {
     });
     await vi.waitFor(() => expect(probe.cards()).toHaveLength(2));
     expect(probe.cards()[1]!.cardReason).toBe(SKILL_WRITE_REASON);
-    probe.service.resolve(probe.cards()[1]!.id, 'decline');
+    probe.service.resolve(probe.cards()[1]!.id, 'decline', 'webview');
     await edit;
     expect(fs.readFileSync(SKILL_FILE, 'utf8')).toBe('the skill as it was\n');
   });

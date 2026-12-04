@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { composeLlamaServerArgs } from '../../src/backend/LlamaServerArgs';
 import { resolveSpawnModel } from '../../src/config/ConfigResolver';
 import type { ForgeConfig, ModelConfig, LlamaServerConfig } from '../../src/config/types';
+import { testConfig } from '../support/configFixture';
 
 const serverDefaults: LlamaServerConfig = {
   binary: '/usr/local/bin/llama-server',
@@ -111,7 +112,7 @@ describe('composeLlamaServerArgs', () => {
   // F6 parity: a model declared with the new `spawn` block must produce the
   // exact same argv as the legacy flat fields once resolveSpawnModel flattens it.
   it('produces identical argv from a spawn block vs legacy flat fields', () => {
-    const flatCfg: ForgeConfig = {
+    const flatCfg: ForgeConfig = testConfig({
       models: [
         {
           name: 'm',
@@ -129,8 +130,8 @@ describe('composeLlamaServerArgs', () => {
       ],
       active_model: 'm',
       llama_server: serverDefaults,
-    };
-    const spawnCfg: ForgeConfig = {
+    });
+    const spawnCfg: ForgeConfig = testConfig({
       models: [
         {
           name: 'm',
@@ -150,7 +151,7 @@ describe('composeLlamaServerArgs', () => {
       ],
       active_model: 'm',
       llama_server: serverDefaults,
-    };
+    });
     const flatArgs = composeLlamaServerArgs(
       '',
       resolveSpawnModel(flatCfg, 'm'),

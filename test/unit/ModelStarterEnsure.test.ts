@@ -20,6 +20,7 @@ import { ExternalBusyError } from '../../src/backend/poolAcquisition';
 import { ModelStarterLeases } from '../../src/backend/ModelStarterLeases';
 import type { ModelLifecycleContext } from '../../src/backend/ControlModelLifecycle';
 import type { ForgeConfig, ModelConfig } from '../../src/config/types';
+import { testConfig } from '../support/configFixture';
 import {
   FakeStarterPool,
   makeLifecycleContext,
@@ -98,13 +99,13 @@ describe('remoteServability', () => {
     // perfectly good and the model is not. Forwarding to the control server, the
     // cloud relay, the starter's own surface or Ollama's daemon is not serving a
     // model, and the laptop would get an answer from something that is not it.
-    const withServices = {
+    const withServices = testConfig({
       ...config,
-      cloud_relay: { enabled: true, port: 8797, models: [] },
+      cloud_relay: { enabled: true, port: 8797, max_body_mb: 32, models: [] },
       // The starter's own port, which in a real config is 8798 (the schema
       // default) and is the port the listener is bound to.
       model_starter: { ...config.model_starter!, port: 8798 },
-    } as ForgeConfig;
+    });
     const pointingAt = (endpoint: string): ModelConfig => ({
       name: 'pointing',
       provider: 'openai-compatible',

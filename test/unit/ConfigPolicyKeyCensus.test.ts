@@ -4,7 +4,6 @@ import * as path from 'path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { loadConfig } from '../../src/config/ConfigLoader';
 import { defaultPolicyPath, isExecNamedField, policyKeys } from '../../src/config/PolicyLoader';
-import { ENGINE_EXEC_FIELDS } from '../../src/config/engineSchema';
 import { ForgeConfigShape } from '../../src/config/schema';
 import { PolicyConfigSchema } from '../../src/config/policySchema';
 
@@ -146,7 +145,7 @@ function configFieldNames(): { names: Set<string>; paths: Set<string> } {
   };
   for (const [key, schema] of Object.entries(ForgeConfigShape)) {
     if (policyKeys().includes(key)) continue; // the policy file's half, not this one
-    walk(schema as SchemaNode, key, 0);
+    walk(asSchema(schema), key, 0);
   }
   return { names, paths };
 }

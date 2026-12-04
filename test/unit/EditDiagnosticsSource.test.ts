@@ -2,6 +2,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { setWorkspaceFolders } from '../support/workspaceFolders';
 
 /**
  * The host-backed priming step in `editDiagnosticsSource.ts` — the open that
@@ -28,23 +29,23 @@ vi.mock('vscode', () => ({
   Uri: { file: (fsPath: string) => ({ fsPath }) },
 }));
 
-import * as vscode from 'vscode';
 import { vscodeDiagnosticsSource } from '../../src/tools/editDiagnosticsSource';
 
 let root: string;
-let source: ReturnType<typeof vscodeDiagnosticsSource>;
+let source: NonNullable<ReturnType<typeof vscodeDiagnosticsSource>>;
+let restoreWorkspace: () => void;
 
 beforeEach(() => {
   root = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-prime-'));
-  (vscode.workspace as { workspaceFolders: { uri: { fsPath: string } }[] }).workspaceFolders = [
-    { uri: { fsPath: root } },
-  ];
+  restoreWorkspace = setWorkspaceFolders({ uri: { fsPath: root } });
   openTextDocument.mockClear();
-  source = vscodeDiagnosticsSource()!;
-  expect(source).toBeDefined();
+  const liveSource = vscodeDiagnosticsSource();
+  if (!liveSource) throw new Error('Expected the vscode diagnostics source');
+  source = liveSource;
 });
 
 afterEach(() => {
+  restoreWorkspace();
   fs.rmSync(root, { recursive: true, force: true });
 });
 

@@ -51,6 +51,7 @@ vi.mock('../../src/util/WorkspacePaths', () => ({
 }));
 
 import { makeEditNotebookCellTool, makeReadNotebookTool } from '../../src/tools/notebookTools';
+import { expectText } from '../support/toolResult';
 
 function cell(
   index: number,
@@ -130,7 +131,7 @@ describe('notebook tools', () => {
 
     const result = await makeReadNotebookTool().handler({ path: 'notes.ipynb' });
 
-    expect(JSON.parse(result)).toEqual({
+    expect(JSON.parse(expectText(result))).toEqual({
       cell_count: 2,
       cells: [
         {
@@ -152,7 +153,7 @@ describe('notebook tools', () => {
 
     const result = await makeReadNotebookTool().handler({ path: 'notes.ipynb', cell_index: 1 });
 
-    expect(JSON.parse(result)).toEqual({
+    expect(JSON.parse(expectText(result))).toEqual({
       cell_count: 2,
       cells: [
         { index: 1, kind: 'markup', language: 'markdown', source: 'second', output_count: 0 },

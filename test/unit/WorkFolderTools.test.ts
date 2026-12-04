@@ -15,7 +15,7 @@ import {
   workFolderPathRefusal,
 } from '../../src/tools/workFolderWriteGuard';
 import { makeLoadToolGroupTool } from '../../src/tools/toolGroupTools';
-import { ToolRegistry, ALL_TOOL_PERMISSIONS } from '../../src/tools/ToolRegistry';
+import { ALL_TOOL_PERMISSIONS } from '../../src/tools/ToolRegistry';
 import { recordNativeLazyTool, resetLazyToolGroups } from '../support/stateStores';
 import { makeBranchTool, makeCommitTool, makeStageTool } from '../../src/tools/gitTools';
 import { makeShellTool } from '../../src/tools/shellTool';
@@ -79,7 +79,7 @@ describe('tools follow the active work folder', () => {
         fakeRg,
         "process.stdout.write(require('fs').readdirSync(process.cwd()).filter((f) => f.endsWith('.txt')).join('\\n'));",
       );
-      const find = makeFindFilesTool(() => ({ command: process.execPath, argsPrefix: [fakeRg] }));
+      const find = makeFindFilesTool(() => ({ command: process.execPath, argsPrefix: [fakeRg], candidates: [process.execPath, fakeRg] }));
       const found = await find.handler({ pattern: '**/*.txt' });
       expect(found).toBe('work.txt');
     });

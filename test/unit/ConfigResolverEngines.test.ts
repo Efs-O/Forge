@@ -5,6 +5,7 @@ import {
   resolveRequestModel,
 } from '../../src/config/ConfigResolver';
 import type { ForgeConfig } from '../../src/config/types';
+import { testConfig } from '../support/configFixture';
 
 /**
  * The engine fold. It lives in `mergeGroupsIntoModel` rather than in `findBase`
@@ -14,10 +15,9 @@ import type { ForgeConfig } from '../../src/config/types';
  * them and `findBase` see the same fields. `ExecFieldReads.test.ts` fails if a
  * new consumer reads an exec field straight out of `config.models` instead.
  */
-const CONFIG: ForgeConfig = {
+const CONFIG: ForgeConfig = testConfig({
   active_model: 'strata',
   llama_server: {},
-  agent_links: {},
   groups: {
     'strata-8090': { provider: 'openai-compatible', endpoint: 'http://127.0.0.1:8081' },
   },
@@ -36,7 +36,7 @@ const CONFIG: ForgeConfig = {
     { name: 'dangling', engine: 'no-such-engine' },
     { name: 'plain', provider: 'ollama', endpoint: 'http://127.0.0.1:11434' },
   ],
-};
+});
 
 describe('the engine fold (phase 2)', () => {
   it('supplies every exec field the model does not declare itself', () => {

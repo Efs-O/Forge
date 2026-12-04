@@ -9,6 +9,7 @@ import { CONTEXT_INPUT_EXHAUSTED_MESSAGE, runToolCallingLoop } from '../../src/a
 import type { ChatMessage } from '../../src/llm/types';
 import { makeReadToolResultTool } from '../../src/tools/toolResultTools';
 import { DEFAULT_TOOL_OUTPUT_LIMITS } from '../../src/tools/toolOutputLimits';
+import { expectText } from '../support/toolResult';
 
 /** The page bound `read_tool_result` offers: the default `resultPageChars`. */
 const resultPageChars = DEFAULT_TOOL_OUTPUT_LIMITS.resultPageChars;
@@ -165,7 +166,7 @@ describe('read_tool_result', () => {
       },
     );
     expect(result).toContain('max_chars clamped to 10000');
-    expect(result.endsWith(raw.slice(0, 10_000))).toBe(true);
+    expect(expectText(result).endsWith(raw.slice(0, 10_000))).toBe(true);
   });
 
   it('does not expose a result from another conversation', async () => {
@@ -195,8 +196,8 @@ describe('read_tool_result', () => {
     expect(result).toContain('message_index 2, tool_call_id "needle-tool-id"');
     expect(result).toContain('message_index 1');
     expect(result).toContain('message_index 0');
-    expect(result.indexOf('message_index 2')).toBeLessThan(result.indexOf('message_index 1'));
-    expect(result.indexOf('message_index 1')).toBeLessThan(result.indexOf('message_index 0'));
+    expect(expectText(result).indexOf('message_index 2')).toBeLessThan(expectText(result).indexOf('message_index 1'));
+    expect(expectText(result).indexOf('message_index 1')).toBeLessThan(expectText(result).indexOf('message_index 0'));
     expect(result).toContain('character offset 8');
   });
 
@@ -262,7 +263,7 @@ describe('read_tool_result', () => {
       { query: 'needle', max_matches: 10 },
       { beforeMutate: () => undefined, conversationMessages: messages },
     );
-    expect(result.length).toBeLessThanOrEqual(resultPageChars);
+    expect(expectText(result).length).toBeLessThanOrEqual(resultPageChars);
     expect(result).toContain('40 of 50 matching messages not shown');
     expect(result).toContain('use a narrower query');
     expect(result).toContain('message_index 49');

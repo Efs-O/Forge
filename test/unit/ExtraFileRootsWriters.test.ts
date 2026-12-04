@@ -98,7 +98,10 @@ describe('every file-writing tool honours extra_file_roots', () => {
     expect(await makeDeleteFileTool(roots).handler({ path: fromExtra })).toBe(
       `Moved to recycle bin: ${fromExtra}`,
     );
-    expect(vscode.workspace.fs.lastDeleteOptions).toEqual({ recursive: false, useTrash: true });
+    const fakeFs = vscode.workspace.fs as typeof vscode.workspace.fs & {
+      lastDeleteOptions: { recursive?: boolean; useTrash?: boolean } | undefined;
+    };
+    expect(fakeFs.lastDeleteOptions).toEqual({ recursive: false, useTrash: true });
     expect(fs.existsSync(first)).toBe(false);
     expect(fs.existsSync(fromExtra)).toBe(false);
     // A target outside every root is refused by name, and so is one that is not

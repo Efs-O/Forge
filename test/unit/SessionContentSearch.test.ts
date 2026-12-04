@@ -13,7 +13,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type * as vscode from 'vscode';
-import { ArchivedSessions, type ArchivedSessionMeta } from '../../src/sidebar/conversation/ArchivedSessions';
+import { ArchivedSessions, type ArchivedSearchSource, type ArchivedSessionMeta } from '../../src/sidebar/conversation/ArchivedSessions';
 import {
   SessionContentSearch,
   sessionLogSearchText,
@@ -72,7 +72,7 @@ class StubArchive extends ArchivedSessions {
   override list(): ArchivedSessionMeta[] {
     return this.rows.map((row) => ({ ...row }));
   }
-  override async readForSearch(row: ArchivedSessionMeta) {
+  override async readForSearch(row: ArchivedSessionMeta): Promise<ArchivedSearchSource | undefined> {
     if (this.delayMs > 0) await new Promise((resolve) => setTimeout(resolve, this.delayMs));
     const prompt = this.prompts[row.id];
     if (prompt === undefined) return { kind: 'unreadable', reason: 'no fixture text' };

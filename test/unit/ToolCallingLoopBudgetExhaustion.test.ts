@@ -409,7 +409,7 @@ describe('anchored output budgets across actual requests', () => {
       runToolCallingLoop({
         ...baseOptions([{ role: 'user', content: 'go' }]),
         model: { ...model, spawn: { num_ctx: 65_000 } } as ModelConfig,
-        getOutputRoom: () => budget,
+        getOutputRoom: () => ({ ...budget, used: undefined }),
       }),
     ).rejects.toThrow(CONTEXT_INPUT_EXHAUSTED_MESSAGE);
     expect(streamModelChatCompletion).not.toHaveBeenCalled();

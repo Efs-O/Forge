@@ -35,7 +35,7 @@ const mocks = vi.hoisted(() => ({
     backupPath: '/tmp/config.yaml.pre-policy-20261102-235500',
     policyWritten: true,
   })),
-  information: vi.fn(async () => undefined),
+  information: vi.fn(async (_message: string) => undefined),
   /** What `vscode.extensions.getExtension('Efsoo.forge-llm')` reports: undefined
    *  means "not a real host", which is what every other test here wants. */
   extension: undefined as

@@ -18,7 +18,7 @@ const TTL_MS = 600_000;
 function harness(ttlMs = TTL_MS) {
   let clock = 1_700_000_000_000;
   const leases = new ModelStarterLeases(() => ttlMs, () => clock);
-  const grants: Array<{ lease: RemoteLease; unpin: () => void }> = [];
+  const grants: Array<{ lease: RemoteLease; unpin: ReturnType<typeof vi.fn> }> = [];
   const advance = (ms: number) => {
     clock += ms;
   };
@@ -68,7 +68,7 @@ describe('ModelStarterLeases', () => {
 
   it('expires a lease at its TTL and keeps a renewed one', () => {
     const { leases, advance, grant, unpinCalls } = harness();
-    const doomed = grant('laptop-1', 'gemma-iq3s');
+    grant('laptop-1', 'gemma-iq3s');
     const kept = grant('laptop-1', 'gemma-iq2xs'); // switching models frees the first
     expect(unpinCalls('gemma-iq3s')).toBe(1);
     const held = leases.find('laptop-1', 'gemma-iq2xs');

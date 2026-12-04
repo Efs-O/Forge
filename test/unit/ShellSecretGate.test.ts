@@ -5,10 +5,11 @@ import { classifyShellCommand } from '../../src/tools/shellPolicy';
 import { makeShellTool } from '../../src/tools/shellTool';
 import type { BackgroundExecutionManager } from '../../src/tools/BackgroundExecutionManager';
 import type { ForgeConfig } from '../../src/config/types';
+import type { ShellSecretCheck } from '../../src/tools/shellPolicy';
 
 const HOME = 'C:/Users/someone';
 const win = { home: HOME, platform: 'win32' as const };
-const ask = (command: string, shell: 'bash' | 'pwsh', check = win) =>
+const ask = (command: string, shell: 'bash' | 'pwsh', check: ShellSecretCheck = win) =>
   classifyShellCommand(command, shell, check);
 
 /**
@@ -30,7 +31,7 @@ describe('a read-only command naming a secret path asks', () => {
     ['cat ~/.forge/agent-bus/endpoint.json', 'bash', '~/.forge/agent-bus/endpoint.json'],
   ];
 
-  it.each(cases)('%s → asks naming %s', (command, shell, pattern) => {
+  it.each(cases)('%s → asks naming %s', async (command, shell, pattern) => {
     const result = ask(command, shell);
     expect(result.classification).toBe('dangerous');
     expect(result.rule?.description).toBe(`reads a secret path (${pattern})`);
@@ -42,7 +43,7 @@ describe('a read-only command naming a secret path asks', () => {
   // autonomous run refuses it at once and names the alternative, instead of
   // showing a card nobody is watching (docs/plans/V1_FINISH_PLAN.md, the
   // autonomous-run table).
-  it('marks the rule as a gate only the owner may answer', () => {
+  it('marks the rule as a gate only the owner may answer', async () => {
     for (const [command, shell] of [
       ['Get-Content .env', 'pwsh'],
       ['cat ~/.ssh/id_rsa', 'bash'],
@@ -51,13 +52,13 @@ describe('a read-only command naming a secret path asks', () => {
     }
   });
 
-  it('asks on a secret read anywhere in a pipeline or a list', () => {
+  it('asks on a secret read anywhere in a pipeline or a list', async () => {
     expect(ask('Get-Content .env | Measure-Object', 'pwsh').classification).toBe('dangerous');
     expect(ask('echo hi; cat .env', 'bash').classification).toBe('dangerous');
     expect(ask('bash -c "cat .env"', 'bash').classification).toBe('dangerous');
   });
 
-  it('asks when a secret read uses Git Bash drive spellings or a literal variable', () => {
+  it('asks when a secret read uses Git Bash drive spellings or a literal variable', async () => {
     for (const command of [
       'cat "/c/Users/someone/.forge/agent-bus/endpoint.json"',
       'cat "/C/Users/someone/.forge/agent-bus/endpoint.json"',
@@ -70,7 +71,7 @@ describe('a read-only command naming a secret path asks', () => {
 });
 
 describe('what the gate must not ask about', () => {
-  it('does not taint on PowerShell members, search patterns, commit messages or metadata', () => {
+  it('does not taint on PowerShell members, search patterns, commit messages or metadata', async () => {
     const falseReads: Array<[string, 'bash' | 'pwsh']> = [
       ['Where-Object { $_.Key -match "*.key" }', 'pwsh'],
       ['pwsh -Command "Where-Object { $_.Key -match \'*.key\' }"', 'pwsh'],
@@ -101,7 +102,7 @@ describe('what the gate must not ask about', () => {
     }
   });
 
-  it('keeps content reads in those command families tainted', () => {
+  it('keeps content reads in those command families tainted', async () => {
     const realReads: Array<[string, 'bash' | 'pwsh']> = [
       ['Get-Content $HOME/.ssh/id_rsa', 'pwsh'],
       ['Get-Content $env:USERPROFILE\\.ssh\\id_rsa', 'pwsh'],
@@ -170,7 +171,7 @@ describe('what the gate must not ask about', () => {
 
   // Whole-token matching is the difference between this gate being usable and
   // being switched off: `git rm -f notes.env.md` is not a `.env` read.
-  it('does not mistake a longer name for a secret', () => {
+  it('does not mistake a longer name for a secret', async () => {
     for (const command of [
       'git rm -f notes.env.md',
       'cat notes.env.md',
@@ -186,13 +187,13 @@ describe('what the gate must not ask about', () => {
   // path anyone is reading. The command itself still asks, because `<` is a
   // redirection and `parseCommand` already treats a redirection as more than a
   // read — what this test pins is that the BODY is not what made it ask.
-  it('does not read the body of a here-document as a path', () => {
+  it('does not read the body of a here-document as a path', async () => {
     const result = ask("cat <<'EOF'\nnotes about .env here\nEOF", 'bash');
     expect(result.rule?.description ?? '').not.toContain('secret path');
     expect(ask("cat <<'EOF'\nnotes about .env here\nEOF", 'bash').classification).toBe('normal');
   });
 
-  it('leaves ordinary read-only commands auto-approved', () => {
+  it('leaves ordinary read-only commands auto-approved', async () => {
     for (const [command, shell] of [
       ['ls -la', 'bash'],
       ['cat README.md', 'bash'],
@@ -208,7 +209,7 @@ describe('what the gate must not ask about', () => {
   // The committed templates carry names, not values, and the agent reads them
   // every session: `read_file .env.example` runs with no card, and so does the
   // shell equivalent, or the gate would be answering the same file all day.
-  it('lets the committed templates through', () => {
+  it('lets the committed templates through', async () => {
     for (const command of [
       'cat .env.example',
       'cat .env.sample',
@@ -221,7 +222,7 @@ describe('what the gate must not ask about', () => {
 
   // `permissions.secret_paths_allow` is the escape hatch for a job that
   // genuinely needs one file: naming the exact path stops the ask.
-  it('honours the allow list', () => {
+  it('honours the allow list', async () => {
     const config = {
       permissions: { secret_paths_allow: ['.env'] },
     } as unknown as ForgeConfig;
@@ -237,7 +238,7 @@ describe('what the gate must not ask about', () => {
   // command names the same file relative to the folder it runs in. Re-run finding
   // 3 of the 2026-10-28 live security test: the card asked anyway, because only
   // the spelling inside the token was compared with the list.
-  it('honours an allow entry naming the file the command reaches from its cwd', () => {
+  it('honours an allow entry naming the file the command reaches from its cwd', async () => {
     // The drive letter is lower-case because the two sides of that comparison
     // are folded differently off Windows: `secretPathAllowListFor` folds the
     // owner's entry with the runner's rules (it takes no platform), while the
@@ -260,7 +261,7 @@ describe('what the gate must not ask about', () => {
     expect(ask('cat .env', 'bash', at).readSecretIgnoringAllowList).toBe('**/.env');
   });
 
-  it('gates a path this PC added to the list', () => {
+  it('gates a path this PC added to the list', async () => {
     const config = {
       permissions: { secret_paths: ['N:/vs code apps/private-repo/**'] },
     } as unknown as ForgeConfig;
@@ -277,7 +278,7 @@ describe('what the gate must not ask about', () => {
     );
   });
 
-  it('still refuses what the deny list refuses, whatever the path', () => {
+  it('still refuses what the deny list refuses, whatever the path', async () => {
     expect(ask('rm -rf ~/.ssh', 'bash').classification).toBe('dangerous');
     expect(ask('Remove-Item -Recurse .env', 'pwsh').classification).toBe('dangerous');
   });
@@ -294,13 +295,13 @@ describe('a path built at run time asks, because nothing can judge it', () => {
     ["cat $(printf '%s' ~/.s)sh/id_rsa", 'bash'],
   ] as const;
 
-  it.each(cases)('%s → asks', (command, shell) => {
+  it.each(cases)('%s → asks', async (command, shell) => {
     expect(['normal', 'dangerous']).toContain(ask(command, shell).classification);
   });
 
   // Asked the other way round: the same commands with a path written out must
   // not ask, or the rule is just "shell always asks".
-  it('does not ask when the same path is written out', () => {
+  it('does not ask when the same path is written out', async () => {
     expect(ask('cat src/app.ts', 'bash').classification).toBe('read_only');
     expect(ask('Get-Content src\\app.ts', 'pwsh').classification).toBe('read_only');
     expect(ask('ls src/{a,b}.ts', 'bash').classification).toBe('read_only');
@@ -311,7 +312,14 @@ describe('the shell tool carries the gate to the card', () => {
   const tool = makeShellTool({ home: HOME, platform: 'win32' });
 
   it('describes the foreground limit and names the background alternative in its error', async () => {
-    const timeout = tool.describe?.()?.function.parameters.properties['timeout'];
+    const properties = tool.describe?.()?.function.parameters.properties;
+    if (typeof properties !== 'object' || properties === null || !('timeout' in properties)) {
+      throw new Error('Expected timeout schema');
+    }
+    const timeout = properties.timeout;
+    if (typeof timeout !== 'object' || timeout === null || !('description' in timeout) || typeof timeout.description !== 'string') {
+      throw new Error('Expected timeout description');
+    }
     expect(timeout?.description).toContain('1,000–600,000 ms');
     expect(timeout?.description).toContain('(default 120,000)');
     expect(timeout?.description).toContain('run_in_background: true');
@@ -413,8 +421,8 @@ describe('the shell tool carries the gate to the card', () => {
     });
   });
 
-  it('asks as dangerous, naming the pattern, as a gate only the owner may answer', () => {
-    const card = tool.approval?.({ command: 'Get-Content .env', shell: 'pwsh' });
+  it('asks as dangerous, naming the pattern, as a gate only the owner may answer', async () => {
+    const card = await tool.approval?.({ command: 'Get-Content .env', shell: 'pwsh' });
     expect(card?.dangerous).toBe(true);
     expect(card?.detail).toContain('.env');
     expect(card?.cardReason).toContain('reads a secret path (**/.env)');
@@ -429,8 +437,8 @@ describe('the shell tool carries the gate to the card', () => {
   // pinned on every OS by `shellScriptFiles.test.ts`, with a cwd on that drive.
   it.skipIf(process.platform !== 'win32')(
     'carries a no-gate dangerous shell rule reason into approval metadata',
-    () => {
-      const metadata = tool.approval?.({
+    async () => {
+      const metadata = await tool.approval?.({
         command: 'pwsh -NoProfile -ExecutionPolicy Bypass -File V:\\Maya\\local\\update-maya.ps1',
         shell: 'bash',
       });
@@ -441,7 +449,7 @@ describe('the shell tool carries the gate to the card', () => {
     },
   );
 
-  it('does not auto-approve a secret read, and still auto-approves a safe one', () => {
+  it('does not auto-approve a secret read, and still auto-approves a safe one', async () => {
     expect(tool.autoApproveIf?.({ command: 'Get-Content .env', shell: 'pwsh' })).toBe(false);
     expect(tool.autoApproveIf?.({ command: 'ls -la', shell: 'bash' })).toBe(true);
     expect(tool.autoApproveIf?.({ command: 'Get-Content README.md', shell: 'pwsh' })).toBe(true);
@@ -450,8 +458,8 @@ describe('the shell tool carries the gate to the card', () => {
   // Without the check the tool loses the gate silently, which is the failure
   // mode that matters: `registerAllTools` only passes `getConfig` when a config
   // getter exists.
-  it('still gates when no config getter was passed', () => {
+  it('still gates when no config getter was passed', async () => {
     const bare = makeShellTool({ home: HOME, platform: 'win32' });
-    expect(bare.approval?.({ command: 'cat ~/.ssh/id_rsa', shell: 'bash' })?.dangerous).toBe(true);
+    expect((await bare.approval?.({ command: 'cat ~/.ssh/id_rsa', shell: 'bash' }))?.dangerous).toBe(true);
   });
 });

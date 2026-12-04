@@ -11,7 +11,6 @@ import { unattendedConversations } from '../../src/chat/unattendedConversations'
 import { ownerOnlySetFor } from '../../src/tools/ownerPaths';
 import { applyOwnerOnlyWriteGuard } from '../../src/tools/ownerPathsWriteGuard';
 import { makeWriteFileTool } from '../../src/tools/builtinTools';
-import { ToolRegistry } from '../../src/tools/ToolRegistry';
 import { makeShellTool } from '../../src/tools/shellTool';
 import { TEST_BASH } from '../support/bash';
 import type { RegisteredTool } from '../../src/tools/ToolRegistry';

@@ -332,7 +332,7 @@ describe('edit_file replace_all', () => {
     await expect(
       tool.handler(
         { file_path: target, old_string: 'alpha', new_string: 'A', replace_all: true },
-        { abortSignal: controller.signal },
+        { beforeMutate: () => undefined, abortSignal: controller.signal },
       ),
     ).rejects.toThrow(/cancelled during a long replace_all, before anything was written/);
     expect(fs.readFileSync(target, 'utf8')).toBe(content);
@@ -347,7 +347,7 @@ describe('edit_file replace_all', () => {
     await expect(
       tool.handler(
         { file_path: target, old_string: 'alpha', new_string: 'A', replace_all: true },
-        { abortSignal: controller.signal },
+        { beforeMutate: () => undefined, abortSignal: controller.signal },
       ),
     ).rejects.toMatchObject({ name: 'AbortError' });
     expect(fs.readFileSync(target, 'utf8')).toBe('alpha\nalpha\n');

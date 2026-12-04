@@ -119,9 +119,11 @@ describe('code_intel', () => {
 
   it('advertises one strict operation-enum schema', () => {
     const schema = makeCodeIntelTool().definition.function.parameters;
+    const properties = schema.properties;
+    if (typeof properties !== 'object' || properties === null || !('operation' in properties)) throw new Error('Expected operation schema');
     expect(schema.additionalProperties).toBe(false);
     expect(schema.required).toEqual(['operation']);
-    expect(schema.properties['operation'].enum).toEqual(operations);
+    expect(properties['operation']).toMatchObject({ enum: operations });
   });
 
   it('retains each replaced LSP description verbatim', () => {
@@ -145,9 +147,11 @@ describe('code_intel', () => {
     expect(makeCodeIntelTool().definition.function.description).toContain(
       'diagnostics: Get language diagnostics. Without a path, reports only files open in the editor; with a path, checks that file even when closed. (needs: path?)',
     );
-    expect(makeCodeIntelTool().definition.function.parameters.properties['path'].description).toBe(
+    const properties = makeCodeIntelTool().definition.function.parameters.properties;
+    if (typeof properties !== 'object' || properties === null || !('path' in properties)) throw new Error('Expected path schema');
+    expect(properties.path).toMatchObject({ description:
       'diagnostics: File path (absolute or workspace-relative). Omit to report only files open in the editor; a path checks that file even when closed. Other operations: File path (absolute or workspace-relative). Relative paths resolve against the first workspace folder; the repo may be nested inside it.',
-    );
+    });
   });
 
   it('keeps the read permission every replaced read tool had (no approval)', () => {
@@ -159,9 +163,11 @@ describe('code_intel', () => {
   });
 
   it('describes line input as zero-based', () => {
-    expect(makeCodeIntelTool().definition.function.parameters.properties['line'].description).toBe(
+    const properties = makeCodeIntelTool().definition.function.parameters.properties;
+    if (typeof properties !== 'object' || properties === null || !('line' in properties)) throw new Error('Expected line schema');
+    expect(properties.line).toMatchObject({ description:
       'Zero-based line number (the first line of the file is 0).',
-    );
+    });
   });
 
   it('explains a position on punctuation without calling the provider', async () => {
@@ -219,7 +225,7 @@ describe('code_intel', () => {
     const { markDiagnosticsPending } = await import('../../src/tools/editDiagnosticsSource');
     const uri = { fsPath: 'N:/workspace/fixture.ts', toString: () => 'file:///N:/workspace/fixture.ts' };
     mocks.hostHasTabApi = true;
-    mocks.tabs.push({ input: new (vscode.TabInputText as unknown as new (uri: typeof uri) => object)(uri) as typeof mocks.tabs[number]['input'] });
+    mocks.tabs.push({ input: new (vscode.TabInputText as new (value: { toString(): string }) => object)(uri) as typeof mocks.tabs[number]['input'] });
     mocks.getDiagnostics.mockReturnValue([{
       range: { start: { line: 1 } },
       severity: vscode.DiagnosticSeverity.Error,
@@ -282,7 +288,7 @@ describe('code_intel', () => {
       const { hasPendingDiagnostics, markDiagnosticsPending } = await import('../../src/tools/editDiagnosticsSource');
       const uri = { fsPath: 'N:/workspace/fixture.ts', toString: () => 'file:///N:/workspace/fixture.ts' };
       mocks.hostHasTabApi = true;
-      mocks.tabs.push({ input: new (vscode.TabInputText as unknown as new (uri: typeof uri) => object)(uri) as typeof mocks.tabs[number]['input'] });
+      mocks.tabs.push({ input: new (vscode.TabInputText as new (value: { toString(): string }) => object)(uri) as typeof mocks.tabs[number]['input'] });
       mocks.getDiagnostics.mockReturnValue([{
         range: { start: { line: 1 } },
         severity: vscode.DiagnosticSeverity.Error,
@@ -329,7 +335,7 @@ describe('code_intel', () => {
   it('formats existing path diagnostics and leaves an existing tab alone', async () => {
     mocks.hostHasTabApi = true;
     const uri = { toString: () => 'file:///N:/workspace/fixture.ts' };
-    mocks.tabs.push({ input: new (vscode.TabInputText as unknown as new (uri: typeof uri) => object)(uri) as typeof mocks.tabs[number]['input'] });
+    mocks.tabs.push({ input: new (vscode.TabInputText as new (value: { toString(): string }) => object)(uri) as typeof mocks.tabs[number]['input'] });
     mocks.getDiagnostics.mockReturnValue([{
       range: { start: { line: 2 } },
       severity: vscode.DiagnosticSeverity.Error,

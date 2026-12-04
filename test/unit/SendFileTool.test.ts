@@ -3,6 +3,7 @@ import * as fs from 'fs/promises';
 import * as os from 'os';
 import * as path from 'path';
 import * as vscode from 'vscode';
+import { expectText } from '../support/toolResult';
 
 const { mockedHome } = vi.hoisted(() => ({ mockedHome: vi.fn<() => string>() }));
 vi.mock('os', async (importOriginal) => {
@@ -50,7 +51,7 @@ async function screenshotPath(conversationId: string, name: string): Promise<str
 }
 
 function makeTool(
-  deliverFile = vi.fn(async () => ({ kind: 'queued' as const, chats: 0 })),
+  deliverFile: UserNotificationService['deliverFile'] = vi.fn<UserNotificationService['deliverFile']>(async () => ({ kind: 'queued' as const, chats: 0 })),
   extra: {
     extraRoots?: () => readonly string[];
     getConfig?: () => ForgeConfig;
@@ -86,7 +87,7 @@ afterEach(async () => {
 describe('send_file', () => {
   it('resolves and queues a workspace-relative path', async () => {
     const file = await writeFile(path.join(root, 'reports', 'summary.pdf'));
-    const deliverFile = vi.fn(async () => ({ kind: 'queued' as const, chats: 1 }));
+    const deliverFile = vi.fn<UserNotificationService['deliverFile']>(async () => ({ kind: 'queued' as const, chats: 1 }));
     const { tool } = makeTool(deliverFile);
 
     const result = await tool.handler({ path: 'reports/summary.pdf' }, context('conv-a'));
@@ -101,7 +102,7 @@ describe('send_file', () => {
 
   it('allows a path in this conversation screenshot directory', async () => {
     const file = await screenshotPath('conv-a', 'capture.png');
-    const deliverFile = vi.fn(async () => ({ kind: 'queued' as const, chats: 1 }));
+    const deliverFile = vi.fn<UserNotificationService['deliverFile']>(async () => ({ kind: 'queued' as const, chats: 1 }));
     const { tool } = makeTool(deliverFile);
 
     const result = await tool.handler({ path: file }, context('conv-a'));
@@ -117,7 +118,7 @@ describe('send_file', () => {
     await fs.symlink(home, homeAlias, 'junction');
     mockedHome.mockReturnValue(homeAlias);
     const file = await screenshotPath('conv-a', 'capture.png');
-    const deliverFile = vi.fn(async () => ({ kind: 'queued' as const, chats: 1 }));
+    const deliverFile = vi.fn<UserNotificationService['deliverFile']>(async () => ({ kind: 'queued' as const, chats: 1 }));
     const { tool } = makeTool(deliverFile);
     expect(await tool.handler({ path: file }, context('conv-a'))).toContain('Queued capture.png');
 
@@ -257,7 +258,7 @@ describe('send_file', () => {
     const inWorkspace = path.join(root, 'deploy', '.env');
     await writeFile(inWorkspace, 'API_TOKEN=secret');
     const allowed = await fs.realpath(inWorkspace);
-    const deliverFile = vi.fn(async () => ({ kind: 'queued' as const, chats: 1 }));
+    const deliverFile = vi.fn<UserNotificationService['deliverFile']>(async () => ({ kind: 'queued' as const, chats: 1 }));
     const { tool } = makeTool(deliverFile, {
       getConfig: () =>
         ({ permissions: { secret_paths_allow: [allowed] } }) as unknown as ForgeConfig,
@@ -392,8 +393,8 @@ describe('send_file', () => {
 
     const result = await tool.handler({ path: 'large.bin' }, context('conv-a'));
 
-    expect(result.replace(/[,.]/g, '')).toContain(String(actualSize));
-    expect(result.replace(/[,.]/g, '')).toContain(String(50 * 1024 * 1024));
+    expect(expectText(result).replace(/[,.]/g, '')).toContain(String(actualSize));
+    expect(expectText(result).replace(/[,.]/g, '')).toContain(String(50 * 1024 * 1024));
   });
 
   it('accepts a file exactly 50 MB', async () => {
@@ -433,7 +434,7 @@ describe('send_file', () => {
 
   it('passes captions through and sends an empty caption when omitted', async () => {
     await writeFile(path.join(root, 'report.md'));
-    const deliverFile = vi.fn(async () => ({ kind: 'queued' as const, chats: 1 }));
+    const deliverFile = vi.fn<UserNotificationService['deliverFile']>(async () => ({ kind: 'queued' as const, chats: 1 }));
     const { tool } = makeTool(deliverFile);
     await tool.handler({ path: 'report.md', caption: 'Review this report.' }, context('conv-a'));
     await tool.handler({ path: 'report.md' }, context('conv-a'));

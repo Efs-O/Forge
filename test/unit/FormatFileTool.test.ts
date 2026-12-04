@@ -369,7 +369,7 @@ describe("format_file prefers the formatter the project chose", () => {
     installFormatter('setTimeout(() => process.exit(0), 5000);');
     ws.openTextDocument.mockResolvedValue(docForDisk());
     const controller = new AbortController();
-    const running = format('a.ts', { abortSignal: controller.signal });
+    const running = format('a.ts', { beforeMutate: () => undefined, abortSignal: controller.signal });
     setTimeout(() => controller.abort(), 100);
 
     await expect(running).rejects.toThrow(/cancelled while the formatter ran/u);

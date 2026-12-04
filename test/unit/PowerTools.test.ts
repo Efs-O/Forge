@@ -26,6 +26,7 @@ const HEALTHY: WakeInfo = {
   availableStates: ['Standby (S3)', 'Hibernate'],
   armedWake: null,
   wakeTimersAllowed: true,
+    scheduledWakes: [],
 };
 
 interface FakePower {
@@ -79,7 +80,7 @@ describe('get_power_info', () => {
     expect(String(result)).toContain('192.0.2.255');
   });
 
-  it('is read-only and argument-free, so it needs no approval', () => {
+  it('is read-only and argument-free, so it needs no approval', async () => {
     const tool = makeGetPowerInfoTool(fakePower().control);
     expect(tool.permission).toBe('read');
     expect(tool.autoApprove).toBe(true);
@@ -125,9 +126,9 @@ describe('schedule_wake', () => {
 });
 
 describe('sleep_computer', () => {
-  it('declares a dangerous gate for the centralized approval rule', () => {
+  it('declares a dangerous gate for the centralized approval rule', async () => {
     const tool = makeSleepComputerTool(fakePower().control);
-    expect(tool.approval?.({})?.dangerous).toBe(true);
+    expect((await tool.approval?.({}))?.dangerous).toBe(true);
     expect(tool.autoApprove).toBeUndefined();
   });
 

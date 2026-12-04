@@ -137,6 +137,18 @@ async function reminder(convId = CONV): Promise<string | undefined> {
   return typeof message?.content === 'string' ? message.content : undefined;
 }
 
+const dispatchDefaults = {
+  convId: undefined,
+  signal: undefined,
+  checkpoint: undefined,
+  budget: undefined,
+  recordFileDiff: undefined,
+  unavailableTools: undefined,
+  setPlan: undefined,
+  tellArrived: undefined,
+  modelContext: undefined,
+};
+
 describe('the file-change reminder', () => {
   it('names the one file that changed, in the one-path text', async () => {
     const file = workspaceFile('a.ts');
@@ -479,6 +491,7 @@ describe('the dispatch wiring', () => {
     });
     const messages: ChatMessage[] = [];
     await makeDispatch(registry).dispatch([makeToolCall('helper_writer', {})], {
+      ...dispatchDefaults,
       allowed,
       messages,
       convId: CONV,

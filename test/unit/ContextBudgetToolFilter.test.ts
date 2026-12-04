@@ -13,6 +13,7 @@ import { computeContextBudget, estimateToolTokens } from '../../src/util/context
 import { ToolBudget } from '../../src/tools/ToolBudget';
 import { ToolRegistry } from '../../src/tools/ToolRegistry';
 import type { ForgeConfig, ModelConfig } from '../../src/config/types';
+import { testConfig } from '../support/configFixture';
 import type { HostToWebview } from '../../src/sidebar/messageBridge';
 import type { ConversationRuntime, SidebarRuntime } from '../../src/sidebar/conversation/sessionTypes';
 import type { RequestChainContext } from '../../src/sidebar/RequestChainLifecycle';
@@ -41,7 +42,7 @@ function registry(): ToolRegistry {
 type GroupOverride = { tools?: string[]; tool_call_limits?: Record<string, number> };
 
 function config(group: GroupOverride = {}): ForgeConfig {
-  return {
+  return testConfig({
     models: [
       {
         name: 'local',
@@ -54,7 +55,7 @@ function config(group: GroupOverride = {}): ForgeConfig {
     groups: { gguf: group },
     active_model: 'local',
     llama_server: { port: 8080, n_parallel: 1 },
-  } as unknown as ForgeConfig;
+  });
 }
 
 function conversation(usage?: Partial<ConversationRuntime>): ConversationRuntime {
@@ -171,13 +172,13 @@ describe('ContextBudgetPublisher thresholds', () => {
     const publisher = new ContextBudgetPublisher({
       getSidebar: () => sidebar,
       post: () => undefined,
-      baseOf: (id) => id,
+      baseOf: (id) => id ?? null,
       manualCompact: () => undefined,
       getConfig: () =>
-        ({
+        testConfig({
           ...config(),
           auto_compact: { enabled: true, ...(at !== undefined ? { at } : {}) },
-        }) as unknown as ForgeConfig,
+        }),
       autoCompact: async () => {
         compacted = true;
         return undefined;
@@ -199,9 +200,9 @@ describe('ContextBudgetPublisher thresholds', () => {
     const publisher = new ContextBudgetPublisher({
       getSidebar: () => sidebar,
       post: () => undefined,
-      baseOf: (id) => id,
+      baseOf: (id) => id ?? null,
       manualCompact: () => undefined,
-      getConfig: () => ({ ...config(), auto_compact: { enabled: true } }) as unknown as ForgeConfig,
+      getConfig: () => testConfig({ ...config(), auto_compact: { enabled: true } }),
       incompleteTurnReason: () => CONTEXT_INPUT_EXHAUSTED_MESSAGE,
       autoCompact: async () => {
         compacted = true;
@@ -221,9 +222,9 @@ describe('ContextBudgetPublisher thresholds', () => {
       getSidebar: () =>
         ({ activeConversationId: conv.id, conversations: [conv] }) as SidebarRuntime,
       post: () => undefined,
-      baseOf: (id) => id,
+      baseOf: (id) => id ?? null,
       manualCompact: () => undefined,
-      getConfig: () => ({ ...unresolved, auto_compact: { enabled: true } }),
+      getConfig: () => testConfig({ ...unresolved, auto_compact: { enabled: true } }),
       incompleteTurnReason: () => CONTEXT_INPUT_EXHAUSTED_MESSAGE,
       autoCompact: async () => {
         compacted = true;
@@ -247,9 +248,9 @@ describe('ContextBudgetPublisher thresholds', () => {
       getSidebar: () =>
         ({ activeConversationId: 'foreground', conversations: [conv] }) as SidebarRuntime,
       post: (msg) => posted.push(msg),
-      baseOf: (id) => id,
+      baseOf: (id) => id ?? null,
       manualCompact: () => undefined,
-      getConfig: () => ({ ...config(), auto_compact: { enabled: true } }) as unknown as ForgeConfig,
+      getConfig: () => testConfig({ ...config(), auto_compact: { enabled: true } }),
       autoCompact: async () => {
         compacted = true;
         return undefined;
@@ -282,7 +283,7 @@ describe('output-budget estimate still accounts for advertised tools', () => {
   function outputRoom(group: GroupOverride): number {
     const model = { name: 'local', num_ctx: 32768, ...group } as unknown as ModelConfig;
     const advertised = new ToolBudget(model).filterDefinitions(
-      registry().definitions(new Set(['read', 'write', 'execute'] as const)),
+      registry().definitions(new Set(['read', 'write', 'terminal'] as const)),
     );
     return computeContextBudget({
       messages: [{ role: 'user', content: 'hi' }],

@@ -6,6 +6,7 @@ import { parse as parseYaml } from 'yaml';
 import type * as vscode from 'vscode';
 import { ForgeConfigSchema } from '../../src/config/schema';
 import type { ForgeConfig } from '../../src/config/types';
+import { testConfig } from '../support/configFixture';
 import type { IndexManager } from '../../src/search/IndexManager';
 import { UserQuestionService } from '../../src/sidebar/UserQuestionService';
 import { UserNotificationService } from '../../src/sidebar/UserNotificationService';
@@ -20,6 +21,7 @@ import {
 } from '../support/stateStores';
 import { holdSchemaPropertiesUntilTruncation } from '../../src/agent/truncationRecovery';
 import type { ToolDefinition } from '../../src/llm/types';
+import { exfilTaintTestStore, lazyToolGroupTestState } from '../support/stateStores';
 
 /**
  * What a fresh config actually offers the model, pinned name by name.
@@ -44,14 +46,12 @@ const HELD_UNTIL_TRUNCATION = [{ tool: 'write_file', property: 'mode' }] as cons
 
 /** A fresh config: search configured, no `permissions` block, no eager groups. */
 function freshConfig(): ForgeConfig {
-  return {
-    active_model: 'primary',
-    llama_server: {},
+  return testConfig({
     models: [
       { name: 'primary', gguf_path: '/primary.gguf' },
       { name: 'worker', gguf_path: '/worker.gguf' },
     ],
-  };
+  });
 }
 
 function makeRegistry(config: ForgeConfig): ToolRegistry {
@@ -66,6 +66,8 @@ function makeRegistry(config: ForgeConfig): ToolRegistry {
     isEnabled: () => true,
   } as unknown as IndexManager;
   registerAllTools(registry, {
+    exfilTaint: exfilTaintTestStore,
+    lazyToolGroups: lazyToolGroupTestState,
     workspaceState,
     secrets,
     searchConfig: { provider: 'tavily', secret_key_name: 'audit-key' },
@@ -200,7 +202,14 @@ describe('the default tool offer (STANDARD_TOOL_SHAPES_PLAN.md phase 1 task 7)',
     // first request, and `manage_jobs` is not there.
     const fresh: ForgeConfig = {
       ...freshConfig(),
-      agent_bus: { enabled: true },
+      agent_bus: {
+        enabled: true,
+        claude_cli: 'claude',
+        codex_cli: 'codex',
+        copilot_cli: 'copilot',
+        copilot_model: '',
+        antigravity_cli: 'agy',
+      },
       elapsed_time_note: { after_minutes: 30 },
     };
     const names = offeredNames(fresh, 'handoff-default-offer');
@@ -345,7 +354,17 @@ describe('the default tool offer (STANDARD_TOOL_SHAPES_PLAN.md phase 1 task 7)',
     // `list_delegation_targets` left the registry. The board tools are lazy
     // members of `agents`; `manage_jobs` still needs a wired job store, which
     // this harness does not build.
-    const wired: ForgeConfig = { ...freshConfig(), agent_bus: { enabled: true } };
+    const wired: ForgeConfig = {
+      ...freshConfig(),
+      agent_bus: {
+        enabled: true,
+        claude_cli: 'claude',
+        codex_cli: 'codex',
+        copilot_cli: 'copilot',
+        copilot_model: '',
+        antigravity_cli: 'agy',
+      },
+    };
     const conversationId = 'agents-group-shape';
     const plain = offeredNames(wired, conversationId);
     expect(plain).toContain('message_chat');

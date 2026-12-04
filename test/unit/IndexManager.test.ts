@@ -67,7 +67,7 @@ describe('IndexManager dirty paths (D-01)', () => {
   it('keeps a file saved while its old text was being embedded', async () => {
     const index = manager();
     index.markDirty(path.join(ROOT, 'a.ts'));
-    build.mockImplementationOnce(async (paths: string[]) => {
+    build.mockImplementationOnce(async (_paths: string[]) => {
       index.markDirty(path.join(ROOT, 'a.ts')); // saved again mid-embedding
       return [];
     });
@@ -125,7 +125,7 @@ describe('IndexManager file freshness', () => {
     }]);
     vi.spyOn(vscode.workspace, 'findFiles').mockImplementation(async (glob) => {
       const requested = String(glob).includes('scope') ? files.filter((file) => file.startsWith('scope/')) : files;
-      return requested.map((relPath) => ({ fsPath: path.join(root, relPath) }));
+      return requested.map((relPath) => vscode.Uri.file(path.join(root, relPath)));
     });
   });
 

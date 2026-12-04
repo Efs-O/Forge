@@ -2,6 +2,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { describe, expect, it, vi } from 'vitest';
+import { expectText } from '../support/toolResult';
 
 vi.mock('../../src/tools/execHelpers', () => ({
   execCwdPreview: () => 'N:\\workspace',
@@ -33,7 +34,7 @@ const check = (files: Record<string, string | { error: string }>, extra = {}) =>
 });
 
 describe('shell scripts are classified from their file contents', () => {
-  it('matches the inline recursive-delete class and rule description', () => {
+  it('matches the inline recursive-delete class and rule description', async () => {
     const script = 'Remove-Item -Recurse -Force C:\\x';
     const inline = classifyShellCommand(script, 'pwsh');
     const fromFile = classifyShellCommand(
@@ -68,7 +69,7 @@ describe('shell scripts are classified from their file contents', () => {
     expect(result.rule?.description).toBe(inline.rule?.description);
   });
 
-  it('keeps ordinary script text at the same class as inline commands', () => {
+  it('keeps ordinary script text at the same class as inline commands', async () => {
     const contents = 'Get-ChildItem; whoami';
     const inline = classifyShellCommand(contents, 'pwsh');
     const script = classifyShellCommand(
@@ -80,7 +81,7 @@ describe('shell scripts are classified from their file contents', () => {
     expect(script.classification).toBe('normal');
   });
 
-  it('classifies a here-document body written and run in the same command', () => {
+  it('classifies a here-document body written and run in the same command', async () => {
     const command =
       "cat > s.ps1 <<'EOF'\nRemove-Item -Recurse -Force C:\\x\nEOF\npowershell -File s.ps1";
     const result = classifyShellCommand(command, 'bash', check({}));
@@ -89,7 +90,7 @@ describe('shell scripts are classified from their file contents', () => {
     expect(result.rule?.description).toBe(inline.rule?.description);
   });
 
-  it('classifies a redirect rewrite of a script run later in the command as dangerous', () => {
+  it('classifies a redirect rewrite of a script run later in the command as dangerous', async () => {
     const result = classifyShellCommand(
       "echo 'rm -rf /c/x' > s.sh; bash s.sh",
       'bash',
@@ -99,7 +100,7 @@ describe('shell scripts are classified from their file contents', () => {
     expect(result.rule?.description).toBe(`runs a script this same command changes (${abs('s.sh')})`);
   });
 
-  it('classifies a program rewrite of a script run later in the command as dangerous', () => {
+  it('classifies a program rewrite of a script run later in the command as dangerous', async () => {
     const result = classifyShellCommand(
       'cp evil.sh s.sh && bash s.sh',
       'bash',
@@ -120,7 +121,7 @@ describe('shell scripts are classified from their file contents', () => {
     expect(result.rule?.description).toBe(direct.rule?.description);
   });
 
-  it('classifies an in-place sed rewrite of a script run later in the command as dangerous', () => {
+  it('classifies an in-place sed rewrite of a script run later in the command as dangerous', async () => {
     const result = classifyShellCommand(
       "sed -i 's/a/b/' s.sh && bash s.sh",
       'bash',
@@ -130,7 +131,7 @@ describe('shell scripts are classified from their file contents', () => {
     expect(result.rule?.description).toBe(`runs a script this same command changes (${abs('s.sh')})`);
   });
 
-  it('pairs a here-document body with its own redirect after an unrelated redirect', () => {
+  it('pairs a here-document body with its own redirect after an unrelated redirect', async () => {
     const command =
       "echo note > a.txt\ncat > s.sh <<'EOF'\nrm -rf /c/x\nEOF\nbash s.sh";
     const result = classifyShellCommand(command, 'bash', check({ [abs('s.sh')]: 'ls' }));
@@ -139,7 +140,7 @@ describe('shell scripts are classified from their file contents', () => {
     expect(result.rule?.description).toBe(inline.rule?.description);
   });
 
-  it('follows literal script paths in elevated Start-Process argument lists', () => {
+  it('follows literal script paths in elevated Start-Process argument lists', async () => {
     const contents = 'Remove-Item -Recurse -Force C:\\x';
     const command =
       `powershell -Command "Start-Process powershell -Verb RunAs -ArgumentList '-File','evil.ps1'"`;
@@ -149,7 +150,7 @@ describe('shell scripts are classified from their file contents', () => {
     expect(result.rule?.description).toBe(inline.rule?.description);
   });
 
-  it('makes missing, unreadable, directory, and oversized scripts dangerous with their paths named', () => {
+  it('makes missing, unreadable, directory, and oversized scripts dangerous with their paths named', async () => {
     for (const [error, file] of [
       ['does not exist', undefined],
       ['permission denied', { error: 'permission denied' }],
@@ -167,7 +168,7 @@ describe('shell scripts are classified from their file contents', () => {
     }
   });
 
-  it('names the bash drive-path backslash trap only for an unquoted token', () => {
+  it('names the bash drive-path backslash trap only for an unquoted token', async () => {
     // The mangled token is drive-relative (`V:file`), and `path.win32.resolve`
     // only knows a folder on drive V when the cwd it is handed lives on that
     // drive: otherwise it falls back to the runner's own `process.cwd()`, which
@@ -202,7 +203,7 @@ describe('shell scripts are classified from their file contents', () => {
     );
   });
 
-  it('rejects a real 300 KiB script with the production reader', () => {
+  it('rejects a real 300 KiB script with the production reader', async () => {
     const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-script-policy-'));
     const filePath = path.join(folder, 'large.sh');
     fs.writeFileSync(filePath, 'x'.repeat(300 * 1024));
@@ -218,7 +219,7 @@ describe('shell scripts are classified from their file contents', () => {
     }
   });
 
-  it('refuses script writes to owner-only roots exactly as inline writes', () => {
+  it('refuses script writes to owner-only roots exactly as inline writes', async () => {
     // The form the guard is handed in production: `ownerOnlySetFor` folds the
     // roots with the platform it was given, and `matchOwnerOnlyRoot` is a text
     // prefix test. A raw `C:\Users\owner\.forge` matched only through
@@ -242,7 +243,7 @@ describe('shell scripts are classified from their file contents', () => {
     expect(script.classification).toBe('refused');
   });
 
-  it('follows three script levels, rejects a fourth, and terminates self references', () => {
+  it('follows three script levels, rejects a fourth, and terminates self references', async () => {
     const chain = {
       [abs('one.ps1')]: 'pwsh -File two.ps1',
       [abs('two.ps1')]: 'pwsh -File three.ps1',
@@ -273,14 +274,14 @@ describe('shell scripts are classified from their file contents', () => {
     const elevation = "Start-Process -FilePath 'powershell.exe' -Verb RunAs -Wait -ArgumentList x";
     const elevatedResult = await tool.handler({ command: elevation }, { beforeMutate: () => {} });
     expect(
-      elevatedResult.endsWith(
+      expectText(elevatedResult).endsWith(
         '\nThis started an elevated process; Windows asked the owner to confirm it, and only the owner at the PC can. ' +
           'Before starting another elevated process, tell the owner why, and: put every remaining admin step (drivers, services, HKLM, Program Files) in one script, so one prompt covers them; ' +
           'have it write its log where this shell can read it (the workspace or C:\\Users\\Public, never C:\\Windows\\Temp) and read that log before running anything again; ' +
           'and if the same service will need restarting again, grant the owner start and stop rights to it once (sc sdset), so later restarts need no prompt.',
       ),
     ).toBe(true);
-    expect(tool.approval?.({ command: elevation })?.dangerous).not.toBe(true);
+    expect((await tool.approval?.({ command: elevation }))?.dangerous).not.toBe(true);
     const script = classifyShellCommand(
       'pwsh -File elevate.ps1',
       'pwsh',
@@ -295,7 +296,7 @@ describe('shell scripts are classified from their file contents', () => {
     expect(ordinaryResult).not.toContain('This started an elevated process');
   });
 
-  it('keeps shellPolicy.ts under ESLint’s 500-line limit', () => {
+  it('keeps shellPolicy.ts under ESLint’s 500-line limit', async () => {
     const source = fs.readFileSync(path.resolve('src/tools/shellPolicy.ts'), 'utf8');
     expect(source.split(/\r?\n/u).filter((line) => line.length > 0).length).toBeLessThanOrEqual(
       500,

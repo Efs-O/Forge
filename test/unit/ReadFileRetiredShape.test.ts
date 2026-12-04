@@ -4,7 +4,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { retiredShapeRefusal } from '../../src/tools/argumentAliases';
-import { ToolRegistry, type RegisteredTool } from '../../src/tools/ToolRegistry';
+import type { RegisteredTool } from '../../src/tools/ToolRegistry';
 import type { ToolPermission } from '../../src/tools/ToolRegistry';
 import { makeEditFileTool } from '../../src/tools/editFileTool';
 import { makeReadFileTool } from '../../src/tools/readFileTool';
@@ -39,7 +39,7 @@ beforeAll(() => fs.mkdirSync(WORKSPACE, { recursive: true }));
 afterAll(() => fs.rmSync(WORKSPACE, { recursive: true, force: true }));
 
 describe('retiredShapeRefusal for read_file', () => {
-  it('refuses each old key, even beside the new ones', () => {
+  it('refuses each old key, even beside the new ones', async () => {
     expect(retiredShapeRefusal('read_file', { path: 'src/a.ts' })).toBe(REFUSAL);
     expect(
       retiredShapeRefusal('read_file', { file_path: 'src/a.ts', start_line: 3 }),
@@ -60,7 +60,7 @@ describe('retiredShapeRefusal for read_file', () => {
     ).toBe(REFUSAL);
   });
 
-  it('leaves the one shape the tool takes alone', () => {
+  it('leaves the one shape the tool takes alone', async () => {
     expect(retiredShapeRefusal('read_file', { file_path: 'src/a.ts' })).toBeUndefined();
     expect(
       retiredShapeRefusal('read_file', { file_path: 'src/a.ts', offset: 3, limit: 2 }),
@@ -105,7 +105,7 @@ describe('an old-shape read_file call reads nothing', () => {
     expect(handler).not.toHaveBeenCalled();
   });
 
-  it('is refused in preflight, before invalidArgs, approval and the handler', () => {
+  it('is refused in preflight, before invalidArgs, approval and the handler', async () => {
     const registry = createTestToolRegistry();
     registry.register(makeReadFileTool());
     const preflight = preflightToolCall(
@@ -202,7 +202,7 @@ describe('the new shape reads', () => {
     expect(result).not.toContain('--- sheet Sales ---');
   });
 
-  it('declares file_path, so a trailing space is repaired before approval', () => {
+  it('declares file_path, so a trailing space is repaired before approval', async () => {
     const tool = makeReadFileTool();
     const args: Record<string, unknown> = { file_path: `${file} ` };
     expect(repairTrailingPathSpace(tool.definition.function.parameters, args)).toEqual([
@@ -211,9 +211,9 @@ describe('the new shape reads', () => {
     expect(args['file_path']).toBe(file);
   });
 
-  it('asks the owner for a secret file_path', () => {
+  it('asks the owner for a secret file_path', async () => {
     fs.writeFileSync(path.join(dir, '.env'), 'API_KEY=secret-value\n');
-    const card = makeReadFileTool({ home: 'C:/Users/someone', platform: 'win32' }).approval?.({
+    const card = await makeReadFileTool({ home: 'C:/Users/someone', platform: 'win32' }).approval?.({
       file_path: '.env',
     });
     expect(card?.dangerous).toBe(true);
@@ -224,7 +224,7 @@ describe('the new shape reads', () => {
 });
 
 describe('the reshaped descriptions', () => {
-  it('read_file names its arguments and the numbered output', () => {
+  it('read_file names its arguments and the numbered output', async () => {
     expect(makeReadFileTool().definition.function.description).toBe(
       "Read a file's contents: the whole file, or from `offset` (first line number) for " +
         '`limit` lines. Lines print as `N|text`; copy only the text after the first `|`. ' +
@@ -232,7 +232,7 @@ describe('the reshaped descriptions', () => {
     );
   });
 
-  it('edit_file is three sentences plus the numbered-output one', () => {
+  it('edit_file is three sentences plus the numbered-output one', async () => {
     const editFile = makeEditFileTool().definition.function;
     expect(editFile.description).toBe(
       'Replace old_string with new_string in a file. old_string must match exactly, ' +
@@ -253,7 +253,7 @@ describe('the reshaped descriptions', () => {
   // The quiz answer that said "for document files" and nothing else: a model
   // cannot tell from that which documents, that a DOCX refuses it, or what
   // offset and limit mean once a page range is in play.
-  it('read_file says which documents take pages, and what offset and limit count after it', () => {
+  it('read_file says which documents take pages, and what offset and limit count after it', async () => {
     const pages = makeReadFileTool().definition.function.parameters as {
       properties: { pages: { description: string } };
     };
@@ -277,7 +277,7 @@ describe('a saved chat written before the switch still reads', () => {
     tool_call_id: id,
   });
 
-  it('annotates a re-read spelled the old way and one spelled the new way', () => {
+  it('annotates a re-read spelled the old way and one spelled the new way', async () => {
     const messages: ChatMessage[] = [
       assistantCall('r1', 'read_file', { path: 'src/app.ts' }),
       toolResult('r1', 'alpha\n'),
@@ -290,7 +290,7 @@ describe('a saved chat written before the switch still reads', () => {
     );
   });
 
-  it('does not treat a ranged read as a whole-file copy, in either spelling', () => {
+  it('does not treat a ranged read as a whole-file copy, in either spelling', async () => {
     const messages: ChatMessage[] = [
       assistantCall('r1', 'read_file', { file_path: 'src/app.ts' }),
       toolResult('r1', 'alpha\n'),

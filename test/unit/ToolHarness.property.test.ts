@@ -1,10 +1,8 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import * as fc from 'fast-check';
-// @ts-expect-error -- the standalone catalog is a plain ESM script
 import { extractToolAuditSnapshot } from '../../scripts/tool-audit-catalog.mjs';
 // The harness core is deliberately plain ESM so the standalone Node audit script and
 // Vitest exercise the exact same comparison implementation.
-// @ts-expect-error -- the JavaScript audit helper intentionally has no production typings
 import {
   structuralArgsEqual,
   synthesizeArgs,
@@ -125,7 +123,7 @@ function arbNumber(node: Record<string, unknown>): fc.Arbitrary<number> {
     return fc.integer({ min, max: Math.max(min, Math.min(max, 1_000_000)) });
   }
   // Fractional-only range: emit a finite double inside [lo, hi].
-  return fc.double({ min: lo, max: hi, noNaN: true, noDefaultNaN: true });
+  return fc.double({ min: lo, max: hi, noNaN: true });
 }
 
 function arbArray(node: Record<string, unknown>): fc.Arbitrary<unknown[]> {

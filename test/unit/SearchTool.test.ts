@@ -188,7 +188,7 @@ describe('web_search DuckDuckGo provider', () => {
   });
 
   it('lets the model override the configured provider for one call', async () => {
-    const fetchMock = vi.fn(async () =>
+    const fetchMock = vi.fn<typeof fetch>(async () =>
       jsonResponse({ results: [{ title: 'Tavily hit', url: 'https://example.com' }] }),
     );
     vi.stubGlobal('fetch', fetchMock);

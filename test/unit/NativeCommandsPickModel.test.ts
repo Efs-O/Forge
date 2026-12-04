@@ -1,5 +1,6 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import type { ForgeConfig } from '../../src/config/types';
+import { testConfig } from '../support/configFixture';
 
 /**
  * `forge.pickModel` classifies the chosen model to decide what to do with it:
@@ -42,12 +43,12 @@ vi.mock('vscode', () => ({
 const { registerNativeCommands } = await import('../../src/vscode/nativeCommands');
 
 function makeConfig(): ForgeConfig {
-  return {
+  return testConfig({
     models: [{ name: 'grouped-cli-agent', group: 'cli-board' }],
     groups: { 'cli-board': { provider: 'cli' } },
     active_model: null,
     llama_server: { port: 8080 },
-  } as ForgeConfig;
+  });
 }
 
 function register(config: ForgeConfig): { acquired: string[] } {

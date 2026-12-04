@@ -3,7 +3,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { z } from 'zod';
 import { describe, expect, it, vi } from 'vitest';
-import { ToolRegistry, type RegisteredTool } from '../../src/tools/ToolRegistry';
+import type { RegisteredTool } from '../../src/tools/ToolRegistry';
 import { isFailureResult } from '../../src/tools/toolResultView';
 import { classifyResult } from '../../src/sidebar/compaction/compactionLedger';
 import { makeApplyLineEditsTool } from '../../src/tools/structuredEditTool';
@@ -29,7 +29,7 @@ vi.mock('vscode', () => ({
   },
 }));
 
-function makeBoolTool(name: string, properties: Record<string, { type: string }>): RegisteredTool {
+function makeBoolTool(name: string, properties: Record<string, { type: string; minimum?: number; maximum?: number }>): RegisteredTool {
   return {
     definition: {
       type: 'function',
@@ -428,8 +428,10 @@ describe('ToolRegistry.invalidArgs unknown-argument refusal', () => {
     const platform = vi.spyOn(process, 'platform', 'get').mockReturnValue('win32');
     try {
       const shell = makeShellTool({ platform: 'win32' });
-      expect(Object.keys(shell.describe!().function.parameters.properties)).toContain('shell');
-      expect(registry.invalidArgs(shell, { command: 'git status', shell: 'bash' })).toBeUndefined();
+      const properties = shell.describe!().function.parameters.properties;
+      if (typeof properties !== 'object' || properties === null) throw new Error('Expected shell schema');
+      expect(Object.keys(properties)).toContain('shell');
+      expect(registry.invalidArgs(shell, { command: 'git status', shell: 'bash' }, { conversationId: undefined, clankerMode: false })).toBeUndefined();
     } finally {
       platform.mockRestore();
     }

@@ -14,7 +14,6 @@ import {
   makeRememberTool,
   renderMemoryIndexBlock,
 } from '../../src/tools/memoryTools';
-import { ToolRegistry } from '../../src/tools/ToolRegistry';
 
 const KEY_PREFIX = 'forge.memory.';
 const KEYS_INDEX = `${KEY_PREFIX}__keys__`;
@@ -25,7 +24,7 @@ function memory(initial: Record<string, unknown> = {}) {
   const data = new Map<string, unknown>(Object.entries(initial));
   let calls = 0;
   let failAt = -1;
-  const state = {
+  const state: vscode.Memento = {
     get: <T>(key: string): T | undefined => data.get(key) as T | undefined,
     update: async (key: string, value: unknown) => {
       calls += 1;
@@ -33,7 +32,8 @@ function memory(initial: Record<string, unknown> = {}) {
       if (value === undefined) data.delete(key);
       else data.set(key, value);
     },
-  } as vscode.Memento;
+    keys: () => [...data.keys()],
+  };
   const directory = path.join(root, `memories-${Math.random().toString(16).slice(2)}`);
   const attach = (store: MemoryStore) => attachMemoryStore(state, store);
   return {

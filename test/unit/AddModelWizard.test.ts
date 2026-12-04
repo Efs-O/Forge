@@ -1,18 +1,18 @@
 import { describe, expect, it, vi } from 'vitest';
 import { mergeAddedModels } from '../../src/sidebar/AddModelWizard';
-import type { ForgeConfig } from '../../src/config/types';
+import { testConfig } from '../support/configFixture';
 
 vi.mock('vscode', () => ({ window: {}, workspace: {} }));
 
 describe('mergeAddedModels', () => {
   it('preserves existing models, profiles, and aliases while adding only new models', () => {
-    const config: ForgeConfig = {
+    const config = testConfig({
       models: [{ name: 'existing', gguf_path: 'C:/models/existing.gguf' }],
       active_model: 'existing',
       llama_server: {},
       profiles: { reviewer: { think: true } },
       aliases: { review: 'existing@reviewer' },
-    };
+    });
 
     const next = mergeAddedModels(config, [
       { name: 'existing', gguf_path: 'C:/models/existing.gguf' },

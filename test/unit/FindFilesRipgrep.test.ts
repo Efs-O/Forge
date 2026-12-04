@@ -83,7 +83,7 @@ describe('find_files backed by ripgrep', () => {
         `if (process.argv.includes('--no-ignore-vcs')) process.stdout.write(${JSON.stringify(relative)});`,
         'utf8',
       );
-      const tool = makeFindFilesTool(() => ({ command: process.execPath, argsPrefix: [script] }));
+      const tool = makeFindFilesTool(() => ({ command: process.execPath, argsPrefix: [script], candidates: [process.execPath, script] }));
       const missed = String(await tool.handler({ pattern: 'docs/plans/*' }, undefined));
       expect(missed).toContain('include_ignored: true');
       expect(await tool.handler({ pattern: 'docs/plans/*', include_ignored: true }, undefined)).toBe(

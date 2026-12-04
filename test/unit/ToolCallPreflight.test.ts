@@ -45,6 +45,18 @@ function parserMessage(raw: string): string {
   throw new Error('Expected invalid JSON');
 }
 
+const dispatchDefaults = {
+  convId: undefined,
+  signal: undefined,
+  checkpoint: undefined,
+  budget: undefined,
+  recordFileDiff: undefined,
+  unavailableTools: undefined,
+  setPlan: undefined,
+  tellArrived: undefined,
+  modelContext: undefined,
+};
+
 describe('invalid tool-call JSON preflight', () => {
   let registry: ToolRegistry;
   let dispatch: ToolDispatch;
@@ -77,6 +89,7 @@ describe('invalid tool-call JSON preflight', () => {
     };
     const messages: ChatMessage[] = [{ role: 'assistant', content: null, tool_calls: [call] }];
     await dispatch.dispatch([call], {
+      ...dispatchDefaults,
       allowed,
       messages,
     });
@@ -194,6 +207,7 @@ describe('invalid tool-call JSON preflight', () => {
         { role: 'assistant', content: null, tool_calls: [call] },
       ];
       await dispatch.dispatch([call], {
+        ...dispatchDefaults,
         allowed,
         messages,
       });

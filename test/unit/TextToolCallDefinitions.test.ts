@@ -159,6 +159,11 @@ describe('buildTextCallDefinitions', () => {
     await dispatch.dispatch(
       [{ id: 'excluded', type: 'function', function: { name: 'code_intel', arguments: '{}' } }],
       {
+        signal: undefined,
+        checkpoint: undefined,
+        recordFileDiff: undefined,
+        setPlan: undefined,
+        tellArrived: undefined,
         allowed: ALL_PERMISSIONS,
         messages,
         convId: folderConversation.id,
@@ -166,7 +171,12 @@ describe('buildTextCallDefinitions', () => {
         unavailableTools: new Map([
           ['code_intel', 'Use grep_search/find_files and tsc/eslint through shell.'],
         ]),
-        modelContext: { modelName: 'm', isVisionModel: true },
+        modelContext: {
+          modelName: 'm',
+          isVisionModel: true,
+          conversation: folderConversation,
+          persistConversation: () => undefined,
+        },
       },
     );
     expect(String(messages[0]?.content)).toContain('grep_search/find_files');

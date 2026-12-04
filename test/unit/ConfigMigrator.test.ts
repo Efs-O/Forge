@@ -6,6 +6,7 @@ import { migrateConfig, verifyResolvedDiff } from '../../src/config/ConfigMigrat
 import { loadConfig } from '../../src/config/ConfigLoader';
 import { resolveRequestModel, resolveSpawnModel } from '../../src/config/ConfigResolver';
 import type { ForgeConfig } from '../../src/config/types';
+import { testConfig } from '../support/configFixture';
 
 /**
  * Weighted toward the real config's dominant bloat pattern
@@ -176,14 +177,14 @@ describe('migrateConfig', () => {
   it('aborts and writes nothing when a migration would change resolved output', () => {
     // Simulate a broken heuristic implementation by hand-verifying the guard:
     // construct an old/new pair where one model's resolved sampling differs.
-    const oldConfig: ForgeConfig = {
+    const oldConfig: ForgeConfig = testConfig({
       models: [
         { name: 'a', gguf_path: '/a.gguf', sampling: { top_k: 64 } },
         { name: 'b', gguf_path: '/b.gguf', sampling: { top_k: 64 } },
       ],
       active_model: 'a',
       llama_server: { binary: '/bin/llama-server' },
-    };
+    });
     const corruptedNew: ForgeConfig = {
       ...oldConfig,
       groups: { g: { sampling: { top_k: 999 } } },
@@ -198,7 +199,7 @@ describe('migrateConfig', () => {
   });
 
   it('does not report a resolution the old config already rejects (U06-05)', () => {
-    const oldConfig: ForgeConfig = {
+    const oldConfig: ForgeConfig = testConfig({
       profiles: { fast: { sampling: { temperature: 0.2 } }, deep: {} },
       models: [
         { name: 'a', gguf_path: '/a.gguf', profiles: ['fast'], sampling: { top_k: 64 } },
@@ -206,7 +207,7 @@ describe('migrateConfig', () => {
       ],
       active_model: 'a',
       llama_server: { binary: '/bin/llama-server' },
-    };
+    });
     const grouped: ForgeConfig = {
       ...oldConfig,
       groups: { g: { sampling: { top_k: 64 } } },

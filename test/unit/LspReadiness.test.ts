@@ -168,7 +168,7 @@ describe('language-server readiness reporting', () => {
     });
 
     const failure = await makeGetHoverTool()
-      .handler(baseArgs, { abortSignal: controller.signal })
+      .handler(baseArgs, { beforeMutate: () => undefined, abortSignal: controller.signal })
       .then(
         () => undefined,
         (caught: unknown) => caught as { message: string },

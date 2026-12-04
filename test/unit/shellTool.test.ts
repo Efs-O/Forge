@@ -16,6 +16,7 @@ import { BackgroundExecutionManager } from '../../src/tools/BackgroundExecutionM
 import { deliverBackgroundExitNotice } from '../../src/sidebar/backgroundExitNotice';
 import { unattendedConversations } from '../../src/chat/unattendedConversations';
 import { TEST_BASH } from '../support/bash';
+import { expectText } from '../support/toolResult';
 import type { ForgeConfig } from '../../src/config/types';
 
 const pwshConfig = { permissions: { exec: { shell: 'pwsh' } } } as unknown as ForgeConfig;
@@ -123,7 +124,7 @@ describe.skipIf(!TEST_BASH)('shell bash execution', () => {
           .handler({ ...sleeper('timeout.pid'), timeout: 1000 }, context())
           .then(
             (output) => {
-              timeoutOutput = output;
+              timeoutOutput = expectText(output);
               timeoutComplete = true;
             },
             (error: unknown) => {

@@ -2,16 +2,13 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-// @ts-expect-error -- the standalone catalog is a plain ESM script
 import {
   extractToolAuditSnapshot,
   writeCoverageReport,
 } from '../../scripts/tool-audit-catalog.mjs';
-// @ts-expect-error -- the standalone audit script is a plain ESM script
 import { runListMode } from '../../scripts/test-local-tools.mjs';
 // The harness core is deliberately plain ESM so the standalone Node audit script and
 // Vitest exercise the exact same comparison implementation.
-// @ts-expect-error -- the JavaScript audit helper intentionally has no production typings
 import {
   parseToolArguments,
   structuralArgsEqual,
@@ -101,24 +98,43 @@ describe('local tool harness argument classification', () => {
     };
     const args = synthesizeArgs(schema);
     expect(validateAgainstSchema(args, schema)).toEqual([]);
-    expect(args.capped).toBeLessThanOrEqual(0);
+    if (typeof args !== 'object' || args === null || !('capped' in args)) throw new Error('Expected capped property');
+    const capped = args.capped;
+    if (typeof capped !== 'number') throw new Error('Expected capped to be numeric');
+    expect(capped).toBeLessThanOrEqual(0);
   });
 });
 
 describe('local tool harness canonical inventory', () => {
   const root = path.resolve(__dirname, '../..');
-  let snapshot!: Awaited<ReturnType<typeof extractToolAuditSnapshot>>;
+  type AuditDefinition = { function: { name: string }; origin: string; source: string };
+  type AuditSnapshot = {
+    definitions: AuditDefinition[];
+    registryDefinitions: AuditDefinition[];
+    names: string[];
+  };
+  let snapshot: AuditSnapshot;
   let output = '';
   let coverage = '';
   let committed = '';
   let temp: string | undefined;
 
   beforeAll(async () => {
-    snapshot = await extractToolAuditSnapshot();
+    const value: unknown = await extractToolAuditSnapshot();
+    if (typeof value !== 'object' || value === null || !('definitions' in value) ||
+      !('registryDefinitions' in value) || !('names' in value)) {
+      throw new Error('The tool audit snapshot is missing its inventory fields');
+    }
+    snapshot = value as AuditSnapshot;
     temp = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-tool-coverage-'));
     const report = path.join(temp, 'coverage.md');
     const lines: string[] = [];
-    runListMode(snapshot.definitions, { coverageReport: report, list: true }, (line: string) =>
+    runListMode(snapshot.definitions, {
+      coverageReport: report,
+      modelEvidence: '',
+      capabilityEvidence: '',
+      list: true,
+    }, (line: string) =>
       lines.push(line),
     );
     output = lines.join('\n') + '\n';

@@ -34,13 +34,13 @@ function fakeReader(text: string): {
     file: string,
     bytes: Buffer,
     abortSignal: AbortSignal | undefined,
-    options: PdfReadOptions,
+    options?: PdfReadOptions,
   ) => Promise<string>;
 } {
   const asked: PdfReadOptions[] = [];
   return {
     asked,
-    readDocument: async (_file: string, _bytes: Buffer, _signal: AbortSignal | undefined, options: PdfReadOptions) => {
+    readDocument: async (_file: string, _bytes: Buffer, _signal?: AbortSignal, options: PdfReadOptions = {}) => {
       asked.push(options);
       return text;
     },

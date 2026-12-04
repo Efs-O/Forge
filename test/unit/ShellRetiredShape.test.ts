@@ -7,7 +7,7 @@ import { setWorkspaceFolders } from '../support/workspaceFolders';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { removeTreeWhenFree } from '../support/removeTempTree';
 import { retiredShapeRefusal } from '../../src/tools/argumentAliases';
-import { ALL_TOOL_PERMISSIONS, ToolRegistry } from '../../src/tools/ToolRegistry';
+import { ALL_TOOL_PERMISSIONS } from '../../src/tools/ToolRegistry';
 import { makeShellTool } from '../../src/tools/shellTool';
 import { BackgroundExecutionManager } from '../../src/tools/BackgroundExecutionManager';
 import { preflightToolCall } from '../../src/sidebar/toolDispatch/toolCallPreflight';
@@ -46,7 +46,7 @@ function fakeManager(): {
 }
 
 describe('retiredShapeRefusal for shell', () => {
-  it('refuses timeout_ms and background, even beside the new keys', () => {
+  it('refuses timeout_ms and background, even beside the new keys', async () => {
     expect(retiredShapeRefusal('shell', { command: 'ls', timeout_ms: 5000 })).toBe(SHELL_REFUSAL);
     expect(retiredShapeRefusal('shell', { command: 'ls', background: true })).toBe(SHELL_REFUSAL);
     expect(
@@ -57,7 +57,7 @@ describe('retiredShapeRefusal for shell', () => {
     ).toBe(SHELL_REFUSAL);
   });
 
-  it('leaves the new shape and the arguments that were never renamed', () => {
+  it('leaves the new shape and the arguments that were never renamed', async () => {
     expect(retiredShapeRefusal('shell', { command: 'ls' })).toBeUndefined();
     expect(
       retiredShapeRefusal('shell', {
@@ -73,7 +73,7 @@ describe('retiredShapeRefusal for shell', () => {
     ).toBeUndefined();
   });
 
-  it('advertises the new shape in both copies of the schema', () => {
+  it('advertises the new shape in both copies of the schema', async () => {
     // The static definition carries no `shell`: that override is added by
     // `definition()`, which `describe()` calls on Windows only.
     const staticShape = makeShellTool({ platform: 'win32' }).definition.function.parameters;
@@ -109,7 +109,7 @@ describe('retiredShapeRefusal for shell', () => {
 });
 
 describe('an old-shape shell call runs nothing', () => {
-  it('is refused in preflight, before invalidArgs, the approval card and the handler', () => {
+  it('is refused in preflight, before invalidArgs, the approval card and the handler', async () => {
     const registry = createTestToolRegistry();
     const shell = makeShellTool({ bashPath: TEST_BASH });
     const approval = vi.fn(shell.approval);
@@ -259,7 +259,7 @@ describe('the new shape works everywhere the old one did', () => {
     expect(starts).toHaveLength(0);
   });
 
-  it('coerces a quoted run_in_background to the boolean, as background did', () => {
+  it('coerces a quoted run_in_background to the boolean, as background did', async () => {
     const registry = createTestToolRegistry();
     registry.register(makeShellTool({ bashPath: TEST_BASH }));
     const args = { command: 'echo hi', run_in_background: 'true' };
@@ -267,12 +267,12 @@ describe('the new shape works everywhere the old one did', () => {
     expect(args).toEqual({ command: 'echo hi', run_in_background: true });
   });
 
-  it('classifies a call the same whether or not cwd and shell are sent', () => {
+  it('classifies a call the same whether or not cwd and shell are sent', async () => {
     const tool = makeShellTool({ platform: 'win32' });
     // An absolute target, so the only difference between the two calls is the
     // two arguments that were never renamed.
-    const without = tool.approval?.({ command: 'rm -rf /forge-shape-probe' });
-    const withExtras = tool.approval?.({
+    const without = await tool.approval?.({ command: 'rm -rf /forge-shape-probe' });
+    const withExtras = await tool.approval?.({
       command: 'rm -rf /forge-shape-probe',
       cwd: 'sub',
       shell: 'bash',

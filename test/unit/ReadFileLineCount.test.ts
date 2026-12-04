@@ -31,8 +31,11 @@ describe('read_file line count', () => {
     const parameters = makeReadFileTool().definition.function.parameters!;
     expect(Object.keys(parameters.properties!)).toEqual(['file_path', 'offset', 'limit', 'pages']);
     expect(parameters.required).toEqual(['file_path']);
-    expect(parameters.properties!['offset']?.description).toContain('first line number');
-    expect(parameters.properties!['limit']?.description).toContain('line count');
+    const properties = parameters.properties;
+    if (typeof properties !== 'object' || properties === null || !('offset' in properties) || !('limit' in properties))
+      throw new Error('Expected line range properties');
+    expect(properties.offset).toMatchObject({ description: expect.stringContaining('first line number') });
+    expect(properties.limit).toMatchObject({ description: expect.stringContaining('line count') });
   });
 
   it('names the required field and a minimal call when it was not supplied', async () => {

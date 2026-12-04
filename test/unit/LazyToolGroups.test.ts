@@ -125,6 +125,7 @@ describe('lazy tool groups', () => {
           type: 'function',
           function: {
             name,
+            description: name,
             parameters: { type: 'object', properties: {}, additionalProperties: false },
           },
         },

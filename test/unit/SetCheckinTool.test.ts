@@ -19,6 +19,7 @@ import {
   SET_CHECKIN_UNAVAILABLE,
   makeSetCheckinTool,
 } from '../../src/tools/setCheckinTool';
+import { exfilTaintTestStore, lazyToolGroupTestState } from '../support/stateStores';
 
 const tool = makeSetCheckinTool({ getConfig: () => ({ elapsed_time_note: { after_minutes: 30 } }) as ForgeConfig });
 
@@ -91,6 +92,8 @@ describe('set_checkin registration follows the config block', () => {
   function registryWith(config: ForgeConfig): ToolRegistry {
     const registry = createTestToolRegistry();
     registerAllTools(registry, {
+      exfilTaint: exfilTaintTestStore,
+      lazyToolGroups: lazyToolGroupTestState,
       workspaceState: { get: () => undefined, update: async () => undefined } as unknown as vscode.Memento,
       secrets: { get: async () => undefined } as unknown as vscode.SecretStorage,
       searchConfig: { provider: 'tavily', secret_key_name: 'audit-key' },

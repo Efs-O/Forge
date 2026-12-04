@@ -30,6 +30,11 @@ function errno(code: string, message: string): NodeJS.ErrnoException {
   return error;
 }
 
+function requireFailure<E>(error: E | void): E {
+  if (error === undefined) throw new Error('Expected the atomic write to reject');
+  return error;
+}
+
 function rootFolder(): string {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-atomic-async-'));
   roots.push(root);
@@ -47,6 +52,7 @@ function firstRenameSignal(): { promise: Promise<void>; resolve: () => void } {
 function useFakeAsyncFileHandle(): void {
   vi.spyOn(fs.promises, 'open').mockImplementation(async (file, flags, mode) => {
     const filePath = typeof file === 'string' ? file : file.toString();
+    if (flags === undefined) throw new Error('Expected atomic write to supply open flags');
     const descriptor = fs.openSync(filePath, flags, mode);
     return {
       writeFile: async (content: string | Buffer) => fs.writeFileSync(descriptor, content),
@@ -159,7 +165,7 @@ describe('writeFileAtomic async contention', () => {
     const rejection = pending.catch((error: NodeJS.ErrnoException) => error);
     await firstRename.promise;
     await vi.runAllTimersAsync();
-    const error = await rejection;
+    const error = requireFailure(await rejection);
 
     const names = fs.readdirSync(root);
     expect(names).toEqual(['locked.txt']);
@@ -191,7 +197,7 @@ describe('writeFileAtomic async contention', () => {
     const rejection = pending.catch((error: NodeJS.ErrnoException) => error);
     await firstRename.promise;
     await vi.runAllTimersAsync();
-    const error = await rejection;
+    const error = requireFailure(await rejection);
 
     expect(error.code).toBe('EBUSY');
     expect(attemptTimes.length).toBeLessThan(30);
@@ -270,7 +276,7 @@ describe('writeFileAtomic async contention', () => {
     const rejection = pending.catch((error: Error) => error);
     await firstRename.promise;
     await vi.runAllTimersAsync();
-    const error = await rejection;
+    const error = requireFailure(await rejection);
 
     expect(attempts).toBe(1);
     expect(error.message).toMatch(/file changed while Forge was writing it/i);
@@ -316,7 +322,7 @@ describe('writeFileAtomic async contention', () => {
     const rejection = pending.catch((error: Error) => error);
     await firstRename.promise;
     await vi.runAllTimersAsync();
-    expect((await rejection).message).toMatch(/operation not permitted/);
+    expect(requireFailure(await rejection).message).toMatch(/operation not permitted/);
 
     expect(attemptTimes.slice(0, 6)).toEqual([0, 25, 75, 175, 375, 625]);
   });

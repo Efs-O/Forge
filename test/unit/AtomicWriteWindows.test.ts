@@ -57,6 +57,7 @@ $file.Dispose()
         const error = await writeFileAtomic(target, 'after', { retryBudgetMs: 100 }).catch(
           (value: NodeJS.ErrnoException) => value,
         );
+        if (!error) throw new Error('Expected the atomic write to reject');
         expect(error.message).toMatch(/held by \d+ .*powershell/i);
         expect(error).toMatchObject({ code: 'EPERM', path: target });
         expect(fs.readFileSync(target, 'utf8')).toBe('before');

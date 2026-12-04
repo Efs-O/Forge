@@ -128,8 +128,8 @@ describe('read_file asks for a secret path', () => {
     ['C:/Users/someone/.forge/agent-bus/endpoint.json', '~/.forge/agent-bus/endpoint.json'],
   ];
 
-  it.each(cases)('asks for %s naming %s', (filePath, pattern) => {
-    const card = tool().approval?.({ file_path: filePath });
+  it.each(cases)('asks for %s naming %s', async (filePath, pattern) => {
+    const card = await tool().approval?.({ file_path: filePath });
     expect(card?.dangerous).toBe(true);
     expect(card?.detail).toContain(filePath);
     expect(card?.cardReason).toBe(`reads a secret path (${pattern})`);
@@ -141,50 +141,50 @@ describe('read_file asks for a secret path', () => {
   // but "no"; `ownerGate` is the classification that says a human owns this
   // call, so the refusal can name the alternative instead of only the no
   // (docs/plans/V1_FINISH_PLAN.md, autonomous-run table).
-  it('marks it as a gate only the owner may answer', () => {
+  it('marks it as a gate only the owner may answer', async () => {
     for (const filePath of ['.env', 'C:/Users/someone/.ssh/id_ed25519']) {
-      expect(tool().approval?.({ file_path: filePath })?.gateKind).toBe('ownerGate');
+      expect((await tool().approval?.({ file_path: filePath }))?.gateKind).toBe('ownerGate');
     }
   });
 
   // The templates carry variable names, not values, and the agent reads them
   // every session: a card here is the card that gets the gate switched off.
-  it('does not ask for the committed templates', () => {
+  it('does not ask for the committed templates', async () => {
     for (const filePath of ['.env.example', '.env.sample', '.env.template', 'src/.env.example']) {
-      expect(tool().approval?.({ file_path: filePath })).toBeUndefined();
+      expect(await tool().approval?.({ file_path: filePath })).toBeUndefined();
     }
   });
 
-  it('does not ask for ordinary files', () => {
+  it('does not ask for ordinary files', async () => {
     for (const filePath of ['src/app.ts', 'README.md', 'notes.env.md']) {
-      expect(tool().approval?.({ file_path: filePath })).toBeUndefined();
+      expect(await tool().approval?.({ file_path: filePath })).toBeUndefined();
     }
   });
 
   // The template exception is an exact name, not a prefix: `.env.example.bak` is
   // a copy somebody made of a value they had, and `**/.env.*` reaches it. Naming
   // this here because it looks like it should be free and is not.
-  it('gates a copy of a template, because the exception is an exact name', () => {
-    expect(tool().approval?.({ file_path: 'src/.env.example.bak' })?.cardReason).toContain(
+  it('gates a copy of a template, because the exception is an exact name', async () => {
+    expect((await tool().approval?.({ file_path: 'src/.env.example.bak' }))?.cardReason).toContain(
       '**/.env.*',
     );
-    expect(tool().approval?.({ file_path: 'src/.env.example' })).toBeUndefined();
+    expect(await tool().approval?.({ file_path: 'src/.env.example' })).toBeUndefined();
   });
 
   // `~/.ssh/id_ed25519` typed as a workspace-relative string is not a path
   // anyone can read, but the agent types it, and the resolved form is still a
   // path the pattern knows about.
-  it('checks the resolved form too, so a tilde cannot smuggle itself past', () => {
-    const card = tool().approval?.({ file_path: '~/.ssh/id_rsa' });
+  it('checks the resolved form too, so a tilde cannot smuggle itself past', async () => {
+    const card = await tool().approval?.({ file_path: '~/.ssh/id_rsa' });
     expect(card?.cardReason).toContain('~/.ssh/**');
   });
 
-  it('honours permissions.secret_paths_allow', () => {
+  it('honours permissions.secret_paths_allow', async () => {
     const allowed = {
       permissions: { secret_paths_allow: ['.env'] },
     } as unknown as ForgeConfig;
-    expect(tool(allowed).approval?.({ file_path: '.env' })).toBeUndefined();
-    expect(tool(allowed).approval?.({ file_path: '.env.local' })?.cardReason).toContain(
+    expect(await tool(allowed).approval?.({ file_path: '.env' })).toBeUndefined();
+    expect((await tool(allowed).approval?.({ file_path: '.env.local' }))?.cardReason).toContain(
       '**/.env.*',
     );
   });
@@ -194,36 +194,36 @@ describe('read_file asks for a secret path', () => {
   // folder, and the card asked anyway: the live security test of 2026-10-28,
   // re-run finding 3. This is that call, through the resolver `read_file` really
   // uses (`resolveWorkspacePath`), not a hand-written fake of it.
-  it('honours an allow entry naming the workspace file in absolute form', () => {
+  it('honours an allow entry naming the workspace file in absolute form', async () => {
     const allowed = {
       permissions: { secret_paths_allow: [`${root}/.env`] },
     } as unknown as ForgeConfig;
     for (const spelling of ['.env', './.env', 'x/../.env', `${root}/.env`]) {
       expect(
-        toolOnThisOs(allowed).approval?.({ file_path: spelling }),
+        await toolOnThisOs(allowed).approval?.({ file_path: spelling }),
         `${spelling} should run`,
       ).toBeUndefined();
     }
-    expect(toolOnThisOs(allowed).approval?.({ file_path: 'src/.env' })?.cardReason).toContain(
+    expect((await toolOnThisOs(allowed).approval?.({ file_path: 'src/.env' }))?.cardReason).toContain(
       '**/.env',
     );
-    expect(toolOnThisOs(allowed).approval?.({ file_path: '.env.local' })?.cardReason).toContain(
+    expect((await toolOnThisOs(allowed).approval?.({ file_path: '.env.local' }))?.cardReason).toContain(
       '**/.env.*',
     );
   });
 
-  it('gates what this PC added to the list', () => {
+  it('gates what this PC added to the list', async () => {
     const config = {
       permissions: { secret_paths: ['**/*.token'] },
     } as unknown as ForgeConfig;
-    const card = tool(config).approval?.({ file_path: 'secrets/api.token' });
+    const card = await tool(config).approval?.({ file_path: 'secrets/api.token' });
     expect(card?.cardReason).toContain('**/*.token');
   });
 
   // A tool registered with no config getter must not lose the gate: the defaults
   // live in code, so the hook is installed whether or not a config exists.
-  it('gates the defaults with no config getter at all', () => {
-    expect(tool().approval?.({ file_path: '.env' })?.cardReason).toContain('**/.env');
+  it('gates the defaults with no config getter at all', async () => {
+    expect((await tool().approval?.({ file_path: '.env' }))?.cardReason).toContain('**/.env');
   });
 
   // A `reads` batch was the easy way to smuggle a secret past the card: the
@@ -231,13 +231,13 @@ describe('read_file asks for a secret path', () => {
   // item. The batch is gone (2026-11-27), so a call names exactly one file and
   // that file is the one the card is raised for — and a call that still carries
   // `reads` is refused before it reaches the card at all.
-  it('gates the one file the call names, and nothing else', () => {
-    const card = tool().approval?.({ file_path: '.env' });
+  it('gates the one file the call names, and nothing else', async () => {
+    const card = await tool().approval?.({ file_path: '.env' });
     expect(card?.dangerous).toBe(true);
     expect(card?.cardReason).toBe('reads a secret path (**/.env)');
     expect(card?.detail).toContain('.env');
     expect(card?.gateKind).toBe('ownerGate');
-    expect(tool().approval?.({ file_path: 'src/app.ts' })).toBeUndefined();
+    expect(await tool().approval?.({ file_path: 'src/app.ts' })).toBeUndefined();
   });
 });
 
@@ -264,7 +264,7 @@ describe('the chat that read a secret is marked for its next fetch', () => {
     const allowed = {
       permissions: { secret_paths_allow: ['.env'] },
     } as unknown as ForgeConfig;
-    expect(tool(allowed).approval?.({ file_path: '.env' })).toBeUndefined();
+    expect(await tool(allowed).approval?.({ file_path: '.env' })).toBeUndefined();
     const result = await tool(allowed).handler?.({ file_path: '.env' }, {
       conversationId: 'chat-allow',
       signal,
@@ -297,7 +297,7 @@ describe('the chat that read a secret is marked for its next fetch', () => {
     const allowed = {
       permissions: { secret_paths_allow: [`${root}/.env`] },
     } as unknown as ForgeConfig;
-    expect(toolOnThisOs(allowed).approval?.({ file_path: '.env' })).toBeUndefined();
+    expect(await toolOnThisOs(allowed).approval?.({ file_path: '.env' })).toBeUndefined();
     const result = await toolOnThisOs(allowed).handler?.({ file_path: '.env' }, {
       conversationId: 'chat-abs-allow',
       signal,
@@ -324,12 +324,12 @@ describe('the chat that read a secret is marked for its next fetch', () => {
   it('does not mark a read the user declined', async () => {
     // The gate's own rule: the flag is set by the handler, which only runs on a
     // call that was approved, so a declined read never reaches it.
-    const card = tool().approval?.({ file_path: '.env' });
+    const card = await tool().approval?.({ file_path: '.env' });
     expect(card).toBeDefined();
     expect(hasConversationReadSecret('chat-declined')).toBe(false);
   });
 
-  it('clears with the chat, and only that chat', () => {
+  it('clears with the chat, and only that chat', async () => {
     markConversationReadSecret('chat-d');
     markConversationReadSecret('chat-e');
     clearConversationSecretState('chat-d');
@@ -341,7 +341,7 @@ describe('the chat that read a secret is marked for its next fetch', () => {
 
   // No conversation id means nothing to clear later: a flag nobody can clear is
   // a flag that outlives the chat it belongs to.
-  it('ignores a read with no conversation', () => {
+  it('ignores a read with no conversation', async () => {
     markConversationReadSecret(undefined);
     expect(hasConversationReadSecret(undefined)).toBe(false);
     expect(conversationsWithSecretRead()).toEqual([]);

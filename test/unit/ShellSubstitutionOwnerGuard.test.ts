@@ -21,6 +21,7 @@ import {
   substitutedPipelineTokens,
 } from '../../src/tools/shellCommandSubstitution';
 import { classifyShellCommand } from '../../src/tools/shellPolicy';
+import type { ShellSecretCheck } from '../../src/tools/shellPolicy';
 
 const HOME = path.join(os.homedir(), 'forge-owner-guard-fixture-home');
 const WORKSPACE = 'N:/Apps/Forge';
@@ -30,7 +31,7 @@ const set = ownerOnlySetFor({
   home: HOME,
   platform: 'win32',
 });
-const check = {
+const check: ShellSecretCheck = {
   ownerOnly: set.roots,
   home: HOME,
   platform: 'win32',

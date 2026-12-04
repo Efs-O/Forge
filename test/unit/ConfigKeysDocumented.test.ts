@@ -58,7 +58,7 @@ const mentionsNested = (key: string): boolean =>
  *  example config must NOT advertise it as a setting an owner could set. */
 const permissionShape = PermissionsSchema.unwrap().shape;
 const isTombstone = (key: string): boolean => {
-  const field = permissionShape[key];
+  const field = permissionShape[key as keyof typeof permissionShape];
   return field instanceof ZodOptional && field.unwrap() instanceof ZodUnknown;
 };
 

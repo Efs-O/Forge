@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as fs from 'fs/promises';
 import * as fsSync from 'fs';
 import * as path from 'path';
+import { expectText } from '../support/toolResult';
 
 // The output/delivery half of the `render_html_to_image` suite; the input,
 // rendering-hardening and cleanup halves stay in `RenderHtmlToImageTool.test.ts`.
@@ -84,7 +85,7 @@ afterEach(async () => {
 describe('render_html_to_image output and delivery', () => {
   it('checkpoints the output path before the write', async () => {
     const order: string[] = [];
-    const beforeMutate = vi.fn(() => order.push('beforeMutate'));
+    const beforeMutate = vi.fn((_paths: string[]) => { order.push('beforeMutate'); });
     const { tool } = rig();
 
     const result = await tool.handler(
@@ -97,7 +98,8 @@ describe('render_html_to_image output and delivery', () => {
     // The checkpoint names the file about to be written, so Undo removes
     // exactly it. Compared on the real path: resolveRealWorkspacePath returns
     // the realpath form, which on Windows is not always the mkdtemp spelling.
-    const checkpointed = (beforeMutate.mock.calls[0]![0] as string[])[0]!;
+    const checkpointed = beforeMutate.mock.calls[0]?.[0]?.[0];
+    if (checkpointed === undefined) throw new Error('Expected output path checkpoint');
     expect(path.basename(checkpointed)).toBe(`${STAMP}-birthday-invite.png`);
     expect(fsSync.realpathSync.native(checkpointed)).toBe(
       fsSync.realpathSync.native(
@@ -151,7 +153,7 @@ describe('render_html_to_image output and delivery', () => {
   });
 
   it('uses image_generation.output_dir when configured', async () => {
-    const { tool } = rig({ config: { image_generation: { output_dir: 'art/posters' } } });
+    const { tool } = rig({ config: { image_generation: { output_dir: 'art/posters', backends: [] } } });
     await tool.handler({ html: '<title>Card</title>' }, context());
     expect(await fs.readdir(path.join(root, 'art', 'posters'))).toEqual([`${STAMP}-card.png`]);
   });
@@ -210,7 +212,11 @@ describe('render_html_to_image output and delivery', () => {
     // the FIRST delivery was about to upload — both chats got the second image.
     const first = pngWith(640, 480, 10);
     const second = pngWith(640, 480, 999);
-    const { tool, deliverFile } = rig();
+    const deliveries: unknown[][] = [];
+    const { tool } = rig({ deliver: async (...args: unknown[]) => {
+      deliveries.push(args);
+      return { kind: 'queued' as const, chats: 1 };
+    } });
 
     renderFake.png = first;
     const r1 = await tool.handler({ html: '<title>Same</title>' }, context());
@@ -219,9 +225,13 @@ describe('render_html_to_image output and delivery', () => {
 
     // Read each delivered path AFTER both renders, which is when the real queue
     // reads them — the whole point of the claim.
-    const paths = deliverFile.mock.calls.map(
-      (call) => (call[0] as { imagePath: string }).imagePath,
-    );
+    const paths = deliveries.map((call) => {
+      const payload = call[0];
+      if (typeof payload !== 'object' || payload === null || !('imagePath' in payload) || typeof payload.imagePath !== 'string') {
+        throw new Error('Expected an image delivery payload');
+      }
+      return payload.imagePath;
+    });
     expect(paths).toHaveLength(2);
     expect(paths[0]).not.toBe(paths[1]);
     expect(path.basename(paths[0]!)).toBe(`${STAMP}-same.png`);
@@ -233,13 +243,19 @@ describe('render_html_to_image output and delivery', () => {
   });
 
   it('delivers through the budgeted deliverFile with a render_html caption', async () => {
-    const { tool, deliverFile } = rig();
+    const deliveries: unknown[][] = [];
+    const { tool } = rig({ deliver: async (...args: unknown[]) => {
+      deliveries.push(args);
+      return { kind: 'queued' as const, chats: 1 };
+    } });
     await tool.handler({ html: '<title>Card</title>' }, context({ conversationId: 'c1' }));
-    const delivered = deliverFile.mock.calls[0]![0] as {
-      conversationId: string;
-      text: string;
-      imagePath: string;
-    };
+    const delivered = deliveries[0]?.[0];
+    if (
+      typeof delivered !== 'object' || delivered === null ||
+      !('conversationId' in delivered) || typeof delivered.conversationId !== 'string' ||
+      !('text' in delivered) || typeof delivered.text !== 'string' ||
+      !('imagePath' in delivered) || typeof delivered.imagePath !== 'string'
+    ) throw new Error('Expected a complete image delivery payload');
     expect(delivered.conversationId).toBe('c1');
     expect(delivered.text).toBe(`🖼 render_html: ${STAMP}-card.png`);
     expect(path.basename(delivered.imagePath)).toBe(`${STAMP}-card.png`);
@@ -253,7 +269,7 @@ describe('render_html_to_image output and delivery', () => {
     const result = await tool.handler({ html: '<title>Card</title>' }, context());
     expect(result).toContain(`Rendered generated-images/${STAMP}-card.png (PNG, `);
     expect(result).toContain(' bytes) at 1024x768. Queued for 1 remote chat(s).');
-    expect(result.replace(/[^\d]/g, '')).toContain(String(bytes.length));
+    expect(expectText(result).replace(/[^\d]/g, '')).toContain(String(bytes.length));
     expect(result).not.toContain('Sent to');
   });
 

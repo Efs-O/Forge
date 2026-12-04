@@ -10,6 +10,7 @@ import {
 } from '../../src/config/modelReferences';
 import { ForgeConfigSchema } from '../../src/config/schema';
 import type { ForgeConfig } from '../../src/config/types';
+import { testConfig } from '../support/configFixture';
 
 /**
  * Every top-level `config.yaml` field that does NOT name a model. This list and
@@ -89,7 +90,7 @@ const NON_MODEL_REF_FIELDS = [
 
 /** A config whose every model-naming field points at the same model. */
 function fixture(): ForgeConfig {
-  return {
+  return testConfig({
     models: [
       { name: 'keep', provider: 'llama.cpp', gguf_path: '/models/keep.gguf', short_name: 'kp' },
       { name: 'keep-cloud', provider: 'openrouter', api_key_secret: 'test.ref' },
@@ -97,9 +98,9 @@ function fixture(): ForgeConfig {
     active_model: 'keep-cloud',
     aliases: { 'laptop-alias': 'keep-cloud' },
     cloud_relay: { enabled: true, port: 8797, max_body_mb: 32, models: ['keep-cloud'] },
-    jobs: { enabled: true, default_model: 'keep-cloud' },
+    jobs: { enabled: true, allowed_hosts: [], max_concurrent: 2, allow_cli_agents: false, default_model: 'keep-cloud' },
     llama_server: { binary: '/bin/llama-server' },
-  } as ForgeConfig;
+  });
 }
 
 describe('findModelReferences', () => {

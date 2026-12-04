@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { writeConfigSafely } from '../../src/config/ConfigWriter';
 import { setNestedField, setTopLevel, updateConfigFile } from '../../src/config/ConfigWriter';
 import { loadConfig } from '../../src/config/ConfigLoader';
+import { testConfig } from '../support/configFixture';
 
 vi.mock('fs', async (importOriginal) => ({
   ...await importOriginal<typeof import('fs')>(),
@@ -13,11 +14,11 @@ vi.mock('fs', async (importOriginal) => ({
 const tempFiles = (directory: string): string[] =>
   fs.readdirSync(directory).filter((name) => name.endsWith('.tmp'));
 
-const ollamaConfig = {
+const ollamaConfig = testConfig({
   models: [{ name: 'm', provider: 'ollama' as const, endpoint: 'http://127.0.0.1:11434' }],
   active_model: 'm',
   llama_server: {},
-};
+});
 
 describe('writeConfigSafely', () => {
   let directory: string;
@@ -38,10 +39,10 @@ describe('writeConfigSafely', () => {
     vi.spyOn(fs, 'renameSync').mockImplementation(() => {
       throw new Error('replacement denied');
     });
-    expect(() => writeConfigSafely(configPath, {
+    expect(() => writeConfigSafely(configPath, testConfig({
       models: [{ name: 'm', provider: 'ollama', endpoint: 'http://127.0.0.1:11434' }],
       active_model: 'm', llama_server: {},
-    })).toThrow('replacement denied');
+    }))).toThrow('replacement denied');
     expect(fs.readFileSync(configPath, 'utf8')).toBe('original: true\n');
     expect(tempFiles(directory)).toEqual([]);
   });
@@ -64,30 +65,30 @@ describe('writeConfigSafely', () => {
   });
 
   it('validates and writes a loadable config', () => {
-    writeConfigSafely(configPath, {
+    writeConfigSafely(configPath, testConfig({
       models: [{ name: 'ollama-model', provider: 'ollama', endpoint: 'http://127.0.0.1:11434' }],
       active_model: 'ollama-model',
       llama_server: {},
-    });
+    }));
     expect(loadConfig(directory).active_model).toBe('ollama-model');
     expect(tempFiles(directory)).toEqual([]);
   });
 
   it('backs up the previous file before replacing it', () => {
     fs.writeFileSync(configPath, 'original: true\n');
-    writeConfigSafely(configPath, {
+    writeConfigSafely(configPath, testConfig({
       models: [{ name: 'ollama-model', provider: 'ollama', endpoint: 'http://127.0.0.1:11434' }],
       active_model: 'ollama-model',
       llama_server: {},
-    });
+    }));
     expect(fs.readFileSync(`${configPath}.bak`, 'utf8')).toBe('original: true\n');
   });
 
   it('rejects invalid configs before touching the existing file', () => {
     fs.writeFileSync(configPath, 'original: true\n');
-    expect(() => writeConfigSafely(configPath, {
-      models: [], active_model: null, llama_server: {},
-    })).toThrow();
+    expect(() => writeConfigSafely(configPath, testConfig({
+      models: [], active_model: null,
+    }))).toThrow();
     expect(fs.readFileSync(configPath, 'utf8')).toBe('original: true\n');
   });
 });
@@ -140,7 +141,7 @@ describe('writeConfigSafely against a policy.yaml it was not told about (BL-048,
     fs.writeFileSync(configPath, CONFIG_WITH_MODEL);
     writeConfigSafely(
       configPath,
-      { ...ollamaConfig, permissions: { net: { search: false } } },
+      { ...ollamaConfig, permissions: { net: { search: false, fetch: false } } },
       { policyPath },
     );
     const after = fs.readFileSync(policyPath, 'utf8');
@@ -165,11 +166,16 @@ describe('writeConfigSafely against a policy.yaml it was not told about (BL-048,
       ].join('\n'),
     );
     fs.writeFileSync(configPath, CONFIG_WITH_MODEL);
+    const configWithoutAgentLinks = testConfig({
+      ...ollamaConfig,
+      permissions: { net: { search: false, fetch: false } },
+    });
+    Reflect.deleteProperty(configWithoutAgentLinks, 'agent_links');
     // The object never mentions `agent_links`, but ForgeConfigSchema.parse fills
     // one in, and that default used to replace whatever the owner had written.
     writeConfigSafely(
       configPath,
-      { ...ollamaConfig, permissions: { net: { search: false } } },
+      configWithoutAgentLinks,
       { policyPath },
     );
     const after = fs.readFileSync(policyPath, 'utf8');
@@ -201,7 +207,7 @@ describe('writeConfigSafely against a policy.yaml it was not told about (BL-048,
     expect(() =>
       writeConfigSafely(
         configPath,
-        { ...ollamaConfig, permissions: { net: { search: false } } },
+        { ...ollamaConfig, permissions: { net: { search: false, fetch: false } } },
         { policyPath },
       ),
     ).not.toThrow();

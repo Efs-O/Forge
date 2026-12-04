@@ -21,7 +21,9 @@ describe('benchmark file write limits', () => {
     const write = host
       .definitions()
       .find((definition) => definition.function.name === 'write_file');
-    expect(write?.function.parameters.properties?.content).toMatchObject({
+    const properties = write?.function.parameters.properties;
+    if (typeof properties !== 'object' || properties === null || !('content' in properties)) throw new Error('Expected write_file content schema');
+    expect(properties.content).toMatchObject({
       maxLength: MAX_SINGLE_WRITE_CHARS,
     });
 
@@ -112,7 +114,9 @@ describe('benchmark grep_search contract', () => {
     fs.writeFileSync(path.join(root, 'search.ts'), 'target.heal(value); call foo(value);');
     const host = createBenchmarkToolHost(root);
     const definition = host.definitions().find((item) => item.function.name === 'grep_search');
-    expect(definition?.function.parameters.properties?.literal).toMatchObject({
+    const properties = definition?.function.parameters.properties;
+    if (typeof properties !== 'object' || properties === null || !('literal' in properties)) throw new Error('Expected grep_search literal schema');
+    expect(properties.literal).toMatchObject({
       type: 'boolean',
     });
 

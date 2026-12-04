@@ -14,6 +14,8 @@ import {
   type ToolPermission,
 } from '../../src/tools/ToolRegistry';
 import { activateLazyGroup, hiddenLazyToolNames, lazyGroupForTool } from '../support/stateStores';
+import { exfilTaintTestStore, lazyToolGroupTestState } from '../support/stateStores';
+import { testConfig } from '../support/configFixture';
 
 const ALL_PERMISSIONS = new Set(ALL_TOOL_PERMISSIONS);
 
@@ -157,15 +159,20 @@ function makeRegistry(
     search: async () => [],
     isEnabled: () => true,
   } as unknown as IndexManager;
-  const config: ForgeConfig = {
-    active_model: 'primary',
-    llama_server: {},
+  const config: ForgeConfig = testConfig({
     models: [
       { name: 'primary', gguf_path: '/primary.gguf' },
       { name: 'worker', gguf_path: '/worker.gguf' },
     ],
     ...(options.extraRoots ? { extra_file_roots: options.extraRoots } : {}),
-    ...(options.agentBus ? { agent_bus: { enabled: true } } : {}),
+    ...(options.agentBus ? { agent_bus: {
+      enabled: true,
+      claude_cli: 'claude',
+      codex_cli: 'codex',
+      copilot_cli: 'copilot',
+      copilot_model: '',
+      antigravity_cli: 'agy',
+    } } : {}),
     ...(options.remoteMedia
       ? {
           remote_media: { enabled: true },
@@ -199,8 +206,10 @@ function makeRegistry(
           } as unknown as ForgeConfig['image_generation'],
         }
       : {}),
-  };
+  });
   registerAllTools(registry, {
+    exfilTaint: exfilTaintTestStore,
+    lazyToolGroups: lazyToolGroupTestState,
     workspaceState,
     secrets,
     searchConfig: options.search ? { provider: 'tavily', secret_key_name: 'audit-key' } : undefined,

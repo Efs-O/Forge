@@ -1,7 +1,6 @@
 import { createTestToolRegistry } from '../support/testToolRegistry';
 import { describe, expect, it } from 'vitest';
 import { makeGitReadTool } from '../../src/tools/gitReadTool';
-import { ToolRegistry } from '../../src/tools/ToolRegistry';
 import { hiddenLazyToolNames, lazyGroupForTool, resetLazyToolGroups } from '../support/stateStores';
 import {
   makeGitBlameTool,
@@ -16,9 +15,11 @@ const operations = ['status', 'log', 'diff', 'blame', 'show'] as const;
 describe('git_read', () => {
   it('advertises one strict operation-enum schema', () => {
     const schema = makeGitReadTool().definition.function.parameters;
+    const properties = schema.properties;
+    if (typeof properties !== 'object' || properties === null || !('operation' in properties)) throw new Error('Expected operation schema');
     expect(schema.additionalProperties).toBe(false);
     expect(schema.required).toEqual(['operation']);
-    expect(schema.properties['operation'].enum).toEqual(operations);
+    expect(properties.operation).toMatchObject({ enum: operations });
   });
 
   it('retains each replaced git description verbatim', () => {
