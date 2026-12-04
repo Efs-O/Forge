@@ -70,7 +70,7 @@ async function run(
     messages,
     getToolDefinitions: () => opts.listed ?? [def('read_file')],
     getTextCallDefinitions: () => opts.textDefs,
-    onTextToolCalls: (names, unlisted) => reported.push([[...names], [...unlisted]]),
+    onTextToolCalls: (names: readonly string[], unlisted: readonly string[]) => reported.push([[...names], [...unlisted]]),
     dispatchToolCalls: async (calls: ToolCall[]) => {
       dispatched.push(calls);
     },

@@ -222,7 +222,7 @@ function pngBytes(width: number, height: number): Buffer {
 
 describe('upscale_image', () => {
   it('refuses an input whose long edge is over the cap, naming its size', async () => {
-    const input = pngFile('big.png', 2_400, 1_500);
+    pngFile('big.png', 2_400, 1_500);
     const spawn = vi.fn(async () => okRun());
     const { tool } = build({ run: spawn as unknown as UpscaleRun });
     await expect(tool.handler({ path: 'big.png' }, context())).rejects.toThrow(
@@ -252,7 +252,7 @@ describe('upscale_image', () => {
   });
 
   it('refuses when the card cannot give the configured free VRAM, and spawns nothing', async () => {
-    const input = pngFile('ok.png', 800, 600);
+    pngFile('ok.png', 800, 600);
     const spawn = vi.fn(async () => okRun());
     const { tool } = build({ run: spawn as unknown as UpscaleRun, freeVramMb: 900 });
     await expect(tool.handler({ path: 'ok.png' }, context())).rejects.toThrow(

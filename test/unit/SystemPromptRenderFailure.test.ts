@@ -29,7 +29,7 @@ describe('system prompt render failures', () => {
         signal: new AbortController().signal,
         maxRounds: 1,
         nativeTools: true,
-        prepareMessages: (current) => injectSystemPrompt(current, engine),
+        prepareMessages: (current: ChatMessage[]) => injectSystemPrompt(current, engine),
       } as never),
     ).rejects.toMatchObject({
       name: 'SystemPromptRenderError',
