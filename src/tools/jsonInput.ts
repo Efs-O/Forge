@@ -9,6 +9,11 @@ export function parseJson(text: string): JsonParseResult {
   }
 }
 
+/** Parse JSON text and return it as `unknown`; throws like JSON.parse on malformed text. Every JSON parse in src goes through this or parseJson. */
+export function parseJsonValue(text: string): unknown {
+  return JSON.parse(text) as unknown;
+}
+
 export function isJsonObject(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
