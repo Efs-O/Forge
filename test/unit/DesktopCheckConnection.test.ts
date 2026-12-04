@@ -244,7 +244,7 @@ describe('Forge: Check connection', () => {
       // a port nothing answers on, and the last is never probed but dialled for
       // real — the rule that keeps away mode from paying for one round trip twice.
       getConfig: () =>
-        withStarters(config, [`http://127.0.0.1:${dead}`, `http://127.0.0.1:${desktop.starterPort}`]),
+        withStarters(config, [`http://127.0.0.1:${dead}`, starterUrl]),
       runTailscale: fakeTailscale(async () => statusJson({ peers: [] })),
       fetchImpl: fetch,
       relayPort: relay.port,
@@ -623,7 +623,7 @@ describe('Forge: Check connection', () => {
     registerDesktopCheckConnectionCommands(context as never, {
       getConfig: () =>
         laptopConfig('http://100.64.0.10:8798', 'http://100.64.0.10:8797', 8798),
-      runTailscale: (args: string[], signal?: AbortSignal) =>
+      runTailscale: (_args: string[], signal?: AbortSignal) =>
         new Promise<string>((resolve, reject) => {
           inFlight += 1;
           const fail = (): void => {
@@ -694,7 +694,7 @@ describe('Forge: Check connection', () => {
         asked.push(url);
         if (!url.endsWith('/v1/models')) return starterRows();
         inFlight += 1;
-        return await new Promise<Response>((resolve, reject) => {
+        return await new Promise<Response>((_resolve, reject) => {
           const fail = (): void => {
             inFlight -= 1;
             reject(Object.assign(new Error('aborted'), { code: 'ABORT_ERR' }));

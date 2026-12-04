@@ -36,7 +36,6 @@ import {
   DESKTOP_SHARE_COMMAND,
   DESKTOP_STOP_SHARING_COMMAND,
   registerDesktopShareCommands,
-  runCommand,
   type DesktopShareDeps,
 } from '../../src/vscode/desktopShare';
 import { HOSTED_ELSEWHERE_MESSAGE } from '../../src/vscode/desktopShareText';
@@ -228,7 +227,7 @@ function harness(
     }
     changes += 1;
     if (options.waitUntilAborted && changes === 1) {
-      return new Promise<string>((resolve, reject) => {
+      return new Promise<string>((_resolve, reject) => {
         if (signal?.aborted) return reject(new Error('aborted by this window closing'));
         signal?.addEventListener('abort', () =>
           reject(new Error('aborted by this window closing')),
@@ -414,7 +413,7 @@ describe('a confirmed Share run', () => {
   it('a port forwarded to another port is re-pointed, and the note says so', async () => {
     ui.answer = 'Share';
     const desktop = harness(BOTH_ON, { forwards: { 8798: '127.0.0.1:8080' } });
-    const message = await desktop.run('share');
+    await desktop.run('share');
     expect(ui.dialogs[0].message).toContain('re-points it at 127.0.0.1:8798');
     expect(serveChanges(desktop.calls)).toEqual([SHARE_8798, SHARE_8797]);
     expect(desktop.bytes()).toBe(BOTH_ON);

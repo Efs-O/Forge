@@ -51,7 +51,7 @@ function rig(timeoutMinutes?: number) {
   } as unknown as AgentLoop;
 
   const actions: WebviewActions = createProviderWebviewActions({
-    post: (message) => posted.push(message),
+    post: (message: HostToWebview) => posted.push(message),
     activeConversationId: () => activeConversationId,
     agentLoop,
     getView: () => ({}) as never,

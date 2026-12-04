@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { makeAskAgentTool } from '../../src/tools/askAgentTool';
 import { MAX_QUESTION_CHARS } from '../../src/agentMesh/bus/liveSessionLimit';
 import type { ForgeConfig } from '../../src/config/types';
-import { ToolRegistry, type ToolHandlerContext } from '../../src/tools/ToolRegistry';
+import type { ToolHandlerContext } from '../../src/tools/ToolRegistry';
 import { toolErrorText } from '../../src/tools/toolErrorText';
 
 describe('ask_agent request boundary', () => {
