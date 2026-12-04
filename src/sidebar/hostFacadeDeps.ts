@@ -1,9 +1,14 @@
 /**
  * What `SidebarHostFacade` forwards to: the shape of the collaborators it is
  * built on, kept apart from the facade class so that file stays about behaviour
- * rather than about a 76-line list of function types. Every entry here is
+ * rather than about a 52-entry list of function types. Every entry here is
  * supplied by `createSidebarHostFacade` from a collaborator `wireSidebar`
  * already built — this is construction, not policy.
+ *
+ * The list is grouped by the same concerns as the facade's role interfaces
+ * (`hostFacadeRoles.ts`): one comment line per role, in the order those
+ * interfaces are declared. A member that serves two roles sits under the one
+ * whose facade method reads it; where a read backs several, the comment says so.
  */
 import type { AttachmentData } from './messageBridge';
 import type { ConversationRuntime } from './conversation/sessionTypes';
@@ -52,6 +57,7 @@ export interface FacadeSendOptions {
 }
 
 export interface SidebarHostFacadeDeps {
+  // HostConversations — opening, finding and naming chats.
   createConversation: (options: {
     activate?: boolean;
     openedBy?: string;
@@ -64,6 +70,12 @@ export interface SidebarHostFacadeDeps {
     conversationId: string,
     options: { activate?: boolean },
   ) => ConversationRuntime | undefined;
+  /** Counts per reason a slot cannot be freed; empty when a slot can be. */
+  capBlockers: (options?: { activate?: boolean }) => string[];
+  setConversationModel: (conversationId: string, modelName: string | null) => boolean;
+  applyAutoTitle?: (conversationId: string, title: string) => boolean;
+
+  // HostSending — putting prompts in and taking them out.
   send: (
     conversationId: string,
     text: string,
@@ -79,6 +91,8 @@ export interface SidebarHostFacadeDeps {
   cancel: (conversationId: string, reason?: string) => Promise<void>;
   interrupt: (conversationId: string) => Promise<void>;
   queueIntent: (conversationId: string) => void;
+
+  // HostApprovalsAndQuestions — the tool-approval and agent-question gates.
   addApprovalSink: (sink: ToolApprovalSink) => { dispose(): void };
   pendingApprovalForConversation: (conversationId: string) => ToolApprovalRequestEvent | undefined;
   hasPendingQuestion: (conversationId: string) => boolean;
@@ -93,16 +107,8 @@ export interface SidebarHostFacadeDeps {
   answerQuestionStructured: (id: string, answer: StructuredAnswer) => boolean;
   skipQuestion: (id: string) => boolean;
   dismissQuestion: (id: string) => boolean;
-  getPendingApproval: () => ToolApprovalRequestEvent | undefined;
-  getActiveConversationId: () => string;
-  getOpenConversations: () => ConversationRuntime[];
-  getArchivedConversations?: () => ConversationRuntime[];
-  getRequestChains: () => RequestChainStatus[];
-  getStreamingConversationIds: () => ReadonlySet<string>;
-  getModelDemandConversationIds: () => ReadonlySet<string>;
-  getSessionActiveMs: (conversation: ConversationRuntime) => number;
-  /** Counts per reason a slot cannot be freed; empty when a slot can be. */
-  capBlockers: (options?: { activate?: boolean }) => string[];
+
+  // HostAgentRouting — inbound routing and the CLI agent links.
   routeInboundAgent: (
     sender: AgentSender,
     selection: InboundAgentSelection,
@@ -110,12 +116,16 @@ export interface SidebarHostFacadeDeps {
   getAgentLink: (conversationId: string, kind: BusSenderKind) => AgentLink | undefined;
   setRecoveryReplyRoute: (conversationId: string, route: RecoveryReplyRoute | undefined) => boolean;
   askAgent: AskAgentFacadeHandler;
-  showConversationNotice: (conversationId: string, message: string) => void;
-  /** Save a status row on the conversation itself and sync it, so it survives a
-   *  reload with no remote transport subscribed. False when the chat is not here. */
-  recordConversationNotice: (conversationId: string, message: string) => boolean;
-  clankerMode: (conversationId: string) => boolean;
-  setClankerMode: (conversationId: string, on: boolean) => void;
+
+  // HostModels — the model slots and the processes behind them.
+  unloadModels: () => Promise<void>;
+  unloadConversationModel: (
+    conversationId: string,
+  ) => Promise<{ model: string; wasLoaded: boolean; serverStopped?: boolean }>;
+  restartModel: (modelName: string) => Promise<void>;
+  backendProcesses?: () => readonly BackendProcess[];
+
+  // HostContext — one chat's context room, compaction and Clanker gate.
   contextBudget: (conversationId: string) => { used: number; max: number } | undefined;
   contextBreakdown?: (
     conversationId: string,
@@ -127,14 +137,25 @@ export interface SidebarHostFacadeDeps {
       remoteOrigin?: { channel: string; chatId: string };
     },
   ) => Promise<CompactionOutcome>;
-  setConversationModel: (conversationId: string, modelName: string | null) => boolean;
-  unloadModels: () => Promise<void>;
-  unloadConversationModel: (
-    conversationId: string,
-  ) => Promise<{ model: string; wasLoaded: boolean; serverStopped?: boolean }>;
-  restartModel: (modelName: string) => Promise<void>;
-  backendProcesses?: () => readonly BackendProcess[];
   onCompactionEvent?: (listener: (event: CompactionEvent) => void) => { dispose(): void };
+  clankerMode: (conversationId: string) => boolean;
+  setClankerMode: (conversationId: string, on: boolean) => void;
+
+  // HostActivity — notices, the status snapshot and the outward streams.
+  showConversationNotice: (conversationId: string, message: string) => void;
+  /** Save a status row on the conversation itself and sync it, so it survives a
+   *  reload with no remote transport subscribed. False when the chat is not here. */
+  recordConversationNotice: (conversationId: string, message: string) => boolean;
+  /** The `status()` snapshot's inputs. `getOpenConversations` and
+   *  `getArchivedConversations` back `getConversation` and `recentExchanges` too. */
+  getPendingApproval: () => ToolApprovalRequestEvent | undefined;
+  getActiveConversationId: () => string;
+  getOpenConversations: () => ConversationRuntime[];
+  getArchivedConversations?: () => ConversationRuntime[];
+  getRequestChains: () => RequestChainStatus[];
+  getStreamingConversationIds: () => ReadonlySet<string>;
+  getModelDemandConversationIds: () => ReadonlySet<string>;
+  getSessionActiveMs: (conversation: ConversationRuntime) => number;
   onHostActivity?: (listener: HostActivityListener) => { dispose(): void };
   emitHostActivity?: (event: HostActivityEvent) => void;
   hostActivityListenerCount?: () => number;
@@ -147,5 +168,4 @@ export interface SidebarHostFacadeDeps {
    */
   takeTurnSpeedLine?: (conversationId: string) => string | undefined;
   onAgentProgress: (listener: (event: AgentProgressEvent) => void) => { dispose(): void };
-  applyAutoTitle?: (conversationId: string, title: string) => boolean;
 }

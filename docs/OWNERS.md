@@ -47,6 +47,7 @@ overlaps with an existing owner, extend the owner instead.
 | Live streamed-token estimate (status bar)            | `src/sidebar/LiveStreamMeter.ts`         |
 | Host facade construction (remote/extension seam)     | `src/sidebar/sidebarFacadeWiring.ts`     |
 | What the host facade forwards to (its construction contract) | `src/sidebar/hostFacadeDeps.ts`   |
+| The host facade's role interfaces (what each consumer may ask the host for) | `src/sidebar/hostFacadeRoles.ts` |
 | Ctx bar, HalluMeter bridge, thresholds               | `src/sidebar/ContextBudgetPublisher.ts`  |
 | Per-request usage effects (token bar, output budget, cache stats) | `src/sidebar/turn/requestUsageReporting.ts` |
 | Chat create/switch/close/restore and capacity behavior | `src/sidebar/conversation/ConversationTabs.ts` |
