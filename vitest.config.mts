@@ -66,7 +66,8 @@ const SERIAL_SUITES = [
   'test/unit/ModelManagerSnapshot.test.ts',
   // measures real filesystem contention: sd server owner records on disk.
   'test/unit/SdServerIdle.test.ts',
-  // spawns real processes for a job object to kill.
+  // spawns real Git Bash children, and their grandchildren, for a job object
+  // to kill; the tree walk is asked of the OS, so it cannot be faked.
   'test/unit/WindowsJobObjectKill.test.ts',
 ];
 
