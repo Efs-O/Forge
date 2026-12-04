@@ -14,6 +14,7 @@ import {
   workspaceRoot,
 } from './gitDiscovery';
 import { gitIdentityHint } from './commandHints';
+import { foldDrivePath } from '../util/drivePath';
 
 const execFileAsync = promisify(execFile);
 
@@ -22,7 +23,10 @@ export { resolveFilePath };
 /** Resolve a Git path with the shared cwd/workspace spelling rules. */
 export function resolveGitPath(filePath: string, cwd?: string): string {
   if (cwd === undefined || path.isAbsolute(filePath)) return resolveFilePath(filePath);
-  const resolvedCwd = resolveFilePath(cwd);
+  // Folded before the absolute test, exactly as `resolveGitRequest` folds its
+  // cwd below: a Git Bash spelling (`/n/x`) is absolute to `resolveFilePath`,
+  // so it was used as it is and read as `C:/n/x`.
+  const resolvedCwd = resolveFilePath(foldDrivePath(cwd));
   const cwdDirectory =
     fs.existsSync(resolvedCwd) && fs.statSync(resolvedCwd).isFile()
       ? path.dirname(resolvedCwd)
@@ -42,7 +46,11 @@ export async function resolveGitRequest(
   let resolvedCwd: string | undefined;
   let repo: GitRepoHandle;
   if (cwd !== undefined) {
-    resolvedCwd = resolveFilePath(cwd);
+    // Fold the Git Bash / Cygwin spelling first (see `resolveGitPath` above):
+    // `resolveFilePath` answers `/n/x` as already absolute, so discovery ran in
+    // a folder that does not exist and the tool refused a folder that does. The
+    // message keeps naming the cwd exactly as the model wrote it.
+    resolvedCwd = resolveFilePath(foldDrivePath(cwd));
     if (!fs.existsSync(resolvedCwd)) {
       throw new Error(
         `${tool}: cwd "${cwd}" does not exist (resolved to ${resolvedCwd}). ` +

@@ -1,7 +1,9 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { execFileSync } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+import { resolveGitRequest } from '../../src/tools/gitRepo';
 import {
   MAX_OUTPUT_CHARS_CEILING,
   parseExecOutputOptions,
@@ -54,6 +56,44 @@ function jobLines(): string[] {
     .readFileSync(keeperLog, 'utf8')
     .split('\n')
     .filter((line) => /^job \d+ \d+$/u.test(line));
+}
+
+/**
+ * The two spellings a Windows folder is asked about in: `C:\x` written as
+ * `/c/x` (what Git Bash prints) and as `C:/x` (what a folded cwd comes back
+ * as). Both are needed by the cwd tests below and by the git cwd test at the
+ * end of this file.
+ */
+function gitBashSpelling(windowsPath: string): string {
+  const slashed = windowsPath.replace(/\\/gu, '/');
+  // `C:` becomes the single leading `/c` Git Bash writes, so the colon goes
+  // with the drive letter instead of sitting in the middle of the path.
+  return `/${slashed[0]!.toLowerCase()}${slashed.slice(2)}`;
+}
+
+function foldedSpelling(windowsPath: string): string {
+  return windowsPath.replace(/\\/gu, '/');
+}
+
+/**
+ * Runs `body` with the workspace root pointed at a temp folder holding
+ * `vs code apps/Forge`, plus `file name.txt` as the file case. Module scope
+ * now: the Git Bash cwd tests below and the git cwd test at the end of this
+ * file need the same stand-in, and neither is the space case.
+ */
+function withWorkspace(body: (root: string) => void): void {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-shell-cwd-workspace-'));
+  fs.mkdirSync(path.join(root, 'vs code apps', 'Forge'), { recursive: true });
+  fs.writeFileSync(path.join(root, 'file name.txt'), '');
+  const folders = mockWorkspace.workspaceFolders;
+  const previous = folders ? [...folders] : undefined;
+  folders?.splice(0, Infinity, { uri: vscode.Uri.file(root) });
+  try {
+    body(root);
+  } finally {
+    folders?.splice(0, Infinity, ...(previous ?? []));
+    fs.rmSync(root, { recursive: true, force: true });
+  }
 }
 
 describe('stripAnsi', () => {
@@ -121,23 +161,6 @@ describe('background output helpers', () => {
   // folder name has a space (`N:/vs code/apps/Forge`). The tool now runs in the
   // folder that does exist and says so, rather than buying the same slip again.
   describe('a cwd whose space was written as a separator', () => {
-    /** Runs `body` with the workspace root pointed at a temp folder holding
-     *  `vs code apps/Forge`, plus `file name.txt` as the file case. */
-    function withWorkspace(body: (root: string) => void): void {
-      const root = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-shell-cwd-space-'));
-      fs.mkdirSync(path.join(root, 'vs code apps', 'Forge'), { recursive: true });
-      fs.writeFileSync(path.join(root, 'file name.txt'), '');
-      const folders = mockWorkspace.workspaceFolders;
-      const previous = folders ? [...folders] : undefined;
-      folders?.splice(0, Infinity, { uri: vscode.Uri.file(root) });
-      try {
-        body(root);
-      } finally {
-        folders?.splice(0, Infinity, ...(previous ?? []));
-        fs.rmSync(root, { recursive: true, force: true });
-      }
-    }
-
     it('runs in the real folder and names it in the note', () => {
       withWorkspace((root) => {
         const real = path.join(root, 'vs code apps', 'Forge');
@@ -179,6 +202,56 @@ describe('background output helpers', () => {
           message = (error as Error).message;
         }
         expect(message).toContain('cwd "file/name.txt" does not exist (resolved to ');
+      });
+    });
+  });
+
+  // Measured 2026-12-04 over the session logs: a chat passed `cwd:
+  // "/n/vs code apps/Forge-audit-c"`, the way Git Bash writes
+  // `N:/vs code apps/Forge-audit-c` on Windows. The folder exists, but
+  // `path.isAbsolute('/n/x')` is TRUE on Windows (a path from the root of the
+  // current drive), so `execCwdPreview` took the POSIX spelling as it is,
+  // `fs.statSync` read it as `C:/n/x`, and the call was refused - twice.
+  describe('a cwd spelled the way Git Bash writes a Windows drive path', () => {
+    it.runIf(process.platform === 'win32')(
+      'runs in the folder the Git Bash and Cygwin spellings name, and reports it folded',
+      () => {
+        withWorkspace((root) => {
+          const real = path.join(root, 'vs code apps', 'Forge-audit-c');
+          fs.mkdirSync(real, { recursive: true });
+          // A Windows spelling is reported exactly as it was written...
+          expect(resolveExecCwd(real)).toEqual({ cwd: real });
+          expect(resolveExecCwd(foldedSpelling(real))).toEqual({
+            cwd: foldedSpelling(real),
+          });
+          // ...while a POSIX one is folded to the drive letter, upper-case, and
+          // gets no note because the folder really is there.
+          const folded = foldedSpelling(real);
+          for (const spelling of [gitBashSpelling(real), `/cygdrive${gitBashSpelling(real)}`]) {
+            const resolved = resolveExecCwd(spelling);
+            expect(resolved, spelling).toEqual({ cwd: folded });
+            expect(resolved.note, spelling).toBeUndefined();
+          }
+        });
+      },
+    );
+
+    it('refuses a /n/... spelling of a folder that really is missing, on every platform', () => {
+      withWorkspace(() => {
+        const missing = `/n/forge-fold-absent-${Date.now()}-nope`;
+        let message = '';
+        try {
+          resolveExecCwd(missing);
+        } catch (error) {
+          message = (error as Error).message;
+        }
+        // Windows folds this to `N:/forge-fold-absent-…`, Linux and macOS keep
+        // it as it is; either way the folder is simply not there, and the refusal
+        // names the spelling the model wrote. That the two spellings differ by
+        // platform is `DrivePath.test.ts`'s business, not this test's: creating
+        // the POSIX folder on Windows would mean writing on the owner's `N:` drive.
+        expect(message).toMatch(/does not exist/u);
+        expect(message).toContain(`cwd "${missing}" does not exist (resolved to `);
       });
     });
   });
@@ -237,4 +310,42 @@ describe('background output helpers', () => {
       await removeTreeWhenFree(root);
     }
   }, 30_000);
+});
+
+// `resolveGitRequest` had the same gap as `execCwdPreview`: `resolveFilePath`
+// answers `/n/x` as already absolute, so a Git Bash cwd went into git discovery
+// as `C:/n/x` and the tool refused a repository that exists. The real-repo shape
+// follows `test/integration/GitCwdAndLocation.test.ts` - a workspace root that
+// is not a repository, holding one one level down - because that is the only
+// existing test that builds a repository cheaply enough to reuse here;
+// `GitBlameRange.test.ts` mocks this module, so it never touches a real one.
+describe('a Git Bash cwd reaches the git tools', () => {
+  /** Compare through realpath: on Windows the temp root is an 8.3 short name. */
+  function samePath(a: string, b: string): boolean {
+    return fs.realpathSync.native(a).toLowerCase() === fs.realpathSync.native(b).toLowerCase();
+  }
+
+  it.runIf(process.platform === 'win32')(
+    'selects the repository the Git Bash spelling of cwd names',
+    async () => {
+      const root = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-git-cwd-fold-'));
+      const repoDir = path.join(root, 'subproject');
+      fs.mkdirSync(path.join(repoDir, 'src'), { recursive: true });
+      fs.writeFileSync(path.join(repoDir, 'src', 'a.ts'), 'export const a = 1;', 'utf8');
+      execFileSync('git', ['init', '-b', 'main'], { cwd: repoDir });
+      const folders = mockWorkspace.workspaceFolders;
+      const previous = folders ? [...folders] : undefined;
+      try {
+        folders?.splice(0, Infinity, { uri: vscode.Uri.file(root) });
+        const selected = await resolveGitRequest('git_read', gitBashSpelling(repoDir));
+        // The repository git runs in is the one the spelling names, not the
+        // `C:/…` folder the unfolded spelling pointed at.
+        expect(samePath(selected.repo.root, repoDir)).toBe(true);
+        expect(selected.paths).toEqual([]);
+      } finally {
+        folders?.splice(0, Infinity, ...(previous ?? []));
+        await removeTreeWhenFree(root);
+      }
+    },
+  );
 });

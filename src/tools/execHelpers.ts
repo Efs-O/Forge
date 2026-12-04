@@ -1,6 +1,7 @@
 import { spawn } from 'child_process';
 import * as path from 'path';
 import { defaultWorkspaceRoot } from '../util/WorkspacePaths';
+import { foldDrivePath } from '../util/drivePath';
 import { terminateCliProcessTree } from '../cliAgents/cliProcess';
 import { respacedExistingDir } from '../util/respacedPath';
 import { protectProcessTree, warmWindowsJobKeeper } from '../util/windowsJobKeeper';
@@ -79,14 +80,25 @@ export function parseExecOutputOptions(
 
 // ── Workspace helpers ──────────────────────────────────────────────────────────
 
-/** Resolves command cwd lexically without filesystem access; approval hooks use it before the handler's existence validation. */
+/**
+ * Resolves command cwd lexically without filesystem access; approval hooks use
+ * it before the handler's existence validation.
+ *
+ * A Git Bash or Cygwin spelling of a Windows drive path (`/n/x`,
+ * `/cygdrive/n/x`) is folded to `N:/x` by `foldDrivePath` before the absolute
+ * test: on Windows `path.isAbsolute('/n/x')` is true (a path from the root of
+ * the current drive), so the POSIX spelling used to be taken as it is and
+ * read as `C:/n/x` - a folder that does not exist. Off Windows, and for any
+ * other spelling, `foldDrivePath` answers unchanged, so a relative cwd still
+ * resolves from the workspace root.
+ */
 export function execCwdPreview(cwd: string | undefined): string | undefined {
   const root = defaultWorkspaceRoot();
   if (!root) return undefined;
   const requested = cwd?.trim();
-  return normalizeSpawnCwd(
-    !requested ? root : path.isAbsolute(requested) ? requested : path.join(root, requested),
-  );
+  if (!requested) return normalizeSpawnCwd(root);
+  const folded = foldDrivePath(requested);
+  return normalizeSpawnCwd(path.isAbsolute(folded) ? folded : path.join(root, folded));
 }
 
 export interface ExecCwd {
