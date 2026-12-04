@@ -149,7 +149,6 @@ export type QuestionWaitRunner = <T>(wait: () => Promise<T>) => Promise<T>;
 export class ToolApprovalRefusal extends Error {}
 
 export interface ToolHandler {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- tool args are schema-validated at call site
   (args: Record<string, unknown>, context?: ToolHandlerContext): Promise<ToolHandlerResult>;
 }
 

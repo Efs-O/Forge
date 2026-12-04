@@ -17,7 +17,7 @@ export default tseslint.config(
   },
   {
     linterOptions: {
-      reportUnusedDisableDirectives: 'off',
+      reportUnusedDisableDirectives: 'error',
     },
   },
   withTsFiles(js.configs.recommended),
@@ -77,6 +77,10 @@ export default tseslint.config(
       parserOptions: {
         project: ['./tsconfig.test.json'],
       },
+    },
+    rules: {
+      // Owner, 2026-12-04: tests are exempt. A long case table is one concern.
+      'max-lines': 'off',
     },
   },
 );
