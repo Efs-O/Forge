@@ -123,6 +123,9 @@ describe('SessionLogCoordinator settled transcript flushes', () => {
     };
 
     coordinator.logRequestStats(conversation.id, capture);
+    // absence: nothing to await when the assertion is that no dump folder
+    // appeared; the writer would have started with a real `mkdir`, so this
+    // window is the bound.
     await new Promise((resolve) => setTimeout(resolve, 20));
 
     expect(fs.existsSync(path.join(fakeHome.dir, '.forge', 'requests')), label).toBe(false);

@@ -39,6 +39,8 @@ function keeperLines(): string[] {
 }
 
 async function waitForLine(match: RegExp, timeoutMs = 5_000): Promise<string> {
+  // real process: the keeper is a separate node process that appends to a real
+  // log file, so its lines are read with a bounded poll.
   const deadline = Date.now() + timeoutMs;
   for (;;) {
     const hit = keeperLines().find((line) => match.test(line));
@@ -118,6 +120,8 @@ describe('the job keeper protocol', () => {
       expect(await waitForLine(new RegExp(`^kill ${token}$`, 'u'))).toBe(`kill ${token}`);
       // The child's own exit event fires the release path; the token is already
       // spent, so nothing must arrive that would undo the kill.
+      // absence: the keeper must stay silent after a spent token, and an
+      // absence has no event to await — the window is the bound.
       await stopChild(child);
       await new Promise((resolve) => setTimeout(resolve, 150));
       expect(keeperLines().some((line) => line === `release ${token}`)).toBe(false);
@@ -134,6 +138,8 @@ describe('the job keeper protocol', () => {
       expect(beginTreeStop(child.pid)).toBe(true);
       // Nothing is closed yet, so the keeper must not have been told to kill:
       // a kill here would take down the parent `taskkill /T` is about to walk.
+      // absence: the keeper must say nothing while the stop is half-finished;
+      // the window is the bound.
       await new Promise((resolve) => setTimeout(resolve, 150));
       expect(keeperLines().some((line) => line === `kill ${token}`)).toBe(false);
       expect(protectedPids()).toContain(child.pid as number);
@@ -142,6 +148,7 @@ describe('the job keeper protocol', () => {
       expect(finishStoppedTree(child.pid)).toBe(false);
       // The child's own exit event still reaches the release path; the token is
       // spent, so it must not arrive and undo the kill.
+      // absence: as above — silence from a spent token has no event to await.
       await stopChild(child);
       await new Promise((resolve) => setTimeout(resolve, 150));
       expect(keeperLines().some((line) => line === `release ${token}`)).toBe(false);
@@ -206,6 +213,8 @@ describe('the job keeper protocol', () => {
       expect(beginTreeStop(stopping.pid)).toBe(true);
       const token = await tokenFor(stopping.pid!);
       // Well past the idle window, with the stop still half-finished.
+      // absence: the idle window is a timer inside the separate keeper process,
+      // so this test's clock cannot drive it; the window is the bound.
       await new Promise((resolve) => setTimeout(resolve, 300));
       expect(keeperLines().some((line) => line === 'quit')).toBe(false);
       expect(keeperLines().some((line) => line === `kill ${token}`)).toBe(false);
@@ -231,6 +240,8 @@ describe('the job keeper protocol', () => {
       protectProcessTree(child);
       const token = await tokenFor(child.pid!);
       // Well past the idle window, with the command still running.
+      // absence: the keeper's idle timer lives in the keeper process, not this
+      // one; the window is the bound that it did not quit.
       await new Promise((resolve) => setTimeout(resolve, 200));
       expect(keeperLines().some((line) => line === 'quit')).toBe(false);
       expect(protectedPids()).toContain(child.pid as number);
@@ -376,6 +387,8 @@ describe('the warm-up a stoppable command waits for', () => {
       // can only have come from the retired keeper.
       process.env.FORGE_JOB_KEEPER_READY_DELAY_MS = '60000';
       protectProcessTree(second);
+      // absence: B never answers, so any `ready` from here on can only have
+      // come from the retired keeper — an absence, bounded by this window.
       await new Promise((resolve) => setTimeout(resolve, 500));
       expect(keeperIsReady(), 'a retired keeper marked the fresh one ready').toBe(false);
       const started = Date.now();

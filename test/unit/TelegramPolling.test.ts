@@ -64,6 +64,8 @@ describe('Telegram polling update log', () => {
         return { kind: 'handled' };
       },
       acknowledge: async () => {
+        // fake timers: the file already runs on a fake clock, so the 3 s
+        // delivery is virtual time advanced by the test, not a real wait.
         const delay = new Promise<void>((resolve) => setTimeout(resolve, 3_000));
         await vi.advanceTimersByTimeAsync(3_000);
         await delay;

@@ -227,6 +227,8 @@ export async function startStarter(
 }
 
 async function waitForBound(starter: ModelStarterServer): Promise<number> {
+  // real socket: the starter binds its own port asynchronously, so the bound
+  // address is read with a bounded poll.
   for (let attempt = 0; attempt < 200; attempt += 1) {
     const address = starter.boundAddress();
     if (address) return address.port;
@@ -314,7 +316,10 @@ export const addressInfoOf = (server: http.Server): AddressInfo | null => {
 
 /** Wait until `check` says true, polling every 5 ms. How a test reads an event
  *  that arrives asynchronously — a desktop aborting a stream it no longer has a
- *  client for — without depending on how fast this machine is. */
+ *  client for — without depending on how fast this machine is.
+ *
+ *  real socket: the events come from real HTTP servers and real clients, so
+ *  there is no promise to await and the clock has to be polled. */
 export async function waitForCondition(check: () => boolean, timeoutMs = 2_000): Promise<boolean> {
   for (let elapsed = 0; elapsed < timeoutMs; elapsed += 5) {
     if (check()) return true;
@@ -555,6 +560,8 @@ export function starterStreamRequest(
           status: res.statusCode ?? 0,
           headers: res.headers,
           read: async (maxChunks: number) => {
+            // real socket: chunks arrive off a real response stream, so "this
+            // many have landed" is read with a bounded poll.
             for (let attempt = 0; chunks.length < maxChunks && !ended; attempt += 1) {
               await new Promise((resolveWait) => setTimeout(resolveWait, 5));
             }

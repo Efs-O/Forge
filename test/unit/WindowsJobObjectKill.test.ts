@@ -67,6 +67,8 @@ function startCommand(sleepSeconds: number): ChildProcess {
 }
 
 async function waitForDescendant(sleepSeconds: number, timeoutMs = 8_000): Promise<string[]> {
+  // real process: the grandchildren are real OS processes, found by asking the
+  // process list, so their appearance is read with a bounded poll.
   const deadline = Date.now() + timeoutMs;
   for (;;) {
     const found = descendants(sleepSeconds);
@@ -79,6 +81,7 @@ async function waitForDescendant(sleepSeconds: number, timeoutMs = 8_000): Promi
 }
 
 async function waitForGone(sleepSeconds: number, timeoutMs = 8_000): Promise<void> {
+  // real process: as above, for the grandchildren disappearing after the kill.
   const deadline = Date.now() + timeoutMs;
   for (;;) {
     if (descendants(sleepSeconds).length === 0) return;
@@ -106,6 +109,8 @@ maybe('a stopped command and its whole tree', () => {
     expect(found.length).toBeGreaterThan(0);
 
     await terminateProcessTree(child);
+    // real process: the survivor is a real OS process; this window is the bound
+    // that the tree had its chance to die before the count is read.
     await new Promise((resolve) => setTimeout(resolve, 500));
     const still = descendants(CONTROL_SLEEP);
     // BUG-27: this is the survivor. If the OS ever fixes the parent walk, this

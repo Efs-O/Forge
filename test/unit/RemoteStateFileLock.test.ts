@@ -63,6 +63,8 @@ describe('withRemoteStateLock', () => {
         order.push(`${label}:start`);
         inside += 1;
         peak = Math.max(peak, inside);
+        // real fs: the hold has to outlast a contending waiter's poll on the
+        // real lock file, so the second acquirer really has to queue behind it.
         await new Promise((resolve) => setTimeout(resolve, 30));
         inside -= 1;
         order.push(`${label}:end`);
@@ -180,6 +182,7 @@ describe('withRemoteStateLock', () => {
         async () => {
           inside += 1;
           peak = Math.max(peak, inside);
+          // real fs: as above — the hold must span a contending waiter's poll.
           await new Promise((resolve) => setTimeout(resolve, 30));
           inside -= 1;
         },

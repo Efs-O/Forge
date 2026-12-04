@@ -355,6 +355,8 @@ describe('RemoteQuestionBridge', () => {
       throw new Error('Telegram unavailable');
     });
     await expect(pending).resolves.toBe('sidebar choice');
+    // absence: no cancellation notice may arrive after another surface won, and
+    // an absence has no event to await — this drain is the bound.
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(channel.sent.some((item) => item.text.includes('question was cancelled'))).toBe(false);
     expect(bridge.hasPending('chat-1')).toBe(false);

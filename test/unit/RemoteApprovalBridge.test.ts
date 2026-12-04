@@ -556,6 +556,7 @@ describe('RemoteApprovalBridge', () => {
     // A later announce of the same gate says it again to nobody: one line per
     // gate, so a phone is not spammed at a card the owner is already reading.
     waitingForOwner();
+    // absence: an absence has no event to await — this drain is the bound.
     await new Promise((settled) => setTimeout(settled, 0));
     expect(channel.sent).toHaveLength(2);
   });
@@ -572,6 +573,8 @@ describe('RemoteApprovalBridge', () => {
     await vi.waitFor(() => expect(channel.sent).toHaveLength(2));
     expect(channel.sent[1]?.text).toContain('denied');
     waitingForOwner();
+    // absence: nothing may follow a receipt, and an absence has no event to
+    // await — this drain is the bound.
     await new Promise((settled) => setTimeout(settled, 0));
     expect(channel.sent).toHaveLength(2);
   });

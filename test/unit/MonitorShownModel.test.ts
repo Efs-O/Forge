@@ -117,6 +117,8 @@ describe('a Monitor panel whose model goes away', () => {
         interval: 50,
       });
       // Each empty state is posted once, not by every reader on every tick.
+      // absence: "once, not every tick" has no event to await — the window is
+      // the bound, and the readers poll on their own real timers.
       await new Promise((resolve) => setTimeout(resolve, 250));
       expect(posts.filter((post) => post.error !== undefined)).toHaveLength(2);
     } finally {
@@ -142,6 +144,8 @@ describe('a Monitor panel whose model goes away', () => {
     } as unknown as MonitorPollerOptions);
     pollers.start();
     pollers.stop();
+    // absence: a cancelled read must post nothing, and an absence has no event
+    // to await — the window is the bound.
     await new Promise((resolve) => setTimeout(resolve, 100));
     expect(posts).toHaveLength(0);
     pollers.dispose();

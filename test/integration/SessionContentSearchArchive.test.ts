@@ -196,6 +196,8 @@ function makeSearch(archive: ArchivedSessions, sidebar: SidebarRuntime = emptySe
 
 /** Poll until `check` holds, so a test waits only as long as the scan takes. */
 async function waitFor(check: () => boolean, detail: string): Promise<void> {
+  // real fs: the walk reads real archived session files, so its progress is a
+  // deadline poll, bounded at 4 s.
   const deadline = Date.now() + 4000;
   while (!check()) {
     if (Date.now() > deadline) throw new Error(detail);
@@ -393,6 +395,8 @@ describe('the content search against the real archive', () => {
     await waitFor(() => results().length > 0, 'the walk never published a partial result');
     bridge.closePanel(1);
     const published = results().length;
+    // absence: the walk must publish nothing more after the close, and an
+    // absence has no event to await — this window is the bound.
     await new Promise((resolve) => setTimeout(resolve, 150));
     expect(results()).toHaveLength(published);
     expect(results().every((result) => result.panelId === 1)).toBe(true);

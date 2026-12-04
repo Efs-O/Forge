@@ -1169,8 +1169,10 @@ describe('remote runtime lifecycle', () => {
       remoteConfig({ enabled: true, telegram: { enabled: true } }, NEEDS_REBUILD),
     );
 
-    // Well inside the deferral's poll window: the turn is untouched and so are the
-    // transports it is running on.
+    // Well inside the deferral's poll window: the turn is untouched and so are
+    // the transports it is running on.
+    // absence: the claim is that the deferred reload has NOT rebuilt anything,
+    // and an absence has no event to await — this window is the bound.
     await new Promise((resolve) => setTimeout(resolve, 100));
     expect(channels).toHaveLength(1);
     expect(runtime.activeTransports()).toEqual(['telegram']);
@@ -1196,6 +1198,8 @@ describe('remote runtime lifecycle', () => {
     const deferred = runtime.applyConfig(
       remoteConfig({ enabled: true, telegram: { enabled: true } }, NEEDS_REBUILD),
     );
+    // absence: the reload must still be waiting (transport still up), and an
+    // absence has no event to await — this window is the bound.
     await new Promise((resolve) => setTimeout(resolve, 100));
     expect(runtime.activeTransports()).toEqual(['telegram']);
 
@@ -1223,6 +1227,8 @@ describe('remote runtime lifecycle', () => {
     setStreaming(['c1']);
     const cfg = remoteConfig({ enabled: true, telegram: { enabled: true } }, NEEDS_REBUILD);
     const deferred = runtime.applyConfig(cfg);
+    // absence: same as the case above — the wait is still holding, and nothing
+    // has been rebuilt yet.
     await new Promise((resolve) => setTimeout(resolve, 100));
     expect(runtime.activeTransports()).toEqual(['telegram']);
 
@@ -1258,6 +1264,8 @@ describe('remote runtime lifecycle', () => {
     const holder = runtime.applyConfig(
       remoteConfig({ enabled: true, telegram: { enabled: true } }, NEEDS_REBUILD),
     );
+    // absence: the holder is still waiting on the phone, and nothing has been
+    // rebuilt; an absence has no event to await.
     await new Promise((resolve) => setTimeout(resolve, 100));
     expect(runtime.activeTransports()).toEqual(['telegram']);
 
@@ -1286,6 +1294,7 @@ describe('remote runtime lifecycle', () => {
     // reload replaces it, so it is the very object the waiting `replace()` holds.
     const cfg = remoteConfig({ enabled: true, telegram: { enabled: true } }, NEEDS_REBUILD);
     const deferred = runtime.applyConfig(cfg);
+    // absence: one channel still, the waiting reload has not rebuilt yet.
     await new Promise((resolve) => setTimeout(resolve, 100));
     expect(channels).toHaveLength(1);
 

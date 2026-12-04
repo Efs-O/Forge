@@ -43,6 +43,9 @@ let facadeLog: {
 };
 let bridges: JobsPanelBridge[] = [];
 
+// Used for the windows below that prove an absence: the panel's refresh comes
+// from a real `fs.watch` on the jobs folder, so "nothing more arrived" has to
+// be bounded by the clock.
 const sleep = (ms: number): Promise<void> =>
   new Promise((resolve) => {
     setTimeout(resolve, ms);
@@ -50,6 +53,8 @@ const sleep = (ms: number): Promise<void> =>
 
 /** Poll until `check` holds, so a test waits only as long as the push takes. */
 async function waitFor(check: () => boolean, timeoutMs = 4000): Promise<void> {
+  // deadline poll: the snapshot arrives through a real `fs.watch` and the
+  // panel's own debounce, so there is no promise to await.
   const deadline = Date.now() + timeoutMs;
   while (!check()) {
     if (Date.now() > deadline)
@@ -150,6 +155,8 @@ class SlowFirstReadStore extends JobStore {
     this.slow = false;
     const listed = await super.loadAll();
     if (first) {
+      // Injected read latency in this store: two reads have to really overlap
+      // for the stale one to be provably dropped.
       await sleep(120);
       // The stale read lists nothing, so a snapshot of it is unmistakable.
       return [];
@@ -287,6 +294,9 @@ describe('JobsPanelBridge — pushing the store to an open panel', () => {
     const bridge = makeBridge({ storeOverride: slow });
     bridge.openPanel(1); // read A starts and is slow
     bridge.openPanel(1); // read B for the same generation starts and is fast
+    // absence: the slow read A must not land later and overwrite B, and an
+    // absence has no event to await — the window must outlast A's 120 ms delay
+    // plus the 400 ms debounce.
     await sleep(JOBS_REFRESH_DEBOUNCE_MS + 300);
     // Only B may publish; A landing later must not overwrite it. Not a count:
     // macOS fs.watch can report the fixture's own writes, which is one more
@@ -304,6 +314,8 @@ describe('JobsPanelBridge — what cancels a panel', () => {
     const before = snapshots().length;
     bridge.closePanel(1);
     store.patchState('alpha', { last_run_at: 1_700_000_000_000 });
+    // absence: a closed panel must push nothing, and an absence has no event to
+    // await — the window must outlast the watcher plus the 400 ms debounce.
     await sleep(JOBS_REFRESH_DEBOUNCE_MS + 300);
     expect(snapshots()).toHaveLength(before);
     bridge.openPanel(2);
@@ -329,6 +341,7 @@ describe('JobsPanelBridge — what cancels a panel', () => {
     const before = snapshots().length;
     bridge.dispose();
     store.patchState('alpha', { last_run_at: 1_700_000_000_000 });
+    // absence: teardown stops everything, and an absence has no event to await.
     await sleep(JOBS_REFRESH_DEBOUNCE_MS + 300);
     expect(snapshots()).toHaveLength(before);
   });
@@ -342,6 +355,8 @@ describe('JobsPanelBridge — what cancels a panel', () => {
     // old one, and posting into it would be posting into a disposed webview.
     view = makeView(posts);
     store.patchState('alpha', { last_run_at: 1_700_000_000_000 });
+    // absence: the replaced view must receive nothing, and an absence has no
+    // event to await.
     await sleep(JOBS_REFRESH_DEBOUNCE_MS + 300);
     expect(snapshots()).toHaveLength(before);
   });

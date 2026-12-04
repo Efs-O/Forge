@@ -1201,6 +1201,8 @@ describe('AgentTaskRunner', () => {
     }
     // The stop function's read-and-clear is a promise chain: settle it before
     // reading, or the assertion below passes whether or not the marker survived.
+    // absence: nothing writing the marker away is what is being proven, and the
+    // chain also writes through the real JobStore, so a window bounds it.
     await new Promise((resolve) => setTimeout(resolve, 50));
 
     // Nothing declared this run interrupted, and no row was written for it.
@@ -2046,6 +2048,8 @@ describe('AgentTaskRunner', () => {
     } as unknown as ForgeHostFacade;
 
     // Use a fast sleep so the cap fires quickly in the test.
+    // Injected sleep: the runner's own poll interval, shortened by dependency
+    // injection so the cap is reached in real 50 ms ticks.
     const runner = new AgentTaskRunner(
       makeDeps({ sleep: () => new Promise((r) => setTimeout(r, 50)) }),
     );
@@ -2126,6 +2130,8 @@ describe('AgentTaskRunner', () => {
     void run.then(() => {
       settled = true;
     });
+    // absence: the run must still be waiting on the cancel, and an absence has
+    // no event to await — this window is the bound.
     await new Promise((resolve) => setTimeout(resolve, 10));
     expect(settled).toBe(false);
     resolveCancel();
@@ -2316,6 +2322,7 @@ describe('restartAfterTurn (step 7, phase 4)', () => {
       pool: fakePool(['qwen'], 1),
       configPath: path.join(dir, 'config.yaml'),
       backupPath: path.join(dir, 'config.bak'),
+      // Injected sleep: the restart path's backoff, driven by the test.
       sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
       ...overrides,
     };
@@ -2436,6 +2443,8 @@ describe('restartAfterTurn (step 7, phase 4)', () => {
     });
     // The cap fires quickly (50 ms) regardless of the requested duration, so the
     // hanging first restart loses the race to the cap.
+    // Injected sleep: the cap is the code's own deadline, and this fake makes
+    // its duration test-sized without changing which side wins.
     const sleep = (_ms: number, signal?: AbortSignal) =>
       new Promise<void>((resolve, reject) => {
         if (signal?.aborted) return reject(new Error('aborted'));
@@ -2480,6 +2489,8 @@ describe('restartAfterTurn (step 7, phase 4)', () => {
       calls++;
       if (calls === 1) {
         // Finishes after the 50 ms cap but inside the settle window.
+        // Injected latency in the fake restart: "later than the cap, sooner
+        // than the rollback" is exactly the ordering this test is about.
         await new Promise((resolve) => setTimeout(resolve, 80));
         order.push('first settled');
         return;
@@ -2488,6 +2499,8 @@ describe('restartAfterTurn (step 7, phase 4)', () => {
     });
     const sleep = (ms: number, signal?: AbortSignal) =>
       new Promise<void>((resolve, reject) => {
+        // Injected sleep: the cap stays 50 ms and every other wait 500 ms, so
+        // the rollback ordering is reached without waiting on real backoff.
         const t = setTimeout(resolve, ms === RESTART_CAP_MS ? 50 : 500);
         signal?.addEventListener(
           'abort',
@@ -2541,6 +2554,8 @@ describe('restartAfterTurn (step 7, phase 4)', () => {
     let aborted = false;
     const sleep = (ms: number, signal?: AbortSignal) =>
       new Promise<void>((resolve, reject) => {
+        // Injected sleep: this test's subject is the abort, so the fake records
+        // it while the timer itself is test-sized.
         const t = setTimeout(resolve, ms);
         signal?.addEventListener(
           'abort',

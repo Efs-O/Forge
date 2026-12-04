@@ -15,6 +15,8 @@ const RETRYABLE = new Set(['EPERM', 'EBUSY', 'ENOTEMPTY', 'EACCES']);
 const POLL_MS = 100;
 const BUDGET_MS = 5000;
 
+// real fs: the wait is for the OS to release a handle another process held, so
+// it is polled on the real clock; nothing in-process can advance it.
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** Remove `dir` once no process is holding it, or throw after `BUDGET_MS`. */

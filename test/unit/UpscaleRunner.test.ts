@@ -102,6 +102,8 @@ describe('upscaleRunner process lifecycle', () => {
     });
     // Wait for the child's partial write, so the kill is proven to land on a
     // process that was really working, not on one that never started.
+    // real process: the partial file is written by a real child, so its
+    // appearance is read with a bounded poll.
     for (let attempt = 0; attempt < 100; attempt += 1) {
       try {
         if ((await fs.stat(partial)).size > 0) break;

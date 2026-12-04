@@ -51,6 +51,8 @@ const allowed = new Set<ToolPermission>([
   'git-read',
   'browser',
 ]);
+// Injected work duration in the fake tools below: a slow call has to really
+// overlap a fast one for the ordering this suite checks.
 const pause = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
 interface Harness {

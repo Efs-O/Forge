@@ -89,6 +89,8 @@ class StubArchive extends ArchivedSessions {
   override async readForSearch(
     row: ArchivedSessionMeta,
   ): Promise<ArchivedSearchSource | undefined> {
+    // Injected read latency in this stub: the walk has to be slow enough that
+    // cancel, budget and stale-result paths can be observed while it runs.
     if (this.delayMs > 0) await new Promise((resolve) => setTimeout(resolve, this.delayMs));
     const prompt = this.prompts[row.id];
     if (prompt === undefined) return { kind: 'unreadable', reason: 'no fixture text' };
@@ -138,6 +140,8 @@ function query(
 }
 
 async function waitFor(check: () => boolean, detail: string): Promise<void> {
+  // deadline poll: the walk publishes from its own async pass, so its progress
+  // is read on the clock, bounded at 4 s.
   const deadline = Date.now() + 4000;
   while (!check()) {
     if (Date.now() > deadline) throw new Error(detail);
@@ -336,6 +340,8 @@ describe('an empty search box', () => {
     expect(latestResult()?.ids).toEqual([]);
     expect(latestResult()?.complete).toBe(true);
     expect(latestResult()?.requestId).toBe(2);
+    // absence: the first query's walk must never publish, and an absence has no
+    // event to await — this window is the bound.
     await sleep(120);
     // The walk started by the first query never published: an empty box has
     // nothing to find, so reading 400 MB for it would be work for nobody.
@@ -367,6 +373,7 @@ describe('what cancels a walk', () => {
     await waitFor(() => results().length > 0, 'the walk never published');
     bridge.closePanel(1);
     const published = results().length;
+    // absence: the closed walk must publish nothing more; the window is the bound.
     await sleep(150);
     expect(results()).toHaveLength(published);
   });
@@ -381,6 +388,7 @@ describe('what cancels a walk', () => {
     const reloaded = makeView(posts);
     view = reloaded;
     const published = results().length;
+    // absence: nothing may arrive into a replaced view; the window is the bound.
     await sleep(150);
     // Nothing arrived after the view changed, and nothing arrived in the new
     // view: a reply posted into a replaced webview would be lost anyway, so the
@@ -397,6 +405,7 @@ describe('what cancels a walk', () => {
     await waitFor(() => results().length > 0, 'the walk never published');
     bridge.dispose();
     const published = results().length;
+    // absence: teardown must stop the walk for good; the window is the bound.
     await sleep(150);
     expect(results()).toHaveLength(published);
   });
@@ -417,6 +426,8 @@ describe('a request the panel could not have meant', () => {
       tab: 'jobs' as 'chats',
       query: 'wobble',
     });
+    // absence: a refused query must start no walk, so no result may appear;
+    // the window is the bound.
     await sleep(60);
     expect(results()).toHaveLength(0);
     expect(errors()).toHaveLength(1);
@@ -431,6 +442,7 @@ describe('a request the panel could not have meant', () => {
     query(bridge, { query: huge });
     expect(results()).toHaveLength(0);
     expect(errors()[0]).toContain(`${SESSION_SEARCH_QUERY_MAX_CHARS}`);
+    // absence: as above — a too-long needle starts no walk.
     await sleep(60);
     expect(results()).toHaveLength(0);
   });

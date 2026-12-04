@@ -39,6 +39,8 @@ vi.mock('vscode', () => ({
 }));
 
 const allowed = new Set<ToolPermission>(['read', 'write', 'git-read']);
+// Injected work duration in the fake tools below: a slow call has to really
+// overlap a fast one for the ordering and cancellation this suite checks.
 const pause = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
 function makeToolCall(name: string, args: Record<string, unknown>, id: string): ToolCall {

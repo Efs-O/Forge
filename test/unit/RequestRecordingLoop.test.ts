@@ -186,6 +186,9 @@ describe('request recording through the tool-calling loop', () => {
   ])('does not create a dump folder when recording is %s', async (state, config) => {
     const { logs } = setup(`disabled-${state}`, config);
     logs.logRequestStats(`disabled-${state}`, capture('ok'));
+    // absence: recording off must never create the dump folder, and an absence
+    // has no event to await. The writer's own first step is a real `mkdir`, so
+    // this window is the bound that proves it did not happen.
     await new Promise((resolve) => setTimeout(resolve, 25));
 
     expect(fs.existsSync(path.join(fakeHome.dir, '.forge', 'requests')), state).toBe(false);

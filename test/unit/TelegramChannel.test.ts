@@ -235,6 +235,9 @@ describe('TelegramChannel', () => {
     });
     await channel.start(abort.signal);
     await vi.waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    // absence: a handler that answers `retry` must not commit the cursor, and
+    // an absence has no event to await — the poll loop's own backoff timers sit
+    // behind this bound, so a later commit would show up here.
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(setCursor).not.toHaveBeenCalled();
   });
