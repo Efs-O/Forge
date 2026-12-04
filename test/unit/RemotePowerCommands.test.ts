@@ -21,6 +21,7 @@ const HEALTHY: WakeInfo = {
   availableStates: ['Standby (S3)'],
   armedWake: null,
   wakeTimersAllowed: true,
+  scheduledWakes: null,
 };
 
 const IDLE: ForgeHostStatus = {
@@ -28,6 +29,7 @@ const IDLE: ForgeHostStatus = {
   conversations: [],
   requestChains: [],
   streamingConversationIds: [],
+  modelDemandConversationIds: [],
 };
 
 function event(text: string): Extract<RemoteInboundEvent, { kind: 'text' }> {

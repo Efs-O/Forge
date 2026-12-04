@@ -99,6 +99,7 @@ describe('toolResultText: the handler answer as text', () => {
     expect(toolResultText('Generated image saved to cat.png')).toBe(
       'Generated image saved to cat.png',
     );
-    expect(toolResultText({ text: '🖼 cat', content: [] })).toBe('🖼 cat');
+    const multimodal = { text: '🖼 cat', content: [] };
+    expect(toolResultText(multimodal)).toBe('🖼 cat');
   });
 });

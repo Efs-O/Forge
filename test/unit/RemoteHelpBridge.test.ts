@@ -84,7 +84,7 @@ describe('RemoteHelpBridge', () => {
   it('routes /help through the persistent surface instead of the auto-cleaned reply path', async () => {
     const channel = new FakeRemoteChannel('telegram');
     channel.declareHtmlSupport();
-    const sendHelp = vi.fn(async () => undefined);
+    const sendHelp = vi.fn<NonNullable<RemoteChannel['sendHelp']>>(async () => undefined);
     const context = {
       channel: { ...channel, sendHelp } as unknown as RemoteChannel,
       signal: new AbortController().signal,
@@ -125,7 +125,7 @@ describe('RemoteHelpBridge', () => {
 });
 
 const eventBase = {
-  channel: 'telegram',
+  channel: 'telegram' as const,
   providerMessageId: 'callback-2',
   senderId: 'owner',
   chatId: 'chat',

@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { UserNotificationSink } from '../src/sidebar/UserNotificationService';
-import type { ForgeHostFacade } from '../src/sidebar/ForgeHostFacade';
+import type { UserNotificationSink } from '../../src/sidebar/UserNotificationService';
+import type { ForgeHostFacade } from '../../src/sidebar/ForgeHostFacade';
 import { subscribeHostToRemote } from '../../src/remote/remoteHostSubscriptions';
-import type { RemoteController } from '../src/remote/RemoteController';
+import type { RemoteController } from '../../src/remote/RemoteController';
 import type { HostActivityEvent, HostActivityListener } from '../../src/sidebar/HostActivity';
 
 /**
@@ -23,7 +23,9 @@ function rig() {
     },
   } as unknown as ForgeHostFacade;
 
-  const flush = vi.fn(async () => undefined);
+  const flush = vi.fn<
+    (controller: RemoteController, conversationId: string) => Promise<void>
+  >(async () => undefined);
   const controller = {
     deliverHostImage: vi.fn(() => 1),
     enqueueHostNotification: vi.fn(async () => 2),

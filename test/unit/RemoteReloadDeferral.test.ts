@@ -3,8 +3,9 @@ import {
   remoteTurnsInFlight,
   waitForRemoteTurnsToEnd,
 } from '../../src/remote/remoteReloadDeferral';
+import type { RemoteBinding } from '../../src/remote/types';
 
-const binding = (channel: string, conversationId: string) => ({
+const binding = (channel: RemoteBinding['channel'], conversationId: string): RemoteBinding => ({
   channel,
   chatId: `chat-${conversationId}`,
   workspaceId: 'workspace',

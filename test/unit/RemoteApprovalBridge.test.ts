@@ -72,7 +72,7 @@ function rig(
     onError: options.onError,
     cleanup: options.cleanup,
   });
-  bridge.start();
+  bridge.start({ suspendFooter: () => undefined, resumeFooter: () => undefined });
   const gateEvent = (over: {
     waitingForOwner?: boolean;
     allowForChat?: { keys: string[]; label: string };
@@ -154,7 +154,7 @@ function rigWithChannel(channel: RemoteChannel, onError?: (message: string) => v
     maxMessageChars: 4_000,
     onError,
   });
-  bridge.start();
+  bridge.start({ suspendFooter: () => undefined, resumeFooter: () => undefined });
   const request = (): void =>
     sink?.requested({
       id: 'gate-1',
@@ -299,9 +299,11 @@ describe('RemoteApprovalBridge', () => {
         {
           kind: 'action',
           channel: 'fake',
+          providerMessageId: 'act-1',
           chatId: 'chat-1',
           senderId: 's1',
           chatType: 'private',
+          receivedAt: 1,
           action: 'allow_chat',
           correlationId: correlationId as string,
         },
@@ -370,9 +372,11 @@ describe('RemoteApprovalBridge', () => {
         {
           kind: 'action',
           channel: 'fake',
+          providerMessageId: 'act-2',
           chatId: 'chat-9',
           senderId: 's1',
           chatType: 'private',
+          receivedAt: 1,
           action: 'approve',
           correlationId: correlationId as string,
         },
@@ -619,10 +623,11 @@ describe('RemoteApprovalBridge', () => {
       name: 'fake',
       onEvent: () => ({ dispose: () => undefined }),
       start: async () => undefined,
-      send: async (chatId, _text, options) => [`m-${options?.correlationId ?? 'x'}`],
+      send: async (_chatId, _text, options) => [`m-${options?.correlationId ?? 'x'}`],
       retractPrompt: async (chatId, correlationId) => {
         retracted.push({ chatId, correlationId });
       },
+      handleHelpAction: async () => ({ kind: 'handled' }),
     };
     const { request, resolve } = rigWithChannel(plain);
     request();

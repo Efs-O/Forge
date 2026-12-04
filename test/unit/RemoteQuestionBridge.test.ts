@@ -81,7 +81,7 @@ function bridgeRig(
     onError: options.onError,
     cleanup: options.cleanup,
   });
-  bridge.start();
+  bridge.start({ suspendFooter: () => undefined, resumeFooter: () => undefined });
   /**
    * Settles once the bridge has asked the session `calls` times and acted on
    * the answer, so a "nothing was sent" check cannot run before the send would.

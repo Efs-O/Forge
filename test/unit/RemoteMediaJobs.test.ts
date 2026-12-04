@@ -24,6 +24,7 @@ import { UserNotificationService } from '../../src/sidebar/UserNotificationServi
 import { isProcessAlive } from '../../src/util/processLiveness';
 import { REMOTE_MEDIA_TEXT } from '../../src/media/remoteMediaContract';
 import { RemoteMediaJobs } from '../../src/media/remoteMediaJobs';
+import type { MediaReply } from '../../src/media/remoteMediaRoutes';
 import type { RemoteMediaJobRequest } from '../../src/media/remoteMediaContract';
 
 /**
@@ -193,11 +194,13 @@ function request(
   return { client: 'laptop', args: {}, ...overrides } as RemoteMediaJobRequest;
 }
 
-async function errorOf(reply: { json?: unknown }): string {
+async function errorOf(reply: MediaReply): Promise<string> {
+  if (!('json' in reply)) throw new Error('expected JSON media reply');
   return (reply.json as { error: string }).error;
 }
 
-async function bodyOf(reply: { json?: unknown }): Promise<Record<string, unknown>> {
+async function bodyOf(reply: MediaReply): Promise<Record<string, unknown>> {
+  if (!('json' in reply)) throw new Error('expected JSON media reply');
   return reply.json as Record<string, unknown>;
 }
 
@@ -297,7 +300,7 @@ describe('remote media jobs: the standing-consent gate', () => {
       secrets: undefined,
       notifications: new UserNotificationService(),
     });
-    const detail = probe.approval?.({ prompt: 'a cat', backend: 'grok-imagine' })?.detail ?? '';
+    const detail = (await probe.approval?.({ prompt: 'a cat', backend: 'grok-imagine' }))?.detail ?? '';
     expect(detail).toContain('billed per image');
 
     const reply = await runner.create(

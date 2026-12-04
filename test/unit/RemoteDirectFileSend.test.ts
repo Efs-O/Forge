@@ -14,32 +14,61 @@ import type { ForgeHostFacade } from '../../src/sidebar/ForgeHostFacade';
 const temporaryDirectories: string[] = [];
 
 function host(): ForgeHostFacade {
+  const summary = {
+    id: 'conversation',
+    title: 'Established chat',
+    activeModel: 'model',
+    archived: false,
+    updatedAt: 0,
+    requestCount: 0,
+    toolCallCount: 0,
+    compactCount: 0,
+    activeMs: 0,
+    clanker: false,
+  };
   return {
-    createConversation: vi.fn(async () => ({
-      id: 'conversation',
-      title: 'Established chat',
-      activeModel: 'model',
-      archived: false,
-    })),
-    restoreConversation: vi.fn(),
+    createConversation: vi.fn(async () => summary),
+    restoreConversation: vi.fn(async () => summary),
+    chatCapBlockers: () => [],
+    routeInboundAgent: vi.fn(),
+    getAgentLink: () => undefined,
+    askAgent: vi.fn(),
+    showConversationNotice: () => undefined,
+    recordConversationNotice: () => false,
     send: vi.fn(async () => ({ kind: 'completed' as const, finalText: 'done' })),
     cancel: vi.fn(async () => undefined),
+    interrupt: vi.fn(async () => undefined),
     queueIntent: vi.fn(),
     resolveApproval: vi.fn(),
+    resetApprovals: async () => false,
     addApprovalSink: () => ({ dispose: () => undefined }),
+    pendingApprovalForConversation: () => undefined,
+    hasPendingQuestion: () => false,
     addQuestionSink: () => ({ dispose: () => undefined }),
     answerQuestion: () => false,
+    getConversation: () => undefined,
+    setRecoveryReplyRoute: () => false,
+    answerQuestionStructured: () => false,
+    skipQuestion: () => false,
+    dismissQuestion: () => false,
     status: () => ({
       activeConversationId: 'conversation',
       conversations: [],
       requestChains: [],
       streamingConversationIds: [],
+      modelDemandConversationIds: [],
     }),
     clankerMode: vi.fn(() => false),
     setClankerMode: vi.fn(),
     contextBudget: vi.fn(() => ({ used: 0, max: 0 })),
+    contextBreakdown: () => undefined,
     compact: vi.fn(async () => 'compacted' as const),
-  } as ForgeHostFacade;
+    setConversationModel: async () => undefined,
+    unloadModels: async () => undefined,
+    unloadConversationModel: async () => ({ model: 'model', wasLoaded: false }),
+    restartModel: async () => undefined,
+    recentExchanges: () => [],
+  };
 }
 
 async function runtimeFixture(

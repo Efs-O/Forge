@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { FakeRemoteChannel } from '../support/FakeRemoteChannel';
+import type { RemoteChannel } from '../../src/remote/types';
 import { CLOCK_INTERVAL_MS, RemoteAgentProgress } from '../../src/remote/RemoteAgentProgress';
 import {
   formatElapsed,
@@ -495,7 +496,7 @@ describe('RemoteAgentProgress', () => {
     await vi.advanceTimersByTimeAsync(5_000);
     expect(channel.edits).toHaveLength(2);
 
-    const noEditChannel = new FakeRemoteChannel();
+    const noEditChannel: RemoteChannel = new FakeRemoteChannel();
     noEditChannel.editMessage = undefined;
     const noEditProgress = new RemoteAgentProgress({
       channel: noEditChannel,

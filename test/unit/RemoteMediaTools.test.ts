@@ -112,7 +112,6 @@ async function startFakeDesktop(options: DesktopOptions = {}): Promise<FakeDeskt
   const server = http.createServer((req, res) => {
     const route = `${req.method} ${(req.url ?? '/').split('?')[0]}`;
     requests.push(route);
-    const query = new URL(req.url ?? '/', 'http://127.0.0.1').searchParams;
     const json = (status: number, body: unknown): void => {
       res.writeHead(status, { 'content-type': 'application/json' });
       res.end(JSON.stringify(body));
@@ -394,7 +393,7 @@ describe('the desktop media tools', () => {
     const generate = toolNamed(tools, 'generate_image');
     // The default backend is the free one: no card of its own.
     expect(generate.approval?.({ prompt: 'a cat' })).toBeUndefined();
-    const paid = generate.approval?.({ prompt: 'a cat', backend: 'grok-imagine' });
+    const paid = await generate.approval?.({ prompt: 'a cat', backend: 'grok-imagine' });
     expect(paid?.dangerous).toBe(true);
     expect(paid?.detail).toContain('grok-imagine');
     expect(paid?.detail).toContain('cloud · billed per image · openai · grok-imagine');

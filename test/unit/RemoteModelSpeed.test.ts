@@ -72,7 +72,7 @@ function status(model = engineModel, lastTimings: Record<string, unknown> = {}) 
 
 describe('remote model speed snapshot', () => {
   it('reads one configured local status endpoint and requires exact model identity', async () => {
-    const fetchImpl = vi.fn(async () => response(status()));
+    const fetchImpl = vi.fn<typeof fetch>(async () => response(status()));
     const readSpeed = createRemoteModelSpeedReader(config(), fetchImpl);
     const metrics = await readSpeed('strata', new AbortController().signal);
 
@@ -95,7 +95,7 @@ describe('remote model speed snapshot', () => {
   });
 
   it('does not probe non-compatible or non-loopback providers', async () => {
-    const fetchImpl = vi.fn(async () => response(status()));
+    const fetchImpl = vi.fn<typeof fetch>(async () => response(status()));
     expect(
       await createRemoteModelSpeedReader(config('http://127.0.0.1:11434', 'ollama'), fetchImpl)(
         'strata',

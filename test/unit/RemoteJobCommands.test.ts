@@ -214,7 +214,11 @@ describe('/job — run', () => {
   });
 
   it('an agent task names the waits it still has to pass', async () => {
-    await store.saveJob(job({ action: { kind: 'agent_task', task: 'Tidy the notes folder' } }));
+    await store.saveJob(
+      job({
+        action: { kind: 'agent_task', task: 'Tidy the notes folder', report: 'failures_and_changes' },
+      }),
+    );
 
     const result = await run('/job disk run');
     expect(result).toEqual({ kind: 'handled' });

@@ -1,22 +1,55 @@
 import { describe, expect, it, vi } from 'vitest';
 import { claimRemoteMidTurnTell, type CanDeliver } from '../../src/remote/RemoteMidTurnTells';
-import type { RemoteRequestRecord } from '../../src/remote/types';
+import { RemoteRequestStore } from '../../src/remote/RemoteRequestStore';
+import type { RemoteRequestFinishPayload } from '../../src/remote/remoteRequestOutcome';
+import type { RemoteExecutionState, RemoteRequestRecord } from '../../src/remote/types';
+
+type StoredRecord = RemoteRequestRecord & { notification?: string };
 
 /** A just-enough fake of `RemoteRequestStore` for the mid-turn tell claim. */
-interface FakeStore {
-  records: RemoteRequestRecord[];
-  queued(conversationId?: string): RemoteRequestRecord[];
-  claimMidTurnTell(id: string): Promise<RemoteRequestRecord | undefined>;
-  finish(
-    id: string,
-    state: 'completed',
-    opts?: { notification?: string; ephemeral?: boolean },
-  ): Promise<void>;
+class FakeStore extends RemoteRequestStore {
+  readonly records: StoredRecord[];
   /** The ephemeral flag each finished record was given, by id. */
-  ephemeral: Map<string, boolean | undefined>;
+  readonly ephemeral = new Map<string, boolean | undefined>();
+  private readonly snapshot: StoredRecord[];
+
+  constructor(records: StoredRecord[]) {
+    super('unused-in-memory-state.json');
+    this.records = records;
+    // `queued()` returns a snapshot taken when the list was read, while
+    // `claimMidTurnTell` checks the live state — so a record that is no longer
+    // `queued` by claim time is skipped, exactly like the store's serialized
+    // mutation. This is what lets the "already claimed" race be exercised.
+    this.snapshot = records.filter((item) => item.state === 'queued');
+  }
+
+  override queued(conversationId?: string): RemoteRequestRecord[] {
+    return this.snapshot.filter((item) => item.conversationId === conversationId);
+  }
+
+  // Atomic: only a record still `queued` is claimed, mirroring the store mutation.
+  override async claimMidTurnTell(id: string): Promise<RemoteRequestRecord | undefined> {
+    const record = this.records.find((item) => item.id === id);
+    if (!record || record.state !== 'queued') return undefined;
+    record.state = 'running';
+    return structuredClone(record);
+  }
+
+  override async finish(
+    id: string,
+    state: Extract<RemoteExecutionState, 'completed' | 'failed' | 'cancelled'>,
+    opts: RemoteRequestFinishPayload,
+  ): Promise<void> {
+    const record = this.records.find((item) => item.id === id);
+    if (record) {
+      record.state = state;
+      record.notification = opts.notification;
+      this.ephemeral.set(id, opts.ephemeral);
+    }
+  }
 }
 
-function makeRecord(overrides: Partial<RemoteRequestRecord> = {}): RemoteRequestRecord {
+function makeRecord(overrides: Partial<RemoteRequestRecord> = {}): StoredRecord {
   return {
     id: 'req-1',
     dedupKey: 'k',
@@ -32,35 +65,8 @@ function makeRecord(overrides: Partial<RemoteRequestRecord> = {}): RemoteRequest
   };
 }
 
-function makeStore(records: RemoteRequestRecord[]): FakeStore {
-  // `queued()` returns a snapshot taken when the list was read, while
-  // `claimMidTurnTell` checks the live state — so a record that is no longer
-  // `queued` by claim time is skipped, exactly like the store's serialized
-  // mutation. This is what lets the "already claimed" race be exercised.
-  const snapshot = records.filter((item) => item.state === 'queued');
-  const ephemeral = new Map<string, boolean | undefined>();
-  return {
-    records,
-    ephemeral,
-    queued(conversationId) {
-      return snapshot.filter((item) => item.conversationId === conversationId);
-    },
-    // Atomic: only a record still `queued` is claimed, mirroring the store mutation.
-    async claimMidTurnTell(id) {
-      const record = records.find((item) => item.id === id);
-      if (!record || record.state !== 'queued') return undefined;
-      record.state = 'running';
-      return structuredClone(record);
-    },
-    async finish(id, state, opts) {
-      const record = records.find((item) => item.id === id);
-      if (record) {
-        record.state = state;
-        record.notification = opts?.notification;
-        ephemeral.set(id, opts?.ephemeral);
-      }
-    },
-  };
+function makeStore(records: StoredRecord[]): FakeStore {
+  return new FakeStore(records);
 }
 
 const deliverAll: CanDeliver = async () => true;
@@ -68,7 +74,7 @@ const deliverAll: CanDeliver = async () => true;
 describe('claimRemoteMidTurnTell', () => {
   it('claims a queued text-only request and finishes it completed after settle', async () => {
     const store = makeStore([makeRecord()]);
-    const retire = vi.fn(async () => undefined);
+    const retire = vi.fn<(id: string) => Promise<void>>(async () => undefined);
     const result = await claimRemoteMidTurnTell(
       store,
       deliverAll,
