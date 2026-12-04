@@ -50,6 +50,9 @@ export const AgentBusConfigSchema = z
     /** Reasoning effort for a Forge-owned Antigravity session (`--effort`).
      *  Unset: the CLI's own default. Applies at the next creation. */
     antigravity_effort: z.enum(['low', 'medium', 'high', 'xhigh', 'max']).optional(),
+    /** Absent means true: the agent board opens beside the editor, without
+     *  taking focus, when an agent starts a thread on this repository. */
+    board_auto_open: z.boolean().optional(),
   })
   .optional();
 

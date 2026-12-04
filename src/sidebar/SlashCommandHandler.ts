@@ -204,6 +204,10 @@ export class SlashCommandHandler {
         await vscode.commands.executeCommand('forge.showBackendConsole');
         return;
 
+      case 'board':
+        await vscode.commands.executeCommand('forge.agentBoard');
+        return;
+
       case 'clearChat':
         {
           // Conversation-scoped: only the chats bound here just lost their history.

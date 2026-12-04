@@ -7,7 +7,8 @@ import { MonitorPanel, type MonitorPanelOptions } from '../monitor/MonitorPanel'
 import { setModelServerReadyListener } from '../backend/modelServerReady';
 import type { ControlStats } from '../backend/controlStats';
 import { logDetachedRejection } from '../util/detachedPromise';
-import { AgentBoardPanel } from '../agentMesh/board/AgentBoardPanel';
+import { AgentBoardPanel, agentBoardStoreFor } from '../agentMesh/board/AgentBoardPanel';
+import { watchAgentBoardForNewThreads } from '../agentMesh/board/agentBoardAutoOpen';
 import { windowWorkspaceRoot } from '../util/WorkspacePaths';
 
 export interface SidebarCommandDeps {
@@ -46,6 +47,14 @@ export function registerSidebarCommands(
     getSecret: deps.getSecret,
   });
 
+  const agentBoardOptions = () => ({
+    extensionUri: context.extensionUri,
+    workspaceRoot: windowWorkspaceRoot(),
+    getConfig: deps.getConfig,
+    getFacade: () => deps.sidebar.getHostFacade(),
+    sidebar: deps.sidebar,
+  });
+
   context.subscriptions.push(
     vscode.commands.registerCommand('forge.openSidebar', () => {
       void vscode.commands.executeCommand('workbench.view.extension.forge-sidebar');
@@ -62,17 +71,7 @@ export function registerSidebarCommands(
     }),
 
     vscode.commands.registerCommand('forge.agentBoard', () => {
-      const panel = AgentBoardPanel.createOrShow(
-        {
-          extensionUri: context.extensionUri,
-          workspaceRoot: windowWorkspaceRoot(),
-          getConfig: deps.getConfig,
-          getFacade: () => deps.sidebar.getHostFacade(),
-          sidebar: deps.sidebar,
-        },
-        context,
-      );
-      panel.refresh();
+      AgentBoardPanel.createOrShow(agentBoardOptions(), context).refresh();
     }),
 
     vscode.commands.registerCommand('forge.openMonitor', () => {
@@ -112,4 +111,18 @@ export function registerSidebarCommands(
     MonitorPanel.createOrShow(context, monitorOptions(), { background: true });
   });
   context.subscriptions.push({ dispose: () => setModelServerReadyListener(undefined) });
+
+  // An agent starting a thread on this repository's board opens the board, so
+  // the owner sees the discussion arrive without running the command.
+  context.subscriptions.push(
+    watchAgentBoardForNewThreads({
+      store: agentBoardStoreFor(windowWorkspaceRoot()),
+      enabled: () => {
+        const bus = deps.getConfig().agent_bus;
+        return bus?.enabled === true && bus.board_auto_open !== false;
+      },
+      open: () =>
+        AgentBoardPanel.createOrShow(agentBoardOptions(), context, { background: true }).refresh(),
+    }),
+  );
 }

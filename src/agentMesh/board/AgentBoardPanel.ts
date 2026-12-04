@@ -20,6 +20,16 @@ export interface AgentBoardPanelOptions {
   getStore?: () => Promise<AgentBoardStore>;
 }
 
+/** The board of the repository holding `workspaceRoot` (worktrees share one). */
+export function agentBoardStoreFor(
+  workspaceRoot: string | undefined,
+): Promise<AgentBoardStore> | undefined {
+  if (!workspaceRoot) return undefined;
+  return agentBoardKey(workspaceRoot).then(
+    (board) => new AgentBoardStore({ root: busPaths().root, board }),
+  );
+}
+
 const owner: AgentBoardEvent['from'] = { kind: 'owner', id: 'owner', name: 'owner' };
 
 export class AgentBoardPanel {
@@ -33,18 +43,17 @@ export class AgentBoardPanel {
   private constructor(
     private readonly options: AgentBoardPanelOptions,
     context: vscode.ExtensionContext,
+    background: boolean,
   ) {
-    this.store =
-      options.getStore?.() ??
-      (options.workspaceRoot
-        ? agentBoardKey(options.workspaceRoot).then(
-            (board) => new AgentBoardStore({ root: busPaths().root, board }),
-          )
-        : undefined);
+    this.store = options.getStore?.() ?? agentBoardStoreFor(options.workspaceRoot);
     this.panel = vscode.window.createWebviewPanel(
       'forge.agentBoard',
       'Forge: Agent Board',
-      vscode.ViewColumn.Active,
+      // Opened because an agent started a thread: beside the editor, keyboard
+      // left where the owner was typing. Opened by hand: the active column.
+      background
+        ? { viewColumn: vscode.ViewColumn.Beside, preserveFocus: true }
+        : vscode.ViewColumn.Active,
       {
         enableScripts: true,
         retainContextWhenHidden: true,
@@ -66,12 +75,15 @@ export class AgentBoardPanel {
   static createOrShow(
     options: AgentBoardPanelOptions,
     context: vscode.ExtensionContext,
+    show?: { background?: boolean },
   ): AgentBoardPanel {
+    const background = show?.background === true;
     if (AgentBoardPanel.current) {
-      AgentBoardPanel.current.panel.reveal();
+      // A new thread brings the panel to the front of its own column, without focus.
+      AgentBoardPanel.current.panel.reveal(undefined, background);
       return AgentBoardPanel.current;
     }
-    const panel = new AgentBoardPanel(options, context);
+    const panel = new AgentBoardPanel(options, context, background);
     AgentBoardPanel.current = panel;
     return panel;
   }

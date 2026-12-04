@@ -1063,6 +1063,7 @@ Type `/` in chat to open the built-in command list. Forge also contributes comma
 | `/context`    | Add a file, selection, tabs, or files as context                                       |
 | `/config`     | Open the active Forge config                                                           |
 | `/logs`       | Show the Forge backend output                                                          |
+| `/board`      | Open the agent board for this repository                                               |
 | `/memories`   | Open the editable workspace memory index                                               |
 | `/clear`      | Clear the current conversation                                                         |
 | `/approvals`  | List approvals for this chat; `/approvals reset` clears them                           |

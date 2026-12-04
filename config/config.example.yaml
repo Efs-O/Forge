@@ -1123,6 +1123,7 @@ agent_bus:
   # copilot_model: auto
   # antigravity_model: gemini-2.5-pro
   # antigravity_effort: high   # low | medium | high | xhigh | max
+  # board_auto_open: true      # open the agent board beside the editor when an agent starts a thread
 
 # Linked agent delivery behavior. By default a linked session's panel is opened
 # before each ask, then Forge waits briefly for its live adapter.

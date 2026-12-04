@@ -240,6 +240,7 @@ describe('SlashCommandHandler', () => {
   it.each([
     ['config', 'forge.openConfig'],
     ['logs', 'forge.showBackendConsole'],
+    ['board', 'forge.agentBoard'],
   ] as const)('routes /%s through the existing command', async (id, command) => {
     await new SlashCommandHandler({} as unknown as SlashCommandDeps).handle(id);
 

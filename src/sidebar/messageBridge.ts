@@ -34,6 +34,7 @@ export type ForgeSlashCommandId =
   | 'context'
   | 'config'
   | 'logs'
+  | 'board'
   | 'clearChat'
   | 'review'
   | 'compact'

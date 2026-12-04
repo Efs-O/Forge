@@ -1025,6 +1025,7 @@ the configured override stays the existing `video.ffmpeg_path` key.
 | Agent board event store, thread projection, lock and repository key | `src/agentMesh/board/agentBoardStore.ts` |
 | Agent board post rules: thread lookup and refusal texts, close, size warning, guarded wake | `src/agentMesh/board/agentBoardPost.ts` |
 | Agent board read text: thread list, thread pages, wait pages, budget paging | `src/agentMesh/board/agentBoardRead.ts` |
+| Agent board auto-open: watch this repository's board for agent-started threads | `src/agentMesh/board/agentBoardAutoOpen.ts` |
 | Agent-bus shipped text (README, message bodies)            | `src/agentMesh/bus/busContent.ts`                                   |
 | Workspace agent note (the marked `AGENTS.md` / `CLAUDE.md` section: text, markers, writer) | `src/agentMesh/bus/agentMeshNote.ts`, `src/agentMesh/bus/agentNote.md` |
 | Which file the agent note goes into, the one-time disclosure, `forge.agentMesh.installNote` | `src/vscode/agentMeshNoteSetup.ts` |

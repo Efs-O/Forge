@@ -113,6 +113,13 @@ export const SLASH_COMMANDS: SlashCommand[] = [
     approvalAction: 'reset',
   },
   {
+    id: 'board',
+    trigger: 'board',
+    title: 'Agent Board',
+    description: 'Open the agent board for this repository.',
+    availableWhileStreaming: true,
+  },
+  {
     id: 'checkin',
     trigger: 'checkin',
     title: 'Check-in Reminder',
