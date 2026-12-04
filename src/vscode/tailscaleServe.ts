@@ -1,5 +1,7 @@
 /** Build and describe Tailscale serve commands and parse current serve status; execution requires confirmation. */
 
+import { isJsonObject, parseJsonValue } from '../tools/jsonInput';
+
 /** What `tailscale serve` already forwards, read from `serve status --json`.
  *  A `Map` because the plan needs "is this port shared, and to what" for exactly
  *  the two ports it cares about, and nothing else on the machine. */
@@ -36,19 +38,16 @@ export function renderTailscaleCommand(executable: string, args: string[]): stri
  *  unparsable is the caller's `statusFailure`, not a silent empty answer: a CLI
  *  that answered something else must not read as "nothing is shared". */
 export function parseServeStatus(text: string): ServeStatus {
-  const parsed: unknown = JSON.parse(text || '{}');
-  const record = parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : {};
+  const parsed: unknown = parseJsonValue(text || '{}');
+  const record = isJsonObject(parsed) ? parsed : {};
   const forwards = new Map<number, string>();
   const otherPorts: number[] = [];
   for (const [section, value] of Object.entries(record)) {
-    const entries = value && typeof value === 'object' ? (value as Record<string, unknown>) : {};
+    const entries = isJsonObject(value) ? value : {};
     for (const [key, inner] of Object.entries(entries)) {
       const port = Number(key);
       if (!Number.isInteger(port) || port < 1 || port > 65535) continue;
-      const target =
-        inner && typeof inner === 'object'
-          ? ((inner as Record<string, unknown>)['TCPForward'] ?? null)
-          : null;
+      const target = isJsonObject(inner) ? (inner['TCPForward'] ?? null) : null;
       if (section === 'TCP' && typeof target === 'string') {
         forwards.set(port, target);
         continue;

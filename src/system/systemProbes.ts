@@ -5,6 +5,7 @@
 import * as os from 'os';
 import { z } from 'zod';
 import { spawnAndWait, ExecCommandError, type SpawnResult } from '../util/processSpawn';
+import { parseJsonValue } from '../tools/jsonInput';
 
 /** Processes under this are desktop noise. The probe that motivated the report
  *  separated one 14.70 GB consumer from a 0.25 GB floor, so the threshold has
@@ -259,7 +260,7 @@ const probeSchema = z.object({
 export function parseWindowsProbe(stdout: string): WindowsProbe {
   const trimmed = stdout.trim();
   if (!trimmed) throw new Error('the PowerShell probe returned no output');
-  const parsed = probeSchema.parse(JSON.parse(trimmed));
+  const parsed = probeSchema.parse(parseJsonValue(trimmed));
   return {
     vram: parsed.gpuProcesses,
     adapters: parsed.gpuAdapters,

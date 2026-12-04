@@ -5,6 +5,9 @@
 import * as child_process from 'child_process';
 import * as os from 'os';
 import { spawnAndWait } from '../util/processSpawn';
+import { getLogger } from '../util/logger';
+import { describeError } from '../util/describeError';
+import { isJsonObject, parseJsonValue } from '../tools/jsonInput';
 import { availableStates, parseWakeInfo, type WakeInfo } from './wakeInfo';
 import {
   oneShotTaskXml,
@@ -16,6 +19,7 @@ import {
 const POWERCFG_TIMEOUT_MS = 10_000;
 const SCHTASKS_TIMEOUT_MS = 10_000;
 const SUSPEND_TIMEOUT_MS = 20_000;
+const log = getLogger();
 
 /** One-shot task name. Fixed, so arming twice replaces rather than accumulates. */
 const WAKE_TASK_NAME = 'ForgeWakeTimer';
@@ -249,8 +253,13 @@ export class PowerControl {
       `[Forge.PowerState]::SetSuspendState($${hibernate ? 'true' : 'false'}, $false, $false)`,
     ].join('\n');
     // Fire-and-forget by design: the call does not return until the machine
-    // resumes, so awaiting it would hang the turn across the whole sleep.
-    void runPowerShell(script, SUSPEND_TIMEOUT_MS).catch(() => undefined);
+    // resumes, so awaiting it would hang the turn across the whole sleep. The
+    // failure is still worth a line: it means the machine did not go to sleep.
+    void runPowerShell(script, SUSPEND_TIMEOUT_MS).catch((error: unknown) => {
+      log.warn(
+        `[power] the ${hibernate ? 'hibernate' : 'sleep'} request failed: ${describeError(error)}`,
+      );
+    });
     return { requested: hibernate ? 'hibernate' : 'sleep', hibernationEnabled };
   }
 
@@ -411,12 +420,14 @@ $scheduledTask = schtasks /query /tn "${SCHEDULED_WAKE_TASK_NAME}" /xml 2>$null 
     const raw = await runPowerShell(script, POWERCFG_TIMEOUT_MS);
     let scheduledWakes: RecurringWake[] | null = null;
     try {
-      const parsed = JSON.parse(raw.trim()) as { scheduledTask?: unknown };
-      if (typeof parsed.scheduledTask === 'string' && parsed.scheduledTask.trim()) {
-        scheduledWakes = parseScheduledWakes(parsed.scheduledTask);
+      const value = parseJsonValue(raw.trim());
+      const scheduled = isJsonObject(value) ? value['scheduledTask'] : undefined;
+      if (typeof scheduled === 'string' && scheduled.trim()) {
+        scheduledWakes = parseScheduledWakes(scheduled);
       }
     } catch {
-      // Malformed JSON: parseWakeInfo below throws with a clear message.
+      // Cannot matter here: malformed output is answered by parseWakeInfo below,
+      // which throws with a clear message naming what PowerShell returned.
     }
     return parseWakeInfo(raw, await this.wakeTimersAllowed(), scheduledWakes);
   }

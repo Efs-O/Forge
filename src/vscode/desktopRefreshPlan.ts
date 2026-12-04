@@ -8,6 +8,7 @@
 import type { ForgeConfig, ModelConfig } from '../config/types';
 import { starterUrls } from '../config/modelSchema';
 import { splitModelProfile } from '../config/ConfigResolver';
+import { parseJsonValue } from '../tools/jsonInput';
 import {
   planConnect,
   type ConnectPlan,
@@ -80,7 +81,7 @@ export const STALE_REFRESH_MESSAGE =
  *  so a config object re-read later cannot rewrite the guard it planned with. */
 export function refreshGuard(config: ForgeConfig): RefreshGuard {
   const copy = (value: unknown): unknown =>
-    value === undefined ? undefined : (JSON.parse(JSON.stringify(value)) as unknown);
+    value === undefined ? undefined : parseJsonValue(JSON.stringify(value));
   return {
     models: copy(config.models),
     active_model: copy(config.active_model),

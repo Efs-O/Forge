@@ -47,7 +47,8 @@ export function findTailscaleInstall(locations?: readonly string[]): string | nu
     try {
       if (fs.existsSync(location)) return location;
     } catch {
-      // An unreadable path is not an install: keep looking.
+      // Cannot matter: an unreadable path is not an install, so the next candidate
+      // is tried and "not found" is reported by the caller if none answers.
     }
   }
   return null;

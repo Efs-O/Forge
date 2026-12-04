@@ -10,6 +10,7 @@ import * as net from 'net';
 import type { RelayModelRow } from '../llm/RemoteStarterHttp';
 import type { ForgeConfig, ModelConfig } from '../config/types';
 import { tailscaleStatusPeers } from './tailscalePeers';
+import { parseJsonValue } from '../tools/jsonInput';
 import { projectOwnedMetadata } from './desktopModelMetadata';
 
 /** One entry of `groups:` — `GroupSchema`'s shape, taken from the parsed config
@@ -306,7 +307,7 @@ export interface TailnetPeer {
 export function parseTailnetPeers(json: string): TailnetPeer[] {
   let parsed: unknown;
   try {
-    parsed = JSON.parse(json) as unknown;
+    parsed = parseJsonValue(json);
   } catch {
     return [];
   }

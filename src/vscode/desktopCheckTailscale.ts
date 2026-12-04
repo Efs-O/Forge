@@ -9,6 +9,7 @@
  */
 
 import { tailscaleStatusPeers } from './tailscalePeers';
+import { isJsonObject, parseJsonValue } from '../tools/jsonInput';
 import { TAILSCALE_READ_TIMEOUT_MS, runTailscaleCli } from './tailscaleCli';
 import { errText } from './desktopConnect';
 import type { DesktopCheckDeps } from './desktopCheckConnection';
@@ -54,7 +55,7 @@ export interface TailscaleView {
 function parseTailscaleView(json: string): TailscaleView {
   let parsed: unknown;
   try {
-    parsed = JSON.parse(json) as unknown;
+    parsed = parseJsonValue(json);
   } catch {
     return {
       state: null,
@@ -63,7 +64,7 @@ function parseTailscaleView(json: string): TailscaleView {
       failure: 'Tailscale answered something that is not JSON',
     };
   }
-  const doc = parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : {};
+  const doc = isJsonObject(parsed) ? parsed : {};
   const peers = tailscaleStatusPeers(doc);
   const tailnet = (doc.CurrentTailnet as Record<string, unknown> | undefined)?.MagicDNSSuffix;
   return {

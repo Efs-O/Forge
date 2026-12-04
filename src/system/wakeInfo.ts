@@ -1,5 +1,7 @@
 /** Parse and present wake configuration reported by Windows power tools. */
 
+import { isJsonObject, parseJsonValue } from '../tools/jsonInput';
+
 interface WakeAdapter {
   name: string;
   description: string;
@@ -76,7 +78,11 @@ export function parseWakeInfo(
     task?: unknown;
   };
   try {
-    parsed = JSON.parse(json.trim()) as typeof parsed;
+    const value = parseJsonValue(json.trim());
+    // Every field below is read with a `typeof` check, so proving this is an
+    // object is the whole check; anything else is the same unreadable answer.
+    if (!isJsonObject(value)) throw new Error('not an object');
+    parsed = value;
   } catch {
     throw new Error(`Forge: could not read the machine's wake configuration — ${json.trim()}`);
   }

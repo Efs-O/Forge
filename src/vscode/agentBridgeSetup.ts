@@ -8,6 +8,7 @@ import {
   workspaceFor,
   type BridgePairing,
 } from '../agentMesh/bridge/agentBridgeProtocol';
+import { parseJsonValue } from '../tools/jsonInput';
 
 export const BRIDGE_PAIRING_WARNING =
   "Pairing lets the other machine start native Forge work under this machine's tool policy. If allow_unrestricted_cli is enabled, it can also start unrestricted Codex tasks; Forge approval cards do not gate those tasks.";
@@ -48,7 +49,7 @@ export class AgentBridgePairingVault implements vscode.Disposable {
     const raw = await this.secrets.get(BRIDGE_PAIRING_KEY);
     if (revision !== this.revision) return;
     try {
-      this.current = raw === undefined ? undefined : PairingSchema.parse(JSON.parse(raw));
+      this.current = raw === undefined ? undefined : PairingSchema.parse(parseJsonValue(raw));
     } catch {
       this.current = undefined;
       throw new Error('Stored bridge pairing is invalid. Re-pair using the owner command.');
@@ -75,7 +76,7 @@ export class AgentBridgePairingVault implements vscode.Disposable {
 export function importBridgePairing(encoded: string): BridgePairing {
   if (!/^[A-Za-z0-9_-]+$/u.test(encoded) || encoded.length > 2048)
     throw new Error('Invalid bridge pairing bundle.');
-  return PairingSchema.parse(JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8')));
+  return PairingSchema.parse(parseJsonValue(Buffer.from(encoded, 'base64url').toString('utf8')));
 }
 export function validatePairingWorkspace(pair: BridgePairing, config: AgentBridgeConfig): void {
   if (
