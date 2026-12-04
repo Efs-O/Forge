@@ -3,7 +3,6 @@ import { createHash } from 'crypto';
 import * as vscode from 'vscode';
 import { defaultWorkspaceRoot } from '../util/WorkspacePaths';
 import type { ForgeConfig } from '../config/types';
-import { registerActiveBackendPool } from '../backend/activeBackendPool';
 import { BackendPool } from '../backend/BackendPool';
 import type { ControlServer } from '../backend/ControlServer';
 import { EmbeddingBackend } from '../backend/EmbeddingBackend';
@@ -95,9 +94,8 @@ export function setupToolActivation(options: ToolActivationOptions): ToolActivat
     : undefined;
   // C1 (`AGENT_HANDOFF_SIMPLIFY_PLAN.md`): `message_chat action:new` on a second
   // local model asks the pool the same `max_simultaneous_models` question
-  // delegation asks, and the pool is not — and does not become — a parameter of
-  // the tool registry. Same registered accessor as the agent bridge surface.
-  context.subscriptions.push(registerActiveBackendPool(pool));
+  // delegation asks. The pool is not a parameter of the tool registry, so it
+  // rides to the one tool that reads it as a getter — see `getBackendPool` below.
 
   // ── Tool registry ─────────────────────────────────────────────────────────
   const embeddingBackend = new EmbeddingBackend(config);
@@ -160,6 +158,7 @@ export function setupToolActivation(options: ToolActivationOptions): ToolActivat
     jobs: { store: jobsStore, hostFacade: jobsHostFacade, configPath: activeConfigPath },
     onForgetMemory: (key) => getSidebarProvider().forgetMemoryKey(key),
     messageChatSidebar: getSidebarProvider,
+    getBackendPool: () => pool,
     skills,
     pdfPageRenderer: renderPdfPages,
     mediaTools,

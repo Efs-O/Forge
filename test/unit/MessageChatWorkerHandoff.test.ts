@@ -33,7 +33,6 @@ import {
   handoffModelTarget,
   isSameConfiguredModel,
 } from '../../src/tools/messageChatModelGates';
-import { activeBackendPool, registerActiveBackendPool } from '../../src/backend/activeBackendPool';
 import { messageChatDefinition } from '../../src/tools/messageChatSchema';
 import { makeMessageChatTool, type MessageChatSidebar } from '../../src/tools/messageChatTool';
 import type { ToolHandlerContext } from '../../src/tools/ToolRegistry';
@@ -407,21 +406,18 @@ describe('C1: the model-slot check', () => {
     expect(pool.canDelegate).not.toHaveBeenCalled();
   });
 
-  it('is reachable from the tool layer through the registered pool', () => {
-    const pool = { canDelegate: () => ({ safe: true }), loadedModelNames: () => [] };
-    const first = registerActiveBackendPool(pool as never);
-    expect(activeBackendPool()).toBe(pool);
-    // Re-registering the same instance is a no-op; a second, different pool is a
-    // wiring bug, and throwing names it rather than swapping the window's engine
-    // book under a turn that is already running.
-    expect(() => registerActiveBackendPool({} as never)).toThrow();
-    expect(activeBackendPool()).toBe(pool);
-    first.dispose();
-    expect(activeBackendPool()).toBeUndefined();
-    const second = registerActiveBackendPool({} as never);
-    expect(activeBackendPool()).toBeDefined();
-    second.dispose();
-    expect(activeBackendPool()).toBeUndefined();
+  it('asks nothing when the tool is handed no pool', () => {
+    // The pool now reaches `message_chat` as `getBackendPool`, so there is no
+    // registration left to guard: a window with no slot table simply passes
+    // undefined, and `newChatLoadRefusal` answers "ask nothing" for it.
+    expect(
+      newChatLoadRefusal({
+        config: config(),
+        requestedModel: 'strata-alt',
+        senderModel: 'primary',
+        pool: undefined,
+      }),
+    ).toBeUndefined();
   });
 });
 

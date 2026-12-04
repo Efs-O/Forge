@@ -36,6 +36,7 @@ import { bundledRipgrepDir } from './RipgrepResolver';
 import { makeShellTool } from './shellTool';
 import { makeSystemStatusTool } from './systemStatusTool';
 import type { BackendProcess } from '../system/SystemReport';
+import type { IBackendPool } from '../backend/poolTypes';
 import { makeLoadToolGroupTool } from './toolGroupTools';
 import type { MediaToolDeps } from './media/mediaToolDeps';
 import { makeManageJobsTool } from './jobTools';
@@ -129,6 +130,9 @@ export interface RegisterAllToolsOptions {
   messageChatSidebar?:
     | (() => (MessageChatSidebar & { startAgentAsk: StartAgentAsk }) | undefined)
     | undefined;
+  /** This window's backend pool, for `message_chat action:new`'s model-slot
+   *  read. Absent means the tool asks nothing of a slot table. */
+  getBackendPool?: () => IBackendPool | undefined;
   /**
    * The skills service (`src/skills/skillsService.ts`): the roots, the frozen
    * catalog and the reader behind `load_skill`. Optional because the benchmark
@@ -167,6 +171,7 @@ export function registerAllTools(
     jobs,
     onForgetMemory,
     messageChatSidebar,
+    getBackendPool,
     skills,
     pdfPageRenderer,
     mediaTools,
@@ -421,6 +426,7 @@ export function registerAllTools(
   const messageChatTool = makeMessageChatTool({
     getSidebar: messageChatSidebar ?? (() => undefined),
     ...(getConfig ? { getConfig } : {}),
+    ...(getBackendPool ? { getBackendPool } : {}),
     exfilTaint,
   });
   registry.register(messageChatTool);

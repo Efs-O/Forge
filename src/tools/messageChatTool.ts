@@ -50,7 +50,7 @@ import { resolvePeerTarget, type PeerTarget } from './messageChatPeerTarget';
 import { peerWorkerTitle, pickWorkerModel } from './messageChatNewChat';
 import { listRefusal, messageFrom } from './messageChatToolFormatting';
 import { newChatApproval, newChatLoadRefusal, senderModelOf } from './messageChatApproval';
-import { activeBackendPool } from '../backend/activeBackendPool';
+import type { IBackendPool } from '../backend/poolTypes';
 
 /** The sidebar seam the tool dispatches through, re-exported so the tests and
  *  the wiring name it from the tool that uses it. */
@@ -75,6 +75,9 @@ export function makeMessageChatTool(options: {
   /** How the other windows are found. Overridable so a test can say "there is
    *  one peer, holding these chats" without a real bus folder and a socket. */
   discoverPeers?: typeof discoverPeers;
+  /** This window's backend pool, for the `action:new` slot read. Absent means
+   *  there is no slot table here, which is how a test says "ask nothing". */
+  getBackendPool?: () => IBackendPool | undefined;
   exfilTaint?: import('./exfilTaint').ExfilTaintStore;
 }): MessageChatTool {
   const windows = new Map<string, MessageChatWindow>();
@@ -460,7 +463,7 @@ export function makeMessageChatTool(options: {
             // The slot table belongs to the window that will open the chat, so
             // it is read only for a chat that opens here; the external-engine
             // hold above is machine-wide and is checked either way.
-            pool: parsed.window === undefined ? activeBackendPool() : undefined,
+            pool: parsed.window === undefined ? options.getBackendPool?.() : undefined,
           });
           if (loadRefusal) return loadRefusal;
         }

@@ -10,7 +10,6 @@
   "src/agentMesh/state/meshContext.ts:boardContext",
   "src/backend/DirectBackend.ts:sharedServerChannel",
   "src/backend/ExternalModelServers.ts:requestHook",
-  "src/backend/activeBackendPool.ts:active",
   "src/backend/modelServerReady.ts:listener",
   "src/chat/newChatPrologue.ts:newChatPrologue",
   "src/extension.ts:activeRemoteRuntime",
