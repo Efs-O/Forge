@@ -10,6 +10,7 @@ import {
   type RemoteInboundEvent,
 } from './types';
 import type { RemoteAuditLog } from './RemoteAuditLog';
+import { logLostAuditRecord } from './RemoteAuditLog';
 import { RemoteRateLimiter } from './RemoteRateLimiter';
 import {
   armRemoteEphemeralMessage,
@@ -277,7 +278,9 @@ export class RemoteController {
     const parsed = RemoteInboundEventSchema.safeParse(raw);
     if (!parsed.success) return ephemeralRejection('invalid remote event');
     const event = parsed.data;
-    await this.audit?.record(event, 'inbound').catch(() => undefined);
+    await this.audit?.record(event, 'inbound').catch((error: unknown) => {
+      logLostAuditRecord('inbound', error);
+    });
     if (event.chatType !== 'private') {
       const groupResult = await this.contactService?.handleGroup(event);
       return groupResult ?? ephemeralRejection('private chats only');

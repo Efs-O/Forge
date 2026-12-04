@@ -1,4 +1,6 @@
 import { randomUUID } from 'crypto';
+import { getLogger } from '../util/logger';
+import { describeError } from '../util/describeError';
 import type { ForgeHostFacade } from '../sidebar/ForgeHostFacade';
 import { ContactInstructionsLoader } from './ContactInstructionsLoader';
 import {
@@ -15,6 +17,7 @@ import {
   containsSensitiveContactOutput,
 } from './ContactPolicy';
 import type { RemoteAuditLog } from './RemoteAuditLog';
+import { logLostAuditRecord } from './RemoteAuditLog';
 import type { RemoteAuth } from './RemoteAuth';
 import { RemoteContactStore } from './RemoteContactStore';
 import { TelegramContactCommands } from './TelegramContactCommands';
@@ -27,6 +30,7 @@ import type {
 } from './types';
 
 const OWNER_ALERT_COOLDOWN_MS = 60_000;
+const log = getLogger();
 
 type ContactTextEvent = Extract<RemoteInboundEvent, { kind: 'text' }>;
 
@@ -107,7 +111,9 @@ export class TelegramContactService {
   async handleNonOwner(event: RemoteInboundEvent): Promise<RemoteInboundDisposition | undefined> {
     if (event.channel !== 'telegram' || event.chatType !== 'private') return undefined;
     if (event.kind === 'contact_action') {
-      await this.audit?.record(event, 'contact_foreign_callback').catch(() => undefined);
+      await this.audit?.record(event, 'contact_foreign_callback').catch((error: unknown) => {
+        logLostAuditRecord('contact_foreign_callback', error);
+      });
       await this.answerCallback(event, contactPrivateText());
       return { kind: 'rejected', reason: 'contact callback is owner-only' };
     }
@@ -119,10 +125,14 @@ export class TelegramContactService {
     const contact = this.store.byTelegram(event.senderId, event.chatId);
     if (!contact || contact.status !== 'active') {
       // Private chat: acknowledgeTelegramDisposition sends the reason, once.
-      await this.audit?.record(event, 'contact_unknown_rejected').catch(() => undefined);
+      await this.audit?.record(event, 'contact_unknown_rejected').catch((error: unknown) => {
+        logLostAuditRecord('contact_unknown_rejected', error);
+      });
       return { kind: 'rejected', reason: contactPrivateText() };
     }
-    await this.audit?.record(event, 'contact_private_rejected').catch(() => undefined);
+    await this.audit?.record(event, 'contact_private_rejected').catch((error: unknown) => {
+      logLostAuditRecord('contact_private_rejected', error);
+    });
     return { kind: 'rejected', reason: contactGroupRequiredText() };
   }
 
@@ -173,12 +183,11 @@ export class TelegramContactService {
 
   private async startRequest(event: ContactTextEvent): Promise<RemoteInboundDisposition> {
     const result = await this.store.createPending(event.senderId, event.chatId);
-    await this.audit
-      ?.record(
-        event,
-        result === 'created' ? 'contact_pending_registered' : 'contact_pending_duplicate',
-      )
-      .catch(() => undefined);
+    const action =
+      result === 'created' ? 'contact_pending_registered' : 'contact_pending_duplicate';
+    await this.audit?.record(event, action).catch((error: unknown) => {
+      logLostAuditRecord(action, error);
+    });
     await this.channel.send(
       event.chatId,
       result === 'contact'
@@ -211,7 +220,9 @@ export class TelegramContactService {
     // message must not become a second request (audit A6).
     const inboundKey = `${event.channel}:${event.chatId}:${event.providerMessageId}`;
     if (this.store.hasInbound(inboundKey)) {
-      await this.audit?.record(event, 'contact_duplicate_ignored').catch(() => undefined);
+      await this.audit?.record(event, 'contact_duplicate_ignored').catch((error: unknown) => {
+        logLostAuditRecord('contact_duplicate_ignored', error);
+      });
       return { kind: 'handled' };
     }
     const now = Date.now();
@@ -222,7 +233,9 @@ export class TelegramContactService {
       this.bursts.set(contact.id, burst);
     }
     if (burst.count >= CONTACT_BURST_LIMIT) {
-      await this.audit?.record(event, 'contact_throttled').catch(() => undefined);
+      await this.audit?.record(event, 'contact_throttled').catch((error: unknown) => {
+        logLostAuditRecord('contact_throttled', error);
+      });
       await this.channel.send(event.chatId, contactThrottleText(), { signal: this.abort.signal });
       return { kind: 'handled' };
     }
@@ -238,7 +251,9 @@ export class TelegramContactService {
       inboundKey,
     });
     if (!admitted) {
-      await this.audit?.record(event, 'contact_duplicate_ignored').catch(() => undefined);
+      await this.audit?.record(event, 'contact_duplicate_ignored').catch((error: unknown) => {
+        logLostAuditRecord('contact_duplicate_ignored', error);
+      });
       return { kind: 'handled' };
     }
     burst.count += 1;
@@ -247,14 +262,17 @@ export class TelegramContactService {
     if (burst.count === 1) {
       await this.channel
         .send(event.chatId, contactThinkingText(), { signal: this.abort.signal })
-        .catch(() => undefined);
+        .catch((error: unknown) => {
+          log.warn(`[remote] the contact "thinking…" notice failed: ${describeError(error)}`);
+        });
     }
     if (burst.timer) clearTimeout(burst.timer);
     const delay = Math.max(0, burst.startedAt + this.burstWindowMs - Date.now());
     burst.timer = setTimeout(() => void this.processBurst(contact.id), delay);
-    await this.audit
-      ?.record(event, burst.count === 1 ? 'contact_request_accepted' : 'contact_request_coalesced')
-      .catch(() => undefined);
+    const action = burst.count === 1 ? 'contact_request_accepted' : 'contact_request_coalesced';
+    await this.audit?.record(event, action).catch((error: unknown) => {
+      logLostAuditRecord(action, error);
+    });
     return { kind: 'handled' };
   }
 
@@ -316,7 +334,9 @@ export class TelegramContactService {
       await this.settle(burst.messageIds, 'answered');
       await this.audit
         ?.record(this.syntheticEvent(contact), 'contact_answer_sent')
-        .catch(() => undefined);
+        .catch((error: unknown) => {
+          logLostAuditRecord('contact_answer_sent', error);
+        });
     } catch (error) {
       await this.settle(burst.messageIds, 'failed');
       const current = this.store.byId(contact.id);
@@ -330,10 +350,14 @@ export class TelegramContactService {
       }
       await this.audit
         ?.record(this.syntheticEvent(contact), 'contact_unavailable')
-        .catch(() => undefined);
+        .catch((error: unknown) => {
+          logLostAuditRecord('contact_unavailable', error);
+        });
       await this.channel
         .send(groupChatId, contactBusyText(), { signal: this.abort.signal })
-        .catch(() => undefined);
+        .catch((noticeError: unknown) => {
+          log.warn(`[remote] the contact "busy" notice failed: ${describeError(noticeError)}`);
+        });
       await this.notifyOwnerRateLimited(
         contact.id,
         `Forge: contact service could not answer ${contact.displayName}; Forge may be offline or busy.`,
@@ -373,7 +397,9 @@ export class TelegramContactService {
     const ownerId = await this.auth.getOwner('telegram');
     if (!ownerId) return;
     this.ownerAlerts.set(key, now);
-    await this.notifyOwner(ownerId, text).catch(() => undefined);
+    await this.notifyOwner(ownerId, text).catch((error: unknown) => {
+      log.warn(`[remote] the owner contact alert failed: ${describeError(error)}`);
+    });
   }
 
   private async answerCallback(
@@ -382,7 +408,9 @@ export class TelegramContactService {
   ): Promise<void> {
     await this.channel
       .answerCallbackQuery?.(event.providerMessageId, text, { signal: this.abort.signal })
-      .catch(() => undefined);
+      .catch((error: unknown) => {
+        log.warn(`[remote] could not answer a contact callback: ${describeError(error)}`);
+      });
   }
 
   private syntheticEvent(contact: RemoteContactRecord): ContactTextEvent {

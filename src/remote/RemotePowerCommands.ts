@@ -7,6 +7,8 @@ import type { PowerControl } from '../system/PowerControl';
 import { WakeTimersDisabledError } from '../system/PowerControl';
 import { formatWakeInfo, parseWakeTime } from '../system/wakeInfo';
 import type { ForgeHostFacade } from '../sidebar/ForgeHostFacade';
+import { getLogger } from '../util/logger';
+import { describeError } from '../util/describeError';
 import type { RemoteChannel, RemoteInboundDisposition, RemoteInboundEvent } from './types';
 
 /** How long a `/sleep` stays confirmable. Short: this is a destructive action. */
@@ -143,7 +145,11 @@ async function handleSleep(
     expiresAt: Date.now() + CONFIRM_WINDOW_MS,
   });
 
-  const info = await context.power.describeWake().catch(() => undefined);
+  const info = await context.power.describeWake().catch((error: unknown) => {
+    // The confirmation still goes out, just without its wake-armed line.
+    getLogger().warn(`[remote] /sleep could not read wake state: ${describeError(error)}`);
+    return undefined;
+  });
   const armed = info?.adapters.find((adapter) => adapter.wakeArmed);
   const lines = [
     `Forge: about to ${hibernate ? 'hibernate' : 'sleep'} this machine.`,
@@ -199,7 +205,11 @@ async function performSleep(
   // resolves when the API accepts it, which is not the same as the phone having
   // it, and suspending into an in-flight TLS write loses the reply outright.
   setTimeout(() => {
-    void context.power.suspend({ hibernate: held.hibernate }).catch(() => undefined);
+    void context.power.suspend({ hibernate: held.hibernate }).catch((error: unknown) => {
+      // The phone was already told this machine was going to sleep, so a suspend
+      // that failed is the one thing nobody would otherwise find out about.
+      getLogger().warn(`[remote] /sleep could not suspend the machine: ${describeError(error)}`);
+    });
   }, SLEEP_GRACE_MS).unref?.();
   return { kind: 'handled' };
 }

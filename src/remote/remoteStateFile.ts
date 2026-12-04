@@ -14,6 +14,8 @@ import { writeFileAtomic } from '../util/atomicWrite';
 import { reclaim, UNREADABLE_LOCK_GRACE_MS } from '../agentMesh/state/lock';
 import { isProcessAlive } from '../util/processLiveness';
 import { getLogger } from '../util/logger';
+import { describeError } from '../util/describeError';
+import { parseJsonValue } from '../tools/jsonInput';
 import {
   dropRetiredChannelRows,
   EMPTY_REMOTE_STATE,
@@ -62,6 +64,8 @@ async function tryPublishRemoteStateLock(lockPath: string, record: string): Prom
     if (published) await fs.unlink(lockPath);
     throw error;
   } finally {
+    // The publish failed and this call is throwing that error; a failed close of
+    // the temp descriptor adds nothing to report.
     if (!keepHandle) await candidate?.close().catch(() => undefined);
     await fs.unlink(temporaryPath).catch((error: NodeJS.ErrnoException) => {
       if (error.code !== 'ENOENT') throw error;
@@ -92,6 +96,8 @@ export async function withRemoteStateLock<T>(
       record = `${process.pid}:${now()}\n`;
       handle = await tryPublishRemoteStateLock(lockPath, record);
     } catch (err) {
+      // Nothing was published, so there is no descriptor of ours to leak, and the
+      // loop is about to try again; the real error is classified two lines down.
       await handle?.close().catch(() => undefined);
       handle = undefined;
       if (!isLockContention((err as NodeJS.ErrnoException).code)) throw err;
@@ -142,7 +148,11 @@ async function releaseOwnLock(lockPath: string, record: string): Promise<void> {
     return;
   }
   if (current !== record) return;
-  await fs.unlink(lockPath).catch(() => undefined);
+  await fs.unlink(lockPath).catch((error: unknown) => {
+    // A contender or a reclaim already removed it: releasing is done either way.
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return;
+    log.warn(`[remote] could not release the state lock ${lockPath}: ${describeError(error)}`);
+  });
 }
 
 export async function writeRemoteStateFile(filePath: string, contents: string): Promise<void> {
@@ -167,12 +177,24 @@ export async function sweepRemoteStateTemps(filePath: string): Promise<void> {
   for (const name of names) {
     if (!patterns.some((pattern) => pattern.test(name))) continue;
     const candidate = path.join(directory, name);
-    const stat = await fs.stat(candidate).catch(() => undefined);
+    const stat = await fs.stat(candidate).catch((error: unknown) => {
+      // A temp a writer is finishing may vanish between listing and stat.
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
+      log.warn(`[remote] could not stat orphaned state temp ${candidate}: ${describeError(error)}`);
+      return undefined;
+    });
     if (!stat || Date.now() - stat.mtimeMs <= ORPHAN_TEMP_TTL_MS) continue;
     await fs
       .unlink(candidate)
       .then(() => removed++)
-      .catch(() => undefined);
+      .catch((error: unknown) => {
+        // Gone already, or Windows has it open: the next sweep tries again.
+        const code = (error as NodeJS.ErrnoException).code;
+        if (code === 'ENOENT' || isLockContention(code)) return;
+        log.warn(
+          `[remote] could not remove orphaned state temp ${candidate}: ${describeError(error)}`,
+        );
+      });
   }
   if (removed) log.info(`[remote] removed ${removed} orphaned state temp file(s)`);
 }
@@ -196,11 +218,15 @@ export async function openRemoteState(
     let state = structuredClone(EMPTY_REMOTE_STATE);
     if (legacyFilePath) {
       try {
-        state = migrateLegacyState(
-          LegacyRemoteStateSchema.parse(
-            dropRetiredChannelRows(JSON.parse(await fs.readFile(legacyFilePath, 'utf8'))),
-          ),
-        );
+        const value = parseJsonValue(await fs.readFile(legacyFilePath, 'utf8'));
+        const checked = LegacyRemoteStateSchema.safeParse(dropRetiredChannelRows(value));
+        if (!checked.success) {
+          log.warn(
+            `[remote] legacy state file ${legacyFilePath} did not parse: ${describeError(checked.error)}`,
+          );
+          throw checked.error;
+        }
+        state = migrateLegacyState(checked.data);
       } catch (err) {
         if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
       }
@@ -213,9 +239,13 @@ export async function openRemoteState(
 /** The parsed state file, or undefined when it does not exist yet. */
 export async function readRemoteState(filePath: string): Promise<RemoteStoreState | undefined> {
   try {
-    return RemoteStateSchema.parse(
-      dropRetiredChannelRows(JSON.parse(await fs.readFile(filePath, 'utf8'))),
-    );
+    const value = parseJsonValue(await fs.readFile(filePath, 'utf8'));
+    const checked = RemoteStateSchema.safeParse(dropRetiredChannelRows(value));
+    if (!checked.success) {
+      log.warn(`[remote] state file ${filePath} did not parse: ${describeError(checked.error)}`);
+      throw checked.error;
+    }
+    return checked.data;
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
     return undefined;

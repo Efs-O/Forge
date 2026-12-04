@@ -4,6 +4,8 @@ import { admittedFrom, VoiceAuditLog, type VoiceAuditSink } from '../voice/Voice
 import { VoiceAuditFileSink } from '../voice/VoiceAuditFileSink';
 import type { VoiceTranscript, WhisperRunner } from '../voice/VoiceTypes';
 import type { ForgeConfig } from '../config/types';
+import { getLogger } from '../util/logger';
+import { describeError } from '../util/describeError';
 import {
   correlateGate,
   matchVoiceCommand,
@@ -308,7 +310,11 @@ export class RemoteVoiceBridge {
   private async say(chatId: string, text: string): Promise<void> {
     await this.options.channel
       .send(chatId, text, { ...(this.options.signal ? { signal: this.options.signal } : {}) })
-      .catch(() => undefined);
+      .catch((error: unknown) => {
+        // Voice replies are the point of this bridge, so a lost sentence is
+        // worth reading on the Forge side.
+        getLogger().warn(`[remote] voice reply to ${chatId} was lost: ${describeError(error)}`);
+      });
   }
 }
 

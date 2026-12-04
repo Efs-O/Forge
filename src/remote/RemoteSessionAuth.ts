@@ -1,5 +1,6 @@
 import { randomBytes, randomUUID } from 'crypto';
 import type * as vscode from 'vscode';
+import { parseJsonValue } from '../tools/jsonInput';
 import type { RemoteInboundEvent } from './types';
 import { verifyTotp } from './RemoteTotp';
 
@@ -260,7 +261,7 @@ export class RemoteSessionAuth {
     if (!raw) return undefined;
     let value: unknown;
     try {
-      value = JSON.parse(raw);
+      value = parseJsonValue(raw);
     } catch {
       throw new Error('Forge remote TOTP enrollment is invalid. Reset it locally.');
     }

@@ -1,5 +1,7 @@
 import type { CompactionOutcome } from '../sidebar/compaction/CompactionService';
 import type { ForgeHostFacade } from '../sidebar/ForgeHostFacade';
+import { getLogger } from '../util/logger';
+import { describeError } from '../util/describeError';
 import { describeBudget, handleRemoteSessionCommand } from './RemoteSessionCommands';
 import { sendConversationSelection, sendWorkspaceSelection } from './RemoteSelectionPager';
 import type { RemoteRequestStore } from './RemoteRequestStore';
@@ -232,7 +234,13 @@ async function executeRemoteCommand(
     if (!binding) return { kind: 'rejected', reason: 'no conversation is bound' };
     const progressId = await context.channel
       .sendProgress?.(event.chatId, 'Forge: compacting…', { signal: context.signal })
-      .catch(() => undefined);
+      .catch((error: unknown) => {
+        // Compaction runs anyway; the phone just never saw the "compacting" line.
+        getLogger().warn(
+          `[remote] could not send the compaction progress message: ${describeError(error)}`,
+        );
+        return undefined;
+      });
     let outcome: CompactionOutcome;
     try {
       outcome = await context.host.compact(binding.conversationId, {

@@ -421,6 +421,9 @@ export class RemoteRequestStore {
 
   async refresh(): Promise<void> {
     const operation = this.mutationTail.then(() => this.reload());
+    // The chain must not reject behind the caller's back; the returned
+    // `operation` is what surfaces this error, so swallowing it here adds
+    // nothing to report.
     this.mutationTail = operation.catch(() => undefined);
     return operation;
   }
@@ -448,6 +451,9 @@ export class RemoteRequestStore {
         this.state = draft;
       });
     });
+    // The chain must not reject behind the caller's back; the returned
+    // `operation` is what surfaces this error, so swallowing it here adds
+    // nothing to report.
     this.mutationTail = operation.catch(() => undefined);
     return operation;
   }

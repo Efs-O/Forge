@@ -1,6 +1,8 @@
 /** Coordinate workspace handoffs while keeping the chat served across switches. */
 
 import * as fs from 'fs/promises';
+import { getLogger } from '../util/logger';
+import { describeError } from '../util/describeError';
 import type { RemoteRequestStore } from './RemoteRequestStore';
 
 /** Allow target startup and lease claim before the source rolls back a new-window handoff. */
@@ -143,7 +145,15 @@ export class RemoteHandoffCoordinator {
       const modified = await fs
         .stat(this.deps.storePath)
         .then((stats) => stats.mtimeMs)
-        .catch(() => undefined);
+        .catch((error: unknown) => {
+          // No state file yet means nothing to arrive; anything else is a folder
+          // this window cannot read, and polling would quietly stop noticing.
+          if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
+          getLogger().warn(
+            `[remote] could not stat the remote state file ${this.deps.storePath}: ${describeError(error)}`,
+          );
+          return undefined;
+        });
       if (modified === undefined || modified === this.lastModifiedMs) return;
       this.lastModifiedMs = modified;
       await this.deps.serialize(async () => {

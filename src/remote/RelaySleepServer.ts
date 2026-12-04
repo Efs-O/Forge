@@ -1,6 +1,8 @@
 import { createHmac, randomUUID, timingSafeEqual } from 'crypto';
 import { createServer, type IncomingMessage, type Server } from 'http';
 import type * as vscode from 'vscode';
+import { getLogger } from '../util/logger';
+import { describeError } from '../util/describeError';
 import type { ForgeHostFacade } from '../sidebar/ForgeHostFacade';
 import { PowerControl } from '../system/PowerControl';
 
@@ -53,7 +55,14 @@ export class RelaySleepServer implements vscode.Disposable {
     ) {
       return this.reply(response, 404, 'not found');
     }
-    const body = await this.readBody(request).catch(() => undefined);
+    const body = await this.readBody(request).catch((error: unknown) => {
+      // A request body that cannot be read answers 401 below, like a missing
+      // one; the transport error behind that answer is worth a line.
+      getLogger().warn(
+        `[remote] relay sleep request body could not be read: ${describeError(error)}`,
+      );
+      return undefined;
+    });
     const timestamp = request.headers['x-forge-relay-timestamp'];
     const nonce = request.headers['x-forge-relay-nonce'];
     const signature = request.headers['x-forge-relay-signature'];

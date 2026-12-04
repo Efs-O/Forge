@@ -2,6 +2,8 @@ import { encodeToOpus } from '../voice/AudioNormalizer';
 import { PiperRunner, type PiperOptions } from '../voice/PiperRunner';
 import { isWorthSpeaking, renderForSpeech } from '../voice/SpeechRenderer';
 import { VoiceOperation } from '../voice/VoiceOperation';
+import { getLogger } from '../util/logger';
+import { describeError } from '../util/describeError';
 import { stripConversationIdentity } from './RemoteReplyIdentity';
 import type { ForgeConfig } from '../config/types';
 import type { RemoteChannel } from './types';
@@ -78,7 +80,13 @@ export class RemoteSpeechDelivery {
         // The sender is usually away from the PC; a local popup alone is unseen.
         await this.channel
           .send(chatId, message, this.signal ? { signal: this.signal } : {})
-          .catch(() => undefined);
+          .catch((sendError: unknown) => {
+            // The warning the sender never received is the one thing that had
+            // to arrive, so the local report is not enough.
+            getLogger().warn(
+              `[remote] could not tell ${chatId} that spoken replies are failing: ${describeError(sendError)}`,
+            );
+          });
       }
       return false;
     } finally {

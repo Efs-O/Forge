@@ -1,6 +1,9 @@
 import { randomBytes, randomUUID } from 'crypto';
+import { getLogger } from '../util/logger';
+import { describeError } from '../util/describeError';
 import { MAX_CONTACT_TEXT, cleanContactDisplayName, contactNameMatches } from './ContactPolicy';
 import type { RemoteAuditLog } from './RemoteAuditLog';
+import { logLostAuditRecord } from './RemoteAuditLog';
 import type { RemoteAuth } from './RemoteAuth';
 import { RemoteContactStore } from './RemoteContactStore';
 import type {
@@ -10,6 +13,8 @@ import type {
   RemoteInboundDisposition,
   RemoteInboundEvent,
 } from './types';
+
+const log = getLogger();
 
 type ContactTextEvent = Extract<RemoteInboundEvent, { kind: 'text' }>;
 type ContactActionEvent = Extract<RemoteInboundEvent, { kind: 'contact_action' }>;
@@ -30,7 +35,9 @@ export class TelegramContactCommands {
     const ownerId = await this.auth.getOwner('telegram');
     const draft = this.store.outboundById(event.correlationId);
     if (!ownerId || !draft || event.senderId !== ownerId || event.chatId !== draft.ownerChatId) {
-      await this.audit?.record(event, 'contact_foreign_callback').catch(() => undefined);
+      await this.audit?.record(event, 'contact_foreign_callback').catch((error: unknown) => {
+        logLostAuditRecord('contact_foreign_callback', error);
+      });
       await this.answerCallback(event, 'This approval is not yours.');
       return { kind: 'rejected', reason: 'contact callback is not owned by this chat' };
     }
@@ -38,9 +45,10 @@ export class TelegramContactCommands {
     if (event.action === 'cancel') {
       const result = await this.store.cancel(draft.id, ownerId);
       await this.finishCallback(event, result === 'cancelled' ? 'Cancelled.' : 'Already handled.');
-      await this.audit
-        ?.record(event, result === 'cancelled' ? 'contact_cancelled' : 'contact_duplicate_callback')
-        .catch(() => undefined);
+      const action = result === 'cancelled' ? 'contact_cancelled' : 'contact_duplicate_callback';
+      await this.audit?.record(event, action).catch((error: unknown) => {
+        logLostAuditRecord(action, error);
+      });
       return result === 'cancelled'
         ? { kind: 'handled' }
         : { kind: 'rejected', reason: 'contact draft is no longer pending' };
@@ -48,12 +56,11 @@ export class TelegramContactCommands {
     const result = await this.store.claim(draft.id, ownerId);
     if (result !== 'claimed') {
       await this.finishCallback(event, result === 'expired' ? 'Expired.' : 'Already handled.');
-      await this.audit
-        ?.record(
-          event,
-          result === 'not_owned' ? 'contact_foreign_callback' : 'contact_duplicate_callback',
-        )
-        .catch(() => undefined);
+      const action =
+        result === 'not_owned' ? 'contact_foreign_callback' : 'contact_duplicate_callback';
+      await this.audit?.record(event, action).catch((error: unknown) => {
+        logLostAuditRecord(action, error);
+      });
       return { kind: 'rejected', reason: 'contact draft is no longer pending' };
     }
     await this.finishCallback(event, 'Sending.');
@@ -66,7 +73,9 @@ export class TelegramContactCommands {
         contact.groupChatId !== draft.recipientChatId
       ) {
         await this.store.setState(draft.id, 'failed');
-        await this.audit?.record(event, 'contact_send_stale').catch(() => undefined);
+        await this.audit?.record(event, 'contact_send_stale').catch((error: unknown) => {
+          logLostAuditRecord('contact_send_stale', error);
+        });
         return { kind: 'rejected', reason: 'contact group is no longer linked' };
       }
       await this.channel.send(draft.recipientChatId, draft.text, { signal: this.signal });
@@ -78,15 +87,23 @@ export class TelegramContactCommands {
         text: draft.text,
         createdAt: Date.now(),
       });
-      await this.audit?.record(event, 'contact_sent', draft.id).catch(() => undefined);
+      await this.audit?.record(event, 'contact_sent', draft.id).catch((error: unknown) => {
+        logLostAuditRecord('contact_sent', error);
+      });
       return { kind: 'handled' };
     } catch (error) {
       await this.store.setState(draft.id, 'failed');
-      await this.audit?.record(event, 'contact_send_failed', draft.id).catch(() => undefined);
+      await this.audit?.record(event, 'contact_send_failed', draft.id).catch((error: unknown) => {
+        logLostAuditRecord('contact_send_failed', error);
+      });
       await this.notifyOwner(
         ownerId,
         `Forge: the approved message to ${draft.recipientDisplayName} could not be delivered.`,
-      ).catch(() => undefined);
+      ).catch((noticeError: unknown) => {
+        log.warn(
+          `[remote] could not tell the owner a contact send failed: ${describeError(noticeError)}`,
+        );
+      });
       this.onError?.(
         `Forge contact delivery failed: ${error instanceof Error ? error.message : String(error)}`,
       );
@@ -146,15 +163,19 @@ export class TelegramContactCommands {
           : 'Forge: contact request is no longer pending.',
         { signal: this.signal },
       );
-      await this.audit
-        ?.record(event, contact ? 'contact_approved' : 'contact_duplicate_rejected')
-        .catch(() => undefined);
+      const action = contact ? 'contact_approved' : 'contact_duplicate_rejected';
+      await this.audit?.record(event, action).catch((error: unknown) => {
+        logLostAuditRecord(action, error);
+      });
       return { kind: 'handled' };
     }
     const bind = /^\/contact\s+bind\s+(\S+)$/i.exec(text);
     if (bind) {
       const result = await this.store.confirmGroupLink(bind[1]!, event.senderId);
-      await this.audit?.record(event, `contact_group_bind_${result}`).catch(() => undefined);
+      const action = `contact_group_bind_${result}`;
+      await this.audit?.record(event, action).catch((error: unknown) => {
+        logLostAuditRecord(action, error);
+      });
       if (result !== 'confirmed')
         return this.sendOwnerUsage(event, reply, this.groupLinkResult(result));
       await reply.send(event.chatId, this.groupLinkResult(result), {
@@ -228,7 +249,9 @@ export class TelegramContactCommands {
     await this.store.createOutbound(draft);
     await this.audit
       ?.record(source ?? this.syntheticEvent(contact), 'contact_draft_created', draft.id)
-      .catch(() => undefined);
+      .catch((error: unknown) => {
+        logLostAuditRecord('contact_draft_created', error);
+      });
     try {
       await sendInlineKeyboard.call(
         this.channel,
@@ -244,7 +267,9 @@ export class TelegramContactCommands {
       );
       await this.audit
         ?.record(source ?? this.syntheticEvent(contact), 'contact_owner_previewed', draft.id)
-        .catch(() => undefined);
+        .catch((error: unknown) => {
+          logLostAuditRecord('contact_owner_previewed', error);
+        });
     } catch (error) {
       await this.store.setState(draft.id, 'failed');
       throw error;
@@ -319,14 +344,18 @@ export class TelegramContactCommands {
   private async answerCallback(event: ContactActionEvent, text: string): Promise<void> {
     await this.channel
       .answerCallbackQuery?.(event.providerMessageId, text, { signal: this.signal })
-      .catch(() => undefined);
+      .catch((error: unknown) => {
+        log.warn(`[remote] could not answer a contact callback: ${describeError(error)}`);
+      });
   }
 
   private async finishCallback(event: ContactActionEvent, text: string): Promise<void> {
     await this.answerCallback(event, text);
     await this.channel
       .clearInlineKeyboard?.(event.chatId, event.messageId, { signal: this.signal })
-      .catch(() => undefined);
+      .catch((error: unknown) => {
+        log.warn(`[remote] could not clear a contact's inline keyboard: ${describeError(error)}`);
+      });
   }
 
   private syntheticEvent(contact: RemoteContactRecord): ContactTextEvent {

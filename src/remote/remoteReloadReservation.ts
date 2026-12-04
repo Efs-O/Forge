@@ -2,6 +2,9 @@ import * as fs from 'fs/promises';
 import * as path from 'path';
 import { z } from 'zod';
 import { writeFileAtomic } from '../util/atomicWrite';
+import { getLogger } from '../util/logger';
+import { describeError } from '../util/describeError';
+import { parseJson } from '../tools/jsonInput';
 
 export const RELOAD_RESERVATION_MS = 120_000;
 
@@ -20,11 +23,33 @@ function reservationPath(directory: string, key: string): string {
 }
 
 async function readReservation(filePath: string): Promise<ReloadReservation | undefined> {
+  let text: string;
   try {
-    return ReloadReservationSchema.parse(JSON.parse(await fs.readFile(filePath, 'utf8')));
-  } catch {
+    text = await fs.readFile(filePath, 'utf8');
+  } catch (error) {
+    // No reservation file is the normal state: nothing is holding the key.
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+      getLogger().warn(
+        `[remote] could not read the reload reservation ${filePath}: ${describeError(error)}`,
+      );
+    }
     return undefined;
   }
+  const parsed = parseJson(text);
+  if (!parsed.ok) {
+    getLogger().warn(
+      `[remote] reload reservation ${filePath} was not valid JSON, so the key is treated as free: ${describeError(parsed.error)}`,
+    );
+    return undefined;
+  }
+  const checked = ReloadReservationSchema.safeParse(parsed.value);
+  if (!checked.success) {
+    getLogger().warn(
+      `[remote] reload reservation ${filePath} did not match its schema, so the key is treated as free: ${describeError(checked.error)}`,
+    );
+    return undefined;
+  }
+  return checked.data;
 }
 
 export async function writeReloadReservation(

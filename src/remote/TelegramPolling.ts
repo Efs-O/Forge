@@ -3,6 +3,7 @@ import { MAX_TELEGRAM_UPDATE_RETRIES, TelegramAlbumCoordinator } from './Telegra
 import { TelegramUpdateSchema, telegramUpdateToEvent } from './TelegramInboundMapping';
 import type { RemoteInboundDisposition, RemoteInboundEvent } from './types';
 import { getLogger } from '../util/logger';
+import { describeError } from '../util/describeError';
 import { abortableSleep } from '../util/abortableSleep';
 
 const log = getLogger();
@@ -152,7 +153,12 @@ export async function pollTelegramUpdates(
             },
             signal,
           )
-          .catch(() => undefined);
+          .catch((error: unknown) => {
+            // The update is already handled; this only tells Telegram's client
+            // to stop showing its "waiting" spinner, so it cannot change the
+            // answer, but a lost one is worth seeing.
+            log.warn(`[telegram] answerCallbackQuery failed: ${describeError(error)}`);
+          });
       }
       logTelegramUpdate(update, disposition, updateLagMs);
       if (disposition.kind === 'retry') break;

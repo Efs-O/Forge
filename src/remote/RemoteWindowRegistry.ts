@@ -11,6 +11,9 @@ import type { HostId } from '../agentMesh/state/hostIdentity';
 import { getHostIdentity, isHostAlive } from '../agentMesh/state/hostIdentity';
 import { isProcessAlive } from '../util/processLiveness';
 import { writeFileAtomic } from '../util/atomicWrite';
+import { getLogger } from '../util/logger';
+import { describeError } from '../util/describeError';
+import { parseJson } from '../tools/jsonInput';
 import { workspaceIdFor } from './RemoteWorkspaceHandoff';
 import type { ProbeOutcome } from './RemoteWindowsProbe';
 
@@ -111,12 +114,24 @@ export async function publishWindowRecord(input: {
   );
 }
 
+/**
+ * Remove a file in this folder that any reader may have pruned first. Already
+ * gone means done; anything else is named rather than dropped, because a folder
+ * that cannot be written to is a fact worth seeing.
+ */
+function unlinkWindowFile(filePath: string, what: string): Promise<void> {
+  return fs.unlink(filePath).catch((error: unknown) => {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return;
+    getLogger().warn(`[remote] could not prune ${what} ${filePath}: ${describeError(error)}`);
+  });
+}
+
 /** Give up this window's record on the way out; a file that is already gone is done. */
 export async function removeWindowRecord(input: {
   directory: string;
   windowId: string;
 }): Promise<void> {
-  await fs.unlink(windowRecordPath(input.directory, input.windowId)).catch(() => undefined);
+  await unlinkWindowFile(windowRecordPath(input.directory, input.windowId), 'own window record');
 }
 
 export interface WindowRead {
@@ -158,7 +173,7 @@ export async function readWindowRecords(input: {
         records.push(parsed.data);
         continue;
       }
-      await fs.unlink(filePath).catch(() => undefined);
+      await unlinkWindowFile(filePath, 'dead window record');
       pruned += 1;
       continue;
     }
@@ -166,7 +181,7 @@ export async function readWindowRecords(input: {
     // it just cannot be named or closed. It is pruned only when the pid in its
     // own name is gone, because a foreign shape is not evidence of death.
     if (pruneDeadByName(name, alivePid)) {
-      await fs.unlink(filePath).catch(() => undefined);
+      await unlinkWindowFile(filePath, 'unreadable window record');
       pruned += 1;
       continue;
     }
@@ -202,7 +217,7 @@ export async function windowRecordIsGone(input: {
   const parsed = WindowRecordSchema.safeParse(safeJson(text));
   if (parsed.success) {
     if ((input.isHostAlive ?? isHostAlive)(parsed.data.host)) return false;
-    await fs.unlink(filePath).catch(() => undefined);
+    await unlinkWindowFile(filePath, 'dead window record');
     return true;
   }
   // The window id carries the pid, so even a record this build cannot parse can
@@ -233,11 +248,10 @@ export async function readText(filePath: string): Promise<string | undefined> {
 }
 
 export function safeJson(text: string): unknown {
-  try {
-    return JSON.parse(text);
-  } catch {
-    return undefined;
-  }
+  const parsed = parseJson(text);
+  // Callers count an unparseable record as `unreadable` and report it, so the
+  // undefined itself is the signal; no log line here.
+  return parsed.ok ? parsed.value : undefined;
 }
 
 /**

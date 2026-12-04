@@ -4,7 +4,11 @@
  * provide Forge identities; the OS provides the total. The timed, abortable
  * probe degrades to the file count on failure and reports that limitation.
  */
+import { z } from 'zod';
 import { ExecCommandError, spawnAndWait, type SpawnResult } from '../util/processSpawn';
+import { getLogger } from '../util/logger';
+import { describeError } from '../util/describeError';
+import { parseJson } from '../tools/jsonInput';
 
 /** One OS window, in the shape the real probe returns. */
 export interface OsWindowRecord {
@@ -13,6 +17,17 @@ export interface OsWindowRecord {
   className: string;
   title: string;
 }
+
+/** What the probe script prints per line. `pid` and `image` are the two fields
+ *  today's code refuses a line without; `className` and `title` keep today's
+ *  tolerance by falling back to `''`, so a line that only lacks them is still
+ *  counted as the window it names. */
+const WindowLineSchema = z.object({
+  pid: z.number(),
+  image: z.string(),
+  className: z.string().catch(''),
+  title: z.string().catch(''),
+});
 
 /** `ok` means the OS answered; `unavailable` means the count must come from the files. */
 export type ProbeOutcome =
@@ -204,22 +219,27 @@ export function parseWindowLines(stdout: string): OsWindowRecord[] {
   for (const line of stdout.split(/\r?\n/u)) {
     const text = line.trim();
     if (!text.startsWith('{')) continue;
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(text);
-    } catch {
+    const parsed = parseJson(text);
+    if (!parsed.ok) {
+      getLogger().warn(`[remote] window probe printed bad JSON: ${describeError(parsed.error)}`);
       continue;
     }
-    const record = parsed as Partial<OsWindowRecord>;
-    if (typeof record.pid !== 'number' || typeof record.image !== 'string') continue;
+    const checked = WindowLineSchema.safeParse(parsed.value);
+    if (!checked.success) {
+      getLogger().warn(
+        `[remote] window probe printed a line that is not a window: ${describeError(checked.error)}`,
+      );
+      continue;
+    }
+    const record = checked.data;
     // Re-check the filter the script already applied: a probe that reported
     // some other program's window would otherwise be counted as a VS Code one.
     if (!isWithinRange(VSCODE_IMAGE_NAMES, record.image)) continue;
     records.push({
       pid: record.pid,
       image: record.image,
-      className: typeof record.className === 'string' ? record.className : '',
-      title: typeof record.title === 'string' ? record.title : '',
+      className: record.className,
+      title: record.title,
     });
   }
   return records;

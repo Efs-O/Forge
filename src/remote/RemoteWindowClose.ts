@@ -8,6 +8,8 @@ import * as fs from 'fs/promises';
 import * as path from 'path';
 import type { HostId } from '../agentMesh/state/hostIdentity';
 import { writeFileAtomic } from '../util/atomicWrite';
+import { getLogger } from '../util/logger';
+import { describeError } from '../util/describeError';
 import {
   CloseRequestSchema,
   CloseResultSchema,
@@ -37,6 +39,14 @@ export type CloseRequestReading =
   | { kind: 'gone-requester'; request: CloseRequest }
   | { kind: 'unreadable' };
 
+/** Consume one of these files: already gone means consumed, anything else is named. */
+function unlinkCloseFile(filePath: string, what: string): Promise<void> {
+  return fs.unlink(filePath).catch((error: unknown) => {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return;
+    getLogger().warn(`[remote] could not consume ${what} ${filePath}: ${describeError(error)}`);
+  });
+}
+
 /**
  * Read one window's own close-request, consuming what cannot be acted on.
  *
@@ -60,17 +70,17 @@ export async function readCloseRequest(input: {
   if (!parsed.success) {
     // A half-written or foreign request names nobody Forge can act for: consume
     // it so it cannot be read again, and it never closes a window.
-    await fs.unlink(filePath).catch(() => undefined);
+    await unlinkCloseFile(filePath, 'unreadable close-request');
     return { kind: 'unreadable' };
   }
   const request = parsed.data;
   const now = (input.now ?? Date.now)();
   if (now - request.requestedAt > (input.ttlMs ?? CLOSE_TTL_MS)) {
-    await fs.unlink(filePath).catch(() => undefined);
+    await unlinkCloseFile(filePath, 'expired close-request');
     return { kind: 'expired', request };
   }
   if (input.isHostAlive && !input.isHostAlive(request.requester)) {
-    await fs.unlink(filePath).catch(() => undefined);
+    await unlinkCloseFile(filePath, 'close-request from a gone window');
     return { kind: 'gone-requester', request };
   }
   return { kind: 'request', request };
@@ -136,7 +146,7 @@ export async function runWindowClose(deps: {
   // Consume it here, before deciding: the ledger says a close-request is
   // consumed and unlinked by the window it names, and a request that survived
   // the decision would close the same window again on the next tick.
-  await fs.unlink(closeRequestPath(deps.directory, windowId)).catch(() => undefined);
+  await unlinkCloseFile(closeRequestPath(deps.directory, windowId), 'own close-request');
   const answer = async (
     outcome: CloseResult['outcome'],
     detail?: string,
@@ -152,7 +162,13 @@ export async function runWindowClose(deps: {
       channel: reading.request.channel,
       chatId: reading.request.chatId,
       writtenAt: now,
-    }).catch(() => undefined);
+    }).catch((error: unknown) => {
+      // The phone never learns what this window decided, which is the whole
+      // point of the answer, so it is worth a line.
+      getLogger().warn(
+        `[remote] could not write the close answer for ${windowId}: ${describeError(error)}`,
+      );
+    });
     return { outcome, ...(detail ? { reason: detail } : {}) };
   };
   if (reading.kind === 'expired')
@@ -212,13 +228,13 @@ export async function reportCloseResults(deps: {
       // It names nobody Forge can reply to, so the only channel left is the
       // window's own screen; the file goes either way, or every tick would
       // re-read the same broken record.
-      await fs.unlink(filePath).catch(() => undefined);
+      await unlinkCloseFile(filePath, 'unreadable close-result');
       continue;
     }
     if (now() - parsed.data.writtenAt > ttl) {
       // Nobody was serving while it waited: the phone has moved on, and a report
       // minutes after the tap is worse than none.
-      await fs.unlink(filePath).catch(() => undefined);
+      await unlinkCloseFile(filePath, 'expired close-result');
       expired += 1;
       continue;
     }
@@ -248,7 +264,7 @@ export async function reportCloseResults(deps: {
     } catch {
       continue; // leave it: the next tick tries again until its 60 s runs out
     }
-    await fs.unlink(filePath).catch(() => undefined);
+    await unlinkCloseFile(filePath, 'delivered close-result');
     reported += 1;
   }
   return { reported, expired, unreadable, waiting };
@@ -296,5 +312,11 @@ async function rewriteFalseSuccess(
     outcome: 'unknown',
     detail: 'it is still open',
     writtenAt: now,
-  }).catch(() => undefined);
+  }).catch((error: unknown) => {
+    // The claim survives, so the phone could still be told this window closed
+    // when it did not: the rewrite failing is the point where that lies.
+    getLogger().warn(
+      `[remote] could not rewrite the false "closed" claim for ${windowId}: ${describeError(error)}`,
+    );
+  });
 }

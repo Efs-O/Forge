@@ -9,6 +9,7 @@ import type { RemoteQuestionBridge } from './RemoteQuestionBridge';
 import type { RemoteOutboxDelivery } from './RemoteOutboxDelivery';
 import type { TelegramContactService } from './TelegramContactService';
 import type { RemoteAuditLog } from './RemoteAuditLog';
+import { logLostAuditRecord } from './RemoteAuditLog';
 import type { RemoteInboundDisposition, RemoteInboundEvent } from './types';
 
 type TextEvent = Extract<RemoteInboundEvent, { kind: 'text' }>;
@@ -46,7 +47,9 @@ export async function applyRemoteAuthGate(
     const contactResult = await deps.contactService?.handleNonOwner(event);
     if (contactResult) return contactResult;
     if ((await deps.auth.tryPair(event)) === 'paired') {
-      await deps.audit?.record(event, 'paired').catch(() => undefined);
+      await deps.audit?.record(event, 'paired').catch((error: unknown) => {
+        logLostAuditRecord('paired', error);
+      });
       await deps.sendTransientMessage(event.chatId, 'Forge remote pairing complete.');
       return { kind: 'handled' };
     }
@@ -54,7 +57,9 @@ export async function applyRemoteAuthGate(
   }
   const gate = await deps.auth.gate(event);
   if (gate.kind === 'challenge') {
-    await deps.audit?.record(event, 'authentication_challenge').catch(() => undefined);
+    await deps.audit?.record(event, 'authentication_challenge').catch((error: unknown) => {
+      logLostAuditRecord('authentication_challenge', error);
+    });
     const held = event.kind === 'text' && !isRemoteCommand(event.text);
     if (held) deps.pending.hold(event);
     const idleMinutes = deps.inactivityTimeoutMinutes() ?? 30;
@@ -71,12 +76,16 @@ export async function applyRemoteAuthGate(
     return { kind: 'handled' };
   }
   if (gate.kind === 'failed') {
-    await deps.audit?.record(event, 'authentication_failed').catch(() => undefined);
+    await deps.audit?.record(event, 'authentication_failed').catch((error: unknown) => {
+      logLostAuditRecord('authentication_failed', error);
+    });
     await deps.sendTransientMessage(event.chatId, 'Forge: authentication failed.');
     return { kind: 'handled' };
   }
   if (gate.kind === 'locked_out') {
-    await deps.audit?.record(event, 'authentication_locked_out').catch(() => undefined);
+    await deps.audit?.record(event, 'authentication_locked_out').catch((error: unknown) => {
+      logLostAuditRecord('authentication_locked_out', error);
+    });
     deps.pending.clear(event.channel, event.chatId);
     return ephemeralRejection('remote authentication is temporarily locked');
   }
@@ -84,7 +93,9 @@ export async function applyRemoteAuthGate(
     return ephemeralRejection('remote authentication is required');
   }
   if (gate.newlyAuthenticated) {
-    await deps.audit?.record(event, 'authenticated').catch(() => undefined);
+    await deps.audit?.record(event, 'authenticated').catch((error: unknown) => {
+      logLostAuditRecord('authenticated', error);
+    });
     deps.outbox.kick();
     const binding = deps.store.binding(event.channel, event.chatId);
     if (binding) deps.kickDrain(binding.conversationId);
@@ -92,7 +103,9 @@ export async function applyRemoteAuthGate(
     await deps.sendTransientMessage(event.chatId, 'Forge: authenticated.');
     const heldPrompt = deps.pending.take(event.channel, event.chatId);
     if (!heldPrompt) return { kind: 'handled' };
-    await deps.audit?.record(heldPrompt, 'held_prompt_replayed').catch(() => undefined);
+    await deps.audit?.record(heldPrompt, 'held_prompt_replayed').catch((error: unknown) => {
+      logLostAuditRecord('held_prompt_replayed', error);
+    });
     await deps.sendTransientMessage(
       event.chatId,
       `Forge: running your held prompt — ${previewPrompt(heldPrompt.text)}`,
@@ -112,7 +125,9 @@ export async function applyRemoteAuthGate(
     extractCode(event.text) !== undefined &&
     !awaitingAnswer(deps, event)
   ) {
-    await deps.audit?.record(event, 'redundant_unlock_code').catch(() => undefined);
+    await deps.audit?.record(event, 'redundant_unlock_code').catch((error: unknown) => {
+      logLostAuditRecord('redundant_unlock_code', error);
+    });
     // Deliberately no `deps.auth.touch`: an ignored message must not buy the
     // session another stretch of inactivity time.
     await deps.sendTransientMessage(event.chatId, ALREADY_UNLOCKED_REPLY);
@@ -121,7 +136,9 @@ export async function applyRemoteAuthGate(
   if (event.kind === 'text' && event.text === '/lock') {
     deps.auth.lock(event);
     deps.pending.clear(event.channel, event.chatId);
-    await deps.audit?.record(event, 'session_locked').catch(() => undefined);
+    await deps.audit?.record(event, 'session_locked').catch((error: unknown) => {
+      logLostAuditRecord('session_locked', error);
+    });
     await deps.sendTransientMessage(event.chatId, 'Forge: remote session locked.');
     deps.scheduleCommandCleanup(event);
     return { kind: 'handled' };

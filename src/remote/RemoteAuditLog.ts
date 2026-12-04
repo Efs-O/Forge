@@ -4,6 +4,9 @@ import { createHmac, randomBytes } from 'crypto';
 import { writeFileAtomic } from '../util/atomicWrite';
 import { z } from 'zod';
 import type * as vscode from 'vscode';
+import { getLogger } from '../util/logger';
+import { describeError } from '../util/describeError';
+import { parseJsonValue } from '../tools/jsonInput';
 import { dropRetiredChannelRows } from './RemoteStoreSchemas';
 import type { RemoteInboundEvent } from './types';
 
@@ -19,6 +22,15 @@ const AuditSchema = z.object({ version: z.literal(1), entries: z.array(AuditEntr
 type AuditState = z.infer<typeof AuditSchema>;
 const MAX_AUDIT_ENTRIES = 2_000;
 const AUDIT_HASH_KEY_SECRET = 'forge.remote.auditHashKey';
+
+/**
+ * An audit write that fails is a lost audit record, so it must not vanish in
+ * silence: name the action and the error, then let the caller carry on. A phone
+ * command is not refused because its log line could not be written.
+ */
+export function logLostAuditRecord(action: string, error: unknown): void {
+  getLogger().warn(`[remote] audit record "${action}" was lost: ${describeError(error)}`);
+}
 
 /** Metadata-only audit trail: no prompt, response, path, token, or raw identity. */
 export class RemoteAuditLog {
@@ -46,6 +58,9 @@ export class RemoteAuditLog {
       this.state.entries = this.state.entries.slice(-MAX_AUDIT_ENTRIES);
       await this.persist();
     });
+    // The chain must not reject behind the caller's back; the returned
+    // `operation` is what surfaces this error, so swallowing it here adds
+    // nothing to report.
     this.tail = operation.catch(() => undefined);
     return operation;
   }
@@ -53,11 +68,17 @@ export class RemoteAuditLog {
   private async load(): Promise<void> {
     if (this.loaded) return;
     try {
+      const value = parseJsonValue(await fs.readFile(this.filePath, 'utf8'));
       // A retired transport's entries come out first: one row this build
       // cannot name would otherwise throw and lose every entry in the file.
-      this.state = AuditSchema.parse(
-        dropRetiredChannelRows(JSON.parse(await fs.readFile(this.filePath, 'utf8'))),
-      );
+      const checked = AuditSchema.safeParse(dropRetiredChannelRows(value));
+      if (!checked.success) {
+        getLogger().warn(
+          `[remote] audit log ${this.filePath} did not parse: ${describeError(checked.error)}`,
+        );
+        throw checked.error;
+      }
+      this.state = checked.data;
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
     }

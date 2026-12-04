@@ -2,6 +2,7 @@ import { randomUUID } from 'crypto';
 import type { ForgeHostFacade } from '../sidebar/ForgeHostFacade';
 import type { RemoteAttachmentStore } from './RemoteAttachmentStore';
 import type { RemoteAuditLog } from './RemoteAuditLog';
+import { logLostAuditRecord } from './RemoteAuditLog';
 import type { RemoteRequestStore } from './RemoteRequestStore';
 import type {
   RemoteChannel,
@@ -122,7 +123,9 @@ export async function admitRemotePrompt(
   if (busy) deps.host.queueIntent(binding.conversationId);
   await deps.audit
     ?.record(event, busy ? 'request_queued' : 'request_accepted', request.id)
-    .catch(() => undefined);
+    .catch((error: unknown) => {
+      logLostAuditRecord(busy ? 'request_queued' : 'request_accepted', error);
+    });
   deps.kickDrain(request.conversationId);
   const position =
     deps.store.queued(binding.conversationId).findIndex((item) => item.id === request.id) + 1;

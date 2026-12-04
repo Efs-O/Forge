@@ -1,6 +1,8 @@
 import type { RemoteChannel } from './types';
 import type { ForgeHostFacade } from '../sidebar/ForgeHostFacade';
 import type { RemoteRequestStore } from './RemoteRequestStore';
+import { getLogger } from '../util/logger';
+import { describeError } from '../util/describeError';
 
 /**
  * Helpers shared by more than one remote-command module. Kept in their own file
@@ -15,7 +17,9 @@ export async function editProgress(
   text: string,
 ): Promise<void> {
   if (!messageId || !channel.editMessage) return;
-  await channel.editMessage(chatId, messageId, text).catch(() => undefined);
+  await channel.editMessage(chatId, messageId, text).catch((error: unknown) => {
+    getLogger().warn(`[remote] could not edit a progress message: ${describeError(error)}`);
+  });
 }
 
 /**

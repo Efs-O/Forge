@@ -11,6 +11,7 @@ import { createHash } from 'crypto';
 import { realpathSync } from 'fs';
 import * as path from 'path';
 import { getLogger } from '../util/logger';
+import { describeError } from '../util/describeError';
 import type { ForgeHostFacade } from '../sidebar/ForgeHostFacade';
 import type { RemoteRequestStore } from './RemoteRequestStore';
 import type { WorkspaceHandoff } from './RemoteStoreSchemas';
@@ -34,10 +35,16 @@ export function workspaceIdFor(target: string): string {
   let canonical = resolved;
   try {
     canonical = realpathSync.native(resolved);
-  } catch {
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
     // A configured target may disappear between discovery and hashing. Keep
     // the deterministic resolved spelling so its setup error is surfaced by
     // the caller rather than hidden here.
+    if (code !== 'ENOENT' && code !== 'ENOTDIR') {
+      log.warn(
+        `[remote] could not canonicalise the workspace path ${resolved}: ${describeError(error)}`,
+      );
+    }
   }
   canonical = canonical.replace(/^([A-Z]):/, (_, drive: string) => `${drive.toLowerCase()}:`);
   return createHash('sha256').update(canonical).digest('hex');
@@ -181,7 +188,14 @@ async function resumeNewestConversation(host: ForgeHostFacade) {
     .conversations.slice()
     .sort((left, right) => right.updatedAt - left.updatedAt)[0];
   if (!newest) return undefined;
-  return host.restoreConversation(newest.id, { activate: false }).catch(() => undefined);
+  return host.restoreConversation(newest.id, { activate: false }).catch((error: unknown) => {
+    // The documented landing is a new conversation, but the newest one not
+    // resuming is worth reading rather than guessing at.
+    log.warn(
+      `[remote] could not resume the newest conversation after a handoff: ${describeError(error)}`,
+    );
+    return undefined;
+  });
 }
 
 export interface ArrivalAnnouncement {

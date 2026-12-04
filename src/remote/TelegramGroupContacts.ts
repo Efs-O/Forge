@@ -7,6 +7,8 @@
  * `processBurst` in the host service and is passed in as the one callback.
  */
 
+import { getLogger } from '../util/logger';
+import { describeError } from '../util/describeError';
 import type {
   RemoteChannel,
   RemoteContactRecord,
@@ -16,6 +18,7 @@ import type {
 import type { RemoteAuth } from './RemoteAuth';
 import type { RemoteContactStore } from './RemoteContactStore';
 import type { RemoteAuditLog } from './RemoteAuditLog';
+import { logLostAuditRecord } from './RemoteAuditLog';
 import { commandName, isCommand, ownerCommandText } from './telegramContactText';
 import {
   contactGroupStrangerText,
@@ -24,6 +27,8 @@ import {
 } from './ContactPolicy';
 
 type ContactTextEvent = Extract<RemoteInboundEvent, { kind: 'text' }>;
+
+const log = getLogger();
 
 /**
  * The inputs the group workflow needs. It is a genuine concern with its own
@@ -53,23 +58,33 @@ export class TelegramGroupContacts {
     const { channel, auth, store, audit, signal } = this.deps;
     if (event.channel !== 'telegram' || event.chatType === 'private') return undefined;
     if (event.kind !== 'text') {
-      await audit?.record(event, 'contact_group_event_rejected').catch(() => undefined);
+      await audit?.record(event, 'contact_group_event_rejected').catch((error: unknown) => {
+        logLostAuditRecord('contact_group_event_rejected', error);
+      });
       return { kind: 'rejected', reason: 'only text is supported in contact groups' };
     }
     const ownerId = await auth.getOwner('telegram');
     if (ownerId && event.senderId === ownerId) return this.handleOwnerGroupMessage(event);
     const contact = store.groupContact(event.chatId);
     if (!contact || contact.telegramUserId !== event.senderId) {
-      await audit?.record(event, 'contact_group_sender_rejected').catch(() => undefined);
+      await audit?.record(event, 'contact_group_sender_rejected').catch((error: unknown) => {
+        logLostAuditRecord('contact_group_sender_rejected', error);
+      });
       await channel
         .send(event.chatId, contactGroupStrangerText(), { signal })
-        .catch(() => undefined);
+        .catch((error: unknown) => {
+          log.warn(
+            `[remote] could not tell a stranger in a contact group to wait: ${describeError(error)}`,
+          );
+        });
       return { kind: 'rejected', reason: 'sender is not the contact bound to this group' };
     }
     await store.markGroupVerified(contact.id, event.chatId);
     if (isCommand(event.text)) {
       if (commandName(event.text) === 'owner') return this.escalateToOwner(event);
-      await audit?.record(event, 'contact_group_command_rejected').catch(() => undefined);
+      await audit?.record(event, 'contact_group_command_rejected').catch((error: unknown) => {
+        logLostAuditRecord('contact_group_command_rejected', error);
+      });
       await channel.send(event.chatId, 'Only /owner is available to contacts.', { signal });
       return { kind: 'rejected', reason: 'contact command is not available' };
     }
@@ -88,7 +103,9 @@ export class TelegramGroupContacts {
     }
     const contact = store.groupContact(event.chatId);
     if (!contact || isCommand(event.text)) {
-      await audit?.record(event, 'contact_owner_group_message').catch(() => undefined);
+      await audit?.record(event, 'contact_owner_group_message').catch((error: unknown) => {
+        logLostAuditRecord('contact_owner_group_message', error);
+      });
       return { kind: 'handled' };
     }
     return this.deps.acceptContactMessage(event, contact, 'owner');
@@ -137,7 +154,9 @@ export class TelegramGroupContacts {
       `Forge: confirm the Telegram group for ${contacts[0]!.displayName} with /contact bind ${link.id}. It expires in 10 minutes.`,
       { signal },
     );
-    await audit?.record(event, 'contact_group_link_created', link.id).catch(() => undefined);
+    await audit?.record(event, 'contact_group_link_created', link.id).catch((error: unknown) => {
+      logLostAuditRecord('contact_group_link_created', error);
+    });
     return { kind: 'handled' };
   }
 
@@ -151,7 +170,9 @@ export class TelegramGroupContacts {
       return { kind: 'rejected', reason: 'owner request is empty' };
     }
     await channel.send(event.chatId, contactOwnerVisibleText(), { signal });
-    await audit?.record(event, 'contact_owner_escalated').catch(() => undefined);
+    await audit?.record(event, 'contact_owner_escalated').catch((error: unknown) => {
+      logLostAuditRecord('contact_owner_escalated', error);
+    });
     return { kind: 'handled' };
   }
 

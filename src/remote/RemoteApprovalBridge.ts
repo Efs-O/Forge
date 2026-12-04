@@ -1,4 +1,6 @@
 import { randomBytes } from 'crypto';
+import { getLogger } from '../util/logger';
+import { describeError } from '../util/describeError';
 import type {
   ToolApprovalRequestEvent,
   ToolApprovalResolvedEvent,
@@ -398,7 +400,12 @@ export class RemoteApprovalBridge {
     } else {
       await this.channel
         .retractPrompt?.(pending.chatId, correlationId, this.signal)
-        .catch(() => undefined);
+        .catch((error: unknown) => {
+          // The phone keeps live buttons for a decision that is already gone.
+          getLogger().warn(
+            `[remote] could not retract an approval prompt: ${describeError(error)}`,
+          );
+        });
     }
     // Telegram's disabled button is the edited receipt. A second message would
     // duplicate the timeout result without adding a new decision surface.

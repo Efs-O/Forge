@@ -6,6 +6,9 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { findConfigPathFor, loadConfig } from '../config/ConfigLoader';
+import { getLogger } from '../util/logger';
+import { describeError } from '../util/describeError';
+import { isJsonObject, parseJson } from '../tools/jsonInput';
 import type { ForgeConfig } from '../config/types';
 
 export interface WorkspacePreflightDeps {
@@ -36,14 +39,20 @@ const isWorkspaceFile = (targetPath: string): boolean =>
  *  file that still will not parse yields `null`, which is what a window that
  *  cannot read it has: no folders, and nothing to resolve. */
 function readJsonObject(file: string): Record<string, unknown> | null {
+  let text: string;
   try {
-    const parsed = JSON.parse(stripJsonComments(fs.readFileSync(file, 'utf8')));
-    return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
-      ? (parsed as Record<string, unknown>)
-      : null;
-  } catch {
+    text = fs.readFileSync(file, 'utf8');
+  } catch (error) {
+    // A workspace file that is not there has no folders, which is what the
+    // target window has too; anything else is worth naming once.
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+      getLogger().warn(`[remote] could not read ${file}: ${describeError(error)}`);
+    }
     return null;
   }
+  const parsed = parseJson(stripJsonComments(text));
+  if (!parsed.ok || !isJsonObject(parsed.value)) return null;
+  return parsed.value;
 }
 
 /** Strip the `//` and `/* * /` comments and trailing commas VS Code allows in
