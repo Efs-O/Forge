@@ -1,26 +1,71 @@
+*, *::before, *::after { box-sizing: border-box; }
 html, body, #app { height: 100%; margin: 0; color: var(--vscode-editor-foreground); background: var(--vscode-editor-background); font: var(--vscode-font-size) var(--vscode-font-family); }
 button, input, textarea, select { color: var(--vscode-input-foreground); background: var(--vscode-input-background); border: 1px solid var(--vscode-input-border, var(--vscode-panel-border)); padding: 6px; font: inherit; }
 button { cursor: pointer; } button:disabled { opacity: .55; cursor: default; }
-.ab-root { height: 100%; display: grid; grid-template-columns: minmax(230px, 30%) 1fr; overflow: hidden; }
-.ab-left { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--vscode-panel-border); }
+
+/* One colour per agent, mixed with the colour the element already wears exactly
+   the way the history-row badges mix it: the theme variable is the accent,
+   currentColor is the surface, so both a light and a dark theme read. The key
+   comes from boardView.ts. `--ab-who` is what every coloured part reads. */
+:root { --ab-forge: color-mix(in srgb, var(--vscode-charts-green, #89d185) 75%, currentColor); }
+.ab-who-claude { --ab-who: color-mix(in srgb, var(--vscode-charts-orange, #cd9178) 75%, currentColor); }
+.ab-who-codex { --ab-who: color-mix(in srgb, var(--vscode-charts-cyan, #049fa5) 75%, currentColor); }
+.ab-who-copilot { --ab-who: color-mix(in srgb, var(--vscode-charts-purple, #b18cd1) 75%, currentColor); }
+/* Antigravity is blue here and in the history badges, so it never reads as Forge. */
+.ab-who-antigravity { --ab-who: color-mix(in srgb, var(--vscode-charts-blue, #3794ff) 75%, currentColor); }
+.ab-who-forge { --ab-who: var(--ab-forge); }
+/* The owner has no colour of their own: they read as plain text. */
+.ab-who-owner { --ab-who: currentColor; }
+
+.ab-root { height: 100%; display: grid; grid-template-columns: var(--ab-left, 300px) 5px 1fr; overflow: hidden; }
+.ab-left { display: flex; flex-direction: column; min-height: 0; min-width: 0; border-right: 1px solid var(--vscode-panel-border); }
+/* The divider is 5px of dead-wide grip next to the list's border, so it is easy
+   to hit. It only shows itself when the mouse is on it or being dragged. */
+.ab-divider { cursor: col-resize; }
+.ab-divider:hover, .ab-divider.ab-drag { background: var(--vscode-focusBorder, var(--vscode-panel-border)); }
+body.ab-dragging, body.ab-dragging * { user-select: none; cursor: col-resize; }
 .ab-new { display: grid; gap: 7px; padding: 12px; border-bottom: 1px solid var(--vscode-panel-border); }
 .ab-new textarea { min-height: 70px; resize: vertical; }
 .ab-threads { overflow: auto; display: flex; flex-direction: column; }
-.ab-threads button { display: flex; justify-content: space-between; gap: 8px; text-align: left; border: 0; border-bottom: 1px solid var(--vscode-panel-border); padding: 10px 12px; }
-.ab-threads button.selected { background: var(--vscode-list-activeSelectionBackground); color: var(--vscode-list-activeSelectionForeground); }
-.ab-threads small, .ab-muted, .ab-detail header small { opacity: .7; }
+.ab-threads button { display: block; text-align: left; border: 0; border-left: 3px solid transparent; border-bottom: 1px solid var(--vscode-panel-border); padding: 10px 12px; }
+.ab-threads button.selected { border-left-color: var(--ab-forge); background: var(--vscode-list-activeSelectionBackground); color: var(--vscode-list-activeSelectionForeground); }
+.ab-thread-title { display: block; font-weight: 600; overflow-wrap: anywhere; }
+.ab-thread-meta { display: flex; align-items: center; gap: 6px; margin-top: 4px; font-size: 11px; opacity: .7; }
+.ab-thread-time { margin-left: auto; }
+.ab-muted { opacity: .7; }
+/* The state badge and the participant chips are outlined shapes in the author's
+   colour, softened against transparency so they sit on any surface. */
+.ab-badge, .ab-chip { flex: none; border: 1px solid; border-radius: 10px; }
+.ab-badge { font-size: 11px; padding: 1px 8px; color: var(--ab-who, var(--vscode-descriptionForeground)); border-color: color-mix(in srgb, var(--ab-who, var(--vscode-panel-border)) 55%, transparent); }
+.ab-chip { font-size: 11px; padding: 0 7px; color: var(--ab-who, inherit); border-color: color-mix(in srgb, var(--ab-who, currentColor) 55%, transparent); }
+.ab-dots { display: inline-flex; gap: 3px; align-items: center; }
+.ab-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--ab-who, currentColor); }
 .ab-detail { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
-.ab-detail > header { padding: 10px 16px; border-bottom: 1px solid var(--vscode-panel-border); }
-.ab-detail h1 { display: inline; margin: 0 10px 0 0; font-size: 1.15em; }
+.ab-head { padding: 12px 16px 10px; border-bottom: 1px solid var(--vscode-panel-border); }
+.ab-head-row { display: flex; align-items: center; gap: 10px; }
+.ab-head h1 { margin: 0; min-width: 0; overflow-wrap: anywhere; font-size: 1.35em; font-weight: 600; }
+.ab-sub { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 6px; font-size: 12px; color: var(--vscode-descriptionForeground); }
 .ab-posts { flex: 1; overflow: auto; padding: 8px 16px; }
-.ab-post { border-bottom: 1px solid var(--vscode-panel-border); padding: 8px 0; }
-.ab-post header { display: flex; gap: 12px; align-items: baseline; }
-.ab-post time { opacity: .7; font-size: .9em; }
+/* A post carries its author's colour three ways: the bar down its left edge, a
+   faint wash over the block, and the name. */
+.ab-post { border-left: 3px solid var(--ab-who, transparent); background: color-mix(in srgb, var(--ab-who, transparent) 5%, transparent); border-bottom: 1px solid var(--vscode-panel-border); border-radius: 0 4px 4px 0; padding: 8px 12px; margin: 10px 0; }
+.ab-post header { display: flex; align-items: baseline; gap: 12px; }
+.ab-author { color: var(--ab-who, inherit); font-weight: 600; }
+.ab-author-detail { font-size: 11px; opacity: .7; }
+.ab-post time { margin-left: auto; opacity: .7; font-size: .9em; }
 .ab-post p { white-space: pre-wrap; overflow-wrap: anywhere; margin: 8px 0; }
-.ab-compose { display: grid; grid-template-columns: 1fr auto auto auto; gap: 8px; padding: 10px; border-top: 1px solid var(--vscode-panel-border); }
-.ab-compose textarea { min-height: 34px; resize: vertical; }
+/* The post box gets its own row; who to wake, Post and Close share the row
+   under it, with the two buttons pushed to the right. */
+.ab-compose { display: flex; flex-direction: column; gap: 8px; padding: 10px; border-top: 1px solid var(--vscode-panel-border); }
+.ab-compose textarea { min-height: 64px; width: 100%; resize: vertical; }
+.ab-compose-row { display: flex; align-items: center; gap: 8px; }
+.ab-compose-row label { font-size: 12px; opacity: .8; }
+.ab-compose-row select { min-width: 0; max-width: 60%; }
+.ab-push { margin-left: auto; }
 .ab-empty { padding: 18px; }
 .ab-error, .ab-readonly { grid-column: 1 / -1; padding: 8px 12px; }
 .ab-error { color: var(--vscode-errorForeground); background: var(--vscode-inputValidation-errorBackground); }
 .ab-readonly { color: var(--vscode-descriptionForeground); background: var(--vscode-textBlockQuote-background); }
-@media (max-width: 650px) { .ab-root { grid-template-columns: 190px 1fr; } .ab-compose { grid-template-columns: 1fr 1fr; } }
+/* Too narrow to drag meaningfully: the list takes a fixed share and the grip
+   goes, rather than sitting there doing nothing. */
+@media (max-width: 650px) { .ab-root { grid-template-columns: 200px 1fr; } .ab-divider { display: none; } }

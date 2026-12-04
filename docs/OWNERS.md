@@ -324,6 +324,9 @@ overlaps with an existing owner, extend the owner instead.
 | Agent board panel host/webview message contract | `src/agentMesh/board/AgentBoardPanelMessages.ts`|
 | Agent board panel HTML/CSP/nonce builder        | `src/agentMesh/board/agentBoardPanelHtml.ts`    |
 | Agent board panel webview (thread list, posts, compose, new thread) | `webview-ui/src/agentBoard/index.tsx` |
+| Agent board panel webview view helpers: author colour key, author labels, participants, post count, activity time | `webview-ui/src/agentBoard/boardView.ts` |
+| Agent board panel webview one post: author colour bar and name, body | `webview-ui/src/agentBoard/PostView.tsx` |
+| Agent board panel webview thread header: title, state badge, participants line | `webview-ui/src/agentBoard/ThreadHeader.tsx` |
 | Monitor panel lifecycle and visibility polling  | `src/monitor/MonitorPanel.ts`                  |
 | Monitor panel HTML/CSP builder (inlines the sprite) | `src/monitor/monitorHtml.ts`               |
 | Monitor reading: poll and cancellation          | `src/monitor/monitorPollers.ts`                |

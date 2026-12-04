@@ -388,10 +388,12 @@
     currentColor
   );
 }
+/* Antigravity reads in blue, not green: green is Forge's own colour, and two
+   answerers that wear the same one are impossible to tell apart at a glance. */
 .history-row-badge-antigravity {
   --badge-fg: color-mix(
     in srgb,
-    var(--vscode-charts-green, #89d185) 75%,
+    var(--vscode-charts-blue, #3794ff) 75%,
     currentColor
   );
 }
