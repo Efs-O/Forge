@@ -1,9 +1,12 @@
 import * as crypto from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
+import { z } from 'zod';
 import { isProcessAlive } from '../util/processLiveness';
 import { getLogger } from '../util/logger';
+import { describeError } from '../util/describeError';
 import { writeFileAtomicSync } from '../util/atomicWrite';
+import { parseJsonValue } from '../tools/jsonInput';
 
 const log = getLogger();
 
@@ -15,6 +18,26 @@ export interface ExternalTurnHold {
   title: string;
   expiresAt: number;
 }
+
+/** A hold record as `writeExternalHold` writes it; the schema a reader must
+ *  prove before acting on it. A record that fails it is reclaimed below, which
+ *  is what an unreadable record has always meant here. */
+export const ExternalTurnHoldSchema = z.object({
+  id: z.string(),
+  model: z.string(),
+  pid: z.number().int().positive(),
+  conversationId: z.string(),
+  title: z.string(),
+  expiresAt: z.number(),
+});
+
+/** The lock's owner record. Both fields are optional: the writer creates the
+ *  lock directory before it writes this file, so an empty or partial record is
+ *  a normal sight, and the reclaim logic reads a missing pid as "no owner". */
+const LockOwnerSchema = z.object({
+  pid: z.number().int().positive().optional(),
+  ownerId: z.string().optional(),
+});
 
 export interface ExternalTurnLease {
   release(): void;
@@ -161,8 +184,12 @@ export class ExternalTurnHolds {
       if (!this.bumpExternalResidencyGeneration()) continue;
       try {
         fs.rmSync(file, { force: true });
-      } catch {
-        // A concurrent window reclaimed it first, and published for it.
+      } catch (error) {
+        // `force` already covers a record that is gone; a concurrent window that
+        // reclaimed it first, or one Windows has open, is the same outcome.
+        const code = (error as NodeJS.ErrnoException).code;
+        if (code === 'ENOENT' || code === 'EBUSY' || code === 'EPERM') continue;
+        log.warn(`[turn-holds] could not reclaim ${file}: ${describeError(error)}`);
       }
     }
     return holds;
@@ -239,23 +266,38 @@ export class ExternalTurnHolds {
       } catch (error) {
         if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
         try {
-          const owner = JSON.parse(fs.readFileSync(ownerFile, 'utf8')) as {
-            pid?: number;
-            ownerId?: string;
-          };
+          const checked = LockOwnerSchema.safeParse(
+            parseJsonValue(fs.readFileSync(ownerFile, 'utf8')),
+          );
+          if (!checked.success) {
+            log.warn(
+              `[turn-holds] lock owner record ${ownerFile} did not parse: ${describeError(checked.error)}`,
+            );
+          }
+          const owner = checked.success ? checked.data : {};
           if (typeof owner.pid === 'number' && !this.isAlive(owner.pid)) {
             fs.rmSync(lock, { recursive: true, force: true });
           } else if (this.now() - fs.statSync(lock).mtimeMs > 10_000) {
             // A crashed writer may die between mkdir and writing owner.json.
             if (owner.pid === undefined) fs.rmSync(lock, { recursive: true, force: true });
           }
-        } catch {
-          // A partially-created lock is reclaimed after the stale threshold.
+        } catch (error) {
+          // A partially-created lock is reclaimed after the stale threshold: no
+          // owner record yet (ENOENT) or an unreadable one is that case. Anything
+          // else is logged, because it is not the shape this reclaim expects.
+          if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+            log.warn(
+              `[turn-holds] could not check the lock owner ${ownerFile}: ${describeError(error)}`,
+            );
+          }
           try {
             if (this.now() - fs.statSync(lock).mtimeMs > 10_000)
               fs.rmSync(lock, { recursive: true, force: true });
-          } catch {
+          } catch (cleanupError) {
             // Another window removed it first.
+            if ((cleanupError as NodeJS.ErrnoException).code !== 'ENOENT') {
+              log.warn(`[turn-holds] could not reclaim ${lock}: ${describeError(cleanupError)}`);
+            }
           }
         }
         if (this.now() >= deadline)
@@ -270,10 +312,21 @@ export class ExternalTurnHolds {
       return await fn();
     } finally {
       try {
-        const owner = JSON.parse(fs.readFileSync(ownerFile, 'utf8')) as { ownerId?: string };
-        if (owner.ownerId === ownerId) fs.rmSync(lock, { recursive: true, force: true });
-      } catch {
+        const checked = LockOwnerSchema.safeParse(
+          parseJsonValue(fs.readFileSync(ownerFile, 'utf8')),
+        );
+        if (!checked.success) {
+          log.warn(
+            `[turn-holds] lock owner record ${ownerFile} did not parse, so the lock was left: ${describeError(checked.error)}`,
+          );
+        } else if (checked.data.ownerId === ownerId) {
+          fs.rmSync(lock, { recursive: true, force: true });
+        }
+      } catch (error) {
         // The lock may already have been reclaimed after a host interruption.
+        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+          log.warn(`[turn-holds] could not release ${lock}: ${describeError(error)}`);
+        }
       }
     }
   }
@@ -294,16 +347,18 @@ export class ExternalTurnHolds {
 
   private readExternalHold(file: string): ExternalTurnHold | undefined {
     try {
-      const value = JSON.parse(fs.readFileSync(file, 'utf8')) as ExternalTurnHold;
-      return typeof value.id === 'string' &&
-        typeof value.model === 'string' &&
-        typeof value.pid === 'number' &&
-        typeof value.expiresAt === 'number' &&
-        typeof value.conversationId === 'string' &&
-        typeof value.title === 'string'
-        ? value
-        : undefined;
-    } catch {
+      const checked = ExternalTurnHoldSchema.safeParse(
+        parseJsonValue(fs.readFileSync(file, 'utf8')),
+      );
+      if (!checked.success) {
+        log.warn(`[turn-holds] hold record ${file} did not parse: ${describeError(checked.error)}`);
+        return undefined;
+      }
+      return checked.data;
+    } catch (error) {
+      // A record another window just reclaimed is the normal answer here.
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
+      log.warn(`[turn-holds] could not read hold record ${file}: ${describeError(error)}`);
       return undefined;
     }
   }

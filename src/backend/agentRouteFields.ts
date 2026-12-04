@@ -1,4 +1,5 @@
 import * as http from 'http';
+import { isJsonObject, parseJsonValue } from '../tools/jsonInput';
 
 const MAX_BODY_BYTES = 256 * 1024;
 
@@ -60,13 +61,12 @@ export async function readAgentRouteFields(
   if ((req.headers['content-type'] ?? '').includes('application/json')) {
     let parsed: unknown;
     try {
-      parsed = JSON.parse(body);
+      parsed = parseJsonValue(body);
     } catch {
       throw new AgentRouteHttpError(400, 'invalid JSON body');
     }
-    if (typeof parsed !== 'object' || parsed === null)
-      throw new AgentRouteHttpError(400, 'body must be an object');
-    return parsed as AgentRouteFields;
+    if (!isJsonObject(parsed)) throw new AgentRouteHttpError(400, 'body must be an object');
+    return parsed;
   }
   if ((req.headers['content-type'] ?? '').includes('application/x-www-form-urlencoded')) {
     // The query string carries the addressing — every bus route is named as

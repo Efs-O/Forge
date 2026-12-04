@@ -116,8 +116,10 @@ export class AgentWindowEndpointRegistry {
   private releaseClientEndpoint(): void {
     const file = this.paths().endpoint;
     try {
-      const current = JSON.parse(fs.readFileSync(file, 'utf8')) as { token?: unknown };
-      if (current.token !== this.token) return;
+      // A corrupt or foreign file has no owner to withdraw, exactly as a missing
+      // one has; `readWindowEndpoint` has already said why it has none.
+      const current = readWindowEndpoint(file);
+      if (!current || current.token !== this.token) return;
       const [heir] = liveWindowEndpoints(this.paths().root, this.windowId, this.isAlive);
       if (heir) this.publishClientEndpoint(heir);
       else fs.unlinkSync(file);

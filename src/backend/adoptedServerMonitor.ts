@@ -74,7 +74,9 @@ export function startAdoptedServerMonitor(
           slotsPart = `slots: HTTP ${slotsRes.status}`;
         }
       } catch {
-        // The busy line above stands; it says nothing about liveness.
+        // Cannot matter: a server that is mid-prefill, refusing or timing out on
+        // `/slots` is what the busy line above already says, and only `/health`
+        // decides liveness, so this catch cannot change the verdict.
       }
       if (!healthError) {
         healthMisses = 0;

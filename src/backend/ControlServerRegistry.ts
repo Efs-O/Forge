@@ -1,7 +1,11 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+import { z } from 'zod';
 import { writeFileAtomicSync } from '../util/atomicWrite';
+import { parseJsonValue } from '../tools/jsonInput';
+import { getLogger } from '../util/logger';
+import { describeError } from '../util/describeError';
 
 export interface ControlServerRecord {
   url: string;
@@ -12,6 +16,18 @@ export interface ControlServerRecord {
    *  so a consumer must re-read this file after a Forge restart. */
   token: string;
 }
+
+/** The discovery record a reader must prove before trusting it. Not `.strict()`:
+ *  a record written by a newer Forge stays readable to an older reader. */
+export const ControlServerRecordSchema = z.object({
+  url: z.string(),
+  pid: z.number().int(),
+  startedAt: z.string(),
+  version: z.string(),
+  token: z.string(),
+});
+
+const log = getLogger();
 
 export interface IControlServerRegistry {
   publish(record: ControlServerRecord): void;
@@ -38,9 +54,22 @@ export function readControlServerToken(
 ): string | null {
   if (!filePath) return null;
   try {
-    const record = JSON.parse(fs.readFileSync(filePath, 'utf8')) as { token?: unknown };
-    return typeof record.token === 'string' && record.token.length > 0 ? record.token : null;
-  } catch {
+    const checked = ControlServerRecordSchema.safeParse(
+      parseJsonValue(fs.readFileSync(filePath, 'utf8')),
+    );
+    if (!checked.success) {
+      log.warn(
+        `[control-server] discovery record ${filePath} did not parse: ${describeError(checked.error)}`,
+      );
+      return null;
+    }
+    return checked.data.token.length > 0 ? checked.data.token : null;
+  } catch (error) {
+    // No record yet is the normal answer before the control server has started.
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
+    log.warn(
+      `[control-server] could not read the discovery record ${filePath}: ${describeError(error)}`,
+    );
     return null;
   }
 }
@@ -58,8 +87,14 @@ export class ControlServerRegistry implements IControlServerRegistry {
   removeIfOwned(pid: number): void {
     let record: unknown;
     try {
-      record = JSON.parse(fs.readFileSync(this.filePath, 'utf8')) as unknown;
-    } catch {
+      record = parseJsonValue(fs.readFileSync(this.filePath, 'utf8'));
+    } catch (error) {
+      // Nothing to remove when there is no record; anything else is worth knowing.
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+        log.warn(
+          `[control-server] could not read the discovery record ${this.filePath}: ${describeError(error)}`,
+        );
+      }
       return;
     }
     if (!isRecordOwnedBy(record, pid)) return;
@@ -68,6 +103,12 @@ export class ControlServerRegistry implements IControlServerRegistry {
 }
 
 function isRecordOwnedBy(value: unknown, pid: number): boolean {
-  if (!value || typeof value !== 'object') return false;
-  return (value as { pid?: unknown }).pid === pid;
+  const checked = ControlServerRecordSchema.safeParse(value);
+  if (!checked.success) {
+    log.warn(
+      `[control-server] discovery record did not parse, so it was left in place: ${describeError(checked.error)}`,
+    );
+    return false;
+  }
+  return checked.data.pid === pid;
 }

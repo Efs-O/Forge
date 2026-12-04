@@ -24,6 +24,8 @@ export async function readTextCapped(
       if (remaining > 0) chunks.push(value.subarray(0, remaining));
       total += remaining;
       truncated = true;
+      // The bytes we want are already in hand; a failed stream cancel leaks the
+      // reader's lock on nothing we still read, so it cannot change the result.
       await reader.cancel().catch(() => undefined);
       break;
     }

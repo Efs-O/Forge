@@ -3,11 +3,16 @@ import { readFileSync, renameSync } from 'fs';
 import * as path from 'path';
 import { randomUUID } from 'crypto';
 import { z } from 'zod';
+import { parseJsonValue } from '../tools/jsonInput';
+import { getLogger } from './logger';
+import { describeError } from './describeError';
 
 /** Cooperative cross-process lease using an exclusive-create file and
  * heartbeat. Reclaim stale owners; callers that ignore the lease are not
  * controlled by it.
  */
+
+const log = getLogger();
 
 const LeaseSchema = z.object({
   version: z.literal(1),
@@ -74,7 +79,7 @@ export class FileLease {
       // `wx` and its write, or garbage from a crash mid-write. Its mtime tells
       // them apart: fresh, it is live (reclaiming it would let both windows
       // hold the lease, U19-04); once stale, it is reclaimed like any other.
-      const existing = await FileLease.read(filePath).catch(() => undefined);
+      const existing = await FileLease.readOrUndefined(filePath);
       if (Date.now() - (await FileLease.lastSignMs(filePath, existing)) <= staleAfterMs) {
         throw new FileLeaseError(
           `Forge lease "${options.key}" is already owned by another window.`,
@@ -83,7 +88,7 @@ export class FileLease {
       const stalePath = `${filePath}.stale-${record.token}`;
       try {
         await fs.rename(filePath, stalePath);
-        const moved = await FileLease.read(stalePath).catch(() => undefined);
+        const moved = await FileLease.readOrUndefined(stalePath);
         if ((existing && moved?.token !== existing.token) || (!existing && moved !== undefined)) {
           await fs.rename(stalePath, filePath);
           throw new FileLeaseError(
@@ -91,7 +96,12 @@ export class FileLease {
           );
         }
         await FileLease.createExclusive(filePath, record);
-        await fs.unlink(stalePath).catch(() => undefined);
+        await fs.unlink(stalePath).catch((error: unknown) => {
+          // Our own copy of the reclaimed lease: gone already means somebody else
+          // swept it, which is the outcome we wanted anyway.
+          if ((error as NodeJS.ErrnoException).code === 'ENOENT') return;
+          log.warn(`[lease] could not remove stale lease ${stalePath}: ${describeError(error)}`);
+        });
       } catch (recoveryError) {
         if (recoveryError instanceof FileLeaseError) throw recoveryError;
         throw new FileLeaseError(
@@ -129,7 +139,7 @@ export class FileLease {
     staleAfterMs?: number;
   }): Promise<boolean> {
     const filePath = FileLease.leaseFilePath(options.directory, options.key);
-    const existing = await FileLease.read(filePath).catch(() => undefined);
+    const existing = await FileLease.readOrUndefined(filePath);
     const lastSign = await FileLease.lastSignMs(filePath, existing);
     return Date.now() - lastSign <= (options.staleAfterMs ?? DEFAULT_STALE_AFTER_MS);
   }
@@ -152,13 +162,22 @@ export class FileLease {
     directory: string,
     key: string,
   ): { token: string; pid: number; startedAt: number } | 'unreadable' | undefined {
+    const filePath = FileLease.leaseFilePath(directory, key);
     try {
-      const record = LeaseSchema.parse(
-        JSON.parse(readFileSync(FileLease.leaseFilePath(directory, key), 'utf8')),
-      );
-      return { token: record.token, pid: record.pid, startedAt: record.processStartedAt };
+      const checked = LeaseSchema.safeParse(parseJsonValue(readFileSync(filePath, 'utf8')));
+      if (!checked.success) {
+        log.warn(`[lease] lease file ${filePath} did not parse: ${describeError(checked.error)}`);
+        return 'unreadable';
+      }
+      return {
+        token: checked.data.token,
+        pid: checked.data.pid,
+        startedAt: checked.data.processStartedAt,
+      };
     } catch (err) {
-      return (err as NodeJS.ErrnoException).code === 'ENOENT' ? undefined : 'unreadable';
+      if ((err as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
+      log.warn(`[lease] could not read the lease file ${filePath}: ${describeError(err)}`);
+      return 'unreadable';
     }
   }
 
@@ -236,7 +255,13 @@ export class FileLease {
     } catch (err) {
       this.lose(`Forge lease heartbeat failed: ${(err as Error).message}`);
     } finally {
-      if (temporary) await fs.unlink(temporary).catch(() => undefined);
+      if (temporary)
+        await fs.unlink(temporary).catch((error: unknown) => {
+          // The rename already landed or the heartbeat already failed and reported
+          // it; a temp left behind cannot change who holds the lease.
+          if ((error as NodeJS.ErrnoException).code === 'ENOENT') return;
+          log.warn(`[lease] could not remove heartbeat temp ${temporary}: ${describeError(error)}`);
+        });
     }
   }
 
@@ -286,6 +311,22 @@ export class FileLease {
   }
 
   private static async read(filePath: string): Promise<LeaseRecord> {
-    return LeaseSchema.parse(JSON.parse(await fs.readFile(filePath, 'utf8')));
+    const checked = LeaseSchema.safeParse(parseJsonValue(await fs.readFile(filePath, 'utf8')));
+    if (!checked.success) throw checked.error;
+    return checked.data;
+  }
+
+  /** The lease record, or undefined when there is nothing readable to look at.
+   *  Absent is nobody's lease and stays quiet; a corrupt or unreadable record is
+   *  logged before the same fallback, because an owner we cannot see is exactly
+   *  the case that must not pass unnoticed. */
+  private static async readOrUndefined(filePath: string): Promise<LeaseRecord | undefined> {
+    try {
+      return await FileLease.read(filePath);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
+      log.warn(`[lease] could not read the lease file ${filePath}: ${describeError(error)}`);
+      return undefined;
+    }
   }
 }

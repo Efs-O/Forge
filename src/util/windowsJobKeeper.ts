@@ -3,6 +3,8 @@ import * as path from 'path';
 import { ChildProcess, spawn } from 'child_process';
 import { powershellScratch, type PowershellScratch } from './powershellScratchDir';
 import { KEEPER_SCRIPT } from './windowsJobKeeperScript';
+import { getLogger } from './logger';
+import { describeError } from './describeError';
 
 /** Keeps stoppable child trees in Windows job objects; parent traversal alone
  * misses MSYS2 forked descendants. Warm the keeper before spawning to prevent
@@ -10,6 +12,21 @@ import { KEEPER_SCRIPT } from './windowsJobKeeperScript';
  * preserves detached children. Keep the job open through `taskkill /T`, then
  * close it. If PowerShell or assignment fails, retain the prior taskkill path.
  */
+
+const log = getLogger();
+
+/** Whether a write to the keeper failed only because its stdin is already
+ *  closed — the normal shape of a keeper that has just exited or been quit. */
+function isClosedStreamError(error: unknown): boolean {
+  const code = (error as { code?: string }).code;
+  return (
+    code === 'EPIPE' ||
+    code === 'ENOTCONN' ||
+    code === 'ERR_STREAM_DESTROYED' ||
+    code === 'ERR_STREAM_WRITE_AFTER_END' ||
+    code === 'ERR_STREAM_ALREADY_FINISHED'
+  );
+}
 
 /**
  * Test and diagnostic seam: point it at a JS file and that file becomes the
@@ -221,8 +238,11 @@ function ensureKeeper(): ChildProcess | undefined {
 function send(keeperProcess: ChildProcess, line: string): void {
   try {
     keeperProcess.stdin?.write(`${line}\n`);
-  } catch {
-    /* The keeper is gone; forget() has already cleared the map. */
+  } catch (error) {
+    // The keeper is gone; forget() has already cleared the map, so a lost line
+    // costs nothing. Anything else is a keeper we cannot talk to.
+    if (isClosedStreamError(error)) return;
+    log.warn(`[windows-job] lost keeper command "${line}": ${describeError(error)}`);
   }
 }
 
@@ -356,8 +376,11 @@ export function shutdownJobKeeper(): void {
   send(target, 'quit');
   try {
     target.stdin?.end();
-  } catch {
-    /* Already closed. */
+  } catch (error) {
+    // Closing a stdin the keeper already closed cannot fail the quit; the process
+    // is being retired either way.
+    if (isClosedStreamError(error)) return;
+    log.warn(`[windows-job] could not close the keeper stdin: ${describeError(error)}`);
   }
 }
 

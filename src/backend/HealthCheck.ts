@@ -50,8 +50,9 @@ export async function probeServedModel(baseUrl: string): Promise<string | null> 
       if (id) return id;
     }
   } catch {
-    // A probe of one endpoint only: /props below is the documented fallback, so
-    // a server that never offers /v1/models is expected to land here.
+    // Cannot matter: a probe of one endpoint only, and /props below is the
+    // documented fallback, so a server that never offers /v1/models is expected
+    // to land here; the second probe's answer, or null, is what this returns.
   }
   try {
     const res = await fetch(`${baseUrl}/props`, { signal: AbortSignal.timeout(2000) });
@@ -60,9 +61,9 @@ export async function probeServedModel(baseUrl: string): Promise<string | null> 
       return body.model_path ?? body.default_generation_settings?.model ?? null;
     }
   } catch {
-    // Both probes failed or offered no identifier. Returning null is the
-    // documented "no identifier" answer; the caller decides whether that is a
-    // problem, and says so in its own words.
+    // Cannot matter for the caller: both probes failed or offered no identifier,
+    // and returning null is the documented "no identifier" answer; the caller
+    // decides whether that is a problem and says so in its own words.
   }
   return null;
 }
@@ -172,7 +173,9 @@ export async function waitForHealthy(
           });
         }
       } catch {
-        // not ready yet — keep polling
+        // Cannot matter: this is a readiness poll, and "not ready yet" is the
+        // answer it is waiting for; the next tick asks again, and the timeout
+        // tail reports the server that never became ready.
       } finally {
         inFlight = false;
         probeController = undefined;

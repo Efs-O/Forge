@@ -1,5 +1,6 @@
 import { timingSafeEqual } from 'crypto';
 import type * as http from 'http';
+import { isJsonObject, parseJsonValue } from '../tools/jsonInput';
 
 export function sendJson(res: http.ServerResponse, status: number, body: unknown): void {
   res.writeHead(status, { 'Content-Type': 'application/json' });
@@ -30,7 +31,14 @@ export function readJson(
       const data = Buffer.concat(chunks).toString('utf8');
       if (!data.trim()) return resolve({});
       try {
-        resolve(JSON.parse(data) as Record<string, unknown>);
+        const parsed = parseJsonValue(data);
+        // The declared result is an object, and every caller reads named fields
+        // off it: an array or a scalar body is the same bad request as bad JSON.
+        if (!isJsonObject(parsed)) {
+          reject(new Error('invalid JSON body'));
+          return;
+        }
+        resolve(parsed);
       } catch {
         reject(new Error('invalid JSON body'));
       }

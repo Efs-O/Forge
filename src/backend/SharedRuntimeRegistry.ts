@@ -1,11 +1,14 @@
 import * as crypto from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
+import { z } from 'zod';
 import { isProcessAlive } from '../util/processLiveness';
 import { composeLlamaServerArgs } from './LlamaServerArgs';
 import type { LlamaServerConfig, ModelConfig } from '../config/types';
 import { getLogger } from '../util/logger';
+import { describeError } from '../util/describeError';
 import { writeFileAtomicSync } from '../util/atomicWrite';
+import { parseJsonValue } from '../tools/jsonInput';
 import {
   ExternalTurnHolds,
   type ExternalTurnHold,
@@ -16,8 +19,14 @@ const log = getLogger();
 
 interface LeaseRecord {
   pid: number;
-  createdAt?: string;
+  createdAt?: string | undefined;
 }
+
+/** A client lease as `acquireLease` writes it; the shape a reader must prove. */
+const LeaseRecordSchema = z.object({
+  pid: z.number().int().positive(),
+  createdAt: z.string().optional(),
+});
 
 export interface SharedRuntimeRecord {
   key: string;
@@ -26,8 +35,18 @@ export interface SharedRuntimeRecord {
   ownerPid: number;
   createdAt: string;
   /** False while the owning window is checking whether it can safely stop. */
-  acceptingBorrowers?: boolean;
+  acceptingBorrowers?: boolean | undefined;
 }
+
+/** An owner record as `publish` writes it; the shape a reader must prove. */
+export const SharedRuntimeRecordSchema = z.object({
+  key: z.string(),
+  model: z.string(),
+  endpoint: z.string(),
+  ownerPid: z.number().int(),
+  createdAt: z.string(),
+  acceptingBorrowers: z.boolean().optional(),
+});
 
 export type { ExternalTurnHold, ExternalTurnLease } from './ExternalTurnHolds';
 export { externalHoldConflict } from './ExternalTurnHolds';
@@ -77,10 +96,25 @@ export class SharedRuntimeRegistry {
   }
 
   private readOwner(key: string): SharedRuntimeRecord | undefined {
+    const file = this.ownerPath(key);
     try {
-      const value = JSON.parse(fs.readFileSync(this.ownerPath(key), 'utf8')) as SharedRuntimeRecord;
-      return value.key === key && typeof value.endpoint === 'string' ? value : undefined;
-    } catch {
+      const checked = SharedRuntimeRecordSchema.safeParse(
+        parseJsonValue(fs.readFileSync(file, 'utf8')),
+      );
+      if (!checked.success) {
+        log.warn(
+          `[SharedRuntimeRegistry] owner file ${file} did not parse: ${describeError(checked.error)}`,
+        );
+        return undefined;
+      }
+      // A record under a different key is not this key's owner.
+      return checked.data.key === key ? checked.data : undefined;
+    } catch (error) {
+      // Another window released it mid-scan.
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
+      log.warn(
+        `[SharedRuntimeRegistry] could not read owner file ${file}: ${describeError(error)}`,
+      );
       return undefined;
     }
   }
@@ -174,8 +208,14 @@ export class SharedRuntimeRegistry {
           `[SharedRuntimeRegistry] reclaimed stale runtime lease ${name} ` +
             `pid=${lease?.pid ?? 'unreadable'}`,
         );
-      } catch {
-        // Another window reclaimed it first, or the file vanished mid-scan.
+      } catch (error) {
+        // Another window reclaimed it first, or the file vanished mid-scan: either
+        // way the stale lease is gone, which is what this sweep wanted.
+        const code = (error as NodeJS.ErrnoException).code;
+        if (code === 'ENOENT' || code === 'EBUSY' || code === 'EPERM') continue;
+        log.warn(
+          `[SharedRuntimeRegistry] could not reclaim lease ${file}: ${describeError(error)}`,
+        );
       }
     }
     return live;
@@ -184,9 +224,20 @@ export class SharedRuntimeRegistry {
   /** A well-formed lease, or undefined when unreadable/malformed/vanished. */
   private readLease(file: string): LeaseRecord | undefined {
     try {
-      const value = JSON.parse(fs.readFileSync(file, 'utf8')) as LeaseRecord;
-      return typeof value?.pid === 'number' ? value : undefined;
-    } catch {
+      const checked = LeaseRecordSchema.safeParse(parseJsonValue(fs.readFileSync(file, 'utf8')));
+      if (!checked.success) {
+        log.warn(
+          `[SharedRuntimeRegistry] lease file ${file} did not parse: ${describeError(checked.error)}`,
+        );
+        return undefined;
+      }
+      return checked.data;
+    } catch (error) {
+      // Vanished mid-scan is the normal answer.
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
+      log.warn(
+        `[SharedRuntimeRegistry] could not read lease file ${file}: ${describeError(error)}`,
+      );
       return undefined;
     }
   }
@@ -251,8 +302,12 @@ function canonicalRuntimePath(value: string): string {
   let resolved = value;
   try {
     resolved = fs.realpathSync(value);
-  } catch {
+  } catch (error) {
     // Not on disk (yet) — fall back to lexical normalization.
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code !== 'ENOENT' && code !== 'ENOTDIR' && code !== 'EPERM') {
+      log.warn(`[SharedRuntimeRegistry] could not resolve ${value}: ${describeError(error)}`);
+    }
   }
   // Separators are folded BEFORE normalizing, and normalized with the posix
   // rules on every platform. Order matters: `path.normalize` on Linux/macOS

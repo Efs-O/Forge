@@ -141,7 +141,12 @@ export async function stopAllSlots(ctx: StopAllContext): Promise<void> {
       log.info(`[BackendPool] retained shared runtime: ${model}`);
       return;
     }
-    if (slot.starting) await slot.starting.catch(() => {});
+    // A start that failed nobody awaited must not stop us tearing the slot down;
+    // the error is reported here so it cannot vanish.
+    if (slot.starting)
+      await slot.starting.catch((error: unknown) =>
+        log.warn(`[BackendPool] the abandoned start failed: ${describeError(error)}`),
+      );
     await slot.backend.stop();
   });
   const ollamaStops = [...ctx.ollamaSlots.values()].map(async (backend) => {

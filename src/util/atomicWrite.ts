@@ -290,7 +290,11 @@ function discardTemporary(temporary: string): void {
   try {
     fs.rmSync(temporary, { force: true });
   } catch {
-    // Preserve the original write error; cleanup failure is non-destructive.
+    // Cannot matter: `force` already swallows a temp that is gone, so this is one
+    // Windows is still holding. It costs disk space, not correctness — the target
+    // was never touched, which is the whole point of the atomic write, and the
+    // write's own error still reaches the caller. This module is also bundled into
+    // the uninstall CLI, which has no `vscode` module and so no log channel.
   }
 }
 

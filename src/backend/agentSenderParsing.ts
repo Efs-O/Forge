@@ -1,5 +1,6 @@
 import { agentSenderSchema, type AgentSender } from '../agentMesh/links/chatAgentLinks';
 import { AgentRouteHttpError } from './agentRouteFields';
+import { parseJsonValue } from '../tools/jsonInput';
 
 /**
  * The shape of a plain bus sender name — `forge.sh say <name>`, and the `from`
@@ -24,7 +25,7 @@ export function parseOptionalAgentSender(raw: unknown): AgentSender | undefined 
   let value: unknown = raw;
   if (typeof raw === 'string') {
     try {
-      value = JSON.parse(raw) as unknown;
+      value = parseJsonValue(raw);
     } catch {
       throw new AgentRouteHttpError(400, 'sender must be a JSON {kind, sessionId} object');
     }

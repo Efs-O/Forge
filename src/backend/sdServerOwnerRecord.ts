@@ -4,6 +4,7 @@ import * as path from 'path';
 import { promisify } from 'util';
 import { writeFileAtomic } from '../util/atomicWrite';
 import { z } from 'zod';
+import { parseJsonValue } from '../tools/jsonInput';
 
 const execFileAsync = promisify(execFile);
 
@@ -57,7 +58,7 @@ export async function readSdServerRecord(
   }
   let value: unknown;
   try {
-    value = JSON.parse(contents);
+    value = parseJsonValue(contents);
   } catch (error) {
     warn(`Ignoring unreadable sd-server owner record "${recordPath}": ${errorMessage(error)}.`);
     return undefined;
@@ -127,7 +128,7 @@ export async function lookupWindowsProcess(pid: number): Promise<SdProcessIdenti
   }
   let value: unknown;
   try {
-    value = JSON.parse(output.trim());
+    value = parseJsonValue(output.trim());
   } catch (error) {
     throw new Error(
       `Get-CimInstance returned invalid process data for pid ${pid}: ${errorMessage(error)}.`,

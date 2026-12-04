@@ -19,6 +19,7 @@ function pruneStaleScratch(root: string): void {
   try {
     names = fs.readdirSync(root);
   } catch {
+    // Nothing to prune if the root cannot be listed; the caller still gets its folder.
     return;
   }
   for (const name of names) {
@@ -29,7 +30,11 @@ function pruneStaleScratch(root: string): void {
         fs.rmSync(full, { recursive: true, force: true });
       }
     } catch {
-      // Another window may have removed it between the stat and the unlink.
+      // Nothing to act on: another window may have removed the folder between the
+      // stat and the unlink, or be compiling inside it right now, and the next
+      // start's prune picks up whatever survives. This module sits in the
+      // `vscode:uninstall` bundle graph, which may not import the logger, so it
+      // stays quiet here.
     }
   }
 }
@@ -79,7 +84,11 @@ export function powershellScratch(
       try {
         fs.rmSync(dir, { recursive: true, force: true });
       } catch {
-        // Still locked, or already gone: the 24 h prune is the backstop.
+        // `force` already covers a folder that is gone; a lock left by a child that
+        // has not died yet is released by the 24 h prune. Either way the child is
+        // done and the caller has nothing to act on. This module sits in the
+        // `vscode:uninstall` bundle graph, which may not import the logger, so the
+        // rarer error is not reported either.
       }
     },
   };

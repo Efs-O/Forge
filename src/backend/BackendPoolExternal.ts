@@ -19,6 +19,7 @@ import {
 import type { PoolSlot } from './poolSlots';
 import { notifyModelServerReady } from './modelServerReady';
 import { getLogger } from '../util/logger';
+import { describeError } from '../util/describeError';
 
 const log = getLogger();
 
@@ -303,7 +304,12 @@ export async function releaseModelBackend(
         );
       }
       try {
-        if (slot.starting) await slot.starting.catch(() => {});
+        // A start that failed nobody awaited must not stop the unload; the error
+        // is reported here so it cannot vanish.
+        if (slot.starting)
+          await slot.starting.catch((error: unknown) =>
+            log.warn(`[BackendPool] the abandoned start failed: ${describeError(error)}`),
+          );
         await slot.backend.stop();
         ctx.freeSlot(key, slot);
         if (shared && runtimeKey) ctx.registry.removeOwner(runtimeKey);

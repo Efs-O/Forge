@@ -3,10 +3,13 @@ import * as os from 'os';
 import * as path from 'path';
 import { spawnSync } from 'child_process';
 import type { DiffHunk } from '../sidebar/messageBridge';
+import { getLogger } from './logger';
+import { describeError } from './describeError';
 export type { DiffHunk, DiffLine, DiffLineKind } from '../sidebar/messageBridge';
 
 const CONTEXT_SIZE = 3;
 const MAX_LINES = 500;
+const log = getLogger();
 
 /**
  * A file's lines. The newline that ends the last line does not start another:
@@ -142,15 +145,23 @@ function gitDiffLarge(before: string, after: string): DiffHunk[] | null {
   } finally {
     try {
       fs.unlinkSync(beforePath);
-    } catch {
+    } catch (error) {
       // Temp-file cleanup: the diff is already in hand, and the file may
       // already be gone or held by the git process that just read it.
+      const code = (error as NodeJS.ErrnoException).code;
+      if (code !== 'ENOENT' && code !== 'EBUSY' && code !== 'EPERM') {
+        log.warn(`[diff] could not remove temp file ${beforePath}: ${describeError(error)}`);
+      }
     }
     try {
       fs.unlinkSync(afterPath);
-    } catch {
+    } catch (error) {
       // Temp-file cleanup: the diff is already in hand, and the file may
       // already be gone or held by the git process that just read it.
+      const code = (error as NodeJS.ErrnoException).code;
+      if (code !== 'ENOENT' && code !== 'EBUSY' && code !== 'EPERM') {
+        log.warn(`[diff] could not remove temp file ${afterPath}: ${describeError(error)}`);
+      }
     }
   }
 }
