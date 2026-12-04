@@ -4,16 +4,17 @@ import {
   shouldSleepIfIdle,
   SLEEP_IF_IDLE_WINDOW_MS,
   WAKE_LEAD_MS,
-  type HoldChild,
 } from '../../src/system/PowerControl';
 
-interface FakeChild extends HoldChild {
+interface FakeChild {
+  stdin: { end(): void };
+  kill(): void;
   endCalled: boolean;
 }
 
 function makeFakeSpawner() {
   const children: FakeChild[] = [];
-  const spawner = (script: string): HoldChild => {
+  const spawner = (_script: string): FakeChild => {
     const child: FakeChild = {
       endCalled: false,
       stdin: {

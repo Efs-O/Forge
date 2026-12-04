@@ -1,29 +1,28 @@
 import * as vscode from 'vscode';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import { HiddenChatAlerts } from '../../src/sidebar/hiddenChatAlerts';
+import type { ToolApprovalSink } from '../../src/sidebar/approval/toolApprovalEvents';
+import type { UserQuestionSink } from '../../src/sidebar/UserQuestionService';
 
 afterEach(() => vi.restoreAllMocks());
 
+const approvalEvent = (conversationId?: string) => ({
+  id: 'approval-1',
+  toolName: 'read_file',
+  detail: 'Read src/index.ts',
+  dangerous: false,
+  conversationId,
+});
+const questionEvent = (conversationId?: string) => ({
+  id: 'question-1',
+  prompt: 'Continue?',
+  specs: [],
+  conversationId,
+});
+
 function fixture(onFinished?: NonNullable<ReturnType<typeof makeEvents>['onGenerationFinished']>) {
-  let approval:
-    | {
-        requested: (event: { conversationId?: string }) => void;
-        resolved: (event: { conversationId?: string }) => void;
-        waitingForOwner?: (event: {
-          id: string;
-          toolName: string;
-          detail: string;
-          dangerous: boolean;
-          conversationId?: string;
-        }) => void;
-      }
-    | undefined;
-  let question:
-    | {
-        asked: (event: { conversationId?: string }) => void;
-        answered: (event: { conversationId?: string }) => void;
-      }
-    | undefined;
+  let approval: ToolApprovalSink | undefined;
+  let question: UserQuestionSink | undefined;
   const events: {
     onGenerationStarted?: (model: string | null, id?: string) => void;
     onGenerationFinished?: (
@@ -89,11 +88,16 @@ describe('HiddenChatAlerts', () => {
   it('alerts for hidden approvals and questions, then allows a later request after resolution', () => {
     const state = fixture();
     const toast = vi.spyOn(vscode.window, 'showInformationMessage').mockResolvedValue(undefined);
-    state.approval().requested({ conversationId: 'background' });
-    state.approval().requested({ conversationId: 'background' });
+    state.approval().requested(approvalEvent('background'));
+    state.approval().requested(approvalEvent('background'));
     expect(toast).toHaveBeenCalledOnce();
-    state.approval().resolved({ conversationId: 'background' });
-    state.question().asked({ conversationId: 'background' });
+    state.approval().resolved({
+      ...approvalEvent('background'),
+      approved: false,
+      decision: 'decline',
+      reason: 'resolved',
+    });
+    state.question().asked(questionEvent('background'));
     expect(toast).toHaveBeenCalledTimes(2);
     state.alerts.dispose();
   });
@@ -106,7 +110,7 @@ describe('HiddenChatAlerts', () => {
     now.mockReturnValue(70_000);
     state.events.onGenerationFinished?.('model', 'background', undefined, 'completed');
     state.events.onTurnFailed?.('background', 'backend stopped');
-    state.approval().requested({ conversationId: 'background' });
+    state.approval().requested(approvalEvent('background'));
     expect(toast).toHaveBeenCalledTimes(3);
     state.alerts.dispose();
   });
@@ -132,10 +136,10 @@ describe('HiddenChatAlerts', () => {
   it('alerts for the active visible chat while the window itself is not focused', () => {
     const state = fixture();
     const toast = vi.spyOn(vscode.window, 'showInformationMessage').mockResolvedValue(undefined);
-    state.approval().requested({ conversationId: 'visible' });
+    state.approval().requested(approvalEvent('visible'));
     expect(toast).not.toHaveBeenCalled();
     state.setFocused(false);
-    state.approval().requested({ conversationId: 'visible' });
+    state.approval().requested(approvalEvent('visible'));
     expect(toast).toHaveBeenCalledOnce();
     state.alerts.dispose();
   });
@@ -165,7 +169,7 @@ describe('HiddenChatAlerts', () => {
     const state = fixture();
     vi.spyOn(vscode.window, 'showInformationMessage').mockResolvedValue(undefined);
     const command = vi.spyOn(vscode.commands, 'executeCommand').mockResolvedValue(undefined);
-    state.approval().requested({ conversationId: 'background' });
+    state.approval().requested(approvalEvent('background'));
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(command).toHaveBeenCalledWith('workbench.view.extension.forge-sidebar');
     expect(state.switchChat).toHaveBeenCalledWith('background');
@@ -175,10 +179,10 @@ describe('HiddenChatAlerts', () => {
   it('suppresses the active visible chat and alerts when that same view is hidden', () => {
     const state = fixture();
     const toast = vi.spyOn(vscode.window, 'showInformationMessage').mockResolvedValue(undefined);
-    state.approval().requested({ conversationId: 'visible' });
+    state.approval().requested(approvalEvent('visible'));
     expect(toast).not.toHaveBeenCalled();
     state.setVisible(false);
-    state.question().asked({ conversationId: 'visible' });
+    state.question().asked(questionEvent('visible'));
     expect(toast).toHaveBeenCalledOnce();
     state.alerts.dispose();
   });
@@ -186,9 +190,12 @@ describe('HiddenChatAlerts', () => {
   it('clears an alert when its chat is seen, and offers Open chat for attributed alerts', async () => {
     const state = fixture();
     state.setVisible(false);
-    const toast = vi.spyOn(vscode.window, 'showInformationMessage').mockResolvedValue('Open chat');
+    const toast = vi.spyOn(vscode.window, 'showInformationMessage') as MockInstance<
+      (message: string, ...items: string[]) => Thenable<string | undefined>
+    >;
+    toast.mockResolvedValue('Open chat');
     const command = vi.spyOn(vscode.commands, 'executeCommand').mockResolvedValue(undefined);
-    state.approval().requested({ conversationId: 'background' });
+    state.approval().requested(approvalEvent('background'));
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(command).toHaveBeenCalledWith('workbench.view.extension.forge-sidebar');
     expect(state.switchChat).toHaveBeenCalledWith('background');
@@ -196,7 +203,7 @@ describe('HiddenChatAlerts', () => {
     state.setActive('background');
     state.alerts.seen();
     state.setVisible(false);
-    state.approval().requested({ conversationId: 'background' });
+    state.approval().requested(approvalEvent('background'));
     expect(toast).toHaveBeenCalledTimes(2);
     state.alerts.dispose();
   });
@@ -212,7 +219,7 @@ describe('HiddenChatAlerts', () => {
   it('names the chat in the alert, and falls back when the title is unknown', () => {
     const state = fixture();
     const toast = vi.spyOn(vscode.window, 'showInformationMessage').mockResolvedValue(undefined);
-    state.approval().requested({ conversationId: 'background' });
+    state.approval().requested(approvalEvent('background'));
     state.events.onTurnFailed?.('gone', 'backend stopped');
     expect(toast.mock.calls[0]?.[0]).toBe(
       'Forge chat "Fix the lease" is waiting for tool approval.',
@@ -226,7 +233,10 @@ describe('HiddenChatAlerts', () => {
    *  with a Show button, not another "waiting for approval" toast. */
   it('warns with Show when only the owner can answer a hidden card', async () => {
     const state = fixture();
-    const warn = vi.spyOn(vscode.window, 'showWarningMessage').mockResolvedValue('Show');
+    const warn = vi.spyOn(vscode.window, 'showWarningMessage') as MockInstance<
+      (message: string, ...items: string[]) => Thenable<string | undefined>
+    >;
+    warn.mockResolvedValue('Show');
     const toast = vi.spyOn(vscode.window, 'showInformationMessage').mockResolvedValue(undefined);
     const command = vi.spyOn(vscode.commands, 'executeCommand').mockResolvedValue(undefined);
     state
@@ -269,7 +279,7 @@ describe('HiddenChatAlerts', () => {
   it('alerts on an unattributed question without offering Open chat', () => {
     const state = fixture();
     const toast = vi.spyOn(vscode.window, 'showInformationMessage').mockResolvedValue(undefined);
-    state.question().asked({});
+    state.question().asked(questionEvent());
     expect(toast).toHaveBeenCalledWith('Forge is waiting for your answer.');
     state.alerts.dispose();
   });
@@ -277,7 +287,7 @@ describe('HiddenChatAlerts', () => {
   it('alerts for an unattributed approval without offering Open chat', () => {
     const state = fixture();
     const toast = vi.spyOn(vscode.window, 'showInformationMessage').mockResolvedValue(undefined);
-    state.approval().requested({});
+    state.approval().requested(approvalEvent());
     expect(toast).toHaveBeenCalledOnce();
     expect(toast.mock.calls[0]?.[0]).toMatch(/waiting/i);
     expect(toast.mock.calls[0]?.[1]).toBeUndefined();

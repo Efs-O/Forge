@@ -68,7 +68,7 @@ describe('parseConversationBody', () => {
   });
 
   it('refuses a body missing its id, and one that is not an object', () => {
-    const noId = parseConversationBody(body({ compaction: BAD_COMPACTION }));
+    const noId = body({ compaction: BAD_COMPACTION });
     delete noId['id'];
     expect(parseConversationBody(noId).ok).toBe(false);
     expect(parseConversationBody('not an object').ok).toBe(false);

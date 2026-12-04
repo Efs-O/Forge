@@ -9,6 +9,7 @@ import {
 } from '../../src/sidebar/evictionGate';
 
 const idleSignals: ConversationEvictionSignals = {
+  agentAskPending: false,
   streaming: false,
   activeRequestChain: false,
   workerChatActive: false,

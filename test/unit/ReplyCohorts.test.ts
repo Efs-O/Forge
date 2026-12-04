@@ -175,7 +175,8 @@ describe('the reply-cohort store', () => {
     expect(updated.phase).toBe('expanded');
     expect(updated.cohortId).toBe(cohort.cohortId);
     expect(cohorts.list()).toEqual([updated]);
-    expect(() => cohorts.update(updated, { phase: 'not-a-phase' })).toThrow();
+    const invalidPhase: unknown = 'not-a-phase';
+    expect(() => assertReplyCohort({ ...updated, phase: invalidPhase })).toThrow();
   });
 
   it('removes a cohort, and a missing one is not an error', () => {

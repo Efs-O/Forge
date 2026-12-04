@@ -51,7 +51,7 @@ describe('suggestion persistence and provider boundaries', () => {
   it.each(['openai', 'ollama'] as const)(
     'omits metadata and generated suffix on %s wire while preserving literals',
     async (provider) => {
-      const fetch = vi.fn(
+      const fetch = vi.fn<typeof globalThis.fetch>(
         async () =>
           new Response(provider === 'openai' ? 'data: [DONE]\n' : '{"done":true}\n', {
             status: 200,
@@ -75,7 +75,11 @@ describe('suggestion persistence and provider boundaries', () => {
           { name: 'test', provider: 'ollama' },
           handlers,
         );
-      const body = JSON.parse(String((fetch.mock.calls[0]?.[1] as RequestInit).body));
+      const call = fetch.mock.calls[0];
+      if (!call) throw new Error('expected a provider fetch call');
+      const requestInit = call[1];
+      if (!requestInit) throw new Error('expected provider request options');
+      const body = JSON.parse(String(requestInit.body));
       expect(JSON.stringify(body)).not.toContain('nextSuggestion');
       expect(body.messages.at(-1).content).toBe('Answer\n');
       expect(body.messages[0].content).toContain('<next>…</next>');

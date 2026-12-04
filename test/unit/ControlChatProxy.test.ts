@@ -146,7 +146,7 @@ describe('buildControlChatProxy', () => {
       }) as ForgeConfig;
     const proxy = buildControlChatProxy(cfg, secrets);
     await proxy({ model: 'router@worker', messages: [{ role: 'user', content: 'hi' }] });
-    const request = streamMock.mock.calls[0][1] as Record<string, unknown>;
+    const request = streamMock.mock.calls[0][1];
     expect(request.temperature).toBe(0.2);
     expect(request).not.toHaveProperty('chat_template_kwargs');
   });

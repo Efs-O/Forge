@@ -34,6 +34,7 @@ import {
 } from '../../src/backend/BackendPoolExternal';
 import { SharedRuntimeRegistry } from '../../src/backend/SharedRuntimeRegistry';
 import type { ForgeConfig } from '../../src/config/types';
+import { testConfig } from '../support/configFixture';
 
 vi.mock('vscode', () => ({
   window: {
@@ -119,7 +120,7 @@ describe('the engine schema owns gpus, and a model entry may not carry it', () =
 /** One config for the resolver and lookup tests: three managed models on three
  *  engines, two of which name their cards and one of which does not. */
 function gpuConfig(): ForgeConfig {
-  return {
+  return testConfig({
     models: [
       {
         name: 'strata-prod',
@@ -147,7 +148,7 @@ function gpuConfig(): ForgeConfig {
     },
     active_model: 'strata-prod',
     llama_server: { port: 9100 },
-  } as ForgeConfig;
+  });
 }
 
 describe('the engine supplies gpus to the resolved model', () => {

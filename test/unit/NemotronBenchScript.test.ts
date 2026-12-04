@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { createBenchmarkToolHost } from '../../src/benchmark/toolHost';
-import { greekMessages, greekSystemInfo, options, scenarios } from '../../scripts/nemotron-bench.mjs';
+import { greekMessages, greekSystemInfo, options } from '../../scripts/nemotron-bench.mjs';
 import { listenLoopback } from '../support/listenLoopback';
 
 const script = resolve(process.cwd(), 'scripts', 'nemotron-bench.mjs');
@@ -185,7 +185,7 @@ describe('nemotron benchmark script', () => {
   // looks like a model problem is the expensive kind of bug. This is the check
   // that would have caught it — every name and every argument is validated
   // against the schemas the host actually offers.
-  it('names only tools the benchmark host offers, with arguments it accepts', () => {
+  it('names only tools the benchmark host offers, with arguments it accepts', async () => {
     const workspace = mkdtempSync(resolve(tmpdir(), 'forge-nemotron-host-test-'));
     try {
       const offered = new Map(
@@ -217,6 +217,7 @@ describe('nemotron benchmark script', () => {
           }
         }
       };
+      const { scenarios } = await import(resolve(process.cwd(), 'scripts', 'nemotron-bench.mjs'));
       for (const test of scenarios()) {
         // The arguments live inside the prompt the scenario builds: that JSON is
         // what the model is told to send, so it is what has to be valid for the

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ExfilTaintStore } from '../../src/tools/exfilTaint';
+import { ExfilTaintStore, type UntrustedFlagConversation } from '../../src/tools/exfilTaint';
 import { findConstructionSites } from '../support/sourceConstructionSites';
 
 describe('ExfilTaintStore', () => {
@@ -21,7 +21,7 @@ describe('ExfilTaintStore', () => {
       get: (name: string) => (name === 'web_fetch' ? { untrustedResult: true } : undefined),
     };
     const persisted = { id: 'persisted', messages: [], untrusted_since_ms: 20 };
-    const recovered = {
+    const recovered: UntrustedFlagConversation = {
       id: 'recovered',
       messages: [{ role: 'tool', name: 'web_fetch', content: 'page', createdAt: 12 }],
     };
@@ -35,8 +35,8 @@ describe('ExfilTaintStore', () => {
 
   it('clears in-memory and persisted taint together, while eviction leaves the stamp', () => {
     const store = new ExfilTaintStore();
-    const cleared = { id: 'cleared', messages: [], untrusted_since_ms: 9 };
-    const evicted = { id: 'evicted', messages: [], untrusted_since_ms: 10 };
+    const cleared: UntrustedFlagConversation = { id: 'cleared', messages: [], untrusted_since_ms: 9 };
+    const evicted: UntrustedFlagConversation = { id: 'evicted', messages: [], untrusted_since_ms: 10 };
     store.markConversationReadSecret(cleared.id);
     store.markConversationReadUntrusted(cleared.id, 9);
     store.markConversationReadSecret(evicted.id);
@@ -53,7 +53,7 @@ describe('ExfilTaintStore', () => {
 
   it('writes one earliest timestamp to both live state and the conversation', () => {
     const store = new ExfilTaintStore();
-    const conversation = { id: 'chat-a', messages: [], untrusted_since_ms: 10 };
+    const conversation: UntrustedFlagConversation = { id: 'chat-a', messages: [], untrusted_since_ms: 10 };
 
     store.markConversationReadUntrusted('chat-a', 20, conversation);
 
