@@ -125,7 +125,10 @@ function setup(
   return { asker, sidebar, checkpoints, deliver, onPendingChanged };
 }
 
-const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+// A macrotask boundary instead of a 0 ms timer: these flushes let an accepted
+// ask's promise chain run down, and Node drains every pending microtask before
+// the next macrotask, so nothing here needs the clock.
+const flush = () => new Promise((resolve) => setImmediate(resolve));
 const waitForRun = (signal: AbortSignal) =>
   vi.waitFor(() => expect(runs.some((run) => run.signal === signal)).toBe(true));
 const runFor = (signal: AbortSignal) => runs.find((run) => run.signal === signal)!;

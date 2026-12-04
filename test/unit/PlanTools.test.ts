@@ -289,9 +289,10 @@ describe('plan persistence', () => {
     // added to only one is silently dropped from archived chats.
     const store: Record<string, unknown> = {};
     const memento = makeMemento(store);
-    // void: no assertion reads this promise; the awaited wait below settles the write.
-    void saveSidebarSession(memento, session({ items: ITEMS, updatedAt: 1234 }));
-    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    // Awaiting the save settles the write: `persistMemento` chains every
+    // memento write on one tail and `saveSidebarSession` awaits that chain, so
+    // there is no clock guess left here.
+    await saveSidebarSession(memento, session({ items: ITEMS, updatedAt: 1234 }));
 
     const loaded = loadSidebarSession(memento);
     expect(loaded.conversations[0]?.plan).toEqual({ items: ITEMS, updatedAt: 1234 });

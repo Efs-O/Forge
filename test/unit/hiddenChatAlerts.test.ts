@@ -159,7 +159,10 @@ describe('HiddenChatAlerts', () => {
     vi.spyOn(vscode.window, 'showInformationMessage').mockResolvedValue(undefined);
     const command = vi.spyOn(vscode.commands, 'executeCommand').mockResolvedValue(undefined);
     state.approval().requested(approvalEvent('background'));
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    // Drain instead of a sleep: `reveal()` posts the sidebar command and then
+    // switches the chat on that promise chain, and Node runs every pending
+    // microtask before the next macrotask, so this settles both.
+    await new Promise((resolve) => setImmediate(resolve));
     expect(command).toHaveBeenCalledWith('workbench.view.extension.forge-sidebar');
     expect(state.switchChat).toHaveBeenCalledWith('background');
     state.alerts.dispose();
@@ -185,7 +188,9 @@ describe('HiddenChatAlerts', () => {
     toast.mockResolvedValue('Open chat');
     const command = vi.spyOn(vscode.commands, 'executeCommand').mockResolvedValue(undefined);
     state.approval().requested(approvalEvent('background'));
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    // Drain instead of a sleep: the reveal chain (sidebar command, then the
+    // chat switch) is all microtasks.
+    await new Promise((resolve) => setImmediate(resolve));
     expect(command).toHaveBeenCalledWith('workbench.view.extension.forge-sidebar');
     expect(state.switchChat).toHaveBeenCalledWith('background');
     state.setVisible(true);
@@ -240,7 +245,9 @@ describe('HiddenChatAlerts', () => {
       'Show',
     );
     expect(toast).not.toHaveBeenCalled();
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    // Drain instead of a sleep: the "Show" handler's reveal is a promise chain,
+    // and no timers sit between the warning and the chat switch.
+    await new Promise((resolve) => setImmediate(resolve));
     expect(command).toHaveBeenCalledWith('workbench.view.extension.forge-sidebar');
     expect(state.switchChat).toHaveBeenCalledWith('background');
     state.alerts.dispose();

@@ -14,7 +14,9 @@ describe('new-chat prologue lock', () => {
     const order: string[] = [];
     const slow = inNewChatPrologueLock(async () => {
       order.push('first:read');
-      await new Promise((resolve) => setTimeout(resolve, 20));
+      // A macrotask boundary instead of a 20 ms sleep: the body only has to be
+      // asynchronous, so the second prologue queues behind it.
+      await new Promise((resolve) => setImmediate(resolve));
       order.push('first:pin');
       return 'first';
     });

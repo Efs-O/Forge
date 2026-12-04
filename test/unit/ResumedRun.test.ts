@@ -96,6 +96,9 @@ async function waitForReconciliation(
   logged: string[],
 ): Promise<void> {
   try {
+    // real fs: the reconciliation writes through `JobStore`, whose atomic write
+    // can be held by another process, so its landing is read with a bounded
+    // poll rather than a guessed sleep.
     const deadline = Date.now() + RECONCILE_WAIT_MS;
     for (;;) {
       const patched = patchSpy.mock.results.some((result) => result.type === 'return');
@@ -617,7 +620,11 @@ describe('withResumedRunReconciliation — the post-turn wiring', () => {
           finishReason: 'stop',
         },
       );
-      await sleep(50);
+      // awaited event: the reconciliation is fire-and-forget, so wait for the
+      // run row it writes rather than sleeping a guessed 50 ms.
+      await vi.waitFor(async () => expect(await store.readRuns(JOB_ID)).toHaveLength(1), {
+        timeout: 2_000,
+      });
     } finally {
       marker.dispose();
     }
@@ -640,10 +647,10 @@ describe('withResumedRunReconciliation — the post-turn wiring', () => {
     );
     expect(action).toBe(CONTINUE);
     expect(calls).toHaveLength(1);
-    // The reconciliation is fire-and-forget: give its failed read time to land,
-    // then check it was logged rather than thrown into the turn.
-    await sleep(50);
-    expect(spy).toHaveBeenCalled();
+    // The reconciliation is fire-and-forget: wait for its failed read to be
+    // logged rather than sleeping a guessed 50 ms, then check it was logged
+    // rather than thrown into the turn.
+    await vi.waitFor(() => expect(spy).toHaveBeenCalled(), { timeout: 2_000 });
   });
 });
 

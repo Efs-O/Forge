@@ -8,7 +8,7 @@
  * `max_simultaneous_models: 1` loading any other model failed with a message
  * blaming delegation, which was not involved.
  */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 vi.mock('vscode', () => ({
   window: {
@@ -98,8 +98,10 @@ function makeConfig(maxModels: number): ForgeConfig {
 const turnPinsOf = (pool: BackendPool): Map<string, number> =>
   (pool as unknown as { turnPins: Map<string, number> }).turnPins;
 
-/** Let every already-scheduled promise callback run. */
-const flush = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
+/** Drain: run every already-scheduled promise callback. A macrotask boundary
+ *  instead of a 0 ms timer — Node finishes all pending microtasks before the
+ *  next macrotask, which is exactly "already-scheduled callbacks have run". */
+const flush = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
 
 function fakeConv(): ConversationRuntime {
   return { id: 'conv-1', updatedAt: Date.now() } as ConversationRuntime;
@@ -218,6 +220,8 @@ describe('runLocalProviderTurn turn-lease release', () => {
     harness.pending.length = 0;
     harness.events.length = 0;
   });
+  // Two tests below run on fake timers; the clock goes back for all of them.
+  afterEach(() => vi.useRealTimers());
 
   it('releases the lease when Stop lands during backend start', async () => {
     const pool = countingPool();
@@ -301,7 +305,12 @@ describe('runLocalProviderTurn turn-lease release', () => {
 
     const turn = runTurn(h.ctx, ctrl, (message) => posted.push(message));
     await questionWaiting;
-    await new Promise((resolve) => setTimeout(resolve, 600));
+    // absence: nothing may post while the turn waits on the answer, and an
+    // absence has no event to await. The resume loop's own 250 ms retries and
+    // its 500 ms notice timer are the work this window covers, so the test runs
+    // on fake timers and spends 600 ms of virtual clock instead of real ones.
+    vi.useFakeTimers();
+    await vi.advanceTimersByTimeAsync(600);
     expect(posted.some((message) => message.type === 'backendStarting')).toBe(false);
     expect((pool as unknown as { releases: number }).releases).toBe(1);
     expect(h.acquires).toBe(1);
@@ -358,7 +367,11 @@ describe('runLocalProviderTurn turn-lease release', () => {
 
     const turn = runTurn(h.ctx, ctrl, (message) => posted.push(message));
     await blocked;
-    await new Promise((resolve) => setTimeout(resolve, 600));
+    // The waiting notice is the code's own 500 ms timer (`RESUME_NOTICE_MS` in
+    // `providerQuestionWait`), so the clock is fake and this is 600 ms of
+    // virtual time: the notice fires, and the 250 ms retries run with it.
+    vi.useFakeTimers();
+    await vi.advanceTimersByTimeAsync(600);
 
     expect(answerSaved).toBe(true);
     expect(answerValue).toBeUndefined();
@@ -373,6 +386,9 @@ describe('runLocalProviderTurn turn-lease release', () => {
     ).toBe(true);
 
     allowResume = true;
+    // The resume loop is parked on its own 250 ms retry timer, so the virtual
+    // clock has to move again before the turn can finish.
+    await vi.advanceTimersByTimeAsync(600);
     await expect(turn).resolves.toMatchObject({ kind: 'completed' });
 
     expect(answerValue).toBe('Q1 multi');

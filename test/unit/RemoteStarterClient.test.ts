@@ -174,6 +174,9 @@ describe('RemoteStarterClient', () => {
     const client = clientFor(config);
 
     await client.ensure(modelOf(config));
+    // real socket: the fake starter answers over a real listener, and the lease
+    // expiring is a clock condition with no event to await — this window is the
+    // bound that the 1 ms lease is now past.
     await new Promise((resolve) => setTimeout(resolve, 20));
     await client.ensure(modelOf(config));
     expect(seen).toHaveLength(2);
@@ -190,11 +193,15 @@ describe('RemoteStarterClient', () => {
 
     await client.ensure(modelOf(config));
     expect(seen).toHaveLength(1);
-    await new Promise((resolve) => setTimeout(resolve, 1_400));
-    expect(seen).toHaveLength(2); // renewed: a long turn must not outlive its lease
+    // awaited event: the renewal is a real POST to the fake starter, due 1 s
+    // into the 3 s lease, so wait for the second request to land rather than
+    // sleeping past the deadline.
+    await vi.waitFor(() => expect(seen).toHaveLength(2), { timeout: 5_000 }); // renewed: a long turn must not outlive its lease
 
     active = false;
     const beforeIdle = seen.length;
+    // absence: an idle laptop must start no renewal, and an absence has no
+    // event to await — the window must outlast the 1 s renewal deadline.
     await new Promise((resolve) => setTimeout(resolve, 1_400));
     expect(seen.length).toBe(beforeIdle); // no renewals for a laptop that has stopped working
   });

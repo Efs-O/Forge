@@ -29,8 +29,13 @@ function status(inFlight: number, capacity = 2, model = 'iq2_xs'): Response {
   );
 }
 
+/** A macrotask boundary instead of a 0 ms timer: the hint is decided on the
+ *  status request's promise chain (`startStrataBusyWarning` schedules no timers
+ *  of its own), and Node drains every pending microtask before the next
+ *  macrotask, so this proves an absent hint instead of guessing how long it
+ *  needs. */
 function settleWarning(): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, 0));
+  return new Promise((resolve) => setImmediate(resolve));
 }
 
 /** A chat's engine, as the turn services answer it: undefined when its model

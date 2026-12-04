@@ -55,8 +55,11 @@ describe('ensureOllamaReady cancellation', () => {
     const ctrl = new AbortController();
     const startedAt = Date.now();
     const pending = ensureOllamaReady('http://127.0.0.1:11434', ctrl.signal);
-    // Let the first candidate spawn and start its 15 s health wait.
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    // awaited event: the first health probe is the moment the candidate's wait
+    // has begun, so wait for that call rather than sleeping 20 ms and hoping.
+    await vi.waitFor(() => expect(vi.mocked(globalThis.fetch)).toHaveBeenCalled(), {
+      timeout: 2_000,
+    });
     ctrl.abort();
 
     await expect(pending).rejects.toThrow(/cancelled/i);
@@ -73,7 +76,11 @@ describe('ensureOllamaReady cancellation', () => {
     const pending = ensureOllamaReady('http://127.0.0.1:11434', ctrl.signal, {
       auto_start: false,
     });
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    // awaited event: as above — the first probe means the final wait is running,
+    // and the abort then lands inside it.
+    await vi.waitFor(() => expect(vi.mocked(globalThis.fetch)).toHaveBeenCalled(), {
+      timeout: 2_000,
+    });
     ctrl.abort();
 
     await expect(pending).rejects.toThrow(/cancelled/i);

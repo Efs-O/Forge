@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   remoteTurnsInFlight,
   waitForRemoteTurnsToEnd,
@@ -62,16 +62,23 @@ describe('which turns a config reload must wait for', () => {
 });
 
 describe('the deferred reload wait', () => {
+  // The wait below polls on its own `pollMs` timer, so these tests run on a
+  // fake clock and advance it instead of sleeping.
+  afterEach(() => vi.useRealTimers());
+
   it('returns idle once nothing is in flight', async () => {
     let inFlight = ['c1'];
+    vi.useFakeTimers();
     const wait = waitForRemoteTurnsToEnd({
       inFlight: () => inFlight,
       superseded: () => false,
       signal: new AbortController().signal,
       pollMs: 10,
     });
-    await new Promise((resolve) => setTimeout(resolve, 5));
+    // One poll still sees the chat in flight; the next one sees none.
+    await vi.advanceTimersByTimeAsync(10);
     inFlight = [];
+    await vi.advanceTimersByTimeAsync(10);
     await expect(wait).resolves.toBe('idle');
   });
 
@@ -92,15 +99,24 @@ describe('the deferred reload wait', () => {
   it('keeps waiting while the count still names this ask', async () => {
     const asks = 1;
     let inFlight = ['c1'];
+    vi.useFakeTimers();
     const wait = waitForRemoteTurnsToEnd({
       inFlight: () => inFlight,
       superseded: () => asks !== 1,
       signal: new AbortController().signal,
       pollMs: 10,
     });
-    await new Promise((resolve) => setTimeout(resolve, 30));
+    let settled: string | undefined;
+    void wait.then((outcome) => {
+      settled = outcome;
+    });
+    // Three polls, and the wait has not returned: the count still names this
+    // ask, so nothing here may end it.
+    await vi.advanceTimersByTimeAsync(30);
+    expect(settled).toBeUndefined();
     expect(asks).toBe(1);
     inFlight = [];
+    await vi.advanceTimersByTimeAsync(10);
     await expect(wait).resolves.toBe('idle');
   });
 

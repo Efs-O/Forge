@@ -208,11 +208,13 @@ async function bodyOf(reply: MediaReply): Promise<Record<string, unknown>> {
 }
 
 async function until(read: () => Promise<boolean>, what = 'the job to settle'): Promise<void> {
-  for (let attempt = 0; attempt < 400; attempt += 1) {
-    if (await read()) return;
-    await new Promise((resolve) => setTimeout(resolve, 10));
+  // real process: the job runs as a real child, so this is a deadline poll on
+  // its observable state, bounded at the same 4 s the hand-written loop gave it.
+  try {
+    await vi.waitFor(async () => expect(await read()).toBe(true), { timeout: 4_000 });
+  } catch (error) {
+    throw new Error(`timed out waiting for ${what}`, { cause: error });
   }
-  throw new Error(`timed out waiting for ${what}`);
 }
 
 async function stateOf(runner: RemoteMediaJobs, id: string): Promise<Record<string, unknown>> {

@@ -281,9 +281,10 @@ describe('queue drain status bubble', () => {
       async () => true,
       async (progress) => {
         progress.handle({ conversationId: 'c1', kind: 'commentary', text: 'Reading the file…' });
-        // Long enough for the edit throttle to fire, so the words the owner is
-        // reading are really on screen before the turn ends.
-        await new Promise((resolve) => setTimeout(resolve, 30));
+        // The edit throttle is the rig's `editIntervalMs: 0` timer, so the flush
+        // has to go through the timer phase: a `setImmediate` would run before
+        // that 0 ms timer and the edit would never land.
+        await new Promise((resolve) => setTimeout(resolve, 0));
       },
     );
 
@@ -305,7 +306,9 @@ describe('queue drain status bubble', () => {
       async () => true,
       async (progress) => {
         progress.handle({ conversationId: 'c1', kind: 'commentary', text: finalText });
-        await new Promise((resolve) => setTimeout(resolve, 30));
+        // Same as above: the rig's throttle is a 0 ms timer, so the flush waits
+        // on the timer phase rather than a guessed 30 ms.
+        await new Promise((resolve) => setTimeout(resolve, 0));
       },
     );
 

@@ -810,14 +810,16 @@ describe('active conversation pointer', () => {
     const session = createDefaultSession();
     const second = { ...session.conversations[0]!, id: 'second', messages: [] };
     session.conversations.push(second);
-    // void: no assertion reads this promise; the save's synchronous effect is what is checked.
-    void saveSidebarSession(memento, session);
+    // The save is deliberately left in flight: the pointer write below is the
+    // interleaving this test is about. Awaiting the returned promise settles
+    // both writes instead of guessing how long the chain needs.
+    const saving = saveSidebarSession(memento, session);
 
     // A tab switch writes only this - the 16 MB blob beside it still names the
     // conversation that was active before the switch.
     saveActiveConversationId(memento, 'second');
 
-    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    await saving;
 
     expect(loadSidebarSession(memento).activeConversationId).toBe('second');
   });
@@ -833,11 +835,12 @@ describe('active conversation pointer', () => {
     } as unknown as Memento;
 
     const session = createDefaultSession();
-    // void: no assertion reads this promise; the save's synchronous effect is what is checked.
-    void saveSidebarSession(memento, session);
+    // Same as above: the save stays in flight across the pointer write, and
+    // awaiting its promise settles both.
+    const saving = saveSidebarSession(memento, session);
     saveActiveConversationId(memento, 'closed-since');
 
-    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    await saving;
 
     expect(loadSidebarSession(memento).activeConversationId).toBe(session.conversations[0]!.id);
   });

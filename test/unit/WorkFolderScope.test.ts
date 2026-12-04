@@ -40,7 +40,9 @@ describe('per-conversation work-folder scope', () => {
     const workB = path.resolve('work-b');
     const observe = (folder: string) =>
       runInWorkFolder(folder, async () => {
-        await new Promise<void>((resolve) => setTimeout(resolve, 0));
+        // A macrotask boundary instead of a 0 ms timer: crossing one is the
+        // point of this test, and `setImmediate` spends no clock time.
+        await new Promise<void>((resolve) => setImmediate(resolve));
         await Promise.resolve();
         return currentWorkFolder();
       });

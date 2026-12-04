@@ -180,9 +180,13 @@ describe('WhisperServerProcess', () => {
       fixtureOptions({ ...lifecycle, idleTimeoutMs: 15, terminateFn }),
     );
     let release: (() => void) | undefined;
+    // fake timers: the idle stop is the code's own timer (`idleTimeoutMs`), so
+    // the clock here is virtual and the window past it costs nothing.
+    vi.useFakeTimers();
     const active = process.withActivity(() => new Promise<void>((resolve) => (release = resolve)));
     await vi.waitFor(() => expect(release).toBeTypeOf('function'));
-    await new Promise((resolve) => setTimeout(resolve, 25));
+    // Past the idle window, with the activity still in flight.
+    await vi.advanceTimersByTimeAsync(25);
     expect(terminateFn).not.toHaveBeenCalled();
     release?.();
     await active;

@@ -52,7 +52,10 @@ describe('TerminalCommandTracker user commands', () => {
       const execution = execution2(command, output);
       sendStart(terminal, execution);
       sendEnd(terminal, execution, exitCode);
-      await new Promise((resolve) => setTimeout(resolve, 0));
+      // A macrotask boundary instead of a 0 ms timer: the tracker schedules no
+      // timers, so draining the pending microtasks is all "the reader has
+      // finished" means here.
+      await new Promise((resolve) => setImmediate(resolve));
     };
     /** Flip the setting without telling the tracker about it. */
     const setFlag = (value: boolean) => {
@@ -198,7 +201,9 @@ describe('TerminalCommandTracker user commands', () => {
     setEnabled(false);
     release();
     sendEnd(terminal, execution, 0);
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    // A macrotask boundary instead of a 0 ms timer: the cancelled reader has to
+    // have run down before the next assertion, and no timer is involved.
+    await new Promise((resolve) => setImmediate(resolve));
 
     setEnabled(true);
     expect(tracker.recentUserCommands()).toEqual([]);

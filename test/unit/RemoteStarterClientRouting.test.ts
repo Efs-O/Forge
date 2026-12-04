@@ -17,7 +17,7 @@
  * for the tailnet) and nothing connects to them: the fake answers in memory, so
  * no real machine on any network can be mistaken for the desktop.
  */
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
 import { RemoteStarterClient } from '../../src/llm/RemoteStarterClient';
 import type { ForgeConfig, ModelConfig } from '../../src/config/types';
 
@@ -362,7 +362,15 @@ describe('RemoteStarterClient autoswitch', () => {
       leaseTtlMs: 3_000, // renews a third of its life later, so this waits 1 s
     });
     await client.ensure(modelOf(entry)); // lease earned through HOME
-    await new Promise((resolve) => setTimeout(resolve, 1_400));
+    // awaited event: the heartbeat is a real POST, due a third of the way into
+    // the 3 s lease, so wait for the second ensure to arrive instead of
+    // sleeping past its deadline.
+    await vi.waitFor(
+      () => expect(calls.filter((call) => call.endsWith('/ensure'))).toHaveLength(2),
+      {
+        timeout: 5_000,
+      },
+    );
     // The heartbeat went to HOME, the address the lease was earned through, and
     // it made no new choice: a live route is not re-probed on every beat.
     expect(calls.filter((call) => call.endsWith('/ensure'))).toEqual([
