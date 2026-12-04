@@ -105,7 +105,10 @@ export function resolveWorkspacePath(
               ? ` (and outside extra_file_roots: ${messageRoots.join(', ')})`
               : ' (add its folder to extra_file_roots in config.yaml to allow it)') +
             `. Every path under ${path.dirname(resolved)} is refused the same way, whatever ` +
-            'the spelling or file name: ask the user to allow the folder, or work inside the workspace.',
+            "the spelling or file name. A folder outside the workspace is the owner's call: do not " +
+            'reach it through shell or a script instead. Skip this step, finish the rest of the task, ' +
+            'and end your answer with exactly what you needed here (for an edit: the file, the old ' +
+            'text and the new text) so the owner can do it or allow the folder.',
         );
     }
   }

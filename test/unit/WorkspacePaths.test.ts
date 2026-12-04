@@ -117,7 +117,7 @@ describe('extra_file_roots', () => {
         mustBeInsideWorkspace: true,
       }),
     ).toThrow(
-      `Path is outside the workspace: ${target} (add its folder to extra_file_roots in config.yaml to allow it). Every path under ${extra} is refused the same way, whatever the spelling or file name: ask the user to allow the folder, or work inside the workspace.`,
+      `Path is outside the workspace: ${target} (add its folder to extra_file_roots in config.yaml to allow it). Every path under ${extra} is refused the same way, whatever the spelling or file name. A folder outside the workspace is the owner's call: do not reach it through shell or a script instead. Skip this step, finish the rest of the task, and end your answer with exactly what you needed here (for an edit: the file, the old text and the new text) so the owner can do it or allow the folder.`,
     );
   });
 
@@ -132,7 +132,7 @@ describe('extra_file_roots', () => {
         extraRoots: roots,
       }),
     ).toThrow(
-      `Path is outside the workspace: ${target} (and outside extra_file_roots: ${extra}). Every path under ${dir} is refused the same way, whatever the spelling or file name: ask the user to allow the folder, or work inside the workspace.`,
+      `Path is outside the workspace: ${target} (and outside extra_file_roots: ${extra}). Every path under ${dir} is refused the same way, whatever the spelling or file name. A folder outside the workspace is the owner's call: do not reach it through shell or a script instead. Skip this step, finish the rest of the task, and end your answer with exactly what you needed here (for an edit: the file, the old text and the new text) so the owner can do it or allow the folder.`,
     );
   });
 
@@ -153,7 +153,7 @@ describe('extra_file_roots', () => {
         extraRoots: roots,
       }),
     ).toThrow(
-      `Path is outside the workspace: ${target} (and outside extra_file_roots: ${extra}). Every path under ${dir} is refused the same way, whatever the spelling or file name: ask the user to allow the folder, or work inside the workspace.`,
+      `Path is outside the workspace: ${target} (and outside extra_file_roots: ${extra}). Every path under ${dir} is refused the same way, whatever the spelling or file name. A folder outside the workspace is the owner's call: do not reach it through shell or a script instead. Skip this step, finish the rest of the task, and end your answer with exactly what you needed here (for an edit: the file, the old text and the new text) so the owner can do it or allow the folder.`,
     );
   });
 
@@ -162,7 +162,8 @@ describe('extra_file_roots', () => {
     const memoryRoot = path.join(home, '.forge', 'memories');
     const memory = path.join(memoryRoot, 'proj', 'x.md');
     const elsewhere = path.join(base, 'elsewhere', 'x.txt');
-    for (const target of [memory, elsewhere]) fs.mkdirSync(path.dirname(target), { recursive: true });
+    for (const target of [memory, elsewhere])
+      fs.mkdirSync(path.dirname(target), { recursive: true });
     fs.writeFileSync(memory, 'x\n');
     fs.writeFileSync(elsewhere, 'x\n');
     const ownerSet = ownerOnlySetFor({ home, platform: process.platform });
