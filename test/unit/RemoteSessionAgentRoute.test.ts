@@ -31,7 +31,7 @@ describe('agent bus remote session routes', () => {
     );
     routes = new AgentRoutes({
       paths: () => busPaths(dir), token,
-      inbox: { accept: () => undefined, cancel: () => 0 },
+      inbox: { accept: () => undefined, cancel: () => 0, release: () => false },
       remoteSession: dispatch,
     });
     server = http.createServer((req, res) => void routes!.handle(req, res));
@@ -48,6 +48,7 @@ describe('agent bus remote session routes', () => {
     expect((await good.text()).trim()).toBe(id);
     expect(dispatch).toHaveBeenCalledWith('codex', id, id, 'ask', 'Which file?');
     if (TEST_BASH) {
+      const bash = TEST_BASH;
       const busRoot = busPaths(dir).root;
       await fs.copyFile(path.join(process.cwd(), 'src', 'agentMesh', 'bus', 'forge.sh'), path.join(busRoot, 'forge.sh'));
       await fs.mkdir(path.join(busRoot, 'remote-answers'));
@@ -55,7 +56,7 @@ describe('agent bus remote session routes', () => {
       const question = path.join(dir, 'question.txt');
       await fs.writeFile(question, 'Which file?');
       const output = await new Promise<string>((resolve, reject) =>
-        execFile(TEST_BASH, [path.join(busRoot, 'forge.sh'), 'remote-ask', 'codex', id, question],
+        execFile(bash, [path.join(busRoot, 'forge.sh'), 'remote-ask', 'codex', id, question],
           { encoding: 'utf8', timeout: 10_000, windowsHide: true, env: { ...process.env, CODEX_SESSION_ID: id, TMPDIR: os.tmpdir().replace(/\\/gu, '/') } },
           (error, stdout, stderr) => error ? reject(new Error(stderr || error.message)) : resolve(stdout)),
       );

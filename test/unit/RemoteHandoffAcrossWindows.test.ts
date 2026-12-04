@@ -425,7 +425,13 @@ describe('workspace handoff between two live windows', { timeout: 30_000 }, () =
     const applied = config(elsewhere);
     await source.applyConfig(applied);
 
-    const finishSwitch = await source.switchWorkspace(applied, 'other', 'telegram', 'chat-a');
+    const finishSwitch = await source.switchWorkspace(
+      applied,
+      'other',
+      'telegram',
+      'chat-a',
+      'replace',
+    );
     await finishSwitch();
     expect(source.activeTransports()).toEqual([]);
 

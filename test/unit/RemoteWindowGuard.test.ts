@@ -30,6 +30,7 @@ import { MemorySecrets } from '../support/memorySecrets';
 import { ForgeConfigSchema } from '../../src/config/schema';
 import type { ForgeConfig } from '../../src/config/types';
 import { FakeRemoteChannel } from '../support/FakeRemoteChannel';
+import { RemoteMediaJobs } from '../../src/media/remoteMediaJobs';
 import { RemoteRuntime } from '../../src/remote/RemoteRuntime';
 import type { ForgeHostFacade } from '../../src/sidebar/ForgeHostFacade';
 import { startWakeRelay } from '../../src/vscode/wakeRelaySetup';
@@ -305,10 +306,18 @@ describe('a window hosted elsewhere binds neither the wake relay nor the tailnet
 
   it('creates media jobs only when cloud relay is enabled, including on reload', () => {
     env.remoteName = undefined;
+    const context = fakeContext();
     const configCell: { current: ForgeConfig } = { current: config() };
-    const makeMedia = vi.fn(() => ({ applyConfig: vi.fn(), dispose: vi.fn() }));
+    const makeMedia = vi.fn(
+      () =>
+        new RemoteMediaJobs({
+          getConfig: () => configCell.current,
+          root: path.join(os.tmpdir(), 'forge-unused-media-guard'),
+          secrets: undefined,
+        }),
+    );
     const wiring = wireTailnetServices(
-      fakeContext() as unknown as vscode.ExtensionContext,
+      context as unknown as vscode.ExtensionContext,
       () => configCell.current,
       undefined as never,
       undefined as never,
@@ -319,12 +328,12 @@ describe('a window hosted elsewhere binds neither the wake relay nor the tailnet
     expect(makeMedia).not.toHaveBeenCalled();
     configCell.current = {
       ...configCell.current,
-      cloud_relay: { enabled: true, port: 8797, max_body_mb: 16 },
+      cloud_relay: { enabled: true, port: 8797, max_body_mb: 16, models: [] },
     };
     wiring.applyConfig();
 
     expect(makeMedia).toHaveBeenCalledOnce();
-    wiring.dispose();
+    for (const disposable of context.subscriptions) disposable.dispose();
   });
 });
 

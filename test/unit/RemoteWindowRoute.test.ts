@@ -177,7 +177,7 @@ describe('a key-based cloud model in a VS Code Remote window', () => {
     const stub = await startStubRelay({ ids: ['grok'] });
     activateForWindow('tunnel', () => ({
       ...configWithRelay(stub.port),
-      cloud_relay: { enabled: false, port: stub.port, models: ['grok'] },
+      cloud_relay: { enabled: false, port: stub.port, max_body_mb: 16, models: ['grok'] },
     }));
     const secrets = laptopSecrets();
 

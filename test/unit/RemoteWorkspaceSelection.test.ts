@@ -63,6 +63,7 @@ function context(
     channel,
     store,
     host: emptyHost,
+    workspaceId: 'ws',
     signal: new AbortController().signal,
     modelEntries: [],
     workspaceAliases: aliases,
@@ -161,7 +162,7 @@ function commandContext(
     rateLimitPerMinute: 30,
     modelEntries: [],
     workspaceAliases: aliases,
-    switchWorkspace: async () => undefined,
+    switchWorkspace: async () => async () => undefined,
     ...extra,
   };
 }
@@ -185,6 +186,7 @@ describe('/workspace command shape', () => {
     const ctx = commandContext(channel, store, manyAliases(23), {
       switchWorkspace: async (alias) => {
         switched.push(alias);
+        return async () => undefined;
       },
     });
 

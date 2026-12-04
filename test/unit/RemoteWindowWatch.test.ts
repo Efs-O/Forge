@@ -11,7 +11,7 @@
 import * as fs from 'fs/promises';
 import * as os from 'os';
 import * as path from 'path';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { RemoteRequestStore } from '../../src/remote/RemoteRequestStore';
 import { RemoteWindowWatch } from '../../src/remote/RemoteWindowWatch';
 import { getLogger } from '../../src/util/logger';
@@ -34,7 +34,7 @@ function deferred(): Deferred {
   return { promise, resolve };
 }
 
-function watchFixture(overrides: Partial<Parameters<typeof RemoteWindowWatch>[0]> = {}) {
+function watchFixture(overrides: Partial<ConstructorParameters<typeof RemoteWindowWatch>[0]> = {}) {
   const pending = { value: true };
   const serving = { value: false };
   const disposed = { value: false };
