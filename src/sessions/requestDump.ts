@@ -4,6 +4,8 @@ import * as path from 'path';
 import type { RequestStatsRow } from './requestStats';
 import { writeFileAtomic } from '../util/atomicWrite';
 import { getLogger } from '../util/logger';
+import { describeError } from '../util/describeError';
+import { isJsonObject, parseJson, parseJsonValue } from '../tools/jsonInput';
 
 const TEMP_MAX_AGE_MS = 10 * 60_000;
 const PRUNE_INTERVAL_MS = 60_000;
@@ -41,18 +43,16 @@ interface DumpFile {
 }
 
 function sentAtFromJson(raw: string, filename: string): number | undefined {
-  try {
-    const value: unknown = JSON.parse(raw);
-    if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined;
-    const sentAt = (value as Record<string, unknown>)['sent_at_ms'];
-    return typeof sentAt === 'number' && Number.isFinite(sentAt) ? sentAt : undefined;
-  } catch (error) {
+  const json = parseJson(raw);
+  if (!json.ok) {
     log.warn(
-      `[requestDump] could not read sent_at_ms from ${filename}: ` +
-        `${error instanceof Error ? error.message : String(error)}`,
+      `[requestDump] could not read sent_at_ms from ${filename}: ${describeError(json.error)}`,
     );
     return undefined;
   }
+  if (!isJsonObject(json.value)) return undefined;
+  const sentAt = json.value['sent_at_ms'];
+  return typeof sentAt === 'number' && Number.isFinite(sentAt) ? sentAt : undefined;
 }
 
 /** Prune expired/crash-leftover dumps, then enforce the configured byte cap. */
@@ -181,7 +181,7 @@ export class RequestDumpWriter {
     if (this.disabledConversations.has(id)) return;
     try {
       if (!isSafeConversationId(id)) throw new Error('invalid conversation id');
-      const request = JSON.parse(input.request) as unknown;
+      const request = parseJsonValue(input.request);
       const expiresAtMs = input.sentAtMs + settings.keepHours * 60 * 60_000;
       const filename = `${expiresAtMs}-${process.pid}-${++sequence}.json`;
       const directory = path.join(this.root, id);

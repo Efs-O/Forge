@@ -12,6 +12,10 @@ import type { JobStore } from './JobStore';
 import type { JobDelivery } from './JobDelivery';
 import { nextDue } from './schedule';
 import { runCheck, buildCheckContext } from './checks/runCheck';
+import { releaseObservationSchema } from './checks/github';
+import { parseJsonValue } from '../tools/jsonInput';
+import { getLogger } from '../util/logger';
+import { describeError } from '../util/describeError';
 import { nextDueWithBackoff, BACKOFF_THRESHOLD } from './backoff';
 import {
   shouldSleepIfIdle,
@@ -60,11 +64,11 @@ export async function runJobCheck(
   // (the tag comes from the observation) and the action to be wired.
   if (checkResult.changed && job.action?.kind === 'llamacpp_update') {
     if (job.check.kind === 'github_release' && llamacpp) {
-      // The type is nullable; never `JSON.parse(null)` before a machine mutation.
+      // The type is nullable; never parse a null observation before a machine mutation.
       const tag =
         checkResult.observation === null
           ? undefined
-          : (JSON.parse(checkResult.observation) as { tag?: string }).tag;
+          : releaseObservationSchema.parse(parseJsonValue(checkResult.observation)).tag;
       if (typeof tag === 'string' && tag.length > 0) {
         const stage = await llamacpp.stage(job.action, job.id, job.check.repo, tag);
         checkResult = { ...checkResult, summary: stage.summary };
@@ -208,8 +212,19 @@ export async function executeScheduledJob(
         error: message,
         delivered: 0,
       })
-      .catch(() => undefined);
-    await deps.applyBackoff(jobFile, message).catch(() => undefined);
+      .catch((logError: unknown) => {
+        // The run already failed; this was its audit row, and it is lost.
+        getLogger().warn(
+          `[jobs] failed-run row for ${job.id} could not be written: ${describeError(logError)}`,
+        );
+      });
+    await deps.applyBackoff(jobFile, message).catch((backoffError: unknown) => {
+      // The run already failed; without the backoff the next attempt is due
+      // immediately, so a persistently failing check retries at full rate.
+      getLogger().warn(
+        `[jobs] backoff for ${job.id} could not be written: ${describeError(backoffError)}`,
+      );
+    });
   } finally {
     hold?.dispose();
   }
@@ -311,6 +326,9 @@ export async function sleepIfIdleIfRequested(
     busy: busy(),
   };
   if (shouldSleepIfIdle(input)) {
-    await power.suspend().catch(() => undefined);
+    await power.suspend().catch((error: unknown) => {
+      // The machine stays up until the next idle pass; the refusal is said.
+      getLogger().warn(`[jobs] sleep_if_idle suspend failed: ${describeError(error)}`);
+    });
   }
 }

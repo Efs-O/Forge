@@ -3,6 +3,7 @@
  */
 import * as http from 'http';
 import { z } from 'zod';
+import { parseJson } from '../../tools/jsonInput';
 import type { WindowEndpoint } from './windowEndpoints';
 
 export type PeerAnswer<T> =
@@ -125,11 +126,11 @@ export function peerRequest<S extends z.ZodTypeAny>(
           const status = response.statusCode ?? 0;
           if (status < 200 || status >= 300) {
             let reason = text.slice(0, 200);
-            try {
-              const body = PeerErrorBodySchema.safeParse(JSON.parse(text));
+            // Not JSON: the raw first lines are the most useful thing to say.
+            const errorBody = parseJson(text);
+            if (errorBody.ok) {
+              const body = PeerErrorBodySchema.safeParse(errorBody.value);
               if (body.success && body.data.error !== undefined) reason = body.data.error;
-            } catch {
-              // Not JSON: the raw first lines are the most useful thing to say.
             }
             settle({
               ok: false,
@@ -142,10 +143,8 @@ export function peerRequest<S extends z.ZodTypeAny>(
             });
             return;
           }
-          let candidate: unknown;
-          try {
-            candidate = JSON.parse(text);
-          } catch {
+          const answer = parseJson(text);
+          if (!answer.ok) {
             settle({
               ok: false,
               status,
@@ -154,7 +153,7 @@ export function peerRequest<S extends z.ZodTypeAny>(
             });
             return;
           }
-          const parsed = schema.safeParse(candidate);
+          const parsed = schema.safeParse(answer.value);
           if (!parsed.success) {
             // It answered, with bytes that are not the body this caller asked
             // for: another Forge build, a proxy, or an error page that came

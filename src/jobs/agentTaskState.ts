@@ -109,7 +109,11 @@ export function startTaskRunHeartbeat(
       .then((ours) => {
         if (ours) store.patchState(jobId, { task_run: null });
       })
-      .catch(() => undefined);
+      .catch((error: unknown) => {
+        // The marker clear is lost: the marker ages out on its own and a reader
+        // treats it as stale, so the job still runs — but the failure is said.
+        getLogger().warn(`[AgentTask] final task_run clear failed: ${describeError(error)}`);
+      });
   };
 }
 

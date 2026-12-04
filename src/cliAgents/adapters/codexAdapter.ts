@@ -1,4 +1,5 @@
 import type { CliAdapter } from '../types';
+import { isJsonObject, parseJson } from '../../tools/jsonInput';
 
 /**
  * Parses `codex exec <task> --json` JSONL protocol events (codex-rs
@@ -23,14 +24,10 @@ export const codexAdapter: CliAdapter = {
   handleLine(line, ctx) {
     const trimmed = line.trim();
     if (!trimmed) return;
-    let event: unknown;
-    try {
-      event = JSON.parse(trimmed);
-    } catch {
-      return; // non-JSON noise — ignore rather than fail the run
-    }
-    if (!event || typeof event !== 'object') return;
-    const obj = event as Record<string, unknown>;
+    const event = parseJson(trimmed);
+    if (!event.ok) return; // non-JSON noise — ignore rather than fail the run
+    if (!isJsonObject(event.value)) return;
+    const obj = event.value;
 
     // Current codex exec JSONL protocol (0.144.x): lifecycle events are
     // top-level and useful payloads live under `item`.

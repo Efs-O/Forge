@@ -8,6 +8,8 @@ import { z } from 'zod';
 import { buildCliProcessInvocation, buildCliSpawnEnvironment } from '../../cliAgents/cliInvocation';
 import { resolveCliExecutable } from '../../cliAgents/resolveCliExecutable';
 import { writeFileAtomicSync } from '../../util/atomicWrite';
+import { parseJson } from '../../tools/jsonInput';
+import { describeError } from '../../util/describeError';
 
 const execFileAsync = promisify(childProcess.execFile);
 const SERVER_NAME = 'forge-mesh';
@@ -36,13 +38,33 @@ export function registrationMarkerPath(home: string): string {
   return path.join(home, '.forge', 'agent-bus', 'mcp-registrations.json');
 }
 
-function readMarker(file: string): Registration[] {
+/** The marker's entries, or none. A missing marker is the normal case (nothing
+ *  has been registered); a corrupt one is said through `log` rather than to the
+ *  output channel, because this module ships in the `vscode:uninstall` bundle,
+ *  which has no `vscode` module and so no logger. */
+function readMarker(file: string, log: (message: string) => void): Registration[] {
+  let raw: string;
   try {
-    const parsed = MarkerSchema.safeParse(JSON.parse(fs.readFileSync(file, 'utf8')));
-    return parsed.success ? parsed.data.entries : [];
-  } catch {
+    raw = fs.readFileSync(file, 'utf8');
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+      log(`could not read ${file}: ${describeError(error)}; treated as no registrations`);
+    }
     return [];
   }
+  const json = parseJson(raw);
+  if (!json.ok) {
+    log(
+      `registration marker at ${file} is not valid JSON: ${describeError(json.error)}; treated as no registrations`,
+    );
+    return [];
+  }
+  const parsed = MarkerSchema.safeParse(json.value);
+  if (!parsed.success) {
+    log(`registration marker at ${file} is not a registration marker; treated as no registrations`);
+    return [];
+  }
+  return parsed.data.entries;
 }
 
 function writeMarker(file: string, entries: Registration[]): void {
@@ -244,10 +266,10 @@ export async function reconcileAgentMcpRegistrations(
   deps: AgentMcpRegistrationDeps = {},
 ): Promise<void> {
   const marker = registrationMarkerPath(home);
-  const previous = readMarker(marker);
+  const log = deps.log ?? (() => undefined);
+  const previous = readMarker(marker, log);
   const resolve = deps.resolve ?? defaultResolve;
   const run = deps.run ?? defaultRun;
-  const log = deps.log ?? (() => undefined);
   const next: Registration[] = [];
   for (const cli of ['claude', 'codex'] as const) {
     const prior = previous.find((item) => item.cli === cli && item.name === SERVER_NAME);

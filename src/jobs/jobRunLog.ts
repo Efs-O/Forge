@@ -4,6 +4,8 @@ import { acquireLock, releaseLock } from '../agentMesh/state/lock';
 import { getHostIdentity, type HostLivenessDeps } from '../agentMesh/state/hostIdentity';
 import { RunRowSchema, type RunRow, type RunRowInput } from './jobSchema';
 import { getLogger } from '../util/logger';
+import { describeError } from '../util/describeError';
+import { parseJson } from '../tools/jsonInput';
 
 /** No await under this lock: same-process and cross-window writers serialize. */
 export function withRunLogLock<T>(
@@ -43,11 +45,10 @@ export function appendRunRowOnce(
     if (
       parsed.run_id &&
       raw.split('\n').some((line) => {
-        try {
-          return RunRowSchema.parse(JSON.parse(line)).run_id === parsed.run_id;
-        } catch {
-          return false;
-        } // Same torn/malformed row policy as readRuns.
+        const json = parseJson(line);
+        if (!json.ok) return false; // Same torn/malformed row policy as readRuns.
+        const checked = RunRowSchema.safeParse(json.value);
+        return checked.success && checked.data.run_id === parsed.run_id;
       })
     ) {
       const existing = fs.openSync(file, 'r+');
@@ -86,13 +87,21 @@ export async function readRunRows(root: string, id: string): Promise<RunRow[]> {
   const rows: RunRow[] = [];
   for (const [index, line] of raw.split('\n').entries()) {
     if (!line.trim()) continue;
-    try {
-      rows.push(RunRowSchema.parse(JSON.parse(line)));
-    } catch (error) {
+    const json = parseJson(line);
+    if (!json.ok) {
       getLogger().warn(
-        `[JobStore] skipped malformed run row ${id}.jsonl:${index + 1}: ${error instanceof Error ? error.message : String(error)}`,
+        `[JobStore] skipped malformed run row ${id}.jsonl:${index + 1}: ${describeError(json.error)}`,
       );
+      continue;
     }
+    const checked = RunRowSchema.safeParse(json.value);
+    if (!checked.success) {
+      getLogger().warn(
+        `[JobStore] skipped malformed run row ${id}.jsonl:${index + 1}: ${checked.error.message}`,
+      );
+      continue;
+    }
+    rows.push(checked.data);
   }
   return rows;
 }

@@ -112,6 +112,9 @@ export class CliSessionRegistry {
     const operation = this.creationTail.then(async () => {
       result = await this.getOrCreateExclusive(key, options);
     });
+    // The tail only keeps the queue alive past a failed creation; the error
+    // itself still reaches the caller through `await operation` below, so
+    // swallowing it here cannot hide anything.
     this.creationTail = operation.catch(() => undefined);
     await operation;
     return result;

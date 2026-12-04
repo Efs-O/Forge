@@ -4,6 +4,7 @@ import * as net from 'net';
 import * as os from 'os';
 import * as path from 'path';
 import { z } from 'zod';
+import { parseJson, parseJsonValue } from '../../tools/jsonInput';
 
 /**
  * Reaching a running Claude Code session through its own peer pipe
@@ -86,14 +87,16 @@ export function readClaudeSessions(
   const sessions: ClaudeSession[] = [];
   for (const file of names) {
     if (!/^\d+\.json$/.test(file)) continue;
-    let parsed;
+    const fileAt = path.join(dir, file);
+    let raw: string;
     try {
-      parsed = RegistryEntrySchema.safeParse(
-        JSON.parse(fs.readFileSync(path.join(dir, file), 'utf8')),
-      );
+      raw = fs.readFileSync(fileAt, 'utf8');
     } catch {
-      continue; // Half-written by Claude Code; the next call sees the whole file.
+      continue; // Gone between readdir and read; the next call sees the folder again.
     }
+    const json = parseJson(raw);
+    if (!json.ok) continue; // Half-written by Claude Code; the next call sees the whole file.
+    const parsed = RegistryEntrySchema.safeParse(json.value);
     if (!parsed.success) continue;
     const e = parsed.data;
     if (e.kind !== undefined && e.kind !== 'interactive') continue;
@@ -168,7 +171,7 @@ function readPeerToken(dir: string, session: ClaudeSession, pipe: string): strin
   // A key file that is not JSON at all still throws the parser's own error, as
   // it did before the schema: `sendPeerMessage` rejects either way, and the
   // caller already reports that as "this session's key is unreadable".
-  const parsed = PeerKeySchema.safeParse(JSON.parse(raw));
+  const parsed = PeerKeySchema.safeParse(parseJsonValue(raw));
   if (!parsed.success) {
     throw new Error(`\`${session.name}\`'s message key has an unexpected shape.`);
   }

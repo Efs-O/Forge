@@ -2,6 +2,7 @@
 import * as fs from 'fs';
 import { createHash } from 'crypto';
 import { getLogger } from '../util/logger';
+import { isJsonObject, parseJson } from '../tools/jsonInput';
 
 const log = getLogger();
 
@@ -19,16 +20,14 @@ export function parseSessionLogRows(raw: string, source?: string): Array<Record<
   let unreadable = 0;
   for (const line of raw.split(/\r?\n/)) {
     if (!line.trim()) continue;
-    let value: unknown;
-    try {
-      value = JSON.parse(line);
-    } catch {
+    const json = parseJson(line);
+    if (!json.ok) {
       // A crash mid-append leaves a torn last line; it must not hide the log.
       unreadable += 1;
       continue;
     }
-    if (typeof value !== 'object' || value === null || Array.isArray(value)) continue;
-    parsedRows.push(value as Record<string, unknown>);
+    if (!isJsonObject(json.value)) continue;
+    parsedRows.push(json.value);
   }
   if (unreadable > 0) {
     log.warn(`[sessionLogRows] ${source ?? 'log text'}: skipped ${unreadable} unreadable line(s)`);

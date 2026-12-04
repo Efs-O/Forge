@@ -3,6 +3,7 @@ import * as path from 'path';
 import { randomUUID } from 'crypto';
 import { z } from 'zod';
 import { writeFileAtomicSync } from '../../util/atomicWrite';
+import { parseJsonValue } from '../../tools/jsonInput';
 import type { AgentSenderMetadata } from './chatAgentLinks';
 import { agentSenderMetadataSchema } from './chatAgentLinks';
 
@@ -170,7 +171,7 @@ export class PendingAgentReplies {
     }
     return names.map((name) => {
       const record = pendingSchema.parse(
-        JSON.parse(fs.readFileSync(path.join(this.directory, name), 'utf8')),
+        parseJsonValue(fs.readFileSync(path.join(this.directory, name), 'utf8')),
       );
       if (path.basename(name) !== `${record.exchangeId}.json`)
         throw new Error(`Pending reply filename does not match exchange ${record.exchangeId}.`);
@@ -187,7 +188,7 @@ export class PendingAgentReplies {
     change: (record: PendingAgentReply) => PendingAgentReply,
   ): PendingAgentReply {
     const file = this.file(exchangeId);
-    const current = pendingSchema.parse(JSON.parse(fs.readFileSync(file, 'utf8')));
+    const current = pendingSchema.parse(parseJsonValue(fs.readFileSync(file, 'utf8')));
     const next = pendingSchema.parse(change(current));
     this.write(next);
     return next;

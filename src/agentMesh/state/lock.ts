@@ -3,6 +3,7 @@ import * as fs from 'fs';
 import { z } from 'zod';
 import type { HostId, HostLivenessDeps } from './hostIdentity';
 import { isHostAlive } from './hostIdentity';
+import { parseJson } from '../../tools/jsonInput';
 
 /**
  * The M1 interprocess lock, shared by every durable bus artifact that does a
@@ -149,13 +150,9 @@ function readIfPresent(file: string): string | undefined {
 }
 
 function parseHolder(raw: string): HostId | undefined {
-  let candidate: unknown;
-  try {
-    candidate = JSON.parse(raw);
-  } catch {
-    return undefined;
-  }
-  const parsed = LockRecordSchema.safeParse(candidate);
+  const json = parseJson(raw);
+  if (!json.ok) return undefined; // torn or not JSON: an unreadable lock, waited on then reclaimed
+  const parsed = LockRecordSchema.safeParse(json.value);
   return parsed.success
     ? { pid: parsed.data.host_pid, startedAt: parsed.data.host_started_at }
     : undefined;
@@ -201,18 +198,31 @@ export function acquireLock(
   }
 }
 
-/** Release `lockPath` only if we still hold it (never unlink someone else's). */
+/** Release `lockPath` only if we still hold it (never unlink someone else's).
+ *  Nothing is logged on the way out: this module is bundled standalone (the
+ *  cross-process lock test builds it on its own, and `vscode:uninstall` bundles
+ *  reach it the same way), so it has no `vscode` module and so no logger. */
 export function releaseLock(lockPath: string, holder: HostId): void {
+  let raw: string;
   try {
-    const parsed = LockRecordSchema.safeParse(JSON.parse(fs.readFileSync(lockPath, 'utf8')));
-    // A body this window cannot identify is not a record of this holder, so it
-    // is left alone exactly as a torn one is.
-    if (!parsed.success) return;
-    const rec = parsed.data;
-    if (rec.host_pid === holder.pid && rec.host_started_at === holder.startedAt) {
-      unlinkQuiet(lockPath);
-    }
+    raw = fs.readFileSync(lockPath, 'utf8');
   } catch {
-    // Not ours or unreadable: leave it.
+    // Absent (already released or reclaimed) or mid-delete: not ours to take
+    // back, and a lock that is still there is reclaimed past the grace.
+    return;
+  }
+  const json = parseJson(raw);
+  // A body this window cannot read or identify is not a record of this holder,
+  // so it is left alone exactly as a torn one is.
+  if (!json.ok) return;
+  const parsed = LockRecordSchema.safeParse(json.value);
+  if (!parsed.success) return;
+  const rec = parsed.data;
+  if (rec.host_pid === holder.pid && rec.host_started_at === holder.startedAt) {
+    try {
+      unlinkQuiet(lockPath);
+    } catch {
+      // Left in place: the next acquirer reclaims it once the grace passes.
+    }
   }
 }

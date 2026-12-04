@@ -7,6 +7,7 @@ import { acquireLock, releaseLock } from './lock';
 import { writeFileAtomicSync } from '../../util/atomicWrite';
 import { canTransition, deriveLatestState, isTerminal, type ExchangeState } from './deliveryState';
 import { readTolerantNdjson } from '../../util/ndjsonTolerantRead';
+import { parseJson } from '../../tools/jsonInput';
 
 /** Durable append-only exchange event log; derive current state by reading it.
  * Compact only whole terminal exchanges. Serialize writes in-process and across processes.
@@ -112,13 +113,9 @@ const ExchangeEventSchema = z
 
 /** One log line, or undefined when it is torn or has no shape a reader can use. */
 function parseEventLine(line: string): ExchangeEvent | undefined {
-  let candidate: unknown;
-  try {
-    candidate = JSON.parse(line);
-  } catch {
-    return undefined; // torn or malformed: dropped on read (tolerant parse)
-  }
-  const parsed = ExchangeEventSchema.safeParse(candidate);
+  const json = parseJson(line);
+  if (!json.ok) return undefined; // torn or malformed: dropped on read (tolerant parse)
+  const parsed = ExchangeEventSchema.safeParse(json.value);
   // The assertion widens `state` from `string` to `ExchangeState` and re-adds
   // the keys the row carried beyond the required set; every field a reader
   // dereferences has been checked to be there and of the right type.

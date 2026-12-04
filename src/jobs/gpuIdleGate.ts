@@ -6,6 +6,8 @@ import { sharedModelSlots, type SharedModelSlots } from '../backend/strataStatus
 import { describeProbeFailure, probeGpus, type GpuInfo } from '../system/systemProbes';
 import type { GpuGateConfig, ModelConfig } from '../config/types';
 import { getLogger } from '../util/logger';
+import { describeError } from '../util/describeError';
+import { parseJson } from '../tools/jsonInput';
 
 const GpuHoldSchema = z.object({
   reason: z.string().min(1).optional(),
@@ -74,16 +76,14 @@ async function readGpuHold(
   }
   if (!raw.trim()) return { blocked: true, reason: formatGpuHold(stat.mtimeMs, 'manual') };
 
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(raw);
-  } catch (err) {
+  const json = parseJson(raw);
+  if (!json.ok) {
     return {
       blocked: true,
-      reason: `unreadable GPU hold file: ${err instanceof Error ? err.message : String(err)}`,
+      reason: `unreadable GPU hold file: ${describeError(json.error)}`,
     };
   }
-  const result = GpuHoldSchema.safeParse(parsed);
+  const result = GpuHoldSchema.safeParse(json.value);
   if (!result.success) {
     return { blocked: true, reason: `unreadable GPU hold file: ${result.error.message}` };
   }

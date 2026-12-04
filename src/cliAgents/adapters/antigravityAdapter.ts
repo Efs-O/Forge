@@ -1,4 +1,5 @@
 import type { CliAdapter } from '../types';
+import { isJsonObject, parseJson } from '../../tools/jsonInput';
 
 function errorDetailFor(obj: Record<string, unknown>, status: unknown): string {
   for (const key of ['error', 'message', 'response'] as const) {
@@ -26,18 +27,18 @@ export const antigravityAdapter: CliAdapter = {
   handleLine(line, ctx) {
     const trimmed = line.trim();
     if (!trimmed) return;
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(trimmed);
-    } catch {
+    const parsed = parseJson(trimmed);
+    if (!parsed.ok) {
       ctx.setError('Antigravity CLI emitted invalid JSON output.');
       return;
     }
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    // An array or a scalar carries no fields to read: the same refusal as a
+    // body that is not JSON at all.
+    if (!isJsonObject(parsed.value)) {
       ctx.setError('Antigravity CLI emitted invalid JSON output.');
       return;
     }
-    const obj = parsed as Record<string, unknown>;
+    const obj = parsed.value;
     const conversationId = obj['conversation_id'];
     if (typeof conversationId === 'string' && conversationId.trim()) {
       ctx.setSessionId(conversationId.trim());

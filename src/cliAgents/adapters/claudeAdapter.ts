@@ -1,4 +1,5 @@
 import type { CliAdapter } from '../types';
+import { isJsonObject, parseJson } from '../../tools/jsonInput';
 
 /**
  * The Claude Code VS Code extension hides every transcript tagged with an SDK
@@ -61,14 +62,10 @@ export const claudeAdapter: CliAdapter = {
   handleLine(line, ctx) {
     const trimmed = line.trim();
     if (!trimmed) return;
-    let event: unknown;
-    try {
-      event = JSON.parse(trimmed);
-    } catch {
-      return; // non-JSON noise (banners, warnings) — ignore rather than fail the run
-    }
-    if (!event || typeof event !== 'object') return;
-    const obj = event as Record<string, unknown>;
+    const event = parseJson(trimmed);
+    if (!event.ok) return; // non-JSON noise (banners, warnings) — ignore rather than fail the run
+    if (!isJsonObject(event.value)) return;
+    const obj = event.value;
     if (typeof obj['session_id'] === 'string') ctx.setSessionId(obj['session_id']);
 
     if (obj['type'] === 'assistant') {

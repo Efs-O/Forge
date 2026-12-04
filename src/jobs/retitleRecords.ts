@@ -8,6 +8,9 @@ import {
   type ConversationPersisted,
 } from '../sidebar/conversation/sessionTypes';
 import { readSessionLogRows } from '../sessions/sessionLogRows';
+import { parseJson } from '../tools/jsonInput';
+import { getLogger } from '../util/logger';
+import { describeError } from '../util/describeError';
 import { OPEN_BODIES_DIR, HISTORY_BODIES_DIR } from '../sidebar/conversation/HistoryArchive';
 import { ARCHIVE_BODIES_DIR, ArchivedSessions } from '../sidebar/conversation/ArchivedSessions';
 import type { RetitleConversation } from './retitleCandidates';
@@ -33,15 +36,28 @@ export function readRetitleRecords(
 ): RetitleConversation[] {
   const found = new Map<string, RetitleConversation>();
   const readBody = (file: string): ConversationPersisted | undefined => {
+    let raw: string;
     try {
-      const parsed = conversationPersistedSchema.safeParse(
-        JSON.parse(fs.readFileSync(file, 'utf8')),
-      );
-      return parsed.success ? parsed.data : undefined;
-    } catch {
-      // An unreadable or half-written body says nothing; the row is skipped.
+      raw = fs.readFileSync(file, 'utf8');
+    } catch (error) {
+      // Gone between readdir and read: the row says nothing and is skipped.
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+        getLogger().warn(`[retitle] could not read ${file}: ${describeError(error)}`);
+      }
       return undefined;
     }
+    const json = parseJson(raw);
+    if (!json.ok) {
+      // An unreadable or half-written body says nothing; the row is skipped.
+      getLogger().warn(`[retitle] ${file} is not valid JSON: ${describeError(json.error)}`);
+      return undefined;
+    }
+    const parsed = conversationPersistedSchema.safeParse(json.value);
+    if (!parsed.success) {
+      getLogger().warn(`[retitle] ${file} is not a conversation body: the row is skipped`);
+      return undefined;
+    }
+    return parsed.data;
   };
   /** What a title is asked from, from a stored body: the opening line the filter
    *  needs to tell a prompt-name from a person's name, and the two passages the

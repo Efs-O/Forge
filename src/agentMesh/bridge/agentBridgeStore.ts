@@ -2,6 +2,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { z } from 'zod';
 import { writeFileAtomicSync } from '../../util/atomicWrite';
+import { parseJsonValue } from '../../tools/jsonInput';
 import {
   AdmissionSchema,
   BridgeDigest,
@@ -61,7 +62,7 @@ export class AgentBridgeStore {
       if ((e as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
       throw e;
     }
-    const r = schema.parse(JSON.parse(raw));
+    const r = schema.parse(parseJsonValue(raw));
     const identity = r as { id: string; pair_id: string };
     if (identity.id !== id || identity.pair_id !== this.pairId)
       throw new Error('Bridge record filename/pair mismatch.');

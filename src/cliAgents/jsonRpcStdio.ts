@@ -7,6 +7,8 @@
  * protocol on top of it.
  */
 
+import { isJsonObject, parseJson } from '../tools/jsonInput';
+
 export interface PendingRequest {
   method: string;
   resolve(value: unknown): void;
@@ -88,18 +90,16 @@ export function routeJsonRpcLine(
   pending: JsonRpcPending,
   handlers: JsonRpcHandlers,
 ): void {
-  let message: unknown;
-  try {
-    message = JSON.parse(line);
-  } catch {
+  const parsed = parseJson(line);
+  if (!parsed.ok) {
     handlers.onProtocolError('CLI app-server emitted malformed JSON.');
     return;
   }
-  if (!message || typeof message !== 'object') {
+  if (!isJsonObject(parsed.value)) {
     handlers.onProtocolError('CLI app-server emitted a non-object message.');
     return;
   }
-  const value = message as Record<string, unknown>;
+  const value = parsed.value;
   if (typeof value['id'] === 'number' && typeof value['method'] === 'string') {
     handlers.onRequest(value['id'], value['method'], value['params']);
     return;

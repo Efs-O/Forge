@@ -1,5 +1,7 @@
 import type { CheckContext, CheckResult } from './checkTypes';
 import type { HfDiscussionCheck } from '../jobSchema';
+import { z } from 'zod';
+import { parseJsonValue } from '../../tools/jsonInput';
 
 /**
  * `hf_discussion`: watch a Hugging Face discussion thread (a model, dataset or
@@ -22,20 +24,44 @@ const API_SEGMENT: Record<HfDiscussionCheck['repo_type'], string> = {
   space: 'spaces',
 };
 
-interface HfEvent {
-  id?: unknown;
-  type?: unknown;
-  createdAt?: unknown;
-  author?: { name?: unknown };
-  data?: { latest?: { raw?: unknown } };
-}
+/** One discussion event as far as this check reads it: every field stays
+ *  `unknown`, because the API's shape is undocumented here and each field is
+ *  still read through a `typeof` check rather than trusted. */
+const hfEventSchema = z
+  .object({
+    id: z.unknown().optional(),
+    type: z.unknown().optional(),
+    createdAt: z.unknown().optional(),
+    author: z.object({ name: z.unknown().optional() }).passthrough().optional(),
+    data: z
+      .object({
+        latest: z.object({ raw: z.unknown().optional() }).passthrough().optional(),
+      })
+      .passthrough()
+      .optional(),
+  })
+  .passthrough();
 
-interface HfDiscussion {
-  status?: unknown;
-  title?: unknown;
-  events?: unknown;
-  error?: unknown;
-}
+/** A discussion thread, or the API's error body: the fields this check looks
+ *  at, each `unknown` until it is checked. */
+const hfDiscussionSchema = z
+  .object({
+    status: z.unknown().optional(),
+    title: z.unknown().optional(),
+    events: z.array(hfEventSchema).optional(),
+    error: z.unknown().optional(),
+  })
+  .passthrough();
+
+/** The three fields that decide "did this thread move", read back out of the
+ *  observation this check wrote. */
+const observationKeySchema = z
+  .object({
+    status: z.string().optional(),
+    events: z.number().optional(),
+    last_event: z.object({ id: z.string().optional() }).passthrough().optional(),
+  })
+  .passthrough();
 
 export async function hfDiscussionCheck(
   check: HfDiscussionCheck,
@@ -48,15 +74,20 @@ export async function hfDiscussionCheck(
   const url = `https://huggingface.co/api/${segment}/${check.repo}/discussions/${check.discussion_number}`;
   const result = await ctx.fetch(url);
 
-  const thread = JSON.parse(result.body) as HfDiscussion;
-  if (typeof thread.status !== 'string' || !Array.isArray(thread.events)) {
+  const checkedThread = hfDiscussionSchema.safeParse(parseJsonValue(result.body));
+  if (!checkedThread.success)
+    throw new Error(
+      `Forge: could not read discussion ${check.discussion_number} in ${check.repo}: the response is not a discussion object`,
+    );
+  const thread = checkedThread.data;
+  if (typeof thread.status !== 'string' || thread.events === undefined) {
     throw new Error(
       `Forge: could not read discussion ${check.discussion_number} in ${check.repo}: ${
         typeof thread.error === 'string' ? thread.error : 'no status/events in response'
       }`,
     );
   }
-  const events = thread.events as HfEvent[];
+  const events = thread.events;
   const last = events.at(-1);
   const lastEvent = last
     ? {
@@ -80,7 +111,7 @@ export async function hfDiscussionCheck(
   // Compare the structural fields, not the excerpt: an edit to the newest
   // comment rewrites its text but is not new activity.
   const key = (obs: string): string => {
-    const o = JSON.parse(obs) as { status?: string; events?: number; last_event?: { id?: string } };
+    const o = observationKeySchema.parse(parseJsonValue(obs));
     return `${o.status}|${o.events}|${o.last_event?.id ?? ''}`;
   };
   const changed = lastObservation !== null && key(observation) !== key(lastObservation);

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { parseJsonValue } from '../../tools/jsonInput';
 import type { AgentBridgeConfig } from '../../config/agentBridgeSchema';
 import { isBridgePeerUrl } from '../../config/agentBridgeSchema';
 import { AgentBridgeStore, type BridgeSource } from './agentBridgeStore';
@@ -106,7 +107,7 @@ export class AgentBridgeClient {
         } finally {
           reader.releaseLock();
         }
-      const parsed: unknown = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+      const parsed: unknown = parseJsonValue(Buffer.concat(chunks).toString('utf8'));
       if (!response.ok) {
         const error = BridgeErrorSchema.parse(parsed);
         throw new BridgeError(

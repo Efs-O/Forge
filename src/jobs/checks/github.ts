@@ -1,5 +1,7 @@
 import type { CheckContext, CheckResult } from './checkTypes';
 import type { GithubIssueCheck, GithubReleaseCheck } from '../jobSchema';
+import { z } from 'zod';
+import { parseJsonValue } from '../../tools/jsonInput';
 
 /** GitHub release and issue checks use gated `ctx.fetch` and stable structured observations.
  * Release observations include tag, publish time, matching asset names/digests, and bounded body.
@@ -15,20 +17,36 @@ export function assetMatches(name: string, pattern: string | undefined): boolean
 /** A bounded body, so a huge release note cannot blow the run log or the prompt. */
 const MAX_BODY_CHARS = 4000;
 
-interface ReleaseAsset {
-  name?: unknown;
-  digest?: unknown;
-}
+/** One release as GitHub's API sends it. Every field stays `unknown`: an error
+ * body (`{message}`) or a rate-limit notice carries none of them, and each one
+ * is still read through a `typeof` check rather than trusted. */
+const releasePayloadSchema = z
+  .object({
+    tag_name: z.unknown().optional(),
+    published_at: z.unknown().optional(),
+    body: z.unknown().optional(),
+    message: z.unknown().optional(),
+    prerelease: z.unknown().optional(),
+    draft: z.unknown().optional(),
+    assets: z
+      .array(
+        z.object({ name: z.unknown().optional(), digest: z.unknown().optional() }).passthrough(),
+      )
+      .optional(),
+  })
+  .passthrough();
 
-interface ReleasePayload {
-  tag_name?: unknown;
-  published_at?: unknown;
-  body?: unknown;
-  assets?: ReleaseAsset[];
-  message?: unknown;
-  prerelease?: unknown;
-  draft?: unknown;
-}
+type ReleasePayload = z.infer<typeof releasePayloadSchema>;
+
+/** The observation blob `githubReleaseCheck` writes, and re-reads next poll to
+ *  decide whether anything changed. Only the two fields that decide are typed;
+ *  the rest are carried through untouched. */
+export const releaseObservationSchema = z
+  .object({
+    tag: z.string().optional(),
+    assets: z.array(z.object({ name: z.string(), digest: z.string().optional() })).optional(),
+  })
+  .passthrough();
 
 /**
  * Pick the release a check tracks from the API body. For `latest` the body is
@@ -37,22 +55,22 @@ interface ReleasePayload {
  * not a draft. The list is short (`per_page=100`) and already newest-first.
  */
 function pickRelease(body: string, channel: 'latest' | 'prerelease'): ReleasePayload {
-  const parsed = JSON.parse(body) as unknown;
-  if (channel === 'latest') return parsed as ReleasePayload;
-  if (!Array.isArray(parsed)) {
+  const parsed = parseJsonValue(body);
+  if (channel === 'latest') {
+    const checked = releasePayloadSchema.safeParse(parsed);
+    if (!checked.success)
+      throw new Error(`Forge: the ${channel} release body is not a release object`);
+    return checked.data;
+  }
+  const list = z.array(releasePayloadSchema).safeParse(parsed);
+  if (!list.success) {
     throw new Error('Forge: expected a list of releases for a prerelease check');
   }
-  const release = parsed.find(
-    (r) =>
-      r &&
-      typeof r === 'object' &&
-      (r as ReleasePayload).prerelease === true &&
-      (r as ReleasePayload).draft !== true,
-  );
+  const release = list.data.find((r) => r.prerelease === true && r.draft !== true);
   if (!release) {
     throw new Error('Forge: no prerelease release found to track');
   }
-  return release as ReleasePayload;
+  return release;
 }
 
 interface ObservedAsset {
@@ -113,7 +131,7 @@ export async function githubReleaseCheck(
   });
 
   const last = lastObservation
-    ? (JSON.parse(lastObservation) as { tag?: string; assets?: ObservedAsset[] })
+    ? releaseObservationSchema.parse(parseJsonValue(lastObservation))
     : null;
   // The first run only records a baseline; it never reports "changed" (B.2).
   const changed =
@@ -126,6 +144,29 @@ export async function githubReleaseCheck(
     summary: `latest release is ${tag}${assetNote}`,
   };
 }
+
+/** One issue as far as this check reads it: every field stays `unknown`, because
+ *  an error body carries none of them and each is read through a `typeof` check. */
+const issueSchema = z
+  .object({
+    state: z.unknown().optional(),
+    updated_at: z.unknown().optional(),
+    title: z.unknown().optional(),
+    comments: z.unknown().optional(),
+    message: z.unknown().optional(),
+  })
+  .passthrough();
+
+/** One page of an issue's comments. The newest one is all this check reads. */
+const commentListSchema = z.array(
+  z
+    .object({
+      id: z.unknown().optional(),
+      user: z.object({ login: z.unknown().optional() }).passthrough().optional(),
+      body: z.unknown().optional(),
+    })
+    .passthrough(),
+);
 
 /**
  * Watch an issue. The observation is a JSON blob of the state, updated time,
@@ -140,13 +181,12 @@ export async function githubIssueCheck(
   const url = `https://api.github.com/repos/${check.repo}/issues/${check.issue_number}`;
   const result = await ctx.fetch(url);
 
-  const issue = JSON.parse(result.body) as {
-    state?: unknown;
-    updated_at?: unknown;
-    title?: unknown;
-    comments?: unknown;
-    message?: unknown;
-  };
+  const checkedIssue = issueSchema.safeParse(parseJsonValue(result.body));
+  if (!checkedIssue.success)
+    throw new Error(
+      `Forge: could not read issue ${check.issue_number} in ${check.repo}: the response is not an issue object`,
+    );
+  const issue = checkedIssue.data;
   if (typeof issue.updated_at !== 'string') {
     throw new Error(
       `Forge: could not read issue ${check.issue_number} in ${check.repo}: ${
@@ -164,16 +204,14 @@ export async function githubIssueCheck(
   const commentsResult =
     commentCount > 0 ? await ctx.fetch(`${url}/comments?per_page=1&page=${commentCount}`) : null;
   if (commentsResult) {
-    const comments = JSON.parse(commentsResult.body) as unknown;
-    if (Array.isArray(comments) && comments.length > 0) {
-      const comment = comments[0] as { id?: unknown; user?: { login?: unknown }; body?: unknown };
-      if (typeof comment.id === 'number') {
-        lastComment = {
-          id: comment.id,
-          author: typeof comment.user?.login === 'string' ? comment.user.login : 'unknown',
-          excerpt: typeof comment.body === 'string' ? comment.body.slice(0, 200) : '',
-        };
-      }
+    const parsedComments = commentListSchema.safeParse(parseJsonValue(commentsResult.body));
+    const firstComment = parsedComments.success ? parsedComments.data[0] : undefined;
+    if (firstComment && typeof firstComment.id === 'number') {
+      lastComment = {
+        id: firstComment.id,
+        author: typeof firstComment.user?.login === 'string' ? firstComment.user.login : 'unknown',
+        excerpt: typeof firstComment.body === 'string' ? firstComment.body.slice(0, 200) : '',
+      };
     }
   }
   const observation = JSON.stringify({

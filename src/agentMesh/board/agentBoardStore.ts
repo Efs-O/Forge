@@ -8,6 +8,11 @@ import { getHostIdentity, type HostLivenessDeps } from '../state/hostIdentity';
 import { readTolerantNdjson } from '../../util/ndjsonTolerantRead';
 import { gitRoots } from '../../util/workFolderValidation';
 import { canonicalPath } from '../../tools/gitDiscovery';
+import { parseJson } from '../../tools/jsonInput';
+import { getLogger } from '../../util/logger';
+import { describeError } from '../../util/describeError';
+
+const log = getLogger();
 
 export type AgentBoardKind = 'start' | 'post' | 'close';
 export interface AgentBoardEvent {
@@ -50,13 +55,19 @@ const EventSchema = z
     to: z.string().optional(),
   })
   .passthrough();
-function parseEvent(line: string): AgentBoardEvent | undefined {
-  try {
-    const parsed = EventSchema.safeParse(JSON.parse(line));
-    return parsed.success ? (parsed.data as AgentBoardEvent) : undefined;
-  } catch {
+/** One line of `board.ndjson`. A torn or unreadable row is dropped, as the tolerant reader promises, but said. */
+function parseEvent(line: string, file: string): AgentBoardEvent | undefined {
+  const json = parseJson(line);
+  if (!json.ok) {
+    log.warn(`[agentBoard] malformed line in ${file} ignored: ${describeError(json.error)}`);
     return undefined;
   }
+  const parsed = EventSchema.safeParse(json.value);
+  if (!parsed.success) {
+    log.warn(`[agentBoard] line in ${file} is not a board event and was ignored`);
+    return undefined;
+  }
+  return parsed.data as AgentBoardEvent;
 }
 
 let queue: Promise<unknown> = Promise.resolve();
@@ -112,7 +123,11 @@ export class AgentBoardStore {
     }
     const cached = caches.get(this.logPath);
     if (cached?.mtimeMs === stat.mtimeMs && cached.size === stat.size) return cached.events;
-    const events = readTolerantNdjson(this.logPath, parseEvent, (event) => event.eventId);
+    const events = readTolerantNdjson(
+      this.logPath,
+      (line) => parseEvent(line, this.logPath),
+      (event) => event.eventId,
+    );
     caches.set(this.logPath, { mtimeMs: stat.mtimeMs, size: stat.size, events });
     return events;
   }
@@ -182,7 +197,11 @@ export class AgentBoardStore {
         throw error;
       }
       try {
-        const existing = readTolerantNdjson(this.logPath, parseEvent, (event) => event.eventId);
+        const existing = readTolerantNdjson(
+          this.logPath,
+          (line) => parseEvent(line, this.logPath),
+          (event) => event.eventId,
+        );
         const decision = decide(existing);
         if (!decision.ok) return decision;
         const seq = existing.reduce((max, event) => Math.max(max, event.seq), 0) + 1;

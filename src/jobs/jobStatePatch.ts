@@ -5,6 +5,7 @@
  */
 
 import { JobStateSchema, type JobState } from './jobSchema';
+import { parseJson } from '../tools/jsonInput';
 
 /** The default state for a job that has never run. */
 export function defaultState(): JobState {
@@ -38,13 +39,10 @@ export type TaskRunMarker = NonNullable<JobState['task_run']>;
  * makes the next job run establish a new baseline.
  */
 export function parseStateOrBaseline(raw: string): JobState {
-  try {
-    const result = JobStateSchema.safeParse(JSON.parse(raw));
-    return result.success ? result.data : defaultState();
-  } catch (err) {
-    if (err instanceof SyntaxError) return defaultState();
-    throw err;
-  }
+  const json = parseJson(raw);
+  if (!json.ok) return defaultState();
+  const result = JobStateSchema.safeParse(json.value);
+  return result.success ? result.data : defaultState();
 }
 
 /** Merge `patch` into the state the file holds and serialise it the way the

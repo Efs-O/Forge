@@ -264,7 +264,8 @@ export class JobScheduler {
     this.gpuGateAbortController.abort();
     if (this.timer) clearInterval(this.timer);
     this.timer = undefined;
-    // Its failure was already reported to whoever started it.
+    // Awaited only so shutdown leaves no running promise: each failure was
+    // already reported to whoever started it, so swallowing it here hides nothing.
     await this.running?.catch(() => undefined);
     await this.modelAdmission?.catch(() => undefined);
     await this.lease?.release();

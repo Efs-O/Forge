@@ -13,6 +13,7 @@ import { removeExcludeLine, type NoteExcludeTarget } from './agentNoteGit';
 import { SKILL_MARKER_FILE } from './agentSkillInstall';
 import { writeFileAtomicSync, type AtomicWriteOptions } from '../../util/atomicWrite';
 import { describeError } from '../../util/describeError';
+import { parseJson } from '../../tools/jsonInput';
 
 /** One recorded file: where it is, whether Forge created it, and — when Forge
  *  made git ignore it — the exclude line to take back out with it. */
@@ -67,15 +68,13 @@ function registryWriteOptions(retryBudgetMs: number | undefined): AtomicWriteOpt
 /** Parse the registry, or say it is no registry at all. A torn file (a crash
  *  between the temp write and the rename, a hand edit) reads as empty, and so
  *  does one that parses as JSON but carries a shape this build cannot use: the
- *  next install rebuilds it, and the cost is one file left undeleted. */
+ *  next install rebuilds it, and the cost is one file left undeleted.
+ *  Nothing is logged here on purpose: this module ships in the
+ *  `vscode:uninstall` bundle, which has no `vscode` module and so no logger. */
 function parseRegistry(raw: string): NoteFileRecord[] | undefined {
-  let candidate: unknown;
-  try {
-    candidate = JSON.parse(raw);
-  } catch {
-    return undefined;
-  }
-  const parsed = RegistrySchema.safeParse(candidate);
+  const json = parseJson(raw);
+  if (!json.ok) return undefined;
+  const parsed = RegistrySchema.safeParse(json.value);
   if (!parsed.success) return undefined;
   // Rebuilt field by field instead of handed through: an entry from another
   // Forge build may carry keys this one has never seen, and every caller below

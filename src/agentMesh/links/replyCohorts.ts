@@ -4,6 +4,7 @@ import { randomUUID } from 'crypto';
 import { z } from 'zod';
 import type { BusTurnEnd } from '../bus/agentInboxPrompt';
 import { writeFileAtomicSync } from '../../util/atomicWrite';
+import { parseJsonValue } from '../../tools/jsonInput';
 import { pendingSchema, type PendingAgentReply } from './pendingAgentReplies';
 import { acquireLock, releaseLock } from '../state/lock';
 import { getHostIdentity, isHostAlive } from '../state/hostIdentity';
@@ -150,7 +151,7 @@ export class ReplyCohorts {
     }
     return names.map((name) => {
       const cohort = assertReplyCohort(
-        JSON.parse(fs.readFileSync(path.join(this.directory, name), 'utf8')),
+        parseJsonValue(fs.readFileSync(path.join(this.directory, name), 'utf8')),
       );
       if (path.basename(name) !== `${cohort.cohortId}.json`)
         throw new Error(
@@ -169,7 +170,7 @@ export class ReplyCohorts {
     acquireLock(lock, holder, {}, Date.now() + 5_000);
     try {
       if (!fs.existsSync(file)) return undefined;
-      const current = assertReplyCohort(JSON.parse(fs.readFileSync(file, 'utf8')));
+      const current = assertReplyCohort(parseJsonValue(fs.readFileSync(file, 'utf8')));
       if (current.cohortId !== cohortId)
         throw new Error('Reply cohort identity changed before claim.');
       const live = alive

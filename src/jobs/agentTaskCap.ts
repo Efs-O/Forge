@@ -1,6 +1,8 @@
 import type { ForgeHostFacade } from '../sidebar/ForgeHostFacade';
 import type { ForgeRequestOutcome } from '../sidebar/turn/turnOutcome';
 import { sleepOrThrow } from '../util/abortableSleep';
+import { getLogger } from '../util/logger';
+import { describeError } from '../util/describeError';
 
 /** The job runner's default timer: resolves after `ms`, or rejects early if `signal` aborts. */
 export function sleepWithAbort(ms: number, signal?: AbortSignal): Promise<void> {
@@ -32,7 +34,16 @@ export async function sendWithCap(
             timedOut = true;
             await host.cancel(conversationId);
           })
-          .catch(() => undefined)
+          .catch((error: unknown) => {
+            // A normal finish aborts this timer, so its rejection is expected and
+            // says nothing. A cap that failed while the job was still running is
+            // a lost cancellation, and nothing else awaits this promise: said.
+            if (!capCancelled) {
+              getLogger().warn(
+                `[agentTaskCap] the max_minutes cap for ${conversationId} failed: ${describeError(error)}`,
+              );
+            }
+          })
       : undefined;
   let result;
   try {

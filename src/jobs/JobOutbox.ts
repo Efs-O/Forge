@@ -5,6 +5,8 @@ import * as path from 'path';
 import { writeFileAtomicSync } from '../util/atomicWrite';
 import { getLogger } from '../util/logger';
 import { describeError } from '../util/describeError';
+import { parseJson } from '../tools/jsonInput';
+import { z } from 'zod';
 
 /** Coalescing file outbox transfers job notices from the scheduler lease holder to Telegram.
  * Keep one pending atomic-write file per job; coalesce changes and summarize stale items by count.
@@ -13,20 +15,22 @@ import { describeError } from '../util/describeError';
 const log = getLogger();
 
 /** One pending notification for a job. At most one file per job id. */
-export interface OutboxItem {
+export const outboxItemSchema = z.object({
   /** The job id (also the file name). */
-  job_id: string;
+  job_id: z.string(),
   /** The job's display name, used by the stale-count message. */
-  name: string;
+  name: z.string(),
   /** The newest message, already formatted by the scheduler. */
-  text: string;
+  text: z.string(),
   /** Epoch ms of the newest change. */
-  changed_at: number;
+  changed_at: z.number(),
   /** How many earlier changes were coalesced away (superseded). */
-  earlier_count: number;
+  earlier_count: z.number(),
   /** Epoch ms of the oldest still-undelivered change. */
-  first_undelivered_at: number;
-}
+  first_undelivered_at: z.number(),
+});
+
+export type OutboxItem = z.infer<typeof outboxItemSchema>;
 
 /** An item sitting longer than this is delivered as a count, never as text. */
 export const OUTBOX_STALE_MS = 24 * 60 * 60_000;
@@ -45,15 +49,25 @@ function itemPath(dir: string, jobId: string): string {
   return path.join(dir, `${safe}.json`);
 }
 
-/** Read one job's pending item, or undefined when there is none. */
+/** Read one job's pending item, or undefined when there is none. A file that is
+ *  there but unreadable throws, like a read that failed for a real reason: the
+ *  caller decides whether an unreadable item still means "nothing pending". */
 export async function readOutboxItem(dir: string, jobId: string): Promise<OutboxItem | undefined> {
+  const file = itemPath(dir, jobId);
+  let raw: string;
   try {
-    const raw = await fs.promises.readFile(itemPath(dir, jobId), 'utf8');
-    return JSON.parse(raw) as OutboxItem;
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
-    throw err;
+    raw = await fs.promises.readFile(file, 'utf8');
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
+    throw error;
   }
+  const json = parseJson(raw);
+  if (!json.ok)
+    throw new Error(`outbox item ${file} is not valid JSON: ${describeError(json.error)}`);
+  const checked = outboxItemSchema.safeParse(json.value);
+  if (!checked.success)
+    throw new Error(`outbox item ${file} is not a pending item: ${checked.error.message}`);
+  return checked.data;
 }
 
 /**
@@ -72,7 +86,16 @@ export async function writeOutboxItem(
   now: number,
 ): Promise<void> {
   await fs.promises.mkdir(dir, { recursive: true });
-  const existing = await readOutboxItem(dir, jobId).catch(() => undefined);
+  const existing = await readOutboxItem(dir, jobId).catch((error: unknown) => {
+    // ENOENT means the item was already delivered or removed — the normal case.
+    // Anything else means this write may reset a coalescing count, so it is said.
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+      log.warn(
+        `[JobOutbox] pending item for ${jobId} under ${dir} could not be read: ${describeError(error)}; starting a fresh count`,
+      );
+    }
+    return undefined;
+  });
   const item: OutboxItem = {
     job_id: jobId,
     name,
@@ -153,9 +176,14 @@ export async function deleteOutboxItem(
   }
   let claimed: OutboxItem | undefined;
   try {
-    claimed = JSON.parse(await fs.promises.readFile(claim, 'utf8')) as OutboxItem;
+    const raw = await fs.promises.readFile(claim, 'utf8');
+    const json = parseJson(raw);
+    if (json.ok) {
+      const checked = outboxItemSchema.safeParse(json.value);
+      if (checked.success) claimed = checked.data;
+    }
   } catch {
-    claimed = undefined;
+    // Gone between the stamp above and here: a reclaim pass handed it back.
   }
   if (claimed && claimed.changed_at === expectedChangedAt) {
     await unlinkQuiet(claim);
@@ -213,15 +241,30 @@ export async function readOutboxItems(dir: string): Promise<OutboxItem[]> {
     // the suffix test cannot be satisfied by a job id that happens to contain it.
     if (!entry.isFile() || !entry.name.endsWith('.json') || CLAIM_PATTERN.test(entry.name))
       continue;
-    const raw = await fs.promises.readFile(path.join(dir, entry.name), 'utf8').catch(() => null);
+    const file = path.join(dir, entry.name);
+    const raw = await fs.promises.readFile(file, 'utf8').catch((error: unknown) => {
+      // Gone between readdir and read: a delivery or a reclaim pass took it.
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+        log.warn(`[JobOutbox] could not read ${file}: ${describeError(error)}`);
+      }
+      return null;
+    });
     if (!raw) continue;
-    try {
-      items.push(JSON.parse(raw) as OutboxItem);
-    } catch (err) {
+    const json = parseJson(raw);
+    if (!json.ok) {
       // The pending notification is skipped, not deferred: this drain is the
       // only thing that reads the file, so the item's delivery is lost.
-      log.warn(`[JobOutbox] unreadable outbox item ${entry.name}: ${describeError(err)}`);
+      log.warn(`[JobOutbox] unreadable outbox item ${entry.name}: ${describeError(json.error)}`);
+      continue;
     }
+    const checked = outboxItemSchema.safeParse(json.value);
+    if (!checked.success) {
+      log.warn(
+        `[JobOutbox] unreadable outbox item ${entry.name}: ${checked.error.message}; delivery lost`,
+      );
+      continue;
+    }
+    items.push(checked.data);
   }
   return items.sort((a, b) => a.first_undelivered_at - b.first_undelivered_at);
 }

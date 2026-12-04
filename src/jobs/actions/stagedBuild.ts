@@ -1,29 +1,35 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+import { z } from 'zod';
 import { writeFileAtomicSync } from '../../util/atomicWrite';
 import { resolveModelEntry } from '../../config/ConfigResolver';
 import type { ForgeConfig } from '../../config/types';
+import { parseJson } from '../../tools/jsonInput';
+import { getLogger } from '../../util/logger';
+import { describeError } from '../../util/describeError';
 
 /** Persist staged build, prior binary, and expiry time under the jobs root.
  * `switch_pending` is the only switch trigger; prepare waits for approval, apply sets it immediately.
  */
-export interface StagedBuild {
-  job_id: string;
+export const stagedBuildSchema = z.object({
+  job_id: z.string(),
   /** The build tag, e.g. `b10991`. */
-  tag: string;
+  tag: z.string(),
   /** Full path to the newly extracted `llama-server.exe`. */
-  new_binary: string;
+  new_binary: z.string(),
   /** The `llama_server.binary` to restore if the post-check fails. */
-  old_binary: string | undefined;
+  old_binary: z.string().optional(),
   /** The verified assets (name + digest), for the run log. */
-  assets: { name: string; digest: string }[];
+  assets: z.array(z.object({ name: z.string(), digest: z.string() })),
   /** Epoch ms the build was staged. */
-  staged_at: number;
+  staged_at: z.number(),
   /** True when the switch is requested and waiting for an idle tick. */
-  switch_pending: boolean;
-  mode: 'prepare' | 'apply';
-}
+  switch_pending: z.boolean(),
+  mode: z.enum(['prepare', 'apply']),
+});
+
+export type StagedBuild = z.infer<typeof stagedBuildSchema>;
 
 /** How long a staged build stays switchable. A `prepare` approval older than
  *  this is discarded; an `apply` switch that could not happen this long is too. */
@@ -129,12 +135,20 @@ export function readStaged(jobsRoot: string, jobId: string): StagedBuild | undef
     if ((err as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
     throw err;
   }
-  try {
-    return JSON.parse(raw) as StagedBuild;
-  } catch {
+  const json = parseJson(raw);
+  if (!json.ok) {
     // A corrupt staged file is recoverable: the next stage overwrites it.
+    getLogger().warn(`[stagedBuild] corrupt staged file ${full}: ${describeError(json.error)}`);
     return undefined;
   }
+  const checked = stagedBuildSchema.safeParse(json.value);
+  if (!checked.success) {
+    getLogger().warn(
+      `[stagedBuild] ${full} is not a staged build: ${checked.error.message}; treated as none`,
+    );
+    return undefined;
+  }
+  return checked.data;
 }
 
 /** Write a job's staged build atomically. */

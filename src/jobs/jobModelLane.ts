@@ -83,6 +83,9 @@ export class JobModelLane {
       ),
     ]);
     if (!admitted) {
+      // Awaited only so shutdown leaves no running promise: its failure was
+      // already reported through `hooks.onError` above, so swallowing it here
+      // cannot hide anything.
       await run.catch(() => undefined);
       hooks.onFinish();
       return false;

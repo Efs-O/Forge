@@ -15,6 +15,7 @@ import { deleteOutboxItem } from './JobOutbox';
 import { removeConfigBackup } from './agentTaskState';
 import { getLogger } from '../util/logger';
 import { describeError } from '../util/describeError';
+import { parseJson } from '../tools/jsonInput';
 import { nextDue } from './schedule';
 import {
   JobSchema,
@@ -103,14 +104,16 @@ export class JobStore {
     for (const file of files) {
       const full = path.join(this.jobsDir, file.name);
       const raw = await fs.promises.readFile(full, 'utf8');
-      let parsed: unknown;
-      try {
-        parsed = JSON.parse(raw);
-      } catch (err) {
-        await this.quarantineDefinition(full, file.name, `invalid JSON: ${(err as Error).message}`);
+      const json = parseJson(raw);
+      if (!json.ok) {
+        await this.quarantineDefinition(
+          full,
+          file.name,
+          `invalid JSON: ${describeError(json.error)}`,
+        );
         continue;
       }
-      const result = JobSchema.safeParse(parsed);
+      const result = JobSchema.safeParse(json.value);
       if (!result.success) {
         await this.quarantineDefinition(
           full,
@@ -143,18 +146,16 @@ export class JobStore {
       if ((err as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
       throw err;
     }
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(raw);
-    } catch (err) {
+    const json = parseJson(raw);
+    if (!json.ok) {
       await this.quarantineDefinition(
         full,
         `${id}.json`,
-        `invalid JSON: ${(err as Error).message}`,
+        `invalid JSON: ${describeError(json.error)}`,
       );
       return undefined;
     }
-    const result = JobSchema.safeParse(parsed);
+    const result = JobSchema.safeParse(json.value);
     if (!result.success) {
       await this.quarantineDefinition(
         full,
@@ -304,16 +305,20 @@ export class JobStore {
       if ((err as NodeJS.ErrnoException).code === 'ENOENT') return defaultState();
       throw err;
     }
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(raw);
-    } catch {
+    const json = parseJson(raw);
+    if (!json.ok) {
       // A corrupt (non-JSON) state file is recoverable: the definition is
       // intact, and a lost state just means the job re-baselines on its next run.
+      getLogger().warn(
+        `[JobStore] corrupt state file ${full}: ${describeError(json.error)}; re-baselined`,
+      );
       return defaultState();
     }
-    const result = JobStateSchema.safeParse(parsed);
+    const result = JobStateSchema.safeParse(json.value);
     if (!result.success) {
+      getLogger().warn(
+        `[JobStore] state file ${full} is not a job state: ${result.error.message}; re-baselined`,
+      );
       return defaultState();
     }
     return result.data;

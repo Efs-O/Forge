@@ -3,6 +3,10 @@ import * as path from 'path';
 import type { BusPaths } from '../bus/agentBus';
 import { readEvents, EXCHANGES_LOG_NAME, type ExchangeEvent } from './exchangeLog';
 import { writeFileAtomicSync } from '../../util/atomicWrite';
+import { getLogger } from '../../util/logger';
+import { describeError } from '../../util/describeError';
+
+const log = getLogger();
 
 const EXCHANGE_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/u;
 const VERDICT_DIR = 'verdicts';
@@ -109,8 +113,12 @@ export function pruneStaleVerdicts(root: string, now: number = Date.now()): numb
   let names: string[];
   try {
     names = fs.readdirSync(dir);
-  } catch {
-    return 0; // No folder yet: nothing to prune.
+  } catch (error) {
+    // No folder yet: nothing to prune.
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+      log.warn(`[verdicts] could not list ${dir}: ${describeError(error)}`);
+    }
+    return 0;
   }
   let removed = 0;
   for (const name of names) {
@@ -121,8 +129,11 @@ export function pruneStaleVerdicts(root: string, now: number = Date.now()): numb
         fs.unlinkSync(full);
         removed += 1;
       }
-    } catch {
+    } catch (error) {
       // Vanished between readdir and stat: another window cleaned it first.
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+        log.warn(`[verdicts] prune skipped ${full}: ${describeError(error)}`);
+      }
     }
   }
   return removed;

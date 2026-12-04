@@ -3,6 +3,8 @@ import * as path from 'path';
 import { z } from 'zod';
 import { writeFileAtomicSync } from '../../util/atomicWrite';
 import { getLogger } from '../../util/logger';
+import { describeError } from '../../util/describeError';
+import { parseJson } from '../../tools/jsonInput';
 
 const log = getLogger();
 
@@ -37,13 +39,22 @@ export function writeWindowEndpoint(root: string, endpoint: WindowEndpoint): voi
 
 export function removeWindowEndpoint(root: string, windowId: string, token: string): void {
   const file = windowEndpointPath(root, windowId);
-  let current: WindowEndpoint;
+  let raw: string;
   try {
-    current = endpointSchema.parse(JSON.parse(fs.readFileSync(file, 'utf8')));
+    raw = fs.readFileSync(file, 'utf8');
   } catch (error) {
+    // Already gone: another window took it, or this one never wrote it.
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return;
     throw error;
   }
+  const json = parseJson(raw);
+  if (!json.ok) {
+    log.warn(
+      `[windowEndpoints] ${path.basename(file)} is not valid JSON: ${describeError(json.error)}`,
+    );
+    throw json.error;
+  }
+  const current = endpointSchema.parse(json.value);
   if (current.token === token) fs.unlinkSync(file);
 }
 
@@ -58,15 +69,20 @@ export function processIsAlive(pid: number): boolean {
 
 /** One endpoint file; undefined when it is absent or not a valid endpoint (warned). */
 export function readWindowEndpoint(file: string): WindowEndpoint | undefined {
-  let raw: unknown;
+  let raw: string;
   try {
-    raw = JSON.parse(fs.readFileSync(file, 'utf8')) as unknown;
+    raw = fs.readFileSync(file, 'utf8');
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
-    log.warn(`[windowEndpoints] could not parse ${path.basename(file)}: ${String(error)}`);
+    log.warn(`[windowEndpoints] could not read ${file}: ${describeError(error)}`);
     return undefined;
   }
-  const parsed = endpointSchema.safeParse(raw);
+  const json = parseJson(raw);
+  if (!json.ok) {
+    log.warn(`[windowEndpoints] could not parse ${file}: ${describeError(json.error)}`);
+    return undefined;
+  }
+  const parsed = endpointSchema.safeParse(json.value);
   if (!parsed.success) {
     log.warn(`[windowEndpoints] invalid endpoint ${path.basename(file)}: ${parsed.error.message}`);
     return undefined;

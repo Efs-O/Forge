@@ -5,6 +5,7 @@ import { randomBytes } from 'crypto';
 import { BUS_README, CLIENT_SCRIPT, MCP_SERVER_SCRIPT } from './busContent';
 import { writeFileAtomicSync } from '../../util/atomicWrite';
 import { getLogger } from '../../util/logger';
+import { describeError } from '../../util/describeError';
 import { abortableSleep } from '../../util/abortableSleep';
 
 /**
@@ -84,7 +85,8 @@ export function ensureBus(paths: BusPaths): void {
     try {
       unlinkQuiet(file);
     } catch {
-      // Best effort: a leftover must never block a question. Retried next call.
+      // A leftover must never block a question, and ensureBus runs again before
+      // the next one: a cleanup that cannot matter, so the catch is kept.
     }
   }
   // At activation and before every question: late replies to withdrawn
@@ -249,8 +251,11 @@ export function sweepStale(paths: BusPaths, now: number = Date.now()): void {
       const full = path.join(dir, name);
       try {
         if (now - fs.statSync(full).mtimeMs > TTL_MS) unlinkQuiet(full);
-      } catch {
-        // Vanished between readdir and stat: another asker cleaned up first.
+      } catch (error) {
+        // Gone between readdir and stat: another asker cleaned up first.
+        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+          log.warn(`[agentBus] stale sweep skipped ${full}: ${describeError(error)}`);
+        }
       }
     }
   }

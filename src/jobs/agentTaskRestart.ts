@@ -4,6 +4,8 @@ import type { ForgeHostFacade } from '../sidebar/ForgeHostFacade';
 import type { IBackendPool } from '../backend/poolTypes';
 import type { AgentTaskOutcome } from './agentTaskReport';
 import { sleepWithAbort } from './agentTaskCap';
+import { describeError } from '../util/describeError';
+import { getLogger } from '../util/logger';
 
 /** After the turn ends, restart only when requested and the result is successful.
  * Restore the prior config and retry once on failure; report a failed restore for manual repair.
@@ -210,7 +212,14 @@ function readBinaryFrom(backupPath: string | undefined): string | undefined {
   try {
     const doc = YAML.parse(fs.readFileSync(backupPath, 'utf8'));
     return doc?.llama_server?.binary;
-  } catch {
+  } catch (error) {
+    // A snapshot that is gone or unreadable names no old binary, so the caller
+    // falls back to its generic wording exactly as it does today.
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+      getLogger().warn(
+        `[AgentTask] could not read llama_server.binary from ${backupPath}: ${describeError(error)}`,
+      );
+    }
     return undefined;
   }
 }

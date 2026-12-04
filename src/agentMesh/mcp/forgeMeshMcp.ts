@@ -4,6 +4,7 @@ import * as path from 'path';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
+import { parseJson, parseJsonValue } from '../../tools/jsonInput';
 import { resolveGitBash } from '../../tools/execProgramResolver';
 
 const WAIT_MS = 270_000;
@@ -16,6 +17,19 @@ const askSchema = {
   chat: z.string().min(1).optional(),
 };
 const checkSchema = { exchange_id: z.string().min(1).optional() };
+
+/** What `forge.sh exchange` prints on a zero exit: the exchange's state. Written
+ *  by another process, so it is checked rather than cast. */
+const exchangeStateSchema = z.object({
+  state: z.string(),
+  detail: z.string().optional(),
+  failureState: z.string().optional(),
+  hasVerdict: z.boolean().optional(),
+  verdictGone: z.boolean().optional(),
+});
+type ExchangeState = z.infer<typeof exchangeStateSchema>;
+/** The one field of a `forge_ask` reply worth reading when that reply is JSON. */
+const exchangeIdSchema = z.object({ exchangeId: z.string().optional() }).passthrough();
 
 export interface CallerIdentity {
   kind: 'claude' | 'codex';
@@ -114,13 +128,7 @@ export function createForgeMeshServer(
       }));
   const finishExchange = async (
     id: string,
-    parsed: {
-      state: string;
-      detail?: string;
-      failureState?: string;
-      hasVerdict?: boolean;
-      verdictGone?: boolean;
-    },
+    parsed: ExchangeState,
     identity: CallerIdentity,
     signal: AbortSignal,
     earlierNotices = '',
@@ -161,13 +169,7 @@ export function createForgeMeshServer(
     if (state.code !== 0) return toolText(resultText(state) ?? state.stdout ?? state.stderr);
     return finishExchange(
       id,
-      JSON.parse(state.stdout) as {
-        state: string;
-        detail?: string;
-        failureState?: string;
-        hasVerdict?: boolean;
-        verdictGone?: boolean;
-      },
+      exchangeStateSchema.parse(parseJsonValue(state.stdout)),
       identity,
       signal,
       [earlierNotices, state.stderr].filter(Boolean).join('\n'),
@@ -216,13 +218,7 @@ export function createForgeMeshServer(
       const state = await run(['exchange', identity.kind, id], identity, signal);
       if (state.code !== 0) return toolText(resultText(state) ?? state.stdout ?? state.stderr);
       if (state.stderr) notices.push(state.stderr);
-      const parsed = JSON.parse(state.stdout) as {
-        state: string;
-        detail?: string;
-        failureState?: string;
-        hasVerdict?: boolean;
-        verdictGone?: boolean;
-      };
+      const parsed = exchangeStateSchema.parse(parseJsonValue(state.stdout));
       if (parsed.state === 'running') continue;
       return finishExchange(id, parsed, identity, signal, notices.filter(Boolean).join('\n'));
     }
@@ -255,12 +251,12 @@ export function createForgeMeshServer(
 }
 
 function extractExchangeId(text: string): string | undefined {
-  try {
-    const body = JSON.parse(text) as { exchangeId?: unknown };
-    if (typeof body.exchangeId === 'string') return body.exchangeId;
-  } catch {
-    // Error and text responses are not JSON.
+  const json = parseJson(text);
+  if (json.ok) {
+    const body = exchangeIdSchema.safeParse(json.value);
+    if (body.success && body.data.exchangeId !== undefined) return body.data.exchangeId;
   }
+  // Error and text responses are not JSON: the reply line names the id instead.
   return /exchange\s+([A-Za-z0-9_-]+)/u.exec(text)?.[1];
 }
 export function waitingFooter(stderr: string): string {

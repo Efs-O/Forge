@@ -3,6 +3,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { createHash } from 'crypto';
 import { z } from 'zod';
+import { parseJson } from '../../tools/jsonInput';
 
 /**
  * The `resources/skills/` folders that also go to the CLI agents. This is the
@@ -118,19 +119,27 @@ function sourceHash(sourceFolder: string, busDir: string): string {
   return hash.digest('hex');
 }
 
+/** The one field of a package manifest this module reads. */
+const PackageVersionSchema = z.object({ version: z.string().optional() }).passthrough();
+
 /** The version the marker records. Read from the extension's own `package.json`
  *  rather than passed in, so the value cannot disagree with the build that
  *  copied the folder; an extension folder without a readable manifest says so
- *  in the marker instead of failing the install. */
+ *  in the marker instead of failing the install. Nothing is logged: this module
+ *  ships in the `vscode:uninstall` bundle, which has no `vscode` module and so
+ *  no logger. */
 function forgeVersionOf(extensionRoot: string): string {
+  let raw: string;
   try {
-    const parsed = JSON.parse(
-      fs.readFileSync(path.join(extensionRoot, 'package.json'), 'utf8'),
-    ) as { version?: unknown };
-    return typeof parsed.version === 'string' ? parsed.version : 'unknown';
+    raw = fs.readFileSync(path.join(extensionRoot, 'package.json'), 'utf8');
   } catch {
+    // No manifest to read: the marker records 'unknown' rather than failing.
     return 'unknown';
   }
+  const json = parseJson(raw);
+  if (!json.ok) return 'unknown';
+  const parsed = PackageVersionSchema.safeParse(json.value);
+  return parsed.success ? (parsed.data.version ?? 'unknown') : 'unknown';
 }
 
 /** The one field of the marker any decision reads. Written by `writeMarker`
@@ -159,13 +168,14 @@ function readMarker(
       return { owned: false, reason: `not Forge's: no ${SKILL_MARKER_FILE} marker` };
     return { owned: false, reason: `not Forge's: ${SKILL_MARKER_FILE} could not be read` };
   }
-  try {
-    const parsed = MarkerSchema.safeParse(JSON.parse(raw));
-    if (parsed.success) return { owned: true, hash: parsed.data.source_hash };
-  } catch {
+  const json = parseJson(raw);
+  if (!json.ok) {
     // A marker that is not JSON says Forge wrote the folder but its record is
     // lost: same answer as a missing record, and the reason says so.
+    return { owned: false, reason: `not Forge's: ${SKILL_MARKER_FILE} is not readable` };
   }
+  const parsed = MarkerSchema.safeParse(json.value);
+  if (parsed.success) return { owned: true, hash: parsed.data.source_hash };
   return { owned: false, reason: `not Forge's: ${SKILL_MARKER_FILE} is not readable` };
 }
 

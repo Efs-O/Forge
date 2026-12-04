@@ -7,6 +7,7 @@ import type { IBackendPool } from '../backend/poolTypes';
 import { unattendedConversations } from '../chat/unattendedConversations';
 import { JobDelivery } from './JobDelivery';
 import { getLogger } from '../util/logger';
+import { describeError } from '../util/describeError';
 import { resolveJobConversation } from './jobDiscuss';
 import { restartAfterTurn } from './agentTaskRestart';
 import type { Action, JobFile, RunRow, OccurrenceTiming } from './jobSchema';
@@ -493,6 +494,15 @@ export class AgentTaskRunner {
       cleanup,
       fresh.state.task_run ?? undefined,
     );
-    if (backupPath && !failed) await fs.promises.unlink(backupPath).catch(() => undefined);
+    if (backupPath && !failed)
+      await fs.promises.unlink(backupPath).catch((error: unknown) => {
+        // Already gone is the normal case (a previous pass took it); anything
+        // else leaves the pre-turn snapshot on disk, which is worth one line.
+        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+          getLogger().warn(
+            `[agentTask] could not remove config backup ${backupPath}: ${describeError(error)}`,
+          );
+        }
+      });
   }
 }

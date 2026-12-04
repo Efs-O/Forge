@@ -12,7 +12,9 @@
 
 import { createWriteStream } from 'fs';
 import { Readable } from 'stream';
+import { z } from 'zod';
 import { readTextCapped } from '../util/readTextCapped';
+import { parseJsonValue } from '../tools/jsonInput';
 
 export interface JobsFetchOptions {
   /** The host a job is allowed to reach. A job may only fetch from these. */
@@ -204,6 +206,27 @@ export interface ReleaseByTag {
   assets: ReleaseAssetInfo[];
 }
 
+/** One release as GitHub's API sends it, read by tag. Every field stays
+ *  `unknown`: an error body (`{message}`) carries none of them, and each one is
+ *  still read through a `typeof` check rather than trusted. */
+const releaseByTagSchema = z
+  .object({
+    tag_name: z.unknown().optional(),
+    assets: z
+      .array(
+        z
+          .object({
+            name: z.unknown().optional(),
+            digest: z.unknown().optional(),
+            browser_download_url: z.unknown().optional(),
+          })
+          .passthrough(),
+      )
+      .optional(),
+    message: z.unknown().optional(),
+  })
+  .passthrough();
+
 /**
  * Fetch a release BY TAG, fresh (no ETag), and return its tag and assets.
  * The `llamacpp_update` action uses this rather than the check's cached
@@ -217,11 +240,12 @@ export async function jobsFetchReleaseByTag(
 ): Promise<ReleaseByTag> {
   const url = `https://api.github.com/repos/${repo}/releases/tags/${tag}`;
   const result = await jobsFetch(url, { ...options, forceFresh: true });
-  const release = JSON.parse(result.body) as {
-    tag_name?: unknown;
-    assets?: Array<{ name?: unknown; digest?: unknown; browser_download_url?: unknown }>;
-    message?: unknown;
-  };
+  const checkedRelease = releaseByTagSchema.safeParse(parseJsonValue(result.body));
+  if (!checkedRelease.success)
+    throw new Error(
+      `Forge: could not read release ${tag} for ${repo}: the response is not a release object`,
+    );
+  const release = checkedRelease.data;
   if (typeof release.tag_name !== 'string') {
     throw new Error(
       `Forge: could not read release ${tag} for ${repo}: ${
