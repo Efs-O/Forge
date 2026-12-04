@@ -15,6 +15,15 @@ import {
   renderWaitPage,
 } from '../agentMesh/board/agentBoardRead';
 
+/** What the board routes read: the store for the sender's workspace folder, the
+ *  owner notice a post may queue, and the three chat checks that guard a wake.
+ *  A slice of the one bag `AgentRoutes` holds, so a caller cannot hand this
+ *  module a dependency it never touches. */
+export type BoardRouteDeps = Pick<
+  AgentRoutesDeps,
+  'board' | 'chatClosed' | 'deliverBoardWake' | 'holdsChat' | 'notifyOwner'
+>;
+
 function optionalSequence(value: unknown, name: string): number | undefined {
   if (value === undefined || value === null || value === '') return undefined;
   if (typeof value !== 'string' || !/^(0|[1-9][0-9]*)$/u.test(value))
@@ -31,7 +40,7 @@ export async function handleAgentBoardRoute(
   res: http.ServerResponse,
   route: string,
   fields: Record<string, unknown>,
-  deps: AgentRoutesDeps,
+  deps: BoardRouteDeps,
 ): Promise<void> {
   try {
     const sender = parseAgentSender(

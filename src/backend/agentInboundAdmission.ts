@@ -11,11 +11,31 @@ import { windowWorkspaceRoot } from '../util/WorkspacePaths';
 import * as path from 'node:path';
 import { foldDrivePath } from '../util/drivePath';
 
+/** What inbound admission reads: the chat-targeting and chat-opening handles,
+ *  the pending-reply record a linked sender's message earns, the busy check the
+ *  receipt wording depends on, and the notices around them. `requireCapacity`
+ *  below takes only the one member it reads. */
+export type InboundAdmissionDeps = Pick<
+  AgentRoutesDeps,
+  | 'armBusChat'
+  | 'chatCapBlockers'
+  | 'dropRecoveryReplyRoute'
+  | 'isChatBusy'
+  | 'openBusChat'
+  | 'pendingReplies'
+  | 'recordPendingAccepted'
+  | 'resolveChatTarget'
+  | 'resolveInboundAgent'
+  | 'showAlsoLinkedNotice'
+  | 'windowWorkspaceRoot'
+  | 'workspaceRoot'
+>;
+
 export async function admitInboundMessage(options: {
   from: string;
   sender?: AgentSender;
   messageOptions: InboxMessageOptions;
-  deps: AgentRoutesDeps;
+  deps: InboundAdmissionDeps;
 }): Promise<{
   messageOptions: InboxMessageOptions;
   target?: Extract<ChatTargetResult, { ok: true }>;
@@ -128,7 +148,7 @@ export async function admitInboundMessage(options: {
   return { messageOptions, ...(target ? { target } : {}) };
 }
 
-function requireCapacity(deps: AgentRoutesDeps, activate: boolean): void {
+function requireCapacity(deps: Pick<AgentRoutesDeps, 'chatCapBlockers'>, activate: boolean): void {
   const blockers = deps.chatCapBlockers?.({ activate }) ?? [];
   if (blockers.length > 0)
     throw new AgentRouteHttpError(

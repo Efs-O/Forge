@@ -1,6 +1,16 @@
 /** Dependencies supplied by each window to its `/agent/*` server. Optional
  * capabilities gate route existence; an absent route returns 404 before token
  * validation, so callers cannot probe window capabilities.
+ *
+ * This is the one bag `buildAgentRouteDeps` builds and `AgentRoutes` holds, and
+ * only `agentRoutes.ts` takes it wholesale. Every other route module declares the
+ * slice it reads — a `Pick` of this interface (`BoardRouteDeps`,
+ * `InboundAdmissionDeps`, `ForgeSendRouteDeps`, the `Pick` in
+ * `agentRelayDispatch`) or a structural interface naming the same members
+ * (`VerdictRouteDeps`, `AgentChatReadRouteDeps`, `AgentRouteAvailability`, whose
+ * header says why it cannot import this one) — so the type checker says which
+ * route needs which member. The bag stays a bag rather than becoming the union
+ * of those slices, because a `Pick` cannot define the interface it picks from.
  */
 import type { BusPaths } from '../agentMesh/bus/agentBus';
 import type { WaitingVerdict } from '../agentMesh/state/verdictArtifact';

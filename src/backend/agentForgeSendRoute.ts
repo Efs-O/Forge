@@ -14,9 +14,33 @@ import {
   type AgentRouteFields,
 } from './agentRouteFields';
 import { parseAgentMessageOptions, parseFromConversation } from './agentMessageOptions';
-import { admitInboundMessage } from './agentInboundAdmission';
+import { admitInboundMessage, type InboundAdmissionDeps } from './agentInboundAdmission';
 import { noticesForSender, sendJsonWithWaitingVerdicts } from './agentWaitingVerdicts';
 import type { AgentRoutesDeps } from './agentRoutesDeps';
+
+/** The members this route reads itself: the inbox it accepts into, the steer
+ *  guard and interrupt that back a `priority=steer` send, the pending-reply
+ *  record every failed admission rolls back, the peer-writer note, the live-delivery
+ *  check behind the inbound prompt, the model list `forgeMessageOptions` refuses
+ *  an unknown `model` against, the admission-wait bound, and the waiting answers
+ *  appended to the response. */
+type ForgeSendOwnDeps = Pick<
+  AgentRoutesDeps,
+  | 'admissionWaitMs'
+  | 'configuredModels'
+  | 'inbox'
+  | 'interruptForge'
+  | 'pendingReplies'
+  | 'recordPeerWriter'
+  | 'senderIsLive'
+  | 'steerGuard'
+  | 'waitingVerdicts'
+>;
+
+/** What `sendForgeInboundMessage` takes: its own reads plus everything
+ *  `admitInboundMessage` reads, because this module hands that call its whole
+ *  `deps` object. Nothing here reaches past these. */
+export type ForgeSendRouteDeps = ForgeSendOwnDeps & InboundAdmissionDeps;
 
 /**
  * Deliver one inbound message to a Forge chat. `from` and `sender` arrive
@@ -29,7 +53,7 @@ export async function sendForgeInboundMessage(
     fields: AgentRouteFields;
     from: string;
     sender?: AgentSender;
-    deps: AgentRoutesDeps;
+    deps: ForgeSendRouteDeps;
   },
 ): Promise<void> {
   const { fields, from, sender: declaredSender, deps } = input;
@@ -202,7 +226,10 @@ export async function sendForgeInboundMessage(
 }
 
 /** The inbound message options, with `model` refused unless this window has it. */
-function forgeMessageOptions(fields: AgentRouteFields, deps: AgentRoutesDeps): InboxMessageOptions {
+function forgeMessageOptions(
+  fields: AgentRouteFields,
+  deps: Pick<AgentRoutesDeps, 'configuredModels'>,
+): InboxMessageOptions {
   const parsed = parseAgentMessageOptions(fields);
   const validModels = [...(deps.configuredModels?.() ?? [])];
   if (parsed.model && !validModels.includes(parsed.model)) {
