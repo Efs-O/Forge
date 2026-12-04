@@ -12,6 +12,7 @@ import { RemoteAuth } from '../../src/remote/RemoteAuth';
 import { RemoteController } from '../../src/remote/RemoteController';
 import { RemoteRequestStore } from '../../src/remote/RemoteRequestStore';
 import type { ForgeHostFacade } from '../../src/sidebar/ForgeHostFacade';
+import type { QuestionWaitRunner } from '../../src/tools/toolContract';
 
 beforeEach(() => {
   openQuickInputs.length = 0;
@@ -299,6 +300,11 @@ async function controllerRig() {
     queueLimit: 5,
     maxMessageChars: 4_000,
     rateLimitPerMinute: 60,
+    modelEntries: [],
+    attachmentsEnabled: false,
+    acceptPdfAttachments: false,
+    workspaceAliases: {},
+    unlockBacklogMax: 10,
   });
   await controller.start();
   const cleanup = async () => {
@@ -393,13 +399,17 @@ describe('ask_user tool', () => {
     const tool = makeAskUserTool(service);
     const asked = vi.fn();
     service.addSink({ asked, answered: () => undefined });
-    const withQuestionWait = vi.fn(<T>(wait: () => Promise<T>) => wait());
+    const onQuestionWait = vi.fn();
+    const withQuestionWait: QuestionWaitRunner = (wait) => {
+      onQuestionWait();
+      return wait();
+    };
     const call = tool.handler(
       { questions: [{ question: 'Which build?' }] },
       { beforeMutate: () => undefined, conversationId: 'waiting-chat', withQuestionWait },
     );
 
-    expect(withQuestionWait).toHaveBeenCalledOnce();
+    expect(onQuestionWait).toHaveBeenCalledOnce();
     expect(currentInput().visible).toBe(true);
     expect(service.pendingConversationIds().has('waiting-chat')).toBe(true);
     expect(service.answer(asked.mock.calls[0]![0].id, 'Q1 multi')).toBe(true);

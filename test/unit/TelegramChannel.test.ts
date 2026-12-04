@@ -15,7 +15,7 @@ import { RemoteAttachmentStore } from '../../src/remote/RemoteAttachmentStore';
 import { openProgressBubble } from '../../src/remote/remoteProgressOpen';
 import { RemoteAgentProgress } from '../../src/remote/RemoteAgentProgress';
 import { HELP_SECTIONS, HELP_TEXT } from '../../src/remote/remoteHelpText';
-import type { RemoteInboundDisposition, RemoteInboundEvent } from '../../src/remote/types';
+import type { EphemeralKind, RemoteInboundDisposition, RemoteInboundEvent } from '../../src/remote/types';
 
 function response(result: unknown): Response {
   return { ok: true, status: 200, json: async () => ({ ok: true, result }) } as Response;
@@ -286,7 +286,7 @@ describe('TelegramChannel', () => {
   it('arms the queued "got it" acknowledgement for deletion after a fixed window', async () => {
     const abort = new AbortController();
     let firstPoll = true;
-    const armed: Array<{ chatId: string; messageIds: string[]; delaySeconds: number }> = [];
+    const armed: Array<{ chatId: string; messageIds: string[]; kind: EphemeralKind }> = [];
     const channel = new TelegramChannel({
       token: 'secret-token',
       getCursor: () => undefined,
@@ -678,7 +678,7 @@ describe('TelegramChannel', () => {
       token: 'secret-token',
       getCursor: () => undefined,
       setCursor: async () => undefined,
-      fetch: (async (url: string | URL | Request, init?: RequestInit) => {
+      fetch: (async (url: string | URL | Request) => {
         const method = String(url).split('/').at(-1)!;
         calls.push(method);
         return { ok: false, status: 500, json: async () => ({ ok: false }) } as Response;

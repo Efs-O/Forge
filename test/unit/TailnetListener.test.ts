@@ -80,7 +80,9 @@ describe('TailnetListener', () => {
       maxBodyBytes: 1,
       label: 'TestTailnet',
       log,
-      onRequest: (_req, res) => res.end('ok'),
+      onRequest: (_req, res) => {
+        res.end('ok');
+      },
     });
     await warned;
     expect(log.warn).toHaveBeenCalledTimes(1);

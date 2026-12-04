@@ -128,7 +128,7 @@ describe('Telegram inline card Close row', () => {
     });
     await expect(help.handleAction({
       channel: 'telegram', kind: 'help_action', providerMessageId: 'cb', senderId: '7', chatId: '9',
-      chatType: 'private', receivedAt: 1, messageId: 'status-card', action: 'close',
+      chatType: 'private', receivedAt: 1, helpToken: 'tok-1', messageId: 'status-card', action: 'close',
     })).resolves.toEqual({ kind: 'handled' });
     expect(deleted).toEqual(['status-card']);
   });

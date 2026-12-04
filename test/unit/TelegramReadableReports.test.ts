@@ -1,8 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { JobSchema, JobStateSchema, type JobFile } from '../../src/jobs/jobSchema';
-import { FakeRemoteChannel } from '../support/FakeRemoteChannel';
-import type { RemoteCommandContext } from '../../src/remote/RemoteCommandHandler';
-import { handleRemoteSessionCommand } from '../../src/remote/RemoteSessionCommands';
 import {
   renderRemoteContextReport,
   renderRemoteStatusReport,
@@ -14,13 +11,7 @@ import { parseTelegramJobCallback, telegramJobHash } from '../../src/remote/Tele
 import { contextPercent, formatContextUsage, formatTokensShort } from '../../src/remote/telegramReportFormat';
 import { formatSystemReport } from '../../src/system/formatSystemReport';
 import type { SystemReport } from '../../src/system/SystemReport';
-import type { RemoteInboundEvent } from '../../src/remote/types';
 import type { ModelPickerDescriptor } from '../../src/chat/modelPicker';
-import {
-  renderRemoteHelpMenu,
-  renderRemoteHelpSection,
-  REMOTE_HELP_SECTIONS,
-} from '../../src/remote/remoteHelpText';
 import { escapeTelegramHtml } from '../../src/remote/telegramHtml';
 
 afterEach(() => vi.useRealTimers());

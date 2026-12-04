@@ -4,7 +4,11 @@ import { FakeRemoteChannel } from '../support/FakeRemoteChannel';
 import { handleRemoteCommand } from '../../src/remote/RemoteCommandHandler';
 import type { RemoteCommandContext } from '../../src/remote/RemoteCommandHandler';
 import { handleRemoteSessionCommand } from '../../src/remote/RemoteSessionCommands';
-import { handleRemoteReportCallback } from '../../src/remote/RemoteReportCallbacks';
+import {
+  handleRemoteReportCallback,
+  type RemoteReportCallbackDeps,
+} from '../../src/remote/RemoteReportCallbacks';
+import type { ForgeHostFacade } from '../../src/sidebar/ForgeHostFacade';
 import { RemoteAgentAsk, parseTelegramAgentAskCallback } from '../../src/remote/remoteAgentAsk';
 import { parseTelegramCommandCallback, telegramCommandButton } from '../../src/remote/TelegramCommandButtons';
 import { parseTelegramHelpCallback, telegramHelpSectionButton } from '../../src/remote/TelegramHelpButtons';
@@ -206,7 +210,7 @@ describe('Telegram callback families and report actions', () => {
 
   it('routes a picker tap into the matching typed command path', async () => {
     const channel = new FakeRemoteChannel('telegram');
-    const setConversationModel = vi.fn(async () => undefined);
+    const setConversationModel = vi.fn<ForgeHostFacade['setConversationModel']>(async () => undefined);
     const commandStore = {
       beginControlEvent: async () => 'admitted',
       finishControlEvent: async () => undefined,
@@ -279,7 +283,9 @@ describe('Telegram callback families and report actions', () => {
 
   it('rejects an expired picker and marks stale job actions without routing them', async () => {
     const channel = new FakeRemoteChannel('telegram');
-    const routeText = vi.fn(async (): Promise<RemoteInboundDisposition> => ({ kind: 'handled' }));
+    const routeText = vi.fn<RemoteReportCallbackDeps['routeText']>(async () => ({
+      kind: 'handled',
+    }));
     const deps = {
       channel,
       store: { selection: () => undefined } as unknown as RemoteRequestStore,
@@ -313,7 +319,9 @@ describe('Telegram callback families and report actions', () => {
   it('maps every job card action to the existing /job command', async () => {
     const channel = new FakeRemoteChannel('telegram');
     const file = { job: { id: 'disk' } };
-    const routeText = vi.fn(async (): Promise<RemoteInboundDisposition> => ({ kind: 'handled' }));
+    const routeText = vi.fn<RemoteReportCallbackDeps['routeText']>(async () => ({
+      kind: 'handled',
+    }));
     const deps = {
       channel,
       store: {} as RemoteRequestStore,
@@ -352,7 +360,9 @@ describe('Telegram callback families and report actions', () => {
 
   it('sends queue buttons through /drop and agent asks through a ten-minute reply rendezvous', async () => {
     const channel = new FakeRemoteChannel('telegram');
-    const routeText = vi.fn(async (): Promise<RemoteInboundDisposition> => ({ kind: 'handled' }));
+    const routeText = vi.fn<RemoteReportCallbackDeps['routeText']>(async () => ({
+      kind: 'handled',
+    }));
     const asks = new RemoteAgentAsk();
     const deps = {
       channel,
@@ -385,7 +395,8 @@ describe('Telegram callback families and report actions', () => {
     };
     const redirected = asks.consume(reply);
     expect(redirected?.text).toBe('/claude review this change');
-    await deps.routeText(redirected!);
+    if (!redirected) throw new Error('expected redirected text event');
+    await deps.routeText(redirected);
     expect(routeText.mock.calls.at(-1)?.[0].text).toBe('/claude review this change');
     asks.remember('9', 'force-2', 'codex', 0);
     asks.remember('9', 'force-3', 'copilot', 0);
