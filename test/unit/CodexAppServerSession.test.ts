@@ -104,6 +104,8 @@ describe('CodexAppServerSession', () => {
     const current = session();
     const controller = new AbortController();
     const pending = current.send('TRIGGER_SLOW', { signal: controller.signal });
+    // real process: the abort has to land while the fixture's slow turn is
+    // running, so it is armed after the send starts and the turn is awaited.
     setTimeout(() => controller.abort(), 50);
     expect((await pending).status).toBe('cancelled');
     const after = await current.send('after interrupt');
@@ -132,7 +134,11 @@ describe('CodexAppServerSession', () => {
       if (typeof pid !== 'number') throw new Error('the app-server had not spawned yet');
       return pid;
     });
+    // real process: the abort has to land after `send` has entered the cold
+    // start, and that boundary has no observable event to await, so it is a
+    // stated delay; the 1 s arm below is what catches a hang.
     setTimeout(() => controller.abort(), 100);
+    // kept: a deadline guard for a start that never answers, not a sleep.
     const outcome = await Promise.race([
       pending,
       new Promise((resolve) => setTimeout(() => resolve('HUNG'), 1_000)),

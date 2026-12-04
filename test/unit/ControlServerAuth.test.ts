@@ -13,7 +13,7 @@
  * or a rebinding client would send — undici would add or refuse some of them.
  */
 import * as http from 'http';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ControlServer } from '../../src/backend/ControlServer';
 import type { IBackendPool } from '../../src/backend/BackendPool';
 import type { BackendController } from '../../src/backend/BackendController';
@@ -150,16 +150,15 @@ async function startServer(
   });
   started.push(server);
   server.start();
-  // Wait until the listener answers /healthz (open, no token) — by then the
-  // listen callback has already published the discovery record.
-  for (let attempt = 0; attempt < 100; attempt += 1) {
-    try {
-      if ((await request(port, { path: '/healthz' })).status === 200) break;
-    } catch {
-      /* not up yet */
-    }
-    await new Promise((resolve) => setTimeout(resolve, 20));
-  }
+  // real socket: the listener has to answer /healthz (open, no token) before
+  // the listen callback has published the discovery record, so this waits for
+  // the port rather than for a fixed number of ticks.
+  await vi.waitFor(
+    async () => {
+      expect((await request(port, { path: '/healthz' })).status).toBe(200);
+    },
+    { timeout: 5_000 },
+  );
   return { server, port, token: server.token, published };
 }
 

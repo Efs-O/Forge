@@ -253,9 +253,9 @@ describe('the one start log line', () => {
         },
       );
       await waitForCliProcessExit(child);
-      // The channel is reached a microtask after the spawn; give the fallback a
-      // real tick so the assertion is not a race with the import.
-      await new Promise((resolve) => setTimeout(resolve, 50));
+      // The channel is reached a microtask after the spawn: wait for the first
+      // line to arrive instead of guessing at a tick.
+      await vi.waitFor(() => expect(consoleError.mock.calls.length).toBeGreaterThan(0));
       const calls = consoleError.mock.calls;
       expect(calls.length).toBeGreaterThan(0);
       const reported = (calls[calls.length - 1] ?? []).join(' ');

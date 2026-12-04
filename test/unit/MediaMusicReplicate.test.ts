@@ -10,6 +10,7 @@
 import * as fs from 'fs/promises';
 import * as os from 'os';
 import * as path from 'path';
+import { removeTreeWhenFree } from '../support/removeTempTree';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('vscode', () => ({
@@ -46,17 +47,10 @@ beforeEach(async () => {
 });
 afterEach(async () => {
   // The render chain is detached, so it can still be writing into the run
-  // folder as the test ends: retry the removal rather than racing it, which
-  // is what the suite's temp-leak guard checks.
-  for (let attempt = 0; attempt < 40; attempt += 1) {
-    try {
-      await fs.rm(root, { recursive: true, force: true });
-      return;
-    } catch {
-      await new Promise((resolve) => setTimeout(resolve, 25));
-    }
-  }
-  await fs.rm(root, { recursive: true, force: true });
+  // folder as the test ends: the shared helper waits until the folder can go
+  // instead of racing it, which is what the suite's temp-leak guard checks.
+  // real fs: a bounded poll until the tree is removable.
+  await removeTreeWhenFree(root);
 });
 
 async function writeFileFixture(candidate: string, contents: string): Promise<string> {

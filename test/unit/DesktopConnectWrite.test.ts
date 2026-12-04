@@ -579,7 +579,7 @@ describe('the keeping-up notice', () => {
     ui.answer = undefined; // dismissed: "Not now"
     const context = fakeContext();
     const wiring = wireDesktopKeepingUp(context as never, deps);
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await vi.waitFor(() => expect(ui.info).toHaveLength(1));
     // One notice, naming the count and the missing model, with one action.
     expect(ui.info).toHaveLength(1);
     expect(ui.info[0]!.message).toMatch(
@@ -602,9 +602,12 @@ describe('the keeping-up notice', () => {
     ui.answer = 'Add them';
     const second = fakeContext();
     const wiring2 = wireDesktopKeepingUp(second as never, deps);
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    expect(ui.info.length).toBeGreaterThan(1);
+    // The second notice and the write it triggers both land asynchronously:
+    // wait for the pair, not for two ticks.
+    await vi.waitFor(() => {
+      expect(ui.info.length).toBeGreaterThan(1);
+      expect(fs.readFileSync(configPath, 'utf8')).toContain('strata-iq3s');
+    });
     const text = fs.readFileSync(configPath, 'utf8');
     expect(text).toContain('strata-iq3s');
     expect(ForgeConfigSchema.parse(YAML.parse(text)).models.map((model) => model.name)).toEqual([
@@ -627,6 +630,8 @@ describe('the keeping-up notice', () => {
       getConfigPath: () => configPath,
       fetchImpl: fetch,
     });
+    // kept: this asserts that nothing appears at all, and an absence has no
+    // event to await — this window is the bound.
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(ui.info).toEqual([]);
     expect(desktop.starterRequests).toEqual([]);
@@ -709,9 +714,9 @@ describe('the keeping-up notice', () => {
       fetchImpl: fetch,
       relayPort: 1,
     });
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    // The add fails asynchronously: wait for the error it reports rather than
+    // for three ticks.
+    await vi.waitFor(() => expect(ui.errors).toHaveLength(1));
     // One notice, then the reason the add could not be applied, and the owner's
     // file exactly as they left it.
     expect(ui.info.length).toBeGreaterThanOrEqual(1);

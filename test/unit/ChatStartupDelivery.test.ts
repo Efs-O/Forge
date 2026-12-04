@@ -40,7 +40,7 @@ function deferred<T>() {
   });
   return { promise, resolve, reject };
 }
-const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+const tick = () => new Promise((resolve) => setImmediate(resolve));
 
 function harness(busy = false, provider: ModelConfig['provider'] = 'llama.cpp') {
   const conv = {

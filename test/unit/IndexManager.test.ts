@@ -202,6 +202,9 @@ describe('IndexManager file freshness', () => {
     await fs.writeFile(path.join(root, 'changed.ts'), 'old text');
     files.push('changed.ts');
     await index.reindex();
+    // real fs: change detection compares mtimeMs and size, and both texts are
+    // the same length, so the second write has to land a measurable interval
+    // later for the refresh to see it as a change.
     await new Promise((resolve) => setTimeout(resolve, 20));
     await fs.writeFile(path.join(root, 'changed.ts'), 'new text');
 

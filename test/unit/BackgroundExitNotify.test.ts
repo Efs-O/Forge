@@ -517,6 +517,9 @@ describe('background shell exit notification', () => {
         ),
       ) as { status: string };
       expect(observed.status).not.toBe('running');
+      // real process: the assertion is that nothing arrives after the watch
+      // already saw the end, and an absence has no event to await — this window
+      // is the bound.
       await new Promise((resolve) => setTimeout(resolve, 100));
       expect(listener).not.toHaveBeenCalled();
     } finally {

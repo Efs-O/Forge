@@ -13,6 +13,7 @@
 import * as fs from 'fs/promises';
 import * as os from 'os';
 import * as path from 'path';
+import { removeTreeWhenFree } from '../support/removeTempTree';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('vscode', () => ({
@@ -35,15 +36,8 @@ beforeEach(async () => {
 });
 afterEach(async () => {
   // A detached render chain can still be writing when the test ends.
-  for (let attempt = 0; attempt < 40; attempt += 1) {
-    try {
-      await fs.rm(root, { recursive: true, force: true });
-      return;
-    } catch {
-      await new Promise((resolve) => setTimeout(resolve, 25));
-    }
-  }
-  await fs.rm(root, { recursive: true, force: true });
+  // real fs: the shared helper waits until the tree is removable.
+  await removeTreeWhenFree(root);
 });
 
 async function fixture(candidate: string): Promise<string> {

@@ -1208,9 +1208,10 @@ describe('deferred stop watcher', () => {
       child.once('exit', () => resolve());
     });
     if (leasePid === undefined) {
-      for (let i = 0; i < 30 && !fs.existsSync(marker); i++) {
-        await new Promise((resolve) => setTimeout(resolve, 100));
-      }
+      // real process: the detached stop writes its marker when it runs, so wait
+      // for the file with a stated deadline instead of counting 100 ms attempts
+      // and returning a silent false.
+      await vi.waitFor(() => expect(fs.existsSync(marker)).toBe(true), { timeout: 3_000 });
     }
     const stopped = fs.existsSync(marker);
     fs.rmSync(dir, { recursive: true, force: true });
@@ -1452,10 +1453,14 @@ describe('BackendPool with a managed external server', () => {
       };
 
       const request = prepareExternalForRequest('strata', ctx);
-      // Let the claim land, then measure while the start is still pending.
-      await new Promise((resolve) => setTimeout(resolve, 100));
+      // The claim lands a microtask after the call: wait for it, then measure
+      // while the start is still pending.
+      await vi.waitFor(() =>
+        expect(registry.externalTurnHolders().map((hold) => hold.model)).toEqual(['strata']),
+      );
       const got = await Promise.race([
         registry.withExternalTurnHoldLock(async () => 'lock'),
+        // kept: a deadline guard for a lock that never frees, not a sleep.
         new Promise<string>((resolve) => setTimeout(() => resolve('still waiting'), 400)),
       ]);
       expect(got).toBe('lock');

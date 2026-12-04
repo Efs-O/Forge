@@ -577,7 +577,10 @@ describe('JobScheduler maxConcurrent (AC4)', () => {
     jobsFetch.mockImplementation(async () => {
       inFlight++;
       peak = Math.max(peak, inFlight);
-      await new Promise((resolve) => setTimeout(resolve, 5));
+      // A macrotask, not a timer: it keeps the call in flight while the
+      // scheduler decides whether it may start the next job, which is what the
+      // peak is measured over.
+      await new Promise((resolve) => setImmediate(resolve));
       inFlight--;
       return { body: issueBody(1), etag: null };
     });

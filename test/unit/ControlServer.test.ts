@@ -31,7 +31,10 @@ function fakeController(model: string): BackendController {
 class FakePool implements IBackendPool {
   readonly loaded = new Map<string, BackendController>();
   /** When set, acquire waits this long — lets concurrent /ensure calls overlap. */
+  // kept: a fake's simulated latency, and it has to be real time because the
+  // calls it overlaps are real HTTP round trips.
   acquireDelayMs = 0;
+
   /** Set by a test to make `prepareExternal` fail, for the /ensure error paths. */
   prepareExternalError: Error | undefined;
   readonly prepareExternalCalls: string[] = [];
@@ -210,19 +213,17 @@ const testDeps = (over: ControlServerDeps = {}): ControlServerDeps => ({
 let currentToken = '';
 
 async function waitReady(server: ControlServer): Promise<string> {
-  for (let i = 0; i < 50; i++) {
-    const base = `http://127.0.0.1:${server.status().port}`;
-    try {
-      if ((await fetch(`${base}/healthz`)).ok) {
-        currentToken = server.token;
-        return base;
-      }
-    } catch {
-      /* not up yet */
-    }
-    await new Promise((r) => setTimeout(r, 20));
-  }
-  throw new Error('control server did not start');
+  // real socket: the listener has to answer /healthz before its token is worth
+  // reading, so wait for that answer with a stated deadline instead of counting
+  // 20 ms attempts.
+  await vi.waitFor(
+    async () =>
+      expect((await fetch(`http://127.0.0.1:${server.status().port}/healthz`)).ok).toBe(true),
+    { timeout: 5_000 },
+  );
+  const base = `http://127.0.0.1:${server.status().port}`;
+  currentToken = server.token;
+  return base;
 }
 
 const post = (base: string, model: string, route = 'ensure'): Promise<Response> =>
@@ -483,7 +484,8 @@ describe('ControlServer', () => {
       server = control;
       control.start();
       await vi.waitFor(() => expect(control.status().listening).toBe(false));
-      // Well past five retry ticks: every one of them is refused by the OS.
+      // real socket: the assertion is that nothing published after several
+      // retry ticks, and an absence has no event to await — this window is it.
       await new Promise((r) => setTimeout(r, 150));
       expect(registry.publish).not.toHaveBeenCalled();
       expect(control.status().listening).toBe(false);
@@ -520,7 +522,9 @@ describe('ControlServer', () => {
       server = control;
       control.start();
       await vi.waitFor(() => expect(onListening).toHaveBeenCalledOnce());
-      // Past several retry ticks, with the other window still holding the port.
+      // real socket: the assertion is that the second window retried without
+      // taking the port, and an absence has no event to await — this window is
+      // the bound.
       await new Promise((r) => setTimeout(r, 150));
       expect(onListening).toHaveBeenCalledTimes(1);
       const url = onListening.mock.calls[0]?.[0] as string;
@@ -547,6 +551,8 @@ describe('ControlServer', () => {
 
       control.dispose();
       await blocker.release();
+      // real socket: dispose has to kill the reclaim loop, and the proof is that
+      // nothing publishes after the port frees — this window is the bound.
       await new Promise((r) => setTimeout(r, 150));
       expect(registry.publish).not.toHaveBeenCalled();
       expect(await answersHealthz(`http://127.0.0.1:${port}`)).toBe(false);
@@ -571,6 +577,8 @@ describe('ControlServer', () => {
       },
       onBound,
     });
+    // real socket: a bind that lands after stop() has to be closed, and the
+    // proof is that no late onBound arrives — this window is the bound.
     await new Promise((r) => setTimeout(r, 50));
     expect(onBound).not.toHaveBeenCalled();
     expect(await acceptsConnection(port)).toBe(false);
@@ -689,13 +697,14 @@ describe('ControlServer', () => {
     base = await waitReady(server!);
 
     const inflight = post(base, 'A');
-    // Backend not serving yet → request stays pending.
+    // real socket: the request has to reach the listener and stay pending while
+    // the backend is not serving; the window is the bound for "not settled".
     await new Promise((r) => setTimeout(r, 50));
     let settled = false;
     void inflight.then(() => {
       settled = true;
     });
-    await new Promise((r) => setTimeout(r, 0));
+    await new Promise((r) => setImmediate(r));
     expect(settled).toBe(false);
 
     serving = true;
@@ -1027,6 +1036,8 @@ describe('ControlServer', () => {
     base = await waitReady(server!);
 
     const pending = post(base, 'A');
+    // real socket: the POST has to reach the listener before the catalog read
+    // can see the load in flight, and there is no event for "received".
     await new Promise((resolve) => setTimeout(resolve, 20));
     const catalog = await (await get(base, 'models')).json();
     expect(catalog.models.find((m: { name: string }) => m.name === 'A')).toMatchObject({

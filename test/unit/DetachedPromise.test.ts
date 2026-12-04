@@ -21,7 +21,7 @@ describe('logDetachedRejection', () => {
 
   // Flush the microtask queue so the rejection handler attached inside the
   // helper has run before the assertions.
-  const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
+  const settle = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
 
   it('logs the rejection and does not leave it unhandled', async () => {
     logDetachedRejection(Promise.reject(new Error('disk write failed')), 'save chat state');

@@ -49,23 +49,29 @@ async function leaseExists(): Promise<boolean> {
 }
 
 /** Wait for the detached chain to hand the lease back. Generous: the whole
- * suite runs this file under load, and the release is a promise chain, not a
- * timer, so only the machine's scheduling can make it slow. */
+ *  suite runs this file under load, and the release is a promise chain, not a
+ *  timer, so only the machine's scheduling can make it slow.
+ *
+ *  real fs: a deadline poll over the real lease file, bounded at 1 s. */
 async function leaseReleased(): Promise<boolean> {
-  for (let attempt = 0; attempt < 200; attempt += 1) {
-    if (!(await leaseExists())) return true;
-    await new Promise((resolve) => setTimeout(resolve, 5));
+  try {
+    await vi.waitFor(async () => expect(await leaseExists()).toBe(false), { timeout: 1_000 });
+    return true;
+  } catch {
+    return false;
   }
-  return false;
 }
 
-/** Wait until the chain has started this many stages. */
+/** Wait until the chain has started this many stages (deadline poll, 1 s). */
 async function startedStages(manager: FakeManager, count: number): Promise<boolean> {
-  for (let attempt = 0; attempt < 200; attempt += 1) {
-    if (manager.starts.length >= count) return true;
-    await new Promise((resolve) => setTimeout(resolve, 5));
+  try {
+    await vi.waitFor(() => expect(manager.starts.length).toBeGreaterThanOrEqual(count), {
+      timeout: 1_000,
+    });
+    return true;
+  } catch {
+    return false;
   }
-  return false;
 }
 
 interface FakeManager {
@@ -162,7 +168,10 @@ async function readLease(): Promise<MediaGpuLeaseRecord> {
  *  wait. Measured on the GitHub windows runner and on a local full-suite run, both
  *  of which saw the record still naming stage 1's child long after a 50 ms sleep and
  *  once after 8 s of polling, while the same test lands the transfer in a few ms when
- *  the machine is quiet — so the wait is long and the assertions are unchanged. */
+ *  the machine is quiet — so the wait is long and the assertions are unchanged.
+ *
+ *  real fs: a deadline poll over the lease file this test watches, bounded by the
+ *  timeout argument. */
 async function leaseNames(pid: number, timeoutMs = 25_000): Promise<boolean> {
   const deadline = Date.now() + timeoutMs;
   for (;;) {
@@ -382,6 +391,8 @@ describe('startMediaRender: the lease is released on every exit path', () => {
       }),
     );
     await new Promise((resolve) => setTimeout(resolve, 50));
+    // kept: the assertion is that a stopped turn reports no chain failure, and
+    // an absence has no event to await — this window is the bound.
     expect(stoppedNotices).toEqual([]);
     expect(stopped.starts.length).toBe(1);
   });
@@ -425,15 +436,18 @@ describe('startMediaRender: the lease is released on every exit path', () => {
     });
     await startMediaRender({ ...request(), abortSignal: controller.signal }, deps);
     controller.abort();
+    // kept: the assertion is that the abort released nothing at all, and an
+    // absence has no event to await — this window is the bound.
     await new Promise((resolve) => setTimeout(resolve, 25));
     // Aborted, and the child is still running: the lease is still held.
     expect(releases).toBe(0);
     manager.resolve({ status: 'failed', exitCode: 1 });
-    for (let attempt = 0; attempt < 200 && releases === 0; attempt += 1) {
-      await new Promise((resolve) => setTimeout(resolve, 5));
-    }
+    // The release lands when the child's terminal state reaches the chain.
+    await vi.waitFor(() => expect(releases).toBe(1), { timeout: 1_000 });
     // Released once, and only now that the child is terminal.
     expect(releases).toBe(1);
+    // kept: proving "once, not twice" — there is no event for the second
+    // release that must not happen.
     await new Promise((resolve) => setTimeout(resolve, 25));
     expect(releases).toBe(1);
   });
@@ -454,6 +468,8 @@ describe('startMediaRender: the lease is released on every exit path', () => {
     controller.abort();
     manager.resolve();
     await new Promise((resolve) => setTimeout(resolve, 50));
+    // kept: the point is that no second stage started, and an absence has no
+    // event to await — this window is the bound.
     // The stage that was running was waited out; the cancelled turn starts none.
     expect(manager.starts.length).toBe(1);
     expect(logs.join(' ')).toContain('was stopped after stage 1');

@@ -53,12 +53,16 @@ describe('CloudRelayForward', () => {
           logLine: (line) => log.info(line),
         }),
     });
-    for (let attempt = 0; attempt < 100; attempt += 1) {
-      const port = relay.boundAddress()?.port;
-      if (port) return port;
-      await new Promise((resolve) => setTimeout(resolve, 1));
-    }
-    throw new Error('relay did not bind');
+    // real socket: the relay binds its own port asynchronously, so wait for the
+    // bind to land rather than counting 1 ms attempts and giving up silently.
+    return vi.waitFor(
+      () => {
+        const port = relay.boundAddress()?.port;
+        if (!port) throw new Error('relay did not bind');
+        return port;
+      },
+      { timeout: 5_000 },
+    );
   }
 
   it('replaces Authorization, drops client credentials and X-* headers, rewrites model and streams bytes', async () => {
@@ -77,6 +81,8 @@ describe('CloudRelayForward', () => {
           'x-upstream-only': 'ignored',
         });
         res.write('data: first\n\n');
+        // real socket: the upstream splits its stream, so the relay has to pass
+        // bytes through as they arrive instead of buffering the whole body.
         setTimeout(() => res.end('data: second\n\n'), 10);
       });
     });
@@ -159,6 +165,8 @@ describe('CloudRelayForward', () => {
         res.writeHead(200, { 'content-type': 'text/event-stream' });
         res.write('data: first\n\n');
         res.once('close', resolve);
+        // real socket: a stand-in for a stream that never ends by itself; the
+        // close handler below clears it, so it only holds the response open.
         const timer = setTimeout(() => res.end('data: last\n\n'), 30_000);
         res.once('close', () => clearTimeout(timer));
       });
@@ -175,6 +183,8 @@ describe('CloudRelayForward', () => {
     const reader = response.body!.getReader();
     expect((await reader.read()).done).toBe(false);
     controller.abort();
+    // kept: awaits the upstream's real close event; the 1 s arm is a deadline
+    // guard for when the abort never reaches the upstream, not a sleep.
     await Promise.race([
       upstreamClosed,
       new Promise((_, reject) =>

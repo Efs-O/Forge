@@ -3,6 +3,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as vscode from 'vscode';
+import { removeTreeWhenFree } from '../support/removeTempTree';
 import { setWorkspaceFolders } from '../support/workspaceFolders';
 
 vi.mock('vscode', () => ({
@@ -219,16 +220,9 @@ describe('format_file prefers the formatter the project chose', () => {
     setWorkspaceFolders();
     // A formatter killed by Stop can hold the folder it ran in for a moment after
     // it exits, and Windows refuses to remove a directory a process still uses —
-    // EPERM, which `maxRetries` does not retry. Wait until it can go, then go.
-    for (let attempt = 0; ; attempt++) {
-      try {
-        fs.rmSync(root, { recursive: true, force: true });
-        return;
-      } catch (err) {
-        if (attempt >= 20) throw err;
-        await new Promise((resolve) => setTimeout(resolve, 50));
-      }
-    }
+    // EPERM, which `maxRetries` does not retry. The shared helper waits until the
+    // folder can go, then removes it.
+    await removeTreeWhenFree(root);
   });
 
   /** A prettier that does something observable, so a test can prove which formatter ran. */
@@ -368,14 +362,21 @@ describe('format_file prefers the formatter the project chose', () => {
   });
 
   it('refuses a formatter killed by Stop, and says the file may be part-written', async () => {
-    installFormatter('setTimeout(() => process.exit(0), 5000);');
+    // The child signals it started by writing a side file, so the abort is
+    // raised at a point that is certainly inside the formatter's run rather
+    // than a guessed number of milliseconds after the spawn.
+    installFormatter(
+      'require("fs").writeFileSync(process.argv[3] + ".started", "");' +
+        'setTimeout(() => process.exit(0), 5000);',
+    );
     ws.openTextDocument.mockResolvedValue(docForDisk());
     const controller = new AbortController();
     const running = format('a.ts', {
       beforeMutate: () => undefined,
       abortSignal: controller.signal,
     });
-    setTimeout(() => controller.abort(), 100);
+    await vi.waitFor(() => expect(fs.existsSync(`${target()}.started`)).toBe(true));
+    controller.abort();
 
     await expect(running).rejects.toThrow(/cancelled while the formatter ran/u);
     expect(cmds.executeCommand).not.toHaveBeenCalled();

@@ -441,10 +441,9 @@ describe('a confirmed Share run', () => {
     ui.answer = 'Share';
     const desktop = harness(FRESH, { waitUntilAborted: true });
     const started = desktop.run('share');
-    // The first change is in flight as soon as the status read is recorded.
-    for (let waited = 0; waited < 200 && desktop.calls.length < 2; waited += 10) {
-      await new Promise((resolve) => setTimeout(resolve, 10));
-    }
+    // The first change is in flight as soon as the status read is recorded:
+    // wait for that second call, not for a fixed number of ticks.
+    await vi.waitFor(() => expect(desktop.calls.length).toBe(2));
     expect(desktop.calls.length).toBe(2);
     desktop.closeWindow();
     const message = String(await started);

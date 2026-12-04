@@ -47,7 +47,10 @@ const token = (text: string): AgentProgressEvent => ({
   text,
 });
 
-/** The rendered message settles one edit interval (0ms here) after an event. */
+/** The rendered message settles one edit interval (0ms here) after an event.
+ *  The flush has to go through the timer phase, because that interval is a
+ *  real `setTimeout`; a check-phase `setImmediate` can land before it. The wait
+ *  is 0 ms, so it costs nothing. */
 async function settle(): Promise<void> {
   for (let tick = 0; tick < 6; tick += 1) await new Promise((resolve) => setTimeout(resolve, 0));
 }

@@ -25,7 +25,7 @@ import {
   lazyToolGroupTestState,
 } from '../support/stateStores';
 
-const flush = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
+const flush = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
 
 function config(): ForgeConfig {
   return {

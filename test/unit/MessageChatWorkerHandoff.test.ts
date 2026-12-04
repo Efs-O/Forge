@@ -50,11 +50,12 @@ const C2_REFUSAL =
 /** The wait the C3 tests need to see: the handler is async, so a fact that only
  *  becomes true several microtasks in has to be polled, not guessed. */
 async function waitUntil(cond: () => boolean, what: string): Promise<void> {
-  for (let attempt = 0; attempt < 500; attempt += 1) {
-    if (cond()) return;
-    await new Promise((resolve) => setTimeout(resolve, 1));
-  }
-  throw new Error(`never became true: ${what}`);
+  await vi.waitFor(
+    () => {
+      if (!cond()) throw new Error(what);
+    },
+    { timeout: 1_000, interval: 5 },
+  );
 }
 
 function conversation(

@@ -47,7 +47,7 @@ function resetHarness(): void {
 }
 
 /** Let every already-scheduled promise callback run. */
-const flush = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
+const flush = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
 
 vi.mock('../../src/backend/DirectBackend', () => {
   class FakeDirectBackend {

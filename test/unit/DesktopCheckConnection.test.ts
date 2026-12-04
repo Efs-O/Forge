@@ -638,7 +638,9 @@ describe('Forge: Check connection', () => {
       fetchImpl: fakeFetch({}, []),
     });
     const running = ui.handlers[DESKTOP_CHECK_COMMAND]!();
-    await new Promise((resolve) => setTimeout(resolve, 10));
+    // Wait for the tailscale call to actually be in flight, rather than for a
+    // fixed tick, so the dispose below cancels a running check.
+    await vi.waitFor(() => expect(inFlight).toBe(1));
     context.subscriptions.forEach((disposable) => disposable.dispose());
     const first = await running;
     // A cancelled check must not come back as a diagnosis: "Tailscale is not
@@ -698,10 +700,12 @@ describe('Forge: Check connection', () => {
       }) as unknown as typeof fetch,
     });
     const running = ui.handlers[DESKTOP_CHECK_COMMAND]!();
-    await new Promise((resolve) => setTimeout(resolve, 10));
     // The cancellation has to land while the relay read is in flight, or this
-    // test would only prove the previous one's point again.
-    expect(asked.filter((url) => url.endsWith('/v1/models')).length).toBe(1);
+    // test would only prove the previous one's point again: wait for the
+    // request to have been asked, not for a fixed tick.
+    await vi.waitFor(() =>
+      expect(asked.filter((url) => url.endsWith('/v1/models')).length).toBe(1),
+    );
     context.subscriptions.forEach((disposable) => disposable.dispose());
     const message = await running;
     expect(String(message)).toMatch(/was cancelled: this window closed/);

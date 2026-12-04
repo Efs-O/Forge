@@ -43,6 +43,8 @@ describe('withdrawing a Codex queue call', () => {
         () => 'resolved',
         (error: unknown) => `rejected: ${String(error)}`,
       ),
+      // kept: a deadline guard, not a sleep — the race resolves with the call as
+      // soon as it settles, and the 2 s arm only speaks when it does not.
       new Promise((resolve) => setTimeout(() => resolve('STILL WAITING'), 2_000)),
     ]);
     expect(outcome).toContain('withdrawn');

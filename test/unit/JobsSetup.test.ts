@@ -63,7 +63,7 @@ function setup(configRef: { current: ForgeConfig }, workspaceId: string): JobsSe
 
 async function waitForLeaseAttempts(count: number): Promise<void> {
   await vi.waitFor(() => expect(mocks.acquireSchedulerLease).toHaveBeenCalledTimes(count));
-  await new Promise<void>((resolve) => setTimeout(resolve, 0));
+  await new Promise<void>((resolve) => setImmediate(resolve));
 }
 
 beforeEach(async () => {

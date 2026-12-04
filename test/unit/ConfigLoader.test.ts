@@ -928,8 +928,9 @@ jobs:
       showWarningMessage.mockResolvedValueOnce('Open config.yaml');
 
       loadConfig(dir);
-      await new Promise((resolve) => setTimeout(resolve, 10));
-      expect(openedDocuments).toEqual([configPath]);
+      // The bad config reaches the editor through an async warning path: wait
+      // for the document to open rather than for the clock.
+      await vi.waitFor(() => expect(openedDocuments).toEqual([configPath]));
     });
   });
 });
