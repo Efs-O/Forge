@@ -6,6 +6,7 @@ import type { ChatMessage } from '../../llm/types';
 import type { PlanItem } from '../conversation/sessionTypes';
 import { PLAN_MODEL_WORDS } from '../../tools/planTools';
 import { summarySource, truncateText } from './compactionSummarySource';
+import { parseJsonValue } from '../../tools/jsonInput';
 
 /** Keep the summary small enough to be useful, not a second transcript. */
 export const COMPACTION_SUMMARY_MAX_CHARS = 8000;
@@ -380,7 +381,7 @@ export function unusableSummaryReason(candidate: string): UnusableSummaryReason 
   if (XML_TOOL_CALL_SHAPED.test(head)) return 'xml-tool-call';
   if (FENCED_JSON_ONLY.test(text)) return 'fenced-json';
   try {
-    JSON.parse(text);
+    parseJsonValue(text);
     return 'json';
   } catch {
     return undefined;

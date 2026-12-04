@@ -4,6 +4,7 @@
  */
 
 import { normalizeOpenAiCompatibleBaseUrl } from './CloudProviders';
+import { isJsonObject, parseJson } from '../tools/jsonInput';
 
 /** Use the responding starter host and reported port; preserve scheme and proxy path from `endpoint`.
  * Pass-through entries keep the starter port because their model port is desktop-local.
@@ -31,11 +32,11 @@ export function baseUrlWithPort(
 export async function readJsonObject(response: Response): Promise<Record<string, unknown>> {
   const text = await response.text().catch(() => '');
   if (!text.trim()) return {};
-  try {
-    return JSON.parse(text) as Record<string, unknown>;
-  } catch {
-    return { error: text.slice(0, 300) };
-  }
+  const parsed = parseJson(text);
+  // A starter that answers with plain text, an array or a number is reported as
+  // text, exactly as unparsable text has always been.
+  if (!parsed.ok || !isJsonObject(parsed.value)) return { error: text.slice(0, 300) };
+  return parsed.value;
 }
 
 export function textOf(body: Record<string, unknown>, key: string): string {

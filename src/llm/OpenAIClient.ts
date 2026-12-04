@@ -8,6 +8,7 @@ import { StreamedToolCallAccumulator, type ToolCallDelta } from './StreamedToolC
 import { imageUnsupportedMessage, isImageUnsupportedError } from './imageUnsupportedError';
 import { getLogger } from '../util/logger';
 import { withDescribedCause } from '../util/describeError';
+import { isJsonObject, parseJsonValue } from '../tools/jsonInput';
 import { StreamWatchdog } from './streamWatchdog';
 import { createStallProbe } from './stallProbe';
 import { toWireRequest } from './wireRequest';
@@ -18,6 +19,26 @@ import {
 } from '../sessions/requestStats';
 
 const log = getLogger();
+
+/** One streamed frame, as this reader takes it: every field optional, because a
+ *  provider frame that omits one is still a frame the reader copes with. */
+interface StreamFrame {
+  choices?: StreamChunk['choices'];
+  usage?: StreamChunk['usage'] | null;
+  timings?: unknown;
+  error?: { message?: string; code?: number } | null;
+}
+
+/** The hand-written guard for a hot path: it runs once per streamed chunk, so it
+ *  proves only what the reader below can trip on — that the frame is an object,
+ *  and that `choices`, the one field it indexes into, is the array it claims.
+ *  `id` and `object` are never read, so requiring them would stop a working
+ *  stream for nothing. */
+function isStreamFrame(value: unknown): value is StreamFrame {
+  if (!isJsonObject(value)) return false;
+  const choices = value['choices'];
+  return choices === undefined || Array.isArray(choices);
+}
 let requestSequence = 0;
 function requestTarget(baseUrl: string): string {
   try {
@@ -231,6 +252,8 @@ export async function streamChatCompletion(
     '[OpenAIClient]',
     startedAt,
     streamSummary,
+    // Cannot matter: this is the watchdog giving up on a stream it is already
+    // failing, and a reader that refuses to cancel changes nothing after `fail`.
     () => void reader.cancel().catch(() => undefined),
     fail,
     createStallProbe(baseUrl, fetchImpl),
@@ -299,9 +322,11 @@ export async function streamChatCompletion(
           return;
         }
 
-        let chunk: StreamChunk;
+        let chunk: StreamFrame;
         try {
-          chunk = JSON.parse(data) as StreamChunk;
+          const parsed = parseJsonValue(data);
+          if (!isStreamFrame(parsed)) throw new Error('frame is not an object');
+          chunk = parsed;
         } catch {
           fail(
             new Error(
@@ -313,7 +338,7 @@ export async function streamChatCompletion(
 
         // Error frames carry no `choices`, so the old `if (!choice) continue`
         // discarded them. Check before that guard, not after.
-        const framed = (chunk as { error?: { message?: string; code?: number } }).error;
+        const framed = chunk.error;
         if (framed) {
           const detail = framed.message ?? JSON.stringify(framed);
           log.error(`[OpenAIClient] stream error frame ${streamSummary()} — ${detail}`);

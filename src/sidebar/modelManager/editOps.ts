@@ -13,6 +13,10 @@ import {
 import { findModelReferences } from '../../config/modelReferences';
 import { expandAlias, splitModelProfile } from '../../config/ConfigResolver';
 import { samePath } from '../../tools/gitDiscovery';
+import { getLogger } from '../../util/logger';
+import { describeError } from '../../util/describeError';
+
+const log = getLogger();
 
 /**
  * Write-path operations for the Model Manager (F7/§2.3): field edit,
@@ -95,10 +99,13 @@ export function removeModelFromConfig(configPath: string, modelName: string): vo
 function deleteFileBestEffort(target: string): void {
   try {
     fs.rmSync(target, { force: true });
-  } catch {
+  } catch (error) {
     // Cleanup of a sibling after the config entry is already gone: a missing or
     // locked file must not abort the rest of the purge, and a leftover weights
-    // file costs disk space, not correctness.
+    // file costs disk space, not correctness. Anything else is worth a line.
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code === 'ENOENT' || code === 'EBUSY' || code === 'EPERM' || code === 'EACCES') return;
+    log.warn(`[modelManager] could not remove ${target}: ${describeError(error)}`);
   }
 }
 
@@ -159,8 +166,19 @@ export function purgeModel(
     const dir = path.dirname(model.gguf_path);
     try {
       if (fs.existsSync(dir) && fs.readdirSync(dir).length === 0) fs.rmdirSync(dir);
-    } catch {
-      // best-effort — leaving an empty dir behind is harmless
+    } catch (error) {
+      // best-effort — leaving an empty dir behind is harmless: it vanished, filled
+      // between the count and the rmdir, or Windows has it open.
+      const code = (error as NodeJS.ErrnoException).code;
+      if (
+        code !== 'ENOENT' &&
+        code !== 'ENOTEMPTY' &&
+        code !== 'EBUSY' &&
+        code !== 'EPERM' &&
+        code !== 'EACCES'
+      ) {
+        log.warn(`[modelManager] could not remove empty dir ${dir}: ${describeError(error)}`);
+      }
     }
   }
   return kept;

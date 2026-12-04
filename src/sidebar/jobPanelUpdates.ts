@@ -258,7 +258,9 @@ export class JobsPanelBridge {
       try {
         watcher.close();
       } catch {
-        // Already closed by the platform; nothing left to release.
+        // Cannot matter: this is the panel letting go of its own watchers on
+        // release; one the platform already closed has nothing left to release,
+        // and the next panel opens its own.
       }
     }
     if (this.debounce) {

@@ -11,6 +11,7 @@ import { parseConversationBody } from './conversationBodyParse';
 import { conversationPersistedSchema, type ConversationPersisted } from './sessionSchema';
 import type { SlimPersistMessage } from './slimPersist';
 import { screenshotDirectory } from '../../tools/screenshots';
+import { parseJsonValue } from '../../tools/jsonInput';
 import { agentLinksSchema } from '../../agentMesh/links/chatAgentLinks';
 
 /** One archive row. Named apart from the array so a single entry can be parsed
@@ -149,7 +150,7 @@ export class ArchivedSessions {
     let json: unknown;
     let detail: string;
     try {
-      json = JSON.parse(raw);
+      json = parseJsonValue(raw);
       const parsed = indexSchema.safeParse(json);
       if (parsed.success) return parsed.data;
       detail = parsed.error.message;
@@ -163,7 +164,7 @@ export class ArchivedSessions {
     // A name a person typed, or one the retitle job gave, survives the rebuild;
     // everything else is recomputed from the logs, which is what backfill is for.
     this.backfill(new Set(recentIds), carryableRows(json));
-    return indexSchema.parse(JSON.parse(fs.readFileSync(this.indexPath, 'utf8')));
+    return indexSchema.parse(parseJsonValue(fs.readFileSync(this.indexPath, 'utf8')));
   }
 
   /**
@@ -173,7 +174,7 @@ export class ArchivedSessions {
   private readBody(filename: string): ConversationPersisted | undefined {
     let json: unknown;
     try {
-      json = JSON.parse(fs.readFileSync(path.join(this.directory, filename), 'utf8'));
+      json = parseJsonValue(fs.readFileSync(path.join(this.directory, filename), 'utf8'));
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
       log.error(`[ArchivedSessions] ignoring unreadable body ${filename}: ${String(error)}`);
@@ -236,7 +237,7 @@ export class ArchivedSessions {
     }
     let json: unknown;
     try {
-      json = JSON.parse(raw);
+      json = parseJsonValue(raw);
     } catch (error) {
       return { kind: 'unreadable', reason: detailOf(error) };
     }

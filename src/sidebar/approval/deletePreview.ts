@@ -122,8 +122,8 @@ function inspectDeleteDirectory(root: string): DeleteInventory {
         try {
           inventory.bytes += fs.lstatSync(path.join(current.absolute, entry.name)).size;
         } catch {
-          // The delete itself will report an inaccessible entry. Keep the
-          // confirmation useful for everything that was inspectable.
+          // Cannot matter: the delete itself will report an inaccessible entry, and
+          // the confirmation stays useful for everything that was inspectable.
         }
       }
       if (inspected >= DELETE_SCAN_LIMIT) {

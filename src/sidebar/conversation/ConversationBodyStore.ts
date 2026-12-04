@@ -6,6 +6,7 @@ import { writeFileAtomicSync } from '../../util/atomicWrite';
 import { getLogger } from '../../util/logger';
 import { isSafeId } from './ArchivedSessions';
 import { parseConversationBody } from './conversationBodyParse';
+import { parseJsonValue } from '../../tools/jsonInput';
 import type { ConversationPersisted, ConversationRuntime } from './sessionSchema';
 
 const log = getLogger();
@@ -142,7 +143,7 @@ export class ConversationBodyStore {
   private readBody(filename: string, expectedId: string): ConversationPersisted | undefined {
     const target = path.join(this.directory, filename);
     try {
-      const parsed = parseConversationBody(JSON.parse(fs.readFileSync(target, 'utf8')));
+      const parsed = parseConversationBody(parseJsonValue(fs.readFileSync(target, 'utf8')));
       if (!parsed.ok) {
         this.quarantineBody(target, expectedId, parsed.issue);
         return undefined;

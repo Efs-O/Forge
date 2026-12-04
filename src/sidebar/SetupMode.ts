@@ -29,8 +29,9 @@ export async function detectSetupAgent(
       await resolve(name, name);
       return name;
     } catch {
-      // A miss is an answer, not an error: with no config this runs on every
-      // activation, so an absent agent must never reach the log. Try the next.
+      // Cannot matter: a miss is an answer, not an error — with no config this runs
+      // on every activation, so an absent agent must never reach the log. The next
+      // name is tried, and no agent found is reported by the caller.
     }
   }
   return undefined;

@@ -5,10 +5,21 @@
 
 import * as fs from 'fs';
 import * as path from 'path';
+import { z } from 'zod';
 
 import { clampUtf8 } from './forgeInstructionsChain';
 import { PROJECT_TIPS_ALLOWANCE, SHIPPED_TIPS_ALLOWANCE } from './codingTipsBudget';
 import { withoutReviewedMark } from './tipsReviewed';
+import { parseJsonValue } from '../tools/jsonInput';
+import { getLogger } from '../util/logger';
+import { describeError } from '../util/describeError';
+
+const log = getLogger();
+
+/** The one field of a workspace `package.json` this reads: its name, when it has
+ *  one. A workspace whose name is missing or not a string is simply not Forge's
+ *  source, which is the same answer a missing `package.json` gives. */
+const WorkspaceNameSchema = z.object({ name: z.string().optional() });
 
 // The budget lives in a leaf module so the pin schema can import it without
 // reaching this file's instruction-chain dependency. Re-exported: the allowances
@@ -68,16 +79,28 @@ export function workspaceShippedTipsPath(workspaceRoot: string | undefined): str
   if (!workspaceRoot) return undefined;
   const candidate = path.join(workspaceRoot, 'resources', 'tips', 'CODING_TIPS.md');
   if (!fs.existsSync(candidate)) return undefined;
-  let name: unknown;
+  let name: string | undefined;
+  const manifest = path.join(workspaceRoot, 'package.json');
   try {
-    name = (
-      JSON.parse(fs.readFileSync(path.join(workspaceRoot, 'package.json'), 'utf8')) as {
-        name?: unknown;
-      }
-    ).name;
-  } catch {
-    // A missing or unparsable package.json classifies this workspace as "not
-    // Forge's source", so the installed table stands: not an error swallowed.
+    const checked = WorkspaceNameSchema.safeParse(
+      parseJsonValue(fs.readFileSync(manifest, 'utf8')),
+    );
+    if (!checked.success) {
+      log.warn(
+        `[codingTips] workspace manifest ${manifest} did not parse: ${describeError(checked.error)}`,
+      );
+      return undefined;
+    }
+    name = checked.data.name;
+  } catch (error) {
+    // A missing package.json classifies this workspace as "not Forge's source",
+    // so the installed table stands: not an error swallowed. Anything else is
+    // worth one line, because the same fallback hides it.
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+      log.warn(
+        `[codingTips] could not read workspace manifest ${manifest}: ${describeError(error)}`,
+      );
+    }
     return undefined;
   }
   return name === 'forge-llm' ? candidate : undefined;

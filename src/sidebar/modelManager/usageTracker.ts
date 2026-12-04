@@ -1,7 +1,10 @@
 import * as fs from 'fs';
 import * as path from 'path';
+import { z } from 'zod';
 import { writeFileAtomicSync } from '../../util/atomicWrite';
 import { getLogger } from '../../util/logger';
+import { describeError } from '../../util/describeError';
+import { parseJsonValue } from '../../tools/jsonInput';
 
 /**
  * Lightweight `last_used` tracking for the Model Manager's zoo-hygiene view
@@ -15,6 +18,12 @@ export interface ForgeState {
   last_used: Record<string, string>; // model name -> ISO timestamp
 }
 
+/** `.forge/state.json` as `writeForgeState` writes it; `last_used` is optional
+ *  because a file that carries none reads the same as an empty one here. */
+export const ForgeStateSchema = z.object({
+  last_used: z.record(z.string(), z.string()).optional(),
+});
+
 const EMPTY_STATE: ForgeState = { last_used: {} };
 
 function stateFilePath(configPath: string): string {
@@ -24,11 +33,21 @@ function stateFilePath(configPath: string): string {
 /** Read `.forge/state.json`. Never throws — a missing or corrupt file reads
  *  as empty state so callers never need a try/catch of their own. */
 export function readForgeState(configPath: string): ForgeState {
+  const target = stateFilePath(configPath);
   try {
-    const raw = fs.readFileSync(stateFilePath(configPath), 'utf8');
-    const parsed = JSON.parse(raw) as Partial<ForgeState>;
-    return { last_used: parsed.last_used ?? {} };
-  } catch {
+    const checked = ForgeStateSchema.safeParse(parseJsonValue(fs.readFileSync(target, 'utf8')));
+    if (!checked.success) {
+      getLogger().warn(
+        `[usageTracker] state file ${target} did not parse: ${describeError(checked.error)}`,
+      );
+      return { ...EMPTY_STATE, last_used: {} };
+    }
+    return { last_used: checked.data.last_used ?? {} };
+  } catch (error) {
+    // No state file yet is the normal first-run answer.
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT')
+      return { ...EMPTY_STATE, last_used: {} };
+    getLogger().warn(`[usageTracker] could not read state file ${target}: ${describeError(error)}`);
     return { ...EMPTY_STATE, last_used: {} };
   }
 }

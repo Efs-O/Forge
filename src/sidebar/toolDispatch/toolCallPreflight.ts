@@ -8,6 +8,7 @@ import type { JsonArgumentRepairReport } from '../../tools/jsonArgumentRepair';
 import { unknownToolResult } from './retiredTools';
 import { retiredShapeRefusal } from '../../tools/argumentAliases';
 import { applyToolNameAlias, recordToolNameAliasHit } from '../../tools/toolNameAliases';
+import { isJsonObject, parseJsonValue } from '../../tools/jsonInput';
 
 /** Suggests a correction that matches the JSON parser's reported failure. */
 export function invalidJsonAdvice(raw: string, parserMessage: string): string {
@@ -176,13 +177,13 @@ export function preflightToolCall(
     // name-only delta has nothing to append, and some servers send `""` or omit
     // the field. Empty means `{}` — parsing it as JSON would refuse a valid call.
     const raw = typeof tc.function.arguments === 'string' ? tc.function.arguments.trim() : '';
-    const parsed: unknown = JSON.parse(raw || '{}');
-    if (parsed === null || Array.isArray(parsed) || typeof parsed !== 'object') {
+    const parsed: unknown = parseJsonValue(raw || '{}');
+    if (!isJsonObject(parsed)) {
       const got = parsed === null ? 'null' : Array.isArray(parsed) ? 'array' : typeof parsed;
       result = `Error: ${tc.function.name}: arguments must be a JSON object, got ${got}.`;
       return { kind: 'refused', result };
     }
-    args = parsed as Record<string, unknown>;
+    args = parsed;
   } catch (error) {
     const parserMessage = error instanceof Error ? error.message : String(error);
     result =

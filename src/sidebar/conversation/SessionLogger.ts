@@ -17,6 +17,7 @@ import type {
 import { buildGateRefusalRow, type GateEventRow } from '../gateEventLog';
 import { readResumeCursor } from '../../sessions/sessionCursor';
 import { getLogger } from '../../util/logger';
+import { parseJsonValue } from '../../tools/jsonInput';
 import { describeError } from '../../util/describeError';
 
 const log = getLogger();
@@ -245,10 +246,11 @@ export class SessionLogger {
     let visibleMessage = message;
     if (marker?.[1]) {
       try {
-        stall = JSON.parse(marker[1]);
+        stall = parseJsonValue(marker[1]);
         visibleMessage = message.slice(0, marker.index).trimEnd();
       } catch {
-        // A malformed marker remains part of the message rather than being lost.
+        // Cannot matter: a malformed marker remains part of the message rather
+        // than being lost, and the turn error is still logged below.
       }
     }
     this.append({
@@ -323,7 +325,7 @@ export class SessionLogger {
           tool_calls: msg.tool_calls.map((tc) => {
             let parsed: unknown;
             try {
-              parsed = JSON.parse(tc.function.arguments) as unknown;
+              parsed = parseJsonValue(tc.function.arguments);
             } catch {
               parsed = undefined;
             }

@@ -5,6 +5,7 @@ import * as path from 'path';
 import { getLogger } from '../../util/logger';
 import { ArchivedSessions } from './ArchivedSessions';
 import { ConversationBodyStore } from './ConversationBodyStore';
+import { parseJsonValue } from '../../tools/jsonInput';
 import { OpenConversationsPersistence } from './openConversationsPersistence';
 import {
   conversationPersistedSchema,
@@ -121,7 +122,7 @@ export class HistoryArchive {
     }
     let json: unknown;
     try {
-      json = JSON.parse(raw);
+      json = parseJsonValue(raw);
     } catch (error) {
       this.quarantineLegacy(detailOf(error));
       return [];

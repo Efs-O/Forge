@@ -87,6 +87,9 @@ export async function remoteRelayTarget(
   let listed: string[] | undefined;
   try {
     const response = await fetch(`http://${host}/v1/models`, { signal: probeSignal });
+    // Cannot matter for the answer: a body that is not JSON says the same thing a
+    // non-200 says below — something other than a relay is answering this port —
+    // and `listedIds(undefined)` is the "no relay" answer the caller reports.
     const body = await response.json().catch(() => undefined);
     // A non-200 means something else is answering on the relay's port, which is
     // the same practical fault as nothing answering: this window has no relay.

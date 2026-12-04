@@ -305,8 +305,8 @@ export async function discoverWorkspaceRepositoryRoots(workspaceRoot: string): P
       if (root && containsPath(workspaceRoot, root)) roots.add(path.resolve(root));
     }
   } catch {
-    // Git discovery is best-effort; a non-repository workspace still receives
-    // its own FORGE.md when auto-create is enabled.
+    // Cannot matter: Git discovery is best-effort, and the answer without it —
+    // this workspace alone — is the one a non-repository workspace gets anyway.
   }
   return roots.size ? [...roots] : [path.resolve(workspaceRoot)];
 }
@@ -351,7 +351,8 @@ function readInstructionFileFromDisk(
       return { state: 'error', error: 'resolves outside the workspace' };
     }
   } catch {
-    // A path we cannot resolve is handled by the read below.
+    // Cannot matter here: a path that cannot be resolved has no containment to
+    // check, and the read below turns it into the same absent or error state.
   }
 
   try {

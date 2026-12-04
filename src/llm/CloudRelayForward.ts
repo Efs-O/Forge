@@ -130,6 +130,9 @@ export async function forwardCloudRequest(options: CloudRelayForwardOptions): Pr
       options.res.end();
     }
   } finally {
+    // Cannot matter: this is teardown after the client's response is already
+    // ended, and a reader that refuses to cancel cannot change what the caller
+    // received — the request is reported complete on the log line below.
     await upstreamReader?.cancel().catch(() => undefined);
     options.shutdownSignal.removeEventListener('abort', abortForShutdown);
     options.res.off('close', abortForClient);

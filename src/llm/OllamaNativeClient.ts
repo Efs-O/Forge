@@ -6,7 +6,7 @@ import { wireMessageContent } from './wireRequest';
 import { StreamWatchdog } from './streamWatchdog';
 import { withDescribedCause } from '../util/describeError';
 import { ToolCallTruncatedError, argumentsAreIncomplete } from './ToolCallTruncatedError';
-import { isJsonObject, parseJson } from '../tools/jsonInput';
+import { isJsonObject, parseJson, parseJsonValue } from '../tools/jsonInput';
 import { createRequestClientClock, createRequestStatsReporter } from '../sessions/requestStats';
 import {
   reportOllamaUsage,
@@ -16,6 +16,14 @@ import {
 } from './ollamaResponse';
 
 const log = getLogger();
+
+/** The hand-written guard for a hot path: it runs once per streamed Ollama line.
+ *  Every field of `OllamaStreamChunk` is optional, so an object is all the frame
+ *  has to be — what the guard rules out is a number, string or array arriving
+ *  where the reader expects a frame. */
+function isOllamaStreamChunk(value: unknown): value is OllamaStreamChunk {
+  return isJsonObject(value);
+}
 
 interface OllamaChatMessage {
   role: ChatMessage['role'];
@@ -355,6 +363,8 @@ export async function streamOllamaChatCompletion(
     '[OllamaNativeClient]',
     startedAt,
     streamSummary,
+    // Cannot matter: this is the watchdog giving up on a stream it is already
+    // failing, and a reader that refuses to cancel changes nothing after `fail`.
     () => void reader.cancel().catch(() => undefined),
     fail,
     undefined,
@@ -363,7 +373,9 @@ export async function streamOllamaChatCompletion(
     clientClock.chunk();
     let chunk: OllamaStreamChunk;
     try {
-      chunk = JSON.parse(raw) as OllamaStreamChunk;
+      const parsed = parseJsonValue(raw);
+      if (!isOllamaStreamChunk(parsed)) throw new Error('frame is not an object');
+      chunk = parsed;
     } catch {
       fail(
         new Error(

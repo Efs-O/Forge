@@ -4,6 +4,7 @@
  * Readers treat unknown historical row kinds as opaque records.
  */
 import { SECRET_TAINT_REFUSAL_REASON } from './approval/toolApprovalOutcome';
+import { isJsonObject, parseJsonValue } from '../tools/jsonInput';
 import type {
   ToolApprovalAutoApprovedEvent,
   ToolApprovalRequestEvent,
@@ -190,18 +191,20 @@ const JOB_ACTION_VERBS: Record<string, string> = {
 };
 
 function summarizeArgumentPreview(tool: string, value: string): string | undefined {
-  let parsed: unknown;
+  let args: Record<string, unknown>;
   try {
-    parsed = JSON.parse(value);
+    const parsed = parseJsonValue(value);
+    if (!isJsonObject(parsed)) return undefined;
+    args = parsed;
   } catch {
+    // A preview only: unparsable arguments mean no preview line, and the approval
+    // card still shows the call itself.
     return undefined;
   }
-  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) return undefined;
-  const args = parsed as Record<string, unknown>;
   if (tool === 'manage_jobs' && args['action'] === 'create') {
     const definition = args['definition'];
-    if (definition !== null && typeof definition === 'object' && !Array.isArray(definition)) {
-      const name = (definition as Record<string, unknown>)['name'];
+    if (isJsonObject(definition)) {
+      const name = definition['name'];
       if (typeof name === 'string') return `Create job "${name}".`;
     }
     return 'Create a persistent job.';
