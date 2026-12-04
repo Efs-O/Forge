@@ -23,10 +23,6 @@ interface TrackedRead {
  *  order the paths were first read, which is the order the reminder names them. */
 const readsByConversation = new Map<string, Map<string, TrackedRead>>();
 
-/** Read at every record and every drain, so turning the setting on or off takes
- *  effect on the next round with no reload. Set once by `sidebarWiring.ts`. */
-let isEnabled: () => boolean = () => false;
-
 /** Enabled unless explicitly false; re-read at each record and drain so settings changes take effect immediately. */
 export function fileChangedReminderEnabledFor(
   config: { event_reminders?: { file_changed?: boolean | undefined } | undefined } | undefined,
@@ -34,16 +30,16 @@ export function fileChangedReminderEnabledFor(
   return config?.event_reminders?.file_changed !== false;
 }
 
-export function setFileChangeReminderEnabled(getter: () => boolean): void {
-  isEnabled = getter;
-}
-
-function enabled(): boolean {
+/**
+ * Whether to record or drain, read through the caller's getter so the setting
+ * still takes effect on the next round with no reload. A getter that throws is
+ * an off switch, never a crash inside a tool round: a reminder is the least
+ * important thing in the turn.
+ */
+function reminderEnabled(getEnabled: () => boolean): boolean {
   try {
-    return isEnabled() === true;
+    return getEnabled() === true;
   } catch {
-    // A config getter that throws is an off switch, never a crash inside a tool
-    // round: a reminder is the least important thing in the turn.
     return false;
   }
 }
@@ -108,10 +104,14 @@ export interface ToolCallFacts {
 /**
  * Called once per finished tool call, from `ToolDispatch`, after the result is in
  * hand. A call that never ran (declined, refused by a preflight or a policy) is
- * not reported at all.
+ * not reported at all. `getEnabled` is the wiring's live read of the setting.
  */
-export function noteToolCall(convId: string | undefined, call: ToolCallFacts): void {
-  if (!enabled() || convId === undefined) return;
+export function noteToolCall(
+  convId: string | undefined,
+  call: ToolCallFacts,
+  getEnabled: () => boolean,
+): void {
+  if (!reminderEnabled(getEnabled) || convId === undefined) return;
   // 1. A failed read read nothing: recording a snapshot of a file the model never
   //    saw would blame the next writer for a read that never happened.
   if (call.resultFailed && call.toolName === 'read_file') return;
@@ -250,8 +250,11 @@ function reminderText(changedPaths: readonly string[]): string {
  * Each changed path is re-stored (or dropped when it is gone) as it is reported,
  * so one change fires once: a second drain with nothing further changed is silent.
  */
-export async function fileChangeSource(conversationId: string): Promise<MidTurnDrainResult> {
-  if (!enabled()) return { messages: [] };
+export async function fileChangeSource(
+  conversationId: string,
+  getEnabled: () => boolean,
+): Promise<MidTurnDrainResult> {
+  if (!reminderEnabled(getEnabled)) return { messages: [] };
   const tracked = readsByConversation.get(conversationId);
   if (!tracked || tracked.size === 0) return { messages: [] };
   const changed: string[] = [];

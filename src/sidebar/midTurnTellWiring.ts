@@ -11,8 +11,10 @@ export function wireMidTurnTells(options: {
   midTurnInbox: MidTurnInbox;
   elapsedTimeNote: ElapsedTimeNote;
   post: (message: HostToWebview) => void;
+  /** The wiring's live read of the file-change reminder setting. */
+  fileChangeReminderEnabled: () => boolean;
 }): MidTurnTellServices {
-  const { tellDrain, midTurnInbox, elapsedTimeNote, post } = options;
+  const { tellDrain, midTurnInbox, elapsedTimeNote, post, fileChangeReminderEnabled } = options;
   // One composer for every door. The sidebar inbox registers first so its tells
   // drain ahead of any remote claim; the agent-bus source registers in
   // agentMessagingSetup.ts, and the remote source is added by extension.ts once
@@ -26,7 +28,9 @@ export function wireMidTurnTells(options: {
   // The file-change reminder, always registered: the source itself reads the
   // config at every drain, so switching the setting on or off takes effect on the
   // next round without a reload or a re-registration.
-  tellDrain.registerSource('file-change', fileChangeSource);
+  tellDrain.registerSource('file-change', (conversationId) =>
+    fileChangeSource(conversationId, fileChangeReminderEnabled),
+  );
   return {
     onTaskStart: (conversationId) => elapsedTimeNote.taskStarted(conversationId),
     // `set_checkin`'s route to the clock. Bound per conversation by ModelTurn,

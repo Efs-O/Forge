@@ -56,7 +56,6 @@ import {
   fileChangedReminderEnabledFor,
   fileChangeSource,
   noteToolCall,
-  setFileChangeReminderEnabled,
   type ToolCallFacts,
 } from '../../src/agent/fileChangeReminder';
 import { wireMidTurnTells } from '../../src/sidebar/midTurnTellWiring';
@@ -81,13 +80,14 @@ const NOW = new Date(2_000_000_000);
 
 /** What the wiring reads: `sidebarWiring.ts` passes the same expression. */
 let config: { event_reminders?: { file_changed?: boolean } } = {};
+/** The getter `sidebarWiring.ts` builds, reading the config object above. */
+const fileChangeReminderEnabled = () => fileChangedReminderEnabledFor(config);
 
 beforeEach(() => {
   fs.rmSync(WS, { recursive: true, force: true });
   fs.mkdirSync(WS, { recursive: true });
   clearConversationFileReads();
   config = {};
-  setFileChangeReminderEnabled(() => fileChangedReminderEnabledFor(config));
 });
 
 afterAll(() => {
@@ -125,7 +125,7 @@ function note(
     resultFailed: false,
     touchedPaths: [],
     ...overrides,
-  });
+  }, fileChangeReminderEnabled);
 }
 
 const readCall = (args: Record<string, unknown>, convId: string | undefined = CONV) =>
@@ -136,7 +136,7 @@ const shellCall = () => note(CONV, { toolName: 'shell', permission: 'terminal' }
 
 /** The reminder for this conversation, or `undefined` when the drain is silent. */
 async function reminder(convId = CONV): Promise<string | undefined> {
-  const drained = await fileChangeSource(convId);
+  const drained = await fileChangeSource(convId, fileChangeReminderEnabled);
   expect(drained.messages.length).toBeLessThanOrEqual(1);
   const message = drained.messages[0];
   return typeof message?.content === 'string' ? message.content : undefined;
@@ -379,6 +379,7 @@ describe('the wiring', () => {
       midTurnInbox: new MidTurnInbox(),
       elapsedTimeNote: new ElapsedTimeNote(() => undefined),
       post,
+      fileChangeReminderEnabled,
     });
     return { tellDrain, post };
   }
@@ -472,6 +473,7 @@ describe('the dispatch wiring', () => {
       post: vi.fn(),
       requestApproval: vi.fn().mockResolvedValue('approved'),
       diffDecorations,
+      fileChangeReminderEnabled,
     });
   }
 

@@ -54,10 +54,7 @@ import { RequestChainLifecycle } from './RequestChainLifecycle';
 import { MidTurnInbox } from '../agent/MidTurnInbox';
 import { MidTurnTellDrain } from '../agent/MidTurnTellDrain';
 import { ElapsedTimeNote } from '../agent/elapsedTimeNote';
-import {
-  setFileChangeReminderEnabled,
-  fileChangedReminderEnabledFor,
-} from '../agent/fileChangeReminder';
+import { fileChangedReminderEnabledFor } from '../agent/fileChangeReminder';
 import { randomUUID } from 'crypto';
 import { createSidebarPromptRouter, type SidebarPromptRouter } from './backgroundExitNotice';
 import { registerWorkerChatWake } from '../chat/workerChatWake';
@@ -181,7 +178,10 @@ export function wireSidebar(host: SidebarHost, parts: SidebarParts): SidebarRunt
     () => host.getConfig().elapsed_time_note?.after_minutes,
   );
   // File-change reminders default on; the owner can disable them with `file_changed: false`.
-  setFileChangeReminderEnabled(() => fileChangedReminderEnabledFor(host.getConfig()));
+  // Read live at every record and drain, so switching the setting takes effect on
+  // the next round with no reload. Handed to the tell wiring and to AgentLoop
+  // (which hands it to ToolDispatch) rather than set on the reminder module.
+  const fileChangeReminderEnabled = (): boolean => fileChangedReminderEnabledFor(host.getConfig());
 
   // One sum per conversation, opened and closed by `wireTurnMirror` below: the
   // request-stats listener is where every model request of every turn already passes.
@@ -191,6 +191,7 @@ export function wireSidebar(host: SidebarHost, parts: SidebarParts): SidebarRunt
     midTurnInbox,
     elapsedTimeNote,
     post: host.post,
+    fileChangeReminderEnabled,
   });
 
   const agentLoop = new AgentLoop({
@@ -201,6 +202,7 @@ export function wireSidebar(host: SidebarHost, parts: SidebarParts): SidebarRunt
     codeLens: parts.codeLens,
     diffDecorations: parts.diffDecorations,
     failureTracker,
+    fileChangeReminderEnabled,
     events,
     post: host.post,
     getView: host.getView,

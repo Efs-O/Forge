@@ -65,6 +65,10 @@ export interface AgentLoopOptions {
   codeLens: KeepUndoCodeLensProvider;
   diffDecorations: DiffDecorations;
   failureTracker: ToolFailureTracker;
+  /** The wiring's live read of the file-change reminder setting, handed down to
+   *  `ToolDispatch` so the reminder is not a setting the dispatch loop reads
+   *  out of a module. Absent means off. */
+  fileChangeReminderEnabled?: (() => boolean) | undefined;
   events: SidebarProviderEvents;
   post: (msg: HostToWebview) => void;
   getView: () => vscode.WebviewView | undefined;
@@ -172,6 +176,7 @@ export class AgentLoop {
       codeLens,
       diffDecorations,
       failureTracker,
+      fileChangeReminderEnabled,
       events,
       post,
       getView,
@@ -241,6 +246,7 @@ export class AgentLoop {
       diffDecorations,
       // Built above, next to the queue that answers the click it offers.
       chatRuleApproval,
+      fileChangeReminderEnabled,
     });
     this.services = buildTurnServices({
       pool,

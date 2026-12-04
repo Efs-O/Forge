@@ -25,7 +25,6 @@ import {
   clearConversationFileReads,
   fileChangeSource,
   noteToolCall,
-  setFileChangeReminderEnabled,
 } from '../../src/agent/fileChangeReminder';
 import type { ChatMessage } from '../../src/llm/types';
 
@@ -377,18 +376,24 @@ describe('a saved chat written before the switch still feeds the readers', () =>
     fs.rmSync(ws, { recursive: true, force: true });
     fs.mkdirSync(ws, { recursive: true });
     setWorkspaceFolders({ uri: vscode.Uri.file(ws) });
-    setFileChangeReminderEnabled(() => true);
+    // The reminder's enable is a getter the wiring hands down, not module state:
+    // this test says "on" by passing this, and needs no reset afterwards.
+    const reminderEnabled = (): boolean => true;
     clearConversationFileReads();
     const target = path.join(ws, 'a.ts');
     fs.writeFileSync(target, 'one\n', 'utf8');
-    noteToolCall('conv-shape', {
-      toolName: 'read_file',
-      permission: 'read',
-      hasMutation: false,
-      args: { file_path: 'a.ts' },
-      resultFailed: false,
-      touchedPaths: [],
-    });
+    noteToolCall(
+      'conv-shape',
+      {
+        toolName: 'read_file',
+        permission: 'read',
+        hasMutation: false,
+        args: { file_path: 'a.ts' },
+        resultFailed: false,
+        touchedPaths: [],
+      },
+      reminderEnabled,
+    );
     // What the dispatcher hands the reminder for a new-shape call: the resolved
     // path out of `mutation.paths`, which reads `file_path`.
     const touched = makeWriteFileTool()
@@ -396,18 +401,21 @@ describe('a saved chat written before the switch still feeds the readers', () =>
       .map((value) => resolveWorkspacePath(value));
     expect(touched).toEqual([resolveWorkspacePath('a.ts')]);
     fs.writeFileSync(target, 'two\n', 'utf8');
-    noteToolCall('conv-shape', {
-      toolName: 'write_file',
-      permission: 'write',
-      hasMutation: true,
-      args: { file_path: 'a.ts', content: 'two\n' },
-      resultFailed: false,
-      touchedPaths: touched,
-    });
-    const drained = await fileChangeSource('conv-shape');
+    noteToolCall(
+      'conv-shape',
+      {
+        toolName: 'write_file',
+        permission: 'write',
+        hasMutation: true,
+        args: { file_path: 'a.ts', content: 'two\n' },
+        resultFailed: false,
+        touchedPaths: touched,
+      },
+      reminderEnabled,
+    );
+    const drained = await fileChangeSource('conv-shape', reminderEnabled);
     expect(drained.messages).toHaveLength(0);
     clearConversationFileReads();
-    setFileChangeReminderEnabled(() => false);
     fs.rmSync(ws, { recursive: true, force: true });
   });
 });

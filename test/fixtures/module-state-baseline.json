@@ -1,5 +1,4 @@
 [
-  "src/agent/fileChangeReminder.ts:isEnabled",
   "src/agentMesh/board/agentBoardPost.ts:sizeWarningSent",
   "src/agentMesh/board/agentBoardStore.ts:queue",
   "src/agentMesh/bridge/agentBridgeRegistry.ts:active",

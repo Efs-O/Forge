@@ -93,6 +93,11 @@ export interface ToolDispatchDeps {
   /** A chat rule that already covers this call answers it before the card opens,
    *  and says which key covered it. Absent: chat rules are never consulted. */
   chatRuleApproval?: ChatRuleApproval | undefined;
+  /** The wiring's live read of the file-change reminder setting, handed to
+   *  `noteToolCall` so the reminder is not a module the dispatch loop imports
+   *  a setting from. Absent means off, which is what a window that never wired
+   *  one was before. */
+  fileChangeReminderEnabled?: (() => boolean) | undefined;
 }
 
 export class ToolDispatch {
@@ -104,6 +109,7 @@ export class ToolDispatch {
   private readonly requestApproval: ToolDispatchDeps['requestApproval'];
   private readonly diffDecorations: DiffDecorations;
   private readonly chatRuleApproval?: ChatRuleApproval | undefined;
+  private readonly fileChangeReminderEnabled: () => boolean;
 
   constructor(deps: ToolDispatchDeps) {
     this.toolRegistry = deps.toolRegistry;
@@ -114,6 +120,7 @@ export class ToolDispatch {
     this.requestApproval = deps.requestApproval;
     this.diffDecorations = deps.diffDecorations;
     this.chatRuleApproval = deps.chatRuleApproval;
+    this.fileChangeReminderEnabled = deps.fileChangeReminderEnabled ?? (() => false);
   }
 
   async dispatch(
@@ -349,14 +356,18 @@ export class ToolDispatch {
         // that ran is reported: a declined or refused call wrote nothing, and a
         // reminder that is wrong is worse than none.
         if (convId !== undefined)
-          noteToolCall(convId, {
-            toolName: tc.function.name,
-            permission: reg.permission,
-            hasMutation: reg.mutation !== undefined,
-            args: handlerArgs,
-            resultFailed: isFailureResult(toolResultText(result)),
-            touchedPaths: [...mutationPaths, ...reportedMutationPaths],
-          });
+          noteToolCall(
+            convId,
+            {
+              toolName: tc.function.name,
+              permission: reg.permission,
+              hasMutation: reg.mutation !== undefined,
+              args: handlerArgs,
+              resultFailed: isFailureResult(toolResultText(result)),
+              touchedPaths: [...mutationPaths, ...reportedMutationPaths],
+            },
+            this.fileChangeReminderEnabled,
+          );
       } catch (err) {
         const policyDenied = err instanceof ToolApprovalPolicyDenied;
         const approvalRefused = err instanceof ToolApprovalRefusal;
