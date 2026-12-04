@@ -6,7 +6,11 @@ import { EXCHANGES_LOG_NAME, appendEvent, type ExchangeLogPaths } from '../state
 import { retainVerdict, verdictArtifactPath, verdictEventId } from '../state/verdictArtifact';
 import { waitingVerdictNoticeSentence, waitingVerdictsForSession } from '../state/verdictArtifact';
 import { writeFileAtomicSync } from '../../util/atomicWrite';
-import type { ForgeHostFacade } from '../../sidebar/ForgeHostFacade';
+import type {
+  HostActivity,
+  HostAgentRouting,
+  HostConversations,
+} from '../../sidebar/hostFacadeRoles';
 import type { PendingAgentReply, PendingAgentReplies } from './pendingAgentReplies';
 import {
   backgroundJobReplyRoute,
@@ -57,7 +61,7 @@ export function makeAgentReplyLifecycle(options: {
   workspaceRoot: string;
   pending: PendingAgentReplies;
   runtime: AskAgentRuntime;
-  getFacade(): ForgeHostFacade;
+  getFacade(): HostConversations & HostAgentRouting & HostActivity;
   isOwnerAlive?: (pid: number) => boolean;
   showWarning: (message: string) => void;
   /** True when one of this chat's background jobs is still running. Injected,

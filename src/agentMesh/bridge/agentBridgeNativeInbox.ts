@@ -1,6 +1,11 @@
 import { AgentInbox, type InboxMessageOptions } from '../bus/agentInbox';
 import type { MidTurnTellDrain } from '../../agent/MidTurnTellDrain';
-import type { ForgeHostFacade } from '../../sidebar/ForgeHostFacade';
+import type {
+  HostActivity,
+  HostConversations,
+  HostContext,
+  HostSending,
+} from '../../sidebar/hostFacadeRoles';
 import type { FacadeSendOptions } from '../../sidebar/hostFacadeDeps';
 import type { ForgeRequestOutcome } from '../../sidebar/turn/turnOutcome';
 import { subscribeConversationSettled } from '../../chat/workerChatWake';
@@ -24,7 +29,7 @@ export class AgentBridgeNativeInbox {
   private readonly subscription: { dispose(): void };
   private disposed = false;
   constructor(
-    private readonly facade: ForgeHostFacade,
+    private readonly facade: HostConversations & HostSending & HostContext & HostActivity,
     drain: MidTurnTellDrain,
     private readonly reportError: (error: unknown) => void,
     private readonly sendReply: (

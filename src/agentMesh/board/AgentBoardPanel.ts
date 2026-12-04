@@ -6,7 +6,7 @@ import { AgentBoardStore, agentBoardKey, type AgentBoardEvent } from './agentBoa
 import { buildAgentBoardHtml } from './agentBoardPanelHtml';
 import type { AgentBoardHostToPanel, AgentBoardPanelToHost } from './AgentBoardPanelMessages';
 import type { ForgeConfig } from '../../config/types';
-import type { ForgeHostFacade } from '../../sidebar/ForgeHostFacade';
+import type { HostActivity } from '../../sidebar/hostFacadeRoles';
 import type { SidebarProvider } from '../../sidebar/SidebarProvider';
 
 export const AGENT_BOARD_READ_ONLY_MESSAGE =
@@ -16,7 +16,7 @@ export interface AgentBoardPanelOptions {
   extensionUri: vscode.Uri;
   workspaceRoot: string | undefined;
   getConfig: () => ForgeConfig;
-  getFacade: () => ForgeHostFacade;
+  getFacade: () => HostActivity;
   sidebar: SidebarProvider;
   getStore?: () => Promise<AgentBoardStore>;
 }

@@ -8,7 +8,7 @@ import {
   type AgentKind,
   type AgentSender,
 } from './chatAgentLinks';
-import type { ForgeHostFacade } from '../../sidebar/ForgeHostFacade';
+import type { HostActivity, HostAgentRouting } from '../../sidebar/hostFacadeRoles';
 import { appendEvent, EXCHANGES_LOG_NAME } from '../state/exchangeLog';
 import { retainVerdict, verdictEventId } from '../state/verdictArtifact';
 import { writeFileAtomicSync } from '../../util/atomicWrite';
@@ -77,7 +77,7 @@ export function abortInFlightRelays(): void {
  *  workspace the exchange log rows carry, and the runtime that delivers an
  *  answer back to the sender. */
 interface RelayContext {
-  getFacade(): ForgeHostFacade;
+  getFacade(): HostAgentRouting & HostActivity;
   root: string;
   workspace: string;
   runtime: AskAgentRuntime;
@@ -90,7 +90,7 @@ interface RelayContext {
  * delivered to it live.
  */
 export function makeAgentToAgentRelay(
-  getFacade: () => ForgeHostFacade,
+  getFacade: () => HostAgentRouting & HostActivity,
   root: string,
   workspace: string,
   runtime: AskAgentRuntime,
@@ -116,7 +116,7 @@ export function makeAgentToAgentRelay(
  * An externally owned CLI session may still run; report withdrawal without claiming interruption.
  */
 export function makeAgentToAgentSteer(
-  getFacade: () => ForgeHostFacade,
+  getFacade: () => HostAgentRouting & HostActivity,
   root: string,
   workspace: string,
   runtime: AskAgentRuntime,
@@ -266,7 +266,7 @@ async function startRelay(
 }
 
 async function completeRelay(options: {
-  facade: ForgeHostFacade;
+  facade: HostAgentRouting & HostActivity;
   runtime: AskAgentRuntime;
   conversationId: string;
   chatTitle: string;

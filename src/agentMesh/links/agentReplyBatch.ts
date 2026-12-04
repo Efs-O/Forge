@@ -11,7 +11,7 @@ import {
   verdictEventId,
 } from '../state/verdictArtifact';
 import { writeFileAtomicSync } from '../../util/atomicWrite';
-import type { ForgeHostFacade } from '../../sidebar/ForgeHostFacade';
+import type { HostActivity, HostAgentRouting } from '../../sidebar/hostFacadeRoles';
 import { getLogger } from '../../util/logger';
 import { agentDisplayName, type AgentSenderMetadata } from './chatAgentLinks';
 import { deliverAgentReply, type AskAgentRuntime } from './askAgentService';
@@ -134,7 +134,7 @@ export interface AgentReplyBatchDeps {
   pending: PendingAgentReplies;
   cohorts: ReplyCohorts;
   runtime: AskAgentRuntime;
-  getFacade(): ForgeHostFacade;
+  getFacade(): HostAgentRouting & HostActivity;
   isOwnerAlive?: ((pid: number) => boolean) | undefined;
   showWarning(message: string): void;
   /** The existing single-exchange path; never a persistence-error fallback. */
