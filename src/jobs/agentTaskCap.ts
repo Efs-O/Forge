@@ -1,4 +1,4 @@
-import type { ForgeHostFacade } from '../sidebar/ForgeHostFacade';
+import type { HostSending } from '../sidebar/hostFacadeRoles';
 import type { ForgeRequestOutcome } from '../sidebar/turn/turnOutcome';
 import { sleepOrThrow } from '../util/abortableSleep';
 import { getLogger } from '../util/logger';
@@ -17,7 +17,7 @@ export function sleepWithAbort(ms: number, signal?: AbortSignal): Promise<void> 
  * marker and awake hold.
  */
 export async function sendWithCap(
-  host: ForgeHostFacade,
+  host: HostSending,
   conversationId: string,
   prompt: string,
   capMs: number | undefined,

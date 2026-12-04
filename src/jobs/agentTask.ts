@@ -2,7 +2,12 @@ import * as fs from 'fs';
 import type { JobStore } from './JobStore';
 import { startTaskRunHeartbeat, snapshotConfig } from './agentTaskState';
 import type { PowerControl } from '../system/PowerControl';
-import type { ForgeHostFacade } from '../sidebar/ForgeHostFacade';
+import type {
+  HostActivity,
+  HostConversations,
+  HostModels,
+  HostSending,
+} from '../sidebar/hostFacadeRoles';
 import type { IBackendPool } from '../backend/poolTypes';
 import { unattendedConversations } from '../chat/unattendedConversations';
 import { JobDelivery } from './JobDelivery';
@@ -56,7 +61,7 @@ export type AgentTaskAction = Extract<Action, { kind: 'agent_task' }>;
 export interface AgentTaskDeps {
   store: JobStore;
   power: PowerControl;
-  host: () => ForgeHostFacade | undefined;
+  host: () => (HostConversations & HostSending & HostModels & HostActivity) | undefined;
   pool: () => IBackendPool | undefined;
   /** The model when the action names none (`jobDefaultModel`: jobs.default_model, else active_model). */
   defaultModel: () => string | undefined;
@@ -403,7 +408,7 @@ export class AgentTaskRunner {
    */
   private async releaseJobModel(
     jobModel: string,
-    host: ForgeHostFacade,
+    host: HostActivity,
     pool: IBackendPool,
   ): Promise<void> {
     if (!this.loadedByJobs.has(jobModel)) return;

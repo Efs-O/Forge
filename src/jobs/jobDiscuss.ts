@@ -4,7 +4,8 @@
 
 import type { JobStore } from './JobStore';
 import type { JobFile, RunRow } from './jobSchema';
-import { ChatCapacityError, type ForgeHostFacade } from '../sidebar/ForgeHostFacade';
+import { ChatCapacityError } from '../sidebar/ForgeHostFacade';
+import type { HostConversations, HostSending } from '../sidebar/hostFacadeRoles';
 import { getLogger } from '../util/logger';
 
 /** The result of opening a job's discuss chat. */
@@ -17,15 +18,15 @@ export interface DiscussResult {
 
 interface JobConversationHost {
   restoreConversation(
-    ...args: Parameters<ForgeHostFacade['restoreConversation']>
+    ...args: Parameters<HostConversations['restoreConversation']>
   ): Promise<unknown>;
   createConversation(
-    ...args: Parameters<ForgeHostFacade['createConversation']>
+    ...args: Parameters<HostConversations['createConversation']>
   ): Promise<{ id: string }>;
 }
 
 export interface JobDiscussionHost extends JobConversationHost {
-  send(...args: Parameters<ForgeHostFacade['send']>): Promise<unknown>;
+  send(...args: Parameters<HostSending['send']>): Promise<unknown>;
 }
 
 /**

@@ -1,6 +1,6 @@
 import * as fs from 'fs';
 import * as YAML from 'yaml';
-import type { ForgeHostFacade } from '../sidebar/ForgeHostFacade';
+import type { HostModels } from '../sidebar/hostFacadeRoles';
 import type { IBackendPool } from '../backend/poolTypes';
 import type { AgentTaskOutcome } from './agentTaskReport';
 import { sleepWithAbort } from './agentTaskCap';
@@ -30,7 +30,7 @@ interface RestartResult {
 }
 
 export interface RestartAfterTurnDeps {
-  host: ForgeHostFacade;
+  host: HostModels;
   pool: IBackendPool;
   /** The live config.yaml path (the rollback target). */
   configPath: string | undefined;
@@ -153,7 +153,7 @@ const CAP_ERROR = `restart timed out after ${RESTART_CAP_MS / 60000} minutes`;
  * normal finish so it never outlives the call.
  */
 async function restartWithCap(
-  host: ForgeHostFacade,
+  host: HostModels,
   model: string,
   sleep?: (ms: number, signal?: AbortSignal) => Promise<void>,
 ): Promise<RestartResult> {

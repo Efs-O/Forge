@@ -11,7 +11,7 @@ import {
 } from './agentTaskAdmission';
 import { gpuGateReason } from './gpuIdleGate';
 import { JobDelivery } from './JobDelivery';
-import type { ForgeHostFacade } from '../sidebar/ForgeHostFacade';
+import type { HostActivity, HostConversations } from '../sidebar/hostFacadeRoles';
 import type { Action, JobFile, RunRow } from './jobSchema';
 import type { GpuGateConfig, ModelConfig } from '../config/types';
 import type { GpuInfo } from '../system/systemProbes';
@@ -39,7 +39,7 @@ export type RetitleAction = Extract<Action, { kind: 'retitle' }>;
 
 export interface RetitleDeps {
   store: JobStore;
-  host: () => ForgeHostFacade | undefined;
+  host: () => (HostConversations & HostActivity) | undefined;
   /** This workspace's conversation stores; undefined when no folder is open. */
   dirs: () => RetitleDirs | undefined;
   /** One no-tools model call through the sidebar's own path (`runPromptToMarkdown`). */
