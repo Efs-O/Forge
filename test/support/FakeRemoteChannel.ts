@@ -1,6 +1,7 @@
 import type {
   RemoteChannel,
   RemoteContactButton,
+  RemoteContactSenderNames,
   RemoteInboundDisposition,
   RemoteInboundEvent,
   RemoteSelectionChoice,
@@ -102,6 +103,19 @@ export class FakeRemoteChannel implements RemoteChannel {
       this.sent.push({ chatId, text: html });
     };
   }
+  /**
+   * What `lookupContactSender` answers, by chat id — opt-in, like `parseMode`,
+   * because a contact request with no name is only interesting when something
+   * could supply one. Set it to `undefined` to model a transport that knows
+   * nothing about the chat.
+   */
+  contactSenderNames?: Record<string, RemoteContactSenderNames | undefined>;
+  /** Chats the contact listing asked about, in call order. */
+  readonly contactSenderLookupChats: string[] = [];
+  lookupContactSender: RemoteChannel['lookupContactSender'] = async (chatId: string) => {
+    this.contactSenderLookupChats.push(chatId);
+    return this.contactSenderNames?.[chatId];
+  };
   readonly selectionCloses: Array<{ chatId: string; messageId: string }> = [];
   readonly selectionPages = {
     send: async (

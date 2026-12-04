@@ -31,7 +31,16 @@ export interface RemoteContactGroupLinkRecord {
   state: 'pending' | 'confirmed' | 'cancelled' | 'expired';
 }
 
-export interface RemoteContactPendingRecord {
+/** What a transport can tell about the user behind a chat, all optional: a
+ *  sender who hides their profile, or a transport that reports nothing, gives
+ *  nothing, and the request is still listed. */
+export interface RemoteContactSenderNames {
+  firstName?: string | undefined;
+  lastName?: string | undefined;
+  username?: string | undefined;
+}
+
+export interface RemoteContactPendingRecord extends RemoteContactSenderNames {
   id: string;
   telegramChatId: string;
   telegramUserId: string;

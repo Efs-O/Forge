@@ -9,6 +9,7 @@ import { RemoteContactStore } from './RemoteContactStore';
 import type {
   RemoteChannel,
   RemoteContactOutboundRecord,
+  RemoteContactPendingRecord,
   RemoteContactRecord,
   RemoteInboundDisposition,
   RemoteInboundEvent,
@@ -118,12 +119,12 @@ export class TelegramContactCommands {
     const text = event.text.trim();
     if (!/^\/(?:contacts?|send)(?:\s|$)/i.test(text)) return undefined;
     if (/^\/contacts?\s+pending$/i.test(text)) {
-      const pending = this.store.pending();
+      const pending = await this.nameUnnamedRequests(this.store.pending());
       await reply.send(
         event.chatId,
         pending.length === 0
           ? 'Forge: no pending contact requests.'
-          : `Forge: pending contacts:\n${pending.map((item) => `- ${item.id.slice(0, 8)}`).join('\n')}`,
+          : `Forge: pending contacts:\n${pending.map((item) => pendingRequestLine(item)).join('\n')}`,
         { signal: this.signal },
       );
       return { kind: 'handled' };
@@ -164,6 +165,31 @@ export class TelegramContactCommands {
         { signal: this.signal },
       );
       const action = contact ? 'contact_approved' : 'contact_duplicate_rejected';
+      await this.audit?.record(event, action).catch((error: unknown) => {
+        logLostAuditRecord(action, error);
+      });
+      return { kind: 'handled' };
+    }
+    const rejection = /^\/contact\s+reject\s+(\S+)$/i.exec(text);
+    if (rejection) {
+      // Resolved over every request row, not just the pending ones: an id the
+      // owner has already declined is answered as such, not read as a typo.
+      const matches = this.findByShortId(
+        rejection[1]!,
+        this.store.allPendingRequests().map((item) => item.id),
+      );
+      if (matches.length !== 1) {
+        return this.sendOwnerUsage(event, reply, 'usage: /contact reject <pending-id>');
+      }
+      const rejected = await this.store.reject(matches[0]!);
+      await reply.send(
+        event.chatId,
+        rejected
+          ? `Forge: contact request ${matches[0]!.slice(0, 8)} rejected.`
+          : 'Forge: contact request is no longer pending.',
+        { signal: this.signal },
+      );
+      const action = rejected ? 'contact_rejected' : 'contact_duplicate_rejected';
       await this.audit?.record(event, action).catch((error: unknown) => {
         logLostAuditRecord(action, error);
       });
@@ -216,7 +242,7 @@ export class TelegramContactCommands {
     return this.sendOwnerUsage(
       event,
       reply,
-      'usage: /contacts pending|list, /contact approve|bind|link|disable|unbind, or /send <name>: <message>',
+      'usage: /contacts pending|list, /contact approve|reject|bind|link|disable|unbind, or /send <name>: <message>',
     );
   }
 
@@ -315,6 +341,29 @@ export class TelegramContactCommands {
     return ids.filter((id) => id === query || id.startsWith(query));
   }
 
+  /**
+   * A request made before the sender's name was kept shows the owner an id, and
+   * an id opens no profile that hides itself. Ask the transport once per such
+   * request, save what it answers so the next listing needs no call, and format
+   * the copy rather than the stored row. A transport with no such lookup, or one
+   * that refuses, leaves the request listed exactly as it was.
+   */
+  private async nameUnnamedRequests(
+    pending: RemoteContactPendingRecord[],
+  ): Promise<RemoteContactPendingRecord[]> {
+    const lookup = this.channel.lookupContactSender;
+    if (!lookup) return pending;
+    return Promise.all(
+      pending.map(async (record) => {
+        if (record.firstName || record.username) return record;
+        const found = await lookup.call(this.channel, record.telegramChatId);
+        if (!found) return record;
+        await this.store.rememberSenderNames(record.id, found);
+        return { ...record, ...found };
+      }),
+    );
+  }
+
   private groupLinkResult(result: string): string {
     return result === 'confirmed'
       ? 'Forge: group linked. The approved contact can now chat in this private group.'
@@ -370,4 +419,17 @@ export class TelegramContactCommands {
       text: '',
     };
   }
+}
+
+/**
+ * One `/contacts pending` line. The id alone was the whole line before, and a
+ * Telegram id that hides its profile cannot be looked up from it: the name the
+ * sender gave (or the transport looked up) is what makes the request answerable.
+ */
+function pendingRequestLine(record: RemoteContactPendingRecord): string {
+  const name = [record.firstName, record.lastName]
+    .filter((part): part is string => Boolean(part))
+    .join(' ');
+  const username = record.username ? ` (@${record.username})` : '';
+  return `- ${record.id.slice(0, 8)} ${name || 'name unknown'}${username}`;
 }

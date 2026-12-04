@@ -191,7 +191,7 @@ describe('remote command map', () => {
   it('describes the queue and contact verbs accurately', () => {
     expect(HELP_TEXT).toContain('Plain text reaches the running turn at its next step');
     expect(HELP_TEXT).toContain('Tap Send now on the receipt');
-    expect(HELP_TEXT).toContain('/contact approve|bind|link|disable|unbind');
+    expect(HELP_TEXT).toContain('/contact approve|reject|bind|link|disable|unbind');
   });
 
   it("offers every implemented command in Telegram's native menu", () => {

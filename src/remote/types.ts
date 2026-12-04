@@ -2,6 +2,7 @@ import type * as vscode from 'vscode';
 import type { ApprovalDecision } from '../sidebar/approval/approvalMessages';
 import type { ForgeHostFacade } from '../sidebar/ForgeHostFacade';
 import type { RemoteRequestStore } from './RemoteRequestStore';
+import type { RemoteContactSenderNames } from './remoteContactRecords';
 import type { RemoteInboundAttachment, RemoteInboundEvent } from './remoteInboundSchema';
 import type { OutboxState } from './RemoteStoreSchemas';
 
@@ -104,6 +105,7 @@ export {
   type RemoteContactRecord,
   type RemoteContactGroupLinkRecord,
   type RemoteContactPendingRecord,
+  type RemoteContactSenderNames,
   type RemoteContactDisposition,
   type RemoteContactThreadMessage,
   type RemoteContactOutboundState,
@@ -237,6 +239,12 @@ export interface RemoteChannel {
     buttons: readonly RemoteContactButton[][],
     options?: { signal?: AbortSignal; parseMode?: 'HTML' },
   ): Promise<string | undefined>;
+  /**
+   * Telegram-only: what the transport knows about the user behind a chat, for a
+   * pending contact request whose own message carried no name. Optional, so a
+   * transport with no such lookup simply leaves the request unnamed.
+   */
+  lookupContactSender?(chatId: string): Promise<RemoteContactSenderNames | undefined>;
   /** Telegram-only help message with a user-controlled close button. */
   sendHelp?(
     chatId: string,

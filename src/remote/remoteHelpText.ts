@@ -141,7 +141,10 @@ export const REMOTE_HELP_SECTIONS: RemoteHelpSection[] = [
     key: 'contacts',
     title: 'Contacts',
     commands: [
-      { usage: '/contact approve|bind|link|disable|unbind', summary: 'Manage a remote contact.' },
+      {
+        usage: '/contact approve|reject|bind|link|disable|unbind',
+        summary: 'Manage a remote contact.',
+      },
       { usage: '/contacts pending|list', summary: 'List remote contacts.' },
       { usage: '/send <name>: <message>', summary: 'Prepare a confirmed contact message.' },
     ],

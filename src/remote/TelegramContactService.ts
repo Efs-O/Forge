@@ -182,7 +182,14 @@ export class TelegramContactService {
   }
 
   private async startRequest(event: ContactTextEvent): Promise<RemoteInboundDisposition> {
-    const result = await this.store.createPending(event.senderId, event.chatId);
+    // The sender's own name travels with the request: the numeric id alone opens
+    // no profile that hides itself, and the owner cannot decide who to approve
+    // from it. Absent names stay absent; `createPending` mirrors what arrives.
+    const result = await this.store.createPending(event.senderId, event.chatId, {
+      firstName: event.senderFirstName,
+      lastName: event.senderLastName,
+      username: event.senderUsername,
+    });
     const action =
       result === 'created' ? 'contact_pending_registered' : 'contact_pending_duplicate';
     await this.audit?.record(event, action).catch((error: unknown) => {

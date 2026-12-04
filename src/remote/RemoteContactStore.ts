@@ -6,6 +6,7 @@ import type {
   RemoteContactOutboundState,
   RemoteContactPendingRecord,
   RemoteContactRecord,
+  RemoteContactSenderNames,
   RemoteContactThreadMessage,
 } from './types';
 import type { RemoteRequestStore } from './RemoteRequestStore';
@@ -75,6 +76,18 @@ export class RemoteContactStore {
     );
   }
 
+  /**
+   * Every request row, whatever its status. `pending()` hides the declined ones,
+   * and `/contact reject` has to tell an unknown id from one the owner already
+   * declined: the first is a typo to correct, the second is nothing to do.
+   */
+  allPendingRequests(): RemoteContactPendingRecord[] {
+    return this.store
+      .contactRead((state) => state.contactPending)
+      .slice()
+      .sort((a, b) => a.createdAt - b.createdAt);
+  }
+
   outboundById(id: string): RemoteContactOutboundRecord | undefined {
     return this.store.contactRead((state) => state.contactOutbound.find((item) => item.id === id));
   }
@@ -86,7 +99,11 @@ export class RemoteContactStore {
       .slice(-Math.max(0, Math.min(limit, 20)));
   }
 
-  async createPending(userId: string, chatId: string): Promise<'created' | 'existing' | 'contact'> {
+  async createPending(
+    userId: string,
+    chatId: string,
+    names?: RemoteContactSenderNames,
+  ): Promise<'created' | 'existing' | 'contact'> {
     return this.store.contactMutate((draft) => {
       if (
         draft.contacts.some(
@@ -95,11 +112,15 @@ export class RemoteContactStore {
       ) {
         return 'contact';
       }
-      if (
-        draft.contactPending.some(
-          (item) => item.telegramUserId === userId && item.telegramChatId === chatId,
-        )
-      ) {
+      const existing = draft.contactPending.find(
+        (item) => item.telegramUserId === userId && item.telegramChatId === chatId,
+      );
+      if (existing) {
+        // A person who renamed shows the owner the new name. A declined request
+        // keeps what it had and its status: messaging again must not re-open it.
+        if (existing.status === 'pending' && applySenderNames(existing, names)) {
+          existing.updatedAt = Date.now();
+        }
         return 'existing';
       }
       const now = Date.now();
@@ -110,6 +131,7 @@ export class RemoteContactStore {
         createdAt: now,
         updatedAt: now,
         status: 'pending',
+        ...senderNameFields(names),
       });
       return 'created';
     });
@@ -148,6 +170,33 @@ export class RemoteContactStore {
       pending.updatedAt = now;
       draft.contacts.push(contact);
       return contact;
+    });
+  }
+
+  /**
+   * Decline a request: the owner's answer is final, so the sender is never
+   * admitted, never re-listed, and never re-notifies the owner by messaging
+   * again. `false` when the row is gone or already answered.
+   */
+  async reject(pendingId: string): Promise<boolean> {
+    return this.store.contactMutate((draft) => {
+      const pending = draft.contactPending.find(
+        (item) => item.id === pendingId && item.status === 'pending',
+      );
+      if (!pending) return false;
+      pending.status = 'rejected';
+      pending.updatedAt = Date.now();
+      return true;
+    });
+  }
+
+  /** Save what a transport looked up for a request whose own message named nobody. */
+  async rememberSenderNames(pendingId: string, names: RemoteContactSenderNames): Promise<boolean> {
+    return this.store.contactMutate((draft) => {
+      const pending = draft.contactPending.find((item) => item.id === pendingId);
+      if (!pending) return false;
+      if (applySenderNames(pending, names)) pending.updatedAt = Date.now();
+      return true;
     });
   }
 
@@ -444,6 +493,39 @@ export class RemoteContactStore {
       return true;
     });
   }
+}
+
+/** The three fields that name the sender behind a pending request. */
+const SENDER_NAME_FIELDS = ['firstName', 'lastName', 'username'] as const;
+
+/** Only what `names` actually carries: a name nobody gave stays absent, never an empty string. */
+function senderNameFields(names: RemoteContactSenderNames | undefined): RemoteContactSenderNames {
+  return {
+    ...(names?.firstName ? { firstName: names.firstName } : {}),
+    ...(names?.lastName ? { lastName: names.lastName } : {}),
+    ...(names?.username ? { username: names.username } : {}),
+  };
+}
+
+/**
+ * Make a pending request's sender fields exactly what the newest information
+ * carries — a sender who dropped their @username stops showing one. Returns
+ * whether anything changed, so the caller only refreshes `updatedAt` when there
+ * is something to refresh.
+ */
+function applySenderNames(
+  record: RemoteContactSenderNames,
+  names: RemoteContactSenderNames | undefined,
+): boolean {
+  const fields = senderNameFields(names);
+  let changed = false;
+  for (const field of SENDER_NAME_FIELDS) {
+    if (record[field] !== fields[field]) {
+      record[field] = fields[field];
+      changed = true;
+    }
+  }
+  return changed;
 }
 
 /**

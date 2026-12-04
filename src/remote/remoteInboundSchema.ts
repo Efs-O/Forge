@@ -38,6 +38,15 @@ export const RemoteInboundEventSchema = z.discriminatedUnion('kind', [
   InboundBaseSchema.extend({
     kind: z.literal('text'),
     text: z.string(),
+    /**
+     * The sender's own name, as the transport reports it. Carried only on `text`
+     * because that is the event a contact request arrives as, and optional
+     * because a channel that does not report one must still produce the event:
+     * `/contacts pending` otherwise shows an id that opens no profile.
+     */
+    senderFirstName: z.string().max(256).optional(),
+    senderLastName: z.string().max(256).optional(),
+    senderUsername: z.string().max(64).optional(),
     /** Original Telegram message carrying a callback button, when this is a command shortcut. */
     callbackMessageId: z.string().min(1).max(256).optional(),
     attachments: z.array(RemoteInboundAttachmentSchema).max(10).optional(),

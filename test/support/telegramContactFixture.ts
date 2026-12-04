@@ -6,6 +6,7 @@ import type * as vscode from 'vscode';
 import { ContactInstructionsLoader } from '../../src/remote/ContactInstructionsLoader';
 import { FakeRemoteChannel } from './FakeRemoteChannel';
 import { RemoteAuth } from '../../src/remote/RemoteAuth';
+import type { RemoteAuditLog } from '../../src/remote/RemoteAuditLog';
 import { RemoteContactStore } from '../../src/remote/RemoteContactStore';
 import { RemoteRequestStore } from '../../src/remote/RemoteRequestStore';
 import { TelegramContactService } from '../../src/remote/TelegramContactService';
@@ -34,6 +35,8 @@ export async function createTelegramContactFixture(
     directory?: string;
     prefix?: string;
     run?: ContactPromptRun;
+    /** Audit sink to assert on; the service records contact actions here. */
+    audit?: RemoteAuditLog;
   } = {},
 ): Promise<TelegramContactFixture> {
   const directory =
@@ -56,6 +59,7 @@ export async function createTelegramContactFixture(
     store: contacts,
     host: host as unknown as ForgeHostFacade,
     instructions: new ContactInstructionsLoader(directory),
+    audit: options.audit,
     burstWindowMs: 0,
   });
   const fixture: TelegramContactFixture = {

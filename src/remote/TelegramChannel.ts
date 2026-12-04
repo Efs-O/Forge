@@ -3,7 +3,15 @@ import { TelegramAcknowledgement, type EphemeralMessageHandler } from './Telegra
 import { pollTelegramUpdates, TELEGRAM_CURSOR_KEY } from './TelegramPolling';
 export { MAX_TELEGRAM_IMAGES_PER_MESSAGE } from './TelegramAlbumBuffer';
 export { splitTelegramText } from './TelegramText';
-import type { RemoteChannel, RemoteInboundDisposition, RemoteInboundEvent } from './types';
+import { z } from 'zod';
+import { getLogger } from '../util/logger';
+import { describeError } from '../util/describeError';
+import type {
+  RemoteChannel,
+  RemoteContactSenderNames,
+  RemoteInboundDisposition,
+  RemoteInboundEvent,
+} from './types';
 import { createTelegramSelectionPages } from './TelegramSelectionPagination';
 import { postTelegram, TelegramChatQueue } from './telegramSendQueue';
 import { TelegramOutbound } from './TelegramOutbound';
@@ -11,6 +19,14 @@ import { TelegramSendNowReceipts } from './TelegramSendNowButton';
 
 type Fetch = typeof fetch;
 export const TELEGRAM_BOT_TOKEN_SECRET = 'forge.remote.telegram.botToken';
+const log = getLogger();
+
+/** The `getChat` fields that can name the user behind a pending contact request. */
+const TelegramChatSchema = z.object({
+  first_name: z.string().optional(),
+  last_name: z.string().optional(),
+  username: z.string().optional(),
+});
 
 /** Native Telegram command menu. Parsing remains transport-independent. */
 export const TELEGRAM_BOT_COMMANDS = [
@@ -259,6 +275,32 @@ export class TelegramChannel implements RemoteChannel {
       };
     } finally {
       clearTimeout(timer);
+    }
+  }
+
+  /**
+   * Ask the Bot API who is behind a chat, for a pending contact request whose
+   * own message carried no name (one made before names were kept). `undefined`
+   * on any failure: the owner then sees the request by id, which is what they
+   * saw before this existed, and a refused call must not swallow the listing.
+   */
+  async lookupContactSender(chatId: string): Promise<RemoteContactSenderNames | undefined> {
+    try {
+      const parsed = TelegramChatSchema.safeParse(await this.call('getChat', { chat_id: chatId }));
+      if (!parsed.success) {
+        log.warn(
+          `[remote] Telegram getChat for a contact request was unreadable: ${describeError(parsed.error)}`,
+        );
+        return undefined;
+      }
+      return {
+        ...(parsed.data.first_name ? { firstName: parsed.data.first_name } : {}),
+        ...(parsed.data.last_name ? { lastName: parsed.data.last_name } : {}),
+        ...(parsed.data.username ? { username: parsed.data.username } : {}),
+      };
+    } catch (err) {
+      log.warn(`[remote] Telegram getChat for a contact request failed: ${describeError(err)}`);
+      return undefined;
     }
   }
 

@@ -1901,4 +1901,40 @@ describe('TelegramChannel — progress bubble', () => {
     expect(edits[1]!.text).toBe(`${GAP}Forge: completed.`);
     abort.abort();
   });
+
+  it("reads a contact request's sender name from getChat, and gives up quietly", async () => {
+    const calls: Array<{ method: string; body: Record<string, unknown> }> = [];
+    const channel = new TelegramChannel({
+      token: 'secret-token',
+      getCursor: () => undefined,
+      setCursor: async () => undefined,
+      fetch: (async (url: string | URL | Request, init?: RequestInit) => {
+        const method = String(url).split('/').at(-1)!;
+        const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+        calls.push({ method, body });
+        return response({ id: 20, type: 'private', first_name: 'Ann', username: 'annlee' });
+      }) as typeof fetch,
+    });
+
+    await expect(channel.lookupContactSender('20')).resolves.toEqual({
+      firstName: 'Ann',
+      username: 'annlee',
+    });
+    expect(calls).toEqual([{ method: 'getChat', body: { chat_id: '20' } }]);
+
+    // A chat the Bot API refuses to describe is a name nobody has, not a failed
+    // `/contacts pending`: the request still gets listed, by id.
+    const chatNotFound = {
+      ok: false,
+      status: 400,
+      json: async () => ({ ok: false, description: 'Bad Request: chat not found' }),
+    } as Response;
+    const refusing = new TelegramChannel({
+      token: 'secret-token',
+      getCursor: () => undefined,
+      setCursor: async () => undefined,
+      fetch: (async () => chatNotFound) as typeof fetch,
+    });
+    await expect(refusing.lookupContactSender('999')).resolves.toBeUndefined();
+  });
 });

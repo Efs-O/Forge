@@ -1,5 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import * as fs from 'fs/promises';
+import * as os from 'os';
+import * as path from 'path';
 import { FakeRemoteChannel } from '../support/FakeRemoteChannel';
+import type { RemoteAuditLog } from '../../src/remote/RemoteAuditLog';
+import {
+  TelegramUpdateSchema,
+  telegramUpdateToEvent,
+} from '../../src/remote/TelegramInboundMapping';
 import {
   approveAndBind,
   cleanupTelegramContactFixtures,
@@ -146,5 +154,184 @@ describe('Telegram contact service', () => {
     });
     expect(value.host.runContactPrompt).not.toHaveBeenCalled();
     expect(value.channel.sent.at(-1)?.text).toContain('private group');
+  });
+
+  /**
+   * The owner, 2026-12-04: Forge said a request was waiting, `/contacts pending`
+   * showed only an 8-character id, and that id opens no profile that hides
+   * itself. Telegram hands the bot the sender's name on every message, and there
+   * was no way to say no to one.
+   */
+
+  /** A `/start` shaped the way a real Telegram update is, sender included. */
+  function inboundStart(
+    from: Record<string, unknown>,
+  ): NonNullable<ReturnType<typeof telegramUpdateToEvent>> {
+    const event = telegramUpdateToEvent(
+      TelegramUpdateSchema.parse({
+        update_id: 1,
+        message: {
+          message_id: 10,
+          date: 1_700_000_000,
+          chat: { id: '20', type: 'private' },
+          from: { id: '20', ...from },
+          text: '/start',
+        },
+      }),
+    );
+    if (!event) throw new Error('a /start update must map to an inbound event');
+    return event;
+  }
+
+  it('keeps the sender name the update carries and lists it in /contacts pending', async () => {
+    const value = await createTelegramContactFixture();
+    const request = inboundStart({ first_name: 'Ann', last_name: 'Lee', username: 'annlee' });
+    expect(request).toMatchObject({
+      kind: 'text',
+      senderFirstName: 'Ann',
+      senderLastName: 'Lee',
+      senderUsername: 'annlee',
+    });
+    await value.service.handleNonOwner(request);
+    const pending = value.contacts.pending()[0]!;
+    expect(pending).toMatchObject({ firstName: 'Ann', lastName: 'Lee', username: 'annlee' });
+    await value.service.handleOwnerCommand(textEvent('1', '/contacts pending'), value.channel);
+    expect(value.channel.sent.at(-1)?.text).toBe(
+      `Forge: pending contacts:\n- ${pending.id.slice(0, 8)} Ann Lee (@annlee)`,
+    );
+    // A request that already names its sender asks the transport nothing.
+    expect(value.channel.contactSenderLookupChats).toEqual([]);
+  });
+
+  it('shows the new name when a pending sender renames themselves', async () => {
+    const value = await createTelegramContactFixture();
+    await value.service.handleNonOwner(inboundStart({ first_name: 'Ann', username: 'annlee' }));
+    await value.service.handleNonOwner(inboundStart({ first_name: 'Ada' }));
+    const record = value.contacts.pendingByTelegram('20', '20')!;
+    expect(record.firstName).toBe('Ada');
+    // Mirrors the newest message: an @username the sender dropped stops showing.
+    expect(record.username).toBeUndefined();
+    await value.service.handleOwnerCommand(textEvent('1', '/contacts pending'), value.channel);
+    expect(value.channel.sent.at(-1)?.text).toBe(
+      `Forge: pending contacts:\n- ${record.id.slice(0, 8)} Ada`,
+    );
+  });
+
+  it('asks the transport for a name the request has none of, and saves what it answers', async () => {
+    const value = await createTelegramContactFixture();
+    value.channel.contactSenderNames = { '20': { firstName: 'Bo' } };
+    await value.service.handleNonOwner(textEvent('20', '/start'));
+    const pending = value.contacts.pending()[0]!;
+    await value.service.handleOwnerCommand(textEvent('1', '/contacts pending'), value.channel);
+    expect(value.channel.sent.at(-1)?.text).toBe(
+      `Forge: pending contacts:\n- ${pending.id.slice(0, 8)} Bo`,
+    );
+    expect(value.channel.contactSenderLookupChats).toEqual(['20']);
+    expect(value.contacts.pendingByTelegram('20', '20')).toMatchObject({ firstName: 'Bo' });
+  });
+
+  it('lists a request nobody can name as name unknown', async () => {
+    const value = await createTelegramContactFixture();
+    value.channel.contactSenderNames = {};
+    await value.service.handleNonOwner(textEvent('20', '/start'));
+    const pending = value.contacts.pending()[0]!;
+    await value.service.handleOwnerCommand(textEvent('1', '/contacts pending'), value.channel);
+    expect(value.channel.sent.at(-1)?.text).toBe(
+      `Forge: pending contacts:\n- ${pending.id.slice(0, 8)} name unknown`,
+    );
+    expect(value.channel.contactSenderLookupChats).toEqual(['20']);
+  });
+
+  it('rejects a pending request, keeps that sender out, and still admits the next one', async () => {
+    const audit = { record: vi.fn(async () => undefined) } as unknown as RemoteAuditLog;
+    const value = await createTelegramContactFixture({ audit });
+    await value.service.handleNonOwner(inboundStart({ first_name: 'Ann' }));
+    const pending = value.contacts.pending()[0]!;
+    const reply = new FakeRemoteChannel('telegram');
+    await value.service.handleOwnerCommand(
+      textEvent('1', `/contact reject ${pending.id.slice(0, 8)}`),
+      reply,
+    );
+    expect(reply.sent).toHaveLength(1);
+    expect(reply.sent[0]!.text).toBe(`Forge: contact request ${pending.id.slice(0, 8)} rejected.`);
+    expect(audit.record).toHaveBeenCalledWith(expect.anything(), 'contact_rejected');
+    expect(value.contacts.pending()).toHaveLength(0);
+    expect(value.contacts.pendingByTelegram('20', '20')!.status).toBe('rejected');
+
+    // The declined sender messaging again must not re-notify the owner, must not
+    // become pending again, and must not refresh a name the owner declined.
+    const ownerNotices = value.channel.sent.filter((item) => item.chatId === '1').length;
+    await value.service.handleNonOwner({
+      ...textEvent('20', '/start', '20', 'asked-again'),
+      senderFirstName: 'Renamed',
+    });
+    const after = value.contacts.pendingByTelegram('20', '20')!;
+    expect(after.status).toBe('rejected');
+    // The name a declined request holds is the one the owner declined: a later
+    // message must not quietly refresh it, let alone re-open the request.
+    expect(after.firstName).toBe('Ann');
+    expect(value.contacts.pending()).toHaveLength(0);
+    expect(value.channel.sent.filter((item) => item.chatId === '1')).toHaveLength(ownerNotices);
+
+    // Approving the declined id is refused, and a stranger is still welcome.
+    await value.service.handleOwnerCommand(
+      textEvent('1', `/contact approve ${pending.id.slice(0, 8)} Ann`),
+      reply,
+    );
+    expect(reply.sent.at(-1)!.text).toBe('usage: /contact approve <pending-id> <display-name>');
+    expect(value.contacts.contacts(true)).toHaveLength(0);
+    await value.service.handleNonOwner(textEvent('21', '/start'));
+    expect(value.contacts.pending()).toHaveLength(1);
+    const fresh = value.contacts.pending()[0]!;
+    await value.service.handleOwnerCommand(
+      textEvent('1', `/contact approve ${fresh.id.slice(0, 8)} Bo`),
+      reply,
+    );
+    expect(value.contacts.contacts(true)[0]!.displayName).toBe('Bo');
+  });
+
+  it('refuses to reject an unknown id, and says so with the usage line', async () => {
+    const value = await createTelegramContactFixture();
+    await value.service.handleNonOwner(textEvent('20', '/start'));
+    const reply = new FakeRemoteChannel('telegram');
+    await value.service.handleOwnerCommand(textEvent('1', '/contact reject 737154da'), reply);
+    expect(reply.sent).toHaveLength(1);
+    expect(reply.sent[0]!.text).toBe('usage: /contact reject <pending-id>');
+    expect(value.contacts.pending()).toHaveLength(1);
+  });
+
+  it('loads a pending request an older build wrote, which had no sender name', async () => {
+    const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'forge-contact-old-state-'));
+    const now = Date.now();
+    await fs.writeFile(
+      path.join(directory, 'state.json'),
+      JSON.stringify({
+        version: 2,
+        requests: [],
+        outbox: [],
+        bindings: [],
+        cursors: {},
+        contactPending: [
+          {
+            id: '11111111-1111-1111-1111-111111111111',
+            telegramChatId: '20',
+            telegramUserId: '20',
+            createdAt: now,
+            updatedAt: now,
+            status: 'pending',
+          },
+        ],
+      }),
+      'utf8',
+    );
+    const value = await createTelegramContactFixture({ directory });
+    const pending = value.contacts.pending();
+    expect(pending).toHaveLength(1);
+    expect(pending[0]).toMatchObject({ telegramUserId: '20', status: 'pending' });
+    expect(pending[0]!.firstName).toBeUndefined();
+    await value.service.handleOwnerCommand(textEvent('1', '/contacts pending'), value.channel);
+    expect(value.channel.sent.at(-1)?.text).toBe(
+      `Forge: pending contacts:\n- ${pending[0]!.id.slice(0, 8)} name unknown`,
+    );
   });
 });

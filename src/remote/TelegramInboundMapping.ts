@@ -100,7 +100,19 @@ export const TelegramUpdateSchema = z.object({
         type: z.string(),
         title: z.string().optional(),
       }),
-      from: z.object({ id: z.union([z.number(), z.string()]) }).optional(),
+      /**
+       * `first_name` is always present for a user message and `username` when the
+       * sender has one: these are what a pending contact request shows the owner,
+       * since the numeric id alone opens no profile that hides itself.
+       */
+      from: z
+        .object({
+          id: z.union([z.number(), z.string()]),
+          first_name: z.string().optional(),
+          last_name: z.string().optional(),
+          username: z.string().optional(),
+        })
+        .optional(),
     })
     .optional(),
   callback_query: z
@@ -375,6 +387,9 @@ export function telegramUpdateToEvent(
       chatType: telegramChatType(message.chat.type),
       receivedAt: message.date * 1000,
       ...(message.chat.title ? { chatTitle: message.chat.title } : {}),
+      ...(message.from.first_name ? { senderFirstName: message.from.first_name } : {}),
+      ...(message.from.last_name ? { senderLastName: message.from.last_name } : {}),
+      ...(message.from.username ? { senderUsername: message.from.username } : {}),
       text: normalizeTelegramCommand(message.text ?? message.caption ?? ''),
       ...(attachment ? { attachments: [attachment] } : {}),
       ...(message.reply_to_message

@@ -143,6 +143,14 @@ const ContactPendingSchema = z.object({
   createdAt: z.number().int().nonnegative(),
   updatedAt: z.number().int().nonnegative(),
   status: z.enum(['pending', 'approved', 'rejected']),
+  /**
+   * The sender's own name, so `/contacts pending` can show who asked. Optional
+   * in both directions: a row an older build wrote has none and must still load,
+   * and a sender who hides their profile never gets one.
+   */
+  firstName: z.string().min(1).max(256).optional(),
+  lastName: z.string().min(1).max(256).optional(),
+  username: z.string().min(1).max(64).optional(),
 });
 
 const ContactSchema = z.object({
