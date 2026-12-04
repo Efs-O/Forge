@@ -4,54 +4,69 @@ import { configDefaults, defineConfig } from 'vitest/config';
 /**
  * Suites that fail when the machine is busy and pass alone.
  *
- * Each one spawns a real child (PowerShell, bash, node, Chrome) or leans on the
- * temp folder, so the suite's own workers are part of what it contends with: on
- * a 6-core machine also serving the local model engine, they lose to timeouts
- * and to scratch files a killed child never cleaned up. None of them is a hang.
+ * Every entry names what it really waits on, in one of two forms:
+ * `spawns <real process>` or `measures real filesystem contention`.
+ * None of them is a hang.
  * Measured 2026-11-19: six red full runs, 5 to 6 of 813 files each time, a different set every time, every file
  * green in isolation.
  *
  * Add a suite here with the run that showed it, and say which run.
  */
 const SERIAL_SUITES = [
-  // 2026-11-29 integrated run: real Git Bash/git/node startup exceeded 5s in parallel.
+  // spawns real Git Bash, git and node: their startup exceeded 5 s in parallel
+  // (2026-11-29 integrated run).
   'test/unit/AgentBridgeCli.test.ts',
+  // spawns real git.
   'test/unit/AgentNoteGit.test.ts',
   'test/unit/CheckPushHygiene.test.ts',
+  // spawns real node children for the CLI thread listing.
   'test/unit/CodexDiscovery.test.ts',
-  // Same run: durable FIFO exceeded its 1s assertion under filesystem contention.
+  // measures real filesystem contention: the durable FIFO exceeded its 1 s
+  // assertion (2026-11-29 integrated run).
   'test/unit/RemoteCore.test.ts',
+  // spawns real Chrome. `RenderHtmlPreviewLive` first, then the two real-Chrome
+  // siblings that timed out at 30 s and 31 s under parallel load
+  // (2026-12-01 windows-latest run 46597007143).
   'test/integration/RenderHtmlPreviewLive.test.ts',
-  // 2026-12-01 windows-latest run 46597007143: the two real-Chrome siblings of
-  // the suite above timed out at 30 s and 31 s under parallel load.
   'test/integration/RenderHtmlLive.test.ts',
   'test/integration/RenderHtmlPreviewFramesLive.test.ts',
-  // Same run: the unlock-backlog assertions timed out under parallel disk
-  // contention, and a timed-out `vi.waitFor` left the delivery loop rewriting
-  // state.json while `afterEach` removed the temp folder.
+  // measures real filesystem contention: the unlock-backlog assertions timed
+  // out under parallel disk contention, and a timed-out `vi.waitFor` left the
+  // delivery loop rewriting state.json while `afterEach` removed the temp
+  // folder (2026-12-01 windows-latest run 46597007143).
   'test/unit/RemoteOutboxDelivery.test.ts',
-  // Local Windows full CI run 2026-12-01: the cohort test whose member artifact
-  // could not be persisted took 4.7 s against the 5 s default.
+  // measures real filesystem contention: the cohort test whose member artifact
+  // could not be persisted took 4.7 s against the 5 s default
+  // (local Windows full CI run 2026-12-01).
   'test/unit/AgentReplyBatch.test.ts',
-  // Local Windows full CI runs 2026-12-01 (twice): timed out at 5 s under
-  // parallel CPU load; passes in ~50 ms standalone.
+  // spawns a real shell through the tool under test. Timed out at 5 s under
+  // parallel CPU load in two local Windows full CI runs 2026-12-01; passes in
+  // ~50 ms standalone.
   'test/unit/ApprovalKeyWalls.test.ts',
+  // measures real filesystem contention: a steering test leaves a Codex request
+  // writing in the bus folder while the teardown removes it.
   'test/unit/AgentToAgentRelay.test.ts',
+  // measures real filesystem contention: rename and lock on the real
+  // filesystem, including a spawned child that holds the handle.
   'test/unit/AtomicWrite.test.ts',
   'test/unit/AtomicWriteAsync.test.ts',
   'test/unit/AtomicWriteContention.test.ts',
   'test/unit/AtomicWriteWindows.test.ts',
+  // spawns a real shell through the tool under test.
   'test/unit/ChatRuleApprovalDispatch.test.ts',
+  // spawns real node children running the fake CLI fixture.
   'test/unit/CliSessionRegistry.test.ts',
+  // measures real filesystem contention: writes real .docx and .pdf files.
   'test/unit/ExportDocumentTool.test.ts',
+  // measures real filesystem contention: config files in a temp folder.
   'test/unit/ExternalGpuOverlap.test.ts',
+  // measures real filesystem contention: archives real session files.
   'test/unit/HistoryArchive.test.ts',
-  'test/unit/MediaMusicReplicate.test.ts',
-  'test/unit/MediaMusicRouting.test.ts',
-  'test/unit/MediaVideoEngine.test.ts',
-  'test/unit/MediaVideoStill.test.ts',
+  // measures real filesystem contention: stats real gguf files.
   'test/unit/ModelManagerSnapshot.test.ts',
+  // measures real filesystem contention: sd server owner records on disk.
   'test/unit/SdServerIdle.test.ts',
+  // spawns real processes for a job object to kill.
   'test/unit/WindowsJobObjectKill.test.ts',
 ];
 

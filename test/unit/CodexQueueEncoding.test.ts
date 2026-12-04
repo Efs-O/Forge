@@ -36,45 +36,44 @@ describe.runIf(process.platform === 'win32')('codex queue message delivery', () 
     fs.rmSync(dir, { recursive: true, force: true });
   });
 
-  it(
-    'delivers the whole multi-line message through an npm shim',
-    { timeout: 20_000, retry: 2 },
-    async () => {
-      const shim = path.join(dir, 'codex.cmd');
-      fs.writeFileSync(
-        shim,
-        '@ECHO off\r\nSETLOCAL\r\nSET dp0=%~dp0\r\nSET "_prog=node"\r\n' +
-          'endLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & "%_prog%"  ' +
-          '"%dp0%\\node_modules\\@openai\\codex\\bin\\codex.js" %*\r\n',
+  it('delivers the whole multi-line message through an npm shim', { timeout: 20_000 }, async () => {
+    const shim = path.join(dir, 'codex.cmd');
+    fs.writeFileSync(
+      shim,
+      '@ECHO off\r\nSETLOCAL\r\nSET dp0=%~dp0\r\nSET "_prog=node"\r\n' +
+        'endLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & "%_prog%"  ' +
+        '"%dp0%\\node_modules\\@openai\\codex\\bin\\codex.js" %*\r\n',
+    );
+    resolveExecutable.mockResolvedValue(shim);
+    const message = codexMessage(replyPath, 'fg1791234567890-12345678', 's', 'a & b\n"%PATH%"');
+
+    // On a loaded GitHub Windows runner this spawn has hung past the test's
+    // limit (run 45342857826, twice). The cause is the real `cmd.exe` + node
+    // start, which there is nothing in the code path to shorten, so the guard
+    // sits at 15 s inside the same 20 s bound: a slow but successful start
+    // still passes, and a real hang still says how far it got.
+    const abort = new AbortController();
+    const guard = setTimeout(() => abort.abort(), 15_000);
+    try {
+      await queueToCodex('codex', thread, message, abort.signal);
+    } catch (err) {
+      throw new Error(
+        `queueToCodex did not finish (fake codex.js ran: ${fs.existsSync(argvFile)}): ` +
+          (err instanceof Error ? err.message : String(err)),
       );
-      resolveExecutable.mockResolvedValue(shim);
-      const message = codexMessage(replyPath, 'fg1791234567890-12345678', 's', 'a & b\n"%PATH%"');
+    } finally {
+      clearTimeout(guard);
+    }
 
-      // On a loaded GitHub Windows runner this spawn has hung past the test's
-      // limit; abort it at 10 s so the failure says how far it got.
-      const abort = new AbortController();
-      const guard = setTimeout(() => abort.abort(), 10_000);
-      try {
-        await queueToCodex('codex', thread, message, abort.signal);
-      } catch (err) {
-        throw new Error(
-          `queueToCodex did not finish (fake codex.js ran: ${fs.existsSync(argvFile)}): ` +
-            (err instanceof Error ? err.message : String(err)),
-        );
-      } finally {
-        clearTimeout(guard);
-      }
-
-      expect(JSON.parse(fs.readFileSync(argvFile, 'utf8'))).toEqual([
-        'queue',
-        '--thread',
-        thread,
-        '--message',
-        message,
-      ]);
-      // A cmd.exe shim starting node took over 5 s on a loaded GitHub Windows runner.
-    },
-  );
+    expect(JSON.parse(fs.readFileSync(argvFile, 'utf8'))).toEqual([
+      'queue',
+      '--thread',
+      thread,
+      '--message',
+      message,
+    ]);
+    // A cmd.exe shim starting node took over 5 s on a loaded GitHub Windows runner.
+  });
 
   it('refuses before spawning when the shim can only run through cmd.exe', async () => {
     const shim = path.join(dir, 'codex.bat');
