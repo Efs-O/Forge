@@ -73,7 +73,7 @@ const statusOf = (
   filePath: string,
 ): string | undefined => findFor(results, filePath)?.status;
 const reasonOf = (
-  results: { path: string; reason?: string }[],
+  results: { path: string; status: string; reason?: string }[],
   filePath: string,
 ): string | undefined => findFor(results, filePath)?.reason;
 

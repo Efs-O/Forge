@@ -7,8 +7,14 @@ import type { JobStore } from '../../src/jobs/JobStore';
 import { UserQuestionService } from '../../src/sidebar/UserQuestionService';
 import { UserNotificationService } from '../../src/sidebar/UserNotificationService';
 import { registerAllTools } from '../../src/tools/registerAllTools';
-import { ALL_TOOL_PERMISSIONS, ToolRegistry } from '../../src/tools/ToolRegistry';
-import { lazyGroupForTool, lazyGroupNames, lazyGroupMembers } from '../support/stateStores';
+import { ALL_TOOL_PERMISSIONS } from '../../src/tools/ToolRegistry';
+import {
+  exfilTaintTestStore,
+  lazyToolGroupTestState,
+  lazyGroupForTool,
+  lazyGroupNames,
+  lazyGroupMembers,
+} from '../support/stateStores';
 
 const ALL_PERMISSIONS = new Set(ALL_TOOL_PERMISSIONS);
 
@@ -46,10 +52,22 @@ function maximalConfig(): ForgeConfig {
       thumbnails: 4,
       timeout_ms: 60_000,
     },
-    jobs: { enabled: true },
-    agent_bus: { enabled: true },
-    permissions: { chats: { new_chat: true, steer: true } },
-    agent_links: { open_panel: 'every_ask', panel_live_timeout_ms: 20_000 },
+    jobs: { enabled: true, allowed_hosts: [], max_concurrent: 2, allow_cli_agents: false },
+    agent_bus: {
+      enabled: true,
+      claude_cli: 'claude',
+      codex_cli: 'codex',
+      copilot_cli: 'copilot',
+      copilot_model: 'auto',
+      antigravity_cli: 'agy',
+    },
+    fetch: { allowed_hosts: [] },
+    permissions: { chats: { new_chat: true, steer: true, new_chats_per_hour: 10 } },
+    agent_links: {
+      open_panel: 'every_ask',
+      panel_live_timeout_ms: 20_000,
+      codex_liveness_timeout_ms: 20_000,
+    },
     elapsed_time_note: { after_minutes: 30 },
   };
 }
@@ -69,6 +87,8 @@ describe('phase 0 text surface dump', () => {
     } as unknown as IndexManager;
     const config = maximalConfig();
     registerAllTools(registry, {
+      exfilTaint: exfilTaintTestStore,
+      lazyToolGroups: lazyToolGroupTestState,
       workspaceState,
       secrets,
       searchConfig: { provider: 'tavily', secret_key_name: 'audit-key' },

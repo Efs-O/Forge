@@ -36,12 +36,11 @@ function fakeRunner(
   reply: { code?: number; stdout?: string; stderr?: string } = {},
 ): RunFfmpeg & { calls: { bin: string; argv: string[] }[] } {
   const calls: { bin: string; argv: string[] }[] = [];
-  const run = (async (bin: string, argv: string[]) => {
+  const runner: RunFfmpeg = async (bin, argv, _opts) => {
     calls.push({ bin, argv });
     return { code: reply.code ?? 0, stdout: reply.stdout ?? '', stderr: reply.stderr ?? '' };
-  }) as RunFfmpeg & { calls: { bin: string; argv: string[] }[] };
-  run.calls = calls;
-  return run;
+  };
+  return Object.assign(runner, { calls });
 }
 
 const TOOLS: FfmpegTools = { ffmpeg: '/fake/ffmpeg', ffprobe: '/fake/ffprobe' };
@@ -359,13 +358,12 @@ function fakeFrameRunner(
   bytes = Buffer.from([0xff, 0xd8, 0xff, 0xdb]),
 ): RunFfmpeg & { calls: { bin: string; argv: string[] }[] } {
   const calls: { bin: string; argv: string[] }[] = [];
-  const run = (async (bin: string, argv: string[]) => {
+  const runner: RunFfmpeg = async (bin, argv, _opts) => {
     calls.push({ bin, argv });
     fs.writeFileSync(String(argv.at(-1)), bytes);
     return { code: 0, stdout: '', stderr: '' };
-  }) as RunFfmpeg & { calls: { bin: string; argv: string[] }[] };
-  run.calls = calls;
-  return run;
+  };
+  return Object.assign(runner, { calls });
 }
 
 describe('extractFrames', () => {

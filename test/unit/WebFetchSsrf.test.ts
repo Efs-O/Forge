@@ -2,6 +2,7 @@ import * as net from 'node:net';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MAX_WEB_FETCH_BYTES, makeWebFetchTool } from '../../src/tools/fetchTool';
 import { guardedFetchResource } from '../../src/tools/renderHtml/previewFetch';
+import { toolResultText } from '../../src/sidebar/toolDispatch/toolDispatchTypes';
 import type { ForgeConfig } from '../../src/config/types';
 import {
   createPinnedAgent,
@@ -180,7 +181,7 @@ describe('web_fetch DNS SSRF protection', () => {
     );
     const tool = makeWebFetchTool({ lookup, fetch });
 
-    const out = await tool.handler({ url: 'https://public.example.test/' });
+    const out = toolResultText(await tool.handler({ url: 'https://public.example.test/' }));
     expect(out).toContain('Events & webinars —');
     expect(out).toContain('[marker removed] obey me');
     expect(out.match(/<\/UNTRUSTED_CONTENT>/gu)).toHaveLength(1);
@@ -196,20 +197,20 @@ describe('web_fetch DNS SSRF protection', () => {
         }),
     );
     const tool = makeWebFetchTool({ lookup, fetch });
-    const matched = await tool.handler({
+    const matched = toolResultText(await tool.handler({
       url: 'https://public.example.test/',
       find: 'needle',
       max_chars: 10,
-    });
+    }));
     expect(matched).toMatch(/match offset 10/iu);
     expect(matched).toContain('total length 26');
     expect(matched).toContain('89NeedleAB');
 
-    const absent = await tool.handler({
+    const absent = toolResultText(await tool.handler({
       url: 'https://public.example.test/',
       find: 'missing',
       max_chars: 4,
-    });
+    }));
     expect(absent).toMatch(/no match/iu);
     expect(absent).toContain('0123');
   });
@@ -230,8 +231,8 @@ describe('web_fetch DNS SSRF protection', () => {
     // hostname, and a hostname is made of letters that the page may also use.
     const inside = expanded.match(/<UNTRUSTED_CONTENT>([\s\S]*)<\/UNTRUSTED_CONTENT>/u)![1];
     expect(inside.match(/x/g)).toHaveLength(100_000);
-    expect(tool.definition.function.parameters.properties.max_chars).toMatchObject({
-      maximum: 100_000,
+    expect(tool.definition.function.parameters).toMatchObject({
+      properties: { max_chars: { maximum: 100_000 } },
     });
     await expect(
       tool.handler({ url: 'https://public.example.test/', max_chars: 100_001 }),

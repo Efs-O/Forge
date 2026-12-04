@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import * as path from 'node:path';
-import { JSDOM } from 'jsdom';
 import { describe, expect, it } from 'vitest';
 
 /**
@@ -19,8 +19,28 @@ const PAGES = [
 /** Markup, an ampersand, a quote and a real newline: what a stack can hold. */
 const MESSAGE = '<b>&"x\nline2';
 
+interface JSDOMInstance {
+  window: Window & typeof globalThis;
+}
+type JSDOMConstructor = new (
+  html: string,
+  options: { runScripts: 'dangerously'; url: string },
+) => JSDOMInstance;
+
+function jsdomConstructor(): JSDOMConstructor {
+  const imported: unknown = createRequire(import.meta.url)('jsdom');
+  if (typeof imported !== 'object' || imported === null || !('JSDOM' in imported)) {
+    throw new Error('jsdom did not export JSDOM');
+  }
+  const constructor = imported.JSDOM;
+  if (typeof constructor !== 'function') throw new Error('jsdom JSDOM export is not a constructor');
+  return constructor as JSDOMConstructor;
+}
+
+const JSDOM = jsdomConstructor();
+
 /** Load the page's own boot script the way the extension serves it. */
-function bootWebview(file: string): JSDOM {
+function bootWebview(file: string): JSDOMInstance {
   const source = readFileSync(
     path.join(import.meta.dirname, '..', '..', 'webview-ui', file),
     'utf8',
