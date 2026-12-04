@@ -324,10 +324,17 @@ export function isReadOnly(
       isReadOnly(stage, shell, cdReadonly),
     );
     if (judged !== undefined) return judged;
-  } else if (/^\$[A-Za-z_][A-Za-z0-9_]*$/u.test(tokens[0] ?? '') && tokens[1] === '=') {
+  } else {
     // PowerShell assignment expressions may invoke a read-only pipeline. Judge
     // the command they assign, then let the normal pipeline pass judge its stages.
-    return tokens.length > 2 && isReadOnly(tokens.slice(2), shell, cdReadonly);
+    const assigned = pwshAssignedValue(tokens);
+    if (assigned !== undefined)
+      return assigned.length > 0 && isReadOnly(assigned, shell, cdReadonly);
+    // `(Get-Item FILE).LastWriteTime` is a read, but the parentheses are glued to
+    // their neighbours, so `(Get-Item` is never in the program table. Take the
+    // group off and judge what is inside it.
+    const group = pwshParenGroup(tokens);
+    if (group !== undefined) return isReadOnly(group, shell, cdReadonly);
   }
   const program = baseProgram(tokens[0] ?? '');
   if (DIRECTORY_CHANGES.has(program)) {
@@ -389,6 +396,59 @@ export function isReadOnly(
   return READ_ONLY_PS.has(program);
 }
 const SCRIPT_BLOCK_PS = new Set(['foreach-object', 'where-object', '%', '?', 'foreach']);
+
+/**
+ * The command a PowerShell assignment expression runs. The tokenizer breaks on
+ * whitespace only, so the same assignment reaches this file in three shapes:
+ * `$f=Get-Item FILE` arrives as ONE token (`$f=Get-Item`, no `=` token anywhere),
+ * `$f = Get-Item FILE` as three, and `$f= Get-Item FILE` as `$f=` then the
+ * command. All three assign the same thing, so all three are judged the same way
+ * — session 58dc2ed2 read a file's timestamp with the first form and was refused
+ * as though it had written the file. `undefined` when this is no assignment.
+ */
+function pwshAssignedValue(tokens: readonly string[]): readonly string[] | undefined {
+  const first = tokens[0] ?? '';
+  const attached = /^\$[A-Za-z_][A-Za-z0-9_]*=(.+)$/u.exec(first);
+  if (attached) return [attached[1] ?? '', ...tokens.slice(1)];
+  if (/^\$[A-Za-z_][A-Za-z0-9_]*=$/u.test(first)) return tokens.slice(1);
+  if (/^\$[A-Za-z_][A-Za-z0-9_]*$/u.test(first) && tokens[1] === '=') return tokens.slice(2);
+  return undefined;
+}
+
+/**
+ * The command inside a PowerShell statement wrapped in `( … )` whose value is
+ * then read back through properties: `(Get-Item FILE).LastWriteTime`. The
+ * parentheses stay glued to their neighbours, so this arrives as `(Get-Item` plus
+ * `FILE).LastWriteTime`, and neither half is a program the table knows. Take the
+ * wrapper off and judge what is inside.
+ *
+ * A method call after the `)` is NOT stripped — `(Get-Item FILE).Delete()`
+ * deletes — and neither is anything whose closing parenthesis is not the last one
+ * before the property chain (`)` in the middle, an index `[0]`, a nested group):
+ * those fall through and stay as they were, refused. Fail-closed on purpose,
+ * because a group this file cannot follow may still write.
+ */
+function pwshParenGroup(tokens: readonly string[]): readonly string[] | undefined {
+  const first = tokens[0] ?? '';
+  const last = tokens[tokens.length - 1] ?? '';
+  if (!first.startsWith('(')) return undefined;
+  const tail = /\)(?:\.[A-Za-z_][A-Za-z0-9_]*)*$/u.exec(last);
+  if (!tail) return undefined; // ends in a method call, an index, or no parenthesis at all
+  const closing = last.length - tail[0].length; // the ")" that closes this group
+  if (tokens.length === 1) {
+    const only = first.slice(1, closing);
+    return only && !/[()[\]]/u.test(only) ? [only] : undefined;
+  }
+  const innerLast = last.slice(0, closing);
+  if (/[()[\]]/u.test(innerLast)) return undefined;
+  const head = first.slice(1);
+  const inner = [
+    ...(head ? [head] : []),
+    ...tokens.slice(1, -1),
+    ...(innerLast ? [innerLast] : []),
+  ];
+  return inner.length > 0 ? inner : undefined;
+}
 
 /** `[[`'s comparison operators: each makes bash evaluate its operand as
  *  arithmetic, which runs a substitution hidden inside a quoted subscript. */

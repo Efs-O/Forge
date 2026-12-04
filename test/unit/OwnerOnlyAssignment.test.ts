@@ -46,3 +46,53 @@ describe('assignment-only shell statements', () => {
     ).toBe('read_only');
   });
 });
+
+/**
+ * Session 58dc2ed2 (2026-12-04) could not read `~/.forge/policy.yaml`'s
+ * `LastWriteTime`: every PowerShell spelling of that one read came back
+ * "refuses to change Forge's own files". Two classifier shapes were the cause —
+ * `$f=Get-Item …`, which the tokenizer hands over as ONE token with no `=` in it,
+ * and `(Get-Item …).Prop`, where the parentheses stay glued to their neighbours —
+ * so both are pinned here, together with the write spellings that must stay
+ * refused and the bash line that wrapped the PowerShell read.
+ */
+describe('PowerShell assignment and group shapes over owner-only paths', () => {
+  it.each([
+    "$f=Get-Item -LiteralPath 'C:/Users/efso office/.forge/policy.yaml'",
+    '$f= Get-Item -LiteralPath "C:/Users/efso office/.forge/policy.yaml"',
+    "(Get-Item -LiteralPath 'C:/Users/efso office/.forge/policy.yaml').LastWriteTime",
+    "(Get-Item 'C:/Users/efso office/.forge/policy.yaml').LastWriteTime.Year",
+  ])('classes the read %s as read-only', (command) => {
+    expect(
+      classifyShellCommand(command, 'pwsh', { ...base, ownerOnly: owner }).classification,
+    ).toBe('read_only');
+  });
+
+  /**
+   * The refused call verbatim. It is `normal`, not `read_only`: the PowerShell
+   * inside `-Command "…"` also formats the timestamp with `'mtime={0:…}' -f
+   * $f.LastWriteTime`, and that statement's program is the format string, which
+   * no table knows — so the line runs without a card instead of being classed as
+   * a read.
+   */
+  it('runs the session 58dc2ed2 command in bash instead of refusing it', () => {
+    const command =
+      "powershell -NoProfile -Command \"$f=Get-Item -LiteralPath 'C:\\Users\\efso office\\.forge\\policy.yaml'; 'mtime={0:yyyy-MM-dd HH:mm:ss.fff}  size={1}' -f $f.LastWriteTime,$f.Length\"";
+    expect(
+      classifyShellCommand(command, 'bash', { ...base, ownerOnly: owner }).classification,
+    ).toBe('normal');
+  });
+
+  it.each([
+    "$f=Set-Content -Path 'C:/Users/efso office/.forge/policy.yaml' -Value x",
+    "$f=Remove-Item 'C:/Users/efso office/.forge/policy.yaml'",
+    "(Remove-Item 'C:/Users/efso office/.forge/policy.yaml')",
+    "(Set-Content 'C:/Users/efso office/.forge/policy.yaml' x).Length",
+    // A method call can write, so the group is not taken off around it.
+    "(Get-Item 'C:/Users/efso office/.forge/policy.yaml').Delete()",
+  ])('still refuses the write %s', (command) => {
+    expect(
+      classifyShellCommand(command, 'pwsh', { ...base, ownerOnly: owner }).classification,
+    ).toBe('refused');
+  });
+});
