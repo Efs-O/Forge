@@ -11,6 +11,7 @@ import { handleRemoteCommand } from '../../src/remote/RemoteCommandHandler';
 import { buildRemoteCommandDeps } from '../../src/remote/remoteCommandDeps';
 import type { CommandCleanupScheduler } from '../../src/remote/CommandCleanupScheduler';
 import type { RemoteControllerOptions } from '../../src/remote/remoteControllerOptions';
+import { testRemoteControllerOptions } from '../support/remoteControllerOptions';
 import { RemoteRequestStore, remoteDedupKey } from '../../src/remote/RemoteRequestStore';
 import { RemoteLeaseError, RemoteTransportLease } from '../../src/remote/RemoteTransportLease';
 import type { RemoteInboundEvent, RemoteRequestRecord } from '../../src/remote/types';
@@ -173,7 +174,7 @@ describe('RemoteRequestStore', () => {
     const auth = new RemoteAuth(secrets as unknown as vscode.SecretStorage);
     const channel = new FakeRemoteChannel();
     const delivered = whenReady();
-    const send = vi.fn(async () => {
+    const send = vi.fn<ForgeHostFacade['send']>(async () => {
       delivered.fire();
       return { kind: 'completed' as const, finalText: 'done' };
     });
@@ -198,16 +199,22 @@ describe('RemoteRequestStore', () => {
       clankerMode: () => false,
       setClankerMode: vi.fn(),
     } as unknown as ForgeHostFacade;
-    const controller = trackedController(channel, state, auth, host, {
-      workspaceId: 'workspace',
-      queueLimit: 5,
-      maxMessageChars: 12_000,
-      rateLimitPerMinute: 30,
-      modelEntries: [],
-      attachmentsEnabled: false,
-      acceptPdfAttachments: false,
-      workspaceAliases: {},
-    });
+    const controller = trackedController(
+      channel,
+      state,
+      auth,
+      host,
+      testRemoteControllerOptions({
+        workspaceId: 'workspace',
+        queueLimit: 5,
+        maxMessageChars: 12_000,
+        rateLimitPerMinute: 30,
+        modelEntries: [],
+        attachmentsEnabled: false,
+        acceptPdfAttachments: false,
+        workspaceAliases: {},
+      }),
+    );
     await controller.start();
 
     // The drain should pick up the steer-priority record and deliver it.
@@ -279,7 +286,7 @@ describe('remote configuration and lease', () => {
       });
       expect(parsed.success).toBe(true);
       if (parsed.success)
-        expect(parsed.data.remote.workspace_switch.max_open_windows).toBe(allowed);
+        expect(parsed.data.remote?.workspace_switch.max_open_windows).toBe(allowed);
     }
     for (const refused of [0, 13, 2.5]) {
       expect(
@@ -330,7 +337,7 @@ describe('RemoteController with fake channel', () => {
   it('builds command dependencies from options current at dispatch time', async () => {
     const state = await store();
     const channel = new FakeRemoteChannel();
-    let options: RemoteControllerOptions = {
+    let options: RemoteControllerOptions = testRemoteControllerOptions({
       workspaceId: 'before',
       queueLimit: 5,
       maxMessageChars: 12_000,
@@ -340,7 +347,7 @@ describe('RemoteController with fake channel', () => {
       acceptPdfAttachments: false,
       workspaceAliases: {},
       currentWorkspaceAlias: 'before',
-    };
+    });
     const event: Extract<RemoteInboundEvent, { kind: 'text' }> = {
       channel: 'fake',
       kind: 'text',
@@ -422,12 +429,18 @@ describe('RemoteController with fake channel', () => {
         streamingConversationIds: [],
       }),
     } as unknown as ForgeHostFacade;
-    const controller = trackedController(channel, state, auth, host, {
-      workspaceId: 'workspace',
-      queueLimit: 5,
-      maxMessageChars: 12_000,
-      rateLimitPerMinute: 30,
-    });
+    const controller = trackedController(
+      channel,
+      state,
+      auth,
+      host,
+      testRemoteControllerOptions({
+        workspaceId: 'workspace',
+        queueLimit: 5,
+        maxMessageChars: 12_000,
+        rateLimitPerMinute: 30,
+      }),
+    );
     await controller.start();
 
     const code = auth.beginPairing('fake');
@@ -504,16 +517,22 @@ describe('RemoteController with fake channel', () => {
         streamingConversationIds: [],
       }),
     } as unknown as ForgeHostFacade;
-    const controller = trackedController(channel, state, auth, host, {
-      workspaceId: 'workspace',
-      queueLimit: 5,
-      maxMessageChars: 12_000,
-      rateLimitPerMinute: 30,
-      modelEntries: [],
-      attachmentsEnabled: false,
-      acceptPdfAttachments: false,
-      workspaceAliases: {},
-    });
+    const controller = trackedController(
+      channel,
+      state,
+      auth,
+      host,
+      testRemoteControllerOptions({
+        workspaceId: 'workspace',
+        queueLimit: 5,
+        maxMessageChars: 12_000,
+        rateLimitPerMinute: 30,
+        modelEntries: [],
+        attachmentsEnabled: false,
+        acceptPdfAttachments: false,
+        workspaceAliases: {},
+      }),
+    );
     await controller.start();
 
     const code = auth.beginPairing('fake');
@@ -595,16 +614,22 @@ describe('RemoteController with fake channel', () => {
       clankerMode: () => false,
       setClankerMode: vi.fn(),
     } as unknown as ForgeHostFacade;
-    const controller = trackedController(channel, state, auth, host, {
-      workspaceId: 'workspace',
-      queueLimit: 5,
-      maxMessageChars: 12_000,
-      rateLimitPerMinute: 30,
-      modelEntries: [],
-      attachmentsEnabled: false,
-      acceptPdfAttachments: false,
-      workspaceAliases: {},
-    });
+    const controller = trackedController(
+      channel,
+      state,
+      auth,
+      host,
+      testRemoteControllerOptions({
+        workspaceId: 'workspace',
+        queueLimit: 5,
+        maxMessageChars: 12_000,
+        rateLimitPerMinute: 30,
+        modelEntries: [],
+        attachmentsEnabled: false,
+        acceptPdfAttachments: false,
+        workspaceAliases: {},
+      }),
+    );
     await controller.start();
 
     const disposition = await channel.emit({
@@ -671,16 +696,22 @@ describe('RemoteController with fake channel', () => {
       clankerMode: () => false,
       setClankerMode: vi.fn(),
     } as unknown as ForgeHostFacade;
-    const controller = trackedController(channel, state, auth, host, {
-      workspaceId: 'workspace',
-      queueLimit: 5,
-      maxMessageChars: 12_000,
-      rateLimitPerMinute: 30,
-      modelEntries: [],
-      attachmentsEnabled: false,
-      acceptPdfAttachments: false,
-      workspaceAliases: {},
-    });
+    const controller = trackedController(
+      channel,
+      state,
+      auth,
+      host,
+      testRemoteControllerOptions({
+        workspaceId: 'workspace',
+        queueLimit: 5,
+        maxMessageChars: 12_000,
+        rateLimitPerMinute: 30,
+        modelEntries: [],
+        attachmentsEnabled: false,
+        acceptPdfAttachments: false,
+        workspaceAliases: {},
+      }),
+    );
     await controller.start();
 
     const disposition = await channel.emit({
@@ -747,12 +778,12 @@ describe('RemoteController with fake channel', () => {
       state,
       new RemoteAuth(secrets as unknown as vscode.SecretStorage),
       host,
-      {
+      testRemoteControllerOptions({
         workspaceId: 'workspace',
         queueLimit: 5,
         maxMessageChars: 12_000,
         rateLimitPerMinute: 30,
-      },
+      }),
     );
     await controller.start();
 
@@ -782,12 +813,18 @@ describe('RemoteController with fake channel', () => {
       addQuestionSink: () => ({ dispose: () => undefined }),
       answerQuestion: () => false,
     } as unknown as ForgeHostFacade;
-    const controller = trackedController(channel, state, auth, host, {
-      workspaceId: 'workspace',
-      queueLimit: 5,
-      maxMessageChars: 100,
-      rateLimitPerMinute: 30,
-    });
+    const controller = trackedController(
+      channel,
+      state,
+      auth,
+      host,
+      testRemoteControllerOptions({
+        workspaceId: 'workspace',
+        queueLimit: 5,
+        maxMessageChars: 100,
+        rateLimitPerMinute: 30,
+      }),
+    );
     await controller.start();
     const disposition = await channel.emit({
       channel: 'fake',
@@ -844,12 +881,12 @@ describe('RemoteController with fake channel', () => {
       state,
       new RemoteAuth(secrets as unknown as vscode.SecretStorage),
       host,
-      {
+      testRemoteControllerOptions({
         workspaceId: 'workspace',
         queueLimit: 5,
         maxMessageChars: 100,
         rateLimitPerMinute: 30,
-      },
+      }),
     );
     await controller.start();
     const event = (id: string, text: string): RemoteInboundEvent => ({
@@ -906,12 +943,12 @@ describe('RemoteController with fake channel', () => {
       state,
       new RemoteAuth(secrets as unknown as vscode.SecretStorage),
       host,
-      {
+      testRemoteControllerOptions({
         workspaceId: 'workspace',
         queueLimit: 5,
         maxMessageChars: 100,
         rateLimitPerMinute: 30,
-      },
+      }),
     );
     await controller.start();
     const disposition = await channel.emit({
@@ -1009,12 +1046,12 @@ describe('RemoteController with fake channel', () => {
       state,
       new RemoteAuth(secrets as unknown as vscode.SecretStorage),
       host,
-      {
+      testRemoteControllerOptions({
         workspaceId: 'workspace',
         queueLimit: 5,
         maxMessageChars: 1000,
         rateLimitPerMinute: 30,
-      },
+      }),
     );
     await controller.start();
     await channel.emit({
@@ -1098,12 +1135,18 @@ describe('unsupported inbound media (Phase 3)', () => {
     const auth = new RemoteAuth(secrets as unknown as vscode.SecretStorage);
     const channel = new FakeRemoteChannel();
     const host = hostFacade();
-    const controller = trackedController(channel, state, auth, host, {
-      workspaceId: 'workspace',
-      queueLimit: 5,
-      maxMessageChars: 12_000,
-      rateLimitPerMinute: 30,
-    });
+    const controller = trackedController(
+      channel,
+      state,
+      auth,
+      host,
+      testRemoteControllerOptions({
+        workspaceId: 'workspace',
+        queueLimit: 5,
+        maxMessageChars: 12_000,
+        rateLimitPerMinute: 30,
+      }),
+    );
     await controller.start();
     return { state, channel, auth, host, controller };
   }
@@ -1194,13 +1237,19 @@ describe('remote compaction progress notifications', () => {
     store: RemoteRequestStore,
     host: Partial<ForgeHostFacade>,
   ): RemoteController {
-    return trackedController(channel, store, authFixture(), host as unknown as ForgeHostFacade, {
-      workspaceId: 'workspace',
-      queueLimit: 5,
-      maxMessageChars: 4000,
-      rateLimitPerMinute: 30,
-      modelEntries: [],
-    });
+    return trackedController(
+      channel,
+      store,
+      authFixture(),
+      host as unknown as ForgeHostFacade,
+      testRemoteControllerOptions({
+        workspaceId: 'workspace',
+        queueLimit: 5,
+        maxMessageChars: 4000,
+        rateLimitPerMinute: 30,
+        modelEntries: [],
+      }),
+    );
   }
 
   it('reverse-looks-up bindings per conversation and filters by transport', async () => {
@@ -1362,7 +1411,7 @@ describe('remote compaction progress notifications', () => {
         chatType: 'private',
         receivedAt: 1,
         text: '/compact',
-      } as RemoteInboundEvent,
+      } satisfies Extract<RemoteInboundEvent, { kind: 'text' }>,
       context as never,
       'compact-dedup',
     );
@@ -1421,7 +1470,7 @@ describe('remote compaction progress notifications', () => {
           chatType: 'private',
           receivedAt: 1,
           text: '/reload',
-        } as RemoteInboundEvent,
+        } satisfies Extract<RemoteInboundEvent, { kind: 'text' }>,
         context as never,
         'reload-1',
       ),
@@ -1450,7 +1499,7 @@ describe('remote compaction progress notifications', () => {
           chatType: 'private',
           receivedAt: 1,
           text: '/reload',
-        } as RemoteInboundEvent,
+        } satisfies Extract<RemoteInboundEvent, { kind: 'text' }>,
         noReload as never,
         'reload-2',
       ),
@@ -1502,7 +1551,7 @@ describe('remote compaction progress notifications', () => {
         chatType: 'private',
         receivedAt: 1,
         text: '/reload',
-      } as RemoteInboundEvent,
+      } satisfies Extract<RemoteInboundEvent, { kind: 'text' }>,
       context as never,
       `notice-${tag}`,
     );
@@ -1525,9 +1574,9 @@ describe('remote compaction progress notifications', () => {
     // Make the authoritative result send fail — the progress edit must still
     // read "complete", not "failed".
     const origSend = channel.send.bind(channel);
-    channel.send = async (chatId: string, text: string) => {
+    channel.send = async (chatId: string, text: string, options) => {
       if (text.includes('Forge: compaction compacted')) throw new Error('send failure');
-      await origSend(chatId, text);
+      return origSend(chatId, text, options);
     };
     const context = {
       channel,
@@ -1556,7 +1605,7 @@ describe('remote compaction progress notifications', () => {
           chatType: 'private',
           receivedAt: 1,
           text: '/compact',
-        } as RemoteInboundEvent,
+        } satisfies Extract<RemoteInboundEvent, { kind: 'text' }>,
         context as never,
         'compact-dedup-2',
       ),
@@ -1601,7 +1650,7 @@ describe('remote compaction progress notifications', () => {
         chatType: 'private',
         receivedAt: 2,
         text: '/compact',
-      } as RemoteInboundEvent,
+      } satisfies Extract<RemoteInboundEvent, { kind: 'text' }>,
       context as never,
       'compact-dedup-2',
     );
@@ -1653,7 +1702,7 @@ describe('remote compaction progress notifications', () => {
           chatType: 'private',
           receivedAt: 3,
           text: '/compact',
-        } as RemoteInboundEvent,
+        } satisfies Extract<RemoteInboundEvent, { kind: 'text' }>,
         context as never,
         'compact-dedup-3',
       ),
@@ -1706,7 +1755,7 @@ describe('remote compaction progress notifications', () => {
           chatType: 'private',
           receivedAt: 1,
           text,
-        } as RemoteInboundEvent,
+        } satisfies Extract<RemoteInboundEvent, { kind: 'text' }>,
         context as never,
         dedupKey,
       );
@@ -1751,7 +1800,7 @@ describe('remote compaction progress notifications', () => {
           chatType: 'private',
           receivedAt: 1,
           text,
-        } as RemoteInboundEvent,
+        } satisfies Extract<RemoteInboundEvent, { kind: 'text' }>,
         context as never,
         dedupKey,
       );

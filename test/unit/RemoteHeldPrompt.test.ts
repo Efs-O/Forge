@@ -10,7 +10,8 @@ import { RemoteController } from '../../src/remote/RemoteController';
 import { RemotePendingPrompt } from '../../src/remote/RemotePendingPrompt';
 import { RemoteRequestStore } from '../../src/remote/RemoteRequestStore';
 import { generateTotp } from '../../src/remote/RemoteTotp';
-import type { RemoteInboundEvent } from '../../src/remote/types';
+import type { RemoteChannel, RemoteInboundEvent } from '../../src/remote/types';
+import { testRemoteControllerOptions } from '../support/remoteControllerOptions';
 import type { ForgeHostFacade } from '../../src/sidebar/ForgeHostFacade';
 
 const tempDirs: string[] = [];
@@ -90,13 +91,19 @@ async function enrolledRig(inactivityTimeoutMinutes?: number) {
   await auth.confirmTotpEnrollment('fake', secret, code, now);
   const channel = new FakeRemoteChannel();
   const forgeHost = host();
-  const controller = new RemoteController(channel, store, auth, forgeHost, {
-    workspaceId: 'workspace',
-    queueLimit: 5,
-    maxMessageChars: 12_000,
-    rateLimitPerMinute: 60,
-    ...(inactivityTimeoutMinutes === undefined ? {} : { inactivityTimeoutMinutes }),
-  });
+  const controller = new RemoteController(
+    channel,
+    store,
+    auth,
+    forgeHost,
+    testRemoteControllerOptions({
+      workspaceId: 'workspace',
+      queueLimit: 5,
+      maxMessageChars: 12_000,
+      rateLimitPerMinute: 60,
+      ...(inactivityTimeoutMinutes === undefined ? {} : { inactivityTimeoutMinutes }),
+    }),
+  );
   await controller.start();
   return { controller, channel, forgeHost, code, secret };
 }
@@ -142,7 +149,7 @@ describe('held remote prompt', () => {
     const armEphemeral = vi.spyOn(controller['commandCleanup'], 'armEphemeral');
     vi.spyOn(controller['auth'], 'isOwner').mockResolvedValue(false);
     vi.spyOn(controller['auth'], 'tryPair').mockResolvedValue('paired');
-    vi.spyOn(channel, 'send').mockResolvedValueOnce(undefined);
+    vi.spyOn(channel as RemoteChannel, 'send').mockResolvedValueOnce(undefined);
     try {
       await channel.emit(event({ senderId: 'new-owner', text: '/pair 12345678' }));
       expect(armEphemeral).toHaveBeenCalledWith('chat-raw-id', []);

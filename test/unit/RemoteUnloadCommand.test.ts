@@ -9,6 +9,7 @@ import { RemoteController } from '../../src/remote/RemoteController';
 import { RemoteRequestStore } from '../../src/remote/RemoteRequestStore';
 import type { RemoteInboundEvent } from '../../src/remote/types';
 import type { ForgeHostFacade } from '../../src/sidebar/ForgeHostFacade';
+import { testRemoteControllerOptions } from '../support/remoteControllerOptions';
 
 const tempDirs: string[] = [];
 
@@ -68,7 +69,12 @@ async function start(bound: boolean) {
     store,
     new RemoteAuth(secrets as unknown as vscode.SecretStorage),
     host,
-    { workspaceId: 'workspace', queueLimit: 5, maxMessageChars: 1000, rateLimitPerMinute: 30 },
+    testRemoteControllerOptions({
+      workspaceId: 'workspace',
+      queueLimit: 5,
+      maxMessageChars: 1000,
+      rateLimitPerMinute: 30,
+    }),
   );
   await controller.start();
   return { channel, host, controller };

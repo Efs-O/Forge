@@ -8,6 +8,7 @@ import { RemoteAuth } from '../../src/remote/RemoteAuth';
 import { RemoteController } from '../../src/remote/RemoteController';
 import { RemoteRequestStore } from '../../src/remote/RemoteRequestStore';
 import type { RemoteControllerOptions } from '../../src/remote/remoteControllerOptions';
+import { testRemoteControllerOptions } from '../support/remoteControllerOptions';
 import type { ForgeHostFacade } from '../../src/sidebar/ForgeHostFacade';
 
 /**
@@ -68,13 +69,19 @@ async function rig(
     contextBudget: vi.fn(() => ({ used: 1, max: 2 })),
     compact: vi.fn(),
   } as unknown as ForgeHostFacade;
-  const controller = new RemoteController(channel, store, auth, host, {
-    workspaceId: 'workspace',
-    queueLimit: 5,
-    maxMessageChars: 4_000,
-    rateLimitPerMinute: 60,
-    ...options,
-  });
+  const controller = new RemoteController(
+    channel,
+    store,
+    auth,
+    host,
+    testRemoteControllerOptions({
+      workspaceId: 'workspace',
+      queueLimit: 5,
+      maxMessageChars: 4_000,
+      rateLimitPerMinute: 60,
+      ...options,
+    }),
+  );
   await controller.start();
   return {
     controller,

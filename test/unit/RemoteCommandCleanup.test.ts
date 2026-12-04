@@ -14,6 +14,10 @@ import {
   buildRemoteControllerOptions,
   type RemoteControllerOptions,
 } from '../../src/remote/remoteControllerOptions';
+import {
+  testRemoteControllerOptions,
+  testRemoteControllerOptionsDeps,
+} from '../support/remoteControllerOptions';
 import type { RemoteInboundEvent } from '../../src/remote/types';
 import { ForgeConfigSchema } from '../../src/config/schema';
 import type { ForgeConfig } from '../../src/config/types';
@@ -115,15 +119,21 @@ async function buildController(
   const auth = new RemoteAuth(secrets as unknown as vscode.SecretStorage);
   const requestStore = await store();
   const onError = vi.fn();
-  const controller = new RemoteController(channel, requestStore, auth, host(hostOverrides), {
-    workspaceId: 'workspace',
-    queueLimit: 5,
-    maxMessageChars: 12_000,
-    rateLimitPerMinute: 60,
-    onError,
-    ...(deleteCommandMessagesAfter === undefined ? {} : { deleteCommandMessagesAfter }),
-    ...optionsOverrides,
-  });
+  const controller = new RemoteController(
+    channel,
+    requestStore,
+    auth,
+    host(hostOverrides),
+    testRemoteControllerOptions({
+      workspaceId: 'workspace',
+      queueLimit: 5,
+      maxMessageChars: 12_000,
+      rateLimitPerMinute: 60,
+      onError,
+      ...(deleteCommandMessagesAfter === undefined ? {} : { deleteCommandMessagesAfter }),
+      ...optionsOverrides,
+    }),
+  );
   await controller.start();
   if (bind) {
     await requestStore.setBinding({
@@ -199,8 +209,24 @@ describe('RemoteController command auto-cleanup', () => {
       getAgentLink: () => undefined,
       status: () => ({
         activeConversationId: 'c1',
-        conversations: [{ id: 'c1', title: 'Remote' }],
-        requestChains: [], streamingConversationIds: [], pendingApproval: undefined,
+        conversations: [
+          {
+            id: 'c1',
+            title: 'Remote',
+            activeModel: 'local',
+            archived: false,
+            updatedAt: 1,
+            requestCount: 0,
+            toolCallCount: 0,
+            compactCount: 0,
+            activeMs: 0,
+            clanker: false,
+          },
+        ],
+        requestChains: [],
+        streamingConversationIds: [],
+        modelDemandConversationIds: [],
+        pendingApproval: undefined,
       }),
     });
     try {
@@ -461,14 +487,7 @@ describe('RemoteController command auto-cleanup', () => {
     // The same deps bundle RemoteRuntime hands to the options builder; the
     // builder is the seam updateActiveOptions uses, so exercising it proves the
     // config->option mapping, not just a hand-built option object.
-    const deps = {
-      workspaceId: 'workspace',
-      onError: () => undefined,
-      voiceOutputEnabled: () => false,
-      setVoiceOutput: async () => undefined,
-      hasConfigPath: false,
-      switchWorkspace: async () => undefined,
-    };
+    const deps = testRemoteControllerOptionsDeps();
     const { channel, controller } = await buildController(
       5,
       {},
@@ -619,6 +638,7 @@ describe('CommandCleanupScheduler.armEphemeral', () => {
     });
     const tracked = scheduler.trackReplies(channel, '/status');
     const ids = await tracked.send('chat', 'Forge: status');
+    if (!ids) throw new Error('expected FakeRemoteChannel to return message ids');
     scheduler.armEphemeral('chat', ids);
     await vi.advanceTimersByTimeAsync(10_000);
     // Two deletes of the same id: the ephemeral: and reply: key spaces do not

@@ -8,6 +8,8 @@ import { FakeRemoteChannel } from '../support/FakeRemoteChannel';
 import { RemoteAuth } from '../../src/remote/RemoteAuth';
 import { RemoteController } from '../../src/remote/RemoteController';
 import { RemoteRequestStore } from '../../src/remote/RemoteRequestStore';
+import type { RemoteInboundEvent } from '../../src/remote/types';
+import { testRemoteControllerOptions } from '../support/remoteControllerOptions';
 import type { AgentProgressEvent } from '../../src/sidebar/turn/AgentProgress';
 import type { ForgeHostFacade } from '../../src/sidebar/ForgeHostFacade';
 import type {
@@ -66,6 +68,7 @@ interface Fixture {
   /** Raises an ask_user gate for the live turn, as the host question service would. */
   askQuestion: (event: UserQuestionRequestEvent) => void;
   answerQuestion: ReturnType<typeof vi.fn>;
+  answerQuestionStructured: ReturnType<typeof vi.fn>;
   /** Raises a tool-approval gate for the live turn, as AgentLoop would. */
   askApproval: (event: ToolApprovalRequestEvent) => void;
   /** Messages the controller reported through its onError option. */
@@ -178,13 +181,21 @@ async function liveTurn(
     }),
   } as unknown as ForgeHostFacade;
 
-  const controller = new RemoteController(channel, state, auth, host, {
-    workspaceId: 'workspace',
-    queueLimit: 5,
-    maxMessageChars: 12_000,
-    rateLimitPerMinute: 30,
-    onError: (message) => errors.push(message),
-  });
+  const controller = new RemoteController(
+    channel,
+    state,
+    auth,
+    host,
+    testRemoteControllerOptions({
+      workspaceId: 'workspace',
+      queueLimit: 5,
+      maxMessageChars: 12_000,
+      rateLimitPerMinute: 30,
+      onError: (message) => {
+        errors.push(message);
+      },
+    }),
+  );
   await controller.start();
 
   const code = auth.beginPairing('telegram');
@@ -239,8 +250,19 @@ describe('remote stop_action (keyboard and legacy callbacks)', () => {
     return String(index + 1);
   }
 
-  function tap(messageId: string, providerMessageId: string, overrides = {}): unknown {
-    return { ...base, ...overrides, kind: 'stop_action', messageId, providerMessageId };
+  function tap(
+    messageId: string,
+    providerMessageId: string,
+    overrides: Partial<Extract<RemoteInboundEvent, { kind: 'stop_action' }>> = {},
+  ): Extract<RemoteInboundEvent, { kind: 'stop_action' }> {
+    return {
+      ...base,
+      source: 'bubble',
+      ...overrides,
+      kind: 'stop_action',
+      messageId,
+      providerMessageId,
+    };
   }
 
   it('shows the button for the turn, cancels it on a tap, and drops it at the end', async () => {
@@ -342,8 +364,19 @@ describe('remote stop_action through the controller', () => {
     return String(index + 1);
   }
 
-  function tap(messageId: string, providerMessageId: string, overrides = {}): unknown {
-    return { ...base, ...overrides, kind: 'stop_action', messageId, providerMessageId };
+  function tap(
+    messageId: string,
+    providerMessageId: string,
+    overrides: Partial<Extract<RemoteInboundEvent, { kind: 'stop_action' }>> = {},
+  ): Extract<RemoteInboundEvent, { kind: 'stop_action' }> {
+    return {
+      ...base,
+      source: 'bubble',
+      ...overrides,
+      kind: 'stop_action',
+      messageId,
+      providerMessageId,
+    };
   }
 
   it('holds a tap behind the auth gate', async () => {
@@ -368,12 +401,18 @@ describe('remote stop_action through the controller', () => {
         streamingConversationIds: [],
       }),
     } as unknown as ForgeHostFacade;
-    const controller = new RemoteController(channel, state, auth, host, {
-      workspaceId: 'workspace',
-      queueLimit: 5,
-      maxMessageChars: 12_000,
-      rateLimitPerMinute: 30,
-    });
+    const controller = new RemoteController(
+      channel,
+      state,
+      auth,
+      host,
+      testRemoteControllerOptions({
+        workspaceId: 'workspace',
+        queueLimit: 5,
+        maxMessageChars: 12_000,
+        rateLimitPerMinute: 30,
+      }),
+    );
     await controller.start();
 
     await expect(
@@ -463,7 +502,6 @@ describe('remote stop_action through the controller', () => {
     f.askQuestion({
       id: 'q1',
       prompt: 'Which build?',
-      options: ['debug', 'release'],
       specs: [
         {
           prompt: 'Which build?',

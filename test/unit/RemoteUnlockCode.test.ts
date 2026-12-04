@@ -11,6 +11,7 @@ import { RemoteRequestStore } from '../../src/remote/RemoteRequestStore';
 import { generateTotp } from '../../src/remote/RemoteTotp';
 import { totpSecretKey } from '../../src/remote/RemoteSessionAuth';
 import type { RemoteInboundEvent } from '../../src/remote/types';
+import { testRemoteControllerOptions } from '../support/remoteControllerOptions';
 import type { ForgeHostFacade } from '../../src/sidebar/ForgeHostFacade';
 import type {
   UserQuestionRequestEvent,
@@ -93,12 +94,18 @@ async function harness(): Promise<Harness> {
     }),
   } as unknown as ForgeHostFacade;
 
-  const controller = new RemoteController(channel, state, auth, host, {
-    workspaceId: 'workspace',
-    queueLimit: 5,
-    maxMessageChars: 12_000,
-    rateLimitPerMinute: 30,
-  });
+  const controller = new RemoteController(
+    channel,
+    state,
+    auth,
+    host,
+    testRemoteControllerOptions({
+      workspaceId: 'workspace',
+      queueLimit: 5,
+      maxMessageChars: 12_000,
+      rateLimitPerMinute: 30,
+    }),
+  );
   await controller.start();
 
   return {

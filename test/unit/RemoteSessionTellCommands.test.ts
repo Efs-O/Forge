@@ -16,6 +16,7 @@ import { MAX_AGENT_SESSION_MESSAGE_CHARS } from '../../src/remote/remoteSessionT
 import type { AskAgentResult } from '../../src/agentMesh/links/askAgentService';
 import type { AgentLink } from '../../src/agentMesh/links/chatAgentLinks';
 import type { RemoteInboundEvent } from '../../src/remote/types';
+import { testRemoteControllerOptions } from '../support/remoteControllerOptions';
 
 const dirs: string[] = [];
 afterEach(async () => {
@@ -39,7 +40,7 @@ async function setup(options: { bound?: boolean; sendError?: string } = {}) {
   const links = new Map<string, AgentLink>();
   const askAgent = vi.fn(
     async (
-      conversationId: string,
+      _conversationId: string,
       request: { agent: 'claude' | 'codex' | 'copilot'; message: string },
       _signal: AbortSignal,
       onSessionLinked?: (link: AgentLink) => void,
@@ -136,7 +137,9 @@ async function admit(state: Awaited<ReturnType<typeof setup>>, text: string, key
     state.event(text, key),
     key,
     state.promptDeps as never,
-    (chatId, message) => state.channel.send(chatId, message),
+    async (chatId, message) => {
+      await state.channel.send(chatId, message);
+    },
     state.onError,
   );
 }
@@ -303,12 +306,18 @@ describe('Telegram linked-agent asks', () => {
         streamingConversationIds: [],
       }),
     } as never;
-    const controller = new RemoteController(state.channel, state.store, auth, host, {
-      workspaceId: 'workspace',
-      queueLimit: 5,
-      maxMessageChars: 12_000,
-      rateLimitPerMinute: 30,
-    });
+    const controller = new RemoteController(
+      state.channel,
+      state.store,
+      auth,
+      host,
+      testRemoteControllerOptions({
+        workspaceId: 'workspace',
+        queueLimit: 5,
+        maxMessageChars: 12_000,
+        rateLimitPerMinute: 30,
+      }),
+    );
     await controller.start();
     try {
       await expect(

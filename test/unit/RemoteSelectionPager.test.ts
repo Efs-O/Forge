@@ -17,7 +17,9 @@ import {
 } from '../../src/remote/RemoteSelectionPager';
 import { resolveModelSelection } from '../../src/remote/remoteCommandSelectors';
 import { generateTotp } from '../../src/remote/RemoteTotp';
+import type { RemoteControllerOptions } from '../../src/remote/remoteControllerOptions';
 import type { RemoteInboundEvent } from '../../src/remote/types';
+import { testRemoteControllerOptions } from '../support/remoteControllerOptions';
 import type { ForgeHostFacade } from '../../src/sidebar/ForgeHostFacade';
 
 const tempDirs: string[] = [];
@@ -100,6 +102,7 @@ function context(
     channel,
     store,
     host: hostWithConversations(conversationCount),
+    workspaceId: 'workspace',
     signal: new AbortController().signal,
     modelEntries: Array.from({ length: modelCount }, (_, index) => ({
       name: `model-${index + 1}`,
@@ -753,19 +756,25 @@ describe('remote selection pagination', () => {
     const now = Date.now();
     const code = generateTotp(secret, now).code;
     await auth.confirmTotpEnrollment('fake', secret, code, now);
-    const controller = new RemoteController(channel, store, auth, hostWithConversations(1), {
-      workspaceId: 'workspace',
-      queueLimit: 5,
-      maxMessageChars: 4_000,
-      rateLimitPerMinute: 30,
-      modelEntries: Array.from({ length: 12 }, (_, index) => ({
-        name: `model-${index + 1}`,
-        group: 'Local — llama.cpp' as const,
-      })),
-      attachmentsEnabled: false,
-      acceptPdfAttachments: true,
-      workspaceAliases: {},
-    });
+    const controller = new RemoteController(
+      channel,
+      store,
+      auth,
+      hostWithConversations(1),
+      testRemoteControllerOptions({
+        workspaceId: 'workspace',
+        queueLimit: 5,
+        maxMessageChars: 4_000,
+        rateLimitPerMinute: 30,
+        modelEntries: Array.from({ length: 12 }, (_, index) => ({
+          name: `model-${index + 1}`,
+          group: 'Local — llama.cpp' as const,
+        })),
+        attachmentsEnabled: false,
+        acceptPdfAttachments: true,
+        workspaceAliases: {},
+      }),
+    );
     await controller.start();
     try {
       await expect(channel.emit(textEvent('/models'))).resolves.toEqual({ kind: 'handled' });
@@ -811,19 +820,28 @@ describe('remote selection pagination', () => {
     const secret = await auth.createTotpEnrollmentSecret('fake');
     const code = generateTotp(secret, Date.now()).code;
     await auth.confirmTotpEnrollment('fake', secret, code, Date.now());
-    const switchWorkspace = vi.fn(async () => undefined);
-    const controller = new RemoteController(channel, store, auth, hostWithConversations(1), {
-      workspaceId: 'workspace',
-      queueLimit: 5,
-      maxMessageChars: 4_000,
-      rateLimitPerMinute: 30,
-      modelEntries: [],
-      attachmentsEnabled: false,
-      acceptPdfAttachments: true,
-      workspaceAliases: { forge: 'Forge', qwen: 'Qwen Testing' },
-      currentWorkspaceAlias: 'forge',
-      switchWorkspace,
-    });
+    const finishSwitch = vi.fn(async () => undefined);
+    const switchWorkspace = vi.fn<NonNullable<RemoteControllerOptions['switchWorkspace']>>(
+      async () => finishSwitch,
+    );
+    const controller = new RemoteController(
+      channel,
+      store,
+      auth,
+      hostWithConversations(1),
+      testRemoteControllerOptions({
+        workspaceId: 'workspace',
+        queueLimit: 5,
+        maxMessageChars: 4_000,
+        rateLimitPerMinute: 30,
+        modelEntries: [],
+        attachmentsEnabled: false,
+        acceptPdfAttachments: true,
+        workspaceAliases: { forge: 'Forge', qwen: 'Qwen Testing' },
+        currentWorkspaceAlias: 'forge',
+        switchWorkspace,
+      }),
+    );
     await controller.start();
     try {
       await channel.emit({ ...textEvent(code), providerMessageId: 'authenticate' });
@@ -859,7 +877,7 @@ describe('remote selection pagination', () => {
             choice: 0,
           }),
         ),
-      ).resolves.toEqual({ kind: 'handled' });
+      ).resolves.toEqual({ kind: 'handled', afterHandled: finishSwitch });
       expect(switchWorkspace).toHaveBeenCalledWith('qwen', 'fake', 'chat', 'replace');
     } finally {
       await controller.stop();

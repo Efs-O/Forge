@@ -3,6 +3,7 @@ import * as path from 'path';
 import { ForgeConfigSchema } from '../../src/config/schema';
 import { RemoteConfigSchema } from '../../src/config/remoteSchema';
 import { buildRemoteControllerOptions } from '../../src/remote/remoteControllerOptions';
+import { testRemoteControllerOptionsDeps } from '../support/remoteControllerOptions';
 
 function config(remote: Record<string, unknown>) {
   return ForgeConfigSchema.parse({
@@ -11,20 +12,13 @@ function config(remote: Record<string, unknown>) {
   });
 }
 
-const deps = {
-  workspaceId: 'workspace',
-  onError: () => undefined,
-  voiceOutputEnabled: () => false,
-  setVoiceOutput: async () => undefined,
-  hasConfigPath: false,
-  switchWorkspace: async () => undefined,
-};
+const deps = testRemoteControllerOptionsDeps();
 
 describe('remote.unlock_backlog_max', () => {
   it('defaults to five and accepts only integers from one through fifty', () => {
-    expect(RemoteConfigSchema.parse({}).unlock_backlog_max).toBe(5);
-    expect(RemoteConfigSchema.parse({ unlock_backlog_max: 1 }).unlock_backlog_max).toBe(1);
-    expect(RemoteConfigSchema.parse({ unlock_backlog_max: 50 }).unlock_backlog_max).toBe(50);
+    expect(RemoteConfigSchema.parse({})?.unlock_backlog_max).toBe(5);
+    expect(RemoteConfigSchema.parse({ unlock_backlog_max: 1 })?.unlock_backlog_max).toBe(1);
+    expect(RemoteConfigSchema.parse({ unlock_backlog_max: 50 })?.unlock_backlog_max).toBe(50);
     expect(RemoteConfigSchema.safeParse({ unlock_backlog_max: 0 }).success).toBe(false);
     expect(RemoteConfigSchema.safeParse({ unlock_backlog_max: 51 }).success).toBe(false);
     expect(RemoteConfigSchema.safeParse({ unlock_backlog_max: 2.5 }).success).toBe(false);

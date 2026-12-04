@@ -26,6 +26,7 @@ import type {
 import type { CompactionEvent } from '../../src/sidebar/compaction/CompactionService';
 import type { ForgeHostFacade } from '../../src/sidebar/ForgeHostFacade';
 import { CONVERSATION_BUSY_ERROR } from '../../src/chat/chatErrors';
+import { testRemoteControllerOptions } from '../support/remoteControllerOptions';
 
 const tempDirs: string[] = [];
 
@@ -134,12 +135,18 @@ describe('remote authorization and privacy hardening', () => {
     await auth.confirmTotpEnrollment('fake', secret, code, now);
     const channel = new FakeRemoteChannel();
     const forgeHost = host();
-    const controller = new RemoteController(channel, store, auth, forgeHost, {
-      workspaceId: 'workspace',
-      queueLimit: 5,
-      maxMessageChars: 100,
-      rateLimitPerMinute: 30,
-    });
+    const controller = new RemoteController(
+      channel,
+      store,
+      auth,
+      forgeHost,
+      testRemoteControllerOptions({
+        workspaceId: 'workspace',
+        queueLimit: 5,
+        maxMessageChars: 100,
+        rateLimitPerMinute: 30,
+      }),
+    );
     await controller.start();
     expect(forgeHost.send).not.toHaveBeenCalled();
     await expect(
@@ -181,12 +188,18 @@ describe('remote authorization and privacy hardening', () => {
     await auth.confirmTotpEnrollment('fake', secret, code, now);
     const channel = new FakeRemoteChannel();
     const forgeHost = host();
-    const controller = new RemoteController(channel, store, auth, forgeHost, {
-      workspaceId: 'workspace',
-      queueLimit: 5,
-      maxMessageChars: 12_000,
-      rateLimitPerMinute: 30,
-    });
+    const controller = new RemoteController(
+      channel,
+      store,
+      auth,
+      forgeHost,
+      testRemoteControllerOptions({
+        workspaceId: 'workspace',
+        queueLimit: 5,
+        maxMessageChars: 12_000,
+        rateLimitPerMinute: 30,
+      }),
+    );
     await controller.start();
     try {
       await channel.emit(event({ providerMessageId: 'auth', text: code }));
@@ -284,12 +297,18 @@ describe('remote owner commands', () => {
     const channel = new FakeRemoteChannel();
     const forgeHost = host(overrides);
     const auth = new RemoteAuth(secrets as unknown as vscode.SecretStorage);
-    const controller = new RemoteController(channel, store, auth, forgeHost, {
-      workspaceId: 'workspace',
-      queueLimit: 5,
-      maxMessageChars: 500,
-      rateLimitPerMinute: 30,
-    });
+    const controller = new RemoteController(
+      channel,
+      store,
+      auth,
+      forgeHost,
+      testRemoteControllerOptions({
+        workspaceId: 'workspace',
+        queueLimit: 5,
+        maxMessageChars: 500,
+        rateLimitPerMinute: 30,
+      }),
+    );
     await controller.start();
     return { channel, controller, forgeHost, auth };
   }
@@ -455,7 +474,12 @@ describe('remote durable boundaries', () => {
       store,
       new RemoteAuth(secrets as unknown as vscode.SecretStorage),
       forgeHost,
-      { workspaceId: 'workspace', queueLimit: 5, maxMessageChars: 100, rateLimitPerMinute: 30 },
+      testRemoteControllerOptions({
+        workspaceId: 'workspace',
+        queueLimit: 5,
+        maxMessageChars: 100,
+        rateLimitPerMinute: 30,
+      }),
     );
     await controller.start();
     const command = event({ providerMessageId: 'command', text: '/new' });
@@ -482,7 +506,12 @@ describe('remote durable boundaries', () => {
       store,
       new RemoteAuth(secrets as unknown as vscode.SecretStorage),
       forgeHost,
-      { workspaceId: 'workspace', queueLimit: 1, maxMessageChars: 100, rateLimitPerMinute: 30 },
+      testRemoteControllerOptions({
+        workspaceId: 'workspace',
+        queueLimit: 1,
+        maxMessageChars: 100,
+        rateLimitPerMinute: 30,
+      }),
     );
     await controller.start();
     await expect(channel.emit(event())).resolves.toMatchObject({ kind: 'rejected' });
@@ -517,6 +546,7 @@ describe('remote durable boundaries', () => {
           { conversationId: 'c1', userIntentEpoch: 1, stage: 'running', managed: true },
         ],
         streamingConversationIds: [],
+        modelDemandConversationIds: [],
       }),
     });
     const overflow = new RemoteController(
@@ -524,7 +554,12 @@ describe('remote durable boundaries', () => {
       store,
       new RemoteAuth(secrets as unknown as vscode.SecretStorage),
       busyHost,
-      { workspaceId: 'workspace', queueLimit: 1, maxMessageChars: 100, rateLimitPerMinute: 30 },
+      testRemoteControllerOptions({
+        workspaceId: 'workspace',
+        queueLimit: 1,
+        maxMessageChars: 100,
+        rateLimitPerMinute: 30,
+      }),
     );
     await overflow.start();
     await expect(channel.emit(event({ providerMessageId: 'new' }))).resolves.toMatchObject({
@@ -620,7 +655,12 @@ describe('remote durable boundaries', () => {
       store,
       new RemoteAuth(secrets as unknown as vscode.SecretStorage),
       host({ send }),
-      { workspaceId: 'workspace', queueLimit: 5, maxMessageChars: 100, rateLimitPerMinute: 30 },
+      testRemoteControllerOptions({
+        workspaceId: 'workspace',
+        queueLimit: 5,
+        maxMessageChars: 100,
+        rateLimitPerMinute: 30,
+      }),
     );
     await controller.start();
     const accepted = await channel.emit(event());
@@ -844,6 +884,7 @@ describe('remote runtime lifecycle', () => {
       start,
       send: async () => {},
       retractPrompt: async () => {},
+      handleHelpAction: async () => ({ kind: 'handled' }),
     };
     const runtime = new RemoteRuntime({
       storageDirectory: directory,
@@ -914,6 +955,9 @@ describe('remote runtime lifecycle', () => {
       },
       async retractPrompt() {
         // Not used by this lifecycle test.
+      },
+      async handleHelpAction() {
+        return { kind: 'handled' };
       },
     };
     const runtime = new RemoteRuntime({
@@ -1078,6 +1122,7 @@ describe('remote runtime lifecycle', () => {
         conversations: [],
         requestChains: [],
         streamingConversationIds: streaming,
+        modelDemandConversationIds: [],
       }),
     });
     const runtime = new RemoteRuntime({
@@ -1272,6 +1317,7 @@ describe('remote runtime lifecycle', () => {
         conversations: [],
         requestChains: [],
         streamingConversationIds: ['c1'],
+        modelDemandConversationIds: [],
       }),
     });
     const runtime = new RemoteRuntime({
@@ -1444,7 +1490,7 @@ describe('ephemeral outbox delivery', () => {
 
   it('arms with an empty id list when the transport cannot address the message', async () => {
     const { channel, armEphemeral, onError, delivery } = await rig(true);
-    vi.spyOn(channel, 'send').mockResolvedValue(undefined);
+    vi.spyOn(channel as RemoteChannel, 'send').mockResolvedValue(undefined);
     delivery.start();
     await vi.waitFor(() => expect(armEphemeral).toHaveBeenCalledWith('chat', []));
     expect(onError).not.toHaveBeenCalled();
@@ -1506,7 +1552,7 @@ describe('ephemeral outbox delivery', () => {
   });
 
   it('arms once when the delivered mark fails and the item is delivered twice', async () => {
-    const { store, channel, armEphemeral, delivery, recordId } = await rig(true);
+    const { store, channel, armEphemeral, delivery } = await rig(true);
     vi.spyOn(channel, 'send').mockResolvedValue(['chunk-1']);
     // The first 'delivered' mark fails (e.g. disk full mid-write); the retry
     // re-sends (at-least-once) and the second mark succeeds.
