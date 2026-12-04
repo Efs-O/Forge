@@ -6,7 +6,6 @@
   "src/agentMesh/bus/busTurnWatch.ts",
   "src/agentMesh/state/codexDiscovery.ts",
   "src/agentMesh/state/meshContext.ts",
-  "src/backend/activeBackendPool.ts",
   "src/backend/agentRemoteSessionRoute.ts",
   "src/backend/externalResidencyPublication.ts",
   "src/backend/poolReadiness.ts",

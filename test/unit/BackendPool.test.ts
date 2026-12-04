@@ -945,3 +945,38 @@ describe('BackendPool shared runtime and models it does not spawn llama-server f
     expect(registry.find(key)?.model).toBe('A');
   });
 });
+
+describe('the model-server-ready listener the pool owns', () => {
+  beforeEach(resetHarness);
+
+  it('announces a server this pool brought up, to the one listener the window set', async () => {
+    const pool = new BackendPool(makeConfig(2)); // freePorts [8080, 8081]
+    const seen: string[] = [];
+    pool.setModelServerReadyListener?.((modelName) => seen.push(modelName));
+
+    const acquireA = pool.acquire('A');
+    harness.pending[0].resolve();
+    await acquireA;
+    expect(seen).toEqual(['A']);
+
+    // Clearing it, as the window's dispose hook does, ends the announcements —
+    // and a second server still starts and serves, it simply says nothing.
+    pool.setModelServerReadyListener?.(undefined);
+    const acquireB = pool.acquire('B');
+    harness.pending[1].resolve();
+    await acquireB;
+    expect(pool.loadedModelNames()).toEqual(['A', 'B']);
+    expect(seen).toEqual(['A']);
+  });
+
+  it('swallows a listener that throws, so a failed panel never fails a start', async () => {
+    const pool = new BackendPool(makeConfig(1));
+    pool.setModelServerReadyListener?.(() => {
+      throw new Error('webview refused to open');
+    });
+    const acquireA = pool.acquire('A');
+    harness.pending[0].resolve();
+    await expect(acquireA).resolves.toBeDefined();
+    expect(pool.isLoaded('A')).toBe(true);
+  });
+});

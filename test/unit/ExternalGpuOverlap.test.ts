@@ -196,6 +196,7 @@ describe('prepareExternalForRequest unloads only an overlapping server', () => {
       isBusy: () => false,
       isDelegationPinned: () => false,
       isOllamaModel: () => false,
+      onModelServerReady: () => undefined,
     };
   }
 

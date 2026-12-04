@@ -1450,6 +1450,7 @@ describe('BackendPool with a managed external server', () => {
         isBusy: () => false,
         isDelegationPinned: () => false,
         isOllamaModel: () => false,
+        onModelServerReady: () => undefined,
       };
 
       const request = prepareExternalForRequest('strata', ctx);
@@ -1506,6 +1507,7 @@ describe('BackendPool with a managed external server', () => {
         isBusy: () => false,
         isDelegationPinned: () => false,
         isOllamaModel: () => false,
+        onModelServerReady: () => undefined,
       };
 
       await expect(prepareExternalForRequest('strata', ctx)).rejects.toThrow(

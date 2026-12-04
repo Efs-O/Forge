@@ -133,6 +133,7 @@ function makeContext(
     isBusy,
     isDelegationPinned: () => false,
     isOllamaModel: () => false,
+    onModelServerReady: () => undefined,
   };
 }
 

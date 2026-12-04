@@ -14,7 +14,6 @@ import { LlamaTerminationError } from './llamaProcess';
 import type { ForgeConfig } from '../config/types';
 import type { SharedRuntimeRegistry } from './SharedRuntimeRegistry';
 import type { PoolSlot, PortClaim } from './poolSlots';
-import { notifyModelServerReady } from './modelServerReady';
 import { getLogger } from '../util/logger';
 
 const log = getLogger();
@@ -30,6 +29,9 @@ export interface SlotStartContext {
   onUnexpectedExit: (modelName: string) => void;
   freeSlot: (modelName: string, slot: PoolSlot) => void;
   onAcquired: (modelName: string) => void;
+  /** A server for this model is up: hand the news to the pool, which owns the
+   *  one listener that cares (the Monitor panel's auto-open). */
+  onModelServerReady: (modelName: string) => void;
 }
 
 /** Claim a port, spawn a server into it, and publish it for sharing. */
@@ -83,7 +85,7 @@ export function startSlot(
       }
       resolveStart();
       log.info(`[BackendPool] slot ready: ${modelName} on port ${port}`);
-      notifyModelServerReady(modelName);
+      ctx.onModelServerReady(modelName);
     })
     .catch((err: unknown) => {
       if (evictionFailed && evicted && claim.evictedModel) {

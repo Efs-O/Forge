@@ -337,7 +337,6 @@ overlaps with an existing owner, extend the owner instead.
 | Strata `GET /metrics` pass-through              | `src/monitor/strataStats.ts`                   |
 | NUT UPS client                                  | `src/monitor/nutClient.ts`                     |
 | LibreHardwareMonitor CPU sensors                | `src/monitor/lhmCpuStats.ts`                   |
-| Model-server-ready signal for the Monitor       | `src/backend/modelServerReady.ts`              |
 | Monitor message and `GET /metrics`-shaped types | `src/monitor/monitorTypes.ts`                  |
 | Shared webview nonce generation                 | `src/util/webviewNonce.ts`                     |
 | The Monitor page itself: vendored Strata JavaScript, CSS, sprite and fonts (its `README.md` lists every change) | `webview-ui/vendor/strata-monitor/` |

@@ -33,6 +33,7 @@ import { externalModelBaseUrl, modelPortFromBaseUrl } from './poolEndpoint';
 import { acquireTurnLease } from './turnLeaseAcquisition';
 import type { ExternalModelServers } from './ExternalModelServers';
 import { reconcileDeadSlot, restartSlot, startSlot, type SlotStartContext } from './poolStart';
+import { getLogger } from '../util/logger';
 import {
   noteExternalsHeldElsewhere,
   prepareExternalForRequest,
@@ -45,6 +46,8 @@ import {
 
 export type { DelegationCheck, DelegationHold } from './DelegationGate';
 export type { IBackendPool, RemoteLeaseReleaser } from './poolTypes';
+
+const log = getLogger();
 
 export class BackendPool implements IBackendPool {
   private readonly slots = new Map<string, PoolSlot>();
@@ -64,6 +67,10 @@ export class BackendPool implements IBackendPool {
   private readonly releasing = new Map<string, Promise<void>>();
   /** Active sidebar turns pin their model before any asynchronous acquire work. */
   private readonly turnPins = new Map<string, number>();
+  /** The one thing that wants to know a model server just came up (today the
+   *  Monitor panel's auto-open). Owned here, not in a module: the pool is the
+   *  producer, and a test that builds a pool gets its own. */
+  private modelServerReadyListener: ((modelName: string) => void) | undefined;
   private readonly freePorts: number[];
   private readonly gate: DelegationGate;
   /** Settings baked into the physical slot/port inventory at construction. */
@@ -270,6 +277,7 @@ export class BackendPool implements IBackendPool {
       isBusy: (model) => this.isBusy(model),
       isDelegationPinned: (model) => this.gate.isPinned(this.poolKey(model)),
       isOllamaModel: (model) => this.isOllamaModel(model),
+      onModelServerReady: (model) => this.notifyModelServerReady(model),
     };
   }
 
@@ -280,6 +288,25 @@ export class BackendPool implements IBackendPool {
     for (const slot of this.slots.values()) slot.backend.applyForgeConfig(this.config);
     for (const backend of this.ollamaSlots.values()) backend.applyForgeConfig(this.config);
     if (changed.length > 0) warnStructuralReloadRequired(changed);
+  }
+
+  /** One listener per pool (the Monitor's auto-open); `undefined` clears it. */
+  setModelServerReadyListener(listener: ((modelName: string) => void) | undefined): void {
+    this.modelServerReadyListener = listener;
+  }
+
+  /** Never throws: both call sites sit on a start path — in `startSlot`'s
+   *  `.then` and inside `prepareExternalForRequest` — so a listener that failed
+   *  (a webview that could not be created) would be handled as a model server
+   *  that failed to start. */
+  private notifyModelServerReady(modelName: string): void {
+    const listener = this.modelServerReadyListener;
+    if (!listener) return;
+    try {
+      listener(modelName);
+    } catch (error) {
+      log.error(`[modelServerReady] listener failed for "${modelName}"`, error);
+    }
   }
 
   showConsole(modelName?: string): void {
@@ -414,6 +441,7 @@ export class BackendPool implements IBackendPool {
       onAcquired: (model) => {
         this.lastAcquiredModel = model;
       },
+      onModelServerReady: (model) => this.notifyModelServerReady(model),
     };
   }
 

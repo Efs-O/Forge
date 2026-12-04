@@ -34,10 +34,6 @@ vi.mock('vscode', async (importOriginal) => {
 });
 
 import { readLhmCpuStats, readLhmCpuTree } from '../../src/monitor/lhmCpuStats';
-import {
-  notifyModelServerReady,
-  setModelServerReadyListener,
-} from '../../src/backend/modelServerReady';
 import { registerSidebarCommands } from '../../src/vscode/sidebarCommands';
 import { ForgeConfigSchema } from '../../src/config/schema';
 import type { ForgeConfig } from '../../src/config/types';
@@ -45,7 +41,6 @@ import type { ForgeConfig } from '../../src/config/types';
 afterEach(() => {
   createOrShow.mockClear();
   registered.clear();
-  setModelServerReadyListener(undefined);
   vi.unstubAllGlobals();
   vi.useRealTimers();
 });
@@ -175,30 +170,42 @@ describe('the monitor.cpu config key', () => {
 
 describe('the model-server-ready signal', () => {
   /** Wire the sidebar commands against a fake extension host and return the
-   *  config the window reads, so a test can flip `monitor.auto_open`. */
+   *  config the window reads, so a test can flip `monitor.auto_open`, plus the
+   *  way to announce a model server coming up. The pool owns the listener, so
+   *  the fake records what the wiring installs and a test fires it the way a
+   *  finished server start does. */
   const registerWith = (monitor?: { cpu?: string; auto_open?: boolean }) => {
     const config = { models: [], monitor } as unknown as ForgeConfig;
     const context = {
       extensionUri: { fsPath: 'extension' },
       subscriptions: [] as Array<{ dispose(): void }>,
     } as never;
+    let listener: ((modelName: string) => void) | undefined;
+    const pool = {
+      setModelServerReadyListener: (next: ((modelName: string) => void) | undefined): void => {
+        listener = next;
+      },
+    };
     registerSidebarCommands(context, {
-      pool: {} as never,
+      pool: pool as never,
       sidebar: {} as never,
       getConfig: () => config,
       getConfigPath: () => 'config.yaml',
       getStats: () => ({}) as never,
       getSecret: async () => undefined,
     });
-    return context as unknown as { subscriptions: Array<{ dispose(): void }> };
+    return {
+      context: context as unknown as { subscriptions: Array<{ dispose(): void }> },
+      serverReady: (modelName: string): void => listener?.(modelName),
+    };
   };
 
   it('opens the panel in the background once, and never again after it is closed', () => {
-    registerWith();
-    notifyModelServerReady('maya-maya-s24');
+    const { serverReady } = registerWith();
+    serverReady('maya-maya-s24');
     expect(createOrShow).toHaveBeenCalledTimes(1);
     expect(createOrShow.mock.calls[0][2]).toEqual({ background: true });
-    notifyModelServerReady('maya-maya-s24');
+    serverReady('maya-maya-s24');
     expect(createOrShow).toHaveBeenCalledTimes(1);
   });
 
@@ -210,33 +217,16 @@ describe('the model-server-ready signal', () => {
   });
 
   it('stays shut with monitor.auto_open: false, and on later starts', () => {
-    registerWith({ auto_open: false });
-    notifyModelServerReady('maya-maya-s24');
-    notifyModelServerReady('maya-maya-s24');
+    const { serverReady } = registerWith({ auto_open: false });
+    serverReady('maya-maya-s24');
+    serverReady('maya-maya-s24');
     expect(createOrShow).not.toHaveBeenCalled();
   });
 
   it('stops listening when the window is disposed', () => {
-    const context = registerWith();
+    const { context, serverReady } = registerWith();
     for (const subscription of context.subscriptions) subscription.dispose();
-    notifyModelServerReady('maya-maya-s24');
+    serverReady('maya-maya-s24');
     expect(createOrShow).not.toHaveBeenCalled();
-  });
-
-  it('swallows a listener that throws, so a failed panel never fails a start', () => {
-    setModelServerReadyListener(() => {
-      throw new Error('webview refused to open');
-    });
-    expect(() => notifyModelServerReady('m')).not.toThrow();
-  });
-
-  it('reaches the listener the window set, and nothing once it is cleared', () => {
-    const seen: string[] = [];
-    setModelServerReadyListener((modelName) => seen.push(modelName));
-    notifyModelServerReady('maya-maya-s24');
-    expect(seen).toEqual(['maya-maya-s24']);
-    setModelServerReadyListener(undefined);
-    notifyModelServerReady('maya-maya-s24');
-    expect(seen).toEqual(['maya-maya-s24']);
   });
 });

@@ -127,6 +127,7 @@ describe('managed external residency across two windows', () => {
         isBusy: () => false,
         isDelegationPinned: () => false,
         isOllamaModel: () => false,
+        onModelServerReady: () => undefined,
       }),
     ).rejects.toThrow(
       /the server there is serving "model-x", and no model entry on that endpoint can stop it/,
@@ -168,6 +169,7 @@ describe('managed external residency across two windows', () => {
         isBusy: () => false,
         isDelegationPinned: () => false,
         isOllamaModel: () => false,
+        onModelServerReady: () => undefined,
       }),
     ).rejects.toThrow(
       /the server there is serving "model-x", and no model entry on that endpoint can stop it/,
@@ -220,6 +222,7 @@ describe('managed external residency across two windows', () => {
           isBusy: () => false,
           isDelegationPinned: () => false,
           isOllamaModel: () => false,
+          onModelServerReady: () => undefined,
         }),
       ).rejects.toThrow(/x is serving chat 'Window B active turn'/);
       expect(state.events).toEqual([]);

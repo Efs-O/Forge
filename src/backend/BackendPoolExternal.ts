@@ -17,7 +17,6 @@ import {
   type SharedSlotRecord,
 } from './poolAcquisition';
 import type { PoolSlot } from './poolSlots';
-import { notifyModelServerReady } from './modelServerReady';
 import { getLogger } from '../util/logger';
 import { describeError } from '../util/describeError';
 
@@ -44,6 +43,9 @@ export interface ExternalCoordinationContext {
   isDelegationPinned(modelKey: string): boolean;
   /** Group-resolved: this model is served by the Ollama daemon, not a slot. */
   isOllamaModel(modelKey: string): boolean;
+  /** A server for this model is up: hand the news to the pool, which owns the
+   *  one listener that cares (the Monitor panel's auto-open). */
+  onModelServerReady: (modelName: string) => void;
 }
 
 /** Whether another managed server wants one of `key`'s cards (an engine with no
@@ -141,7 +143,7 @@ export async function prepareExternalForRequest(
   try {
     await external.ensureStarted(key);
     external.markInUse(key);
-    notifyModelServerReady(key);
+    ctx.onModelServerReady(key);
   } finally {
     claim.release();
   }

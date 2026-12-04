@@ -4,7 +4,6 @@ import type { ForgeConfig } from '../config/types';
 import type { SidebarProvider } from '../sidebar/SidebarProvider';
 import { ModelManagerPanel } from '../sidebar/modelManager/ModelManagerPanel';
 import { MonitorPanel, type MonitorPanelOptions } from '../monitor/MonitorPanel';
-import { setModelServerReadyListener } from '../backend/modelServerReady';
 import type { ControlStats } from '../backend/controlStats';
 import { logDetachedRejection } from '../util/detachedPromise';
 import { AgentBoardPanel, agentBoardStoreFor } from '../agentMesh/board/AgentBoardPanel';
@@ -105,12 +104,14 @@ export function registerSidebarCommands(
   // a model server up — the owner should see the panel exactly when there is
   // something to read on it. Closing it is an answer, so it never comes back.
   let autoOpened = false;
-  setModelServerReadyListener(() => {
+  deps.pool.setModelServerReadyListener?.(() => {
     if (autoOpened || deps.getConfig().monitor?.auto_open === false) return;
     autoOpened = true;
     MonitorPanel.createOrShow(context, monitorOptions(), { background: true });
   });
-  context.subscriptions.push({ dispose: () => setModelServerReadyListener(undefined) });
+  context.subscriptions.push({
+    dispose: () => deps.pool.setModelServerReadyListener?.(undefined),
+  });
 
   // An agent starting a thread on this repository's board opens the board, so
   // the owner sees the discussion arrive without running the command.
