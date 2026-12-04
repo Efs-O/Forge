@@ -23,6 +23,8 @@ import {
   legacyForget,
   legacyRemember,
 } from './memoryLegacyMemento';
+import { describeError } from '../util/describeError';
+import { getLogger } from '../util/logger';
 
 export function memoryFolderFor(workspaceRoot: string, home = os.homedir()): string {
   const baseName = path.basename(path.resolve(workspaceRoot));
@@ -302,7 +304,13 @@ export class MemoryStore {
   }
 
   private serializeLegacy<T>(work: () => Promise<T>): Promise<T> {
-    const current = this.legacyPending.catch(() => undefined).then(work);
+    // The chain must keep moving after a failed step, but the failure is a
+    // lost legacy write and is not allowed to vanish.
+    const current = this.legacyPending
+      .catch((error: unknown) => {
+        getLogger().warn(`memory: a legacy memento write failed: ${describeError(error)}`);
+      })
+      .then(work);
     this.legacyPending = current;
     return current;
   }

@@ -6,6 +6,8 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { isInsideRealPath, sameRealPath } from './paths';
 import { parseSkillManifest, type SkillEntry } from './discover';
+import { describeError } from '../util/describeError';
+import { getLogger } from '../util/logger';
 
 export interface LoadedSkill {
   entry: SkillEntry;
@@ -164,8 +166,14 @@ export async function loadSkill(entry: SkillEntry): Promise<LoadedSkill> {
       if (fs.statSync(realSub).isDirectory() && isInsideRealPath(root, realSub)) {
         walk(root, realSub, 1, out);
       }
-    } catch {
-      // The folder is optional; its absence says nothing.
+    } catch (error) {
+      // The folder is optional; its absence says nothing. Anything else means
+      // the skill folder is there and cannot be walked.
+      const code = (error as NodeJS.ErrnoException).code;
+      if (code !== 'ENOENT' && code !== 'ENOTDIR' && code !== 'ELOOP')
+        getLogger().warn(
+          `skill ${entry.name}: walking ${path.join(root, sub)} failed: ${describeError(error)}`,
+        );
     }
   }
   let hasConfigJson = false;

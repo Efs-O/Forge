@@ -3,6 +3,8 @@ import * as fs from 'fs/promises';
 import * as os from 'os';
 import * as path from 'path';
 import { isPathInside } from '../util/pathContainment';
+import { describeError } from '../util/describeError';
+import { getLogger } from '../util/logger';
 import type { VoiceAudioHandle } from './VoiceTypes';
 
 /** Owns and deletes an utterance’s temporary files on every terminal path.
@@ -63,8 +65,16 @@ export class VoiceOperation {
     if (this.disposed) return;
     this.disposed = true;
     await Promise.all(
-      this.owned.map((file) => fs.rm(file, { force: true }).catch(() => undefined)),
+      this.owned.map((file) =>
+        fs.rm(file, { force: true }).catch((error: unknown) => {
+          // `force` already covers a file that is gone; a real failure leaves
+          // the audio on disk, which is worth seeing.
+          getLogger().warn(`voice ${this.id}: could not delete ${file}: ${describeError(error)}`);
+        }),
+      ),
     );
-    await fs.rm(this.dir, { recursive: true, force: true }).catch(() => undefined);
+    await fs.rm(this.dir, { recursive: true, force: true }).catch((error: unknown) => {
+      getLogger().warn(`voice ${this.id}: could not delete ${this.dir}: ${describeError(error)}`);
+    });
   }
 }

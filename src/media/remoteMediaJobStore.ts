@@ -3,12 +3,21 @@
  */
 import * as fs from 'fs/promises';
 import * as path from 'path';
+import { z } from 'zod';
 import { writeFileAtomic } from '../util/atomicWrite';
 import {
   UserNotificationService,
   type FileDeliveryResult,
 } from '../sidebar/UserNotificationService';
-import type { RemoteMediaJobStatus, RemoteMediaTool } from './remoteMediaContract';
+import {
+  REMOTE_MEDIA_JOB_STATES,
+  REMOTE_MEDIA_TOOLS,
+  type RemoteMediaJobStatus,
+  type RemoteMediaTool,
+} from './remoteMediaContract';
+import { parseJson } from '../tools/jsonInput';
+import { describeError } from '../util/describeError';
+import { getLogger } from '../util/logger';
 
 export type JobState = RemoteMediaJobStatus['state'];
 export type JobFile = NonNullable<RemoteMediaJobStatus['files']>[number];
@@ -17,20 +26,30 @@ export type StoredFile = JobFile & { path: string };
 
 /** What `job.json` holds. `pid` + `started_at` are the dead-owner pair the
  *  sweep reads: a `queued` job whose owner window is gone can never start. */
-export interface JobRecord {
-  id: string;
-  tool: RemoteMediaTool;
-  client: string;
-  state: JobState;
-  pid: number;
-  started_at: number;
-  created_at: number;
-  ended_at?: number;
-  error?: string;
-  result?: string;
-  files?: StoredFile[];
-  inputs?: string[];
-}
+const jobRecordSchema = z.object({
+  id: z.string().min(1),
+  tool: z.enum(REMOTE_MEDIA_TOOLS),
+  client: z.string(),
+  state: z.enum(REMOTE_MEDIA_JOB_STATES),
+  pid: z.number(),
+  started_at: z.number(),
+  created_at: z.number(),
+  ended_at: z.number().optional(),
+  error: z.string().optional(),
+  result: z.string().optional(),
+  files: z
+    .array(
+      z.object({
+        name: z.string(),
+        bytes: z.number(),
+        kind: z.enum(['image', 'video', 'audio', 'text']),
+        path: z.string(),
+      }),
+    )
+    .optional(),
+  inputs: z.array(z.string()).optional(),
+});
+export type JobRecord = z.infer<typeof jobRecordSchema>;
 
 export const MIME_BY_EXTENSION: Readonly<Record<string, string>> = {
   '.png': 'image/png',
@@ -72,18 +91,28 @@ export function errText(error: unknown): string {
 
 /** Read one job's record; a missing or corrupt `job.json` reads as undefined. */
 export async function readRecord(dir: string): Promise<JobRecord | undefined> {
+  const file = path.join(dir, 'job.json');
   let text: string;
   try {
-    text = await fs.readFile(path.join(dir, 'job.json'), 'utf8');
-  } catch {
+    text = await fs.readFile(file, 'utf8');
+  } catch (error) {
+    // A job folder with no record yet is the normal case; anything else says
+    // the folder is there but unreadable, which is worth seeing.
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT')
+      getLogger().warn(`remote media: reading ${file} failed: ${describeError(error)}`);
     return undefined;
   }
-  try {
-    const parsed = JSON.parse(text) as JobRecord;
-    return typeof parsed.id === 'string' && typeof parsed.state === 'string' ? parsed : undefined;
-  } catch {
+  const parsed = parseJson(text);
+  if (!parsed.ok) {
+    getLogger().warn(`remote media: ${file} is not JSON: ${describeError(parsed.error)}`);
     return undefined;
   }
+  const checked = jobRecordSchema.safeParse(parsed.value);
+  if (!checked.success) {
+    getLogger().warn(`remote media: ${file} is not a job record: ${checked.error.message}`);
+    return undefined;
+  }
+  return checked.data;
 }
 
 /** `writeFileAtomic`, so a crash leaves the old record or the new one, never a

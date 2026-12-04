@@ -176,6 +176,8 @@ export async function renderPdfPages(
           }),
         );
     } finally {
+      // `withRenderBrowser` closes the browser itself, which closes every
+      // context with it; a context that will not close leaks nothing.
       await context.close().catch(() => undefined);
     }
   });

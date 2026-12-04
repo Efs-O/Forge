@@ -1,4 +1,6 @@
 import { createHash } from 'crypto';
+import { z } from 'zod';
+import { parseJsonValue } from '../tools/jsonInput';
 
 /** Defines a workspace memory's persisted record, frontmatter, filename, and derived description. */
 
@@ -54,9 +56,9 @@ export function parseMemory(fileName: string, content: string): StoredMemory {
     let value = field[2]!;
     if (value.startsWith('"')) {
       try {
-        const parsed: unknown = JSON.parse(value);
-        if (typeof parsed !== 'string') throw new Error('not a string');
-        value = parsed;
+        const checked = z.string().safeParse(parseJsonValue(value));
+        if (!checked.success) throw new Error('not a string');
+        value = checked.data;
       } catch {
         throw new Error(`invalid ${field[1]} value`);
       }

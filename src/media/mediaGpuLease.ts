@@ -3,6 +3,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { randomBytes } from 'crypto';
 import { lookupWindowsProcess } from '../backend/sdServerOwnerRecord';
+import { parseJsonValue } from '../tools/jsonInput';
 
 export interface MediaGpuLeaseRecord {
   pid: number;
@@ -307,7 +308,7 @@ async function readLease(leasePath: string): Promise<MediaGpuLeaseRecord> {
   }
   let parsed: unknown;
   try {
-    parsed = JSON.parse(raw);
+    parsed = parseJsonValue(raw);
   } catch {
     throw new Error(`Malformed media GPU lease JSON at "${leasePath}"; inspect it manually.`);
   }
@@ -317,6 +318,11 @@ async function readLease(leasePath: string): Promise<MediaGpuLeaseRecord> {
   return parsed;
 }
 
+/**
+ * The lease shape, checked by hand rather than by a schema: it already rejects
+ * a `started_at` the sweep cannot parse and a non-positive pid, which a field
+ * schema would need refinements for. Reused as it stands rather than doubled.
+ */
 function isLeaseRecord(value: unknown): value is MediaGpuLeaseRecord {
   if (typeof value !== 'object' || value === null) return false;
   const row = value as Record<string, unknown>;

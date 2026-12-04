@@ -306,8 +306,11 @@ export class RemoteMediaJobs implements RemoteMediaPort {
         // so it is left out rather than shadowing the first.
         if (stored.some((entry) => entry.name === name)) continue;
         stored.push({ name, bytes: stat.size, kind: kindOf(name), path: inside });
-      } catch {
+      } catch (error) {
         // A file the tool stopped writing is not listed, so it stays unservable.
+        const code = (error as NodeJS.ErrnoException).code;
+        if (code !== 'ENOENT' && code !== 'EACCES' && code !== 'EPERM')
+          log.warn(`remote media job ${job.id}: stat of ${absolute} failed: ${errText(error)}`);
       }
     }
     return stored;

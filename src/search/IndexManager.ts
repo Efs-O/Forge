@@ -9,7 +9,11 @@ import { buildChunkSeeds } from './chunking';
 import { cosineSimilarity } from './semanticMath';
 import { DEFAULT_PROMPT_STYLE, type EmbeddingPromptStyle } from './embeddingPrompts';
 import { DEFAULT_EMBEDDING_WINDOW } from './embeddingBudget';
+import { SEARCH_INDEX_VERSION, searchIndexFileSchema } from './types';
 import type { SearchChunk, SearchHit, SearchIndexFile, SearchResultSummary } from './types';
+import { parseJson } from '../tools/jsonInput';
+import { describeError } from '../util/describeError';
+import { getLogger } from '../util/logger';
 
 // Bump to 6: file metadata enables searches to detect edits made outside VS Code.
 // Bump to 5: the fit pass now measures the FORMATTED text with the server's
@@ -19,7 +23,7 @@ import type { SearchChunk, SearchHit, SearchIndexFile, SearchResultSummary } fro
 // ran — the recurring "input too large" 500. Chunk boundaries change and a
 // one-time rebuild is required. (v4 measured the formatted text with the
 // estimate; v3 added the char-split fallback for over-long single lines.)
-const INDEX_VERSION = 6;
+const INDEX_VERSION = SEARCH_INDEX_VERSION;
 const DEFAULT_INCLUDE_GLOBS = ['**/*'];
 const DEFAULT_EXCLUDE_GLOBS = [
   '**/node_modules/**',
@@ -369,14 +373,34 @@ export class IndexManager {
   }
 
   private async loadIndex(): Promise<SearchIndexFile | null> {
+    let raw: string;
     try {
-      const raw = await fs.readFile(this.indexPath(), 'utf8');
-      const parsed = JSON.parse(raw) as SearchIndexFile;
-      if (!this.isCompatibleIndex(parsed)) return null;
-      return parsed;
-    } catch {
+      raw = await fs.readFile(this.indexPath(), 'utf8');
+    } catch (error) {
+      // No index file yet is the normal first-run case; anything else means the
+      // file is there and unreadable, which is worth seeing before rebuilding.
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT')
+        getLogger().warn(
+          `search: reading index ${this.indexPath()} failed: ${describeError(error)}`,
+        );
       return null;
     }
+    const parsed = parseJson(raw);
+    if (!parsed.ok) {
+      getLogger().warn(
+        `search: index ${this.indexPath()} is not JSON and will be rebuilt: ${describeError(parsed.error)}`,
+      );
+      return null;
+    }
+    const checked = searchIndexFileSchema.safeParse(parsed.value);
+    if (!checked.success) {
+      getLogger().warn(
+        `search: index ${this.indexPath()} is unreadable and will be rebuilt: ${checked.error.message}`,
+      );
+      return null;
+    }
+    if (!this.isCompatibleIndex(checked.data)) return null;
+    return checked.data;
   }
 
   private async saveIndex(): Promise<void> {

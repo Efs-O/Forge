@@ -31,6 +31,8 @@ export async function printHtmlToPdf(
         if (abortSignal?.aborted) throw new Error('export_document: cancelled during printing.');
         return Buffer.from(pdf);
       } finally {
+        // `withRenderBrowser` closes the browser itself, which closes every
+        // context with it; a context that will not close leaks nothing.
         await context.close().catch(() => undefined);
       }
     },
