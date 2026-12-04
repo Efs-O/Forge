@@ -1,82 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-
-interface AppModule {
-  initialState: {
-    messagesById: Record<
-      string,
-      Array<{ role: string; content: string; toolName?: string; toolResult?: string }>
-    >;
-    streamingIds: Set<string>;
-    generatingIds: Set<string>;
-    models: string[];
-    activeModel: string | null;
-    backendReady: boolean;
-    checkpointPendingIds: Set<string>;
-    sessionHydrated: boolean;
-    tabs: unknown[];
-    history: unknown[];
-    activeConversationId: string;
-    clankerByConversationId: Map<string, boolean>;
-    activityView: 'grouped' | 'compact' | 'full';
-    thinkingDisplay: 'preview' | 'open' | 'collapsed';
-  };
-  reducer: (
-    state: AppModule['initialState'],
-    action:
-      | { type: 'MODELS'; names: string[]; active: string | null }
-      | { type: 'GENERATION_STARTED'; convId?: string }
-      | { type: 'CHECKPOINT_READY'; convId?: string }
-      | { type: 'CHECKPOINT_DISMISSED'; convId?: string }
-      | { type: 'TOOL_ACTIVITY'; toolName: string; detail?: string; convId?: string }
-      | {
-          type: 'TOOL_RESULT';
-          toolName: string;
-          label: string;
-          text: string;
-          totalChars: number;
-          filePath?: string;
-          isError?: boolean;
-          convId?: string;
-        }
-      | { type: 'USER_SEND'; text: string; convId?: string }
-      | { type: 'DONE'; convId?: string }
-      | { type: 'ERROR'; message: string; convId?: string }
-      | { type: 'READY'; convId?: string }
-      | { type: 'BACKEND_STARTING'; message: string; convId?: string }
-      | { type: 'BACKEND_DOWN'; message: string; convId?: string }
-      | { type: 'ACTIVITY_VIEW'; mode: 'grouped' | 'compact' | 'full' }
-      | { type: 'CLANKER_CHANGED'; enabled: boolean; conversationId: string }
-      | { type: 'THINKING_DISPLAY'; mode: 'preview' | 'open' | 'collapsed' }
-      | {
-          type: 'SESSION_SYNC';
-          activeId: string;
-          tabs: Array<{
-            id: string;
-            title: string;
-            createdAt: number;
-            updatedAt: number;
-            messageCount: number;
-            active_model?: string;
-            streaming?: boolean;
-            clanker?: boolean;
-          }>;
-          history: Array<{
-            id: string;
-            title: string;
-            createdAt: number;
-            updatedAt: number;
-            messageCount: number;
-            active_model?: string;
-          }>;
-          messagesById: Record<
-            string,
-            Array<{ role: 'user' | 'assistant'; content: string; reasoning?: string }>
-          >;
-        },
-  ) => AppModule['initialState'];
-  selectCheckpointPending: (state: AppModule['initialState']) => boolean;
-  selectClankerActive: (state: AppModule['initialState']) => boolean;
-}
+type AppModule = typeof import('../../webview-ui/src/reducer');
 
 let appModule: AppModule;
 
@@ -95,7 +18,7 @@ beforeAll(async () => {
     setState: () => undefined,
   });
 
-  appModule = (await import('../../webview-ui/src/reducer')) as AppModule;
+  appModule = await import('../../webview-ui/src/reducer');
 });
 
 describe('webview App reducer', () => {
@@ -178,6 +101,7 @@ describe('webview App reducer', () => {
         },
       ],
       history: [],
+      archived: [],
       messagesById: { 'tab-1': [{ role: 'user', content: 'continue' }] },
     });
 
@@ -200,6 +124,7 @@ describe('webview App reducer', () => {
         },
       ],
       history: [],
+      archived: [],
       messagesById: {},
     });
 
@@ -220,16 +145,19 @@ describe('webview App reducer', () => {
         },
       ],
       history: [],
+      archived: [],
       messagesById: {},
     });
     expect(off.clankerByConversationId.has('tab-1')).toBe(false);
   });
 
   it('adds a queued prompt to its original conversation rather than the active tab', () => {
-    const state = {
+    const state: AppModule['initialState'] = {
       ...appModule.initialState,
       activeConversationId: 'tab-2',
-      messagesById: { 'tab-1': [{ role: 'assistant', content: 'Working…' }] },
+      messagesById: {
+        'tab-1': [{ id: 'working', role: 'assistant', content: 'Working…' }],
+      },
     };
 
     const queued = appModule.reducer(state, {
@@ -269,7 +197,7 @@ describe('webview App reducer', () => {
   it('keeps the model selector empty when restoring tabs', () => {
     const withNoActiveModel = appModule.reducer(appModule.initialState, {
       type: 'MODELS',
-      names: ['qwen', 'gemma'],
+      models: [{ name: 'qwen', provider: 'local' }, { name: 'gemma', provider: 'local' }],
       active: null,
     });
 
@@ -287,6 +215,7 @@ describe('webview App reducer', () => {
         },
       ],
       history: [],
+      archived: [],
       messagesById: {
         'tab-1': [{ role: 'user', content: 'hello' }],
       },
@@ -302,6 +231,7 @@ describe('webview App reducer', () => {
       activeId: 'tab-1',
       tabs: [],
       history: [],
+      archived: [],
       messagesById: { 'tab-1': [{ role: 'user', content: 'hello' }] },
     });
     const failed = appModule.reducer(hydrated, {
@@ -314,6 +244,7 @@ describe('webview App reducer', () => {
       activeId: 'tab-1',
       tabs: [],
       history: [],
+      archived: [],
       messagesById: { 'tab-1': [{ role: 'user', content: 'hello' }] },
     });
 

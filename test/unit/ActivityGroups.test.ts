@@ -19,7 +19,7 @@ function message(id: string, role: AppMessage['role'], content = '', extra: Part
 
 function step(id: string, rounds: AppMessage[][] = [[message(`${id}-tool`, 'tool', 'call', {
   toolName: 'edit_file', toolResultTotal: 1,
-})]], overrides: Partial<ActivityStep> = {}): Row {
+})]], overrides: Partial<ActivityStep> = {}): Extract<Row, { kind: 'step' }> {
   return { kind: 'step', step: { attempts: attempts(...rounds), diffs: [], ...overrides } };
 }
 
@@ -96,7 +96,7 @@ describe('summarizeGroup', () => {
   });
 
   it('summarizes one-file and several-file edits using diffStats', () => {
-    const hunks = [{ lines: [
+    const hunks = [{ oldStart: 0, newStart: 0, lines: [
       { kind: 'added' as const, text: 'new' },
       { kind: 'added' as const, text: 'also new' },
       { kind: 'removed' as const, text: 'old' },
@@ -127,10 +127,10 @@ describe('summarizeGroup', () => {
       kind: 'step',
       step: { attempts: attempts([message('tool', 'tool', 'write')]), diffs: [
         message('w', 'diff', '.forge/tmp/invaders.html', {
-          diffIsNew: true, diffHunks: [{ lines: lines('added', 494) }],
+          diffIsNew: true, diffHunks: [{ oldStart: 0, newStart: 0, lines: lines('added', 494) }],
         }),
         message('e', 'diff', '.forge/tmp/invaders.html', {
-          diffHunks: [{ lines: [...lines('removed', 3), ...lines('added', 2)] }],
+          diffHunks: [{ oldStart: 0, newStart: 0, lines: [...lines('removed', 3), ...lines('added', 2)] }],
         }),
       ] },
     }]);

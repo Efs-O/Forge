@@ -116,7 +116,7 @@ describe('SidebarPromptRouter.deliverChatMessage', () => {
       await expect(delivery).resolves.toEqual({ kind: 'turn' });
       expect(unattendedConversations.has('target')).toBe(true);
       expect(unattendedConversations.jobMeta('target')).toEqual(senderMark);
-      settle({ kind: 'completed' });
+      settle({ kind: 'completed', finalText: '' });
       await vi.waitFor(() => expect(unattendedConversations.has('target')).toBe(false));
       expect(unattendedConversations.jobMeta('target')).toBeUndefined();
     } finally {
@@ -141,7 +141,7 @@ describe('SidebarPromptRouter.deliverChatMessage', () => {
       await expect(delivery).resolves.toEqual({ kind: 'turn' });
       expect(unattendedConversations.has('new-chat')).toBe(true);
       expect(unattendedConversations.jobMeta('new-chat')).toEqual(senderMark);
-      settle({ kind: 'completed' });
+      settle({ kind: 'completed', finalText: '' });
       await vi.waitFor(() => expect(unattendedConversations.has('new-chat')).toBe(false));
       expect(unattendedConversations.jobMeta('new-chat')).toBeUndefined();
     } finally {
@@ -152,7 +152,7 @@ describe('SidebarPromptRouter.deliverChatMessage', () => {
   it('does not mark an idle recipient for an attended sender', async () => {
     const send = vi.fn<Send>((request) => {
       request.onAdmitted?.();
-      return Promise.resolve<ForgeRequestOutcome>({ kind: 'completed' });
+      return Promise.resolve<ForgeRequestOutcome>({ kind: 'completed', finalText: '' });
     });
     const { router } = makeRouter(false, send);
     await expect(router.deliverChatMessage('hello', 'target')).resolves.toEqual({ kind: 'turn' });
@@ -208,7 +208,7 @@ describe('SidebarPromptRouter.deliverChatMessage', () => {
     try {
       const delivery = router.deliverChatMessage('hello', 'target', false, { job: senderMark });
       await expect(delivery).resolves.toEqual({ kind: 'turn' });
-      settle({ kind: 'completed' });
+      settle({ kind: 'completed', finalText: '' });
       await Promise.resolve();
       expect(unattendedConversations.has('target')).toBe(true);
       expect(unattendedConversations.jobMeta('target')).toEqual(ownMeta);

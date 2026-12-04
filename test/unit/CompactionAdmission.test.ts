@@ -26,9 +26,7 @@ function conv(): ConversationRuntime {
     messages: [],
     createdAt: 0,
     updatedAt: 0,
-    archived: false,
-    active_model: null,
-  } as ConversationRuntime;
+  };
 }
 
 function pipeline(

@@ -13,7 +13,6 @@ import { execFileSync } from 'node:child_process';
 import * as fs from 'fs';
 import * as path from 'path';
 import { beforeAll, describe, expect, it } from 'vitest';
-// @ts-expect-error -- the standalone catalog is a plain ESM script
 import { extractToolAuditSnapshot } from '../../scripts/tool-audit-catalog.mjs';
 
 const repoRoot = path.resolve(__dirname, '..', '..');

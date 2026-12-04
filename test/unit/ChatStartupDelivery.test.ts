@@ -45,7 +45,7 @@ function harness(busy = false, provider: ModelConfig['provider'] = 'llama.cpp') 
     updatedAt: 0,
   } as unknown as ConversationRuntime;
   const model = { name: 'maya', provider } as ModelConfig;
-  const posted: HostToWebview[] = [];
+  const posted: Array<HostToWebview & { conversationId?: string }> = [];
   const startup = deferred<BackendTurnLease>();
   const response = deferred<{
     finalText: string;

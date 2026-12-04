@@ -362,6 +362,7 @@ describe('compaction summary section repair', () => {
       conversationId: 'repair-fit-test',
       runPrompt: async (text, _conversationId, options) => {
         prompts.push(text);
+        if (options.outputTokens === undefined) throw new Error('expected an output token limit');
         caps.push(options.outputTokens);
         calls += 1;
         return calls === 1

@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { SlashCommandHandler, type SlashCommandDeps } from '../../src/sidebar/SlashCommandHandler';
 import type { HostToWebview } from '../../src/sidebar/messageBridge';
 import type { ConversationRuntime } from '../../src/sidebar/conversation/sessionTypes';
@@ -24,7 +24,9 @@ describe('Clanker status delivery', () => {
         const expectedNotice = on
           ? "\n> 💥 **Clanker Mode ON** — this chat only. Deny-listed destructive shell commands, Forge guard files, and sending data out after reading a secret still stop. `/clanker` again turns it off.\n"
           : '\n> 💥 **Clanker Mode OFF** — this chat is gated again. The approvals this chat earned are not revoked.\n';
-        expect(posted[0]?.message).toBe(expectedNotice);
+        const notice = posted[0];
+        if (notice?.type !== 'notice') throw new Error('expected Clanker notice');
+        expect(notice.message).toBe(expectedNotice);
         expect(posted).toEqual([
           expect.objectContaining({
             type: 'notice',
@@ -54,6 +56,7 @@ describe('Clanker status delivery', () => {
             messageCount: 1,
           })),
           history: [],
+          archived: [],
           messagesById: {
             target: [
               {

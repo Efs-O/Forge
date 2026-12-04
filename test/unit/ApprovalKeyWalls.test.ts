@@ -22,9 +22,9 @@ import { classifyShellCommand } from '../../src/tools/shellPolicy';
 import { makeShellTool } from '../../src/tools/shellTool';
 import { ownerOnlySetFor } from '../../src/tools/ownerPaths';
 import { applyOwnerOnlyWriteGuard } from '../../src/tools/ownerPathsWriteGuard';
-import { ToolRegistry } from '../../src/tools/ToolRegistry';
 import type { RegisteredTool } from '../../src/tools/ToolRegistry';
 import type { ForgeConfig } from '../../src/config/types';
+import type { ChatMessage } from '../../src/llm/types';
 import { approvalKeysFor, type ApprovalKeyContext } from '../../src/approval/approvalKey';
 import { allowForChat } from '../../src/approval/chatApprovalRules';
 import {
@@ -187,7 +187,7 @@ function buildDispatch(_rules: string[], shellPlatform: NodeJS.Platform = 'win32
     requestApproval,
     rows,
     run: async (name: string, args: Record<string, unknown>) => {
-      const messages: never[] = [];
+      const messages: ChatMessage[] = [];
       await dispatch.dispatch(
         [
           {
@@ -200,6 +200,14 @@ function buildDispatch(_rules: string[], shellPlatform: NodeJS.Platform = 'win32
           allowed: new Set(['read', 'write', 'delete', 'terminal', 'headless', 'fetch']),
           messages,
           convId: 'chat-1',
+          signal: undefined,
+          checkpoint: undefined,
+          budget: undefined,
+          recordFileDiff: undefined,
+          unavailableTools: new Map(),
+          setPlan: undefined,
+          tellArrived: undefined,
+          modelContext: undefined,
           // `internal` carries only `skipParallel`, `cachedApproval` and `effects`: the model
           // and conversation belong to the `modelContext` slot above, which this fixture
           // leaves unset, so the rules this harness still threads in never reach the rule

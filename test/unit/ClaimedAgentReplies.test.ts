@@ -6,11 +6,11 @@ import {
   AgentInbox,
   type BusTurnEnd,
   type InboxHost,
-  type InboxMessageOptions,
 } from '../../src/agentMesh/bus/agentInbox';
 import { forgeInboundPrompt } from '../../src/agentMesh/bus/busContent';
 import { readVerdictArtifact } from '../../src/agentMesh/state/verdictArtifact';
 import { makeAgentReplyLifecycle } from '../../src/agentMesh/links/agentReplyLifecycle';
+import type { SettlementTurn } from '../../src/agentMesh/links/agentReplyBatch';
 import { PendingAgentReplies } from '../../src/agentMesh/links/pendingAgentReplies';
 import type { AgentSenderMetadata } from '../../src/agentMesh/links/chatAgentLinks';
 import type { AskAgentRuntime } from '../../src/agentMesh/links/askAgentService';
@@ -68,13 +68,14 @@ function fakeHandlers(inbox: AgentInbox, emitHostActivity = vi.fn()) {
     inbox,
     getFacade: () => facade,
     replyLifecycle: {
-      onAgentTurnStarted: (options: InboxMessageOptions) => started(options),
-      onAgentTurnFinished: async (options: InboxMessageOptions, end: BusTurnEnd) => {
+      onAgentTurnStarted: (options) => started(options),
+      onAgentTurnFinished: async (options, end: BusTurnEnd) => {
         finished(options, end);
       },
-      onAgentTurnsFinished: async (turns: InboxMessageOptions[], end: BusTurnEnd) => {
+      onAgentTurnsFinished: async (turns: readonly SettlementTurn[], end: BusTurnEnd) => {
         await batched(turns, end);
       },
+      onConversationTurnFinished: async () => {},
     },
   });
   replyHandlers.push(handlers);
