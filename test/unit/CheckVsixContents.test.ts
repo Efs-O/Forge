@@ -40,6 +40,8 @@ const todaysFiles = [
   'resources/skills/video-clip/SKILL.md',
   'resources/skills/music-track/SKILL.md',
   'resources/agent-skills/forge-agent-bus/SKILL.md',
+  'resources/agent-skills/forge-board/SKILL.md',
+  'resources/agent-skills/forge-board/BOARD_PROTOCOL.md',
   'resources/tips/CODING_TIPS.md',
   'resources/instructions/FORGE.starter.md',
 ];

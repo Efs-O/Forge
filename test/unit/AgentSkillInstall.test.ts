@@ -338,3 +338,25 @@ describe('the CI-enforceable ledger row', () => {
     }
   });
 });
+
+describe('the shipped forge-board skill, installed from the real resources/', () => {
+  it('lands both of its Markdown files with the bus token filled', () => {
+    // `forge-board/SKILL.md` names the bus client by path, and `BOARD_PROTOCOL.md`
+    // is the file that SKILL.md tells an agent to read before it answers a round. An
+    // unfilled token ships a path no shell can run, and a helper the installer missed
+    // leaves that pointer at nothing, so both are read from the installed copies.
+    const results = installCliSkills(home, REPO_ROOT, BUS_DIR);
+    expect(results.some((result) => result.status === 'error')).toBe(false);
+    for (const file of ['SKILL.md', 'BOARD_PROTOCOL.md']) {
+      for (const target of targetsFor('forge-board')) {
+        expect(
+          read(path.join(target, file)),
+          `${file} still holds the token`,
+        ).not.toContain('__FORGE_BUS_DIR__');
+      }
+    }
+    expect(read(path.join(targetsFor('forge-board')[0], 'SKILL.md'))).toContain(
+      `${BUS_DIR}/forge.sh`,
+    );
+  });
+});
