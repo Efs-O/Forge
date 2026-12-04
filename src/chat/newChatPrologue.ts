@@ -1,4 +1,5 @@
 /** Serializes model selection, chat creation, and model pinning across chat-opening paths. */
+// serialising chain: model selection and chat creation run one at a time per host.
 let newChatPrologue: Promise<unknown> = Promise.resolve();
 
 /** Run `run` alone among the chat-opening prologues. A failed prologue (a chat

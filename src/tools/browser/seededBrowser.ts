@@ -180,6 +180,7 @@ async function persistSeed(
 }
 
 /** Once per process: remove crash-leftover throwaway profiles. */
+// once-flag: the throwaway-profile sweep runs once per host, whatever chats use it.
 let sweepDone = false;
 export function resetSeededBrowserSweepForTest(): void {
   sweepDone = false;

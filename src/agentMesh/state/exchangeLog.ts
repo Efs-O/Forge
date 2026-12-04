@@ -82,6 +82,7 @@ export function exchangeLogPaths(root: string): ExchangeLogPaths {
 // In-process queue (M1): one window never holds the lock twice at once.
 // ---------------------------------------------------------------------------
 
+// serialising chain: one host never holds the log lock twice at once, so writers queue.
 let inProcessQueue: Promise<unknown> = Promise.resolve();
 
 function enqueue<T>(task: () => Promise<T>): Promise<T> {

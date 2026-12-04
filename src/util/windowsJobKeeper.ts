@@ -97,9 +97,13 @@ const jobs = new Map<number, string>();
  *  event can no longer release the job, and the keeper still holds it, because
  *  closing it now would kill the parent `taskkill /T` is about to walk. */
 const stopping = new Map<number, string>();
+// Windows job keeper: one keeper process per host, shared by every chat's background jobs.
 let keeper: ChildProcess | undefined;
+// Windows job keeper: token counter for that one keeper process.
 let nextToken = 1;
+// Windows job keeper: events that one keeper process has already reported back.
 let reported = 0;
+// one-per-host: readiness belongs to the keeper process, not to any chat.
 /** Whether the current keeper has printed `ready`, which is the only way to
  *  know a job can be created right now. Reset with every keeper. */
 let keeperReady = false;
@@ -116,6 +120,7 @@ function keeperIdleMs(): number {
   const override = Number(process.env.FORGE_JOB_KEEPER_IDLE_MS);
   return Number.isFinite(override) && override > 0 ? override : KEEPER_IDLE_MS;
 }
+// Windows job keeper: idle timer that retires that one keeper process.
 let idleTimer: ReturnType<typeof setTimeout> | undefined;
 
 /** The keeper's reports are the only evidence a job was never created. */

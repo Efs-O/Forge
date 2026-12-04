@@ -6,6 +6,7 @@ export const LOCAL_HEADERS_TIMEOUT_MS = 30 * 60_000;
 /** Maximum idle interval between chunks in a local streaming response. */
 export const LOCAL_BODY_TIMEOUT_MS = 30 * 60_000;
 
+// shared resource: one HTTP keep-alive pool per host, so every local server call reuses it.
 let agent: Agent | undefined;
 
 /** fetch for local llama.cpp chat requests; one Agent is shared by all of them. */

@@ -132,6 +132,7 @@ function parseProcessStartMs(output: string): number | undefined {
  * lives, and on Windows each read spawns PowerShell — once per lock taken,
  * before this cache. Only a successful read is kept.
  */
+// machine-fact cache: this host's own start time, read once because each read spawns PowerShell.
 let ownStartMs: number | undefined;
 
 /** The calling host's own identity. `startedAt` is its OS start time. */

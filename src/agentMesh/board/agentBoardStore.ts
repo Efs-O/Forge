@@ -70,6 +70,7 @@ function parseEvent(line: string, file: string): AgentBoardEvent | undefined {
   return parsed.data as AgentBoardEvent;
 }
 
+// serialising chain: board writes run one at a time per host, whatever chat posts.
 let queue: Promise<unknown> = Promise.resolve();
 const caches = new Map<string, { mtimeMs: number; size: number; events: AgentBoardEvent[] }>();
 function enqueue<T>(task: () => Promise<T>): Promise<T> {

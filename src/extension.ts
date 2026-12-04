@@ -55,8 +55,10 @@ import { MemoryStore, memoryFolderFor, attachMemoryStore } from './memory/memory
 import { ExfilTaintStore } from './tools/exfilTaint';
 import { LazyToolGroupState } from './tools/lazyToolGroups';
 
+// composition-root handle: activate() builds it, deactivate() disposes it.
 let activeRemoteRuntime: RemoteRuntime | undefined;
 /** Kept for `deactivate()`, which closes the starter BEFORE `stopOnExit`. */
+// composition-root handle: activate() builds it, deactivate() disposes it.
 let activeTailnetServices: TailnetServicesWiring | undefined;
 
 export async function activate(context: vscode.ExtensionContext): Promise<void> {

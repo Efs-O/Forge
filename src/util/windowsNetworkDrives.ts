@@ -14,6 +14,7 @@ import { spawnSync } from 'child_process';
  * mappings without touching the hosts. A drive mapped after the first read is
  * not in the set and is real-pathed as before.
  */
+// machine-fact cache: this machine's mapped drive letters do not change while it runs.
 let cached: ReadonlySet<string> | undefined;
 
 /** The upper-case letters of every mapped drive in `net use` output, whatever its

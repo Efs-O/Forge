@@ -46,6 +46,7 @@ export interface AskAgentServiceOptions {
   maxConcurrent?: number;
 }
 
+// host-wide concurrency cap on running CLI asks, so two chats cannot both spawn one.
 let activeAsks = 0;
 const activeConversations = new Map<string, number>();
 

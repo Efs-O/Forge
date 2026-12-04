@@ -467,6 +467,7 @@ export class BrowserSessionManager {
  * factory and `extension.ts` `deactivate()` both reach for the same instance so
  * the browser is closed exactly once on window close. `vscode`-free.
  */
+// shared resource: one browser process per host, closed by deactivate().
 let singleton: BrowserSessionManager | null = null;
 export function getBrowserSessionManager(
   preApproved: readonly string[] = [],

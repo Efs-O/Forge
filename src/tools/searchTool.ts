@@ -23,7 +23,9 @@ const MAX_DUCKDUCKGO_HTML_BYTES = 1_000_000;
 const DUCKDUCKGO_PACING_MS = 1_000;
 const SEARCH_PROVIDERS = ['duckduckgo', 'tavily'] as const;
 
+// rate limit: DuckDuckGo is shared across chats, so one queue per host paces them all.
 let duckDuckGoQueue = Promise.resolve();
+// rate limit: when the last DuckDuckGo request left, shared across chats.
 let lastDuckDuckGoRequestAt = Number.NEGATIVE_INFINITY;
 
 export function makeWebSearchTool(

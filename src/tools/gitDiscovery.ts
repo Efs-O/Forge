@@ -126,6 +126,7 @@ interface ProbeFailure {
   detail: string;
 }
 
+// once-flag: the "no git CLI" notice is reported once per host, not once per chat.
 let cliUnavailableReported = false;
 
 /**

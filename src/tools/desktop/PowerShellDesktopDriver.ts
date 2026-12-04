@@ -442,6 +442,7 @@ export class PowerShellDesktopDriver implements DesktopDriver {
   }
 }
 
+// shared resource: one PowerShell host per host, disposed in deactivate().
 let singleton: PowerShellDesktopDriver | undefined;
 
 /** Extension-host singleton; receives live policy as a getter so the driver stays free of VS Code and config access while keeping one gate. */

@@ -25,6 +25,7 @@ interface ActiveExternalLifecycle {
   isBusy: (modelName: string) => boolean;
 }
 
+// composition-root handle: activation tracks it so deactivate() can stop the lifecycle.
 let activeExternalLifecycle: ActiveExternalLifecycle | undefined;
 
 /** Create the activation-scoped pool and acquire its shared-runtime lease. */

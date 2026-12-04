@@ -10,6 +10,7 @@ import { isJsonObject, parseJson, parseJsonValue } from '../tools/jsonInput';
 const TEMP_MAX_AGE_MS = 10 * 60_000;
 const PRUNE_INTERVAL_MS = 60_000;
 const log = getLogger();
+// one-per-host counter: the log correlation id for every dump this host writes.
 let sequence = 0;
 
 export function requestDumpsDirectory(): string {

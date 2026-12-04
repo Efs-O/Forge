@@ -13,6 +13,7 @@ const pendingDiagnostics = new Map<string, PendingDiagnosticsMark>();
 const reportedDiagnosticsUris = new Set<string>();
 const completedDiagnosticsChecks = new Set<string>();
 const timedOutDiagnosticsChecks = new Set<string>();
+// shared resource: one diagnostics subscription per host, taken when the first edit needs it.
 let pendingDiagnosticsSubscription: vscode.Disposable | undefined;
 
 /** The instant a Forge edit began waiting for its next diagnostics check. */

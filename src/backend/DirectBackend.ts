@@ -24,6 +24,7 @@ const log = getLogger();
  * channel removes the leak; the per-server banner below replaces the clear()
  * each backend used to do, which would now wipe another slot's output.
  */
+// shared resource: one llama-server output channel per host, disposed in deactivate().
 let sharedServerChannel: vscode.OutputChannel | undefined;
 
 function serverChannel(): vscode.OutputChannel {

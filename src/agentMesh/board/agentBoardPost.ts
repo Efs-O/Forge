@@ -8,6 +8,7 @@ const OWNER_WINDOW = 10 * 60_000;
 const CLI_TARGET = /^(claude|codex|copilot|antigravity):/u;
 const CHAT_TARGET = /^(?!owner$)(?!claude:|codex:|copilot:|antigravity:).+/u;
 const MIB = 1024 * 1024;
+// once-flag: the oversize-board warning is printed once per host, not once per chat.
 let sizeWarningSent = false;
 
 export interface AgentBoardPostInput {

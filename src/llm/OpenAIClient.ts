@@ -39,6 +39,7 @@ function isStreamFrame(value: unknown): value is StreamFrame {
   const choices = value['choices'];
   return choices === undefined || Array.isArray(choices);
 }
+// one-per-host counter: the log correlation id for every request this host makes.
 let requestSequence = 0;
 function requestTarget(baseUrl: string): string {
   try {

@@ -181,6 +181,8 @@ export function delayedWriteNote(report: DelayedWriteReport): string {
  * The Output log then shows whether contention stalls the host in practice,
  * which decides whether an async write is worth it.
  */
+// low-level log hook: every writer reaches it; threading a logger through each write
+// call is the several-call-sites context object CLAUDE.md § File Size Limit warns against.
 let contentionListener: ((message: string) => void) | undefined;
 
 export function setRenameContentionListener(
