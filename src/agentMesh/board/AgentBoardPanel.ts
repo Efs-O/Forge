@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
 import { busPaths } from '../bus/agentBus';
+import { MonitorPanel } from '../../monitor/MonitorPanel';
 import { closeAgentBoardThread, deliverGuardedBoardWake, postToAgentBoard } from './agentBoardPost';
 import { AgentBoardStore, agentBoardKey, type AgentBoardEvent } from './agentBoardStore';
 import { buildAgentBoardHtml } from './agentBoardPanelHtml';
@@ -32,6 +33,14 @@ export function agentBoardStoreFor(
 
 const owner: AgentBoardEvent['from'] = { kind: 'owner', id: 'owner', name: 'owner' };
 
+/** The column for the board: `intended`, or the next one when a visible Monitor sits there. */
+export function boardColumn(
+  intended: number,
+  monitor: { viewColumn?: number | undefined; visible: boolean } | undefined,
+): number {
+  return monitor?.visible && monitor.viewColumn === intended ? intended + 1 : intended;
+}
+
 export class AgentBoardPanel {
   static current: AgentBoardPanel | undefined;
   private readonly panel: vscode.WebviewPanel;
@@ -46,14 +55,18 @@ export class AgentBoardPanel {
     background: boolean,
   ) {
     this.store = options.getStore?.() ?? agentBoardStoreFor(options.workspaceRoot);
+    // An explicit column, not `ViewColumn.Beside`: `Beside` is relative to the
+    // active editor group, so it can name the Monitor's group and cover it —
+    // and a covered Monitor stops polling and drops its context. Opened because
+    // an agent started a thread: the group beside the active one, keyboard left
+    // where the owner was typing. Opened by hand: the active column. Either
+    // way, one step right when a visible Monitor sits in that column.
+    const active = vscode.window.tabGroups.activeTabGroup.viewColumn ?? 1;
+    const intended = background ? active + 1 : active;
     this.panel = vscode.window.createWebviewPanel(
       'forge.agentBoard',
       'Forge: Agent Board',
-      // Opened because an agent started a thread: beside the editor, keyboard
-      // left where the owner was typing. Opened by hand: the active column.
-      background
-        ? { viewColumn: vscode.ViewColumn.Beside, preserveFocus: true }
-        : vscode.ViewColumn.Active,
+      { viewColumn: boardColumn(intended, MonitorPanel.placement()), preserveFocus: background },
       {
         enableScripts: true,
         retainContextWhenHidden: true,
@@ -79,8 +92,17 @@ export class AgentBoardPanel {
   ): AgentBoardPanel {
     const background = show?.background === true;
     if (AgentBoardPanel.current) {
-      // A new thread brings the panel to the front of its own column, without focus.
-      AgentBoardPanel.current.panel.reveal(undefined, background);
+      // A new thread brings the panel to the front of its own column, without
+      // focus — unless a visible Monitor sits in it, in which case the board
+      // moves one column right rather than covering the Monitor. A board the
+      // owner dragged onto the Monitor's group is only moved by a new thread.
+      const monitor = MonitorPanel.placement();
+      const col = AgentBoardPanel.current.panel.viewColumn;
+      if (monitor?.visible && col !== undefined && col === monitor.viewColumn) {
+        AgentBoardPanel.current.panel.reveal(boardColumn(col, monitor), background);
+      } else {
+        AgentBoardPanel.current.panel.reveal(undefined, background);
+      }
       return AgentBoardPanel.current;
     }
     const panel = new AgentBoardPanel(options, context, background);

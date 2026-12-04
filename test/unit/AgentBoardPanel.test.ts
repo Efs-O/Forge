@@ -6,6 +6,7 @@ import type * as vscode from 'vscode';
 import {
   AgentBoardPanel,
   AGENT_BOARD_READ_ONLY_MESSAGE,
+  boardColumn,
 } from '../../src/agentMesh/board/AgentBoardPanel';
 import { AgentBoardStore } from '../../src/agentMesh/board/agentBoardStore';
 import type { AgentBoardPanelToHost } from '../../src/agentMesh/board/AgentBoardPanelMessages';
@@ -25,12 +26,33 @@ const mocks = vi.hoisted(() => {
     reveal: vi.fn(),
     dispose: vi.fn(),
     onDidDispose: vi.fn(),
+    /** The column the panel sits in, set per test; `undefined` before layout. */
+    viewColumn: 1 as number | undefined,
   };
-  return { webview, panel, createWebviewPanel: vi.fn(() => panel) };
+  return {
+    webview,
+    panel,
+    createWebviewPanel: vi.fn(() => panel),
+    /** `window.tabGroups.activeTabGroup.viewColumn`, set per test. */
+    activeViewColumn: 1 as number | undefined,
+    /** What `MonitorPanel.placement()` answers, set per test. */
+    monitorPlacement: undefined as
+      | { viewColumn?: number | undefined; visible: boolean }
+      | undefined,
+  };
 });
 
 vi.mock('vscode', () => ({
-  window: { createWebviewPanel: mocks.createWebviewPanel },
+  window: {
+    createWebviewPanel: mocks.createWebviewPanel,
+    tabGroups: {
+      activeTabGroup: {
+        get viewColumn() {
+          return mocks.activeViewColumn;
+        },
+      },
+    },
+  },
   ViewColumn: { Active: 1 },
   Uri: {
     joinPath: vi.fn((...parts: unknown[]) => ({
@@ -46,6 +68,12 @@ vi.mock('vscode', () => ({
   },
 }));
 
+vi.mock('../../src/monitor/MonitorPanel', () => ({
+  MonitorPanel: {
+    placement: () => mocks.monitorPlacement,
+  },
+}));
+
 let tempRoot: string;
 let store: AgentBoardStore;
 let receive!: (message: AgentBoardPanelToHost) => Promise<void>;
@@ -55,7 +83,7 @@ let subscriptions: Array<{ dispose(): void }>;
 let busEnabled: boolean;
 let chats: Array<{ id: string; title: string; archived: boolean }>;
 
-function createPanel(): AgentBoardPanel {
+function createPanel(show?: { background?: boolean }): AgentBoardPanel {
   return AgentBoardPanel.createOrShow(
     {
       extensionUri: { fsPath: '/extension', toString: () => '/extension' } as vscode.Uri,
@@ -71,6 +99,7 @@ function createPanel(): AgentBoardPanel {
       } as unknown as SidebarProvider,
     },
     context,
+    show,
   );
 }
 
@@ -79,6 +108,10 @@ const send = async (message: AgentBoardPanelToHost): Promise<void> => await rece
 describe('AgentBoardPanel', () => {
   beforeEach(() => {
     mocks.createWebviewPanel.mockClear();
+    mocks.panel.reveal.mockClear();
+    mocks.panel.viewColumn = 1;
+    mocks.activeViewColumn = 1;
+    mocks.monitorPlacement = undefined;
     mocks.webview.postMessage.mockClear();
     mocks.webview.onDidReceiveMessage.mockImplementation(
       async (handler: (message: AgentBoardPanelToHost) => Promise<void>) => {
@@ -116,6 +149,93 @@ describe('AgentBoardPanel', () => {
     expect(second).toBe(first);
     expect(mocks.createWebviewPanel).toHaveBeenCalledTimes(1);
     expect(mocks.panel.reveal).toHaveBeenCalledTimes(1);
+  });
+
+  it('creates the board in column 1 when there is no editor group', () => {
+    mocks.activeViewColumn = undefined;
+    createPanel();
+    expect(mocks.createWebviewPanel).toHaveBeenCalledWith(
+      'forge.agentBoard',
+      'Forge: Agent Board',
+      { viewColumn: 1, preserveFocus: false },
+      expect.anything(),
+    );
+  });
+
+  it('opens an agent-started board in the group beside the active one', () => {
+    mocks.activeViewColumn = 1;
+    mocks.monitorPlacement = undefined;
+    createPanel({ background: true });
+    expect(mocks.createWebviewPanel).toHaveBeenCalledWith(
+      'forge.agentBoard',
+      'Forge: Agent Board',
+      { viewColumn: 2, preserveFocus: true },
+      expect.anything(),
+    );
+  });
+
+  it('pushes an agent-started board past a Monitor visible in that beside column', () => {
+    mocks.activeViewColumn = 1;
+    mocks.monitorPlacement = { viewColumn: 2, visible: true };
+    createPanel({ background: true });
+    expect(mocks.createWebviewPanel).toHaveBeenCalledWith(
+      'forge.agentBoard',
+      'Forge: Agent Board',
+      { viewColumn: 3, preserveFocus: true },
+      expect.anything(),
+    );
+  });
+
+  it('opens an agent-started board in column 3 when the active group is 2', () => {
+    mocks.activeViewColumn = 2;
+    mocks.monitorPlacement = { viewColumn: 1, visible: true };
+    createPanel({ background: true });
+    expect(mocks.createWebviewPanel).toHaveBeenCalledWith(
+      'forge.agentBoard',
+      'Forge: Agent Board',
+      { viewColumn: 3, preserveFocus: true },
+      expect.anything(),
+    );
+  });
+
+  it('opens a board by hand past a Monitor visible in the active column', () => {
+    mocks.activeViewColumn = 1;
+    mocks.monitorPlacement = { viewColumn: 1, visible: true };
+    createPanel();
+    expect(mocks.createWebviewPanel).toHaveBeenCalledWith(
+      'forge.agentBoard',
+      'Forge: Agent Board',
+      { viewColumn: 2, preserveFocus: false },
+      expect.anything(),
+    );
+  });
+
+  it('opens a board by hand in the active column when the visible Monitor sits elsewhere', () => {
+    mocks.activeViewColumn = 2;
+    mocks.monitorPlacement = { viewColumn: 1, visible: true };
+    createPanel();
+    expect(mocks.createWebviewPanel).toHaveBeenCalledWith(
+      'forge.agentBoard',
+      'Forge: Agent Board',
+      { viewColumn: 2, preserveFocus: false },
+      expect.anything(),
+    );
+  });
+
+  it('reveals a new thread past the Monitor when the board sits on it', () => {
+    createPanel();
+    mocks.panel.viewColumn = 1;
+    mocks.monitorPlacement = { viewColumn: 1, visible: true };
+    createPanel({ background: true });
+    expect(mocks.panel.reveal).toHaveBeenCalledWith(2, true);
+  });
+
+  it('reveals a new thread in place when the visible Monitor is in another column', () => {
+    createPanel();
+    mocks.panel.viewColumn = 2;
+    mocks.monitorPlacement = { viewColumn: 1, visible: true };
+    createPanel({ background: true });
+    expect(mocks.panel.reveal).toHaveBeenCalledWith(undefined, true);
   });
 
   it('records a new thread and owner post with owner sender kind', async () => {
@@ -225,5 +345,27 @@ describe('AgentBoardPanel', () => {
       type: 'error',
       message: AGENT_BOARD_READ_ONLY_MESSAGE,
     });
+  });
+});
+
+describe('boardColumn', () => {
+  it('moves the board one column right when a visible Monitor sits in the intended column', () => {
+    expect(boardColumn(1, { viewColumn: 1, visible: true })).toBe(2);
+  });
+
+  it('keeps the intended column when the Monitor there is hidden', () => {
+    expect(boardColumn(1, { viewColumn: 1, visible: false })).toBe(1);
+  });
+
+  it('keeps the intended column when the visible Monitor sits in another column', () => {
+    expect(boardColumn(2, { viewColumn: 1, visible: true })).toBe(2);
+  });
+
+  it('keeps the intended column when no Monitor is open', () => {
+    expect(boardColumn(1, undefined)).toBe(1);
+  });
+
+  it('keeps the intended column when the Monitor panel has no column yet', () => {
+    expect(boardColumn(1, { viewColumn: undefined, visible: true })).toBe(1);
   });
 });

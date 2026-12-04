@@ -69,6 +69,18 @@ export class MonitorPanel implements vscode.Disposable {
     return instance;
   }
 
+  /**
+   * Where the Monitor sits, when one is open: its column (unset before the
+   * first layout), and whether it is on screen. Read-only, for surfaces that
+   * must not open on top of it — a hidden Monitor costs nothing, a covered one
+   * stops polling and drops its context.
+   */
+  static placement(): { viewColumn: vscode.ViewColumn | undefined; visible: boolean } | undefined {
+    const current = MonitorPanel.current;
+    if (!current) return undefined;
+    return { viewColumn: current.panel.viewColumn, visible: current.panel.visible };
+  }
+
   private post(message: MonitorHostToPanel): void {
     void this.panel.webview.postMessage(message);
   }
