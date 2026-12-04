@@ -50,7 +50,12 @@ import { makeBranchTool, makeStageTool, makeCommitTool, makeRestoreFileTool } fr
 import { makeSearchCodebaseTool } from './semanticSearchTool';
 import type { IndexManager } from '../search/IndexManager';
 import type { JobStore } from '../jobs/JobStore';
-import type { ForgeHostFacade } from '../sidebar/ForgeHostFacade';
+import type {
+  HostActivity,
+  HostConversations,
+  HostContext,
+  HostSending,
+} from '../sidebar/hostFacadeRoles';
 import { makeApplyLineEditsTool } from './structuredEditTool';
 import { ownerOnlySetFor, type OwnerOnlySet } from './ownerPaths';
 import { applyOwnerOnlyWriteGuard } from './ownerPathsWriteGuard';
@@ -111,7 +116,9 @@ export interface RegisterAllToolsOptions {
   jobs?:
     | {
         store: JobStore;
-        hostFacade: () => ForgeHostFacade | undefined;
+        hostFacade: () =>
+          | (HostConversations & HostSending & HostContext & HostActivity)
+          | undefined;
         /** The active config.yaml, for the owner-only guard below and
          *  `manage_jobs`' CLI-agent allowance. */
         configPath?: string | undefined;

@@ -23,7 +23,7 @@
  */
 
 import type { ForgeConfig } from '../config/types';
-import type { ForgeHostFacade } from '../sidebar/ForgeHostFacade';
+import type { HostActivity } from '../sidebar/hostFacadeRoles';
 import type { IBackendPool } from '../backend/poolTypes';
 import type { ExfilTaintStore } from './exfilTaint';
 import {
@@ -105,7 +105,7 @@ export function newChatApproval(input: {
  * would then have to answer for itself.
  */
 export function senderModelOf(
-  facade: Pick<ForgeHostFacade, 'status'> | undefined,
+  facade: Pick<HostActivity, 'status'> | undefined,
   conversationId: string | undefined,
 ): string | undefined {
   if (!facade || !conversationId) return undefined;

@@ -13,7 +13,7 @@
  * pair, so a refunded send cannot be refunded by one action and not the other.
  */
 
-import type { ForgeHostFacade } from '../sidebar/ForgeHostFacade';
+import type { HostActivity, HostConversations, HostContext } from '../sidebar/hostFacadeRoles';
 import type { UnattendedJobMeta } from '../chat/unattendedConversations';
 import { logger } from '../util/logger';
 import type { ChatMessageDelivery } from '../sidebar/backgroundExitNotice';
@@ -71,18 +71,16 @@ export interface MessageChatActionSidebar {
    *  and `recentExchanges` for `view`. Each is addressed by chat id, so none of
    *  them moves the active tab out from under the chat that is asking. */
   getHostFacade(): Pick<
-    ForgeHostFacade,
-    | 'status'
-    | 'emitHostActivity'
+    HostConversations,
     | 'chatCapBlockers'
     | 'createConversation'
     | 'setConversationModel'
     | 'applyAutoTitle'
     | 'recentExchanges'
     | 'getConversation'
-    | 'clankerMode'
-    | 'showConversationNotice'
-  >;
+  > &
+    Pick<HostContext, 'clankerMode'> &
+    Pick<HostActivity, 'status' | 'emitHostActivity' | 'showConversationNotice'>;
   deliverChatMessage(
     text: string,
     conversationId: string,
@@ -333,7 +331,7 @@ export function formatDeliveryResult(
  *  would reach the caller as a failed send. Shared because a local action and a
  *  peer action draw the same line in the sender's own transcript. */
 export function emitPromptActivity(
-  facade: Pick<ForgeHostFacade, 'emitHostActivity'> | undefined,
+  facade: Pick<HostActivity, 'emitHostActivity'> | undefined,
   conversationId: string,
   text: string,
 ): void {
