@@ -155,6 +155,7 @@ describe('SdServerRegistry lifecycle (ledger row 1)', () => {
     const second = registry.handles().get('qwen-local');
     expect(second).not.toBe(first);
     await vi.waitFor(() => expect(kill).toHaveBeenCalledTimes(1));
+    if (!first) throw new Error('qwen-local handle missing before teardown check');
     expect(first.startApproval()).toBeUndefined();
     registry.dispose();
   });

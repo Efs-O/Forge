@@ -108,14 +108,6 @@ async function settle(): Promise<void> {
   for (let index = 0; index < 40; index++) await Promise.resolve();
 }
 
-async function waitFor(predicate: () => boolean, message: string): Promise<void> {
-  for (let index = 0; index < 80; index++) {
-    if (predicate()) return;
-    await Promise.resolve();
-  }
-  throw new Error(message);
-}
-
 function persisted(conversation: ConversationRuntime): ConversationPersisted {
   return runtimeToPersisted(sidebar([conversation])).conversations[0]!;
 }

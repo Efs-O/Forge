@@ -228,7 +228,7 @@ describe('session log forensics', () => {
       messages,
       getToolDefinitions: () =>
         [{ type: 'function', function: { name: scenario.toolName } }] as never,
-      dispatchToolCalls: async (calls, currentMessages) => {
+      dispatchToolCalls: async (calls: ToolCall[], currentMessages: ChatMessage[]) => {
         for (const call of calls) {
           currentMessages.push({
             role: 'tool',

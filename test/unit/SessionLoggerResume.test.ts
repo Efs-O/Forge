@@ -98,7 +98,7 @@ describe('SessionLogger resumes where the last run stopped', () => {
           return undefined;
         }
       })
-      .filter((row) => row !== undefined && row['role'] !== undefined);
+      .filter((row): row is Record<string, unknown> => row !== undefined && row['role'] !== undefined);
     expect(logged).toHaveLength(8);
     expect(logged.map((r) => r['content'])).toEqual(next.map((m) => m.content));
   });

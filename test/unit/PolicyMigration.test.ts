@@ -269,7 +269,6 @@ describe('Forge: Move security settings to policy.yaml', () => {
     // file's own content and not about one file disagreeing with the other.
     fs.writeFileSync(policyPath, '# what the owner wrote by hand last week\nmodel_hosts:\n  - 198.51.100.7\n', 'utf8');
     const configBefore = read(configPath);
-    const policyBefore = read(policyPath);
     expect(() => runPolicyMigration(configPath, { policyPath, now: NOW })).toThrow(
       /already exists with different content/,
     );
