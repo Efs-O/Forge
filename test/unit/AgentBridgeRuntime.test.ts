@@ -70,7 +70,7 @@ function fixture(target: 'forge' | 'codex' = 'forge') {
       order.push('marker');
       markers.set(chat, marker);
     },
-    send: vi.fn(async (_chat, _text, options) => {
+    send: vi.fn<BridgeNativeHooks['send']>(async (_chat, _text, options) => {
       order.push('send');
       options.onStarted?.();
       return { kind: 'completed', finalText: 'answer' };
@@ -105,7 +105,7 @@ describe('bridge adapters preserve actual native/CLI authority and startup seams
     await expect(
       runtime.preflight({ ...f.request, conversation_id: randomUUID() }),
     ).rejects.toThrow('bridge-owned');
-    f.native.send = vi.fn(async () => ({ kind: 'failed', error: 'Multi is serving another chat' }));
+    f.native.send = vi.fn<BridgeNativeHooks['send']>(async () => ({ kind: 'failed', error: 'Multi is serving another chat' }));
     expect((await runtime.execute(f.record, f.execution)).outcome).toBe('failed');
     expect(f.execution.admission).not.toHaveBeenCalled();
     expect(f.native.recordFailure).toHaveBeenCalledWith(

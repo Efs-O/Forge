@@ -11,6 +11,8 @@ import { TemplateEngine } from '../../src/llm/TemplateEngine';
 import { registerAllTools } from '../../src/tools/registerAllTools';
 import { ALL_TOOL_PERMISSIONS, ToolRegistry } from '../../src/tools/ToolRegistry';
 import type { ToolDefinition } from '../../src/llm/types';
+import { exfilTaintTestStore, lazyToolGroupTestState } from '../support/stateStores';
+import { testConfig } from '../support/configFixture';
 
 /**
  * Lane 5 phase 5.3 (docs/plans/V1_FINISH_PLAN.md): the delegation rules reach a
@@ -74,12 +76,10 @@ const def = (name: string): ToolDefinition => ({
 const ALL_PERMISSIONS = new Set(ALL_TOOL_PERMISSIONS);
 
 function configWith(overrides: Partial<ForgeConfig>): ForgeConfig {
-  return {
-    active_model: 'm',
-    llama_server: { binary: 'llama-server' },
+  return testConfig({
     models: [{ name: 'm', provider: 'ollama', endpoint: 'http://127.0.0.1:11434' }],
     ...overrides,
-  } as ForgeConfig;
+  });
 }
 
 /** The real registration path, so the flag is measured against real predicates. */
@@ -89,9 +89,12 @@ function registryWith(config: ForgeConfig): ToolRegistry {
   const secrets = { get: async () => undefined };
   const indexManager = { search: async () => [], isEnabled: () => true };
   registerAllTools(registry, {
+    exfilTaint: exfilTaintTestStore,
+    lazyToolGroups: lazyToolGroupTestState,
     workspaceState: workspaceState as unknown as vscode.Memento,
     secrets: secrets as unknown as vscode.SecretStorage,
     indexManager: indexManager as unknown as IndexManager,
+    searchConfig: undefined,
     questions: new UserQuestionService(),
     notifications: new UserNotificationService(),
     getConfig: () => config,
@@ -142,7 +145,10 @@ describe('hasDelegationTools', () => {
     expect(localOnly).not.toContain('ask_agent');
     expect(hasDelegationTools(localOnly.map(def))).toBe(true);
     // The agent bus on with nothing local: ask_agent alone is enough.
-    const busOnly = advertised(configWith({ agent_bus: { enabled: true }, models: [] }));
+    const busOnly = advertised(configWith({
+      agent_bus: { enabled: true, claude_cli: '', codex_cli: '', copilot_cli: '', copilot_model: '', antigravity_cli: '' },
+      models: [],
+    }));
     expect(busOnly).toContain('ask_agent');
     expect(hasDelegationTools(busOnly.map(def))).toBe(true);
     // Neither retired name is registered any more, so no config advertises it.

@@ -4,6 +4,7 @@ import type { ChildProcess } from 'child_process';
 import { spawn } from 'child_process';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { CompatibilityCallToolResultSchema, type RequestMeta } from '@modelcontextprotocol/sdk/types.js';
 import { describe, expect, it, vi } from 'vitest';
 import {
   callerIdentity,
@@ -17,7 +18,7 @@ type FakeResult = { code?: number; stdout?: string; stderr?: string; hold?: bool
 
 async function mcpHarness(
   answer: (args: readonly string[]) => FakeResult,
-  identity: { env?: NodeJS.ProcessEnv; meta?: unknown } = {},
+  identity: { env?: NodeJS.ProcessEnv; meta?: RequestMeta } = {},
   sleep?: (ms: number, signal: AbortSignal) => Promise<void>,
 ) {
   const children: ChildProcess[] = [];
@@ -35,8 +36,10 @@ async function mcpHarness(
     const response = answer(args);
     if (!response.hold) {
       setImmediate(() => {
-        child.stdout?.end(response.stdout ?? '');
-        child.stderr?.end(response.stderr ?? '');
+        child.stdout?.push(response.stdout ?? '');
+        child.stdout?.push(null);
+        child.stderr?.push(response.stderr ?? '');
+        child.stderr?.push(null);
         child.emit('close', response.code ?? 0);
       });
     }
@@ -55,14 +58,31 @@ async function mcpHarness(
   const call = (name: string, args: Record<string, unknown>, signal?: AbortSignal) =>
     client.callTool(
       { name, arguments: args, ...(identity.meta !== undefined ? { _meta: identity.meta } : {}) },
-      undefined,
+      CompatibilityCallToolResultSchema,
       signal ? { signal } : {},
     );
   return { call, children, close: async () => { close(); await client.close(); await server.close(); } };
 }
 
-function resultTextFromMcp(result: { content: Array<{ type: string; text?: string }> }): string {
-  return result.content.map((item) => item.text ?? '').join('\n');
+function resultTextFromMcp(result: unknown): string {
+  if (
+    typeof result !== 'object' ||
+    result === null ||
+    !('content' in result) ||
+    !Array.isArray(result.content)
+  ) throw new Error('MCP tool result content was not an array.');
+  const textBlocks: string[] = [];
+  for (const item of result.content) {
+    if (
+      typeof item === 'object' &&
+      item !== null &&
+      'type' in item &&
+      item.type === 'text' &&
+      'text' in item &&
+      typeof item.text === 'string'
+    ) textBlocks.push(item.text);
+  }
+  return textBlocks.join('\n');
 }
 
 describe('Forge mesh MCP tool protocol', () => {

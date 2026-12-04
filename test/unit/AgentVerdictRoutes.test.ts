@@ -44,7 +44,7 @@ describe('authenticated full-verdict routes', () => {
     routes = new AgentRoutes({
       paths: () => paths,
       token: TOKEN,
-      inbox: { accept: () => undefined, cancel: () => 0 },
+      inbox: { accept: () => undefined, cancel: () => 0, release: () => false },
       validateFrom: (from) =>
         from === 'codex' || from === 'claude'
           ? { ok: true }
@@ -234,7 +234,7 @@ describe('a waiting answer beside a verdict read or ack', () => {
     routes = new AgentRoutes({
       paths: () => paths,
       token: TOKEN,
-      inbox: { accept: () => undefined, cancel: () => 0 },
+      inbox: { accept: () => undefined, cancel: () => 0, release: () => false },
       waitingVerdicts: waitingFor,
     });
     server = http.createServer((req, res) => void routes.handle(req, res));

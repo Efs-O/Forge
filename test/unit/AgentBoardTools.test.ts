@@ -11,15 +11,29 @@ import {
   postToAgentBoard,
 } from '../../src/agentMesh/board/agentBoardPost';
 import { readPage, renderWaitPage } from '../../src/agentMesh/board/agentBoardRead';
+import { testConfig } from '../support/configFixture';
+import type { ToolHandlerContext } from '../../src/tools/ToolRegistry';
 
 const roots: string[] = [];
+function boardConfig(enabled: boolean) {
+  return testConfig({
+    agent_bus: {
+      enabled,
+      claude_cli: 'claude',
+      codex_cli: 'codex',
+      copilot_cli: 'copilot',
+      copilot_model: 'default',
+      antigravity_cli: 'agy',
+    },
+  });
+}
 function make() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-board-tools-'));
   roots.push(root);
   const store = new AgentBoardStore({ root, board: 'repo', now: () => 1_700_000_000_000 });
   const tools = makeAgentBoardTools({
     getStore: async () => store,
-    getConfig: () => ({ agent_bus: { enabled: true } }),
+    getConfig: () => boardConfig(true),
   });
   return { store, post: tools[0]!, read: tools[1]! };
 }
@@ -136,7 +150,7 @@ describe('agent board tools', () => {
     const limited = await read.handler({ thread: 't' }, {
       outputLimits: { resultPageChars: 220 },
     } as never);
-    expect(limited.length).toBeLessThanOrEqual(220);
+    expect(typeof limited === 'string' ? limited.length : limited.text.length).toBeLessThanOrEqual(220);
   });
 
   it('pins the exact skipped-range line, forward cursor, cut marker and footer', async () => {
@@ -356,7 +370,7 @@ describe('agent board tools', () => {
         to: `chat-${i}`,
         ts: now,
       });
-    const wake = vi.fn(async () => 'woken');
+    const wake = vi.fn<(target: string, text: string) => Promise<string>>(async () => 'woken');
     const [first, second] = await Promise.all(
       ['a', 'b'].map((id) =>
         postToAgentBoard(
@@ -432,12 +446,12 @@ describe('agent board tools', () => {
     } as never);
     expect(page).toContain('[1]');
     expect(page).toContain('posts ');
-    expect(page.length).toBeLessThanOrEqual(600);
+    expect(typeof page === 'string' ? page.length : page.text.length).toBeLessThanOrEqual(600);
     const cut = await read.handler({ thread: 'pages', since_seq: 0 }, {
       outputLimits: { resultPageChars: 280 },
     } as never);
     expect(cut).toContain('more after seq 1');
-    expect(cut.length).toBeLessThanOrEqual(280);
+    expect(typeof cut === 'string' ? cut.length : cut.text.length).toBeLessThanOrEqual(280);
   });
 
   it('stores the twenty-first wake without waking and rate-limits owner notices', async () => {
@@ -451,11 +465,13 @@ describe('agent board tools', () => {
         `${JSON.stringify({ seq, eventId: `wake-${seq}`, ts: now, board: 'repo', threadId: 'wakes', from: { kind: 'owner', id: 'owner', name: 'owner' }, kind: seq === 1 ? 'start' : 'post', ...(seq === 1 ? { title: 'Wakes' } : {}), body: 'x', to: `chat-${seq % 2 ? 'A' : 'B'}` })}\n`,
       );
     }
-    const wake = vi.fn(async () => 'should not run');
+    const wake = vi.fn<(target: string, text: string, context: ToolHandlerContext | undefined) => Promise<string>>(
+      async () => 'should not run',
+    );
     const notifyOwner = vi.fn(async () => ({ kind: 'queued' as const }));
     const [post] = makeAgentBoardTools({
       getStore: async () => store,
-      getConfig: () => ({ agent_bus: { enabled: true } }),
+      getConfig: () => boardConfig(true),
       wake,
       notifyOwner,
     });
@@ -480,10 +496,10 @@ describe('agent board tools', () => {
 
   it('uses the live chat title in the exact wake text', async () => {
     const { store } = make();
-    const wake = vi.fn(async () => 'woken');
+    const wake = vi.fn<(target: string, text: string, context: ToolHandlerContext | undefined) => Promise<string>>(async () => 'woken');
     const [tool] = makeAgentBoardTools({
       getStore: async () => store,
-      getConfig: () => ({ agent_bus: { enabled: true } }),
+      getConfig: () => boardConfig(true),
       getChatTitle: () => 'Research chat',
       wake,
     });
@@ -506,7 +522,7 @@ describe('agent board tools', () => {
     const notifyOwner = vi.fn(async () => ({ kind: 'queued' as const }));
     const [post] = makeAgentBoardTools({
       getStore: async () => store,
-      getConfig: () => ({ agent_bus: { enabled: true } }),
+      getConfig: () => boardConfig(true),
       notifyOwner,
     });
     await post!.handler({ title: 'Large', body: 'x' }, { conversationId: 'sender' } as never);
@@ -525,7 +541,7 @@ describe('agent board tools', () => {
     const store = new AgentBoardStore({ root, board: 'repo' });
     const [post, read] = makeAgentBoardTools({
       getStore: async () => store,
-      getConfig: () => ({ agent_bus: { enabled: false } }),
+      getConfig: () => boardConfig(false),
     });
     expect(post?.advertise?.()).toBe(false);
     expect(read?.advertise?.()).toBe(false);

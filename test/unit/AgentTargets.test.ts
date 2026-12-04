@@ -289,8 +289,8 @@ describe('the one hand-off list', () => {
     const solo = { active_model: 'solo', models: [{ name: 'solo' }] } as unknown as ForgeConfig;
     expect(hasHandoffTargets(solo)).toBe(false);
     expect(hasHandoffTargets({ ...solo, models: [...solo.models, { name: 'second' }] })).toBe(true);
-    expect(hasHandoffTargets({ ...solo, agent_bus: { enabled: true } })).toBe(true);
-    expect(hasHandoffTargets({ ...solo, agent_bridge: { enabled: true } })).toBe(true);
+    expect(hasHandoffTargets({ ...solo, agent_bus: { enabled: true, claude_cli: '', codex_cli: '', copilot_cli: '', copilot_model: '', antigravity_cli: '' } })).toBe(true);
+    expect(hasHandoffTargets({ ...solo, agent_bridge: { enabled: true, port: 1, expose: [], allow_unrestricted_cli: false, max_hops: 1 } })).toBe(true);
     // A `provider: 'cli'` entry is not a model, and a CLI agent is reachable
     // only through the bus: with the bus off it names nothing, so it must not
     // make the list advertise.
@@ -304,7 +304,7 @@ describe('the one hand-off list', () => {
 
   it('prints only names message_chat action:new model: accepts', async () => {
     const result = JSON.parse(await list(handoffConfig));
-    const names: string[] = [result.current_model.name, ...result.models.map((m) => m.name)];
+    const names: string[] = [result.current_model.name, ...result.models.map((m: { name: string }) => m.name)];
     expect(names).toEqual(['strata-coder', 'inkling-mini', 'glm-cloud']);
     for (const name of names) expect(resolvesToConfiguredModel(handoffConfig, name)).toBe(name);
   });
@@ -329,9 +329,9 @@ function setup() {
   } as unknown as ConversationRuntime;
   const runtime: AskAgentRuntime = {
     isLive: vi.fn(async () => true),
-    openPanel: vi.fn(async () => 'opened'),
-    sendLive: vi.fn(async () => ({ status: 'completed', finalText: 'live reply' })),
-    runHeadless: vi.fn(async (options) => {
+    openPanel: vi.fn<AskAgentRuntime['openPanel']>(async () => 'opened'),
+    sendLive: vi.fn<AskAgentRuntime['sendLive']>(async () => ({ status: 'completed', finalText: 'live reply' })),
+    runHeadless: vi.fn<AskAgentRuntime['runHeadless']>(async (options) => {
       options.onSessionId('actual-session');
       return { status: 'completed', finalText: 'task reply' };
     }),
@@ -340,7 +340,7 @@ function setup() {
   const handler = makeAskAgentHandler({
     getConfig: () => config,
     runtime,
-    getLinkConfig: () => ({ open_panel: 'never', panel_live_timeout_ms: 2 }),
+    getLinkConfig: () => ({ open_panel: 'never', panel_live_timeout_ms: 2, codex_liveness_timeout_ms: 2 }),
   });
   const context = {
     conversation,

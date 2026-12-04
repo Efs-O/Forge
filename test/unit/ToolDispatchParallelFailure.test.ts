@@ -1,6 +1,7 @@
+import { toolDispatchRoundContext } from '../support/toolDispatchRoundContext';
 import { createTestToolRegistry } from '../support/testToolRegistry';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ToolDispatch } from '../../src/sidebar/toolDispatch/ToolDispatch';
+import { ToolDispatch, type ToolDispatchDeps } from '../../src/sidebar/toolDispatch/ToolDispatch';
 import {
   commitBufferedToolDispatchEffects,
   createBufferedToolDispatchEffects,
@@ -80,8 +81,8 @@ describe('ToolDispatch parallel read failure handling', () => {
   let toolRegistry: ToolRegistry;
   let failureTracker: ToolFailureTracker;
   let trackerUpdates: string[];
-  let post: ReturnType<typeof vi.fn>;
-  let requestApproval: ReturnType<typeof vi.fn>;
+  let post: ReturnType<typeof vi.fn<ToolDispatchDeps['post']>>;
+  let requestApproval: ReturnType<typeof vi.fn<ToolDispatchDeps['requestApproval']>>;
   let dispatch: ToolDispatch;
   let messages: ChatMessage[];
 
@@ -95,8 +96,8 @@ describe('ToolDispatch parallel read failure handling', () => {
       reset: vi.fn((id?: string) => trackerUpdates.push(`reset:${id ?? ''}`)),
       shouldStrip: vi.fn().mockReturnValue(false),
     } as unknown as ToolFailureTracker;
-    post = vi.fn();
-    requestApproval = vi.fn().mockResolvedValue('approved');
+    post = vi.fn<ToolDispatchDeps['post']>();
+    requestApproval = vi.fn<ToolDispatchDeps['requestApproval']>().mockResolvedValue('approved');
     dispatch = new ToolDispatch({
       toolRegistry,
       checkpoints: {
@@ -144,7 +145,7 @@ describe('ToolDispatch parallel read failure handling', () => {
         makeToolCall('grep_search', { query: 'failure' }, 'failure'),
       ],
       {
-        allowed,
+        ...toolDispatchRoundContext(allowed),
         messages,
         convId: 'failure-order',
       },
@@ -171,7 +172,7 @@ describe('ToolDispatch parallel read failure handling', () => {
     );
     toolRegistry.register(readTool('list_directory', async () => 'entries'));
     const context: ToolDispatchRoundContext = {
-      allowed,
+      ...toolDispatchRoundContext(allowed),
       convId: 'final-drain',
       signal: undefined,
       checkpoint: undefined,

@@ -60,7 +60,6 @@ function session(confirmedSessionId?: string): CodexAppServerSession {
     cliName: 'codex',
     executable: process.execPath,
     argsPrefix: [fixture],
-    access: 'full',
     cwd: process.cwd(),
     ...(confirmedSessionId ? { confirmedSessionId } : {}),
   });
@@ -124,7 +123,6 @@ describe('CodexAppServerSession', () => {
       cliName: 'codex',
       executable: process.execPath,
       argsPrefix: [fixture, 'NEVER_ANSWER_INITIALIZE'],
-      access: 'full',
       cwd: process.cwd(),
     });
     const controller = new AbortController();
@@ -169,7 +167,6 @@ describe('CodexAppServerSession', () => {
       cliName: 'codex',
       executable: process.execPath,
       argsPrefix: [fixture, 'REQUIRE_FORGE_RESUME_MODEL', 'REQUIRE_FORGE_RESUME_EFFORT'],
-      access: 'full',
       cwd: process.cwd(),
       confirmedSessionId: 'persisted-thread',
       model: 'gpt-6-luna',
@@ -187,7 +184,6 @@ describe('CodexAppServerSession', () => {
       cliName: 'codex',
       executable: process.execPath,
       argsPrefix: [fixture, 'REQUIRE_FORGE_RESUME_BARE'],
-      access: 'full',
       cwd: process.cwd(),
       confirmedSessionId: 'persisted-thread',
     });
@@ -264,7 +260,7 @@ describe('CodexAppServerSession start and process failures', () => {
 
   it('reports a missing executable as a start failure, never as write EPIPE', async () => {
     const session = missingProgramSession();
-    const failure = await session.send('probe').catch((error) => error as Error);
+    const failure = await session.send('probe').then(() => { throw new Error('Expected operation to reject'); }, (error: unknown) => { if (error instanceof Error) return error; throw new Error('Expected rejection to contain an Error'); });
     expect(failure).toBeInstanceOf(Error);
     expect(failure.message).toContain("Couldn't start Codex");
     expect(failure.message).toContain('ENOENT');
@@ -313,7 +309,7 @@ describe('CodexAppServerSession start and process failures', () => {
       argsPrefix: [fixture],
       cwd: process.cwd(),
     });
-    const failure = await session.send('probe').catch((error) => error as Error);
+    const failure = await session.send('probe').then(() => { throw new Error('Expected operation to reject'); }, (error: unknown) => { if (error instanceof Error) return error; throw new Error('Expected rejection to contain an Error'); });
     expect(failure.message).toContain('exited with code 1');
     expect(logged.warn).toHaveLength(1);
     expect(logged.warn[0]).toContain('code=1');

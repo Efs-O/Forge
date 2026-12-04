@@ -13,9 +13,10 @@ import { JobStore } from '../../src/jobs/JobStore';
 import { unattendedConversations } from '../../src/chat/unattendedConversations';
 import { makeManageJobsTool } from '../../src/tools/jobTools';
 import type { ForgeConfig } from '../../src/config/types';
+import { testConfig } from '../support/configFixture';
 
 function makeConfig(allow: boolean): ForgeConfig {
-  return {
+  return testConfig({
     active_model: 'qwen',
     llama_server: {},
     models: [
@@ -23,7 +24,7 @@ function makeConfig(allow: boolean): ForgeConfig {
       { name: 'claude-code', provider: 'cli', cli: 'claude' },
     ],
     jobs: { enabled: true, allowed_hosts: [], max_concurrent: 1, allow_cli_agents: allow },
-  } as ForgeConfig;
+  });
 }
 
 const createArgs = (model?: string): Record<string, unknown> => ({

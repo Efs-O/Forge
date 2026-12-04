@@ -722,6 +722,7 @@ describe('routes', () => {
           { position: accepted.length, id: `m${accepted.length}` }
         ),
         cancel: () => 0,
+        release: () => false,
       },
       token: TOKEN,
       configuredModels: () => ['alpha', 'beta'],
@@ -902,6 +903,7 @@ describe('routes', () => {
           { position: 1, id: 'm1' }
         ),
         cancel: () => 0,
+        release: () => false,
       },
       token: TOKEN,
       resolveChatTarget: (_from, selection) => ({
@@ -1157,7 +1159,7 @@ describe('routes', () => {
   it('names the chat a full inbox left behind, so the owner can find it', async () => {
     routes = new AgentRoutes({
       paths: () => paths,
-      inbox: { accept: () => undefined, cancel: () => 0 },
+      inbox: { accept: () => undefined, cancel: () => 0, release: () => false },
       token: TOKEN,
       chatCapBlockers: () => [],
       openBusChat: async () => ({ ok: true, id: 'worker-3', title: 'Codex: go' }),
@@ -2954,6 +2956,7 @@ describe.skipIf(!TEST_BASH)('forge.sh against the routes', () => {
           return { position: 1, id: 'm-agent' };
         },
         cancel: () => 0,
+        release: () => false,
       },
       token: TOKEN,
       pendingReplies: pending,
@@ -3003,7 +3006,7 @@ describe.skipIf(!TEST_BASH)('forge.sh against the routes', () => {
     const agentRelays: [string, string, string][] = [];
     routes = new AgentRoutes({
       paths: () => paths,
-      inbox: { accept: () => ({ position: 1, id: 'm1' }), cancel: () => 0 },
+      inbox: { accept: () => ({ position: 1, id: 'm1' }), cancel: () => 0, release: () => false },
       token: TOKEN,
       relayAgent: async (sender, to, text) => (
         agentRelays.push([sender.kind, to, text]),
@@ -3103,6 +3106,7 @@ describe.skipIf(!TEST_BASH)('forge.sh against the routes', () => {
           { position: delivered.length, id: `m${delivered.length}` }
         ),
         cancel: () => 0,
+        release: () => false,
       },
       token: TOKEN,
       resolveChatTarget: (_from, selection) => ({

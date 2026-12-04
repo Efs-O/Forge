@@ -81,7 +81,7 @@ describe('AgentBoardPanel', () => {
     mocks.createWebviewPanel.mockClear();
     mocks.webview.postMessage.mockClear();
     mocks.webview.onDidReceiveMessage.mockImplementation(
-      (handler: (message: AgentBoardPanelToHost) => void) => {
+      async (handler: (message: AgentBoardPanelToHost) => Promise<void>) => {
         receive = handler;
       },
     );

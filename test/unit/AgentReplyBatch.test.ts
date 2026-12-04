@@ -60,6 +60,7 @@ function linkFor(sessionId: string): AgentLink {
     kind: 'claude',
     sessionId,
     cwd: WORKSPACE,
+    title: 'Linked session',
     linkedAt: 1,
     lastUsedAt: 1,
     origin: 'first-inbound',
@@ -70,7 +71,7 @@ interface FixtureOptions {
   /** Whether the linked session answers live. */
   live?: boolean;
   /** Replace the live transport, e.g. to read verdicts from inside the send. */
-  sendLive?: AskAgentRuntime['sendLive'];
+  sendLive?: ReturnType<typeof vi.fn<AskAgentRuntime['sendLive']>>;
   /** Which session a chat's link names, per chat. */
   sessionsForChat?: Record<string, string>;
   isOwnerAlive?: (pid: number) => boolean;
@@ -89,7 +90,7 @@ function fixture(root: string, options: FixtureOptions = {}) {
     [CHAT_B]: otherSender.sessionId,
   };
   const sendLive =
-    options.sendLive ?? vi.fn(async () => ({ status: 'completed' as const, finalText: '' }));
+    options.sendLive ?? vi.fn<AskAgentRuntime['sendLive']>(async () => ({ status: 'completed', finalText: '' }));
   const runtime = {
     isLive: vi.fn(async () => options.live ?? true),
     sendLive,
@@ -314,11 +315,11 @@ describe('batch settlement of claimed inbound replies', () => {
     const root = tempRoot('read-inside-send');
     const reads: string[] = [];
     const state = fixture(root, {
-      sendLive: vi.fn(async (_kind, _link, text) => {
+      sendLive: vi.fn<AskAgentRuntime['sendLive']>(async (_kind, _link, text) => {
         for (const line of text.split('\n').slice(1, -2))
           reads.push(readVerdictArtifact(verdictPaths(root), line, 'claude', sender.sessionId));
         return { status: 'completed' as const, finalText: '' };
-      }) as unknown as AskAgentRuntime['sendLive'],
+      }),
     });
     const records = await accept(root, state.pending, 3);
 
@@ -457,11 +458,11 @@ describe('batch settlement of claimed inbound replies', () => {
   it('retains every answer when the live send fails, and lists them as waiting', async () => {
     const root = tempRoot('send-fails');
     const state = fixture(root, {
-      sendLive: vi.fn(async () => ({
+      sendLive: vi.fn<AskAgentRuntime['sendLive']>(async () => ({
         status: 'failed' as const,
         finalText: '',
         error: 'the session refused',
-      })) as unknown as AskAgentRuntime['sendLive'],
+      })),
     });
     const records = await accept(root, state.pending, 2);
 

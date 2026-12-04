@@ -90,7 +90,9 @@ describe('the admission waiter', () => {
 
   it('settles every terminal non-success that never admitted, and never a completion', () => {
     const receipts: unknown[] = [];
-    const settle = (receipt: unknown): void => receipts.push(receipt);
+    const settle = (receipt: unknown): void => {
+      receipts.push(receipt);
+    };
 
     settleAdmissionFailure(settle, { kind: 'failed', error: 'Multi is serving another chat' });
     settleAdmissionFailure(settle, { kind: 'completed' });

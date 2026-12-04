@@ -1,3 +1,4 @@
+import { toolDispatchRoundContext } from '../support/toolDispatchRoundContext';
 import { createTestToolRegistry } from '../support/testToolRegistry';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -116,7 +117,7 @@ async function run(
   modelContext?: ToolDispatchModelContext,
 ): Promise<void> {
   await harness.dispatch.dispatch(calls, {
-    allowed,
+    ...toolDispatchRoundContext(allowed),
     messages: harness.messages,
     convId,
     signal,
@@ -281,7 +282,7 @@ describe('ToolDispatch parallel web fetches', () => {
 
     await run(
       harness,
-      hosts.map((host, index) => call('web_fetch', { url: `https://${host}/` }, host[0]!)),
+      hosts.map((host) => call('web_fetch', { url: `https://${host}/` }, host[0]!)),
     );
 
     expect(maxActive).toBe(3);
@@ -334,7 +335,7 @@ describe('ToolDispatch parallel web fetches', () => {
       },
       ['a.example.test', 'b.example.test'],
     );
-    registerSimpleTool(harness, 'read_file', async () => {
+    registerSimpleTool(harness, 'read_file', 'read', async () => {
       events.push('read:start');
       await pause(40);
       events.push('read:end');

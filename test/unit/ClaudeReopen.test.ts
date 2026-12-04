@@ -3,10 +3,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CLAUDE_REOPEN_KEY, consumeClaudeReopen } from '../../src/agentMesh/bus/claudeReopen';
 
 const SESSION_ID = '8635a8e0-0b34-4fd7-a12a-3f9a6a800000';
+type ReopenState = Parameters<typeof consumeClaudeReopen>[0];
 
 function makeState(value: unknown) {
   let stored = value;
-  const get = vi.fn((_key: string) => stored);
+  const get: ReopenState['get'] = <T>(_key: string): T | undefined => stored as T | undefined;
   const update = vi.fn(async (_key: string, next: unknown) => {
     stored = next;
   });
@@ -85,8 +86,8 @@ describe('consumeClaudeReopen', () => {
   it('clears the key before opening', async () => {
     let stored: unknown = { sessionId: SESSION_ID, expiresAt: Date.now() + 60_000 };
     const order: string[] = [];
-    const state = {
-      get: vi.fn((_key: string) => stored),
+    const state: ReopenState = {
+      get: <T>(_key: string): T | undefined => stored as T | undefined,
       update: vi.fn(async (_key: string, next: unknown) => {
       order.push('clear');
         stored = next;

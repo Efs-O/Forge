@@ -340,7 +340,7 @@ describe('CliAgentSession start and process failures', () => {
       'Node.js not found, needed to run claude. Install Node ' +
         "(winget install OpenJS.NodeJS.LTS), or set `cli` to the CLI's own executable.",
     );
-    const failure = await session.send('probe').catch((error) => error as Error);
+    const failure = await session.send('probe').then(() => { throw new Error('Expected operation to reject'); }, (error: unknown) => { if (error instanceof Error) return error; throw new Error('Expected rejection to contain an Error'); });
     expect(failure).toBeInstanceOf(CliAgentError);
     expect(failure.message).toContain('Node.js not found');
     expect(failure.message).not.toContain('EPIPE');

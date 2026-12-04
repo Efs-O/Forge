@@ -316,7 +316,6 @@ describe('the routes a production window registers', () => {
               ? links[kind]
               : undefined,
     askAgent,
-    showConversationNotice: vi.fn(),
     contextBudget: () => ({ used: 1_000, max: 8_000 }),
     routeInboundAgent: async (sender: { kind: string; sessionId: string }) => ({
       conversationId: 'c1',
@@ -383,7 +382,7 @@ describe('the routes a production window registers', () => {
   }
 
   async function call(
-    verb: string,
+    _verb: string,
     request: (typeof ROUTE_FOR_VERB)[string],
   ): Promise<{ status: number; body: Record<string, unknown> }> {
     const headers: Record<string, string> = { Authorization: `Bearer ${token}` };

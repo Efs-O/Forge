@@ -18,8 +18,10 @@ import { markerFor } from '../../src/agentMesh/bridge/agentBridgeRuntime';
 import {
   AgentBridgeWindowSurface,
   type WindowBridgeCore,
+  type WindowBridgeSurfaceOptions,
 } from '../../src/vscode/agentBridgeWindowSurface';
 import { discoverAgentTargets } from '../../src/agentMesh/links/agentTargets';
+import { testConfig } from '../support/configFixture';
 
 vi.mock('../../src/agentMesh/links/agentTargets', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../src/agentMesh/links/agentTargets')>();
@@ -102,7 +104,7 @@ describe('native follow-up to local unrestricted Codex: durable source custody',
       store,
       runtime: { preflight: async () => undefined, execute },
       assertActive: () => undefined,
-      reportError: (error) => {
+      reportError: (error: unknown) => {
         throw error;
       },
     });
@@ -131,10 +133,10 @@ describe('native follow-up to local unrestricted Codex: durable source custody',
       sender: { acknowledge: failedRemoteAck },
       client: {},
     } as unknown as WindowBridgeCore;
-    const options = {
+    const options: WindowBridgeSurfaceOptions = {
       core: () => core,
       sidebar,
-      getConfig: () => ({}),
+      getConfig: () => testConfig(),
       markers: new Map(),
       pendingLaunches: new Set(),
       refreshCustody: () => false,
@@ -155,9 +157,7 @@ describe('native follow-up to local unrestricted Codex: durable source custody',
       ],
       errors: [],
     });
-    const surface = new AgentBridgeWindowSurface(
-      options as ConstructorParameters<typeof AgentBridgeWindowSurface>[0],
-    );
+    const surface = new AgentBridgeWindowSurface(options);
     const target = JSON.parse(await surface.targets(chatId)).targets[0];
     const receipt = await surface.ask(chatId, {
       machine: 'laptop',
@@ -181,7 +181,7 @@ describe('native follow-up to local unrestricted Codex: durable source custody',
     const restored = new AgentBridgeWindowSurface({
       ...options,
       core: () => restoredCore,
-    } as ConstructorParameters<typeof AgentBridgeWindowSurface>[0]);
+    });
     restored.resume(restoredCore);
     await vi.waitFor(() =>
       expect(conversation.bridgeDeliveries?.[exchange]?.status).toBe('represented'),

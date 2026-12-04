@@ -1,7 +1,8 @@
+import { toolDispatchRoundContext } from '../support/toolDispatchRoundContext';
 import { createTestToolRegistry } from '../support/testToolRegistry';
 import * as vscode from 'vscode';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ToolDispatch } from '../../src/sidebar/toolDispatch/ToolDispatch';
+import { ToolDispatch, type ToolDispatchDeps } from '../../src/sidebar/toolDispatch/ToolDispatch';
 import { dispatchWithParallelReads } from '../../src/sidebar/toolDispatch/ToolDispatchParallel';
 import type { ToolDispatchRoundContext } from '../../src/sidebar/toolDispatch/toolDispatchTypes';
 import type { ChatMessage, ToolCall } from '../../src/llm/types';
@@ -81,8 +82,8 @@ describe('ToolDispatch parallel read batches', () => {
   let toolRegistry: ToolRegistry;
   let failureTracker: ToolFailureTracker;
   let trackerUpdates: string[];
-  let post: ReturnType<typeof vi.fn>;
-  let requestApproval: ReturnType<typeof vi.fn>;
+  let post: ReturnType<typeof vi.fn<ToolDispatchDeps['post']>>;
+  let requestApproval: ReturnType<typeof vi.fn<ToolDispatchDeps['requestApproval']>>;
   let dispatch: ToolDispatch;
   let messages: ChatMessage[];
 
@@ -96,8 +97,8 @@ describe('ToolDispatch parallel read batches', () => {
       reset: vi.fn((id?: string) => trackerUpdates.push(`reset:${id ?? ''}`)),
       shouldStrip: vi.fn().mockReturnValue(false),
     } as unknown as ToolFailureTracker;
-    post = vi.fn();
-    requestApproval = vi.fn().mockResolvedValue('approved');
+    post = vi.fn<ToolDispatchDeps['post']>();
+    requestApproval = vi.fn<ToolDispatchDeps['requestApproval']>().mockResolvedValue('approved');
     dispatch = new ToolDispatch({
       toolRegistry,
       checkpoints: {
@@ -148,7 +149,7 @@ describe('ToolDispatch parallel read batches', () => {
       makeToolCall('grep_search', { query: 'second' }, 'read-2'),
     ];
     await dispatch.dispatch(calls, {
-      allowed,
+      ...toolDispatchRoundContext(allowed),
       messages,
       convId: 'parallel-order',
     });
@@ -157,7 +158,7 @@ describe('ToolDispatch parallel read batches', () => {
     expect(completed).toEqual(['second', 'first']);
     expect(messages.map((message) => message.tool_call_id)).toEqual(['read-1', 'read-2']);
     expect(messages.map((message) => message.content)).toEqual(['first', 'second']);
-    expect(post.mock.calls.map(([event]) => event.toolCallId)).toEqual(['read-1', 'read-2']);
+    expect(post.mock.calls.map(([event]) => event.type === 'toolResult' ? event.toolCallId : undefined)).toEqual(['read-1', 'read-2']);
   });
 
   it('runs two code intelligence reads concurrently and appends results in call order', async () => {
@@ -181,7 +182,7 @@ describe('ToolDispatch parallel read batches', () => {
       makeToolCall('code_intel', { query: 'second' }, 'intel-2'),
     ];
     await dispatch.dispatch(calls, {
-      allowed,
+      ...toolDispatchRoundContext(allowed),
       messages,
       convId: 'parallel-code-intel',
     });
@@ -190,7 +191,7 @@ describe('ToolDispatch parallel read batches', () => {
     expect(completed).toEqual(['second', 'first']);
     expect(messages.map((message) => message.tool_call_id)).toEqual(['intel-1', 'intel-2']);
     expect(messages.map((message) => message.content)).toEqual(['first', 'second']);
-    expect(post.mock.calls.map(([event]) => event.toolCallId)).toEqual(['intel-1', 'intel-2']);
+    expect(post.mock.calls.map(([event]) => event.type === 'toolResult' ? event.toolCallId : undefined)).toEqual(['intel-1', 'intel-2']);
   });
 
   it('keeps a write between two reads in its original position', async () => {
@@ -229,7 +230,7 @@ describe('ToolDispatch parallel read batches', () => {
         makeToolCall('grep_search', { query: 'after' }, 'after'),
       ],
       {
-        allowed,
+        ...toolDispatchRoundContext(allowed),
         messages,
         convId: 'read-write-read',
       },
@@ -262,7 +263,7 @@ describe('ToolDispatch parallel read batches', () => {
       makeToolCall('ask_user', {}, 'question'),
     ];
     const context: ToolDispatchRoundContext = {
-      allowed,
+      ...toolDispatchRoundContext(allowed),
       convId: 'question-after-reads',
       signal: undefined,
       checkpoint: undefined,
@@ -289,7 +290,7 @@ describe('ToolDispatch parallel read batches', () => {
       },
       dispatchBuffered: async (call, _approval, effects) => {
         await read(call.function.name === 'grep_search' ? 'read-a' : 'read-b');
-        return effects;
+        void effects;
       },
     });
 
@@ -328,11 +329,11 @@ describe('ToolDispatch parallel read batches', () => {
     let releaseApproval: () => void = () => undefined;
     requestApproval.mockImplementation(
       () =>
-        new Promise<string>((resolve) => {
+        new Promise<'approved' | 'declined'>((resolve) => {
           steps.push('approval');
           releaseApproval = () => {
-            steps.push('approval:answered');
-            resolve('approved');
+          steps.push('approval:answered');
+          resolve('approved');
           };
         }),
     );
@@ -343,7 +344,7 @@ describe('ToolDispatch parallel read batches', () => {
         makeToolCall('list_directory', { path: '.' }, 'listing'),
       ],
       {
-        allowed,
+        ...toolDispatchRoundContext(allowed),
         messages,
         convId: 'approval-order',
       },
@@ -396,7 +397,7 @@ describe('ToolDispatch parallel read batches', () => {
     let releaseApproval: () => void = () => undefined;
     requestApproval.mockImplementation(
       () =>
-        new Promise<string>((resolve) => {
+        new Promise<'approved' | 'declined'>((resolve) => {
           steps.push('approval');
           releaseApproval = () => resolve('approved');
         }),
@@ -408,7 +409,7 @@ describe('ToolDispatch parallel read batches', () => {
         makeToolCall('read_file', { file_path: 'x.ts' }, 'r'),
       ],
       {
-        allowed,
+        ...toolDispatchRoundContext(allowed),
         messages,
         convId: 'mutation-order',
       },
@@ -452,7 +453,7 @@ describe('ToolDispatch parallel read batches', () => {
     let releaseApproval: () => void = () => undefined;
     requestApproval.mockImplementation(
       () =>
-        new Promise<string>((resolve) => {
+        new Promise<'approved' | 'declined'>((resolve) => {
           steps.push('approval');
           releaseApproval = () => resolve('approved');
         }),
@@ -464,7 +465,7 @@ describe('ToolDispatch parallel read batches', () => {
         makeToolCall('read_file', { file_path: 'x.ts' }, 'r'),
       ],
       {
-        allowed,
+        ...toolDispatchRoundContext(allowed),
         messages,
         convId: 'mcp-order',
       },
@@ -500,7 +501,7 @@ describe('ToolDispatch parallel read batches', () => {
         makeToolCall('read_file', { file_path: 'b.ts' }, 'b'),
       ],
       {
-        allowed,
+        ...toolDispatchRoundContext(allowed),
         messages,
         convId: 'unknown-effects',
       },
@@ -514,25 +515,18 @@ describe('ToolDispatch parallel read batches', () => {
       readTool(
         'web_fetch',
         async () => 'fetched',
-        () => ({ reachesOut: 'net', detail: 'https://example.com' }),
+        () => ({ reachesOut: 'network', detail: 'https://example.com' }),
       ),
     );
     requestApproval.mockImplementation(
-      async (
-        _name: string,
-        _detail: string,
-        _dangerous: boolean,
-        _conv: string | undefined,
-        _signal: AbortSignal | undefined,
-        options?: { grant?: { waitedMs?: number } },
-      ) => {
+      async (_name, _detail, _dangerous, _conv, _signal, options) => {
         if (options?.grant) options.grant.waitedMs = 251_000;
         return 'approved';
       },
     );
 
     await dispatch.dispatch([makeToolCall('web_fetch', { url: 'https://example.com' }, 'f')], {
-      allowed,
+      ...toolDispatchRoundContext(allowed),
       messages,
       convId: 'grant-note',
     });
@@ -564,7 +558,7 @@ describe('ToolDispatch parallel read batches', () => {
       makeToolCall('grep_search', { query: `q${index}` }, `cancel-${index}`),
     );
     await dispatch.dispatch(calls, {
-      allowed,
+      ...toolDispatchRoundContext(allowed),
       messages,
       convId: 'abort-batch',
       signal: controller.signal,
@@ -577,7 +571,7 @@ describe('ToolDispatch parallel read batches', () => {
     );
     expect(failureTracker.recordNativeParseFailure).not.toHaveBeenCalled();
     expect(failureTracker.reset).not.toHaveBeenCalled();
-    expect(post.mock.calls.map(([event]) => event.toolCallId)).toEqual(
+    expect(post.mock.calls.map(([event]) => event.type === 'toolResult' ? event.toolCallId : undefined)).toEqual(
       calls.map((call) => call.id),
     );
     expect(vscode.workspace.openTextDocument).not.toHaveBeenCalled();

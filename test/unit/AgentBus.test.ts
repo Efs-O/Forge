@@ -246,7 +246,7 @@ describe('ensureBus', () => {
 
   it('validates ANTIGRAVITY_CONVERSATION_ID for antigravity sender and keeps remote-notify restricted', (ctx) => {
     if (!TEST_BASH) return ctx.skip();
-    const baseEnv = { ...process.env, HOME: home };
+    const baseEnv: NodeJS.ProcessEnv = { ...process.env, HOME: home };
     delete baseEnv.ANTIGRAVITY_CONVERSATION_ID;
 
     const unset = spawnSync(TEST_BASH, ['-s', 'say', 'antigravity'], {

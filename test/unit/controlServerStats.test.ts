@@ -3,11 +3,18 @@ import * as path from 'path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ControlServer } from '../../src/backend/ControlServer';
 import type { IBackendPool } from '../../src/backend/BackendPool';
-import type { ForgeConfig } from '../../src/config/types';
+import { testConfig } from '../support/configFixture';
 import { createControlStatsBuilder, controlStatsSchema } from '../../src/backend/controlStats';
 import { findFreeLoopbackPort } from '../support/listenLoopback';
 
 const pool: IBackendPool = {
+  canDelegate: () => ({ safe: true }),
+  acquireForDelegation: async () => { throw new Error('not used by stats'); },
+  parallelCapacity: () => 1,
+  modelBaseUrl: () => null,
+  isModelReady: () => false,
+  backendProcesses: () => [],
+  residencySignature: () => '',
   acquire: async () => {
     throw new Error('not used');
   },
@@ -41,11 +48,11 @@ describe('ControlServer GET /stats', () => {
     const port = await findFreeLoopbackPort();
     server = new ControlServer(
       pool,
-      {
+      testConfig({
         models: [],
         llama_server: {},
         control_server: { enabled: true, port },
-      } as ForgeConfig,
+      }),
       { stats, probe: async () => true },
     );
     server.start();

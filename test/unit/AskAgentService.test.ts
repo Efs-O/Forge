@@ -47,10 +47,10 @@ function setup(
   const events: string[] = [];
   const conv = conversation();
   const runtime: AskAgentRuntime = {
-    openPanel: vi.fn(async () => 'opened'),
+    openPanel: vi.fn<AskAgentRuntime['openPanel']>(async () => 'opened'),
     isLive: vi.fn(async () => false),
-    sendLive: vi.fn(async () => ({ status: 'completed', finalText: 'reply' })),
-    runHeadless: vi.fn(async () => ({ status: 'completed', finalText: 'reply' })),
+    sendLive: vi.fn<AskAgentRuntime['sendLive']>(async () => ({ status: 'completed', finalText: 'reply' })),
+    runHeadless: vi.fn<AskAgentRuntime['runHeadless']>(async () => ({ status: 'completed', finalText: 'reply' })),
     ...overrides,
   };
   const checkpoint = {
@@ -63,7 +63,7 @@ function setup(
   const handler = makeAskAgentHandler({
     getConfig: () => config,
     runtime,
-    getLinkConfig: () => ({ open_panel: openPanel, panel_live_timeout_ms: 2 }),
+    getLinkConfig: () => ({ open_panel: openPanel, panel_live_timeout_ms: 2, codex_liveness_timeout_ms: 2 }),
     createSessionId: () => otherId,
   });
   return { handler, runtime, conv, checkpoint, persistConversation, events };
@@ -94,8 +94,6 @@ describe('ask_agent session resolution', () => {
       live: true,
     });
     expect(renderAskAgentResult(result)).toContain('reply');
-    if (agent === 'codex')
-      expect(renderAskAgentResult(result)).not.toContain('started a new background thread');
     expect(state.runtime.sendLive).toHaveBeenCalledOnce();
     expect(state.runtime.runHeadless).not.toHaveBeenCalled();
     if (agent === 'copilot') expect(state.events[0]).toBe('checkpoint');
@@ -166,7 +164,7 @@ describe('ask_agent session resolution', () => {
   it('never opens a panel on a Codex thread Forge started, and resumes it headlessly', async () => {
     const state = setup({
       isLive: vi.fn(async () => true),
-      runHeadless: vi.fn(async (options) => {
+      runHeadless: vi.fn<AskAgentRuntime['runHeadless']>(async (options) => {
         expect(options.createSessionId).toBeUndefined(); // a resume, not a new session
         expect(options.startNew).toBeUndefined();
         expect(options.link.sessionId).toBe(otherId);
@@ -213,6 +211,7 @@ describe('ask_agent session resolution', () => {
       },
     );
     expect(result).toMatchObject({ status: 'completed', finalText: 'reply', live: true });
+    expect(renderAskAgentResult(result)).not.toContain('started a new background thread');
     expect(state.runtime.isLive).toHaveBeenCalledOnce();
     expect(state.runtime.sendLive).toHaveBeenCalledOnce();
     expect(state.runtime.runHeadless).not.toHaveBeenCalled();
@@ -231,7 +230,7 @@ describe('ask_agent session resolution', () => {
       const ideSession = 'aa579f7d-5118-4e03-be95-4e53b37f3fb5';
       const state = setup({
         isLive: vi.fn(async () => true),
-        runHeadless: vi.fn(async () => ({ status: 'completed', finalText: 'resumed' })),
+        runHeadless: vi.fn<AskAgentRuntime['runHeadless']>(async () => ({ status: 'completed', finalText: 'resumed' })),
       });
       state.conv.agentLinks = { antigravity: linked('antigravity', ideSession, origin) };
       rebuildIndex([state.conv]);
@@ -271,7 +270,7 @@ describe('ask_agent session resolution', () => {
   // resumes. The refusal above must not swallow it.
   it('still resumes a forge-created Antigravity session with --resume', async () => {
     const state = setup({
-      runHeadless: vi.fn(async (options) => {
+      runHeadless: vi.fn<AskAgentRuntime['runHeadless']>(async (options) => {
         expect(options.createSessionId).toBeUndefined(); // a resume, not a new session
         expect(options.startNew).toBeUndefined();
         expect(options.link.sessionId).toBe(otherId);
@@ -310,7 +309,7 @@ describe('ask_agent session resolution', () => {
   // skips the panel entirely, as the test above pins.
   it('resumes the same session headlessly when the opened panel never comes up', async () => {
     const state = setup({
-      runHeadless: vi.fn(async (options) => {
+      runHeadless: vi.fn<AskAgentRuntime['runHeadless']>(async (options) => {
         expect(options.createSessionId).toBeUndefined(); // a resume, not a new session
         expect(options.sessionTitle).toBe('Forge · Design chat');
         return { status: 'completed', finalText: 'resumed answer' };
@@ -450,7 +449,7 @@ describe('ask_agent session resolution', () => {
       isLive: vi.fn(async () => {
         throw new Error('Codex discovery timed out after 2000ms.');
       }),
-      runHeadless: vi.fn(async () => ({ status: 'completed', finalText: 'resumed' })),
+      runHeadless: vi.fn<AskAgentRuntime['runHeadless']>(async () => ({ status: 'completed', finalText: 'resumed' })),
     });
     state.conv.agentLinks = { codex: linked('codex', otherId, 'user-set') };
     rebuildIndex([state.conv]);
@@ -480,7 +479,7 @@ describe('ask_agent session resolution', () => {
         isLive: vi.fn(async () => {
           throw new Error('Codex discovery timed out after 2000ms.');
         }),
-        runHeadless: vi.fn(async () => ({ status: 'completed', finalText: 'resumed' })),
+        runHeadless: vi.fn<AskAgentRuntime['runHeadless']>(async () => ({ status: 'completed', finalText: 'resumed' })),
       },
       'never',
     );
@@ -512,7 +511,7 @@ describe('ask_agent session resolution', () => {
       });
     const state = setup({
       isLive,
-      runHeadless: vi.fn(async () => ({ status: 'completed', finalText: 'resumed' })),
+      runHeadless: vi.fn<AskAgentRuntime['runHeadless']>(async () => ({ status: 'completed', finalText: 'resumed' })),
     });
     state.conv.agentLinks = { codex: linked('codex', otherId, 'user-set') };
     rebuildIndex([state.conv]);
@@ -536,7 +535,7 @@ describe('ask_agent session resolution', () => {
   // Panel-owned, because the lead it asserts comes from the panel path.
   it('a headless resume that also fails says what the owner can do, and keeps the link', async () => {
     const state = setup({
-      runHeadless: vi.fn(async () => ({
+      runHeadless: vi.fn<AskAgentRuntime['runHeadless']>(async () => ({
         status: 'failed',
         finalText: '',
         error: 'auth expired',
@@ -566,7 +565,7 @@ describe('ask_agent session resolution', () => {
       isLive: vi.fn(async () => {
         throw new Error('Codex discovery timed out after 2000ms.');
       }),
-      sendLive: vi.fn(),
+      sendLive: vi.fn<AskAgentRuntime['sendLive']>(),
     } as unknown as AskAgentRuntime;
     await expect(
       deliverAgentReply(
@@ -603,7 +602,7 @@ describe('ask_agent session resolution', () => {
 
   it('resumes headlessly when panels are disabled and falls back when the opener is unavailable', async () => {
     const state = setup(
-      { runHeadless: vi.fn(async () => ({ status: 'completed', finalText: 'resumed' })) },
+      { runHeadless: vi.fn<AskAgentRuntime['runHeadless']>(async () => ({ status: 'completed', finalText: 'resumed' })) },
       'never',
     );
     state.conv.agentLinks = { codex: linked('codex') };
@@ -628,8 +627,8 @@ describe('ask_agent session resolution', () => {
     expect(state.runtime.openPanel).not.toHaveBeenCalled();
 
     const unavailable = setup({
-      openPanel: vi.fn(async () => 'unavailable'),
-      runHeadless: vi.fn(async () => ({ status: 'completed', finalText: 'resumed' })),
+      openPanel: vi.fn<AskAgentRuntime['openPanel']>(async () => 'unavailable'),
+      runHeadless: vi.fn<AskAgentRuntime['runHeadless']>(async () => ({ status: 'completed', finalText: 'resumed' })),
     });
     unavailable.conv.agentLinks = { claude: linked('claude') };
     rebuildIndex([unavailable.conv]);
@@ -651,7 +650,7 @@ describe('ask_agent session resolution', () => {
     'persists a new %s session before spawning',
     async (agent) => {
       const state = setup({
-        runHeadless: vi.fn(async (options) => {
+        runHeadless: vi.fn<AskAgentRuntime['runHeadless']>(async (options) => {
           expect(state.conv.agentLinks?.[agent]?.sessionId).toBe(otherId);
           expect(state.events).toContain('persist');
           expect(options.createSessionId).toBe(otherId);
@@ -678,7 +677,7 @@ describe('ask_agent session resolution', () => {
 
   it('reports accepted only after the new headless process has started', async () => {
     const state = setup({
-      runHeadless: vi.fn(async (options) => {
+      runHeadless: vi.fn<AskAgentRuntime['runHeadless']>(async (options) => {
         options.onAccepted?.();
         options.onSessionId(otherId);
         return { status: 'completed', finalText: 'done' };
@@ -701,7 +700,7 @@ describe('ask_agent session resolution', () => {
 
   it('removes a pre-created Claude link when the first run fails before reporting a session', async () => {
     const state = setup({
-      runHeadless: vi.fn(async () => ({
+      runHeadless: vi.fn<AskAgentRuntime['runHeadless']>(async () => ({
         status: 'failed',
         finalText: '',
         error: 'CLI unavailable',
@@ -724,7 +723,7 @@ describe('ask_agent session resolution', () => {
 
   it('removes a pre-created Copilot link when the first run fails without output', async () => {
     const state = setup({
-      runHeadless: vi.fn(async () => ({ status: 'failed', finalText: '', error: 'auth failed' })),
+      runHeadless: vi.fn<AskAgentRuntime['runHeadless']>(async () => ({ status: 'failed', finalText: '', error: 'auth failed' })),
     });
     const result = await state.handler(
       { agent: 'copilot', message: 'Review' },
@@ -743,7 +742,7 @@ describe('ask_agent session resolution', () => {
 
   it('keeps a failed Claude link once the CLI has confirmed its session exists', async () => {
     const state = setup({
-      runHeadless: vi.fn(async (options) => {
+      runHeadless: vi.fn<AskAgentRuntime['runHeadless']>(async (options) => {
         options.onSessionId(otherId);
         return { status: 'failed', finalText: '', error: 'turn failed' };
       }),
@@ -765,7 +764,7 @@ describe('ask_agent session resolution', () => {
   it('saves a new Codex thread at the first session id event and carries the title in the first line', async () => {
     const thread = 'c5a7c3a1-8cb0-427d-b3b7-8ca13d739c58';
     const state = setup({
-      runHeadless: vi.fn(async (options) => {
+      runHeadless: vi.fn<AskAgentRuntime['runHeadless']>(async (options) => {
         expect(state.conv.agentLinks?.codex).toBeUndefined();
         expect(options.startNew).toBe(true); // a new thread, never a resume of the placeholder
         expect(options.createSessionId).toBeUndefined();
@@ -827,7 +826,7 @@ describe('ask_agent session resolution', () => {
     const foreign = '4f6d2a1c-9b3e-4b57-9e1f-6b8c0d2a4e5f';
     const state = setup({
       hasLocalTranscript: vi.fn(() => false),
-      runHeadless: vi.fn(async (options) => {
+      runHeadless: vi.fn<AskAgentRuntime['runHeadless']>(async (options) => {
         options.onSessionId(otherId);
         return { status: 'completed', finalText: 'new reply' };
       }),
@@ -871,7 +870,7 @@ describe('ask_agent session resolution', () => {
   it('a Claude transcript this machine does have keeps the panel and the resume', async () => {
     const state = setup({
       hasLocalTranscript: vi.fn(() => true),
-      runHeadless: vi.fn(async () => ({ status: 'completed', finalText: 'resumed' })),
+      runHeadless: vi.fn<AskAgentRuntime['runHeadless']>(async () => ({ status: 'completed', finalText: 'resumed' })),
     });
     state.conv.agentLinks = { claude: linked('claude') };
     rebuildIndex([state.conv]);
@@ -898,7 +897,7 @@ describe('ask_agent session resolution', () => {
   it('passes stop through to the live session and reports that Claude may still work', async () => {
     const state = setup({
       isLive: vi.fn(async () => true),
-      sendLive: vi.fn(async () => ({
+      sendLive: vi.fn<AskAgentRuntime['sendLive']>(async () => ({
         status: 'cancelled',
         finalText: '',
         mayStillBeWorking: true,

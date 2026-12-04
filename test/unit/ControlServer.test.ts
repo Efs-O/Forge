@@ -12,6 +12,7 @@ import {
 import type { IBackendPool } from '../../src/backend/BackendPool';
 import type { BackendController } from '../../src/backend/BackendController';
 import type { ForgeConfig } from '../../src/config/types';
+import { testConfig } from '../support/configFixture';
 import type { IControlServerRegistry } from '../../src/backend/ControlServerRegistry';
 import { ExternalServerBusyError } from '../../src/backend/ExternalModelServers';
 import { ExternalBusyError } from '../../src/backend/poolAcquisition';
@@ -42,17 +43,29 @@ class FakePool implements IBackendPool {
     if (!this.loaded.has(name)) this.loaded.set(name, fakeController(name));
     return this.loaded.get(name)!;
   }
+  canDelegate(): { safe: boolean } {
+    return { safe: true };
+  }
+  async acquireForDelegation(): Promise<never> {
+    throw new Error('not used');
+  }
+  parallelCapacity(): number {
+    return 1;
+  }
+  modelBaseUrl(): string | null {
+    return null;
+  }
   /** A managed engine (Strata): started by its own launcher, resident on a fixed
    *  endpoint — resident like `ExternalModelServers.isLoaded`, but never holding a
    *  llama.cpp slot, so `loadedModelNames()` must not list it. */
   readonly preparedExternal = new Map<string, BackendController>();
-  async prepareExternal(name: string): Promise<void> {
+  prepareExternal: ((name: string) => Promise<void>) | undefined = async (name: string): Promise<void> => {
     if (this.prepareExternalError) throw this.prepareExternalError;
     this.prepareExternalCalls.push(name);
     if (!this.preparedExternal.has(name)) {
       this.preparedExternal.set(name, fakeController(name));
     }
-  }
+  };
   /** Every release, with the `stopExternal` flag that `POST /unload {stop:true}` sets. */
   readonly releaseCalls: Array<{ name: string; stopExternal?: boolean }> = [];
   async release(name: string, stopExternal?: boolean): Promise<void> {
@@ -80,13 +93,22 @@ class FakePool implements IBackendPool {
   loadedModelsExcept(name: string): string[] {
     return this.loadedModelNames().filter((loaded) => loaded !== name);
   }
+  isModelReady(name: string): boolean {
+    return this.loaded.has(name) || this.preparedExternal.has(name);
+  }
+  backendProcesses(): readonly [] {
+    return [];
+  }
+  residencySignature(): string {
+    return [...this.loaded.keys()].sort().join(',');
+  }
   isLoaded(name: string): boolean {
     return this.loaded.has(name) || this.preparedExternal.has(name);
   }
 }
 
 function makeConfig(port: number, maxModels = 1): ForgeConfig {
-  return {
+  return testConfig({
     models: [
       { name: 'A', provider: 'llama.cpp', gguf_path: '/a.gguf' },
       { name: 'B', provider: 'llama.cpp', gguf_path: '/b.gguf' },
@@ -96,13 +118,13 @@ function makeConfig(port: number, maxModels = 1): ForgeConfig {
     llama_server: {},
     max_simultaneous_models: maxModels,
     control_server: { enabled: true, port },
-  } as ForgeConfig;
+  });
 }
 
 /** Config with a short_name/category on one model and two prefix-ambiguous
  *  models for exercising step-8 fuzzy resolution on the control endpoints. */
 function makeFuzzyConfig(port: number, maxModels = 4): ForgeConfig {
-  return {
+  return testConfig({
     models: [
       {
         name: 'gemma4-26b-a4b-it-iq3s',
@@ -118,11 +140,11 @@ function makeFuzzyConfig(port: number, maxModels = 4): ForgeConfig {
     llama_server: {},
     max_simultaneous_models: maxModels,
     control_server: { enabled: true, port },
-  } as ForgeConfig;
+  });
 }
 
 function makeGroupedProviderConfig(port: number): ForgeConfig {
-  return {
+  return testConfig({
     models: [
       { name: 'local-ollama', group: 'ollama-local' },
       { name: 'cloud-grok', group: 'cloud-group', api_key_secret: 'forge.grok' },
@@ -134,7 +156,7 @@ function makeGroupedProviderConfig(port: number): ForgeConfig {
     active_model: 'local-ollama',
     llama_server: {},
     control_server: { enabled: true, port },
-  } as ForgeConfig;
+  });
 }
 
 /** One model of every kind a caller must be able to tell apart: a managed engine
@@ -142,7 +164,7 @@ function makeGroupedProviderConfig(port: number): ForgeConfig {
  *  openai-compatible cloud entry, an Ollama `:cloud` name, a CLI agent, and
  *  another desktop's server (`remote_start`). */
 function makeManagedConfig(port: number, maxModels = 2): ForgeConfig {
-  return {
+  return testConfig({
     models: [
       { name: 'A', provider: 'llama.cpp', gguf_path: '/a.gguf' },
       {
@@ -173,7 +195,7 @@ function makeManagedConfig(port: number, maxModels = 2): ForgeConfig {
     llama_server: {},
     max_simultaneous_models: maxModels,
     control_server: { enabled: true, port },
-  } as ForgeConfig;
+  });
 }
 
 // Default test deps: probe always passes instantly, no eviction grace. Individual
@@ -301,7 +323,18 @@ describe('ControlServer', () => {
       onListening,
       dispose: vi.fn(),
     } as unknown as AgentRoutes;
-    server.applyForgeConfig({ ...makeConfig(port), agent_bus: { enabled: true } });
+    const config = makeConfig(port);
+    server.applyForgeConfig({
+      ...config,
+      agent_bus: {
+        enabled: true,
+        claude_cli: 'claude',
+        codex_cli: 'codex',
+        copilot_cli: 'copilot',
+        copilot_model: 'default',
+        antigravity_cli: 'agy',
+      },
+    });
     server.setAgentRoutes(routes);
 
     expect(onListening).toHaveBeenCalledOnce();
@@ -314,7 +347,7 @@ describe('ControlServer', () => {
     try {
       const port = (blocker.address() as AddressInfo).port;
       const config = makeConfig(port);
-      config.agent_bus = { enabled: true };
+      config.agent_bus = { enabled: true, claude_cli: '', codex_cli: '', copilot_cli: '', copilot_model: '', antigravity_cli: '' };
       const onListening = vi.fn();
       const registry: IControlServerRegistry = { publish: vi.fn(), removeIfOwned: vi.fn() };
       const routes = {
@@ -388,7 +421,7 @@ describe('ControlServer', () => {
     const port = blocker.port;
     try {
       const config = makeConfig(port);
-      config.agent_bus = { enabled: true };
+      config.agent_bus = { enabled: true, claude_cli: '', codex_cli: '', copilot_cli: '', copilot_model: '', antigravity_cli: '' };
       const onListening = vi.fn();
       const registry: IControlServerRegistry = { publish: vi.fn(), removeIfOwned: vi.fn() };
       const routes = {
@@ -454,7 +487,7 @@ describe('ControlServer', () => {
     const port = blocker.port;
     try {
       const config = makeConfig(port);
-      config.agent_bus = { enabled: true };
+      config.agent_bus = { enabled: true, claude_cli: '', codex_cli: '', copilot_cli: '', copilot_model: '', antigravity_cli: '' };
       const onListening = vi.fn();
       const routes = {
         setEnabled: vi.fn(),
@@ -1063,7 +1096,7 @@ describe('ControlServer', () => {
   function stopHarness(upInitially = true) {
     const pool = new FakePool();
     let up = upInitially;
-    const probeReachable = vi.fn(async (): Promise<boolean> => up);
+    const probeReachable = vi.fn<(url: string) => Promise<boolean>>(async (): Promise<boolean> => up);
     pool.release = async (name: string, stopExternal?: boolean): Promise<void> => {
       pool.releaseCalls.push({ name, stopExternal });
       pool.loaded.delete(name);

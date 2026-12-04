@@ -13,6 +13,7 @@ import type { AgentSenderMetadata } from '../../src/agentMesh/links/chatAgentLin
 import type { ForgeConfig } from '../../src/config/types';
 import type { ForgeHostFacade } from '../../src/sidebar/ForgeHostFacade';
 import { setupAgentMessaging } from '../../src/vscode/agentMessagingSetup';
+import { MidTurnTellDrain } from '../../src/agent/MidTurnTellDrain';
 
 const { fakeHome, warnings } = vi.hoisted(() => {
   const nodeFs = require('fs') as typeof import('fs');
@@ -65,7 +66,7 @@ const sender: AgentSenderMetadata = {
 
 /** The provider shape `setupAgentMessaging` asks for, taken from its own
  *  signature so the fake cannot drift from the real seam. */
-type WindowSidebar = Parameters<typeof setupAgentMessaging>[1];
+type WindowSidebar = NonNullable<ReturnType<Parameters<typeof setupAgentMessaging>[1]>>;
 
 function fakeSidebar(chatId: string, title: string) {
   let recoveryReplyRoute: import('../../src/agentMesh/links/pendingAgentReplies').RecoveryReplyRoute | undefined;
@@ -86,10 +87,11 @@ function fakeSidebar(chatId: string, title: string) {
     restoreConversation: vi.fn(async () => ({ id: chatId, title })),
     emitHostActivity: vi.fn(),
   } as unknown as ForgeHostFacade;
-  const sidebar = {
+  const sidebar: WindowSidebar = {
     getHostFacade: () => facade,
-    tellDrain: { registerSource: vi.fn() },
-  } as unknown as WindowSidebar;
+    tellDrain: new MidTurnTellDrain(),
+    deliverChatMessage: async () => ({ kind: 'turn' as const }),
+  };
   return { facade, sidebar };
 }
 
@@ -170,7 +172,7 @@ describe('pending-reply recovery at window startup', () => {
     const deadPid = aDeadPid();
     const pending = new PendingAgentReplies(busRoot, () => Date.now(), deadPid);
     const records = [];
-    for (const index of [0, 1]) {
+    for (let index = 0; index < 2; index += 1) {
       const created = pending.create(sender, CHAT_ID, WORKSPACE);
       await recordAcceptedInboundReply(busRoot, created);
       records.push(created);

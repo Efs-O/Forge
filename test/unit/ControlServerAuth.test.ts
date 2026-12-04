@@ -18,6 +18,7 @@ import { ControlServer } from '../../src/backend/ControlServer';
 import type { IBackendPool } from '../../src/backend/BackendPool';
 import type { BackendController } from '../../src/backend/BackendController';
 import type { ForgeConfig } from '../../src/config/types';
+import { testConfig } from '../support/configFixture';
 import type {
   ControlServerRecord,
   IControlServerRegistry,
@@ -27,6 +28,13 @@ import type { ChatProxyFn } from '../../src/llm/ControlChatProxy';
 import { findFreeLoopbackPort } from '../support/listenLoopback';
 
 const pool: IBackendPool = {
+  canDelegate: () => ({ safe: true }),
+  acquireForDelegation: async () => { throw new Error('not used by the auth guard'); },
+  parallelCapacity: () => 1,
+  modelBaseUrl: () => null,
+  isModelReady: () => false,
+  backendProcesses: () => [],
+  residencySignature: () => '',
   acquire: async (): Promise<BackendController> => {
     throw new Error('not used by the auth guard');
   },
@@ -43,12 +51,12 @@ const pool: IBackendPool = {
 };
 
 function makeConfig(port: number): ForgeConfig {
-  return {
+  return testConfig({
     models: [{ name: 'grok', provider: 'openrouter', api_key_secret: 'forge.grok' }],
     active_model: 'grok',
     llama_server: {},
     control_server: { enabled: true, port },
-  } as ForgeConfig;
+  });
 }
 
 interface Response {

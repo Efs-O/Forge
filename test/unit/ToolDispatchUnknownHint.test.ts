@@ -7,6 +7,7 @@ import type { KeepUndoCodeLensProvider } from '../../src/sidebar/KeepUndoCodeLen
 import type { ChatMessage, ToolCall } from '../../src/llm/types';
 import { ToolBudget } from '../../src/tools/ToolBudget';
 import { ToolRegistry } from '../../src/tools/ToolRegistry';
+import { toolDispatchRoundContext } from '../support/toolDispatchRoundContext';
 import { RETIRED_TOOLS } from '../../src/sidebar/toolDispatch/retiredTools';
 import {
   hasAvailableLazyGroup,
@@ -95,7 +96,7 @@ async function dispatchUnknown(options: {
 }): Promise<string> {
   const messages: ChatMessage[] = [];
   await createDispatch(options.registry).dispatch([call(options.name)], {
-    allowed: options.allowed ?? allowed,
+    ...toolDispatchRoundContext(options.allowed ?? allowed),
     messages,
     convId: options.convId ?? 'conv-a',
     budget: options.budget,
@@ -103,6 +104,8 @@ async function dispatchUnknown(options: {
     modelContext: {
       modelName: 'test-model',
       isVisionModel: options.isVisionModel ?? true,
+      conversation: { id: 'tool-hint', title: 'Tool hint', createdAt: 0, updatedAt: 0, messages: [] },
+      persistConversation: vi.fn(),
     },
   });
   return String(messages[0]?.content ?? '');

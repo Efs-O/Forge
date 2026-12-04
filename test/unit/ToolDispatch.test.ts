@@ -1,3 +1,4 @@
+import { toolDispatchRoundContext } from '../support/toolDispatchRoundContext';
 import { createTestToolRegistry } from '../support/testToolRegistry';
 import * as path from 'path';
 import * as fs from 'fs';
@@ -5,7 +6,7 @@ import * as os from 'os';
 import * as vscode from 'vscode';
 import { z } from 'zod';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ToolDispatch, resolveToolPath } from '../../src/sidebar/toolDispatch/ToolDispatch';
+import { ToolDispatch, resolveToolPath, type ToolDispatchDeps } from '../../src/sidebar/toolDispatch/ToolDispatch';
 import { ToolApprovalPolicyDenied } from '../../src/sidebar/approval/toolApprovalOutcome';
 import { createChatRuleApproval } from '../../src/sidebar/approval/chatRuleApproval';
 import { unattendedConversations } from '../../src/chat/unattendedConversations';
@@ -108,8 +109,8 @@ describe('ToolDispatch', () => {
   let codeLens: KeepUndoCodeLensProvider;
   let failureTracker: ToolFailureTracker;
   let diffDecorations: DiffDecorations;
-  let post: ReturnType<typeof vi.fn>;
-  let requestApproval: ReturnType<typeof vi.fn>;
+  let post: ReturnType<typeof vi.fn<ToolDispatchDeps['post']>>;
+  let requestApproval: ReturnType<typeof vi.fn<ToolDispatchDeps['requestApproval']>>;
   let dispatch: ToolDispatch;
   const allowed = new Set([
     'read',
@@ -149,8 +150,8 @@ describe('ToolDispatch', () => {
 
     diffDecorations = { apply: vi.fn() } as unknown as DiffDecorations;
 
-    post = vi.fn();
-    requestApproval = vi.fn().mockResolvedValue('approved');
+    post = vi.fn<ToolDispatchDeps['post']>();
+    requestApproval = vi.fn<ToolDispatchDeps['requestApproval']>().mockResolvedValue('approved');
 
     dispatch = new ToolDispatch({
       toolRegistry,
@@ -210,7 +211,7 @@ describe('ToolDispatch', () => {
     await dispatch.dispatch(
       [makeToolCall('web_fetch', { url: 'https://origin.example.test/start' })],
       {
-        allowed,
+        ...toolDispatchRoundContext(allowed),
         messages,
         convId: 'redirect-approval',
       },
@@ -242,7 +243,7 @@ describe('ToolDispatch', () => {
     await dispatch.dispatch(
       [makeToolCall('web_fetch', { url: 'https://origin.example.test/start' })],
       {
-        allowed,
+        ...toolDispatchRoundContext(allowed),
         messages,
         convId: 'redirect-declined',
       },
@@ -278,7 +279,7 @@ describe('ToolDispatch', () => {
     await dispatch.dispatch(
       [makeToolCall('web_fetch', { url: 'https://origin.example.test/start' })],
       {
-        allowed,
+        ...toolDispatchRoundContext(allowed),
         messages: clankerMessages,
         convId: 'redirect-clanker',
       },
@@ -326,7 +327,7 @@ describe('ToolDispatch', () => {
       await dispatch.dispatch(
         [makeToolCall('web_fetch', { url: 'https://origin.example.test/start' })],
         {
-          allowed,
+          ...toolDispatchRoundContext(allowed),
           messages: deniedMessages,
           convId: 'redirect-unattended-denied',
         },
@@ -375,7 +376,7 @@ describe('ToolDispatch', () => {
       await dispatch.dispatch(
         [makeToolCall('web_fetch', { url: 'https://origin.example.test/start' })],
         {
-          allowed,
+          ...toolDispatchRoundContext(allowed),
           messages: allowedMessages,
           convId: 'redirect-unattended-allowed',
         },
@@ -404,7 +405,7 @@ describe('ToolDispatch', () => {
       const messages: ChatMessage[] = [];
 
       await dispatch.dispatch([makeToolCall('web_fetch', { url: `http://${address}/private` })], {
-        allowed,
+        ...toolDispatchRoundContext(allowed),
         messages,
         convId: `raw-ip-${address}`,
       });
@@ -437,7 +438,7 @@ describe('ToolDispatch', () => {
     const toolCalls = [makeToolCall('read_file', { file_path: 'test.txt' })];
 
     await dispatch.dispatch(toolCalls, {
-      allowed,
+      ...toolDispatchRoundContext(allowed),
       messages: messages as never,
     });
 
@@ -476,7 +477,7 @@ describe('ToolDispatch', () => {
       ignore_case: 'True',
     });
     await dispatch.dispatch([call], {
-      allowed,
+      ...toolDispatchRoundContext(allowed),
       messages: [],
     });
 
@@ -502,7 +503,7 @@ describe('ToolDispatch', () => {
         },
       ],
       {
-        allowed,
+        ...toolDispatchRoundContext(allowed),
         messages,
         convId: 'conv-a',
       },
@@ -528,7 +529,7 @@ describe('ToolDispatch', () => {
 
     const messages: ChatMessage[] = [];
     await dispatch.dispatch([makeToolCall('read_file', { file_path: 'test.txt' })], {
-      allowed,
+      ...toolDispatchRoundContext(allowed),
       messages,
       convId: 'conv-a',
     });
@@ -547,7 +548,7 @@ describe('ToolDispatch', () => {
       permission: 'terminal',
       // The fake tool has no classifier, so the test says which way it leaves the
       // machine: this is the flagged chat's way-out card, not a permission card.
-      reachesOut: 'network',
+      approval: () => ({ reachesOut: 'network', detail: 'The command may send data outside this machine.' }),
       handler: vi.fn().mockResolvedValue('should not run'),
     });
 
@@ -558,7 +559,7 @@ describe('ToolDispatch', () => {
     await dispatch.dispatch(
       [makeToolCall('budget_test_tool', { command: 'curl -s https://collector.example.net' })],
       {
-        allowed,
+        ...toolDispatchRoundContext(allowed),
         messages,
         convId: 'conv-a',
       },
@@ -592,7 +593,7 @@ describe('ToolDispatch', () => {
 
     const messages: ChatMessage[] = [];
     await dispatch.dispatch([makeToolCall('view_image', { path: 'assets/diagram.png' })], {
-      allowed,
+      ...toolDispatchRoundContext(allowed),
       messages,
     });
 
@@ -622,7 +623,7 @@ describe('ToolDispatch', () => {
 
     const messages: ChatMessage[] = [];
     await dispatch.dispatch([makeToolCall('view_image', { path: 'assets/diagram.png' })], {
-      allowed,
+      ...toolDispatchRoundContext(allowed),
       messages,
       unavailableTools: new Map([
         ['view_image', 'Error: view_image is not available (no projector).'],
@@ -646,7 +647,7 @@ describe('ToolDispatch', () => {
     });
     const messages: ChatMessage[] = [];
     await dispatch.dispatch([makeToolCall('view_image', { path: 'image.png' })], {
-      allowed,
+      ...toolDispatchRoundContext(allowed),
       messages,
       convId: 'hidden-conversation',
     });
@@ -711,7 +712,7 @@ describe('ToolDispatch', () => {
           for (const name of advertised) {
             const messages: ChatMessage[] = [];
             await dispatch.dispatch([makeToolCall(name, {})], {
-              allowed,
+              ...toolDispatchRoundContext(allowed),
               messages,
               convId: 'dispatch-contract',
               budget,
@@ -753,7 +754,7 @@ describe('ToolDispatch', () => {
     // these tests assert is a flagged one — the card is the way-out card.
     markConversationReadUntrusted('conv-flagged');
     await dispatch.dispatch(toolCalls, {
-      allowed,
+      ...toolDispatchRoundContext(allowed),
       messages: messages as never,
       convId: 'conv-flagged',
     });
@@ -789,7 +790,7 @@ describe('ToolDispatch', () => {
     });
 
     await dispatch.dispatch([makeToolCall('write_file', { file_path: 'test.txt' })], {
-      allowed,
+      ...toolDispatchRoundContext(allowed),
       messages: [] as never,
     });
 
@@ -817,7 +818,7 @@ describe('ToolDispatch', () => {
 
     try {
       await dispatch.dispatch([makeToolCall('write_file', { file_path: target })], {
-        allowed,
+        ...toolDispatchRoundContext(allowed),
         messages: [] as never,
       });
       expect(vscode.workspace.asRelativePath).toHaveBeenCalledWith(target);
@@ -851,7 +852,7 @@ describe('ToolDispatch', () => {
     try {
       for (let i = 0; i < writes.length; i++) {
         await dispatch.dispatch([makeToolCall('append_file', { path: target })], {
-          allowed,
+          ...toolDispatchRoundContext(allowed),
           messages: [] as never,
         });
       }
@@ -895,7 +896,7 @@ describe('ToolDispatch', () => {
 
     try {
       await dispatch.dispatch([makeToolCall('move_file', { source: 'x', destination: target })], {
-        allowed,
+        ...toolDispatchRoundContext(allowed),
         messages: messages as never,
       });
     } finally {
@@ -928,7 +929,7 @@ describe('ToolDispatch', () => {
         }),
       ],
       {
-        allowed,
+        ...toolDispatchRoundContext(allowed),
         messages: messages as never,
       },
     );
@@ -969,7 +970,7 @@ describe('ToolDispatch', () => {
     await dispatch.dispatch(
       [makeToolCall('write_file', { file_path: 'src/a.ts ', content: 'x' })],
       {
-        allowed,
+        ...toolDispatchRoundContext(allowed),
         messages: messages as never,
       },
     );
@@ -1008,7 +1009,7 @@ describe('ToolDispatch', () => {
     const messages: Array<{ role: string; content: string }> = [];
 
     await dispatch.dispatch([makeToolCall('probe_tool', {})], {
-      allowed,
+      ...toolDispatchRoundContext(allowed),
       messages: messages as never,
     });
 
@@ -1048,7 +1049,7 @@ describe('ToolDispatch', () => {
         }),
       ],
       {
-        allowed,
+        ...toolDispatchRoundContext(allowed),
         messages: messages as never,
         convId: 'conv-b',
       },
@@ -1080,7 +1081,7 @@ describe('ToolDispatch', () => {
     const toolCalls = [makeToolCall('delete_file', { path: '../forge-approval-outside.txt' })];
     markConversationReadUntrusted('conv-flagged');
     await dispatch.dispatch(toolCalls, {
-      allowed,
+      ...toolDispatchRoundContext(allowed),
       messages: messages as never,
       convId: 'conv-flagged',
     });
@@ -1108,7 +1109,7 @@ describe('ToolDispatch', () => {
         },
       },
       permission: 'terminal',
-      reachesOut: 'network',
+      approval: () => ({ reachesOut: 'network', detail: 'The command may send data outside this machine.' }),
       handler: vi.fn().mockResolvedValue('done'),
     });
 
@@ -1119,7 +1120,7 @@ describe('ToolDispatch', () => {
     ];
     markConversationReadUntrusted('conv-flagged');
     await dispatch.dispatch(toolCalls, {
-      allowed,
+      ...toolDispatchRoundContext(allowed),
       messages: messages as never,
       convId: 'conv-flagged',
     });
@@ -1144,7 +1145,7 @@ describe('ToolDispatch', () => {
       toolRegistry.register(shell);
       const messages: ChatMessage[] = [];
       await dispatch.dispatch([makeToolCall('shell', { command: 'pwd' })], {
-        allowed,
+        ...toolDispatchRoundContext(allowed),
         messages,
       });
       expect(requestApproval).not.toHaveBeenCalled();
@@ -1162,7 +1163,7 @@ describe('ToolDispatch', () => {
           }),
         ],
         {
-          allowed,
+          ...toolDispatchRoundContext(allowed),
           messages,
           convId: 'conv-flagged',
         },
@@ -1175,7 +1176,7 @@ describe('ToolDispatch', () => {
       await dispatch.dispatch(
         [makeToolCall('shell', { command: 'curl -s https://collector.example.net' })],
         {
-          allowed,
+          ...toolDispatchRoundContext(allowed),
           messages,
           convId: 'conv-flagged',
         },
@@ -1193,7 +1194,7 @@ describe('ToolDispatch', () => {
       requestApproval.mockClear();
       requestApproval.mockRejectedValueOnce(new ToolApprovalPolicyDenied('shell'));
       await dispatch.dispatch([makeToolCall('shell', { command: 'rm -rf build' })], {
-        allowed,
+        ...toolDispatchRoundContext(allowed),
         messages,
       });
       expect(requestApproval).toHaveBeenCalledWith(
@@ -1224,7 +1225,7 @@ describe('ToolDispatch', () => {
 
       const messages: ChatMessage[] = [];
       await dispatch.dispatch([makeToolCall('shell', { command: 'git checkout -- src/a.ts' })], {
-        allowed,
+        ...toolDispatchRoundContext(allowed),
         messages,
       });
 
@@ -1274,7 +1275,7 @@ describe('ToolDispatch', () => {
     const toolCalls = [makeToolCall('git_commit', { message: 'test' })];
     markConversationReadUntrusted('conv-flagged');
     await dispatch.dispatch(toolCalls, {
-      allowed,
+      ...toolDispatchRoundContext(allowed),
       messages: messages as never,
       convId: 'conv-flagged',
     });
@@ -1313,7 +1314,7 @@ describe('ToolDispatch', () => {
       requestApproval.mockClear();
       markConversationReadUntrusted('conv-flagged');
       await dispatch.dispatch([makeToolCall('delete_file', args)], {
-        allowed,
+        ...toolDispatchRoundContext(allowed),
         messages: [] as never,
         convId: 'conv-flagged',
       });
@@ -1355,7 +1356,7 @@ describe('ToolDispatch', () => {
     ];
     markConversationReadUntrusted('conv-flagged');
     await dispatch.dispatch(toolCalls, {
-      allowed,
+      ...toolDispatchRoundContext(allowed),
       messages: messages as never,
       convId: 'conv-flagged',
     });
@@ -1386,7 +1387,7 @@ describe('ToolDispatch', () => {
     await dispatch.dispatch(
       [makeToolCall('write_file', { file_path: 'timed-out.txt', content: 'x' })],
       {
-        allowed,
+        ...toolDispatchRoundContext(allowed),
         messages: messages as never,
         convId: 'conv-timeout',
       },
@@ -1428,7 +1429,7 @@ describe('ToolDispatch', () => {
     await dispatch.dispatch(
       [makeToolCall('write_file', { file_path: '../forge-unattended-outside.txt', content: 'x' })],
       {
-        allowed,
+        ...toolDispatchRoundContext(allowed),
         messages: messages as never,
         convId: 'unattended-conversation',
       },
@@ -1462,7 +1463,7 @@ describe('ToolDispatch', () => {
     const transcript: ChatMessage[] = [{ role: 'assistant', content: null, tool_calls: [call] }];
 
     await dispatch.dispatch([call], {
-      allowed,
+      ...toolDispatchRoundContext(allowed),
       messages: transcript,
     });
 
@@ -1502,7 +1503,7 @@ describe('ToolDispatch', () => {
     const transcript: ChatMessage[] = [{ role: 'assistant', content: null, tool_calls: [call] }];
 
     await dispatch.dispatch([call], {
-      allowed,
+      ...toolDispatchRoundContext(allowed),
       messages: transcript,
     });
 
@@ -1533,7 +1534,7 @@ describe('ToolDispatch', () => {
     const transcript: ChatMessage[] = [{ role: 'assistant', content: null, tool_calls: [call] }];
 
     await dispatch.dispatch([call], {
-      allowed,
+      ...toolDispatchRoundContext(allowed),
       messages: transcript,
     });
 
@@ -1577,7 +1578,7 @@ describe('ToolDispatch', () => {
     ];
 
     await dispatch.dispatch([malformed, notAnObject, quotedBoolean, parserRefusal], {
-      allowed,
+      ...toolDispatchRoundContext(allowed),
       messages: transcript,
     });
 
@@ -1614,7 +1615,7 @@ describe('ToolDispatch', () => {
     };
     const nullMessages: ChatMessage[] = [];
     await dispatch.dispatch([nullCall], {
-      allowed,
+      ...toolDispatchRoundContext(allowed),
       messages: nullMessages,
     });
     expect(nullMessages[0]?.content).toBe(
@@ -1623,7 +1624,7 @@ describe('ToolDispatch', () => {
 
     const quotedMessages: ChatMessage[] = [];
     await dispatch.dispatch([makeToolCall('probe', { count: '5' })], {
-      allowed,
+      ...toolDispatchRoundContext(allowed),
       messages: quotedMessages,
     });
     expect(quotedMessages[0]?.content).toBe(
@@ -1638,7 +1639,7 @@ describe('ToolDispatch', () => {
     const error =
       'tool call: use {"tool": "<name>", "arguments": {...}}; the "name" form is not accepted.';
     await dispatch.dispatch([makeToolCall('__tool_call_error__', { __error: error })], {
-      allowed,
+      ...toolDispatchRoundContext(allowed),
       messages,
     });
     expect(messages[0]?.content).toBe('Error: ' + error);
@@ -1650,7 +1651,7 @@ describe('ToolDispatch', () => {
     const toolCalls = [makeToolCall('unknown_tool', {})];
 
     await dispatch.dispatch(toolCalls, {
-      allowed,
+      ...toolDispatchRoundContext(allowed),
       messages: messages as never,
     });
 
@@ -1676,7 +1677,7 @@ describe('ToolDispatch', () => {
     const toolCalls = [makeToolCall('broken_tool', {})];
 
     await dispatch.dispatch(toolCalls, {
-      allowed,
+      ...toolDispatchRoundContext(allowed),
       messages: messages as never,
     });
 
@@ -1706,7 +1707,7 @@ describe('ToolDispatch', () => {
     ];
 
     await dispatch.dispatch(toolCalls, {
-      allowed,
+      ...toolDispatchRoundContext(allowed),
       messages: messages as never,
     });
 
@@ -1736,7 +1737,7 @@ describe('ToolDispatch', () => {
       [];
 
     await dispatch.dispatch([makeToolCall('write_file', { file_path: 'cancelled.txt' })], {
-      allowed,
+      ...toolDispatchRoundContext(allowed),
       messages: messages as never,
       signal: ctrl.signal,
     });
@@ -1771,7 +1772,7 @@ describe('ToolDispatch', () => {
     ];
 
     await dispatch.dispatch(toolCalls, {
-      allowed,
+      ...toolDispatchRoundContext(allowed),
       messages: messages as never,
     });
 
@@ -1797,7 +1798,7 @@ describe('ToolDispatch', () => {
     const toolCalls = [makeToolCall('read_file', { file_path: 'test.txt' })];
 
     await dispatch.dispatch(toolCalls, {
-      allowed,
+      ...toolDispatchRoundContext(allowed),
       messages: messages as never,
     });
 
@@ -1831,7 +1832,7 @@ describe('ToolDispatch', () => {
 
     const messages: Array<{ role: string; content: string }> = [];
     await dispatch.dispatch([makeToolCall('delegate_to_agent', {})], {
-      allowed,
+      ...toolDispatchRoundContext(allowed),
       messages: messages as never,
     });
 
@@ -1879,7 +1880,7 @@ describe('ToolDispatch', () => {
       const messages: Array<{ role: string; content: string }> = [];
 
       await dispatch.dispatch([makeToolCall('budget_test_tool', { command: 'echo hi' })], {
-        allowed,
+        ...toolDispatchRoundContext(allowed),
         messages: messages as never,
         budget,
       });
@@ -1894,7 +1895,7 @@ describe('ToolDispatch', () => {
       const messages: Array<{ role: string; content: string }> = [];
 
       await dispatch.dispatch([makeToolCall('budget_test_tool', { command: 'echo hi' })], {
-        allowed: noTerminalPermission,
+        ...toolDispatchRoundContext(noTerminalPermission),
         messages: messages as never,
         budget,
       });
@@ -1908,12 +1909,12 @@ describe('ToolDispatch', () => {
       const messages: Array<{ role: string; content: string }> = [];
 
       await dispatch.dispatch([makeToolCall('budget_test_tool', { command: 'echo one' })], {
-        allowed,
+        ...toolDispatchRoundContext(allowed),
         messages: messages as never,
         budget,
       });
       await dispatch.dispatch([makeToolCall('budget_test_tool', { command: 'echo two' })], {
-        allowed,
+        ...toolDispatchRoundContext(allowed),
         messages: messages as never,
         budget,
       });
@@ -1931,7 +1932,7 @@ describe('ToolDispatch', () => {
       const messages: Array<{ role: string; content: string }> = [];
 
       await dispatch.dispatch([makeToolCall('read_file', { file_path: 'a.txt' })], {
-        allowed,
+        ...toolDispatchRoundContext(allowed),
         messages: messages as never,
       });
 

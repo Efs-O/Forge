@@ -77,6 +77,7 @@ function run(
   wslpath() { printf 'WIN:%s' "$2"; }
 `,
   );
+  if (!TEST_BASH) throw new Error('Git Bash is required for this test on Windows.');
   const result = spawnSync(TEST_BASH, [path.join(root, 'forge.sh'), ...args], {
     input,
     encoding: 'utf8',

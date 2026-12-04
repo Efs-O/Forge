@@ -64,17 +64,17 @@ function fixture() {
   const setConversationModel = vi.fn(async () => {
     order.push('pin');
   });
-  const send = vi.fn(
+  const send = vi.fn<ForgeHostFacade['send']>(
     async (
       id: string,
-      _text?: string,
-      _attachments?: unknown,
-      _options?: Record<string, unknown>,
+      _text: string,
+      _attachments,
+      _options,
     ) => {
       order.push('send');
       return approvals.request('write_file', 'workspace-external write', false, id).then((result) => {
         expect(result).toBe('approved');
-        return { kind: 'completed' as const };
+        return { kind: 'completed' as const, finalText: '' };
       });
     },
   );
@@ -199,7 +199,7 @@ describe('bus-opened Clanker chats', () => {
       messages: [],
       clanker: true,
     } as ConversationRuntime);
-    state.send.mockImplementation(async () => ({ kind: 'completed' as const }));
+    state.send.mockImplementation(async () => ({ kind: 'completed' as const, finalText: '' }));
 
     await submitBusMessage(state.facade, 'follow up', {
       from: 'claude',
@@ -287,7 +287,7 @@ describe('bus-opened Clanker chats', () => {
 describe('what a bus prompt carries into the turn', () => {
   it("tags a peer prompt as machine-origin, with no sender to preserve", async () => {
     const state = fixture();
-    state.send.mockResolvedValue({ kind: 'completed' as const });
+    state.send.mockResolvedValue({ kind: 'completed' as const, finalText: '' });
 
     await submitBusMessage(state.facade, 'Run the eval.', {
       from: 'peer Worker',
@@ -306,7 +306,7 @@ describe('what a bus prompt carries into the turn', () => {
 
   it("keeps a CLI sender's own metadata and does not invent a chat origin for it", async () => {
     const state = fixture();
-    state.send.mockResolvedValue({ kind: 'completed' as const });
+    state.send.mockResolvedValue({ kind: 'completed' as const, finalText: '' });
     const sender = {
       kind: 'codex' as const,
       sessionId: '00000000-0000-4000-8000-000000000072',
@@ -327,13 +327,13 @@ describe('what a bus prompt carries into the turn', () => {
   it('settles the admission receipt from the accurate startup hook, not from the queue', async () => {
     const state = fixture();
     const onAdmission = vi.fn();
-    state.send.mockImplementation(async (_id: string, _text: string, _a: unknown, options) => {
+    state.send.mockImplementation(async (_id, _text, _attachments, options) => {
       // The queue's own `onAgentTurnStarted` already fired before `submit`; only
       // this hook runs after the backend was acquired and the prompt committed.
       expect(onAdmission).not.toHaveBeenCalled();
       (options as { onStarted?: () => void }).onStarted?.();
       expect(onAdmission).toHaveBeenCalledWith({ kind: 'admitted' });
-      return { kind: 'completed' as const };
+      return { kind: 'completed' as const, finalText: '' };
     });
 
     await submitBusMessage(state.facade, 'Run the eval.', {

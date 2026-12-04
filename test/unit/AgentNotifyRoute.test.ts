@@ -24,6 +24,9 @@ import {
 } from '../../src/backend/agentNotifyRoute';
 import { AgentRouteHttpError } from '../../src/backend/agentRouteFields';
 import type { ForgeConfig } from '../../src/config/types';
+import { testConfig } from '../support/configFixture';
+import { RemoteConfigSchema } from '../../src/config/remoteSchema';
+import { JobsConfigSchema } from '../../src/config/jobsSchema';
 import type { OutboxItem } from '../../src/jobs/JobOutbox';
 import { jobSlug } from '../../src/jobs/jobId';
 
@@ -32,16 +35,16 @@ const TELEGRAM_OFF =
 const JOBS_OFF =
   'jobs.enabled is off in this Forge, so no window delivers the notify outbox. Nothing was queued.';
 
-type NotifyConfig = Pick<ForgeConfig, 'remote' | 'jobs'>;
-
 function config(
   remoteEnabled: boolean,
   telegramEnabled: boolean,
   jobsEnabled: boolean,
-): NotifyConfig {
+): ForgeConfig {
+  const base = testConfig();
   return {
-    remote: { enabled: remoteEnabled, telegram: { enabled: telegramEnabled } } as NotifyConfig['remote'],
-    jobs: { enabled: jobsEnabled } as NotifyConfig['jobs'],
+    ...base,
+    remote: RemoteConfigSchema.parse({ enabled: remoteEnabled, telegram: { enabled: telegramEnabled } }),
+    jobs: JobsConfigSchema.parse({ enabled: jobsEnabled }),
   };
 }
 
@@ -70,14 +73,14 @@ describe('the notify outbox key', () => {
 
 describe('notifyRefusal', () => {
   it('names Telegram being off, in all three ways it can be off', () => {
+    expect(notifyRefusal({ jobs: config(false, true, true).jobs })).toBe(TELEGRAM_OFF);
     expect(notifyRefusal(config(false, true, true))).toBe(TELEGRAM_OFF);
-    expect(notifyRefusal({ jobs: { enabled: true } as NotifyConfig['jobs'] })).toBe(TELEGRAM_OFF);
     expect(notifyRefusal(config(true, false, true))).toBe(TELEGRAM_OFF);
   });
 
   it('names jobs being off once Telegram is on', () => {
     expect(notifyRefusal(config(true, true, false))).toBe(JOBS_OFF);
-    expect(notifyRefusal({ remote: { enabled: true, telegram: { enabled: true } } as NotifyConfig['remote'] })).toBe(
+    expect(notifyRefusal({ remote: config(true, true, false).remote })).toBe(
       JOBS_OFF,
     );
   });

@@ -10,7 +10,6 @@ import type { CheckpointStack } from '../../src/checkpoint/CheckpointStack';
 import type { KeepUndoCodeLensProvider } from '../../src/sidebar/KeepUndoCodeLens';
 import type { ToolFailureTracker } from '../../src/tools/StripTools';
 import type { DiffDecorations } from '../../src/sidebar/DiffDecorations';
-import { ToolRegistry } from '../../src/tools/ToolRegistry';
 import type { ChatMessage } from '../../src/llm/types';
 import {
   ageOutImageParts,
@@ -96,6 +95,16 @@ function makePool(): IBackendPool {
     applyForgeConfig: () => {},
   };
   return {
+    canDelegate: () => ({ safe: true }),
+    acquireForDelegation: async () => { throw new Error('not used by vision history'); },
+    parallelCapacity: () => 1,
+    modelBaseUrl: () => null,
+    isBusy: () => false,
+    loadedModelsExcept: () => [],
+    isModelReady: () => false,
+    backendProcesses: () => [],
+    residencySignature: () => '',
+    refreshExternalResidency: async () => {},
     acquire: async () => backend,
     release: async () => {},
     stopAll: async () => {},

@@ -10,6 +10,7 @@ import {
 } from '../../src/vscode/agentBusSubmission';
 import { forgeInboundPrompt } from '../../src/agentMesh/bus/busContent';
 import type { ForgeConfig } from '../../src/config/types';
+import { testConfig } from '../support/configFixture';
 import type { ForgeHostFacade } from '../../src/sidebar/ForgeHostFacade';
 import { unattendedConversations } from '../../src/chat/unattendedConversations';
 import { approvalPolicyDecision } from '../../src/approval/approvalPolicyRules';
@@ -433,11 +434,12 @@ describe('--unattended', () => {
   });
 
   it('applies a peer-delivered job marker and its own keyed approval policy during the turn', async () => {
-    const config = (allow: boolean) => ({
-      approvals: {
-        jobs: allow ? { 'nightly-job': { allow: ['cross_chat'] } } : {},
-      },
-    });
+    const config = (allow: boolean): ForgeConfig => {
+      const jobs: Record<string, { allow: string[] }> = allow
+        ? { 'nightly-job': { allow: ['cross_chat'] } }
+        : {};
+      return testConfig({ approvals: { jobs } });
+    };
     const run = async (allow: boolean) => {
       const facade = {
         showConversationNotice: vi.fn(),

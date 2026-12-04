@@ -2,8 +2,8 @@ import { randomUUID } from 'crypto';
 import { describe, expect, it, vi } from 'vitest';
 import { makeAskAgentRuntime } from '../../src/agentMesh/links/askAgentRuntime';
 import type { AgentKind, AgentLink } from '../../src/agentMesh/links/chatAgentLinks';
-import type { CliAgentDriver, CliAgentRunOptions } from '../../src/cliAgents/CliAgentDriver';
-import type { ForgeConfig } from '../../src/config/types';
+import type { CliAgentDriver } from '../../src/cliAgents/CliAgentDriver';
+import { testConfig } from '../support/configFixture';
 
 // The stderr tail Codex printed twice on the owner's machine (2026-11-06) when
 // a thread created by an earlier ask still had a registered active writer.
@@ -16,7 +16,7 @@ const WRITER_CONFLICT =
 const SESSION = '01a1b28d-10ee-7421-946f-55d392bf385a';
 
 it('does not launch a CLI when Stop arrives during executable resolution', async () => {
-  const run = vi.fn(async () => ({ status: 'completed', finalText: 'ok' }));
+  const run = vi.fn<CliAgentDriver['run']>(async () => ({ status: 'completed' as const, finalText: 'ok' }));
   const controller = new AbortController();
   const pending = runtimeWith(run).runHeadless({
     agent: 'codex',
@@ -35,7 +35,7 @@ it('does not launch a CLI when Stop arrives during executable resolution', async
 });
 
 it('forwards explicit model and effort to a fresh driver run without resuming a link', async () => {
-  const run = vi.fn(async () => ({ status: 'completed', finalText: 'ok' }));
+  const run = vi.fn<CliAgentDriver['run']>(async () => ({ status: 'completed' as const, finalText: 'ok' }));
   await runtimeWith(run).runHeadless({
     agent: 'codex',
     link: link('codex'),
@@ -54,18 +54,20 @@ it('forwards explicit model and effort to a fresh driver run without resuming a 
   expect(run.mock.calls[0]?.[0]).not.toHaveProperty('createSessionId');
 });
 
-function runtimeWith(run: (options: CliAgentRunOptions) => Promise<unknown>) {
+function runtimeWith(run: ReturnType<typeof vi.fn<CliAgentDriver['run']>>) {
   return makeAskAgentRuntime({
     // An existing absolute path, so the CLI resolver accepts it as is.
     getConfig: () =>
-      ({
+      testConfig({
         agent_bus: {
           enabled: true,
           claude_cli: process.execPath,
           codex_cli: process.execPath,
           copilot_cli: process.execPath,
+          copilot_model: '',
+          antigravity_cli: '',
         },
-      }) as ForgeConfig,
+      }),
     driver: { run } as unknown as CliAgentDriver,
   });
 }
@@ -91,7 +93,7 @@ async function headlessRun(
     finalText: 'ok',
   },
 ) {
-  const run = vi.fn(async () => result);
+  const run = vi.fn<CliAgentDriver['run']>(async () => result);
   const runtime = runtimeWith(run);
   const outcome = await runtime.runHeadless({
     agent,

@@ -128,6 +128,7 @@ function makePool(
       throw new Error('acquireForDelegation not supported in this fake');
     },
     parallelCapacity: () => 1,
+    modelBaseUrl: () => null,
     release: async () => {},
     stopAll: async () => {},
     applyForgeConfig: () => {},
@@ -139,6 +140,8 @@ function makePool(
     isModelReady: () => modelReady,
     backendProcesses: () => [],
     residencySignature: () => '',
+    isBusy: () => false,
+    refreshExternalResidency: async () => {},
   };
 }
 
@@ -869,11 +872,11 @@ describe('AgentLoop', () => {
 
   it('refuses a removed work folder before starting the turn with the exact message', async () => {
     const folder = 'C:/removed-worktree';
-    vi.mocked(validateWorkFolder).mockResolvedValueOnce({
+    vi.mocked(validateWorkFolder).mockImplementationOnce(async () => ({
       ok: false,
       missing: true,
       message: `Work folder ${folder} does not exist.`,
-    });
+    }));
     const acquire = vi.fn(async () => makeBackend());
     const post = vi.fn();
     const conv = { ...makeConversation(), workFolder: folder };

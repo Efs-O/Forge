@@ -564,7 +564,7 @@ describe('crash recovery (AC7)', () => {
     // Seed a leftover task_run as if Forge died mid-run.
     const startedAt = Date.parse('2026-01-01T03:00:00');
     store.patchState('agent-task', {
-      task_run: { started_at: startedAt, conversation_id: 'conv-1' },
+      task_run: { started_at: startedAt, conversation_id: 'conv-1', heartbeat_at: null },
     });
 
     const scheduler = new JobScheduler({
@@ -631,7 +631,7 @@ describe('crash recovery (AC7)', () => {
     const job = baseJob();
     await store.saveJob(job);
     store.patchState('agent-task', {
-      task_run: { started_at: Date.parse('2026-01-01T03:00:00'), conversation_id: 'conv-1' },
+      task_run: { started_at: Date.parse('2026-01-01T03:00:00'), conversation_id: 'conv-1', heartbeat_at: null },
     });
     const ownerLease = await FileLease.acquire({
       directory: jobsRoot,
@@ -669,7 +669,7 @@ describe('crash recovery (AC7)', () => {
       job: live.job,
       state: {
         ...live.state,
-        task_run: { started_at: startedAt, conversation_id: 'conv-1' },
+        task_run: { started_at: startedAt, conversation_id: 'conv-1', heartbeat_at: null },
       },
     };
   }
@@ -678,7 +678,7 @@ describe('crash recovery (AC7)', () => {
     await store.saveJob(baseJob());
     const startedAt = Date.parse('2026-01-01T03:00:00');
     store.patchState('agent-task', {
-      task_run: { started_at: startedAt, conversation_id: 'conv-1' },
+      task_run: { started_at: startedAt, conversation_id: 'conv-1', heartbeat_at: null },
     });
     const snapshot = staleSnapshot(startedAt, (await store.load('agent-task'))!);
     // The run finished and cleared its marker while the loop read other jobs.
@@ -700,7 +700,7 @@ describe('crash recovery (AC7)', () => {
     await store.saveJob(baseJob());
     const startedAt = Date.parse('2026-01-01T03:00:00');
     store.patchState('agent-task', {
-      task_run: { started_at: startedAt, conversation_id: 'conv-1' },
+      task_run: { started_at: startedAt, conversation_id: 'conv-1', heartbeat_at: null },
     });
     const snapshot = staleSnapshot(startedAt, (await store.load('agent-task'))!);
     const nowMs = Date.parse('2026-01-01T04:00:00');
@@ -723,7 +723,7 @@ describe('crash recovery (AC7)', () => {
     await store.saveJob(baseJob());
     const startedAt = Date.parse('2026-01-01T03:00:00');
     store.patchState('agent-task', {
-      task_run: { started_at: startedAt, conversation_id: 'conv-1' },
+      task_run: { started_at: startedAt, conversation_id: 'conv-1', heartbeat_at: null },
     });
     const snapshot = staleSnapshot(startedAt, (await store.load('agent-task'))!);
 
@@ -1314,7 +1314,7 @@ describe('AgentTaskRunner', () => {
   });
 
   it('releases a model the job had to load once nothing streams', async () => {
-    const job = baseJob({ action: { kind: 'agent_task', task: 't', model: 'qwen@main' } });
+    const job = baseJob({ action: { kind: 'agent_task', task: 't', report: 'always', model: 'qwen@main' } });
     await store.saveJob(job);
     const loaded: string[] = ['q6'];
     pool = fakePool(loaded, 1);
@@ -1335,7 +1335,7 @@ describe('AgentTaskRunner', () => {
   });
 
   it('leaves a model that was already resident when the job started', async () => {
-    const job = baseJob({ action: { kind: 'agent_task', task: 't', model: 'qwen@main' } });
+    const job = baseJob({ action: { kind: 'agent_task', task: 't', report: 'always', model: 'qwen@main' } });
     await store.saveJob(job);
     const release = vi.fn(async () => undefined);
     Object.assign(pool, { release });
@@ -1347,7 +1347,7 @@ describe('AgentTaskRunner', () => {
   });
 
   it('defers instead of unloading a managed server another window is holding', async () => {
-    const job = baseJob({ action: { kind: 'agent_task', task: 't', model: 'qwen@main' } });
+    const job = baseJob({ action: { kind: 'agent_task', task: 't', report: 'always', model: 'qwen@main' } });
     await store.saveJob(job);
     pool = fakePool(['strata'], 1);
     const hold = {
@@ -1390,7 +1390,7 @@ describe('AgentTaskRunner', () => {
   });
 
   it('defers when a hold turns up between admission and the unload', async () => {
-    const job = baseJob({ action: { kind: 'agent_task', task: 't', model: 'qwen@main' } });
+    const job = baseJob({ action: { kind: 'agent_task', task: 't', report: 'always', model: 'qwen@main' } });
     await store.saveJob(job);
     pool = fakePool(['strata'], 1);
     const hold = {
@@ -1418,7 +1418,7 @@ describe('AgentTaskRunner', () => {
   });
 
   it('runs on a managed server another chat is holding: two chats share one server', async () => {
-    const job = baseJob({ action: { kind: 'agent_task', task: 't', model: 'strata' } });
+    const job = baseJob({ action: { kind: 'agent_task', task: 't', report: 'always', model: 'strata' } });
     await store.saveJob(job);
     pool = fakePool(['strata'], 1);
     const hold = {
@@ -1440,7 +1440,7 @@ describe('AgentTaskRunner', () => {
   });
 
   it('joins a verified Strata slot without unloading its server from another window', async () => {
-    const job = baseJob({ action: { kind: 'agent_task', task: 't', model: 'strata' } });
+    const job = baseJob({ action: { kind: 'agent_task', task: 't', report: 'always', model: 'strata' } });
     await store.saveJob(job);
     pool = fakePool(['other'], 1);
     const originalStatus = host.status;
@@ -2129,7 +2129,7 @@ describe('openDiscussChat refusal (AC12)', () => {
     const job = baseJob();
     await store.saveJob(job);
     store.patchState('agent-task', {
-      task_run: { started_at: Date.now(), conversation_id: 'conv-1' },
+      task_run: { started_at: Date.now(), conversation_id: 'conv-1', heartbeat_at: null },
     });
 
     const host = fakeHost([], { kind: 'completed', finalText: '' });
