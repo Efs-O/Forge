@@ -189,7 +189,9 @@ describe('HostProgressOpener', () => {
     const queued: Array<{ chatId: string; text: string }> = [];
     const { channel, opener } = rig({
       canDeliver: async () => false,
-      enqueuePrompt: async (chatId, text) => queued.push({ chatId, text }),
+      enqueuePrompt: async (chatId, text) => {
+        queued.push({ chatId, text });
+      },
     });
     opener.stashPrompt('c1', 'chat-1', 'You (VS Code): hello');
     opener.handle(token('private while locked'));

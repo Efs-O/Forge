@@ -37,6 +37,8 @@ import { activeBackendPool, registerActiveBackendPool } from '../../src/backend/
 import { messageChatDefinition } from '../../src/tools/messageChatSchema';
 import { makeMessageChatTool, type MessageChatSidebar } from '../../src/tools/messageChatTool';
 import type { ToolHandlerContext } from '../../src/tools/ToolRegistry';
+import { testConfig } from '../support/configFixture';
+import { testConversationSummary, testHostStatus } from '../support/hostFacadeFixtures';
 
 /** The plan's C2 sentence, verbatim, for the fixture model named below. A reword
  *  here or in the plan is a drift this `toBe` catches; a `toContain` would let a
@@ -60,17 +62,11 @@ function conversation(
   title: string,
   activeModel: string | null = 'primary',
 ): ForgeConversationSummary {
-  return {
+  return testConversationSummary({
     id,
     title,
     activeModel,
-    archived: false,
-    updatedAt: 0,
-    requestCount: 0,
-    toolCallCount: 0,
-    compactCount: 0,
-    activeMs: 0,
-  };
+  });
 }
 
 /** Five models, five answers: `primary` is what this chat runs on, `worker` would
@@ -78,7 +74,7 @@ function conversation(
  *  `strata-alt` are managed engines on two endpoints, and `strata-twin` is a second
  *  config entry for the SAME server process. */
 function config(models?: ForgeConfig['models'], newChatsPerHour?: number): ForgeConfig {
-  return {
+  return testConfig({
     models:
       models ??
       ([
@@ -104,7 +100,6 @@ function config(models?: ForgeConfig['models'], newChatsPerHour?: number): Forge
         },
       ] as ForgeConfig['models']),
     active_model: 'primary',
-    llama_server: {} as ForgeConfig['llama_server'],
     // The owner's dial on how many workers one chat may open. A test that wants
     // to prove a refused call burned nothing sets it to 1: the next `new` that
     // should pass then either passes or reads as the limit.
@@ -112,10 +107,10 @@ function config(models?: ForgeConfig['models'], newChatsPerHour?: number): Forge
       chats: {
         new_chat: true,
         steer: false,
-        ...(newChatsPerHour ? { new_chats_per_hour: newChatsPerHour } : {}),
+        new_chats_per_hour: newChatsPerHour ?? 100,
       },
     },
-  };
+  });
 }
 
 describe('what a worker model costs', () => {
@@ -224,12 +219,12 @@ describe('what a worker model costs', () => {
   });
 
   it('reads the sender own model from the sidebar status, and nothing when it cannot', () => {
-    const status: ForgeHostStatus = {
+    const status: ForgeHostStatus = testHostStatus({
       activeConversationId: 'sender',
       conversations: [conversation('sender', 'Sender', 'primary')],
       requestChains: [],
       streamingConversationIds: [],
-    };
+    });
     const facade = { status: () => status };
     expect(senderModelOf(facade, 'sender')).toBe('primary');
     expect(senderModelOf(facade, 'absent')).toBeUndefined();
@@ -449,12 +444,12 @@ function rig(
     newChatsPerHour?: number;
   } = {},
 ) {
-  const state: ForgeHostStatus = {
+  const state: ForgeHostStatus = testHostStatus({
     activeConversationId: 'sender',
     conversations: [conversation('sender', 'Sender', options.senderModel ?? 'primary')],
     requestChains: [],
     streamingConversationIds: [],
-  };
+  });
   const created: { id: string; options: Record<string, unknown> }[] = [];
   let index = 0;
   const createConversation = vi.fn(async (opts?: Record<string, unknown>) => {
@@ -651,16 +646,16 @@ describe('the shape of the call (C4, C5)', () => {
     );
   });
 
-  it('raises the keyed card through the tool own approval gate', () => {
+  it('raises the keyed card through the tool own approval gate', async () => {
     const { tool } = rig();
-    const metadata = tool.approval?.(
+    const metadata = await tool.approval?.(
       { action: 'new', message: 'Review this.', model: 'worker' },
       { conversationId: 'sender' },
     );
     expect(metadata?.approvalKey).toBe('delegate:worker');
     // The same call on this chat own model asks nothing at all.
     expect(
-      tool.approval?.(
+      await tool.approval?.(
         { action: 'new', message: 'Review this.', model: 'primary' },
         { conversationId: 'sender' },
       ),

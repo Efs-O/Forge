@@ -24,6 +24,12 @@ import { makeMessageChatTool, type MessageChatSidebar } from '../../src/tools/me
 import type { PeerWindow } from '../../src/tools/messageChatPeers';
 import type { ToolHandlerContext } from '../../src/tools/ToolRegistry';
 import { unattendedConversations } from '../../src/chat/unattendedConversations';
+import {
+  testConversationRuntime,
+  testConversationSummary,
+  testHostStatus,
+  testMessageChatHostFacade,
+} from '../support/hostFacadeFixtures';
 
 const IDLE = 'aaaa1111-1111-4111-8111-111111111111';
 const RUNNING = 'bbbb1111-1111-4111-8111-111111111111';
@@ -47,18 +53,13 @@ function hostStatus(
   localOtherCount = 1,
   localOtherTitle?: string,
 ): ForgeHostStatus {
-  const conversation = (id: string, title: string): ForgeConversationSummary => ({
-    id,
-    title,
-    activeModel: 'strata-flash',
-    archived: false,
-    updatedAt: 0,
-    requestCount: 0,
-    toolCallCount: 0,
-    compactCount: 0,
-    activeMs: 0,
-  });
-  return {
+  const conversation = (id: string, title: string): ForgeConversationSummary =>
+    testConversationSummary({
+      id,
+      title,
+      activeModel: 'strata-flash',
+    });
+  return testHostStatus({
     activeConversationId: 'sender',
     conversations: [
       conversation('sender', 'Sender'),
@@ -73,7 +74,7 @@ function hostStatus(
     // A test that steers a chat in THIS window needs one that is mid-turn, so the
     // local read has a real chat list behind it.
     streamingConversationIds: localRunning ? ['other'] : [],
-  };
+  });
 }
 
 /** The sidebar seam, with the one local call that matters for these tests: a
@@ -90,32 +91,29 @@ function makeSidebar(
 } {
   const emitHostActivity = vi.fn();
   const deliverChatMessage = vi.fn(async (): Promise<ChatMessageDelivery> => ({ kind: 'turn' }));
-  const createConversation = vi.fn(
-    async () =>
-      ({
-        id: 'new-chat',
-        title: 'Untitled chat',
-        activeModel: null,
-        archived: false,
-        updatedAt: 0,
-        requestCount: 0,
-        toolCallCount: 0,
-        compactCount: 0,
-        activeMs: 0,
-      }) as ForgeConversationSummary,
+  const createConversation = vi.fn(async () =>
+    testConversationSummary({
+      id: 'new-chat',
+      title: 'Untitled chat',
+      activeModel: null,
+    }),
   );
   return {
-    getHostFacade: () => ({
-      status: () => hostStatus(localRunning, localOtherCount, localOtherTitle),
-      getConversation: () => (latestPeerWriter ? { latestPeerWriter } : undefined),
-      emitHostActivity,
-      chatCapBlockers: () => [],
-      createConversation,
-      setConversationModel: vi.fn(),
-      applyAutoTitle: vi.fn(),
-      recentExchanges: () => [],
-      clankerMode: () => clanker,
-    }),
+    getHostFacade: () =>
+      testMessageChatHostFacade({
+        status: () => hostStatus(localRunning, localOtherCount, localOtherTitle),
+        getConversation: () =>
+          latestPeerWriter
+            ? testConversationRuntime({ id: 'sender', title: 'Sender', latestPeerWriter })
+            : undefined,
+        emitHostActivity,
+        chatCapBlockers: () => [],
+        createConversation,
+        setConversationModel: vi.fn(),
+        applyAutoTitle: vi.fn(),
+        recentExchanges: () => [],
+        clankerMode: () => clanker,
+      }),
     emitHostActivity,
     deliverChatMessage,
   };
@@ -208,7 +206,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  await new Promise<void>((resolve) => server.close(resolve));
+  await new Promise<void>((resolve, reject) => server.close((err) => (err ? reject(err) : resolve())));
 });
 
 function peerWindow(chats: ChatsReportChat[]): PeerWindow {

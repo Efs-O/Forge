@@ -2,7 +2,11 @@ import { describe, expect, it, vi } from 'vitest';
 import type { ForgeConfig } from '../../src/config/types';
 import { ForgeConfigSchema } from '../../src/config/schema';
 import { makeOllamaStarterConfig } from '../../src/config/StarterConfig';
-import type { ForgeConversationSummary, ForgeHostStatus } from '../../src/sidebar/ForgeHostFacade';
+import type {
+  ForgeConversationSummary,
+  ForgeHostFacade,
+  ForgeHostStatus,
+} from '../../src/sidebar/ForgeHostFacade';
 import { createSidebarPromptRouter } from '../../src/sidebar/backgroundExitNotice';
 import type { ChatMessageDelivery } from '../../src/sidebar/backgroundExitNotice';
 import { makeMessageChatTool, type MessageChatSidebar } from '../../src/tools/messageChatTool';
@@ -15,6 +19,23 @@ import { promisify } from 'node:util';
 import * as workspacePaths from '../../src/util/WorkspacePaths';
 import { runInWorkFolder } from '../../src/util/workFolderScope';
 import type { ToolHandlerContext } from '../../src/tools/ToolRegistry';
+import type { ToolDefinition } from '../../src/llm/types';
+import { testConfig } from '../support/configFixture';
+import {
+  testConversationSummary,
+  testHostStatus,
+  testMessageChatHostFacade,
+} from '../support/hostFacadeFixtures';
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
+
+function toolProperties(definition: ToolDefinition | undefined): Record<string, unknown> {
+  const props = definition?.function.parameters['properties'];
+  if (!isRecord(props)) throw new Error('expected tool parameter properties');
+  return props;
+}
 
 const L1_DISABLED_DEFINITION = {
   type: 'function',
@@ -55,17 +76,11 @@ const L1_DISABLED_DEFINITION = {
 };
 
 function conversation(id: string, title = id): ForgeConversationSummary {
-  return {
+  return testConversationSummary({
     id,
     title,
     activeModel: 'local-model',
-    archived: false,
-    updatedAt: 0,
-    requestCount: 0,
-    toolCallCount: 0,
-    compactCount: 0,
-    activeMs: 0,
-  };
+  });
 }
 
 function makeRig(options: {
@@ -98,7 +113,7 @@ function makeRig(options: {
    *  opened and could not reach. */
   adopt?: boolean;
 } = {}) {
-  const state: ForgeHostStatus = {
+  const state: ForgeHostStatus = testHostStatus({
     activeConversationId: 'sender',
     conversations: [
       conversation('sender', 'Sender'),
@@ -110,9 +125,9 @@ function makeRig(options: {
     ],
     requestChains: [],
     streamingConversationIds: options.running ?? [],
-  };
+  });
   let created = 0;
-  const createConversation = vi.fn(async () => {
+  const createConversation = vi.fn<ForgeHostFacade['createConversation']>(async () => {
     created += 1;
     const fresh = conversation('new-' + created, 'Created ' + created);
     if (options.adopt !== false) state.conversations.push(fresh);
@@ -135,20 +150,18 @@ function makeRig(options: {
     return true;
   });
   const recentExchanges = vi.fn((_id: string, _limit: number) => options.exchanges ?? []);
-  const getConfig = (): ForgeConfig => ({
-    models: (options.models ?? ['local-model']).map((name) => ({ name })) as ForgeConfig['models'],
-    active_model: 'local-model',
-    llama_server: {} as ForgeConfig['llama_server'],
-    permissions: {
-      chats: {
-        new_chat: options.actions?.new_chat ?? false,
-        steer: options.actions?.steer ?? false,
-        ...(options.newChatsPerHour !== undefined
-          ? { new_chats_per_hour: options.newChatsPerHour }
-          : {}),
+  const getConfig = (): ForgeConfig =>
+    testConfig({
+      models: (options.models ?? ['local-model']).map((name) => ({ name })) as ForgeConfig['models'],
+      active_model: 'local-model',
+      permissions: {
+        chats: {
+          new_chat: options.actions?.new_chat ?? false,
+          steer: options.actions?.steer ?? false,
+          new_chats_per_hour: options.newChatsPerHour ?? 100,
+        },
       },
-    },
-  });
+    });
   const sidebar: MessageChatSidebar & {
     createConversation: typeof createConversation;
     setConversationModel: typeof setConversationModel;
@@ -158,20 +171,21 @@ function makeRig(options: {
       typeof vi.fn<(text: string, id: string, steer?: boolean) => Promise<ChatMessageDelivery>>
     >;
   } = {
-    getHostFacade: () => ({
-      status: () => state,
-      emitHostActivity,
-      chatCapBlockers: vi.fn(() => options.blockers ?? []),
-      createConversation,
-      setConversationModel,
-      applyAutoTitle,
-      recentExchanges,
-      showConversationNotice,
-      // Clanker is read for the chat that is sending, so the fake answers for every
-      // chat except the one the per-chat case below asks about.
-      clankerMode: (conversationId: string) =>
-        options.clanker === true && conversationId !== 'someone-else',
-    }),
+    getHostFacade: () =>
+      testMessageChatHostFacade({
+        status: () => state,
+        emitHostActivity,
+        chatCapBlockers: vi.fn(() => options.blockers ?? []),
+        createConversation,
+        setConversationModel,
+        applyAutoTitle,
+        recentExchanges,
+        showConversationNotice,
+        // Clanker is read for the chat that is sending, so the fake answers for every
+        // chat except the one the per-chat case below asks about.
+        clankerMode: (conversationId: string) =>
+          options.clanker === true && conversationId !== 'someone-else',
+      }),
     createConversation,
     setConversationModel,
     applyAutoTitle,
@@ -315,7 +329,7 @@ describe('message_chat new and steer actions', () => {
     // `.optional()`, so the schema default never applies and `actionFlags`' own
     // `?? true` decides (AGENT_HANDOFF_SIMPLIFY_PLAN.md A1).
     const noConfig = makeMessageChatTool({ getSidebar: () => undefined });
-    expect(noConfig.describe?.()?.function.parameters.properties.action).toEqual({
+    expect(toolProperties(noConfig.describe?.())['action']).toEqual({
       type: 'string',
       enum: ['list', 'send', 'view', 'new'],
       description:
@@ -332,18 +346,19 @@ describe('message_chat new and steer actions', () => {
   it('advertises actions only for their flags and keeps title out of the new schema', async () => {
     const { tool } = makeRig({ actions: { new_chat: true, steer: true } });
     const definition = tool.describe?.();
-    expect(definition?.function.parameters.properties.action).toEqual({
+    const properties = toolProperties(definition);
+    expect(properties['action']).toEqual({
       type: 'string',
       enum: ['list', 'send', 'view', 'new', 'steer'],
       description:
         'What to do: list | send | view | new | steer. It defaults to `send` when a `message` is given; `new` and `steer` must be said.',
     });
-    expect(definition?.function.parameters.properties).not.toHaveProperty('title');
+    expect(properties).not.toHaveProperty('title');
     // `model` is advertised only where it means something: `new` is the action
     // that opens a chat, and a chat already open keeps the model it has.
-    expect(definition?.function.parameters.properties).toHaveProperty('model');
+    expect(properties).toHaveProperty('model');
     const sendOnly = makeRig({ actions: { steer: true } });
-    expect(sendOnly.tool.describe?.()?.function.parameters.properties).not.toHaveProperty('model');
+    expect(toolProperties(sendOnly.tool.describe?.())).not.toHaveProperty('model');
     await expect(tool.handler({ action: 'new', title: 'No rename API', message: 'hello' }, context())).rejects.toThrow();
     await expect(tool.handler({ action: 'new' }, context())).rejects.toThrow();
     await expect(tool.handler({ action: 'steer' }, context())).rejects.toThrow();
@@ -508,7 +523,7 @@ describe('message_chat new and steer actions', () => {
       markSendNow: (_id, tellId) => { calls.push('mark:' + tellId); return true; },
       isStreaming: () => true,
       interruptForSteering: async () => { calls.push('interrupt'); },
-      send: async () => ({ kind: 'done' }),
+      send: async () => ({ kind: 'completed', finalText: '' }),
       isOpen: () => true,
     });
     expect(router.steerChatMessage('held instruction', 'target')).toBe(true);

@@ -6,6 +6,15 @@ import type { ToolHandlerContext } from '../../src/tools/ToolRegistry';
 import type { ForgeConfig } from '../../src/config/types';
 import { unattendedConversations } from '../../src/chat/unattendedConversations';
 import { notifyConversationSettled } from '../../src/chat/workerChatWake';
+import {
+  testConversationSummary,
+  testHostStatus,
+  testMessageChatHostFacade,
+} from '../support/hostFacadeFixtures';
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
 
 function conversation(
   id: string,
@@ -13,17 +22,12 @@ function conversation(
   activeModel: string | null = 'strata-flash',
   archived = false,
 ): ForgeConversationSummary {
-  return {
+  return testConversationSummary({
     id,
     title,
     activeModel,
     archived,
-    updatedAt: 0,
-    requestCount: 0,
-    toolCallCount: 0,
-    compactCount: 0,
-    activeMs: 0,
-  };
+  });
 }
 
 function hostStatus(
@@ -33,7 +37,7 @@ function hostStatus(
     archived?: boolean;
   } = {},
 ): ForgeHostStatus {
-  return {
+  return testHostStatus({
     activeConversationId: options.activeConversationId ?? 'sender',
     conversations: [
       conversation('sender', 'Sender'),
@@ -43,7 +47,7 @@ function hostStatus(
     ],
     requestChains: [],
     streamingConversationIds: options.running ?? [],
-  };
+  });
 }
 
 type DeliverMock = ReturnType<
@@ -58,39 +62,45 @@ type DeliverMock = ReturnType<
 >;
 
 /** Mirrors the router: a busy (streaming or reserved) chat takes a tell, an idle one a turn. */
-function makeSidebar(status: ForgeHostStatus): MessageChatSidebar & {
-  deliverChatMessage: DeliverMock;
-  emitHostActivity: ReturnType<typeof vi.fn>;
-} {
+function makeSidebar(status: ForgeHostStatus) {
   const emitHostActivity = vi.fn();
   const createConversation = vi.fn(async () => conversation('new-chat', 'Untitled chat'));
   const setConversationModel = vi.fn(async (_id: string, _model: string | null) => {});
   const applyAutoTitle = vi.fn(() => false);
   const recentExchanges = vi.fn((_id: string, _limit: number) => []);
+  const deliverChatMessage: DeliverMock = vi.fn((_text: string, id: string, _steer?: boolean) =>
+    Promise.resolve<ChatMessageDelivery>(
+      status.streamingConversationIds.includes(id) ||
+        status.requestChains.some((chain) => chain.conversationId === id)
+        ? { kind: 'tell' }
+        : { kind: 'turn' },
+    ),
+  );
   return {
-    getHostFacade: () => ({
-      status: () => status,
-      emitHostActivity,
-      chatCapBlockers: vi.fn(() => []),
-      createConversation,
-      setConversationModel,
-      applyAutoTitle,
-      recentExchanges,
-      clankerMode: () => false,
-    }),
+    getHostFacade: () =>
+      testMessageChatHostFacade({
+        status: () => status,
+        emitHostActivity,
+        chatCapBlockers: vi.fn(() => []),
+        createConversation,
+        setConversationModel,
+        applyAutoTitle,
+        recentExchanges,
+        clankerMode: () => false,
+      }),
     emitHostActivity,
     createConversation,
     setConversationModel,
     applyAutoTitle,
     recentExchanges,
-    deliverChatMessage: vi.fn((_text: string, id: string, _steer?: boolean) =>
-      Promise.resolve<ChatMessageDelivery>(
-        status.streamingConversationIds.includes(id) ||
-          status.requestChains.some((chain) => chain.conversationId === id)
-          ? { kind: 'tell' }
-          : { kind: 'turn' },
-      ),
-    ),
+    deliverChatMessage,
+  } satisfies MessageChatSidebar & {
+    deliverChatMessage: DeliverMock;
+    emitHostActivity: typeof emitHostActivity;
+    createConversation: typeof createConversation;
+    setConversationModel: typeof setConversationModel;
+    applyAutoTitle: typeof applyAutoTitle;
+    recentExchanges: typeof recentExchanges;
   };
 }
 
@@ -201,7 +211,9 @@ describe('message_chat tool contract and handler', () => {
       required: [],
       additionalProperties: false,
     });
-    const toDescription = tool.definition.function.parameters?.properties['to']?.description;
+    const props = tool.definition.function.parameters['properties'];
+    if (!isRecord(props) || !isRecord(props['to'])) throw new Error('expected to property');
+    const toDescription = props['to']['description'];
     expect(toDescription).toContain('chat id');
     expect(toDescription).toContain('#N tab number from list');
     expect(toDescription).toContain('words from its title');
@@ -333,6 +345,7 @@ describe('message_chat tool contract and handler', () => {
   it('lists open chats in tab order, marks the caller and rejects ignored fields', async () => {
     const { tool } = makeTool(hostStatus({ archived: true }));
     const result = await tool.handler({ action: 'list' }, context());
+    if (typeof result !== 'string') throw new Error('expected string result');
     expect(result).toContain('Chats in this window (you are #1):');
     expect(result).toContain('#1 · Sender · idle · strata-flash · id sender ← you');
     expect(result).toContain('#2 · Bug hunt · idle · strata-flash · id running');
@@ -347,14 +360,14 @@ describe('message_chat tool contract and handler', () => {
   });
 
   it('keeps tab numbers tied to send targets across a full list', async () => {
-    const status: ForgeHostStatus = {
+    const status: ForgeHostStatus = testHostStatus({
       activeConversationId: 'chat-11',
       conversations: Array.from({ length: 11 }, (_unused, index) =>
         conversation(`chat-${index + 1}`, `Chat ${index + 1}`),
       ),
       requestChains: [],
       streamingConversationIds: [],
-    };
+    });
     const sidebar = makeSidebar(status);
     const tool = makeMessageChatTool({ getSidebar: () => sidebar });
 
@@ -650,7 +663,8 @@ describe('message_chat tool contract and handler', () => {
 
   it('still returns successful delivery text when host activity is absent or throws', async () => {
     const absentSidebar = makeSidebar(hostStatus({ running: ['running'] }));
-    absentSidebar.getHostFacade = () => ({ status: () => hostStatus({ running: ['running'] }) });
+    absentSidebar.getHostFacade = () =>
+      testMessageChatHostFacade({ status: () => hostStatus({ running: ['running'] }) });
     const absentTool = makeMessageChatTool({ getSidebar: () => absentSidebar });
     await expect(
       absentTool.handler({ action: 'send', to: 'running', message: 'hello' }, context()),

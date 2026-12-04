@@ -5,21 +5,23 @@ import type { ForgeConversationSummary } from '../../src/sidebar/ForgeHostFacade
 import type { ForgeExchange } from '../../src/sidebar/conversation/sessionProjections';
 import { appendUserPrompt } from '../../src/sidebar/transcriptMutations';
 import type { ConversationRuntime } from '../../src/sidebar/conversation/sessionTypes';
+import { testConversationSummary } from '../support/hostFacadeFixtures';
 
 const conv = (
   id: string,
   updatedAt: number,
   extra: Partial<ForgeConversationSummary> = {},
-): ForgeConversationSummary => ({
-  id,
-  title: 'Untitled chat',
-  activeModel: null,
-  archived: false,
-  updatedAt,
-  requestCount: 0,
-  toolCallCount: 0,
-  ...extra,
-});
+): ForgeConversationSummary =>
+  testConversationSummary({
+    id,
+    title: 'Untitled chat',
+    activeModel: null,
+    archived: false,
+    updatedAt,
+    requestCount: 0,
+    toolCallCount: 0,
+    ...extra,
+  });
 
 const said = (from: string): ForgeExchange => ({
   prompt: forgeInboundPrompt(from, 'push main'),

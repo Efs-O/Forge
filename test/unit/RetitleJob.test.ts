@@ -39,6 +39,7 @@ import { deriveTitle, titleSourceOf, UNTITLED_TITLE } from '../../src/chat/conve
 import type { ForgeHostFacade } from '../../src/sidebar/ForgeHostFacade';
 import type { IBackendPool } from '../../src/backend/poolTypes';
 import type { ModelConfig } from '../../src/config/types';
+import { testConversationSummary } from '../support/hostFacadeFixtures';
 
 const DAY_MS = 86_400_000;
 const now = 1_700_000_000_000;
@@ -384,17 +385,13 @@ describe('RetitleRunner', () => {
           fakeHost(applied, {
             activeConversationId: 'open-chat',
             conversations: [
-              {
+              testConversationSummary({
                 id: 'open-chat',
                 title: 'Selected model is different',
                 activeModel: 'active-model',
                 archived: false,
                 updatedAt: now - 30 * DAY_MS,
-                requestCount: 0,
-                toolCallCount: 0,
-                compactCount: 0,
-                activeMs: 0,
-              },
+              }),
             ],
           }),
         pool: () => fakePool(1, ['active-model']),

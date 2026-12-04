@@ -21,27 +21,26 @@ import { makeMessageChatTool, type MessageChatSidebar } from '../../src/tools/me
 import { takeSendRefusals } from '../../src/jobs/agentTaskSendRefusals';
 import { unattendedConversations } from '../../src/chat/unattendedConversations';
 import type { ToolHandlerContext } from '../../src/tools/ToolRegistry';
+import {
+  testConversationSummary,
+  testHostStatus,
+  testMessageChatHostFacade,
+} from '../support/hostFacadeFixtures';
 
 function conversation(
   id: string,
   title: string,
   activeModel: string | null = 'strata-flash',
 ): ForgeConversationSummary {
-  return {
+  return testConversationSummary({
     id,
     title,
     activeModel,
-    archived: false,
-    updatedAt: 0,
-    requestCount: 0,
-    toolCallCount: 0,
-    compactCount: 0,
-    activeMs: 0,
-  };
+  });
 }
 
 function hostStatus(): ForgeHostStatus {
-  return {
+  return testHostStatus({
     activeConversationId: 'sender',
     conversations: [
       conversation('sender', 'Sender'),
@@ -50,7 +49,7 @@ function hostStatus(): ForgeHostStatus {
     ],
     requestChains: [],
     streamingConversationIds: ['running'],
-  };
+  });
 }
 
 /** A sidebar whose delivery the test controls one call at a time, so a send can
@@ -65,16 +64,17 @@ function makeSidebar(status: ForgeHostStatus) {
     deliverChatMessage: typeof deliverChatMessage;
     emitHostActivity: typeof emitHostActivity;
   } = {
-    getHostFacade: () => ({
-      status: () => status,
-      emitHostActivity,
-      chatCapBlockers: vi.fn(() => []),
-      createConversation: vi.fn(async () => conversation('new-chat', 'Untitled chat')),
-      setConversationModel: vi.fn(async (_id: string, _model: string | null) => {}),
-      applyAutoTitle: vi.fn(() => false),
-      recentExchanges: vi.fn((_id: string, _limit: number) => []),
-      clankerMode: () => false,
-    }),
+    getHostFacade: () =>
+      testMessageChatHostFacade({
+        status: () => status,
+        emitHostActivity,
+        chatCapBlockers: vi.fn(() => []),
+        createConversation: vi.fn(async () => conversation('new-chat', 'Untitled chat')),
+        setConversationModel: vi.fn(async (_id: string, _model: string | null) => {}),
+        applyAutoTitle: vi.fn(() => false),
+        recentExchanges: vi.fn((_id: string, _limit: number) => []),
+        clankerMode: () => false,
+      }),
     emitHostActivity,
     deliverChatMessage,
   };
