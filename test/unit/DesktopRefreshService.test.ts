@@ -35,7 +35,7 @@ const ui = vi.hoisted(() => ({
   /** What the owner answers the confirmation with. */
   answer: true,
   /** Set to a resolver to hold the confirmation open (the pending-manual test). */
-  hold: null as null | ((value: boolean) => void),
+  hold: null as null | ((resolve: (value: boolean) => void) => void),
   handlers: {} as Record<string, () => Promise<unknown>>,
 }));
 
@@ -327,7 +327,7 @@ describe('DesktopRefreshService', () => {
     const h = harness({
       autoRefresh: true,
       // The window closes while the desktop read is in flight.
-      fetchBehaves: async (url: string) => {
+      fetchBehaves: async (_url: string) => {
         h.controller.abort();
         return starterResponse(desktopRows());
       },

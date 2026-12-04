@@ -19,7 +19,8 @@ vi.mock('vscode', () => ({
 }));
 
 import * as vscode from 'vscode';
-import { MonitorPanel } from '../../src/monitor/MonitorPanel';
+import { MonitorPanel, type MonitorPanelOptions } from '../../src/monitor/MonitorPanel';
+import type { IBackendPool } from '../../src/backend/poolTypes';
 import type { ForgeConfig } from '../../src/config/types';
 import type { MetricsDocument } from '../../src/monitor/monitorTypes';
 
@@ -83,9 +84,33 @@ function setup(loaded = true) {
     engines: [],
     groups: [],
   } as unknown as ForgeConfig;
-  const options = {
+  const pool: IBackendPool = {
+    acquire: async () => {
+      throw new Error('unexpected acquire');
+    },
+    canDelegate: () => ({ safe: true }),
+    acquireForDelegation: async () => {
+      throw new Error('unexpected acquireForDelegation');
+    },
+    parallelCapacity: () => 1,
+    modelBaseUrl: () => null,
+    release: async () => {},
+    stopAll: async () => {},
+    applyForgeConfig: () => {},
+    showConsole: () => {},
+    isAnyReady: () => loaded,
+    loadedModelNames: () => (loaded ? ['strata-demo'] : []),
+    isBusy: () => false,
+    loadedModelsExcept: () => [],
+    isLoaded: () => loaded,
+    isModelReady: () => loaded,
+    backendProcesses: () => [],
+    residencySignature: () => String(loaded),
+    refreshExternalResidency: async () => {},
+  };
+  const options: MonitorPanelOptions = {
     extensionUri: context.extensionUri,
-    pool: { isLoaded: () => loaded, isModelReady: () => loaded, modelBaseUrl: () => null },
+    pool,
     getConfig: () => config,
     getStats: () => ({ today: { turns: 7 } }) as never,
     getSecret: async () => undefined,
@@ -244,7 +269,7 @@ describe('MonitorPanel lifecycle', () => {
   });
 
   it('says so in the panel when the engine answers badly', async () => {
-    const { context, options, signals } = setup();
+    const { context, options } = setup();
     const fetchImpl = vi.fn(
       async () => new Response('', { status: 401 }),
     ) as unknown as typeof fetch;
@@ -268,12 +293,18 @@ function panelRevealCalls(): number {
 function postedMessages(
   panel: Record<string, unknown> | undefined,
 ): Array<{ type: string; metrics: MetricsDocument }> {
-  const webview = panel?.webview as {
-    postMessage: { mock: { calls: [unknown] } };
-  };
-  return webview.postMessage.mock.calls
-    .map(([value]) => value as { type: string; metrics: MetricsDocument })
-    .filter((value) => value !== undefined);
+  const webview = panel?.webview as
+    | { postMessage: { mock: { calls: unknown[][] } } }
+    | undefined;
+  if (!webview) return [];
+  const out: Array<{ type: string; metrics: MetricsDocument }> = [];
+  for (const call of webview.postMessage.mock.calls) {
+    const value = call[0];
+    if (value && typeof value === 'object' && 'type' in value && 'metrics' in value) {
+      out.push(value as { type: string; metrics: MetricsDocument });
+    }
+  }
+  return out;
 }
 
 function diagnosticsOf(

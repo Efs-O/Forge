@@ -26,6 +26,7 @@ describe('execution watch wait limit', () => {
       stderrOldest: 0,
       stdoutDropped: 0,
       stderrDropped: 0,
+      outputOptions: undefined,
     });
     const result = await makeExecutionTool().handler({
       action: 'watch',

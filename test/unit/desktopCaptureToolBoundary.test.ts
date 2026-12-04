@@ -14,8 +14,8 @@
  * no real screen is touched.
  */
 import { describe, it, expect, vi } from 'vitest';
-import type { ForgeConfig } from '../../src/config/types';
-import type { MultimodalToolResult } from '../../src/tools/ToolRegistry';
+import type { ToolHandlerResult } from '../../src/tools/ToolRegistry';
+import { testConfig } from '../support/configFixture';
 
 /** Every target the fake driver was actually asked to capture. */
 const h = vi.hoisted(() => ({
@@ -63,7 +63,7 @@ vi.mock('../../src/tools/screenshots', () => ({
 // Imported after the mocks are registered (vitest hoists vi.mock above imports).
 import { makeDesktopTools } from '../../src/tools/desktop/desktopTools';
 
-const noCloudModel = (() => ({ active_model: undefined }) as unknown as ForgeConfig);
+const noCloudModel = testConfig({ active_model: null, models: [] });
 
 function tools() {
   return makeDesktopTools(() => noCloudModel);
@@ -75,7 +75,7 @@ function tool(name: string) {
   return t;
 }
 
-function captureResult(r: string | MultimodalToolResult): string {
+function captureResult(r: ToolHandlerResult): string {
   return typeof r === 'string' ? r : r.text;
 }
 

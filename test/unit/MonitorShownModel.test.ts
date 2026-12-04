@@ -3,8 +3,9 @@ import type { ForgeConfig } from '../../src/config/types';
 import type { MonitorPollerOptions } from '../../src/monitor/monitorPollers';
 import { createMonitorPollers, shownModel } from '../../src/monitor/monitorPollers';
 import { noModelLoadedMessage } from '../../src/monitor/monitorTypes';
+import { testConfig } from '../support/configFixture';
 
-const config: ForgeConfig = {
+const config: ForgeConfig = testConfig({
   active_model: 'strata-x',
   models: [
     {
@@ -15,7 +16,7 @@ const config: ForgeConfig = {
     },
     { name: 'gemma-x', provider: 'llama.cpp' },
   ],
-};
+});
 
 describe('shownModel', () => {
   it.each([

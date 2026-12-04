@@ -16,6 +16,7 @@
  * stopped reporting.
  */
 import { describe, it, expect } from 'vitest';
+import type { DesktopModelRow } from '../../src/vscode/desktopConnectPlan';
 import { projectOwnedMetadata, readStarterRows } from '../../src/vscode/desktopModelMetadata';
 
 /** A row the desktop would really send: this laptop's model, servable, with the

@@ -42,9 +42,12 @@ describe('desktop_focus_window foreground movement', () => {
       window: notepadWindow,
       foreground: { id: '0x1902', title: 'Notepad' },
     });
-    const focusError = await driver
-      .focusWindow({ kind: 'windowId', id: '0x1234' })
-      .catch((caught: unknown) => caught as Error);
+    const focusError = await driver.focusWindow({ kind: 'windowId', id: '0x1234' }).then(
+      () => {
+        throw new Error('expected focusWindow to reject');
+      },
+      (caught: unknown) => (caught instanceof Error ? caught : new Error(String(caught))),
+    );
     expect(focusError.message).toBe(
       'desktop_focus_window: "Untitled - Notepad" (HWND 0x1234) was focused, but "Notepad" (HWND 0x1902) took the foreground right after (usually a dialog the app opened). Input would be refused. Act on that window instead: desktop_focus_window with window_id "0x1902", or close it first.',
     );
@@ -63,9 +66,12 @@ describe('desktop_focus_window foreground movement', () => {
       foreground: { id: '0', title: '' },
     });
     const driver = new PowerShellDesktopDriver(transport);
-    const focusError = await driver
-      .focusWindow({ kind: 'windowId', id: '0x1234' })
-      .catch((caught: unknown) => caught as Error);
+    const focusError = await driver.focusWindow({ kind: 'windowId', id: '0x1234' }).then(
+      () => {
+        throw new Error('expected focusWindow to reject');
+      },
+      (caught: unknown) => (caught instanceof Error ? caught : new Error(String(caught))),
+    );
     expect(focusError.message).toBe(
       'desktop_focus_window: "Program Manager" (HWND 0x1234) was focused, but lost the foreground right after and no window holds it now. Input would be refused. Pick a normal application window from desktop_windows.',
     );
@@ -85,9 +91,12 @@ describe('desktop_focus_window disabled-window refusal', () => {
       window: notepadWindow,
       popup: { id: '0x1902', title: 'Notepad' },
     });
-    const focusError = await driver
-      .focusWindow({ kind: 'windowId', id: '0x1234' })
-      .catch((caught: unknown) => caught as Error);
+    const focusError = await driver.focusWindow({ kind: 'windowId', id: '0x1234' }).then(
+      () => {
+        throw new Error('expected focusWindow to reject');
+      },
+      (caught: unknown) => (caught instanceof Error ? caught : new Error(String(caught))),
+    );
     expect(focusError.message).toBe(
       'desktop_focus_window: "Untitled - Notepad" (HWND 0x1234) is disabled because "Notepad" (HWND 0x1902) is open over it (usually a dialog the app opened). Input would be refused. Act on that window instead: desktop_focus_window with window_id "0x1902", or close it first.',
     );
@@ -106,9 +115,12 @@ describe('desktop_focus_window disabled-window refusal', () => {
       popup: { id: '0', title: '' },
     });
     const driver = new PowerShellDesktopDriver(transport);
-    const focusError = await driver
-      .focusWindow({ kind: 'windowId', id: '0x1234' })
-      .catch((caught: unknown) => caught as Error);
+    const focusError = await driver.focusWindow({ kind: 'windowId', id: '0x1234' }).then(
+      () => {
+        throw new Error('expected focusWindow to reject');
+      },
+      (caught: unknown) => (caught instanceof Error ? caught : new Error(String(caught))),
+    );
     expect(focusError.message).toBe(
       'desktop_focus_window: "Untitled - Notepad" (HWND 0x1234) is disabled and accepts no input right now, and no window of its own is open over it. Input would be refused. Pick a normal application window from desktop_windows.',
     );

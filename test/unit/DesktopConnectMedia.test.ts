@@ -67,7 +67,7 @@ async function startRelay(
   };
 }
 
-let relay: { close(): Promise<void> } | undefined;
+let relay: Awaited<ReturnType<typeof startRelay>> | undefined;
 afterEach(async () => {
   await relay?.close();
   relay = undefined;
@@ -103,6 +103,7 @@ describe('the media half of Connect to my desktop', () => {
       remote_media: { enabled: true },
     });
     expect(withoutGroup.success).toBe(false);
+    if (withoutGroup.success) throw new Error('expected schema parse failure');
     const message = withoutGroup.error.issues.map((issue) => issue.message).join(' ');
     // Both keys are named: the switch the owner wrote, and the group that holds
     // the address they expected this block to carry.

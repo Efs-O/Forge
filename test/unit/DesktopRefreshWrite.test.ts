@@ -130,7 +130,7 @@ function desktopRows(): DesktopModelRow[] {
 /** The plan for the file as it stands, built the way the service builds it. */
 function planFor(text: string, rows: DesktopModelRow[] = desktopRows()): RefreshPlan {
   const config = YAML.parse(text) as ForgeConfig;
-  return planRefresh(config, STARTER, rows, { ...TARGETS });
+  return planRefresh(config, STARTER, rows, { ...TARGETS, starters: [...TARGETS.starters] });
 }
 
 function modelsOf(text: string): Array<Record<string, unknown>> {

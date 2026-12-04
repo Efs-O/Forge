@@ -188,7 +188,7 @@ async function startFakeDesktop(
   ];
   const starterRequests: string[] = [];
   const relayRequests: string[] = [];
-  const listen = async (handler: http.RequestHandler): Promise<{ server: http.Server; port: number }> => {
+  const listen = async (handler: http.RequestListener): Promise<{ server: http.Server; port: number }> => {
     const server = http.createServer(handler);
     const port = await listenLoopback(server);
     return { server, port };
@@ -267,7 +267,7 @@ async function startFakeDesktop(
 /** A laptop config written by a person: comments, key order, a tuned sampling
  *  block, and a `desktop-relay` group whose endpoint is the laptop's own.
  *  `PORTS` is substituted once the fake desktop's ports are known. */
-function seedConfig(starterPort: number, relayPort: number): string {
+function seedConfig(_starterPort: number, relayPort: number): string {
   return `# Hand-built laptop config: comments and key order must survive Connect.
 active_model: gemma-iq3s
 llama_server: {}
@@ -309,7 +309,7 @@ models:
 describe('Connect to my desktop', () => {
   let directory: string;
   let configPath: string;
-  let desktop: FakeDesktop;
+  let desktop: FakeDesktop | undefined;
 
   beforeEach(() => {
     directory = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-connect-'));
@@ -526,7 +526,7 @@ describe('Connect to my desktop', () => {
 describe('the keeping-up notice', () => {
   let directory: string;
   let configPath: string;
-  let desktop: FakeDesktop;
+  let desktop: FakeDesktop | undefined;
 
   beforeEach(() => {
     directory = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-connect-notice-'));

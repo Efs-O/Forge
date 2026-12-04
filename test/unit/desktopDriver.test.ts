@@ -2,12 +2,10 @@
  * Unit tests for the PowerShellDesktopDriver (B2/B3 gates) and the
  * desktop tool approval logic. No real mouse, no PowerShell process.
  */
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import { PowerShellDesktopDriver } from '../../src/tools/desktop/PowerShellDesktopDriver';
 import { isSystemChord } from '../../src/tools/desktop/DesktopDriver';
 import type { DesktopTransport } from '../../src/tools/desktop/PowerShellTransport';
-import type { ApprovedWindow } from '../../src/tools/desktop/targetWindowGate';
-import type { CaptureFrame } from '../../src/tools/desktop/coordinateTransform';
 
 /** A fake transport that records all ops and can simulate responses. */
 class FakeTransport implements DesktopTransport {
@@ -33,25 +31,6 @@ class FakeTransport implements DesktopTransport {
     this.sent.push({ op: 'dispose' });
   }
 }
-
-const approvedWindow: ApprovedWindow = {
-  hwnd: '0x1234',
-  pid: 9999,
-  title: 'Test Window',
-  className: 'TestWindowClass',
-  processName: 'testapp',
-  rect: { x: 100, y: 100, width: 800, height: 600 },
-  processStartTime: 1700000000000,
-};
-
-const captureFrame: CaptureFrame = {
-  captureWidth: 800,
-  captureHeight: 600,
-  imageWidth: 800,
-  imageHeight: 600,
-  originX: 100,
-  originY: 100,
-};
 
 /** Build a driver with a fake transport and a pre-bound capture. */
 function makeDriver(transport: FakeTransport): PowerShellDesktopDriver {
@@ -397,6 +376,7 @@ describe('PowerShellDesktopDriver capture approval binding', () => {
     expect(driver.coversTitle('test win')).toBe(true);
     expect(driver.coversTitle('Other')).toBe(false);
     const cap = await driver.capture({ kind: 'window', title: 'Test Window' });
+    if (cap.kind !== 'window') throw new Error('expected window capture');
     expect(cap.approvedHwnd).toBe('0x1234');
   });
 
@@ -554,6 +534,7 @@ describe('PowerShellDesktopDriver capture frame validation', () => {
     });
     const driver = new PowerShellDesktopDriver(transport);
     const cap = await driver.capture({ kind: 'monitor', index: 0 });
+    if (cap.kind !== 'monitor') throw new Error('expected monitor capture');
     expect(cap.width).toBe(1344);
     expect(cap.height).toBe(560);
     expect(cap.captureWidth).toBe(3840);

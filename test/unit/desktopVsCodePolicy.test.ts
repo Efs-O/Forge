@@ -109,6 +109,7 @@ describe('driver live VS Code policy (Phase 3 item 2)', () => {
       { kind: 'window', title: 'Forge' },
       { allowNewApproval: true },
     );
+    if (cap.kind !== 'window') throw new Error('expected window capture');
     expect(cap.approvedHwnd).toBe('0x9999');
   });
 
@@ -238,6 +239,7 @@ describe('revocation clears only the Code target (Phase 3 item 3)', () => {
       { kind: 'window', title: 'Test Window' },
       { allowNewApproval: true },
     );
+    if (padCap.kind !== 'window') throw new Error('expected window capture');
     expect(padCap.approvedHwnd).toBe('0x1234');
 
     setPolicy({ allowVsCode: false });

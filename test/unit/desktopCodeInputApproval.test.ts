@@ -83,7 +83,9 @@ function tool(name: string, allowVsCode = true) {
 
 /** Run a tool's approval predicate, or undefined when it stays silent. */
 function approvalFor(name: string, args: Record<string, unknown>): ToolApprovalMetadata | undefined {
-  return tool(name).approval?.(args);
+  const result = tool(name).approval?.(args);
+  if (result instanceof Promise) throw new Error('expected synchronous desktop approval');
+  return result;
 }
 
 const COORD_ARGS = { x: 10, y: 10, capture_id: 'cap-1' };
@@ -134,7 +136,7 @@ describe('per-call confirmation for VS Code input (Phase 3 item 4)', () => {
     h.approved = codeWindow;
     h.captureTargets = new Map([['cap-1', codeWindow]]);
     for (const name of ['desktop_move_mouse', 'desktop_scroll']) {
-      expect(tool(name).approval?.(COORD_ARGS)?.dangerous).toBe(true);
+      expect(approvalFor(name, COORD_ARGS)?.dangerous).toBe(true);
     }
   });
 
