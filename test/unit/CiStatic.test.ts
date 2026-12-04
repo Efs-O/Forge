@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { STATIC_SCRIPTS, summarize } from '../../scripts/ci-static.mjs';
 
@@ -89,5 +91,17 @@ describe('the ci-static step', () => {
       { script: 'lint', seconds: 1, code: 0, stdout: 'first\nsecond\n', stderr: 'oh no\n' },
     ]);
     expect(lines).toEqual(['── lint (1.0 s, exit 0)', 'first', 'second', 'oh no']);
+  });
+
+  it('writes the test-type build info under the gitignored cache dir', () => {
+    // `check:changed` runs this script too, so a build info left at the repo
+    // root would show up as an untracked file in every `git status` an agent
+    // reads, and `check:push`'s clean-tree rule would refuse the commit.
+    const source = readFileSync(
+      join(__dirname, '..', '..', 'scripts', 'check-test-types.mjs'),
+      'utf8',
+    );
+    const match = source.match(/'--tsBuildInfoFile',\s*'([^']+)'/u);
+    expect(match?.[1]).toMatch(/^\.forge\/tmp\//u);
   });
 });

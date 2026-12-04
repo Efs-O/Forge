@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { readFileSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -13,10 +13,23 @@ if (!Number.isInteger(budget) || budget < 0) {
 }
 
 const tsc = resolve(root, 'node_modules/typescript/bin/tsc');
-const result = spawnSync(process.execPath, [tsc, '--noEmit', '-p', 'tsconfig.test.json'], {
-  cwd: root,
-  encoding: 'utf8',
-});
+// Incremental, like type-check:ext and type-check:webview: a warm run re-checks
+// only what changed, so check:changed can afford the test project too. The build
+// info goes in the gitignored cache dir, which check:changed does not create.
+mkdirSync(resolve(root, '.forge/tmp'), { recursive: true });
+const result = spawnSync(
+  process.execPath,
+  [
+    tsc,
+    '--noEmit',
+    '-p',
+    'tsconfig.test.json',
+    '--incremental',
+    '--tsBuildInfoFile',
+    '.forge/tmp/tsbuildinfo-test',
+  ],
+  { cwd: root, encoding: 'utf8' },
+);
 if (result.error) {
   process.stderr.write(`${result.error.message}\n`);
   process.exit(1);

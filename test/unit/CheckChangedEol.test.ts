@@ -18,11 +18,20 @@ describe('check:changed CRLF repair', () => {
     execFileSync('git', ['config', 'user.email', 'forge@test.invalid'], { cwd: root });
     fs.writeFileSync(path.join(root, '.gitattributes'), '*.md text eol=lf\n');
     fs.writeFileSync(path.join(root, 'notes.md'), 'old\n');
+    fs.mkdirSync(path.join(root, 'scripts'), { recursive: true });
+    // check:changed runs the test-type check after type-check, so the fixture
+    // repo needs that script on disk; it is committed so the diff list stays
+    // the one file the test is about.
+    fs.writeFileSync(path.join(root, 'scripts', 'check-test-types.mjs'), 'process.exit(0);\n');
     fs.writeFileSync(
       path.join(root, 'package.json'),
       JSON.stringify({ scripts: { 'type-check': 'node -e "process.exit(0)"' } }),
     );
-    execFileSync('git', ['add', '.gitattributes', 'notes.md', 'package.json'], { cwd: root });
+    execFileSync(
+      'git',
+      ['add', '.gitattributes', 'notes.md', 'package.json', 'scripts/check-test-types.mjs'],
+      { cwd: root },
+    );
     execFileSync('git', ['commit', '-m', 'fixture'], { cwd: root });
 
     fs.writeFileSync(path.join(root, 'notes.md'), Buffer.from('changed\r\nline\r\n'));

@@ -14,7 +14,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 
 const MAX_FILES = 3;
 const CODE = /\.(ts|tsx|mjs|js)$/;
-const LINTED = /^(src|webview-ui)\/.*\.(ts|tsx)$/;
+const LINTED = /^(src|webview-ui|test)\/.*\.(ts|tsx)$/;
 // Paths whose effect does not travel along imports.
 const FULL_CI = [
   /^package(-lock)?\.json$/,
@@ -71,6 +71,9 @@ if (reasons.length) {
 }
 
 run('type-check', 'npm run type-check');
+// A src type change can break a test fixture without touching src's own types,
+// which is how the test-type count reached 1,265 before af467ada.
+run('test-types', 'node scripts/check-test-types.mjs');
 const lint = code.filter((f) => LINTED.test(f));
 if (lint.length) run('lint', `npx eslint ${lint.map(quote).join(' ')}`);
 // Plan docs are read by a contract test that no import leads to.
