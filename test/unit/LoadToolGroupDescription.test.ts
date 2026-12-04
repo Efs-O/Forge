@@ -10,7 +10,7 @@ import {
 import { mcpToolToRegisteredTool } from '../../src/tools/mcpBridge';
 import { forgeMcpToolName } from '../../src/tools/mcpProviderContract';
 import { makeLoadToolGroupTool } from '../../src/tools/toolGroupTools';
-import { ToolRegistry, type ToolPermission } from '../../src/tools/ToolRegistry';
+import type { ToolPermission } from '../../src/tools/ToolRegistry';
 
 const ALL_PERMISSIONS = new Set<ToolPermission>(['read']);
 

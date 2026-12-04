@@ -4,7 +4,7 @@
  * rule it exists to keep: a card with no source stays absent, so the page hides it instead
  * of drawing a zero nobody measured.
  */
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import {
   buildLlamaMetrics,
   createMetricsHistory,
@@ -210,7 +210,7 @@ describe('llamaMetricsShape: the request ring', () => {
 
   it('an outcome with no finish word of its own still names one the table understands', () => {
     const ring = createRequestRing();
-    for (const [outcome, finish] of [
+    for (const [outcome, _finish] of [
       ['aborted', 'cancel'],
       ['truncated', 'length'],
       ['error', 'error'],

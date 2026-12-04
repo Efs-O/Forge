@@ -1,7 +1,7 @@
 import * as fs from 'fs/promises';
 import * as os from 'os';
 import * as path from 'path';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi, type Mock } from 'vitest';
 import {
   clearOwnReloadReservation,
   isReloadCancellation,
@@ -87,12 +87,12 @@ describe('Telegram reload reservation', () => {
 interface ReloadHarness {
   notice: { chatId: string; expiresAt: number } | undefined;
   reservation: boolean;
-  info: ReturnType<typeof vi.fn>;
-  warn: ReturnType<typeof vi.fn>;
-  error: ReturnType<typeof vi.fn>;
-  showErrorMessage: ReturnType<typeof vi.fn>;
-  writeReservation: ReturnType<typeof vi.fn>;
-  executeWindowReloadCommand: ReturnType<typeof vi.fn>;
+  info: Mock<(message: string) => void>;
+  warn: Mock<(message: string) => void>;
+  error: Mock<(message: string) => void>;
+  showErrorMessage: Mock<(message: string) => void>;
+  writeReservation: Mock<() => Promise<void>>;
+  executeWindowReloadCommand: Mock<() => Promise<void>>;
 }
 
 function reloadHarness(): ReloadHarness {

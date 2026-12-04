@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 
 const flush = vi.fn();
 const updateTitle = vi.fn();
@@ -23,6 +23,7 @@ import { MidTurnInbox } from '../../src/agent/MidTurnInbox';
 import {
   createWorkerChatWake,
   subscribeConversationSettled,
+  type ConversationSettledListener,
 } from '../../src/chat/workerChatWake';
 import { getLogger } from '../../src/util/logger';
 
@@ -142,7 +143,7 @@ describe('SendPipeline.send', () => {
     for (const subscription of settledSubscriptions.splice(0)) subscription.dispose();
   });
 
-  const listenForSettled = (listener: ReturnType<typeof vi.fn>) => {
+  const listenForSettled = (listener: Mock<ConversationSettledListener>) => {
     settledSubscriptions.push(subscribeConversationSettled(listener));
     return listener;
   };
@@ -250,7 +251,7 @@ describe('SendPipeline.send', () => {
 
   it('notifies the final outcome once when a chain completes without tells', async () => {
     const h = harness();
-    const onFinalOutcome = listenForSettled(vi.fn());
+    const onFinalOutcome = listenForSettled(vi.fn<ConversationSettledListener>());
 
     const outcome = await h.pipeline.send('hello');
 
@@ -260,7 +261,7 @@ describe('SendPipeline.send', () => {
 
   it('notifies the stopped outcome once when tells are held for the next send', async () => {
     const h = harness();
-    const onFinalOutcome = listenForSettled(vi.fn());
+    const onFinalOutcome = listenForSettled(vi.fn<ConversationSettledListener>());
     h.runTurn.mockResolvedValueOnce({ kind: 'cancelled', finalText: '' });
     h.midTurnInbox.add('conv-1', { id: 'held', text: 'run after stop' });
 
@@ -272,7 +273,7 @@ describe('SendPipeline.send', () => {
 
   it('notifies a failed outcome once when the request chain throws and rethrows', async () => {
     const h = harness();
-    const onFinalOutcome = listenForSettled(vi.fn());
+    const onFinalOutcome = listenForSettled(vi.fn<ConversationSettledListener>());
     h.runTurn.mockRejectedValueOnce(new Error('turn exploded'));
 
     await expect(h.pipeline.send('start')).rejects.toThrow('turn exploded');
@@ -286,7 +287,7 @@ describe('SendPipeline.send', () => {
   it('logs and ignores a throwing final outcome listener', async () => {
     const h = harness();
     const onFinalOutcome = listenForSettled(
-      vi.fn(() => {
+      vi.fn<ConversationSettledListener>(() => {
         throw new Error('observer failed');
       }),
     );
@@ -303,7 +304,7 @@ describe('SendPipeline.send', () => {
 
   it('does not notify for nested tell sends', async () => {
     const h = harness();
-    const onFinalOutcome = listenForSettled(vi.fn());
+    const onFinalOutcome = listenForSettled(vi.fn<ConversationSettledListener>());
     vi.mocked(h.deps.evaluateAfterTurn).mockImplementationOnce(async () => {
       h.midTurnInbox.add('conv-1', { id: 'tell-after-release', text: 'continue' });
       return undefined;
