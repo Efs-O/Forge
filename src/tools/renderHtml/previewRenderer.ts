@@ -211,6 +211,8 @@ export async function renderPreview(
           consoleDropped: consoleDropped + trimmed.consoleDropped,
         };
       } finally {
+        // The answer is already built; a browser context that will not close
+        // leaks nothing this call can still report.
         await context.close().catch(() => undefined);
       }
     },

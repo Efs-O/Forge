@@ -123,6 +123,8 @@ async function chooseOptionFlow(
   );
   // Read the control back rather than reporting the intent: a success line never
   // claims a choice the control did not actually make.
+  // A read that throws answers `null`, and the check below reports that as "it
+  // now holds nothing", so this failure is never silent.
   const after = await read().catch(() => null);
   const landed = after && after.selectedIndex >= 0 ? after.options[after.selectedIndex] : null;
   if (!landed || landed.index !== match.chosen.index) {

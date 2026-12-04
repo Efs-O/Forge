@@ -41,6 +41,8 @@ async function launchOrAbort(
     }),
   ]);
   if (outcome === 'aborted') {
+    // The launch is being abandoned either way; a close that will not settle
+    // leaves a throwaway profile for the next launch's sweep (seededBrowser).
     await mgr.close().catch(() => undefined);
     throw new Error('browser_open cancelled');
   }

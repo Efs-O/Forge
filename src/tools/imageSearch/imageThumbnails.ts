@@ -130,6 +130,8 @@ async function pruneOld(base: string, now: number): Promise<void> {
       .filter((entry) => entry.isDirectory() && /^\d+$/u.test(entry.name))
       .filter((entry) => now - Number(entry.name) > RETAIN_MS)
       .map((entry) =>
+        // Expired thumbnail cache folders: a leftover costs disk and nothing
+        // reads it, so a failed sweep cannot change the search answer.
         fs.rm(path.join(base, entry.name), { recursive: true, force: true }).catch(() => undefined),
       ),
   );

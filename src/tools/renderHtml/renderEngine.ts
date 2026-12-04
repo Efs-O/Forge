@@ -85,6 +85,8 @@ export async function renderPng(
         }
         return await page.screenshot({ type: 'png', fullPage: request.fullPage });
       } finally {
+        // The screenshot bytes are already returned or the error already thrown;
+        // a context that will not close leaks nothing this call can report.
         await context.close().catch(() => undefined);
       }
     },

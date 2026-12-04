@@ -8,6 +8,8 @@
 import type { RegisteredTool } from './ToolRegistry';
 import { PowerControl, WakeTimersDisabledError, type SuspendResult } from '../system/PowerControl';
 import { formatWakeInfo, parseWakeTime } from '../system/wakeInfo';
+import { getLogger } from '../util/logger';
+import { describeError } from '../util/describeError';
 
 /**
  * Grace period before the machine actually suspends.
@@ -100,7 +102,11 @@ export function makeSleepComputerTool(power: PowerControl): RegisteredTool {
       }
 
       const suspend = (): void => {
-        void power.suspend({ hibernate }).catch(() => undefined);
+        void power.suspend({ hibernate }).catch((error: unknown) => {
+          // The tool result has already promised the machine is going down. If
+          // the suspend itself fails, only a log can say the promise was wrong.
+          getLogger().warn(`sleep_computer: suspend failed: ${describeError(error)}`);
+        });
       };
       if (delaySeconds === 0) suspend();
       else setTimeout(suspend, delaySeconds * 1000).unref?.();

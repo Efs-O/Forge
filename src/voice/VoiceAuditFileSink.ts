@@ -21,7 +21,7 @@ export class VoiceAuditFileSink implements VoiceAuditSink {
     try {
       fs.mkdirSync(baseDir, { recursive: true });
     } catch {
-      /* reported on first write instead */
+      /* not fatal here: the first write reports the same failure through onError */
     }
   }
 

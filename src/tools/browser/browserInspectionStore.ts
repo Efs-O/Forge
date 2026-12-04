@@ -154,6 +154,8 @@ export class InspectionStore {
     const snapshot = this.snapshots.get(page);
     this.snapshots.delete(page);
     if (!snapshot) return;
+    // A handle that will not dispose is gone with the browser, and this
+    // snapshot is already forgotten, so nothing later can read it.
     for (const entry of snapshot.entries) entry.handle.dispose().catch(() => undefined);
   }
 

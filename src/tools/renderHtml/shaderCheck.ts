@@ -212,6 +212,8 @@ async function compileBatch(
           shaders.map(({ language, stage, code }) => ({ language, stage, code })),
         );
       } finally {
+        // The compile verdict is already in hand; a context that will not close
+        // leaks nothing this call can still report.
         await context.close().catch(() => undefined);
       }
     },

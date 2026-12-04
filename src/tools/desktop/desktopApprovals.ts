@@ -167,7 +167,9 @@ export function focusApproval(driver: Pick<DesktopDriver, 'findWindow'>): {
           ? { kind: 'window', title }
           : { kind: 'windowId', id: String(args['window_id']) },
       );
-      found.catch(() => undefined); // awaited again by the handler
+      // Only to stop an unhandled rejection: the handler awaits this same
+      // promise and reports its failure.
+      found.catch(() => undefined);
       resolutions.set(args, found);
     }
     return found;

@@ -7,6 +7,8 @@ import {
   type RemoteMediaTool,
 } from '../../media/remoteMediaContract';
 import { outputCollidesWithReference } from '../imageGeneration/generateImageToolLocal';
+import { getLogger } from '../../util/logger';
+import { describeError } from '../../util/describeError';
 
 /** Where a `generate_image` with no `path` argument lands: the same folder the
  *  desktop's own tool uses for an omitted path. */
@@ -84,7 +86,14 @@ async function prepareInput(
       `${name}: ${arg}="${value}" is outside this workspace, so it cannot be uploaded to the desktop.`,
     );
   }
-  const info = await fs.stat(absolute).catch(() => undefined);
+  const info = await fs.stat(absolute).catch((error: unknown) => {
+    // Gone or never there is the normal answer, and the refusal below names the
+    // path; anything else is worth the same line with the path.
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+      getLogger().warn(`remote media input stat failed at ${absolute}: ${describeError(error)}`);
+    }
+    return undefined;
+  });
   if (!info?.isFile()) {
     throw new Error(`${name}: ${arg}="${value}" is not a file in this workspace.`);
   }

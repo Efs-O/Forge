@@ -289,6 +289,8 @@ async function saveImage(
   context?.beforeMutate([absolute]);
   await fs.mkdir(path.dirname(absolute), { recursive: true });
   await fs.writeFile(absolute, bytes);
+  // Showing the saved file in the file manager is decoration: the write, the
+  // delivery and the tool result have all happened by here.
   await (deps.reveal ?? revealBeside)(absolute).catch(() => undefined);
   const deliveryEvent = {
     ...(context?.conversationId ? { conversationId: context.conversationId } : {}),

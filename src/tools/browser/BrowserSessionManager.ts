@@ -183,7 +183,8 @@ export class BrowserSessionManager {
     try {
       title = await page.title();
     } catch {
-      /* page may be mid-navigation */
+      // A tab mid-navigation answers no title; the tab list still names it by
+      // id and url, so a missing title cannot change the answer.
     }
     url = page.url();
     return { id, title, url, active: page === this.activePage };

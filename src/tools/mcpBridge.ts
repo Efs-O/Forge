@@ -256,6 +256,8 @@ async function connectOne(
     void vscode.window.showWarningMessage(
       `Forge: MCP server "${server.name}" failed to list tools — ${reason}`,
     );
+    // The failure is already logged and shown above; closing a client whose
+    // tool list never arrived is best-effort teardown.
     await client.close().catch(() => undefined);
     return undefined;
   }
@@ -284,6 +286,8 @@ export async function connectMcpServers(
   return {
     dispose(): void {
       for (const client of connected) {
+        // Dispose is teardown: a server process that will not answer a close is
+        // reaped with the extension host, and nothing here can still fail.
         void client.close().catch(() => undefined);
       }
     },
