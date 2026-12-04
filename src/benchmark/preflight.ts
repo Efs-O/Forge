@@ -71,6 +71,8 @@ async function probeJson(
 ): Promise<{ ok: boolean; status: number; body: unknown; error?: string }> {
   try {
     const response = await fetch(url, { signal: AbortSignal.timeout(5_000) });
+    // A server answering with a non-JSON body still has a status to report, so
+    // the body stays undefined rather than failing the probe.
     const body = await response.json().catch(() => undefined);
     return {
       ok: response.ok,

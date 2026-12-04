@@ -3,6 +3,9 @@ import * as path from 'node:path';
 import type { BenchmarkTask } from './contracts';
 import type { SweTaskRecord } from './task';
 import { runProcess } from './process';
+import { parseJson } from '../tools/jsonInput';
+import { describeError } from '../util/describeError';
+import { getLogger } from '../util/logger';
 
 export interface EvaluatorResult {
   resolved: boolean | undefined;
@@ -28,11 +31,27 @@ function findResolved(dir: string, stdout: string): boolean | undefined {
         entry.name.endsWith('.json') &&
         entry.name !== 'predictions.jsonl'
       ) {
+        let text: string;
         try {
-          candidates.push(JSON.parse(fs.readFileSync(full, 'utf8')));
-        } catch {
-          // The harness may leave partial diagnostics beside its report.
+          text = fs.readFileSync(full, 'utf8');
+        } catch (error) {
+          // The harness may delete or rotate a report between the listing and
+          // the read; any other failure is worth seeing.
+          if ((error as NodeJS.ErrnoException).code !== 'ENOENT')
+            getLogger().warn(
+              `benchmark evaluator: reading ${full} failed: ${describeError(error)}`,
+            );
+          continue;
         }
+        const parsed = parseJson(text);
+        if (!parsed.ok) {
+          // The harness may leave partial diagnostics beside its report.
+          getLogger().warn(
+            `benchmark evaluator: skipping unreadable report ${full}: ${describeError(parsed.error)}`,
+          );
+          continue;
+        }
+        candidates.push(parsed.value);
       }
     }
   };

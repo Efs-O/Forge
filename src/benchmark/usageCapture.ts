@@ -2,6 +2,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { readClaudeUsage, readCodexUsage, type UsageEvidence } from './usage';
+import { describeError } from '../util/describeError';
 
 export interface CapturedUsage {
   status: 'available' | 'unavailable';
@@ -43,8 +44,12 @@ function findFiles(root: string, predicate: (file: string, stat: fs.Stats) => bo
         try {
           const stat = fs.statSync(full);
           if (predicate(full, stat)) result.push(full);
-        } catch {
-          /* A CLI may rotate/delete a transcript while we inspect it. */
+        } catch (error) {
+          // A CLI may rotate or delete a transcript while we inspect it.
+          if ((error as NodeJS.ErrnoException).code !== 'ENOENT')
+            process.stderr.write(
+              `forge-bench: could not inspect ${full}: ${describeError(error)}\n`,
+            );
         }
       }
     }

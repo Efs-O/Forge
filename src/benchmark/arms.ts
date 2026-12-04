@@ -1,4 +1,5 @@
 import type { ModelConfig } from '../config/types';
+import { z } from 'zod';
 import { runToolCallingLoop } from '../agent/ToolCallingLoop';
 import { injectSystemPrompt } from '../llm/SystemPromptInjector';
 import { TemplateEngine } from '../llm/TemplateEngine';
@@ -6,6 +7,7 @@ import { mergeSampling } from '../llm/SamplingMerge';
 import type { ChatMessage, ToolCall, ToolDefinition } from '../llm/types';
 import { CliAgentDriver } from '../cliAgents/CliAgentDriver';
 import type { CliAgentName, CliAgentRunStatus } from '../cliAgents/types';
+import { parseJsonValue } from '../tools/jsonInput';
 import type { BenchmarkToolHost } from './toolHost';
 
 export interface QwenUsage {
@@ -72,10 +74,37 @@ async function dispatchCalls(
   }
 }
 
-interface CompletionResponse {
-  choices?: Array<{ message?: { content?: string | null; tool_calls?: ToolCall[] } }>;
-  usage?: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number };
-}
+/** One tool call as llama-server's OpenAI-compatible reply carries it. */
+const toolCallSchema = z.object({
+  id: z.string(),
+  type: z.literal('function'),
+  function: z.object({ name: z.string(), arguments: z.string() }),
+});
+
+/** The reply shape this arm reads from `POST /v1/chat/completions`. */
+const completionResponseSchema = z.object({
+  choices: z
+    .array(
+      z.object({
+        message: z
+          .object({
+            content: z.string().nullish(),
+            tool_calls: z.array(toolCallSchema).optional(),
+          })
+          .optional(),
+      }),
+    )
+    .optional(),
+  usage: z
+    .object({
+      prompt_tokens: z.number().optional(),
+      completion_tokens: z.number().optional(),
+      total_tokens: z.number().optional(),
+    })
+    .optional(),
+});
+
+type CompletionResponse = z.infer<typeof completionResponseSchema>;
 
 async function minimalCompletion(
   endpoint: string,
@@ -110,7 +139,12 @@ async function minimalCompletion(
   });
   const body = await response.text();
   if (!response.ok) throw new Error(`llama-server HTTP ${response.status}: ${body.slice(0, 1000)}`);
-  return JSON.parse(body) as CompletionResponse;
+  const checked = completionResponseSchema.safeParse(parseJsonValue(body));
+  if (!checked.success)
+    throw new Error(
+      `llama-server at ${endpoint} returned a chat completion it cannot read: ${checked.error.message}`,
+    );
+  return checked.data;
 }
 
 export async function runQwenMinimal(

@@ -1,5 +1,6 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { z } from 'zod';
 import { renderSmokeReport, buildSmokeReport } from './report';
 import type { BenchmarkArm, BenchmarkRunResult } from './contracts';
 import { runOfficialSweEvaluator, evaluatorSucceeded } from './evaluator';
@@ -24,6 +25,9 @@ import {
   QwenArmUnavailableError,
   type QwenServerHandle,
 } from './qwenServerLifecycle';
+import { parseJsonValue } from '../tools/jsonInput';
+import { describeError } from '../util/describeError';
+import { getLogger } from '../util/logger';
 
 function append(file: string, text: string): void {
   fs.appendFileSync(file, text, 'utf8');
@@ -45,6 +49,20 @@ function slotContextFromProps(props: unknown): number | undefined {
       : undefined;
   const value = typeof nested === 'number' ? nested : record.n_ctx;
   return typeof value === 'number' && value > 0 ? value : undefined;
+}
+
+/**
+ * Forge's own version, from the package.json the benchmark runs against. A
+ * missing or unreadable file is a run-provenance defect, so it says so rather
+ * than recording `undefined` next to a real commit.
+ */
+function readForgePackageVersion(file: string): string {
+  const checked = z
+    .object({ version: z.string() })
+    .safeParse(parseJsonValue(fs.readFileSync(file, 'utf8')));
+  if (!checked.success)
+    throw new Error(`Cannot read Forge's version from ${file}: ${checked.error.message}`);
+  return checked.data.version;
 }
 
 /**
@@ -262,9 +280,13 @@ async function runArm(
       timeoutMs: 30_000,
     })
       .then((r) => r.stdout.trim())
-      .catch(() => undefined),
-    forge_version: JSON.parse(fs.readFileSync(path.resolve(process.cwd(), 'package.json'), 'utf8'))
-      .version,
+      .catch((error) => {
+        getLogger().warn(
+          `forge-bench: reading the run's git commit failed: ${describeError(error)}`,
+        );
+        return undefined;
+      }),
+    forge_version: readForgePackageVersion(path.resolve(process.cwd(), 'package.json')),
     os: { platform: process.platform, release: process.release, arch: process.arch },
     task: {
       instance_id: context.task.instance_id,
@@ -380,7 +402,13 @@ export async function executeBenchmark(context: PreflightContext): Promise<Bench
           teardownFailure = error.message;
         }
       } else {
-        await releaseForgeQwen(forge, context.options.forgeConfigPath).catch(() => undefined);
+        await releaseForgeQwen(forge, context.options.forgeConfigPath).catch((error) => {
+          // A dropped hold keeps the chat node's model resident; the run itself
+          // is already scored, so only the leak is reported.
+          getLogger().warn(
+            `forge-bench: releasing the Forge chat node hold failed: ${describeError(error)}`,
+          );
+        });
       }
       forge = undefined;
     }
@@ -420,7 +448,13 @@ export async function executeBenchmark(context: PreflightContext): Promise<Bench
     if (minimal) await stopMinimalQwen(minimal);
     if (forge) {
       const teardown = needsExclusiveGpu ? unloadForgeQwen : releaseForgeQwen;
-      await teardown(forge, context.options.forgeConfigPath).catch(() => undefined);
+      await teardown(forge, context.options.forgeConfigPath).catch((error) => {
+        // The run is finished; a failed teardown leaves a model resident, which
+        // the next run's preflight will report, so it is logged and not fatal.
+        getLogger().warn(
+          `forge-bench: final ${needsExclusiveGpu ? 'unload' : 'release'} of the Forge model failed: ${describeError(error)}`,
+        );
+      });
     }
   }
   const nonQwenArms = context.options.arms.filter(

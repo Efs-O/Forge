@@ -1,5 +1,6 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { z } from 'zod';
 import { registerBenchmarkTerminalTools } from './terminalTools';
 import {
   ToolRegistry,
@@ -9,6 +10,8 @@ import {
 } from '../tools/ToolRegistry';
 import type { ToolCall, ToolDefinition } from '../llm/types';
 import { MAX_SINGLE_WRITE_CHARS } from '../tools/writeChunking';
+import { parseJsonValue } from '../tools/jsonInput';
+import { describeError } from '../util/describeError';
 
 const MAX_RESULT_CHARS = 12_000;
 const EXCLUDED = new Set(['.git', 'node_modules', '.venv', '__pycache__', 'dist', 'build']);
@@ -38,6 +41,14 @@ function bounded(text: string): string {
   return text.length <= MAX_RESULT_CHARS
     ? text
     : `${text.slice(0, MAX_RESULT_CHARS)}\n[output truncated]`;
+}
+
+/** A model's tool-call arguments, as the registry expects them. */
+function checkToolArguments(raw: string): Record<string, unknown> {
+  const checked = z.record(z.string(), z.unknown()).safeParse(parseJsonValue(raw || '{}'));
+  if (!checked.success)
+    throw new Error(`Tool arguments are not a JSON object: ${checked.error.message}`);
+  return checked.data;
 }
 
 function inside(root: string, requested: string): string {
@@ -231,8 +242,13 @@ export function createBenchmarkToolHost(root: string): BenchmarkToolHost {
             .split(/\r?\n/u)
             .findIndex((entry) => (literal ? entry.includes(query) : regex!.test(entry)));
           if (line >= 0) hits.push(`${file}:${line + 1}: ${content.split(/\r?\n/u)[line]}`);
-        } catch {
-          /* Binary and unreadable files are not search candidates. */
+        } catch (error) {
+          // Binary, gone, or a directory we cannot read: not a search candidate.
+          const code = (error as NodeJS.ErrnoException).code;
+          if (code !== 'ENOENT' && code !== 'EISDIR' && code !== 'EACCES' && code !== 'EPERM')
+            process.stderr.write(
+              `forge-bench: grep_search could not read ${file}: ${describeError(error)}\n`,
+            );
         }
       }
       return (
@@ -338,7 +354,7 @@ export function createBenchmarkToolHost(root: string): BenchmarkToolHost {
     dispatch: async (call, signal, onMutation) => {
       const tool = registry.get(call.function.name);
       if (!tool) throw new Error(`Unknown benchmark tool ${call.function.name}`);
-      const args = JSON.parse(call.function.arguments || '{}') as Record<string, unknown>;
+      const args = checkToolArguments(call.function.arguments);
       onMutation?.(tool.mutation?.paths(args) ?? []);
       try {
         const result = await registry.dispatch(call.function.name, args, allowed, {

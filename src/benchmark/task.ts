@@ -1,7 +1,11 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { z } from 'zod';
 import type { BenchmarkTask } from './contracts';
 import { commandSucceeded, runProcess } from './process';
+import { parseJson, parseJsonValue } from '../tools/jsonInput';
+import { describeError } from '../util/describeError';
+import { getLogger } from '../util/logger';
 
 export interface SweTaskRecord {
   instance_id: string;
@@ -13,13 +17,31 @@ export interface SweTaskRecord {
   metadata: Record<string, unknown>;
 }
 
-interface DatasetRow {
-  row?: Record<string, unknown>;
-}
+/** One row page from the Hugging Face datasets-server `rows` endpoint. */
+const datasetResponseSchema = z.object({
+  rows: z.array(z.object({ row: z.record(z.string(), z.unknown()).optional() })).optional(),
+  num_rows_total: z.number().optional(),
+});
+type DatasetResponse = z.infer<typeof datasetResponseSchema>;
 
-interface DatasetResponse {
-  rows?: DatasetRow[];
-  num_rows_total?: number;
+/** A page the server did not send in the shape we read counts as no rows, as it
+ *  did before, but the reason is logged instead of vanishing. */
+function readRowsPage(text: string, offset: number): DatasetResponse | undefined {
+  const parsed = parseJson(text);
+  if (!parsed.ok) {
+    getLogger().warn(
+      `SWE dataset rows page at offset ${offset} was not JSON: ${describeError(parsed.error)}`,
+    );
+    return undefined;
+  }
+  const checked = datasetResponseSchema.safeParse(parsed.value);
+  if (!checked.success) {
+    getLogger().warn(
+      `SWE dataset rows page at offset ${offset} was unreadable: ${checked.error.message}`,
+    );
+    return undefined;
+  }
+  return checked.data;
 }
 
 function stringField(record: Record<string, unknown>, key: string): string {
@@ -33,12 +55,15 @@ function stringField(record: Record<string, unknown>, key: string): string {
 export function readManifest(filePath: string): BenchmarkTask {
   let raw: unknown;
   try {
-    raw = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+    raw = parseJsonValue(fs.readFileSync(filePath, 'utf8'));
   } catch (error) {
     throw new Error(`Cannot read benchmark manifest ${filePath}: ${String(error)}`);
   }
-  if (!raw || typeof raw !== 'object') throw new Error('Benchmark manifest must be a JSON object.');
-  const input = raw as Record<string, unknown>;
+  // Every field below is checked by name, so this only has to prove the file
+  // is a JSON object rather than an array or a scalar.
+  const checked = z.record(z.string(), z.unknown()).safeParse(raw);
+  if (!checked.success) throw new Error('Benchmark manifest must be a JSON object.');
+  const input = checked.data;
   const instanceId = stringField(input, 'instance_id');
   const dataset = stringField(input, 'dataset');
   const split = stringField(input, 'split');
@@ -72,8 +97,9 @@ async function fetchRows(task: BenchmarkTask): Promise<SweTaskRecord> {
     base.searchParams.set('offset', String(offset));
     base.searchParams.set('length', '100');
     const response = await fetch(base, { signal: AbortSignal.timeout(30_000) });
-    const body = (await response.json().catch(() => undefined)) as DatasetResponse | undefined;
+    const text = await response.text();
     if (!response.ok) throw new Error(`SWE dataset fetch failed with HTTP ${response.status}.`);
+    const body = readRowsPage(text, offset);
     const rows = body?.rows ?? [];
     const match = rows.find((entry) => entry.row?.instance_id === task.instance_id)?.row;
     if (match) {
