@@ -39,6 +39,8 @@ const todaysFiles = [
   'resources/media/music_analyze.py',
   'resources/skills/video-clip/SKILL.md',
   'resources/skills/music-track/SKILL.md',
+  'resources/skills/forge-board/SKILL.md',
+  'resources/skills/forge-board/references/BOARD_PROTOCOL.md',
   'resources/agent-skills/forge-agent-bus/SKILL.md',
   'resources/agent-skills/forge-board/SKILL.md',
   'resources/agent-skills/forge-board/BOARD_PROTOCOL.md',

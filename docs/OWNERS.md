@@ -817,6 +817,7 @@ overlaps with an existing owner, extend the owner instead.
 | `load_skill` schema and tool handoff (eager, ungrouped, `skills:` is the gate) | `src/tools/loadSkillTool.ts` |
 | The skills catalog template (layout only; the header and line format come from `catalog.ts`) | `config/templates/builtin/skills.njk` |
 | Shipped skills, and the `.vscodeignore` exceptions that keep `SKILL.md` in the VSIX | `resources/skills/` and `.vscodeignore` |
+| The board protocol (consent rounds, lane reports) as one rule set shipped to both agent kinds — the CLI agents and Forge's own `load_skill` | `resources/agent-skills/forge-board/BOARD_PROTOCOL.md` and `resources/skills/forge-board/references/BOARD_PROTOCOL.md`, kept byte-identical by `test/unit/ForgeBoardSkillParity.test.ts` |
 | The skills catalog reaching a prompt: provider set on the engine, read once per turn | `src/llm/TemplateEngine.ts` (wired in `src/extension.ts`, read in `ModelTurn.ts` / `PromptRun.ts`) |
 
 ## Semantic Search

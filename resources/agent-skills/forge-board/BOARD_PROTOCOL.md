@@ -31,9 +31,9 @@ before you say the round passed.
 
 ## Lane report
 
-When your brief names a thread, post your final report there with
-`board post <your-name> <threadId> --to <coordinator> [file]`. Use these sections, in
-this order:
+When your brief names a thread, post your final report there, addressed to the
+coordinator: `--to <coordinator>` with `forge.sh board post`, or `to` with the
+`board_post` tool. Use these sections, in this order:
 
 1. **Commits** — each sha plus the files it touched.
 2. **Gate output** — the command you ran and what it really printed.
