@@ -1,7 +1,7 @@
 import * as vscode from 'vscode';
 import type { ForgeConfig } from '../config/types';
 import { RelaySleepServer } from '../remote/RelaySleepServer';
-import type { ForgeHostFacade } from '../sidebar/ForgeHostFacade';
+import type { HostActivity } from '../sidebar/hostFacadeRoles';
 import { thisWindowHostedElsewhere } from './remoteWindowKind';
 
 /**
@@ -13,7 +13,7 @@ import { thisWindowHostedElsewhere } from './remoteWindowKind';
 export async function startWakeRelay(
   context: vscode.ExtensionContext,
   config: ForgeConfig,
-  forge: ForgeHostFacade,
+  forge: HostActivity,
 ): Promise<void> {
   const wakeRelay = config.remote?.wake_relay;
   if (!wakeRelay?.enabled) return;

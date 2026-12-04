@@ -14,6 +14,7 @@ import { AgentInbox, type InboxMessageOptions } from '../agentMesh/bus/agentInbo
 import { AgentRoutes } from '../backend/agentRoutes';
 import { expandAlias } from '../config/ConfigResolver';
 import type { ForgeConfig } from '../config/types';
+import type { HostActivity, HostConversations } from '../sidebar/hostFacadeRoles';
 import type { ForgeHostFacade } from '../sidebar/ForgeHostFacade';
 import type { SidebarPromptRouter } from '../sidebar/backgroundExitNotice';
 import type { MidTurnTellDrain } from '../agent/MidTurnTellDrain';
@@ -48,7 +49,7 @@ type ReplyLifecycleHandlers = Pick<
 /** Owns the replies claimed by one running conversation until its chain settles. */
 export function createAgentBusMidTurnReplies(deps: {
   inbox: AgentInbox;
-  getFacade(): ForgeHostFacade;
+  getFacade(): HostConversations & HostActivity;
   replyLifecycle: ReplyLifecycleHandlers;
 }): {
   source(conversationId: string): Promise<MidTurnDrainResult>;

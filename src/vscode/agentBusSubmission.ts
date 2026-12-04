@@ -13,7 +13,12 @@ import { agentDisplayName, type AgentSenderMetadata } from '../agentMesh/links/c
 import { chatNotOpenHereMessage } from '../agentMesh/links/inboundAgentRouting';
 import { availableProfilesFor } from '../config/ConfigResolver';
 import type { ForgeConfig } from '../config/types';
-import type { ForgeHostFacade } from '../sidebar/ForgeHostFacade';
+import type {
+  HostActivity,
+  HostConversations,
+  HostContext,
+  HostSending,
+} from '../sidebar/hostFacadeRoles';
 import type { FacadeSendOptions } from '../sidebar/hostFacadeDeps';
 import { describeError } from '../util/describeError';
 import { unattendedConversations } from '../chat/unattendedConversations';
@@ -34,7 +39,7 @@ export function exchangeConversationFromLedger(
 
 /** Resolve the chat a Forge-directed bus message will enter. */
 export function resolveBusMessageTarget(
-  facade: ForgeHostFacade,
+  facade: HostConversations & HostActivity,
   from: string,
   selection: ChatTargetSelection,
   exchangeConversation?: (id: string) => string | undefined,
@@ -94,7 +99,7 @@ type StreamingBusTarget =
  *  may simply run) and refuse for a closed one, so it checks these states in
  *  its own order, guard first. */
 function resolveStreamingBusTarget(
-  facade: ForgeHostFacade,
+  facade: HostConversations & HostActivity,
   from: string,
   targetConversationId?: string,
 ): StreamingBusTarget {
@@ -126,7 +131,7 @@ function resolveStreamingBusTarget(
  *  message was written against, and a different one means the owner, or a reply,
  *  has since put that chat on new work this steer would interrupt instead. */
 export function steerBlockReason(
-  facade: ForgeHostFacade,
+  facade: HostActivity,
   conversationId: string,
   title: string,
   expectedEpoch?: number,
@@ -153,7 +158,7 @@ export function steerBlockReason(
  *  unstarted until this returns — a chain that moved in between still costs
  *  nothing, because the queue could not have started the message yet. */
 export async function interruptForgeForSender(
-  facade: ForgeHostFacade,
+  facade: HostConversations & HostSending & HostActivity,
   from: string,
   targetConversationId?: string,
   expectedEpoch?: number,
@@ -198,7 +203,7 @@ export async function interruptForgeForSender(
 
 /** Cancel the addressed turn with the same target selection as bus messages and steers. */
 export async function stopForgeForSender(
-  facade: ForgeHostFacade,
+  facade: HostConversations & HostSending & HostActivity,
   from: string,
   targetConversationId?: string,
 ): Promise<StreamingBusTarget> {
@@ -234,7 +239,7 @@ export function busModelIds(config: ForgeConfig): string[] {
 
 /** The conversation a bus message from `from` belongs in. */
 export function busTarget(
-  facade: ForgeHostFacade,
+  facade: HostConversations & HostActivity,
   from: string | undefined,
   targetConversationId?: string,
 ): string {
@@ -269,7 +274,11 @@ export function busMessageActivityText(
 /** Turn Clanker on for a bus chat and tell that chat why. Its own function so
  *  the agent-link `--new` path, which opens its chat in the sidebar instead of
  *  here, arms the same way instead of silently starting with Clanker off. */
-export function armBusChat(facade: ForgeHostFacade, conversationId: string, sender: string): void {
+export function armBusChat(
+  facade: HostContext & HostActivity,
+  conversationId: string,
+  sender: string,
+): void {
   facade.setClankerMode(conversationId, true);
   facade.showConversationNotice(
     conversationId,
@@ -283,7 +292,7 @@ export function armBusChat(facade: ForgeHostFacade, conversationId: string, send
  *  cannot drift apart — and so a pin that fails can be answered with the id of
  *  the chat it left behind, which a throw loses. */
 export async function openBusChat(
-  facade: ForgeHostFacade,
+  facade: HostConversations & HostContext & HostActivity,
   options: { sender: string; model?: string; title?: string; workFolder?: string },
 ): Promise<{ ok: true; id: string; title: string } | { ok: false; id: string; error: string }> {
   return inNewChatPrologueLock(async () => {
@@ -318,7 +327,7 @@ export async function openBusChat(
 
 /** Persist an unstarted bus prompt and its failure in the addressed transcript; send a live notice only if persistence fails. */
 function recordUnstartedBusPrompt(
-  facade: ForgeHostFacade,
+  facade: HostActivity,
   conversationId: string,
   options: InboxMessageOptions | undefined,
   prompt: string,
@@ -339,7 +348,7 @@ function recordUnstartedBusPrompt(
 }
 
 export async function submitBusMessage(
-  facade: ForgeHostFacade,
+  facade: HostConversations & HostSending & HostContext & HostActivity,
   prompt: string,
   options: InboxMessageOptions | undefined,
 ): Promise<BusTurnEnd> {
@@ -396,7 +405,7 @@ export async function submitBusMessage(
     options?.unattended && !unattendedConversations.has(conversationId)
       ? unattendedConversations.mark(conversationId, job)
       : undefined;
-  let outcome: Awaited<ReturnType<ForgeHostFacade['send']>>;
+  let outcome: Awaited<ReturnType<HostSending['send']>>;
   // A bus prompt is machine-authored — a chat, a job or a CLI session wrote it,
   // not the owner — so it is never the composer's draft. Tagging it HERE is what
   // keeps a failed backend start from pasting somebody else's prompt into the
