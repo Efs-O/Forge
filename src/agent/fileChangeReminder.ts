@@ -58,9 +58,9 @@ function trackKey(absolutePath: string): string {
   try {
     real = realPathOfNearestAncestor(absolutePath);
   } catch {
-    // A path the file system will not inspect (a permission error, a symlink
-    // loop): the lexical path is the best answer, and the caller is about to
-    // fail its stat anyway.
+    // Cannot matter: a path the file system will not inspect (a permission error,
+    // a symlink loop) keeps its lexical key, which is the best answer, and the
+    // caller is about to fail its stat anyway.
   }
   return process.platform === 'win32' ? real.toLowerCase() : real;
 }

@@ -1,4 +1,5 @@
 import { displayTitle, isUntitled } from './conversationTitle';
+import { parseJsonValue } from '../tools/jsonInput';
 
 const DEFAULT_CHAT_TITLE_LENGTH = 40;
 const MESSAGE_TRAILER =
@@ -63,7 +64,7 @@ export function parseChatMessage(
 
   let legacyTitle: unknown;
   try {
-    legacyTitle = JSON.parse(legacy[1]!);
+    legacyTitle = parseJsonValue(legacy[1]!);
   } catch {
     return undefined;
   }

@@ -1,5 +1,6 @@
 import * as path from 'path';
 import { z } from 'zod';
+import { parseJsonValue } from '../tools/jsonInput';
 
 export const CHECKPOINT_MANIFEST_VERSION = 1 as const;
 
@@ -90,5 +91,5 @@ export function fromManifestPath(relativePath: string): string {
 }
 
 export function parseCommittedManifest(raw: string): CommittedCheckpointManifest {
-  return committedCheckpointManifestSchema.parse(JSON.parse(raw) as unknown);
+  return committedCheckpointManifestSchema.parse(parseJsonValue(raw));
 }
