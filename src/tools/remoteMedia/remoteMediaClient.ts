@@ -16,6 +16,7 @@ import {
 export type RemoteMediaInput = NonNullable<RemoteMediaJobRequest['inputs']>[number];
 import { sleepOrThrow } from '../../util/abortableSleep';
 import { getLogger } from '../../util/logger';
+import { isJsonObject, parseJsonValue } from '../jsonInput';
 
 const log = getLogger();
 
@@ -112,7 +113,7 @@ async function exchange(
 function parseJson(bytes: Buffer): unknown {
   if (!bytes.length) return undefined;
   try {
-    return JSON.parse(bytes.toString('utf8')) as unknown;
+    return parseJsonValue(bytes.toString('utf8'));
   } catch {
     return undefined;
   }
@@ -122,9 +123,9 @@ function parseJson(bytes: Buffer): unknown {
  *  carried none. The relay's media routes answer `{"error": "…"}`; the relay's
  *  older shape is `{"error": {"message": "…"}}`, so both are read. */
 function refusalText(body: unknown, status: number, route: string): string {
-  const error = (body as { error?: unknown } | undefined)?.error;
+  const error = isJsonObject(body) ? body['error'] : undefined;
   if (typeof error === 'string' && error.trim()) return error;
-  const nested = (error as { message?: unknown } | undefined)?.message;
+  const nested = isJsonObject(error) ? error['message'] : undefined;
   if (typeof nested === 'string' && nested.trim()) return nested;
   return `The desktop answered HTTP ${String(status)} for ${route}.`;
 }
@@ -283,6 +284,8 @@ export async function downloadFile(
     await fs.writeFile(part, reply.bytes);
     await fs.rename(part, destPath);
   } catch (error) {
+    // The write or rename error is what the caller must see; a `.part` this
+    // cannot remove is overwritten by the next download of that name.
     await fs.rm(part, { force: true }).catch(() => undefined);
     throw error;
   }

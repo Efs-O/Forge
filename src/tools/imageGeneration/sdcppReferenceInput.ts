@@ -1,9 +1,11 @@
 import * as fs from 'fs/promises';
 import * as os from 'os';
 import * as path from 'path';
+import { z } from 'zod';
 import { ExecCommandError, spawnAndWait } from '../../util/processSpawn';
 import { FfmpegMissingError, type FfmpegTools } from '../ffmpegLocate';
 import { mimeFromHeader } from '../imageTool';
+import { parseJsonValue } from '../jsonInput';
 
 /** Validates and downscales reference images before GPU work; the pure Node module keeps resize rules testable without a server or VS Code. */
 
@@ -154,9 +156,10 @@ export function probeImageArgv(filePath: string): string[] {
   ];
 }
 
-interface FfprobeImageOutput {
-  streams?: { width?: number; height?: number }[];
-}
+/** One stream entry of ffprobe's `-show_entries stream=width,height` JSON. */
+const ffprobeImageSchema = z.object({
+  streams: z.array(z.object({ width: z.number(), height: z.number() })).optional(),
+});
 
 /** A refusal that names the backend, the tool, the failed stage, and the fix. */
 function refusal(backend: string, stage: string, detail: string): Error {
@@ -194,9 +197,9 @@ async function readImageDimensions(
       `It could not read ${path.basename(filePath)} — it may not be an image file.`,
     );
   }
-  let parsed: FfprobeImageOutput;
+  let parsed: unknown;
   try {
-    parsed = JSON.parse(result.stdout) as FfprobeImageOutput;
+    parsed = parseJsonValue(result.stdout);
   } catch {
     throw refusal(
       backend,
@@ -204,8 +207,9 @@ async function readImageDimensions(
       `It returned output that is not JSON for ${path.basename(filePath)}.`,
     );
   }
-  const stream = parsed.streams?.[0];
-  if (!stream?.width || !stream?.height) {
+  const checked = ffprobeImageSchema.safeParse(parsed);
+  const stream = checked.success ? checked.data.streams?.[0] : undefined;
+  if (!stream) {
     throw refusal(backend, 'ffprobe', `${path.basename(filePath)} contains no image stream.`);
   }
   return { width: stream.width, height: stream.height };

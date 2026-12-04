@@ -1,6 +1,10 @@
 /** The adapter's final manifest is the completion proof; multi-stage runs archive analysis manifests so `manifest.json` always describes the final stage. */
 import * as fs from 'fs/promises';
 import * as path from 'path';
+import { z } from 'zod';
+import { getLogger } from '../../util/logger';
+import { describeError } from '../../util/describeError';
+import { parseJson } from '../jsonInput';
 
 const LOG_TAIL_CHARS = 1_200;
 const MANIFEST_NAME = 'manifest.json';
@@ -11,15 +15,26 @@ const MANIFEST_NAME = 'manifest.json';
  */
 const ANALYSIS_MANIFEST_NAME = 'analysis-manifest.json';
 
-export interface MediaManifest {
-  run_id?: string;
-  kind?: string;
-  engine?: string;
-  status?: string;
-  outputs?: { path?: string; duration_seconds?: number; silence?: { result?: string } }[];
-  warnings?: string[];
-  tool_reports?: string[];
-}
+/** What the adapter's `manifest.json` may carry; every field is optional. */
+export const mediaManifestSchema = z.object({
+  run_id: z.string().optional(),
+  kind: z.string().optional(),
+  engine: z.string().optional(),
+  status: z.string().optional(),
+  outputs: z
+    .array(
+      z.object({
+        path: z.string().optional(),
+        duration_seconds: z.number().optional(),
+        silence: z.object({ result: z.string().optional() }).optional(),
+      }),
+    )
+    .optional(),
+  warnings: z.array(z.string()).optional(),
+  tool_reports: z.array(z.string()).optional(),
+});
+
+export type MediaManifest = z.infer<typeof mediaManifestSchema>;
 
 export interface MediaOutcomeNotice {
   /** Only true when a complete manifest says the run completed. */
@@ -29,21 +44,31 @@ export interface MediaOutcomeNotice {
 }
 
 async function readManifest(runDir: string): Promise<MediaManifest | undefined> {
+  const file = path.join(runDir, MANIFEST_NAME);
   let raw: string;
   try {
-    raw = await fs.readFile(path.join(runDir, MANIFEST_NAME), 'utf8');
-  } catch {
-    // Absent, unreadable, or a directory: all mean "no manifest to report".
+    raw = await fs.readFile(file, 'utf8');
+  } catch (error) {
+    // Absent is the normal case (a run that wrote nothing). Anything else is
+    // worth one line, since the notice then reads "ended without a manifest".
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+      getLogger().warn(`[media] manifest read failed at ${file}: ${describeError(error)}`);
+    }
     return undefined;
   }
-  try {
-    const parsed = JSON.parse(raw) as unknown;
-    return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
-      ? (parsed as MediaManifest)
-      : undefined;
-  } catch {
+  const parsed = parseJson(raw);
+  if (!parsed.ok) {
+    getLogger().warn(
+      `[media] manifest at ${file} is not valid JSON: ${describeError(parsed.error)}`,
+    );
     return undefined;
   }
+  const checked = mediaManifestSchema.safeParse(parsed.value);
+  if (!checked.success) {
+    getLogger().warn(`[media] manifest at ${file} is not a readable manifest: ignored`);
+    return undefined;
+  }
+  return checked.data;
 }
 
 /**
@@ -84,13 +109,25 @@ async function logTail(runDir: string): Promise<string | undefined> {
   for (const name of names) {
     if (!name.endsWith('.log')) continue;
     const full = path.join(runDir, 'logs', name);
-    const stat = await fs.stat(full).catch(() => undefined);
+    const stat = await fs.stat(full).catch((error: unknown) => {
+      // Gone between readdir and stat is the normal race; anything else is said.
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+        getLogger().warn(`[media] log stat failed at ${full}: ${describeError(error)}`);
+      }
+      return undefined;
+    });
     if (!stat || !stat.isFile()) continue;
     if (!newest || stat.mtimeMs > newest.mtimeMs) newest = { name, mtimeMs: stat.mtimeMs };
   }
   if (!newest) return undefined;
   const full = path.join(runDir, 'logs', newest.name);
-  const handle = await fs.open(full, 'r').catch(() => undefined);
+  const handle = await fs.open(full, 'r').catch((error: unknown) => {
+    // Gone between stat and open is the normal race; anything else is said.
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+      getLogger().warn(`[media] log open failed at ${full}: ${describeError(error)}`);
+    }
+    return undefined;
+  });
   if (!handle) return undefined;
   try {
     const size = (await handle.stat()).size;

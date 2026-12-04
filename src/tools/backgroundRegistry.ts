@@ -12,6 +12,7 @@ import {
 import { isProcessAlive } from '../util/processLiveness';
 import { writeFileAtomicSync } from '../util/atomicWrite';
 import { getLogger } from '../util/logger';
+import { parseJsonValue } from './jsonInput';
 
 const execFileAsync = promisify(execFile);
 const EntrySchema = z.object({
@@ -106,7 +107,7 @@ export class BackgroundRegistry {
       const file = path.join(this.directory, name);
       let entry: BackgroundRegistryEntry;
       try {
-        entry = EntrySchema.parse(JSON.parse(fs.readFileSync(file, 'utf8')));
+        entry = EntrySchema.parse(parseJsonValue(fs.readFileSync(file, 'utf8')));
       } catch (error) {
         // Another window may have completed this entry after readdirSync.
         if ((error as NodeJS.ErrnoException).code === 'ENOENT') continue;

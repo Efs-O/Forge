@@ -42,6 +42,8 @@
  * schema declares, and it changes nothing unless the repaired text parses.
  */
 
+import { isJsonObject, parseJson } from './jsonInput';
+
 /** A repaired argument's value, plus what was changed, for the refusal-free path. */
 export interface RepairedJsonArgument {
   value: unknown;
@@ -81,11 +83,8 @@ export function parseJsonArgumentText(text: string): RepairedJsonArgument | unde
 }
 
 function tryParse(text: string): unknown | undefined {
-  try {
-    return JSON.parse(text) as unknown;
-  } catch {
-    return undefined;
-  }
+  const parsed = parseJson(text);
+  return parsed.ok ? parsed.value : undefined;
 }
 
 interface RepairResult {
@@ -228,15 +227,10 @@ function readCallTail(
   const rest = value.slice(end + 1).trim();
   if (rest === '}') return { parsed, extra: {} };
   if (!rest.startsWith(',') || !rest.endsWith('}')) return undefined;
-  let tail: unknown;
-  try {
-    tail = JSON.parse('{' + rest.slice(1)) as unknown;
-  } catch {
-    return undefined;
-  }
-  if (tail === null || typeof tail !== 'object' || Array.isArray(tail)) return undefined;
+  const tail = parseJson('{' + rest.slice(1));
+  if (!tail.ok || !isJsonObject(tail.value)) return undefined;
   const extra: Record<string, unknown> = {};
-  for (const [extraKey, extraValue] of Object.entries(tail as Record<string, unknown>)) {
+  for (const [extraKey, extraValue] of Object.entries(tail.value)) {
     const usable =
       extraKey !== key &&
       Object.hasOwn(declared, extraKey) &&

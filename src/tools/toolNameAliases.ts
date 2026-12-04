@@ -26,6 +26,7 @@ import type { ToolCall } from '../llm/types';
 import { getLogger } from '../util/logger';
 import { describeError } from '../util/describeError';
 import { writeFileAtomicSync } from '../util/atomicWrite';
+import { isJsonObject, parseJson, parseJsonValue } from './jsonInput';
 
 const log = getLogger();
 
@@ -89,15 +90,14 @@ export function applyToolNameAlias(call: ToolCall): ToolNameAliasHit | undefined
 function addActionArgument(call: ToolCall, action: string): void {
   let parsed: unknown;
   try {
-    parsed = JSON.parse(call.function.arguments.trim() === '' ? '{}' : call.function.arguments);
+    parsed = parseJsonValue(call.function.arguments.trim() === '' ? '{}' : call.function.arguments);
   } catch {
     return;
   }
-  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return;
-  const args = parsed as Record<string, unknown>;
-  if (typeof args['action'] === 'string' && args['action'].length > 0) return;
-  args['action'] = action;
-  call.function.arguments = JSON.stringify(args);
+  if (!isJsonObject(parsed)) return;
+  if (typeof parsed['action'] === 'string' && parsed['action'].length > 0) return;
+  parsed['action'] = action;
+  call.function.arguments = JSON.stringify(parsed);
 }
 
 /**
@@ -122,10 +122,14 @@ export function recordToolNameAliasHit(hit: ToolNameAliasHit, file = aliasUsageF
   try {
     let counts: Record<string, number> = {};
     try {
-      const parsed: unknown = JSON.parse(fs.readFileSync(file, 'utf8'));
-      if (parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      const parsed = parseJson(fs.readFileSync(file, 'utf8'));
+      if (!parsed.ok) {
+        log.warn(
+          `[toolNameAliases] usage file ${file} is not valid JSON; resetting counts: ${describeError(parsed.error)}`,
+        );
+      } else if (isJsonObject(parsed.value)) {
         counts = Object.fromEntries(
-          Object.entries(parsed as Record<string, unknown>).filter(
+          Object.entries(parsed.value).filter(
             (entry): entry is [string, number] => typeof entry[1] === 'number',
           ),
         );

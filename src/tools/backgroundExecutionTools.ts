@@ -1,4 +1,5 @@
 import type { RegisteredTool, ToolHandlerContext } from './ToolRegistry';
+import { z } from 'zod';
 import { localTimeOfDay } from '../util/localClock';
 import {
   MAX_OUTPUT_CHARS,
@@ -12,6 +13,7 @@ import {
   type BackgroundExecutionObservation,
 } from './BackgroundExecutionManager';
 import { MAX_BACKGROUND_OUTPUT_CHARS } from './backgroundOutput';
+import { parseJsonValue } from './jsonInput';
 
 /** Default wait for a fresh `watch` action, and the value backoff resets to. */
 const DEFAULT_MONITOR_WAIT_MS = 10_000;
@@ -150,9 +152,16 @@ async function watchRun(
     waitMs,
   );
   if (requestedWaitMs <= MAX_MONITOR_WAIT_MS) return formatted;
-  const result = JSON.parse(formatted) as Record<string, unknown>;
-  result['note'] = `wait_ms clamped to ${String(MAX_MONITOR_WAIT_MS)}`;
-  return JSON.stringify(result);
+  // The string was formatted by `formatBackgroundObservation` one line above,
+  // so this is an in-process round trip — still parsed as unknown and checked,
+  // like every other parse.
+  const checked = z.record(z.string(), z.unknown()).safeParse(parseJsonValue(formatted));
+  if (!checked.success)
+    throw new Error(
+      `execution: the watch result was not a JSON object (${checked.error.message}).`,
+    );
+  checked.data['note'] = `wait_ms clamped to ${String(MAX_MONITOR_WAIT_MS)}`;
+  return JSON.stringify(checked.data);
 }
 
 /**

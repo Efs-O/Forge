@@ -15,6 +15,7 @@ import type { RipgrepResolution } from './RipgrepResolver';
 import { capSnippetLine } from './searchSnippet';
 import { getLogger } from '../util/logger';
 import { describeError } from '../util/describeError';
+import { isJsonObject, parseJsonValue } from './jsonInput';
 import {
   exclusionsCoveringRoot,
   resolveSearchCodeScope,
@@ -70,6 +71,16 @@ function isContextEvent(
   event: RipgrepEvent,
 ): event is { type: 'context'; data: RipgrepContextData } {
   return event.type === 'context';
+}
+
+/**
+ * A line of ripgrep's `--json` stream: an object carrying a string `type`.
+ * Checked by hand rather than with Zod — this runs once per matched line and
+ * reads two fields, and `appendEvent` already ignores an event whose payload it
+ * cannot use.
+ */
+function isRipgrepEvent(value: unknown): value is RipgrepEvent {
+  return isJsonObject(value) && typeof value['type'] === 'string';
 }
 
 export interface SearchCodeOptions {
@@ -286,7 +297,8 @@ export async function searchWorkspaceText(
         const trimmed = line.trim();
         if (!trimmed) continue;
         try {
-          appendEvent(JSON.parse(trimmed) as RipgrepEvent);
+          const event = parseJsonValue(trimmed);
+          if (isRipgrepEvent(event)) appendEvent(event);
         } catch (error) {
           log.warn(
             `[searchCodeCrawl] malformed ripgrep JSON line ignored: ${describeError(error)}`,
@@ -317,7 +329,8 @@ export async function searchWorkspaceText(
       flushStdout();
       if (stdoutBuffer.trim().length > 0) {
         try {
-          appendEvent(JSON.parse(stdoutBuffer.trim()) as RipgrepEvent);
+          const event = parseJsonValue(stdoutBuffer.trim());
+          if (isRipgrepEvent(event)) appendEvent(event);
         } catch (error) {
           log.warn(
             `[searchCodeCrawl] malformed trailing ripgrep JSON ignored: ${describeError(error)}`,

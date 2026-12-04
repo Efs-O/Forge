@@ -3,7 +3,9 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { execFile } from 'child_process';
 import * as vscode from 'vscode';
+import { z } from 'zod';
 import type { RegisteredTool } from './ToolRegistry';
+import { parseJsonValue } from './jsonInput';
 import { resolveRealWorkspacePath } from '../util/WorkspacePaths';
 import { diffContents } from '../util/DiffUtils';
 import { diffStats } from '../util/diffMessages';
@@ -57,6 +59,13 @@ interface ProjectFormatter {
  * file: a `.prettierrc` can sit in a parent folder belonging to another project,
  * while the dependency line says what `npm run` on THIS project would run.
  */
+/** The parts of a project's `package.json` this probe reads. */
+const packageJsonSchema = z.object({
+  dependencies: z.record(z.string(), z.unknown()).optional(),
+  devDependencies: z.record(z.string(), z.unknown()).optional(),
+  prettier: z.unknown().optional(),
+});
+
 function findProjectPrettier(filePath: string): ProjectFormatter | undefined {
   let projectDir: string | undefined;
   for (let cursor = path.dirname(filePath); ; cursor = path.dirname(cursor)) {
@@ -68,14 +77,15 @@ function findProjectPrettier(filePath: string): ProjectFormatter | undefined {
   }
   let declared: boolean;
   try {
-    const raw = JSON.parse(
-      fs.readFileSync(path.join(projectDir, 'package.json'), 'utf8'),
-    ) as Record<string, Record<string, unknown> | unknown>;
-    const deps = ['dependencies', 'devDependencies'];
+    const checked = packageJsonSchema.safeParse(
+      parseJsonValue(fs.readFileSync(path.join(projectDir, 'package.json'), 'utf8')),
+    );
+    if (!checked.success) return undefined;
+    const raw = checked.data;
     declared =
-      deps.some(
-        (key) => (raw[key] as Record<string, unknown> | undefined)?.['prettier'] !== undefined,
-      ) || raw['prettier'] !== undefined;
+      raw.dependencies?.['prettier'] !== undefined ||
+      raw.devDependencies?.['prettier'] !== undefined ||
+      raw.prettier !== undefined;
   } catch {
     return undefined;
   }

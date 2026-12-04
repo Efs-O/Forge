@@ -4,6 +4,8 @@
  * how SerpApi reports a failure.
  */
 
+import { parseJsonValue } from '../jsonInput';
+
 const SERPAPI_ENDPOINT = 'https://serpapi.com/search.json';
 
 export type SerpApiResponse = Record<string, unknown>;
@@ -25,7 +27,7 @@ export async function serpApiGet(
   const text = await response.text();
   let data: unknown;
   try {
-    data = JSON.parse(text);
+    data = parseJsonValue(text);
   } catch {
     throw new Error(`SerpApi returned HTTP ${response.status} and no JSON: ${text.slice(0, 200)}`);
   }

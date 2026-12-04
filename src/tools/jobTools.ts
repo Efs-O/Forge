@@ -17,6 +17,7 @@ import { JOB_DELETE_KEY } from '../approval/approvalKeyGrammar';
 import { jobDefaultModel } from '../config/jobsSchema';
 import type { RegisteredTool } from './ToolRegistry';
 import { ACTIONS, runManageJobs, type Action } from './jobToolActions';
+import { parseJsonValue } from './jsonInput';
 
 export interface ManageJobsDeps {
   store: JobStore;
@@ -186,7 +187,7 @@ export function makeManageJobsTool(deps: ManageJobsDeps): RegisteredTool {
           // and the model resent the same broken text.
           if (typeof definition === 'string' && definition.trim().startsWith('{')) {
             try {
-              JSON.parse(definition);
+              parseJsonValue(definition);
             } catch (error) {
               const parserMessage = error instanceof Error ? error.message : String(error);
               return `Error: manage_jobs: \`${action}\`: \`definition\` arrived as text that is not valid JSON (${parserMessage}), so it could not be read as the job definition. Nothing ran. Send \`definition\` as a JSON object.`;

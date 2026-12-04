@@ -1,4 +1,5 @@
 import { canonicalToolName } from './toolNameAliases';
+import { parseJsonValue } from './jsonInput';
 
 /** Parses tool calls emitted as JSON-fenced `{tool, arguments}` objects, provider markers, Hermes `<tool_call>` envelopes, or llama.cpp template XML; fallback typing uses the tool schema. */
 
@@ -291,20 +292,21 @@ function parseJsonToolObject(raw: string, envelope: Envelope): ParsedToolCall | 
 function parseJsonArguments(
   raw: string,
 ): { ok: true; value: Record<string, unknown> } | { ok: false; message: string } {
+  let parsed: unknown;
   try {
-    const parsed: unknown = JSON.parse(raw);
-    return isPlainObject(parsed)
-      ? { ok: true, value: parsed }
-      : { ok: false, message: 'the JSON value is not an object' };
+    parsed = parseJsonValue(raw);
   } catch (error) {
     return { ok: false, message: error instanceof Error ? error.message : String(error) };
   }
+  return isPlainObject(parsed)
+    ? { ok: true, value: parsed }
+    : { ok: false, message: 'the JSON value is not an object' };
 }
 
 function parseJsonObject(raw: string): Record<string, unknown> | null {
   let parsed: unknown;
   try {
-    parsed = JSON.parse(raw);
+    parsed = parseJsonValue(raw);
   } catch {
     return null;
   }

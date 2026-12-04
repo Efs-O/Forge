@@ -6,6 +6,7 @@ import * as os from 'os';
 import * as path from 'path';
 import * as readline from 'readline';
 import driverScript from './desktopDriver.ps1';
+import { isJsonObject, parseJson } from '../jsonInput';
 
 const str = (v: unknown): string => (typeof v === 'string' ? v : '');
 
@@ -160,15 +161,14 @@ export class PowerShellTransport implements DesktopTransport {
 
   private handleLine(line: string): void {
     if (!line.trim()) return;
-    let parsed: Record<string, unknown>;
-    try {
-      parsed = JSON.parse(line) as Record<string, unknown>;
-    } catch {
+    const response = parseJson(line);
+    if (!response.ok || !isJsonObject(response.value)) {
       // Non-JSON stdout (a stray Write-Host) is not a response; the request it
       // might belong to is still bounded by the per-request timeout.
       return;
     }
-    const id = typeof parsed['id'] === 'number' ? (parsed['id'] as number) : -1;
+    const parsed = response.value;
+    const id = typeof parsed['id'] === 'number' ? parsed['id'] : -1;
     const entry = this.pending.get(id);
     if (!entry) return;
     this.pending.delete(id);

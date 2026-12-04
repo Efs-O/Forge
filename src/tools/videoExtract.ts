@@ -1,8 +1,10 @@
 import * as fsp from 'fs/promises';
 import * as os from 'os';
 import * as path from 'path';
+import { z } from 'zod';
 import { ExecCommandError, spawnAndWait } from '../util/processSpawn';
 import { FfmpegMissingError, type FfmpegTools } from './ffmpegLocate';
+import { parseJsonValue } from './jsonInput';
 
 export { FfmpegMissingError, resolveFfmpeg, type FfmpegTools } from './ffmpegLocate';
 
@@ -38,17 +40,19 @@ export interface VideoProbe {
 /** ffprobe is a metadata read; a clip that needs longer than this is pathological. */
 const PROBE_TIMEOUT_MS = 20_000;
 
-interface FfprobeStream {
-  codec_type?: string;
-  width?: number;
-  height?: number;
-  duration?: string;
-}
+/** One stream of ffprobe's `-show_entries` JSON. */
+const ffprobeStreamSchema = z.object({
+  codec_type: z.string().optional(),
+  width: z.number().optional(),
+  height: z.number().optional(),
+  duration: z.string().optional(),
+});
 
-interface FfprobeOutput {
-  streams?: FfprobeStream[];
-  format?: { duration?: string };
-}
+/** ffprobe's `-of json` answer for streams plus the container. */
+const ffprobeOutputSchema = z.object({
+  streams: z.array(ffprobeStreamSchema).optional(),
+  format: z.object({ duration: z.string().optional() }).optional(),
+});
 
 function parseSeconds(value: string | undefined): number | undefined {
   if (value === undefined) return undefined;
@@ -109,16 +113,18 @@ export async function probeVideo(
     );
   }
 
-  let parsed: FfprobeOutput;
+  let parsed: unknown;
   try {
-    parsed = JSON.parse(result.stdout) as FfprobeOutput;
+    parsed = parseJsonValue(result.stdout);
   } catch {
     throw new Error(
       `view_video: ffprobe returned output that is not JSON for ${path.basename(file)}.`,
     );
   }
+  const checked = ffprobeOutputSchema.safeParse(parsed);
+  const probed = checked.success ? checked.data : undefined;
 
-  const streams = parsed.streams ?? [];
+  const streams = probed?.streams ?? [];
   const video = streams.find((stream) => stream.codec_type === 'video');
   if (!video || !video.width || !video.height) {
     throw new Error(
@@ -127,7 +133,7 @@ export async function probeVideo(
   }
 
   // Container duration first: per-stream duration is routinely absent in MP4.
-  const duration = parseSeconds(parsed.format?.duration) ?? parseSeconds(video.duration);
+  const duration = parseSeconds(probed?.format?.duration) ?? parseSeconds(video.duration);
   if (duration === undefined) {
     throw new Error(
       `view_video: could not determine the duration of ${path.basename(file)}; the file may be truncated.`,
@@ -389,6 +395,8 @@ export async function extractFrames(
     }
     return { frames, probe };
   } finally {
+    // Scratch frames in a unique mkdtemp folder: a leftover costs disk and
+    // nothing reads it, so a failed rm cannot change the answer.
     await fsp.rm(dir, { recursive: true, force: true }).catch(() => undefined);
   }
 }

@@ -222,7 +222,8 @@ describe('the usage counter', () => {
     fs.writeFileSync(usageFile, '{broken');
     const warning = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
     recordToolNameAliasHit({ alias: 'bash', tool: 'shell' }, usageFile);
-    expect(warning).toHaveBeenCalledWith(expect.stringContaining('usage file read failed'));
+    // The warning names the file it could not read and why, not just "read failed".
+    expect(warning).toHaveBeenCalledWith(expect.stringContaining('is not valid JSON'));
     expect(counts()).toMatchObject({ bash: 1 });
     warning.mockRestore();
   });

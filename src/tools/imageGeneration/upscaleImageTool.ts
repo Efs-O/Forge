@@ -1,5 +1,6 @@
 import * as fs from 'fs/promises';
 import * as path from 'path';
+import { z } from 'zod';
 import type { ForgeConfig } from '../../config/types';
 import { upscaleBlock, type ImageUpscaleConfig } from '../../config/imageUpscaleSchema';
 import type { GpuInfo } from '../../system/systemProbes';
@@ -15,6 +16,7 @@ import type { RegisteredTool, ToolHandlerContext } from '../ToolRegistry';
 import { probeImageArgv, defaultRunFfmpeg, type RunFfmpeg } from './sdcppReferenceInput';
 import { assertDeviceVramAvailable } from './sdcppVramGate';
 import { runUpscale, upscaleArgv, type UpscaleRun, type UpscaleRunResult } from './upscaleRunner';
+import { isJsonObject, parseJson } from '../jsonInput';
 
 /** `upscale_image` runs one ESRGAN ×4 pass on any existing picture; validates inputs and claims the output path before probing VRAM or spawning. */
 
@@ -225,22 +227,19 @@ function isPng(head: Buffer): boolean {
   );
 }
 
+/** The first stream of ffprobe's `-show_entries stream=width,height` JSON. */
+const ffprobeStreamSchema = z.object({ width: z.number(), height: z.number() });
+
 /** ffprobe's `-show_entries stream=width,height` JSON, validated not trusted. */
 function parseFfprobeSize(stdout: string): { width: number; height: number } | undefined {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(stdout);
-  } catch {
-    return undefined;
-  }
-  const streams = (parsed as { streams?: unknown }).streams;
+  const parsed = parseJson(stdout);
+  if (!parsed.ok) return undefined;
+  const streams = isJsonObject(parsed.value) ? parsed.value['streams'] : undefined;
   const first = Array.isArray(streams) ? streams[0] : undefined;
-  const width = (first as { width?: unknown } | undefined)?.width;
-  const height = (first as { height?: unknown } | undefined)?.height;
-  if (typeof width !== 'number' || typeof height !== 'number' || width <= 0 || height <= 0) {
-    return undefined;
-  }
-  return { width, height };
+  const checked = ffprobeStreamSchema.safeParse(first);
+  if (!checked.success) return undefined;
+  const dims = checked.data;
+  return dims.width > 0 && dims.height > 0 ? dims : undefined;
 }
 
 /** `<dir>/<stem>_x4.png`, keeping the input's folder and stem. Exported for tests. */

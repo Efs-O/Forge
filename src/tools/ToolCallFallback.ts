@@ -1,4 +1,5 @@
 import type { ToolCall, ToolDefinition } from '../llm/types';
+import { parseJson } from './jsonInput';
 import {
   ALL_FORMS,
   parseStructuredOutput,
@@ -58,9 +59,6 @@ function typeArguments(
 
 /** A non-string parameter as JSON; unparseable text is left for the tool's validator to name. */
 function parseOrKeep(value: string): unknown {
-  try {
-    return JSON.parse(value.trim());
-  } catch {
-    return value;
-  }
+  const parsed = parseJson(value.trim());
+  return parsed.ok ? parsed.value : value;
 }

@@ -1,4 +1,5 @@
 import { z, type ZodIssue } from 'zod';
+import { parseJsonValue } from './jsonInput';
 import { formatPathMiss } from './pathMissText';
 import { WorkspacePathMissingError } from '../util/workspacePathMissingError';
 
@@ -131,7 +132,7 @@ export function brokenJsonArgumentMismatch(
   if (!value.trimStart().startsWith(expected === 'array' ? '[' : '{')) return undefined;
   let message: string;
   try {
-    JSON.parse(value);
+    parseJsonValue(value);
     return undefined;
   } catch (error) {
     message = error instanceof Error ? error.message : String(error);

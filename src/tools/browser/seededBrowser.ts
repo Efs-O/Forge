@@ -4,6 +4,7 @@ import * as path from 'path';
 import type { Dirent } from 'fs';
 import type { BrowserContext, BrowserContextOptions, BrowserType } from 'playwright-core';
 import { getPlaywright, type BrowserChannel } from './browserPrimitives';
+import { isJsonObject, parseJson } from '../jsonInput';
 
 /** Seeds each throwaway Chromium profile with Chromium's own cached blank-password answer on Windows; the cache is channel-specific and stops matching when the password changes. */
 
@@ -106,14 +107,20 @@ async function readSeedFile(file: string): Promise<OsPasswordSeed | null> {
   let raw: string;
   try {
     raw = await fs.readFile(file, 'utf8');
-  } catch {
+  } catch (error) {
+    // Never written is the normal case; anything else deserves one line, since
+    // the launch then pays a sign-in failure it cannot otherwise explain.
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+      warn(`seededBrowser: could not read seed ${file}: ${String(error)}`);
+    }
     return null;
   }
-  try {
-    return parseSeed(JSON.parse(raw));
-  } catch {
+  const parsed = parseJson(raw);
+  if (!parsed.ok) {
+    warn(`seededBrowser: seed ${file} is not valid JSON: ${String(parsed.error)}`);
     return null;
   }
+  return parseSeed(parsed.value);
 }
 
 async function removeProfileDir(dir: string, why: string): Promise<void> {
@@ -137,13 +144,21 @@ async function persistSeed(
   seedDir: string,
   seedAtLaunch: OsPasswordSeed | null,
 ): Promise<void> {
-  let parsed: unknown;
+  const localState = path.join(dir, 'Local State');
+  let raw: string;
   try {
-    parsed = JSON.parse(await fs.readFile(path.join(dir, 'Local State'), 'utf8'));
+    raw = await fs.readFile(localState, 'utf8');
   } catch {
+    // Chromium can close before writing Local State: no file is the normal
+    // "nothing to keep" answer, not an error.
     return;
   }
-  const seed = parseSeed((parsed as { password_manager?: unknown }).password_manager);
+  const parsed = parseJson(raw);
+  if (!parsed.ok) {
+    warn(`seededBrowser: ${localState} is not valid JSON: ${String(parsed.error)}`);
+    return;
+  }
+  const seed = parseSeed(isJsonObject(parsed.value) ? parsed.value['password_manager'] : null);
   if (!seed) return;
   if (
     seedAtLaunch !== null &&

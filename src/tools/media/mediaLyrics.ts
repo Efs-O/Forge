@@ -1,7 +1,12 @@
 /** Resolves lyrics and captions without paraphrase: analysis mode requires produced lyric text, while Stable Audio filtering preserves retained sentences byte-for-byte and reports removals. */
 import * as fs from 'fs/promises';
 import * as path from 'path';
+import { z } from 'zod';
 import { writeFileAtomic } from '../../util/atomicWrite';
+import { getLogger } from '../../util/logger';
+import { describeError } from '../../util/describeError';
+import { parseJson, parseJsonValue } from '../jsonInput';
+import { mediaManifestSchema, type MediaManifest } from './mediaManifest';
 import {
   ACE_CAPTION_LIMIT_CHARS,
   ACE_INSTRUMENTAL_LYRICS,
@@ -132,17 +137,31 @@ export interface MediaAnalysis {
   warnings: string[];
 }
 
+/** What the analysis stage's `analysis.json` may carry. */
+const analysisFileSchema = z.object({
+  engine: z.string().optional(),
+  raw_text: z.string().optional(),
+  raw_records: z.array(z.unknown()).optional(),
+  fields: z.record(z.string(), z.unknown()).optional(),
+  warnings: z.array(z.string()).optional(),
+});
+
 export async function readAnalysis(runDir: string, toolName: string): Promise<MediaAnalysis> {
   const analysisPath = path.join(runDir, 'output', 'analysis.json');
   const manifestPath = path.join(runDir, 'manifest.json');
-  let manifest: { status?: string; engine?: string } | undefined;
+  let manifest: MediaManifest | undefined;
   try {
-    const parsed: unknown = JSON.parse(await fs.readFile(manifestPath, 'utf8'));
-    manifest =
-      parsed && typeof parsed === 'object'
-        ? (parsed as { status?: string; engine?: string })
-        : undefined;
-  } catch {
+    const parsed = parseJson(await fs.readFile(manifestPath, 'utf8'));
+    if (parsed.ok) {
+      const checked = mediaManifestSchema.safeParse(parsed.value);
+      if (checked.success) manifest = checked.data;
+    }
+  } catch (error) {
+    // A manifest that was never written is reported below in the tool's own
+    // words; anything else deserves the same line with the path.
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+      getLogger().warn(`[media] manifest read failed at ${manifestPath}: ${describeError(error)}`);
+    }
     manifest = undefined;
   }
   if (!manifest || manifest.status !== 'completed') {
@@ -151,17 +170,16 @@ export async function readAnalysis(runDir: string, toolName: string): Promise<Me
         'was analysed. The render stage did not start; check the run folder logs.',
     );
   }
-  const analysis = JSON.parse(await fs.readFile(analysisPath, 'utf8')) as {
-    engine?: string;
-    raw_text?: string;
-    raw_records?: unknown[];
-    fields?: Record<string, unknown>;
-    warnings?: string[];
-  };
+  const checkedAnalysis = analysisFileSchema.safeParse(
+    parseJsonValue(await fs.readFile(analysisPath, 'utf8')),
+  );
+  const analysis = checkedAnalysis.success ? checkedAnalysis.data : undefined;
+  const rawText = analysis?.raw_text;
   if (
+    !analysis ||
     analysis.engine !== 'flamingo_dlt' ||
-    typeof analysis.raw_text !== 'string' ||
-    !analysis.raw_text.trim()
+    typeof rawText !== 'string' ||
+    !rawText.trim()
   ) {
     throw new Error(
       `${toolName}: the analysis stage produced no raw Flamingo text, so a replicate ` +
@@ -169,7 +187,7 @@ export async function readAnalysis(runDir: string, toolName: string): Promise<Me
     );
   }
   return {
-    rawText: analysis.raw_text,
+    rawText,
     fields: analysis.fields ?? {},
     warnings: analysis.warnings ?? [],
   };
