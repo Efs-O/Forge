@@ -29,7 +29,10 @@ vi.mock('vscode', () => ({
   },
 }));
 
-function makeBoolTool(name: string, properties: Record<string, { type: string; minimum?: number; maximum?: number }>): RegisteredTool {
+function makeBoolTool(
+  name: string,
+  properties: Record<string, { type: string; minimum?: number; maximum?: number }>,
+): RegisteredTool {
   return {
     definition: {
       type: 'function',
@@ -298,9 +301,9 @@ describe('ToolRegistry.invalidArgs unknown-argument refusal', () => {
   // The rewrite is only for a name carrying what `include` carries. A list of
   // paths is not a filter this tool can run, so the refusal still fires.
   it('leaves a non-string grep_search path for the ordinary refusal', () => {
-    expect(registry.invalidArgs(fullSearchCode, { query: 'needle', path: ['src', 'test'] })).toContain(
-      'unknown argument "path"',
-    );
+    expect(
+      registry.invalidArgs(fullSearchCode, { query: 'needle', path: ['src', 'test'] }),
+    ).toContain('unknown argument "path"');
   });
 
   // A lone `=`, and a doubled one, are not repairs: the first matches nothing,
@@ -429,9 +432,16 @@ describe('ToolRegistry.invalidArgs unknown-argument refusal', () => {
     try {
       const shell = makeShellTool({ platform: 'win32' });
       const properties = shell.describe!().function.parameters.properties;
-      if (typeof properties !== 'object' || properties === null) throw new Error('Expected shell schema');
+      if (typeof properties !== 'object' || properties === null)
+        throw new Error('Expected shell schema');
       expect(Object.keys(properties)).toContain('shell');
-      expect(registry.invalidArgs(shell, { command: 'git status', shell: 'bash' }, { conversationId: undefined, clankerMode: false })).toBeUndefined();
+      expect(
+        registry.invalidArgs(
+          shell,
+          { command: 'git status', shell: 'bash' },
+          { conversationId: undefined, clankerMode: false },
+        ),
+      ).toBeUndefined();
     } finally {
       platform.mockRestore();
     }
@@ -654,7 +664,11 @@ describe('ToolRegistry.invalidArgs array-item refusal (Fix D)', () => {
   const askTool = makeBoolTool('ask_user', {
     questions: {
       type: 'array',
-      items: { type: 'object', properties: { question: { type: 'string' } }, required: ['question'] },
+      items: {
+        type: 'object',
+        properties: { question: { type: 'string' } },
+        required: ['question'],
+      },
     },
   } as never);
 
@@ -725,10 +739,9 @@ describe('tool argument field locations (PTF F5)', () => {
   // 2026-11-28. It now takes `file_path`, and `missingPathError` is gone: the
   // missing-argument refusal is the generic one for every tool.
   it('names the missing write_file target with the generic refusal', () => {
-    const message = registry.invalidArgs(
-      makeRequiredTool('write_file', ['file_path', 'content']),
-      { content: 'x' },
-    );
+    const message = registry.invalidArgs(makeRequiredTool('write_file', ['file_path', 'content']), {
+      content: 'x',
+    });
     expect(message).toBe(
       'Error: write_file is missing required argument "file_path". Resend the call with it set.',
     );
@@ -784,7 +797,11 @@ describe('ToolRegistry.invalidArgs refuses quoted JSON types', () => {
   const askTool = makeBoolTool('ask_user', {
     questions: {
       type: 'array',
-      items: { type: 'object', properties: { question: { type: 'string' } }, required: ['question'] },
+      items: {
+        type: 'object',
+        properties: { question: { type: 'string' } },
+        required: ['question'],
+      },
     },
   } as never);
 

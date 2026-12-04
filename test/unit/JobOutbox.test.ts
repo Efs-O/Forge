@@ -55,13 +55,12 @@ describe('JobOutbox coalescing (D2)', () => {
 
 describe('deleteOutboxItem claims the hand-off', () => {
   const CLAIM_TOKEN = '00000000-0000-4000-8000-000000000000';
-  const claimFile = (jobId = 'job') =>
-    path.join(dir, `${jobId}.json.claim-${CLAIM_TOKEN}`);
+  const claimFile = (jobId = 'job') => path.join(dir, `${jobId}.json.claim-${CLAIM_TOKEN}`);
 
   const writeClaim = (changedAt: number, text = 'claimed text'): void => {
     fs.writeFileSync(
       claimFile(),
-        JSON.stringify({
+      JSON.stringify({
         job_id: 'job',
         name: 'Job',
         text,
@@ -125,9 +124,7 @@ describe('deleteOutboxItem claims the hand-off', () => {
     let reclaimed = -1;
     let claimSurvived = false;
     let injected = false;
-    const spy = vi
-      .spyOn(fs.promises, 'utimes')
-      .mockImplementation(async (file, atime, mtime) => {
+    const spy = vi.spyOn(fs.promises, 'utimes').mockImplementation(async (file, atime, mtime) => {
       await realUtimes(file as string, atime, mtime);
       if (injected) return;
       injected = true;

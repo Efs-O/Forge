@@ -11,7 +11,10 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('vscode', () => ({
   Position: class Position {
-    constructor(readonly line: number, readonly character: number) {}
+    constructor(
+      readonly line: number,
+      readonly character: number,
+    ) {}
   },
   Uri: {
     file: (fsPath: string) => ({ fsPath, scheme: 'file' }),
@@ -45,7 +48,12 @@ vi.mock('../../src/tools/trashRefusal', () => ({
   rememberTrashRefusal: vi.fn(),
 }));
 
-import { makeFindImplementationsTool, makeFindReferencesTool, makeGetHoverTool, makeGoToDefinitionTool } from '../../src/tools/lspPositionTools';
+import {
+  makeFindImplementationsTool,
+  makeFindReferencesTool,
+  makeGetHoverTool,
+  makeGoToDefinitionTool,
+} from '../../src/tools/lspPositionTools';
 import { makeRenameSymbolTool } from '../../src/tools/fileEditTools';
 
 const baseArgs = { path: 'src/math.ts', line: 0, character: 12 };
@@ -131,7 +139,7 @@ describe('language-server readiness reporting', () => {
 
     mocks.executeCommand.mockResolvedValue(undefined);
     await expect(makeFindReferencesTool().handler(baseArgs)).resolves.toBe(
-      'No references found for `sumPricesR1` at src/math.ts line 0 character 12 (zero-based). That line reads: `export function sumPricesR1(items: number[]): number {`. If `sumPricesR1` is not the symbol you meant (for example a word in a comment or a string), point line and character at the symbol\'s name.\n\nNote: a text search also finds `sumPricesR1` in 2 file(s) the language server did not report: scratch/a.ts, scratch/z.ts. The language server may still be loading this project; ask again in a few seconds, or check those files with the shell (rg).',
+      "No references found for `sumPricesR1` at src/math.ts line 0 character 12 (zero-based). That line reads: `export function sumPricesR1(items: number[]): number {`. If `sumPricesR1` is not the symbol you meant (for example a word in a comment or a string), point line and character at the symbol's name.\n\nNote: a text search also finds `sumPricesR1` in 2 file(s) the language server did not report: scratch/a.ts, scratch/z.ts. The language server may still be loading this project; ask again in a few seconds, or check those files with the shell (rg).",
     );
   });
 
@@ -139,10 +147,14 @@ describe('language-server readiness reporting', () => {
     vi.useFakeTimers();
     mocks.executeCommand
       .mockResolvedValueOnce([{ contents: [loading] }])
-      .mockResolvedValueOnce([{ contents: ['```typescript\nfunction sumPricesR1(items: number[]): number\n```'] }]);
+      .mockResolvedValueOnce([
+        { contents: ['```typescript\nfunction sumPricesR1(items: number[]): number\n```'] },
+      ]);
     const answer = makeGetHoverTool().handler(baseArgs);
     await vi.advanceTimersByTimeAsync(250);
-    await expect(answer).resolves.toBe('```typescript\nfunction sumPricesR1(items: number[]): number\n```');
+    await expect(answer).resolves.toBe(
+      '```typescript\nfunction sumPricesR1(items: number[]): number\n```',
+    );
     expect(mocks.executeCommand).toHaveBeenCalledTimes(2);
   });
 

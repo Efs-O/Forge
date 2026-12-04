@@ -23,9 +23,7 @@ function pngBytes(): Buffer {
 }
 
 function webpBytes(): Buffer {
-  return Buffer.from([
-    0x52, 0x49, 0x46, 0x46, 0x00, 0x00, 0x00, 0x00, 0x57, 0x45, 0x42, 0x50,
-  ]);
+  return Buffer.from([0x52, 0x49, 0x46, 0x46, 0x00, 0x00, 0x00, 0x00, 0x57, 0x45, 0x42, 0x50]);
 }
 
 /** The message a view_image call refuses with, for the file in the fixture. */
@@ -138,10 +136,7 @@ describe('view_image', () => {
 
     const message = await refusalFor(missing);
 
-    const listing = message.slice(
-      'That folder holds: '.length,
-      message.indexOf(', … ('),
-    );
+    const listing = message.slice('That folder holds: '.length, message.indexOf(', … ('));
     expect(listing.split(', ')).toHaveLength(MISSING_FOLDER_LISTING);
     expect(message).toContain('(20 entries in total)');
   });
@@ -166,7 +161,7 @@ describe('view_image', () => {
     fs.writeFileSync(path.join(root, 'noext'), pngBytes());
 
     expect(await refusalFor('noext')).toBe(
-      "view_image: the file is a PNG image but its extension (none) is not an image extension. " +
+      'view_image: the file is a PNG image but its extension (none) is not an image extension. ' +
         'Rename or copy it to .png and view that.',
     );
   });

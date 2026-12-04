@@ -40,7 +40,8 @@ vi.mock('pdfjs-dist/legacy/build/pdf.mjs', () => {
       return state.numPages;
     },
     getPage: async (page: number) => {
-      if (page < 1 || page > state.numPages) throw new Error(`Requested page ${page} does not exist.`);
+      if (page < 1 || page > state.numPages)
+        throw new Error(`Requested page ${page} does not exist.`);
       state.getPageCalls.push(page);
       return {
         getTextContent: async () => ({ items: [{ str: 'x'.repeat(state.pageChars) }] }),
@@ -61,9 +62,11 @@ interface PdfFake {
 }
 
 async function pdfFake(): Promise<PdfFake> {
-  return ((await import('pdfjs-dist/legacy/build/pdf.mjs')) as unknown as {
-    __pdfFake: PdfFake;
-  }).__pdfFake;
+  return (
+    (await import('pdfjs-dist/legacy/build/pdf.mjs')) as unknown as {
+      __pdfFake: PdfFake;
+    }
+  ).__pdfFake;
 }
 
 const bytes = new Uint8Array([0x25, 0x50, 0x44, 0x46]); // "%PDF"
@@ -92,9 +95,9 @@ describe('PDF page range', () => {
   it('refuses a range the document cannot answer, naming its real page count and parsing nothing', async () => {
     const fake = await pdfFake();
     fake.numPages = 1;
-    await expect(extractPdfPages(bytes, undefined, { pages: { first: 5, last: 9 } })).rejects.toThrow(
-      /PDF pages 5-9 are outside this document's 1-1 range/,
-    );
+    await expect(
+      extractPdfPages(bytes, undefined, { pages: { first: 5, last: 9 } }),
+    ).rejects.toThrow(/PDF pages 5-9 are outside this document's 1-1 range/);
     expect(fake.getPageCalls).toEqual([]);
   });
 
@@ -130,12 +133,9 @@ describe('PDF page range', () => {
   it('readDocument hands the page range down to the PDF reader', async () => {
     const fake = await pdfFake();
     fake.numPages = 5;
-    const text = await readDocument(
-      'sample.pdf',
-      Buffer.from(bytes),
-      undefined,
-      { pages: { first: 2, last: 3 } },
-    );
+    const text = await readDocument('sample.pdf', Buffer.from(bytes), undefined, {
+      pages: { first: 2, last: 3 },
+    });
     expect(fake.getPageCalls).toEqual([2, 3]);
     expect(text).toContain('--- page 2 ---');
     expect(text).not.toContain('--- page 1 ---');

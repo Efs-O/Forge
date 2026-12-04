@@ -120,9 +120,13 @@ describe('control stats', () => {
     const missing = Object.assign(new Error('gone'), { code: 'ENOENT' });
 
     expect(
-      builder(env.dir, () => FIXED_NOW, () => {
-        throw missing;
-      }).build().skipped_files,
+      builder(
+        env.dir,
+        () => FIXED_NOW,
+        () => {
+          throw missing;
+        },
+      ).build().skipped_files,
     ).toBe(0);
     expect(warning).not.toHaveBeenCalled();
   });
@@ -134,9 +138,13 @@ describe('control stats', () => {
     const denied = Object.assign(new Error('permission denied'), { code: 'EACCES' });
 
     expect(
-      builder(env.dir, () => FIXED_NOW, () => {
-        throw denied;
-      }).build().skipped_files,
+      builder(
+        env.dir,
+        () => FIXED_NOW,
+        () => {
+          throw denied;
+        },
+      ).build().skipped_files,
     ).toBe(0);
     expect(warning).toHaveBeenCalledWith(
       `[controlStats] could not stat session log ${file}: permission denied (EACCES)`,
@@ -519,17 +527,21 @@ describe('control stats', () => {
       { type: 'session_start', timestamp_ms: FIXED_NOW },
       { role: 'user', timestamp_ms: FIXED_NOW },
     ]);
-    env.write('yesterday.jsonl', [
-      { type: 'session_start', timestamp_ms: yesterday },
-      {
-        type: 'usage',
-        timestamp_ms: yesterday,
-        model: 'model-a',
-        model_request_count: 1,
-        input_tokens: 5,
-        output_tokens: 1,
-      },
-    ], FIXED_NOW);
+    env.write(
+      'yesterday.jsonl',
+      [
+        { type: 'session_start', timestamp_ms: yesterday },
+        {
+          type: 'usage',
+          timestamp_ms: yesterday,
+          model: 'model-a',
+          model_request_count: 1,
+          input_tokens: 5,
+          output_tokens: 1,
+        },
+      ],
+      FIXED_NOW,
+    );
     expect(builder(env.dir).build().session).toBeNull();
   });
 

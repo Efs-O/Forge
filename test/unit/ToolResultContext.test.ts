@@ -5,7 +5,10 @@ import {
   PREFERRED_TOOL_RESULT_CHARS,
   prepareToolResultContext,
 } from '../../src/agent/toolResultContext';
-import { CONTEXT_INPUT_EXHAUSTED_MESSAGE, runToolCallingLoop } from '../../src/agent/ToolCallingLoop';
+import {
+  CONTEXT_INPUT_EXHAUSTED_MESSAGE,
+  runToolCallingLoop,
+} from '../../src/agent/ToolCallingLoop';
 import type { ChatMessage } from '../../src/llm/types';
 import { makeReadToolResultTool } from '../../src/tools/toolResultTools';
 import { DEFAULT_TOOL_OUTPUT_LIMITS } from '../../src/tools/toolOutputLimits';
@@ -26,8 +29,11 @@ describe('loss-aware tool-result context', () => {
     const messages: ChatMessage[] = [
       { role: 'user', content: 'Investigate the failure.' },
       {
-        role: 'assistant', content: null,
-        tool_calls: [{ id: 'large', type: 'function', function: { name: 'run_tests', arguments: '{}' } }],
+        role: 'assistant',
+        content: null,
+        tool_calls: [
+          { id: 'large', type: 'function', function: { name: 'run_tests', arguments: '{}' } },
+        ],
       },
       { role: 'tool', tool_call_id: 'large', name: 'run_tests', content: raw },
       { role: 'user', content: 'Continue.' },
@@ -108,9 +114,11 @@ describe('context trim state', () => {
 
     expect(state.reasoningDropped).toBeGreaterThanOrEqual(droppedBefore);
     expect([...excerptsBefore].every((id) => state.excerpts.has(id))).toBe(true);
-    expect([...state.excerpts.values()].every((size) =>
-      size === PREFERRED_TOOL_RESULT_CHARS || size === MIN_TOOL_RESULT_EXCERPT_CHARS,
-    )).toBe(true);
+    expect(
+      [...state.excerpts.values()].every(
+        (size) => size === PREFERRED_TOOL_RESULT_CHARS || size === MIN_TOOL_RESULT_EXCERPT_CHARS,
+      ),
+    ).toBe(true);
   });
 });
 
@@ -125,7 +133,9 @@ describe('read_tool_result', () => {
       { tool_call_id: 'old', offset: 123, max_chars: resultPageChars },
       {
         beforeMutate: () => undefined,
-        conversationMessages: [{ role: 'tool', tool_call_id: 'old', name: 'run_tests', content: raw }],
+        conversationMessages: [
+          { role: 'tool', tool_call_id: 'old', name: 'run_tests', content: raw },
+        ],
       },
     );
     expect(result).toContain(raw.slice(123, 123 + resultPageChars));
@@ -138,9 +148,7 @@ describe('read_tool_result', () => {
       { tool_call_id: 'old', max_chars: resultPageChars + 1 },
       {
         beforeMutate: () => undefined,
-        conversationMessages: [
-          { role: 'tool', tool_call_id: 'old', name: 'shell', content: raw },
-        ],
+        conversationMessages: [{ role: 'tool', tool_call_id: 'old', name: 'shell', content: raw }],
       },
     );
     expect(result).toContain(`max_chars clamped to ${resultPageChars}`);
@@ -196,8 +204,12 @@ describe('read_tool_result', () => {
     expect(result).toContain('message_index 2, tool_call_id "needle-tool-id"');
     expect(result).toContain('message_index 1');
     expect(result).toContain('message_index 0');
-    expect(expectText(result).indexOf('message_index 2')).toBeLessThan(expectText(result).indexOf('message_index 1'));
-    expect(expectText(result).indexOf('message_index 1')).toBeLessThan(expectText(result).indexOf('message_index 0'));
+    expect(expectText(result).indexOf('message_index 2')).toBeLessThan(
+      expectText(result).indexOf('message_index 1'),
+    );
+    expect(expectText(result).indexOf('message_index 1')).toBeLessThan(
+      expectText(result).indexOf('message_index 0'),
+    );
     expect(result).toContain('character offset 8');
   });
 
@@ -242,7 +254,12 @@ describe('read_tool_result', () => {
     const messages: ChatMessage[] = [{ role: 'user', content: 'hello' }];
     const invoke = (args: Record<string, unknown>) =>
       tool.handler(args, { beforeMutate: () => undefined, conversationMessages: messages });
-    for (const args of [{}, { tool_call_id: 'x', query: 'xx' }, { query: 'x' }, { message_index: 9 }]) {
+    for (const args of [
+      {},
+      { tool_call_id: 'x', query: 'xx' },
+      { query: 'x' },
+      { message_index: 9 },
+    ]) {
       const error = await invoke(args);
       expect(error).toContain('tool_call_id');
       expect(error).toContain('query');
@@ -294,7 +311,9 @@ describe('read_tool_result', () => {
   // because the mode list, the parameter and the shipped tips row each described
   // a different set. Nothing else in the definition grew.
   it('keeps the expanded tool definition within the 600-character growth budget', () => {
-    expect(JSON.stringify(makeReadToolResultTool().definition).length).toBeLessThanOrEqual(752 + 600);
+    expect(JSON.stringify(makeReadToolResultTool().definition).length).toBeLessThanOrEqual(
+      752 + 600,
+    );
   });
 });
 
@@ -312,7 +331,9 @@ describe('tool-loop context preflight', () => {
         maxRounds: 1,
         nativeTools: true,
         getOutputRoom: () => 0,
-        onToken: () => { called = true; },
+        onToken: () => {
+          called = true;
+        },
       }),
     ).rejects.toThrow(CONTEXT_INPUT_EXHAUSTED_MESSAGE);
     expect(called).toBe(false);

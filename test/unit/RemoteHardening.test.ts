@@ -1336,12 +1336,17 @@ describe('remote runtime lifecycle', () => {
     });
     const model = [{ name: 'm', provider: 'ollama', endpoint: 'http://127.0.0.1:11434' }];
     await runtime.applyConfig(
-      ForgeConfigSchema.parse({ models: model, remote: { enabled: true, telegram: { enabled: true } } }),
+      ForgeConfigSchema.parse({
+        models: model,
+        remote: { enabled: true, telegram: { enabled: true } },
+      }),
     );
 
     // `remote.enabled: false` is not "the same transports with new settings": the
     // owner asked for the phone to stop, and it stops while the turn runs.
-    await runtime.applyConfig(ForgeConfigSchema.parse({ models: model, remote: { enabled: false } }));
+    await runtime.applyConfig(
+      ForgeConfigSchema.parse({ models: model, remote: { enabled: false } }),
+    );
 
     expect(runtime.activeTransports()).toEqual([]);
     expect(channels).toHaveLength(1);

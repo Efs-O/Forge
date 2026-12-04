@@ -19,9 +19,13 @@ describe('extension deactivation', () => {
 
   it('awaits termination of background executions before returning', async () => {
     const pending = deferred<void>();
-    const dispose = vi.spyOn(backgroundExecutionManager, 'dispose').mockReturnValue(pending.promise);
+    const dispose = vi
+      .spyOn(backgroundExecutionManager, 'dispose')
+      .mockReturnValue(pending.promise);
     let finished = false;
-    const shutdown = deactivate().then(() => { finished = true; });
+    const shutdown = deactivate().then(() => {
+      finished = true;
+    });
     await Promise.resolve();
     expect(dispose).toHaveBeenCalledOnce();
     expect(finished).toBe(false);

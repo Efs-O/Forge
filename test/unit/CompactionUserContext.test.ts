@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { ChatMessage } from '../../src/llm/types';
-import { compactionBudget, withFirstRequestAllowance } from '../../src/sidebar/compaction/compactionBudget';
+import {
+  compactionBudget,
+  withFirstRequestAllowance,
+} from '../../src/sidebar/compaction/compactionBudget';
 import { compactionSummaryAllowance } from '../../src/sidebar/compaction/compactionSummaryRunner';
 import {
   collectCompactionUserMessages,

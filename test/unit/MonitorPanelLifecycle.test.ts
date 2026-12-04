@@ -243,9 +243,7 @@ describe('MonitorPanel lifecycle', () => {
     state.onState?.({ webviewPanel: { visible: true } });
     await vi.waitFor(() => expect(postedMessages(state.panel).length).toBeGreaterThan(0));
     const messages = postedMessages(state.panel);
-    const metrics = messages
-      .map((message) => message.metrics)
-      .find((value) => value !== undefined);
+    const metrics = messages.map((message) => message.metrics).find((value) => value !== undefined);
     expect(metrics).toEqual({ ...METRICS, forge: { today: { turns: 7 } } });
     expect(messages.every((message) => message.type === 'monitorMetrics')).toBe(true);
   });
@@ -293,9 +291,7 @@ function panelRevealCalls(): number {
 function postedMessages(
   panel: Record<string, unknown> | undefined,
 ): Array<{ type: string; metrics: MetricsDocument }> {
-  const webview = panel?.webview as
-    | { postMessage: { mock: { calls: unknown[][] } } }
-    | undefined;
+  const webview = panel?.webview as { postMessage: { mock: { calls: unknown[][] } } } | undefined;
   if (!webview) return [];
   const out: Array<{ type: string; metrics: MetricsDocument }> = [];
   for (const call of webview.postMessage.mock.calls) {
@@ -307,9 +303,11 @@ function postedMessages(
   return out;
 }
 
-function diagnosticsOf(
-  panel: unknown,
-): { timers: number; controllers: AbortController[]; capturing: boolean } {
+function diagnosticsOf(panel: unknown): {
+  timers: number;
+  controllers: AbortController[];
+  capturing: boolean;
+} {
   return (
     panel as unknown as {
       pollers: {

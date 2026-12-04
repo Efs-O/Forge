@@ -6,8 +6,7 @@ import type { ChatMessage } from '../../src/llm/types';
 import type { ConversationRuntime } from '../../src/sidebar/conversation/sessionTypes';
 import type { RequestChainContext } from '../../src/sidebar/RequestChainLifecycle';
 
-const successfulSummary =
-  `Goal: complete the request.\nState: recorded. ${'detail. '.repeat(40)}\nNext: continue.\nFiles: src/a.ts.\nConstraints: none.\nErrors: none.\nReference: none recorded.`;
+const successfulSummary = `Goal: complete the request.\nState: recorded. ${'detail. '.repeat(40)}\nNext: continue.\nFiles: src/a.ts.\nConstraints: none.\nErrors: none.\nReference: none recorded.`;
 
 function setup() {
   const conversation: ConversationRuntime = {
@@ -38,8 +37,12 @@ function setup() {
     },
     currentLocalTime: () => 'test local time',
   };
-  return { conversation, calls: () => calls, compact: (midTurn: boolean) =>
-    runCompaction(deps, conversation.id, { auto: true, trigger: 'auto', midTurn }) };
+  return {
+    conversation,
+    calls: () => calls,
+    compact: (midTurn: boolean) =>
+      runCompaction(deps, conversation.id, { auto: true, trigger: 'auto', midTurn }),
+  };
 }
 
 describe('automatic recovery paths after one failed compaction', () => {

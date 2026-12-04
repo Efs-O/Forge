@@ -54,7 +54,9 @@ describe('platform gate (B7)', () => {
 
     try {
       Object.defineProperty(process, 'platform', { ...originalPlatform, value: 'win32' });
-      expect(tools.filter((tool) => tool.advertise?.()).map((tool) => tool.definition.function.name)).toEqual(names);
+      expect(
+        tools.filter((tool) => tool.advertise?.()).map((tool) => tool.definition.function.name),
+      ).toEqual(names);
 
       Object.defineProperty(process, 'platform', { ...originalPlatform, value: 'linux' });
       expect(tools.filter((tool) => tool.advertise?.())).toEqual([]);

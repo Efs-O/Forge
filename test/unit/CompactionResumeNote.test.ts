@@ -4,8 +4,15 @@ import {
   formatCompactionResumeNote,
   type CompactionState,
 } from '../../src/sidebar/compaction/compactionTypes';
-import { RESUME_PROMPT, runCompaction, type CompactionDeps } from '../../src/sidebar/compaction/CompactionService';
-import { compactMidTurn, MID_TURN_RESUME_NUDGE } from '../../src/sidebar/compaction/midTurnCompaction';
+import {
+  RESUME_PROMPT,
+  runCompaction,
+  type CompactionDeps,
+} from '../../src/sidebar/compaction/CompactionService';
+import {
+  compactMidTurn,
+  MID_TURN_RESUME_NUDGE,
+} from '../../src/sidebar/compaction/midTurnCompaction';
 import {
   freezeTurnContextAndConsumeResumeNote,
   freezeTurnContext,
@@ -75,10 +82,18 @@ describe('one-shot compaction resume note', () => {
       'If a plan is shown, check it against the State section and update it with `update_plan` before continuing.';
 
     await expect(
-      runCompaction(compactionDeps(finished, () => 32_000), finished.id, { auto: true }),
+      runCompaction(
+        compactionDeps(finished, () => 32_000),
+        finished.id,
+        { auto: true },
+      ),
     ).resolves.toBe('compacted');
     await expect(
-      runCompaction(compactionDeps(open, () => 32_000), open.id, { auto: true }),
+      runCompaction(
+        compactionDeps(open, () => 32_000),
+        open.id,
+        { auto: true },
+      ),
     ).resolves.toBe('compacted');
 
     expect(finished.compaction?.summary).not.toContain(planRefreshNote);
@@ -114,9 +129,13 @@ describe('one-shot compaction resume note', () => {
 
   it('leaves the window out of the note when the model has none configured', async () => {
     const conv = conversation();
-    await expect(runCompaction(compactionDeps(conv, () => 0), conv.id, { auto: true })).resolves.toBe(
-      'compacted',
-    );
+    await expect(
+      runCompaction(
+        compactionDeps(conv, () => 0),
+        conv.id,
+        { auto: true },
+      ),
+    ).resolves.toBe('compacted');
     const note = conv.compaction?.resumeNote;
     expect(note).toEqual({ generation: 1, usedTokens: 1_000 });
     expect(formatCompactionResumeNote(note)).toContain('(compaction 1, at 1,000 tokens)');
@@ -158,9 +177,9 @@ describe('one-shot compaction resume note', () => {
       expect(freezeTurnContext(messages, { currentDate: '2026-10-21' })).toBe(true);
       expect(messages[1]?.turnContext).not.toContain(noteText);
       expect(first.turnContext).toBe(frozenBytes);
-      expect(
-        injectTurnContext(messages, { currentDate: '2026-10-21' })[0]?.content,
-      ).toContain(frozenBytes);
+      expect(injectTurnContext(messages, { currentDate: '2026-10-21' })[0]?.content).toContain(
+        frozenBytes,
+      );
     },
   );
 

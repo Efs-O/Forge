@@ -5,7 +5,10 @@
  * lands on.
  */
 import { describe, it, expect } from 'vitest';
-import { buildBrowserToolContext, makeBrowserSessionTools } from '../../src/tools/browser/browserTools';
+import {
+  buildBrowserToolContext,
+  makeBrowserSessionTools,
+} from '../../src/tools/browser/browserTools';
 import type { BrowserSessionManager } from '../../src/tools/browser/BrowserSessionManager';
 import type { ForgeConfig } from '../../src/config/types';
 

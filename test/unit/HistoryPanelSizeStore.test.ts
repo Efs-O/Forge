@@ -7,7 +7,11 @@ import {
   storeHistoryPanelSize,
   type PanelSizeLog,
 } from '../../src/sidebar/historyPanelSizeStore';
-import { PANEL_MAX_WIDTH, PANEL_MIN_HEIGHT, PANEL_MIN_WIDTH } from '../../src/sidebar/historyPanelSize';
+import {
+  PANEL_MAX_WIDTH,
+  PANEL_MIN_HEIGHT,
+  PANEL_MIN_WIDTH,
+} from '../../src/sidebar/historyPanelSize';
 
 /** The same shape `HistoryArchive.test.ts` uses: a plain object is enough for a
  *  `Memento`, and casting it keeps the test from re-implementing VS Code's API. */
@@ -68,7 +72,9 @@ describe("the history panel's stored size", () => {
   });
 
   it('refuses an out-of-range message and leaves what was stored alone', () => {
-    const store: Record<string, unknown> = { [HISTORY_PANEL_SIZE_KEY]: { width: 480, height: 320 } };
+    const store: Record<string, unknown> = {
+      [HISTORY_PANEL_SIZE_KEY]: { width: 480, height: 320 },
+    };
     const memento = makeMemento(store);
     const { log, lines } = capturingLog();
     storeHistoryPanelSize(memento, { width: 120, height: 320 }, log);
@@ -117,10 +123,14 @@ describe("the history panel's stored size", () => {
     expect(PANEL_MIN_WIDTH).toBe(260);
     expect(PANEL_MIN_HEIGHT).toBe(300);
     expect(PANEL_MAX_WIDTH).toBeGreaterThan(PANEL_MIN_WIDTH);
-    const schema = historyPanelSizeSchema.safeParse({ width: PANEL_MIN_WIDTH, height: PANEL_MIN_HEIGHT });
+    const schema = historyPanelSizeSchema.safeParse({
+      width: PANEL_MIN_WIDTH,
+      height: PANEL_MIN_HEIGHT,
+    });
     expect(schema.success).toBe(true);
-    expect(historyPanelSizeSchema
-      .safeParse({ width: PANEL_MIN_WIDTH - 1, height: PANEL_MIN_HEIGHT })
-      .success).toBe(false);
+    expect(
+      historyPanelSizeSchema.safeParse({ width: PANEL_MIN_WIDTH - 1, height: PANEL_MIN_HEIGHT })
+        .success,
+    ).toBe(false);
   });
 });

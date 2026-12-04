@@ -104,7 +104,13 @@ async function dispatchUnknown(options: {
     modelContext: {
       modelName: 'test-model',
       isVisionModel: options.isVisionModel ?? true,
-      conversation: { id: 'tool-hint', title: 'Tool hint', createdAt: 0, updatedAt: 0, messages: [] },
+      conversation: {
+        id: 'tool-hint',
+        title: 'Tool hint',
+        createdAt: 0,
+        updatedAt: 0,
+        messages: [],
+      },
       persistConversation: vi.fn(),
     },
   });

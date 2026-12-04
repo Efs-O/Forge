@@ -67,19 +67,22 @@ describe('webview elements hidden with the `hidden` prop', () => {
     );
   });
 
-  it.each(hiddenTargets())('%s hides under [hidden] whenever the CSS gives it a display', (target) => {
-    const all = rules();
-    const setsDisplay = all.some(
-      (rule) =>
-        rule.selectors.includes(target) && /(^|;)\s*display\s*:\s*(?!none)/.test(rule.body),
-    );
-    if (!setsDisplay) return;
-    const hides = all.some(
-      (rule) =>
-        rule.selectors.includes(`${target}[hidden]`) && /display\s*:\s*none/.test(rule.body),
-    );
-    expect(hides, `${target} sets display but has no ${target}[hidden] { display: none }`).toBe(
-      true,
-    );
-  });
+  it.each(hiddenTargets())(
+    '%s hides under [hidden] whenever the CSS gives it a display',
+    (target) => {
+      const all = rules();
+      const setsDisplay = all.some(
+        (rule) =>
+          rule.selectors.includes(target) && /(^|;)\s*display\s*:\s*(?!none)/.test(rule.body),
+      );
+      if (!setsDisplay) return;
+      const hides = all.some(
+        (rule) =>
+          rule.selectors.includes(`${target}[hidden]`) && /display\s*:\s*none/.test(rule.body),
+      );
+      expect(hides, `${target} sets display but has no ${target}[hidden] { display: none }`).toBe(
+        true,
+      );
+    },
+  );
 });

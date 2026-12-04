@@ -15,20 +15,33 @@ describe('Telegram Send now receipt', () => {
     const send = vi.fn(async () => ['reply']);
     const ephemeral = vi.fn();
     const base = {
-      channel: 'telegram' as const, providerMessageId: 'm', senderId: '42', chatId: '99',
-      chatType: 'private' as const, receivedAt: 1,
+      channel: 'telegram' as const,
+      providerMessageId: 'm',
+      senderId: '42',
+      chatId: '99',
+      chatType: 'private' as const,
+      receivedAt: 1,
     };
     for (const event of [
       { ...base, kind: 'text' as const, text: '/unknown' },
       { ...base, kind: 'text' as const, text: 'unknown', callbackMessageId: 'card' },
     ]) {
-      await acknowledgeTelegramDisposition(event, { kind: 'rejected', reason: 'unknown command' },
-        new AbortController().signal, send, vi.fn(), ephemeral);
+      await acknowledgeTelegramDisposition(
+        event,
+        { kind: 'rejected', reason: 'unknown command' },
+        new AbortController().signal,
+        send,
+        vi.fn(),
+        ephemeral,
+      );
     }
     await acknowledgeTelegramDisposition(
       { ...base, kind: 'text', text: 'hello' },
       { kind: 'rejected', reason: 'remote queue is full' },
-      new AbortController().signal, send, vi.fn(), ephemeral,
+      new AbortController().signal,
+      send,
+      vi.fn(),
+      ephemeral,
     );
     expect(ephemeral).toHaveBeenCalledTimes(2);
     expect(ephemeral).toHaveBeenNthCalledWith(1, '99', ['reply'], 'transient');

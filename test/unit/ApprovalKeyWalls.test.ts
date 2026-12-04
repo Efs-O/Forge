@@ -169,13 +169,13 @@ function buildDispatch(_rules: string[], shellPlatform: NodeJS.Platform = 'win32
     checkpoints: {
       snapshotBefore: vi.fn(),
       readSnapshotContent: vi.fn(),
-      } as unknown as CheckpointStack,
+    } as unknown as CheckpointStack,
     codeLens: { markPending: vi.fn() } as unknown as KeepUndoCodeLensProvider,
     failureTracker: {
       recordNativeParseFailure: vi.fn(),
       reset: vi.fn(),
       shouldStrip: vi.fn().mockReturnValue(false),
-      } as unknown as ToolFailureTracker,
+    } as unknown as ToolFailureTracker,
     post: vi.fn(),
     requestApproval,
     diffDecorations: { apply: vi.fn() } as unknown as DiffDecorations,
@@ -277,9 +277,13 @@ describe('the deny list refused class has no key, and no rule reaches past it', 
       // A rule that carries its own `refusal` throws it word for word, so the
       // composed `shell: …(deny list) — …` prefix is not there; the rule table says
       // which of the two shapes each row should have produced.
-      const matched = getBuiltinDenyList().find((candidate) => candidate.description === _description);
+      const matched = getBuiltinDenyList().find(
+        (candidate) => candidate.description === _description,
+      );
       expect(result, command).toMatch(
-        matched?.refusal ? new RegExp(`^Error: ${escapeForRegex(matched.refusal)}$`, 'u') : /^Error: shell: /u,
+        matched?.refusal
+          ? new RegExp(`^Error: ${escapeForRegex(matched.refusal)}$`, 'u')
+          : /^Error: shell: /u,
       );
       expect(harness.requestApproval).not.toHaveBeenCalled();
       expect(harness.rows).toHaveLength(0);
@@ -368,7 +372,10 @@ describe('the owner-only wall', () => {
   });
 
   it('refuses both calls in the dispatch, with rules present and the queue saying yes', async () => {
-    const harness = buildDispatch(['cross_chat', 'tool:shell', 'tool:write_file'], process.platform);
+    const harness = buildDispatch(
+      ['cross_chat', 'tool:shell', 'tool:write_file'],
+      process.platform,
+    );
     const write = await harness.run('write_file', { file_path: `${REAL_FORGE_DIR}/config.yaml` });
     expect(write).toContain("part of Forge's own files");
     // The shell's own wording for the same wall differs from the file tool's, and
@@ -396,11 +403,7 @@ describe('the owner-only wall', () => {
   });
 
   it('refuses writing ~/.forge/policy.yaml with Clanker and every policy list populated', async () => {
-    const harness = buildDispatch([
-      'cross_chat',
-      'tool:write_file',
-      `write:${REAL_FORGE_DIR}`,
-    ]);
+    const harness = buildDispatch(['cross_chat', 'tool:write_file', `write:${REAL_FORGE_DIR}`]);
     const result = await harness.run('write_file', { file_path: `${REAL_FORGE_DIR}/policy.yaml` });
     expect(result).toContain("part of Forge's own files");
     expect(harness.requestApproval).not.toHaveBeenCalled();

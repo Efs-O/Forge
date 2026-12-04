@@ -1,8 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  formatPromptCacheStats,
-  readPromptCacheStats,
-} from '../../src/llm/promptCacheStats';
+import { formatPromptCacheStats, readPromptCacheStats } from '../../src/llm/promptCacheStats';
 
 describe('readPromptCacheStats', () => {
   it('reads the shape llama-server actually returns', () => {
@@ -26,8 +23,9 @@ describe('readPromptCacheStats', () => {
     expect(readPromptCacheStats({ prompt_tokens: 100 })).toBeUndefined();
     expect(readPromptCacheStats({ prompt_tokens: 100, prompt_tokens_details: {} })).toBeUndefined();
     expect(readPromptCacheStats(undefined)).toBeUndefined();
-    expect(readPromptCacheStats({ prompt_tokens: 100, prompt_tokens_details: { cached_tokens: 0 } }))
-      .toEqual({ promptTokens: 100, cachedTokens: 0, evaluatedTokens: 100, hitRate: 0 });
+    expect(
+      readPromptCacheStats({ prompt_tokens: 100, prompt_tokens_details: { cached_tokens: 0 } }),
+    ).toEqual({ promptTokens: 100, cachedTokens: 0, evaluatedTokens: 100, hitRate: 0 });
   });
 
   it('clamps a provider reporting more cached than prompt', () => {

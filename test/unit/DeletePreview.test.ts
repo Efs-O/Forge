@@ -3,10 +3,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { describeDelete, isDangerousDelete } from '../../src/sidebar/approval/deletePreview';
-import {
-  clearTrashRefusals,
-  rememberTrashRefusal,
-} from '../../src/tools/trashRefusal';
+import { clearTrashRefusals, rememberTrashRefusal } from '../../src/tools/trashRefusal';
 
 const temporaryRoots: string[] = [];
 

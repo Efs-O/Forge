@@ -114,9 +114,8 @@ describe('webview App reducer — thinking before the answer', () => {
 
 describe('pending tool call label', () => {
   it('shows the timer alone while the count is only the opening brace', async () => {
-    const { pendingProgressLabel } = await import(
-      '../../webview-ui/src/components/PendingToolCallRow'
-    );
+    const { pendingProgressLabel } =
+      await import('../../webview-ui/src/components/PendingToolCallRow');
     expect(pendingProgressLabel(42, 1)).toBe('writing… 42 s');
     expect(pendingProgressLabel(42, 4210)).toBe('writing… 42 s · 4,210 tokens');
   });

@@ -455,7 +455,9 @@ describe('sessionTypes', () => {
       },
     ];
     const slim = slimPersistMessages(messages);
-    expect(slim).toEqual([expect.objectContaining({ origin: { kind: 'background-exit', jobId: 'exec-1' } })]);
+    expect(slim).toEqual([
+      expect.objectContaining({ origin: { kind: 'background-exit', jobId: 'exec-1' } }),
+    ]);
     expect(slimMsgSchema.safeParse(slim[0]).success).toBe(true);
     expect(chatMessagesFromSlim(slim)).toEqual(messages);
     // A chat message from another chat carries its own origin, and a typed turn
@@ -466,9 +468,9 @@ describe('sessionTypes', () => {
       ),
     ).toEqual([{ role: 'user', content: 'hi', origin: { kind: 'chat' } }]);
     expect(
-      chatMessagesFromSlim(slimPersistMessages([{ role: 'user', content: 'typed by the owner' }]))
-        .at(-1)
-        ?.origin,
+      chatMessagesFromSlim(
+        slimPersistMessages([{ role: 'user', content: 'typed by the owner' }]),
+      ).at(-1)?.origin,
     ).toBeUndefined();
   });
 

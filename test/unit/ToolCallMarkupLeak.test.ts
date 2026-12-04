@@ -76,7 +76,10 @@ describe('a tool call whose value swallowed a parameter block', () => {
     dispatch = new ToolDispatch({
       toolRegistry: registry,
       checkpoints: {} as CheckpointStack,
-      codeLens: { markPending: vi.fn(), clearPending: vi.fn() } as unknown as KeepUndoCodeLensProvider,
+      codeLens: {
+        markPending: vi.fn(),
+        clearPending: vi.fn(),
+      } as unknown as KeepUndoCodeLensProvider,
       failureTracker,
       post: vi.fn(),
       requestApproval: vi.fn().mockResolvedValue('approved'),
@@ -84,11 +87,7 @@ describe('a tool call whose value swallowed a parameter block', () => {
     });
   });
 
-  function register(
-    name: string,
-    properties: Record<string, unknown>,
-    handler: ToolHandler,
-  ): void {
+  function register(name: string, properties: Record<string, unknown>, handler: ToolHandler): void {
     registry.register({
       definition: {
         type: 'function',
@@ -105,9 +104,7 @@ describe('a tool call whose value swallowed a parameter block', () => {
       type: 'function',
       function: { name, arguments: JSON.stringify(args) },
     };
-    const messages: ChatMessage[] = [
-      { role: 'assistant', content: null, tool_calls: [toolCall] },
-    ];
+    const messages: ChatMessage[] = [{ role: 'assistant', content: null, tool_calls: [toolCall] }];
     await dispatch.dispatch([toolCall], {
       ...dispatchDefaults,
       allowed,
@@ -148,7 +145,11 @@ describe('a tool call whose value swallowed a parameter block', () => {
     const handler = vi.fn().mockResolvedValue('edited');
     register(
       'edit_file',
-      { file_path: { type: 'string' }, old_string: { type: 'string' }, new_string: { type: 'string' } },
+      {
+        file_path: { type: 'string' },
+        old_string: { type: 'string' },
+        new_string: { type: 'string' },
+      },
       handler,
     );
 
@@ -166,10 +167,7 @@ describe('a tool call whose value swallowed a parameter block', () => {
     const handler = vi.fn().mockResolvedValue('ran');
     register('shell', { command: { type: 'string' } }, handler);
 
-    const messages = await call(
-      'shell',
-      { command: `text before\n${OPEN}other>\nls\n${CLOSE}` },
-    );
+    const messages = await call('shell', { command: `text before\n${OPEN}other>\nls\n${CLOSE}` });
 
     expect(handler).not.toHaveBeenCalled();
     expect(messages[1]?.content).toContain('the value of "command"');
@@ -182,10 +180,7 @@ describe('a tool call whose value swallowed a parameter block', () => {
     const handler = vi.fn().mockResolvedValue('ran');
     register('shell', { command: { type: 'string' }, path: { type: 'string' } }, handler);
 
-    const messages = await call(
-      'shell',
-      { command: `text before\n${OPEN_SP}path>\nls\n${CLOSE}` },
-    );
+    const messages = await call('shell', { command: `text before\n${OPEN_SP}path>\nls\n${CLOSE}` });
 
     expect(handler).not.toHaveBeenCalled();
     expect(messages[1]?.content).toContain('the value of "command"');
@@ -206,8 +201,7 @@ describe('a tool call whose value swallowed a parameter block', () => {
     register('write_note', { content: { type: 'string' } }, handler);
 
     const messages = await call('write_note', {
-      content:
-        `Keep \`${CLOSE}\` and \`${OPEN}name>\` out of argument values when you write them.`,
+      content: `Keep \`${CLOSE}\` and \`${OPEN}name>\` out of argument values when you write them.`,
     });
 
     expect(handler).toHaveBeenCalled();

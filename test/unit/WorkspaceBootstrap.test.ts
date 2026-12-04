@@ -146,9 +146,9 @@ describe('bootstrapWorkspace session migration', () => {
     const { workspace, context } = fakeContext(true);
     const localSession = { conversations: [{ id: 'keep-this-chat' }] };
     workspace.set(SESSION_KEY_V1, localSession);
-    await expect(bootstrapWorkspace(context, '', meshOn as never, 'config.yaml', getMeshOn)).rejects.toThrow(
-      'disk full',
-    );
+    await expect(
+      bootstrapWorkspace(context, '', meshOn as never, 'config.yaml', getMeshOn),
+    ).rejects.toThrow('disk full');
     expect(workspace.has(MARKER)).toBe(false);
     expect(workspace.get(SESSION_KEY_V1)).toBe(localSession);
   });
@@ -166,7 +166,13 @@ describe('bootstrapWorkspace session migration', () => {
 describe('the agent note on workspace bootstrap', () => {
   it('writes it into a new folder on the first start, and says what it allows', async () => {
     const { workspace, context } = fakeContext();
-    await bootstrapWorkspace(context, scratch, meshOn as never, 'C:/Users/x/config.yaml', getMeshOn);
+    await bootstrapWorkspace(
+      context,
+      scratch,
+      meshOn as never,
+      'C:/Users/x/config.yaml',
+      getMeshOn,
+    );
 
     const content = read('AGENTS.md');
     expect(countAgentMeshSections(content)).toBe(1);
@@ -315,7 +321,13 @@ describe('the agent note on workspace bootstrap', () => {
 
   it('mesh on records the files it wrote', async () => {
     const { context } = fakeContext();
-    await bootstrapWorkspace(context, scratch, meshOn as never, 'C:/Users/x/config.yaml', getMeshOn);
+    await bootstrapWorkspace(
+      context,
+      scratch,
+      meshOn as never,
+      'C:/Users/x/config.yaml',
+      getMeshOn,
+    );
     // Which files Forge wrote, so a mesh-off start or an uninstall can find them
     // again — under the fake home, never the operator's own `~/.forge`.
     expect(readNoteFiles(noteFilesRegistryPath(fakeHome.dir))).toEqual(
@@ -338,7 +350,13 @@ describe('the agent note on workspace bootstrap', () => {
       })}\n`,
     );
     const { context } = fakeContext();
-    await bootstrapWorkspace(context, scratch, meshOn as never, 'C:/Users/x/config.yaml', getMeshOn);
+    await bootstrapWorkspace(
+      context,
+      scratch,
+      meshOn as never,
+      'C:/Users/x/config.yaml',
+      getMeshOn,
+    );
     const content = fs.readFileSync(claudeMd, 'utf8');
     expect(content.startsWith('My own rules.\n')).toBe(true);
     // The user-wide copy, not the workspace note: its own fixed wording, and
@@ -368,7 +386,13 @@ describe('the agent note on workspace bootstrap', () => {
       })}\n`,
     );
     const { context } = fakeContext();
-    await bootstrapWorkspace(context, scratch, meshOn as never, 'C:/Users/x/config.yaml', getMeshOn);
+    await bootstrapWorkspace(
+      context,
+      scratch,
+      meshOn as never,
+      'C:/Users/x/config.yaml',
+      getMeshOn,
+    );
     const content = fs.readFileSync(geminiMd, 'utf8');
     expect(content.startsWith('My Antigravity rules.\n')).toBe(true);
     expect(content).toContain("this is the user-wide copy; each workspace's own note");

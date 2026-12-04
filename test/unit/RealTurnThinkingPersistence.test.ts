@@ -39,7 +39,9 @@ describe('real failing turn: Thinking rows survive session sync', () => {
     );
     // Every reasoning-bearing assistant turn must yield a Thinking display row.
     expect(thinkingRows.length).toBe(reasoningTurns.length);
-    expect(thinkingRows.some((r) => 'reasoning' in r && r.reasoning!.includes(SENTENCE))).toBe(true);
+    expect(thinkingRows.some((r) => 'reasoning' in r && r.reasoning!.includes(SENTENCE))).toBe(
+      true,
+    );
   });
 
   it('the sentence is still a Thinking row after a post-turn SESSION_SYNC merge', () => {

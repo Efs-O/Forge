@@ -18,9 +18,16 @@ describe('per-window agent-bus endpoints', () => {
   it('writes atomically, removes dead owners, and deletes only its own endpoint', () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-window-endpoint-'));
     try {
-      const endpoint = { windowId, url: 'http://127.0.0.1:43121', token: 'x'.repeat(32), pid: 1234 };
+      const endpoint = {
+        windowId,
+        url: 'http://127.0.0.1:43121',
+        token: 'x'.repeat(32),
+        pid: 1234,
+      };
       writeWindowEndpoint(root, endpoint);
-      expect(JSON.parse(fs.readFileSync(windowEndpointPath(root, windowId), 'utf8'))).toEqual(endpoint);
+      expect(JSON.parse(fs.readFileSync(windowEndpointPath(root, windowId), 'utf8'))).toEqual(
+        endpoint,
+      );
       expect(removeDeadWindowEndpoints(root, (pid) => pid !== endpoint.pid)).toEqual([windowId]);
 
       writeWindowEndpoint(root, endpoint);

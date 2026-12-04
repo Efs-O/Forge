@@ -98,7 +98,13 @@ interface DesktopOptions {
   /** The capabilities body; `undefined` answers the 404 an off relay answers. */
   capabilities?: unknown;
   /** The states a job moves through; the last one repeats until polled away. */
-  states?: Array<{ state: string; progress?: string; error?: string; result?: string; files?: unknown }>;
+  states?: Array<{
+    state: string;
+    progress?: string;
+    error?: string;
+    result?: string;
+    files?: unknown;
+  }>;
   fileBytes?: Uint8Array;
 }
 
@@ -236,7 +242,13 @@ describe('the desktop media tools', () => {
   it('saves a generated image under generated-images/ through beforeMutate', async () => {
     desktop = await startFakeDesktop({
       capabilities: capabilities(),
-      states: [{ state: 'done', result: 'Generated image saved to generated-images/cat.png', files: [{ name: 'cat.png', bytes: 9, kind: 'image' }] }],
+      states: [
+        {
+          state: 'done',
+          result: 'Generated image saved to generated-images/cat.png',
+          files: [{ name: 'cat.png', bytes: 9, kind: 'image' }],
+        },
+      ],
     });
     const root = await workspace({});
     const { bundle, tools } = toolsFor(desktop.origin, root);
@@ -380,7 +392,10 @@ describe('the desktop media tools', () => {
     await desktop.close();
     desktop = undefined;
     // The cache is still the one this run filled; the job POST is what fails.
-    const text = await toolNamed(tools, 'generate_image').handler({ prompt: 'a cat' }, EMPTY_CONTEXT);
+    const text = await toolNamed(tools, 'generate_image').handler(
+      { prompt: 'a cat' },
+      EMPTY_CONTEXT,
+    );
     expect(text).toBe(REMOTE_MEDIA_TEXT.unreachable(origin));
     await fs.rm(root, { recursive: true, force: true });
   });
@@ -509,7 +524,10 @@ describe('the desktop media tools', () => {
     const base = laptopConfig('http://127.0.0.1:1/v1') as Record<string, unknown>;
     expect(remoteMediaActiveFor(base as unknown as ForgeConfig)).toBe(true);
     expect(
-      remoteMediaActiveFor({ ...base, image_generation: { backends: [] } } as unknown as ForgeConfig),
+      remoteMediaActiveFor({
+        ...base,
+        image_generation: { backends: [] },
+      } as unknown as ForgeConfig),
     ).toBe(false);
     expect(
       remoteMediaActiveFor({ ...base, remote_media: { enabled: false } } as unknown as ForgeConfig),

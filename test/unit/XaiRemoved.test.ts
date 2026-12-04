@@ -37,7 +37,10 @@ function imageBackend(provider: string) {
   });
 }
 
-function issuesFor(result: { success: false; error: { issues: unknown[] } }, path: (string | number)[]) {
+function issuesFor(
+  result: { success: false; error: { issues: unknown[] } },
+  path: (string | number)[],
+) {
   return (result.error.issues as { path: (string | number)[]; message: string }[]).filter(
     (issue) => issue.path.join('.') === path.join('.'),
   );
@@ -76,7 +79,7 @@ describe('the removed xai provider', () => {
     expect(issues.map((issue) => issue.message)).toEqual([MESSAGE]);
   });
 
-  it('keeps zod\'s own message for any other unknown provider', () => {
+  it("keeps zod's own message for any other unknown provider", () => {
     const result = configWithModel('grok');
     expect(result.success).toBe(false);
     const issues = issuesFor(result as never, ['models', 0, 'provider']);

@@ -190,11 +190,15 @@ describe('owner /start command', () => {
     ).resolves.toEqual({
       kind: 'handled',
     });
-    expect(sendHelp).toHaveBeenCalledWith('chat', expect.any(String), expect.objectContaining({
-      signal: expect.any(AbortSignal),
-      parseMode: 'HTML',
-      buttons: expect.any(Array),
-    }));
+    expect(sendHelp).toHaveBeenCalledWith(
+      'chat',
+      expect.any(String),
+      expect.objectContaining({
+        signal: expect.any(AbortSignal),
+        parseMode: 'HTML',
+        buttons: expect.any(Array),
+      }),
+    );
   });
 
   it('retires a receipt when /drop cancels its queued request', async () => {

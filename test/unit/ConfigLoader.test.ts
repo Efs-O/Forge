@@ -904,7 +904,11 @@ cloud_relay:
       loadConfig(dir);
       expect(showWarningMessage).toHaveBeenCalledTimes(1);
 
-      fs.writeFileSync(configPath, `${fs.readFileSync(configPath, 'utf8')}    - gone-model\n`, 'utf8');
+      fs.writeFileSync(
+        configPath,
+        `${fs.readFileSync(configPath, 'utf8')}    - gone-model\n`,
+        'utf8',
+      );
       loadConfig(dir);
       expect(showWarningMessage).toHaveBeenCalledTimes(2);
     });

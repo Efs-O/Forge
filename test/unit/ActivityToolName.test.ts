@@ -39,6 +39,8 @@ describe('the tool name the activity row shows', () => {
   });
 
   it('leaves a name that is neither registered nor an alias as the model typed it', () => {
-    expect(activityToolName('some_unknown_tool', createTestToolRegistry())).toBe('some_unknown_tool');
+    expect(activityToolName('some_unknown_tool', createTestToolRegistry())).toBe(
+      'some_unknown_tool',
+    );
   });
 });

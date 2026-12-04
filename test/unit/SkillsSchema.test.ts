@@ -104,7 +104,9 @@ describe('the example config and the starter', () => {
   });
 
   it('leaves a generated starter without a skills setting', () => {
-    const starter = ForgeConfigSchema.parse(makeOllamaStarterConfig('http://127.0.0.1:11434', ['m']));
+    const starter = ForgeConfigSchema.parse(
+      makeOllamaStarterConfig('http://127.0.0.1:11434', ['m']),
+    );
     expect(starter.skills).toBeUndefined();
   });
 });

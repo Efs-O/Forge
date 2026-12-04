@@ -37,9 +37,7 @@ describe('webview App reducer', () => {
       mode: 'open',
     });
     expect(opened.thinkingDisplay).toBe('open');
-    expect(
-      appModule.reducer(opened, { type: 'THINKING_DISPLAY', mode: 'open' }),
-    ).toBe(opened);
+    expect(appModule.reducer(opened, { type: 'THINKING_DISPLAY', mode: 'open' })).toBe(opened);
   });
 
   it('keeps Clanker per chat: arming one tab leaves the others alone', () => {
@@ -197,7 +195,10 @@ describe('webview App reducer', () => {
   it('keeps the model selector empty when restoring tabs', () => {
     const withNoActiveModel = appModule.reducer(appModule.initialState, {
       type: 'MODELS',
-      models: [{ name: 'qwen', provider: 'local' }, { name: 'gemma', provider: 'local' }],
+      models: [
+        { name: 'qwen', provider: 'local' },
+        { name: 'gemma', provider: 'local' },
+      ],
       active: null,
     });
 
@@ -270,7 +271,10 @@ describe('webview App reducer', () => {
 
     expect(recovered.messagesById['tab-1']).not.toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ role: 'error', content: expect.stringContaining('Backend failed') }),
+        expect.objectContaining({
+          role: 'error',
+          content: expect.stringContaining('Backend failed'),
+        }),
       ]),
     );
     expect(recovered.messagesById['tab-1']).toEqual(
@@ -348,5 +352,4 @@ describe('webview App reducer', () => {
     expect(otherReady.messagesById['tab-2'] ?? []).toEqual([]);
     expect(otherReady.messagesById['tab-1']).toHaveLength(1);
   });
-
 });

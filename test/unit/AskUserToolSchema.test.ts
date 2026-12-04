@@ -50,7 +50,12 @@ function cardOf(asked: ReturnType<typeof vi.fn>) {
       prompt: string;
       header?: string;
       multiSelect: boolean;
-      options: Array<{ label: string; description?: string; exclusive?: boolean; recommended?: boolean }>;
+      options: Array<{
+        label: string;
+        description?: string;
+        exclusive?: boolean;
+        recommended?: boolean;
+      }>;
     }>;
   };
 }
@@ -148,7 +153,10 @@ describe('ask_user schema', () => {
         };
       };
     };
-    expect(parameters.properties.questions.items.properties.options.items.properties.exclusive.description).toBe(
+    expect(
+      parameters.properties.questions.items.properties.options.items.properties.exclusive
+        .description,
+    ).toBe(
       'When the question is multiSelect, picking this option clears the others and nothing ' +
         'else can be picked with it; it is ignored on a single-select question.',
     );
@@ -226,9 +234,7 @@ describe('the one shape asks and answers', () => {
     expect(card.specs[0]?.multiSelect).toBe(true);
     expect(card.specs[0]?.options[2]).toMatchObject({ exclusive: true });
     const answerId = card.id;
-    expect(
-      service.answerStructured(answerId, { answers: [{ picks: [0, 1] }] }),
-    ).toBe(true);
+    expect(service.answerStructured(answerId, { answers: [{ picks: [0, 1] }] })).toBe(true);
     expect(textOf(await pending)).toBe('Tests, Docs');
   });
 
@@ -298,10 +304,7 @@ describe('ask_user argument refusals', () => {
   it('refuses a choice list of one option, which is not a choice', async () => {
     const { asked, tool } = rig();
     await expect(
-      tool.handler(
-        { questions: [{ question: 'Pick', options: [{ label: 'Only' }] }] },
-        context,
-      ),
+      tool.handler({ questions: [{ question: 'Pick', options: [{ label: 'Only' }] }] }, context),
     ).rejects.toThrow();
     expect(asked).not.toHaveBeenCalled();
   });

@@ -8,12 +8,9 @@ import {
 } from '../../src/chat/chatMessageText';
 
 describe('chat-to-chat message text', () => {
-  it.each(['Claude', 'Codex', 'Copilot'])(
-    'strips the %s title prefix',
-    (agent) => {
-      expect(shortChatTitle(`${agent}: Meeting room A`)).toBe('Meeting room A');
-    },
-  );
+  it.each(['Claude', 'Codex', 'Copilot'])('strips the %s title prefix', (agent) => {
+    expect(shortChatTitle(`${agent}: Meeting room A`)).toBe('Meeting room A');
+  });
 
   it('cuts at a short-title sentence boundary before clipping', () => {
     expect(shortChatTitle('Meeting room A. This chat is about a longer subject')).toBe(

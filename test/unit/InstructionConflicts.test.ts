@@ -121,7 +121,10 @@ describe('instruction sources state the limits the code enforces', () => {
     // every check below rather than pass vacuously.
     for (const [tool, values] of Object.entries(bounds)) {
       expect(values, tool).toEqual(values.map((_v) => expect.any(Number)));
-      expect(values.some((v) => Number.isFinite(v) && v > 0), tool).toBe(true);
+      expect(
+        values.some((v) => Number.isFinite(v) && v > 0),
+        tool,
+      ).toBe(true);
     }
   });
 
@@ -139,18 +142,20 @@ describe('instruction sources state the limits the code enforces', () => {
         }
       }
     }
-    expect(offenders, 'a prose limit that disagrees with the schema is a lie the model obeys').toEqual(
-      [],
-    );
+    expect(
+      offenders,
+      'a prose limit that disagrees with the schema is a lie the model obeys',
+    ).toEqual([]);
   });
 
   it('has the template state the message limit, at the schema value', () => {
     const template = read(PROMPT);
     const claim = /message_chat[^\n]{0,80}/g.exec(template);
     expect(claim, 'the shipped prompt must still carry the message_chat limit').not.toBeNull();
-    expect(numbersIn(claim![0]), 'the template disagrees with MESSAGE_CHAT_MESSAGE_MAX_CHARS').toContain(
-      MESSAGE_CHAT_MESSAGE_MAX_CHARS,
-    );
+    expect(
+      numbersIn(claim![0]),
+      'the template disagrees with MESSAGE_CHAT_MESSAGE_MAX_CHARS',
+    ).toContain(MESSAGE_CHAT_MESSAGE_MAX_CHARS);
   });
 });
 
@@ -182,7 +187,9 @@ describe('no source tells the model to follow a background command with executio
   });
 
   it('still carries the template line that owns the rule', () => {
-    expect(read(PROMPT)).toContain('do not poll with `execution` action "watch" a job that already wakes you');
+    expect(read(PROMPT)).toContain(
+      'do not poll with `execution` action "watch" a job that already wakes you',
+    );
   });
 });
 
@@ -329,7 +336,7 @@ describe('the prompt and web_search agree about an empty search', () => {
    */
   const SEARCH_RULE =
     '- A code or file search that returns no matches is an answer, not a failure; an empty ' +
-    '`web_search` follows that tool\'s own description instead.';
+    "`web_search` follows that tool's own description instead.";
 
   it('states the no-matches rule for code and file searches, once', () => {
     const rule = read(PROMPT)

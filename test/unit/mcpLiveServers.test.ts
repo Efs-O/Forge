@@ -34,53 +34,49 @@ function configuredServers(): McpServerConfig[] {
 const ALL_PERMISSIONS = new Set(ALL_TOOL_PERMISSIONS);
 
 describe.skipIf(!LIVE)('the MCP servers this machine actually configures', () => {
-  it(
-    'bridges every advertised name into a shape every backend accepts',
-    async () => {
-      const servers = configuredServers();
-      expect(servers.length).toBeGreaterThan(0);
+  it('bridges every advertised name into a shape every backend accepts', async () => {
+    const servers = configuredServers();
+    expect(servers.length).toBeGreaterThan(0);
 
-      const registry = createTestToolRegistry();
-      const logLines: string[] = [];
-      const log = {
-        info: (msg: string): void => void logLines.push(`info: ${msg}`),
-        warn: (msg: string): void => void logLines.push(`warn: ${msg}`),
-        error: (msg: string, err?: unknown): void =>
-          void logLines.push(`error: ${msg} ${err instanceof Error ? err.message : String(err)}`),
-      };
+    const registry = createTestToolRegistry();
+    const logLines: string[] = [];
+    const log = {
+      info: (msg: string): void => void logLines.push(`info: ${msg}`),
+      warn: (msg: string): void => void logLines.push(`warn: ${msg}`),
+      error: (msg: string, err?: unknown): void =>
+        void logLines.push(`error: ${msg} ${err instanceof Error ? err.message : String(err)}`),
+    };
 
-      const connection = await connectMcpServers(
-        servers,
-        registry,
-        log as unknown as Parameters<typeof connectMcpServers>[2],
-      );
-      let advertised: string[] = [];
-      try {
-        advertised = registry
-          .definitions(ALL_PERMISSIONS)
-          .map((definition) => definition.function.name);
-      } finally {
-        connection.dispose();
-      }
+    const connection = await connectMcpServers(
+      servers,
+      registry,
+      log as unknown as Parameters<typeof connectMcpServers>[2],
+    );
+    let advertised: string[] = [];
+    try {
+      advertised = registry
+        .definitions(ALL_PERMISSIONS)
+        .map((definition) => definition.function.name);
+    } finally {
+      connection.dispose();
+    }
 
-      const evidence = {
-        ran_at: new Date().toISOString(),
-        servers: servers.map((server) => ({ name: server.name, command: server.command })),
-        log_lines: logLines,
-        advertised,
-      };
-      const evidenceDir = resolve('docs/reports/mcp-live-2026-11-13');
-      mkdirSync(evidenceDir, { recursive: true });
-      writeFileSync(
-        join(evidenceDir, 'evidence.json'),
-        `${JSON.stringify(evidence, null, 2)}\n`,
-        'utf8',
-      );
+    const evidence = {
+      ran_at: new Date().toISOString(),
+      servers: servers.map((server) => ({ name: server.name, command: server.command })),
+      log_lines: logLines,
+      advertised,
+    };
+    const evidenceDir = resolve('docs/reports/mcp-live-2026-11-13');
+    mkdirSync(evidenceDir, { recursive: true });
+    writeFileSync(
+      join(evidenceDir, 'evidence.json'),
+      `${JSON.stringify(evidence, null, 2)}\n`,
+      'utf8',
+    );
 
-      // Every name that reached the model is one every backend accepts; a dotted
-      // or unicode name here means the boundary leaked it through.
-      expect(advertised.every((name) => /^[A-Za-z0-9_-]{1,64}$/.test(name))).toBe(true);
-    },
-    180_000,
-  );
+    // Every name that reached the model is one every backend accepts; a dotted
+    // or unicode name here means the boundary leaked it through.
+    expect(advertised.every((name) => /^[A-Za-z0-9_-]{1,64}$/.test(name))).toBe(true);
+  }, 180_000);
 });

@@ -210,7 +210,7 @@ describe('agent bus conversation targeting', () => {
         restoreConversation,
         setClankerMode: vi.fn(),
         showConversationNotice: vi.fn(),
-      recordConversationNotice: vi.fn(() => true),
+        recordConversationNotice: vi.fn(() => true),
         send,
       } as unknown as ForgeHostFacade;
       await expect(submitBusMessage(facade, 'hello', options)).resolves.toEqual({
@@ -443,7 +443,7 @@ describe('--unattended', () => {
     const run = async (allow: boolean) => {
       const facade = {
         showConversationNotice: vi.fn(),
-      recordConversationNotice: vi.fn(() => true),
+        recordConversationNotice: vi.fn(() => true),
         status: () => ({
           activeConversationId: 'recipient',
           conversations: [{ id: 'recipient', title: 'Recipient' }],

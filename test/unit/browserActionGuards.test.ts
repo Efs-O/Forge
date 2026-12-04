@@ -20,7 +20,7 @@ import type { BrowserToolContext } from '../../src/tools/browser/browserTools';
 import type { MultimodalToolResult } from '../../src/tools/ToolRegistry';
 
 describe('locator action bound (Phase 3 item 1)', () => {
-  it('is 5,000 ms — the documented bound, not Playwright\'s 30 s default', () => {
+  it("is 5,000 ms — the documented bound, not Playwright's 30 s default", () => {
     expect(LOCATOR_ACTION_TIMEOUT_MS).toBe(5000);
   });
 
@@ -57,7 +57,9 @@ describe('locator action bound (Phase 3 item 1)', () => {
       withLocatorActionTimeout('hover', 'selector "#dup"', async () => {
         throw new Error('Error: strict mode violation');
       }),
-    ).rejects.toThrow(/browser_hover: selector "#dup" failed within 5000 ms.*strict mode violation/);
+    ).rejects.toThrow(
+      /browser_hover: selector "#dup" failed within 5000 ms.*strict mode violation/,
+    );
   });
 
   it('never retries and never converts a failure into success', async () => {
@@ -172,7 +174,9 @@ describe('browser_screenshot tab naming', () => {
   });
 
   it('names the live tab when one is listed', async () => {
-    const text = await capture([{ id: 't1', title: 'Example', url: 'https://x.test', active: true }]);
+    const text = await capture([
+      { id: 't1', title: 'Example', url: 'https://x.test', active: true },
+    ]);
     expect(text.startsWith('Screenshot of tab t1 ("Example"), 1280×720 px, ')).toBe(true);
   });
 });

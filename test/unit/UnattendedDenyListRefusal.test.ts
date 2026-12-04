@@ -18,7 +18,10 @@ vi.mock('vscode', () => ({
 }));
 
 import type { HostToWebview } from '../../src/sidebar/messageBridge';
-import { ToolApprovalService, type ToolApprovalSink } from '../../src/sidebar/approval/ToolApprovalService';
+import {
+  ToolApprovalService,
+  type ToolApprovalSink,
+} from '../../src/sidebar/approval/ToolApprovalService';
 import { unattendedConversations } from '../../src/chat/unattendedConversations';
 import type { ToolApprovalCallOptions } from '../../src/sidebar/approval/toolApprovalOutcome';
 import { makeShellTool } from '../../src/tools/shellTool';
@@ -271,22 +274,14 @@ describe('a deny-list dangerous command in an autonomous run', () => {
     const clanker = harness();
     clanker.service.setClankerMode('chat-12', true);
     const clankerMessage = await clanker.service
-      .request(
-        'shell',
-        metadata.detail ?? '',
-        true,
-        'chat-12',
-        undefined,
-        optionsFor(metadata),
-      )
+      .request('shell', metadata.detail ?? '', true, 'chat-12', undefined, optionsFor(metadata))
       .then(() => 'approved')
       .catch((err: Error) => err.message);
     // The `/clanker` half of the finding is a refusal again for this one rule, so
     // the rule name still has to end before the alternative in the refusal too.
     expect(clankerMessage).toContain('git checkout/restore discarding work. Use this instead:');
     expect(clankerMessage).not.toMatch(/\w Use this instead:/);
-    for (const tool of ['edit_file', 'restore_file'])
-      expect(clankerMessage, tool).toContain(tool);
+    for (const tool of ['edit_file', 'restore_file']) expect(clankerMessage, tool).toContain(tool);
     expect(clanker.cards()).toHaveLength(0);
   });
 });

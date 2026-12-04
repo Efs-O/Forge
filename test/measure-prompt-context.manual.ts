@@ -76,7 +76,11 @@ function tokenize(text: string): number | null {
   return m ? Number(m[1]) : null;
 }
 
-function mcpTools(): Array<{ name: string; description: string; inputSchema?: Record<string, unknown> }> {
+function mcpTools(): Array<{
+  name: string;
+  description: string;
+  inputSchema?: Record<string, unknown>;
+}> {
   const exe = 'C:\\Users\\jo smith\\.halluscribe-mcp\\halluscribe-mcp.exe';
   const script = [
     'const { spawn } = require("child_process");',
@@ -102,7 +106,8 @@ describe('prompt context measurement', () => {
   it('breaks down the static per-turn context cost', async () => {
     const t0 = Date.now();
     const config = loadConfig(path.join(ROOT, '.forge'));
-    if (!config.active_model) throw new Error('Select an active model before measuring the prompt.');
+    if (!config.active_model)
+      throw new Error('Select an active model before measuring the prompt.');
     const model = resolveRequestModel(config, config.active_model);
 
     // ── 1. system prompt ──────────────────────────────────────────────────

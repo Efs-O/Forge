@@ -91,7 +91,7 @@ describe('the candidate filter', () => {
     expect(retitleSkipReason(record({ titleSource: 'auto' }), options)).toBe('already-auto-named');
   });
 
-  it('re-asks only the already-named chats the owner names, and never a person\'s name', () => {
+  it("re-asks only the already-named chats the owner names, and never a person's name", () => {
     const reassess = { ...options, reassessIds: new Set(['chat-old']) };
     expect(retitleSkipReason(record({ titleSource: 'auto' }), reassess)).toBe('ok');
     // A name a person typed is theirs for good, whatever the pass is for.
@@ -489,10 +489,11 @@ describe('RetitleRunner', () => {
     const applied: Array<[string, string]> = [];
     const runner = new RetitleRunner({
       ...deps({
-        host: () => fakeHost(applied, {
-          streamingConversationIds: ['active-chat'],
-          modelDemandConversationIds: ['active-chat'],
-        }),
+        host: () =>
+          fakeHost(applied, {
+            streamingConversationIds: ['active-chat'],
+            modelDemandConversationIds: ['active-chat'],
+          }),
         pool: () => fakePool(2, ['active-model']),
         summarize,
       }),
@@ -638,10 +639,11 @@ describe('RetitleRunner', () => {
     const applied: Array<[string, string]> = [];
     await new RetitleRunner({
       ...deps(),
-      host: () => fakeHost(applied, {
-        streamingConversationIds: ['active-chat'],
-        modelDemandConversationIds: ['active-chat'],
-      }),
+      host: () =>
+        fakeHost(applied, {
+          streamingConversationIds: ['active-chat'],
+          modelDemandConversationIds: ['active-chat'],
+        }),
       pool: () => fakePool(1),
       busy: () => 'a turn is streaming',
       summarize,
@@ -788,23 +790,24 @@ describe('RetitleRunner', () => {
     let statusReads = 0;
     const runner = new RetitleRunner({
       ...deps({
-        host: () => ({
-          status: () => {
-            statusReads += 1;
-            const active = streaming;
-            return {
-              activeConversationId: 'x',
-              conversations: [],
-              requestChains: [],
-              streamingConversationIds: active ? ['active-chat'] : [],
-              modelDemandConversationIds: active ? ['active-chat'] : [],
-            };
-          },
-          applyAutoTitle: (id: string, title: string) => {
-            applied.push([id, title]);
-            return true;
-          },
-        }) as unknown as ForgeHostFacade,
+        host: () =>
+          ({
+            status: () => {
+              statusReads += 1;
+              const active = streaming;
+              return {
+                activeConversationId: 'x',
+                conversations: [],
+                requestChains: [],
+                streamingConversationIds: active ? ['active-chat'] : [],
+                modelDemandConversationIds: active ? ['active-chat'] : [],
+              };
+            },
+            applyAutoTitle: (id: string, title: string) => {
+              applied.push([id, title]);
+              return true;
+            },
+          }) as unknown as ForgeHostFacade,
       }),
       pool: () => fakePool(1),
       summarize: async () => {
@@ -834,23 +837,24 @@ describe('RetitleRunner', () => {
     let statusReads = 0;
     const runner = new RetitleRunner({
       ...deps({
-        host: () => ({
-          status: () => {
-            statusReads += 1;
-            const active = statusReads >= 3;
-            return {
-              activeConversationId: 'x',
-              conversations: [],
-              requestChains: [],
-              streamingConversationIds: active ? ['active-chat'] : [],
-              modelDemandConversationIds: active ? ['active-chat'] : [],
-            };
-          },
-          applyAutoTitle: (id: string, title: string) => {
-            applied.push([id, title]);
-            return true;
-          },
-        }) as unknown as ForgeHostFacade,
+        host: () =>
+          ({
+            status: () => {
+              statusReads += 1;
+              const active = statusReads >= 3;
+              return {
+                activeConversationId: 'x',
+                conversations: [],
+                requestChains: [],
+                streamingConversationIds: active ? ['active-chat'] : [],
+                modelDemandConversationIds: active ? ['active-chat'] : [],
+              };
+            },
+            applyAutoTitle: (id: string, title: string) => {
+              applied.push([id, title]);
+              return true;
+            },
+          }) as unknown as ForgeHostFacade,
       }),
       pool: () => fakePool(1),
       summarize,

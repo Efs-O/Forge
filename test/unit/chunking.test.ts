@@ -223,7 +223,13 @@ describe('buildChunkSeeds token-budget fit pass', () => {
     // estimate, simulating minified/base64/CJK content where it undercounts.
     const denseCounter: TokenCounter = { count: async (text: string) => text.length };
 
-    const seeds = await buildChunkSeeds(makeDocument(raw), 'src/blob.json', 2048, 'none', denseCounter);
+    const seeds = await buildChunkSeeds(
+      makeDocument(raw),
+      'src/blob.json',
+      2048,
+      'none',
+      denseCounter,
+    );
 
     expect(seeds.length).toBeGreaterThan(1);
     for (const seed of seeds) {
@@ -245,7 +251,13 @@ describe('buildChunkSeeds token-budget fit pass', () => {
     expect(Buffer.byteLength(cjk, 'utf8')).toBeGreaterThan(2048); // byte bound overflows
     const exactCounter: TokenCounter = { count: async (text: string) => text.length };
 
-    const seeds = await buildChunkSeeds(makeDocument(cjk), 'src/blob.json', 2048, 'none', exactCounter);
+    const seeds = await buildChunkSeeds(
+      makeDocument(cjk),
+      'src/blob.json',
+      2048,
+      'none',
+      exactCounter,
+    );
 
     // The chunk fits per the exact counter, so it is kept whole.
     expect(seeds).toHaveLength(1);

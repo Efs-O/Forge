@@ -180,7 +180,11 @@ describe('injected instruction sources do not say the same rule twice', () => {
       [SHIPPED, shipped],
     ] as const) {
       for (let i = 0; i < rows.length; i++) {
-        for (const { score, a, b } of worstPairs([rows[i]], rows.slice(i + 1), TIPS_INTERNAL_GATE)) {
+        for (const { score, a, b } of worstPairs(
+          [rows[i]],
+          rows.slice(i + 1),
+          TIPS_INTERNAL_GATE,
+        )) {
           offenders.push(
             `${score.toFixed(2)} ${name}\n  A: ${a.slice(0, 110)}\n  B: ${b.slice(0, 110)}`,
           );
@@ -207,9 +211,7 @@ describe('FORGE.md carries no second copy of the tips table', () => {
     expect(forgeText, 'the marked copy is back; the code already injects the table').not.toContain(
       MARK,
     );
-    expect(forgeText, 'an orphan TIPS-INJECT-END was left behind').not.toContain(
-      'TIPS-INJECT-END',
-    );
+    expect(forgeText, 'an orphan TIPS-INJECT-END was left behind').not.toContain('TIPS-INJECT-END');
     const header = read(TIPS).split(/\r?\n/)[0];
     expect(forgeText, 'the tips table was pasted in without markers').not.toContain(header);
   });

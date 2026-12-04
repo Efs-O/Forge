@@ -23,12 +23,13 @@ let posted: unknown[] = [];
 
 // The webview module calls `acquireVsCodeApi()` once at import time — the
 // stub must exist before the dynamic import below runs.
-(globalThis as unknown as { acquireVsCodeApi: () => { postMessage: (msg: unknown) => void } }).acquireVsCodeApi =
-  () => ({
-    postMessage: (msg: unknown) => {
-      posted.push(msg);
-    },
-  });
+(
+  globalThis as unknown as { acquireVsCodeApi: () => { postMessage: (msg: unknown) => void } }
+).acquireVsCodeApi = () => ({
+  postMessage: (msg: unknown) => {
+    posted.push(msg);
+  },
+});
 
 // Dynamic import so it executes after the stub above is installed, and after
 // the jsdom environment (declared via the file-level pragma) is active.
@@ -42,11 +43,15 @@ function setNativeInputValue(input: HTMLInputElement, value: string): void {
 }
 
 function pressEnter(target: Element): void {
-  target.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+  target.dispatchEvent(
+    new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }),
+  );
 }
 
 function keydownOnDocument(key: string, opts: Partial<KeyboardEventInit> = {}): void {
-  document.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...opts }));
+  document.dispatchEvent(
+    new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...opts }),
+  );
 }
 
 function baseModel(overrides: Partial<ModelManagerModelView>): ModelManagerModelView {
@@ -79,7 +84,11 @@ function stateMessage(): ModelManagerStateMsg {
         fileMissing: true,
         sizeBytes: null,
       }),
-      baseModel({ name: 'zeta-model', provider: 'ollama', raw: { name: 'zeta-model', provider: 'ollama', endpoint: 'http://127.0.0.1:11434' } }),
+      baseModel({
+        name: 'zeta-model',
+        provider: 'ollama',
+        raw: { name: 'zeta-model', provider: 'ollama', endpoint: 'http://127.0.0.1:11434' },
+      }),
     ],
     groups: { workers: { num_ctx: 65536 } },
     orphans: [{ path: '/models/orphan.gguf', sizeBytes: 512_000_000 }],
@@ -203,7 +212,11 @@ describe('Model Manager webview (DOM smoke)', () => {
 
     act(() => confirmBtn.click());
     const purgeMsg = posted.find((m) => (m as { type: string }).type === 'purgeModel');
-    expect(purgeMsg).toEqual({ type: 'purgeModel', modelName: 'alpha-model', typedName: 'alpha-model' });
+    expect(purgeMsg).toEqual({
+      type: 'purgeModel',
+      modelName: 'alpha-model',
+      typedName: 'alpha-model',
+    });
   });
 
   it('(g) renders the dead-entry warning icon and the orphans section', () => {

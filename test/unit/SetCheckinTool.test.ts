@@ -21,13 +21,16 @@ import {
 } from '../../src/tools/setCheckinTool';
 import { exfilTaintTestStore, lazyToolGroupTestState } from '../support/stateStores';
 
-const tool = makeSetCheckinTool({ getConfig: () => ({ elapsed_time_note: { after_minutes: 30 } }) as ForgeConfig });
+const tool = makeSetCheckinTool({
+  getConfig: () => ({ elapsed_time_note: { after_minutes: 30 } }) as ForgeConfig,
+});
 
 describe('set_checkin arguments', () => {
-  const call = (args: Record<string, unknown>) => tool.handler(args, {
-    beforeMutate: () => undefined,
-    setCheckin: (minutes) => ({ dueAt: minutes * 60_000 }),
-  });
+  const call = (args: Record<string, unknown>) =>
+    tool.handler(args, {
+      beforeMutate: () => undefined,
+      setCheckin: (minutes) => ({ dueAt: minutes * 60_000 }),
+    });
 
   it('rejects minutes below the floor, above the ceiling, and fractional', async () => {
     for (const minutes of [MIN_CHECKIN_MINUTES - 1, MAX_CHECKIN_MINUTES + 1, 12.5]) {
@@ -49,7 +52,9 @@ describe('set_checkin arguments', () => {
     const registry = createTestToolRegistry();
     registry.register(tool);
     const registered = registry.get('set_checkin')!;
-    expect(registry.invalidArgs(registered, { minutes: 30 })).toContain('missing required argument');
+    expect(registry.invalidArgs(registered, { minutes: 30 })).toContain(
+      'missing required argument',
+    );
     expect(registry.invalidArgs(registered, { minutes: 30, by_then: 'testing' })).toBeUndefined();
   });
 
@@ -94,13 +99,16 @@ describe('set_checkin registration follows the config block', () => {
     registerAllTools(registry, {
       exfilTaint: exfilTaintTestStore,
       lazyToolGroups: lazyToolGroupTestState,
-      workspaceState: { get: () => undefined, update: async () => undefined } as unknown as vscode.Memento,
+      workspaceState: {
+        get: () => undefined,
+        update: async () => undefined,
+      } as unknown as vscode.Memento,
       secrets: { get: async () => undefined } as unknown as vscode.SecretStorage,
       searchConfig: { provider: 'tavily', secret_key_name: 'audit-key' },
       indexManager: {
         search: async () => [],
         isEnabled: () => true,
-        } as unknown as IndexManager,
+      } as unknown as IndexManager,
       questions: new UserQuestionService(),
       notifications: new UserNotificationService(),
       getConfig: () => config,
@@ -137,10 +145,13 @@ describe('set_checkin registration follows the config block', () => {
   it('refuses a call that arrives after the block was removed', async () => {
     const off = makeSetCheckinTool({ getConfig: () => base({}) });
     let set = false;
-    const result = await off.handler({ minutes: 30, by_then: 'writing' }, {
-      beforeMutate: () => undefined,
-      setCheckin: () => ((set = true), { dueAt: 0 }),
-    });
+    const result = await off.handler(
+      { minutes: 30, by_then: 'writing' },
+      {
+        beforeMutate: () => undefined,
+        setCheckin: () => ((set = true), { dueAt: 0 }),
+      },
+    );
     expect(String(result)).toContain('set_checkin is off');
     expect(set).toBe(false);
   });

@@ -15,7 +15,9 @@ const unattendedOutboxDirs: string[] = [];
 
 afterEach(async () => {
   await Promise.all(
-    unattendedOutboxDirs.splice(0).map((directory) => fs.promises.rm(directory, { recursive: true, force: true })),
+    unattendedOutboxDirs
+      .splice(0)
+      .map((directory) => fs.promises.rm(directory, { recursive: true, force: true })),
   );
 });
 

@@ -135,7 +135,10 @@ describe('writeFileAtomic async contention', () => {
     });
     const report = onDelayedSuccess.mock.calls[0]?.[0];
     expect(report).toBeDefined();
-    if (report) expect(delayedWriteNote(report)).toMatch(/^Note: Windows blocked the save for \d+ ms \(1 retries\); held by 123 Editor\.$/u);
+    if (report)
+      expect(delayedWriteNote(report)).toMatch(
+        /^Note: Windows blocked the save for \d+ ms \(1 retries\); held by 123 Editor\.$/u,
+      );
     expect(fs.readFileSync(target, 'utf8')).toBe('after');
   });
 

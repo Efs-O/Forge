@@ -25,8 +25,7 @@ import type { ForgeConfig } from '../../src/config/types';
 import type { RegisteredTool, ToolApprovalMetadata } from '../../src/tools/ToolRegistry';
 import { testConfig } from '../support/configFixture';
 
-const config = (hosts?: string[]): ForgeConfig =>
-  testConfig({ fetch: { allowed_hosts: hosts } });
+const config = (hosts?: string[]): ForgeConfig => testConfig({ fetch: { allowed_hosts: hosts } });
 const urlOf = (value: string): URL => new URL(value);
 
 function syncApproval(
@@ -516,7 +515,8 @@ describe('web_fetch carries the gate to the card and to the result', () => {
   }
 
   it('asks for a new host with the full URL and the host named', () => {
-    const card = syncApproval(tool({}).approval,
+    const card = syncApproval(
+      tool({}).approval,
       { url: 'https://docs.python.org/3/library/asyncio-task.html' },
       { conversationId: 'fetch-20' },
     );
@@ -524,7 +524,9 @@ describe('web_fetch carries the gate to the card and to the result', () => {
     expect(card?.cardReason).toBe('new host for this chat: docs.python.org');
     expect(card?.dangerous).toBe(false);
     expect(
-      syncApproval(tool({ hosts: ['docs.python.org'] }).approval, { url: 'https://docs.python.org/3/' }),
+      syncApproval(tool({ hosts: ['docs.python.org'] }).approval, {
+        url: 'https://docs.python.org/3/',
+      }),
     ).toMatchObject({ cardTextOnly: true, approvalKey: 'net:docs.python.org' });
   });
 

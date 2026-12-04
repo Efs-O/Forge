@@ -93,7 +93,8 @@ describe('extractFallbackToolCalls', () => {
     );
     expect(calls?.[0]?.function.name).toBe('__tool_call_error__');
     expect(JSON.parse(calls?.[0]?.function.arguments ?? '{}')).toEqual({
-      __error: 'tool call: use {"tool": "<name>", "arguments": {...}}; the "name" form is not accepted.',
+      __error:
+        'tool call: use {"tool": "<name>", "arguments": {...}}; the "name" form is not accepted.',
     });
   });
 

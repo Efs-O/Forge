@@ -251,9 +251,7 @@ describe('DesktopRefreshService', () => {
     expect(ui.info.join(' ')).toMatch(/Refreshed desktop models\.[\s\S]*Updated: strata-iq3s/);
     expect(namesIn(h.read())).toContain('maya-m2');
     expect(YAML.parse(h.read()).models).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({ name: 'strata-iq3s', num_ctx: 262144 }),
-      ]),
+      expect.arrayContaining([expect.objectContaining({ name: 'strata-iq3s', num_ctx: 262144 })]),
     );
   });
 

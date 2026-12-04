@@ -13,8 +13,14 @@ import {
   type AgentKind,
   type AgentLink,
 } from '../../src/agentMesh/links/chatAgentLinks';
-import { HistoryArchive, HISTORY_ARCHIVE_FILE } from '../../src/sidebar/conversation/HistoryArchive';
-import { ConversationTabs, type ConversationTabsDeps } from '../../src/sidebar/conversation/ConversationTabs';
+import {
+  HistoryArchive,
+  HISTORY_ARCHIVE_FILE,
+} from '../../src/sidebar/conversation/HistoryArchive';
+import {
+  ConversationTabs,
+  type ConversationTabsDeps,
+} from '../../src/sidebar/conversation/ConversationTabs';
 import { createTestToolRegistry } from '../support/testToolRegistry';
 import {
   loadSidebarSession,
@@ -287,7 +293,12 @@ describe('chat agent link ownership', () => {
       isConversationEvictable: () => true,
       evictionBlockers: () => [],
       isConversationDrafted: () => false,
-      retention: { markActivity: vi.fn(), refresh: vi.fn(), isExpired: () => false, isEnabled: () => true },
+      retention: {
+        markActivity: vi.fn(),
+        refresh: vi.fn(),
+        isExpired: () => false,
+        isEnabled: () => true,
+      },
       persistSidebar: async () => true,
       agentLoop: { stopStreamingIfNeeded: vi.fn(), disposeConversation: vi.fn() },
       post: vi.fn(),
@@ -328,7 +339,12 @@ describe('chat agent link ownership', () => {
         isConversationEvictable: () => true,
         evictionBlockers: () => [],
         isConversationDrafted: () => false,
-        retention: { markActivity: vi.fn(), refresh: vi.fn(), isExpired: () => false, isEnabled: () => true },
+        retention: {
+          markActivity: vi.fn(),
+          refresh: vi.fn(),
+          isExpired: () => false,
+          isEnabled: () => true,
+        },
         persistSidebar: async () => true,
         agentLoop: { stopStreamingIfNeeded: vi.fn(), disposeConversation: vi.fn() },
         checkpoints: { disposeConversation: vi.fn() },

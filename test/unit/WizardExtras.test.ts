@@ -105,9 +105,7 @@ describe('applyWizardExtras', () => {
 
   it('a config with both written blocks still passes the whole-config schema', () => {
     // `parse` throws on anything the schema refuses, which is the assertion.
-    const parsed = ForgeConfigSchema.parse(
-      applyWizardExtras(llama(), ['web-search', 'telegram']),
-    );
+    const parsed = ForgeConfigSchema.parse(applyWizardExtras(llama(), ['web-search', 'telegram']));
     expect(parsed.search).toEqual({ provider: 'duckduckgo', max_results: 20 });
     expect(parsed.permissions?.net?.search).toBe(true);
     expect(parsed.remote?.telegram.enabled).toBe(true);

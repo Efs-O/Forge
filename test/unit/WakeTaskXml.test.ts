@@ -166,9 +166,7 @@ describe('parseScheduledWakes', () => {
       '  </Triggers>',
       '</Task>',
     ].join('\r\n');
-    expect(parseScheduledWakes(exported)).toEqual([
-      { hour: 9, minute: 30, days: ['Tue', 'Sat'] },
-    ]);
+    expect(parseScheduledWakes(exported)).toEqual([{ hour: 9, minute: 30, days: ['Tue', 'Sat'] }]);
   });
 
   it('rejects a DaysOfWeek with no day elements', () => {
@@ -179,8 +177,8 @@ describe('parseScheduledWakes', () => {
   });
 
   it('rejects malformed calendar triggers instead of inventing a schedule', () => {
-    expect(() => parseScheduledWakes('<CalendarTrigger><ScheduleByWeek /></CalendarTrigger>')).toThrow(
-      /StartBoundary/,
-    );
+    expect(() =>
+      parseScheduledWakes('<CalendarTrigger><ScheduleByWeek /></CalendarTrigger>'),
+    ).toThrow(/StartBoundary/);
   });
 });

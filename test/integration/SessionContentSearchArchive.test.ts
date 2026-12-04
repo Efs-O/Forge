@@ -12,10 +12,16 @@ import * as os from 'os';
 import * as path from 'path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type * as vscode from 'vscode';
-import { ArchivedSessions, type ArchivedSessionMeta } from '../../src/sidebar/conversation/ArchivedSessions';
+import {
+  ArchivedSessions,
+  type ArchivedSessionMeta,
+} from '../../src/sidebar/conversation/ArchivedSessions';
 import { SessionContentSearch } from '../../src/sidebar/conversation/sessionContentSearch';
 import type { HostToWebview } from '../../src/sidebar/messageBridge';
-import type { ConversationRuntime, SidebarRuntime } from '../../src/sidebar/conversation/sessionTypes';
+import type {
+  ConversationRuntime,
+  SidebarRuntime,
+} from '../../src/sidebar/conversation/sessionTypes';
 
 let root: string;
 let storageDir: string;
@@ -137,7 +143,10 @@ beforeEach(() => {
   writeLog(OTHER_WORKSPACE_LOG_ID, path.join(root, 'a-different-workspace'), [
     { role: 'user', content: 'wobble only lives in another workspaces log' },
   ]);
-  fs.writeFileSync(bodyPath(BODY_ID), bodyJson(BODY_ID, 'how do I stop the wobble', 'clamp the panel size.'));
+  fs.writeFileSync(
+    bodyPath(BODY_ID),
+    bodyJson(BODY_ID, 'how do I stop the wobble', 'clamp the panel size.'),
+  );
   // A row whose body went corrupt after it was written — a crash mid-write is
   // the realistic shape, and the row outlives the file it can no longer parse.
   fs.writeFileSync(bodyPath(CORRUPT_ID), '{"id":"corrupt-body-chat","title":"broken","messages":[');
@@ -289,9 +298,12 @@ describe('the content search against the real archive', () => {
       fs.readdirSync(path.join(storageDir, 'archive')).filter((name) => name.includes('.corrupt-')),
     ).toEqual([]);
     expect(fs.existsSync(path.join(logsDir, `${LOG_ID}.jsonl`))).toBe(true);
-    expect(archive.list().map((row) => row.id).sort()).toEqual(
-      [BODY_ID, CORRUPT_ID, LOG_ID].sort(),
-    );
+    expect(
+      archive
+        .list()
+        .map((row) => row.id)
+        .sort(),
+    ).toEqual([BODY_ID, CORRUPT_ID, LOG_ID].sort());
   });
 
   it('leaves a chat whose body was deleted out of the archive, and out of the search', async () => {
@@ -360,9 +372,11 @@ describe('the content search against the real archive', () => {
     // adding to it, so a dropped publish cannot leave half a result behind.
     await waitFor(() => latestResult()?.complete === true, 'the scan never finished');
     expect(latestResult()?.ids).toEqual([BODY_ID]);
-    expect(results().filter((result) => !result.complete).every((result) => result.ids.length > 0)).toBe(
-      true,
-    );
+    expect(
+      results()
+        .filter((result) => !result.complete)
+        .every((result) => result.ids.length > 0),
+    ).toBe(true);
   });
 
   it('stops the walk when the panel that asked for it closes', async () => {

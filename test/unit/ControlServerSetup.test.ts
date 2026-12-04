@@ -60,7 +60,7 @@ function wiring(configRef: { current: ForgeConfig }) {
     pool: {} as never,
     getConfig: () => configRef.current,
     workspaceRoot: 'workspace',
-    getSidebarProvider: () => ({} as never),
+    getSidebarProvider: () => ({}) as never,
     getRemoteRuntime: () => undefined,
   });
   return { result, context, routes };

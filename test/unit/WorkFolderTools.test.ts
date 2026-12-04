@@ -79,7 +79,11 @@ describe('tools follow the active work folder', () => {
         fakeRg,
         "process.stdout.write(require('fs').readdirSync(process.cwd()).filter((f) => f.endsWith('.txt')).join('\\n'));",
       );
-      const find = makeFindFilesTool(() => ({ command: process.execPath, argsPrefix: [fakeRg], candidates: [process.execPath, fakeRg] }));
+      const find = makeFindFilesTool(() => ({
+        command: process.execPath,
+        argsPrefix: [fakeRg],
+        candidates: [process.execPath, fakeRg],
+      }));
       const found = await find.handler({ pattern: '**/*.txt' });
       expect(found).toBe('work.txt');
     });

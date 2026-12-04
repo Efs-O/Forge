@@ -220,11 +220,15 @@ describe('isolated editor, language, search, and memory tool execution', () => {
     expect(clipboardText.endsWith('</UNTRUSTED_CONTENT>')).toBe(true);
     expect(makeReadClipboardTool().untrustedResult).toBe(true);
     await expect(
-      makeOpenUrlTool({ spawnProcess: spawnProcess as unknown as typeof spawn }).handler({ url: 'https://example.com/' }),
+      makeOpenUrlTool({ spawnProcess: spawnProcess as unknown as typeof spawn }).handler({
+        url: 'https://example.com/',
+      }),
     ).resolves.toBe('Opened https://example.com/ in the default browser.');
     expect(spawnProcess).toHaveBeenCalledOnce();
     await expect(
-      makeOpenUrlTool({ spawnProcess: spawnProcess as unknown as typeof spawn }).handler({ url: 'file:///secret' }),
+      makeOpenUrlTool({ spawnProcess: spawnProcess as unknown as typeof spawn }).handler({
+        url: 'file:///secret',
+      }),
     ).rejects.toThrow('must start with');
   });
 

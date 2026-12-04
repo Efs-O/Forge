@@ -17,7 +17,10 @@ const TTL_MS = 600_000;
 
 function harness(ttlMs = TTL_MS) {
   let clock = 1_700_000_000_000;
-  const leases = new ModelStarterLeases(() => ttlMs, () => clock);
+  const leases = new ModelStarterLeases(
+    () => ttlMs,
+    () => clock,
+  );
   const grants: Array<{ lease: RemoteLease; unpin: ReturnType<typeof vi.fn> }> = [];
   const advance = (ms: number) => {
     clock += ms;
@@ -103,7 +106,10 @@ describe('ModelStarterLeases', () => {
     expect(leases.hasLease('gemma-iq3s')).toBe(false);
     // A window that is not the owner never starts the sweep, so it never
     // releases anything it did not grant.
-    const idle = new ModelStarterLeases(() => 60_000, () => 0);
+    const idle = new ModelStarterLeases(
+      () => 60_000,
+      () => 0,
+    );
     const stale = idle.grant({
       client: 'laptop',
       model: 'x',

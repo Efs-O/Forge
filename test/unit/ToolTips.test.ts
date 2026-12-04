@@ -122,15 +122,13 @@ describe('splitToolTips', () => {
       TOOL_TIPS_MAX_BYTES_PER_TOOL,
     );
     const input =
-      '## FORGE_TOOLS\n' +
-      [1, 2, 3].map(() => '1. `find_files` · ' + long).join('\n') +
-      '\n';
+      '## FORGE_TOOLS\n' + [1, 2, 3].map(() => '1. `find_files` · ' + long).join('\n') + '\n';
     const split = splitToolTips(input);
     expect(split.byTool.get('find_files')).toEqual([long, long, '(1 more in the tips table)']);
     expect(split.table).toBe('## FORGE_TOOLS\n1. `find_files` · ' + long + '\n');
   });
 
-  it('merges the two sources\' sections, shipped rows first', () => {
+  it("merges the two sources' sections, shipped rows first", () => {
     const split = splitToolTips(
       '## FORGE_TOOLS\n1. `find_files` · a\n\n## RUN\n1. keep me\n\n' +
         '## FORGE_TOOLS\n1. `find_files` · b\n2. `grep_search` · c\n',
@@ -156,7 +154,7 @@ describe('withToolTips', () => {
     const input = [def('find_files', 'D')];
     const built = withToolTips(input, byTool);
     expect(built[0]!.function.description).toBe('D\n\nKnown mistakes:\n- ' + TIP);
-    expect(input[0]!.function.description, 'the registry\'s definition is never mutated').toBe('D');
+    expect(input[0]!.function.description, "the registry's definition is never mutated").toBe('D');
   });
 
   it('returns a tool with no tips as the same object', () => {
@@ -195,14 +193,17 @@ describe('the pinned tips reach the tools', () => {
     const again = withPinnedToolTips(conv as never, dir, defs)[0]!.function.description;
     expect(again).toBe(pinned);
     expect(again).not.toContain('recorded mid-chat');
-    expect(conv.compaction, 'nothing compacted this chat: the window has not moved').toBeUndefined();
+    expect(
+      conv.compaction,
+      'nothing compacted this chat: the window has not moved',
+    ).toBeUndefined();
     conv.compaction = { summary: 'summary', fromIndex: 4, generation: 1 };
     expect(withPinnedToolTips(conv as never, dir, defs)[0]!.function.description).toContain(
       'a tip recorded mid-chat',
     );
   });
 
-  it('a pin saved by today\'s build yields no tool tips and does not throw', () => {
+  it("a pin saved by today's build yields no tool tips and does not throw", () => {
     const dir = makeWorkspace(PROJECT_TIPS);
     const conv = {
       compaction: undefined,
@@ -218,11 +219,14 @@ describe('the pinned tips reach the tools', () => {
     const dir = makeWorkspace(PROJECT_TIPS);
     const conv = {
       compaction: undefined,
-      codingTipsPin: { text: '## FORGE_TOOLS\n1. `find_files` · a tip the pin froze\n', windowStart: 0 },
+      codingTipsPin: {
+        text: '## FORGE_TOOLS\n1. `find_files` · a tip the pin froze\n',
+        windowStart: 0,
+      },
     } as TestConv;
-    expect(withPinnedToolTips(conv as never, dir, [def('find_files', 'D')])[0]!.function.description).toBe(
-      'D\n\nKnown mistakes:\n- a tip the pin froze',
-    );
+    expect(
+      withPinnedToolTips(conv as never, dir, [def('find_files', 'D')])[0]!.function.description,
+    ).toBe('D\n\nKnown mistakes:\n- a tip the pin froze');
   });
 });
 
@@ -249,7 +253,7 @@ describe('a shipped row that names a grouped tool names its group', () => {
   it('the shell ~/.forge row says grep_search comes from the files group', () => {
     expect(rowsHolding('a path there as an argument')).toEqual([
       '11. `shell` · a write on `~/.forge/` refused: `rm -f ~/.forge/x` → "refuses to change ' +
-        "Forge's own files\"; a path there as an argument → `cannot tell whether ... changes " +
+        'Forge\'s own files"; a path there as an argument → `cannot tell whether ... changes ' +
         "Forge's own files`. read with `grep_search` (files group); to feed a script, `cp -r` " +
         'it into the workspace and pass the copy',
     ]);
@@ -282,7 +286,7 @@ describe('a shipped row that names a grouped tool names its group', () => {
 });
 
 describe('the size ceiling', () => {
-  it('the shipped table\'s tool tips cannot add more than 6 KB to the schema', () => {
+  it("the shipped table's tool tips cannot add more than 6 KB to the schema", () => {
     const shipped = fs.readFileSync(
       path.join(repoRoot, 'resources', 'tips', 'CODING_TIPS.md'),
       'utf8',

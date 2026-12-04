@@ -134,11 +134,7 @@ describe('open conversation signature', () => {
     ['title', (value) => (value.title = 'Renamed')],
     ['createdAt', (value) => (value.createdAt = 3)],
     ['updatedAt', (value) => (value.updatedAt = 3)],
-    [
-      'messages',
-      (value) =>
-        (value.messages[0] = { role: 'assistant', content: 'changed' }),
-    ],
+    ['messages', (value) => (value.messages[0] = { role: 'assistant', content: 'changed' })],
     [
       'agentLinks',
       (value) => {
@@ -161,18 +157,13 @@ describe('open conversation signature', () => {
     ['cli_sessions', (value) => (value.cli_sessions = { codex: 'session-1' })],
     [
       'compaction',
-      (value) =>
-        (value.compaction = { summary: 'summary', fromIndex: 1, generation: 1 }),
+      (value) => (value.compaction = { summary: 'summary', fromIndex: 1, generation: 1 }),
     ],
     [
       'plan',
-      (value) =>
-        (value.plan = { items: [{ text: 'step', status: 'pending' }], updatedAt: 3 }),
+      (value) => (value.plan = { items: [{ text: 'step', status: 'pending' }], updatedAt: 3 }),
     ],
-    [
-      'coding_tips_pin',
-      (value) => (value.codingTipsPin = { text: 'tips', windowStart: 0 }),
-    ],
+    ['coding_tips_pin', (value) => (value.codingTipsPin = { text: 'tips', windowStart: 0 })],
     ['display_diffs', (value) => (value.displayDiffs = [])],
     ['active_time_ms', (value) => (value.active_time_ms = 10)],
     ['active_started_at', (value) => (value.active_started_at = 10)],

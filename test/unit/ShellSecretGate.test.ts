@@ -317,7 +317,12 @@ describe('the shell tool carries the gate to the card', () => {
       throw new Error('Expected timeout schema');
     }
     const timeout = properties.timeout;
-    if (typeof timeout !== 'object' || timeout === null || !('description' in timeout) || typeof timeout.description !== 'string') {
+    if (
+      typeof timeout !== 'object' ||
+      timeout === null ||
+      !('description' in timeout) ||
+      typeof timeout.description !== 'string'
+    ) {
       throw new Error('Expected timeout description');
     }
     expect(timeout?.description).toContain('1,000–600,000 ms');
@@ -460,6 +465,8 @@ describe('the shell tool carries the gate to the card', () => {
   // getter exists.
   it('still gates when no config getter was passed', async () => {
     const bare = makeShellTool({ home: HOME, platform: 'win32' });
-    expect((await bare.approval?.({ command: 'cat ~/.ssh/id_rsa', shell: 'bash' }))?.dangerous).toBe(true);
+    expect(
+      (await bare.approval?.({ command: 'cat ~/.ssh/id_rsa', shell: 'bash' }))?.dangerous,
+    ).toBe(true);
   });
 });

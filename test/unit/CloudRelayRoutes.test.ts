@@ -39,8 +39,16 @@ describe('CloudRelayRoutes', () => {
     const port = await freePort();
     const config = {
       models: [
-        { name: 'qwen-cloud:cloud', provider: 'ollama', endpoint: `http://127.0.0.1:${upstreamPort}` },
-        { name: 'gemma4:31b-cloud', provider: 'ollama', endpoint: `http://127.0.0.1:${upstreamPort}` },
+        {
+          name: 'qwen-cloud:cloud',
+          provider: 'ollama',
+          endpoint: `http://127.0.0.1:${upstreamPort}`,
+        },
+        {
+          name: 'gemma4:31b-cloud',
+          provider: 'ollama',
+          endpoint: `http://127.0.0.1:${upstreamPort}`,
+        },
         { name: 'qwen-local', provider: 'ollama', endpoint: `http://127.0.0.1:${upstreamPort}` },
       ],
       cloud_relay: {
@@ -147,7 +155,10 @@ describe('CloudRelayRoutes', () => {
         models: ['qwen-cloud:cloud', 'gemma4:31b-cloud'],
       },
     } as unknown as ForgeConfig;
-    relay = wireCloudRelay({ secrets: { get: vi.fn() } } as unknown as vscode.ExtensionContext, () => config);
+    relay = wireCloudRelay(
+      { secrets: { get: vi.fn() } } as unknown as vscode.ExtensionContext,
+      () => config,
+    );
     const base = `http://127.0.0.1:${port}`;
 
     const listing = await fetch(`${base}/v1/models`);
@@ -189,7 +200,9 @@ describe('CloudRelayRoutes', () => {
     const upstreamPort = await listen(upstream);
     const port = await freePort();
     const config = {
-      models: [{ name: 'cloud:cloud', provider: 'ollama', endpoint: `http://127.0.0.1:${upstreamPort}` }],
+      models: [
+        { name: 'cloud:cloud', provider: 'ollama', endpoint: `http://127.0.0.1:${upstreamPort}` },
+      ],
       cloud_relay: { enabled: true, port, max_body_mb: 1, models: ['cloud:cloud'] },
     } as unknown as ForgeConfig;
     relay = wireCloudRelay(
@@ -207,7 +220,9 @@ describe('CloudRelayRoutes', () => {
     relay.applyConfig();
     await Promise.race([
       closed,
-      new Promise((_, reject) => setTimeout(() => reject(new Error('upstream remained open')), 1000)),
+      new Promise((_, reject) =>
+        setTimeout(() => reject(new Error('upstream remained open')), 1000),
+      ),
     ]);
     expect((await reader.read()).done).toBe(true);
   });

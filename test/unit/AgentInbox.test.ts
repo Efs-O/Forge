@@ -404,7 +404,12 @@ describe('AgentInbox', () => {
     expect(inbox.claimMidTurn('chat', () => 'chat', { unattended: false })).toEqual([
       {
         content: '**Claude says:**\n\nreview this',
-        options: { from: 'claude', sender, targetConversationId: 'chat', pendingReplyId: 'reply-1' },
+        options: {
+          from: 'claude',
+          sender,
+          targetConversationId: 'chat',
+          pendingReplyId: 'reply-1',
+        },
       },
     ]);
     expect(inbox.pending).toBe(0);
@@ -417,61 +422,94 @@ describe('AgentInbox', () => {
     ['--new', { newChat: true }, false, { unattended: true }, []],
     ['--model', { model: 'qwen' }, false, { unattended: true }, []],
     ['unattended item in attended turn', { unattended: true }, false, { unattended: false }, []],
-    ['unattended item with no job in a job turn', { unattended: true }, false, { unattended: true, jobId: 'A' }, []],
-    ['unattended item from job B in job A turn', { unattended: true, jobId: 'B' }, false, { unattended: true, jobId: 'A' }, []],
-    ['unattended item from job B in no-job turn', { unattended: true, jobId: 'B' }, false, { unattended: true }, []],
+    [
+      'unattended item with no job in a job turn',
+      { unattended: true },
+      false,
+      { unattended: true, jobId: 'A' },
+      [],
+    ],
+    [
+      'unattended item from job B in job A turn',
+      { unattended: true, jobId: 'B' },
+      false,
+      { unattended: true, jobId: 'A' },
+      [],
+    ],
+    [
+      'unattended item from job B in no-job turn',
+      { unattended: true, jobId: 'B' },
+      false,
+      { unattended: true },
+      [],
+    ],
     [
       'unattended item in no-job unattended turn',
       { unattended: true },
       false,
       { unattended: true },
-      [{
-        content: 'reply owed',
-        options: {
-          from: 'codex',
-          unattended: true,
-          sender: { kind: 'codex', sessionId: '00000000-0000-4000-8000-000000000072', title: 'Codex task' },
-          targetConversationId: 'chat',
-          pendingReplyId: 'reply-2',
+      [
+        {
+          content: 'reply owed',
+          options: {
+            from: 'codex',
+            unattended: true,
+            sender: {
+              kind: 'codex',
+              sessionId: '00000000-0000-4000-8000-000000000072',
+              title: 'Codex task',
+            },
+            targetConversationId: 'chat',
+            pendingReplyId: 'reply-2',
+          },
         },
-      }],
+      ],
     ],
     [
       'unattended item in same-job unattended turn',
       { unattended: true, jobId: 'A' },
       false,
       { unattended: true, jobId: 'A' },
-      [{
-        content: 'reply owed',
-        options: {
-          from: 'codex',
-          unattended: true,
-          jobId: 'A',
-          sender: { kind: 'codex', sessionId: '00000000-0000-4000-8000-000000000072', title: 'Codex task' },
-          targetConversationId: 'chat',
-          pendingReplyId: 'reply-2',
+      [
+        {
+          content: 'reply owed',
+          options: {
+            from: 'codex',
+            unattended: true,
+            jobId: 'A',
+            sender: {
+              kind: 'codex',
+              sessionId: '00000000-0000-4000-8000-000000000072',
+              title: 'Codex task',
+            },
+            targetConversationId: 'chat',
+            pendingReplyId: 'reply-2',
+          },
         },
-      }],
+      ],
     ],
-  ] as const)('claims sender message according to %s', (_case, special, steer, runningTurn, expected) => {
-    const h = host();
-    h.busy = true;
-    const inbox = new AgentInbox(h, 5);
-    inbox.accept('reply owed', 'codex', steer, {
-      ...special,
-      sender: {
-        kind: 'codex',
-        sessionId: '00000000-0000-4000-8000-000000000072',
-        title: 'Codex task',
-      },
-      targetConversationId: 'chat',
-      pendingReplyId: 'reply-2',
-    });
+  ] as const)(
+    'claims sender message according to %s',
+    (_case, special, steer, runningTurn, expected) => {
+      const h = host();
+      h.busy = true;
+      const inbox = new AgentInbox(h, 5);
+      inbox.accept('reply owed', 'codex', steer, {
+        ...special,
+        sender: {
+          kind: 'codex',
+          sessionId: '00000000-0000-4000-8000-000000000072',
+          title: 'Codex task',
+        },
+        targetConversationId: 'chat',
+        pendingReplyId: 'reply-2',
+      });
 
-    expect(inbox.claimMidTurn('chat', () => 'chat', runningTurn)).toEqual(expected);
-    expect(inbox.pending).toBe(expected.length ? 0 : 1);
-    inbox.dispose();
-  });
+      expect(inbox.claimMidTurn('chat', () => 'chat', runningTurn)).toEqual(expected);
+      expect(inbox.pending).toBe(expected.length ? 0 : 1);
+      inbox.dispose();
+    },
+  );
 });
 
 /**
@@ -536,9 +574,7 @@ describe('AgentInbox admission receipts', () => {
     });
     expect(inbox.cancel('claude', accepted!.id)).toBe(1);
 
-    expect(receipts).toEqual([
-      { kind: 'refused', error: expect.stringContaining('withdrawn') },
-    ]);
+    expect(receipts).toEqual([{ kind: 'refused', error: expect.stringContaining('withdrawn') }]);
     inbox.dispose();
   });
 
@@ -731,7 +767,7 @@ function laneHost(failChats: string[] = []): {
   const streaming = new Set<string>();
   let created = 0;
   const chatOf = (options?: InboxMessageOptions): string | undefined =>
-    options?.newChat ? undefined : options?.targetConversationId ?? 'X';
+    options?.newChat ? undefined : (options?.targetConversationId ?? 'X');
   const host: InboxHost = {
     laneOf: (options) => chatOf(options),
     isBusy: (options) => {
@@ -818,12 +854,7 @@ describe('AgentInbox runs different chats at once (INBOX_PARALLEL_CHATS_PLAN)', 
     expect(turns.map((turn) => turn.prompt)).toEqual(['running X', 'for Y', 'steer X']);
     finishChat('X');
     await tick();
-    expect(turns.map((turn) => turn.prompt)).toEqual([
-      'running X',
-      'for Y',
-      'steer X',
-      'next X',
-    ]);
+    expect(turns.map((turn) => turn.prompt)).toEqual(['running X', 'for Y', 'steer X', 'next X']);
     inbox.dispose();
   });
 

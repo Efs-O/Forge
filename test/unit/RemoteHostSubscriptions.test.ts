@@ -23,9 +23,9 @@ function rig() {
     },
   } as unknown as ForgeHostFacade;
 
-  const flush = vi.fn<
-    (controller: RemoteController, conversationId: string) => Promise<void>
-  >(async () => undefined);
+  const flush = vi.fn<(controller: RemoteController, conversationId: string) => Promise<void>>(
+    async () => undefined,
+  );
   const controller = {
     deliverHostImage: vi.fn(() => 1),
     enqueueHostNotification: vi.fn(async () => 2),

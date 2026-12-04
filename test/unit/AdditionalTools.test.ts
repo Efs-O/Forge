@@ -23,12 +23,7 @@ describe('additional VS Code-native tools', () => {
       false,
       false,
     ]);
-    expect(tools.map((tool) => tool.permission)).toEqual([
-      'read',
-      'write',
-      'read',
-      'write',
-    ]);
+    expect(tools.map((tool) => tool.permission)).toEqual(['read', 'write', 'read', 'write']);
     expect(tools.filter((tool) => tool.permission === 'write').every((tool) => tool.mutation)).toBe(
       true,
     );

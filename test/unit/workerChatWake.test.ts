@@ -37,7 +37,9 @@ function makeWake(reserved: boolean, openerOpen = true) {
       });
     },
   );
-  const send = vi.fn(() => Promise.resolve<ForgeRequestOutcome>({ kind: 'completed', finalText: '' }));
+  const send = vi.fn(() =>
+    Promise.resolve<ForgeRequestOutcome>({ kind: 'completed', finalText: '' }),
+  );
   const router = createSidebarPromptRouter({
     activeId: () => 'active',
     isReserved: () => reserved,
@@ -50,9 +52,8 @@ function makeWake(reserved: boolean, openerOpen = true) {
     isOpen: () => openerOpen,
   });
   routers.push(router);
-  const routeInternal = vi.fn(
-    (text: string, id: string, origin: MidTurnTellOrigin) =>
-      router.routeInternal(text, id, origin),
+  const routeInternal = vi.fn((text: string, id: string, origin: MidTurnTellOrigin) =>
+    router.routeInternal(text, id, origin),
   );
   const logDrop = vi.fn();
   const opener = { id: 'opener-id', title: 'Supervisor' } as ConversationRuntime;

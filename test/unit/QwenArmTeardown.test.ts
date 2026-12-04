@@ -2,16 +2,14 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import {
-  checkOrUnloadChatNode,
-  releaseForgeQwen,
-} from '../../src/benchmark/qwenServerLifecycle';
+import { checkOrUnloadChatNode, releaseForgeQwen } from '../../src/benchmark/qwenServerLifecycle';
 
 const tempDirs: string[] = [];
 const savedLocalAppData = process.env.LOCALAPPDATA;
 
 afterEach(() => {
-  for (const directory of tempDirs.splice(0)) fs.rmSync(directory, { recursive: true, force: true });
+  for (const directory of tempDirs.splice(0))
+    fs.rmSync(directory, { recursive: true, force: true });
   vi.unstubAllGlobals();
   if (savedLocalAppData === undefined) delete process.env.LOCALAPPDATA;
   else process.env.LOCALAPPDATA = savedLocalAppData;
@@ -85,7 +83,12 @@ describe('qwen-forge teardown', () => {
     );
 
     await releaseForgeQwen(
-      { phase: 'forge', endpoint: 'http://127.0.0.1:8082', logicalModel: 'qwen', facts: {} } as never,
+      {
+        phase: 'forge',
+        endpoint: 'http://127.0.0.1:8082',
+        logicalModel: 'qwen',
+        facts: {},
+      } as never,
       configPath(),
     );
 
@@ -101,7 +104,12 @@ describe('qwen-forge teardown', () => {
 
     await expect(
       releaseForgeQwen(
-        { phase: 'forge', endpoint: 'http://127.0.0.1:8082', logicalModel: 'qwen', facts: {} } as never,
+        {
+          phase: 'forge',
+          endpoint: 'http://127.0.0.1:8082',
+          logicalModel: 'qwen',
+          facts: {},
+        } as never,
         configPath(),
       ),
     ).rejects.toThrow(/\/release failed/);
@@ -115,7 +123,7 @@ describe('qwen-forge teardown', () => {
  * loaded", and the guard that stops a minimal server starting beside a resident
  * 13 GB model stopped firing at all (BL-045).
  */
-describe('the control-server token on the benchmark\'s model routes', () => {
+describe("the control-server token on the benchmark's model routes", () => {
   it('authenticates /release with the published token', async () => {
     controlRegistry('test-token');
     const seen: string[] = [];
@@ -128,7 +136,12 @@ describe('the control-server token on the benchmark\'s model routes', () => {
     );
 
     await releaseForgeQwen(
-      { phase: 'forge', endpoint: 'http://127.0.0.1:8082', logicalModel: 'qwen', facts: {} } as never,
+      {
+        phase: 'forge',
+        endpoint: 'http://127.0.0.1:8082',
+        logicalModel: 'qwen',
+        facts: {},
+      } as never,
       configPath(),
     );
 
@@ -139,11 +152,14 @@ describe('the control-server token on the benchmark\'s model routes', () => {
     controlRegistry('test-token');
     vi.stubGlobal(
       'fetch',
-      vi.fn(async () => ({
-        ok: false,
-        status: 401,
-        json: async () => ({ error: 'missing or stale token' }),
-      }) as unknown as Response),
+      vi.fn(
+        async () =>
+          ({
+            ok: false,
+            status: 401,
+            json: async () => ({ error: 'missing or stale token' }),
+          }) as unknown as Response,
+      ),
     );
 
     // Before the fix this resolved: a 401 became `null`, `!entry?.loaded` was
@@ -157,11 +173,14 @@ describe('the control-server token on the benchmark\'s model routes', () => {
     controlRegistry('test-token');
     vi.stubGlobal(
       'fetch',
-      vi.fn(async () => ({
-        ok: true,
-        status: 200,
-        json: async () => ({ models: [{ name: 'qwen', loaded: true, holds: 0 }] }),
-      }) as unknown as Response),
+      vi.fn(
+        async () =>
+          ({
+            ok: true,
+            status: 200,
+            json: async () => ({ models: [{ name: 'qwen', loaded: true, holds: 0 }] }),
+          }) as unknown as Response,
+      ),
     );
 
     const message = await checkOrUnloadChatNode(configPath(), 'qwen', false).catch(
@@ -178,16 +197,24 @@ describe('the control-server token on the benchmark\'s model routes', () => {
     controlRegistry('stale-token');
     vi.stubGlobal(
       'fetch',
-      vi.fn(async () => ({
-        ok: false,
-        status: 401,
-        json: async () => ({ error: 'missing or stale token' }),
-      }) as unknown as Response),
+      vi.fn(
+        async () =>
+          ({
+            ok: false,
+            status: 401,
+            json: async () => ({ error: 'missing or stale token' }),
+          }) as unknown as Response,
+      ),
     );
 
     await expect(
       releaseForgeQwen(
-        { phase: 'forge', endpoint: 'http://127.0.0.1:8082', logicalModel: 'qwen', facts: {} } as never,
+        {
+          phase: 'forge',
+          endpoint: 'http://127.0.0.1:8082',
+          logicalModel: 'qwen',
+          facts: {},
+        } as never,
         configPath(),
       ),
     ).rejects.toThrow(/stale: restart Forge/u);

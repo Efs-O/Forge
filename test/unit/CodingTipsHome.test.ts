@@ -77,9 +77,7 @@ function rowIsAtHome(row: string): boolean {
     .split(/[\s`'"(),]+/)
     .map((w) => w.replace(/[:.;]+$/, ''))
     .filter((w) => /[/.]/.test(w));
-  return (
-    PC_FACTS.some((fact) => row.includes(fact)) || [...ticked, ...words].some(namesRepoPath)
-  );
+  return PC_FACTS.some((fact) => row.includes(fact)) || [...ticked, ...words].some(namesRepoPath);
 }
 
 /** The numbered rows of the project table. */

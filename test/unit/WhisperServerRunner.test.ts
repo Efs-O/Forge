@@ -68,7 +68,9 @@ describe('WhisperServerRunner', () => {
   });
 
   it('maps HTTP failures to the closed stt_failed reason', async () => {
-    const fetchFn = vi.fn(async () => new Response('model failed', { status: 500 })) as unknown as typeof fetch;
+    const fetchFn = vi.fn(
+      async () => new Response('model failed', { status: 500 }),
+    ) as unknown as typeof fetch;
     const runner = new WhisperServerRunner({ baseUrl: 'http://local', model: 'm', fetchFn });
     await expect(runner.transcribe(wavFixture(), { language: 'en' })).rejects.toMatchObject({
       name: 'VoiceTranscriptionError',

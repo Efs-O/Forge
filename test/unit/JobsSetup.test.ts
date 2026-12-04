@@ -40,7 +40,9 @@ let store: JobStore;
 let setups: JobsSetup[];
 
 function config(homeWorkspace: string, enabled = true): ForgeConfig {
-  return { jobs: JobsConfigSchema.parse({ enabled, home_workspace: homeWorkspace }) } as ForgeConfig;
+  return {
+    jobs: JobsConfigSchema.parse({ enabled, home_workspace: homeWorkspace }),
+  } as ForgeConfig;
 }
 
 function setup(configRef: { current: ForgeConfig }, workspaceId: string): JobsSetup {

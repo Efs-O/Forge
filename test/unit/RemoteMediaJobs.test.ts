@@ -44,7 +44,9 @@ function heldRender(pending: Promise<void>) {
     const signal = request.signal;
     await Promise.race([
       pending,
-      new Promise<void>((resolve) => signal?.addEventListener('abort', () => resolve(), { once: true })),
+      new Promise<void>((resolve) =>
+        signal?.addEventListener('abort', () => resolve(), { once: true }),
+      ),
     ]);
     signal?.throwIfAborted();
     return { bytes: PNG, mime: 'image/png' };
@@ -149,11 +151,12 @@ interface Rig {
 
 function rig(
   media: Partial<NonNullable<ForgeConfig['cloud_relay']>['media']> = {},
-  options: { generate?: (request: { signal?: AbortSignal }) => Promise<unknown>; now?: () => number } = {},
+  options: {
+    generate?: (request: { signal?: AbortSignal }) => Promise<unknown>;
+    now?: () => number;
+  } = {},
 ): Rig {
-  const generate = vi.fn(
-    options.generate ?? (async () => ({ bytes: PNG, mime: 'image/png' })),
-  );
+  const generate = vi.fn(options.generate ?? (async () => ({ bytes: PNG, mime: 'image/png' })));
   const generateLocal = vi.fn(async () => ({
     bytes: PNG,
     mime: 'image/png',
@@ -204,10 +207,7 @@ async function bodyOf(reply: MediaReply): Promise<Record<string, unknown>> {
   return reply.json as Record<string, unknown>;
 }
 
-async function until(
-  read: () => Promise<boolean>,
-  what = 'the job to settle',
-): Promise<void> {
+async function until(read: () => Promise<boolean>, what = 'the job to settle'): Promise<void> {
   for (let attempt = 0; attempt < 400; attempt += 1) {
     if (await read()) return;
     await new Promise((resolve) => setTimeout(resolve, 10));
@@ -215,10 +215,7 @@ async function until(
   throw new Error(`timed out waiting for ${what}`);
 }
 
-async function stateOf(
-  runner: RemoteMediaJobs,
-  id: string,
-): Promise<Record<string, unknown>> {
+async function stateOf(runner: RemoteMediaJobs, id: string): Promise<Record<string, unknown>> {
   return await bodyOf(await runner.status(id));
 }
 
@@ -267,10 +264,7 @@ describe('remote media jobs: the ledger sweep', () => {
     );
     const dead = spawnSync(process.execPath, ['-e', '0'])?.pid ?? 0;
     expect(isProcessAlive(dead)).toBe(false);
-    const abandoned = await write(
-      'abandoned0',
-      record('abandoned0', 'queued', { pid: dead }),
-    );
+    const abandoned = await write('abandoned0', record('abandoned0', 'queued', { pid: dead }));
     const live = await write('live000000', record('live000000', 'running', {}));
 
     expect(await runner.runSweep()).toEqual({ deleted: 3, failed: 1 });
@@ -279,16 +273,18 @@ describe('remote media jobs: the ledger sweep', () => {
     expect(fs.existsSync(finished)).toBe(false);
     expect(fs.existsSync(abandoned)).toBe(true);
     expect(fs.existsSync(live)).toBe(true);
-    expect(JSON.parse(await fs.promises.readFile(path.join(abandoned, 'job.json'), 'utf8'))).toEqual(
+    expect(
+      JSON.parse(await fs.promises.readFile(path.join(abandoned, 'job.json'), 'utf8')),
+    ).toEqual(
       expect.objectContaining({
         state: 'failed',
         error: 'desktop window closed',
         ended_at: now,
       }),
     );
-    expect(
-      JSON.parse(await fs.promises.readFile(path.join(live, 'job.json'), 'utf8')).state,
-    ).toBe('running');
+    expect(JSON.parse(await fs.promises.readFile(path.join(live, 'job.json'), 'utf8')).state).toBe(
+      'running',
+    );
   });
 });
 
@@ -300,7 +296,8 @@ describe('remote media jobs: the standing-consent gate', () => {
       secrets: undefined,
       notifications: new UserNotificationService(),
     });
-    const detail = (await probe.approval?.({ prompt: 'a cat', backend: 'grok-imagine' }))?.detail ?? '';
+    const detail =
+      (await probe.approval?.({ prompt: 'a cat', backend: 'grok-imagine' }))?.detail ?? '';
     expect(detail).toContain('billed per image');
 
     const reply = await runner.create(
@@ -425,7 +422,12 @@ describe('remote media jobs: the path rules', () => {
   ];
 
   it.each(refused)('refuses %s with 400 and reads no desktop file', async (_label, job, text) => {
-    const { jobs: runner, generate, run, directory } = rig({
+    const {
+      jobs: runner,
+      generate,
+      run,
+      directory,
+    } = rig({
       image_backends: ['grok-imagine'],
       upscale: true,
     });
@@ -450,7 +452,9 @@ describe('remote media jobs: the path rules', () => {
     const id = (await bodyOf(accepted)).id as string;
     await until(async () => (await stateOf(runner, id)).state === 'done', 'the upscale to finish');
     const status = await stateOf(runner, id);
-    expect(status.files).toEqual([{ name: 'cat_x4.png', bytes: expect.any(Number), kind: 'image' }]);
+    expect(status.files).toEqual([
+      { name: 'cat_x4.png', bytes: expect.any(Number), kind: 'image' },
+    ]);
 
     const fetched = await runner.file(id, 'cat_x4.png');
     expect(fetched.status).toBe(200);
@@ -473,15 +477,19 @@ describe('remote media jobs: the queue and the cancel', () => {
         generate: heldRender(pending),
       },
     );
-    const first = await runner.create(
-      request({ tool: 'generate_image', args: { prompt: 'one' } }),
-    );
+    const first = await runner.create(request({ tool: 'generate_image', args: { prompt: 'one' } }));
     expect(first.status).toBe(202);
-    const second = await runner.create(request({ tool: 'generate_image', args: { prompt: 'two' } }));
+    const second = await runner.create(
+      request({ tool: 'generate_image', args: { prompt: 'two' } }),
+    );
     expect(second.status).toBe(202);
-    const third = await runner.create(request({ tool: 'generate_image', args: { prompt: 'three' } }));
+    const third = await runner.create(
+      request({ tool: 'generate_image', args: { prompt: 'three' } }),
+    );
     expect(third.status).toBe(202);
-    const fourth = await runner.create(request({ tool: 'generate_image', args: { prompt: 'four' } }));
+    const fourth = await runner.create(
+      request({ tool: 'generate_image', args: { prompt: 'four' } }),
+    );
     expect(fourth.status).toBe(429);
     expect(await errorOf(fourth)).toBe(REMOTE_MEDIA_TEXT.queueFull(2));
     release();
@@ -529,8 +537,12 @@ describe('remote media jobs: the queue and the cancel', () => {
       },
     });
     jobs = runner;
-    const running = await runner.create(request({ tool: 'generate_image', args: { prompt: 'one' } }));
-    const queued = await runner.create(request({ tool: 'generate_image', args: { prompt: 'two' } }));
+    const running = await runner.create(
+      request({ tool: 'generate_image', args: { prompt: 'one' } }),
+    );
+    const queued = await runner.create(
+      request({ tool: 'generate_image', args: { prompt: 'two' } }),
+    );
     expect(queued.status).toBe(202);
     enabled = false;
     runner.applyConfig();

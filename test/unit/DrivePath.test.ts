@@ -54,9 +54,7 @@ describe('the secret matcher stays free of vscode', () => {
     const secretPaths = await import('../../src/tools/secretPaths');
     // Ask the fold to do real work through the matcher, so a fold that came
     // from a VS Code-bound module would have had to load that module.
-    expect(secretPaths.normalizePathForMatch('/n/Apps/Forge/x', 'win32')).toBe(
-      'n:/apps/forge/x',
-    );
+    expect(secretPaths.normalizePathForMatch('/n/Apps/Forge/x', 'win32')).toBe('n:/apps/forge/x');
   });
 
   it('keeps the fold out of the VS Code-bound path module', () => {

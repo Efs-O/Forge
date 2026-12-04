@@ -33,9 +33,7 @@ const nix = { home: '/home/someone', platform: 'linux' as const };
 const runner = { home: HOME, platform: process.platform };
 /** The workspace the owner names in the allow list, in a form every runner calls
  *  absolute — `N:/ws` is a folder called `N:` on Linux and macOS. */
-const WORKSPACE = path
-  .resolve('/ws')
-  .replace(/\\/gu, '/');
+const WORKSPACE = path.resolve('/ws').replace(/\\/gu, '/');
 /** The same folder upper-cased and backslash-spelled, which only a case-insensitive
  *  file system reads as the one file, so it is added on Windows only. */
 const WORKSPACE_FOLDED = WORKSPACE.toUpperCase().replace(/\//gu, '\\');
@@ -344,7 +342,8 @@ describe('permissions.secret_paths_allow is the escape hatch', () => {
 // `.env`, was never marked, and then fetched a new host with no card at all. Two
 // questions, one matcher, and this file pins the difference between them.
 describe('the taint question ignores the allow list', () => {
-  const allow = (paths: string[]): ForgeConfig => testConfig({ permissions: { secret_paths_allow: paths } });
+  const allow = (paths: string[]): ForgeConfig =>
+    testConfig({ permissions: { secret_paths_allow: paths } });
   const card = (raw: string, config: ForgeConfig | undefined) =>
     secretPatternForArgument(raw, config, (value) => value, runner);
   const taint = (raw: string, config: ForgeConfig | undefined) =>

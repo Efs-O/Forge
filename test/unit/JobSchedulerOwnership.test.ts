@@ -148,12 +148,10 @@ describe('wake reconciliation churn (audit A4)', () => {
     const onChange = vi.fn();
     await store.saveJob(makeJob());
     let onFileChange: ((eventType: string, filename: string | Buffer | null) => void) | undefined;
-    watchMock.mockImplementation(
-      ((...args: unknown[]) => {
-        onFileChange = args[1] as typeof onFileChange;
-        return { close: vi.fn() } as unknown as fs.FSWatcher;
-      }) as typeof fs.watch,
-    );
+    watchMock.mockImplementation(((...args: unknown[]) => {
+      onFileChange = args[1] as typeof onFileChange;
+      return { close: vi.fn() } as unknown as fs.FSWatcher;
+    }) as typeof fs.watch);
     vi.useFakeTimers();
     store.watch(onChange);
     expect(onFileChange).toBeDefined();

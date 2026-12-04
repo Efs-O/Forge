@@ -105,9 +105,9 @@ describe('textFromFacts', () => {
     expect(
       textFromFacts(facts({ tag: 'input', type: 'text', textContent: '', placeholder: 'Search' })),
     ).toBe('Search');
-    expect(textFromFacts(facts({ tag: 'input', type: 'submit', textContent: '', value: 'Send' }))).toBe(
-      'Send',
-    );
+    expect(
+      textFromFacts(facts({ tag: 'input', type: 'submit', textContent: '', value: 'Send' })),
+    ).toBe('Send');
     // Whitespace-only text is not a label either.
     expect(textFromFacts(facts({ textContent: '   ', ariaLabel: 'Real' }))).toBe('Real');
   });
@@ -116,7 +116,6 @@ describe('textFromFacts', () => {
     expect(textFromFacts(facts({ textContent: '  padded  ' }))).toBe('padded');
     expect(textFromFacts(facts({ textContent: 'x'.repeat(200) })).length).toBe(80);
   });
-
 });
 
 describe('inputModeFor', () => {
@@ -139,7 +138,17 @@ describe('inputModeFor', () => {
 
   it('refuses buttons, non-text inputs, readonly fields, and disabled fields', () => {
     expect(inputModeFor(facts())).toBe('none');
-    for (const type of ['button', 'submit', 'reset', 'checkbox', 'radio', 'file', 'image', 'color', 'range']) {
+    for (const type of [
+      'button',
+      'submit',
+      'reset',
+      'checkbox',
+      'radio',
+      'file',
+      'image',
+      'color',
+      'range',
+    ]) {
       expect(inputModeFor(facts({ tag: 'input', type }))).toBe('none');
     }
     expect(inputModeFor(facts({ tag: 'input', type: 'text', readOnly: true }))).toBe('none');
@@ -185,7 +194,10 @@ describe('verdictForRecheck', () => {
   });
 
   it('refuses a node whose role or text changed', () => {
-    const changed = verdictForRecheck(live({ facts: facts({ textContent: 'Deleting…' }) }), expected());
+    const changed = verdictForRecheck(
+      live({ facts: facts({ textContent: 'Deleting…' }) }),
+      expected(),
+    );
     expect(changed.ok).toBe(false);
     if (!changed.ok) {
       expect(changed.message).toMatch(/changed/);

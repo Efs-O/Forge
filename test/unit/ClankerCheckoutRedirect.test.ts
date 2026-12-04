@@ -17,7 +17,10 @@ vi.mock('vscode', () => ({
 }));
 
 import type { HostToWebview } from '../../src/sidebar/messageBridge';
-import { ToolApprovalService, type ToolApprovalSink } from '../../src/sidebar/approval/ToolApprovalService';
+import {
+  ToolApprovalService,
+  type ToolApprovalSink,
+} from '../../src/sidebar/approval/ToolApprovalService';
 import { approvalCallOptions } from '../../src/sidebar/approval/approvalCallOptions';
 import type { ToolApprovalCallOptions } from '../../src/sidebar/approval/toolApprovalOutcome';
 import { unattendedConversations } from '../../src/chat/unattendedConversations';
@@ -146,32 +149,30 @@ describe('a Clanker chat redirects a deny-list file checkout instead of carding 
     expect(resolved, command).toEqual([]);
   });
 
-  it.each([
-    'git reset --hard',
-    'git clean -fd',
-    'git push --force',
-    'rm -rf build',
-  ])('still cards %s in the same Clanker chat', async (command) => {
-    const { service, cards, resolved } = harness();
-    service.setClankerMode(CHAT, true);
-    const { metadata, options } = gateFor(command);
-    const pending = service.request(
-      'shell',
-      metadata?.detail ?? command,
-      metadata?.dangerous === true,
-      CHAT,
-      undefined,
-      options,
-    );
-    const card = cards()[0];
-    if (card?.type !== 'confirmRequest') throw new Error(`${command} raised no card`);
-    expect(card.isDangerous, command).toBe(true);
-    expect(card.detail, command).toContain('Matched rule:');
-    expect(cards(), command).toHaveLength(1);
-    expect(resolved, command).toEqual([]);
-    service.cancelConversation(CHAT);
-    await expect(pending).resolves.toBe('declined');
-  });
+  it.each(['git reset --hard', 'git clean -fd', 'git push --force', 'rm -rf build'])(
+    'still cards %s in the same Clanker chat',
+    async (command) => {
+      const { service, cards, resolved } = harness();
+      service.setClankerMode(CHAT, true);
+      const { metadata, options } = gateFor(command);
+      const pending = service.request(
+        'shell',
+        metadata?.detail ?? command,
+        metadata?.dangerous === true,
+        CHAT,
+        undefined,
+        options,
+      );
+      const card = cards()[0];
+      if (card?.type !== 'confirmRequest') throw new Error(`${command} raised no card`);
+      expect(card.isDangerous, command).toBe(true);
+      expect(card.detail, command).toContain('Matched rule:');
+      expect(cards(), command).toHaveLength(1);
+      expect(resolved, command).toEqual([]);
+      service.cancelConversation(CHAT);
+      await expect(pending).resolves.toBe('declined');
+    },
+  );
 
   it('still cards the checkout for a chat that has Clanker off', async () => {
     const { service, cards } = harness();
@@ -206,25 +207,26 @@ describe('a Clanker chat redirects a deny-list file checkout instead of carding 
     }
   });
 
-  it.each([
-    ['git restore --staged src/a.ts', 'not deny-listed'],
-  ])('still allows %s (%s) with no card', async (command) => {
-    const { service, cards } = harness();
-    service.setClankerMode(CHAT, true);
-    const { metadata, options } = gateFor(command);
-    expect(options.gateKind, command).not.toBe('denyList');
-    expect(options.clankerRedirect, command).toBeUndefined();
-    const outcome = await service.request(
-      'shell',
-      metadata?.detail ?? command,
-      metadata?.dangerous === true,
-      CHAT,
-      undefined,
-      options,
-    );
-    expect(outcome).toBe('approved');
-    expect(cards()).toHaveLength(0);
-  });
+  it.each([['git restore --staged src/a.ts', 'not deny-listed']])(
+    'still allows %s (%s) with no card',
+    async (command) => {
+      const { service, cards } = harness();
+      service.setClankerMode(CHAT, true);
+      const { metadata, options } = gateFor(command);
+      expect(options.gateKind, command).not.toBe('denyList');
+      expect(options.clankerRedirect, command).toBeUndefined();
+      const outcome = await service.request(
+        'shell',
+        metadata?.detail ?? command,
+        metadata?.dangerous === true,
+        CHAT,
+        undefined,
+        options,
+      );
+      expect(outcome).toBe('approved');
+      expect(cards()).toHaveLength(0);
+    },
+  );
 
   it('leaves restore_file and edit_file alone under Clanker', async () => {
     const restore = syncApproval(makeRestoreFileTool().approval, { paths: ['src/a.ts'] });

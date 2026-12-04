@@ -156,17 +156,38 @@ describe('userQuietGate', () => {
 describe('canStartNow', () => {
   it('starts when its model is resident and nothing is streaming', () => {
     const pool = fakePool(['qwen'], 1);
-    expect(canStartNow({ jobModel: 'qwen', ownConversationId: null, pool, streamingConversationIds: [] })).toMatchObject({ start: true });
+    expect(
+      canStartNow({
+        jobModel: 'qwen',
+        ownConversationId: null,
+        pool,
+        streamingConversationIds: [],
+      }),
+    ).toMatchObject({ start: true });
   });
 
   it('starts when nothing is loaded', () => {
     const pool = fakePool([], 1);
-    expect(canStartNow({ jobModel: 'qwen', ownConversationId: null, pool, streamingConversationIds: [] })).toMatchObject({ start: true });
+    expect(
+      canStartNow({
+        jobModel: 'qwen',
+        ownConversationId: null,
+        pool,
+        streamingConversationIds: [],
+      }),
+    ).toMatchObject({ start: true });
   });
 
   it('starts when a different model is resident but nothing is streaming', () => {
     const pool = fakePool(['other'], 1);
-    expect(canStartNow({ jobModel: 'qwen', ownConversationId: null, pool, streamingConversationIds: [] })).toMatchObject({ start: true });
+    expect(
+      canStartNow({
+        jobModel: 'qwen',
+        ownConversationId: null,
+        pool,
+        streamingConversationIds: [],
+      }),
+    ).toMatchObject({ start: true });
   });
 
   it('starts with n_parallel 2 and one other chat streaming on the same model (AC8)', () => {
@@ -631,7 +652,11 @@ describe('crash recovery (AC7)', () => {
     const job = baseJob();
     await store.saveJob(job);
     store.patchState('agent-task', {
-      task_run: { started_at: Date.parse('2026-01-01T03:00:00'), conversation_id: 'conv-1', heartbeat_at: null },
+      task_run: {
+        started_at: Date.parse('2026-01-01T03:00:00'),
+        conversation_id: 'conv-1',
+        heartbeat_at: null,
+      },
     });
     const ownerLease = await FileLease.acquire({
       directory: jobsRoot,
@@ -1118,10 +1143,7 @@ describe('AgentTaskRunner', () => {
       })
       .mockResolvedValue({ kind: 'completed', finalText: 'RESULT: ok — reported' });
 
-    await new AgentTaskRunner(makeDeps()).run(
-      { job, state: JobStateSchema.parse({}) },
-      false,
-    );
+    await new AgentTaskRunner(makeDeps()).run({ job, state: JobStateSchema.parse({}) }, false);
 
     const runs = await store.readRuns('agent-task');
     expect(runs).toHaveLength(1);
@@ -1129,10 +1151,7 @@ describe('AgentTaskRunner', () => {
     expect(runs[0]!.summary).toContain('job-weekly-bug-hunt');
     expect(runs[0]!.summary).toContain('ok');
     // The next run starts clean: the refusals were taken, not left behind.
-    await new AgentTaskRunner(makeDeps()).run(
-      { job, state: JobStateSchema.parse({}) },
-      false,
-    );
+    await new AgentTaskRunner(makeDeps()).run({ job, state: JobStateSchema.parse({}) }, false);
     expect((await store.readRuns('agent-task'))[1]!.outcome).toBe('ok');
   });
 
@@ -1153,10 +1172,7 @@ describe('AgentTaskRunner', () => {
         recipientId: 'chat-old',
         error: 'busy',
       });
-      await new AgentTaskRunner(makeDeps()).run(
-        { job, state: JobStateSchema.parse({}) },
-        false,
-      );
+      await new AgentTaskRunner(makeDeps()).run({ job, state: JobStateSchema.parse({}) }, false);
       expect((await store.readRuns('agent-task'))[0]!.outcome).toBe('ok');
     } finally {
       marker.dispose();
@@ -1314,7 +1330,9 @@ describe('AgentTaskRunner', () => {
   });
 
   it('releases a model the job had to load once nothing streams', async () => {
-    const job = baseJob({ action: { kind: 'agent_task', task: 't', report: 'always', model: 'qwen@main' } });
+    const job = baseJob({
+      action: { kind: 'agent_task', task: 't', report: 'always', model: 'qwen@main' },
+    });
     await store.saveJob(job);
     const loaded: string[] = ['q6'];
     pool = fakePool(loaded, 1);
@@ -1335,7 +1353,9 @@ describe('AgentTaskRunner', () => {
   });
 
   it('leaves a model that was already resident when the job started', async () => {
-    const job = baseJob({ action: { kind: 'agent_task', task: 't', report: 'always', model: 'qwen@main' } });
+    const job = baseJob({
+      action: { kind: 'agent_task', task: 't', report: 'always', model: 'qwen@main' },
+    });
     await store.saveJob(job);
     const release = vi.fn(async () => undefined);
     Object.assign(pool, { release });
@@ -1347,7 +1367,9 @@ describe('AgentTaskRunner', () => {
   });
 
   it('defers instead of unloading a managed server another window is holding', async () => {
-    const job = baseJob({ action: { kind: 'agent_task', task: 't', report: 'always', model: 'qwen@main' } });
+    const job = baseJob({
+      action: { kind: 'agent_task', task: 't', report: 'always', model: 'qwen@main' },
+    });
     await store.saveJob(job);
     pool = fakePool(['strata'], 1);
     const hold = {
@@ -1390,7 +1412,9 @@ describe('AgentTaskRunner', () => {
   });
 
   it('defers when a hold turns up between admission and the unload', async () => {
-    const job = baseJob({ action: { kind: 'agent_task', task: 't', report: 'always', model: 'qwen@main' } });
+    const job = baseJob({
+      action: { kind: 'agent_task', task: 't', report: 'always', model: 'qwen@main' },
+    });
     await store.saveJob(job);
     pool = fakePool(['strata'], 1);
     const hold = {
@@ -1418,7 +1442,9 @@ describe('AgentTaskRunner', () => {
   });
 
   it('runs on a managed server another chat is holding: two chats share one server', async () => {
-    const job = baseJob({ action: { kind: 'agent_task', task: 't', report: 'always', model: 'strata' } });
+    const job = baseJob({
+      action: { kind: 'agent_task', task: 't', report: 'always', model: 'strata' },
+    });
     await store.saveJob(job);
     pool = fakePool(['strata'], 1);
     const hold = {
@@ -1440,7 +1466,9 @@ describe('AgentTaskRunner', () => {
   });
 
   it('joins a verified Strata slot without unloading its server from another window', async () => {
-    const job = baseJob({ action: { kind: 'agent_task', task: 't', report: 'always', model: 'strata' } });
+    const job = baseJob({
+      action: { kind: 'agent_task', task: 't', report: 'always', model: 'strata' },
+    });
     await store.saveJob(job);
     pool = fakePool(['other'], 1);
     const originalStatus = host.status;

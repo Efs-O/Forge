@@ -13,7 +13,10 @@ vi.mock('vscode', () => ({
 }));
 
 import type { HostToWebview } from '../../src/sidebar/messageBridge';
-import { ToolApprovalService, type ToolApprovalSink } from '../../src/sidebar/approval/ToolApprovalService';
+import {
+  ToolApprovalService,
+  type ToolApprovalSink,
+} from '../../src/sidebar/approval/ToolApprovalService';
 
 const offer = { keys: ['cross_chat'], label: 'messages to other chats' };
 

@@ -180,9 +180,7 @@ describe('WhisperServerProcess', () => {
       fixtureOptions({ ...lifecycle, idleTimeoutMs: 15, terminateFn }),
     );
     let release: (() => void) | undefined;
-    const active = process.withActivity(
-      () => new Promise<void>((resolve) => (release = resolve)),
-    );
+    const active = process.withActivity(() => new Promise<void>((resolve) => (release = resolve)));
     await vi.waitFor(() => expect(release).toBeTypeOf('function'));
     await new Promise((resolve) => setTimeout(resolve, 25));
     expect(terminateFn).not.toHaveBeenCalled();

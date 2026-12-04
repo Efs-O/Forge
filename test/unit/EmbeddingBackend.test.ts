@@ -18,11 +18,19 @@ const { spawnLlamaServer, killLlamaProcess, waitForHealthy, probeHealthy, probeS
   }));
 
 vi.mock('../../src/backend/llamaProcess', () => ({ spawnLlamaServer, killLlamaProcess }));
-vi.mock('../../src/backend/HealthCheck', () => ({ waitForHealthy, probeHealthy, probeServedModel }));
+vi.mock('../../src/backend/HealthCheck', () => ({
+  waitForHealthy,
+  probeHealthy,
+  probeServedModel,
+}));
 vi.mock('vscode', () => ({
   window: {
     createOutputChannel: () => ({
-      append: vi.fn(), appendLine: vi.fn(), clear: vi.fn(), show: vi.fn(), dispose: vi.fn(),
+      append: vi.fn(),
+      appendLine: vi.fn(),
+      clear: vi.fn(),
+      show: vi.fn(),
+      dispose: vi.fn(),
     }),
   },
 }));
@@ -126,26 +134,30 @@ describe('embeddingModelMatches', () => {
 
 describe('EmbeddingBackend cold-start approval', () => {
   it('warns before starting a configured cold server', () => {
-    const backend = new EmbeddingBackend(makeConfig({
-      embeddings: {
-        enabled: true,
-        model_path: '/models/e.gguf',
-        idle_timeout_ms: 60_000,
-      },
-    }));
+    const backend = new EmbeddingBackend(
+      makeConfig({
+        embeddings: {
+          enabled: true,
+          model_path: '/models/e.gguf',
+          idle_timeout_ms: 60_000,
+        },
+      }),
+    );
 
     expect(backend.startApproval()?.detail).toContain('additional VRAM');
     expect(backend.startApproval()?.detail).toContain('60 seconds');
   });
 
   it('can disable the cold-start warning explicitly', () => {
-    const backend = new EmbeddingBackend(makeConfig({
-      embeddings: {
-        enabled: true,
-        model_path: '/models/e.gguf',
-        confirm_on_start: false,
-      },
-    }));
+    const backend = new EmbeddingBackend(
+      makeConfig({
+        embeddings: {
+          enabled: true,
+          model_path: '/models/e.gguf',
+          confirm_on_start: false,
+        },
+      }),
+    );
 
     expect(backend.startApproval()).toBeUndefined();
   });
@@ -171,7 +183,11 @@ describe('EmbeddingBackend process lifecycle', () => {
     const backend = new EmbeddingBackend(makeConfig());
     await backend.start();
     const updated = makeConfig({
-      embeddings: { enabled: true, model_path: '/models/embeddinggemma-300m.gguf', device: 'CUDA2' },
+      embeddings: {
+        enabled: true,
+        model_path: '/models/embeddinggemma-300m.gguf',
+        device: 'CUDA2',
+      },
     });
 
     backend.applyForgeConfig(updated);
@@ -179,7 +195,7 @@ describe('EmbeddingBackend process lifecycle', () => {
 
     expect(killLlamaProcess).toHaveBeenCalledTimes(1);
     expect(spawnLlamaServer).toHaveBeenCalledTimes(2);
-    expect((spawnLlamaServer.mock.calls[1]?.[1] as string[])).toContain('CUDA2');
+    expect(spawnLlamaServer.mock.calls[1]?.[1] as string[]).toContain('CUDA2');
     await backend.stop();
   });
 
@@ -203,8 +219,13 @@ describe('EmbeddingBackend process lifecycle', () => {
     const child = spawnLlamaServer.mock.results[0]?.value as ChildProcess;
     child.emit('exit', 137, 'SIGKILL');
 
-    await expect(backend.withActivity(async () => { throw new TypeError('fetch failed'); }))
-      .rejects.toThrow(/embedding server exited.*restart automatically on the next semantic search.*fetch failed/i);
+    await expect(
+      backend.withActivity(async () => {
+        throw new TypeError('fetch failed');
+      }),
+    ).rejects.toThrow(
+      /embedding server exited.*restart automatically on the next semantic search.*fetch failed/i,
+    );
     await backend.stop();
   });
 });

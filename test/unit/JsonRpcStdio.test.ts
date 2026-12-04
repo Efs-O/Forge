@@ -10,17 +10,13 @@ describe('JsonRpcPending', () => {
     });
     const id = pending.open('thread/read', () => undefined, reject);
 
-    routeJsonRpcLine(
-      '{"id":1,"error":{"code":-32600,"message":"x"}}',
-      pending,
-      {
-        onRequest: () => undefined,
-        onNotification: () => undefined,
-        onProtocolError: (message) => {
-          throw new Error(message);
-        },
+    routeJsonRpcLine('{"id":1,"error":{"code":-32600,"message":"x"}}', pending, {
+      onRequest: () => undefined,
+      onNotification: () => undefined,
+      onProtocolError: (message) => {
+        throw new Error(message);
       },
-    );
+    });
 
     const failure = await response.catch((error: Error) => error);
     expect(id).toBe(1);

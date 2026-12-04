@@ -122,11 +122,12 @@ describe('jobsFetch (D5 host gate)', () => {
   });
 
   it('sends If-None-Match when an ETag is cached, and a 304 returns its body', async () => {
-    const cache = new Map([[
-      'https://api.github.com/repo',
-      { etag: 'W/"abc"', body: 'cached body' },
-    ]]);
-    (globalThis.fetch as ReturnType<typeof vi.fn>).mockResolvedValue(new Response(null, { status: 304 }));
+    const cache = new Map([
+      ['https://api.github.com/repo', { etag: 'W/"abc"', body: 'cached body' }],
+    ]);
+    (globalThis.fetch as ReturnType<typeof vi.fn>).mockResolvedValue(
+      new Response(null, { status: 304 }),
+    );
     const result = await jobsFetch('https://api.github.com/repo', {
       allowedHosts: ['api.github.com'],
       etagCache: cache,
@@ -162,15 +163,32 @@ describe('jobsFetch (D5 host gate)', () => {
       allowedHosts: ['api.github.com'],
     };
 
-    const first = await githubReleaseCheck({ kind: 'github_release', repo: 'mw00/project-maya', channel: 'latest' }, last, ctx);
+    const first = await githubReleaseCheck(
+      { kind: 'github_release', repo: 'mw00/project-maya', channel: 'latest' },
+      last,
+      ctx,
+    );
     expect(first).toEqual({
-      observation: JSON.stringify({ tag: 'v1.1.60', published_at: '2026-11-12', assets: [], body: '' }),
+      observation: JSON.stringify({
+        tag: 'v1.1.60',
+        published_at: '2026-11-12',
+        assets: [],
+        body: '',
+      }),
       changed: true,
       summary: 'latest release is v1.1.60',
     });
-    const second = await githubReleaseCheck({ kind: 'github_release', repo: 'mw00/project-maya', channel: 'latest' }, last, ctx);
+    const second = await githubReleaseCheck(
+      { kind: 'github_release', repo: 'mw00/project-maya', channel: 'latest' },
+      last,
+      ctx,
+    );
     expect(second).toEqual(first);
-    const third = await githubReleaseCheck({ kind: 'github_release', repo: 'mw00/project-maya', channel: 'latest' }, first.observation, ctx);
+    const third = await githubReleaseCheck(
+      { kind: 'github_release', repo: 'mw00/project-maya', channel: 'latest' },
+      first.observation,
+      ctx,
+    );
     expect(third).toEqual({ ...first, changed: false });
     expect((globalThis.fetch as ReturnType<typeof vi.fn>).mock.calls[1]?.[1]).toMatchObject({
       headers: expect.objectContaining({ 'If-None-Match': '"e1"' }),
@@ -183,7 +201,10 @@ describe('jobsFetch (D5 host gate)', () => {
     (globalThis.fetch as ReturnType<typeof vi.fn>)
       .mockResolvedValueOnce(new Response(null, { status: 304 }))
       .mockResolvedValueOnce(okResponse('fresh body', '"fresh"'));
-    const result = await jobsFetch(url, { allowedHosts: ['api.github.com'], etagCache: cache as unknown as NonNullable<Parameters<typeof jobsFetch>[1]['etagCache']> });
+    const result = await jobsFetch(url, {
+      allowedHosts: ['api.github.com'],
+      etagCache: cache as unknown as NonNullable<Parameters<typeof jobsFetch>[1]['etagCache']>,
+    });
     expect(result).toEqual({ body: 'fresh body', etag: '"fresh"' });
     expect((globalThis.fetch as ReturnType<typeof vi.fn>).mock.calls[1]?.[1]).toMatchObject({
       headers: expect.not.objectContaining({ 'If-None-Match': expect.anything() }),
@@ -206,7 +227,10 @@ describe('jobsFetch (D5 host gate)', () => {
     (globalThis.fetch as ReturnType<typeof vi.fn>).mockResolvedValueOnce(
       okResponse('fresh body', '"fresh"'),
     );
-    const result = await jobsFetch(urlFor(0), { allowedHosts: ['api.github.com'], etagCache: cache as unknown as NonNullable<Parameters<typeof jobsFetch>[1]['etagCache']> });
+    const result = await jobsFetch(urlFor(0), {
+      allowedHosts: ['api.github.com'],
+      etagCache: cache as unknown as NonNullable<Parameters<typeof jobsFetch>[1]['etagCache']>,
+    });
     expect(result).toEqual({ body: 'fresh body', etag: '"fresh"' });
     const headers = (
       (globalThis.fetch as ReturnType<typeof vi.fn>).mock.calls.at(-1)?.[1] as {
@@ -270,7 +294,9 @@ describe('jobsDownloadBinary (D5 redirect re-gate + byte cap)', () => {
       )
       .mockResolvedValueOnce(bodyResponse(new TextEncoder().encode('x')));
     await expect(
-      jobsDownloadBinary('https://api.github.com/a.zip', dest, { allowedHosts: ['api.github.com'] }),
+      jobsDownloadBinary('https://api.github.com/a.zip', dest, {
+        allowedHosts: ['api.github.com'],
+      }),
     ).rejects.toThrow(JobsFetchRefusedError);
     // The second hop was never fetched.
     expect(globalThis.fetch).toHaveBeenCalledTimes(1);

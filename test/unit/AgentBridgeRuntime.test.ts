@@ -1,6 +1,9 @@
 import { randomUUID } from 'crypto';
 import { describe, expect, it, vi } from 'vitest';
-import type { AskAgentContext, AskAgentServiceOptions } from '../../src/agentMesh/links/askAgentService';
+import type {
+  AskAgentContext,
+  AskAgentServiceOptions,
+} from '../../src/agentMesh/links/askAgentService';
 import type { ForgeConfig } from '../../src/config/types';
 import { AgentBridgeConfigSchema } from '../../src/config/agentBridgeSchema';
 import {
@@ -105,7 +108,10 @@ describe('bridge adapters preserve actual native/CLI authority and startup seams
     await expect(
       runtime.preflight({ ...f.request, conversation_id: randomUUID() }),
     ).rejects.toThrow('bridge-owned');
-    f.native.send = vi.fn<BridgeNativeHooks['send']>(async () => ({ kind: 'failed', error: 'Multi is serving another chat' }));
+    f.native.send = vi.fn<BridgeNativeHooks['send']>(async () => ({
+      kind: 'failed',
+      error: 'Multi is serving another chat',
+    }));
     expect((await runtime.execute(f.record, f.execution)).outcome).toBe('failed');
     expect(f.execution.admission).not.toHaveBeenCalled();
     expect(f.native.recordFailure).toHaveBeenCalledWith(

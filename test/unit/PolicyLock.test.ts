@@ -69,9 +69,10 @@ const LOCKED_LISTING =
   '\nSuccessfully processed 1 files; Failed processing 0 files\n';
 
 /** A runner that records what was asked and answers as the real tool would. */
-function fakeRunner(
-  answers: Record<string, { status: number; stdout: string; stderr: string }>,
-): { run: LockCommandRunner; asked: Array<{ program: string; args: string[] }> } {
+function fakeRunner(answers: Record<string, { status: number; stdout: string; stderr: string }>): {
+  run: LockCommandRunner;
+  asked: Array<{ program: string; args: string[] }>;
+} {
   const asked: Array<{ program: string; args: string[] }> = [];
   return {
     asked,
@@ -170,25 +171,22 @@ describe('the Windows lock command', () => {
     expect(call?.args).toEqual([filePath, '/reset']);
   });
 
-  it.runIf(process.platform === 'win32')(
-    'says what icacls said, when it refuses',
-    () => {
-      const filePath = mkFile();
-      const fake = fakeRunner({
-        whoami: answers.whoami,
-        icacls: { status: 9, stdout: '', stderr: 'Access is denied.\n' },
-      });
-      try {
-        lockPolicyFile(filePath, { run: fake.run });
-        throw new Error('expected lockPolicyFile to throw');
-      } catch (err) {
-        const message = (err as Error).message;
-        expect(message).toContain('refused to lock');
-        expect(message).toContain('Access is denied.');
-        expect(message).toContain(filePath);
-      }
-    },
-  );
+  it.runIf(process.platform === 'win32')('says what icacls said, when it refuses', () => {
+    const filePath = mkFile();
+    const fake = fakeRunner({
+      whoami: answers.whoami,
+      icacls: { status: 9, stdout: '', stderr: 'Access is denied.\n' },
+    });
+    try {
+      lockPolicyFile(filePath, { run: fake.run });
+      throw new Error('expected lockPolicyFile to throw');
+    } catch (err) {
+      const message = (err as Error).message;
+      expect(message).toContain('refused to lock');
+      expect(message).toContain('Access is denied.');
+      expect(message).toContain(filePath);
+    }
+  });
 
   it.runIf(process.platform === 'win32')(
     'refuses to guess an account when it cannot ask who this is',

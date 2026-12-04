@@ -82,7 +82,7 @@ function harness(
   } as unknown as RemoteChannel;
   const drafts = new PendingVoiceDraft();
   const bridge = new RemoteVoiceBridge({
-      normalize: passthroughNormalize,
+    normalize: passthroughNormalize,
     channel,
     runner: new FakeWhisperRunner(),
     audit: new VoiceAuditLog({ write: (row) => rows.push(row) }),
@@ -127,7 +127,11 @@ describe('RemoteVoiceBridge gates', () => {
   it('rejects an oversize note after download and audits it', async () => {
     const { bridge, rows } = harness({ maxBytes: 1024 }, 4096);
     const result = await bridge.handle(voiceEvent());
-    expect(result).toEqual({ kind: 'rejected', reason: 'voice note is too large', ephemeral: true });
+    expect(result).toEqual({
+      kind: 'rejected',
+      reason: 'voice note is too large',
+      ephemeral: true,
+    });
     const rejected = rows.find((row) => row.type === 'voice_ingress_rejected');
     expect(rejected).toBeDefined();
     expect(rejected?.type === 'voice_ingress_rejected' && rejected.reason).toBe('oversize');

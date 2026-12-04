@@ -12,13 +12,16 @@ const strataModel: ModelConfig = {
 };
 
 function status(inFlight: number, capacity = 2, model = 'iq2_xs'): Response {
-  return new Response(JSON.stringify({
-    service: 'strata',
-    model,
-    loaded: true,
-    concurrency: { serving: capacity },
-    activity: { in_flight: inFlight },
-  }), { status: 200 });
+  return new Response(
+    JSON.stringify({
+      service: 'strata',
+      model,
+      loaded: true,
+      concurrency: { serving: capacity },
+      activity: { in_flight: inFlight },
+    }),
+    { status: 200 },
+  );
 }
 
 function settleWarning(): Promise<void> {
@@ -57,7 +60,10 @@ describe('Strata busy turn warning', () => {
   });
 
   it('counts other conversations streaming in this window when status is lower', async () => {
-    const { post } = run(vi.fn(async () => status(0)), new Set(['current', 'other-a', 'other-b']));
+    const { post } = run(
+      vi.fn(async () => status(0)),
+      new Set(['current', 'other-a', 'other-b']),
+    );
     await vi.waitFor(() => expect(post).toHaveBeenCalledOnce());
     expect(post.mock.calls[0]![0]).toMatchObject({
       type: 'notice',
@@ -67,21 +73,32 @@ describe('Strata busy turn warning', () => {
 
   it('does not fetch for a model without the managed Strata unload path', async () => {
     const nonStrata = { ...strataModel, unload_path: undefined };
-    const { fetch, post } = run(vi.fn(async () => status(2)), new Set(), nonStrata);
+    const { fetch, post } = run(
+      vi.fn(async () => status(2)),
+      new Set(),
+      nonStrata,
+    );
     expect(fetch).not.toHaveBeenCalled();
     expect(post).not.toHaveBeenCalled();
   });
 
   it('does not fetch status from a remote managed endpoint', async () => {
     const remoteModel = { ...strataModel, endpoint: 'https://models.example.test' };
-    const { fetch, post } = run(vi.fn(async () => status(2)), new Set(), remoteModel);
+    const { fetch, post } = run(
+      vi.fn(async () => status(2)),
+      new Set(),
+      remoteModel,
+    );
     expect(fetch).not.toHaveBeenCalled();
     expect(post).not.toHaveBeenCalled();
   });
 
   it.each([
     ['rejects', vi.fn<typeof fetch>().mockRejectedValue(new Error('offline'))],
-    ['times out', vi.fn<typeof fetch>().mockRejectedValue(new DOMException('timeout', 'TimeoutError'))],
+    [
+      'times out',
+      vi.fn<typeof fetch>().mockRejectedValue(new DOMException('timeout', 'TimeoutError')),
+    ],
     ['reports a different model', vi.fn(async () => status(2, 2, 'other-model'))],
     ['returns an invalid schema', vi.fn(async () => new Response('{}', { status: 200 }))],
   ])('continues without a notice when the status read %s', async (_case, fetchImpl) => {

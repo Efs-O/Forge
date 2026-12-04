@@ -19,7 +19,12 @@ describe('git_read blame ranges', () => {
   it('advertises positive, 1-based bounds on both public and internal schemas', () => {
     for (const tool of [makeGitBlameTool(), makeGitReadTool()]) {
       const props = tool.definition.function.parameters.properties;
-      if (typeof props !== 'object' || props === null || !('start_line' in props) || !('end_line' in props))
+      if (
+        typeof props !== 'object' ||
+        props === null ||
+        !('start_line' in props) ||
+        !('end_line' in props)
+      )
         throw new Error('Expected line range schema');
       expect(props.start_line).toMatchObject({ type: 'integer', minimum: 1 });
       expect(props.end_line).toMatchObject({ type: 'integer', minimum: 1 });

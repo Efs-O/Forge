@@ -32,7 +32,9 @@ const messages: ChatMessage[] = [
   { role: 'user', content: 'Implement the approved fix.' },
 ];
 
-function input(runPrompt: (text: string, id: string, options: PromptRunOptions) => Promise<string>) {
+function input(
+  runPrompt: (text: string, id: string, options: PromptRunOptions) => Promise<string>,
+) {
   return {
     messages,
     currentLocalTime: 'test local time',
@@ -105,9 +107,11 @@ describe('salvaging a summary the output cap ended', () => {
   });
 
   it('does not salvage a cut with any other finish reason', async () => {
-    const runPrompt = vi.fn(async (_t: string, _i: string, _o: PromptRunOptions): Promise<string> => {
-      throw new PromptIncompleteError(null, cutOff);
-    });
+    const runPrompt = vi.fn(
+      async (_t: string, _i: string, _o: PromptRunOptions): Promise<string> => {
+        throw new PromptIncompleteError(null, cutOff);
+      },
+    );
     await expect(summarizeCompaction(input(runPrompt))).rejects.toBeInstanceOf(
       PromptIncompleteError,
     );

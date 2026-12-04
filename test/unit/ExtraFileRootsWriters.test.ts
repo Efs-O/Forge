@@ -35,7 +35,11 @@ describe('every file-writing tool honours extra_file_roots', () => {
     const file = path.join(extra, 'note.txt');
     await makeWriteFileTool(roots).handler({ file_path: file, content: 'alpha\n' });
     await makeWriteFileTool(roots).handler({ file_path: file, content: 'beta\n', mode: 'append' });
-    await makeEditFileTool(roots).handler({ file_path: file, old_string: 'alpha', new_string: 'first' });
+    await makeEditFileTool(roots).handler({
+      file_path: file,
+      old_string: 'alpha',
+      new_string: 'first',
+    });
     await makeApplyLineEditsTool(roots).handler({
       path: file,
       operations: [
@@ -75,7 +79,11 @@ describe('every file-writing tool honours extra_file_roots', () => {
     const file = path.join(extra, 'single-edit.txt');
     fs.writeFileSync(file, 'before');
     await expect(
-      makeEditFileTool(roots).handler({ file_path: file, old_string: 'before', new_string: 'after' }),
+      makeEditFileTool(roots).handler({
+        file_path: file,
+        old_string: 'before',
+        new_string: 'after',
+      }),
     ).resolves.toBe('Replaced in ' + file);
   });
 
@@ -117,8 +125,8 @@ describe('every file-writing tool honours extra_file_roots', () => {
   it('names one target, so a call with no path fails instead of guessing', async () => {
     const tool = makeDeleteFileTool(roots);
     await expect(tool.handler({})).rejects.toThrow(/path/i);
-    await expect(
-      tool.handler({ path: path.join(root, 'gone-1.txt') }),
-    ).rejects.toThrow(/Missing: .*gone-1\.txt/);
+    await expect(tool.handler({ path: path.join(root, 'gone-1.txt') })).rejects.toThrow(
+      /Missing: .*gone-1\.txt/,
+    );
   });
 });

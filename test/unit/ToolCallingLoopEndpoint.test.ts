@@ -125,9 +125,7 @@ describe('runToolCallingLoop endpoint resolution', () => {
     await runToolCallingLoop({
       ...options(async () => 'http://127.0.0.1:8080'),
       messages,
-      getToolDefinitions: () => [
-        { type: 'function', function: { name: 'read_file' } },
-      ] as never,
+      getToolDefinitions: () => [{ type: 'function', function: { name: 'read_file' } }] as never,
       dispatchToolCalls: async (calls: ToolCall[], msgs: ChatMessage[]) => {
         for (const call of calls) {
           msgs.push({ role: 'tool', content: 'same', tool_call_id: call.id, name: 'read_file' });

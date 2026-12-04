@@ -163,25 +163,33 @@ describe('ActivityGroup', () => {
       {
         kind: 'step',
         step: {
-          attempts: [{
-            tools: [tool('failed-call', {
-              toolName: 'edit_file',
-              toolTarget: 'src/a.ts',
-              toolIsError: true,
-            })],
-          }],
+          attempts: [
+            {
+              tools: [
+                tool('failed-call', {
+                  toolName: 'edit_file',
+                  toolTarget: 'src/a.ts',
+                  toolIsError: true,
+                }),
+              ],
+            },
+          ],
           diffs: [],
         },
       },
       {
         kind: 'step',
         step: {
-          attempts: [{
-            tools: [tool('successful-retry', {
-              toolName: 'edit_file',
-              toolTarget: 'src/a.ts',
-            })],
-          }],
+          attempts: [
+            {
+              tools: [
+                tool('successful-retry', {
+                  toolName: 'edit_file',
+                  toolTarget: 'src/a.ts',
+                }),
+              ],
+            },
+          ],
           diffs: [],
         },
       },
@@ -199,12 +207,16 @@ describe('ActivityGroup', () => {
     const items: ActivityGroupItem[] = Array.from({ length: 40 }, (_, index) => ({
       kind: 'step',
       step: {
-        attempts: [{
-          tools: [tool(`tail-call-${index}`, {
-            toolName: 'read_file',
-            toolTarget: `src/${index}.ts`,
-          })],
-        }],
+        attempts: [
+          {
+            tools: [
+              tool(`tail-call-${index}`, {
+                toolName: 'read_file',
+                toolTarget: `src/${index}.ts`,
+              }),
+            ],
+          },
+        ],
         diffs: [],
       },
     }));
@@ -220,14 +232,18 @@ describe('ActivityGroup', () => {
     const items: ActivityGroupItem[] = Array.from({ length: 40 }, (_, index) => ({
       kind: 'step',
       step: {
-        attempts: [{
-          tools: [tool(`call-${index}`, {
-            toolName: 'read_file',
-            toolTarget: `src/${index}.ts`,
-            toolResultTotal: index === 20 ? undefined : 1,
-            ...(index === 20 ? { toolIsError: true } : {}),
-          })],
-        }],
+        attempts: [
+          {
+            tools: [
+              tool(`call-${index}`, {
+                toolName: 'read_file',
+                toolTarget: `src/${index}.ts`,
+                toolResultTotal: index === 20 ? undefined : 1,
+                ...(index === 20 ? { toolIsError: true } : {}),
+              }),
+            ],
+          },
+        ],
         diffs: [],
       },
     }));
@@ -427,10 +443,7 @@ describe('ActivityGroup', () => {
       },
     });
     render(
-      [
-        recovered(1),
-        { kind: 'step', step: { attempts: [{ tools: [tool('x')] }], diffs: [] } },
-      ],
+      [recovered(1), { kind: 'step', step: { attempts: [{ tools: [tool('x')] }], diffs: [] } }],
       false,
     );
     expect(container.querySelector('.activity-group-retry')?.textContent).toBe('[1 retry]');

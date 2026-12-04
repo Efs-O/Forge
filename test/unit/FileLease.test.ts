@@ -121,11 +121,7 @@ describe('FileLease.isHeld', () => {
   });
 
   /** A lease record as `acquire` would have written it, at a chosen heartbeat. */
-  async function writeLease(
-    filePath: string,
-    heartbeatAt: number,
-    key = 'shared',
-  ): Promise<void> {
+  async function writeLease(filePath: string, heartbeatAt: number, key = 'shared'): Promise<void> {
     await fs.writeFile(
       filePath,
       JSON.stringify({
@@ -227,7 +223,11 @@ describe('FileLease.isHeld', () => {
    */
   it('a key with a colon in it is the same file acquire would use', async () => {
     directory = await fs.mkdtemp(path.join(os.tmpdir(), 'forge-lease-held-'));
-    await writeLease(path.join(directory, 'jobs_scheduler.lease.json'), Date.now(), 'jobs:scheduler');
+    await writeLease(
+      path.join(directory, 'jobs_scheduler.lease.json'),
+      Date.now(),
+      'jobs:scheduler',
+    );
     expect(await FileLease.isHeld({ directory, key: 'jobs:scheduler' })).toBe(true);
     expect(await FileLease.isHeld({ directory, key: 'jobs_scheduler' })).toBe(true);
     expect(await FileLease.isHeld({ directory, key: 'jobs' })).toBe(false);

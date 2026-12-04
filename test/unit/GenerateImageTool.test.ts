@@ -218,7 +218,11 @@ describe('generate_image', () => {
       }),
     );
     expect(delivered).toEqual([
-      { conversationId: 'c1', text: '🖼 grok-imagine (paid openai API): a red fox', imagePath: saved },
+      {
+        conversationId: 'c1',
+        text: '🖼 grok-imagine (paid openai API): a red fox',
+        imagePath: saved,
+      },
     ]);
     expect(result).toContain('This was a paid openai API call, billed per image.');
     expect(result).toContain('art/fox.jpg');
@@ -313,7 +317,8 @@ describe('generateCloudImage', () => {
   const firstBackend = backends[0];
   const secondBackend = backends[1];
   if (!firstBackend || firstBackend.provider === 'sdcpp') throw new Error('expected cloud backend');
-  if (!secondBackend || secondBackend.provider === 'sdcpp') throw new Error('expected cloud backend');
+  if (!secondBackend || secondBackend.provider === 'sdcpp')
+    throw new Error('expected cloud backend');
   const cloud = firstBackend;
   const custom = secondBackend;
 
@@ -445,9 +450,7 @@ describe('generateCloudImage', () => {
       new Response('bad credentials', { status: 401 })) as unknown as typeof fetch;
     await expect(
       generateCloudImage({ backend: cloud, prompt: 'fox', secrets, fetchImpl }),
-    ).rejects.toThrow(
-      /Set the key with "Forge: Set Cloud Provider Token" \(key: image-key\)/,
-    );
+    ).rejects.toThrow(/Set the key with "Forge: Set Cloud Provider Token" \(key: image-key\)/);
   });
 
   it('refuses bytes that are not an image, and a non-https image URL', async () => {
@@ -584,7 +587,9 @@ describe('generate_image with an sdcpp backend', () => {
     expect(syncApproval(tool, { prompt: 'a fox', backend: 'grok-imagine' })).toMatchObject({
       dangerous: true,
     });
-    expect(syncApproval(tool, { prompt: 'a fox', backend: 'grok-imagine' })?.cardTextOnly).toBe(false);
+    expect(syncApproval(tool, { prompt: 'a fox', backend: 'grok-imagine' })?.cardTextOnly).toBe(
+      false,
+    );
     expect(startApproval).toHaveBeenCalled();
   });
 

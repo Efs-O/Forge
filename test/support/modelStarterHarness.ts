@@ -212,9 +212,7 @@ export async function startStarter(
   port: number;
   close: () => void;
 }> {
-  const leases = new ModelStarterLeases(
-    () => (config.model_starter?.lease_ttl_s ?? 600) * 1000,
-  );
+  const leases = new ModelStarterLeases(() => (config.model_starter?.lease_ttl_s ?? 600) * 1000);
   const ctx = makeLifecycleContext(config, pool);
   const controlServer = { lifecycleContext: () => ctx } as unknown as ControlServer;
   const starter = new ModelStarterServer({
@@ -307,8 +305,7 @@ export function starterPost(
 }
 
 /** Cast helper for tests that need the concrete pool type. */
-export const asBackendPool = (pool: FakeStarterPool): BackendPool =>
-  pool as unknown as BackendPool;
+export const asBackendPool = (pool: FakeStarterPool): BackendPool => pool as unknown as BackendPool;
 
 export const addressInfoOf = (server: http.Server): AddressInfo | null => {
   const address = server.address();
@@ -318,10 +315,7 @@ export const addressInfoOf = (server: http.Server): AddressInfo | null => {
 /** Wait until `check` says true, polling every 5 ms. How a test reads an event
  *  that arrives asynchronously — a desktop aborting a stream it no longer has a
  *  client for — without depending on how fast this machine is. */
-export async function waitForCondition(
-  check: () => boolean,
-  timeoutMs = 2_000,
-): Promise<boolean> {
+export async function waitForCondition(check: () => boolean, timeoutMs = 2_000): Promise<boolean> {
   for (let elapsed = 0; elapsed < timeoutMs; elapsed += 5) {
     if (check()) return true;
     await new Promise((resolve) => setTimeout(resolve, 5));
@@ -487,7 +481,9 @@ export async function startPassThroughStarter(): Promise<{
   config.llama_server = { port: slot.port };
   config.max_simultaneous_models = 1;
   config.models = config.models.map((model) =>
-    model.name === 'strata-iq3s' ? { ...model, endpoint: `http://127.0.0.1:${external.port}` } : model,
+    model.name === 'strata-iq3s'
+      ? { ...model, endpoint: `http://127.0.0.1:${external.port}` }
+      : model,
   );
   const pool = new FakeStarterPool([slot.port]);
   pool.loaded.set('gemma-iq3s', slot.port);

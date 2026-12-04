@@ -8,7 +8,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import { ElapsedTimeNote } from '../../src/agent/elapsedTimeNote';
 import { runCompactionWithPolicy } from '../../src/sidebar/compaction/compactionAttemptPolicy';
-import type { CompactionDeps, CompactionOutcome } from '../../src/sidebar/compaction/CompactionService';
+import type {
+  CompactionDeps,
+  CompactionOutcome,
+} from '../../src/sidebar/compaction/CompactionService';
 import type { ConversationRuntime } from '../../src/sidebar/conversation/sessionTypes';
 import { ForgeConfigSchema } from '../../src/config/schema';
 
@@ -245,10 +248,7 @@ describe('the compaction commit point', () => {
   const conv = { id: 'c1', messages: [] } as unknown as ConversationRuntime;
   const depsFor = (onCompacted: (conversationId: string) => void): CompactionDeps =>
     ({ getConversation: () => conv, onCompacted }) as unknown as CompactionDeps;
-  const run = (
-    deps: CompactionDeps,
-    outcome: CompactionOutcome,
-  ): Promise<CompactionOutcome> =>
+  const run = (deps: CompactionDeps, outcome: CompactionOutcome): Promise<CompactionOutcome> =>
     runCompactionWithPolicy(deps, 'c1', { auto: false }, async () => outcome);
 
   it('re-arms the clock when a compaction commits', async () => {

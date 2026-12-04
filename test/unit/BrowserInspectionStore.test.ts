@@ -68,9 +68,7 @@ function livePage(scenarios: Array<{ raw: unknown; nodes?: ReturnType<typeof fak
       published.push(key);
       pageStore.delete(key);
       call++;
-      const properties = new Map(
-        nodes.map((node, i) => [String(i), { asElement: () => node }]),
-      );
+      const properties = new Map(nodes.map((node, i) => [String(i), { asElement: () => node }]));
       return Promise.resolve({
         getProperties: () => Promise.resolve(properties),
         dispose: () => Promise.resolve(),
@@ -112,7 +110,11 @@ describe('InspectionStore page-result contract', () => {
     const page = {
       url: () => 'https://example.test/',
       evaluate: () => Promise.reject(new Error('SecurityError: blocked')),
-      evaluateHandle: () => Promise.resolve({ getProperties: () => Promise.resolve(new Map()), dispose: () => Promise.resolve() }),
+      evaluateHandle: () =>
+        Promise.resolve({
+          getProperties: () => Promise.resolve(new Map()),
+          dispose: () => Promise.resolve(),
+        }),
     };
     await expect(store.capture(page as unknown as Page, 50)).rejects.toThrow(
       /browser_inspect: SecurityError: blocked/,
@@ -140,7 +142,7 @@ describe('InspectionStore page-result contract', () => {
 });
 
 describe('InspectionStore handle lifecycle', () => {
-  it('disposes the previous snapshot\'s handles when a new inspect replaces it', async () => {
+  it("disposes the previous snapshot's handles when a new inspect replaces it", async () => {
     const store = new InspectionStore();
     const first = [fakeHandle({}), fakeHandle({})];
     const second = [fakeHandle({})];

@@ -121,7 +121,9 @@ interface RigOptions {
 
 function rig(options: RigOptions = {}) {
   const config = options.config ?? localConfig();
-  const job = vi.fn(options.job ?? (async (request: SdcppImageJobRequest) => jobResult(request.seed)));
+  const job = vi.fn(
+    options.job ?? (async (request: SdcppImageJobRequest) => jobResult(request.seed)),
+  );
   const generateLocal = vi.fn(async (request: SdcppImageRequest & { seed?: () => number }) => ({
     bytes: PNG,
     mime: 'image/png',

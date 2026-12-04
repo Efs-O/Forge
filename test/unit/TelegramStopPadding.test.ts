@@ -6,7 +6,9 @@ const BLANK = '⠀';
 describe('widenForStopButton', () => {
   it('leaves text alone when the message carries no Stop', () => {
     expect(widenForStopButton('Forge: completed.')).toBe('Forge: completed.');
-    expect(widenForStopButton('Forge: completed.', { stopButton: false })).toBe('Forge: completed.');
+    expect(widenForStopButton('Forge: completed.', { stopButton: false })).toBe(
+      'Forge: completed.',
+    );
   });
 
   it('pads the last line with Braille blanks to 38 code points', () => {

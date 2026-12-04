@@ -31,7 +31,12 @@ vi.mock('vscode', () => {
       // The real call answers with `/` separators for a file inside the
       // workspace and with the absolute path for one outside it.
       asRelativePath: (value: string) =>
-        value.startsWith(ws + p.sep) ? value.slice(ws.length + 1).split(p.sep).join('/') : value,
+        value.startsWith(ws + p.sep)
+          ? value
+              .slice(ws.length + 1)
+              .split(p.sep)
+              .join('/')
+          : value,
       getConfiguration: () => ({ get: () => false }),
     },
     window: {
@@ -195,8 +200,7 @@ describe('the file-change reminder', () => {
   });
 
   it('names the first five and counts the rest', async () => {
-    for (const name of ['f1.ts', 'f2.ts', 'f3.ts', 'f4.ts', 'f5.ts', 'f6.ts'])
-      workspaceFile(name);
+    for (const name of ['f1.ts', 'f2.ts', 'f3.ts', 'f4.ts', 'f5.ts', 'f6.ts']) workspaceFile(name);
     readCall({
       reads: ['f1.ts', 'f2.ts', 'f3.ts', 'f4.ts', 'f5.ts', 'f6.ts'].map((pathName) => ({
         path: pathName,
@@ -441,7 +445,11 @@ describe('the dispatch wiring', () => {
   const allowed = new Set<ToolPermission>(['read', 'write']);
 
   function makeToolCall(name: string, args: Record<string, unknown>): ToolCall {
-    return { id: `call-${name}`, type: 'function', function: { name, arguments: JSON.stringify(args) } };
+    return {
+      id: `call-${name}`,
+      type: 'function',
+      function: { name, arguments: JSON.stringify(args) },
+    };
   }
 
   function makeDispatch(registry: ToolRegistry): ToolDispatch {

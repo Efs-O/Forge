@@ -90,9 +90,7 @@ describe('CLIENT_SCRIPT usage block', () => {
     expect(usage).toContain(
       'forge.sh reload <your-name> --to <conversationId> [--force] [--reopen-claude <sessionId>]',
     );
-    expect(
-      usageLines(CLIENT_SCRIPT).find((line) => line.includes('forge.sh reload')),
-    ).toBe(
+    expect(usageLines(CLIENT_SCRIPT).find((line) => line.includes('forge.sh reload'))).toBe(
       '#   forge.sh reload <your-name> --to <conversationId> [--force] [--reopen-claude <sessionId>]  reload the window holding that chat; --force allows a running turn to be cut off; --reopen-claude reopens an idle Claude Code session',
     );
     expect(BUS_README).toContain('say <name> --to-running');
@@ -125,7 +123,10 @@ describe('CLIENT_SCRIPT usage block', () => {
 
 describe('forge.sh source usage block', () => {
   it('resolves --folder and refuses it unless --new is set', () => {
-    const source = fs.readFileSync(path.resolve(process.cwd(), 'src/agentMesh/bus/forge.sh'), 'utf8');
+    const source = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/agentMesh/bus/forge.sh'),
+      'utf8',
+    );
     expect(source).toContain('forge.sh: --folder requires --new');
     expect(source).toContain('cygpath -w');
     expect(source).toContain('cd "$WORK_FOLDER" 2>/dev/null && pwd -P');
@@ -134,7 +135,10 @@ describe('forge.sh source usage block', () => {
 
   it('percent-encodes --model so a name with a space, &, # and + reaches the endpoint intact', (ctx) => {
     if (!TEST_BASH) return ctx.skip();
-    const source = fs.readFileSync(path.resolve(process.cwd(), 'src/agentMesh/bus/forge.sh'), 'utf8');
+    const source = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/agentMesh/bus/forge.sh'),
+      'utf8',
+    );
     expect(source).toContain('QUERY="$QUERY&model=$(urlencode "$MODEL")"');
     const fn = source.split(/\r?\n/).find((line) => line.startsWith('urlencode() {'));
     expect(fn).toBeDefined();
@@ -152,7 +156,10 @@ describe('forge.sh source usage block', () => {
     expect(params.get('new_chat')).toBe('true');
   });
   it('sends optional session identity on status, view, and wait reads', () => {
-    const source = fs.readFileSync(path.resolve(process.cwd(), 'src/agentMesh/bus/forge.sh'), 'utf8');
+    const source = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/agentMesh/bus/forge.sh'),
+      'utf8',
+    );
     expect(source).toContain('set_optional_sender_identity "$NAME"');
     expect(source).toContain('QUERY="$QUERY&kind=$SENDER_KIND&sessionId=$SENDER_ID"');
     expect(source).toContain('--data-urlencode "sessionId=$SENDER_ID"');
@@ -161,7 +168,10 @@ describe('forge.sh source usage block', () => {
   });
 
   it('says a verdict wakes the sending Forge chat when it is open', () => {
-    const source = fs.readFileSync(path.resolve(process.cwd(), 'src/agentMesh/bus/forge.sh'), 'utf8');
+    const source = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/agentMesh/bus/forge.sh'),
+      'utf8',
+    );
     const sendLine = source.split(/\r?\n/).find((line) => line.includes('forge.sh send '));
     expect(sendLine).toContain('verdict wakes the sending Forge chat when it is open');
   });
@@ -174,7 +184,9 @@ describe('ensureBus', () => {
     expect(fs.existsSync(paths.outbox)).toBe(true);
     expect(fs.readFileSync(path.join(paths.root, 'README.md'), 'utf8')).toBe(BUS_README);
     expect(fs.readFileSync(paths.script, 'utf8')).toBe(CLIENT_SCRIPT);
-    expect(fs.readFileSync(path.join(paths.root, 'forge-mesh-mcp.mjs'), 'utf8')).toBe(MCP_SERVER_SCRIPT);
+    expect(fs.readFileSync(path.join(paths.root, 'forge-mesh-mcp.mjs'), 'utf8')).toBe(
+      MCP_SERVER_SCRIPT,
+    );
   });
 
   it('rewrites a stale client so the disk never drifts from the code', () => {
@@ -211,7 +223,13 @@ describe('ensureBus', () => {
     fs.writeFileSync(path.join(paths.root, 'listening'), '');
     fs.writeFileSync(path.join(paths.inbox, 'fg1-a-forge.md.notified'), '');
     ensureBus(paths);
-    expect(fs.readdirSync(paths.root).sort()).toEqual(['README.md', 'forge-mesh-mcp.mjs', 'forge.sh', 'inbox', 'outbox']);
+    expect(fs.readdirSync(paths.root).sort()).toEqual([
+      'README.md',
+      'forge-mesh-mcp.mjs',
+      'forge.sh',
+      'inbox',
+      'outbox',
+    ]);
     expect(fs.readdirSync(paths.inbox)).toEqual([]);
   });
 

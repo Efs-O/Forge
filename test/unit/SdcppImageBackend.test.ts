@@ -131,10 +131,10 @@ describe('sdcpp size mapping', () => {
 
     const source = fs.readFileSync(path.join(process.cwd(), 'config/config.example.yaml'), 'utf8');
     const exampleBlock = source.match(
-      /^    # - name: qwen-image-local[\s\S]*?(?=\n\n# view_video)/m,
+      /^ {4}# - name: qwen-image-local[\s\S]*?(?=\n\n# view_video)/m,
     )?.[0];
     if (!exampleBlock) throw new Error('commented sdcpp example block was not found');
-    const uncommented = exampleBlock.replace(/^    # ?/gm, '');
+    const uncommented = exampleBlock.replace(/^ {4}# ?/gm, '');
     const backends = parseYaml(uncommented) as unknown[];
     // The block is an item in the image_generation backend array, parsed here
     // as a standalone one-backend config to exercise the same Zod boundary.
@@ -160,16 +160,25 @@ describe('sdcpp size mapping', () => {
     expect(local.max_vram_gib).toBe(10.25);
     expect(local.defaults.seed).toBe(7);
 
-    const parsedConfig = ImageGenerationConfigSchema.parse({ backends: [sdcppConfig({ sizes: custom })] });
+    const parsedConfig = ImageGenerationConfigSchema.parse({
+      backends: [sdcppConfig({ sizes: custom })],
+    });
     if (!parsedConfig) throw new Error('image config did not parse');
     const described = describeWithBackends(
       {
         type: 'function',
-        function: { name: 'generate_image', description: '', parameters: { type: 'object', properties: {} } },
+        function: {
+          name: 'generate_image',
+          description: '',
+          parameters: { type: 'object', properties: {} },
+        },
       } as ToolDefinition,
       parsedConfig,
     );
-    const properties = described.function.parameters['properties'] as Record<string, { description?: string }>;
+    const properties = described.function.parameters['properties'] as Record<
+      string,
+      { description?: string }
+    >;
     expect(properties['backend']?.description).toContain('portrait 864x1536');
   });
 
@@ -186,7 +195,16 @@ describe('sdcpp size mapping', () => {
       }),
     ).toThrow();
     expect(() =>
-      sdcppConfig({ defaults: { steps: 8, cfg_scale: 1, sampler: 'euler', width: 16, height: 16, seed: 2_147_483_648 } }),
+      sdcppConfig({
+        defaults: {
+          steps: 8,
+          cfg_scale: 1,
+          sampler: 'euler',
+          width: 16,
+          height: 16,
+          seed: 2_147_483_648,
+        },
+      }),
     ).toThrow();
   });
 });
@@ -196,7 +214,9 @@ describe('generateSdcppImage request', () => {
     const seen: { url: string; body: Record<string, unknown> }[] = [];
     const fetchImpl = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
       seen.push({ url: String(url), body: JSON.parse(String(init?.body)) });
-      return new Response(JSON.stringify({ images: [PNG.toString('base64')], info: '{"seed":1111}' }));
+      return new Response(
+        JSON.stringify({ images: [PNG.toString('base64')], info: '{"seed":1111}' }),
+      );
     }) as unknown as typeof fetch;
     const server = fakeServer();
 
@@ -228,8 +248,9 @@ describe('generateSdcppImage request', () => {
   });
 
   it('runs the VRAM gate only when a spawn is needed', async () => {
-    const fetchImpl = vi.fn(async () =>
-      new Response(JSON.stringify({ images: [PNG.toString('base64')] }))) as unknown as typeof fetch;
+    const fetchImpl = vi.fn(
+      async () => new Response(JSON.stringify({ images: [PNG.toString('base64')] })),
+    ) as unknown as typeof fetch;
     const probe = vi.fn(enoughVram);
     const warm = fakeServer({ spawnNeeded: false });
     const image = await generateSdcppImage({
@@ -255,8 +276,9 @@ describe('generateSdcppImage request', () => {
     await expect(
       generateSdcppImage({
         ...base,
-        fetchImpl: vi.fn(async () =>
-          new Response('server exploded', { status: 500 })) as unknown as typeof fetch,
+        fetchImpl: vi.fn(
+          async () => new Response('server exploded', { status: 500 }),
+        ) as unknown as typeof fetch,
       }),
     ).rejects.toThrow(
       /qwen-local: sd-server returned HTTP 500 for \/sdapi\/v1\/txt2img: server exploded.*grok-imagine/,
@@ -265,16 +287,18 @@ describe('generateSdcppImage request', () => {
     await expect(
       generateSdcppImage({
         ...base,
-        fetchImpl: vi.fn(async () =>
-          new Response('ggml_cuda_free: out of memory', { status: 500 })) as unknown as typeof fetch,
+        fetchImpl: vi.fn(
+          async () => new Response('ggml_cuda_free: out of memory', { status: 500 }),
+        ) as unknown as typeof fetch,
       }),
     ).rejects.toThrow(/qwen-local: out of memory on GPU 2.*grok-imagine/);
 
     await expect(
       generateSdcppImage({
         ...base,
-        fetchImpl: vi.fn(async () =>
-          new Response(JSON.stringify({ images: [] }))) as unknown as typeof fetch,
+        fetchImpl: vi.fn(
+          async () => new Response(JSON.stringify({ images: [] })),
+        ) as unknown as typeof fetch,
       }),
     ).rejects.toThrow(/no image in images\[0\].*grok-imagine/);
   });
@@ -287,9 +311,10 @@ describe('generateSdcppImage request', () => {
         prompt: 'fox',
         alternatives: [],
         probe: enoughVram,
-        fetchImpl: vi.fn(async () =>
-          new Response(JSON.stringify({ images: [Buffer.from('<html>').toString('base64')] }))) as unknown as
-          typeof fetch,
+        fetchImpl: vi.fn(
+          async () =>
+            new Response(JSON.stringify({ images: [Buffer.from('<html>').toString('base64')] })),
+        ) as unknown as typeof fetch,
       }),
     ).rejects.toThrow(/not a PNG, JPEG, GIF, BMP or WebP image/);
   });
@@ -298,8 +323,9 @@ describe('generateSdcppImage request', () => {
     // Global `fetch` would put the request under undici's default 300 s headers
     // timeout, which a cold render crosses; the shared local Agent raises it.
     localFetch.mockReset();
-    localFetch.mockImplementation(async () =>
-      new Response(JSON.stringify({ images: [PNG.toString('base64')] })));
+    localFetch.mockImplementation(
+      async () => new Response(JSON.stringify({ images: [PNG.toString('base64')] })),
+    );
     const image = await generateSdcppImage({
       backend: sdcppConfig(),
       server: fakeServer().handle,
@@ -308,9 +334,7 @@ describe('generateSdcppImage request', () => {
       probe: enoughVram,
     });
     expect(localFetch).toHaveBeenCalledTimes(1);
-    expect(String(localFetch.mock.calls[0]?.[0])).toBe(
-      'http://127.0.0.1:8093/sdapi/v1/txt2img',
-    );
+    expect(String(localFetch.mock.calls[0]?.[0])).toBe('http://127.0.0.1:8093/sdapi/v1/txt2img');
     expect(image.mime).toBe('image/png');
   });
 
@@ -336,8 +360,9 @@ describe('generateSdcppImage request', () => {
 
 describe('sdcpp VRAM gate (criterion 7)', () => {
   it('refuses below min_free_vram_mb naming free MB, required MB and the alternative backend', async () => {
-    const fetchImpl = vi.fn(async () =>
-      new Response(JSON.stringify({ images: [PNG.toString('base64')] }))) as unknown as typeof fetch;
+    const fetchImpl = vi.fn(
+      async () => new Response(JSON.stringify({ images: [PNG.toString('base64')] })),
+    ) as unknown as typeof fetch;
     await expect(
       generateSdcppImage({
         backend: sdcppConfig({ min_free_vram_mb: 7000 }),
@@ -354,8 +379,9 @@ describe('sdcpp VRAM gate (criterion 7)', () => {
   });
 
   it('fails closed on a probe error, an unknown device index, and null memory fields', async () => {
-    const fetchImpl = vi.fn(async () =>
-      new Response(JSON.stringify({ images: [PNG.toString('base64')] }))) as unknown as typeof fetch;
+    const fetchImpl = vi.fn(
+      async () => new Response(JSON.stringify({ images: [PNG.toString('base64')] })),
+    ) as unknown as typeof fetch;
     const base = {
       backend: sdcppConfig(),
       server: fakeServer().handle,
@@ -387,9 +413,8 @@ describe('sdcpp VRAM gate (criterion 7)', () => {
 describe('sdcpp abort and timeout (criterion 9)', () => {
   it('stops the owned server when the turn is cancelled mid-render', async () => {
     const controller = new AbortController();
-    const fetchImpl = vi.fn(
-      async (_url: string | URL | Request, init?: RequestInit) =>
-        rejectOnAbort(init?.signal ?? undefined),
+    const fetchImpl = vi.fn(async (_url: string | URL | Request, init?: RequestInit) =>
+      rejectOnAbort(init?.signal ?? undefined),
     ) as unknown as typeof fetch;
     const server = fakeServer();
 
@@ -414,9 +439,8 @@ describe('sdcpp abort and timeout (criterion 9)', () => {
 
   it('leaves an adopted server running and says whose it is', async () => {
     const controller = new AbortController();
-    const fetchImpl = vi.fn(
-      async (_url: string | URL | Request, init?: RequestInit) =>
-        rejectOnAbort(init?.signal ?? undefined),
+    const fetchImpl = vi.fn(async (_url: string | URL | Request, init?: RequestInit) =>
+      rejectOnAbort(init?.signal ?? undefined),
     ) as unknown as typeof fetch;
     const server = fakeServer({ adopted: true });
     controller.abort();
@@ -438,9 +462,8 @@ describe('sdcpp abort and timeout (criterion 9)', () => {
   });
 
   it('names request_timeout_ms and the alternative backend when the render times out', async () => {
-    const fetchImpl = vi.fn(
-      async (_url: string | URL | Request, init?: RequestInit) =>
-        rejectOnAbort(init?.signal ?? undefined),
+    const fetchImpl = vi.fn(async (_url: string | URL | Request, init?: RequestInit) =>
+      rejectOnAbort(init?.signal ?? undefined),
     ) as unknown as typeof fetch;
     await expect(
       generateSdcppImage({

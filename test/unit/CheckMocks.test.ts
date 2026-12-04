@@ -64,7 +64,7 @@ describe('check-mocks: the relative paths a vi mock call names', () => {
     // The generic's own string literal is not the mocked path: exactly one call
     // must come back, and it must be the argument.
     const source = [
-      "const actual = await vi.importActual<",
+      'const actual = await vi.importActual<',
       "  typeof import('../../src/thing')",
       ">('../../src/thing');",
     ].join('\n');
@@ -96,7 +96,7 @@ describe('check-mocks: the relative paths a vi mock call names', () => {
     const source = [
       "vi.doMock('../../src/thing');",
       "const m = await vi.importMock('../../src/thing');",
-      "vi.mocked(fn).mockReturnValue(1);",
+      'vi.mocked(fn).mockReturnValue(1);',
       "fake.mock('../../src/thing');",
     ].join('\n');
     const calls = extractMockSpecifiers(source);

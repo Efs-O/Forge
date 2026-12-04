@@ -103,9 +103,9 @@ describe('PowerShellDesktopDriver B2 gate', () => {
     transport.on('foreground', { ok: true, hwnd: '0x9999', pid: 1111, title: 'Other Window' });
 
     // A click should be refused by the gate.
-    await expect(
-      driver.click(10, 10, {}, 'cap-1'),
-    ).rejects.toThrow(/foreground window is not the approved target/);
+    await expect(driver.click(10, 10, {}, 'cap-1')).rejects.toThrow(
+      /foreground window is not the approved target/,
+    );
   });
 
   it('refuses input when the point is outside the approved rect', async () => {
@@ -117,9 +117,7 @@ describe('PowerShellDesktopDriver B2 gate', () => {
     // A point at physical (50, 50) is outside.
     // In image_px with 1:1 mapping, image (0,0) → physical (100,100) which is inside.
     // To get outside, use a large coordinate: image (900, 0) → physical (1000, 100) which is outside x.
-    await expect(
-      driver.click(900, 0, {}, 'cap-1'),
-    ).rejects.toThrow(/outside the approved window/);
+    await expect(driver.click(900, 0, {}, 'cap-1')).rejects.toThrow(/outside the approved window/);
   });
 
   it('refuses coordinate actions on a monitor capture', async () => {
@@ -141,14 +139,16 @@ describe('PowerShellDesktopDriver B2 gate', () => {
       process_name: '',
       process_start_time: null,
       rect: { x: 0, y: 0, width: 1920, height: 1080 },
-      monitor_index: 0, monitor_count: 1, monitor_device: '\\\\.\\DISPLAY1',
+      monitor_index: 0,
+      monitor_count: 1,
+      monitor_device: '\\\\.\\DISPLAY1',
     });
     await driver.capture({ kind: 'monitor', index: 0 });
 
     // Coordinate actions require a window capture.
-    await expect(
-      driver.click(100, 100, {}, 'cap-1'),
-    ).rejects.toThrow(/coordinate actions require a window capture/);
+    await expect(driver.click(100, 100, {}, 'cap-1')).rejects.toThrow(
+      /coordinate actions require a window capture/,
+    );
   });
 });
 
@@ -237,9 +237,7 @@ describe('PowerShellDesktopDriver B3 abort/release', () => {
     await driver.dispose();
 
     // After dispose, the capture map is cleared, so any coordinate action fails.
-    await expect(
-      driver.click(10, 10, {}, 'cap-1'),
-    ).rejects.toThrow(/unknown capture_id/);
+    await expect(driver.click(10, 10, {}, 'cap-1')).rejects.toThrow(/unknown capture_id/);
   });
 });
 
@@ -327,10 +325,18 @@ describe('PowerShellDesktopDriver pid-reuse binding (approve-time)', () => {
     transport.on('capture', {
       ok: true,
       png_base64: Buffer.from('fake').toString('base64'),
-      capture_width: 800, capture_height: 600, image_width: 800, image_height: 600,
-      origin: { x: 100, y: 100 }, dpi_scale: 1.0,
-      hwnd: '0x1234', pid: 9999, title: 'Elevated Window', class: 'TestWindowClass',
-      process_name: 'testapp', process_start_time: -1,
+      capture_width: 800,
+      capture_height: 600,
+      image_width: 800,
+      image_height: 600,
+      origin: { x: 100, y: 100 },
+      dpi_scale: 1.0,
+      hwnd: '0x1234',
+      pid: 9999,
+      title: 'Elevated Window',
+      class: 'TestWindowClass',
+      process_name: 'testapp',
+      process_start_time: -1,
       rect: { x: 100, y: 100, width: 800, height: 600 },
     });
     const driver = new PowerShellDesktopDriver(transport);
@@ -344,9 +350,16 @@ describe('PowerShellDesktopDriver pid-reuse binding (approve-time)', () => {
     transport.on('capture', {
       ok: true,
       png_base64: Buffer.from('fake').toString('base64'),
-      capture_width: 800, capture_height: 600, image_width: 800, image_height: 600,
-      origin: { x: 100, y: 100 }, dpi_scale: 1.0,
-      hwnd: '0x1234', pid: 9999, title: 'System Window', class: 'TestWindowClass',
+      capture_width: 800,
+      capture_height: 600,
+      image_width: 800,
+      image_height: 600,
+      origin: { x: 100, y: 100 },
+      dpi_scale: 1.0,
+      hwnd: '0x1234',
+      pid: 9999,
+      title: 'System Window',
+      class: 'TestWindowClass',
       process_name: 'testapp',
       // process_start_time intentionally omitted (Get-Process returned nothing)
       rect: { x: 100, y: 100, width: 800, height: 600 },
@@ -385,9 +398,20 @@ describe('PowerShellDesktopDriver capture approval binding', () => {
     const driver = makeDriver(transport);
     await driver.capture({ kind: 'window', title: 'Test Window' }, { allowNewApproval: true });
     transport.on('capture', {
-      ok: true, png_base64: '', capture_width: 10, capture_height: 10, image_width: 10,
-      image_height: 10, origin: { x: 0, y: 0 }, dpi_scale: 1, hwnd: '0x9999', pid: 1,
-      title: 'Test Window (2)', class: 'X', process_name: 'other', process_start_time: 5,
+      ok: true,
+      png_base64: '',
+      capture_width: 10,
+      capture_height: 10,
+      image_width: 10,
+      image_height: 10,
+      origin: { x: 0, y: 0 },
+      dpi_scale: 1,
+      hwnd: '0x9999',
+      pid: 1,
+      title: 'Test Window (2)',
+      class: 'X',
+      process_name: 'other',
+      process_start_time: 5,
       rect: { x: 0, y: 0, width: 10, height: 10 },
     });
     await expect(driver.capture({ kind: 'window', title: 'Test Window' })).rejects.toThrow(
@@ -400,9 +424,20 @@ describe('PowerShellDesktopDriver capture approval binding', () => {
       const transport = new FakeTransport();
       const driver = makeDriver(transport);
       transport.on('capture', {
-        ok: true, png_base64: '', capture_width: 10, capture_height: 10, image_width: 10,
-        image_height: 10, origin: { x: 0, y: 0 }, dpi_scale: 1, hwnd: '0x1', pid: 1,
-        title: 'editor', class: 'Chrome_WidgetWin_1', process_name: name, process_start_time: 5,
+        ok: true,
+        png_base64: '',
+        capture_width: 10,
+        capture_height: 10,
+        image_width: 10,
+        image_height: 10,
+        origin: { x: 0, y: 0 },
+        dpi_scale: 1,
+        hwnd: '0x1',
+        pid: 1,
+        title: 'editor',
+        class: 'Chrome_WidgetWin_1',
+        process_name: name,
+        process_start_time: 5,
         rect: { x: 0, y: 0, width: 10, height: 10 },
       });
       await expect(
@@ -473,7 +508,13 @@ describe('PowerShellDesktopDriver list_windows rect mapping (report §3.1)', () 
     // quieter version of the 0×0 row it replaces, and the model never sees the
     // log channel — so the reason has to travel with the data.
     expect(listing.skipped.length).toBe(5);
-    for (const title of ['Old-shape window', 'Zero size', 'Negative size', 'NaN size', 'String rect']) {
+    for (const title of [
+      'Old-shape window',
+      'Zero size',
+      'Negative size',
+      'NaN size',
+      'String rect',
+    ]) {
       expect(listing.skipped.join('\n')).toContain(title);
     }
   });
@@ -489,8 +530,15 @@ describe('PowerShellDesktopDriver list_windows rect mapping (report §3.1)', () 
     const transport = new FakeTransport();
     transport.on('focus_window', {
       ok: true,
-      window: { id: '0x1', title: 'Test Window', pid: 1, class: 'C', process_name: 'p',
-        process_start_time: 1700000000000, rect: { x: 0, y: 0, width: 0, height: 0 } },
+      window: {
+        id: '0x1',
+        title: 'Test Window',
+        pid: 1,
+        class: 'C',
+        process_name: 'p',
+        process_start_time: 1700000000000,
+        rect: { x: 0, y: 0, width: 0, height: 0 },
+      },
     });
     const driver = new PowerShellDesktopDriver(transport);
     // Pre-fix, this resolved successfully with rect {0,0,0,0}: `inRect` then
@@ -505,10 +553,20 @@ describe('PowerShellDesktopDriver list_windows rect mapping (report §3.1)', () 
   it('refuses to bind a control target from a capture with malformed geometry', async () => {
     const transport = new FakeTransport();
     transport.on('capture', {
-      ok: true, png_base64: Buffer.from('fake').toString('base64'),
-      capture_width: 800, capture_height: 600, image_width: 800, image_height: 600,
-      origin: { x: 100, y: 100 }, dpi_scale: 1, hwnd: '0x1', pid: 1, title: 'Test Window',
-      class: 'C', process_name: 'p', process_start_time: 1700000000000,
+      ok: true,
+      png_base64: Buffer.from('fake').toString('base64'),
+      capture_width: 800,
+      capture_height: 600,
+      image_width: 800,
+      image_height: 600,
+      origin: { x: 100, y: 100 },
+      dpi_scale: 1,
+      hwnd: '0x1',
+      pid: 1,
+      title: 'Test Window',
+      class: 'C',
+      process_name: 'p',
+      process_start_time: 1700000000000,
       rect: { x: 100, y: 100 }, // width/height missing
     });
     const driver = new PowerShellDesktopDriver(transport);
@@ -520,17 +578,29 @@ describe('PowerShellDesktopDriver list_windows rect mapping (report §3.1)', () 
 
 describe('PowerShellDesktopDriver capture frame validation', () => {
   const baseCapture = {
-    ok: true, png_base64: Buffer.from('fake').toString('base64'),
-    capture_width: 1920, capture_height: 1080, image_width: 1920, image_height: 1080,
-    origin: { x: 0, y: 0 }, dpi_scale: 1,
+    ok: true,
+    png_base64: Buffer.from('fake').toString('base64'),
+    capture_width: 1920,
+    capture_height: 1080,
+    image_width: 1920,
+    image_height: 1080,
+    origin: { x: 0, y: 0 },
+    dpi_scale: 1,
   };
 
   it('reports capture size separately from the downscaled PNG size', async () => {
     const transport = new FakeTransport();
     transport.on('capture', {
-      ...baseCapture, kind: 'monitor',
-      capture_width: 3840, capture_height: 1600, image_width: 1344, image_height: 560,
-      origin: { x: 0, y: 0 }, monitor_index: 0, monitor_count: 1, monitor_device: '\\\\.\\DISPLAY9',
+      ...baseCapture,
+      kind: 'monitor',
+      capture_width: 3840,
+      capture_height: 1600,
+      image_width: 1344,
+      image_height: 560,
+      origin: { x: 0, y: 0 },
+      monitor_index: 0,
+      monitor_count: 1,
+      monitor_device: '\\\\.\\DISPLAY9',
     });
     const driver = new PowerShellDesktopDriver(transport);
     const cap = await driver.capture({ kind: 'monitor', index: 0 });
@@ -564,7 +634,9 @@ describe('PowerShellDesktopDriver capture frame validation', () => {
     const transport = new FakeTransport();
     transport.on('capture', {
       ...baseCapture,
-      monitor_index: 1, monitor_count: 2, monitor_device: '\\\\.\\DISPLAY2',
+      monitor_index: 1,
+      monitor_count: 2,
+      monitor_device: '\\\\.\\DISPLAY2',
     });
     const driver = new PowerShellDesktopDriver(transport);
     await expect(driver.capture({ kind: 'monitor', index: 0 })).rejects.toThrow(
@@ -576,7 +648,9 @@ describe('PowerShellDesktopDriver capture frame validation', () => {
     const transport = new FakeTransport();
     transport.on('capture', {
       ...baseCapture,
-      monitor_index: 2, monitor_count: 2, monitor_device: '\\\\.\\DISPLAY3',
+      monitor_index: 2,
+      monitor_count: 2,
+      monitor_device: '\\\\.\\DISPLAY3',
     });
     const driver = new PowerShellDesktopDriver(transport);
     await expect(driver.capture({ kind: 'monitor', index: 2 })).rejects.toThrow(
@@ -588,7 +662,9 @@ describe('PowerShellDesktopDriver capture frame validation', () => {
     const transport = new FakeTransport();
     transport.on('capture', {
       ...baseCapture,
-      monitor_index: 0, monitor_count: 1, monitor_device: '',
+      monitor_index: 0,
+      monitor_count: 1,
+      monitor_device: '',
     });
     const driver = new PowerShellDesktopDriver(transport);
     await expect(driver.capture({ kind: 'monitor', index: 0 })).rejects.toThrow(
@@ -604,7 +680,12 @@ describe('PowerShellDesktopDriver capture frame validation', () => {
     // refusal must happen BEFORE the transport sees anything.
     for (const bad of [0.5, -1, -0.5, Number.NaN, Number.POSITIVE_INFINITY]) {
       const transport = new FakeTransport();
-      transport.on('capture', { ...baseCapture, monitor_index: 0, monitor_count: 1, monitor_device: '\\\\.\\DISPLAY1' });
+      transport.on('capture', {
+        ...baseCapture,
+        monitor_index: 0,
+        monitor_count: 1,
+        monitor_device: '\\\\.\\DISPLAY1',
+      });
       const driver = new PowerShellDesktopDriver(transport);
       await expect(driver.capture({ kind: 'monitor', index: bad })).rejects.toThrow(
         /monitor must be a whole number 0 or greater/,
@@ -632,8 +713,11 @@ describe('PowerShellDesktopDriver capture frame validation', () => {
   it('refuses an empty PNG rather than reporting a successful capture', async () => {
     const transport = new FakeTransport();
     transport.on('capture', {
-      ...baseCapture, png_base64: '',
-      monitor_index: 0, monitor_count: 1, monitor_device: '\\\\.\\DISPLAY1',
+      ...baseCapture,
+      png_base64: '',
+      monitor_index: 0,
+      monitor_count: 1,
+      monitor_device: '\\\\.\\DISPLAY1',
     });
     const driver = new PowerShellDesktopDriver(transport);
     await expect(driver.capture({ kind: 'monitor', index: 0 })).rejects.toThrow(/empty image/);

@@ -85,7 +85,10 @@ function dispatchWith(config: unknown, clankerMode?: () => boolean): ToolDispatc
   return new ToolDispatch({
     toolRegistry: registry,
     checkpoints,
-    codeLens: { markPending: vi.fn(), clearPending: vi.fn() } as unknown as KeepUndoCodeLensProvider,
+    codeLens: {
+      markPending: vi.fn(),
+      clearPending: vi.fn(),
+    } as unknown as KeepUndoCodeLensProvider,
     failureTracker,
     post,
     requestApproval,
@@ -96,19 +99,28 @@ function dispatchWith(config: unknown, clankerMode?: () => boolean): ToolDispatc
 
 async function runRemember(dispatch: ToolDispatch, conversationId: string): Promise<ChatMessage[]> {
   const messages: ChatMessage[] = [];
-  await dispatch.dispatch([makeToolCall('remember', { key: 'lane-note', value: 'a note from the run', description: 'd' })], {
-    allowed: ALLOWED,
-    messages,
-    convId: conversationId,
-    signal: undefined,
-    checkpoint: undefined,
-    budget: undefined,
-    recordFileDiff: undefined,
-    unavailableTools: undefined,
-    setPlan: undefined,
-    tellArrived: undefined,
-    modelContext: undefined,
-  });
+  await dispatch.dispatch(
+    [
+      makeToolCall('remember', {
+        key: 'lane-note',
+        value: 'a note from the run',
+        description: 'd',
+      }),
+    ],
+    {
+      allowed: ALLOWED,
+      messages,
+      convId: conversationId,
+      signal: undefined,
+      checkpoint: undefined,
+      budget: undefined,
+      recordFileDiff: undefined,
+      unavailableTools: undefined,
+      setPlan: undefined,
+      tellArrived: undefined,
+      modelContext: undefined,
+    },
+  );
   return messages;
 }
 
@@ -188,9 +200,7 @@ describe('remember in an unattended run', () => {
     });
     try {
       const messages = await runRemember(dispatch, 'gate-job-denied');
-      expect(messages[0]?.content).toBe(
-        expectedRefusal('approvals.jobs.weekly-scan.allow'),
-      );
+      expect(messages[0]?.content).toBe(expectedRefusal('approvals.jobs.weekly-scan.allow'));
       expect(store.read('lane-note')).toBeUndefined();
     } finally {
       marker.dispose();

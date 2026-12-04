@@ -49,12 +49,12 @@ describe('retiredShapeRefusal for shell', () => {
   it('refuses timeout_ms and background, even beside the new keys', async () => {
     expect(retiredShapeRefusal('shell', { command: 'ls', timeout_ms: 5000 })).toBe(SHELL_REFUSAL);
     expect(retiredShapeRefusal('shell', { command: 'ls', background: true })).toBe(SHELL_REFUSAL);
-    expect(
-      retiredShapeRefusal('shell', { command: 'ls', timeout: 5000, background: true }),
-    ).toBe(SHELL_REFUSAL);
-    expect(
-      retiredShapeRefusal('shell', { command: 'ls', timeout_ms: 5000, timeout: 5000 }),
-    ).toBe(SHELL_REFUSAL);
+    expect(retiredShapeRefusal('shell', { command: 'ls', timeout: 5000, background: true })).toBe(
+      SHELL_REFUSAL,
+    );
+    expect(retiredShapeRefusal('shell', { command: 'ls', timeout_ms: 5000, timeout: 5000 })).toBe(
+      SHELL_REFUSAL,
+    );
   });
 
   it('leaves the new shape and the arguments that were never renamed', async () => {
@@ -69,7 +69,12 @@ describe('retiredShapeRefusal for shell', () => {
     ).toBeUndefined();
     // `cwd`, the Windows `shell` override and `notify_on_exit` keep their names.
     expect(
-      retiredShapeRefusal('shell', { command: 'ls', cwd: 'src', shell: 'bash', notify_on_exit: true }),
+      retiredShapeRefusal('shell', {
+        command: 'ls',
+        cwd: 'src',
+        shell: 'bash',
+        notify_on_exit: true,
+      }),
     ).toBeUndefined();
   });
 
@@ -149,9 +154,9 @@ describe('an old-shape shell call runs nothing', () => {
     const shell = makeShellTool({ bashPath: TEST_BASH });
     const handler = vi.fn(async () => 'ran');
     registry.register({ ...shell, handler });
-    expect(await registry.dispatch('shell', { command: 'echo hi', timeout_ms: 5000 }, allowed)).toBe(
-      SHELL_REFUSAL,
-    );
+    expect(
+      await registry.dispatch('shell', { command: 'echo hi', timeout_ms: 5000 }, allowed),
+    ).toBe(SHELL_REFUSAL);
     expect(
       await registry.dispatch('shell', { command: 'echo hi', background: true }, allowed),
     ).toBe(SHELL_REFUSAL);
@@ -254,7 +259,10 @@ describe('the new shape works everywhere the old one did', () => {
     const { tool, starts } = fakeManager();
     const message = await tool
       .handler({ command: 'echo hi', notify_on_exit: true }, context({ conversationId: 'chat-1' }))
-      .then(() => undefined, (error: unknown) => (error as Error).message);
+      .then(
+        () => undefined,
+        (error: unknown) => (error as Error).message,
+      );
     expect(message).toBe('shell: notify_on_exit requires run_in_background=true.');
     expect(starts).toHaveLength(0);
   });

@@ -117,12 +117,8 @@ describe('localSetupSeed', () => {
   });
 
   it('puts every picked section in one fixed order, whatever the input order', () => {
-    expect(localSetupSeed(['other-computer', 'telegram'])).toBe(
-      INTRO + TELEGRAM + OTHER + OUTRO,
-    );
-    expect(localSetupSeed(['telegram', 'other-computer'])).toBe(
-      INTRO + TELEGRAM + OTHER + OUTRO,
-    );
+    expect(localSetupSeed(['other-computer', 'telegram'])).toBe(INTRO + TELEGRAM + OTHER + OUTRO);
+    expect(localSetupSeed(['telegram', 'other-computer'])).toBe(INTRO + TELEGRAM + OTHER + OUTRO);
   });
 
   it('names no command the user did not pick', () => {
@@ -196,10 +192,7 @@ describe('openPendingLocalSetup', () => {
 describe('wiring', () => {
   it('marks in the wizard and consumes in activation, in the same build', () => {
     const root = path.resolve(__dirname, '..', '..');
-    const wizard = fs.readFileSync(
-      path.join(root, 'src', 'sidebar', 'FirstRunWizard.ts'),
-      'utf8',
-    );
+    const wizard = fs.readFileSync(path.join(root, 'src', 'sidebar', 'FirstRunWizard.ts'), 'utf8');
     const extension = fs.readFileSync(path.join(root, 'src', 'extension.ts'), 'utf8');
     expect(wizard).toContain('markPendingLocalSetup(context.globalState');
     expect(extension).toContain('openPendingLocalSetup(context.globalState');

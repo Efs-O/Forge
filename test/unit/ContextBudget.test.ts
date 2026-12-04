@@ -51,9 +51,9 @@ describe('perSlotContext', () => {
 
   it('falls back to the server defaults when the model sets neither', () => {
     const model = { name: 'm', provider: 'llama.cpp', gguf_path: 'm.gguf' } as ModelConfig;
-    expect(
-      perSlotContext(model, { default_num_ctx: 65536, n_parallel: 2 }, 'llama.cpp'),
-    ).toBe(32768);
+    expect(perSlotContext(model, { default_num_ctx: 65536, n_parallel: 2 }, 'llama.cpp')).toBe(
+      32768,
+    );
   });
 
   it('gives every slot the whole window under --kv-unified, last flag winning', () => {
@@ -66,12 +66,18 @@ describe('perSlotContext', () => {
         spawn: { n_parallel: 4, extra_llama_server_args: extra },
       }) as ModelConfig;
     expect(perSlotContext(args(['--kv-unified']), undefined, 'llama.cpp')).toBe(131072);
-    expect(perSlotContext(args(['-kvu', '--checkpoint-min-step', '1024']), undefined, 'llama.cpp')).toBe(131072);
-    expect(perSlotContext(args(['--kv-unified', '--no-kv-unified']), undefined, 'llama.cpp')).toBe(32768);
+    expect(
+      perSlotContext(args(['-kvu', '--checkpoint-min-step', '1024']), undefined, 'llama.cpp'),
+    ).toBe(131072);
+    expect(perSlotContext(args(['--kv-unified', '--no-kv-unified']), undefined, 'llama.cpp')).toBe(
+      32768,
+    );
   });
 
   it('reports 0 for a model with no configured window', () => {
-    expect(perSlotContext({ name: 'gpt', provider: 'openai' } as ModelConfig, undefined, 'openai')).toBe(0);
+    expect(
+      perSlotContext({ name: 'gpt', provider: 'openai' } as ModelConfig, undefined, 'openai'),
+    ).toBe(0);
   });
 
   it('uses the launcher defaults for a llama.cpp entry without an explicit parallel count', () => {
@@ -119,7 +125,9 @@ describe('perSlotContext', () => {
         'openai-compatible',
       ),
     ).toBe(131072);
-    expect(perSlotContext({ name: 'cloud', provider: 'openai' } as ModelConfig, server, 'openai')).toBe(0);
+    expect(
+      perSlotContext({ name: 'cloud', provider: 'openai' } as ModelConfig, server, 'openai'),
+    ).toBe(0);
   });
 
   it('builds llama-server context and parallel defaults from the shared constants', () => {

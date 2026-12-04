@@ -150,7 +150,9 @@ describe('agent board tools', () => {
     const limited = await read.handler({ thread: 't' }, {
       outputLimits: { resultPageChars: 220 },
     } as never);
-    expect(typeof limited === 'string' ? limited.length : limited.text.length).toBeLessThanOrEqual(220);
+    expect(typeof limited === 'string' ? limited.length : limited.text.length).toBeLessThanOrEqual(
+      220,
+    );
   });
 
   it('pins the exact skipped-range line, forward cursor, cut marker and footer', async () => {
@@ -465,9 +467,9 @@ describe('agent board tools', () => {
         `${JSON.stringify({ seq, eventId: `wake-${seq}`, ts: now, board: 'repo', threadId: 'wakes', from: { kind: 'owner', id: 'owner', name: 'owner' }, kind: seq === 1 ? 'start' : 'post', ...(seq === 1 ? { title: 'Wakes' } : {}), body: 'x', to: `chat-${seq % 2 ? 'A' : 'B'}` })}\n`,
       );
     }
-    const wake = vi.fn<(target: string, text: string, context: ToolHandlerContext | undefined) => Promise<string>>(
-      async () => 'should not run',
-    );
+    const wake = vi.fn<
+      (target: string, text: string, context: ToolHandlerContext | undefined) => Promise<string>
+    >(async () => 'should not run');
     const notifyOwner = vi.fn(async () => ({ kind: 'queued' as const }));
     const [post] = makeAgentBoardTools({
       getStore: async () => store,
@@ -496,7 +498,9 @@ describe('agent board tools', () => {
 
   it('uses the live chat title in the exact wake text', async () => {
     const { store } = make();
-    const wake = vi.fn<(target: string, text: string, context: ToolHandlerContext | undefined) => Promise<string>>(async () => 'woken');
+    const wake = vi.fn<
+      (target: string, text: string, context: ToolHandlerContext | undefined) => Promise<string>
+    >(async () => 'woken');
     const [tool] = makeAgentBoardTools({
       getStore: async () => store,
       getConfig: () => boardConfig(true),

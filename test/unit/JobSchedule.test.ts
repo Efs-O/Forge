@@ -86,7 +86,11 @@ describe('wakeTimesFor', () => {
     // 00:01; minus a 2-min lead is 2026-01-01 23:59, i.e. the preceding day
     // (Thursday), so the wake must be registered on Thursday.
     const now = new Date('2026-01-01T12:00:00');
-    const wakes = wakeTimesFor([job({ kind: 'weekly', days: ['Fri'], at: '00:01' })], now, WAKE_LEAD_MS);
+    const wakes = wakeTimesFor(
+      [job({ kind: 'weekly', days: ['Fri'], at: '00:01' })],
+      now,
+      WAKE_LEAD_MS,
+    );
     expect(wakes).toHaveLength(1);
     expect(wakes[0]!.hour).toBe(23);
     expect(wakes[0]!.minute).toBe(59);
@@ -112,7 +116,9 @@ describe('wakeTimesFor', () => {
   });
 
   it('does not create an invented daily wake for an interval job', () => {
-    expect(wakeTimesFor([job({ kind: 'interval', minutes: 15 })], new Date(), WAKE_LEAD_MS)).toEqual([]);
+    expect(
+      wakeTimesFor([job({ kind: 'interval', minutes: 15 })], new Date(), WAKE_LEAD_MS),
+    ).toEqual([]);
   });
 
   it('ignores disabled and non-wake jobs', () => {

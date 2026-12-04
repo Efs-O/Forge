@@ -89,7 +89,7 @@ describe('consumeClaudeReopen', () => {
     const state: ReopenState = {
       get: <T>(_key: string): T | undefined => stored as T | undefined,
       update: vi.fn(async (_key: string, next: unknown) => {
-      order.push('clear');
+        order.push('clear');
         stored = next;
       }),
     };

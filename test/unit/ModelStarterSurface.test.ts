@@ -1,4 +1,4 @@
- /**
+/**
  * The CI-enforced ledger row of docs/plans/LAPTOP_MODEL_STARTER_PLAN.md, grown
  * to cover the pass-through of docs/plans/V1_FINISH_PLAN.md lane 3 phase 3.1.
  *
@@ -16,10 +16,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { describe, it, expect, afterEach } from 'vitest';
-import {
-  STARTER_PASSTHROUGH_SHAPE,
-  STARTER_ROUTES,
-} from '../../src/backend/ModelStarterServer';
+import { STARTER_PASSTHROUGH_SHAPE, STARTER_ROUTES } from '../../src/backend/ModelStarterServer';
 import { starterPassThroughRoute } from '../../src/backend/ModelStarterPassThrough';
 import {
   makeStarterConfig,
@@ -29,8 +26,7 @@ import {
 } from '../support/modelStarterHarness';
 
 const srcRoot = path.resolve(__dirname, '..', '..', 'src');
-const read = (...parts: string[]): string =>
-  fs.readFileSync(path.join(srcRoot, ...parts), 'utf8');
+const read = (...parts: string[]): string => fs.readFileSync(path.join(srcRoot, ...parts), 'utf8');
 
 /** Runtime specifiers of a module: what it actually pulls in, comments aside. */
 function importedSpecifiers(source: string): string[] {
@@ -254,9 +250,7 @@ describe('model starter surface (CI-enforced ledger row)', () => {
 
   it('binds loopback in source as well as in fact', () => {
     const source = read('backend', 'ModelStarterServer.ts');
-    const listens = [...source.matchAll(/\.listen\(/g)].map(
-      (match) => match[0],
-    );
+    const listens = [...source.matchAll(/\.listen\(/g)].map((match) => match[0]);
     expect(listens, 'the starter delegates all binding to TailnetListener').toEqual([]);
     expect(read('backend', 'TailnetListener.ts')).toContain(".listen(options.port, '127.0.0.1'");
   });

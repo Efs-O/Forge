@@ -36,7 +36,8 @@ beforeEach(() => {
   setPlatform('win32');
   root = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-sd-registry-'));
   recordDir = path.join(root, 'records');
-  for (const file of Object.values(SDCPP_MODEL_FIELDS)) fs.writeFileSync(path.join(root, file), 'test');
+  for (const file of Object.values(SDCPP_MODEL_FIELDS))
+    fs.writeFileSync(path.join(root, file), 'test');
 });
 
 afterEach(() => {

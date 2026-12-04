@@ -25,7 +25,11 @@ afterEach(() => {
   container.remove();
 });
 
-function render(onRename?: (title: string) => void, agentLinks?: AgentLinks, workFolder?: string): void {
+function render(
+  onRename?: (title: string) => void,
+  agentLinks?: AgentLinks,
+  workFolder?: string,
+): void {
   act(() => {
     root.render(
       React.createElement(ChatHeader, {
@@ -70,10 +74,20 @@ describe('ChatHeader title rename', () => {
   it('shows the worktree basename with its full path tooltip and omits the badge without a folder', () => {
     render(undefined, undefined, 'C:/repo/worktrees/agent-c');
     expect(container.querySelector('#work-folder-badge')?.textContent).toBe('agent-c');
-    expect(container.querySelector('#work-folder-badge')?.getAttribute('title')).toBe('C:/repo/worktrees/agent-c');
-    act(() => root.render(React.createElement(ChatHeader, {
-      title: 'hello man', historyExpanded: false, onNew: vi.fn(), onToggleHistory: vi.fn(), onUnlinkAgent: vi.fn(),
-    })));
+    expect(container.querySelector('#work-folder-badge')?.getAttribute('title')).toBe(
+      'C:/repo/worktrees/agent-c',
+    );
+    act(() =>
+      root.render(
+        React.createElement(ChatHeader, {
+          title: 'hello man',
+          historyExpanded: false,
+          onNew: vi.fn(),
+          onToggleHistory: vi.fn(),
+          onUnlinkAgent: vi.fn(),
+        }),
+      ),
+    );
     expect(container.querySelector('#work-folder-badge')).toBeNull();
   });
   it('renames the chat when the clicked title is edited and Enter pressed', () => {
@@ -226,11 +240,9 @@ describe('ChatHeader messaged-chat chip', () => {
   });
 
   it('sits beside the agent groups without becoming one of their Unlink buttons', () => {
-    renderChats(
-      [{ id: otherId, title: 'Bug hunt A' }],
-      vi.fn(),
-      { claude: link('claude', '11111111-1111-4111-8111-111111111111', 'Claude task') },
-    );
+    renderChats([{ id: otherId, title: 'Bug hunt A' }], vi.fn(), {
+      claude: link('claude', '11111111-1111-4111-8111-111111111111', 'Claude task'),
+    });
     expect(container.querySelectorAll('.agent-link-group')).toHaveLength(2);
     const unlinks = Array.from(container.querySelectorAll('button'))
       .map((button) => button.getAttribute('aria-label') ?? '')

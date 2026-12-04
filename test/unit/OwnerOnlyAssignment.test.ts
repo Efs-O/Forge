@@ -20,9 +20,9 @@ describe('assignment-only shell statements', () => {
 
   it.each(allowed)('classifies read-only assignment %s with and without ownerOnly', (command) => {
     expect(classifyShellCommand(command, 'bash', base).classification).toBe('read_only');
-    expect(classifyShellCommand(command, 'bash', { ...base, ownerOnly: owner }).classification).toBe(
-      'read_only',
-    );
+    expect(
+      classifyShellCommand(command, 'bash', { ...base, ownerOnly: owner }).classification,
+    ).toBe('read_only');
   });
 
   it.each([
@@ -32,9 +32,9 @@ describe('assignment-only shell statements', () => {
     'f=x; rm "C:/Users/efso office/.forge/jobs/a.json"',
     'f=$(cp a.txt "C:/Users/efso office/.forge/policy.yaml")',
   ])('still refuses owner-only writes in %s', (command) => {
-    expect(classifyShellCommand(command, 'bash', { ...base, ownerOnly: owner }).classification).toBe(
-      'refused',
-    );
+    expect(
+      classifyShellCommand(command, 'bash', { ...base, ownerOnly: owner }).classification,
+    ).toBe('refused');
   });
 
   it('classifies a PowerShell variable assigned from a read-only pipeline as read-only', () => {

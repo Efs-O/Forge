@@ -17,9 +17,9 @@ import { describe, expect, it } from 'vitest';
 import { compareSemver } from '../../src/vscode/staleBuild';
 
 const repoRoot = path.resolve(__dirname, '..', '..');
-const pkg = JSON.parse(
-  fs.readFileSync(path.join(repoRoot, 'package.json'), 'utf8'),
-) as { version: string };
+const pkg = JSON.parse(fs.readFileSync(path.join(repoRoot, 'package.json'), 'utf8')) as {
+  version: string;
+};
 
 /** How a removed key still reaches the owner. */
 type TombstoneKind =

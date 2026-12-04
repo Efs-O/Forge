@@ -11,7 +11,9 @@ import { RemoteRequestStore } from '../../src/remote/RemoteRequestStore';
 import type { ForgeHostFacade } from '../../src/sidebar/ForgeHostFacade';
 import type { RemoteInboundEvent } from '../../src/remote/types';
 
-beforeEach(() => { openQuickInputs.length = 0; });
+beforeEach(() => {
+  openQuickInputs.length = 0;
+});
 
 function bridgeRig(
   options: {
@@ -53,8 +55,10 @@ function bridgeRig(
     addQuestionSink: (sink: Parameters<ForgeHostFacade['addQuestionSink']>[0]) =>
       service.addSink(sink),
     answerQuestion: (id: string, text: string) => service.answer(id, text),
-    answerQuestionStructured: (id: string, answer: Parameters<UserQuestionService['answerStructured']>[1]) =>
-      service.answerStructured(id, answer),
+    answerQuestionStructured: (
+      id: string,
+      answer: Parameters<UserQuestionService['answerStructured']>[1],
+    ) => service.answerStructured(id, answer),
     skipQuestion: (id: string) => service.skip(id),
     dismissQuestion: (id: string) => service.dismiss(id),
     status: () => ({
@@ -98,9 +102,7 @@ function bridgeRig(
  * `RemoteController.start()` does: the question and the turn's status bubble
  * share one chat, and the order between them is the whole of Bug 1.
  */
-function workingLineRig(
-  options: { channelName?: 'fake' | 'telegram'; words?: boolean } = {},
-) {
+function workingLineRig(options: { channelName?: 'fake' | 'telegram'; words?: boolean } = {}) {
   const channelName = options.channelName ?? 'telegram';
   const channel = new FakeRemoteChannel(channelName);
   const calls = traceChatCalls(channel);
@@ -292,7 +294,9 @@ describe('RemoteQuestionBridge', () => {
     const id = asked.mock.calls[0]?.[0].id as string;
     await bridge.handleAction(questionAction(id, 'skip', 'keyboard-1'));
     await expect(pending).resolves.toContain('skipped this question');
-    await vi.waitFor(() => expect(channel.sent.some((item) => item.text === 'Forge: skipped')).toBe(true));
+    await vi.waitFor(() =>
+      expect(channel.sent.some((item) => item.text === 'Forge: skipped')).toBe(true),
+    );
     expect(channel.clearedKeyboards).toContainEqual({ chatId: 'chat-1', messageId: 'keyboard-1' });
   });
 
@@ -673,4 +677,3 @@ describe('RemoteQuestionBridge', () => {
     expect(channel.progress.at(-1)?.text).toContain('Working…');
   });
 });
-

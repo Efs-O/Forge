@@ -36,7 +36,10 @@ describe('isolated file and directory tool execution', () => {
   });
 
   it('reads ranges and writes files only inside the temporary workspace fixture', async () => {
-    await makeWriteFileTool().handler({ file_path: 'nested/example.txt', content: 'one\ntwo\nthree' });
+    await makeWriteFileTool().handler({
+      file_path: 'nested/example.txt',
+      content: 'one\ntwo\nthree',
+    });
     expect(fs.readFileSync(path.join(root, 'nested/example.txt'), 'utf8')).toBe('one\ntwo\nthree');
     await expect(
       makeReadFileTool().handler({ file_path: 'nested/example.txt', offset: 2, limit: 2 }),
@@ -70,7 +73,9 @@ describe('isolated file and directory tool execution', () => {
   it('refuses to decode an image and names view_image instead', async () => {
     const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x01]);
     fs.writeFileSync(path.join(root, 'shot.png'), png);
-    await expect(makeReadFileTool().handler({ file_path: 'shot.png' })).rejects.toThrow('view_image');
+    await expect(makeReadFileTool().handler({ file_path: 'shot.png' })).rejects.toThrow(
+      'view_image',
+    );
     // view_image is always advertised; on a model without vision it refuses and says so itself.
     await expect(makeReadFileTool().handler({ file_path: 'shot.png' })).rejects.toThrow(
       'view_image itself says so if the active model has no vision',
@@ -89,7 +94,9 @@ describe('isolated file and directory tool execution', () => {
     const result = (await makeReadFileTool().handler({ file_path: 'huge.txt' })) as string;
     expect(result.length).toBeLessThan(MAX_READ_FILE_CHARS + 300);
     expect(result).toContain('truncated by read_file');
-    expect(result).toContain('Read the rest with offset (first line number) and limit (line count).');
+    expect(result).toContain(
+      'Read the rest with offset (first line number) and limit (line count).',
+    );
   });
 
   // The `reads` batch is gone (2026-11-27): several files are several calls,
@@ -100,12 +107,10 @@ describe('isolated file and directory tool execution', () => {
   it('numbers every read, whole file or range, from the first line it shows', async () => {
     await makeWriteFileTool().handler({ file_path: 'a.txt', content: 'one\ntwo\nthree\n' });
     fs.writeFileSync(path.join(root, 'b.txt'), 'alpha\nbeta\ngamma\ndelta\n', 'utf8');
-    expect(await makeReadFileTool().handler({ file_path: 'a.txt' })).toBe(
-      '1|one\n2|two\n3|three',
+    expect(await makeReadFileTool().handler({ file_path: 'a.txt' })).toBe('1|one\n2|two\n3|three');
+    expect(await makeReadFileTool().handler({ file_path: 'b.txt', offset: 2, limit: 2 })).toBe(
+      '2|beta\n3|gamma',
     );
-    expect(
-      await makeReadFileTool().handler({ file_path: 'b.txt', offset: 2, limit: 2 }),
-    ).toBe('2|beta\n3|gamma');
   });
 
   it('refuses a call that still names the old fields, and reads nothing', async () => {
@@ -113,9 +118,9 @@ describe('isolated file and directory tool execution', () => {
     await expect(makeReadFileTool().handler({ path: 'a.txt' })).rejects.toThrow(
       'read_file: path is not a read_file field; the only arguments are file_path, offset (first line number) and limit (line count).',
     );
-    await expect(
-      makeReadFileTool().handler({ file_path: 'a.txt', start_line: 2 }),
-    ).rejects.toThrow('start_line is not a read_file field');
+    await expect(makeReadFileTool().handler({ file_path: 'a.txt', start_line: 2 })).rejects.toThrow(
+      'start_line is not a read_file field',
+    );
     await expect(
       makeReadFileTool().handler({ file_path: 'a.txt', reads: [{ path: 'b.txt' }] }),
     ).rejects.toThrow('reads is not a read_file field');

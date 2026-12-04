@@ -11,10 +11,7 @@ import { describe, expect, it } from 'vitest';
 import { parse as parseYaml } from 'yaml';
 import { ForgeConfigSchema } from '../../src/config/schema';
 import type { ForgeConfig } from '../../src/config/types';
-import {
-  makeLlamaCppStarterConfig,
-  makeOllamaStarterConfig,
-} from '../../src/config/StarterConfig';
+import { makeLlamaCppStarterConfig, makeOllamaStarterConfig } from '../../src/config/StarterConfig';
 import {
   STARTER_OFF_KEYS,
   STARTER_ON_KEYS,
@@ -114,8 +111,7 @@ describe('trust switch table', () => {
         label: 'Browser',
         description:
           'Open pages in a separate Chrome/Edge window and click and type. Asks before each new website.',
-        wizardDetail:
-          'Open pages in a separate Chrome/Edge window. Asks before each new website.',
+        wizardDetail: 'Open pages in a separate Chrome/Edge window. Asks before each new website.',
         configKeys: ['permissions.browser.enabled'],
       },
       {
@@ -138,8 +134,7 @@ describe('trust switch table', () => {
         label: 'Jobs may run Claude Code / Codex',
         description:
           'A scheduled job can start your coding agent. Picking this also turns scheduled jobs on.',
-        wizardDetail:
-          'A scheduled job can start your coding agent. Also turns scheduled jobs on.',
+        wizardDetail: 'A scheduled job can start your coding agent. Also turns scheduled jobs on.',
         configKeys: ['jobs.enabled', 'jobs.allow_cli_agents'],
       },
       {
@@ -178,10 +173,7 @@ describe('trust switch table', () => {
   // They are absent from STARTER_OFF_KEYS by a mechanism, not by an edit, so
   // this is the check that they really read true.
   it('names the switches that ship on in STARTER_ON_KEYS', () => {
-    expect(STARTER_ON_KEYS).toEqual([
-      'permissions.agents.delegate',
-      'permissions.chats.new_chat',
-    ]);
+    expect(STARTER_ON_KEYS).toEqual(['permissions.agents.delegate', 'permissions.chats.new_chat']);
   });
 
   it('shows the wizard no switch text longer than the one line it can hold', () => {
@@ -205,9 +197,10 @@ describe('starter configs ship every trust switch off', () => {
         parseYaml(fs.readFileSync(path.join(root, 'config/starter', file), 'utf8')),
       ),
     ]),
-    ...wizardConfigs().map(
-      (entry): [string, ForgeConfig] => [entry[0], ForgeConfigSchema.parse(entry[1])],
-    ),
+    ...wizardConfigs().map((entry): [string, ForgeConfig] => [
+      entry[0],
+      ForgeConfigSchema.parse(entry[1]),
+    ]),
   ];
 
   it.each(parsed)('%s leaves every switch key false', (_name, config) => {
@@ -258,9 +251,9 @@ describe('an existing config keeps the switches its owner turned on', () => {
 // are pinned here beside the table they come from.
 describe('the wizard asks the switches it can write', () => {
   it('asks no coding-agent question when no coding agent was found', () => {
-    expect(wizardSwitchQuestions({ claude: false, codex: false }).map((q) => q.question)).toEqual(
-      [4, 5],
-    );
+    expect(wizardSwitchQuestions({ claude: false, codex: false }).map((q) => q.question)).toEqual([
+      4, 5,
+    ]);
   });
 
   it('with a coding agent: only the Q3 switches a config can hold, all of the rest', () => {
@@ -293,11 +286,7 @@ describe('applyTrustPicks', () => {
     const config = llamaCppStarter();
     const before = structuredClone(config);
     const picked = applyTrustPicks(config, ['browser', 'jobsCliAgents']);
-    const turnedOn = [
-      'permissions.browser.enabled',
-      'jobs.enabled',
-      'jobs.allow_cli_agents',
-    ];
+    const turnedOn = ['permissions.browser.enabled', 'jobs.enabled', 'jobs.allow_cli_agents'];
     for (const key of turnedOn) expect(readKey(picked, key), key).toBe(true);
     for (const key of STARTER_OFF_KEYS) {
       if (turnedOn.includes(key)) continue;

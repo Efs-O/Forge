@@ -101,7 +101,9 @@ function configWith(upscale: Record<string, unknown> | undefined): ForgeConfig {
     ...(upscale
       ? {
           image_generation: {
-            backends: [{ name: 'grok', provider: 'openai' as const, model: 'img', confirm_each: true }],
+            backends: [
+              { name: 'grok', provider: 'openai' as const, model: 'img', confirm_each: true },
+            ],
             output_dir: 'generated-images',
             upscale,
           } as unknown as ForgeConfig['image_generation'],
@@ -124,12 +126,10 @@ function build(options: ToolOptions = {}) {
     options.upscale === null ? undefined : { ...DEFAULT_UPSCALE, ...(options.upscale ?? {}) };
   const deliverFile =
     options.deliverFile ??
-    (vi.fn(async () => ({ kind: 'queued' as const, chats: 1 })) as unknown as (
-      event: { imagePath: string },
-    ) => Promise<unknown>);
-  const run: UpscaleRun =
-    options.run ??
-    (vi.fn(async () => okRun()) as unknown as UpscaleRun);
+    (vi.fn(async () => ({ kind: 'queued' as const, chats: 1 })) as unknown as (event: {
+      imagePath: string;
+    }) => Promise<unknown>);
+  const run: UpscaleRun = options.run ?? (vi.fn(async () => okRun()) as unknown as UpscaleRun);
   const tool = makeUpscaleImageTool({
     getConfig: () => configWith(upscale),
     notifications: { deliverFile } as never,
@@ -283,7 +283,9 @@ describe('upscale_image', () => {
     // A fixed sleep lost the race under load: aborted before the run listened.
     await listening;
     abort.abort();
-    await expect(call).rejects.toThrow(/cancelled and the sd-cli process Forge started was killed/s);
+    await expect(call).rejects.toThrow(
+      /cancelled and the sd-cli process Forge started was killed/s,
+    );
     expect(specs[0]?.signal).toBe(abort.signal);
     expect(await fs.readdir(root)).toEqual(['ok.png']);
   });
@@ -394,9 +396,7 @@ describe('upscale_image', () => {
     expect(result).toContain('Generated image saved to ok_x4.png');
     expect(result).toContain('3200x2400, from 800x600');
     expect(result).toContain('Queued for 2 remote chat(s)');
-    expect(deliverFile).toHaveBeenCalledWith(
-      expect.objectContaining({ conversationId: 'chat-9' }),
-    );
+    expect(deliverFile).toHaveBeenCalledWith(expect.objectContaining({ conversationId: 'chat-9' }));
     expect(await fs.readdir(root)).toEqual(['ok.png', 'ok_x4.png']);
   });
 

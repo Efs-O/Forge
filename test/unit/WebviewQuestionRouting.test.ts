@@ -84,11 +84,12 @@ describe('question messages from the sidebar', () => {
 
     routeWebviewMessage(actions, { type: 'webviewReady' });
 
-    expect(post.mock.calls.map(([message]) => message).filter((m) => m.type === 'clankerChanged'))
-      .toEqual([
-        { type: 'clankerChanged', conversationId: 'chat-1', enabled: true },
-        { type: 'clankerChanged', conversationId: 'chat-2', enabled: false },
-      ]);
+    expect(
+      post.mock.calls.map(([message]) => message).filter((m) => m.type === 'clankerChanged'),
+    ).toEqual([
+      { type: 'clankerChanged', conversationId: 'chat-1', enabled: true },
+      { type: 'clankerChanged', conversationId: 'chat-2', enabled: false },
+    ]);
   });
 
   it('routes structured answers and explicit skips to separate host actions', () => {

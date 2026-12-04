@@ -2,7 +2,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ChatCompletionRequest, ChatMessage, ToolCall } from '../../src/llm/types';
 import type { ModelConfig } from '../../src/config/types';
 import type { ToolCallingLoopOptions } from '../../src/agent/ToolCallingLoop';
-type StreamModelChatCompletion = typeof import('../../src/llm/ChatClient').streamModelChatCompletion;
+type StreamModelChatCompletion =
+  typeof import('../../src/llm/ChatClient').streamModelChatCompletion;
 const { stream } = vi.hoisted(() => ({ stream: vi.fn<StreamModelChatCompletion>() }));
 vi.mock('../../src/llm/ChatClient', () => ({ streamModelChatCompletion: stream }));
 import { runToolCallingLoop } from '../../src/agent/ToolCallingLoop';

@@ -38,9 +38,7 @@ const NOW = new Date(2026, 10, 2, 6, 35, 12); // 20261102-063512
  *  the runner's OS: the `N:/...` form is absolute on Windows and a folder called
  *  `N:` on Linux, where the migration then refuses the whole split. This is absolute
  *  on all three runners, in the spelling the runner reads it with. */
-const HOME_WORKSPACE = path
-  .resolve('/vs code apps/Forge')
-  .replace(/\\/gu, '/');
+const HOME_WORKSPACE = path.resolve('/vs code apps/Forge').replace(/\\/gu, '/');
 
 /** The owner's shape: comments that explain themselves, a Strata entry that owns
  *  its launcher, three llama.cpp models in one group (two of them sharing a
@@ -267,7 +265,11 @@ describe('Forge: Move security settings to policy.yaml', () => {
     const { configPath, policyPath } = writeFixture();
     // A key config.yaml does not have at all, so the refusal is about the policy
     // file's own content and not about one file disagreeing with the other.
-    fs.writeFileSync(policyPath, '# what the owner wrote by hand last week\nmodel_hosts:\n  - 198.51.100.7\n', 'utf8');
+    fs.writeFileSync(
+      policyPath,
+      '# what the owner wrote by hand last week\nmodel_hosts:\n  - 198.51.100.7\n',
+      'utf8',
+    );
     const configBefore = read(configPath);
     expect(() => runPolicyMigration(configPath, { policyPath, now: NOW })).toThrow(
       /already exists with different content/,

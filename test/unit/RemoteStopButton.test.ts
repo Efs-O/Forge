@@ -295,7 +295,12 @@ describe('remote stop_action (keyboard and legacy callbacks)', () => {
     await f.drainDone();
 
     await expect(
-      f.channel.emit({ ...base, kind: 'stop_action', source: 'keyboard', providerMessageId: 'stale-key' }),
+      f.channel.emit({
+        ...base,
+        kind: 'stop_action',
+        source: 'keyboard',
+        providerMessageId: 'stale-key',
+      }),
     ).resolves.toEqual({ kind: 'handled' });
     expect(f.channel.sent.map((message) => message.text)).toContain('Forge: nothing is running.');
     expect(f.keyboardRemovals).toEqual(['chat-1']);
@@ -305,7 +310,12 @@ describe('remote stop_action (keyboard and legacy callbacks)', () => {
   it('reports a failed leftover-key removal and still stops the turn', async () => {
     const f = await liveTurn({ legacyKeyboard: true, failKeyboardRemoval: true });
     await expect(
-      f.channel.emit({ ...base, kind: 'stop_action', source: 'keyboard', providerMessageId: 'key-x' }),
+      f.channel.emit({
+        ...base,
+        kind: 'stop_action',
+        source: 'keyboard',
+        providerMessageId: 'key-x',
+      }),
     ).resolves.toEqual({ kind: 'handled' });
     expect(f.cancel).toHaveBeenCalledWith('c1');
     expect(f.errors.some((error) => error.includes('keyboard removal denied'))).toBe(true);

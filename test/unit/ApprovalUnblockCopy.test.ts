@@ -28,10 +28,7 @@ describe('delete approval prompt copy', () => {
    *  line in the prompt, so it is pinned here against the template itself.
    */
   it('tells the agent what to do when a secret read is declined', () => {
-    const template = fs.readFileSync(
-      path.resolve('config/templates/builtin/execute.njk'),
-      'utf8',
-    );
+    const template = fs.readFileSync(path.resolve('config/templates/builtin/execute.njk'), 'utf8');
     expect(template).toContain('If a read of a secret path is declined, do not get it another way');
     expect(template).toContain('tell the user it was declined');
   });

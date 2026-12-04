@@ -6,7 +6,11 @@ import * as os from 'os';
 import * as vscode from 'vscode';
 import { z } from 'zod';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ToolDispatch, resolveToolPath, type ToolDispatchDeps } from '../../src/sidebar/toolDispatch/ToolDispatch';
+import {
+  ToolDispatch,
+  resolveToolPath,
+  type ToolDispatchDeps,
+} from '../../src/sidebar/toolDispatch/ToolDispatch';
 import { ToolApprovalPolicyDenied } from '../../src/sidebar/approval/toolApprovalOutcome';
 import { createChatRuleApproval } from '../../src/sidebar/approval/chatRuleApproval';
 import { unattendedConversations } from '../../src/chat/unattendedConversations';
@@ -548,7 +552,10 @@ describe('ToolDispatch', () => {
       permission: 'terminal',
       // The fake tool has no classifier, so the test says which way it leaves the
       // machine: this is the flagged chat's way-out card, not a permission card.
-      approval: () => ({ reachesOut: 'network', detail: 'The command may send data outside this machine.' }),
+      approval: () => ({
+        reachesOut: 'network',
+        detail: 'The command may send data outside this machine.',
+      }),
       handler: vi.fn().mockResolvedValue('should not run'),
     });
 
@@ -1109,7 +1116,10 @@ describe('ToolDispatch', () => {
         },
       },
       permission: 'terminal',
-      approval: () => ({ reachesOut: 'network', detail: 'The command may send data outside this machine.' }),
+      approval: () => ({
+        reachesOut: 'network',
+        detail: 'The command may send data outside this machine.',
+      }),
       handler: vi.fn().mockResolvedValue('done'),
     });
 

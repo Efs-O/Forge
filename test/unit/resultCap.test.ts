@@ -11,7 +11,9 @@ describe('resultCap', () => {
   it('should truncate text and add marker when longer than the cap', () => {
     const longText = 'A'.repeat(100);
     const result = capResultText(longText, 50);
-    expect(result).toBe(`${'A'.repeat(50)}\n\n[truncated by Forge MCP bridge — showing 50 of 100 chars]`);
+    expect(result).toBe(
+      `${'A'.repeat(50)}\n\n[truncated by Forge MCP bridge — showing 50 of 100 chars]`,
+    );
   });
 
   it('should return text exactly at the cap unchanged', () => {
@@ -58,7 +60,7 @@ describe('isCapTruncated', () => {
   // a transcript, a doc about truncation — is not a truncated result, and
   // treating it as one changes what the model is told about a complete read.
   it('returns false when the phrase only appears inside the body', () => {
-    const body = ['const MARKER = \'[truncated by Forge MCP bridge\';', 'more code follows'].join(
+    const body = ["const MARKER = '[truncated by Forge MCP bridge';", 'more code follows'].join(
       '\n',
     );
     expect(isCapTruncated(body)).toBe(false);

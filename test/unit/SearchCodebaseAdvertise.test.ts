@@ -68,7 +68,9 @@ describe('search_codebase advertisement', () => {
   it('follows a config reload with no restart, in both directions', () => {
     const index = managerWith({ embeddings: { enabled: false } });
     expect(index.isEnabled()).toBe(false);
-    index.applyForgeConfig({ embeddings: { enabled: true, model_path: 'embed.gguf' } } as ForgeConfig);
+    index.applyForgeConfig({
+      embeddings: { enabled: true, model_path: 'embed.gguf' },
+    } as ForgeConfig);
     expect(index.isEnabled()).toBe(true);
     index.applyForgeConfig({} as ForgeConfig);
     expect(index.isEnabled()).toBe(false);

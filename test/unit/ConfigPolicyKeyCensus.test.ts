@@ -88,7 +88,9 @@ const MAX_DEPTH = 14;
  *  would answer "no program-named fields" for the wrong reason.
  */
 function asSchema(value: unknown): SchemaNode | undefined {
-  return value && typeof value === 'object' && ((value as SchemaNode)._def || (value as SchemaNode).shape)
+  return value &&
+    typeof value === 'object' &&
+    ((value as SchemaNode)._def || (value as SchemaNode).shape)
     ? (value as SchemaNode)
     : undefined;
 }
@@ -108,7 +110,9 @@ function childrenOf(node: SchemaNode | undefined): [string, SchemaNode][] {
     return (def.options as SchemaNode[]).map((option, index) => [`${TRANSPARENT}${index}`, option]);
   }
   const element =
-    asSchema(def.element) ?? asSchema(def.elemType) ?? (tag === 'array' ? asSchema(def.type) : undefined);
+    asSchema(def.element) ??
+    asSchema(def.elemType) ??
+    (tag === 'array' ? asSchema(def.type) : undefined);
   if (element) return [['[]', element]];
   if (tag === 'record' || tag === 'set' || tag === 'map') {
     const value = asSchema(def.valueType);
@@ -214,12 +218,12 @@ describe('the config.yaml side of the schema (phase 3 census)', () => {
       const { configDir, policyPath } = enforced(
         `active_model: strata\nmodels:\n  - name: strata\n    provider: openai-compatible\n    endpoint: http://127.0.0.1:8081\n    ${line}\n`,
       );
-      expect(() => loadConfig(configDir, { policyPath }), field).toThrow(/config\.yaml names programs/);
+      expect(() => loadConfig(configDir, { policyPath }), field).toThrow(
+        /config\.yaml names programs/,
+      );
     }
     // `stop_on_exit` is the model's own choice, not a program, and stays.
-    const kept = enforced(
-      `${ONE_MODEL}stop_on_exit: true\n`,
-    );
+    const kept = enforced(`${ONE_MODEL}stop_on_exit: true\n`);
     expect(() => loadConfig(kept.configDir, { policyPath: kept.policyPath })).not.toThrow();
   });
 
@@ -227,7 +231,9 @@ describe('the config.yaml side of the schema (phase 3 census)', () => {
     // The rule that makes this file's second half future-proof: `ConfigLoader` does
     // not know which blocks exist, it refuses names, so a field nobody has thought
     // of yet is refused the day it is written.
-    const { configDir, policyPath } = enforced(`${ONE_MODEL}video:\n  ffmpeg_binary: V:/Tools/ffmpeg.exe\n`);
+    const { configDir, policyPath } = enforced(
+      `${ONE_MODEL}video:\n  ffmpeg_binary: V:/Tools/ffmpeg.exe\n`,
+    );
     expect(() => loadConfig(configDir, { policyPath })).toThrow(/ffmpeg_binary/);
     const before = mkDir();
     fs.writeFileSync(
@@ -237,7 +243,9 @@ describe('the config.yaml side of the schema (phase 3 census)', () => {
     );
     // …and before the owner has a policy file, the same field is only a shape the
     // file has always had: nothing is refused, because nothing is open yet.
-    expect(() => loadConfig(before, { policyPath: path.join(before, 'no-policy.yaml') })).not.toThrow();
+    expect(() =>
+      loadConfig(before, { policyPath: path.join(before, 'no-policy.yaml') }),
+    ).not.toThrow();
   });
 
   it('loads the example config a fresh install starts from, with no policy file', () => {

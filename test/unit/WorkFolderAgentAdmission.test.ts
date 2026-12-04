@@ -44,12 +44,22 @@ function makeRoutes(): AgentRoutes {
     resolveInboundAgent: async (sender, selection) => {
       routedFolder(selection.workFolder);
       return {
-        conversationId: 'linked-chat', title: 'Linked',
+        conversationId: 'linked-chat',
+        title: 'Linked',
         sender: { kind: sender.kind, sessionId: sender.sessionId, title: 'Codex session' },
-        link: { ...sender, cwd: repo, title: 'Codex session', linkedAt: 1, lastUsedAt: 1, origin: 'first-inbound' },
+        link: {
+          ...sender,
+          cwd: repo,
+          title: 'Codex session',
+          linkedAt: 1,
+          lastUsedAt: 1,
+          origin: 'first-inbound',
+        },
       };
     },
-    pendingReplies: { create: () => ({ exchangeId: 'reply-id' }) } as unknown as PendingAgentReplies,
+    pendingReplies: {
+      create: () => ({ exchangeId: 'reply-id' }),
+    } as unknown as PendingAgentReplies,
     openBusChat: async (options) => {
       busFolder(options.workFolder);
       return { ok: true, id: 'bus-chat', title: 'Bus chat' };
@@ -57,13 +67,15 @@ function makeRoutes(): AgentRoutes {
   });
 }
 
-async function post(query: URLSearchParams): Promise<{ status: number; body: Record<string, unknown> }> {
+async function post(
+  query: URLSearchParams,
+): Promise<{ status: number; body: Record<string, unknown> }> {
   const response = await fetch(`${base}/agent/message?${query}`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'text/plain' },
     body: 'work in this folder',
   });
-  return { status: response.status, body: await response.json() as Record<string, unknown> };
+  return { status: response.status, body: (await response.json()) as Record<string, unknown> };
 }
 
 beforeAll(async () => {
@@ -101,35 +113,54 @@ describe('work folder HTTP admission', () => {
 
   it('passes a validated folder through linked sender and sender-less chat creation', async () => {
     const storedWorktree = await fs.realpath(worktree);
-    const linked = await post(new URLSearchParams({
-      from: 'codex', sender: JSON.stringify({ kind: 'codex', sessionId: senderId }),
-      new_chat: 'true', folder: worktree,
-    }));
+    const linked = await post(
+      new URLSearchParams({
+        from: 'codex',
+        sender: JSON.stringify({ kind: 'codex', sessionId: senderId }),
+        new_chat: 'true',
+        folder: worktree,
+      }),
+    );
     expect(linked.status).toBe(202);
     expect(routedFolder).toHaveBeenLastCalledWith(storedWorktree);
 
-    const senderless = await post(new URLSearchParams({
-      from: 'automation', new_chat: 'true', folder: '../worktree',
-    }));
+    const senderless = await post(
+      new URLSearchParams({
+        from: 'automation',
+        new_chat: 'true',
+        folder: '../worktree',
+      }),
+    );
     expect(senderless.status).toBe(202);
     expect(busFolder).toHaveBeenLastCalledWith(storedWorktree);
-    expect(accepted.map((options) => options?.workFolder)).toEqual([storedWorktree, storedWorktree]);
+    expect(accepted.map((options) => options?.workFolder)).toEqual([
+      storedWorktree,
+      storedWorktree,
+    ]);
   });
 
   it('returns the validator text before either branch creates a chat', async () => {
     const missing = path.join(temp, 'missing');
-    const response = await post(new URLSearchParams({
-      from: 'automation', new_chat: 'true', folder: missing,
-    }));
+    const response = await post(
+      new URLSearchParams({
+        from: 'automation',
+        new_chat: 'true',
+        folder: missing,
+      }),
+    );
     expect(response.status).toBe(400);
     expect(response.body.error).toBe(`Work folder ${missing} does not exist.`);
-    const linked = await post(new URLSearchParams({
-      from: 'codex', sender: JSON.stringify({ kind: 'codex', sessionId: senderId }), new_chat: 'true', folder: missing,
-    }));
+    const linked = await post(
+      new URLSearchParams({
+        from: 'codex',
+        sender: JSON.stringify({ kind: 'codex', sessionId: senderId }),
+        new_chat: 'true',
+        folder: missing,
+      }),
+    );
     expect(linked.status).toBe(400);
     expect(linked.body.error).toBe(`Work folder ${missing} does not exist.`);
     expect(busFolder).not.toHaveBeenCalled();
     expect(routedFolder).not.toHaveBeenCalled();
   });
-
 });

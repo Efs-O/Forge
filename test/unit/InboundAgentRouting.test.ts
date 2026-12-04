@@ -11,7 +11,10 @@ import {
   formatAlsoLinkedNotice,
   resolveInboundAgentTarget,
 } from '../../src/agentMesh/links/inboundAgentRouting';
-import type { ConversationRuntime, SidebarRuntime } from '../../src/sidebar/conversation/sessionTypes';
+import type {
+  ConversationRuntime,
+  SidebarRuntime,
+} from '../../src/sidebar/conversation/sessionTypes';
 
 function chat(id: string, title = id): ConversationRuntime {
   return { id, title, createdAt: 1, updatedAt: 1, messages: [] };

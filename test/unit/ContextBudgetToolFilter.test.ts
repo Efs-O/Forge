@@ -15,7 +15,10 @@ import { ToolRegistry } from '../../src/tools/ToolRegistry';
 import type { ForgeConfig, ModelConfig } from '../../src/config/types';
 import { testConfig } from '../support/configFixture';
 import type { HostToWebview } from '../../src/sidebar/messageBridge';
-import type { ConversationRuntime, SidebarRuntime } from '../../src/sidebar/conversation/sessionTypes';
+import type {
+  ConversationRuntime,
+  SidebarRuntime,
+} from '../../src/sidebar/conversation/sessionTypes';
 import type { RequestChainContext } from '../../src/sidebar/RequestChainLifecycle';
 import { CONTEXT_INPUT_EXHAUSTED_MESSAGE } from '../../src/agent/truncationRecovery';
 

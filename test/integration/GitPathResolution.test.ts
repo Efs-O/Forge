@@ -64,8 +64,7 @@ describe('git cwd and path resolution', () => {
       ['commit', () => makeCommitTool().handler({ cwd: 'missing/dir', message: 'no' })],
       [
         'branch',
-        () =>
-          makeBranchTool().handler({ action: 'create', cwd: 'missing/dir', name: 'next' }),
+        () => makeBranchTool().handler({ action: 'create', cwd: 'missing/dir', name: 'next' }),
       ],
     ] as const;
     const expected =

@@ -56,8 +56,6 @@ describe('SessionTimeStatusBar live and followed chats', () => {
         activeMs: 0,
         following: 'claude: Implement the small library in docs',
       }),
-    ).toBe(
-      '$(eye) claude: Implement the sm…  $(timer) 00:00:00  $(layers) ctx — · session out —',
-    );
+    ).toBe('$(eye) claude: Implement the sm…  $(timer) 00:00:00  $(layers) ctx — · session out —');
   });
 });

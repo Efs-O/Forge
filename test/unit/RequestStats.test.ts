@@ -1,9 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ForgeConfigSchema } from '../../src/config/schema';
-import {
-  createRequestClientClock,
-  requestStatsRow,
-} from '../../src/sessions/requestStats';
+import { createRequestClientClock, requestStatsRow } from '../../src/sessions/requestStats';
 
 const client = { total_ms: 12.4, chunks: 3, ttfb_ms: 1.2, first_token_ms: 4.1 };
 
@@ -146,7 +143,9 @@ describe('record_requests config', () => {
       { enabled: true, max_mb: 500, keep_hours: 721 },
       { enabled: true, max_mb: 1.5, keep_hours: 24 },
     ]) {
-      expect(ForgeConfigSchema.safeParse({ ...base(), record_requests: block }).success).toBe(false);
+      expect(ForgeConfigSchema.safeParse({ ...base(), record_requests: block }).success).toBe(
+        false,
+      );
     }
 
     expect(ForgeConfigSchema.safeParse(base()).success).toBe(true);

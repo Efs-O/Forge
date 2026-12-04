@@ -25,12 +25,8 @@ const HOME = 'C:/Users/someone';
  *  `approvals.always[].workspace` with `path.isAbsolute` (the runner's OS), and the
  *  matcher compares it through `keyPathOf`, so a `N:/...` literal — absolute only on
  *  Windows — makes the owner's own rule unreadable on a Linux or macOS runner. */
-const WORKSPACE = path
-  .resolve('/ws/project')
-  .replace(/\\/gu, '/');
-const OTHER_WORKSPACE = path
-  .resolve('/ws/other')
-  .replace(/\\/gu, '/');
+const WORKSPACE = path.resolve('/ws/project').replace(/\\/gu, '/');
+const OTHER_WORKSPACE = path.resolve('/ws/other').replace(/\\/gu, '/');
 const configFor = (approvals?: ForgeConfig['approvals']): ForgeConfig =>
   testConfig({ models: [], ...(approvals ? { approvals } : {}) });
 const context = approvalEnvFor({
@@ -83,9 +79,10 @@ describe('approval policy decisions', () => {
     };
     const recorded: string[] = [];
     const approval = createChatRuleApproval({
-      getConfig: () => configFor({
-        always: [{ key: 'cross_chat', workspace: WORKSPACE }],
-      }),
+      getConfig: () =>
+        configFor({
+          always: [{ key: 'cross_chat', workspace: WORKSPACE }],
+        }),
       workspaceRoot: WORKSPACE,
       home: HOME,
       platform: 'win32',
@@ -163,16 +160,15 @@ describe('approval policy decisions', () => {
 
   it('limits project rules to their workspace and allows an unscoped owner rule everywhere', () => {
     const approvals: ForgeConfig['approvals'] = {
-      always: [
-        { key: 'cross_chat', workspace: WORKSPACE },
-        { key: 'tool:browser' },
-      ],
+      always: [{ key: 'cross_chat', workspace: WORKSPACE }, { key: 'tool:browser' }],
     };
     expect(approvalPolicyDecision(approvals, [requirement], context, WORKSPACE, false)).toEqual({
       kind: 'allowed',
       key: 'cross_chat',
     });
-    expect(approvalPolicyDecision(approvals, [requirement], context, OTHER_WORKSPACE, false)).toEqual({
+    expect(
+      approvalPolicyDecision(approvals, [requirement], context, OTHER_WORKSPACE, false),
+    ).toEqual({
       kind: 'none',
     });
     expect(
@@ -185,14 +181,19 @@ describe('approval policy decisions', () => {
       jobs: { 'strata-update': { allow: ['cross_chat'] } },
       unattended_bus: { allow: ['tool:browser'] },
     };
-    expect(approvalPolicyDecision(approvals, [requirement], context, WORKSPACE, true, 'strata-update'))
-      .toEqual({ kind: 'allowed', key: 'cross_chat' });
-    expect(approvalPolicyDecision(approvals, [{ key: 'tool:browser' }], context, WORKSPACE, true))
-      .toEqual({ kind: 'allowed', key: 'tool:browser' });
-    expect(approvalPolicyDecision(approvals, [requirement], context, WORKSPACE, true, 'other-job'))
-      .toEqual({ kind: 'denied', allowPath: 'approvals.jobs.other-job.allow' });
-    expect(approvalPolicyDecision(approvals, [requirement], context, WORKSPACE, true))
-      .toEqual({ kind: 'denied', allowPath: 'approvals.unattended_bus.allow' });
+    expect(
+      approvalPolicyDecision(approvals, [requirement], context, WORKSPACE, true, 'strata-update'),
+    ).toEqual({ kind: 'allowed', key: 'cross_chat' });
+    expect(
+      approvalPolicyDecision(approvals, [{ key: 'tool:browser' }], context, WORKSPACE, true),
+    ).toEqual({ kind: 'allowed', key: 'tool:browser' });
+    expect(
+      approvalPolicyDecision(approvals, [requirement], context, WORKSPACE, true, 'other-job'),
+    ).toEqual({ kind: 'denied', allowPath: 'approvals.jobs.other-job.allow' });
+    expect(approvalPolicyDecision(approvals, [requirement], context, WORKSPACE, true)).toEqual({
+      kind: 'denied',
+      allowPath: 'approvals.unattended_bus.allow',
+    });
   });
 
   it('returns the matching job/bus policy path in an unattended approval refusal', () => {
@@ -208,26 +209,30 @@ describe('approval policy decisions', () => {
         home: HOME,
         platform: 'win32',
         recordAutoGate: vi.fn(),
-      }).decide(call({
-        id: 'strata-job',
-        title: 'Job',
-        createdAt: 1,
-        updatedAt: 2,
-        messages: [],
-      }));
+      }).decide(
+        call({
+          id: 'strata-job',
+          title: 'Job',
+          createdAt: 1,
+          updatedAt: 2,
+          messages: [],
+        }),
+      );
       const busDecision = createChatRuleApproval({
         getConfig: () => configFor({ unattended_bus: { allow: [] } }),
         workspaceRoot: WORKSPACE,
         home: HOME,
         platform: 'win32',
         recordAutoGate: vi.fn(),
-      }).decide(call({
-        id: 'agent-bus-turn',
-        title: 'Bus',
-        createdAt: 1,
-        updatedAt: 2,
-        messages: [],
-      }));
+      }).decide(
+        call({
+          id: 'agent-bus-turn',
+          title: 'Bus',
+          createdAt: 1,
+          updatedAt: 2,
+          messages: [],
+        }),
+      );
       expect(jobDecision).toEqual({
         kind: 'policy-denied',
         allowPath: 'approvals.jobs.strata-update.allow',
@@ -338,21 +343,24 @@ describe('owner-clicked Always in this project writes', () => {
   it.skipIf(process.platform !== 'win32')(
     'rejects policy approval keys that try to cover a drive root',
     () => {
-    const invalidDirectory = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-approval-policy-invalid-'));
-    directory = invalidDirectory;
-    const configPath = path.join(invalidDirectory, 'config.yaml');
-    const policyPath = path.join(invalidDirectory, 'policy.yaml');
-    fs.writeFileSync(
-      configPath,
-      'models:\n  - name: test\n    provider: ollama\n    endpoint: http://127.0.0.1:11434\n' +
-        'active_model: test\n',
-    );
-    fs.writeFileSync(
-      policyPath,
-      'approvals:\n  always:\n    - key: rdelete:C:/\n      workspace: N:/ws/project\n',
-    );
-    expect(() => loadConfig(invalidDirectory, { policyPath })).toThrow(
-      /approvals\.always\.0\.key: rdelete:C:\/.*root/u,
-    );
-  });
+      const invalidDirectory = fs.mkdtempSync(
+        path.join(os.tmpdir(), 'forge-approval-policy-invalid-'),
+      );
+      directory = invalidDirectory;
+      const configPath = path.join(invalidDirectory, 'config.yaml');
+      const policyPath = path.join(invalidDirectory, 'policy.yaml');
+      fs.writeFileSync(
+        configPath,
+        'models:\n  - name: test\n    provider: ollama\n    endpoint: http://127.0.0.1:11434\n' +
+          'active_model: test\n',
+      );
+      fs.writeFileSync(
+        policyPath,
+        'approvals:\n  always:\n    - key: rdelete:C:/\n      workspace: N:/ws/project\n',
+      );
+      expect(() => loadConfig(invalidDirectory, { policyPath })).toThrow(
+        /approvals\.always\.0\.key: rdelete:C:\/.*root/u,
+      );
+    },
+  );
 });

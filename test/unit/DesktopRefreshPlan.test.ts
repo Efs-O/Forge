@@ -41,10 +41,10 @@ function desktopModel(
   extra: Partial<ModelConfig> = {},
 ): ModelConfig {
   return {
-  name,
-  provider: 'openai-compatible',
-  endpoint: `${STARTER}/${remoteModel}`,
-  remote_start: { starter: [STARTER], model: remoteModel },
+    name,
+    provider: 'openai-compatible',
+    endpoint: `${STARTER}/${remoteModel}`,
+    remote_start: { starter: [STARTER], model: remoteModel },
     ...extra,
   };
 }
@@ -136,7 +136,7 @@ describe('planRefresh', () => {
     expect(refreshHasChanges(plan)).toBe(true);
   });
 
-  it('leaves every entry that is not this desktop\'s out of the plan entirely', () => {
+  it("leaves every entry that is not this desktop's out of the plan entirely", () => {
     const plan = planFor();
     // Cloud, Ollama, CLI and the OTHER desktop's entry: never read, never written.
     const untouched = ['grok-code-fast', 'gemma-local', 'claude-code', 'studio-model'];
@@ -218,7 +218,7 @@ describe('planRefresh', () => {
     expect(plan.add.entries).toEqual([]);
   });
 
-  it('refuses when the offered name collides with this desktop\'s own entry under a different identity', () => {
+  it("refuses when the offered name collides with this desktop's own entry under a different identity", () => {
     // The laptop has `hy3` as an entry name pointing at a remote model called
     // `hy3-old`; the desktop now offers `hy3`. Guessing would be wrong either way.
     const config = laptopConfig();
@@ -254,7 +254,10 @@ describe('planRefresh', () => {
     const nameless = planRefresh(
       laptopConfig(),
       STARTER,
-      [{ name: '  ', remote: true }, { name: 'hy3', remote: true }],
+      [
+        { name: '  ', remote: true },
+        { name: 'hy3', remote: true },
+      ],
       TARGETS,
     );
     expect(nameless.refuse).toMatch(/have no name/);
@@ -356,7 +359,9 @@ describe('belongsToStarter', () => {
 
   it('normalizes a default port and an IPv6 host so two spellings agree', () => {
     expect(normalizeAddress('http://100.64.0.10')).toBe(normalizeAddress('http://100.64.0.10:80'));
-    expect(normalizeAddress('http://[fd00::1]:8798/')).toBe(normalizeAddress('http://fd00::1:8798'));
+    expect(normalizeAddress('http://[fd00::1]:8798/')).toBe(
+      normalizeAddress('http://fd00::1:8798'),
+    );
   });
 
   it('says no about an entry with no remote_start at all', () => {

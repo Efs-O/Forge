@@ -43,9 +43,21 @@ describe('edit_file one edit per call', () => {
 
   it('applies several edits through several calls', async () => {
     const tool = makeEditFileTool();
-    await tool.handler({ file_path: file, old_string: 'const a = 1;', new_string: 'const a = 10;' });
-    await tool.handler({ file_path: file, old_string: 'const b = 2;', new_string: 'const b = 20;' });
-    await tool.handler({ file_path: file, old_string: 'const c = 3;', new_string: 'const c = 30;' });
+    await tool.handler({
+      file_path: file,
+      old_string: 'const a = 1;',
+      new_string: 'const a = 10;',
+    });
+    await tool.handler({
+      file_path: file,
+      old_string: 'const b = 2;',
+      new_string: 'const b = 20;',
+    });
+    await tool.handler({
+      file_path: file,
+      old_string: 'const c = 3;',
+      new_string: 'const c = 30;',
+    });
     expect(read()).toBe('const a = 10;\nconst b = 20;\nconst c = 30;\n');
   });
 
@@ -53,8 +65,16 @@ describe('edit_file one edit per call', () => {
     // The acceptance case: two dependent `edit_file` calls in one response apply
     // in order, so the second matches what the first wrote.
     const tool = makeEditFileTool();
-    await tool.handler({ file_path: file, old_string: 'const a = 1;', new_string: 'const a = 99;' });
-    await tool.handler({ file_path: file, old_string: 'const a = 99;', new_string: 'const a = 100;' });
+    await tool.handler({
+      file_path: file,
+      old_string: 'const a = 1;',
+      new_string: 'const a = 99;',
+    });
+    await tool.handler({
+      file_path: file,
+      old_string: 'const a = 99;',
+      new_string: 'const a = 100;',
+    });
     expect(read()).toContain('const a = 100;');
   });
 

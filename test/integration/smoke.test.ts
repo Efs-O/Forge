@@ -17,7 +17,10 @@ async function startServer(handler: Handler): Promise<{ url: string; close: () =
   const srv = http.createServer(handler);
   const port = await listenLoopback(srv);
   const url = `http://127.0.0.1:${port}`;
-  const close = () => new Promise<void>((resolve, reject) => srv.close((error) => (error ? reject(error) : resolve())));
+  const close = () =>
+    new Promise<void>((resolve, reject) =>
+      srv.close((error) => (error ? reject(error) : resolve())),
+    );
   return { url, close };
 }
 

@@ -73,7 +73,10 @@ describe('invalid tool-call JSON preflight', () => {
     dispatch = new ToolDispatch({
       toolRegistry: registry,
       checkpoints: {} as CheckpointStack,
-      codeLens: { markPending: vi.fn(), clearPending: vi.fn() } as unknown as KeepUndoCodeLensProvider,
+      codeLens: {
+        markPending: vi.fn(),
+        clearPending: vi.fn(),
+      } as unknown as KeepUndoCodeLensProvider,
       failureTracker,
       post: vi.fn(),
       requestApproval: vi.fn().mockResolvedValue('approved'),
@@ -203,9 +206,7 @@ describe('invalid tool-call JSON preflight', () => {
         type: 'function',
         function: { name: 'execution', arguments: args as string },
       };
-      const messages: ChatMessage[] = [
-        { role: 'assistant', content: null, tool_calls: [call] },
-      ];
+      const messages: ChatMessage[] = [{ role: 'assistant', content: null, tool_calls: [call] }];
       await dispatch.dispatch([call], {
         ...dispatchDefaults,
         allowed,

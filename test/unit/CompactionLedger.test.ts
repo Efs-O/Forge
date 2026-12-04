@@ -13,7 +13,10 @@ import { TOOL_INTERRUPTED_RESULT } from '../../src/sidebar/conversation/sessionP
 import { makeReadToolResultTool } from '../../src/tools/toolResultTools';
 import { compactionPersistedSchema } from '../../src/sidebar/compaction/compactionPersistedSchema';
 import type { ChatMessage } from '../../src/llm/types';
-import { shedRecordedActions, shortenActionEvidence } from '../../src/sidebar/compaction/compactionRecordedState';
+import {
+  shedRecordedActions,
+  shortenActionEvidence,
+} from '../../src/sidebar/compaction/compactionRecordedState';
 
 function call(id: string, name: string, args: Record<string, unknown>): ChatMessage {
   return {
@@ -118,8 +121,16 @@ describe('collectWriteActions', () => {
         role: 'assistant',
         content: null,
         tool_calls: [
-          { id: 'a', type: 'function', function: { name: 'write_file', arguments: '{"path":"a.ts"}' } },
-          { id: 'b', type: 'function', function: { name: 'write_file', arguments: '{"path":"b.ts"}' } },
+          {
+            id: 'a',
+            type: 'function',
+            function: { name: 'write_file', arguments: '{"path":"a.ts"}' },
+          },
+          {
+            id: 'b',
+            type: 'function',
+            function: { name: 'write_file', arguments: '{"path":"b.ts"}' },
+          },
         ],
       },
       result('b', 'Error: disk full'),
@@ -133,7 +144,9 @@ describe('collectWriteActions', () => {
     const broken: ChatMessage = {
       role: 'assistant',
       content: null,
-      tool_calls: [{ id: 'a', type: 'function', function: { name: 'write_file', arguments: '{"pa' } }],
+      tool_calls: [
+        { id: 'a', type: 'function', function: { name: 'write_file', arguments: '{"pa' } },
+      ],
     };
     expect(collectWriteActions([broken])).toEqual([]);
   });
@@ -363,7 +376,10 @@ describe('recordedActionsBlock', () => {
     // only entry that matters and assert that everything worked.
     const messages: ChatMessage[] = [];
     for (let i = 0; i < 30; i++) {
-      messages.push(call(`ok${i}`, 'write_file', { path: `src/f${i}.ts` }), result(`ok${i}`, 'done'));
+      messages.push(
+        call(`ok${i}`, 'write_file', { path: `src/f${i}.ts` }),
+        result(`ok${i}`, 'done'),
+      );
     }
     messages.push(call('bad', 'write_file', { path: 'src/bad.ts' }), result('bad', 'Error: nope'));
 
@@ -404,14 +420,19 @@ describe('recordedActionsBlock', () => {
   it('keeps successful artifact evidence when ordinary successes exceed the cap', () => {
     const messages: ChatMessage[] = [];
     for (let i = 0; i < 30; i++) {
-      messages.push(call(`ok${i}`, 'exec_command', { command: `echo ${i}` }), result(`ok${i}`, '[exit code: 0]'));
+      messages.push(
+        call(`ok${i}`, 'exec_command', { command: `echo ${i}` }),
+        result(`ok${i}`, '[exit code: 0]'),
+      );
     }
     messages.push(
       call('krea', 'exec_command', { command: 'download krea2' }),
       result('krea', 'Downloaded krea2_turbo_fp8_scaled.safetensors\n[exit code: 0]'),
     );
 
-    expect(recordedActionsBlock(messages)).toContain('Downloaded krea2_turbo_fp8_scaled.safetensors');
+    expect(recordedActionsBlock(messages)).toContain(
+      'Downloaded krea2_turbo_fp8_scaled.safetensors',
+    );
   });
 
   it('keeps distinct commands distinct, even when they name the same artifact', () => {
@@ -506,7 +527,13 @@ describe('host-fit action shedding', () => {
   it('shortens evidence then drops plain and durable successes before unresolved actions', () => {
     const actions = [
       { kind: 'file' as const, key: 'plain', outcome: 'ok' as const, line: 'p'.repeat(800) },
-      { kind: 'file' as const, key: 'durable', outcome: 'ok' as const, durableEvidence: true, line: 'd'.repeat(800) },
+      {
+        kind: 'file' as const,
+        key: 'durable',
+        outcome: 'ok' as const,
+        durableEvidence: true,
+        line: 'd'.repeat(800),
+      },
       ...Array.from({ length: 5 }, (_, index) => ({
         kind: 'command' as const,
         key: `unresolved-${index}`,
@@ -520,7 +547,10 @@ describe('host-fit action shedding', () => {
 
     const reduced = shedRecordedActions(shortened.actions, { file: 2, command: 3 }, 4);
     expect(reduced.actions.map((action) => action.key)).toEqual([
-      'unresolved-1', 'unresolved-2', 'unresolved-3', 'unresolved-4',
+      'unresolved-1',
+      'unresolved-2',
+      'unresolved-3',
+      'unresolved-4',
     ]);
     expect(reduced.omitted).toEqual({ file: 4, command: 4 });
     expect(reduced.dropped).toBe(3);

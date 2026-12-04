@@ -124,7 +124,7 @@ describe('AI_SETUP.md', () => {
         'Forge?"',
     );
     expect(text).toContain(
-      '- **Hand tasks over**: Forge\'s model can hand work to your other models and to ' +
+      "- **Hand tasks over**: Forge's model can hand work to your other models and to " +
         'Claude Code / Codex (Claude Code and Codex use your subscription).',
     );
     // No CLI agent found: the question is skipped, and `delegate` needs no
@@ -132,7 +132,7 @@ describe('AI_SETUP.md', () => {
     expect(text).toContain(
       'Ask this question only when the survey found `claude` or `codex`; with neither, ' +
         'skip it. "Hand tasks over" then needs no answer: `permissions.agents.delegate` ' +
-        'is `true` unless you write `false`, so Forge\'s own models can still be handed ' +
+        "is `true` unless you write `false`, so Forge's own models can still be handed " +
         'work, and the bus stays off.',
     );
     // Step 4 no longer writes `true`; Step 5 writes `false` only for a decline.
@@ -169,7 +169,7 @@ describe('AI_SETUP.md', () => {
     // 0.17.192), though DuckDuckGo needs no key.
     expect(text).toContain('- **Web search**: DuckDuckGo, no key, no account.');
     expect(text).toContain(
-      'Run this section only when the user\'s setup request names web search or the ' +
+      "Run this section only when the user's setup request names web search or the " +
         'user said yes to "Web search" in Step 0. Add this block to the config and set ' +
         '`permissions.net.search: true`; DuckDuckGo needs no key and no account:',
     );
@@ -198,9 +198,7 @@ describe('AI_SETUP.md', () => {
       'tell the user to run **Forge: Add Agent Note to My User Files** ' +
         '(`forge.agentMesh.installUserNote`)',
     );
-    expect(text).toContain(
-      'a missing `CLAUDE.md` is created holding only that import line',
-    );
+    expect(text).toContain('a missing `CLAUDE.md` is created holding only that import line');
     expect(text).toContain(
       '9. **Git name and email** (one choice): "Name and email for your commits?" with ' +
         '"Skip" and "Set it now (type `Name <email>` in Other)".',
@@ -214,7 +212,7 @@ describe('AI_SETUP.md', () => {
   // rule `TrustSwitches.test.ts` holds the switch table to).
   it('offers every optional feature in Step 0 questions 7 and 8', () => {
     const labels = [
-      '- **Media generation**: Images, video and music with the engines already on this PC. Forge\'s tools and skills are generic; setup fits them to what you have.',
+      "- **Media generation**: Images, video and music with the engines already on this PC. Forge's tools and skills are generic; setup fits them to what you have.",
       '- **Voice notes**: Talk to Forge on Telegram: voice notes are transcribed on this PC with whisper.cpp, and `/voice` reads replies aloud with Piper. Needs Telegram.',
       '- **Codebase index**: Search your code by meaning (`search_codebase`). A small embedding model runs on the CPU.',
       '- **Reverse image search**: Find where a picture appears online, with Yandex (fast, the default) and Google Lens. One SerpApi key covers both, and SerpApi has a free plan; each search uploads the image to litterbox.catbox.moe for one hour.',
@@ -257,7 +255,7 @@ describe('AI_SETUP.md', () => {
     const text = doc.replace(/\s+/gu, ' ');
     expect(text).not.toContain('Do not ask whether to add it');
     expect(text).not.toContain(
-      'Run this section only when the user\'s setup request names image generation',
+      "Run this section only when the user's setup request names image generation",
     );
     expect(text).toContain(
       'Run this section when the user picked "Media generation" in Step 0 question 7, or ' +
@@ -270,7 +268,7 @@ describe('AI_SETUP.md', () => {
         'names that engine.',
     );
     const skillLine =
-      'Write what you learn about the user\'s engine (sizes, limits, prompting tips) as a ' +
+      "Write what you learn about the user's engine (sizes, limits, prompting tips) as a " +
       'skill in `~/.forge/skills/<name>/` with `requires_tools` set to its tool, not into ' +
       'the shipped skills, which an update replaces.';
     const step10Start = text.indexOf('## Step 10');
@@ -278,7 +276,7 @@ describe('AI_SETUP.md', () => {
     const step12Start = text.indexOf('## Step 12');
     expect(text.slice(step10Start, step11Start)).toContain(skillLine);
     expect(text.slice(step11Start, step12Start)).toContain(skillLine);
-    expect(text.indexOf('## Reference: Forge\'s tested engines')).toBeGreaterThan(
+    expect(text.indexOf("## Reference: Forge's tested engines")).toBeGreaterThan(
       text.indexOf('## Finish'),
     );
     expect(text).toContain(
@@ -489,7 +487,7 @@ describe('AI_SETUP.md', () => {
         'this reload and before the checks below.',
     );
     expect(text).toContain(
-      'When Step 0 already read the other computer\'s list after the user\'s yes, ' +
+      "When Step 0 already read the other computer's list after the user's yes, " +
         'skip items 1-3: that computer is shared and its access rule already lets this ' +
         'one in.',
     );
@@ -560,12 +558,10 @@ describe('AI_SETUP.md', () => {
   it('gates each optional step on the Step 0 answer and keeps the agent out of the user\u2019s network', () => {
     const text = doc.replace(/\s+/gu, ' ');
     expect(text).toContain(
-      'Run this section only when the user\'s setup request names Telegram or the user ' +
+      "Run this section only when the user's setup request names Telegram or the user " +
         'said yes to Telegram in Step 0. Do not ask about it again.',
     );
-    expect(text).toContain(
-      'You may run only `tailscale status`, which reads and changes nothing.',
-    );
+    expect(text).toContain('You may run only `tailscale status`, which reads and changes nothing.');
     expect(text).toContain(
       '{"action": "accept", "src": ["<this computer or your user>"], "dst": ["<main computer>:8797,8798"]}',
     );

@@ -33,7 +33,11 @@ function writeSkill(name: string, requiresTools: readonly string[]): string {
 }
 
 function serviceFor(): SkillsService {
-  const config: ForgeConfig = testConfig({ active_model: null, models: [], skills: { enabled: true } });
+  const config: ForgeConfig = testConfig({
+    active_model: null,
+    models: [],
+    skills: { enabled: true },
+  });
   return new SkillsService({
     getConfig: () => config,
     extensionPath,

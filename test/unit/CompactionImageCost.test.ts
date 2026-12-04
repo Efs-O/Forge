@@ -92,7 +92,13 @@ function deps(
 }
 
 function conversation(messages: ChatMessage[]): ConversationRuntime {
-  const conv = { id: 'c1', title: 't', messages, createdAt: 0, updatedAt: 0 } as ConversationRuntime;
+  const conv = {
+    id: 'c1',
+    title: 't',
+    messages,
+    createdAt: 0,
+    updatedAt: 0,
+  } as ConversationRuntime;
   conv.last_input_tokens = 144_000;
   return conv;
 }
@@ -181,7 +187,9 @@ describe('photo-heavy compaction', () => {
       'compacted',
     );
     expect(
-      posted.some((msg) => msg.type === 'notice' && msg.message.includes('no summary could shrink')),
+      posted.some(
+        (msg) => msg.type === 'notice' && msg.message.includes('no summary could shrink'),
+      ),
     ).toBe(false);
     // The photos cost more than the tail cap, so the whole exchange is summarized.
     expect(conv.compaction?.fromIndex).toBe(conv.messages.length);
@@ -198,7 +206,11 @@ describe('photo-heavy compaction', () => {
     expect(prompt).toContain('[image returned by this tool call; not shown to the summarizer');
     expect(prompt).not.toContain('A'.repeat(1000));
     // The stored transcript keeps its real images for the sidebar.
-    expect(conv.messages.some((m) => Array.isArray(m.content) && m.content.some((p) => p.type === 'image_url'))).toBe(true);
+    expect(
+      conv.messages.some(
+        (m) => Array.isArray(m.content) && m.content.some((p) => p.type === 'image_url'),
+      ),
+    ).toBe(true);
   });
 
   it('keeps a mid-turn window valid when the photos leave no tail', async () => {

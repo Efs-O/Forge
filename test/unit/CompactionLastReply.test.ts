@@ -75,17 +75,25 @@ describe('compaction last reply', () => {
     expect(
       toolActivityFollowedLastReply([
         { role: 'assistant', content: 'Starting the build now.' },
-        { role: 'assistant', content: null, tool_calls: [
-          { id: 'a', type: 'function', function: { name: 'run_build', arguments: '{}' } },
-        ] },
+        {
+          role: 'assistant',
+          content: null,
+          tool_calls: [
+            { id: 'a', type: 'function', function: { name: 'run_build', arguments: '{}' } },
+          ],
+        },
         { role: 'tool', content: '[exit code: 0]', tool_call_id: 'a' },
       ]),
     ).toBe(true);
     expect(
       toolActivityFollowedLastReply([
-        { role: 'assistant', content: null, tool_calls: [
-          { id: 'a', type: 'function', function: { name: 'run_build', arguments: '{}' } },
-        ] },
+        {
+          role: 'assistant',
+          content: null,
+          tool_calls: [
+            { id: 'a', type: 'function', function: { name: 'run_build', arguments: '{}' } },
+          ],
+        },
         { role: 'tool', content: '[exit code: 0]', tool_call_id: 'a' },
         { role: 'assistant', content: 'Build is green.' },
       ]),

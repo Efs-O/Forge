@@ -16,8 +16,8 @@ describe('checkpoint manifest boundaries', () => {
       createdPaths: ['../outside.txt'],
     };
     expect(() => parseCommittedManifest(JSON.stringify(base))).toThrow(/unsafe checkpoint path/);
-    expect(() => coverageForPaths(workspaceRoot, [path.join(workspaceRoot, '.forge', 'config.yaml')])).toThrow(
-      /unsafe|protected path/,
-    );
+    expect(() =>
+      coverageForPaths(workspaceRoot, [path.join(workspaceRoot, '.forge', 'config.yaml')]),
+    ).toThrow(/unsafe|protected path/);
   });
 });

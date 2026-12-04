@@ -87,7 +87,9 @@ describe('background output helpers', () => {
 
   it('classifies a missing working directory separately from a missing executable', async () => {
     const cwd = path.join(os.tmpdir(), `forge-missing-cwd-${Date.now()}`);
-    await expect(spawnAndWait(process.execPath, [], cwd, 1_000)).rejects.toMatchObject({ kind: 'missing_cwd' });
+    await expect(spawnAndWait(process.execPath, [], cwd, 1_000)).rejects.toMatchObject({
+      kind: 'missing_cwd',
+    });
   });
 
   it('resolves shell cwd only to an existing directory', () => {

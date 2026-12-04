@@ -8,8 +8,9 @@ import type { HostToWebview } from '../../src/sidebar/messageBridge';
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const posted: unknown[] = [];
-(globalThis as unknown as { acquireVsCodeApi: () => { postMessage: (msg: unknown) => void } })
-  .acquireVsCodeApi = () => ({
+(
+  globalThis as unknown as { acquireVsCodeApi: () => { postMessage: (msg: unknown) => void } }
+).acquireVsCodeApi = () => ({
   postMessage: (msg: unknown) => posted.push(msg),
 });
 
@@ -86,36 +87,32 @@ describe('App heavy streaming load', () => {
     consoleError.mockRestore();
   });
 
-  it(
-    'survives 6,000 individually committed stream fragments while the user types',
-    () => {
-      const textarea = container.querySelector<HTMLTextAreaElement>('#prompt')!;
+  it('survives 6,000 individually committed stream fragments while the user types', () => {
+    const textarea = container.querySelector<HTMLTextAreaElement>('#prompt')!;
 
-      act(() => {
-        for (let index = 0; index < 6_000; index++) {
-          flushSync(() => {
-            hostMessage({
-              type: index % 4 === 0 ? 'reasoningToken' : 'token',
-              text: index % 23 === 0 ? ' chunk\n' : 'x',
-              conversationId: 'stress-conversation',
-            });
+    act(() => {
+      for (let index = 0; index < 6_000; index++) {
+        flushSync(() => {
+          hostMessage({
+            type: index % 4 === 0 ? 'reasoningToken' : 'token',
+            text: index % 23 === 0 ? ' chunk\n' : 'x',
+            conversationId: 'stress-conversation',
           });
-          if (index % 100 === 0) {
-            flushSync(() => setNativeTextareaValue(textarea, `prompt edit ${index}`));
-          }
+        });
+        if (index % 100 === 0) {
+          flushSync(() => setNativeTextareaValue(textarea, `prompt edit ${index}`));
         }
-      });
+      }
+    });
 
-      const reactDepthErrors = consoleError.mock.calls.filter((args) =>
-        args.some((arg) => String(arg).includes('Maximum update depth exceeded')),
-      );
-      expect(uncaught).toEqual([]);
-      expect(reactDepthErrors).toEqual([]);
-      expect(textarea.value).toBe('prompt edit 5900');
-      expect(streamingPhrase()).not.toBe('');
-    },
-    90_000,
-  );
+    const reactDepthErrors = consoleError.mock.calls.filter((args) =>
+      args.some((arg) => String(arg).includes('Maximum update depth exceeded')),
+    );
+    expect(uncaught).toEqual([]);
+    expect(reactDepthErrors).toEqual([]);
+    expect(textarea.value).toBe('prompt edit 5900');
+    expect(streamingPhrase()).not.toBe('');
+  }, 90_000);
 
   it('sends a text tell while the turn continues', () => {
     const textarea = container.querySelector<HTMLTextAreaElement>('#prompt')!;
@@ -128,14 +125,16 @@ describe('App heavy streaming load', () => {
       );
     });
 
-    expect(posted).toContainEqual(expect.objectContaining({
-      type: 'send',
-      text: 'redirect the active turn',
-      conversationId: 'stress-conversation',
-      createdAt: expect.any(Number),
-      // The chip's id, so its Cancel button can withdraw the tell on the host.
-      tellId: expect.any(String),
-    }));
+    expect(posted).toContainEqual(
+      expect.objectContaining({
+        type: 'send',
+        text: 'redirect the active turn',
+        conversationId: 'stress-conversation',
+        createdAt: expect.any(Number),
+        // The chip's id, so its Cancel button can withdraw the tell on the host.
+        tellId: expect.any(String),
+      }),
+    );
     expect(container.textContent).toContain('redirect the active turn');
 
     // The running turn publishes the injected message at the next sync.

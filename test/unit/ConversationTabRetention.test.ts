@@ -30,11 +30,13 @@ function session(): SidebarRuntime {
   };
 }
 
-function harness(options: {
-  persist?: (next: SidebarRuntime) => Promise<boolean>;
-  persistCurrent?: () => Promise<boolean>;
-  isEvictable?: () => boolean;
-} = {}) {
+function harness(
+  options: {
+    persist?: (next: SidebarRuntime) => Promise<boolean>;
+    persistCurrent?: () => Promise<boolean>;
+    isEvictable?: () => boolean;
+  } = {},
+) {
   let state = session();
   const posted: HostToWebview[] = [];
   const setSidebar = vi.fn((next: SidebarRuntime) => {
@@ -78,7 +80,10 @@ describe('persistence-checked inactivity archive', () => {
     expect(h.setSidebar).not.toHaveBeenCalled();
     expect(h.disposeEvicted).not.toHaveBeenCalled();
     expect(h.posted).toContainEqual(
-      expect.objectContaining({ type: 'error', message: expect.stringContaining('It remains open') }),
+      expect.objectContaining({
+        type: 'error',
+        message: expect.stringContaining('It remains open'),
+      }),
     );
   });
 
@@ -131,9 +136,11 @@ describe('persistence-checked inactivity archive', () => {
     h.setSidebar({
       ...h.getState(),
       activeConversationId: 'expired',
-      conversations: h.getState().conversations.map((conversation) =>
-        conversation.id === 'expired' ? { ...conversation, keep_open: true } : conversation,
-      ),
+      conversations: h
+        .getState()
+        .conversations.map((conversation) =>
+          conversation.id === 'expired' ? { ...conversation, keep_open: true } : conversation,
+        ),
     });
 
     expect(await h.archive()).toBe(false);

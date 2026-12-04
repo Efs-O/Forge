@@ -276,9 +276,11 @@ describe('per-call ffmpeg overrides', () => {
 
   it('advertises no ceiling, so a config raised after registration is not contradicted', () => {
     const tool = makeViewVideoTool(() => ({ max_frames: 40 }));
-    const properties = (tool.definition.function.parameters as {
-      properties: Record<string, { maximum?: number; description?: string }>;
-    }).properties;
+    const properties = (
+      tool.definition.function.parameters as {
+        properties: Record<string, { maximum?: number; description?: string }>;
+      }
+    ).properties;
 
     expect(properties['max_frames']?.maximum).toBeUndefined();
     expect(properties['max_frames']?.description).toContain('video.max_frames');

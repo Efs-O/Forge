@@ -13,8 +13,9 @@ import { displayPersistMessages } from '../../src/sidebar/conversation/sessionPr
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const posted: unknown[] = [];
-(globalThis as unknown as { acquireVsCodeApi: () => { postMessage: (msg: unknown) => void } })
-  .acquireVsCodeApi = () => ({
+(
+  globalThis as unknown as { acquireVsCodeApi: () => { postMessage: (msg: unknown) => void } }
+).acquireVsCodeApi = () => ({
   postMessage: (msg: unknown) => posted.push(msg),
 });
 
@@ -22,9 +23,7 @@ const fixturePath = process.env['FORGE_REPLAY_FIXTURE'];
 const rawFixture = fixturePath
   ? (JSON.parse(fs.readFileSync(fixturePath, 'utf8')) as { conversation?: unknown })
   : null;
-const conversation = rawFixture
-  ? conversationPersistedSchema.parse(rawFixture.conversation)
-  : null;
+const conversation = rawFixture ? conversationPersistedSchema.parse(rawFixture.conversation) : null;
 const displayed = conversation
   ? displayPersistMessages(chatMessagesFromSlim(conversation.messages))
   : [];
@@ -109,46 +108,39 @@ describe.skipIf(!fixturePath)('App saved-session replay', () => {
     expect(depthErrors).toEqual([]);
   }
 
-  it(
-    'hydrates the exact transcript and types/sends the next prompt',
-    () => {
-      const textarea = container.querySelector<HTMLTextAreaElement>('#prompt')!;
-      const savedPrompts = displayed.filter((message) => message.role === 'user');
-      const followUp = savedPrompts.at(-1)?.content || 'replay follow-up';
-      const firstSavedPrompt = savedPrompts.find((message) => typeof message.content === 'string')
-        ?.content;
-      if (!firstSavedPrompt) throw new Error('The replay fixture has no saved user prompt.');
+  it('hydrates the exact transcript and types/sends the next prompt', () => {
+    const textarea = container.querySelector<HTMLTextAreaElement>('#prompt')!;
+    const savedPrompts = displayed.filter((message) => message.role === 'user');
+    const followUp = savedPrompts.at(-1)?.content || 'replay follow-up';
+    const firstSavedPrompt = savedPrompts.find(
+      (message) => typeof message.content === 'string',
+    )?.content;
+    if (!firstSavedPrompt) throw new Error('The replay fixture has no saved user prompt.');
 
-      expect(container.textContent).toContain(firstSavedPrompt);
+    expect(container.textContent).toContain(firstSavedPrompt);
 
-      for (let end = 1; end <= followUp.length; end++) {
-        act(() => setNativeTextareaValue(textarea, followUp.slice(0, end)));
-      }
-      act(() => container.querySelector<HTMLButtonElement>('#btn-send')!.click());
+    for (let end = 1; end <= followUp.length; end++) {
+      act(() => setNativeTextareaValue(textarea, followUp.slice(0, end)));
+    }
+    act(() => container.querySelector<HTMLButtonElement>('#btn-send')!.click());
 
-      expectNoReactDepthFailure();
-      expect(textarea.value).toBe('');
-      expect(posted).toContainEqual(expect.objectContaining({ type: 'send', text: followUp }));
-    },
-    60_000,
-  );
+    expectNoReactDepthFailure();
+    expect(textarea.value).toBe('');
+    expect(posted).toContainEqual(expect.objectContaining({ type: 'send', text: followUp }));
+  }, 60_000);
 
-  it(
-    'queues a second prompt while the saved conversation is streaming, then releases it',
-    () => {
-      act(() => hostMessage({ type: 'generationStarted', conversationId: conversation!.id }));
-      const textarea = container.querySelector<HTMLTextAreaElement>('#prompt')!;
-      act(() => setNativeTextareaValue(textarea, 'queued replay prompt'));
-      act(() => container.querySelector<HTMLButtonElement>('#btn-send')!.click());
-      act(() =>
-        hostMessage({ type: 'done', finishReason: 'stop', conversationId: conversation!.id }),
-      );
+  it('queues a second prompt while the saved conversation is streaming, then releases it', () => {
+    act(() => hostMessage({ type: 'generationStarted', conversationId: conversation!.id }));
+    const textarea = container.querySelector<HTMLTextAreaElement>('#prompt')!;
+    act(() => setNativeTextareaValue(textarea, 'queued replay prompt'));
+    act(() => container.querySelector<HTMLButtonElement>('#btn-send')!.click());
+    act(() =>
+      hostMessage({ type: 'done', finishReason: 'stop', conversationId: conversation!.id }),
+    );
 
-      expectNoReactDepthFailure();
-      expect(posted).toContainEqual(
-        expect.objectContaining({ type: 'send', text: 'queued replay prompt' }),
-      );
-    },
-    60_000,
-  );
+    expectNoReactDepthFailure();
+    expect(posted).toContainEqual(
+      expect.objectContaining({ type: 'send', text: 'queued replay prompt' }),
+    );
+  }, 60_000);
 });

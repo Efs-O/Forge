@@ -77,9 +77,7 @@ describe('parseConversationBody', () => {
   });
 
   it('refuses a body bad somewhere other than compaction', () => {
-    const parsed = parseConversationBody(
-      body({ messages: 'nope', compaction: BAD_COMPACTION }),
-    );
+    const parsed = parseConversationBody(body({ messages: 'nope', compaction: BAD_COMPACTION }));
     expect(parsed.ok).toBe(false);
   });
 });
@@ -106,7 +104,9 @@ describe('loading a damaged body from disk', () => {
     // Copied, not renamed: the live body is still where the next save expects it.
     expect(fs.existsSync(target)).toBe(true);
     expect(fs.readFileSync(target, 'utf8')).toBe(raw);
-    const asides = fs.readdirSync(directory).filter((name) => name.startsWith('chat-keep-me.corrupt-'));
+    const asides = fs
+      .readdirSync(directory)
+      .filter((name) => name.startsWith('chat-keep-me.corrupt-'));
     expect(asides).toHaveLength(1);
     expect(asides[0]).toMatch(/^chat-keep-me\.corrupt-\d+\.json\.bad$/);
     expect(fs.readFileSync(path.join(directory, asides[0]!), 'utf8')).toBe(raw);
@@ -138,8 +138,8 @@ describe('loading a damaged body from disk', () => {
     );
     // Both loads logged, and both named the one file that exists.
     expect(error).toHaveBeenCalledTimes(2);
-    const named = error.mock.calls.map((call) =>
-      String(call[0]).match(/chat-keep-me\.corrupt-\d+\.json\.bad/)?.[0],
+    const named = error.mock.calls.map(
+      (call) => String(call[0]).match(/chat-keep-me\.corrupt-\d+\.json\.bad/)?.[0],
     );
     expect(named[0]).toBeDefined();
     expect(named[1]).toBe(named[0]);
@@ -148,7 +148,10 @@ describe('loading a damaged body from disk', () => {
   it('ConversationBodyStore still quarantines a body whose messages are invalid', () => {
     directory = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-body-parse-'));
     const target = path.join(directory, 'chat-keep-me.json');
-    fs.writeFileSync(target, JSON.stringify(body({ messages: 'nope', compaction: BAD_COMPACTION })));
+    fs.writeFileSync(
+      target,
+      JSON.stringify(body({ messages: 'nope', compaction: BAD_COMPACTION })),
+    );
     vi.spyOn(getLogger(), 'error').mockImplementation(() => undefined);
 
     const loaded = new ConversationBodyStore(directory, 'History').load(() => 'sig');
@@ -157,9 +160,7 @@ describe('loading a damaged body from disk', () => {
     // Renamed away, as before: nothing here is loadable.
     expect(fs.existsSync(target)).toBe(false);
     expect(
-      fs
-        .readdirSync(directory)
-        .some((name) => /^chat-keep-me\.corrupt-\d+\.json\.bad$/.test(name)),
+      fs.readdirSync(directory).some((name) => /^chat-keep-me\.corrupt-\d+\.json\.bad$/.test(name)),
     ).toBe(true);
   });
 

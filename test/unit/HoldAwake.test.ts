@@ -98,13 +98,21 @@ describe('shouldSleepIfIdle', () => {
 
   it('stays awake when the resume was outside the window', () => {
     expect(
-      shouldSleepIfIdle({ ...idle, msSinceResume: SLEEP_IF_IDLE_WINDOW_MS + 1, msSinceInput: SLEEP_IF_IDLE_WINDOW_MS + 1 }),
+      shouldSleepIfIdle({
+        ...idle,
+        msSinceResume: SLEEP_IF_IDLE_WINDOW_MS + 1,
+        msSinceInput: SLEEP_IF_IDLE_WINDOW_MS + 1,
+      }),
     ).toBe(false);
   });
 
   it('sleeps at exactly the window boundary', () => {
     expect(
-      shouldSleepIfIdle({ msSinceResume: SLEEP_IF_IDLE_WINDOW_MS, msSinceInput: SLEEP_IF_IDLE_WINDOW_MS, busy: undefined }),
+      shouldSleepIfIdle({
+        msSinceResume: SLEEP_IF_IDLE_WINDOW_MS,
+        msSinceInput: SLEEP_IF_IDLE_WINDOW_MS,
+        busy: undefined,
+      }),
     ).toBe(true);
   });
 

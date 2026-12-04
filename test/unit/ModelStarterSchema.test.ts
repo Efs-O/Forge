@@ -37,10 +37,13 @@ describe('model_starter config block', () => {
   });
 
   it('applies the documented defaults for port and lease TTL', () => {
-    const parsed = parse({ enabled: true, port: 8799 }, {
-      enabled: true,
-      shared_ports: [8090],
-    });
+    const parsed = parse(
+      { enabled: true, port: 8799 },
+      {
+        enabled: true,
+        shared_ports: [8090],
+      },
+    );
     expect(parsed.success).toBe(true);
     expect(parsed.success && parsed.data.model_starter).toEqual({
       enabled: true,
@@ -51,11 +54,14 @@ describe('model_starter config block', () => {
   });
 
   it('refuses a starter pointed at the control server port', () => {
-    const same = parse({ enabled: true, port: 8798 }, {
-      enabled: true,
-      port: 8798,
-      shared_ports: [8090],
-    });
+    const same = parse(
+      { enabled: true, port: 8798 },
+      {
+        enabled: true,
+        port: 8798,
+        shared_ports: [8090],
+      },
+    );
     expect(same.success).toBe(false);
     expect(issueText(same)).toContain('must differ from control_server.port');
     // With no control_server block, 8799 is the port the control server takes.
@@ -65,10 +71,13 @@ describe('model_starter config block', () => {
   });
 
   it('requires control_server.enabled, because it borrows its state and chain', () => {
-    const off = parse({ enabled: false, port: 8799 }, {
-      enabled: true,
-      shared_ports: [8090],
-    });
+    const off = parse(
+      { enabled: false, port: 8799 },
+      {
+        enabled: true,
+        shared_ports: [8090],
+      },
+    );
     expect(off.success).toBe(false);
     expect(issueText(off)).toContain('requires control_server.enabled');
     const missing = parse(undefined, { enabled: true, shared_ports: [8090] });
@@ -80,21 +89,27 @@ describe('model_starter config block', () => {
   });
 
   it('requires shared_ports, because an empty mirror refuses every model', () => {
-    const empty = parse({ enabled: true, port: 8799 }, {
-      enabled: true,
-      shared_ports: [],
-    });
+    const empty = parse(
+      { enabled: true, port: 8799 },
+      {
+        enabled: true,
+        shared_ports: [],
+      },
+    );
     expect(empty.success).toBe(false);
     expect(issueText(empty)).toContain('too_small');
   });
 
   it('keeps the lease TTL inside the range that makes sense', () => {
     for (const ttl of [10, 30, 600, 86400, 86401]) {
-      const parsed = parse({ enabled: true, port: 8799 }, {
-        enabled: true,
-        shared_ports: [8090],
-        lease_ttl_s: ttl,
-      });
+      const parsed = parse(
+        { enabled: true, port: 8799 },
+        {
+          enabled: true,
+          shared_ports: [8090],
+          lease_ttl_s: ttl,
+        },
+      );
       expect(parsed.success, `lease_ttl_s ${ttl}`).toBe(ttl >= 30 && ttl <= 86400);
     }
   });

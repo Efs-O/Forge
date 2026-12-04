@@ -230,7 +230,9 @@ describe('ToolRow', () => {
     render(toolMessage({ toolResult: 'same\nsame\nother\nsame', toolResultTotal: 19 }));
     act(() => container.querySelector<HTMLButtonElement>('.tool-row-toggle')!.click());
     expect(container.querySelector('.tool-row-output-label')).toBeNull();
-    expect(container.querySelector('.tool-row-verbatim')?.textContent).toBe('same (×2)\nother\nsame');
+    expect(container.querySelector('.tool-row-verbatim')?.textContent).toBe(
+      'same (×2)\nother\nsame',
+    );
     expect(container.querySelector('.folded-content-toggle')?.textContent).toBe('Show all');
   });
 

@@ -196,9 +196,7 @@ describe('/job — pause and resume', () => {
     });
 
     await run('/job disk');
-    expect(channel.sent.at(-1)!.text).toContain(
-      'pending: its own conversation is streaming',
-    );
+    expect(channel.sent.at(-1)!.text).toContain('pending: its own conversation is streaming');
   });
 });
 
@@ -216,7 +214,11 @@ describe('/job — run', () => {
   it('an agent task names the waits it still has to pass', async () => {
     await store.saveJob(
       job({
-        action: { kind: 'agent_task', task: 'Tidy the notes folder', report: 'failures_and_changes' },
+        action: {
+          kind: 'agent_task',
+          task: 'Tidy the notes folder',
+          report: 'failures_and_changes',
+        },
       }),
     );
 
@@ -228,7 +230,9 @@ describe('/job — run', () => {
     // when its model is local. The number is `USER_QUIET_MS` divided by a
     // minute, so moving the quiet gate fails here instead of leaving this
     // sentence quietly wrong.
-    expect(text).toContain('An agent task also waits until your own chats have been quiet for 10 minutes');
+    expect(text).toContain(
+      'An agent task also waits until your own chats have been quiet for 10 minutes',
+    );
     expect(text).toContain('and for a free GPU when its model is local');
     expect(text).toContain('send /job disk to see what it is waiting for');
   });
@@ -264,7 +268,8 @@ describe('/job — delete', () => {
     const result = await run('/job disk delete confirm');
     expect(result).toEqual({
       kind: 'rejected',
-      reason: 'nothing to confirm — send /job <n|name> delete first (a confirmation expires after 90s)',
+      reason:
+        'nothing to confirm — send /job <n|name> delete first (a confirmation expires after 90s)',
     });
     expect(await store.load('disk')).toBeDefined();
   });
@@ -276,7 +281,8 @@ describe('/job — delete', () => {
     const result = await run('/job llama delete confirm');
     expect(result).toEqual({
       kind: 'rejected',
-      reason: 'nothing to confirm — send /job <n|name> delete first (a confirmation expires after 90s)',
+      reason:
+        'nothing to confirm — send /job <n|name> delete first (a confirmation expires after 90s)',
     });
     // Neither job is deleted.
     expect(await store.load('disk')).toBeDefined();

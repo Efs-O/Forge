@@ -101,7 +101,12 @@ describe('get_editor_context', () => {
   it('lists open tabs, skipping non-file tabs and deduplicating splits', async () => {
     win.tabGroups.all = [
       { tabs: [{ input: { uri: { fsPath: '/ws/a.ts' } } }, { input: undefined }] },
-      { tabs: [{ input: { uri: { fsPath: '/ws/a.ts' } } }, { input: { uri: { fsPath: '/ws/b.ts' } } }] },
+      {
+        tabs: [
+          { input: { uri: { fsPath: '/ws/a.ts' } } },
+          { input: { uri: { fsPath: '/ws/b.ts' } } },
+        ],
+      },
     ];
     const out = (await makeGetEditorContextTool().handler({})) as string;
     expect(out).toContain('Open tabs (2):');
@@ -123,9 +128,13 @@ describe('find_implementations', () => {
 
   it('renders LocationLink results, which the provider may return instead of Location', async () => {
     vi.mocked(vscode.commands.executeCommand).mockResolvedValue([
-      { targetUri: { fsPath: '/ws/src/impl.ts' }, targetRange: { start: { line: 7, character: 2 } } },
+      {
+        targetUri: { fsPath: '/ws/src/impl.ts' },
+        targetRange: { start: { line: 7, character: 2 } },
+      },
     ] as never);
-    const out = (await makeCodeIntelTool().handler({ operation: 'implementations',
+    const out = (await makeCodeIntelTool().handler({
+      operation: 'implementations',
       path: 'src/app.ts',
       line: 3,
       character: 10,
@@ -142,7 +151,8 @@ describe('find_implementations', () => {
 
   it('says so when nothing implements the symbol', async () => {
     vi.mocked(vscode.commands.executeCommand).mockResolvedValue(undefined as never);
-    const out = (await makeCodeIntelTool().handler({ operation: 'implementations',
+    const out = (await makeCodeIntelTool().handler({
+      operation: 'implementations',
       path: 'src/app.ts',
       line: 1,
       character: 1,

@@ -119,7 +119,12 @@ export async function runLiveToolLoop(options: {
       ...(toolCalls.length ? { tool_calls: toolCalls } : {}),
     });
     if (!toolCalls.length) {
-      return { final: assistant.content ?? '', calls, toolCalls: recordedCalls, hitStepLimit: false };
+      return {
+        final: assistant.content ?? '',
+        calls,
+        toolCalls: recordedCalls,
+        hitStepLimit: false,
+      };
     }
     for (const call of toolCalls) {
       const args = JSON.parse(call.function.arguments || '{}') as Record<string, unknown>;

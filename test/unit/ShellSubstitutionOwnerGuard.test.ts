@@ -96,14 +96,12 @@ done`;
     // read-only, so only a pass that knows the `)` ends the substitution can
     // see that `touch` is a command and not an argument to `grep`.
     expect(
-      judged(
-        'for f in a; do F=$(ls ~/.forge/sessions/ | grep x) touch ~/.forge/policy.yaml; done',
-      ).classification,
+      judged('for f in a; do F=$(ls ~/.forge/sessions/ | grep x) touch ~/.forge/policy.yaml; done')
+        .classification,
     ).toBe('refused');
     expect(
-      judged(
-        'for f in a; do F=$(ls ~/.forge/sessions/ | grep x) rm ~/.forge/policy.yaml; done',
-      ).classification,
+      judged('for f in a; do F=$(ls ~/.forge/sessions/ | grep x) rm ~/.forge/policy.yaml; done')
+        .classification,
     ).toBe('refused');
     expect(
       judged('F=$(ls ~/.forge/sessions/ | grep x) touch ~/.forge/policy.yaml').classification,
@@ -124,9 +122,9 @@ done`;
   });
 
   it('still refuses the write that follows the substitution', () => {
-    expect(
-      judged('F=$(ls ~/.forge/sessions/) echo x > ~/.forge/policy.yaml').classification,
-    ).toBe('refused');
+    expect(judged('F=$(ls ~/.forge/sessions/) echo x > ~/.forge/policy.yaml').classification).toBe(
+      'refused',
+    );
   });
 
   it('leaves a substitution of a read alone', () => {
@@ -151,9 +149,7 @@ describe('the shapes the tokeniser does not keep as units', () => {
   });
 
   it('separates the stage that closes a substitution from the command after it', () => {
-    expect(
-      closedSubstitutionRemainder(['grep', 'x)', 'touch', '~/.forge/policy.yaml']),
-    ).toEqual([
+    expect(closedSubstitutionRemainder(['grep', 'x)', 'touch', '~/.forge/policy.yaml'])).toEqual([
       ['grep', 'x'],
       ['touch', '~/.forge/policy.yaml'],
     ]);

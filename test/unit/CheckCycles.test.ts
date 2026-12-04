@@ -140,7 +140,7 @@ describe('check-cycles forbidden edges', () => {
   it('reports a forbidden dynamic import inside a function body', () => {
     const { graphs } = fixture({
       'tools/x.ts':
-        "export async function x(): Promise<number> {\n" +
+        'export async function x(): Promise<number> {\n' +
         "  const { y } = await import('../sidebar/y');\n" +
         '  return y();\n' +
         '}\n',
@@ -154,7 +154,7 @@ describe('check-cycles forbidden edges', () => {
   it('reports a forbidden require() inside a function body, and keeps it out of the cycle check', () => {
     const { dir, graphs } = fixture({
       'tools/x.ts':
-        "export function x(): number {\n" +
+        'export function x(): number {\n' +
         "  const { y } = require('../sidebar/y') as { y: () => number };\n" +
         '  return y();\n' +
         '}\n',
@@ -175,7 +175,7 @@ describe('check-cycles forbidden edges', () => {
     const { dir, graphs } = fixture({
       'a.ts': "import { b } from './b';\nexport const a = () => b();\n",
       'b.ts':
-        "export async function b(): Promise<unknown> {\n" +
+        'export async function b(): Promise<unknown> {\n' +
         "  const { a } = await import('./a');\n" +
         '  return a();\n' +
         '}\n',
@@ -236,7 +236,8 @@ describe('check-cycles except', () => {
 
   it('does not report an edge to a file inside an excepted folder', () => {
     const { graphs } = fixture({
-      'sidebar/compaction/x.ts': "import { helper } from '../allowed/helper';\nexport const x = helper;\n",
+      'sidebar/compaction/x.ts':
+        "import { helper } from '../allowed/helper';\nexport const x = helper;\n",
       'sidebar/allowed/helper.ts': 'export const helper = () => 1;\n',
     });
     expect(graphs.static.get('sidebar/compaction/x.ts')).toEqual(['sidebar/allowed/helper.ts']);

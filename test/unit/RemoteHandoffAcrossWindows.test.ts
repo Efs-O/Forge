@@ -762,17 +762,15 @@ describe('workspace handoff between two live windows', { timeout: 30_000 }, () =
     });
     await vi.waitFor(
       () =>
-        expect(channel.sent.some((message) => message.text.startsWith('Forge: now in'))).toBe(
-          true,
-        ),
+        expect(channel.sent.some((message) => message.text.startsWith('Forge: now in'))).toBe(true),
       { timeout: 10_000 },
     );
     // The switch completed, so the source stays out of service and says
     // nothing: it is the window that moved away, not the one answering.
     expect(source.activeTransports()).toEqual([]);
-    expect(channel.sent.map((message) => message.text).some((text) => text.includes('could not switch'))).toBe(
-      false,
-    );
+    expect(
+      channel.sent.map((message) => message.text).some((text) => text.includes('could not switch')),
+    ).toBe(false);
     await target.dispose();
     await source.dispose();
   });

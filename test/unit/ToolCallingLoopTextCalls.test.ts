@@ -1,5 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ChatCompletionRequest, ChatMessage, ToolCall, ToolDefinition } from '../../src/llm/types';
+import type {
+  ChatCompletionRequest,
+  ChatMessage,
+  ToolCall,
+  ToolDefinition,
+} from '../../src/llm/types';
 
 const { streamModelChatCompletion } = vi.hoisted(() => ({
   streamModelChatCompletion: vi.fn(),
@@ -70,7 +75,8 @@ async function run(
     messages,
     getToolDefinitions: () => opts.listed ?? [def('read_file')],
     getTextCallDefinitions: () => opts.textDefs,
-    onTextToolCalls: (names: readonly string[], unlisted: readonly string[]) => reported.push([[...names], [...unlisted]]),
+    onTextToolCalls: (names: readonly string[], unlisted: readonly string[]) =>
+      reported.push([[...names], [...unlisted]]),
     dispatchToolCalls: async (calls: ToolCall[]) => {
       dispatched.push(calls);
     },

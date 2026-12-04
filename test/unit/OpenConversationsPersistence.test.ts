@@ -5,9 +5,15 @@ import type { Memento } from 'vscode';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { getLogger } from '../../src/util/logger';
 import * as atomicWrites from '../../src/util/atomicWrite';
-import { HistoryArchive, HISTORY_ARCHIVE_FILE } from '../../src/sidebar/conversation/HistoryArchive';
+import {
+  HistoryArchive,
+  HISTORY_ARCHIVE_FILE,
+} from '../../src/sidebar/conversation/HistoryArchive';
 import { OPEN_CONVERSATIONS_KEY_V2 } from '../../src/sidebar/conversation/openConversationsPersistence';
-import { loadSidebarSession, saveSidebarSession } from '../../src/sidebar/conversation/sessionPersistence';
+import {
+  loadSidebarSession,
+  saveSidebarSession,
+} from '../../src/sidebar/conversation/sessionPersistence';
 import { createBridgePairing, rootProof } from '../../src/agentMesh/bridge/agentBridgeProtocol';
 import {
   ACTIVE_ID_KEY,

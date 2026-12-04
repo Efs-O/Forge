@@ -124,9 +124,9 @@ describe('finishRequestInDraft', () => {
 
   it('throws when the row is gone — the caller had it, so that is a bug', () => {
     const state = draft(request('running'));
-    expect(() => finishRequestInDraft(state, 'r-missing', 'completed', { notification: 'x' })).toThrow(
-      /Forge: remote request r-missing is missing\./,
-    );
+    expect(() =>
+      finishRequestInDraft(state, 'r-missing', 'completed', { notification: 'x' }),
+    ).toThrow(/Forge: remote request r-missing is missing\./);
     expect(state.outbox).toHaveLength(0);
   });
 });

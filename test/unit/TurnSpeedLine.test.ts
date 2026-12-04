@@ -67,12 +67,18 @@ describe("one turn's server timings summed into its speed line", () => {
   it('sums the requests that reported timings and ignores the one that did not', () => {
     const ledger = createTurnSpeedLedger();
     ledger.beginTurn('c1');
-    ledger.record('c1', capture({ usage: { prompt_tokens: 18_282, completion_tokens: 230 }, timings: STRATA_FIRST }));
+    ledger.record(
+      'c1',
+      capture({ usage: { prompt_tokens: 18_282, completion_tokens: 230 }, timings: STRATA_FIRST }),
+    );
     // A request with no timings at all: a retry against a provider that
     // reported nothing. It must not dilute the line, and it must not be
     // counted as zero tokens or zero time.
     ledger.record('c1', capture({ usage: { prompt_tokens: 27_620, completion_tokens: 156 } }));
-    ledger.record('c1', capture({ usage: { prompt_tokens: 19_389, completion_tokens: 305 }, timings: STRATA_SECOND }));
+    ledger.record(
+      'c1',
+      capture({ usage: { prompt_tokens: 19_389, completion_tokens: 305 }, timings: STRATA_SECOND }),
+    );
 
     // 535 generated over 25,390.6 ms, and 19,160 newly read over 26,412.1 ms.
     expect(ledger.finishTurn('c1')).toBe(
@@ -155,6 +161,8 @@ describe("one turn's server timings summed into its speed line", () => {
     // The window closed mid-request: no finish, no abandon, nothing was taken.
     ledger.beginTurn('c1');
     ledger.record('c1', capture({ timings: STRATA_SECOND }));
-    expect(ledger.finishTurn('c1')).toBe('Speed: 305 tokens at 16.5 tok/s · read 878 at 171.6 tok/s');
+    expect(ledger.finishTurn('c1')).toBe(
+      'Speed: 305 tokens at 16.5 tok/s · read 878 at 171.6 tok/s',
+    );
   });
 });

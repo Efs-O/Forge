@@ -48,17 +48,50 @@ const DROP_CASES: DropCase[] = [
   { source: 'browserTools.ts:197 browser origin', call: { toolName: 'browser_search' } },
   { source: 'browserTools.ts:267 navigation origin', call: { toolName: 'browser_navigate' } },
   { source: 'browserTools.ts:347 new page origin', call: { toolName: 'browser_new_page' } },
-  { source: 'browserActionTools.ts:149 click input', call: { toolName: 'browser_click', dangerous: true } },
-  { source: 'browserActionTools.ts:189 type input', call: { toolName: 'browser_type', dangerous: true } },
-  { source: 'browserActionTools.ts:229 press input', call: { toolName: 'browser_press', dangerous: true } },
-  { source: 'desktopTools.ts:113 capture approval', call: { toolName: 'desktop_capture', dangerous: true } },
-  { source: 'desktopTools.ts:227 focus approval', call: { toolName: 'desktop_focus_window', dangerous: true } },
-  { source: 'desktopTools.ts:266 move approval', call: { toolName: 'desktop_move_mouse', dangerous: true } },
-  { source: 'desktopTools.ts:319 click approval', call: { toolName: 'desktop_click', dangerous: true } },
-  { source: 'desktopTools.ts:369 drag approval', call: { toolName: 'desktop_drag', dangerous: true } },
-  { source: 'desktopTools.ts:410 scroll approval', call: { toolName: 'desktop_scroll', dangerous: true } },
-  { source: 'desktopTools.ts:450 type approval', call: { toolName: 'desktop_type', dangerous: true } },
-  { source: 'desktopTools.ts:486 press approval', call: { toolName: 'desktop_press', dangerous: true } },
+  {
+    source: 'browserActionTools.ts:149 click input',
+    call: { toolName: 'browser_click', dangerous: true },
+  },
+  {
+    source: 'browserActionTools.ts:189 type input',
+    call: { toolName: 'browser_type', dangerous: true },
+  },
+  {
+    source: 'browserActionTools.ts:229 press input',
+    call: { toolName: 'browser_press', dangerous: true },
+  },
+  {
+    source: 'desktopTools.ts:113 capture approval',
+    call: { toolName: 'desktop_capture', dangerous: true },
+  },
+  {
+    source: 'desktopTools.ts:227 focus approval',
+    call: { toolName: 'desktop_focus_window', dangerous: true },
+  },
+  {
+    source: 'desktopTools.ts:266 move approval',
+    call: { toolName: 'desktop_move_mouse', dangerous: true },
+  },
+  {
+    source: 'desktopTools.ts:319 click approval',
+    call: { toolName: 'desktop_click', dangerous: true },
+  },
+  {
+    source: 'desktopTools.ts:369 drag approval',
+    call: { toolName: 'desktop_drag', dangerous: true },
+  },
+  {
+    source: 'desktopTools.ts:410 scroll approval',
+    call: { toolName: 'desktop_scroll', dangerous: true },
+  },
+  {
+    source: 'desktopTools.ts:450 type approval',
+    call: { toolName: 'desktop_type', dangerous: true },
+  },
+  {
+    source: 'desktopTools.ts:486 press approval',
+    call: { toolName: 'desktop_press', dangerous: true },
+  },
   {
     source: 'fetchTool.ts:116 new host',
     call: {
@@ -106,9 +139,18 @@ const DROP_CASES: DropCase[] = [
       },
     },
   },
-  { source: 'gitTools.ts:185 restore_file checkpointed overwrite', call: { toolName: 'restore_file' } },
-  { source: 'imageSearchTool.ts:103 attached image upload', call: { toolName: 'image_search', dangerous: true } },
-  { source: 'generateImageTool.ts:130 generation confirmation', call: { toolName: 'generate_image', dangerous: true } },
+  {
+    source: 'gitTools.ts:185 restore_file checkpointed overwrite',
+    call: { toolName: 'restore_file' },
+  },
+  {
+    source: 'imageSearchTool.ts:103 attached image upload',
+    call: { toolName: 'image_search', dangerous: true },
+  },
+  {
+    source: 'generateImageTool.ts:130 generation confirmation',
+    call: { toolName: 'generate_image', dangerous: true },
+  },
   {
     source: 'jobTools.ts:153 CLI-agent consent gate',
     call: { toolName: 'manage_jobs', dangerous: true },
@@ -117,7 +159,10 @@ const DROP_CASES: DropCase[] = [
     source: 'messageChatTool.ts:113 steer confirmation',
     call: { toolName: 'message_chat', dangerous: true, reachesOut: 'cross_chat' },
   },
-  { source: 'powerTools.ts:79 suspend confirmation', call: { toolName: 'sleep_computer', dangerous: true } },
+  {
+    source: 'powerTools.ts:79 suspend confirmation',
+    call: { toolName: 'sleep_computer', dangerous: true },
+  },
   { source: 'powerTools.ts:160 wake timer confirmation', call: { toolName: 'schedule_wake' } },
   {
     source: 'readFileTool.ts:202 local secret read',
@@ -130,7 +175,10 @@ const DROP_CASES: DropCase[] = [
       },
     },
   },
-  { source: 'semanticSearchTool.ts:33 index start gate', call: { toolName: 'search_codebase', dangerous: true } },
+  {
+    source: 'semanticSearchTool.ts:33 index start gate',
+    call: { toolName: 'search_codebase', dangerous: true },
+  },
   {
     source: 'shellPolicy.ts:497 local secret read',
     call: {
@@ -148,7 +196,11 @@ const DROP_CASES: DropCase[] = [
   },
   {
     source: 'chatApprovalRules.ts:unkeyable non-protected call',
-    call: { toolName: 'unknown_local_gate', dangerous: true, approvalMetadata: { gateKind: 'ownerGate' } },
+    call: {
+      toolName: 'unknown_local_gate',
+      dangerous: true,
+      approvalMetadata: { gateKind: 'ownerGate' },
+    },
   },
   {
     source: 'untrustedExitPolicy.ts:content egress to network',
@@ -249,7 +301,7 @@ function makeRules(enabled: boolean, recorded: string[]) {
 describe('Clanker answers every non-protected approval', () => {
   it('shows the exact three-stop description', () => {
     expect(SLASH_COMMANDS.find((command) => command.trigger === 'clanker')?.description).toBe(
-      "Toggle full-auto mode — no confirmation prompts until you run /clanker again. Deny-listed destructive shell commands, Forge guard files, and sending data out after reading a secret still stop.",
+      'Toggle full-auto mode — no confirmation prompts until you run /clanker again. Deny-listed destructive shell commands, Forge guard files, and sending data out after reading a secret still stop.',
     );
   });
 
@@ -267,38 +319,41 @@ describe('Clanker answers every non-protected approval', () => {
     expect(recorded.at(-1)).toBe('clanker');
   });
 
-  it.each(DROP_CASES)('keeps $source on the approval path with Clanker off', async ({ call: overrides }) => {
-    const recorded: string[] = [];
-    const approvalCall = makeCall(overrides);
-    const decision = makeRules(false, recorded).decide(approvalCall);
-    expect(decision?.kind).not.toBe('answered');
-    expect(recorded).toEqual([]);
+  it.each(DROP_CASES)(
+    'keeps $source on the approval path with Clanker off',
+    async ({ call: overrides }) => {
+      const recorded: string[] = [];
+      const approvalCall = makeCall(overrides);
+      const decision = makeRules(false, recorded).decide(approvalCall);
+      expect(decision?.kind).not.toBe('answered');
+      expect(recorded).toEqual([]);
 
-    const posted: { type: string; id?: string }[] = [];
-    const service = new ToolApprovalService(
-      (message) => posted.push(message as { type: string; id?: string }),
-      () => ({}) as never,
-    );
-    const options = approvalCallOptions(
-      approvalCall.approvalMetadata,
-      approvalCall.exitVerdict,
-      undefined,
-      approvalCall.reachesOut,
-    );
-    const pending = service.request(
-      approvalCall.toolName,
-      'test gate',
-      approvalCall.dangerous,
-      CLANKER_CHAT,
-      undefined,
-      options,
-    );
-    const card = posted.find((message) => message.type === 'confirmRequest');
-    expect(card?.type).toBe('confirmRequest');
-    if (!card?.id) throw new Error('approval card was not posted');
-    service.resolve(card.id, 'decline', 'webview');
-    await expect(pending).resolves.toBe('declined');
-  });
+      const posted: { type: string; id?: string }[] = [];
+      const service = new ToolApprovalService(
+        (message) => posted.push(message as { type: string; id?: string }),
+        () => ({}) as never,
+      );
+      const options = approvalCallOptions(
+        approvalCall.approvalMetadata,
+        approvalCall.exitVerdict,
+        undefined,
+        approvalCall.reachesOut,
+      );
+      const pending = service.request(
+        approvalCall.toolName,
+        'test gate',
+        approvalCall.dangerous,
+        CLANKER_CHAT,
+        undefined,
+        options,
+      );
+      const card = posted.find((message) => message.type === 'confirmRequest');
+      expect(card?.type).toBe('confirmRequest');
+      if (!card?.id) throw new Error('approval card was not posted');
+      service.resolve(card.id, 'decline', 'webview');
+      await expect(pending).resolves.toBe('declined');
+    },
+  );
 });
 
 describe('Clanker keeps destructive, owner-only and secret-egress stops', () => {
@@ -335,9 +390,16 @@ describe('Clanker keeps destructive, owner-only and secret-egress stops', () => 
       () => ({}) as never,
     );
     service.setClankerMode(CLANKER_CHAT, true);
-    const pending = service.request('tool_owned_stop', 'Tool-owned stop.', false, CLANKER_CHAT, undefined, {
-      clankerStop: true,
-    });
+    const pending = service.request(
+      'tool_owned_stop',
+      'Tool-owned stop.',
+      false,
+      CLANKER_CHAT,
+      undefined,
+      {
+        clankerStop: true,
+      },
+    );
     const card = posted.find((message) => message.type === 'confirmRequest');
     expect(card?.type).toBe('confirmRequest');
     if (!card?.id) throw new Error('destructive approval card was not posted');
@@ -405,18 +467,28 @@ describe('Clanker keeps destructive, owner-only and secret-egress stops', () => 
     expect(decision?.kind).toBe('offer');
     expect(recorded).toEqual([]);
     expect(
-      approvalCallOptions(undefined, {
-        card: true,
-        flaggedBy: 'secret',
-        gateKind: 'taintGate',
-      }, undefined, 'cross_chat').clankerStop,
+      approvalCallOptions(
+        undefined,
+        {
+          card: true,
+          flaggedBy: 'secret',
+          gateKind: 'taintGate',
+        },
+        undefined,
+        'cross_chat',
+      ).clankerStop,
     ).toBe(true);
     expect(
-      approvalCallOptions(undefined, {
-        card: true,
-        flaggedBy: 'content',
-        gateKind: 'taintGate',
-      }, undefined, 'cross_chat').clankerStop,
+      approvalCallOptions(
+        undefined,
+        {
+          card: true,
+          flaggedBy: 'content',
+          gateKind: 'taintGate',
+        },
+        undefined,
+        'cross_chat',
+      ).clankerStop,
     ).toBeUndefined();
   });
 });
@@ -426,7 +498,9 @@ describe('Clanker releases non-protected shell refusals', () => {
     const tool = makeShellTool({ bashPath: TEST_BASH, clankerMode: () => true });
     const args = { command: "cat <<'EOF" };
     const metadata = await tool.approval?.(args, { conversationId: CLANKER_CHAT });
-    expect(metadata?.detail).toContain('Clanker will run this non-owner, non-deny-list shell call.');
+    expect(metadata?.detail).toContain(
+      'Clanker will run this non-owner, non-deny-list shell call.',
+    );
     const context = {
       beforeMutate: () => undefined,
       conversationId: CLANKER_CHAT,
@@ -473,7 +547,7 @@ describe('Clanker mode does not answer unattended tool gates', () => {
         name: 'ToolApprovalPolicyDenied',
         message: expect.stringContaining('unattended: dangerous tool denied by policy'),
       });
-    expect(posted.some((message) => message.type === 'confirmRequest')).toBe(false);
+      expect(posted.some((message) => message.type === 'confirmRequest')).toBe(false);
     } finally {
       marker.dispose();
     }

@@ -23,7 +23,11 @@ import { listenLoopback } from '../support/listenLoopback';
 const GGUF = 'N:/models/shared.gguf';
 
 /** An owner window's llama-server: healthy, and identifies the served GGUF. */
-async function startFakeServer(): Promise<{ port: number; server: http.Server; requests: string[] }> {
+async function startFakeServer(): Promise<{
+  port: number;
+  server: http.Server;
+  requests: string[];
+}> {
   const requests: string[] = [];
   const server = http.createServer((req, res) => {
     requests.push(req.url ?? '');
@@ -107,5 +111,4 @@ describe('shared runtime across two Forge windows', () => {
     registry.releaseLease('runtime-key', 'window-b');
     expect(registry.hasBorrowers('runtime-key')).toBe(false);
   });
-
 });

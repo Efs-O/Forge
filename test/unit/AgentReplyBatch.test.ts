@@ -90,7 +90,8 @@ function fixture(root: string, options: FixtureOptions = {}) {
     [CHAT_B]: otherSender.sessionId,
   };
   const sendLive =
-    options.sendLive ?? vi.fn<AskAgentRuntime['sendLive']>(async () => ({ status: 'completed', finalText: '' }));
+    options.sendLive ??
+    vi.fn<AskAgentRuntime['sendLive']>(async () => ({ status: 'completed', finalText: '' }));
   const runtime = {
     isLive: vi.fn(async () => options.live ?? true),
     sendLive,

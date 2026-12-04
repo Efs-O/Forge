@@ -117,7 +117,8 @@ describe('render_html_to_image against real Chrome', () => {
       return skipIfNoBrowser(ctx, err);
     }
     expect(result).toContain('Rendered');
-    expect(result).toContain('Queued for 1 remote chat(s).');    expect(delivered).toHaveLength(1);
+    expect(result).toContain('Queued for 1 remote chat(s).');
+    expect(delivered).toHaveLength(1);
 
     const png = await pngFor();
     expect(png.length).toBeGreaterThan(1_000);

@@ -81,9 +81,12 @@ describe('render_html_to_image input validation', () => {
     }
     const frameSchema = properties.frames;
     if (
-      typeof frameSchema !== 'object' || frameSchema === null ||
-      !('description' in frameSchema) || typeof frameSchema.description !== 'string'
-    ) throw new Error('Expected frames description');
+      typeof frameSchema !== 'object' ||
+      frameSchema === null ||
+      !('description' in frameSchema) ||
+      typeof frameSchema.description !== 'string'
+    )
+      throw new Error('Expected frames description');
     expect(frameSchema.description).toBe(
       'Preview only: 1–4 strictly ascending capture times in ms, each 0–30000 ms, counted from after the last key (or from load). Each frame shows the page at exactly that page time (timers, requestAnimationFrame, performance.now, Date), so the same time-driven animation gives the same still every run; CSS animations, video, workers and Math.random are not controlled. If wait_ms is also given, frames sets the capture times and the result says wait_ms was ignored.',
     );
@@ -96,7 +99,7 @@ describe('render_html_to_image input validation', () => {
       .then(() => undefined)
       .catch((e: unknown) => e as Error);
     expect(error?.message).toBe(
-      'render_html_to_image: give exactly one of html or path, not both. path is an HTML file to render, not where the PNG is saved: with html, leave path out. The tool picks the PNG\'s name and the result names it; move it afterwards if it belongs elsewhere.',
+      "render_html_to_image: give exactly one of html or path, not both. path is an HTML file to render, not where the PNG is saved: with html, leave path out. The tool picks the PNG's name and the result names it; move it afterwards if it belongs elsewhere.",
     );
   });
 
@@ -433,9 +436,12 @@ describe('render_html_to_image cleanup', () => {
     renderFake.closeGate = () => new Promise<void>((resolve) => (releaseClose = resolve));
     const { tool, deliverFile } = rig();
 
-    const pending = tool.handler({ html: '<title>Card</title>' }, context({
-      abortSignal: controller.signal,
-    }));
+    const pending = tool.handler(
+      { html: '<title>Card</title>' },
+      context({
+        abortSignal: controller.signal,
+      }),
+    );
     await vi.waitFor(() => expect(renderFake.screenshotCalls).toHaveLength(1));
     controller.abort();
     // Release the close only after the abort has landed: the engine is parked in

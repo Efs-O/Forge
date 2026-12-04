@@ -36,10 +36,8 @@ describe('TerminalCommandTracker user commands', () => {
         },
       },
     );
-    const sendStart = (
-      terminal: vscode.Terminal,
-      execution: vscode.TerminalShellExecution,
-    ) => started?.({ terminal, execution } as vscode.TerminalShellExecutionStartEvent);
+    const sendStart = (terminal: vscode.Terminal, execution: vscode.TerminalShellExecution) =>
+      started?.({ terminal, execution } as vscode.TerminalShellExecutionStartEvent);
     const sendEnd = (
       terminal: vscode.Terminal,
       execution: vscode.TerminalShellExecution,
@@ -63,8 +61,7 @@ describe('TerminalCommandTracker user commands', () => {
     /** Report a configuration change; only for the watched setting when true. */
     const fireConfigChange = (affectsWatchedSetting: boolean) => {
       configListener?.({
-        affectsConfiguration: (section: string) =>
-          affectsWatchedSetting && section === SETTING,
+        affectsConfiguration: (section: string) => affectsWatchedSetting && section === SETTING,
       });
     };
     const setEnabled = (value: boolean) => {
@@ -130,7 +127,8 @@ describe('TerminalCommandTracker user commands', () => {
     await run(secondTerminal, 'git status', 'clean\n', 0);
 
     expect(tracker.recentUserCommands().map((entry) => entry.command)).toEqual([
-      'git status', 'npm test',
+      'git status',
+      'npm test',
     ]);
     tracker.dispose();
   });
@@ -144,7 +142,7 @@ describe('TerminalCommandTracker user commands', () => {
 
   it('captures nothing while the setting is off', async () => {
     const { tracker, run } = harness(false);
-    await run({ name: 'pwsh' } as vscode.Terminal, 'npm run buidl', "Missing script\n", 1);
+    await run({ name: 'pwsh' } as vscode.Terminal, 'npm run buidl', 'Missing script\n', 1);
 
     expect(tracker.recentUserCommands()).toEqual([]);
     tracker.dispose();
@@ -238,7 +236,7 @@ describe('TerminalCommandTracker user commands', () => {
     // The real default, and the stub hands back whatever fallback it is given:
     // this pins `default: false` in code.
     const { tracker, run } = harness(true, new TerminalCommandTracker());
-    await run({ name: 'pwsh' } as vscode.Terminal, 'npm run buidl', "Missing script\n", 1);
+    await run({ name: 'pwsh' } as vscode.Terminal, 'npm run buidl', 'Missing script\n', 1);
 
     expect(tracker.recentUserCommands()).toEqual([]);
     tracker.dispose();

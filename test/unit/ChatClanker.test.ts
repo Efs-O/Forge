@@ -245,15 +245,26 @@ describe('the one rule a new chat asks before it opens', () => {
     expect(clankerNewChatsFor({ approvals: { clanker_new_chats: false } } as ForgeConfig)).toBe(
       false,
     );
-    expect(clankerNewChatsFor({ approvals: { clanker_new_chats: true } } as ForgeConfig)).toBe(true);
+    expect(clankerNewChatsFor({ approvals: { clanker_new_chats: true } } as ForgeConfig)).toBe(
+      true,
+    );
   });
 
   it.each<[string, NewChatClankerRequest]>([
-    ['switch on, a message_chat worker from a chat that is not in Clanker', { clankerNewChats: true, openedBy: 'parent', parentArmed: false }],
-    ['switch on, a Clanker parent that asked for clanker: false', { clankerNewChats: true, openedBy: 'parent', parentArmed: true, clankerRefused: true }],
+    [
+      'switch on, a message_chat worker from a chat that is not in Clanker',
+      { clankerNewChats: true, openedBy: 'parent', parentArmed: false },
+    ],
+    [
+      'switch on, a Clanker parent that asked for clanker: false',
+      { clankerNewChats: true, openedBy: 'parent', parentArmed: true, clankerRefused: true },
+    ],
     ['switch absent, the new-chat button', { clankerNewChats: false }],
     ['switch false, /new', { clankerNewChats: false }],
-    ['switch on, a worker of a chat that is not in Clanker, whatever the parent did', { clankerNewChats: true, openedBy: 'parent', parentArmed: false, clankerRefused: true }],
+    [
+      'switch on, a worker of a chat that is not in Clanker, whatever the parent did',
+      { clankerNewChats: true, openedBy: 'parent', parentArmed: false, clankerRefused: true },
+    ],
   ])('refuses: %s stays off', (_case, request) => {
     expect(shouldArmNewChatClanker(request)).toBe(false);
   });
@@ -262,18 +273,25 @@ describe('the one rule a new chat asks before it opens', () => {
     ['switch on, the new-chat button', { clankerNewChats: true }],
     ['switch on, createConversation with no openedBy', { clankerNewChats: true }],
     ['switch on, /clear re-arming the chat it just emptied', { clankerNewChats: true }],
-    ['switch off, a worker of a Clanker parent: today\'s inheritance', { clankerNewChats: false, openedBy: 'parent', parentArmed: true }],
+    [
+      "switch off, a worker of a Clanker parent: today's inheritance",
+      { clankerNewChats: false, openedBy: 'parent', parentArmed: true },
+    ],
   ])('allows: %s arms', (_case, request) => {
     expect(shouldArmNewChatClanker(request)).toBe(true);
   });
 
   it('arms through the queue writer and shows its one notice, to that chat only', () => {
     const calls: unknown[] = [];
-    const armed = armNewChatClanker(conversation('new-chat'), { clankerNewChats: true }, {
-      setClankerMode: (conversationId, on) => calls.push(['mode', conversationId, on]),
-      showConversationNotice: (conversationId, message) =>
-        calls.push(['notice', conversationId, message]),
-    });
+    const armed = armNewChatClanker(
+      conversation('new-chat'),
+      { clankerNewChats: true },
+      {
+        setClankerMode: (conversationId, on) => calls.push(['mode', conversationId, on]),
+        showConversationNotice: (conversationId, message) =>
+          calls.push(['notice', conversationId, message]),
+      },
+    );
     expect(armed).toBe(true);
     expect(calls).toEqual([
       ['mode', 'new-chat', true],
@@ -304,22 +322,30 @@ describe('the one rule a new chat asks before it opens', () => {
 
   it('nothing is armed when the chat was never created (the cap refused it)', () => {
     const calls: unknown[] = [];
-    const armed = armNewChatClanker(undefined, { clankerNewChats: true }, {
-      setClankerMode: (conversationId, on) => calls.push(['mode', conversationId, on]),
-      showConversationNotice: (conversationId, message) =>
-        calls.push(['notice', conversationId, message]),
-    });
+    const armed = armNewChatClanker(
+      undefined,
+      { clankerNewChats: true },
+      {
+        setClankerMode: (conversationId, on) => calls.push(['mode', conversationId, on]),
+        showConversationNotice: (conversationId, message) =>
+          calls.push(['notice', conversationId, message]),
+      },
+    );
     expect(armed).toBe(false);
     expect(calls).toEqual([]);
   });
 
   it('a chat the switch did not arm is left untouched', () => {
     const calls: unknown[] = [];
-    const armed = armNewChatClanker(conversation('plain'), { clankerNewChats: false }, {
-      setClankerMode: (conversationId, on) => calls.push(['mode', conversationId, on]),
-      showConversationNotice: (conversationId, message) =>
-        calls.push(['notice', conversationId, message]),
-    });
+    const armed = armNewChatClanker(
+      conversation('plain'),
+      { clankerNewChats: false },
+      {
+        setClankerMode: (conversationId, on) => calls.push(['mode', conversationId, on]),
+        showConversationNotice: (conversationId, message) =>
+          calls.push(['notice', conversationId, message]),
+      },
+    );
     expect(armed).toBe(false);
     expect(calls).toEqual([]);
   });

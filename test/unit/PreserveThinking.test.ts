@@ -28,7 +28,12 @@ function task(): ChatMessage[] {
     { role: 'user', content: 'old task' },
     { role: 'assistant', content: 'done', reasoning: 'OLD TASK THINKING' },
     { role: 'user', content: 'refactor foo.ts' },
-    { role: 'assistant', content: null, tool_calls: call('a'), reasoning: '  Round one:\nread it.  ' },
+    {
+      role: 'assistant',
+      content: null,
+      tool_calls: call('a'),
+      reasoning: '  Round one:\nread it.  ',
+    },
     { role: 'tool', tool_call_id: 'a', content: 'file body' },
     { role: 'user', content: 'also fix bar', midTurn: true },
     { role: 'assistant', content: null, tool_calls: call('b'), reasoning: 'Round two.' },
@@ -48,14 +53,26 @@ describe('preserve_thinking', () => {
   });
 
   it('is on by default for a llama.cpp model, off only when the flag is false', () => {
-    expect(preservesThinking({ name: 'q', sampling: { preserve_thinking: true } } as never)).toBe(true);
+    expect(preservesThinking({ name: 'q', sampling: { preserve_thinking: true } } as never)).toBe(
+      true,
+    );
     expect(
-      preservesThinking({ name: 'q', provider: 'llama.cpp', sampling: { preserve_thinking: true } } as never),
+      preservesThinking({
+        name: 'q',
+        provider: 'llama.cpp',
+        sampling: { preserve_thinking: true },
+      } as never),
     ).toBe(true);
     expect(preservesThinking({ name: 'q' } as never)).toBe(true);
-    expect(preservesThinking({ name: 'q', sampling: { preserve_thinking: false } } as never)).toBe(false);
+    expect(preservesThinking({ name: 'q', sampling: { preserve_thinking: false } } as never)).toBe(
+      false,
+    );
     expect(
-      preservesThinking({ name: 'q', provider: 'openrouter', sampling: { preserve_thinking: true } } as never),
+      preservesThinking({
+        name: 'q',
+        provider: 'openrouter',
+        sampling: { preserve_thinking: true },
+      } as never),
     ).toBe(false);
   });
 
@@ -94,7 +111,9 @@ describe('preserve_thinking', () => {
     expect(
       templatePreserveThinking({ name: 'q', sampling: { preserve_thinking: false } } as never),
     ).toBe(false);
-    expect(templatePreserveThinking({ name: 'q', provider: 'openrouter' } as never)).toBeUndefined();
+    expect(
+      templatePreserveThinking({ name: 'q', provider: 'openrouter' } as never),
+    ).toBeUndefined();
     expect(
       templatePreserveThinking({
         name: 'q',
@@ -170,7 +189,12 @@ describe('preserve_thinking', () => {
     const model = { name: 'local', num_ctx: 12_000, n_parallel: 1 } as never;
     const messages: ChatMessage[] = [
       { role: 'user', content: 'go' },
-      { role: 'assistant', content: null, tool_calls: call('a'), reasoning_content: 'r'.repeat(20_000) },
+      {
+        role: 'assistant',
+        content: null,
+        tool_calls: call('a'),
+        reasoning_content: 'r'.repeat(20_000),
+      },
       { role: 'tool', tool_call_id: 'a', content: 't'.repeat(8_000) },
     ];
     const result = prepareToolResultContext({ messages, toolTokens: 0, model });
@@ -183,7 +207,10 @@ describe('preserve_thinking', () => {
   it('puts reasoning_content on the wire when the model-facing copy carries it', async () => {
     const fetchMock = vi.fn<typeof fetch>(
       async () =>
-        new Response('data: [DONE]\n', { status: 200, headers: { 'Content-Type': 'text/event-stream' } }),
+        new Response('data: [DONE]\n', {
+          status: 200,
+          headers: { 'Content-Type': 'text/event-stream' },
+        }),
     );
     vi.stubGlobal('fetch', fetchMock);
     const request = {
@@ -191,7 +218,13 @@ describe('preserve_thinking', () => {
       stream: true,
       messages: [
         { role: 'user', content: 'go' },
-        { role: 'assistant', content: null, tool_calls: call('a'), reasoning: 'T', reasoning_content: 'T' },
+        {
+          role: 'assistant',
+          content: null,
+          tool_calls: call('a'),
+          reasoning: 'T',
+          reasoning_content: 'T',
+        },
         { role: 'assistant', content: 'x', reasoning: 'sidebar only' },
       ],
     } as unknown as ChatCompletionRequest;

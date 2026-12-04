@@ -99,7 +99,9 @@ function harness(rules: string[], options: HarnessOptions = {}) {
     clanker: false,
   };
   const config = {
-    permissions: { exec: { shell: 'bash', terminal: false, headless: false, shell_scripts: false } },
+    permissions: {
+      exec: { shell: 'bash', terminal: false, headless: false, shell_scripts: false },
+    },
   } as ForgeConfig;
   registry.register(
     makeShellTool({ home: FORGE_HOME, platform: 'win32', getConfig: () => config }),

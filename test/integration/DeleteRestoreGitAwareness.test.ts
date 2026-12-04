@@ -207,10 +207,7 @@ describe('git awareness around delete and restore', () => {
       }
       let errorText = '';
       try {
-        await makeStageTool().handler(
-          { cwd: outside, paths: ['probe.txt'] },
-          undefined as never,
-        );
+        await makeStageTool().handler({ cwd: outside, paths: ['probe.txt'] }, undefined as never);
       } catch (error) {
         errorText = toolErrorText('stage', error);
       }

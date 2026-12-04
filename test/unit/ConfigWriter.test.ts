@@ -8,7 +8,7 @@ import { loadConfig } from '../../src/config/ConfigLoader';
 import { testConfig } from '../support/configFixture';
 
 vi.mock('fs', async (importOriginal) => ({
-  ...await importOriginal<typeof import('fs')>(),
+  ...(await importOriginal<typeof import('fs')>()),
 }));
 
 const tempFiles = (directory: string): string[] =>
@@ -39,10 +39,16 @@ describe('writeConfigSafely', () => {
     vi.spyOn(fs, 'renameSync').mockImplementation(() => {
       throw new Error('replacement denied');
     });
-    expect(() => writeConfigSafely(configPath, testConfig({
-      models: [{ name: 'm', provider: 'ollama', endpoint: 'http://127.0.0.1:11434' }],
-      active_model: 'm', llama_server: {},
-    }))).toThrow('replacement denied');
+    expect(() =>
+      writeConfigSafely(
+        configPath,
+        testConfig({
+          models: [{ name: 'm', provider: 'ollama', endpoint: 'http://127.0.0.1:11434' }],
+          active_model: 'm',
+          llama_server: {},
+        }),
+      ),
+    ).toThrow('replacement denied');
     expect(fs.readFileSync(configPath, 'utf8')).toBe('original: true\n');
     expect(tempFiles(directory)).toEqual([]);
   });
@@ -65,30 +71,42 @@ describe('writeConfigSafely', () => {
   });
 
   it('validates and writes a loadable config', () => {
-    writeConfigSafely(configPath, testConfig({
-      models: [{ name: 'ollama-model', provider: 'ollama', endpoint: 'http://127.0.0.1:11434' }],
-      active_model: 'ollama-model',
-      llama_server: {},
-    }));
+    writeConfigSafely(
+      configPath,
+      testConfig({
+        models: [{ name: 'ollama-model', provider: 'ollama', endpoint: 'http://127.0.0.1:11434' }],
+        active_model: 'ollama-model',
+        llama_server: {},
+      }),
+    );
     expect(loadConfig(directory).active_model).toBe('ollama-model');
     expect(tempFiles(directory)).toEqual([]);
   });
 
   it('backs up the previous file before replacing it', () => {
     fs.writeFileSync(configPath, 'original: true\n');
-    writeConfigSafely(configPath, testConfig({
-      models: [{ name: 'ollama-model', provider: 'ollama', endpoint: 'http://127.0.0.1:11434' }],
-      active_model: 'ollama-model',
-      llama_server: {},
-    }));
+    writeConfigSafely(
+      configPath,
+      testConfig({
+        models: [{ name: 'ollama-model', provider: 'ollama', endpoint: 'http://127.0.0.1:11434' }],
+        active_model: 'ollama-model',
+        llama_server: {},
+      }),
+    );
     expect(fs.readFileSync(`${configPath}.bak`, 'utf8')).toBe('original: true\n');
   });
 
   it('rejects invalid configs before touching the existing file', () => {
     fs.writeFileSync(configPath, 'original: true\n');
-    expect(() => writeConfigSafely(configPath, testConfig({
-      models: [], active_model: null,
-    }))).toThrow();
+    expect(() =>
+      writeConfigSafely(
+        configPath,
+        testConfig({
+          models: [],
+          active_model: null,
+        }),
+      ),
+    ).toThrow();
     expect(fs.readFileSync(configPath, 'utf8')).toBe('original: true\n');
   });
 });
@@ -173,11 +191,7 @@ describe('writeConfigSafely against a policy.yaml it was not told about (BL-048,
     Reflect.deleteProperty(configWithoutAgentLinks, 'agent_links');
     // The object never mentions `agent_links`, but ForgeConfigSchema.parse fills
     // one in, and that default used to replace whatever the owner had written.
-    writeConfigSafely(
-      configPath,
-      configWithoutAgentLinks,
-      { policyPath },
-    );
+    writeConfigSafely(configPath, configWithoutAgentLinks, { policyPath });
     const after = fs.readFileSync(policyPath, 'utf8');
     expect(after).toContain('workspace: N:/other project');
     expect(after).toContain('search: false');
@@ -196,10 +210,7 @@ describe('writeConfigSafely against a policy.yaml it was not told about (BL-048,
         '',
       ].join('\n'),
     );
-    fs.writeFileSync(
-      configPath,
-      'x_shared:\n  hint: &hint "keep me"\n' + CONFIG_WITH_MODEL,
-    );
+    fs.writeFileSync(configPath, 'x_shared:\n  hint: &hint "keep me"\n' + CONFIG_WITH_MODEL);
     // Before the fix this throws: deleting x_shared leaves `*mcp_args`
     // unresolvable, and `doc.toString()` refuses to serialise the document.
     // `permissions` is passed so the policy write runs whatever else the caller

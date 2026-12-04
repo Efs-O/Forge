@@ -23,7 +23,7 @@ vi.mock('vscode', () => ({
 
 // Two slips: a backslash standing right before a real line break, twice.
 const BROKEN_EDITS =
-  "[{\"new_string\": \"    expect(findUnexpectedVsixFiles(['skills-lab/media-inspect/SKILL.md'])).toEqual([\\\n      'skills-lab/media-inspect/SKILL.md',\\\n    ]);\\n  });\", \"old_string\": \"    expect(\\n      findUnexpectedVsixFiles(['skills-lab/media-inspect/SKILL.md']),\\n    ).toEqual(['skills-lab/media-inspect/SKILL.md']);\\n  });\"}]";
+  '[{"new_string": "    expect(findUnexpectedVsixFiles([\'skills-lab/media-inspect/SKILL.md\'])).toEqual([\\\n      \'skills-lab/media-inspect/SKILL.md\',\\\n    ]);\\n  });", "old_string": "    expect(\\n      findUnexpectedVsixFiles([\'skills-lab/media-inspect/SKILL.md\']),\\n    ).toEqual([\'skills-lab/media-inspect/SKILL.md\']);\\n  });"}]';
 
 const target = path.join(process.cwd(), 'test', `json-arg-repair-${process.pid}.ts`);
 
@@ -45,7 +45,9 @@ describe('parseJsonArgumentText', () => {
     expect(edits[0].new_string).toContain('\n  });');
     expect(parsed?.repairs).toHaveLength(4);
     expect(parsed?.repairs[0]).toContain('kept as a literal backslash at character');
-    expect(parsed?.repairs[1]).toContain('raw control character inside a string was escaped at character');
+    expect(parsed?.repairs[1]).toContain(
+      'raw control character inside a string was escaped at character',
+    );
   });
 
   it('keeps the backslash of a JavaScript-style apostrophe escape as a literal backslash', () => {
@@ -67,7 +69,11 @@ describe('parseJsonArgumentText', () => {
 
   it('returns the parsed value when the text was valid JSON all along', () => {
     const parsed = parseJsonArgumentText('[{"old_string": "a", "new_string": "b"}]');
-    expect(parsed).toEqual({ value: [{ old_string: 'a', new_string: 'b' }], repairs: [], total: 0 });
+    expect(parsed).toEqual({
+      value: [{ old_string: 'a', new_string: 'b' }],
+      repairs: [],
+      total: 0,
+    });
   });
 
   it('keeps a Python line continuation: backslash before a real newline stays a backslash + newline', () => {

@@ -856,9 +856,7 @@ describe('BackendPool remote pins and leases', () => {
     await acquireA;
 
     const unpin = vi.fn(pool.pinModel('A'));
-    leases.grant(
-      { client: 'laptop-1', model: 'A', port: 8080, kind: 'llama.cpp', release: unpin },
-    );
+    leases.grant({ client: 'laptop-1', model: 'A', port: 8080, kind: 'llama.cpp', release: unpin });
     expect(pool.isBusy('A')).toBe(true);
     expect(leases.hasLease('A')).toBe(true);
 

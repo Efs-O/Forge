@@ -93,7 +93,9 @@ describe('transcript paging', () => {
       scrollHeight: { configurable: true, get: height },
       clientHeight: { configurable: true, get: () => 300 },
     });
-    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: HTMLElement,
+    ) {
       const index = rows().indexOf(this);
       const y = index < 0 ? 0 : index * 40 + (earlier() ? 40 : 0) - top;
       return { top: y, bottom: y + 40 } as DOMRect;
@@ -138,7 +140,13 @@ describe('transcript paging', () => {
     const pane = container.querySelector<HTMLElement>('.messages-pane')!;
     let top = 0;
     Object.defineProperties(pane, {
-      scrollTop: { configurable: true, get: () => top, set: (value: number) => { top = value; } },
+      scrollTop: {
+        configurable: true,
+        get: () => top,
+        set: (value: number) => {
+          top = value;
+        },
+      },
       scrollHeight: { configurable: true, get: () => rows().length * 40 },
       clientHeight: { configurable: true, get: () => 300 },
     });

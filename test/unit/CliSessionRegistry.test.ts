@@ -71,12 +71,9 @@ describe('CliSessionRegistry', () => {
   it('never evicts a busy session when capacity is full', async () => {
     const registry = new CliSessionRegistry(1, 60_000);
     const controller = new AbortController();
-    const busy = registry.run(
-      { conversationId: 'a', modelName: 'm' },
-      options,
-      'TRIGGER_SLOW',
-      { signal: controller.signal },
-    );
+    const busy = registry.run({ conversationId: 'a', modelName: 'm' }, options, 'TRIGGER_SLOW', {
+      signal: controller.signal,
+    });
     await expect(
       registry.run({ conversationId: 'b', modelName: 'm' }, options, 'WARM_TURN b'),
     ).rejects.toBeInstanceOf(CliSessionCapacityError);

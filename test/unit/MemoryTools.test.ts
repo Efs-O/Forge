@@ -309,11 +309,13 @@ describe('workspace markdown memories', () => {
     const quarantined = files.filter((name) => name.endsWith('.bak'));
     expect(quarantined).toHaveLength(1);
     expect(fs.readFileSync(path.join(m.directory, 'the-key.md'), 'utf8')).toContain('my note');
-    expect(
-      fs.readFileSync(path.join(m.directory, quarantined[0]!), 'utf8'),
-    ).toContain('not my bytes in the-key.md');
+    expect(fs.readFileSync(path.join(m.directory, quarantined[0]!), 'utf8')).toContain(
+      'not my bytes in the-key.md',
+    );
     // Nothing was lost: the other key is readable from its own file now.
-    expect(store.list().map((entry) => entry.key)).toEqual(expect.arrayContaining(['the-key', 'other-key']));
+    expect(store.list().map((entry) => entry.key)).toEqual(
+      expect.arrayContaining(['the-key', 'other-key']),
+    );
   });
 
   it('forgets a key that only duplicated copies hold', async () => {

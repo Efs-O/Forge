@@ -20,8 +20,7 @@ beforeAll(async () => {
   const module = await import(path.join(root, 'eslint.config.mjs'));
   const config = module.default.find(
     (entry: { rules?: Record<string, unknown> }) =>
-      entry.rules?.['max-params'] !== undefined &&
-      entry.rules['no-empty'] !== undefined,
+      entry.rules?.['max-params'] !== undefined && entry.rules['no-empty'] !== undefined,
   ) as { rules: Record<string, unknown> } | undefined;
   if (!config) throw new Error('eslint.config.mjs has no rules config');
   rules = config.rules;

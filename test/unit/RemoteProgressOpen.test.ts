@@ -11,7 +11,13 @@ describe('openProgressBubble', () => {
     const channel = { sendProgress };
 
     await expect(
-      openProgressBubble(channel, 'chat', 'Forge: working…', new AbortController().signal, canDeliver),
+      openProgressBubble(
+        channel,
+        'chat',
+        'Forge: working…',
+        new AbortController().signal,
+        canDeliver,
+      ),
     ).resolves.toEqual({ kind: 'plain', messageId: 'status-id' });
     expect(sendProgress).toHaveBeenCalledWith('chat', 'Forge: working…', {
       signal: expect.any(AbortSignal),
@@ -27,7 +33,13 @@ describe('openProgressBubble', () => {
     };
 
     await expect(
-      openProgressBubble(channel, 'chat', 'Forge: working…', new AbortController().signal, canDeliver),
+      openProgressBubble(
+        channel,
+        'chat',
+        'Forge: working…',
+        new AbortController().signal,
+        canDeliver,
+      ),
     ).resolves.toMatchObject({
       kind: 'declined',
       error: expect.stringContaining('status send failed'),
@@ -86,10 +98,8 @@ describe('openProgressBubble', () => {
       ),
     ).resolves.toEqual({ kind: 'plain', messageId: 'status-id', promptSent: true });
     expect(calls).toEqual(['prompt', 'status']);
-    expect(channel.sendProgressPrompt).toHaveBeenCalledWith(
-      'chat',
-      'You (VS Code): hello',
-      { signal: expect.any(AbortSignal) },
-    );
+    expect(channel.sendProgressPrompt).toHaveBeenCalledWith('chat', 'You (VS Code): hello', {
+      signal: expect.any(AbortSignal),
+    });
   });
 });

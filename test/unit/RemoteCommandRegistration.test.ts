@@ -47,7 +47,7 @@ describe('lazy remote command registration', () => {
       secrets: { store: vi.fn() },
     } as unknown as vscode.ExtensionContext;
 
-    registerRemoteCommands(context, ensureRemoteRuntime, () => ({} as never), 'config.yaml');
+    registerRemoteCommands(context, ensureRemoteRuntime, () => ({}) as never, 'config.yaml');
     await state.handlers.get('forge.remote.configure')?.();
 
     expect(state.handlers.has('forge.remote.configure')).toBe(true);
@@ -67,7 +67,10 @@ describe('lazy remote command registration', () => {
     const remoteCommands = packageJson.contributes.commands
       .map(({ command }) => command)
       .filter((command) => command.startsWith('forge.remote.'));
-    const context = { subscriptions: [], secrets: { store: vi.fn() } } as unknown as vscode.ExtensionContext;
+    const context = {
+      subscriptions: [],
+      secrets: { store: vi.fn() },
+    } as unknown as vscode.ExtensionContext;
     const controlServer = {
       status: () => ({ models: [], listening: false, port: 8799 }),
     } as never;
@@ -77,7 +80,7 @@ describe('lazy remote command registration', () => {
       async () => {
         throw new Error('remote runtime must stay lazy');
       },
-      () => ({} as never),
+      () => ({}) as never,
       'config.yaml',
     );
     registerControlServerCommands(context, controlServer);

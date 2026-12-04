@@ -1,8 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  BROKEN_TOOL_CALL_NUDGE,
-  nudgeBrokenToolCall,
-} from '../../src/agent/brokenToolCallMarkup';
+import { BROKEN_TOOL_CALL_NUDGE, nudgeBrokenToolCall } from '../../src/agent/brokenToolCallMarkup';
 import { MID_TURN_WIRE_LABEL, wireMessageContent } from '../../src/llm/wireRequest';
 import type { ChatMessage } from '../../src/llm/types';
 import { injectTurnContext } from '../../src/sidebar/turn/turnContext';
@@ -84,9 +81,7 @@ describe('wireMessageContent', () => {
   });
 
   it('still labels a real mid-turn user tell', () => {
-    expect(wireMessageContent({ content: 'x', midTurn: true })).toBe(
-      `${MID_TURN_WIRE_LABEL}\n\nx`,
-    );
+    expect(wireMessageContent({ content: 'x', midTurn: true })).toBe(`${MID_TURN_WIRE_LABEL}\n\nx`);
   });
 
   it('leaves a message that is not mid-turn alone', () => {

@@ -114,7 +114,11 @@ describe('HealthCheck', () => {
     });
     vi.stubGlobal('fetch', fetchMock);
     const caller = new AbortController();
-    const waiting = waitForHealthy({ baseUrl: 'http://127.0.0.1:8080', intervalMs: 50, timeoutMs: 60_000 }, undefined, caller.signal);
+    const waiting = waitForHealthy(
+      { baseUrl: 'http://127.0.0.1:8080', intervalMs: 50, timeoutMs: 60_000 },
+      undefined,
+      caller.signal,
+    );
     await vi.advanceTimersByTimeAsync(500);
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(AbortSignal.timeout).toHaveBeenCalledWith(2_000);

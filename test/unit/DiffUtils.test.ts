@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { computeDiff } from '../../src/util/DiffUtils';
 
 const added = (before: string, after: string): number =>
-  (computeDiff(before, after) ?? []).flatMap((h) => h.lines).filter((l) => l.kind === 'added').length;
+  (computeDiff(before, after) ?? []).flatMap((h) => h.lines).filter((l) => l.kind === 'added')
+    .length;
 
 describe('computeDiff line counts', () => {
   it('counts a new file by its lines, not its newlines plus one', () => {

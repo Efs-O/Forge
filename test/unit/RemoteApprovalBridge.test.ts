@@ -73,10 +73,12 @@ function rig(
     cleanup: options.cleanup,
   });
   bridge.start({ suspendFooter: () => undefined, resumeFooter: () => undefined });
-  const gateEvent = (over: {
-    waitingForOwner?: boolean;
-    allowForChat?: { keys: string[]; label: string };
-  } = {}) => ({
+  const gateEvent = (
+    over: {
+      waitingForOwner?: boolean;
+      allowForChat?: { keys: string[]; label: string };
+    } = {},
+  ) => ({
     id: 'gate-1',
     toolName: options.toolName ?? 'write_file',
     detail: options.detail ?? 'src/index.ts',
@@ -85,15 +87,15 @@ function rig(
     ...(over.waitingForOwner ? { waitingForOwner: true } : {}),
     ...(over.allowForChat ? { allowForChat: over.allowForChat } : {}),
   });
-  const request = (over: {
-    waitingForOwner?: boolean;
-    allowForChat?: { keys: string[]; label: string };
-  } = {}): void =>
-    sink?.requested(gateEvent(over));
+  const request = (
+    over: {
+      waitingForOwner?: boolean;
+      allowForChat?: { keys: string[]; label: string };
+    } = {},
+  ): void => sink?.requested(gateEvent(over));
   /** What `ToolApprovalService` does right after that re-announce: say out loud
    *  that nobody but the owner can answer this card now. */
-  const waitingForOwner = (): void =>
-    sink?.waitingForOwner?.(gateEvent({ waitingForOwner: true }));
+  const waitingForOwner = (): void => sink?.waitingForOwner?.(gateEvent({ waitingForOwner: true }));
   const resolve = (
     approved: boolean,
     reason: 'resolved' | 'cancelled' | 'timeout' = 'resolved',
@@ -287,9 +289,7 @@ describe('RemoteApprovalBridge', () => {
     await vi.waitFor(() => expect(channel.sent).toHaveLength(1));
     expect(channel.sent[0]).toMatchObject({
       approvalAllowChat: true,
-      text: expect.stringContaining(
-        'Allow for this chat covers: messages to other chats.',
-      ),
+      text: expect.stringContaining('Allow for this chat covers: messages to other chats.'),
     });
 
     const correlationId = channel.sent[0]?.correlationId;

@@ -55,7 +55,10 @@ afterEach(() => {
 describe('OpenAIClient truncation handling', () => {
   it('stops on malformed SSE JSON and reports the frame prefix', async () => {
     const malformed = 'x'.repeat(240);
-    vi.stubGlobal('fetch', vi.fn(async () => sseResponse([`data: ${malformed}`])));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => sseResponse([`data: ${malformed}`])),
+    );
     const h = handlers();
     await streamChatCompletion('http://127.0.0.1:8080', request, h);
     expect(h.onError).toHaveBeenCalledWith(
@@ -67,7 +70,12 @@ describe('OpenAIClient truncation handling', () => {
   });
 
   it('ignores SSE comments and empty lines and still handles [DONE]', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => sseResponse([': keep-alive', '', chunk({ content: 'ok' }), 'data: [DONE]'])));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        sseResponse([': keep-alive', '', chunk({ content: 'ok' }), 'data: [DONE]']),
+      ),
+    );
     const h = handlers();
     await streamChatCompletion('http://127.0.0.1:8080', request, h);
     expect(h.onToken).toHaveBeenCalledWith('ok');
@@ -77,24 +85,56 @@ describe('OpenAIClient truncation handling', () => {
 
   it('throttles 20 argument deltas per call and sends the final count', async () => {
     const progress = vi.fn();
-    vi.stubGlobal('fetch', vi.fn(async () => sseResponse([
-      chunk({ tool_calls: [{ index: 0, id: 'call-1', function: { name: 'write_file' } }] }),
-      ...Array.from({ length: 20 }, (_, index) => chunk({
-        tool_calls: [{ index: 0, function: { arguments: index === 0 ? '{"path":"a",' : index === 19 ? '"x":1}' : ' ' } }],
-      })),
-      chunk({}, 'tool_calls'),
-      'data: [DONE]',
-    ])));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        sseResponse([
+          chunk({ tool_calls: [{ index: 0, id: 'call-1', function: { name: 'write_file' } }] }),
+          ...Array.from({ length: 20 }, (_, index) =>
+            chunk({
+              tool_calls: [
+                {
+                  index: 0,
+                  function: {
+                    arguments: index === 0 ? '{"path":"a",' : index === 19 ? '"x":1}' : ' ',
+                  },
+                },
+              ],
+            }),
+          ),
+          chunk({}, 'tool_calls'),
+          'data: [DONE]',
+        ]),
+      ),
+    );
     const h = { ...handlers(), onToolCallProgress: progress };
     await streamChatCompletion('http://127.0.0.1:8080', request, h);
     expect(progress.mock.calls.length).toBeLessThanOrEqual(2);
-    expect(progress.mock.lastCall?.[0]).toMatchObject({ index: 0, id: 'call-1', name: 'write_file', argDeltas: 20 });
+    expect(progress.mock.lastCall?.[0]).toMatchObject({
+      index: 0,
+      id: 'call-1',
+      name: 'write_file',
+      argDeltas: 20,
+    });
     expect(h.onToolCalls).toHaveBeenCalledOnce();
   });
   it('rejects incomplete tool arguments when the stream ends at EOF', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => sseResponse([
-      chunk({ tool_calls: [{ index: 0, id: 'call-1', function: { name: 'read_file', arguments: '{\"path\":\"a' } }] }),
-    ])));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        sseResponse([
+          chunk({
+            tool_calls: [
+              {
+                index: 0,
+                id: 'call-1',
+                function: { name: 'read_file', arguments: '{\"path\":\"a' },
+              },
+            ],
+          }),
+        ]),
+      ),
+    );
     const h = handlers();
 
     await streamChatCompletion('http://127.0.0.1:8080', request, h);
@@ -116,14 +156,20 @@ describe('OpenAIClient truncation handling', () => {
         push = (line) => controller.enqueue(encoder.encode(`${line}\n`));
       },
     });
-    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
-      const url = String(input);
-      if (url.endsWith('/slots')) return new Response('[]', { status: 200 });
-      if (url.endsWith('/v1/status')) {
-        return new Response(JSON.stringify({ busy: false, generated: 0 }), { status: 200 });
-      }
-      return new Response(body, { status: 200, headers: { 'Content-Type': 'text/event-stream' } });
-    }));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.endsWith('/slots')) return new Response('[]', { status: 200 });
+        if (url.endsWith('/v1/status')) {
+          return new Response(JSON.stringify({ busy: false, generated: 0 }), { status: 200 });
+        }
+        return new Response(body, {
+          status: 200,
+          headers: { 'Content-Type': 'text/event-stream' },
+        });
+      }),
+    );
     const h = handlers();
     const done = streamChatCompletion('http://127.0.0.1:8080', request, h);
     // A reasoning provider can be silent for minutes after its headers.

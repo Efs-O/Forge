@@ -10,9 +10,7 @@ describe('ResidencyPoller refresh hook', () => {
     vi.useFakeTimers();
     vi.setSystemTime(0);
     const finish: Array<() => void> = [];
-    const refresh = vi.fn(
-      () => new Promise<void>((resolve) => finish.push(resolve)),
-    );
+    const refresh = vi.fn(() => new Promise<void>((resolve) => finish.push(resolve)));
     const poller = new ResidencyPoller(() => '', vi.fn(), 1_500, refresh, 10_000);
     poller.start();
 

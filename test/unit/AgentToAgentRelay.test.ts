@@ -163,19 +163,21 @@ describe('agent-to-agent links', () => {
     const root = await fs.mkdtemp(path.join(os.tmpdir(), 'forge-collected-peer-relay-'));
     dirs.push(root);
     const busRoot = path.join(root, '.forge', 'agent-bus');
-    rebuildIndex([{
-      id: 'chat-collect',
-      title: 'Review',
-      agentLinks: {
-        claude: {
-          ...codex,
-          kind: 'claude',
-          sessionId: sender.sessionId,
-          title: 'Claude review',
-          origin: 'first-inbound',
+    rebuildIndex([
+      {
+        id: 'chat-collect',
+        title: 'Review',
+        agentLinks: {
+          claude: {
+            ...codex,
+            kind: 'claude',
+            sessionId: sender.sessionId,
+            title: 'Claude review',
+            origin: 'first-inbound',
+          },
         },
       },
-    }]);
+    ]);
     const facade = {
       getAgentLink: () => ({ ...codex, kind: 'claude', sessionId: sender.sessionId }),
       status: () => ({ conversations: [{ id: 'chat-collect', title: 'Review' }] }),
@@ -190,12 +192,10 @@ describe('agent-to-agent links', () => {
       showConversationNotice: vi.fn(),
     } as unknown as ForgeHostFacade;
     const sendLive = vi.fn(async () => ({ status: 'completed' as const, finalText: '' }));
-    const relay = makeAgentToAgentRelay(
-      () => facade,
-      busRoot,
-      'C:/workspace',
-      { isLive: vi.fn(async () => true), sendLive } as unknown as AskAgentRuntime,
-    );
+    const relay = makeAgentToAgentRelay(() => facade, busRoot, 'C:/workspace', {
+      isLive: vi.fn(async () => true),
+      sendLive,
+    } as unknown as AskAgentRuntime);
     const result = await relay(sender, 'codex', 'Review this', undefined, true);
     expect(result.ok).toBe(true);
     if (!result.ok) throw new Error(result.error);
@@ -204,9 +204,9 @@ describe('agent-to-agent links', () => {
         (row) => row.exchangeId === result.exchangeId && row.type === 'verdict',
       );
       expect(event?.detail).toBe('answer retained for read-verdict');
-      expect(readVerdictArtifact(busPaths(root), result.exchangeId, sender.kind, sender.sessionId)).toBe(
-        'Collected peer answer\n',
-      );
+      expect(
+        readVerdictArtifact(busPaths(root), result.exchangeId, sender.kind, sender.sessionId),
+      ).toBe('Collected peer answer\n');
     });
     expect(sendLive).not.toHaveBeenCalled();
     expect(facade.showConversationNotice).not.toHaveBeenCalled();

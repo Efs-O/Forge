@@ -63,8 +63,10 @@ function doc(opts: { version?: number; save?: () => Promise<boolean>; text?: str
   return d;
 }
 
-const format = (path = 'a.ts', context?: Parameters<ReturnType<typeof makeFormatFileTool>['handler']>[1]) =>
-  makeFormatFileTool().handler({ path }, context) as Promise<string>;
+const format = (
+  path = 'a.ts',
+  context?: Parameters<ReturnType<typeof makeFormatFileTool>['handler']>[1],
+) => makeFormatFileTool().handler({ path }, context) as Promise<string>;
 
 describe('format_file', () => {
   let root: string;
@@ -163,9 +165,9 @@ describe('format_file', () => {
     const controller = new AbortController();
     controller.abort();
 
-    await expect(format('a.ts', { beforeMutate: () => {}, abortSignal: controller.signal })).rejects.toThrow(
-      /cancelled/,
-    );
+    await expect(
+      format('a.ts', { beforeMutate: () => {}, abortSignal: controller.signal }),
+    ).rejects.toThrow(/cancelled/);
     expect(ws.applyEdit).not.toHaveBeenCalled();
   });
 
@@ -192,7 +194,7 @@ describe('format_file', () => {
   });
 });
 
-describe("format_file prefers the formatter the project chose", () => {
+describe('format_file prefers the formatter the project chose', () => {
   let root: string;
   // Flipped by a test once the child formatter has proved it started: the user
   // typing in the editor is the case the guards after the subprocess must catch.
@@ -369,7 +371,10 @@ describe("format_file prefers the formatter the project chose", () => {
     installFormatter('setTimeout(() => process.exit(0), 5000);');
     ws.openTextDocument.mockResolvedValue(docForDisk());
     const controller = new AbortController();
-    const running = format('a.ts', { beforeMutate: () => undefined, abortSignal: controller.signal });
+    const running = format('a.ts', {
+      beforeMutate: () => undefined,
+      abortSignal: controller.signal,
+    });
     setTimeout(() => controller.abort(), 100);
 
     await expect(running).rejects.toThrow(/cancelled while the formatter ran/u);

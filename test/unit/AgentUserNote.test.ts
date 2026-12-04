@@ -54,9 +54,8 @@ afterAll(() =>
 /** One fresh home per test, so "created" means created by this call. */
 const freshHome = (name: string): string => fs.mkdtempSync(path.join(runDir, `${name}-`));
 const read = (filePath: string): string => fs.readFileSync(filePath, 'utf8');
-const statuses = (
-  results: { path: string; status: string }[],
-): [string, string][] => results.map((result) => [path.basename(result.path), result.status]);
+const statuses = (results: { path: string; status: string }[]): [string, string][] =>
+  results.map((result) => [path.basename(result.path), result.status]);
 const paths = (home: string): string[] => userNoteFiles(home).map((target) => target.path);
 /** Antigravity's target: the file, the folder it must already be in, and
  *  Gemini CLI's own file next door, which Forge must never open. */
@@ -72,7 +71,7 @@ const gemini = (home: string) => {
 const NOT_INSTALLED = 'Antigravity not installed';
 
 describe('the three user files', () => {
-  it('are Claude Code\'s, Codex\'s and Antigravity\'s, under the home folder it is given', () => {
+  it("are Claude Code's, Codex's and Antigravity's, under the home folder it is given", () => {
     expect(userNoteFiles('C:/Users/tester')).toEqual([
       { path: path.join('C:/Users/tester', '.claude', 'CLAUDE.md'), createFolder: true },
       { path: path.join('C:/Users/tester', '.codex', 'AGENTS.md'), createFolder: true },
@@ -91,7 +90,11 @@ describe('the three user files', () => {
       ['AGENTS.md', 'created'],
       ['GEMINI.md', 'skipped'],
     ]);
-    expect(results[2]).toEqual({ path: gemini(home).path, status: 'skipped', reason: NOT_INSTALLED });
+    expect(results[2]).toEqual({
+      path: gemini(home).path,
+      status: 'skipped',
+      reason: NOT_INSTALLED,
+    });
     // R5: the folders Forge owns are still made, so the two files above are not
     // silently lost when a machine has no Antigravity.
     expect(fs.statSync(path.join(home, '.claude')).isDirectory()).toBe(true);
@@ -100,7 +103,7 @@ describe('the three user files', () => {
     expect(fs.existsSync(path.join(home, '.gemini'))).toBe(false);
   });
 
-  it('all three get the section when Antigravity\'s folder is already there', () => {
+  it("all three get the section when Antigravity's folder is already there", () => {
     const home = freshHome('all-three');
     fs.mkdirSync(gemini(home).folder, { recursive: true });
     const results = installUserNote(home, facts);
@@ -198,7 +201,7 @@ describe('the note text is workspace-neutral', () => {
     expect(note).not.toMatch(/control server (on|off)/iu);
   });
 
-  it('names both places a config can be, instead of one workspace\'s file', () => {
+  it("names both places a config can be, instead of one workspace's file", () => {
     expect(note).toContain(
       'Config: `<workspace>/.forge/config.yaml`, else `~/.forge/config.yaml`.',
     );
@@ -266,7 +269,7 @@ describe('the refresh on a start', () => {
     expect(fs.existsSync(path.join(home, '.gemini'))).toBe(false);
   });
 
-  it('replaces a stale Antigravity section without touching Gemini CLI\'s file', () => {
+  it("replaces a stale Antigravity section without touching Gemini CLI's file", () => {
     const home = freshHome('refresh-antigravity');
     fs.mkdirSync(gemini(home).folder, { recursive: true });
     const own = 'Antigravity rules of my own.\n';
@@ -287,7 +290,7 @@ describe('the refresh on a start', () => {
     expect(read(gemini(home).cliFile)).toBe(cliOwn);
   });
 
-  it('never creates Antigravity\'s file when its folder is there but the file is not', () => {
+  it("never creates Antigravity's file when its folder is there but the file is not", () => {
     // A refresh is replace-only for the guest too: an empty `~/.gemini/config/`
     // means the owner installed Antigravity but never ran the command, and a
     // start is not the moment to change their mind for them.

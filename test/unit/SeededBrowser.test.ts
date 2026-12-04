@@ -157,8 +157,14 @@ describe('launchSeededBrowser', () => {
   });
 
   const refused: Array<[string, string]> = [
-    ['a boolean written as a string', '{"os_password_blank":"false","os_password_last_changed":"1343"}'],
-    ['a timestamp that is not digits', '{"os_password_blank":false,"os_password_last_changed":"now"}'],
+    [
+      'a boolean written as a string',
+      '{"os_password_blank":"false","os_password_last_changed":"1343"}',
+    ],
+    [
+      'a timestamp that is not digits',
+      '{"os_password_blank":false,"os_password_last_changed":"now"}',
+    ],
     ['an extra key', '{"os_password_blank":false,"os_password_last_changed":"1343","extra":1}'],
     ['a truncated file', '{"os_password_blank":false,"os_password_last_ch'],
   ];
@@ -170,7 +176,10 @@ describe('launchSeededBrowser', () => {
         atLaunch = await exists(path.join(dir, 'Local State'));
       });
 
-      const session = await launchSeededBrowser({ channel: 'chrome', headless: true }, depsFor(fake));
+      const session = await launchSeededBrowser(
+        { channel: 'chrome', headless: true },
+        depsFor(fake),
+      );
 
       expect(atLaunch).toBe(false);
       expect(fake.dirs).toHaveLength(1);

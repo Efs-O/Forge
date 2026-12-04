@@ -3,7 +3,12 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { lockPolicyFile, policyFileIsLocked, readPolicyLockState, unlockPolicyFile } from '../../src/config/policyLock';
+import {
+  lockPolicyFile,
+  policyFileIsLocked,
+  readPolicyLockState,
+  unlockPolicyFile,
+} from '../../src/config/policyLock';
 import { updateForgeKeyFile } from '../../src/config/ConfigWriter';
 import { setNestedField } from '../../src/config/ConfigWriterHelpers';
 

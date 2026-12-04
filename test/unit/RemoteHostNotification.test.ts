@@ -204,8 +204,7 @@ describe('RemoteController.broadcastHostNotification (ephemeral)', () => {
         { timeout: 2_000 },
       );
       await vi.waitFor(
-        () =>
-          expect(channel.deleted).toContainEqual({ chatId: 'chat-1', messageId: 'sent-1' }),
+        () => expect(channel.deleted).toContainEqual({ chatId: 'chat-1', messageId: 'sent-1' }),
         { timeout: 3_000 },
       );
     } finally {
@@ -220,10 +219,9 @@ describe('RemoteController.broadcastHostNotification (ephemeral)', () => {
     vi.useFakeTimers();
     try {
       expect(await controller.broadcastHostNotification('Forge: backend restarted.')).toBe(1);
-      await vi.waitFor(
-        () => expect(channel.sent.at(-1)?.text).toBe('Forge: backend restarted.'),
-        { timeout: 2_000 },
-      );
+      await vi.waitFor(() => expect(channel.sent.at(-1)?.text).toBe('Forge: backend restarted.'), {
+        timeout: 2_000,
+      });
       // Past the 1 s reply delay: a non-ephemeral notification is never deleted.
       await vi.advanceTimersByTimeAsync(1_500);
       expect(channel.deleted).toEqual([]);

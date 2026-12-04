@@ -29,7 +29,9 @@ import { findFreeLoopbackPort } from '../support/listenLoopback';
 
 const pool: IBackendPool = {
   canDelegate: () => ({ safe: true }),
-  acquireForDelegation: async () => { throw new Error('not used by the auth guard'); },
+  acquireForDelegation: async () => {
+    throw new Error('not used by the auth guard');
+  },
   parallelCapacity: () => 1,
   modelBaseUrl: () => null,
   isModelReady: () => false,
@@ -162,7 +164,8 @@ async function startServer(
 }
 
 const MISSING_TOKEN = {
-  error: 'missing or stale token: read it from control-server.json (it changes when Forge restarts)',
+  error:
+    'missing or stale token: read it from control-server.json (it changes when Forge restarts)',
 };
 
 describe('ControlServer auth guard', () => {

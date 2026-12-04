@@ -19,7 +19,9 @@ vi.mock('../../src/util/atomicWrite', async () => {
       if (hook) {
         atomicHarness.hook = undefined;
         hook(); // the owner's delete lands here, between the mkdir and the write
-        const error = new Error(`ENOENT: no such file or directory, open '${file}'`) as unknown as NodeJS.ErrnoException;
+        const error = new Error(
+          `ENOENT: no such file or directory, open '${file}'`,
+        ) as unknown as NodeJS.ErrnoException;
         error.code = 'ENOENT';
         throw error;
       }

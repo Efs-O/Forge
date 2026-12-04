@@ -36,7 +36,10 @@ vi.mock('../../src/llm/ChatClient', () => ({ streamModelChatCompletion }));
 import { ToolCallTruncatedError } from '../../src/llm/ToolCallTruncatedError';
 import { runToolCallingLoop } from '../../src/agent/ToolCallingLoop';
 import { SessionLogCoordinator } from '../../src/sidebar/conversation/SessionLogCoordinator';
-import type { ConversationRuntime, SidebarRuntime } from '../../src/sidebar/conversation/sessionTypes';
+import type {
+  ConversationRuntime,
+  SidebarRuntime,
+} from '../../src/sidebar/conversation/sessionTypes';
 
 interface FakeHandlers {
   onToken: (token: string) => void;
@@ -71,7 +74,10 @@ function setup(id: string, config: ForgeConfig = {} as ForgeConfig) {
     conversations: [conversation],
     history: [],
   };
-  const logs = new SessionLogCoordinator(() => sidebar, () => config);
+  const logs = new SessionLogCoordinator(
+    () => sidebar,
+    () => config,
+  );
   const options = {
     resolveBaseUrl: async () => 'http://localhost:0',
     model: { name: 'test-model' },
@@ -81,8 +87,10 @@ function setup(id: string, config: ForgeConfig = {} as ForgeConfig) {
     signal: new AbortController().signal,
     maxRounds: 5,
     nativeTools: true,
-    onToolsOffered: (names: readonly string[], fingerprint: Parameters<typeof logs.logToolsOffered>[2]) =>
-      logs.logToolsOffered(id, names, fingerprint),
+    onToolsOffered: (
+      names: readonly string[],
+      fingerprint: Parameters<typeof logs.logToolsOffered>[2],
+    ) => logs.logToolsOffered(id, names, fingerprint),
     onRequestStats: (data: RequestCapture) => logs.logRequestStats(id, data),
   };
   return { conversation, logs, options };
@@ -125,7 +133,9 @@ describe('request recording through the tool-calling loop', () => {
             );
           } else if (outcome === 'error' || outcome === 'aborted') {
             handlers.onError(
-              Object.assign(new Error(outcome), { name: outcome === 'aborted' ? 'AbortError' : 'Error' }),
+              Object.assign(new Error(outcome), {
+                name: outcome === 'aborted' ? 'AbortError' : 'Error',
+              }),
             );
           } else {
             handlers.onToken('answer');
@@ -170,10 +180,7 @@ describe('request recording through the tool-calling loop', () => {
 
   it.each([
     ['absent', {} as ForgeConfig],
-    [
-      'disabled',
-      { record_requests: { enabled: false, max_mb: 10, keep_hours: 1 } } as ForgeConfig,
-    ],
+    ['disabled', { record_requests: { enabled: false, max_mb: 10, keep_hours: 1 } } as ForgeConfig],
   ])('does not create a dump folder when recording is %s', async (state, config) => {
     const { logs } = setup(`disabled-${state}`, config);
     logs.logRequestStats(`disabled-${state}`, capture('ok'));

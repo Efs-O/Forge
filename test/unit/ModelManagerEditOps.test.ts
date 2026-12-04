@@ -2,14 +2,18 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { editModelField, purgeModel, removeModelFromConfig } from '../../src/sidebar/modelManager/editOps';
+import {
+  editModelField,
+  purgeModel,
+  removeModelFromConfig,
+} from '../../src/sidebar/modelManager/editOps';
 import { referenceRemovalNote } from '../../src/config/modelReferences';
 
 // Spreading the real module into a plain object is what makes `vi.spyOn(fs, …)`
 // possible: a test that pins "exactly one write" has to count the atomic writer's
 // renames, and an ESM namespace cannot be spied on directly.
 vi.mock('fs', async (importOriginal) => ({
-  ...await importOriginal<typeof import('fs')>(),
+  ...(await importOriginal<typeof import('fs')>()),
 }));
 import { writeConfigSafely } from '../../src/config/ConfigWriter';
 import { loadConfig } from '../../src/config/ConfigLoader';
@@ -167,8 +171,18 @@ describe('modelManager editOps', () => {
         fs.writeFileSync(file, 'x');
       seed({
         models: [
-          { name: 'q6', provider: 'llama.cpp', gguf_path: path.join(dir, 'q6.gguf'), mmproj_path: sharedMmproj },
-          { name: 'my-model', provider: 'llama.cpp', gguf_path: ggufPath, mmproj_path: sharedMmproj },
+          {
+            name: 'q6',
+            provider: 'llama.cpp',
+            gguf_path: path.join(dir, 'q6.gguf'),
+            mmproj_path: sharedMmproj,
+          },
+          {
+            name: 'my-model',
+            provider: 'llama.cpp',
+            gguf_path: ggufPath,
+            mmproj_path: sharedMmproj,
+          },
         ],
         active_model: 'q6',
       } as unknown as ForgeConfig);
@@ -189,7 +203,9 @@ describe('modelManager editOps', () => {
       expect(() =>
         purgeModel(
           configPath,
-          { models: [{ name: 'my-model', provider: 'llama.cpp', gguf_path: ggufPath }] } as ForgeConfig,
+          {
+            models: [{ name: 'my-model', provider: 'llama.cpp', gguf_path: ggufPath }],
+          } as ForgeConfig,
           'my-model',
           () => false,
         ),
@@ -253,9 +269,7 @@ describe('modelManager editOps', () => {
 
       removeModelFromConfig(configPath, 'gone-model');
 
-      expect(
-        renames.mock.calls.filter((call) => String(call[1]) === configPath),
-      ).toHaveLength(1);
+      expect(renames.mock.calls.filter((call) => String(call[1]) === configPath)).toHaveLength(1);
       renames.mockRestore();
 
       const raw = fs.readFileSync(configPath, 'utf8');
@@ -337,12 +351,22 @@ describe('modelManager editOps', () => {
       expect(note).toContain('Leaves the jobs model pointing at it');
 
       const panel = fs.readFileSync(
-        path.resolve(__dirname, '..', '..', 'src', 'sidebar', 'modelManager', 'ModelManagerPanel.ts'),
+        path.resolve(
+          __dirname,
+          '..',
+          '..',
+          'src',
+          'sidebar',
+          'modelManager',
+          'ModelManagerPanel.ts',
+        ),
         'utf8',
       );
       // Both destructive prompts must carry the note, or the user consents to a
       // write they have not been told about.
-      expect(panel.match(/referenceRemovalNote\(this\.getConfig\(\), msg\.modelName\)/g)).toHaveLength(2);
+      expect(
+        panel.match(/referenceRemovalNote\(this\.getConfig\(\), msg\.modelName\)/g),
+      ).toHaveLength(2);
     });
   });
 });

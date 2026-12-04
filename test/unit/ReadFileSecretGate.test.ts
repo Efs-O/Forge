@@ -204,12 +204,12 @@ describe('read_file asks for a secret path', () => {
         `${spelling} should run`,
       ).toBeUndefined();
     }
-    expect((await toolOnThisOs(allowed).approval?.({ file_path: 'src/.env' }))?.cardReason).toContain(
-      '**/.env',
-    );
-    expect((await toolOnThisOs(allowed).approval?.({ file_path: '.env.local' }))?.cardReason).toContain(
-      '**/.env.*',
-    );
+    expect(
+      (await toolOnThisOs(allowed).approval?.({ file_path: 'src/.env' }))?.cardReason,
+    ).toContain('**/.env');
+    expect(
+      (await toolOnThisOs(allowed).approval?.({ file_path: '.env.local' }))?.cardReason,
+    ).toContain('**/.env.*');
   });
 
   it('gates what this PC added to the list', async () => {

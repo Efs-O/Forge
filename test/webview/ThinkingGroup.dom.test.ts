@@ -54,7 +54,10 @@ describe('isReasoningOnly', () => {
 
 describe('top-level thinking blocks', () => {
   it('renders each reasoning block independently and keeps short preview blocks open', () => {
-    render([thought('first', 'check the file'), thought('second', 'run the tests', { reasoningMs: 2_000 })]);
+    render([
+      thought('first', 'check the file'),
+      thought('second', 'run the tests', { reasoningMs: 2_000 }),
+    ]);
 
     expect(container.querySelectorAll('.thinking-block')).toHaveLength(2);
     expect(container.querySelectorAll('.thinking-block-title')[1]?.textContent).toContain(
@@ -80,9 +83,15 @@ describe('top-level thinking blocks', () => {
     render([{ ...live, reasoning: 'first live line\nnew live line' }], 'preview', true);
     expect(container.querySelector('.folded-content-body')?.textContent).toContain('new live line');
 
-    render([{ ...live, reasoning: 'first live line\nnew live line', reasoningMs: 3_000 }], 'preview', true);
+    render(
+      [{ ...live, reasoning: 'first live line\nnew live line', reasoningMs: 3_000 }],
+      'preview',
+      true,
+    );
     expect(container.querySelector('.thinking-pulse')).toBeNull();
-    expect(container.querySelector('.thinking-block-title')?.textContent).toContain('✓ Thought · 3.0 s');
+    expect(container.querySelector('.thinking-block-title')?.textContent).toContain(
+      '✓ Thought · 3.0 s',
+    );
   });
 
   it('streams a long preview block as its tail and keeps that shape when it finishes', () => {

@@ -4,7 +4,10 @@ const mocks = vi.hoisted(() => ({ openTextDocument: vi.fn() }));
 
 vi.mock('vscode', () => ({
   Position: class Position {
-    constructor(readonly line: number, readonly character: number) {}
+    constructor(
+      readonly line: number,
+      readonly character: number,
+    ) {}
   },
   Uri: { file: (fsPath: string) => ({ fsPath }) },
   workspace: {
@@ -41,10 +44,8 @@ function documentForText(text: string) {
     lineAt: (lineNumber: number) => ({ text: lines[lineNumber] ?? '' }),
     getWordRangeAtPosition: (position: { line: number; character: number }) =>
       rangeAt(position.line, position.character),
-    getText: (range: {
-      start: { line: number; character: number };
-      end: { character: number };
-    }) => (lines[range.start.line] ?? '').slice(range.start.character, range.end.character),
+    getText: (range: { start: { line: number; character: number }; end: { character: number } }) =>
+      (lines[range.start.line] ?? '').slice(range.start.character, range.end.character),
   };
 }
 
@@ -82,19 +83,22 @@ describe('language-server project priming', () => {
       },
     );
     expect(searched).toEqual(['sumPricesR1']);
-    expect(opened).toEqual([
-      'N:/workspace/use.ts',
-      'N:/workspace/math.ts',
-      'N:/workspace/use.ts',
-    ]);
-    expect(result).toEqual({ name: 'sumPricesR1', files: ['N:/workspace/math.ts', 'N:/workspace/use.ts'] });
+    expect(opened).toEqual(['N:/workspace/use.ts', 'N:/workspace/math.ts', 'N:/workspace/use.ts']);
+    expect(result).toEqual({
+      name: 'sumPricesR1',
+      files: ['N:/workspace/math.ts', 'N:/workspace/use.ts'],
+    });
   });
 
   it('skips text search when the position has no word', async () => {
     mocks.openTextDocument.mockResolvedValue(documentForLine(''));
     const search = vi.fn(async () => []);
     await expect(
-      primeSymbolAtPosition({ fsPath: 'N:/workspace/use.ts' } as never, { line: 0, character: 0 } as never, search),
+      primeSymbolAtPosition(
+        { fsPath: 'N:/workspace/use.ts' } as never,
+        { line: 0, character: 0 } as never,
+        search,
+      ),
     ).resolves.toEqual({ files: [] });
     expect(search).not.toHaveBeenCalled();
   });

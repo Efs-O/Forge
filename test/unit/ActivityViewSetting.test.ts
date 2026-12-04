@@ -14,7 +14,7 @@ describe('activity view setting parser', () => {
   it.each(['other', '', undefined, null, 3])('rejects %s with the received value', (value) => {
     expect(parseActivityViewMode(value)).toEqual({
       success: false,
-      received: value === undefined ? 'undefined' : JSON.stringify(value) ?? String(value),
+      received: value === undefined ? 'undefined' : (JSON.stringify(value) ?? String(value)),
     });
   });
 });
@@ -27,7 +27,7 @@ describe('thinking display setting parser', () => {
   it.each(['other', '', undefined, null, 3])('rejects %s with the received value', (value) => {
     expect(parseThinkingDisplayMode(value)).toEqual({
       success: false,
-      received: value === undefined ? 'undefined' : JSON.stringify(value) ?? String(value),
+      received: value === undefined ? 'undefined' : (JSON.stringify(value) ?? String(value)),
     });
   });
 

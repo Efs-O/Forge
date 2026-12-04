@@ -8,7 +8,11 @@ import { formatSelectionPage } from '../../src/remote/remoteSelectionFormat';
 import { formatRemoteRelativeDate } from '../../src/remote/RemoteDateTime';
 import { renderRemoteJobCard, renderRemoteJobList } from '../../src/remote/remoteJobReport';
 import { parseTelegramJobCallback, telegramJobHash } from '../../src/remote/TelegramJobButtons';
-import { contextPercent, formatContextUsage, formatTokensShort } from '../../src/remote/telegramReportFormat';
+import {
+  contextPercent,
+  formatContextUsage,
+  formatTokensShort,
+} from '../../src/remote/telegramReportFormat';
 import { formatSystemReport } from '../../src/system/formatSystemReport';
 import type { SystemReport } from '../../src/system/SystemReport';
 import type { ModelPickerDescriptor } from '../../src/chat/modelPicker';
@@ -68,7 +72,9 @@ describe('Telegram readable report formatters', () => {
     expect(report.html).toContain('<b>Now</b> 2 running · 1 streaming');
     expect(report.html).toContain('1 crash-unknown · 2 notifications pending');
     expect(report.html).toContain('167K of 400K · 233K left');
-    expect(report.html).toContain('<b>Work</b> 12 min active · 31 requests · 23 tool calls · 1 compaction');
+    expect(report.html).toContain(
+      '<b>Work</b> 12 min active · 31 requests · 23 tool calls · 1 compaction',
+    );
     expect(report.html).toContain('Exchanges: &lt;agent&gt;&amp;');
     expect(report.html).not.toContain('0 queued');
     expect(report.html).not.toContain('<bad>');
@@ -94,8 +100,14 @@ describe('Telegram readable report formatters', () => {
 
   it('shows a plain context percentage and usage details in both channels', () => {
     const withBudget = renderRemoteStatusReport({
-      running: 0, queued: 0, streaming: 0, notificationsPending: 0, abandoned: 0,
-      context: { used: 31, max: 100 }, clanker: false, exchanges: 'Exchanges: none',
+      running: 0,
+      queued: 0,
+      streaming: 0,
+      notificationsPending: 0,
+      abandoned: 0,
+      context: { used: 31, max: 100 },
+      clanker: false,
+      exchanges: 'Exchanges: none',
     });
     expect(withBudget.html.split('\n')[0]).toBe('<b>Status</b> · Context 31%');
     expect(withBudget.html).toContain('31% · 31 of 100 · 69 left');
@@ -105,8 +117,13 @@ describe('Telegram readable report formatters', () => {
     expect(withBudget.html).not.toMatch(/[\u2588\u2591\u25CB\u25D4\u25D1\u25D5\u25CF]/u);
     expect(withBudget.plain).not.toMatch(/[\u2588\u2591\u25CB\u25D4\u25D1\u25D5\u25CF]/u);
     const withoutBudget = renderRemoteStatusReport({
-      running: 0, queued: 0, streaming: 0, notificationsPending: 0, abandoned: 0,
-      clanker: false, exchanges: 'Exchanges: none',
+      running: 0,
+      queued: 0,
+      streaming: 0,
+      notificationsPending: 0,
+      abandoned: 0,
+      clanker: false,
+      exchanges: 'Exchanges: none',
     });
     expect(withoutBudget.html.split('\n')[0]).toBe('<b>Status</b>');
     expect(withoutBudget.plain.split('\n')[0]).toBe('Status');
@@ -281,8 +298,8 @@ describe('Telegram readable report formatters', () => {
     expect(card.html).toContain('<blockquote expandable>');
     expect(card.html).toContain('&lt;result &amp;&gt;');
     expect(card.html.length).toBeLessThan(3_200);
-    expect(card.buttons.flat().map((button) => parseTelegramJobCallback(button.callbackData)?.action)).toEqual([
-      'r', 'p', 'c', 'd', 'l', undefined,
-    ]);
+    expect(
+      card.buttons.flat().map((button) => parseTelegramJobCallback(button.callbackData)?.action),
+    ).toEqual(['r', 'p', 'c', 'd', 'l', undefined]);
   });
 });

@@ -73,14 +73,9 @@ describe('ModelSelector residency dot', () => {
   });
 
   it('shows the active model dot on the closed trigger', () => {
-    render(
-      [{ name: 'ready-model', provider: 'llama.cpp', residency: 'ready' }],
-      'ready-model',
-    );
+    render([{ name: 'ready-model', provider: 'llama.cpp', residency: 'ready' }], 'ready-model');
 
-    expect(container.querySelector('.ms-trigger .ms-dot')?.className).toBe(
-      'ms-dot ms-dot--ready',
-    );
+    expect(container.querySelector('.ms-trigger .ms-dot')?.className).toBe('ms-dot ms-dot--ready');
   });
 
   it('shows the full display name in the trigger and model option titles', () => {

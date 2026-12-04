@@ -198,7 +198,9 @@ describe('approvalKeysFor, the plan §2 table', () => {
   });
 
   it('does not ask approval for a non-HTTP(S) browser URL', () => {
-    expect(syncApproval(makeOpenUrlTool().approval, { url: 'file:///tmp/page.html' })).toBeUndefined();
+    expect(
+      syncApproval(makeOpenUrlTool().approval, { url: 'file:///tmp/page.html' }),
+    ).toBeUndefined();
   });
 
   it.each([

@@ -12,7 +12,10 @@ vi.mock('../../src/sidebar/conversation/SessionLogger', () => ({
 }));
 import { createSidebarPromptRouter } from '../../src/sidebar/backgroundExitNotice';
 import { SendPipeline, type SendPipelineDeps } from '../../src/sidebar/SendPipeline';
-import { runLocalProviderTurn, type ProviderTurnContext } from '../../src/sidebar/turn/ProviderTurn';
+import {
+  runLocalProviderTurn,
+  type ProviderTurnContext,
+} from '../../src/sidebar/turn/ProviderTurn';
 import { runCloudProviderTurn } from '../../src/sidebar/turn/cloudProviderTurn';
 import * as cloudResolver from '../../src/llm/CloudRequestResolver';
 import { TurnLifecycle } from '../../src/sidebar/turn/TurnLifecycle';
@@ -20,7 +23,10 @@ import { RequestChainLifecycle } from '../../src/sidebar/RequestChainLifecycle';
 import { MidTurnInbox } from '../../src/agent/MidTurnInbox';
 import type { ForgeConfig, ModelConfig } from '../../src/config/types';
 import type { CloudRequestTarget } from '../../src/llm/CloudRequestResolver';
-import type { ConversationRuntime, SidebarRuntime } from '../../src/sidebar/conversation/sessionTypes';
+import type {
+  ConversationRuntime,
+  SidebarRuntime,
+} from '../../src/sidebar/conversation/sessionTypes';
 import type { UserPromptOptions } from '../../src/sidebar/transcriptMutations';
 import type { HostToWebview } from '../../src/sidebar/messageBridge';
 import type { BackendTurnLease } from '../../src/backend/poolTypes';
@@ -126,7 +132,16 @@ function harness(busy = false, provider: ModelConfig['provider'] = 'llama.cpp') 
     markSendNow: () => false,
     isStreaming: () => false,
     interruptForSteering: async () => {},
-    send: ({ text, attachments, conversationId, echoPrompt, internal, createdAt, onAdmitted, origin }) => {
+    send: ({
+      text,
+      attachments,
+      conversationId,
+      echoPrompt,
+      internal,
+      createdAt,
+      onAdmitted,
+      origin,
+    }) => {
       sent = pipeline.send(
         text,
         attachments,
@@ -154,17 +169,26 @@ function harness(busy = false, provider: ModelConfig['provider'] = 'llama.cpp') 
 describe('chat message startup', () => {
   it('does not put a refused cloud agent prompt into a composer', async () => {
     const h = harness();
-    const resolve = vi.spyOn(cloudResolver, 'resolveCloudRequestTarget').mockRejectedValue(new Error('cloud setup refused'));
+    const resolve = vi
+      .spyOn(cloudResolver, 'resolveCloudRequestTarget')
+      .mockRejectedValue(new Error('cloud setup refused'));
     try {
       const result = await runCloudProviderTurn(h.context, {
         conv: { id: 'target' } as ConversationRuntime,
         model: { name: 'cloud', provider: 'openai' } as ModelConfig,
-        text: 'agent note', attachments: undefined, activeFile: undefined,
-        ctrl: h.ctrl, postC: msg => h.posted.push(msg), promptOptions: { origin: { kind: 'chat' } },
+        text: 'agent note',
+        attachments: undefined,
+        activeFile: undefined,
+        ctrl: h.ctrl,
+        postC: (msg) => h.posted.push(msg),
+        promptOptions: { origin: { kind: 'chat' } },
       });
       expect(result).toMatchObject({ kind: 'failed', error: 'cloud setup refused' });
-      expect(h.posted.some(msg => msg.type === 'setInput')).toBe(false);
-    } finally { resolve.mockRestore(); h.router.dispose(); }
+      expect(h.posted.some((msg) => msg.type === 'setInput')).toBe(false);
+    } finally {
+      resolve.mockRestore();
+      h.router.dispose();
+    }
   });
   it('propagates refusal without restoring an agent message to any composer', async () => {
     const h = harness();

@@ -52,8 +52,14 @@ describe('cloudMonitorApproval', () => {
     }) as unknown as ForgeConfig;
 
   it('does not gate an openai-compatible server on a loopback endpoint (Strata)', () => {
-    for (const endpoint of ['http://127.0.0.1:8090', 'http://localhost:8090', 'http://[::1]:8090']) {
-      expect(cloudMonitorApproval(withModel(endpoint))({ kind: 'monitor', monitor: 0 })).toBeUndefined();
+    for (const endpoint of [
+      'http://127.0.0.1:8090',
+      'http://localhost:8090',
+      'http://[::1]:8090',
+    ]) {
+      expect(
+        cloudMonitorApproval(withModel(endpoint))({ kind: 'monitor', monitor: 0 }),
+      ).toBeUndefined();
     }
   });
 

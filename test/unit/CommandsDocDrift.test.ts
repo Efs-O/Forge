@@ -28,7 +28,9 @@ describe('docs/COMMANDS.md', () => {
   const documented = new Set(Array.from(doc.matchAll(/^\|\s*`([^`]+)`/gm), (match) => match[1]));
 
   it('documents every contributed command', () => {
-    const missing = pkg.contributes.commands.map(paletteLabel).filter((label) => !documented.has(label));
+    const missing = pkg.contributes.commands
+      .map(paletteLabel)
+      .filter((label) => !documented.has(label));
     expect(missing).toEqual([]);
   });
 

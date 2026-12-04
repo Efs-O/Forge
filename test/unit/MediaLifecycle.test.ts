@@ -164,7 +164,9 @@ describe('mediaLifecycleFor: what a media render may free', () => {
   });
 
   it('is not busy for a managed external no window is holding', () => {
-    const idle = lifecycle({ externals: { servers: servers(['strata'], { strata: [0] }), holds: [] } });
+    const idle = lifecycle({
+      externals: { servers: servers(['strata'], { strata: [0] }), holds: [] },
+    });
     expect(idle.isBusy('strata')).toBe(false);
   });
 

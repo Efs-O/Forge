@@ -104,12 +104,10 @@ async function storageDirectory(): Promise<string> {
 }
 
 async function exists(target: string): Promise<boolean> {
-  return fs
-    .stat(target)
-    .then(
-      () => true,
-      () => false,
-    );
+  return fs.stat(target).then(
+    () => true,
+    () => false,
+  );
 }
 
 function config(): ForgeConfig {
@@ -149,7 +147,9 @@ function fakeContext(): { subscriptions: Array<{ dispose(): void }> } {
  * AND say nothing; a window that is not hosted must bind the port like a local
  * window and still show no error.
  */
-async function wakeRelayRunFor(kind: string | undefined): Promise<{ pushed: number; toasts: number }> {
+async function wakeRelayRunFor(
+  kind: string | undefined,
+): Promise<{ pushed: number; toasts: number }> {
   env.remoteName = kind;
   const errors = vi.spyOn(vscode.window, 'showErrorMessage');
   const context = fakeContext();
@@ -278,15 +278,21 @@ describe('a VS Code Remote window runs no transports', () => {
 });
 
 describe('a window hosted elsewhere binds neither the wake relay nor the tailnet services', () => {
-  it.each(['tunnel', 'ssh-remote'])('%s: startWakeRelay pushes nothing and shows no error', async (kind) => {
-    expect(await wakeRelayRunFor(kind)).toEqual({ pushed: 0, toasts: 0 });
-  });
+  it.each(['tunnel', 'ssh-remote'])(
+    '%s: startWakeRelay pushes nothing and shows no error',
+    async (kind) => {
+      expect(await wakeRelayRunFor(kind)).toEqual({ pushed: 0, toasts: 0 });
+    },
+  );
 
-  it.each(['wsl', 'dev-container'])('%s: the wake relay starts as it does locally', async (kind) => {
-    const run = await wakeRelayRunFor(kind);
-    expect(run.pushed).toBe(1);
-    expect(run.toasts).toBe(0);
-  });
+  it.each(['wsl', 'dev-container'])(
+    '%s: the wake relay starts as it does locally',
+    async (kind) => {
+      const run = await wakeRelayRunFor(kind);
+      expect(run.pushed).toBe(1);
+      expect(run.toasts).toBe(0);
+    },
+  );
 
   it('a local window still starts it, so the guard above is not vacuous', async () => {
     expect((await wakeRelayRunFor(undefined)).pushed).toBe(1);
@@ -296,9 +302,12 @@ describe('a window hosted elsewhere binds neither the wake relay nor the tailnet
     expect(tailnetRunFor(kind)).toEqual({ starter: 0, relay: 0 });
   });
 
-  it.each(['wsl', 'dev-container'])('%s: the starter and the cloud relay wire as locally', (kind) => {
-    expect(tailnetRunFor(kind)).toEqual({ starter: 1, relay: 1 });
-  });
+  it.each(['wsl', 'dev-container'])(
+    '%s: the starter and the cloud relay wire as locally',
+    (kind) => {
+      expect(tailnetRunFor(kind)).toEqual({ starter: 1, relay: 1 });
+    },
+  );
 
   it('a local window wires both, so that guard is not vacuous either', () => {
     expect(tailnetRunFor(undefined)).toEqual({ starter: 1, relay: 1 });
@@ -346,9 +355,7 @@ describe('the setting that names the config file', () => {
   // scope is what makes them independent. Asserted here because no other
   // package.json contract test reads `contributes.configuration`.
   it('is machine-scoped and says where a remote window sets it', async () => {
-    const manifest = JSON.parse(
-      await fs.readFile(path.resolve('package.json'), 'utf8'),
-    ) as {
+    const manifest = JSON.parse(await fs.readFile(path.resolve('package.json'), 'utf8')) as {
       contributes: {
         configuration: { properties: Record<string, { scope?: string; description?: string }> };
       };

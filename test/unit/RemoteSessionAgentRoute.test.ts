@@ -26,11 +26,15 @@ afterEach(async () => {
 describe('agent bus remote session routes', () => {
   it('requires the bus token and returns a scoped question id', async () => {
     dir = await fs.mkdtemp(path.join(os.tmpdir(), 'forge-remote-route-'));
-    const dispatch = vi.fn(async (_from: string, _sessionId: string, _id: string, action: 'ask' | 'notify') =>
-      action === 'ask' ? { kind: 'asked' as const, questionId: id } : { kind: 'notified' as const },
+    const dispatch = vi.fn(
+      async (_from: string, _sessionId: string, _id: string, action: 'ask' | 'notify') =>
+        action === 'ask'
+          ? { kind: 'asked' as const, questionId: id }
+          : { kind: 'notified' as const },
     );
     routes = new AgentRoutes({
-      paths: () => busPaths(dir), token,
+      paths: () => busPaths(dir),
+      token,
       inbox: { accept: () => undefined, cancel: () => 0, release: () => false },
       remoteSession: dispatch,
     });
@@ -43,22 +47,38 @@ describe('agent bus remote session routes', () => {
     const url = `${base}/agent/remote-ask?from=codex&exchange_id=${id}&sender=${sender}`;
     const wrong = await fetch(url, { method: 'POST', body: 'Which file?' });
     expect(wrong.status).toBe(401);
-    const good = await fetch(url, { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: 'Which file?' });
+    const good = await fetch(url, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
+      body: 'Which file?',
+    });
     expect(good.status).toBe(200);
     expect((await good.text()).trim()).toBe(id);
     expect(dispatch).toHaveBeenCalledWith('codex', id, id, 'ask', 'Which file?');
     if (TEST_BASH) {
       const bash = TEST_BASH;
       const busRoot = busPaths(dir).root;
-      await fs.copyFile(path.join(process.cwd(), 'src', 'agentMesh', 'bus', 'forge.sh'), path.join(busRoot, 'forge.sh'));
+      await fs.copyFile(
+        path.join(process.cwd(), 'src', 'agentMesh', 'bus', 'forge.sh'),
+        path.join(busRoot, 'forge.sh'),
+      );
       await fs.mkdir(path.join(busRoot, 'remote-answers'));
       await fs.writeFile(path.join(busRoot, 'remote-answers', `${id}.md`), 'src/main.ts');
       const question = path.join(dir, 'question.txt');
       await fs.writeFile(question, 'Which file?');
       const output = await new Promise<string>((resolve, reject) =>
-        execFile(bash, [path.join(busRoot, 'forge.sh'), 'remote-ask', 'codex', id, question],
-          { encoding: 'utf8', timeout: 10_000, windowsHide: true, env: { ...process.env, CODEX_SESSION_ID: id, TMPDIR: os.tmpdir().replace(/\\/gu, '/') } },
-          (error, stdout, stderr) => error ? reject(new Error(stderr || error.message)) : resolve(stdout)),
+        execFile(
+          bash,
+          [path.join(busRoot, 'forge.sh'), 'remote-ask', 'codex', id, question],
+          {
+            encoding: 'utf8',
+            timeout: 10_000,
+            windowsHide: true,
+            env: { ...process.env, CODEX_SESSION_ID: id, TMPDIR: os.tmpdir().replace(/\\/gu, '/') },
+          },
+          (error, stdout, stderr) =>
+            error ? reject(new Error(stderr || error.message)) : resolve(stdout),
+        ),
       );
       expect(output).toBe('src/main.ts');
     }

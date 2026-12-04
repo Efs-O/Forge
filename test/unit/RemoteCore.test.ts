@@ -1734,7 +1734,17 @@ describe('remote compaction progress notifications', () => {
         contextBudget: () => ({ used: 75, max: 100 }),
         contextBreakdown: () => undefined,
         status: () => ({
-          conversations: [{ id: 'c1', activeModel: 'model', title: 'Chat', requestCount: 0, toolCallCount: 0, compactCount: 0, activeMs: 0 }],
+          conversations: [
+            {
+              id: 'c1',
+              activeModel: 'model',
+              title: 'Chat',
+              requestCount: 0,
+              toolCallCount: 0,
+              compactCount: 0,
+              activeMs: 0,
+            },
+          ],
         }),
       },
       workspaceId: 'workspace',

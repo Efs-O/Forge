@@ -16,7 +16,11 @@ import {
   type GateEventRow,
 } from '../../src/sidebar/gateEventLog';
 import { SECRET_TAINT_REFUSAL_REASON } from '../../src/sidebar/approval/toolApprovalOutcome';
-import { ownerOnlySetFor, ownerOnlyToolRefusal, ownerOnlyWriteTargetFor } from '../../src/tools/ownerPaths';
+import {
+  ownerOnlySetFor,
+  ownerOnlyToolRefusal,
+  ownerOnlyWriteTargetFor,
+} from '../../src/tools/ownerPaths';
 import { resolveWorkspacePath } from '../../src/util/WorkspacePaths';
 import type {
   ToolApprovalRequestEvent,
@@ -172,7 +176,10 @@ describe('the gate ledger', () => {
   it('records the keys an Allow for this chat card accepted', () => {
     const h = harness();
     const event = card({
-      allowForChat: { keys: ['cross_chat', 'net:github.com'], label: 'messages to other chats and any request to github.com' },
+      allowForChat: {
+        keys: ['cross_chat', 'net:github.com'],
+        label: 'messages to other chats and any request to github.com',
+      },
     });
     h.requested(event);
     h.resolved(
@@ -221,7 +228,9 @@ describe('the gate ledger', () => {
 
   it('writes nothing for a chat that met no gate', () => {
     const h = harness();
-    expect(buildGateRefusalRow('read_file', 'exit 0 · 0.1 s\nno matches here', 'chat-1')).toBeUndefined();
+    expect(
+      buildGateRefusalRow('read_file', 'exit 0 · 0.1 s\nno matches here', 'chat-1'),
+    ).toBeUndefined();
     expect(
       buildGateRefusalRow(
         'shell',
@@ -237,11 +246,13 @@ describe('the gate ledger', () => {
     expect(classifyGateRefusal(OUTSIDE_WORKSPACE_REFUSAL)).toBe('outside_workspace');
     expect(classifyGateRefusal(`Error: ${SECRET_TAINT_REFUSAL_REASON}`)).toBe('secret_taint');
     expect(
-      classifyGateRefusal('Error: web_fetch: the redirect goes to code.claude.com, a host not approved in this chat'),
+      classifyGateRefusal(
+        'Error: web_fetch: the redirect goes to code.claude.com, a host not approved in this chat',
+      ),
     ).toBe('host_gate');
-    expect(classifyGateRefusal('Error: shell: system power command (deny list) — Use sleep_computer')).toBe(
-      'deny_list',
-    );
+    expect(
+      classifyGateRefusal('Error: shell: system power command (deny list) — Use sleep_computer'),
+    ).toBe('deny_list');
     const row = buildGateRefusalRow('edit_file', OWNER_ONLY_REFUSAL, 'chat-3');
     expect(row?.kind).toBe('refusal');
     expect(row?.cause).toBe('owner_only');
@@ -320,7 +331,9 @@ describe('the gate ledger', () => {
 
   it('does not call a declined card a refusal, so a decline is counted once', () => {
     expect(classifyGateRefusal('User declined: write_file')).toBeUndefined();
-    expect(classifyGateRefusal('Not run: nobody answered the approval for write_file within 5 min')).toBeUndefined();
+    expect(
+      classifyGateRefusal('Not run: nobody answered the approval for write_file within 5 min'),
+    ).toBeUndefined();
   });
 
   it('keeps the reason to one capped line, so a refusal cannot echo a file', () => {
@@ -333,7 +346,7 @@ describe('the gate ledger', () => {
   it('drops a gate row whose chat is gone instead of guessing where it belongs', () => {
     const written: GateEventRow[] = [];
     const coordinator = new SessionLogCoordinator(
-      () => ({ conversations: [], activeConversationId: undefined } as never),
+      () => ({ conversations: [], activeConversationId: undefined }) as never,
       () => ({}) as never,
     );
     const row = buildGateRefusalRow('edit_file', OWNER_ONLY_REFUSAL, 'gone-chat')!;

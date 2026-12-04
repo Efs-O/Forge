@@ -222,12 +222,36 @@ describe('stageLlamacppUpdate (stages 2-6)', () => {
     jobsFetchReleaseByTag.mockResolvedValue({
       tag: TAG,
       assets: [
-        { name: `llama-${TAG}-bin-win-cpu-arm64.zip`, digest: MAIN_DIGEST, downloadUrl: 'https://github.com/x/1' },
-        { name: `llama-${TAG}-bin-win-cpu-x64.zip`, digest: MAIN_DIGEST, downloadUrl: 'https://github.com/x/2' },
-        { name: `llama-${TAG}-bin-win-cuda-12.4-x64.zip`, digest: MAIN_DIGEST, downloadUrl: 'https://github.com/x/3' },
-        { name: `llama-${TAG}-bin-win-cuda-13.4-x64.zip`, digest: MAIN_DIGEST, downloadUrl: 'https://github.com/x/4' },
-        { name: 'cudart-llama-bin-win-cuda-12.4-x64.zip', digest: CUDART_DIGEST, downloadUrl: 'https://github.com/x/5' },
-        { name: 'cudart-llama-bin-win-cuda-13.4-x64.zip', digest: CUDART_DIGEST, downloadUrl: 'https://github.com/x/6' },
+        {
+          name: `llama-${TAG}-bin-win-cpu-arm64.zip`,
+          digest: MAIN_DIGEST,
+          downloadUrl: 'https://github.com/x/1',
+        },
+        {
+          name: `llama-${TAG}-bin-win-cpu-x64.zip`,
+          digest: MAIN_DIGEST,
+          downloadUrl: 'https://github.com/x/2',
+        },
+        {
+          name: `llama-${TAG}-bin-win-cuda-12.4-x64.zip`,
+          digest: MAIN_DIGEST,
+          downloadUrl: 'https://github.com/x/3',
+        },
+        {
+          name: `llama-${TAG}-bin-win-cuda-13.4-x64.zip`,
+          digest: MAIN_DIGEST,
+          downloadUrl: 'https://github.com/x/4',
+        },
+        {
+          name: 'cudart-llama-bin-win-cuda-12.4-x64.zip',
+          digest: CUDART_DIGEST,
+          downloadUrl: 'https://github.com/x/5',
+        },
+        {
+          name: 'cudart-llama-bin-win-cuda-13.4-x64.zip',
+          digest: CUDART_DIGEST,
+          downloadUrl: 'https://github.com/x/6',
+        },
       ],
     });
     const env = makeEnv();
@@ -245,8 +269,16 @@ describe('stageLlamacppUpdate (stages 2-6)', () => {
     jobsFetchReleaseByTag.mockResolvedValue({
       tag: TAG,
       assets: [
-        { name: `llama-${TAG}-bin-win-cuda-13.3-x64.zip`, digest: MAIN_DIGEST, downloadUrl: `https://github.com/x/${MAIN}` },
-        { name: `cudart-llama-${TAG}-bin-win-cuda-13.3-x64.zip`, digest: CUDART_DIGEST, downloadUrl: `https://github.com/x/${CUDART}` },
+        {
+          name: `llama-${TAG}-bin-win-cuda-13.3-x64.zip`,
+          digest: MAIN_DIGEST,
+          downloadUrl: `https://github.com/x/${MAIN}`,
+        },
+        {
+          name: `cudart-llama-${TAG}-bin-win-cuda-13.3-x64.zip`,
+          digest: CUDART_DIGEST,
+          downloadUrl: `https://github.com/x/${CUDART}`,
+        },
       ],
     });
     const env = makeEnv();
@@ -498,7 +530,10 @@ describe('old build pruning after a switch', () => {
     return binary;
   }
   const builds = (): string[] =>
-    fs.readdirSync(localRoot).filter((name) => name.startsWith('llama.cpp-')).sort();
+    fs
+      .readdirSync(localRoot)
+      .filter((name) => name.startsWith('llama.cpp-'))
+      .sort();
 
   it('a passing switch keeps the new build and the one it replaced, and deletes the rest', async () => {
     makeBuild('b10800');

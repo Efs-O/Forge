@@ -225,7 +225,11 @@ describe('the window records', () => {
   it('counts a record it cannot read as a window, and prunes it only when its pid is gone', async () => {
     const directory = await windowsDirectory('forge-window-torn-');
     await fs.mkdir(directory, { recursive: true });
-    await fs.writeFile(path.join(directory, `${ALIVE_ID}.json`), '{"windowId":"x",not json', 'utf8');
+    await fs.writeFile(
+      path.join(directory, `${ALIVE_ID}.json`),
+      '{"windowId":"x",not json',
+      'utf8',
+    );
     const live = await readWindowRecords({
       directory,
       isHostAlive: aliveByPid([ALIVE.pid]),
@@ -410,7 +414,11 @@ describe('closing a window from its own close-request', () => {
   it('closes nothing for a close-request it cannot read', async () => {
     const directory = await windowsDirectory('forge-close-torn-');
     await fs.mkdir(directory, { recursive: true });
-    await fs.writeFile(path.join(directory, `${ALIVE_ID}.close-request.json`), '{"windowId":', 'utf8');
+    await fs.writeFile(
+      path.join(directory, `${ALIVE_ID}.close-request.json`),
+      '{"windowId":',
+      'utf8',
+    );
     const runner = closeRunner(directory, { windowId: ALIVE_ID });
     expect((await runner.run()).outcome).toBe('unknown');
     expect(runner.closed).toEqual([]);

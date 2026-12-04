@@ -64,7 +64,10 @@ export function traceChatCalls(channel: FakeRemoteChannel): string[] {
  * The pair is what makes "the new working line landed below the receipt" a
  * measured claim instead of an assumption about which promise finished first.
  */
-export function traceWorkingLine(progress: RemoteAgentProgress, calls: string[]): {
+export function traceWorkingLine(
+  progress: RemoteAgentProgress,
+  calls: string[],
+): {
   suspendFooter: (conversationId: string) => void;
   resumeFooter: (conversationId: string) => void;
 } {

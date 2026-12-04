@@ -90,9 +90,9 @@ describe('BrowserSessionManager lifecycle', () => {
     const page = { on: vi.fn() };
     const manager = new BrowserSessionManager();
     await manager.launch({ channel: 'chrome', headless: true });
-    const adopt = context.on.mock.calls
-      .find((call) => call[0] === 'page')
-      ?.at(1) as (adopted: unknown) => void;
+    const adopt = context.on.mock.calls.find((call) => call[0] === 'page')?.at(1) as (
+      adopted: unknown,
+    ) => void;
     adopt(page);
     adopt(page);
     const events = page.on.mock.calls.map((call) => call[0]);

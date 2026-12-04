@@ -11,7 +11,10 @@ import {
   rebuildIndex,
   unlink,
 } from '../../src/agentMesh/links/chatAgentLinks';
-import { deliverAgentReply, type AskAgentRuntime } from '../../src/agentMesh/links/liveSessionDelivery';
+import {
+  deliverAgentReply,
+  type AskAgentRuntime,
+} from '../../src/agentMesh/links/liveSessionDelivery';
 import { parseOptionalAgentSender } from '../../src/backend/agentSenderParsing';
 import { dispatchAgentRelay } from '../../src/backend/agentRelayDispatch';
 import { buildAgentRouteDeps } from '../../src/vscode/agentRouteDeps';
@@ -39,9 +42,9 @@ describe('antigravity bus sender identity', () => {
     expect(
       agentSenderSchema.safeParse({ kind: 'antigravity', sessionId: ANTIGRAVITY_UUID }).success,
     ).toBe(true);
-    expect(
-      agentSenderSchema.safeParse({ kind: 'antigravity', sessionId: 'bad-id' }).success,
-    ).toBe(false);
+    expect(agentSenderSchema.safeParse({ kind: 'antigravity', sessionId: 'bad-id' }).success).toBe(
+      false,
+    );
 
     expect(
       parseOptionalAgentSender(

@@ -56,7 +56,7 @@ const L1_DISABLED_DEFINITION = {
           type: 'string',
           maxLength: 200,
           description:
-              'Another chat only: its chat id, its #N tab number from list, or words from its title — never this chat. A chat in another window takes its id or a unique prefix of 8 or more characters. A closed chat must be read with action: view.',
+            'Another chat only: its chat id, its #N tab number from list, or words from its title — never this chat. A chat in another window takes its id or a unique prefix of 8 or more characters. A closed chat must be read with action: view.',
         },
         message: {
           type: 'string',
@@ -83,36 +83,38 @@ function conversation(id: string, title = id): ForgeConversationSummary {
   });
 }
 
-function makeRig(options: {
-  actions?: { new_chat?: boolean; steer?: boolean };
-  running?: string[];
-  targets?: string[];
-  blockers?: string[];
-  clanker?: boolean;
-  delivery?: ChatMessageDelivery;
-  /** What `permissions.chats.new_chats_per_hour` is set to, for the cap test. */
-  newChatsPerHour?: number;
-  /** The model names `config.yaml` carries, for the `model` preflight. */
-  models?: string[];
-  /** Make `setConversationModel` throw, the way the facade does when the chat it
-   *  was asked to pin is gone or the name cannot be applied. */
-  pinError?: string;
-  /** Whether `applyAutoTitle` accepts the name the tool proposes. */
-  titled?: boolean;
-  /** Make the notice line fail after the worker's first message is delivered. */
-  noticeThrows?: boolean;
-  /** Closed chats in recent history: the archived rows `status()` reports once a
-   *  tab is closed, appended after the open tabs in the order the sidebar holds
-   *  them. `view` can read these; `send` and `steer` must refuse them. */
-  closed?: { id: string; title: string }[];
-  /** The exchanges `recentExchanges` answers with, oldest first, for `view`. */
-  exchanges?: { prompt: string; answer: string }[];
-  /** Put a created chat in the tab list, as the sidebar does, so a later call
-   *  can address it by the title the tool gave it. The default is on because
-   *  that is what a create does; `adopt: false` is only for a chat the tool
-   *  opened and could not reach. */
-  adopt?: boolean;
-} = {}) {
+function makeRig(
+  options: {
+    actions?: { new_chat?: boolean; steer?: boolean };
+    running?: string[];
+    targets?: string[];
+    blockers?: string[];
+    clanker?: boolean;
+    delivery?: ChatMessageDelivery;
+    /** What `permissions.chats.new_chats_per_hour` is set to, for the cap test. */
+    newChatsPerHour?: number;
+    /** The model names `config.yaml` carries, for the `model` preflight. */
+    models?: string[];
+    /** Make `setConversationModel` throw, the way the facade does when the chat it
+     *  was asked to pin is gone or the name cannot be applied. */
+    pinError?: string;
+    /** Whether `applyAutoTitle` accepts the name the tool proposes. */
+    titled?: boolean;
+    /** Make the notice line fail after the worker's first message is delivered. */
+    noticeThrows?: boolean;
+    /** Closed chats in recent history: the archived rows `status()` reports once a
+     *  tab is closed, appended after the open tabs in the order the sidebar holds
+     *  them. `view` can read these; `send` and `steer` must refuse them. */
+    closed?: { id: string; title: string }[];
+    /** The exchanges `recentExchanges` answers with, oldest first, for `view`. */
+    exchanges?: { prompt: string; answer: string }[];
+    /** Put a created chat in the tab list, as the sidebar does, so a later call
+     *  can address it by the title the tool gave it. The default is on because
+     *  that is what a create does; `adopt: false` is only for a chat the tool
+     *  opened and could not reach. */
+    adopt?: boolean;
+  } = {},
+) {
   const state: ForgeHostStatus = testHostStatus({
     activeConversationId: 'sender',
     conversations: [
@@ -152,7 +154,9 @@ function makeRig(options: {
   const recentExchanges = vi.fn((_id: string, _limit: number) => options.exchanges ?? []);
   const getConfig = (): ForgeConfig =>
     testConfig({
-      models: (options.models ?? ['local-model']).map((name) => ({ name })) as ForgeConfig['models'],
+      models: (options.models ?? ['local-model']).map((name) => ({
+        name,
+      })) as ForgeConfig['models'],
       active_model: 'local-model',
       permissions: {
         chats: {
@@ -234,7 +238,9 @@ describe('message_chat new and steer actions', () => {
       const rig = makeRig({ actions: { new_chat: true } });
       await rig.tool.handler({ action: 'new', message: 'task', folder: worktree }, context());
       expect(rig.sidebar.createConversation).toHaveBeenCalledWith({
-        activate: false, openedBy: 'sender', workFolder: await fs.promises.realpath(worktree),
+        activate: false,
+        openedBy: 'sender',
+        workFolder: await fs.promises.realpath(worktree),
       });
 
       rig.sidebar.createConversation.mockClear();
@@ -242,11 +248,16 @@ describe('message_chat new and steer actions', () => {
         await rig.tool.handler({ action: 'new', message: 'child inherits scope' }, context());
       });
       expect(rig.sidebar.createConversation).toHaveBeenCalledWith({
-        activate: false, openedBy: 'sender', workFolder: await fs.promises.realpath(worktree),
+        activate: false,
+        openedBy: 'sender',
+        workFolder: await fs.promises.realpath(worktree),
       });
 
       const missing = path.join(root, 'missing');
-      const refused = await rig.tool.handler({ action: 'new', message: 'task', folder: missing }, context());
+      const refused = await rig.tool.handler(
+        { action: 'new', message: 'task', folder: missing },
+        context(),
+      );
       expect(refused).toBe(`Error: Work folder ${missing} does not exist.`);
       expect(rig.sidebar.createConversation).toHaveBeenCalledTimes(1);
     } finally {
@@ -262,46 +273,58 @@ describe('message_chat new and steer actions', () => {
     expect(rig.sidebar.createConversation.mock.calls[0]?.[0]).not.toHaveProperty('workFolder');
   });
 
-  it.skipIf(process.platform !== 'win32')('folds a drive-style spelling for an explicit folder', async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-message-chat-drive-folder-'));
-    const repo = path.join(root, 'repo');
-    const worktree = path.join(root, 'worktree');
-    fs.mkdirSync(repo);
-    try {
-      await git(repo, 'init');
-      await git(repo, 'config', 'user.email', 'work-folder-test@example.invalid');
-      await git(repo, 'config', 'user.name', 'Work Folder Test');
-      fs.writeFileSync(path.join(repo, 'README.md'), 'test\n');
-      await git(repo, 'add', 'README.md');
-      await git(repo, 'commit', '-m', 'initial');
-      await git(repo, 'worktree', 'add', '--detach', worktree);
-      vi.spyOn(workspacePaths, 'defaultWorkspaceRoot').mockReturnValue(repo);
-      vi.spyOn(workspacePaths, 'windowWorkspaceRoot').mockReturnValue(repo);
-      const rig = makeRig({ actions: { new_chat: true } });
-      const driveStyle = `/${worktree[0]!.toLowerCase()}${worktree.slice(2).replace(/\\/gu, '/')}`;
+  it.skipIf(process.platform !== 'win32')(
+    'folds a drive-style spelling for an explicit folder',
+    async () => {
+      const root = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-message-chat-drive-folder-'));
+      const repo = path.join(root, 'repo');
+      const worktree = path.join(root, 'worktree');
+      fs.mkdirSync(repo);
+      try {
+        await git(repo, 'init');
+        await git(repo, 'config', 'user.email', 'work-folder-test@example.invalid');
+        await git(repo, 'config', 'user.name', 'Work Folder Test');
+        fs.writeFileSync(path.join(repo, 'README.md'), 'test\n');
+        await git(repo, 'add', 'README.md');
+        await git(repo, 'commit', '-m', 'initial');
+        await git(repo, 'worktree', 'add', '--detach', worktree);
+        vi.spyOn(workspacePaths, 'defaultWorkspaceRoot').mockReturnValue(repo);
+        vi.spyOn(workspacePaths, 'windowWorkspaceRoot').mockReturnValue(repo);
+        const rig = makeRig({ actions: { new_chat: true } });
+        const driveStyle = `/${worktree[0]!.toLowerCase()}${worktree.slice(2).replace(/\\/gu, '/')}`;
 
-      await rig.tool.handler({ action: 'new', message: 'task', folder: driveStyle }, context());
+        await rig.tool.handler({ action: 'new', message: 'task', folder: driveStyle }, context());
 
-      expect(rig.sidebar.createConversation).toHaveBeenCalledWith({
-        activate: false, openedBy: 'sender', workFolder: await fs.promises.realpath(worktree),
-      });
-    } finally {
-      vi.restoreAllMocks();
-      fs.rmSync(root, { recursive: true, force: true });
-    }
-  });
+        expect(rig.sidebar.createConversation).toHaveBeenCalledWith({
+          activate: false,
+          openedBy: 'sender',
+          workFolder: await fs.promises.realpath(worktree),
+        });
+      } finally {
+        vi.restoreAllMocks();
+        fs.rmSync(root, { recursive: true, force: true });
+      }
+    },
+  );
   it('accepts a work folder only for a local new chat and refuses folder with window exactly', () => {
     const refused = requestSchema({ newChat: true, steer: false }).safeParse({
-      action: 'new', message: 'task', folder: '../worktree', window: 'other',
+      action: 'new',
+      message: 'task',
+      folder: '../worktree',
+      window: 'other',
     });
     expect(refused.success).toBe(false);
     if (!refused.success)
       expect(refused.error.issues.find((issue) => issue.path[0] === 'folder')?.message).toBe(
         'folder cannot be used with window: a work folder belongs to this window.',
       );
-    expect(requestSchema({ newChat: true, steer: false }).parse({
-      action: 'new', message: 'task', folder: '../worktree',
-    }).folder).toBe('../worktree');
+    expect(
+      requestSchema({ newChat: true, steer: false }).parse({
+        action: 'new',
+        message: 'task',
+        folder: '../worktree',
+      }).folder,
+    ).toBe('../worktree');
   });
   it('ships new_chat on and steer off when the chats block is absent or empty', () => {
     const modelConfig = makeOllamaStarterConfig('http://127.0.0.1:11434', ['test-model']);
@@ -359,14 +382,22 @@ describe('message_chat new and steer actions', () => {
     expect(properties).toHaveProperty('model');
     const sendOnly = makeRig({ actions: { steer: true } });
     expect(toolProperties(sendOnly.tool.describe?.())).not.toHaveProperty('model');
-    await expect(tool.handler({ action: 'new', title: 'No rename API', message: 'hello' }, context())).rejects.toThrow();
+    await expect(
+      tool.handler({ action: 'new', title: 'No rename API', message: 'hello' }, context()),
+    ).rejects.toThrow();
     await expect(tool.handler({ action: 'new' }, context())).rejects.toThrow();
     await expect(tool.handler({ action: 'steer' }, context())).rejects.toThrow();
   });
 
   it('preflights the chat cap and creates a chat without activating it', async () => {
-    const blocked = makeRig({ actions: { new_chat: true }, blockers: ['all chat slots are occupied'] });
-    const refused = await blocked.tool.handler({ action: 'new', message: 'Split this task.' }, context());
+    const blocked = makeRig({
+      actions: { new_chat: true },
+      blockers: ['all chat slots are occupied'],
+    });
+    const refused = await blocked.tool.handler(
+      { action: 'new', message: 'Split this task.' },
+      context(),
+    );
     expect(refused).toContain('all chat slots are occupied');
     expect(blocked.sidebar.createConversation).not.toHaveBeenCalled();
 
@@ -379,10 +410,7 @@ describe('message_chat new and steer actions', () => {
       activate: false,
       openedBy: 'sender',
     });
-    expect(rig.sidebar.setConversationModel).toHaveBeenCalledWith(
-      'new-1',
-      'local-model',
-    );
+    expect(rig.sidebar.setConversationModel).toHaveBeenCalledWith('new-1', 'local-model');
     expect(rig.sidebar.deliverChatMessage).toHaveBeenCalledWith(
       '📨 Message from Sender (id sender):\n' +
         'Please inspect the build output.\n\n' +
@@ -469,7 +497,10 @@ describe('message_chat new and steer actions', () => {
     expect(capped).toContain('2-new-chat-per-30-min limit');
     expect(rig.sidebar.createConversation).toHaveBeenCalledTimes(2);
 
-    const refused = makeRig({ actions: { new_chat: true }, delivery: { kind: 'refused', error: 'no model' } });
+    const refused = makeRig({
+      actions: { new_chat: true },
+      delivery: { kind: 'refused', error: 'no model' },
+    });
     const refusedResult = await refused.tool.handler(
       { action: 'new', message: 'retry 0' },
       context(),
@@ -507,9 +538,7 @@ describe('message_chat new and steer actions', () => {
     expect(result).toContain('interrupted only if it is generating');
     expect(result).not.toContain('the current turn was interrupted');
     expect(rig.emitHostActivity.mock.calls[1]?.[0]).toMatchObject({
-      text: expect.stringContaining(
-        '(steering · interrupts its turn if it is generating)',
-      ),
+      text: expect.stringContaining('(steering · interrupts its turn if it is generating)'),
     });
   });
 
@@ -518,11 +547,18 @@ describe('message_chat new and steer actions', () => {
     const router = createSidebarPromptRouter({
       activeId: () => 'active',
       isReserved: () => true,
-      addTell: ({ tellId }) => { calls.push('tell:' + tellId); },
+      addTell: ({ tellId }) => {
+        calls.push('tell:' + tellId);
+      },
       removeTell: () => true,
-      markSendNow: (_id, tellId) => { calls.push('mark:' + tellId); return true; },
+      markSendNow: (_id, tellId) => {
+        calls.push('mark:' + tellId);
+        return true;
+      },
       isStreaming: () => true,
-      interruptForSteering: async () => { calls.push('interrupt'); },
+      interruptForSteering: async () => {
+        calls.push('interrupt');
+      },
       send: async () => ({ kind: 'completed', finalText: '' }),
       isOpen: () => true,
     });
@@ -539,7 +575,11 @@ describe('message_chat new and steer actions', () => {
       { action: 'steer', to: 'target', message: 'Please review the notes.' },
       context(),
     );
-    expect(rig.sidebar.deliverChatMessage).toHaveBeenCalledWith(expect.any(String), 'target', false);
+    expect(rig.sidebar.deliverChatMessage).toHaveBeenCalledWith(
+      expect.any(String),
+      'target',
+      false,
+    );
     expect(result).toContain('a turn started there');
   });
 
@@ -560,7 +600,11 @@ describe('message_chat new and steer actions', () => {
     let at = Date.parse('2026-10-24T10:00:00.000Z');
     const rig = makeRig({ actions: { steer: true } });
     rig.state.conversations.push(conversation('sender-two', 'Sender Two'));
-    const tool = makeMessageChatTool({ getSidebar: () => rig.sidebar, getConfig: rig.getConfig, now: () => at });
+    const tool = makeMessageChatTool({
+      getSidebar: () => rig.sidebar,
+      getConfig: rig.getConfig,
+      now: () => at,
+    });
     await tool.handler({ action: 'steer', to: 'target', message: 'First.' }, context());
     at += 119_999;
     const result = await tool.handler(
@@ -577,18 +621,27 @@ describe('message_chat new and steer actions', () => {
     rig.state.requestChains = [
       { conversationId: 'target', userIntentEpoch: 1, stage: 'running', managed: true },
     ];
-    const tool = makeMessageChatTool({ getSidebar: () => rig.sidebar, getConfig: rig.getConfig, now: () => at });
+    const tool = makeMessageChatTool({
+      getSidebar: () => rig.sidebar,
+      getConfig: rig.getConfig,
+      now: () => at,
+    });
     await tool.handler({ action: 'steer', to: 'target', message: 'First steer.' }, context());
     rig.state.requestChains[0] = { ...rig.state.requestChains[0]!, userIntentEpoch: 2 };
     at += 120_000;
-    const result = await tool.handler({ action: 'steer', to: 'target', message: 'Ping pong.' }, context());
+    const result = await tool.handler(
+      { action: 'steer', to: 'target', message: 'Ping pong.' },
+      context(),
+    );
     expect(result).toContain('refusing a steer loop');
     expect(rig.sidebar.deliverChatMessage).toHaveBeenCalledTimes(1);
   });
 
   it('refuses while the target has a pending approval prompt', async () => {
     const rig = makeRig({ actions: { steer: true }, running: ['target'] });
-    rig.state.pendingApproval = { conversationId: 'target' } as NonNullable<ForgeHostStatus['pendingApproval']>;
+    rig.state.pendingApproval = { conversationId: 'target' } as NonNullable<
+      ForgeHostStatus['pendingApproval']
+    >;
     const result = await rig.tool.handler(
       { action: 'steer', to: 'target', message: 'Please continue.' },
       context(),
@@ -603,7 +656,9 @@ describe('message_chat new and steer actions', () => {
       regular.tool.approval?.({ action: 'steer' }, { conversationId: 'sender' }),
     ).toMatchObject({ dangerous: true });
     const clanker = makeRig({ actions: { steer: true }, clanker: true });
-    expect(clanker.tool.approval?.({ action: 'steer' }, { conversationId: 'sender' })).toBeUndefined();
+    expect(
+      clanker.tool.approval?.({ action: 'steer' }, { conversationId: 'sender' }),
+    ).toBeUndefined();
     // The mode belongs to the chat that is sending, not to the window: the same tool
     // with the same fake sidebar asks when a different chat is the one calling.
     expect(
@@ -653,7 +708,10 @@ describe('message_chat new and steer actions', () => {
       newChatsPerHour: 1,
       pinError: 'conversation not found',
     });
-    const refused = await rig.tool.handler({ action: 'new', message: 'Take the build.' }, context());
+    const refused = await rig.tool.handler(
+      { action: 'new', message: 'Take the build.' },
+      context(),
+    );
     expect(refused).toContain('could not be pinned to local-model');
     expect(refused).toContain('loads a second engine');
     // Delivering to an unpinned chat would start a turn on the stale default and
@@ -742,7 +800,10 @@ describe('message_chat new and steer actions', () => {
     for (let index = 0; index < 6; index += 1) {
       await rig.tool.handler({ action: 'view', to: '#2' }, context());
     }
-    const wake = await rig.tool.handler({ action: 'send', to: 'target', message: 'wake' }, context());
+    const wake = await rig.tool.handler(
+      { action: 'send', to: 'target', message: 'wake' },
+      context(),
+    );
     expect(wake).toContain('a turn started there');
   });
 
@@ -838,12 +899,12 @@ describe('message_chat new and steer actions', () => {
   });
 
   it('resolves a closed chat by a unique id prefix or by words from its title', async () => {
-    const rig = makeRig({ closed: [{ id: 'worker-closed-1', title: 'Sender: Inspect the parser' }] });
+    const rig = makeRig({
+      closed: [{ id: 'worker-closed-1', title: 'Sender: Inspect the parser' }],
+    });
     for (const ref of ['worker-', 'parser', 'inspect parser']) {
       const view = await rig.tool.handler({ action: 'view', to: ref }, context());
-      expect(view).toContain(
-        'View of "Sender: Inspect the parser" (id worker-closed-1, closed):',
-      );
+      expect(view).toContain('View of "Sender: Inspect the parser" (id worker-closed-1, closed):');
     }
     expect(rig.sidebar.recentExchanges).toHaveBeenCalledTimes(3);
   });
@@ -953,7 +1014,10 @@ describe('message_chat new and steer actions', () => {
   it('refuses a model on the actions that cannot take one', async () => {
     const rig = makeRig({ actions: { new_chat: true, steer: true } });
     await expect(
-      rig.tool.handler({ action: 'send', to: 'target', message: 'hi', model: 'local-model' }, context()),
+      rig.tool.handler(
+        { action: 'send', to: 'target', message: 'hi', model: 'local-model' },
+        context(),
+      ),
     ).rejects.toThrow();
     await expect(
       rig.tool.handler({ action: 'view', to: 'target', model: 'local-model' }, context()),

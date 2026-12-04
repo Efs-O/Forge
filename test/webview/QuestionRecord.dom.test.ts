@@ -3,8 +3,14 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { makeAskUserTool } from '../../src/tools/askUserTool';
-import { persistedToRuntime, runtimeToPersisted } from '../../src/sidebar/conversation/sessionPersistence';
-import { createDefaultSession, sidebarSessionPersistedSchema } from '../../src/sidebar/conversation/sessionTypes';
+import {
+  persistedToRuntime,
+  runtimeToPersisted,
+} from '../../src/sidebar/conversation/sessionPersistence';
+import {
+  createDefaultSession,
+  sidebarSessionPersistedSchema,
+} from '../../src/sidebar/conversation/sessionTypes';
 import { displayTranscriptRows } from '../../src/sidebar/conversation/sessionProjections';
 import { UserQuestionService } from '../../src/sidebar/UserQuestionService';
 import type { QuestionAnswerRecord } from '../../src/util/questionAnswers';
@@ -13,8 +19,9 @@ import { resetDisclosures } from '../../webview-ui/src/disclosureState';
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const posted: unknown[] = [];
-(globalThis as unknown as { acquireVsCodeApi: () => { postMessage: (msg: unknown) => void } })
-  .acquireVsCodeApi = () => ({ postMessage: (msg: unknown) => posted.push(msg) });
+(
+  globalThis as unknown as { acquireVsCodeApi: () => { postMessage: (msg: unknown) => void } }
+).acquireVsCodeApi = () => ({ postMessage: (msg: unknown) => posted.push(msg) });
 
 const React = await import('react');
 const { ToolRow } = await import('../../webview-ui/src/components/ToolRow');
@@ -75,10 +82,7 @@ describe('answered question transcript record', () => {
     const answerId = asked.mock.calls[0]![0].id as string;
     expect(
       service.answerStructured(answerId, {
-        answers: [
-          { picks: [1], note: 'Use the managed instance.' },
-          { picks: [1] },
-        ],
+        answers: [{ picks: [1], note: 'Use the managed instance.' }, { picks: [1] }],
       }),
     ).toBe(true);
     const answerResult = await answerPending;
@@ -133,9 +137,9 @@ describe('answered question transcript record', () => {
 
     const saved = sidebarSessionPersistedSchema.parse(runtimeToPersisted(session));
     expect(saved.conversations[0]?.display_question_records).toHaveLength(3);
-    expect(saved.conversations[0]?.messages.every((message) => !('questionRecord' in message))).toBe(
-      true,
-    );
+    expect(
+      saved.conversations[0]?.messages.every((message) => !('questionRecord' in message)),
+    ).toBe(true);
     const restored = persistedToRuntime(saved.conversations[0]!);
     expect(restored.messages[2]?.content).toBe(answerResult.text);
     const displayRows = displayTranscriptRows(
@@ -154,9 +158,15 @@ describe('answered question transcript record', () => {
 
     const messages = mergeSyncedMessages([], displayRows);
     const tools = messages.filter((message) => message.role === 'tool');
-    act(() => root.render(React.createElement('div', null, ...tools.map((message) =>
-      React.createElement(ToolRow, { key: message.id, message }),
-    ))));
+    act(() =>
+      root.render(
+        React.createElement(
+          'div',
+          null,
+          ...tools.map((message) => React.createElement(ToolRow, { key: message.id, message })),
+        ),
+      ),
+    );
 
     const toggles = Array.from(container.querySelectorAll<HTMLButtonElement>('.tool-row-toggle'));
     expect(toggles).toHaveLength(3);

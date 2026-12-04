@@ -85,7 +85,11 @@ describe('modelManager scanOps', () => {
   });
 
   it('suggests the sibling mmproj as mmproj_path on the generated entry', () => {
-    const config: ForgeConfig = testConfig({ models: [], active_model: null, llama_server: { binary: '/bin/llama-server' } });
+    const config: ForgeConfig = testConfig({
+      models: [],
+      active_model: null,
+      llama_server: { binary: '/bin/llama-server' },
+    });
     const ggufPath = path.join(scanDir, 'llava-Q4_K_M.gguf');
     const mmprojPath = path.join(scanDir, 'mmproj-llava.gguf');
     const entry = buildModelConfigForPick(config, { ggufPath, name: 'llava', mmprojPath });
@@ -94,7 +98,9 @@ describe('modelManager scanOps', () => {
 
   it('addScannedModels writes new entries and rejects name collisions up front', () => {
     writeConfigSafely(configPath, {
-      models: [{ name: 'existing', provider: 'llama.cpp', gguf_path: path.join(scanDir, 'e.gguf') }],
+      models: [
+        { name: 'existing', provider: 'llama.cpp', gguf_path: path.join(scanDir, 'e.gguf') },
+      ],
       active_model: 'existing',
       llama_server: { binary: '/bin/llama-server' },
     } as ForgeConfig);

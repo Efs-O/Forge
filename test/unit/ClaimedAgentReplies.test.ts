@@ -2,11 +2,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import {
-  AgentInbox,
-  type BusTurnEnd,
-  type InboxHost,
-} from '../../src/agentMesh/bus/agentInbox';
+import { AgentInbox, type BusTurnEnd, type InboxHost } from '../../src/agentMesh/bus/agentInbox';
 import { forgeInboundPrompt } from '../../src/agentMesh/bus/busContent';
 import { readVerdictArtifact } from '../../src/agentMesh/state/verdictArtifact';
 import { makeAgentReplyLifecycle } from '../../src/agentMesh/links/agentReplyLifecycle';

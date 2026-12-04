@@ -225,7 +225,9 @@ describe('render_html_to_image preview against real Chrome', () => {
       return;
     }
     if (!(await httpsReachable('https://example.com/'))) {
-      ctx.skip('example.com does not complete TLS from this host (offline, or a proxy answers for it)');
+      ctx.skip(
+        'example.com does not complete TLS from this host (offline, or a proxy answers for it)',
+      );
       return;
     }
     let result: string | MultimodalToolResult;

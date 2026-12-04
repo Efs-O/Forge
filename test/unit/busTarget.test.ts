@@ -85,7 +85,10 @@ describe('senderConversation', () => {
   });
 
   it('matches the sender title prefix', () => {
-    const titled = { ...status, conversations: [...status.conversations, conv('title', 10, { title: 'claude: task' })] };
+    const titled = {
+      ...status,
+      conversations: [...status.conversations, conv('title', 10, { title: 'claude: task' })],
+    };
     expect(senderConversation('claude', titled, () => [])).toBe('title');
   });
 

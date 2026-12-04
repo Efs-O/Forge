@@ -16,6 +16,8 @@ describe.skipIf(process.env['AGENT_BOARD_WORKER'] !== '1')('agent board append p
         }),
       ),
     );
-    expect(store.readEvents().filter((event) => event.from.id === `worker-${process.pid}`)).toHaveLength(50);
+    expect(
+      store.readEvents().filter((event) => event.from.id === `worker-${process.pid}`),
+    ).toHaveLength(50);
   });
 });

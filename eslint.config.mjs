@@ -70,4 +70,13 @@ export default tseslint.config(
       ],
     },
   },
+  {
+    // Test files are typed by tsconfig.test.json (tsconfig.json excludes test/).
+    files: ['test/**/*.{ts,tsx}'],
+    languageOptions: {
+      parserOptions: {
+        project: ['./tsconfig.test.json'],
+      },
+    },
+  },
 );

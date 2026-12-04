@@ -52,7 +52,9 @@ describe('check-owners', () => {
     // `lexicon.js` does not exist anywhere here, so a reader that swapped or
     // trimmed the extension would have found nothing to report.
     const root = createFakeRepo(['src/voice/lexicon.json']);
-    expect(findMissingOwnedPaths('| Lexicon | `src/voice/lexicon.json` |', root).missing).toEqual([]);
+    expect(findMissingOwnedPaths('| Lexicon | `src/voice/lexicon.json` |', root).missing).toEqual(
+      [],
+    );
     expect(findMissingOwnedPaths('| Lexicon | `src/voice/lexicon.js` |', root).missing).toEqual([
       { path: 'src/voice/lexicon.js', lines: [1] },
     ]);

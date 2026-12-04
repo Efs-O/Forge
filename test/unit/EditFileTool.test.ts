@@ -75,7 +75,11 @@ describe('edit_file missing-file diagnosis', () => {
     const directory = fs.mkdtempSync(path.join(process.cwd(), '.forge-edit-read-error-'));
     try {
       await expect(
-        makeEditFileTool().handler({ file_path: directory, old_string: 'before', new_string: 'after' }),
+        makeEditFileTool().handler({
+          file_path: directory,
+          old_string: 'before',
+          new_string: 'after',
+        }),
       ).rejects.toThrow('edit_file: cannot read file —');
     } finally {
       fs.rmSync(directory, { recursive: true, force: true });
@@ -205,7 +209,10 @@ describe('edit_file replace_all', () => {
     fs.writeFileSync(target, 'alpha\nbeta\nalpha\nbeta\nalpha\n');
     const message = await tool
       .handler({ file_path: target, old_string: 'alpha', new_string: 'A' })
-      .then(() => '', (error: unknown) => String((error as Error).message));
+      .then(
+        () => '',
+        (error: unknown) => String((error as Error).message),
+      );
     expect(message).toBe(
       `edit_file: old_string appears 3 times in ${target} (lines 1, 3, 5), so the edit is ` +
         'ambiguous and nothing was written. Add surrounding lines to old_string until it ' +
@@ -240,7 +247,10 @@ describe('edit_file replace_all', () => {
     fs.writeFileSync(target, content);
     const message = await tool
       .handler({ file_path: target, old_string: 'alpha', new_string: 'A' })
-      .then(() => '', (error: unknown) => String((error as Error).message));
+      .then(
+        () => '',
+        (error: unknown) => String((error as Error).message),
+      );
     expect(message).toContain('old_string appears 12 times');
     expect(message).toContain('(lines 1, 3, 5, 7, 9, 11, 13, 15, 17, 19, …),');
     expect(message).not.toContain('19, 21');

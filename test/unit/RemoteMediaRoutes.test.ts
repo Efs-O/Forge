@@ -2,7 +2,11 @@ import * as http from 'http';
 import { Readable, Writable } from 'stream';
 import { describe, expect, it, vi } from 'vitest';
 import { REMOTE_MEDIA_TEXT } from '../../src/media/remoteMediaContract';
-import { createMediaRoutes, type MediaReply, type RemoteMediaPort } from '../../src/media/remoteMediaRoutes';
+import {
+  createMediaRoutes,
+  type MediaReply,
+  type RemoteMediaPort,
+} from '../../src/media/remoteMediaRoutes';
 
 /**
  * The five media routes, with the job runner faked: this file is the relay's
@@ -61,18 +65,27 @@ function port(overrides: Partial<RemoteMediaPort> = {}): RemoteMediaPort {
     applyConfig: () => undefined,
     capabilities: () => ({ tools: [], upscale: false, refused: [], max_body_bytes: 1024 }),
     create: vi.fn(async (): Promise<MediaReply> => ({ status: 202, json: { id: ID } })),
-    status: vi.fn(async (): Promise<MediaReply> => ({ status: 200, json: { id: ID, state: 'done' } })),
-    file: vi.fn(async (): Promise<MediaReply> => ({
-      status: 404,
-      json: { error: `job ${ID} has no finished file missing.png` },
-    })),
+    status: vi.fn(
+      async (): Promise<MediaReply> => ({ status: 200, json: { id: ID, state: 'done' } }),
+    ),
+    file: vi.fn(
+      async (): Promise<MediaReply> => ({
+        status: 404,
+        json: { error: `job ${ID} has no finished file missing.png` },
+      }),
+    ),
     cancel: vi.fn(async (): Promise<MediaReply> => ({ status: 200, json: { state: 'failed' } })),
     ...overrides,
   };
 }
 
 async function call(
-  route: 'GET /v1/media/capabilities' | 'POST /v1/media/jobs' | 'GET /v1/media/job' | 'GET /v1/media/file' | 'POST /v1/media/cancel',
+  route:
+    | 'GET /v1/media/capabilities'
+    | 'POST /v1/media/jobs'
+    | 'GET /v1/media/job'
+    | 'GET /v1/media/file'
+    | 'POST /v1/media/cancel',
   jobs: RemoteMediaPort | undefined,
   url = '/',
   body: Record<string, unknown> = {},

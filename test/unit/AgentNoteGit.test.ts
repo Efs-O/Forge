@@ -394,9 +394,7 @@ describe('what git says about one note file', () => {
         ['CLAUDE.md', 'skipped'],
       ]);
       expect(results[0]?.reason).toBe(noteSkipGitUnreachable('spawnSync git ENOENT'));
-      expect(results[1]?.reason).toMatch(
-        /^inside a git repository, but git did not run \(/u,
-      );
+      expect(results[1]?.reason).toMatch(/^inside a git repository, but git did not run \(/u);
       expect(fs.existsSync(path.join(root, 'AGENTS.md'))).toBe(false);
       expect(blockOf(fs.readFileSync(excludeFileOf(root), 'utf8'))).toEqual([]);
     } finally {

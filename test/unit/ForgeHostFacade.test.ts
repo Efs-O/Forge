@@ -298,8 +298,9 @@ describe('SidebarHostFacade', () => {
     const worker = await state.facade.createConversation({ activate: false, openedBy: opener.id });
 
     expect(state.facade.clankerMode(worker.id)).toBe(true);
-    expect(state.posted.filter((item) => (item as { type?: string }).type === 'clankerChanged'))
-      .toEqual([{ type: 'clankerChanged', enabled: true, conversationId: worker.id }]);
+    expect(
+      state.posted.filter((item) => (item as { type?: string }).type === 'clankerChanged'),
+    ).toEqual([{ type: 'clankerChanged', enabled: true, conversationId: worker.id }]);
     expect(state.persistSession).toHaveBeenCalledOnce();
     expect(state.postSessionSync).toHaveBeenCalledOnce();
   });
@@ -446,8 +447,9 @@ describe('SidebarHostFacade', () => {
     );
 
     expect(state.facade.clankerMode(inbound.conversationId)).toBe(false);
-    expect(state.posted.filter((item) => (item as { type?: string }).type === 'clankerChanged'))
-      .toEqual([{ type: 'clankerChanged', enabled: true, conversationId: opener.id }]);
+    expect(
+      state.posted.filter((item) => (item as { type?: string }).type === 'clankerChanged'),
+    ).toEqual([{ type: 'clankerChanged', enabled: true, conversationId: opener.id }]);
   });
 
   it('returns the addressed typed outcome and bounded status', async () => {

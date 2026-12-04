@@ -8,15 +8,21 @@ const model = (overrides: Partial<ModelConfig>): ModelConfig =>
 describe('getProviderDisplayName', () => {
   it('derives the name from the endpoint host for openai-compatible', () => {
     expect(
-      getProviderDisplayName(model({ provider: 'openai-compatible', endpoint: 'https://api.cerebras.ai' })),
+      getProviderDisplayName(
+        model({ provider: 'openai-compatible', endpoint: 'https://api.cerebras.ai' }),
+      ),
     ).toBe('cerebras');
     expect(
-      getProviderDisplayName(model({ provider: 'openai-compatible', endpoint: 'https://www.groq.com/v1' })),
+      getProviderDisplayName(
+        model({ provider: 'openai-compatible', endpoint: 'https://www.groq.com/v1' }),
+      ),
     ).toBe('groq');
   });
 
   it('falls back to the generic label when the endpoint is missing or invalid', () => {
-    expect(getProviderDisplayName(model({ provider: 'openai-compatible' }))).toBe('OpenAI-compatible');
+    expect(getProviderDisplayName(model({ provider: 'openai-compatible' }))).toBe(
+      'OpenAI-compatible',
+    );
     expect(
       getProviderDisplayName(model({ provider: 'openai-compatible', endpoint: 'not-a-url' })),
     ).toBe('OpenAI-compatible');

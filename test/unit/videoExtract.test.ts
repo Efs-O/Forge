@@ -135,7 +135,12 @@ describe('probeVideo', () => {
   });
 
   it('reads dimensions, duration and audio presence in one call', async () => {
-    const probe = await probeVideo(TOOLS, '/clips/ss01.mp4', undefined, fakeRunner({ stdout: videoAndAudio }));
+    const probe = await probeVideo(
+      TOOLS,
+      '/clips/ss01.mp4',
+      undefined,
+      fakeRunner({ stdout: videoAndAudio }),
+    );
     expect(probe).toEqual({
       durationSeconds: 5.045,
       width: 1920,
@@ -177,9 +182,9 @@ describe('probeVideo', () => {
       streams: [{ codec_type: 'audio' }],
       format: { duration: '5.0' },
     });
-    await expect(probeVideo(TOOLS, '/clips/a.wav', undefined, fakeRunner({ stdout }))).rejects.toThrow(
-      /view_image/,
-    );
+    await expect(
+      probeVideo(TOOLS, '/clips/a.wav', undefined, fakeRunner({ stdout })),
+    ).rejects.toThrow(/view_image/);
   });
 
   it('surfaces a non-zero ffprobe exit rather than swallowing it', async () => {
@@ -200,9 +205,9 @@ describe('probeVideo', () => {
       streams: [{ codec_type: 'video', width: 640, height: 360 }],
       format: {},
     });
-    await expect(probeVideo(TOOLS, '/clips/trunc.mp4', undefined, fakeRunner({ stdout }))).rejects.toThrow(
-      /duration/,
-    );
+    await expect(
+      probeVideo(TOOLS, '/clips/trunc.mp4', undefined, fakeRunner({ stdout })),
+    ).rejects.toThrow(/duration/);
   });
 });
 
@@ -259,7 +264,6 @@ describe('frameCountFor', () => {
     expect(frameCountFor(11, 8, 40)).toBe(8);
     expect(frameCountFor(11, 3, 10)).toBe(3);
   });
-
 });
 
 describe('frameTimes', () => {
@@ -378,7 +382,9 @@ describe('extractFrames', () => {
     );
     expect(result.frames).toHaveLength(5);
     expect(result.frames.map((frame) => frame.timeSeconds)).toEqual(frameTimes(0, 5, 5));
-    expect(result.frames[0]?.jpegBase64).toBe(Buffer.from([0xff, 0xd8, 0xff, 0xdb]).toString('base64'));
+    expect(result.frames[0]?.jpegBase64).toBe(
+      Buffer.from([0xff, 0xd8, 0xff, 0xdb]).toString('base64'),
+    );
     expect(result.probe).toBe(PROBE_HD);
   });
 

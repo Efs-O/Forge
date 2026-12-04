@@ -12,10 +12,7 @@ import { makeListDirectoryTool } from '../../src/tools/listDirectoryTool';
  * matcher; it was simply never wired into the path the file tools resolve.
  */
 const home = (rel: string): string =>
-  path
-  .join(os.homedir(), rel)
-  .replace(/\\/gu, '/')
-  .replace(/\/+$/u, '');
+  path.join(os.homedir(), rel).replace(/\\/gu, '/').replace(/\/+$/u, '');
 
 const asPosix = (value: string): string => value.replace(/\\/gu, '/');
 

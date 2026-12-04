@@ -272,13 +272,13 @@ describe('waitingVerdictsForSession', () => {
     retainedExchange('ex-titled');
     const titles = new Map([['chat-1', 'Nightly audit']]);
     expect(
-      waitingVerdictsForSession(root, OWN, NOW, (id) => titles.get(id))
-        .map((item) => item.chatLabel),
+      waitingVerdictsForSession(root, OWN, NOW, (id) => titles.get(id)).map(
+        (item) => item.chatLabel,
+      ),
     ).toEqual(['Nightly audit']);
     // No resolver, or a chat this window does not hold: the conversation id.
     expect(
-      waitingVerdictsForSession(root, OWN, NOW, () => undefined)
-        .map((item) => item.chatLabel),
+      waitingVerdictsForSession(root, OWN, NOW, () => undefined).map((item) => item.chatLabel),
     ).toEqual(['chat-1']);
     // An exchange that never named a chat: the exchange id, so the line still
     // names something the reader can act on.
@@ -301,9 +301,9 @@ describe('waitingVerdictsForSession', () => {
     );
     retain('ex-nochat');
     expect(
-      waitingVerdictsForSession(root, OWN, NOW, () => undefined)
-        .find((item) => item.exchangeId === 'ex-nochat')
-        ?.chatLabel,
+      waitingVerdictsForSession(root, OWN, NOW, () => undefined).find(
+        (item) => item.exchangeId === 'ex-nochat',
+      )?.chatLabel,
     ).toBe('ex-nochat');
   });
 
@@ -470,7 +470,11 @@ describe('the notice sentence and the two wire forms', () => {
   it('with nothing waiting the JSON body is exactly what the route sent', () => {
     const { res, sent } = capture();
     sendJsonWithWaitingVerdicts(res, 202, { queued: 1, id: 'm1' }, []);
-    expect(sent()).toEqual({ status: 202, type: 'application/json', body: { queued: 1, id: 'm1' } });
+    expect(sent()).toEqual({
+      status: 202,
+      type: 'application/json',
+      body: { queued: 1, id: 'm1' },
+    });
   });
 
   it('a body that is not an object gets no field rather than a reshaped body', () => {

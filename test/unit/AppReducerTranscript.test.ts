@@ -36,11 +36,20 @@ describe('webview App reducer — transcript rows', () => {
   describe('tool rows', () => {
     it('stores the announce detail as the target and links live tool and diff rows', () => {
       let state = appModule.reducer(appModule.initialState, {
-        type: 'TOOL_ACTIVITY', toolName: 'edit_file', toolCallId: 'call-a', detail: 'a.ts', convId: 'tab-1',
+        type: 'TOOL_ACTIVITY',
+        toolName: 'edit_file',
+        toolCallId: 'call-a',
+        detail: 'a.ts',
+        convId: 'tab-1',
       });
       state = appModule.reducer(state, {
-        type: 'FILE_DIFF', toolCallId: 'call-a', filePath: 'src/a.ts', hunks: null,
-        isNew: false, isDeleted: false, convId: 'tab-1',
+        type: 'FILE_DIFF',
+        toolCallId: 'call-a',
+        filePath: 'src/a.ts',
+        hunks: null,
+        isNew: false,
+        isDeleted: false,
+        convId: 'tab-1',
       });
       expect(state.messagesById['tab-1']).toMatchObject([
         { role: 'tool', toolCallId: 'call-a', toolTarget: 'a.ts' },
@@ -136,7 +145,11 @@ describe('webview App reducer — transcript rows', () => {
       text: 'also check the jobs',
       convId: 'tab-1',
     });
-    const next = appModule.reducer(told, { type: 'TOKEN', text: 'Checking jobs.', convId: 'tab-1' });
+    const next = appModule.reducer(told, {
+      type: 'TOKEN',
+      text: 'Checking jobs.',
+      convId: 'tab-1',
+    });
 
     expect(next.messagesById['tab-1']).toMatchObject([
       { role: 'assistant', content: 'Reading files.' },
@@ -276,10 +289,18 @@ describe('webview App reducer — transcript rows', () => {
         convId: 'tab-1',
         stats,
       });
-      state = appModule.reducer(state, { type: 'CHECKPOINT_READY', convId: 'tab-2', stats: NO_STATS });
+      state = appModule.reducer(state, {
+        type: 'CHECKPOINT_READY',
+        convId: 'tab-2',
+        stats: NO_STATS,
+      });
 
-      expect(appModule.selectCheckpointStats({ ...state, activeConversationId: 'tab-1' })).toEqual(stats);
-      expect(appModule.selectCheckpointStats({ ...state, activeConversationId: 'tab-2' })).toEqual(NO_STATS);
+      expect(appModule.selectCheckpointStats({ ...state, activeConversationId: 'tab-1' })).toEqual(
+        stats,
+      );
+      expect(appModule.selectCheckpointStats({ ...state, activeConversationId: 'tab-2' })).toEqual(
+        NO_STATS,
+      );
     });
 
     function pendingIn(state: AppModule['initialState'], convId: string): boolean {
@@ -320,7 +341,11 @@ describe('webview App reducer — transcript rows', () => {
         convId: 'tab-1',
         stats: NO_STATS,
       });
-      state = appModule.reducer(state, { type: 'CHECKPOINT_READY', convId: 'tab-2', stats: NO_STATS });
+      state = appModule.reducer(state, {
+        type: 'CHECKPOINT_READY',
+        convId: 'tab-2',
+        stats: NO_STATS,
+      });
       state = appModule.reducer(state, { type: 'CHECKPOINT_DISMISSED', convId: 'tab-1' });
 
       expect(pendingIn(state, 'tab-1')).toBe(false);
@@ -348,7 +373,11 @@ describe('webview App reducer — transcript rows', () => {
         convId: 'tab-1',
         stats: NO_STATS,
       });
-      state = appModule.reducer(state, { type: 'CHECKPOINT_READY', convId: 'tab-2', stats: NO_STATS });
+      state = appModule.reducer(state, {
+        type: 'CHECKPOINT_READY',
+        convId: 'tab-2',
+        stats: NO_STATS,
+      });
       const synced = appModule.reducer(state, {
         type: 'SESSION_SYNC',
         activeId: 'tab-1',

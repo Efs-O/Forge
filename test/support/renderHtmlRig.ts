@@ -74,7 +74,9 @@ export function rigDeps(options: RigOptions) {
           }),
       notifications,
       now: () => new Date('2026-10-03T12:34:56.789Z'),
-      ...(options.renderTimeoutMs === undefined ? {} : { renderTimeoutMs: options.renderTimeoutMs }),
+      ...(options.renderTimeoutMs === undefined
+        ? {}
+        : { renderTimeoutMs: options.renderTimeoutMs }),
     },
   };
 }

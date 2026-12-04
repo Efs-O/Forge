@@ -114,17 +114,23 @@ describe('IndexManager file freshness', () => {
     vi.spyOn(internals, 'loadIndex').mockResolvedValue(null);
     vi.spyOn(EmbeddingClient.prototype, 'embedQuery').mockResolvedValue([1]);
     embedDocuments = vi.spyOn(EmbeddingClient.prototype, 'embedDocuments').mockResolvedValue([[1]]);
-    buildSeeds = vi.spyOn(chunking, 'buildChunkSeeds').mockImplementation(async (document, relPath) => [{
-      id: relPath,
-      path: relPath,
-      languageId: 'typescript',
-      startLine: 1,
-      endLine: 1,
-      hash: 'hash',
-      text: document.lineAt(0).text,
-    }]);
+    buildSeeds = vi
+      .spyOn(chunking, 'buildChunkSeeds')
+      .mockImplementation(async (document, relPath) => [
+        {
+          id: relPath,
+          path: relPath,
+          languageId: 'typescript',
+          startLine: 1,
+          endLine: 1,
+          hash: 'hash',
+          text: document.lineAt(0).text,
+        },
+      ]);
     vi.spyOn(vscode.workspace, 'findFiles').mockImplementation(async (glob) => {
-      const requested = String(glob).includes('scope') ? files.filter((file) => file.startsWith('scope/')) : files;
+      const requested = String(glob).includes('scope')
+        ? files.filter((file) => file.startsWith('scope/'))
+        : files;
       return requested.map((relPath) => vscode.Uri.file(path.join(root, relPath)));
     });
   });
@@ -146,12 +152,21 @@ describe('IndexManager file freshness', () => {
 
     expect(hits[0]?.path).toBe('scope/new.ts');
     expect(embedDocuments).toHaveBeenCalledTimes(1);
-    expect(buildSeeds).toHaveBeenCalledWith(expect.anything(), 'scope/new.ts', expect.any(Number), expect.anything(), expect.anything());
+    expect(buildSeeds).toHaveBeenCalledWith(
+      expect.anything(),
+      'scope/new.ts',
+      expect.any(Number),
+      expect.anything(),
+      expect.anything(),
+    );
   });
 
   it('skips PDF-like files whose first 8000 bytes contain a NUL', async () => {
     const index = manager();
-    await fs.writeFile(path.join(root, 'report.pdf'), Buffer.from('%PDF-1.4\nstream\n\0binary data'));
+    await fs.writeFile(
+      path.join(root, 'report.pdf'),
+      Buffer.from('%PDF-1.4\nstream\n\0binary data'),
+    );
     files.push('report.pdf');
 
     await index.reindex();
@@ -224,7 +239,10 @@ describe('IndexManager file freshness', () => {
   it('rebuilds a version-5 index stored on disk', async () => {
     const index = manager();
     await fs.mkdir(path.join(root, '.forge'), { recursive: true });
-    await fs.writeFile(path.join(root, '.forge/embeddings.index.json'), JSON.stringify({ version: 5 }));
+    await fs.writeFile(
+      path.join(root, '.forge/embeddings.index.json'),
+      JSON.stringify({ version: 5 }),
+    );
     const load = vi.mocked(internals.loadIndex);
     load.mockRestore();
     const build = vi.spyOn(internals, 'buildChunksForPaths').mockResolvedValue([]);

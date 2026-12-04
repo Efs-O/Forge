@@ -7,10 +7,7 @@
  * into `policy.yaml` by hand — cannot be shown as a sentence nobody agreed to.
  */
 import { describe, expect, it } from 'vitest';
-import {
-  describeApprovalKey,
-  describeApprovalKeys,
-} from '../../src/approval/approvalKeyWords';
+import { describeApprovalKey, describeApprovalKeys } from '../../src/approval/approvalKeyWords';
 
 describe('describeApprovalKey', () => {
   it.each([
@@ -40,7 +37,15 @@ describe('describeApprovalKey', () => {
   });
 
   it('prints a key that names nothing itself, so no line has a blank in it', () => {
-    for (const key of ['net:', 'net:prog:', 'write:', 'rdelete:', 'tool:', 'delegate:', 'job-delete:']) {
+    for (const key of [
+      'net:',
+      'net:prog:',
+      'write:',
+      'rdelete:',
+      'tool:',
+      'delegate:',
+      'job-delete:',
+    ]) {
       expect(describeApprovalKey(key)).toBe(key);
     }
   });

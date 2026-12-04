@@ -26,7 +26,10 @@ vi.mock('../../src/tools/renderHtml/previewFetch', () => ({
 }));
 
 import { isPreviewRequestAllowed } from '../../src/tools/renderHtml/previewRenderer';
-import { clearConversationHostApprovals, markHostApproved } from '../../src/tools/fetchHostApprovals';
+import {
+  clearConversationHostApprovals,
+  markHostApproved,
+} from '../../src/tools/fetchHostApprovals';
 import { PREVIEW_LAUNCH_ARGS } from '../../src/tools/renderHtml/renderBrowser';
 import { makeRenderHtmlToImageTool } from '../../src/tools/renderHtmlToImageTool';
 import type { MultimodalToolResult } from '../../src/tools/ToolRegistry';

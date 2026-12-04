@@ -13,7 +13,10 @@ import {
 } from '../../src/agent/ToolCallingLoop';
 import { ToolCallTruncatedError } from '../../src/llm/ToolCallTruncatedError';
 import { runCompaction, type CompactionDeps } from '../../src/sidebar/compaction/CompactionService';
-import { compactMidTurn, MID_TURN_RESUME_NUDGE } from '../../src/sidebar/compaction/midTurnCompaction';
+import {
+  compactMidTurn,
+  MID_TURN_RESUME_NUDGE,
+} from '../../src/sidebar/compaction/midTurnCompaction';
 import { prepareToolResultContext } from '../../src/agent/toolResultContext';
 import type { ForgeConfig } from '../../src/config/types';
 import type { ConversationRuntime } from '../../src/sidebar/conversation/sessionTypes';
@@ -83,7 +86,9 @@ describe('tool loop mid-turn compaction', () => {
       messages.push({ role: 'user', content: 'compacted-marker', internal: true });
       return true;
     });
-    const result = await runToolCallingLoop(runOptions(messages, { compactMidTurn: compact }) as never);
+    const result = await runToolCallingLoop(
+      runOptions(messages, { compactMidTurn: compact }) as never,
+    );
     expect(result.finalText).toBe('done');
     expect(requests).toEqual([false, false]);
   });
@@ -125,7 +130,9 @@ describe('tool loop mid-turn compaction', () => {
     );
     await expect(
       runToolCallingLoop(
-        runOptions([{ role: 'user', content: 'go' }], { compactMidTurn: async () => false }) as never,
+        runOptions([{ role: 'user', content: 'go' }], {
+          compactMidTurn: async () => false,
+        }) as never,
       ),
     ).rejects.toThrow(CONTEXT_EXHAUSTED_MESSAGE);
   });
@@ -278,15 +285,11 @@ describe('compactMidTurn policy', () => {
     });
 
     const below = make(298_462, 400_000);
-    await expect(
-      compactMidTurn(below.deps, conv(), request(300_000)),
-    ).resolves.toBe(false);
+    await expect(compactMidTurn(below.deps, conv(), request(300_000))).resolves.toBe(false);
     expect(below.compact).not.toHaveBeenCalled();
 
     const above = make(298_462, 400_000);
-    await expect(
-      compactMidTurn(above.deps, conv(), request(345_000)),
-    ).resolves.toBe(true);
+    await expect(compactMidTurn(above.deps, conv(), request(345_000))).resolves.toBe(true);
     expect(above.compact).toHaveBeenCalledWith('c1', 345_000);
 
     const fallback = make(298_462, 400_000);

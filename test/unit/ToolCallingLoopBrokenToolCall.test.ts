@@ -45,7 +45,12 @@ function runOptions(messages: ChatMessage[]) {
     getToolDefinitions: () => [{ type: 'function', function: { name: 'read_file' } }] as never,
     dispatchToolCalls: async (calls: ToolCall[], msgs: ChatMessage[]) => {
       for (const c of calls) {
-        msgs.push({ role: 'tool', content: 'file contents', tool_call_id: c.id, name: 'read_file' });
+        msgs.push({
+          role: 'tool',
+          content: 'file contents',
+          tool_call_id: c.id,
+          name: 'read_file',
+        });
       }
     },
     signal: new AbortController().signal,
@@ -79,9 +84,9 @@ describe('isBrokenToolCallAnswer', () => {
   it('flags an answer that is only tool-call markup', () => {
     expect(isBrokenToolCallAnswer(BROKEN_ANSWER)).toBe(true);
     expect(isBrokenToolCallAnswer('<function=edit_file>\n<parameter=path>a.ts')).toBe(true);
-    expect(isBrokenToolCallAnswer('Now I will edit it.\n<tool_call>\n{"name": }\n</tool_call>')).toBe(
-      true,
-    );
+    expect(
+      isBrokenToolCallAnswer('Now I will edit it.\n<tool_call>\n{"name": }\n</tool_call>'),
+    ).toBe(true);
   });
 
   it('leaves an answer that merely mentions the markup alone', () => {
@@ -111,9 +116,9 @@ describe('nudgeBrokenToolCall', () => {
 
   it('sends nothing for an ordinary final answer', () => {
     const messages: ChatMessage[] = [{ role: 'user', content: 'go' }];
-    expect(nudgeBrokenToolCall(messages, 'Done. The parser now handles </function> correctly.')).toBe(
-      false,
-    );
+    expect(
+      nudgeBrokenToolCall(messages, 'Done. The parser now handles </function> correctly.'),
+    ).toBe(false);
     expect(messages).toHaveLength(1);
   });
 
@@ -172,7 +177,9 @@ describe('ToolCallingLoop broken tool-call markup', () => {
     const result = await runToolCallingLoop(runOptions(messages) as never);
 
     expect(streamModelChatCompletion).toHaveBeenCalledTimes(2);
-    expect(messages.filter((message) => message.content === BROKEN_TOOL_CALL_NUDGE)).toHaveLength(1);
+    expect(messages.filter((message) => message.content === BROKEN_TOOL_CALL_NUDGE)).toHaveLength(
+      1,
+    );
     expect(result.finalText).toBe(SECOND_BROKEN);
   });
 
@@ -183,7 +190,9 @@ describe('ToolCallingLoop broken tool-call markup', () => {
     const result = await runToolCallingLoop(runOptions(messages) as never);
 
     expect(streamModelChatCompletion).toHaveBeenCalledTimes(4);
-    expect(messages.filter((message) => message.content === BROKEN_TOOL_CALL_NUDGE)).toHaveLength(2);
+    expect(messages.filter((message) => message.content === BROKEN_TOOL_CALL_NUDGE)).toHaveLength(
+      2,
+    );
     expect(result.finalText).toBe('done');
   });
 });

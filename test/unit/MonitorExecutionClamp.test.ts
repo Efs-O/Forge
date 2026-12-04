@@ -68,9 +68,11 @@ describe('execution watch wait limit', () => {
  */
 describe('execution advertised text', () => {
   const execution = makeExecutionTool().definition.function;
-  const properties = (execution.parameters as {
-    properties: Record<string, { description?: string }>;
-  }).properties;
+  const properties = (
+    execution.parameters as {
+      properties: Record<string, { description?: string }>;
+    }
+  ).properties;
 
   it('names the arguments to send back, not the result fields it returns', () => {
     expect(execution.description).toBe(

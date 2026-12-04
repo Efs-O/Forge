@@ -18,7 +18,8 @@ describe('open session panel order', () => {
     expect(withNewTab.map((item) => item.id)).toEqual(['later', 'first', 'second']);
 
     const nextSnapshot = withNewTab.map((item) => item.id);
-    expect(orderOpenItems([{ id: 'later' }, { id: 'first' }], nextSnapshot).map((item) => item.id))
-      .toEqual(['later', 'first']);
+    expect(
+      orderOpenItems([{ id: 'later' }, { id: 'first' }], nextSnapshot).map((item) => item.id),
+    ).toEqual(['later', 'first']);
   });
 });

@@ -49,9 +49,10 @@ const CAPABILITIES = {
 };
 
 /** A relay that answers `GET /v1/media/capabilities` the way the desktop does. */
-async function startRelay(
-  answer: { status?: number; body?: unknown },
-): Promise<{ origin: string; requests: string[]; close(): Promise<void> }> {
+async function startRelay(answer: {
+  status?: number;
+  body?: unknown;
+}): Promise<{ origin: string; requests: string[]; close(): Promise<void> }> {
   const requests: string[] = [];
   const server = http.createServer((req, res) => {
     const route = `${req.method} ${(req.url ?? '/').split('?')[0]}`;
@@ -85,7 +86,7 @@ const LAPTOP_CONFIG = {
 } as unknown as ForgeConfig;
 
 describe('the media half of Connect to my desktop', () => {
-  it('the group this module writes is the one the schema\'s error names', () => {
+  it("the group this module writes is the one the schema's error names", () => {
     // Two spellings of one name, so the config the laptop reads and the config
     // Connect writes cannot drift apart: the schema's error text and the
     // `advertise` predicate both read this one.
@@ -147,7 +148,9 @@ describe('the media half of Connect to my desktop', () => {
     relay = await startRelay({ body: { ...CAPABILITIES, tools: [] } });
     const probe = await probeRemoteMedia(fetch, relay.origin);
     expect(probe.capabilities).toBeUndefined();
-    expect(probe.note).toBe(`${REMOTE_MEDIA_OFF_MESSAGE} It refuses ltx25 (its configured path is relative).`);
+    expect(probe.note).toBe(
+      `${REMOTE_MEDIA_OFF_MESSAGE} It refuses ltx25 (its configured path is relative).`,
+    );
   });
 
   it('a desktop that never answers the route is not called a desktop with no media', async () => {
@@ -162,10 +165,7 @@ describe('the media half of Connect to my desktop', () => {
     relay = await startRelay({});
     const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-connect-media-'));
     const configPath = path.join(directory, 'config.yaml');
-    fs.writeFileSync(
-      configPath,
-      'active_model: strata-iq3s\nllama_server: {}\nmodels: []\n',
-    );
+    fs.writeFileSync(configPath, 'active_model: strata-iq3s\nllama_server: {}\nmodels: []\n');
     try {
       const probe = await probeRemoteMedia(fetch, relay.origin);
       const plan = planConnect(
@@ -185,7 +185,9 @@ describe('the media half of Connect to my desktop', () => {
       expect(text).not.toMatch(/(^|[^A-Za-z0-9])[A-Za-z]:[\\/]/m);
       expect(text).not.toMatch(/api_key/i);
       // And what it wrote is a config this laptop's own loader accepts.
-      const parsed = ForgeConfigSchema.parse(YAML.parse(text)) as { remote_media?: { enabled: boolean } };
+      const parsed = ForgeConfigSchema.parse(YAML.parse(text)) as {
+        remote_media?: { enabled: boolean };
+      };
       expect(parsed.remote_media).toEqual({ enabled: true });
     } finally {
       fs.rmSync(directory, { recursive: true, force: true });
@@ -216,7 +218,9 @@ describe('the media half of Connect to my desktop', () => {
     const probe = await probeRemoteMedia(fetch, relay.origin);
     const existing = {
       ...LAPTOP_CONFIG,
-      groups: { [RELAY_GROUPS.openai]: { provider: 'openai-compatible', endpoint: 'http://100.64.0.1:9' } },
+      groups: {
+        [RELAY_GROUPS.openai]: { provider: 'openai-compatible', endpoint: 'http://100.64.0.1:9' },
+      },
     } as ForgeConfig;
     const plan = emptyPlan();
     mediaConnectAdditions(plan, probe, relay.origin, existing);

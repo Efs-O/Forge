@@ -122,7 +122,8 @@ function harness(options: HarnessOptions = {}) {
     })),
   }));
   const tool = makeImageSearchTool({
-    getConfig: () => ({ image_search: config({ thumbnails: options.thumbnails ?? 4 }) }) as ForgeConfig,
+    getConfig: () =>
+      ({ image_search: config({ thumbnails: options.thumbnails ?? 4 }) }) as ForgeConfig,
     secrets: { get: async () => 'serp-key' } as unknown as vscode.SecretStorage,
     ...(service ? { notifications: service } : {}),
     searchLens: search,
@@ -158,9 +159,7 @@ describe('image_search thumbnail delivery budget', () => {
     const result = String(await h.run());
     expect(h.remaining()).toBe(FILE_DELIVERY_TURN_LIMIT - 4);
     expect(h.sinkCalls()).toBe(4);
-    expect(h.captions()[0]).toBe(
-      '🔎 1/4 Title 1 — source1.example\nhttps://example.com/page/1',
-    );
+    expect(h.captions()[0]).toBe('🔎 1/4 Title 1 — source1.example\nhttps://example.com/page/1');
     expect(h.captions()[3]).toContain('🔎 4/4 Title 4');
     expect(h.delivered[0]).toMatchObject({ conversationId: 'c1' });
     expect(result).toContain('Sent 4 thumbnail(s) to 1 remote chat(s).');

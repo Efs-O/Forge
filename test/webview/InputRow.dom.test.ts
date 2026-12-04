@@ -287,8 +287,7 @@ describe('prompt lane', () => {
     const setValue = Object.getOwnPropertyDescriptor(
       Object.getPrototypeOf(textarea),
       'value',
-    )!
-      .set!;
+    )!.set!;
     act(() => {
       setValue.call(textarea, 'unfinished work');
       textarea.dispatchEvent(new Event('input', { bubbles: true }));
@@ -310,8 +309,7 @@ describe('prompt lane', () => {
     const setValue = Object.getOwnPropertyDescriptor(
       Object.getPrototypeOf(textarea),
       'value',
-    )!
-      .set!;
+    )!.set!;
     act(() => {
       setValue.call(textarea, 'draft remains while open');
       textarea.dispatchEvent(new Event('input', { bubbles: true }));

@@ -161,11 +161,7 @@ describe('sessions panel dismissal', () => {
 });
 
 describe('sessions panel — jobs section', () => {
-  const jobMeta = (
-    id: string,
-    name: string,
-    over: Partial<JobPanelMeta> = {},
-  ): JobPanelMeta => ({
+  const jobMeta = (id: string, name: string, over: Partial<JobPanelMeta> = {}): JobPanelMeta => ({
     id,
     name,
     schedule: 'daily at 08:20',

@@ -6,7 +6,9 @@ import * as vscode from 'vscode';
 import { runInitForgeCommand } from '../../src/sidebar/initForgeCommand';
 import type { SlashCommandDeps } from '../../src/sidebar/SlashCommandHandler';
 
-const workspace = vi.hoisted(() => ({ folders: undefined as { uri: { fsPath: string } }[] | undefined }));
+const workspace = vi.hoisted(() => ({
+  folders: undefined as { uri: { fsPath: string } }[] | undefined,
+}));
 
 vi.mock('vscode', () => ({
   workspace: {

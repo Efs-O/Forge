@@ -16,7 +16,10 @@ const WRITER_CONFLICT =
 const SESSION = '01a1b28d-10ee-7421-946f-55d392bf385a';
 
 it('does not launch a CLI when Stop arrives during executable resolution', async () => {
-  const run = vi.fn<CliAgentDriver['run']>(async () => ({ status: 'completed' as const, finalText: 'ok' }));
+  const run = vi.fn<CliAgentDriver['run']>(async () => ({
+    status: 'completed' as const,
+    finalText: 'ok',
+  }));
   const controller = new AbortController();
   const pending = runtimeWith(run).runHeadless({
     agent: 'codex',
@@ -35,7 +38,10 @@ it('does not launch a CLI when Stop arrives during executable resolution', async
 });
 
 it('forwards explicit model and effort to a fresh driver run without resuming a link', async () => {
-  const run = vi.fn<CliAgentDriver['run']>(async () => ({ status: 'completed' as const, finalText: 'ok' }));
+  const run = vi.fn<CliAgentDriver['run']>(async () => ({
+    status: 'completed' as const,
+    finalText: 'ok',
+  }));
   await runtimeWith(run).runHeadless({
     agent: 'codex',
     link: link('codex'),

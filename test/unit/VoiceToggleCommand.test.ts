@@ -130,9 +130,11 @@ describe('/voice command', () => {
     await expect(handleRemoteCommand(textEvent('/voice'), ctx, 'v-bare')).resolves.toEqual({
       kind: 'handled',
     });
-    await expect(handleRemoteCommand(textEvent('/voice status'), ctx, 'v-status')).resolves.toEqual({
-      kind: 'handled',
-    });
+    await expect(handleRemoteCommand(textEvent('/voice status'), ctx, 'v-status')).resolves.toEqual(
+      {
+        kind: 'handled',
+      },
+    );
     expect(state.setCalls).toEqual([]);
     expect(channel.sent.at(-1)?.text).toContain('spoken replies ON');
   });
@@ -160,12 +162,12 @@ describe('/voice command', () => {
     const channel = new FakeRemoteChannel();
     const ctx = commandContext(channel, store);
 
-    await expect(
-      handleRemoteCommand(textEvent('/voice on'), ctx, 'v-none'),
-    ).resolves.toMatchObject({
-      kind: 'rejected',
-      reason: 'spoken replies are not available in this window',
-    });
+    await expect(handleRemoteCommand(textEvent('/voice on'), ctx, 'v-none')).resolves.toMatchObject(
+      {
+        kind: 'rejected',
+        reason: 'spoken replies are not available in this window',
+      },
+    );
   });
 
   it('surfaces a set() failure as a rejected disposition', async () => {
@@ -178,11 +180,11 @@ describe('/voice command', () => {
       },
     });
 
-    await expect(
-      handleRemoteCommand(textEvent('/voice on'), ctx, 'v-fail'),
-    ).resolves.toMatchObject({
-      kind: 'rejected',
-      reason: 'could not update voice setting: disk full',
-    });
+    await expect(handleRemoteCommand(textEvent('/voice on'), ctx, 'v-fail')).resolves.toMatchObject(
+      {
+        kind: 'rejected',
+        reason: 'could not update voice setting: disk full',
+      },
+    );
   });
 });

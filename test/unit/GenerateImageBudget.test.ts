@@ -5,7 +5,10 @@ import * as path from 'path';
 import * as vscode from 'vscode';
 import type { ForgeConfig, ImageGenerationConfig } from '../../src/config/types';
 import type { SdServerBackend } from '../../src/backend/SdServerBackend';
-import { UserNotificationService, FILE_DELIVERY_TURN_LIMIT } from '../../src/sidebar/UserNotificationService';
+import {
+  UserNotificationService,
+  FILE_DELIVERY_TURN_LIMIT,
+} from '../../src/sidebar/UserNotificationService';
 import { makeGenerateImageTool } from '../../src/tools/imageGeneration/generateImageTool';
 import type { SdcppImageRequest } from '../../src/tools/imageGeneration/sdcppImageBackend';
 
@@ -78,10 +81,7 @@ async function spendFileBudget(service: UserNotificationService): Promise<void> 
   }
 }
 
-function cloudTool(
-  service: UserNotificationService,
-  config: ImageGenerationConfig,
-) {
+function cloudTool(service: UserNotificationService, config: ImageGenerationConfig) {
   return makeGenerateImageTool({
     getConfig: () => ({ image_generation: config }) as unknown as ForgeConfig,
     secrets: undefined,
@@ -204,6 +204,8 @@ describe('generate_image shared delivery budget', () => {
 
     expect(generateLocal).toHaveBeenCalledOnce();
     expect(result).toContain('Saved to generated/20261003-000000-cold-local.png, not sent');
-    expect(fs.existsSync(path.join(root, 'generated', '20261003-000000-cold-local.png'))).toBe(true);
+    expect(fs.existsSync(path.join(root, 'generated', '20261003-000000-cold-local.png'))).toBe(
+      true,
+    );
   });
 });

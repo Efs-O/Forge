@@ -4,10 +4,7 @@ import * as path from 'path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { defaultState, JobStore } from '../../src/jobs/JobStore';
 import { JobSchema, JobStateSchema, type Job, type JobFile } from '../../src/jobs/jobSchema';
-import {
-  buildJobsPanelSnapshot,
-  JOB_DETAIL_MAX_CHARS,
-} from '../../src/jobs/jobPanelSnapshot';
+import { buildJobsPanelSnapshot, JOB_DETAIL_MAX_CHARS } from '../../src/jobs/jobPanelSnapshot';
 
 let root: string;
 let store: JobStore;

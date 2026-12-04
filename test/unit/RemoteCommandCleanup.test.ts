@@ -231,7 +231,10 @@ describe('RemoteController command auto-cleanup', () => {
     });
     try {
       await bound.controller['store'].setBinding({
-        channel: 'fake', chatId: 'chat', workspaceId: 'workspace', conversationId: 'c1',
+        channel: 'fake',
+        chatId: 'chat',
+        workspaceId: 'workspace',
+        conversationId: 'c1',
       });
       expect(await bound.controller.handle(textEvent('/tell codex hi'))).toMatchObject({
         kind: 'accepted',
@@ -573,9 +576,10 @@ describe('CommandCleanupScheduler.trackReplies', () => {
 describe('CommandCleanupScheduler.armEphemeral', () => {
   // Host-activity messages (a model unloaded) are deleted on the same live
   // delay as command replies, keyed separately so the two paths never collide.
-  function makeScheduler(
-    replyDelaySeconds: () => number,
-  ): { channel: FakeRemoteChannel; scheduler: CommandCleanupScheduler } {
+  function makeScheduler(replyDelaySeconds: () => number): {
+    channel: FakeRemoteChannel;
+    scheduler: CommandCleanupScheduler;
+  } {
     const channel = new FakeRemoteChannel();
     const scheduler = new CommandCleanupScheduler({
       channel,
@@ -697,11 +701,7 @@ describe('CommandCleanupScheduler.armAfter', () => {
 describe('RemoteController.armEphemeralMessage', () => {
   it('uses the fixed queued delay and the live transient delay', async () => {
     vi.useFakeTimers();
-    const { channel, controller } = await buildController(
-      0,
-      {},
-      { deleteCommandRepliesAfter: 5 },
-    );
+    const { channel, controller } = await buildController(0, {}, { deleteCommandRepliesAfter: 5 });
     try {
       controller.armEphemeralMessage('chat', ['queued'], 'queued');
       controller.armEphemeralMessage('chat', ['transient'], 'transient');

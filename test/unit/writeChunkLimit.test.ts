@@ -27,8 +27,12 @@ describe('writeChunkLimit', () => {
   it('keeps 6000 when the window is unknown or compaction does not bound it', () => {
     const cloud = { name: 'cloud' } as unknown as ModelConfig;
     expect(writeChunkLimit(cloud, undefined, compact, 'openai')).toBe(MAX_SINGLE_WRITE_CHARS);
-    expect(writeChunkLimit(strata, undefined, undefined, 'openai-compatible')).toBe(MAX_SINGLE_WRITE_CHARS);
-    expect(writeChunkLimit(strata, undefined, { enabled: false }, 'openai-compatible')).toBe(MAX_SINGLE_WRITE_CHARS);
+    expect(writeChunkLimit(strata, undefined, undefined, 'openai-compatible')).toBe(
+      MAX_SINGLE_WRITE_CHARS,
+    );
+    expect(writeChunkLimit(strata, undefined, { enabled: false }, 'openai-compatible')).toBe(
+      MAX_SINGLE_WRITE_CHARS,
+    );
   });
 
   it('is capped by the model output limit and spends its reasoning budget', () => {
@@ -39,7 +43,9 @@ describe('writeChunkLimit', () => {
       ...capped,
       extra_llama_server_args: ['--reasoning-budget', '10000'],
     } as ModelConfig;
-    expect(writeChunkLimit(budgeted, undefined, compact, 'openai-compatible')).toBe(MAX_SINGLE_WRITE_CHARS);
+    expect(writeChunkLimit(budgeted, undefined, compact, 'openai-compatible')).toBe(
+      MAX_SINGLE_WRITE_CHARS,
+    );
   });
 });
 

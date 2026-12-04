@@ -484,10 +484,7 @@ describe('generate_music: replicate copies the analysis, it does not paraphrase'
     const started: StartedStage[] = [];
     const { handler, finish, waitForStages } = toolFor(media, started, []);
     const source = await writeFileFixture(path.join(root, 'instrumental.mp3'), 'fake mp3 bytes');
-    await handler(
-      { lyrics: 'none', replicate: true, source_audio_path: source },
-      TOOL_CONTEXT,
-    );
+    await handler({ lyrics: 'none', replicate: true, source_audio_path: source }, TOOL_CONTEXT);
     const runDir = await runDirOf(started, 0);
     const rawText =
       '  A soft piano motif carries the first verse.\n' +
@@ -513,9 +510,9 @@ describe('generate_music: replicate copies the analysis, it does not paraphrase'
     expect(reports).toContain(
       'Stable Audio 3 has no hard prompt length limit; the caption was not trimmed.',
     );
-    expect(reports.some((report) => report.includes('A breathy singer sings “stay close to me.”'))).toBe(
-      true,
-    );
+    expect(
+      reports.some((report) => report.includes('A breathy singer sings “stay close to me.”')),
+    ).toBe(true);
     await writeFileFixture(
       path.join(runDir, 'manifest.json'),
       JSON.stringify({

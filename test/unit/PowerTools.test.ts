@@ -26,7 +26,7 @@ const HEALTHY: WakeInfo = {
   availableStates: ['Standby (S3)', 'Hibernate'],
   armedWake: null,
   wakeTimersAllowed: true,
-    scheduledWakes: [],
+  scheduledWakes: [],
 };
 
 interface FakePower {

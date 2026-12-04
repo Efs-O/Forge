@@ -3,7 +3,17 @@ import * as fs from 'fs';
 import * as http from 'http';
 import * as os from 'os';
 import * as path from 'path';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, inject, it, vi } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  inject,
+  it,
+  vi,
+} from 'vitest';
 import {
   busPaths,
   clearExchange,
@@ -232,11 +242,17 @@ describe('endpoint.json', () => {
     routes = current;
     const identity = 'kind=codex&sessionId=00000000-0000-4000-8000-000000000071&cwd=%2Frepo';
     try {
-      for (const [field, route] of [['since_seq', 'read'], ['after', 'wait-poll']] as const) {
+      for (const [field, route] of [
+        ['since_seq', 'read'],
+        ['after', 'wait-poll'],
+      ] as const) {
         for (const value of ['-1', '1.5', 'nope']) {
-          const response = await fetch(`${base}/agent/board/${route}?${identity}&${field}=${value}`, {
-            headers: { Authorization: `Bearer ${TOKEN}` },
-          });
+          const response = await fetch(
+            `${base}/agent/board/${route}?${identity}&${field}=${value}`,
+            {
+              headers: { Authorization: `Bearer ${TOKEN}` },
+            },
+          );
           expect(response.status).toBe(400);
         }
         const empty = await fetch(`${base}/agent/board/${route}?${identity}&${field}=`, {
@@ -583,9 +599,12 @@ describe('routes', () => {
 
     it('lets a sender that gave up mid-wait go, and keeps its own answer intact', async () => {
       let settle: ((receipt: unknown) => void) | undefined;
-      receiptRoutes((options) => {
-        settle = (options as { onAdmission?: (receipt: unknown) => void })?.onAdmission;
-      }, { admissionWaitMs: 5_000 });
+      receiptRoutes(
+        (options) => {
+          settle = (options as { onAdmission?: (receipt: unknown) => void })?.onAdmission;
+        },
+        { admissionWaitMs: 5_000 },
+      );
       const controller = new AbortController();
       const abandoned = fetch(
         `${base}/agent/message?from=peer%20Sender&conversation_id=receiver-chat` +
@@ -829,7 +848,6 @@ describe('routes', () => {
     expect(opened).toBe(0);
     expect(accepted).toEqual([]);
   });
-
 
   it('turns a message into a labelled prompt (text or JSON)', async () => {
     const plain = await post('/agent/message?from=forge-dd', 'hello');
@@ -1209,10 +1227,7 @@ describe('routes', () => {
       '&job_name=',
       `&job_name=${'x'.repeat(201)}`,
     ]) {
-      const response = await post(
-        `/agent/message?from=codex&unattended=true${query}`,
-        'audit',
-      );
+      const response = await post(`/agent/message?from=codex&unattended=true${query}`, 'audit');
       expect(response.status).toBe(400);
     }
     expect(accepted).toEqual([]);
@@ -1358,7 +1373,8 @@ describe('POST /agent/stop', () => {
         return {
           ok: false as const,
           status: 404 as const,
-          error: 'Forge chat "closed" is not open in this window. If it is open in another Forge window, send from a session linked there.',
+          error:
+            'Forge chat "closed" is not open in this window. If it is open in another Forge window, send from a session linked there.',
         };
       if (conversationId === 'exchange-1')
         return {
@@ -1401,7 +1417,9 @@ describe('POST /agent/reload', () => {
   function install(
     prepareReload: NonNullable<ConstructorParameters<typeof AgentRoutes>[0]['prepareReload']>,
     reloadWindow: NonNullable<ConstructorParameters<typeof AgentRoutes>[0]['reloadWindow']>,
-    rememberClaudeReopen?: NonNullable<ConstructorParameters<typeof AgentRoutes>[0]['rememberClaudeReopen']>,
+    rememberClaudeReopen?: NonNullable<
+      ConstructorParameters<typeof AgentRoutes>[0]['rememberClaudeReopen']
+    >,
   ): void {
     routes.dispose();
     routes = new AgentRoutes({
@@ -1428,7 +1446,10 @@ describe('POST /agent/reload', () => {
   }
 
   it('reloads an idle window after returning the success text', async () => {
-    const prepareReload = vi.fn(async () => ({ ok: true as const, workspaceFolderName: 'Qwen_fine_tuning' }));
+    const prepareReload = vi.fn(async () => ({
+      ok: true as const,
+      workspaceFolderName: 'Qwen_fine_tuning',
+    }));
     const reloadWindow = vi.fn(async () => undefined);
     install(prepareReload, reloadWindow);
 
@@ -1454,7 +1475,10 @@ describe('POST /agent/reload', () => {
 
   it('remembers a valid Claude id before reloading and returns the exact text', async () => {
     const calls: string[] = [];
-    const prepareReload = vi.fn(async () => ({ ok: true as const, workspaceFolderName: 'Qwen_fine_tuning' }));
+    const prepareReload = vi.fn(async () => ({
+      ok: true as const,
+      workspaceFolderName: 'Qwen_fine_tuning',
+    }));
     const rememberClaudeReopen = vi.fn(async (id: string) => {
       calls.push(`remember:${id}`);
     });
@@ -1473,7 +1497,10 @@ describe('POST /agent/reload', () => {
   });
 
   it('rejects a non-UUID Claude id with the exact error', async () => {
-    const prepareReload = vi.fn(async () => ({ ok: true as const, workspaceFolderName: 'Qwen_fine_tuning' }));
+    const prepareReload = vi.fn(async () => ({
+      ok: true as const,
+      workspaceFolderName: 'Qwen_fine_tuning',
+    }));
     const reloadWindow = vi.fn(async () => undefined);
     const rememberClaudeReopen = vi.fn(async () => undefined);
     install(prepareReload, reloadWindow, rememberClaudeReopen);
@@ -1489,7 +1516,10 @@ describe('POST /agent/reload', () => {
   });
 
   it('returns 500 and does not reload when the Claude id cannot be remembered', async () => {
-    const prepareReload = vi.fn(async () => ({ ok: true as const, workspaceFolderName: 'Qwen_fine_tuning' }));
+    const prepareReload = vi.fn(async () => ({
+      ok: true as const,
+      workspaceFolderName: 'Qwen_fine_tuning',
+    }));
     const reloadWindow = vi.fn(async () => undefined);
     const rememberClaudeReopen = vi.fn(async () => {
       throw new Error('workspace state unavailable');
@@ -1498,7 +1528,9 @@ describe('POST /agent/reload', () => {
 
     const response = await reload('chat-a', false, claudeSessionId);
     expect(response.status).toBe(500);
-    expect(response.body).toBe(`Could not remember Claude Code session ${claudeSessionId} for reload.\n`);
+    expect(response.body).toBe(
+      `Could not remember Claude Code session ${claudeSessionId} for reload.\n`,
+    );
     expect(reloadWindow).not.toHaveBeenCalled();
   });
 
@@ -1522,7 +1554,8 @@ describe('POST /agent/reload', () => {
     const prepareReload = vi.fn(async () => ({
       ok: false as const,
       status: 404,
-      error: 'Forge chat "missing" is not open in this window. If it is open in another Forge window, send from a session linked there.',
+      error:
+        'Forge chat "missing" is not open in this window. If it is open in another Forge window, send from a session linked there.',
     }));
     const reloadWindow = vi.fn(async () => undefined);
     install(prepareReload, reloadWindow);
@@ -1697,7 +1730,9 @@ describe.skipIf(!TEST_BASH)('forge.sh against the routes', () => {
     const textWindowId = '00000000-0000-4000-8000-000000000092';
     const oldWindow = http.createServer((_req, res) => {
       res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end('{"participants":[{"session":"old","attachment":"linked","activity":"idle","detail":"old"}]}');
+      res.end(
+        '{"participants":[{"session":"old","attachment":"linked","activity":"idle","detail":"old"}]}',
+      );
     });
     const textWindow = http.createServer((_req, res) => {
       res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
@@ -1980,128 +2015,125 @@ describe.skipIf(!TEST_BASH)('forge.sh against the routes', () => {
     );
   }, 30_000);
 
-  it(
-    'routes every read verb to the window holding the sender link, not the focused one',
-    async (ctx) => {
-      if (!usable) ctx.skip();
-      // Two windows: A holds this session's link, B is `endpoint.json` (the
-      // focused one). Every read verb used to read from B, so `status` answered
-      // for a window that never held the session — the live defect the owner
-      // reported with two windows open: `status claude` said `no chat holds a
-      // message from "claude"` while `say --to` reached the right chats.
-      routes.dispose();
-      const EP_ID = '00000000-0000-4000-8000-0000000000a1';
-      const calls: Record<'window-a' | 'window-b', string[]> = {
-        'window-a': [],
-        'window-b': [],
-      };
-      const readQueries: string[] = [];
-      const windows: http.Server[] = [];
-      const listenWindow = async (name: 'window-a' | 'window-b'): Promise<string> => {
-        const windowServer = http.createServer((req, res) => {
-          const route = new URL(req.url ?? '/', 'http://localhost').pathname;
-          calls[name].push(route);
-          if (route === '/agent/status' || route === '/agent/view')
-            readQueries.push(req.url ?? '');
-          if (route === '/agent/holds-link') {
-            res.end(JSON.stringify({ holdsLink: name === 'window-a', cwdMatch: 0 }));
-            return;
-          }
-          if (route === '/agent/status') {
-            res.end('State: idle\nQueued from you: 0\n');
-            return;
-          }
-          if (route === '/agent/view') {
-            res.end('the latest answer\n');
-            return;
-          }
-          if (route === '/agent/read-verdict') {
-            res.end('the full verdict\n');
-            return;
-          }
-          if (route === '/agent/ack-verdict') {
-            res.end('{"acknowledged":true}');
-            return;
-          }
-          if (route === '/agent/send-file') {
-            res.end('{"sent":true}');
-            return;
-          }
-          res.writeHead(404).end('{"error":"not found"}');
-        });
-        const port = await listenLoopback(windowServer);
-        windows.push(windowServer);
-        return `http://127.0.0.1:${port}`;
-      };
-      const endpoint = (url: string) =>
-        JSON.stringify({ windowId: EP_ID, url, token: TOKEN, pid: process.pid }, null, 2);
-      try {
-        const windowA = await listenWindow('window-a');
-        const windowB = await listenWindow('window-b');
-        fs.rmSync(path.join(paths.root, 'endpoints'), { recursive: true, force: true });
-        fs.mkdirSync(path.join(paths.root, 'endpoints'), { recursive: true });
-        // The focused window owns endpoint.json and its own file in endpoints/,
-        // so a read that falls back to endpoint.json would land on a window that
-        // was already probed for the link. Here that window is B, and the holder
-        // is A, so no read goes to either one twice.
-        fs.writeFileSync(paths.endpoint, endpoint(windowB));
-        fs.writeFileSync(path.join(paths.root, 'endpoints', 'window-a.json'), endpoint(windowA));
-        fs.writeFileSync(path.join(paths.root, 'endpoints', 'window-b.json'), endpoint(windowB));
-        fs.writeFileSync(path.join(home, 'read-routing-file.md'), 'approved file\n');
-        const env = { CODEX_SESSION_ID: '00000000-0000-4000-8000-000000000001' };
+  it('routes every read verb to the window holding the sender link, not the focused one', async (ctx) => {
+    if (!usable) ctx.skip();
+    // Two windows: A holds this session's link, B is `endpoint.json` (the
+    // focused one). Every read verb used to read from B, so `status` answered
+    // for a window that never held the session — the live defect the owner
+    // reported with two windows open: `status claude` said `no chat holds a
+    // message from "claude"` while `say --to` reached the right chats.
+    routes.dispose();
+    const EP_ID = '00000000-0000-4000-8000-0000000000a1';
+    const calls: Record<'window-a' | 'window-b', string[]> = {
+      'window-a': [],
+      'window-b': [],
+    };
+    const readQueries: string[] = [];
+    const windows: http.Server[] = [];
+    const listenWindow = async (name: 'window-a' | 'window-b'): Promise<string> => {
+      const windowServer = http.createServer((req, res) => {
+        const route = new URL(req.url ?? '/', 'http://localhost').pathname;
+        calls[name].push(route);
+        if (route === '/agent/status' || route === '/agent/view') readQueries.push(req.url ?? '');
+        if (route === '/agent/holds-link') {
+          res.end(JSON.stringify({ holdsLink: name === 'window-a', cwdMatch: 0 }));
+          return;
+        }
+        if (route === '/agent/status') {
+          res.end('State: idle\nQueued from you: 0\n');
+          return;
+        }
+        if (route === '/agent/view') {
+          res.end('the latest answer\n');
+          return;
+        }
+        if (route === '/agent/read-verdict') {
+          res.end('the full verdict\n');
+          return;
+        }
+        if (route === '/agent/ack-verdict') {
+          res.end('{"acknowledged":true}');
+          return;
+        }
+        if (route === '/agent/send-file') {
+          res.end('{"sent":true}');
+          return;
+        }
+        res.writeHead(404).end('{"error":"not found"}');
+      });
+      const port = await listenLoopback(windowServer);
+      windows.push(windowServer);
+      return `http://127.0.0.1:${port}`;
+    };
+    const endpoint = (url: string) =>
+      JSON.stringify({ windowId: EP_ID, url, token: TOKEN, pid: process.pid }, null, 2);
+    try {
+      const windowA = await listenWindow('window-a');
+      const windowB = await listenWindow('window-b');
+      fs.rmSync(path.join(paths.root, 'endpoints'), { recursive: true, force: true });
+      fs.mkdirSync(path.join(paths.root, 'endpoints'), { recursive: true });
+      // The focused window owns endpoint.json and its own file in endpoints/,
+      // so a read that falls back to endpoint.json would land on a window that
+      // was already probed for the link. Here that window is B, and the holder
+      // is A, so no read goes to either one twice.
+      fs.writeFileSync(paths.endpoint, endpoint(windowB));
+      fs.writeFileSync(path.join(paths.root, 'endpoints', 'window-a.json'), endpoint(windowA));
+      fs.writeFileSync(path.join(paths.root, 'endpoints', 'window-b.json'), endpoint(windowB));
+      fs.writeFileSync(path.join(home, 'read-routing-file.md'), 'approved file\n');
+      const env = { CODEX_SESSION_ID: '00000000-0000-4000-8000-000000000001' };
 
-        const runs = [
-          await runClient(['status', 'codex', '--to', 'chat-1'], '', env),
-          await runClient(['view', 'codex', '--to', 'chat-1'], '', env),
-          await runClient(['wait', 'codex', '1'], '', env),
-          await runClient(['read-verdict', 'codex', 'exchange-1'], '', env),
-          await runClient(['ack-verdict', 'codex', 'exchange-1'], '', env),
-          await runClient(
-            ['send-file', 'codex', '--to', 'chat-1', 'read-routing-file.md'],
-            '',
-            env,
-            20_000,
-            home,
+      const runs = [
+        await runClient(['status', 'codex', '--to', 'chat-1'], '', env),
+        await runClient(['view', 'codex', '--to', 'chat-1'], '', env),
+        await runClient(['wait', 'codex', '1'], '', env),
+        await runClient(['read-verdict', 'codex', 'exchange-1'], '', env),
+        await runClient(['ack-verdict', 'codex', 'exchange-1'], '', env),
+        await runClient(
+          ['send-file', 'codex', '--to', 'chat-1', 'read-routing-file.md'],
+          '',
+          env,
+          20_000,
+          home,
+        ),
+      ];
+      const badTarget = await runClient(['status', 'codex', '--to', 'bad/id'], '', env);
+
+      for (const run of runs) expect(run.code, run.out).toBe(0);
+      expect(badTarget.code).toBe(2);
+      expect(badTarget.out).toContain('bad conversation id');
+      // Every read reached the holder, including `wait`, which polls `status`
+      // and then prints `view`.
+      for (const route of [
+        '/agent/status',
+        '/agent/view',
+        '/agent/read-verdict',
+        '/agent/ack-verdict',
+        '/agent/send-file',
+      ])
+        expect(calls['window-a'], calls['window-a'].join(' ')).toContain(route);
+      expect(readQueries).toEqual(
+        expect.arrayContaining([
+          expect.stringContaining(
+            '/agent/status?from=codex&kind=codex&sessionId=00000000-0000-4000-8000-000000000001&conversation_id=chat-1',
           ),
-        ];
-        const badTarget = await runClient(['status', 'codex', '--to', 'bad/id'], '', env);
-
-        for (const run of runs) expect(run.code, run.out).toBe(0);
-        expect(badTarget.code).toBe(2);
-        expect(badTarget.out).toContain('bad conversation id');
-        // Every read reached the holder, including `wait`, which polls `status`
-        // and then prints `view`.
-        for (const route of [
-          '/agent/status',
-          '/agent/view',
-          '/agent/read-verdict',
-          '/agent/ack-verdict',
-          '/agent/send-file',
-        ])
-          expect(calls['window-a'], calls['window-a'].join(' ')).toContain(route);
-        expect(readQueries).toEqual(
-          expect.arrayContaining([
-            expect.stringContaining(
-              '/agent/status?from=codex&kind=codex&sessionId=00000000-0000-4000-8000-000000000001&conversation_id=chat-1',
-            ),
-            expect.stringContaining(
-              '/agent/view?from=codex&kind=codex&sessionId=00000000-0000-4000-8000-000000000001&conversation_id=chat-1',
-            ),
-          ]),
-        );
-        // The focused window was only ever asked whether it holds the link:
-        // no read went to it, and nothing was refused because of it.
-        expect(calls['window-b'].every((route) => route === '/agent/holds-link')).toBe(true);
-        expect(calls['window-b']).toHaveLength(runs.length);
-      } finally {
-        fs.rmSync(path.join(paths.root, 'endpoints'), { recursive: true, force: true });
-        await Promise.all(
-          windows.map((windowServer) => new Promise<void>((resolve) => windowServer.close(() => resolve()))),
-        );
-      }
-    },
-    45_000,
-  );
+          expect.stringContaining(
+            '/agent/view?from=codex&kind=codex&sessionId=00000000-0000-4000-8000-000000000001&conversation_id=chat-1',
+          ),
+        ]),
+      );
+      // The focused window was only ever asked whether it holds the link:
+      // no read went to it, and nothing was refused because of it.
+      expect(calls['window-b'].every((route) => route === '/agent/holds-link')).toBe(true);
+      expect(calls['window-b']).toHaveLength(runs.length);
+    } finally {
+      fs.rmSync(path.join(paths.root, 'endpoints'), { recursive: true, force: true });
+      await Promise.all(
+        windows.map(
+          (windowServer) => new Promise<void>((resolve) => windowServer.close(() => resolve())),
+        ),
+      );
+    }
+  }, 45_000);
 
   it('routes reload to the window that holds the named chat', async (ctx) => {
     if (!usable) ctx.skip();
@@ -2156,7 +2188,10 @@ describe.skipIf(!TEST_BASH)('forge.sh against the routes', () => {
         '',
         env,
       );
-      expect(targetInOtherWindow.code, targetInOtherWindow.stdout + targetInOtherWindow.stderr).toBe(0);
+      expect(
+        targetInOtherWindow.code,
+        targetInOtherWindow.stdout + targetInOtherWindow.stderr,
+      ).toBe(0);
       expect(targetInOtherWindow.stdout).toContain('{"reloaded":true}');
       expect(calls['window-a']).toEqual(['GET /agent/holds-link']);
       expect(calls['window-b']).toEqual(['GET /agent/holds-link', 'POST /agent/reload']);
@@ -2202,13 +2237,18 @@ describe.skipIf(!TEST_BASH)('forge.sh against the routes', () => {
         '',
         env,
       );
-      expect(targetInSenderWindow.code, targetInSenderWindow.stdout + targetInSenderWindow.stderr).toBe(0);
+      expect(
+        targetInSenderWindow.code,
+        targetInSenderWindow.stdout + targetInSenderWindow.stderr,
+      ).toBe(0);
       expect(calls['window-a']).toEqual(['GET /agent/holds-link', 'POST /agent/reload']);
       expect(calls['window-b']).toEqual(['GET /agent/holds-link']);
     } finally {
       fs.rmSync(endpointDir, { recursive: true, force: true });
       await Promise.all(
-        windows.map((windowServer) => new Promise<void>((resolve) => windowServer.close(() => resolve()))),
+        windows.map(
+          (windowServer) => new Promise<void>((resolve) => windowServer.close(() => resolve())),
+        ),
       );
     }
   }, 45_000);
@@ -2309,7 +2349,9 @@ describe.skipIf(!TEST_BASH)('forge.sh against the routes', () => {
     } finally {
       fs.rmSync(path.join(paths.root, 'endpoints'), { recursive: true, force: true });
       await Promise.all(
-        windows.map((windowServer) => new Promise<void>((resolve) => windowServer.close(() => resolve()))),
+        windows.map(
+          (windowServer) => new Promise<void>((resolve) => windowServer.close(() => resolve())),
+        ),
       );
     }
   }, 45_000);
@@ -2374,11 +2416,18 @@ describe.skipIf(!TEST_BASH)('forge.sh against the routes', () => {
       expect(rows).toHaveLength(2);
       expect(who.out).toContain('Second chat');
       expect(rows.filter((row) => row.includes('Build chat'))).toHaveLength(1);
-      expect(asked).toEqual(['/agent/who?format=text', '/agent/peer/who', '/agent/who?format=text', '/agent/peer/who']);
+      expect(asked).toEqual([
+        '/agent/who?format=text',
+        '/agent/peer/who',
+        '/agent/who?format=text',
+        '/agent/peer/who',
+      ]);
     } finally {
       fs.rmSync(path.join(paths.root, 'endpoints'), { recursive: true, force: true });
       await Promise.all(
-        windows.map((windowServer) => new Promise<void>((resolve) => windowServer.close(() => resolve()))),
+        windows.map(
+          (windowServer) => new Promise<void>((resolve) => windowServer.close(() => resolve())),
+        ),
       );
     }
   }, 30_000);
@@ -2839,16 +2888,16 @@ describe.skipIf(!TEST_BASH)('forge.sh against the routes', () => {
       { unanswered: ['window-a'] },
     );
     try {
-      const refused = await client.run(
-        ['reload', 'claude', '--to', 'chat-reload'],
-        LINKED_SESSION,
-      );
+      const refused = await client.run(['reload', 'claude', '--to', 'chat-reload'], LINKED_SESSION);
       expect(refused.code, refused.stdout + refused.stderr).toBe(1);
       expect(refused.stdout).toBe('');
       expect(refused.stderr).toBe(unansweredRefusal(client, ['window-a']));
       expect(client.reloads).toEqual([]);
       holdsChat = true;
-      const reloaded = await client.run(['reload', 'claude', '--to', 'chat-reload'], LINKED_SESSION);
+      const reloaded = await client.run(
+        ['reload', 'claude', '--to', 'chat-reload'],
+        LINKED_SESSION,
+      );
       expect(reloaded.code, reloaded.stdout + reloaded.stderr).toBe(0);
       expect(reloaded.stdout).toContain('{"reloaded":true}');
       expect(client.reloads).toEqual(['window-b']);
@@ -2871,7 +2920,10 @@ describe.skipIf(!TEST_BASH)('forge.sh against the routes', () => {
     const startWindow = async (label: string, answer: boolean): Promise<void> => {
       const windowServer = http.createServer((req, res) => {
         const requestUrl = new URL(req.url ?? '/', 'http://localhost');
-        if (requestUrl.pathname === '/agent/who' && requestUrl.searchParams.get('format') === 'text') {
+        if (
+          requestUrl.pathname === '/agent/who' &&
+          requestUrl.searchParams.get('format') === 'text'
+        ) {
           if (!answer) return; // the busy window: it takes the probe and never answers it
           res.end([`claude · ${label}`, 'linked', 'idle', `${label} chat`].join('\t'));
           return;
@@ -2895,7 +2947,10 @@ describe.skipIf(!TEST_BASH)('forge.sh against the routes', () => {
       // must arrive in endpoint-file order.
       fs.writeFileSync(path.join(endpointDir, 'closed.json'), endpoint('z', 'http://127.0.0.1:1'));
       for (const label of ['a', 'b', 'c'])
-        fs.writeFileSync(path.join(endpointDir, `window-${label}.json`), endpoint(label, urls[label]));
+        fs.writeFileSync(
+          path.join(endpointDir, `window-${label}.json`),
+          endpoint(label, urls[label]),
+        );
       fs.writeFileSync(path.join(endpointDir, 'zz-dead.json'), endpoint('y', 'http://127.0.0.1:2'));
 
       const who = await runClientDetailed(['who'], '', {}, 40_000);
@@ -3509,8 +3564,18 @@ describe('GET /agent/who', () => {
 
   it('serves text rows without parsing-sensitive punctuation and sanitizes field breaks', async () => {
     const participants = [
-      { session: 'claude · Job "Maya" [maya-update]', attachment: 'linked', activity: 'idle', detail: 'Title [x]' },
-      { session: 'codex · tab\tnewline\r\n', attachment: 'linked', activity: 'busy', detail: 'detail\tline\nnext' },
+      {
+        session: 'claude · Job "Maya" [maya-update]',
+        attachment: 'linked',
+        activity: 'idle',
+        detail: 'Title [x]',
+      },
+      {
+        session: 'codex · tab\tnewline\r\n',
+        attachment: 'linked',
+        activity: 'busy',
+        detail: 'detail\tline\nnext',
+      },
     ];
     install({
       paths: () => paths,
@@ -3662,7 +3727,9 @@ describe('GET /agent/chats', () => {
     windowId: 'ignored-by-the-dep',
     workspace: 'N:/other',
     models: ['alpha'],
-    chats: [{ id: 'peer-1', title: 'Worker', running: true, closed: false, awaitingApproval: false }],
+    chats: [
+      { id: 'peer-1', title: 'Worker', running: true, closed: false, awaitingApproval: false },
+    ],
   };
 
   it('is not registered when the window has no chats dependency', async () => {
@@ -3683,7 +3750,7 @@ describe('GET /agent/chats', () => {
     expect(post.status).toBe(405);
   });
 
-  it('answers before the sender check, with this window\'s id handed to the dependency', async () => {
+  it("answers before the sender check, with this window's id handed to the dependency", async () => {
     const seen: string[] = [];
     install({
       paths: () => paths,
@@ -3821,7 +3888,8 @@ describe('GET /agent/peer-view', () => {
       peerView: () => ({
         ok: false,
         status: 404 as const,
-        error: 'Forge chat "peer-9" is not open in this window. If it is open in another Forge window, send from a session linked there.',
+        error:
+          'Forge chat "peer-9" is not open in this window. If it is open in another Forge window, send from a session linked there.',
       }),
     });
     const res = await get('/agent/peer-view?conversation_id=peer-9');
@@ -3986,7 +4054,7 @@ describe('an answer waiting for a session', () => {
   const get = (query: string): Promise<Response> =>
     fetch(`${base}/agent/status?${query}`, { headers: { Authorization: `Bearer ${TOKEN}` } });
 
-    /** A POST body's caller identity: the routes read `sender` from the fields,
+  /** A POST body's caller identity: the routes read `sender` from the fields,
    *  and a bare `from` carries no session to announce to. */
   const senderParam = (sessionId: string): string =>
     encodeURIComponent(JSON.stringify({ kind: 'claude', sessionId }));
@@ -4018,10 +4086,7 @@ describe('an answer waiting for a session', () => {
     const own = await post(`/agent/message?from=claude&sender=${senderParam(OWN)}`, 'hello');
     expect(own.status).toBe(202);
     expect(own.body['waiting_verdicts']).toEqual([{ exchangeId: EXCHANGE, chat: CHAT_TITLE }]);
-    const other = await post(
-      `/agent/message?from=claude&sender=${senderParam(OTHER)}`,
-      'hello',
-    );
+    const other = await post(`/agent/message?from=claude&sender=${senderParam(OTHER)}`, 'hello');
     expect(other.status).toBe(202);
     expect(other.body).not.toHaveProperty('waiting_verdicts');
     // Every send allocates its own id, queue position and exchange id, so those

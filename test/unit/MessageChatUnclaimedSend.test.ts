@@ -57,9 +57,8 @@ function hostStatus(): ForgeHostStatus {
  *  router resolves at admission, which may come long after the 20 s answer. */
 function makeSidebar(status: ForgeHostStatus) {
   const emitHostActivity = vi.fn();
-  const deliverChatMessage = vi.fn<
-    (text: string, id: string, steer?: boolean) => Promise<ChatMessageDelivery>
-  >();
+  const deliverChatMessage =
+    vi.fn<(text: string, id: string, steer?: boolean) => Promise<ChatMessageDelivery>>();
   const sidebar: MessageChatSidebar & {
     deliverChatMessage: typeof deliverChatMessage;
     emitHostActivity: typeof emitHostActivity;
@@ -85,9 +84,10 @@ function context(conversationId = 'sender'): ToolHandlerContext {
   return { beforeMutate: vi.fn(), conversationId };
 }
 
-function makeTool(
-  options: { now?: () => number; config?: ForgeConfig } = {},
-): { tool: ReturnType<typeof makeMessageChatTool>; sidebar: ReturnType<typeof makeSidebar> } {
+function makeTool(options: { now?: () => number; config?: ForgeConfig } = {}): {
+  tool: ReturnType<typeof makeMessageChatTool>;
+  sidebar: ReturnType<typeof makeSidebar>;
+} {
   const sidebar = makeSidebar(hostStatus());
   const tool = makeMessageChatTool({
     getSidebar: () => sidebar,
@@ -98,7 +98,10 @@ function makeTool(
 }
 
 /** A delivery that never settles on its own, so the 20 s window answers first. */
-function heldDelivery(): { promise: Promise<ChatMessageDelivery>; settle: (value: ChatMessageDelivery) => void } {
+function heldDelivery(): {
+  promise: Promise<ChatMessageDelivery>;
+  settle: (value: ChatMessageDelivery) => void;
+} {
   let settle!: (value: ChatMessageDelivery) => void;
   const promise = new Promise<ChatMessageDelivery>((resolvePromise) => {
     settle = resolvePromise;

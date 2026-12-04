@@ -15,7 +15,11 @@ import { RemoteAttachmentStore } from '../../src/remote/RemoteAttachmentStore';
 import { openProgressBubble } from '../../src/remote/remoteProgressOpen';
 import { RemoteAgentProgress } from '../../src/remote/RemoteAgentProgress';
 import { HELP_SECTIONS, HELP_TEXT } from '../../src/remote/remoteHelpText';
-import type { EphemeralKind, RemoteInboundDisposition, RemoteInboundEvent } from '../../src/remote/types';
+import type {
+  EphemeralKind,
+  RemoteInboundDisposition,
+  RemoteInboundEvent,
+} from '../../src/remote/types';
 
 function response(result: unknown): Response {
   return { ok: true, status: 200, json: async () => ({ ok: true, result }) } as Response;
@@ -432,10 +436,7 @@ describe('TelegramChannel', () => {
     // the first row, and the rule that answers every call after it goes below.
     // Four buttons across one row is what Telegram cuts short on a phone, and
     // `Always in this project` was the longest label of the four.
-    expect(labels(1)).toEqual([
-      ['Decline', 'Approve'],
-      ['Allow for this chat'],
-    ]);
+    expect(labels(1)).toEqual([['Decline', 'Approve'], ['Allow for this chat']]);
     expect(labels(2)).toEqual([
       ['Decline', 'Approve'],
       ['Allow for this chat', 'Always in this project'],
@@ -583,7 +584,14 @@ describe('TelegramChannel', () => {
       }) as typeof fetch,
     });
 
-    await channel.resolvePromptKeyboard('chat', 'action-timeout', ['77'], false, undefined, 'timeout');
+    await channel.resolvePromptKeyboard(
+      'chat',
+      'action-timeout',
+      ['77'],
+      false,
+      undefined,
+      'timeout',
+    );
 
     expect(calls).toEqual([
       {
@@ -666,10 +674,7 @@ describe('TelegramChannel', () => {
     // `Approved ✓` was what both of these used to say, and it is not the fact:
     // each of them wrote a rule that answers every later call, and the receipt
     // still on screen has to say which one.
-    expect(calls.map(textOf)).toEqual([
-      'Allowed for this chat ✓',
-      'Always in this project ✓',
-    ]);
+    expect(calls.map(textOf)).toEqual(['Allowed for this chat ✓', 'Always in this project ✓']);
   });
 
   it('falls back to clearing the keyboard and reports both failures', async () => {
@@ -873,16 +878,16 @@ describe('TelegramChannel', () => {
     expect(calls[0]!.body).toMatchObject({
       chat_id: 'chat',
       text: `${GAP}page two`,
-        reply_markup: {
-          inline_keyboard: [
-            [
-              { text: '‹ Prev', callback_data: 's:abcdefghijkl:c:0' },
-              { text: '2 / 3', callback_data: 's:abcdefghijkl:c:z' },
-              { text: 'Next ›', callback_data: 's:abcdefghijkl:c:2' },
-            ],
-            [{ text: '✕ Close', callback_data: 's:abcdefghijkl:c:x' }],
+      reply_markup: {
+        inline_keyboard: [
+          [
+            { text: '‹ Prev', callback_data: 's:abcdefghijkl:c:0' },
+            { text: '2 / 3', callback_data: 's:abcdefghijkl:c:z' },
+            { text: 'Next ›', callback_data: 's:abcdefghijkl:c:2' },
           ],
-        },
+          [{ text: '✕ Close', callback_data: 's:abcdefghijkl:c:x' }],
+        ],
+      },
     });
     expect(calls[1]!.body).toMatchObject({ message_id: 42, text: `${GAP}page three` });
     expect(calls[2]!.body).toEqual({ chat_id: 'chat', message_id: 42 });
@@ -1793,7 +1798,9 @@ describe('TelegramChannel — progress bubble', () => {
       setCursor: async () => undefined,
       fetch: (async (url: string | URL | Request, init?: RequestInit) => {
         bodies.push(JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>);
-        return response(String(url).endsWith('/sendMessage') ? { message_id: nextMessageId++ } : true);
+        return response(
+          String(url).endsWith('/sendMessage') ? { message_id: nextMessageId++ } : true,
+        );
       }) as typeof fetch,
     });
     await channel.start(abort.signal);

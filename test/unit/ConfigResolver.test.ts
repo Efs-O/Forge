@@ -147,7 +147,9 @@ describe('resolveRequestModel', () => {
 
   it('resolves eager tool groups as defaults < group < model', () => {
     const cfg: ForgeConfig = {
-      models: [{ name: 'm', provider: 'ollama', group: 'coding', tool_groups: { eager: ['memory'] } }],
+      models: [
+        { name: 'm', provider: 'ollama', group: 'coding', tool_groups: { eager: ['memory'] } },
+      ],
       active_model: 'm',
       defaults: { tool_groups: { eager: ['files'] } },
       groups: { coding: { tool_groups: { eager: ['git'] } } },

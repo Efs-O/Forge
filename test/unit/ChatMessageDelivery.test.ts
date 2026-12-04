@@ -220,7 +220,10 @@ describe('SidebarPromptRouter.deliverChatMessage', () => {
 
   it('does not leave a mark when send returns nothing', async () => {
     const sender = unattendedConversations.mark('sender', senderMark);
-    const { router } = makeRouter(false, vi.fn<Send>(() => undefined));
+    const { router } = makeRouter(
+      false,
+      vi.fn<Send>(() => undefined),
+    );
     try {
       await expect(
         router.deliverChatMessage('hello', 'target', false, { job: senderMark }),

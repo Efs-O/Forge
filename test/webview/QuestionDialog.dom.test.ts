@@ -154,8 +154,9 @@ describe('QuestionDialog', () => {
     expect(folded.textContent).toBe('Forge asks - 1 questions, 1 answered');
 
     act(() => folded.click());
-    expect(container.querySelector<HTMLButtonElement>('.question-option[aria-checked="true"]'))
-      .toBeTruthy();
+    expect(
+      container.querySelector<HTMLButtonElement>('.question-option[aria-checked="true"]'),
+    ).toBeTruthy();
     expect(container.querySelector<HTMLTextAreaElement>('.question-note')?.value).toBe(
       'keep the existing review notes',
     );

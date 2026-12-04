@@ -1,7 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { ChatMessage } from '../../src/llm/types';
 import { compactionBudget, planOutput } from '../../src/sidebar/compaction/compactionBudget';
-import { fitSummaryToChars, missingSummarySections } from '../../src/sidebar/compaction/compactionPrompt';
+import {
+  fitSummaryToChars,
+  missingSummarySections,
+} from '../../src/sidebar/compaction/compactionPrompt';
 import {
   compactionSummaryAllowance,
   summarizeCompaction,
@@ -105,8 +108,9 @@ describe('one-shot compaction', () => {
   });
 
   it('rejects an unusable tool-call reply without retrying', async () => {
-    const runPrompt = vi.fn(async (_text: string, _id: string, _options: PromptRunOptions) =>
-      `{ "tool": "read_file", "arguments": { "path": "${'a'.repeat(300)}" } }`,
+    const runPrompt = vi.fn(
+      async (_text: string, _id: string, _options: PromptRunOptions) =>
+        `{ "tool": "read_file", "arguments": { "path": "${'a'.repeat(300)}" } }`,
     );
     await expect(summarizeCompaction(input(messages, runPrompt))).rejects.toMatchObject({
       category: 'invalid-summary',

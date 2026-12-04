@@ -52,16 +52,13 @@ describe('setup placeholder webview', () => {
     expect(html).toContain('Found GitHub Copilot on this PC.');
   });
 
-  it.each(SETUP_AGENT_NAMES)(
-    'still reaches the wizard from the %s screen',
-    (agent) => {
-      expect(Object.keys(SETUP_AGENT_LABELS)).toEqual(SETUP_AGENT_NAMES);
-      const html = setupPlaceholderHtml(agent);
+  it.each(SETUP_AGENT_NAMES)('still reaches the wizard from the %s screen', (agent) => {
+    expect(Object.keys(SETUP_AGENT_LABELS)).toEqual(SETUP_AGENT_NAMES);
+    const html = setupPlaceholderHtml(agent);
 
-      expect(html).toContain("vscode.postMessage({type:'wizard'})");
-      expect(html).toContain('>Set up without an AI agent</a>');
-    },
-  );
+    expect(html).toContain("vscode.postMessage({type:'wizard'})");
+    expect(html).toContain('>Set up without an AI agent</a>');
+  });
 });
 
 describe('detectSetupAgent', () => {

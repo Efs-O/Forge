@@ -455,9 +455,7 @@ describe('RemoteAgentProgress', () => {
       await held;
       return send(chatId, text, options);
     };
-    expect(
-      progress.mirrorPrompt('c1', 'do the next thing', async () => undefined),
-    ).toBe(true);
+    expect(progress.mirrorPrompt('c1', 'do the next thing', async () => undefined)).toBe(true);
     const finishing = progress.finish('c1', 'Forge: cancelled.');
     progress.begin('c1', 'chat-a', 'message-9', 'remote');
     release();

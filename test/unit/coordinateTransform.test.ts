@@ -1,9 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  inRect,
-  toPhysical,
-  type CaptureFrame,
-} from '../../src/tools/desktop/coordinateTransform';
+import { inRect, toPhysical, type CaptureFrame } from '../../src/tools/desktop/coordinateTransform';
 
 /**
  * Phase 2 gate (plan §5): the DPI/coordinate transform, pure, no mouse.

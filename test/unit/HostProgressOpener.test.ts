@@ -8,11 +8,13 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-function rig(options: {
-  target?: string | undefined;
-  canDeliver?: () => Promise<boolean>;
-  enqueuePrompt?: (chatId: string, text: string) => Promise<void>;
-} = {}) {
+function rig(
+  options: {
+    target?: string | undefined;
+    canDeliver?: () => Promise<boolean>;
+    enqueuePrompt?: (chatId: string, text: string) => Promise<void>;
+  } = {},
+) {
   const channel = new FakeRemoteChannel();
   const signal = new AbortController().signal;
   const progress = new RemoteAgentProgress({
@@ -84,7 +86,7 @@ describe('HostProgressOpener', () => {
     expect(channel.edits.at(-1)?.text).toBe('Forge: completed.');
   });
 
-  it('puts Stop inline on a mirrored turn\'s status and drops it at end', async () => {
+  it("puts Stop inline on a mirrored turn's status and drops it at end", async () => {
     const { channel, opener } = rig();
     opener.handle(token('I have strong evidence'));
     await settle();
@@ -159,7 +161,13 @@ describe('HostProgressOpener', () => {
       editIntervalMs: 0,
     });
     let chatId: string | undefined;
-    const opener = new HostProgressOpener({ channel, signal, progress, target: () => chatId, canDeliver: async () => true });
+    const opener = new HostProgressOpener({
+      channel,
+      signal,
+      progress,
+      target: () => chatId,
+      canDeliver: async () => true,
+    });
     opener.handle(token('before pairing'));
     await settle();
     expect(channel.progress).toHaveLength(0);
@@ -258,7 +266,13 @@ describe('HostProgressOpener', () => {
       editIntervalMs: 0,
     });
     let chatId: string | undefined = 'chat-1';
-    const opener = new HostProgressOpener({ channel, signal, progress, target: () => chatId, canDeliver: async () => true });
+    const opener = new HostProgressOpener({
+      channel,
+      signal,
+      progress,
+      target: () => chatId,
+      canDeliver: async () => true,
+    });
     opener.handle(status('Running tests…'));
     await settle();
     expect(channel.progress).toHaveLength(1);
@@ -286,7 +300,13 @@ describe('HostProgressOpener', () => {
       editIntervalMs: 0,
     });
     let chatId = 'chat-1';
-    const opener = new HostProgressOpener({ channel, signal, progress, target: () => chatId, canDeliver: async () => true });
+    const opener = new HostProgressOpener({
+      channel,
+      signal,
+      progress,
+      target: () => chatId,
+      canDeliver: async () => true,
+    });
     opener.handle(status('Running tests…'));
     await settle();
 

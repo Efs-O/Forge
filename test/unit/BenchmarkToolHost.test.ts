@@ -22,7 +22,8 @@ describe('benchmark file write limits', () => {
       .definitions()
       .find((definition) => definition.function.name === 'write_file');
     const properties = write?.function.parameters.properties;
-    if (typeof properties !== 'object' || properties === null || !('content' in properties)) throw new Error('Expected write_file content schema');
+    if (typeof properties !== 'object' || properties === null || !('content' in properties))
+      throw new Error('Expected write_file content schema');
     expect(properties.content).toMatchObject({
       maxLength: MAX_SINGLE_WRITE_CHARS,
     });
@@ -115,7 +116,8 @@ describe('benchmark grep_search contract', () => {
     const host = createBenchmarkToolHost(root);
     const definition = host.definitions().find((item) => item.function.name === 'grep_search');
     const properties = definition?.function.parameters.properties;
-    if (typeof properties !== 'object' || properties === null || !('literal' in properties)) throw new Error('Expected grep_search literal schema');
+    if (typeof properties !== 'object' || properties === null || !('literal' in properties))
+      throw new Error('Expected grep_search literal schema');
     expect(properties.literal).toMatchObject({
       type: 'boolean',
     });
@@ -149,8 +151,9 @@ describe('benchmark shell', () => {
   it('advertises timeout, runs it, and refuses the retired names like the chat tool', async () => {
     const host = createBenchmarkToolHost(root);
     const shell = host.definitions().find((definition) => definition.function.name === 'shell');
-    expect(Object.keys((shell?.function.parameters.properties ?? {}) as Record<string, unknown>))
-      .toEqual(['command', 'cwd', 'timeout']);
+    expect(
+      Object.keys((shell?.function.parameters.properties ?? {}) as Record<string, unknown>),
+    ).toEqual(['command', 'cwd', 'timeout']);
 
     const call = (name: string, args: Record<string, unknown>) =>
       host.dispatch(
@@ -166,9 +169,12 @@ describe('benchmark shell', () => {
 
   it('leaves run_tests on timeout_ms: it is not a chat tool and was not reshaped', async () => {
     const host = createBenchmarkToolHost(root);
-    const runTests = host.definitions().find((definition) => definition.function.name === 'run_tests');
-    expect(Object.keys((runTests?.function.parameters.properties ?? {}) as Record<string, unknown>))
-      .toEqual(['command', 'cwd', 'timeout_ms']);
+    const runTests = host
+      .definitions()
+      .find((definition) => definition.function.name === 'run_tests');
+    expect(
+      Object.keys((runTests?.function.parameters.properties ?? {}) as Record<string, unknown>),
+    ).toEqual(['command', 'cwd', 'timeout_ms']);
     const result = await host.dispatch(
       {
         id: 'tests',

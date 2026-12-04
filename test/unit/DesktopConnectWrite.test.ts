@@ -188,7 +188,9 @@ async function startFakeDesktop(
   ];
   const starterRequests: string[] = [];
   const relayRequests: string[] = [];
-  const listen = async (handler: http.RequestListener): Promise<{ server: http.Server; port: number }> => {
+  const listen = async (
+    handler: http.RequestListener,
+  ): Promise<{ server: http.Server; port: number }> => {
     const server = http.createServer(handler);
     const port = await listenLoopback(server);
     return { server, port };
@@ -344,8 +346,16 @@ describe('Connect to my desktop', () => {
           // The real shape: this machine is `Self`, `Peer` is keyed by node key.
           Self: { Online: true, DNSName: 'laptop.tailnet.ts.', TailscaleIPs: ['127.0.0.1'] },
           Peer: {
-            'nodekey:desktop': { Online: true, DNSName: 'desktop.tailnet.ts.', TailscaleIPs: ['127.0.0.1'] },
-            'nodekey:studio': { Online: false, DNSName: 'studio.tailnet.ts.', TailscaleIPs: ['127.0.0.1'] },
+            'nodekey:desktop': {
+              Online: true,
+              DNSName: 'desktop.tailnet.ts.',
+              TailscaleIPs: ['127.0.0.1'],
+            },
+            'nodekey:studio': {
+              Online: false,
+              DNSName: 'studio.tailnet.ts.',
+              TailscaleIPs: ['127.0.0.1'],
+            },
           },
         }),
     };
@@ -353,14 +363,19 @@ describe('Connect to my desktop', () => {
 
   it('adds every model the desktop will serve, in one write, with no key', async () => {
     desktop = await startFakeDesktop();
-    const ports = { starterPort: Number(new URL(desktop.starterUrl).port), relayPort: Number(new URL(desktop.relayUrl).port) };
+    const ports = {
+      starterPort: Number(new URL(desktop.starterUrl).port),
+      relayPort: Number(new URL(desktop.relayUrl).port),
+    };
     fs.writeFileSync(configPath, seedConfig(ports.starterPort, ports.relayPort));
     ui.pick = 'desktop'; // the picker's answer: the online desktop by name
     const message = await runConnect(depsFor(ports.starterPort, ports.relayPort));
     const text = fs.readFileSync(configPath, 'utf8');
 
     // The write is schema-valid, so the laptop's next start does not fail on it.
-    const parsed = ForgeConfigSchema.parse(YAML.parse(text)) as { models: Array<Record<string, unknown>> };
+    const parsed = ForgeConfigSchema.parse(YAML.parse(text)) as {
+      models: Array<Record<string, unknown>>;
+    };
     expect(parsed.models.map((model) => model.name)).toEqual([
       'grok-code-fast', // already there, still first in the file
       'gemma-iq3s', // already there
@@ -409,7 +424,9 @@ describe('Connect to my desktop', () => {
     profiles: []
     sampling: { temperature: 0.7, max_tokens: 30000 }`,
     );
-    expect(text).toContain('# Hand-built laptop config: comments and key order must survive Connect.');
+    expect(text).toContain(
+      '# Hand-built laptop config: comments and key order must survive Connect.',
+    );
     // The group the laptop already had was not recreated or repointed.
     expect(text).toContain(`endpoint: http://127.0.0.1:${ports.relayPort}`);
 
@@ -472,7 +489,11 @@ describe('Connect to my desktop', () => {
       ...depsFor(9999, 8797),
       starterPort: 9999,
       runTailscale: async () =>
-        JSON.stringify({ Peer: { 'nodekey:desktop': { Online: true, HostName: 'desktop', TailscaleIPs: ['127.0.0.1'] } } }),
+        JSON.stringify({
+          Peer: {
+            'nodekey:desktop': { Online: true, HostName: 'desktop', TailscaleIPs: ['127.0.0.1'] },
+          },
+        }),
     });
     expect(message).toMatch(/http:\/\/127\.0\.0\.1:9999/);
     expect(message).toMatch(/Check connection/);
@@ -561,13 +582,17 @@ describe('the keeping-up notice', () => {
     await new Promise((resolve) => setTimeout(resolve, 20));
     // One notice, naming the count and the missing model, with one action.
     expect(ui.info).toHaveLength(1);
-    expect(ui.info[0]!.message).toMatch(/The desktop has 1 model this laptop does not list: strata-iq3s/);
+    expect(ui.info[0]!.message).toMatch(
+      /The desktop has 1 model this laptop does not list: strata-iq3s/,
+    );
     expect(ui.info[0]!.actions).toEqual(['Add them']);
     // "Not now" is remembered for this window: the same check again is silent.
     await wiring.recheck();
     expect(ui.info).toHaveLength(1);
     // The desktop models it did not offer were not written: nothing was written.
-    expect(fs.readFileSync(configPath, 'utf8')).toBe(dialingConfig(desktop.starterUrl, 'gemma-iq3s'));
+    expect(fs.readFileSync(configPath, 'utf8')).toBe(
+      dialingConfig(desktop.starterUrl, 'gemma-iq3s'),
+    );
     // And the notice never POSTs: it reads once, and "Not now" stops this window
     // from reading again — a laptop that dismissed the notice is not made to pay
     // for another desktop round trip on every check.

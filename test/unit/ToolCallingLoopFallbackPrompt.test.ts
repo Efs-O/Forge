@@ -26,7 +26,10 @@ function captureRequests(): ChatCompletionRequest[] {
   return sent;
 }
 
-function runOptions(messages: ChatMessage[], extra: { nativeTools: boolean; stripAllTools?: boolean }) {
+function runOptions(
+  messages: ChatMessage[],
+  extra: { nativeTools: boolean; stripAllTools?: boolean },
+) {
   return {
     resolveBaseUrl: async () => 'http://localhost:0',
     model: { name: 'test-model' } as never,

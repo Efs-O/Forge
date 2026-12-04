@@ -219,7 +219,9 @@ describe('adapterRunnerMessage', () => {
   });
 
   it('stays silent when a runner is configured', () => {
-    const media = MediaConfigSchema.parse({ comfyui: { python: 'C:/ComfyUI/.venv/Scripts/python.exe' } });
+    const media = MediaConfigSchema.parse({
+      comfyui: { python: 'C:/ComfyUI/.venv/Scripts/python.exe' },
+    });
 
     expect(adapterRunnerMessage(media, 'generate_music')).toBeUndefined();
   });

@@ -37,13 +37,7 @@ const SKILL_PROTOCOL = path.join(
   'references',
   'BOARD_PROTOCOL.md',
 );
-const SKILL_MANIFEST = path.join(
-  REPO_ROOT,
-  'resources',
-  'skills',
-  'forge-board',
-  'SKILL.md',
-);
+const SKILL_MANIFEST = path.join(REPO_ROOT, 'resources', 'skills', 'forge-board', 'SKILL.md');
 
 /** The bus folder token the CLI installer substitutes; never valid for a Forge chat. */
 const BUS_TOKEN = '__FORGE_BUS_DIR__';

@@ -17,7 +17,10 @@ import {
 import { AgentBridgeStore } from '../../src/agentMesh/bridge/agentBridgeStore';
 import { bridgeSurface } from '../../src/agentMesh/bridge/agentBridgeRegistry';
 import { activateAgentBridge } from '../../src/vscode/agentBridgeActivation';
-import { persistedToRuntime, runtimeToPersisted } from '../../src/sidebar/conversation/sessionPersistence';
+import {
+  persistedToRuntime,
+  runtimeToPersisted,
+} from '../../src/sidebar/conversation/sessionPersistence';
 import type { ConversationRuntime } from '../../src/sidebar/conversation/sessionTypes';
 
 const state = vi.hoisted(() => ({

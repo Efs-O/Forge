@@ -14,9 +14,15 @@ vi.mock('vscode', () => ({
 
 import type { HostToWebview } from '../../src/sidebar/messageBridge';
 import type { ForgeHostFacade, ForgeConversationSummary } from '../../src/sidebar/ForgeHostFacade';
-import type { ConversationRuntime, SidebarRuntime } from '../../src/sidebar/conversation/sessionTypes';
+import type {
+  ConversationRuntime,
+  SidebarRuntime,
+} from '../../src/sidebar/conversation/sessionTypes';
 import { displayTranscriptRows } from '../../src/sidebar/conversation/sessionProjections';
-import { persistedToRuntime, runtimeToPersisted } from '../../src/sidebar/conversation/sessionPersistence';
+import {
+  persistedToRuntime,
+  runtimeToPersisted,
+} from '../../src/sidebar/conversation/sessionPersistence';
 import { appendDisplayNotice } from '../../src/sidebar/transcriptMutations';
 import { ToolApprovalService } from '../../src/sidebar/approval/ToolApprovalService';
 import { chatClankerRecords } from '../../src/sidebar/chatClanker';
@@ -65,17 +71,14 @@ function fixture() {
     order.push('pin');
   });
   const send = vi.fn<ForgeHostFacade['send']>(
-    async (
-      id: string,
-      _text: string,
-      _attachments,
-      _options,
-    ) => {
+    async (id: string, _text: string, _attachments, _options) => {
       order.push('send');
-      return approvals.request('write_file', 'workspace-external write', false, id).then((result) => {
-        expect(result).toBe('approved');
-        return { kind: 'completed' as const, finalText: '' };
-      });
+      return approvals
+        .request('write_file', 'workspace-external write', false, id)
+        .then((result) => {
+          expect(result).toBe('approved');
+          return { kind: 'completed' as const, finalText: '' };
+        });
     },
   );
   const emitHostActivity = vi.fn();
@@ -159,27 +162,30 @@ const notice = (sender: string) =>
   `Clanker is on: ${sender} started this chat over the agent bus. Clanker still asks you before destructive actions, Forge guard files, skill writes, and a secret read followed by egress. Turn it off with /clanker.`;
 
 describe('bus-opened Clanker chats', () => {
-  it.each(['claude', 'codex'])('arms a --new chat from %s before its first turn', async (sender) => {
-    const state = fixture();
+  it.each(['claude', 'codex'])(
+    'arms a --new chat from %s before its first turn',
+    async (sender) => {
+      const state = fixture();
 
-    await submitBusMessage(state.facade, 'first prompt', {
-      newChat: true,
-      from: sender,
-      model: 'qwen',
-    });
+      await submitBusMessage(state.facade, 'first prompt', {
+        newChat: true,
+        from: sender,
+        model: 'qwen',
+      });
 
-    const chat = state.chats.get('bus-1');
-    expect(chat?.clanker).toBe(true);
-    expect(state.notices[0]?.id).toBe('bus-1');
-    expect(state.notices[0]?.message).toBe(notice(sender));
-    expect(state.posted).toContainEqual({
-      type: 'clankerChanged',
-      enabled: true,
-      conversationId: 'bus-1',
-    });
-    expect(state.order).toEqual(['create', 'pin', 'arm', 'notice', 'send']);
-    expect(state.posted.some((message) => message.type === 'confirmRequest')).toBe(false);
-  });
+      const chat = state.chats.get('bus-1');
+      expect(chat?.clanker).toBe(true);
+      expect(state.notices[0]?.id).toBe('bus-1');
+      expect(state.notices[0]?.message).toBe(notice(sender));
+      expect(state.posted).toContainEqual({
+        type: 'clankerChanged',
+        enabled: true,
+        conversationId: 'bus-1',
+      });
+      expect(state.order).toEqual(['create', 'pin', 'arm', 'notice', 'send']);
+      expect(state.posted.some((message) => message.type === 'confirmRequest')).toBe(false);
+    },
+  );
 
   it('does not change Clanker when a bus message targets an existing chat', async () => {
     const state = fixture();
@@ -245,7 +251,9 @@ describe('bus-opened Clanker chats', () => {
     const state = fixture();
     state.setConversationModel.mockRejectedValueOnce(new Error('pin failed'));
 
-    await expect(openBusChat(state.facade, { sender: 'claude', model: 'missing' })).resolves.toEqual({
+    await expect(
+      openBusChat(state.facade, { sender: 'claude', model: 'missing' }),
+    ).resolves.toEqual({
       ok: false,
       id: 'bus-1',
       error: 'pin failed',
@@ -285,7 +293,7 @@ describe('bus-opened Clanker chats', () => {
  * sender was told nothing about it.
  */
 describe('what a bus prompt carries into the turn', () => {
-  it("tags a peer prompt as machine-origin, with no sender to preserve", async () => {
+  it('tags a peer prompt as machine-origin, with no sender to preserve', async () => {
     const state = fixture();
     state.send.mockResolvedValue({ kind: 'completed' as const, finalText: '' });
 
@@ -387,8 +395,9 @@ describe('what a bus prompt carries into the turn', () => {
   it('falls back to a live notice when this window cannot save the row', async () => {
     const state = fixture();
     state.send.mockResolvedValue({ kind: 'failed' as const, error: 'no model slot' });
-    (state.facade as unknown as { recordConversationNotice: () => boolean })
-      .recordConversationNotice = () => false;
+    (
+      state.facade as unknown as { recordConversationNotice: () => boolean }
+    ).recordConversationNotice = () => false;
 
     await submitBusMessage(state.facade, 'Run the eval.', {
       from: 'peer Worker',
@@ -451,6 +460,8 @@ describe('what a bus prompt carries into the turn', () => {
     expect(state.chats.get('elsewhere')?.displayNotices?.[0]?.message).toContain(
       'sidebar is not ready',
     );
-    expect(projectedRows(state.chats.get('elsewhere')!).filter((r) => r.role === 'system')).toHaveLength(1);
+    expect(
+      projectedRows(state.chats.get('elsewhere')!).filter((r) => r.role === 'system'),
+    ).toHaveLength(1);
   });
 });

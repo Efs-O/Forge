@@ -128,11 +128,7 @@ describe('remoteServability', () => {
     // forward would loop back into.
     const elsewhere = makeStarterConfig({ port: 12345 });
     expect(
-      remoteServability(
-        pointingAt('http://127.0.0.1:12345'),
-        elsewhere,
-        elsewhere.model_starter!,
-      ),
+      remoteServability(pointingAt('http://127.0.0.1:12345'), elsewhere, elsewhere.model_starter!),
     ).toMatchObject({ remote: false, reason: 'service_port' });
     // No port at all: nothing to dial directly and nothing to forward to, which
     // is the one case `port_not_shared` still names.
@@ -147,11 +143,7 @@ describe('remoteServability', () => {
     // the pass-through could otherwise forward a chat into the control server.
     const overlapping = { ...config, llama_server: { port: 8799 } } as ForgeConfig;
     expect(
-      remoteServability(
-        byName(overlapping, 'gemma-iq3s'),
-        overlapping,
-        overlapping.model_starter!,
-      ),
+      remoteServability(byName(overlapping, 'gemma-iq3s'), overlapping, overlapping.model_starter!),
     ).toMatchObject({ remote: false, reason: 'service_port' });
   });
 
@@ -387,7 +379,10 @@ describe('ensureForRemote', () => {
     const config = makeStarterConfig();
     const pool = new FakeStarterPool();
     const ctx: ModelLifecycleContext = makeLifecycleContext(config, pool);
-    const leases = new ModelStarterLeases(() => ttlMs, () => clock);
+    const leases = new ModelStarterLeases(
+      () => ttlMs,
+      () => clock,
+    );
     const call = async (client: string, model: string) => {
       const servability = remoteServability(byName(config, model), config, config.model_starter!);
       return ensureForRemote({ ctx, pool, leases, client, model, servability });

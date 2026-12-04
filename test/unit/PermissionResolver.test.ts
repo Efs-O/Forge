@@ -41,8 +41,14 @@ describe('resolveToolPermissions', () => {
     expect(parsed.permissions?.exec?.shell).toBe('bash');
     expect(parsed.permissions?.exec?.shell_scripts).toBe(true);
 
-    const starter = ForgeConfigSchema.parse(makeOllamaStarterConfig('http://127.0.0.1:11434', ['test']));
-    expect(starter.permissions?.exec).toEqual({ terminal: false, headless: true, shell_scripts: false });
+    const starter = ForgeConfigSchema.parse(
+      makeOllamaStarterConfig('http://127.0.0.1:11434', ['test']),
+    );
+    expect(starter.permissions?.exec).toEqual({
+      terminal: false,
+      headless: true,
+      shell_scripts: false,
+    });
 
     const legacyConfig = configWith();
     expect(legacyConfig.permissions?.exec?.shell_scripts === true).toBe(false);

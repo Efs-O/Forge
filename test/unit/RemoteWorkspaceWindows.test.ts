@@ -14,7 +14,10 @@ import * as path from 'path';
 import type * as vscode from 'vscode';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MemorySecrets } from '../support/memorySecrets';
-import { createTelegramContactFixture, cleanupTelegramContactFixtures } from '../support/telegramContactFixture';
+import {
+  createTelegramContactFixture,
+  cleanupTelegramContactFixtures,
+} from '../support/telegramContactFixture';
 import { FakeRemoteChannel } from '../support/FakeRemoteChannel';
 import { handleRemoteCommand } from '../../src/remote/RemoteCommandHandler';
 import { handleRemoteSelectionAction } from '../../src/remote/RemoteSelectionPager';
@@ -54,7 +57,10 @@ async function requestStore(): Promise<RemoteRequestStore> {
   return store;
 }
 
-function textEvent(text: string, providerMessageId: string): Extract<RemoteInboundEvent, { kind: 'text' }> {
+function textEvent(
+  text: string,
+  providerMessageId: string,
+): Extract<RemoteInboundEvent, { kind: 'text' }> {
   return {
     channel: 'fake',
     kind: 'text',
@@ -125,7 +131,12 @@ function fakeSurface(
   capSets: number[];
 } {
   const rows = options.rows ?? [
-    { windowId: ALIVE, name: 'Forge', closable: false, whyNotClosable: 'it is answering this phone' },
+    {
+      windowId: ALIVE,
+      name: 'Forge',
+      closable: false,
+      whyNotClosable: 'it is answering this phone',
+    },
     { windowId: OTHER, name: 'Strata', closable: true },
   ];
   const closeRequests: string[] = [];
@@ -254,9 +265,7 @@ describe('/workspace windows', () => {
       await commandContext(channel, store, surface, []),
       'list-2',
     );
-    expect(channel.selectionChoiceSends[0]?.text).toContain(
-      'counted only windows it can see here',
-    );
+    expect(channel.selectionChoiceSends[0]?.text).toContain('counted only windows it can see here');
   });
 
   it('writes one close-request per tap and keeps the keyboard up so several can be closed', async () => {
@@ -366,7 +375,11 @@ describe('/workspace cap', () => {
     expect(surface.capSets).toEqual([7]);
     for (const bad of ['0', '13', 'seven']) {
       await expect(
-        handleRemoteCommand(textEvent(`/workspace cap ${bad}`, `cap-${bad}`), context, `cap-${bad}`),
+        handleRemoteCommand(
+          textEvent(`/workspace cap ${bad}`, `cap-${bad}`),
+          context,
+          `cap-${bad}`,
+        ),
       ).resolves.toMatchObject({ kind: 'rejected', reason: expect.stringContaining('1-12') });
     }
     expect(surface.capSets).toEqual([7]);
@@ -426,11 +439,7 @@ describe('/workspace cap', () => {
     const switched: string[] = [];
     const context = await commandContext(channel, store, surface, switched);
     await expect(
-      handleRemoteCommand(
-        textEvent('/workspace other new-window', 'new-2'),
-        context,
-        'new-2',
-      ),
+      handleRemoteCommand(textEvent('/workspace other new-window', 'new-2'), context, 'new-2'),
     ).resolves.toMatchObject({ kind: 'handled' });
     expect(switched).toEqual(['other']);
     expect(surface.capChecks).toEqual(['other']);
@@ -473,20 +482,14 @@ describe('who may use the window commands', () => {
     await auth.confirmTotpEnrollment('fake', secret, code, now);
     const channel = new FakeRemoteChannel();
     const surface = fakeSurface();
-    const controller = new RemoteController(
-      channel,
-      store,
-      auth,
-      idleHost(),
-      {
-        workspaceId: 'workspace',
-        queueLimit: 5,
-        maxMessageChars: 12_000,
-        rateLimitPerMinute: 30,
-        workspaceAliases: { forge: 'Forge' },
-        windowSurface: surface,
-      } as never,
-    );
+    const controller = new RemoteController(channel, store, auth, idleHost(), {
+      workspaceId: 'workspace',
+      queueLimit: 5,
+      maxMessageChars: 12_000,
+      rateLimitPerMinute: 30,
+      workspaceAliases: { forge: 'Forge' },
+      windowSurface: surface,
+    } as never);
     await controller.start();
     // The events carry the owner's raw id, because `RemoteAuth.isOwner` compares
     // the sender against the stored `forge.remote.fake.ownerId`.

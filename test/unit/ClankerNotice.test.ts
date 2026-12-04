@@ -22,7 +22,7 @@ describe('Clanker status delivery', () => {
         }
         await handler.handle('clanker');
         const expectedNotice = on
-          ? "\n> 💥 **Clanker Mode ON** — this chat only. Deny-listed destructive shell commands, Forge guard files, and sending data out after reading a secret still stop. `/clanker` again turns it off.\n"
+          ? '\n> 💥 **Clanker Mode ON** — this chat only. Deny-listed destructive shell commands, Forge guard files, and sending data out after reading a secret still stop. `/clanker` again turns it off.\n'
           : '\n> 💥 **Clanker Mode OFF** — this chat is gated again. The approvals this chat earned are not revoked.\n';
         const notice = posted[0];
         if (notice?.type !== 'notice') throw new Error('expected Clanker notice');

@@ -5,7 +5,10 @@ import * as net from 'net';
 import { randomUUID } from 'crypto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AgentBridgeConfigSchema } from '../../src/config/agentBridgeSchema';
-import { createAgentBridgeServer, bridgeDynamicRoute } from '../../src/agentMesh/bridge/AgentBridgeServer';
+import {
+  createAgentBridgeServer,
+  bridgeDynamicRoute,
+} from '../../src/agentMesh/bridge/AgentBridgeServer';
 import { AgentBridgeStore } from '../../src/agentMesh/bridge/agentBridgeStore';
 import { AgentBridgeDispatch } from '../../src/agentMesh/bridge/agentBridgeDispatch';
 import { AgentBridgeClient, AgentBridgeSender } from '../../src/agentMesh/bridge/agentBridgeClient';

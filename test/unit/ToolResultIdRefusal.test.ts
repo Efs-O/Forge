@@ -40,7 +40,7 @@ describe('a tool_call_id that misses', () => {
     );
   });
 
-  it('answers a tool NAME with that tool\'s most recent result, naming the id', async () => {
+  it("answers a tool NAME with that tool's most recent result, naming the id", async () => {
     // Session cf3c7470-749c-4de5-b7ff-f4de886edc62.jsonl row 372: the model had
     // just read code with read_file and asked for `{"tool_call_id":"read_file"}`
     // — the name is the handle it has, not an id.
@@ -112,13 +112,22 @@ describe('read_tool_result shape recovery', () => {
   it('states the full search modes and that message_index includes tool results', () => {
     const fn = makeReadToolResultTool().definition.function;
     const properties = fn.parameters?.properties;
-    if (typeof properties !== 'object' || properties === null ||
-      !('max_matches' in properties) || !('tool_call_id' in properties) || !('message_index' in properties)) {
+    if (
+      typeof properties !== 'object' ||
+      properties === null ||
+      !('max_matches' in properties) ||
+      !('tool_call_id' in properties) ||
+      !('message_index' in properties)
+    ) {
       throw new Error('Expected all read_tool_result modes to be declared');
     }
     const description = (property: unknown): string => {
-      if (typeof property !== 'object' || property === null ||
-        !('description' in property) || typeof property.description !== 'string') {
+      if (
+        typeof property !== 'object' ||
+        property === null ||
+        !('description' in property) ||
+        typeof property.description !== 'string'
+      ) {
         throw new Error('Expected a schema description');
       }
       return property.description;
@@ -126,7 +135,9 @@ describe('read_tool_result shape recovery', () => {
     expect(fn.description).toBe(
       'Search and read earlier text in this conversation, including messages before a compaction. Use exactly one mode: query (literal search), tool_call_id (an exact id, a unique prefix of 8 or more, or a tool name), or message_index (any message or tool row by its zero-based index).',
     );
-    expect(description(properties.max_matches)).toBe('Search result limit (1 to 10); defaults to 6.');
+    expect(description(properties.max_matches)).toBe(
+      'Search result limit (1 to 10); defaults to 6.',
+    );
     expect(description(properties.tool_call_id)).toBe(
       "Tool-result mode: the exact id, a unique prefix of 8 or more characters, or the tool's name — the name reads that tool's most recent result. A prefix under 8, one matching several, or nothing that matches here is refused.",
     );

@@ -5,10 +5,7 @@ import { describe, it, expect, afterEach, vi } from 'vitest';
 import { ControlServer, type ControlServerDeps } from '../../src/backend/ControlServer';
 import { startPortReclaim } from '../../src/backend/controlPortReclaim';
 import type { AgentRoutes } from '../../src/backend/agentRoutes';
-import {
-  buildControlChatProxy,
-  ProxyError,
-} from '../../src/llm/ControlChatProxy';
+import { buildControlChatProxy, ProxyError } from '../../src/llm/ControlChatProxy';
 import type { IBackendPool } from '../../src/backend/BackendPool';
 import type { BackendController } from '../../src/backend/BackendController';
 import type { ForgeConfig } from '../../src/config/types';
@@ -59,7 +56,9 @@ class FakePool implements IBackendPool {
    *  endpoint — resident like `ExternalModelServers.isLoaded`, but never holding a
    *  llama.cpp slot, so `loadedModelNames()` must not list it. */
   readonly preparedExternal = new Map<string, BackendController>();
-  prepareExternal: ((name: string) => Promise<void>) | undefined = async (name: string): Promise<void> => {
+  prepareExternal: ((name: string) => Promise<void>) | undefined = async (
+    name: string,
+  ): Promise<void> => {
     if (this.prepareExternalError) throw this.prepareExternalError;
     this.prepareExternalCalls.push(name);
     if (!this.preparedExternal.has(name)) {
@@ -347,7 +346,14 @@ describe('ControlServer', () => {
     try {
       const port = (blocker.address() as AddressInfo).port;
       const config = makeConfig(port);
-      config.agent_bus = { enabled: true, claude_cli: '', codex_cli: '', copilot_cli: '', copilot_model: '', antigravity_cli: '' };
+      config.agent_bus = {
+        enabled: true,
+        claude_cli: '',
+        codex_cli: '',
+        copilot_cli: '',
+        copilot_model: '',
+        antigravity_cli: '',
+      };
       const onListening = vi.fn();
       const registry: IControlServerRegistry = { publish: vi.fn(), removeIfOwned: vi.fn() };
       const routes = {
@@ -421,7 +427,14 @@ describe('ControlServer', () => {
     const port = blocker.port;
     try {
       const config = makeConfig(port);
-      config.agent_bus = { enabled: true, claude_cli: '', codex_cli: '', copilot_cli: '', copilot_model: '', antigravity_cli: '' };
+      config.agent_bus = {
+        enabled: true,
+        claude_cli: '',
+        codex_cli: '',
+        copilot_cli: '',
+        copilot_model: '',
+        antigravity_cli: '',
+      };
       const onListening = vi.fn();
       const registry: IControlServerRegistry = { publish: vi.fn(), removeIfOwned: vi.fn() };
       const routes = {
@@ -442,9 +455,7 @@ describe('ControlServer', () => {
       expect(control.status().port).not.toBe(port);
 
       await blocker.release();
-      await vi.waitFor(() =>
-        expect(onListening).toHaveBeenCalledWith(`http://127.0.0.1:${port}`),
-      );
+      await vi.waitFor(() => expect(onListening).toHaveBeenCalledWith(`http://127.0.0.1:${port}`));
       expect(onListening).toHaveBeenCalledTimes(2);
       expect(control.status().port).toBe(port);
       expect(registry.publish).toHaveBeenCalledTimes(1);
@@ -487,7 +498,14 @@ describe('ControlServer', () => {
     const port = blocker.port;
     try {
       const config = makeConfig(port);
-      config.agent_bus = { enabled: true, claude_cli: '', codex_cli: '', copilot_cli: '', copilot_model: '', antigravity_cli: '' };
+      config.agent_bus = {
+        enabled: true,
+        claude_cli: '',
+        codex_cli: '',
+        copilot_cli: '',
+        copilot_model: '',
+        antigravity_cli: '',
+      };
       const onListening = vi.fn();
       const routes = {
         setEnabled: vi.fn(),
@@ -1096,7 +1114,9 @@ describe('ControlServer', () => {
   function stopHarness(upInitially = true) {
     const pool = new FakePool();
     let up = upInitially;
-    const probeReachable = vi.fn<(url: string) => Promise<boolean>>(async (): Promise<boolean> => up);
+    const probeReachable = vi.fn<(url: string) => Promise<boolean>>(
+      async (): Promise<boolean> => up,
+    );
     pool.release = async (name: string, stopExternal?: boolean): Promise<void> => {
       pool.releaseCalls.push({ name, stopExternal });
       pool.loaded.delete(name);
@@ -1368,9 +1388,7 @@ describe('ControlServer', () => {
 
     const catalog = await (await get(base, 'models')).json();
     expect(catalog.contractVersion).toBe(1);
-    const byName = Object.fromEntries(
-      catalog.models.map((m: { name: string }) => [m.name, m]),
-    );
+    const byName = Object.fromEntries(catalog.models.map((m: { name: string }) => [m.name, m]));
     // A managed engine is servable through /ensure now, so the catalog must stop
     // calling it a chat-only cloud model.
     expect(byName.strata).toMatchObject({
@@ -1411,9 +1429,7 @@ describe('ControlServer', () => {
     const plain = await (await get(base, 'models')).json();
     expect(probeReachable).not.toHaveBeenCalled();
     const fresh = await (await get(base, 'models?fresh=1')).json();
-    const byName = Object.fromEntries(
-      fresh.models.map((m: { name: string }) => [m.name, m]),
-    );
+    const byName = Object.fromEntries(fresh.models.map((m: { name: string }) => [m.name, m]));
     expect(byName.strata.reachable).toBe(false);
     expect(byName['strata-nostop'].reachable).toBe(true);
     expect('reachable' in byName.A).toBe(false);

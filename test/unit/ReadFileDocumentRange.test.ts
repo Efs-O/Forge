@@ -40,7 +40,12 @@ function fakeReader(text: string): {
   const asked: PdfReadOptions[] = [];
   return {
     asked,
-    readDocument: async (_file: string, _bytes: Buffer, _signal?: AbortSignal, options: PdfReadOptions = {}) => {
+    readDocument: async (
+      _file: string,
+      _bytes: Buffer,
+      _signal?: AbortSignal,
+      options: PdfReadOptions = {},
+    ) => {
       asked.push(options);
       return text;
     },
@@ -85,8 +90,7 @@ describe('read_file document ranges', () => {
   it('still slices the Office readers, which parse the whole archive and ignore the range', async () => {
     const target = path.join(dir, 'deck.pptx');
     fs.writeFileSync(target, 'PK stub');
-    const all =
-      '--- slide 1 ---\nfirst\n--- slide 2 ---\nsecond\n--- slide 3 ---\nthird';
+    const all = '--- slide 1 ---\nfirst\n--- slide 2 ---\nsecond\n--- slide 3 ---\nthird';
     const fake = fakeReader(all);
     const result = await makeReadFileTool({ readDocument: fake.readDocument }).handler(
       { file_path: target, pages: '2-2' },
@@ -101,7 +105,9 @@ describe('read_file document ranges', () => {
   it('refuses a slide range outside the slides the reader returned', async () => {
     const target = path.join(dir, 'deck.pptx');
     fs.writeFileSync(target, 'PK stub');
-    const fake = fakeReader('--- slide 1 ---\nfirst\n--- slide 2 ---\nsecond\n--- slide 3 ---\nthird');
+    const fake = fakeReader(
+      '--- slide 1 ---\nfirst\n--- slide 2 ---\nsecond\n--- slide 3 ---\nthird',
+    );
     await expect(
       makeReadFileTool({ readDocument: fake.readDocument }).handler(
         { file_path: target, pages: '5-9' },
@@ -114,7 +120,10 @@ describe('read_file document ranges', () => {
     // No fake here: this one runs the real reader on the one-page fixture, so it
     // proves the refusal the PDF reader gives reaches `read_file` unwrapped.
     const target = path.join(dir, 'tiny.pdf');
-    fs.copyFileSync(path.join(process.cwd(), 'test', 'fixtures', 'documents', 'sample.pdf'), target);
+    fs.copyFileSync(
+      path.join(process.cwd(), 'test', 'fixtures', 'documents', 'sample.pdf'),
+      target,
+    );
     await expect(
       makeReadFileTool().handler({ file_path: target, pages: '2-3' }, { signal } as never),
     ).rejects.toThrow(/outside this document's 1-1 range/);

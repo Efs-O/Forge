@@ -40,8 +40,12 @@ describe('approval wait text', () => {
  */
 describe('approvalCarryKey', () => {
   it('uses the keys the card offered to allow, in any order', () => {
-    const a = approvalCarryKey('shell', { allowForChat: { keys: ['exec:a', 'exec:b'], label: 'x' } });
-    const b = approvalCarryKey('shell', { allowForChat: { keys: ['exec:b', 'exec:a'], label: 'x' } });
+    const a = approvalCarryKey('shell', {
+      allowForChat: { keys: ['exec:a', 'exec:b'], label: 'x' },
+    });
+    const b = approvalCarryKey('shell', {
+      allowForChat: { keys: ['exec:b', 'exec:a'], label: 'x' },
+    });
     expect(a).toBe(b);
     expect(a).toBe('keys:exec:a|exec:b');
   });

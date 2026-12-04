@@ -1,6 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ChatMessage, ToolCall } from '../../src/llm/types';
-import { chatMessagesFromSlim, slimPersistMessages } from '../../src/sidebar/conversation/sessionTypes';
+import {
+  chatMessagesFromSlim,
+  slimPersistMessages,
+} from '../../src/sidebar/conversation/sessionTypes';
 import { displayPersistMessages } from '../../src/sidebar/conversation/sessionProjections';
 import { applyCompactionWindow } from '../../src/sidebar/compaction/compactionWindow';
 import type { CompactionState } from '../../src/sidebar/compaction/compactionTypes';
@@ -358,7 +361,8 @@ describe('ToolCallingLoop reasoning retention', () => {
       type: 'function',
       function: {
         name: 'ask_user',
-        arguments: '{"questions":[{"question":"Pick one","options":[{"label":"1"},{"label":"2"}]}]}',
+        arguments:
+          '{"questions":[{"question":"Pick one","options":[{"label":"1"},{"label":"2"}]}]}',
       },
     };
     const narrate = vi.fn();
@@ -387,7 +391,8 @@ describe('ToolCallingLoop reasoning retention', () => {
       type: 'function',
       function: {
         name: 'ask_user',
-        arguments: '{"questions":[{"question":"Pick one","options":[{"label":"1"},{"label":"2"}]}]}',
+        arguments:
+          '{"questions":[{"question":"Pick one","options":[{"label":"1"},{"label":"2"}]}]}',
       },
     };
     const narrate = vi.fn();

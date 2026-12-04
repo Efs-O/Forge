@@ -43,9 +43,14 @@ describe('the canary plant list', () => {
     const broken = cases
       .filter(
         (testCase) =>
-          [testCase.id, testCase.file, testCase.find, testCase.replace, testCase.test, testCase.expect].some(
-            (value) => typeof value !== 'string' || value.trim() === '',
-          ) ||
+          [
+            testCase.id,
+            testCase.file,
+            testCase.find,
+            testCase.replace,
+            testCase.test,
+            testCase.expect,
+          ].some((value) => typeof value !== 'string' || value.trim() === '') ||
           path.isAbsolute(testCase.file) ||
           path.isAbsolute(testCase.test),
       )

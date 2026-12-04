@@ -241,9 +241,7 @@ describe('the line cap counts only the table the prompt carries', () => {
   });
 
   it('counts a section that comes after FORGE_TOOLS', () => {
-    const text = ['# t', '', '## FORGE_TOOLS', ...toolRows(3), '', '## RUN', ...rows(2)].join(
-      '\n',
-    );
+    const text = ['# t', '', '## FORGE_TOOLS', ...toolRows(3), '', '## RUN', ...rows(2)].join('\n');
     expect(linesInPromptTable(parseTable(text))).toBe(5);
   });
 });

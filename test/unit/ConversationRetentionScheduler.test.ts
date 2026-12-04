@@ -1,7 +1,10 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ConversationRuntime, SidebarRuntime } from '../../src/sidebar/conversation/sessionTypes';
+import type {
+  ConversationRuntime,
+  SidebarRuntime,
+} from '../../src/sidebar/conversation/sessionTypes';
 import type { HostToWebview } from '../../src/sidebar/messageBridge';
 
 type ConfigListener = (event: { affectsConfiguration(section: string): boolean }) => void;
@@ -33,9 +36,8 @@ vi.mock('../../src/chat/workerChatWake', () => ({
   },
 }));
 
-const { ConversationRetentionScheduler, isConversationExpired } = await import(
-  '../../src/sidebar/conversation/ConversationRetentionScheduler'
-);
+const { ConversationRetentionScheduler, isConversationExpired } =
+  await import('../../src/sidebar/conversation/ConversationRetentionScheduler');
 const GRACE_MS = 60_000;
 
 interface TimerRecord {
@@ -92,14 +94,16 @@ function chat(id: string, activityAt = 1_000, keepOpen = false): ConversationRun
   };
 }
 
-function harness(options: {
-  conversations?: ConversationRuntime[];
-  now?: number;
-  minutes?: unknown;
-  blockers?: Map<string, 'clear' | 'blocked' | 'unknown'>;
-  persistSidebar?: (next: SidebarRuntime) => Promise<boolean>;
-  onInvalidSetting?: (message: string) => void;
-} = {}) {
+function harness(
+  options: {
+    conversations?: ConversationRuntime[];
+    now?: number;
+    minutes?: unknown;
+    blockers?: Map<string, 'clear' | 'blocked' | 'unknown'>;
+    persistSidebar?: (next: SidebarRuntime) => Promise<boolean>;
+    onInvalidSetting?: (message: string) => void;
+  } = {},
+) {
   const clock = new FakeClock();
   clock.time = options.now ?? 1_000;
   let minutes: unknown = options.minutes ?? 1;
@@ -121,7 +125,12 @@ function harness(options: {
   });
   const archiveExpired = vi.fn((id: string, expectedAt: number) => {
     const current = state.conversations.find((conversation) => conversation.id === id);
-    if (!current || current.retention_activity_at !== expectedAt || id === state.activeConversationId) return false;
+    if (
+      !current ||
+      current.retention_activity_at !== expectedAt ||
+      id === state.activeConversationId
+    )
+      return false;
     archived.push(id);
     state = {
       ...state,
@@ -184,7 +193,9 @@ describe('conversation inactivity policy', () => {
   });
 
   it('updates retention activity without replacing a live conversation runtime', () => {
-    const liveRuntime = h.getState().conversations.find((conversation) => conversation.id === 'background');
+    const liveRuntime = h
+      .getState()
+      .conversations.find((conversation) => conversation.id === 'background');
     expect(liveRuntime).toBeDefined();
 
     h.clock.time += GRACE_MS;
@@ -193,17 +204,25 @@ describe('conversation inactivity policy', () => {
     h.clock.time += 10;
     h.scheduler.markActivity('background');
 
-    expect(h.getState().conversations.find((conversation) => conversation.id === 'background')).toBe(liveRuntime);
-    liveRuntime?.messages.push({ role: 'assistant', content: 'streamed after the activity update' });
+    expect(
+      h.getState().conversations.find((conversation) => conversation.id === 'background'),
+    ).toBe(liveRuntime);
+    liveRuntime?.messages.push({
+      role: 'assistant',
+      content: 'streamed after the activity update',
+    });
     expect(liveRuntime?.retention_activity_at).toBe(h.clock.time);
-    expect(h.getState().conversations.find((conversation) => conversation.id === 'background')?.messages)
-      .toHaveLength(1);
+    expect(
+      h.getState().conversations.find((conversation) => conversation.id === 'background')?.messages,
+    ).toHaveLength(1);
   });
 
   it('starts retention independently while remote runtime setup remains lazy', () => {
     const extensionSource = readFileSync(path.resolve(process.cwd(), 'src/extension.ts'), 'utf8');
     const remoteFactory = extensionSource.indexOf('const createRemoteRuntime =');
-    const remoteGate = extensionSource.indexOf('if (config.remote?.enabled === true) await ensureRemoteRuntime();');
+    const remoteGate = extensionSource.indexOf(
+      'if (config.remote?.enabled === true) await ensureRemoteRuntime();',
+    );
     const retentionStart = extensionSource.indexOf('sidebarProvider.startConversationRetention();');
 
     expect(remoteFactory).toBeGreaterThanOrEqual(0);
@@ -218,8 +237,10 @@ describe('conversation inactivity policy', () => {
     expect(h.archived).toEqual([]);
     h.blockers.set('background', 'clear');
     h.scheduler.refresh();
-    expect(h.getState().conversations.find((conversation) => conversation.id === 'background')?.retention_activity_at)
-      .toBe(h.clock.time);
+    expect(
+      h.getState().conversations.find((conversation) => conversation.id === 'background')
+        ?.retention_activity_at,
+    ).toBe(h.clock.time);
     await h.clock.advanceBy(GRACE_MS - 1);
     expect(h.archived).toEqual([]);
     await h.clock.advanceBy(1);
@@ -247,8 +268,11 @@ describe('conversation inactivity policy', () => {
 
     h.setMinutes(1);
     h.configure();
-    expect(h.getState().conversations.every((conversation) => conversation.retention_activity_at === h.clock.time))
-      .toBe(true);
+    expect(
+      h
+        .getState()
+        .conversations.every((conversation) => conversation.retention_activity_at === h.clock.time),
+    ).toBe(true);
     await h.clock.advanceBy(GRACE_MS - 1);
     expect(h.archived).toEqual([]);
     await h.clock.advanceBy(1);
@@ -269,15 +293,21 @@ describe('conversation inactivity policy', () => {
 
   it('pins only after persistence succeeds and gives unpin a new grace period', async () => {
     h.scheduler.start();
-    const liveRuntime = h.getState().conversations.find((conversation) => conversation.id === 'background');
+    const liveRuntime = h
+      .getState()
+      .conversations.find((conversation) => conversation.id === 'background');
     expect(await h.scheduler.setKeepOpen('background', true)).toBe(true);
-    expect(h.getState().conversations.find((conversation) => conversation.id === 'background')).toBe(liveRuntime);
+    expect(
+      h.getState().conversations.find((conversation) => conversation.id === 'background'),
+    ).toBe(liveRuntime);
     expect(liveRuntime?.keep_open).toBe(true);
     await h.clock.advanceBy(GRACE_MS * 2);
     expect(h.archived).toEqual([]);
     expect(await h.scheduler.setKeepOpen('background', false)).toBe(true);
-    expect(h.getState().conversations.find((conversation) => conversation.id === 'background')?.retention_activity_at)
-      .toBe(h.clock.time);
+    expect(
+      h.getState().conversations.find((conversation) => conversation.id === 'background')
+        ?.retention_activity_at,
+    ).toBe(h.clock.time);
     await h.clock.advanceBy(GRACE_MS);
     expect(h.archived).toEqual(['background']);
   });
@@ -285,29 +315,43 @@ describe('conversation inactivity policy', () => {
   it('holds an expired chat open while a pin save is pending', async () => {
     let finishSave: ((saved: boolean) => void) | undefined;
     h = harness({
-      persistSidebar: () => new Promise<boolean>((resolve) => { finishSave = resolve; }),
+      persistSidebar: () =>
+        new Promise<boolean>((resolve) => {
+          finishSave = resolve;
+        }),
     });
     h.scheduler.start();
     h.clock.time += 1;
 
     const pin = h.scheduler.setKeepOpen('background', true);
-    expect(h.getState().conversations.find((conversation) => conversation.id === 'background')?.retention_activity_at)
-      .toBe(h.clock.time);
+    expect(
+      h.getState().conversations.find((conversation) => conversation.id === 'background')
+        ?.retention_activity_at,
+    ).toBe(h.clock.time);
     await h.clock.advanceBy(GRACE_MS - 1);
     expect(h.archived).toEqual([]);
 
     finishSave?.(true);
     await expect(pin).resolves.toBe(true);
-    expect(h.getState().conversations.find((conversation) => conversation.id === 'background')?.keep_open).toBe(true);
+    expect(
+      h.getState().conversations.find((conversation) => conversation.id === 'background')
+        ?.keep_open,
+    ).toBe(true);
   });
 
   it('leaves pin state unchanged and reports a persistence failure', async () => {
     h = harness({ persistSidebar: async () => false });
     h.scheduler.start();
     expect(await h.scheduler.setKeepOpen('background', true)).toBe(false);
-    expect(h.getState().conversations.find((conversation) => conversation.id === 'background')?.keep_open).toBe(false);
+    expect(
+      h.getState().conversations.find((conversation) => conversation.id === 'background')
+        ?.keep_open,
+    ).toBe(false);
     expect(h.posted).toEqual([
-      expect.objectContaining({ type: 'error', message: expect.stringContaining('Could not confirm saving') }),
+      expect.objectContaining({
+        type: 'error',
+        message: expect.stringContaining('Could not confirm saving'),
+      }),
     ]);
   });
 
@@ -315,8 +359,10 @@ describe('conversation inactivity policy', () => {
     h.scheduler.start();
     await h.clock.advanceBy(GRACE_MS - 1);
     await hooks.settled?.('background', { kind: 'completed' });
-    expect(h.getState().conversations.find((conversation) => conversation.id === 'background')?.retention_activity_at)
-      .toBe(h.clock.time);
+    expect(
+      h.getState().conversations.find((conversation) => conversation.id === 'background')
+        ?.retention_activity_at,
+    ).toBe(h.clock.time);
     await h.clock.advanceBy(GRACE_MS - 1);
     expect(h.archived).toEqual([]);
     await h.clock.advanceBy(1);
@@ -333,11 +379,9 @@ describe('conversation inactivity policy', () => {
       ],
     });
     h.scheduler.start();
-    expect(h.getState().conversations.map((conversation) => conversation.retention_activity_at)).toEqual([
-      10_000,
-      2_000,
-      10_000,
-    ]);
+    expect(
+      h.getState().conversations.map((conversation) => conversation.retention_activity_at),
+    ).toEqual([10_000, 2_000, 10_000]);
     expect(h.persistSession).toHaveBeenCalledTimes(1);
   });
 

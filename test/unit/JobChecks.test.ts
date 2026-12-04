@@ -205,7 +205,6 @@ describe('githubIssueCheck', () => {
     );
     expect(result.changed).toBe(true);
   });
-
 });
 
 describe('hfDiscussionCheck', () => {

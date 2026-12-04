@@ -112,7 +112,11 @@ function redPixelLeft(png: Buffer, y: number): number | undefined {
         const green = grayscale ? red : current[startPixel + 1]!;
         const blue = grayscale ? red : current[startPixel + 2]!;
         const alpha =
-          colorType === 4 ? current[startPixel + 1]! : colorType === 6 ? current[startPixel + 3]! : 255;
+          colorType === 4
+            ? current[startPixel + 1]!
+            : colorType === 6
+              ? current[startPixel + 3]!
+              : 255;
         if (red > 180 && green < 80 && blue < 80 && alpha > 0) return x;
       }
       return undefined;

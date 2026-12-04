@@ -144,10 +144,7 @@ describe('CodexAppServerSession', () => {
     // make the caller wait out a termination), and the app-server Forge
     // started has to be gone after it, or a cancelled turn has leaked a daemon.
     expect(current.pid).toBeUndefined();
-    await vi.waitFor(
-      () => expect(() => process.kill(spawnedPid, 0)).toThrow(),
-      { timeout: 8_000 },
-    );
+    await vi.waitFor(() => expect(() => process.kill(spawnedPid, 0)).toThrow(), { timeout: 8_000 });
     await current.dispose();
   });
 
@@ -260,7 +257,15 @@ describe('CodexAppServerSession start and process failures', () => {
 
   it('reports a missing executable as a start failure, never as write EPIPE', async () => {
     const session = missingProgramSession();
-    const failure = await session.send('probe').then(() => { throw new Error('Expected operation to reject'); }, (error: unknown) => { if (error instanceof Error) return error; throw new Error('Expected rejection to contain an Error'); });
+    const failure = await session.send('probe').then(
+      () => {
+        throw new Error('Expected operation to reject');
+      },
+      (error: unknown) => {
+        if (error instanceof Error) return error;
+        throw new Error('Expected rejection to contain an Error');
+      },
+    );
     expect(failure).toBeInstanceOf(Error);
     expect(failure.message).toContain("Couldn't start Codex");
     expect(failure.message).toContain('ENOENT');
@@ -309,7 +314,15 @@ describe('CodexAppServerSession start and process failures', () => {
       argsPrefix: [fixture],
       cwd: process.cwd(),
     });
-    const failure = await session.send('probe').then(() => { throw new Error('Expected operation to reject'); }, (error: unknown) => { if (error instanceof Error) return error; throw new Error('Expected rejection to contain an Error'); });
+    const failure = await session.send('probe').then(
+      () => {
+        throw new Error('Expected operation to reject');
+      },
+      (error: unknown) => {
+        if (error instanceof Error) return error;
+        throw new Error('Expected rejection to contain an Error');
+      },
+    );
     expect(failure.message).toContain('exited with code 1');
     expect(logged.warn).toHaveLength(1);
     expect(logged.warn[0]).toContain('code=1');

@@ -59,7 +59,8 @@ const HISTORY_NAME =
   /(AUDIT|REVIEW|BENCHMARK|PLAN|REPORT|FINDINGS|INVESTIGATION|TODO|HARDENING|CONCURRENCY|METADATA|THINKING|STATS|GAP|RISK|SMOKE|SPIKE|WATCH|MEASUREMENT|HANDOFF|SESSION|BENCH)/iu;
 
 const sources = INSTRUCTION_SOURCES.filter(
-  (relative) => !HISTORY_NAME.test(path.basename(relative)) && fs.existsSync(path.join(root, relative)),
+  (relative) =>
+    !HISTORY_NAME.test(path.basename(relative)) && fs.existsSync(path.join(root, relative)),
 );
 
 /** Backticked spans that are exactly one lowercase slash word. */
@@ -95,8 +96,9 @@ const sidebar = new Set<string>(
  *  remote surface carries (`/pair` is pairing, `/list` and `/select` are chat
  *  aliases that help does not repeat). */
 const remote = new Set<string>(
-  Array.from(read('src/remote/remoteHelpText.ts').matchAll(/usage: '\/([a-z][A-Za-z0-9]*)'/gu), (m) =>
-    m[1]!,
+  Array.from(
+    read('src/remote/remoteHelpText.ts').matchAll(/usage: '\/([a-z][A-Za-z0-9]*)'/gu),
+    (m) => m[1]!,
   ),
 );
 for (const name of fs.readdirSync(path.join(root, 'src', 'remote'))) {

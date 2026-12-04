@@ -452,10 +452,11 @@ describe('RemoteWindowWatch', { timeout: 30_000 }, () => {
     });
     fixture.pending.value = false;
     fixture.watch.start();
-    await vi.waitFor(() =>
-      expect(fixture.notified).toEqual([
-        'Forge remote could not come back into service: the transport factory is unavailable',
-      ]),
+    await vi.waitFor(
+      () =>
+        expect(fixture.notified).toEqual([
+          'Forge remote could not come back into service: the transport factory is unavailable',
+        ]),
       { timeout: 5_000 },
     );
     await vi.waitFor(() => expect(attempt).toBeGreaterThan(1), { timeout: 5_000 });

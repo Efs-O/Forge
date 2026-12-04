@@ -20,13 +20,20 @@ vi.mock('../../src/tools/backgroundRegistry', async (importOriginal) => {
     }),
   };
 });
-import { BackgroundExecutionManager, backgroundExecutionManager } from '../../src/tools/BackgroundExecutionManager';
+import {
+  BackgroundExecutionManager,
+  backgroundExecutionManager,
+} from '../../src/tools/BackgroundExecutionManager';
 import { makeShellTool } from '../../src/tools/shellTool';
 import {
   makeExecutionTool,
   NOTIFY_ON_EXIT_DESCRIPTION,
 } from '../../src/tools/backgroundExecutionTools';
-import { runningBackgroundExecutionsNotice, deliverBackgroundExitNotice, routeSidebarPrompt } from '../../src/sidebar/backgroundExitNotice';
+import {
+  runningBackgroundExecutionsNotice,
+  deliverBackgroundExitNotice,
+  routeSidebarPrompt,
+} from '../../src/sidebar/backgroundExitNotice';
 import type { MidTurnTellOrigin } from '../../src/agent/MidTurnInbox';
 import { unattendedConversations } from '../../src/chat/unattendedConversations';
 // SendPipeline logs every turn through SessionLogger; mock it so this file's
@@ -45,7 +52,10 @@ vi.mock('../../src/sidebar/conversation/SessionLogger', () => ({
 import { SendPipeline, type SendPipelineDeps } from '../../src/sidebar/SendPipeline';
 import { RequestChainLifecycle } from '../../src/sidebar/RequestChainLifecycle';
 import { MidTurnInbox } from '../../src/agent/MidTurnInbox';
-import type { ConversationRuntime, SidebarRuntime } from '../../src/sidebar/conversation/sessionTypes';
+import type {
+  ConversationRuntime,
+  SidebarRuntime,
+} from '../../src/sidebar/conversation/sessionTypes';
 import type { ForgeConfig } from '../../src/config/types';
 import type { ForgeTurnOutcome } from '../../src/sidebar/turn/turnOutcome';
 
@@ -69,26 +79,43 @@ describe('background shell exit notification', () => {
     await vi.waitFor(() => {
       expect(manager.list().find((item) => item.id === execution.id)?.status).toBe('completed');
     });
-    expect(listener.mock.calls[0]?.[0]).toMatchObject({ conversationId: 'chat', status: 'completed' });
+    expect(listener.mock.calls[0]?.[0]).toMatchObject({
+      conversationId: 'chat',
+      status: 'completed',
+    });
     expect(listener.mock.calls[0]?.[0].stdoutTail).toHaveLength(2_000);
     expect(listener).toHaveBeenCalledTimes(1);
   });
 
   it('validates notify_on_exit and passes the conversation id to the manager', async () => {
     const startSpy = vi.spyOn(backgroundExecutionManager, 'start').mockReturnValue({
-      id: 'exec-shell', status: 'running', pid: 22, startedAt: Date.now(),
+      id: 'exec-shell',
+      status: 'running',
+      pid: 22,
+      startedAt: Date.now(),
     });
     const restorePreviousFolders = setWorkspaceFolders({ uri: vscode.Uri.file(process.cwd()) });
     try {
       const tool = makeShellTool();
-      await expect(tool.handler({ command: 'echo hi', notify_on_exit: true }, { beforeMutate: () => {} }))
-        .rejects.toThrow('requires run_in_background=true');
-      await expect(tool.handler({ command: 'echo hi', run_in_background: true, notify_on_exit: true }, { beforeMutate: () => {} }))
-        .rejects.toThrow('requires a conversation');
-      await tool.handler({ command: 'echo hi', run_in_background: true, notify_on_exit: true }, {
-        beforeMutate: () => {}, conversationId: 'the-chat',
-      });
-      expect(startSpy).toHaveBeenCalledWith(expect.objectContaining({ notifyConversationId: 'the-chat' }));
+      await expect(
+        tool.handler({ command: 'echo hi', notify_on_exit: true }, { beforeMutate: () => {} }),
+      ).rejects.toThrow('requires run_in_background=true');
+      await expect(
+        tool.handler(
+          { command: 'echo hi', run_in_background: true, notify_on_exit: true },
+          { beforeMutate: () => {} },
+        ),
+      ).rejects.toThrow('requires a conversation');
+      await tool.handler(
+        { command: 'echo hi', run_in_background: true, notify_on_exit: true },
+        {
+          beforeMutate: () => {},
+          conversationId: 'the-chat',
+        },
+      );
+      expect(startSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ notifyConversationId: 'the-chat' }),
+      );
     } finally {
       startSpy.mockRestore();
       restorePreviousFolders();
@@ -97,9 +124,16 @@ describe('background shell exit notification', () => {
 
   it('routes notices to the inbox when reserved and sends them when idle', () => {
     const notice = {
-      id: 'exec-test', conversationId: 'chat', command: 'pwsh', args: ['-Command', 'Get-Date'],
-      status: 'completed' as const, exitCode: 0, error: undefined, durationMs: 1000,
-      stdoutTail: 'changed', stderrTail: '',
+      id: 'exec-test',
+      conversationId: 'chat',
+      command: 'pwsh',
+      args: ['-Command', 'Get-Date'],
+      status: 'completed' as const,
+      exitCode: 0,
+      error: undefined,
+      durationMs: 1000,
+      stdoutTail: 'changed',
+      stderrTail: '',
     };
     const addTell = vi.fn();
     const send = vi.fn();
@@ -119,17 +153,22 @@ describe('background shell exit notification', () => {
       createdAt: undefined,
       origin: undefined,
     });
-    deliverBackgroundExitNotice(notice, () => true, (text, id, echo, internal) => {
-      routeSidebarPrompt(text, {
-        target: { conversationId: id },
-        activeConversationId: 'active',
-        isReserved: () => false,
-        addTell,
-        send,
-        echoPrompt: echo,
-        internal,
-      });
-    }, log);
+    deliverBackgroundExitNotice(
+      notice,
+      () => true,
+      (text, id, echo, internal) => {
+        routeSidebarPrompt(text, {
+          target: { conversationId: id },
+          activeConversationId: 'active',
+          isReserved: () => false,
+          addTell,
+          send,
+          echoPrompt: echo,
+          internal,
+        });
+      },
+      log,
+    );
     expect(send).toHaveBeenCalledWith(
       expect.objectContaining({
         text: expect.stringContaining('not a message from the user'),
@@ -150,28 +189,40 @@ describe('background shell exit notification', () => {
   // turn it starts, or as the tell that becomes one.
   it('marks the notice it routes as this chat’s background job exiting', () => {
     const notice = {
-      id: 'exec-marked', conversationId: 'chat', command: 'pwsh', args: ['-Command', 'Get-Date'],
-      status: 'completed' as const, exitCode: 0, error: undefined, durationMs: 1000,
-      stdoutTail: '', stderrTail: '',
+      id: 'exec-marked',
+      conversationId: 'chat',
+      command: 'pwsh',
+      args: ['-Command', 'Get-Date'],
+      status: 'completed' as const,
+      exitCode: 0,
+      error: undefined,
+      durationMs: 1000,
+      stdoutTail: '',
+      stderrTail: '',
     };
     const marker = { kind: 'background-exit' as const, jobId: 'exec-marked' };
     const addTell = vi.fn();
     const send = vi.fn();
     let routed: MidTurnTellOrigin | undefined;
     // Idle chat: the notice becomes a turn of its own.
-    deliverBackgroundExitNotice(notice, () => true, (text, id, echo, internal, origin) => {
-      routed = origin;
-      routeSidebarPrompt(text, {
-        target: { conversationId: id },
-        activeConversationId: 'active',
-        isReserved: () => false,
-        addTell,
-        send,
-        echoPrompt: echo,
-        internal,
-        origin,
-      });
-    }, vi.fn());
+    deliverBackgroundExitNotice(
+      notice,
+      () => true,
+      (text, id, echo, internal, origin) => {
+        routed = origin;
+        routeSidebarPrompt(text, {
+          target: { conversationId: id },
+          activeConversationId: 'active',
+          isReserved: () => false,
+          addTell,
+          send,
+          echoPrompt: echo,
+          internal,
+          origin,
+        });
+      },
+      vi.fn(),
+    );
     expect(routed).toEqual(marker);
     expect(send).toHaveBeenLastCalledWith(
       expect.objectContaining({
@@ -186,18 +237,23 @@ describe('background shell exit notification', () => {
     );
     // Busy chat: it waits as a tell, which carries the same marker onward.
     send.mockClear();
-    deliverBackgroundExitNotice(notice, () => true, (text, id, echo, internal, origin) => {
-      routeSidebarPrompt(text, {
-        target: { conversationId: id },
-        activeConversationId: 'active',
-        isReserved: () => true,
-        addTell,
-        send,
-        echoPrompt: echo,
-        internal,
-        origin,
-      });
-    }, vi.fn());
+    deliverBackgroundExitNotice(
+      notice,
+      () => true,
+      (text, id, echo, internal, origin) => {
+        routeSidebarPrompt(text, {
+          target: { conversationId: id },
+          activeConversationId: 'active',
+          isReserved: () => true,
+          addTell,
+          send,
+          echoPrompt: echo,
+          internal,
+          origin,
+        });
+      },
+      vi.fn(),
+    );
     expect(send).not.toHaveBeenCalled();
     expect(addTell).toHaveBeenLastCalledWith(
       expect.objectContaining({
@@ -210,11 +266,23 @@ describe('background shell exit notification', () => {
   });
 
   it('lists only this chat’s running execution ids, commands, and elapsed times', () => {
-    const listRunningForConversation = vi.fn((id: string) => id === 'chat-a' ? [{
-      id: 'exec-abc', command: 'python', args: ['-m', 'http.server'], cwd: '.',
-      status: 'running' as const, pid: 40, startedAt: 10_000,
-      finishedAt: undefined, exitCode: null,
-    }] : []);
+    const listRunningForConversation = vi.fn((id: string) =>
+      id === 'chat-a'
+        ? [
+            {
+              id: 'exec-abc',
+              command: 'python',
+              args: ['-m', 'http.server'],
+              cwd: '.',
+              status: 'running' as const,
+              pid: 40,
+              startedAt: 10_000,
+              finishedAt: undefined,
+              exitCode: null,
+            },
+          ]
+        : [],
+    );
     const fakeManager = { listRunningForConversation };
 
     expect(runningBackgroundExecutionsNotice('chat-a', 135_000, fakeManager)).toContain(
@@ -229,9 +297,7 @@ describe('background shell exit notification', () => {
       args: ['-e', 'setInterval(() => {}, 1000)'],
       cwd: process.cwd(),
     });
-    const listed = JSON.parse(
-      String(await makeExecutionTool().handler({ action: 'list' })),
-    ) as {
+    const listed = JSON.parse(String(await makeExecutionTool().handler({ action: 'list' }))) as {
       executions: Array<{ execution_id: string }>;
     };
     expect(listed.executions.some((execution) => execution.execution_id === start.id)).toBe(true);
@@ -283,9 +349,7 @@ describe('background shell exit notification', () => {
   // routes its text, and a route to an idle chat starts a turn — so "the listener
   // was not called" is the same thing as "the chat did not restart by itself".
   const executionIdOf = (result: unknown): string =>
-    String(result)
-      .split('\n')[0]!
-      .replace('execution_id: ', '');
+    String(result).split('\n')[0]!.replace('execution_id: ', '');
 
   const inWorkspace = async <T>(run: () => Promise<T>): Promise<T> => {
     const restorePreviousFolders = setWorkspaceFolders({ uri: vscode.Uri.file(process.cwd()) });
@@ -302,7 +366,9 @@ describe('background shell exit notification', () => {
   ): Promise<void> =>
     vi.waitFor(
       () =>
-        expect(target.list().find((item) => item.id === id)?.status ?? 'running').not.toBe('running'),
+        expect(target.list().find((item) => item.id === id)?.status ?? 'running').not.toBe(
+          'running',
+        ),
       { timeout: 10_000 },
     );
 
@@ -355,7 +421,10 @@ describe('background shell exit notification', () => {
     try {
       await inWorkspace(async () => {
         await expect(
-          makeShellTool().handler({ command: 'echo hi', run_in_background: true }, { beforeMutate: () => {} }),
+          makeShellTool().handler(
+            { command: 'echo hi', run_in_background: true },
+            { beforeMutate: () => {} },
+          ),
         ).resolves.toContain('exec-no-chat');
         expect(startSpy.mock.calls[0]?.[0]).not.toHaveProperty('notifyConversationId');
       });

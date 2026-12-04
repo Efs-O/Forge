@@ -126,7 +126,10 @@ describe('antigravityAdapter', () => {
 
     const missingResponse = fakeContext();
     antigravityAdapter.handleLine(
-      JSON.stringify({ conversation_id: '4392d5af-5b38-44de-b7e7-d97655d407f1', status: 'SUCCESS' }),
+      JSON.stringify({
+        conversation_id: '4392d5af-5b38-44de-b7e7-d97655d407f1',
+        status: 'SUCCESS',
+      }),
       missingResponse.ctx,
     );
     expect(missingResponse.error()).toBe(

@@ -96,7 +96,9 @@ describe('workspace selection', () => {
     expect(sent.text).toContain('2. qwen — Qwen Testing');
     expect(sent.text).toContain('3. ssuno — Ssuno');
     expect(store.selection('fake', 'chat', 'workspaces')?.values).toEqual([
-      'forge', 'qwen', 'ssuno',
+      'forge',
+      'qwen',
+      'ssuno',
     ]);
     expect(sent.text).not.toContain('Qwen Testing · current');
     // The numbering is the point of reusing the pager at all, and the command

@@ -113,18 +113,37 @@ describe('runPromptToMarkdown options', () => {
     const post = vi.fn();
     let active: AbortController | undefined;
     streamModelChatCompletion.mockClear();
-    streamModelChatCompletion.mockImplementation((
-      _url: string, _request: ChatCompletionRequest, _model: unknown,
-      handlers: { onDone: (reason: string) => void }, signal: AbortSignal,
-    ) => {
-      signal.addEventListener('abort', () => handlers.onDone('cancelled'), { once: true });
-    });
-    const run = runPromptToMarkdown({ ...ctx(), post, setController: (ctrl) => { active = ctrl; } }, 'summarize', 'conv-1');
+    streamModelChatCompletion.mockImplementation(
+      (
+        _url: string,
+        _request: ChatCompletionRequest,
+        _model: unknown,
+        handlers: { onDone: (reason: string) => void },
+        signal: AbortSignal,
+      ) => {
+        signal.addEventListener('abort', () => handlers.onDone('cancelled'), { once: true });
+      },
+    );
+    const run = runPromptToMarkdown(
+      {
+        ...ctx(),
+        post,
+        setController: (ctrl) => {
+          active = ctrl;
+        },
+      },
+      'summarize',
+      'conv-1',
+    );
     await vi.waitFor(() => expect(streamModelChatCompletion).toHaveBeenCalled());
     active?.abort();
     await run;
     expect(post).toHaveBeenCalledOnce();
-    expect(post).toHaveBeenCalledWith({ type: 'done', conversationId: 'conv-1', finishReason: 'cancelled' });
+    expect(post).toHaveBeenCalledWith({
+      type: 'done',
+      conversationId: 'conv-1',
+      finishReason: 'cancelled',
+    });
   });
 
   // The controller was published only after the backend was up, so a Stop
@@ -147,7 +166,14 @@ describe('runPromptToMarkdown options', () => {
     } as unknown as IBackendPool;
     streamModelChatCompletion.mockClear();
     const run = runPromptToMarkdown(
-      { ...ctx(), pool: slowPool, post, setController: (ctrl) => { active = ctrl; } },
+      {
+        ...ctx(),
+        pool: slowPool,
+        post,
+        setController: (ctrl) => {
+          active = ctrl;
+        },
+      },
       'summarize',
       'conv-1',
     );
@@ -157,26 +183,51 @@ describe('runPromptToMarkdown options', () => {
 
     await expect(run).rejects.toThrow(/cancelled before it started/);
     expect(streamModelChatCompletion).not.toHaveBeenCalled();
-    expect(post).toHaveBeenCalledWith({ type: 'done', conversationId: 'conv-1', finishReason: 'cancelled' });
+    expect(post).toHaveBeenCalledWith({
+      type: 'done',
+      conversationId: 'conv-1',
+      finishReason: 'cancelled',
+    });
   });
 
   it('forwards argument progress for a conversation-owned prompt run', async () => {
     const post = vi.fn();
-    streamModelChatCompletion.mockImplementation((
-      _url: string, _request: ChatCompletionRequest, _model: unknown,
-      handlers: {
-        onToolCallProgress?: (progress: {
-          index: number; id: string; name: string; arguments: string; argDeltas: number;
-        }) => void;
-        onDone: (reason: string) => void;
+    streamModelChatCompletion.mockImplementation(
+      (
+        _url: string,
+        _request: ChatCompletionRequest,
+        _model: unknown,
+        handlers: {
+          onToolCallProgress?: (progress: {
+            index: number;
+            id: string;
+            name: string;
+            arguments: string;
+            argDeltas: number;
+          }) => void;
+          onDone: (reason: string) => void;
+        },
+      ) => {
+        handlers.onToolCallProgress?.({
+          index: 0,
+          id: 'call-1',
+          name: 'read_file',
+          arguments: '{"path":"src/a.ts"}',
+          argDeltas: 9,
+        });
+        handlers.onDone('stop');
       },
-    ) => {
-      handlers.onToolCallProgress?.({ index: 0, id: 'call-1', name: 'read_file', arguments: '{"path":"src/a.ts"}', argDeltas: 9 });
-      handlers.onDone('stop');
-    });
+    );
     await runPromptToMarkdown({ ...ctx(), post }, 'review', 'conv-1');
-    expect(post).toHaveBeenCalledWith({ type: 'toolCallProgress', conversationId: 'conv-1',
-      index: 0, toolCallId: 'call-1', toolName: 'read_file', target: 'src/a.ts', tokens: 9 });
+    expect(post).toHaveBeenCalledWith({
+      type: 'toolCallProgress',
+      conversationId: 'conv-1',
+      index: 0,
+      toolCallId: 'call-1',
+      toolName: 'read_file',
+      target: 'src/a.ts',
+      tokens: 9,
+    });
   });
   it('sends a cloud model to its provider with its key, never through the local pool', async () => {
     const acquire = vi.fn();
@@ -348,7 +399,12 @@ describe('runPromptToMarkdown options', () => {
         groups: { ...base.groups, cloud: { provider: 'openrouter', thinking_off_effort: 'none' } },
         models: [
           ...base.models,
-          { name: 'grok', group: 'cloud', endpoint: 'https://api.x.ai', api_key_secret: 'cloud-key' },
+          {
+            name: 'grok',
+            group: 'cloud',
+            endpoint: 'https://api.x.ai',
+            api_key_secret: 'cloud-key',
+          },
         ],
       } as unknown as ForgeConfig;
     };

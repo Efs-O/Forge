@@ -178,7 +178,15 @@ describe('CodexDiscovery start failures (pinned)', () => {
       executable: 'forge_probe_missing_program',
       cwd: process.cwd(),
     });
-    const failure = await d.discover().then(() => { throw new Error('Expected operation to reject'); }, (error: unknown) => { if (error instanceof Error) return error; throw new Error('Expected rejection to contain an Error'); });
+    const failure = await d.discover().then(
+      () => {
+        throw new Error('Expected operation to reject');
+      },
+      (error: unknown) => {
+        if (error instanceof Error) return error;
+        throw new Error('Expected rejection to contain an Error');
+      },
+    );
     expect(failure).toBeInstanceOf(Error);
     expect(failure.message).toContain('Codex app-server transport failed');
     expect(failure.message).toContain('ENOENT');
@@ -193,7 +201,15 @@ describe('CodexDiscovery start failures (pinned)', () => {
       executable: 'forge_probe_missing_program',
       cwd: process.cwd(),
     });
-    const failure = await d.readThread('fixture-thread-1').then(() => { throw new Error('Expected operation to reject'); }, (error: unknown) => { if (error instanceof Error) return error; throw new Error('Expected rejection to contain an Error'); });
+    const failure = await d.readThread('fixture-thread-1').then(
+      () => {
+        throw new Error('Expected operation to reject');
+      },
+      (error: unknown) => {
+        if (error instanceof Error) return error;
+        throw new Error('Expected rejection to contain an Error');
+      },
+    );
     expect(failure).toBeInstanceOf(Error);
     expect(failure.message).toContain('Codex app-server transport failed');
     expect(failure.message).toContain('ENOENT');
@@ -211,7 +227,15 @@ describe('CodexDiscovery start failures (pinned)', () => {
       executable: 'forge_probe_app_server',
       cwd: process.cwd(),
     });
-    const failure = await d.discover().then(() => { throw new Error('Expected operation to reject'); }, (error: unknown) => { if (error instanceof Error) return error; throw new Error('Expected rejection to contain an Error'); });
+    const failure = await d.discover().then(
+      () => {
+        throw new Error('Expected operation to reject');
+      },
+      (error: unknown) => {
+        if (error instanceof Error) return error;
+        throw new Error('Expected rejection to contain an Error');
+      },
+    );
     expect(failure.message).toBe(
       'Codex app-server exited with code 1 before thread/list completed. ' +
         'stderr: error: invalid configuration in `~/.codex/config.toml`: unknown key `modelx`',
@@ -225,7 +249,15 @@ describe('CodexDiscovery start failures (pinned)', () => {
       executable: 'forge_probe_app_server',
       cwd: process.cwd(),
     });
-    const failure = await d.discover().then(() => { throw new Error('Expected operation to reject'); }, (error: unknown) => { if (error instanceof Error) return error; throw new Error('Expected rejection to contain an Error'); });
+    const failure = await d.discover().then(
+      () => {
+        throw new Error('Expected operation to reject');
+      },
+      (error: unknown) => {
+        if (error instanceof Error) return error;
+        throw new Error('Expected rejection to contain an Error');
+      },
+    );
     expect(failure.message).toBe(
       'Codex app-server exited with code 3 before thread/list completed.',
     );

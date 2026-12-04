@@ -70,10 +70,14 @@ describe('VoiceIngress', () => {
     const { log, events } = auditLog();
     const runner = new FakeWhisperRunner().enqueue({ kind: 'text', text: 'restart the backend' });
 
-    const result = await new VoiceIngress(runner, log, passthroughNormalize).run(operation, source, {
-      surface: 'telegram',
-      language: 'auto',
-    });
+    const result = await new VoiceIngress(runner, log, passthroughNormalize).run(
+      operation,
+      source,
+      {
+        surface: 'telegram',
+        language: 'auto',
+      },
+    );
 
     expect(result).toMatchObject({ ok: true, text: 'restart the backend' });
     // No terminal row yet: auto_submitted and edited_before_submit are only
@@ -88,10 +92,14 @@ describe('VoiceIngress', () => {
     const source = await operation.adopt(wav, 'audio/wav');
     const { log } = auditLog();
 
-    await new VoiceIngress(new FakeWhisperRunner(), log, passthroughNormalize).run(operation, source, {
-      surface: 'telegram',
-      language: 'auto',
-    });
+    await new VoiceIngress(new FakeWhisperRunner(), log, passthroughNormalize).run(
+      operation,
+      source,
+      {
+        surface: 'telegram',
+        language: 'auto',
+      },
+    );
 
     expect(operation.isDisposed).toBe(true);
     await expect(fs.stat(wav)).rejects.toThrow();
@@ -107,10 +115,14 @@ describe('VoiceIngress', () => {
     const { log, events } = auditLog();
     const runner = new FakeWhisperRunner().enqueue({ kind: 'text', text });
 
-    const result = await new VoiceIngress(runner, log, passthroughNormalize).run(operation, source, {
-      surface: 'telegram',
-      language: 'auto',
-    });
+    const result = await new VoiceIngress(runner, log, passthroughNormalize).run(
+      operation,
+      source,
+      {
+        surface: 'telegram',
+        language: 'auto',
+      },
+    );
 
     expect(result).toMatchObject({ ok: false, reason });
     const terminal = events.filter((event) => event.type !== 'voice_ingress_started');
@@ -124,10 +136,14 @@ describe('VoiceIngress', () => {
     const { log, events } = auditLog();
     const runner = new FakeWhisperRunner().enqueue({ kind: 'fail', message: 'exit 1' });
 
-    const result = await new VoiceIngress(runner, log, passthroughNormalize).run(operation, source, {
-      surface: 'telegram',
-      language: 'auto',
-    });
+    const result = await new VoiceIngress(runner, log, passthroughNormalize).run(
+      operation,
+      source,
+      {
+        surface: 'telegram',
+        language: 'auto',
+      },
+    );
 
     expect(result).toMatchObject({ ok: false, reason: 'stt_failed' });
     expect(operation.isDisposed).toBe(true);

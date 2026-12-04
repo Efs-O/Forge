@@ -25,7 +25,10 @@ import {
   markHostApproved,
 } from '../../src/tools/fetchHostApprovals';
 import { clearChatClanker } from '../../src/sidebar/chatClanker';
-import { persistedToRuntime, runtimeToPersisted } from '../../src/sidebar/conversation/sessionPersistence';
+import {
+  persistedToRuntime,
+  runtimeToPersisted,
+} from '../../src/sidebar/conversation/sessionPersistence';
 import { openConversationSignature } from '../../src/sidebar/conversation/openConversationsPersistence';
 import type { ApprovalRequirement } from '../../src/approval/approvalKey';
 import type { ConversationRuntime } from '../../src/sidebar/conversation/sessionTypes';
@@ -133,7 +136,12 @@ describe('allowForChat', () => {
 
 describe('coveredByChatRules', () => {
   it('is false for a call that has no key, whatever the chat holds', () => {
-    const conv = conversation(['cross_chat', 'rdelete:d:/downloads', 'tool:shell', 'net:prog:curl']);
+    const conv = conversation([
+      'cross_chat',
+      'rdelete:d:/downloads',
+      'tool:shell',
+      'net:prog:curl',
+    ]);
     expect(
       coveredByChatRules(
         conv,
@@ -149,10 +157,7 @@ describe('coveredByChatRules', () => {
     const conv = conversation(['rdelete:d:/downloads']);
     const both = {
       kind: 'keyed' as const,
-      requirements: [
-        req('rdelete:d:/downloads', ['d:/downloads/build']),
-        req('cross_chat'),
-      ],
+      requirements: [req('rdelete:d:/downloads', ['d:/downloads/build']), req('cross_chat')],
     };
     expect(coveredByChatRules(conv, 'chat-9', both, CTX, env.config)).toBe(false);
     conv.approval_rules = [...(conv.approval_rules ?? []), 'cross_chat'];

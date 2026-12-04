@@ -210,7 +210,15 @@ describe('CliAgentDriver start failures (pinned)', () => {
     logged.info.length = 0;
     const failure = await new CliAgentDriver()
       .run({ cliName: 'codex', executable: 'C:\\npm\\codex.cmd', task: 'x', cwd: process.cwd() })
-      .then(() => { throw new Error('Expected operation to reject'); }, (error: unknown) => { if (error instanceof Error) return error; throw new Error('Expected rejection to contain an Error'); });
+      .then(
+        () => {
+          throw new Error('Expected operation to reject');
+        },
+        (error: unknown) => {
+          if (error instanceof Error) return error;
+          throw new Error('Expected rejection to contain an Error');
+        },
+      );
     expect(failure).toBeInstanceOf(CliAgentError);
     expect(failure.message).toContain('Node.js not found');
     expect(failure.message).toContain('winget install OpenJS.NodeJS.LTS');

@@ -20,7 +20,11 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { describe, expect, it } from 'vitest';
-import { discoverSkills, MAX_SKILL_DESCRIPTION_CHARS, parseSkillManifest } from '../../src/skills/discover';
+import {
+  discoverSkills,
+  MAX_SKILL_DESCRIPTION_CHARS,
+  parseSkillManifest,
+} from '../../src/skills/discover';
 
 const REPO_ROOT = path.resolve(__dirname, '..', '..');
 const SKILLS_ROOT = path.join(REPO_ROOT, 'resources', 'skills');

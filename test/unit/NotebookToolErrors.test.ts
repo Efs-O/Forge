@@ -33,7 +33,11 @@ describe('notebook tool argument errors (lab arm U5a)', () => {
   });
 
   it('says the same thing for edit_notebook_cell, naming that tool', async () => {
-    expect(await messageFrom(openNotebookOrExplain('edit_notebook_cell', 'notes.txt', uriOf('n:\\notes.txt')))).toBe(
+    expect(
+      await messageFrom(
+        openNotebookOrExplain('edit_notebook_cell', 'notes.txt', uriOf('n:\\notes.txt')),
+      ),
+    ).toBe(
       'edit_notebook_cell: "notes.txt" is not a notebook (.ipynb). Use read_file for a plain text file.',
     );
   });

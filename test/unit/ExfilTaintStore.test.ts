@@ -35,8 +35,16 @@ describe('ExfilTaintStore', () => {
 
   it('clears in-memory and persisted taint together, while eviction leaves the stamp', () => {
     const store = new ExfilTaintStore();
-    const cleared: UntrustedFlagConversation = { id: 'cleared', messages: [], untrusted_since_ms: 9 };
-    const evicted: UntrustedFlagConversation = { id: 'evicted', messages: [], untrusted_since_ms: 10 };
+    const cleared: UntrustedFlagConversation = {
+      id: 'cleared',
+      messages: [],
+      untrusted_since_ms: 9,
+    };
+    const evicted: UntrustedFlagConversation = {
+      id: 'evicted',
+      messages: [],
+      untrusted_since_ms: 10,
+    };
     store.markConversationReadSecret(cleared.id);
     store.markConversationReadUntrusted(cleared.id, 9);
     store.markConversationReadSecret(evicted.id);
@@ -53,7 +61,11 @@ describe('ExfilTaintStore', () => {
 
   it('writes one earliest timestamp to both live state and the conversation', () => {
     const store = new ExfilTaintStore();
-    const conversation: UntrustedFlagConversation = { id: 'chat-a', messages: [], untrusted_since_ms: 10 };
+    const conversation: UntrustedFlagConversation = {
+      id: 'chat-a',
+      messages: [],
+      untrusted_since_ms: 10,
+    };
 
     store.markConversationReadUntrusted('chat-a', 20, conversation);
 

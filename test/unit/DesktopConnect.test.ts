@@ -135,10 +135,10 @@ describe('planConnect', () => {
 
   it('every entry it writes parses with ForgeConfigSchema, groups included', () => {
     const plan = planFor();
-    const written = laptopConfig(
-      [...EMPTY.models, ...plan.entries],
-      { ...plan.groups } as Record<string, unknown>,
-    );
+    const written = laptopConfig([...EMPTY.models, ...plan.entries], { ...plan.groups } as Record<
+      string,
+      unknown
+    >);
     const parsed = ForgeConfigSchema.parse(written) as ForgeConfig;
     expect(parsed.models).toHaveLength(plan.entries.length);
     expect(Object.keys(parsed.groups ?? {})).toEqual(['desktop-relay', 'ollama-cloud']);
@@ -222,15 +222,12 @@ describe('planConnect', () => {
   });
 
   it('leaves an existing group and an existing entry alone', () => {
-    const existing = laptopConfig(
-      [{ name: 'grok-code-fast', group: 'desktop-relay' }],
-      {
-        'desktop-relay': {
-          provider: 'openai-compatible',
-          endpoint: 'http://100.99.0.99:8797',
-        },
+    const existing = laptopConfig([{ name: 'grok-code-fast', group: 'desktop-relay' }], {
+      'desktop-relay': {
+        provider: 'openai-compatible',
+        endpoint: 'http://100.99.0.99:8797',
       },
-    );
+    });
     const plan = planConnect(
       [],
       [
@@ -323,7 +320,10 @@ describe('choosing the desktop', () => {
         name: 'a',
         provider: 'openai-compatible',
         endpoint: 'http://192.168.1.70:8798/a',
-        remote_start: { starter: ['http://192.168.1.70:8798', 'http://100.64.0.10:8798'], model: 'a' },
+        remote_start: {
+          starter: ['http://192.168.1.70:8798', 'http://100.64.0.10:8798'],
+          model: 'a',
+        },
       },
       {
         name: 'b',

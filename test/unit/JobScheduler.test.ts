@@ -56,11 +56,13 @@ function issueBody(comments: number): string {
 
 let scheduler: JobScheduler;
 
-function makeScheduler(options: {
-  maxConcurrent?: number;
-  leaseDirectory?: string;
-  agentTask?: ConstructorParameters<typeof JobScheduler>[0]['agentTask'];
-} = {}) {
+function makeScheduler(
+  options: {
+    maxConcurrent?: number;
+    leaseDirectory?: string;
+    agentTask?: ConstructorParameters<typeof JobScheduler>[0]['agentTask'];
+  } = {},
+) {
   scheduler = new JobScheduler({
     store,
     power,
@@ -391,28 +393,38 @@ describe('JobScheduler run_now markers (AC5)', () => {
 describe('JobScheduler maxConcurrent (AC4)', () => {
   it('counts detached agent tasks against the limit across ticks', async () => {
     for (const id of ['a', 'b', 'c']) {
-      await store.saveJob(makeJob({
-        id,
-        name: id,
-        check: { kind: 'none' },
-        action: { kind: 'agent_task', task: 'run', report: 'always' },
-      }));
+      await store.saveJob(
+        makeJob({
+          id,
+          name: id,
+          check: { kind: 'none' },
+          action: { kind: 'agent_task', task: 'run', report: 'always' },
+        }),
+      );
       store.patchState(id, { task_pending: true });
     }
     let finish: () => void = () => undefined;
-    const heldRun = new Promise<void>((resolve) => { finish = resolve; });
-    const run = vi.spyOn(AgentTaskRunner.prototype, 'run').mockImplementation(
-      async (_file, _late, admission) => {
+    const heldRun = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    const run = vi
+      .spyOn(AgentTaskRunner.prototype, 'run')
+      .mockImplementation(async (_file, _late, admission) => {
         admission?.onAdmitted?.();
         await heldRun;
-      },
-    );
+      });
     makeScheduler({
       maxConcurrent: 1,
       agentTask: {
-        store, power, outboxDir,
-        notifyLocal: vi.fn(), busy: () => undefined, now: () => nowMs,
-        host: () => undefined, pool: () => undefined, defaultModel: () => undefined,
+        store,
+        power,
+        outboxDir,
+        notifyLocal: vi.fn(),
+        busy: () => undefined,
+        now: () => nowMs,
+        host: () => undefined,
+        pool: () => undefined,
+        defaultModel: () => undefined,
         externalTurnHolds: () => [],
       },
     });
@@ -444,19 +456,25 @@ describe('JobScheduler maxConcurrent (AC4)', () => {
     const gate = new Promise<void>((resolve) => (admit = resolve));
     let finish!: () => void;
     const active = new Promise<void>((resolve) => (finish = resolve));
-    const run = vi.spyOn(AgentTaskRunner.prototype, 'run').mockImplementation(
-      async (_file, _late, admission) => {
+    const run = vi
+      .spyOn(AgentTaskRunner.prototype, 'run')
+      .mockImplementation(async (_file, _late, admission) => {
         await gate;
         admission?.onAdmitted?.();
         await active;
-      },
-    );
+      });
     makeScheduler({
       maxConcurrent: 1,
       agentTask: {
-        store, power, outboxDir,
-        notifyLocal: vi.fn(), busy: () => undefined, now: () => nowMs,
-        host: () => undefined, pool: () => undefined, defaultModel: () => undefined,
+        store,
+        power,
+        outboxDir,
+        notifyLocal: vi.fn(),
+        busy: () => undefined,
+        now: () => nowMs,
+        host: () => undefined,
+        pool: () => undefined,
+        defaultModel: () => undefined,
         externalTurnHolds: () => [],
       },
     });
@@ -492,8 +510,9 @@ describe('JobScheduler maxConcurrent (AC4)', () => {
 
     const order: string[] = [];
     const releases = new Map<string, () => void>();
-    const run = vi.spyOn(AgentTaskRunner.prototype, 'run').mockImplementation(
-      async (file, _late, admission) => {
+    const run = vi
+      .spyOn(AgentTaskRunner.prototype, 'run')
+      .mockImplementation(async (file, _late, admission) => {
         const id = file.job.id;
         order.push(id);
         admission?.onAdmitted?.();
@@ -503,13 +522,18 @@ describe('JobScheduler maxConcurrent (AC4)', () => {
           next_due_at: nowMs + 24 * 60 * 60_000,
         });
         await new Promise<void>((resolve) => releases.set(id, resolve));
-      },
-    );
+      });
     makeScheduler({
       agentTask: {
-        store, power, outboxDir,
-        notifyLocal: vi.fn(), busy: () => undefined, now: () => nowMs,
-        host: () => undefined, pool: () => undefined, defaultModel: () => undefined,
+        store,
+        power,
+        outboxDir,
+        notifyLocal: vi.fn(),
+        busy: () => undefined,
+        now: () => nowMs,
+        host: () => undefined,
+        pool: () => undefined,
+        defaultModel: () => undefined,
         externalTurnHolds: () => [],
       },
     });
@@ -518,7 +542,11 @@ describe('JobScheduler maxConcurrent (AC4)', () => {
       await scheduler.tick();
       expect(order).toEqual(['earlier']);
       releases.get('earlier')?.();
-      await vi.waitFor(() => expect((scheduler as unknown as { activeModelJobId?: string }).activeModelJobId).toBeUndefined());
+      await vi.waitFor(() =>
+        expect(
+          (scheduler as unknown as { activeModelJobId?: string }).activeModelJobId,
+        ).toBeUndefined(),
+      );
 
       await scheduler.tick();
       expect(order).toEqual(['earlier', 'a-tie']);

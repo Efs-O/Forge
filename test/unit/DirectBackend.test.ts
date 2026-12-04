@@ -2,14 +2,12 @@ import { describe, expect, it, vi } from 'vitest';
 import { DirectBackend } from '../../src/backend/DirectBackend';
 import type { ForgeConfig } from '../../src/config/types';
 
-const { probeHttp, probeServedModel, ensureOllamaReady, releaseOllamaModel } = vi.hoisted(
-  () => ({
-    probeHttp: vi.fn(),
-    probeServedModel: vi.fn(),
-    ensureOllamaReady: vi.fn(),
-    releaseOllamaModel: vi.fn(),
-  }),
-);
+const { probeHttp, probeServedModel, ensureOllamaReady, releaseOllamaModel } = vi.hoisted(() => ({
+  probeHttp: vi.fn(),
+  probeServedModel: vi.fn(),
+  ensureOllamaReady: vi.fn(),
+  releaseOllamaModel: vi.fn(),
+}));
 
 vi.mock('vscode', () => ({
   window: {

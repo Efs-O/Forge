@@ -15,9 +15,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 ).acquireVsCodeApi = () => ({ postMessage: vi.fn(), getState: () => undefined, setState: vi.fn() });
 
 const { InputRow } = await import('../../webview-ui/src/components/InputRow');
-const { useNextSuggestion } = await import(
-  '../../webview-ui/src/components/useNextSuggestion'
-);
+const { useNextSuggestion } = await import('../../webview-ui/src/components/useNextSuggestion');
 const { reducer, initialState } = await import('../../webview-ui/src/reducer');
 const { selectNextSuggestion } = await import('../../webview-ui/src/nextSuggestionState');
 const { hostMessageToAction } = await import('../../webview-ui/src/hostActions');
@@ -26,16 +24,27 @@ const React = await import('react');
 let container: HTMLDivElement;
 let root: Root;
 let onSend: ReturnType<typeof vi.fn<React.ComponentProps<typeof InputRow>['onSend']>>;
-let onRunSlashCommand: ReturnType<typeof vi.fn<React.ComponentProps<typeof InputRow>['onRunSlashCommand']>>;
-let onNextSuggestionCleared: ReturnType<typeof vi.fn<NonNullable<React.ComponentProps<typeof InputRow>['onNextSuggestionCleared']>>>;
+let onRunSlashCommand: ReturnType<
+  typeof vi.fn<React.ComponentProps<typeof InputRow>['onRunSlashCommand']>
+>;
+let onNextSuggestionCleared: ReturnType<
+  typeof vi.fn<NonNullable<React.ComponentProps<typeof InputRow>['onNextSuggestionCleared']>>
+>;
 
 const COMMANDS: import('../../webview-ui/src/slashCommands').SlashCommand[] = [
   { id: 'newChat', trigger: 'new', title: 'New Chat', description: 'Open a tab.' },
 ];
 
 /** A host state with one conversation active, and whatever hints it holds. */
-function hostState(hints: Record<string, string> = {}, active = 'chat-a'): ReturnType<typeof reducer> {
-  return { ...initialState, activeConversationId: active, nextSuggestionById: new Map(Object.entries(hints)) };
+function hostState(
+  hints: Record<string, string> = {},
+  active = 'chat-a',
+): ReturnType<typeof reducer> {
+  return {
+    ...initialState,
+    activeConversationId: active,
+    nextSuggestionById: new Map(Object.entries(hints)),
+  };
 }
 
 function renderComposer(hint: string | undefined): void {
@@ -242,12 +251,16 @@ describe('the hint in webview state', () => {
       finishReason: 'tool_calls',
       conversationId: 'chat-a',
     });
-    expect(without && 'nextSuggestion' in without ? without.nextSuggestion : undefined).toBeUndefined();
+    expect(
+      without && 'nextSuggestion' in without ? without.nextSuggestion : undefined,
+    ).toBeUndefined();
   });
 });
 
 describe('switching chat forgets every hint', () => {
-  let dispatch: ReturnType<typeof vi.fn<(action: import('../../webview-ui/src/appState').Action) => void>>;
+  let dispatch: ReturnType<
+    typeof vi.fn<(action: import('../../webview-ui/src/appState').Action) => void>
+  >;
 
   function Harness({ state }: { state: ReturnType<typeof reducer> }) {
     const hint = useNextSuggestion(state, dispatch);
@@ -268,7 +281,9 @@ describe('switching chat forgets every hint', () => {
     // The owner switches tab. The hint written for chat-a, and any a background
     // chat picked up meanwhile, are all out of context now.
     act(() => {
-      root.render(React.createElement(Harness, { state: hostState({ 'chat-a': 'run the tests' }, 'chat-b') }));
+      root.render(
+        React.createElement(Harness, { state: hostState({ 'chat-a': 'run the tests' }, 'chat-b') }),
+      );
     });
     expect(dispatch).toHaveBeenCalledWith({ type: 'NEXT_SUGGESTION_CLEARED_ALL' });
     expect(container.querySelector('#hint')?.textContent).toBe('');

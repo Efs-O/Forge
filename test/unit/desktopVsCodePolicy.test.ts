@@ -33,9 +33,7 @@ class FakeTransport implements DesktopTransport {
     this.sent.push(op);
     const opName = String(op['op'] ?? '');
     if (opName === 'capture' && this.captureQueue.length > 0) {
-      return this.captureQueue.length === 1
-        ? this.captureQueue[0]
-        : this.captureQueue.shift()!;
+      return this.captureQueue.length === 1 ? this.captureQueue[0] : this.captureQueue.shift()!;
     }
     if (opName === 'foreground') return { ok: true, hwnd: this.foregroundHwnd };
     return this.responses[opName] ?? { ok: true };
@@ -200,9 +198,7 @@ describe('driver live VS Code policy (Phase 3 item 2)', () => {
     // No new approval was taken, so input is still refused — the approval and
     // its capture records were dropped, not merely hidden.
     await expect(driver.typeText('x')).rejects.toThrow(/no approved target window/);
-    await expect(driver.click(10, 10, {}, cap.captureId)).rejects.toThrow(
-      /unknown capture_id/,
-    );
+    await expect(driver.click(10, 10, {}, cap.captureId)).rejects.toThrow(/unknown capture_id/);
     // A fresh focus re-binds it.
     transport.on('focus_window', {
       ok: true,
@@ -250,9 +246,7 @@ describe('revocation clears only the Code target (Phase 3 item 3)', () => {
     expect(transport.opsNamed('type').length).toBe(1);
 
     // The Code capture is gone, and the Code approval with it.
-    await expect(driver.click(10, 10, {}, codeCap.captureId)).rejects.toThrow(
-      /unknown capture_id/,
-    );
+    await expect(driver.click(10, 10, {}, codeCap.captureId)).rejects.toThrow(/unknown capture_id/);
     expect(driver.captureTarget(codeCap.captureId)).toBeUndefined();
     expect(driver.approvedTarget()?.hwnd).toBe('0x1234');
   });
@@ -262,10 +256,7 @@ describe('revocation clears only the Code target (Phase 3 item 3)', () => {
     transport.on('capture', captureResponse(CODE));
     transport.foregroundHwnd = '0x9999';
     const { driver, setPolicy } = makeDriver(transport, { allowVsCode: true });
-    const a = await driver.capture(
-      { kind: 'window', title: 'Forge' },
-      { allowNewApproval: true },
-    );
+    const a = await driver.capture({ kind: 'window', title: 'Forge' }, { allowNewApproval: true });
     const b = await driver.capture({ kind: 'window', title: 'Forge' });
     const c = await driver.capture({ kind: 'window', title: 'Forge' });
     // All three exist before the revocation.

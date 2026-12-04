@@ -118,7 +118,10 @@ describe('the speed line on a Telegram reply', () => {
       retryDelayMs: 1_000,
       onError: vi.fn(),
       canDeliver: async () => true,
-      speak: (_chatId, text) => { spoken.push(text); return Promise.resolve(false); },
+      speak: (_chatId, text) => {
+        spoken.push(text);
+        return Promise.resolve(false);
+      },
       maxBacklog: 5,
     });
     outbox.start();

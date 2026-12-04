@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { displayDetail, rowKey, toCompactRows, type Row } from '../../webview-ui/src/activityRows';
-import { mergeSyncedMessages, type AppMessage, type PersistedRow } from '../../webview-ui/src/messageOps';
+import {
+  mergeSyncedMessages,
+  type AppMessage,
+  type PersistedRow,
+} from '../../webview-ui/src/messageOps';
 
 function msg(
   id: string,
@@ -11,7 +15,12 @@ function msg(
   return { id, role, content, ...fields };
 }
 
-function tool(id: string, name: string, target = 'src/a.ts', fields: Partial<AppMessage> = {}): AppMessage {
+function tool(
+  id: string,
+  name: string,
+  target = 'src/a.ts',
+  fields: Partial<AppMessage> = {},
+): AppMessage {
   return msg(id, 'tool', `${name} → ${target}`, { toolName: name, toolTarget: target, ...fields });
 }
 
@@ -25,12 +34,25 @@ function steps(rows: Row[]) {
 
 describe('compact activity rows', () => {
   it('keeps thoughts at transcript level before tool steps', () => {
-    const thoughts = [msg('r1', 'assistant', '', { reasoning: 'one' }), msg('r2', 'assistant', '', { reasoning: 'two' })];
-    const rows = toCompactRows([...thoughts, tool('t1', 'read_file'), ...thoughts.map((m) => ({ ...m, id: `tail-${m.id}` }))]);
+    const thoughts = [
+      msg('r1', 'assistant', '', { reasoning: 'one' }),
+      msg('r2', 'assistant', '', { reasoning: 'two' }),
+    ];
+    const rows = toCompactRows([
+      ...thoughts,
+      tool('t1', 'read_file'),
+      ...thoughts.map((m) => ({ ...m, id: `tail-${m.id}` })),
+    ]);
     expect(rows.map((row) => row.kind)).toEqual(['thinkingGroup', 'step', 'thinkingGroup']);
     expect(rows[0]).toMatchObject({ kind: 'thinkingGroup', steps: thoughts });
-    expect(rows[1]).toMatchObject({ kind: 'step', step: { attempts: [{ tools: [expect.objectContaining({ id: 't1' })] }] } });
-    expect(rows[2]).toMatchObject({ kind: 'thinkingGroup', steps: [{ id: 'tail-r1' }, { id: 'tail-r2' }] });
+    expect(rows[1]).toMatchObject({
+      kind: 'step',
+      step: { attempts: [{ tools: [expect.objectContaining({ id: 't1' })] }] },
+    });
+    expect(rows[2]).toMatchObject({
+      kind: 'thinkingGroup',
+      steps: [{ id: 'tail-r1' }, { id: 'tail-r2' }],
+    });
   });
 
   it('attaches matching diffs by call id, including diffs after all parallel calls', () => {
@@ -40,7 +62,10 @@ describe('compact activity rows', () => {
     const db = msg('db', 'diff', 'b.ts', { toolCallId: 'call-b' });
     const rows = toCompactRows([a, b, da, db]);
     expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ kind: 'step', step: { attempts: [{ tools: [a, b] }], diffs: [da, db] } });
+    expect(rows[0]).toMatchObject({
+      kind: 'step',
+      step: { attempts: [{ tools: [a, b] }], diffs: [da, db] },
+    });
   });
 
   it('leaves a nonmatching diff and a diff without a call id standalone', () => {
@@ -50,7 +75,10 @@ describe('compact activity rows', () => {
       msg('legacy', 'diff', 'legacy.ts'),
     ]);
     expect(rows.map((row) => row.kind)).toEqual(['step', 'diffGroup']);
-    expect(rows[1]).toMatchObject({ kind: 'diffGroup', diffs: [{ id: 'wrong' }, { id: 'legacy' }] });
+    expect(rows[1]).toMatchObject({
+      kind: 'diffGroup',
+      diffs: [{ id: 'wrong' }, { id: 'legacy' }],
+    });
   });
 
   it('keeps reasoning before a retry as a top-level block', () => {
@@ -67,7 +95,9 @@ describe('compact activity rows', () => {
     const one = tool('one', 'render_html_to_image', 'page.html');
     const two = tool('two', 'render_html_to_image', 'page.html');
     expect(toCompactRows([one, pause('between'), two]).map((row) => row.kind)).toEqual([
-      'step', 'thinkingGroup', 'step',
+      'step',
+      'thinkingGroup',
+      'step',
     ]);
   });
 
@@ -82,15 +112,14 @@ describe('compact activity rows', () => {
     delete noTarget1.toolTarget;
     delete noTarget2.toolTarget;
     expect(steps(toCompactRows([edit1, diff1, edit2, diff2]))).toHaveLength(2);
-    expect(steps(toCompactRows([different, pause('different-target'), tool('e4', 'edit_file', 'c.ts')]))).toHaveLength(2);
+    expect(
+      steps(toCompactRows([different, pause('different-target'), tool('e4', 'edit_file', 'c.ts')])),
+    ).toHaveLength(2);
     expect(steps(toCompactRows([noTarget1, pause('missing-target'), noTarget2]))).toHaveLength(2);
   });
 
   it('never merges parallel rounds', () => {
-    const parallel = [
-      tool('a', 'grep_search', 'same'),
-      tool('b', 'grep_search', 'same'),
-    ];
+    const parallel = [tool('a', 'grep_search', 'same'), tool('b', 'grep_search', 'same')];
     const next = tool('c', 'grep_search', 'same');
     expect(steps(toCompactRows([...parallel, pause('next-round'), next]))).toHaveLength(2);
   });
@@ -99,8 +128,11 @@ describe('compact activity rows', () => {
     'ends a step at a %s message boundary',
     (role) => {
       const boundary = msg('boundary', role, 'narration');
-      expect(toCompactRows([tool('a', 'read_file'), boundary, tool('b', 'read_file')]).map((row) => row.kind))
-        .toEqual(['step', 'message', 'step']);
+      expect(
+        toCompactRows([tool('a', 'read_file'), boundary, tool('b', 'read_file')]).map(
+          (row) => row.kind,
+        ),
+      ).toEqual(['step', 'message', 'step']);
     },
   );
 
@@ -136,9 +168,24 @@ describe('compact activity rows', () => {
     const rows = toCompactRows(sequence);
     expect(steps(rows)).toHaveLength(9);
     expect(rows.map((row) => row.kind)).toEqual([
-      'step', 'thinkingGroup', 'step', 'thinkingGroup', 'step', 'thinkingGroup',
-      'step', 'thinkingGroup', 'step', 'thinkingGroup', 'step', 'thinkingGroup',
-      'step', 'thinkingGroup', 'step', 'thinkingGroup', 'step', 'thinkingGroup',
+      'step',
+      'thinkingGroup',
+      'step',
+      'thinkingGroup',
+      'step',
+      'thinkingGroup',
+      'step',
+      'thinkingGroup',
+      'step',
+      'thinkingGroup',
+      'step',
+      'thinkingGroup',
+      'step',
+      'thinkingGroup',
+      'step',
+      'thinkingGroup',
+      'step',
+      'thinkingGroup',
     ]);
     expect(rows.at(-1)?.kind).toBe('thinkingGroup');
   });
@@ -146,7 +193,9 @@ describe('compact activity rows', () => {
   it('keeps the first step key stable when a thought-led retry becomes a new step', () => {
     const first = tool('first', 'edit_file', 'a.ts', { toolIsError: true });
     const before = steps(toCompactRows([first]))[0]!;
-    const after = steps(toCompactRows([first, pause('retry-thought'), tool('retry', 'edit_file', 'a.ts')]))[0]!;
+    const after = steps(
+      toCompactRows([first, pause('retry-thought'), tool('retry', 'edit_file', 'a.ts')]),
+    )[0]!;
     expect(rowKey(before)).toBe('first');
     expect(rowKey(after)).toBe('first');
   });
@@ -165,26 +214,48 @@ describe('compact activity rows', () => {
     const local = [
       msg('reason', 'assistant', '', { reasoning: 'inspect', reasoningMs: 1200 }),
       tool('tool', 'edit_file', 'a.ts', {
-        toolCallId: 'call-a', toolDetail: 'edit_file a.ts', toolResult: 'done', toolResultTotal: 4,
+        toolCallId: 'call-a',
+        toolDetail: 'edit_file a.ts',
+        toolResult: 'done',
+        toolResultTotal: 4,
       }),
       msg('diff', 'diff', 'src/a.ts', { toolCallId: 'call-a', diffHunks: null }),
       pause('next-reason'),
-      tool('next', 'read_file', 'b.ts', { toolCallId: 'call-b', toolResult: 'read', toolResultTotal: 4 }),
+      tool('next', 'read_file', 'b.ts', {
+        toolCallId: 'call-b',
+        toolResult: 'read',
+        toolResultTotal: 4,
+      }),
     ];
     const persisted: PersistedRow[] = [
       { role: 'assistant', content: '', reasoning: 'inspect', reasoningMs: 1200 },
       {
-        role: 'tool', content: 'edit_file → a.ts', toolName: 'edit_file', toolCallId: 'call-a',
-        toolTarget: 'a.ts', toolDetail: 'edit_file a.ts', toolResult: 'done', toolResultTotal: 4,
+        role: 'tool',
+        content: 'edit_file → a.ts',
+        toolName: 'edit_file',
+        toolCallId: 'call-a',
+        toolTarget: 'a.ts',
+        toolDetail: 'edit_file a.ts',
+        toolResult: 'done',
+        toolResultTotal: 4,
       },
       {
-        role: 'diff', content: 'src/a.ts', toolCallId: 'call-a', diffHunks: null,
-        diffIsNew: false, diffIsDeleted: false,
+        role: 'diff',
+        content: 'src/a.ts',
+        toolCallId: 'call-a',
+        diffHunks: null,
+        diffIsNew: false,
+        diffIsDeleted: false,
       },
       { role: 'assistant', content: '', reasoning: 'thought next-reason' },
       {
-        role: 'tool', content: 'read_file → b.ts', toolName: 'read_file', toolCallId: 'call-b',
-        toolTarget: 'b.ts', toolResult: 'read', toolResultTotal: 4,
+        role: 'tool',
+        content: 'read_file → b.ts',
+        toolName: 'read_file',
+        toolCallId: 'call-b',
+        toolTarget: 'b.ts',
+        toolResult: 'read',
+        toolResultTotal: 4,
       },
     ];
     const before = steps(toCompactRows(local)).map(rowKey);
@@ -196,15 +267,24 @@ describe('compact activity rows', () => {
     const local = [
       msg('user', 'user', 'go'),
       msg('both', 'assistant', 'Let me look.', { reasoning: 'think', reasoningMs: 900 }),
-      tool('read', 'read_file', 'a.ts', { toolCallId: 'call-a', toolResult: 'x', toolResultTotal: 1 }),
+      tool('read', 'read_file', 'a.ts', {
+        toolCallId: 'call-a',
+        toolResult: 'x',
+        toolResultTotal: 1,
+      }),
     ];
     const persisted: PersistedRow[] = [
       { role: 'user', content: 'go' },
       { role: 'assistant', content: '', reasoning: 'think', reasoningMs: 900 },
       { role: 'assistant', content: 'Let me look.' },
       {
-        role: 'tool', content: 'read_file → a.ts', toolName: 'read_file', toolCallId: 'call-a',
-        toolTarget: 'a.ts', toolResult: 'x', toolResultTotal: 1,
+        role: 'tool',
+        content: 'read_file → a.ts',
+        toolName: 'read_file',
+        toolCallId: 'call-a',
+        toolTarget: 'a.ts',
+        toolResult: 'x',
+        toolResultTotal: 1,
       },
     ];
     const merged = mergeSyncedMessages(local, persisted);

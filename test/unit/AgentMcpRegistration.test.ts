@@ -83,9 +83,15 @@ describe('Forge MCP user registration lifecycle', () => {
     expect(fake.calls.filter((call) => call[2] === 'add')).toHaveLength(2);
     expect(fs.readFileSync(fake.codexPath, 'utf8')).toBe(afterFirst);
     expect(afterFirst.startsWith(before)).toBe(true);
-    expect(afterFirst).toContain('[mcp_servers.forge-mesh.tools.forge_ask]\napproval_mode = "approve"');
-    expect(afterFirst).toContain('[mcp_servers.forge-mesh.tools.forge_check]\napproval_mode = "approve"');
-    expect(JSON.parse(fs.readFileSync(registrationMarkerPath(home), 'utf8')).entries).toHaveLength(2);
+    expect(afterFirst).toContain(
+      '[mcp_servers.forge-mesh.tools.forge_ask]\napproval_mode = "approve"',
+    );
+    expect(afterFirst).toContain(
+      '[mcp_servers.forge-mesh.tools.forge_check]\napproval_mode = "approve"',
+    );
+    expect(JSON.parse(fs.readFileSync(registrationMarkerPath(home), 'utf8')).entries).toHaveLength(
+      2,
+    );
   });
 
   it('leaves a user-written entry untouched and never adopts it', async () => {

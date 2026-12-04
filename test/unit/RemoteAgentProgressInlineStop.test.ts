@@ -31,18 +31,21 @@ describe('RemoteAgentProgress inline Stop lifecycle (0.17.69)', () => {
     ['completed', 'Forge: completed.'],
     ['failed', 'Forge: failed.'],
     ['cancelled', 'Forge: cancelled.'],
-  ] as const)('drops Stop from the status on %s and touches no keyboard', async (_outcome, terminal) => {
-    const { channel, removed, progress } = rig();
-    const status = await channel.sendProgress('chat-1', 'Forge: working…', { stopButton: true });
-    progress.begin('c1', 'chat-1', status!, 'remote');
-    expect(progress.conversationForBubble('chat-1', status!)).toBe('c1');
+  ] as const)(
+    'drops Stop from the status on %s and touches no keyboard',
+    async (_outcome, terminal) => {
+      const { channel, removed, progress } = rig();
+      const status = await channel.sendProgress('chat-1', 'Forge: working…', { stopButton: true });
+      progress.begin('c1', 'chat-1', status!, 'remote');
+      expect(progress.conversationForBubble('chat-1', status!)).toBe('c1');
 
-    await progress.finish('c1', terminal);
+      await progress.finish('c1', terminal);
 
-    expect(channel.stopButtons.has(status!)).toBe(false);
-    expect(removed).toEqual([]);
-    expect(channel.deleted).toEqual([]);
-  });
+      expect(channel.stopButtons.has(status!)).toBe(false);
+      expect(removed).toEqual([]);
+      expect(channel.deleted).toEqual([]);
+    },
+  );
 
   it('touches no keyboard and deletes nothing on dispose', async () => {
     const { channel, removed, progress } = rig();

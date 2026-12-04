@@ -69,7 +69,12 @@ function desktopConfig(overrides: Record<string, unknown> = {}): ForgeConfig {
       { name: 'gpt', provider: 'openai', api_key_secret: 'openai-key' },
       { name: 'llama3:cloud', provider: 'ollama', endpoint: 'http://127.0.0.1:11434' },
       { name: 'ollama-local', provider: 'ollama', endpoint: 'http://127.0.0.1:11434' },
-      { name: 'maya-m2', provider: 'openai-compatible', endpoint: 'http://127.0.0.1:8081/v1', api_key_secret: 'maya-key' },
+      {
+        name: 'maya-m2',
+        provider: 'openai-compatible',
+        endpoint: 'http://127.0.0.1:8081/v1',
+        api_key_secret: 'maya-key',
+      },
     ],
     ...overrides,
   }) as ForgeConfig;
@@ -104,7 +109,10 @@ function facts(over: Partial<ShareFacts> = {}): ShareFacts {
 /** `serve status --json` in the shape the CLI answers with, for the ports named. */
 function serving(forwards: Record<number, string>): ShareFacts['status'] {
   const body = Object.fromEntries(
-    Object.entries(forwards).map(([port, target]) => [port, { EnableTcp: true, TCPForward: target }]),
+    Object.entries(forwards).map(([port, target]) => [
+      port,
+      { EnableTcp: true, TCPForward: target },
+    ]),
   );
   return parseServeStatus(JSON.stringify({ Version: 2, TCP: body }));
 }
@@ -155,12 +163,7 @@ describe('the state Share starts from', () => {
     // Ollama model is allowed only when it is a `:cloud` model on a loopback
     // endpoint, because that is what `validateCloudRelayConfig` requires and a
     // block Share creates must not be the thing that makes the config invalid.
-    expect(relayAllowlist(desktopConfig())).toEqual([
-      'grok',
-      'gpt',
-      'llama3:cloud',
-      'maya-m2',
-    ]);
+    expect(relayAllowlist(desktopConfig())).toEqual(['grok', 'gpt', 'llama3:cloud', 'maya-m2']);
     expect(relayAllowlist(localOnlyDesktop())).toEqual([]);
   });
 
@@ -170,7 +173,9 @@ describe('the state Share starts from', () => {
     // one name, and a relay name has to be a model that needs a relay.
     expect(starterPort(localOnlyDesktop())).toBe(8798);
     expect(relayPort(localOnlyDesktop())).toBe(8797);
-    expect(starterPort(desktopConfig({ model_starter: { port: 8801, shared_ports: [8801] } }))).toBe(8801);
+    expect(
+      starterPort(desktopConfig({ model_starter: { port: 8801, shared_ports: [8801] } })),
+    ).toBe(8801);
     expect(relayPort(desktopConfig({ cloud_relay: { port: 8811, models: ['grok'] } }))).toBe(8811);
   });
 });
@@ -199,12 +204,7 @@ describe('Share this computer', () => {
     // the loader would refuse, and never runs a command behind an invalid one.
     expect(ForgeConfigSchema.safeParse(plan.candidate).success).toBe(true);
     expect(plan.candidate.model_starter?.shared_ports).toEqual([8798]);
-    expect(plan.candidate.cloud_relay?.models).toEqual([
-      'grok',
-      'gpt',
-      'llama3:cloud',
-      'maya-m2',
-    ]);
+    expect(plan.candidate.cloud_relay?.models).toEqual(['grok', 'gpt', 'llama3:cloud', 'maya-m2']);
   });
 
   it('a desktop with no keyed cloud models leaves the relay off and shares one port', () => {
@@ -345,9 +345,18 @@ describe('Share this computer', () => {
     const cases: Array<Record<string, unknown>> = [
       {},
       { control_server: { enabled: true } },
-      { control_server: { enabled: true }, model_starter: { enabled: false, port: 8798, shared_ports: [8080, 8081] } },
-      { control_server: { enabled: true }, cloud_relay: { enabled: false, port: 8797, models: ['grok'] } },
-      { control_server: { enabled: true, port: 8790 }, model_starter: { enabled: true, port: 8798, shared_ports: [8798] } },
+      {
+        control_server: { enabled: true },
+        model_starter: { enabled: false, port: 8798, shared_ports: [8080, 8081] },
+      },
+      {
+        control_server: { enabled: true },
+        cloud_relay: { enabled: false, port: 8797, models: ['grok'] },
+      },
+      {
+        control_server: { enabled: true, port: 8790 },
+        model_starter: { enabled: true, port: 8798, shared_ports: [8798] },
+      },
     ];
     for (const override of cases) {
       const plan = planShare(facts({ config: desktopConfig(override) }));
@@ -400,7 +409,10 @@ describe('Stop sharing this computer', () => {
 
   it('a share pointing at another port is left alone, with a note', () => {
     const plan = planStop(
-      facts({ config: bothOn, status: serving({ 8798: '127.0.0.1:8080', 8797: '127.0.0.1:8797' }) }),
+      facts({
+        config: bothOn,
+        status: serving({ 8798: '127.0.0.1:8080', 8797: '127.0.0.1:8797' }),
+      }),
     );
     expect(plan.ports).toEqual([8797]);
     expect(plan.serveArgs).toEqual([['serve', '--tcp=8797', 'off']]);
@@ -408,7 +420,9 @@ describe('Stop sharing this computer', () => {
   });
 
   it('a block that does not exist is already off, so nothing is written for it', () => {
-    const plan = planStop(facts({ config: localOnlyDesktop(), status: serving({ 8798: '127.0.0.1:8798' }) }));
+    const plan = planStop(
+      facts({ config: localOnlyDesktop(), status: serving({ 8798: '127.0.0.1:8798' }) }),
+    );
     expect(plan.configEdits).toEqual([]);
     expect(plan.notes.join(' ')).toContain('there is no model_starter block');
     // The share is still turned off: leaving a tailnet share pointing at a port
@@ -468,9 +482,7 @@ describe('the shares Forge does not touch are named', () => {
 
   it('Share names the nine ports it leaves alone, and touches none of them', () => {
     const plan = planShare(facts({ config: sharedBothOn, status: serving(HAND_SHARED) }));
-    expect(plan.foreignShares).toEqual([
-      8070, 8080, 8081, 8082, 8083, 8090, 8091, 8092, 8094,
-    ]);
+    expect(plan.foreignShares).toEqual([8070, 8080, 8081, 8082, 8083, 8090, 8091, 8092, 8094]);
     expect(plan.notes.join(' ')).toContain(NINE);
     expect(plan.notes.join(' ')).toContain('leaves those 9 shares exactly as they are');
     // Both Forge ports are already shared to themselves, so there is nothing to
@@ -482,9 +494,7 @@ describe('the shares Forge does not touch are named', () => {
 
   it('Stop sharing names them too, and says they stay on', () => {
     const plan = planStop(facts({ config: sharedBothOn, status: serving(HAND_SHARED) }));
-    expect(plan.foreignShares).toEqual([
-      8070, 8080, 8081, 8082, 8083, 8090, 8091, 8092, 8094,
-    ]);
+    expect(plan.foreignShares).toEqual([8070, 8080, 8081, 8082, 8083, 8090, 8091, 8092, 8094]);
     expect(plan.serveArgs).toEqual([
       ['serve', '--tcp=8798', 'off'],
       ['serve', '--tcp=8797', 'off'],
@@ -516,7 +526,12 @@ describe('the shares Forge does not touch are named', () => {
 
   it("Share's message names them too, and the plain line is used when nothing else is shared", () => {
     const shared = describeShareResult({
-      ran: [run('"C:/Program Files/Tailscale/tailscale.exe" serve --bg --tcp 8798 tcp://127.0.0.1:8798', true)],
+      ran: [
+        run(
+          '"C:/Program Files/Tailscale/tailscale.exe" serve --bg --tcp 8798 tcp://127.0.0.1:8798',
+          true,
+        ),
+      ],
       wrote: true,
       configEdits: 3,
       leftShared: [8070, 8094],
@@ -530,15 +545,19 @@ describe('the shares Forge does not touch are named', () => {
   it('an unread tailnet invents no list', () => {
     // `serve status --json` that could not be read is reported as such, and
     // Forge must not claim a list of ports it never saw.
-    const plan = planShare(facts({ config: sharedBothOn, statusFailure: 'the daemon did not answer' }));
+    const plan = planShare(
+      facts({ config: sharedBothOn, statusFailure: 'the daemon did not answer' }),
+    );
     expect(plan.foreignShares).toEqual([]);
     expect(plan.notes.join(' ')).not.toContain('8070');
   });
 });
 
 describe('the messages after a run', () => {
-  const shared = '"C:/Program Files/Tailscale/tailscale.exe" serve --bg --tcp 8798 tcp://127.0.0.1:8798';
-  const relay = '"C:/Program Files/Tailscale/tailscale.exe" serve --bg --tcp 8797 tcp://127.0.0.1:8797';
+  const shared =
+    '"C:/Program Files/Tailscale/tailscale.exe" serve --bg --tcp 8798 tcp://127.0.0.1:8798';
+  const relay =
+    '"C:/Program Files/Tailscale/tailscale.exe" serve --bg --tcp 8797 tcp://127.0.0.1:8797';
 
   it('says what was written, how many shares are on, and names a failed command verbatim', () => {
     const message = describeShareResult({

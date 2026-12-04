@@ -3,8 +3,9 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { WebviewDiagnosticMsg } from '../../src/sidebar/messageBridge';
 
 const bridgeMessages: WebviewDiagnosticMsg[] = [];
-(globalThis as unknown as { acquireVsCodeApi: () => { postMessage: () => void } })
-  .acquireVsCodeApi = () => ({ postMessage: () => undefined });
+(
+  globalThis as unknown as { acquireVsCodeApi: () => { postMessage: () => void } }
+).acquireVsCodeApi = () => ({ postMessage: () => undefined });
 
 let WebviewDiagnostics: typeof import('../../webview-ui/src/WebviewDiagnostics').WebviewDiagnostics;
 

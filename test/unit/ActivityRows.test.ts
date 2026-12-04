@@ -35,20 +35,22 @@ describe('activity row folding', () => {
       row('r5', 'assistant', '', { reasoning: 'wrap up two' }),
     ];
 
-    expect(toRows(messages, 'full').map((item) => [
-      item.kind,
-      item.kind === 'message'
-        ? item.message.id
-        : item.kind === 'diffGroup'
-          ? item.diffs.map((message) => message.id)
-          : item.kind === 'thinkingGroup'
-            ? item.steps.map((message) => message.id)
-            : item.kind === 'toolGroup'
-              ? item.tools.map((message) => message.id)
-              : item.kind === 'step'
-                ? stepMessages(item.step).map((message) => message.id)
-                : groupMessages(item.items).map((message) => message.id),
-    ])).toEqual([
+    expect(
+      toRows(messages, 'full').map((item) => [
+        item.kind,
+        item.kind === 'message'
+          ? item.message.id
+          : item.kind === 'diffGroup'
+            ? item.diffs.map((message) => message.id)
+            : item.kind === 'thinkingGroup'
+              ? item.steps.map((message) => message.id)
+              : item.kind === 'toolGroup'
+                ? item.tools.map((message) => message.id)
+                : item.kind === 'step'
+                  ? stepMessages(item.step).map((message) => message.id)
+                  : groupMessages(item.items).map((message) => message.id),
+      ]),
+    ).toEqual([
       ['thinkingGroup', ['r1']],
       ['toolGroup', ['t1']],
       ['diffGroup', ['d1']],
@@ -75,9 +77,13 @@ describe('activity row folding', () => {
       row('t4', 'tool', 'fourth'),
     ];
 
-    expect(toRows(messages, 'full').map((item) =>
-      item.kind === 'message' ? `${item.message.role}:${item.message.id}` : `${item.kind}:${item.kind === 'toolGroup' ? item.tools.map((m) => m.id).join(',') : ''}`,
-    )).toEqual([
+    expect(
+      toRows(messages, 'full').map((item) =>
+        item.kind === 'message'
+          ? `${item.message.role}:${item.message.id}`
+          : `${item.kind}:${item.kind === 'toolGroup' ? item.tools.map((m) => m.id).join(',') : ''}`,
+      ),
+    ).toEqual([
       'toolGroup:t1',
       'error:e1',
       'toolGroup:t2',
@@ -94,10 +100,16 @@ describe('activity row folding', () => {
   });
 
   it('renders reasoning before the reply as a separate top-level row', () => {
-    const message = row('answer', 'assistant', 'The work is done.', { reasoning: 'private thought' });
+    const message = row('answer', 'assistant', 'The work is done.', {
+      reasoning: 'private thought',
+    });
     expect(toRows([message], 'full')).toEqual([
       { kind: 'thinkingGroup', steps: [{ ...message, content: '' }] },
-      { kind: 'message', message: { id: 'answer-answer', role: 'assistant', content: 'The work is done.' }, index: 0 },
+      {
+        kind: 'message',
+        message: { id: 'answer-answer', role: 'assistant', content: 'The work is done.' },
+        index: 0,
+      },
     ]);
   });
 

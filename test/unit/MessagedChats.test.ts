@@ -7,10 +7,7 @@
  * carry (a self-message, a non-user turn, an array-content turn).
  */
 import { describe, expect, it } from 'vitest';
-import {
-  formatChatMessage,
-  messagedChatsByConversation,
-} from '../../src/chat/chatMessageText';
+import { formatChatMessage, messagedChatsByConversation } from '../../src/chat/chatMessageText';
 import { tabMetasFromSession } from '../../src/sidebar/conversation/sessionProjections';
 import type { SidebarRuntime } from '../../src/sidebar/conversation/sessionTypes';
 
@@ -89,7 +86,9 @@ describe('messaged chats behind the header "Forge" chip', () => {
   it('reads every tell in one merged user message, in conversation order (acceptance 4)', () => {
     const merged = `${tell(A, 'one')}\n\n${tell(C, 'two')}`;
     const inB = { role: 'user', content: merged };
-    const metas = tabMetasFromSession(session(conversation(A), conversation(B, inB), conversation(C)));
+    const metas = tabMetasFromSession(
+      session(conversation(A), conversation(B, inB), conversation(C)),
+    );
     expect(metas[1]!.messagedChats).toEqual([
       { id: A.id, title: 'A title' },
       { id: C.id, title: 'C title' },
@@ -127,7 +126,10 @@ describe('messaged chats behind the header "Forge" chip', () => {
     const metas = tabMetasFromSession(
       session(
         conversation(A),
-        conversation(B, { role: 'user', content: formatChatMessage('Elsewhere', 'ffffffff', 'hi') }),
+        conversation(B, {
+          role: 'user',
+          content: formatChatMessage('Elsewhere', 'ffffffff', 'hi'),
+        }),
       ),
     );
     expect(metas[0]).not.toHaveProperty('messagedChats');
@@ -154,7 +156,10 @@ describe('messagedChatsByConversation on its own', () => {
   });
 
   it('lists a chat with no messages of its own once the other side holds the tell', () => {
-    const map = messagedChatsByConversation([conversation(A), conversation(B, { role: 'user', content: tell(A) })]);
+    const map = messagedChatsByConversation([
+      conversation(A),
+      conversation(B, { role: 'user', content: tell(A) }),
+    ]);
     expect([...map.keys()]).toEqual([A.id, B.id]);
     expect(map.get(A.id)).toEqual([{ id: B.id, title: 'B title' }]);
     expect(map.get(B.id)).toEqual([{ id: A.id, title: 'A title' }]);

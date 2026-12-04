@@ -2,10 +2,7 @@ import { createTestToolRegistry } from '../support/testToolRegistry';
 import type { Memento } from 'vscode';
 import { describe, expect, it, vi } from 'vitest';
 import { retiredShapeRefusal } from '../../src/tools/argumentAliases';
-import {
-  ALL_TOOL_PERMISSIONS,
-  type ToolHandlerContext,
-} from '../../src/tools/ToolRegistry';
+import { ALL_TOOL_PERMISSIONS, type ToolHandlerContext } from '../../src/tools/ToolRegistry';
 import {
   PLAN_MODEL_WORDS,
   PLAN_RENDER_HEADER,
@@ -179,7 +176,12 @@ describe('the new shape stores the plan it always stored', () => {
       },
       ctx,
     );
-    expect(written).toEqual([[{ text: 'a', status: 'active' }, { text: 'b', status: 'pending' }]]);
+    expect(written).toEqual([
+      [
+        { text: 'a', status: 'active' },
+        { text: 'b', status: 'pending' },
+      ],
+    ]);
     expect(result).toBe('Plan recorded: 2 items, 0 completed.');
   });
 
@@ -265,7 +267,7 @@ describe('every model-facing text says the new words', () => {
     expect(renderPlan(stored)).not.toMatch(/\bdone\b|\bin progress\b/);
   });
 
-  it('renders the next turn\'s plan block from a chat stored as active/done', () => {
+  it("renders the next turn's plan block from a chat stored as active/done", () => {
     // The stored words never reach the model any more, so a chat written
     // before this change reads back in the vocabulary the tool now teaches.
     const store: Record<string, unknown> = {

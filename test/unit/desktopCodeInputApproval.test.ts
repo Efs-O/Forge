@@ -82,7 +82,10 @@ function tool(name: string, allowVsCode = true) {
 }
 
 /** Run a tool's approval predicate, or undefined when it stays silent. */
-function approvalFor(name: string, args: Record<string, unknown>): ToolApprovalMetadata | undefined {
+function approvalFor(
+  name: string,
+  args: Record<string, unknown>,
+): ToolApprovalMetadata | undefined {
   const result = tool(name).approval?.(args);
   if (result instanceof Promise) throw new Error('expected synchronous desktop approval');
   return result;
@@ -203,10 +206,13 @@ describe('per-call confirmation for VS Code input (Phase 3 item 4)', () => {
     // test here and still let a revoked opt-in drive Code until the next reload.
     let allowVsCode = false;
     const gettersBefore = h.policyGetters.length;
-    makeDesktopTools(() => ({
-      active_model: undefined,
-      permissions: { desktop: { enabled: true, allow_vscode: allowVsCode } },
-    }) as unknown as ForgeConfig);
+    makeDesktopTools(
+      () =>
+        ({
+          active_model: undefined,
+          permissions: { desktop: { enabled: true, allow_vscode: allowVsCode } },
+        }) as unknown as ForgeConfig,
+    );
     expect(h.policyGetters.length).toBeGreaterThan(gettersBefore);
     const getter = h.policyGetters[h.policyGetters.length - 1];
     expect(getter()).toEqual({ allowVsCode: false });

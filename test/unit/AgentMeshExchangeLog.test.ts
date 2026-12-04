@@ -200,11 +200,7 @@ describe('exchange log (M1/M8)', () => {
     await appendEvent(paths, ev('x1', 'accepted', 2), d); // non-observing: stays accepted
     // A `verdict` event is the exchange-correlated completion: allowed to jump
     // accepted -> completed even though a transport exit never may.
-    await appendEvent(
-      paths,
-      { ...ev('x1', 'completed', 3), type: 'verdict', detail: 'done' },
-      d,
-    );
+    await appendEvent(paths, { ...ev('x1', 'completed', 3), type: 'verdict', detail: 'done' }, d);
     expect(latestStates(readEvents(paths.log)).get('x1')).toBe('completed');
   });
 
@@ -254,9 +250,9 @@ describe('exchange log (M1/M8)', () => {
     );
     expect([first, second]).toEqual([true, true]);
     // A stray event that is not a route verdict is still refused by terminality.
-    expect(
-      await appendEvent(paths, { ...ev('x1', 'completed', 6), type: 'verdict' }, d),
-    ).toBe(false);
+    expect(await appendEvent(paths, { ...ev('x1', 'completed', 6), type: 'verdict' }, d)).toBe(
+      false,
+    );
     const rows = readEvents(paths.log);
     expect(rows.filter((row) => row.eventId.startsWith('background-verdict-'))).toHaveLength(2);
     expect(latestStates(rows).get('x1')).toBe('completed');
@@ -290,7 +286,9 @@ describe('exchange log (M1/M8)', () => {
     // Window 2 holds the lock (its host is alive). Window 1 must not steal it.
     fs.writeFileSync(paths.lock, JSON.stringify({ host_pid: 2, host_started_at: 1000 }));
     const d2 = makeHost(1, 1000, alive);
-    await expect(appendEvent(paths, ev('x1', 'accepted', 2), d2)).rejects.toThrow(/held by live host/);
+    await expect(appendEvent(paths, ev('x1', 'accepted', 2), d2)).rejects.toThrow(
+      /held by live host/,
+    );
     expect(fs.existsSync(paths.lock)).toBe(true); // the live lock was not stolen
   });
 

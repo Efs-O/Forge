@@ -33,7 +33,9 @@ function makeActions(overrides: Partial<WebviewActions> = {}): WebviewActions {
 }
 
 const postedFrom = (actions: WebviewActions): HostToWebview[] =>
-  (actions.post as ReturnType<typeof vi.fn>).mock.calls.map(([message]) => message as HostToWebview);
+  (actions.post as ReturnType<typeof vi.fn>).mock.calls.map(
+    ([message]) => message as HostToWebview,
+  );
 
 describe('the content search messages', () => {
   it('hands the query to the search bridge and to nothing else', () => {

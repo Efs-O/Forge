@@ -3,7 +3,10 @@ import * as path from 'path';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ChatMessage } from '../../src/llm/types';
 import type { ForgeConfig } from '../../src/config/types';
-import type { ConversationRuntime, SidebarRuntime } from '../../src/sidebar/conversation/sessionTypes';
+import type {
+  ConversationRuntime,
+  SidebarRuntime,
+} from '../../src/sidebar/conversation/sessionTypes';
 import type { RequestCapture } from '../../src/sessions/requestStats';
 
 const { fakeHome } = vi.hoisted(() => {
@@ -41,7 +44,10 @@ describe('SessionLogCoordinator settled transcript flushes', () => {
       .filter((row) => typeof row['role'] === 'string');
   }
 
-  function runtime(messages: ChatMessage[], config: ForgeConfig = {} as ForgeConfig): {
+  function runtime(
+    messages: ChatMessage[],
+    config: ForgeConfig = {} as ForgeConfig,
+  ): {
     coordinator: SessionLogCoordinator;
     conversation: ConversationRuntime;
   } {
@@ -58,7 +64,10 @@ describe('SessionLogCoordinator settled transcript flushes', () => {
       history: [],
     };
     return {
-      coordinator: new SessionLogCoordinator(() => sidebar, () => config),
+      coordinator: new SessionLogCoordinator(
+        () => sidebar,
+        () => config,
+      ),
       conversation,
     };
   }
@@ -100,10 +109,7 @@ describe('SessionLogCoordinator settled transcript flushes', () => {
 
   it.each([
     ['absent', {} as ForgeConfig],
-    [
-      'disabled',
-      { record_requests: { enabled: false, max_mb: 10, keep_hours: 1 } } as ForgeConfig,
-    ],
+    ['disabled', { record_requests: { enabled: false, max_mb: 10, keep_hours: 1 } } as ForgeConfig],
   ])('does not write request dumps when recording is %s', async (label, config) => {
     const { coordinator, conversation } = runtime([], config);
     const capture: RequestCapture = {

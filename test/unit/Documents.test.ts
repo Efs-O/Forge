@@ -103,11 +103,11 @@ describe('xlsx cell parsing', () => {
   });
 
   it('returns the ordinary cells of a row, in order', () => {
-    expect(sheetRowCells('<row r="3"><c r="A1" t="s"><v>1</v></c><c r="B1"><v>2</v></c></row>')).toEqual(
-      [
-        { attributes: ' r="A1" t="s"', body: '<v>1</v>' },
-        { attributes: ' r="B1"', body: '<v>2</v>' },
-      ],
-    );
+    expect(
+      sheetRowCells('<row r="3"><c r="A1" t="s"><v>1</v></c><c r="B1"><v>2</v></c></row>'),
+    ).toEqual([
+      { attributes: ' r="A1" t="s"', body: '<v>1</v>' },
+      { attributes: ' r="B1"', body: '<v>2</v>' },
+    ]);
   });
 });

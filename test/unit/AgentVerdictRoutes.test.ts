@@ -5,7 +5,10 @@ import * as path from 'path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { busPaths, type BusPaths } from '../../src/agentMesh/bus/agentBus';
 import { appendEvent, type ExchangeLogPaths } from '../../src/agentMesh/state/exchangeLog';
-import { verdictArtifactPath, type WaitingVerdict } from '../../src/agentMesh/state/verdictArtifact';
+import {
+  verdictArtifactPath,
+  type WaitingVerdict,
+} from '../../src/agentMesh/state/verdictArtifact';
 import { AgentRoutes } from '../../src/backend/agentRoutes';
 import { listenLoopback } from '../support/listenLoopback';
 
@@ -28,16 +31,34 @@ describe('authenticated full-verdict routes', () => {
     };
     fs.mkdirSync(path.join(paths.root, 'verdicts'), { recursive: true });
     await appendEvent(exchangePaths, {
-      eventId: 'start-x1', ts: 1, exchangeId: 'x1', workspace: 'work',
-      from: 'codex', to: 'forge', type: 'state', state: 'created',
+      eventId: 'start-x1',
+      ts: 1,
+      exchangeId: 'x1',
+      workspace: 'work',
+      from: 'codex',
+      to: 'forge',
+      type: 'state',
+      state: 'created',
     });
     await appendEvent(exchangePaths, {
-      eventId: 'accepted-x1', ts: 2, exchangeId: 'x1', workspace: 'work',
-      from: 'forge', to: 'codex', type: 'state', state: 'accepted',
+      eventId: 'accepted-x1',
+      ts: 2,
+      exchangeId: 'x1',
+      workspace: 'work',
+      from: 'forge',
+      to: 'codex',
+      type: 'state',
+      state: 'accepted',
     });
     await appendEvent(exchangePaths, {
-      eventId: 'verdict-x1', ts: 3, exchangeId: 'x1', workspace: 'work',
-      from: 'forge', to: 'codex', type: 'verdict', state: 'completed',
+      eventId: 'verdict-x1',
+      ts: 3,
+      exchangeId: 'x1',
+      workspace: 'work',
+      from: 'forge',
+      to: 'codex',
+      type: 'verdict',
+      state: 'completed',
       detail: 'read the artifact',
     });
     fs.writeFileSync(verdictArtifactPath(paths.root, 'x1'), 'full verdict ' + 'x'.repeat(900));
@@ -75,7 +96,8 @@ describe('authenticated full-verdict routes', () => {
     expect(await second.text()).toBe('full verdict ' + 'x'.repeat(900));
     expect(fs.existsSync(artifact())).toBe(true);
     const ack = await fetch(`${base}/agent/ack-verdict`, {
-      method: 'POST', headers: { ...headers(), 'Content-Type': 'application/x-www-form-urlencoded' },
+      method: 'POST',
+      headers: { ...headers(), 'Content-Type': 'application/x-www-form-urlencoded' },
       body: 'from=codex&id=x1',
     });
     expect(ack.status).toBe(200);
@@ -84,16 +106,29 @@ describe('authenticated full-verdict routes', () => {
   });
 
   it('rejects a stale token, another sender, and a cross-exchange read before deletion', async () => {
-    expect((await fetch(`${base}/agent/read-verdict?from=codex&id=x1`, {
-      headers: headers('wrong'),
-    })).status).toBe(401);
-    expect((await fetch(`${base}/agent/read-verdict?from=claude&id=x1`, {
-      headers: headers(),
-    })).status).toBe(404);
-    expect((await fetch(`${base}/agent/ack-verdict`, {
-      method: 'POST', headers: { ...headers(), 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: 'from=claude&id=x1',
-    })).status).toBe(404);
+    expect(
+      (
+        await fetch(`${base}/agent/read-verdict?from=codex&id=x1`, {
+          headers: headers('wrong'),
+        })
+      ).status,
+    ).toBe(401);
+    expect(
+      (
+        await fetch(`${base}/agent/read-verdict?from=claude&id=x1`, {
+          headers: headers(),
+        })
+      ).status,
+    ).toBe(404);
+    expect(
+      (
+        await fetch(`${base}/agent/ack-verdict`, {
+          method: 'POST',
+          headers: { ...headers(), 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: 'from=claude&id=x1',
+        })
+      ).status,
+    ).toBe(404);
     expect(fs.existsSync(artifact())).toBe(true);
   });
 
@@ -129,16 +164,36 @@ describe('authenticated full-verdict routes', () => {
     const other = '8e395649-705e-47f9-b499-03a36e908f99';
     for (const event of [
       {
-        eventId: 'start-x2', ts: 4, exchangeId: 'x2', workspace: 'work',
-        from: 'claude', senderSessionId: session, to: 'codex', type: 'relay', state: 'created',
+        eventId: 'start-x2',
+        ts: 4,
+        exchangeId: 'x2',
+        workspace: 'work',
+        from: 'claude',
+        senderSessionId: session,
+        to: 'codex',
+        type: 'relay',
+        state: 'created',
       },
       {
-        eventId: 'accepted-x2', ts: 5, exchangeId: 'x2', workspace: 'work',
-        from: 'claude', senderSessionId: session, to: 'codex', type: 'relay', state: 'accepted',
+        eventId: 'accepted-x2',
+        ts: 5,
+        exchangeId: 'x2',
+        workspace: 'work',
+        from: 'claude',
+        senderSessionId: session,
+        to: 'codex',
+        type: 'relay',
+        state: 'accepted',
       },
       {
-        eventId: 'verdict-x2', ts: 6, exchangeId: 'x2', workspace: 'work',
-        from: 'claude', to: 'codex', type: 'verdict', state: 'completed',
+        eventId: 'verdict-x2',
+        ts: 6,
+        exchangeId: 'x2',
+        workspace: 'work',
+        from: 'claude',
+        to: 'codex',
+        type: 'verdict',
+        state: 'completed',
         detail: 'answer retained as verdict',
       },
     ] as const) {
@@ -160,24 +215,28 @@ describe('authenticated full-verdict routes', () => {
     expect(await hit.text()).toBe('session-bound verdict');
     // ...and acknowledge it with the same identity.
     const ack = await fetch(`${base}/agent/ack-verdict`, {
-      method: 'POST', headers: { ...headers(), 'Content-Type': 'application/x-www-form-urlencoded' },
+      method: 'POST',
+      headers: { ...headers(), 'Content-Type': 'application/x-www-form-urlencoded' },
       body: `from=claude&id=x2&kind=claude&sessionId=${other}`,
     });
     expect(ack.status).toBe(404);
     expect(fs.existsSync(x2)).toBe(true);
-    expect((await fetch(`${base}/agent/ack-verdict`, {
-      method: 'POST', headers: { ...headers(), 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: `from=claude&id=x2&kind=claude&sessionId=${session}`,
-    })).status).toBe(200);
+    expect(
+      (
+        await fetch(`${base}/agent/ack-verdict`, {
+          method: 'POST',
+          headers: { ...headers(), 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: `from=claude&id=x2&kind=claude&sessionId=${session}`,
+        })
+      ).status,
+    ).toBe(200);
     expect(fs.existsSync(x2)).toBe(false);
     // An exchange whose events recorded no session id is still read by kind
     // alone, as before: `x1` above proves that path still works. What it will
     // not do is admit a caller that brings an id the exchange never saw — the
     // identity has to be the same on both sides, or absent on both.
     expect((await read('from=codex&id=x1')).status).toBe(200);
-    expect(
-      (await read(`from=codex&id=x1&kind=codex&sessionId=${session}`)).status,
-    ).toBe(404);
+    expect((await read(`from=codex&id=x1&kind=codex&sessionId=${session}`)).status).toBe(404);
   });
 });
 
@@ -215,16 +274,36 @@ describe('a waiting answer beside a verdict read or ack', () => {
     fs.mkdirSync(path.join(paths.root, 'verdicts'), { recursive: true });
     for (const event of [
       {
-        eventId: 'start-x1', ts: 1, exchangeId: 'x1', workspace: 'work',
-        from: 'claude', senderSessionId: SESSION, to: 'forge', type: 'relay', state: 'created',
+        eventId: 'start-x1',
+        ts: 1,
+        exchangeId: 'x1',
+        workspace: 'work',
+        from: 'claude',
+        senderSessionId: SESSION,
+        to: 'forge',
+        type: 'relay',
+        state: 'created',
       },
       {
-        eventId: 'accepted-x1', ts: 2, exchangeId: 'x1', workspace: 'work',
-        from: 'claude', senderSessionId: SESSION, to: 'forge', type: 'relay', state: 'accepted',
+        eventId: 'accepted-x1',
+        ts: 2,
+        exchangeId: 'x1',
+        workspace: 'work',
+        from: 'claude',
+        senderSessionId: SESSION,
+        to: 'forge',
+        type: 'relay',
+        state: 'accepted',
       },
       {
-        eventId: 'verdict-x1', ts: 3, exchangeId: 'x1', workspace: 'work',
-        from: 'claude', to: 'claude', type: 'verdict', state: 'completed',
+        eventId: 'verdict-x1',
+        ts: 3,
+        exchangeId: 'x1',
+        workspace: 'work',
+        from: 'claude',
+        to: 'claude',
+        type: 'verdict',
+        state: 'completed',
         detail: 'the session was not live; retained for read-verdict',
       },
     ] as const) {

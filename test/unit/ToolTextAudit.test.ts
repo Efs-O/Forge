@@ -34,7 +34,9 @@ const JARGON = ['SSRF', 'LSP', 'KEYEVENTF', 'porcelain', '(B3)', 'escape slips']
 /** Which of the jargon words appear in any of these strings, with the text. */
 const jargonIn = (texts: string[]): string[] =>
   texts.flatMap((text) =>
-    JARGON.filter((word) => text.includes(word)).map((word) => `"${word}" in: ${text.slice(0, 90)}`),
+    JARGON.filter((word) => text.includes(word)).map(
+      (word) => `"${word}" in: ${text.slice(0, 90)}`,
+    ),
   );
 
 /**
@@ -95,7 +97,11 @@ function configYamlModelOffenders(texts: string[]): string[] {
   const offenders: string[] = [];
   for (const text of texts) {
     const lower = text.toLowerCase();
-    for (let at = lower.indexOf('config.yaml'); at >= 0; at = lower.indexOf('config.yaml', at + 1)) {
+    for (
+      let at = lower.indexOf('config.yaml');
+      at >= 0;
+      at = lower.indexOf('config.yaml', at + 1)
+    ) {
       const before = text.slice(Math.max(0, at - 60), at);
       const after = text.slice(at + 'config.yaml'.length, at + 'config.yaml'.length + 60);
       if (/(never|do not|don.t|instead of reading|not read)\s*[`,;:]?\s*$/iu.test(before)) continue;
@@ -146,7 +152,9 @@ describe('advertised tool text (AGENT_HANDOFF_SIMPLIFY_PLAN.md step F)', () => {
     for (const definition of definitions) {
       const parameterTexts: string[] = [];
       collectDescriptions(definition.function.parameters, parameterTexts);
-      offenders.push(...configYamlModelOffenders([definition.function.description, ...parameterTexts]));
+      offenders.push(
+        ...configYamlModelOffenders([definition.function.description, ...parameterTexts]),
+      );
     }
     // Result strings never reach the registry, so the sources that build them
     // are read from disk as well.

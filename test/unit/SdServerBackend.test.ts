@@ -39,7 +39,8 @@ let backendInstances: SdServerBackend[];
 beforeEach(() => {
   root = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-sd-test-'));
   backendInstances = [];
-  for (const file of Object.values(SDCPP_MODEL_FIELDS)) fs.writeFileSync(path.join(root, file), 'test');
+  for (const file of Object.values(SDCPP_MODEL_FIELDS))
+    fs.writeFileSync(path.join(root, file), 'test');
 });
 
 afterEach(async () => {
@@ -131,9 +132,17 @@ function rig(
   const releaseMediaLease = vi.fn(async () => {});
   const acquireMediaLease = vi.fn(
     options.acquireMediaGpuLease ??
-      (async () => ({ record: { pid: 100, process_start_time: 1000, owner: 'test', gpu: 2,
-        started_at: '2026-10-29T12:00:00.000Z' }, transfer: transferMediaLease,
-        release: releaseMediaLease })),
+      (async () => ({
+        record: {
+          pid: 100,
+          process_start_time: 1000,
+          owner: 'test',
+          gpu: 2,
+          started_at: '2026-10-29T12:00:00.000Z',
+        },
+        transfer: transferMediaLease,
+        release: releaseMediaLease,
+      })),
   );
   const deps: SdServerBackendDeps = {
     spawn,
@@ -148,8 +157,19 @@ function rig(
   };
   const backend = new SdServerBackend(config, deps);
   backendInstances.push(backend);
-  return { backend, config, spawn, kill, terminate, lookup, acquireMediaLease, transferMediaLease,
-    releaseMediaLease, processes, recordDir };
+  return {
+    backend,
+    config,
+    spawn,
+    kill,
+    terminate,
+    lookup,
+    acquireMediaLease,
+    transferMediaLease,
+    releaseMediaLease,
+    processes,
+    recordDir,
+  };
 }
 
 async function writeOrphanRecord(server: Rig, lastUsedAt: number): Promise<string> {
@@ -349,14 +369,23 @@ describe('SdServerBackend startup and lifecycle', () => {
       acquireMediaGpuLease: async (owner, gpu) => {
         order.push('lease');
         return {
-          record: { pid: 100, process_start_time: 1000, owner, gpu,
-            started_at: '2026-10-29T12:00:00.000Z' },
+          record: {
+            pid: 100,
+            process_start_time: 1000,
+            owner,
+            gpu,
+            started_at: '2026-10-29T12:00:00.000Z',
+          },
           release: serverRelease,
           transfer: async () => {},
         };
       },
     });
-    await server.backend.start({ beforeSpawn: async () => { order.push('vram-gate'); } });
+    await server.backend.start({
+      beforeSpawn: async () => {
+        order.push('vram-gate');
+      },
+    });
     expect(order).toEqual(['vram-gate', 'lease']);
     expect(server.acquireMediaLease).toHaveBeenCalledWith('sd-server:qwen-local', 2);
     expect(serverRelease).not.toHaveBeenCalled();
@@ -370,8 +399,13 @@ describe('SdServerBackend startup and lifecycle', () => {
     let transferredTo: { pid: number; processStartTime: number } | undefined;
     const server = rig(localConfig({ media_gpu_lease_enabled: true }), {
       acquireMediaGpuLease: async (owner, gpu) => ({
-        record: { pid: 100, process_start_time: 1000, owner, gpu,
-          started_at: '2026-10-29T12:00:00.000Z' },
+        record: {
+          pid: 100,
+          process_start_time: 1000,
+          owner,
+          gpu,
+          started_at: '2026-10-29T12:00:00.000Z',
+        },
         transfer: async (pid: number, processStartTime: number) => {
           transferredTo = { pid, processStartTime };
         },
@@ -392,8 +426,13 @@ describe('SdServerBackend startup and lifecycle', () => {
     const serverRelease = vi.fn(async () => {});
     const server = rig(localConfig({ media_gpu_lease_enabled: true }), {
       acquireMediaGpuLease: async (owner, gpu) => ({
-        record: { pid: 100, process_start_time: 1000, owner, gpu,
-          started_at: '2026-10-29T12:00:00.000Z' },
+        record: {
+          pid: 100,
+          process_start_time: 1000,
+          owner,
+          gpu,
+          started_at: '2026-10-29T12:00:00.000Z',
+        },
         transfer: async (pid: number) => {
           throw new Error(`simulated transfer failure for pid ${pid}`);
         },
@@ -541,10 +580,12 @@ describe('SdServerBackend orphan reaping and adoption', () => {
     const error = vi.spyOn(logger, 'error');
 
     await vi.advanceTimersByTimeAsync(30_000);
-    await vi.waitFor(() => expect(error).toHaveBeenCalledWith(
-      expect.stringContaining('Idle owner sweep failed'),
-      expect.any(Error),
-    ));
+    await vi.waitFor(() =>
+      expect(error).toHaveBeenCalledWith(
+        expect.stringContaining('Idle owner sweep failed'),
+        expect.any(Error),
+      ),
+    );
     expect(server.terminate).toHaveBeenCalledTimes(1);
     expect(fs.existsSync(recordPath)).toBe(true);
 

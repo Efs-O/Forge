@@ -1,14 +1,20 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => {
-  const canonicalUri = { scheme: 'file', fsPath: 'N:\\workspace\\canonical.ts', toString: () => 'file:///N:/workspace/canonical.ts' };
+  const canonicalUri = {
+    scheme: 'file',
+    fsPath: 'N:\\workspace\\canonical.ts',
+    toString: () => 'file:///N:/workspace/canonical.ts',
+  };
   return {
     canonicalUri,
     openTextDocument: vi.fn(),
     textDocuments: [] as Array<{ uri: typeof canonicalUri }>,
     getDiagnostics: vi.fn(),
     onDidChangeDiagnostics: vi.fn(),
-    diagnosticListener: undefined as ((event: { uris: Array<{ toString(): string }> }) => void) | undefined,
+    diagnosticListener: undefined as
+      | ((event: { uris: Array<{ toString(): string }> }) => void)
+      | undefined,
     disposeDiagnosticsListener: vi.fn(),
     executeCommand: vi.fn(),
     tabs: [] as Array<{ input: { uri: typeof canonicalUri } }>,
@@ -23,10 +29,16 @@ const mocks = vi.hoisted(() => {
 
 vi.mock('vscode', () => {
   class Position {
-    constructor(readonly line: number, readonly character: number) {}
+    constructor(
+      readonly line: number,
+      readonly character: number,
+    ) {}
   }
   class Range {
-    constructor(readonly start: Position, readonly end: Position) {}
+    constructor(
+      readonly start: Position,
+      readonly end: Position,
+    ) {}
   }
   class Uri {
     static file(fsPath: string) {
@@ -45,7 +57,9 @@ vi.mock('vscode', () => {
     ViewColumn: { Active: -1 },
     window: {
       tabGroups: {
-        get all() { return [{ tabs: mocks.tabs }]; },
+        get all() {
+          return [{ tabs: mocks.tabs }];
+        },
         close: mocks.closeTab,
       },
       showTextDocument: mocks.showTextDocument,
@@ -105,15 +119,23 @@ describe('language-service tools pass the opened document URI', () => {
     vi.clearAllMocks();
     mocks.openTextDocument.mockImplementation(async (uri: unknown) => ({ uri }));
     mocks.textDocuments.splice(0, mocks.textDocuments.length, { uri: mocks.canonicalUri });
-    const TextTabInput = vscode.TabInputText as unknown as new (uri: typeof mocks.canonicalUri) => object;
+    const TextTabInput = vscode.TabInputText as unknown as new (
+      uri: typeof mocks.canonicalUri,
+    ) => object;
     mocks.tabs.splice(0, mocks.tabs.length, {
-      input: new TextTabInput(mocks.canonicalUri) as typeof mocks.tabs[number]['input'],
+      input: new TextTabInput(mocks.canonicalUri) as (typeof mocks.tabs)[number]['input'],
     });
-    mocks.showTextDocument.mockImplementation(async (document: { uri: typeof mocks.canonicalUri }) => {
-      const tab = { input: new (vscode.TabInputText as unknown as new (uri: typeof mocks.canonicalUri) => object)(document.uri) };
-      mocks.tabs.push(tab as typeof mocks.tabs[number]);
-      return { document };
-    });
+    mocks.showTextDocument.mockImplementation(
+      async (document: { uri: typeof mocks.canonicalUri }) => {
+        const tab = {
+          input: new (vscode.TabInputText as unknown as new (
+            uri: typeof mocks.canonicalUri,
+          ) => object)(document.uri),
+        };
+        mocks.tabs.push(tab as (typeof mocks.tabs)[number]);
+        return { document };
+      },
+    );
     mocks.getDiagnostics.mockReturnValue([{ message: 'existing problem' }]);
     mocks.onDidChangeDiagnostics.mockImplementation((listener: typeof mocks.diagnosticListener) => {
       mocks.diagnosticListener = listener ?? undefined;
@@ -134,7 +156,12 @@ describe('language-service tools pass the opened document URI', () => {
     mocks.executeCommand.mockResolvedValue([{ title: 'Fix typo' }]);
 
     await expect(
-      makeCodeIntelTool().handler({ operation: 'code_actions', path: 'src/file.ts', line: 0, character: 16 }),
+      makeCodeIntelTool().handler({
+        operation: 'code_actions',
+        path: 'src/file.ts',
+        line: 0,
+        character: 16,
+      }),
     ).resolves.toBe('{"actions":[{"title":"Fix typo","applies":false}]}');
     expect(mocks.executeCommand).toHaveBeenCalledWith(
       'vscode.executeCodeActionProvider',
@@ -149,7 +176,12 @@ describe('language-service tools pass the opened document URI', () => {
 
     expect(
       await errorFrom(
-        makeCodeIntelTool().handler({ operation: 'code_actions', path: 'src/file.ts', line: 0, character: 16 }),
+        makeCodeIntelTool().handler({
+          operation: 'code_actions',
+          path: 'src/file.ts',
+          line: 0,
+          character: 16,
+        }),
       ),
     ).toBe(
       'code_intel code_actions failed at src/file.ts:0:16 (zero-based): VS Code said "Illegal argument". Check the position is on code (read_file the line), or use code_intel diagnostics to see what the language server reports for this file.',
@@ -159,7 +191,10 @@ describe('language-service tools pass the opened document URI', () => {
   it('waits for diagnostics on a cold file before requesting code actions', async () => {
     mocks.textDocuments.splice(0);
     mocks.tabs.splice(0);
-    mocks.getDiagnostics.mockReturnValueOnce([]).mockReturnValueOnce([]).mockReturnValue([{ message: 'problem' }]);
+    mocks.getDiagnostics
+      .mockReturnValueOnce([])
+      .mockReturnValueOnce([])
+      .mockReturnValue([{ message: 'problem' }]);
     mocks.executeCommand.mockResolvedValue([{ title: 'Add declaration' }]);
     const request = makeCodeIntelTool().handler({
       operation: 'code_actions',
@@ -177,7 +212,9 @@ describe('language-service tools pass the opened document URI', () => {
     expect(mocks.executeCommand).not.toHaveBeenCalled();
     mocks.diagnosticListener?.({ uris: [mocks.canonicalUri] });
 
-    await expect(request).resolves.toBe('{"actions":[{"title":"Add declaration","applies":false}]}');
+    await expect(request).resolves.toBe(
+      '{"actions":[{"title":"Add declaration","applies":false}]}',
+    );
     expect(mocks.executeCommand).toHaveBeenCalledOnce();
     expect(mocks.disposeDiagnosticsListener).toHaveBeenCalledOnce();
     expect(mocks.showTextDocument).toHaveBeenCalledWith(
@@ -235,9 +272,17 @@ describe('language-service tools pass the opened document URI', () => {
 
   it('waits through an empty diagnostics event until a non-empty event arrives', async () => {
     mocks.tabs.splice(0);
-    mocks.getDiagnostics.mockReturnValueOnce([]).mockReturnValueOnce([]).mockReturnValue([{ message: 'missing import' }]);
+    mocks.getDiagnostics
+      .mockReturnValueOnce([])
+      .mockReturnValueOnce([])
+      .mockReturnValue([{ message: 'missing import' }]);
     mocks.executeCommand.mockResolvedValue([{ title: 'Add import' }]);
-    const request = makeCodeIntelTool().handler({ operation: 'code_actions', path: 'src/file.ts', line: 0, character: 0 });
+    const request = makeCodeIntelTool().handler({
+      operation: 'code_actions',
+      path: 'src/file.ts',
+      line: 0,
+      character: 0,
+    });
     await Promise.resolve();
     await Promise.resolve();
     mocks.diagnosticListener?.({ uris: [mocks.canonicalUri] });
@@ -252,7 +297,12 @@ describe('language-service tools pass the opened document URI', () => {
     mocks.tabs.splice(0);
     mocks.openTextDocument.mockResolvedValue({ uri: mocks.canonicalUri, isDirty: true });
     mocks.getDiagnostics.mockReturnValue([{ message: 'present' }]);
-    await makeCodeIntelTool().handler({ operation: 'code_actions', path: 'src/file.ts', line: 0, character: 0 });
+    await makeCodeIntelTool().handler({
+      operation: 'code_actions',
+      path: 'src/file.ts',
+      line: 0,
+      character: 0,
+    });
     expect(mocks.closeTab).not.toHaveBeenCalled();
   });
 
@@ -261,8 +311,12 @@ describe('language-service tools pass the opened document URI', () => {
     mocks.getDiagnostics.mockReturnValue([{ message: 'present' }]);
     mocks.executeCommand.mockResolvedValue([{ title: 'Fix', edit: {} }]);
     const order: string[] = [];
-    mocks.applyAndSaveWorkspaceEdit.mockImplementation(async () => { order.push('save'); });
-    mocks.closeTab.mockImplementation(async () => { order.push('close'); });
+    mocks.applyAndSaveWorkspaceEdit.mockImplementation(async () => {
+      order.push('save');
+    });
+    mocks.closeTab.mockImplementation(async () => {
+      order.push('close');
+    });
     await makeApplyCodeActionTool().handler(
       { path: 'src/file.ts', line: 0, character: 0, title: 'Fix' },
       { beforeMutate: vi.fn() },
@@ -308,7 +362,12 @@ describe('language-service tools pass the opened document URI', () => {
     });
 
     await expect(
-      makeCodeIntelTool().handler({ operation: 'code_actions', path: 'src/file.ts', line: 0, character: 0 }),
+      makeCodeIntelTool().handler({
+        operation: 'code_actions',
+        path: 'src/file.ts',
+        line: 0,
+        character: 0,
+      }),
     ).resolves.toBe(
       '{"actions":[{"title":"Add import from \\"./math-B1\\"","kind":"quickfix","applies":true}]}',
     );
@@ -328,7 +387,9 @@ describe('language-service tools pass the opened document URI', () => {
     mocks.diagnosticListener?.({ uris: [mocks.canonicalUri] });
     expect(hasPendingDiagnostics(mocks.canonicalUri as never)).toBe(false);
     expect(
-      mocks.executeCommand.mock.calls.some(([command]) => command === '_typescript.applyCodeActionCommand'),
+      mocks.executeCommand.mock.calls.some(
+        ([command]) => command === '_typescript.applyCodeActionCommand',
+      ),
     ).toBe(false);
   });
 
@@ -345,10 +406,13 @@ describe('language-service tools pass the opened document URI', () => {
     mocks.executeCommand.mockResolvedValue([action]);
 
     await expect(
-      makeCodeIntelTool().handler({ operation: 'code_actions', path: 'src/file.ts', line: 0, character: 0 }),
-    ).resolves.toBe(
-      '{"actions":[{"title":"Add import and install types","applies":false}]}',
-    );
+      makeCodeIntelTool().handler({
+        operation: 'code_actions',
+        path: 'src/file.ts',
+        line: 0,
+        character: 0,
+      }),
+    ).resolves.toBe('{"actions":[{"title":"Add import and install types","applies":false}]}');
     await expect(
       errorFrom(
         makeApplyCodeActionTool().handler(
@@ -532,7 +596,7 @@ describe('language-service tools pass the opened document URI', () => {
         ),
       ),
     ).toBe(
-      "rename_symbol failed at src/file.ts:0:16 (zero-based): VS Code said \"Unexpected type\". Check the position is on the symbol's name (code_intel definition at the same position should find it).",
+      'rename_symbol failed at src/file.ts:0:16 (zero-based): VS Code said "Unexpected type". Check the position is on the symbol\'s name (code_intel definition at the same position should find it).',
     );
   });
 });

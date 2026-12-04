@@ -206,7 +206,9 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  await new Promise<void>((resolve, reject) => server.close((err) => (err ? reject(err) : resolve())));
+  await new Promise<void>((resolve, reject) =>
+    server.close((err) => (err ? reject(err) : resolve())),
+  );
 });
 
 function peerWindow(chats: ChatsReportChat[]): PeerWindow {
@@ -227,7 +229,7 @@ function makeCrossTool(
     busHere?: boolean;
     steer?: boolean;
     newChat?: boolean;
-  newChatsPerHour?: number;
+    newChatsPerHour?: number;
     clanker?: boolean;
     /** The windows discovery finds, for a test that needs more than one. */
     peers?: () => PeerWindow[];
@@ -450,7 +452,7 @@ describe('message_chat send to a chat in another window', () => {
       body: JSON.stringify({
         id: 'm1',
         admission: { kind: 'refused', error: 'Backend failed to start: no model slot' },
-    }),
+      }),
     };
     const { tool } = makeCrossTool();
     const result = String(
@@ -649,7 +651,11 @@ describe('message_chat send to a chat in another window', () => {
 
   it('resolves a unique 8-character peer id prefix', async () => {
     const { tool } = makeCrossTool();
-    expect(String(await tool.handler({ action: 'send', to: IDLE.slice(0, 8), message: 'Prefix.' }, context))).toContain('Accepted in N:/repo-b');
+    expect(
+      String(
+        await tool.handler({ action: 'send', to: IDLE.slice(0, 8), message: 'Prefix.' }, context),
+      ),
+    ).toContain('Accepted in N:/repo-b');
     expect(received.find((entry) => entry.method === 'POST')?.query).toEqual({
       conversation_id: IDLE,
       from_conversation: 'sender',
@@ -662,11 +668,21 @@ describe('message_chat send to a chat in another window', () => {
     const first = 'aaaa1111-1111-4111-8111-111111111111';
     const second = 'aaaa1111-2222-4222-8222-222222222222';
     const peers = [
-      { ...peerWindow([chat(first, 'One')]), windowId: '11111111-1111-4111-8111-111111111111', workspace: 'N:/one' },
-      { ...peerWindow([chat(second, 'Two')]), windowId: '22222222-2222-4222-8222-222222222222', workspace: 'N:/two' },
+      {
+        ...peerWindow([chat(first, 'One')]),
+        windowId: '11111111-1111-4111-8111-111111111111',
+        workspace: 'N:/one',
+      },
+      {
+        ...peerWindow([chat(second, 'Two')]),
+        windowId: '22222222-2222-4222-8222-222222222222',
+        workspace: 'N:/two',
+      },
     ];
     const { tool } = makeCrossTool({ peers: () => peers });
-    const result = String(await tool.handler({ action: 'send', to: 'aaaa1111', message: 'Ambiguous.' }, context));
+    const result = String(
+      await tool.handler({ action: 'send', to: 'aaaa1111', message: 'Ambiguous.' }, context),
+    );
     expect(result).toBe(
       'Error: "aaaa1111" starts the id of more than one chat in other windows: ' +
         `${first} in one (11111111); ${second} in two (22222222). Pass the full id.\n\n` +
@@ -691,7 +707,9 @@ describe('message_chat send to a chat in another window', () => {
       localOtherCount: 6,
       latestPeerWriter: { id: IDLE, title: 'Worker' },
     });
-    expect(String(await tool.handler({ action: 'send', message: 'Reply.' }, context))).toContain('Accepted in N:/repo-b');
+    expect(String(await tool.handler({ action: 'send', message: 'Reply.' }, context))).toContain(
+      'Accepted in N:/repo-b',
+    );
     expect(received.find((entry) => entry.method === 'POST')?.query).toEqual({
       conversation_id: IDLE,
       from_conversation: 'sender',
@@ -705,7 +723,9 @@ describe('message_chat send to a chat in another window', () => {
       localOtherCount: 6,
       latestPeerWriter: { id: IDLE, title: 'Worker' },
     });
-    expect(String(await tool.handler({ action: 'send', to: '', message: 'Blank to.' }, context))).toContain('Accepted in N:/repo-b');
+    expect(
+      String(await tool.handler({ action: 'send', to: '', message: 'Blank to.' }, context)),
+    ).toContain('Accepted in N:/repo-b');
     expect(received[0]?.query).toEqual({
       conversation_id: IDLE,
       from_conversation: 'sender',
@@ -751,7 +771,9 @@ describe('message_chat send to a chat in another window', () => {
       localOtherCount: 6,
       latestPeerWriter: { id: IDLE, title: 'Worker' },
     });
-    expect(String(await tool.handler({ action: 'steer', message: 'Continue.' }, context))).toContain('Steered "Worker"');
+    expect(
+      String(await tool.handler({ action: 'steer', message: 'Continue.' }, context)),
+    ).toContain('Steered "Worker"');
     expect(received.find((entry) => entry.method === 'POST')?.query).toEqual({
       conversation_id: IDLE,
       from_conversation: 'sender',
@@ -1128,7 +1150,11 @@ describe('message_chat new in another window', () => {
       status: 409,
       body: JSON.stringify({ error: 'Forge cannot open a new chat — 7 running a turn' }),
     };
-    const { tool } = makeCrossTool({ newChat: true, newChatsPerHour: 2, now: () => 1_700_000_000_000 });
+    const { tool } = makeCrossTool({
+      newChat: true,
+      newChatsPerHour: 2,
+      now: () => 1_700_000_000_000,
+    });
     const refused = await open(tool, { window: 'repo-b', message: 'One.' });
     expect(refused).toContain('7 running a turn');
     expect(refused).toContain('no counter was used');

@@ -53,7 +53,9 @@ const changedFacts: AgentMeshNoteFacts = {
 const changedNote = renderAgentMeshNote(changedFacts);
 
 const runDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mesh-refresh-'));
-afterAll(() => fs.rmSync(runDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }));
+afterAll(() =>
+  fs.rmSync(runDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }),
+);
 
 /** A registry of its own, never the operator's `~/.forge`. These roots sit
  *  outside any git repository, so nothing here consults it; the parameter is
@@ -149,9 +151,8 @@ describe('a refresh never creates or appends (criterion 8b)', () => {
 });
 
 describe('a first install behaves as it always did (criterion 8d)', () => {
-  const statuses = (
-    results: { path: string; status: string }[],
-  ): [string, string][] => results.map((result) => [path.basename(result.path), result.status]);
+  const statuses = (results: { path: string; status: string }[]): [string, string][] =>
+    results.map((result) => [path.basename(result.path), result.status]);
 
   it('creates AGENTS.md with the section and CLAUDE.md as the @AGENTS.md import', () => {
     const root = makeRoot('first-install', {});

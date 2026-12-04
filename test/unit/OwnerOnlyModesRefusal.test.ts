@@ -140,7 +140,10 @@ afterEach(() => {
   for (const dir of [workspace, home]) fs.rmSync(dir, { recursive: true, force: true });
 });
 
-const CONFIG_EDIT = { file_path: '.forge/config.yaml', content: 'permissions:\n  fs:\n    delete: true\n' };
+const CONFIG_EDIT = {
+  file_path: '.forge/config.yaml',
+  content: 'permissions:\n  fs:\n    delete: true\n',
+};
 const ORDINARY_WRITE = { file_path: 'notes.txt', content: 'agent notes\n' };
 const CONFIG_SHELL = { command: 'Add-Content .forge/config.yaml permissions:', shell: 'pwsh' };
 const ORDINARY_SHELL = { command: 'Add-Content notes.txt agent-notes', shell: 'pwsh' };
@@ -150,8 +153,7 @@ describe('a read of Forge own config still runs, in a bash the runner has', () =
     const targets = ownerOnlyTargets();
     const tool = makeShellTool({
       bashPath: TEST_BASH,
-      getConfig: () =>
-        ({ permissions: { exec: { shell: 'bash' } } }) as unknown as ForgeConfig,
+      getConfig: () => ({ permissions: { exec: { shell: 'bash' } } }) as unknown as ForgeConfig,
       home,
       platform: 'win32',
       ownerOnly: () => targets.roots,
@@ -167,7 +169,9 @@ describe('a read of Forge own config still runs, in a bash the runner has', () =
     expect(String(diff)).toMatch(/exit \d+/u);
     expect(String(diff)).not.toMatch(/owner/);
     await tool.handler({ command: 'echo not-the-config > config.yaml', shell: 'bash' }, context);
-    expect(fs.readFileSync(path.join(workspace, 'config.yaml'), 'utf8')).toContain('not-the-config');
+    expect(fs.readFileSync(path.join(workspace, 'config.yaml'), 'utf8')).toContain(
+      'not-the-config',
+    );
     // The write onto the config, same tool, same folder, one word different.
     await expect(
       tool.handler({ command: 'echo x > .forge/config.yaml', shell: 'bash' }, context),

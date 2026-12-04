@@ -138,7 +138,10 @@ describe('a key-based cloud model in a VS Code Remote window', () => {
     activateForWindow('tunnel', () => configWithRelay(stub.port));
     const secrets = laptopSecrets();
 
-    const target = await resolveCloudRequestTarget(grok, secrets as unknown as vscode.SecretStorage);
+    const target = await resolveCloudRequestTarget(
+      grok,
+      secrets as unknown as vscode.SecretStorage,
+    );
 
     expect(target).toEqual({ baseUrl: `http://127.0.0.1:${stub.port}`, apiKey: '' });
     expect(stub.requests).toContain('GET /v1/models');
@@ -166,7 +169,10 @@ describe('a key-based cloud model in a VS Code Remote window', () => {
     activateForWindow(undefined, () => configWithRelay(stub.port));
     const secrets = laptopSecrets('the-desktop-key');
 
-    const target = await resolveCloudRequestTarget(grok, secrets as unknown as vscode.SecretStorage);
+    const target = await resolveCloudRequestTarget(
+      grok,
+      secrets as unknown as vscode.SecretStorage,
+    );
 
     expect(target).toEqual({ baseUrl: 'https://openrouter.ai/api', apiKey: 'the-desktop-key' });
     expect(secrets.get).toHaveBeenCalledWith('forge.grok');
@@ -183,9 +189,7 @@ describe('a key-based cloud model in a VS Code Remote window', () => {
 
     await expect(
       resolveCloudRequestTarget(grok, secrets as unknown as vscode.SecretStorage),
-    ).rejects.toThrow(
-      "key-based cloud models go through the desktop's cloud relay, which is off",
-    );
+    ).rejects.toThrow("key-based cloud models go through the desktop's cloud relay, which is off");
     expect(secrets.get).not.toHaveBeenCalled();
     expect(stub.requests).toEqual([]);
   });

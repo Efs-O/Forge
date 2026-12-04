@@ -312,7 +312,9 @@ describe('the CI-enforceable ledger row', () => {
       }
     }
     recordNoteFiles(registry, results);
-    expect((await runUninstall(home)).every((result) => result.status === 'skill-removed')).toBe(true);
+    expect((await runUninstall(home)).every((result) => result.status === 'skill-removed')).toBe(
+      true,
+    );
     for (const name of names) {
       for (const skillHome of skillHomes()) {
         expect(fs.existsSync(path.join(skillHome, name))).toBe(false);
@@ -349,10 +351,9 @@ describe('the shipped forge-board skill, installed from the real resources/', ()
     expect(results.some((result) => result.status === 'error')).toBe(false);
     for (const file of ['SKILL.md', 'BOARD_PROTOCOL.md']) {
       for (const target of targetsFor('forge-board')) {
-        expect(
-          read(path.join(target, file)),
-          `${file} still holds the token`,
-        ).not.toContain('__FORGE_BUS_DIR__');
+        expect(read(path.join(target, file)), `${file} still holds the token`).not.toContain(
+          '__FORGE_BUS_DIR__',
+        );
       }
     }
     expect(read(path.join(targetsFor('forge-board')[0], 'SKILL.md'))).toContain(

@@ -26,14 +26,20 @@ import {
   expandOrphanPlanMarkers,
   shouldUsePlanUnchangedNote,
 } from '../../src/sidebar/turn/turnContextPlanDedup';
-import { slimPersistMessages, chatMessagesFromSlim } from '../../src/sidebar/conversation/sessionTypes';
+import {
+  slimPersistMessages,
+  chatMessagesFromSlim,
+} from '../../src/sidebar/conversation/sessionTypes';
 import { PLAN_GUIDANCE, PLAN_UNCHANGED_NOTE, renderPlan } from '../../src/tools/planTools';
 import { renderMemoryIndexBlock } from '../../src/tools/memoryTools';
 import { annotateRereads } from '../../src/agent/staleReadSupersede';
 import { nudgeTruncatedResults } from '../../src/agent/truncatedResultNudge';
 import { stampToolResultClocks } from '../../src/agent/toolResultClock';
 import { prepareToolResultContext } from '../../src/agent/toolResultContext';
-import { applyCompactionWindow, compactionWindowStart } from '../../src/sidebar/compaction/compactionWindow';
+import {
+  applyCompactionWindow,
+  compactionWindowStart,
+} from '../../src/sidebar/compaction/compactionWindow';
 import { ageOutImageParts } from '../../src/sidebar/imageParts';
 import { injectSystemPrompt } from '../../src/llm/SystemPromptInjector';
 import type { ChatMessage } from '../../src/llm/types';
@@ -551,7 +557,10 @@ describe('Fix A: annotateRereads prefix property', () => {
     expect(messages[4]?.turnContext).toContain(PLAN_UNCHANGED_NOTE);
     expect(messages[4]?.turnContext).not.toContain(PLAN_GUIDANCE);
 
-    const changed: ChatMessage[] = [...messages.slice(0, 4), { role: 'user', content: 'third request' }];
+    const changed: ChatMessage[] = [
+      ...messages.slice(0, 4),
+      { role: 'user', content: 'third request' },
+    ];
     const changedPlan = {
       items: [...ITEMS, { text: 'ship the fix', status: 'pending' as const }],
       updatedAt: 2_000,
@@ -577,7 +586,11 @@ describe('Fix A: annotateRereads prefix property', () => {
 
   it('expands only the first visible orphan marker from the frozen full copy', () => {
     const messages: ChatMessage[] = [
-      { role: 'user', content: 'first', turnContext: `before\n${renderPlan(ITEMS)}\n\n${PLAN_GUIDANCE}` },
+      {
+        role: 'user',
+        content: 'first',
+        turnContext: `before\n${renderPlan(ITEMS)}\n\n${PLAN_GUIDANCE}`,
+      },
       { role: 'assistant', content: 'one' },
       { role: 'user', content: 'second', turnContext: `before\n${PLAN_UNCHANGED_NOTE}` },
       { role: 'assistant', content: 'two' },
@@ -592,16 +605,26 @@ describe('Fix A: annotateRereads prefix property', () => {
     expect(expanded).not.toBe(messages);
     expect(expanded[2]?.turnContext).toBe(`before\n${renderPlan(ITEMS)}\n\n${PLAN_GUIDANCE}`);
     expect(expanded[4]?.turnContext).toContain(PLAN_UNCHANGED_NOTE);
-    expect(prepared.map((message) => String(message.content)).join('\n')).toContain(renderPlan(ITEMS));
-    expect(prepared.map((message) => String(message.content)).join('\n').match(/Task plan: unchanged/g))
-      .toHaveLength(1);
+    expect(prepared.map((message) => String(message.content)).join('\n')).toContain(
+      renderPlan(ITEMS),
+    );
+    expect(
+      prepared
+        .map((message) => String(message.content))
+        .join('\n')
+        .match(/Task plan: unchanged/g),
+    ).toHaveLength(1);
     expect(prepared).toEqual(repeated);
     expect(JSON.stringify(messages)).toBe(before);
   });
 
   it('freezes a full plan when compaction hides every earlier full copy', () => {
     const messages: ChatMessage[] = [
-      { role: 'user', content: 'first', turnContext: `old\n${renderPlan(ITEMS)}\n\n${PLAN_GUIDANCE}` },
+      {
+        role: 'user',
+        content: 'first',
+        turnContext: `old\n${renderPlan(ITEMS)}\n\n${PLAN_GUIDANCE}`,
+      },
       { role: 'assistant', content: 'one' },
       { role: 'user', content: 'second', turnContext: `old\n${PLAN_UNCHANGED_NOTE}` },
       { role: 'assistant', content: 'two' },
@@ -621,8 +644,7 @@ describe('Fix A: annotateRereads prefix property', () => {
 
   it('recognizes and expands an older full plan section after its guidance changes', () => {
     const oldGuidance = 'Older build guidance that differs from the current version.';
-    const oldFullCopy =
-      `before\n${renderPlan(ITEMS)}\n\n${oldGuidance}\n[/Forge turn context]`;
+    const oldFullCopy = `before\n${renderPlan(ITEMS)}\n\n${oldGuidance}\n[/Forge turn context]`;
     const messages: ChatMessage[] = [
       { role: 'user', content: 'first', turnContext: oldFullCopy },
       { role: 'assistant', content: 'one' },
@@ -727,9 +749,7 @@ describe('freezeTurnContext', () => {
     );
     const newItems: PlanItem[] = [{ text: 'begin the new task', status: 'active' }];
 
-    expect(freezeTurnContext(messages, { plan: { items: newItems, updatedAt: 3_000 } })).toBe(
-      true,
-    );
+    expect(freezeTurnContext(messages, { plan: { items: newItems, updatedAt: 3_000 } })).toBe(true);
     expect(messages[2]?.turnContext).toContain(renderPlan(newItems));
     expect(messages[2]?.turnContext).toContain(PLAN_GUIDANCE);
     expect(messages[2]?.turnContext).not.toContain(PLAN_UNCHANGED_NOTE);

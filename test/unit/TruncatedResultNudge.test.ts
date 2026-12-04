@@ -9,7 +9,11 @@ function result(id: string, name: string, content: string): ChatMessage {
 describe('nudgeTruncatedResults', () => {
   it('nudges a truncated grep_search result to narrow, not re-run', () => {
     const messages: ChatMessage[] = [
-      result('a', 'grep_search', '=== src/a.ts ===\n> 1: match\n\n[truncated by grep_search — showing 60000 of 140000 chars]'),
+      result(
+        'a',
+        'grep_search',
+        '=== src/a.ts ===\n> 1: match\n\n[truncated by grep_search — showing 60000 of 140000 chars]',
+      ),
     ];
 
     const out = nudgeTruncatedResults(messages);
@@ -24,14 +28,22 @@ describe('nudgeTruncatedResults', () => {
 
   it('nudges a truncated find_files result the same way', () => {
     const messages: ChatMessage[] = [
-      result('a', 'find_files', 'src/a.ts\n\n[truncated by find_files — showing 24000 of 90000 chars]'),
+      result(
+        'a',
+        'find_files',
+        'src/a.ts\n\n[truncated by find_files — showing 24000 of 90000 chars]',
+      ),
     ];
     expect(nudgeTruncatedResults(messages)[0]?.content).toContain('Do not re-run the same search');
   });
 
   it('nudges a truncated read_file result to page, not re-run', () => {
     const messages: ChatMessage[] = [
-      result('a', 'read_file', 'line 1\n\n[truncated by read_file — showing 120000 of 400000 chars]'),
+      result(
+        'a',
+        'read_file',
+        'line 1\n\n[truncated by read_file — showing 120000 of 400000 chars]',
+      ),
     ];
     const out = nudgeTruncatedResults(messages);
     expect(out[0]?.content).toContain('read_tool_result');
@@ -53,7 +65,11 @@ describe('nudgeTruncatedResults', () => {
   });
 
   it('does not mutate the input message object', () => {
-    const original = result('a', 'grep_search', 'x\n\n[truncated by grep_search — showing 1 of 9 chars]');
+    const original = result(
+      'a',
+      'grep_search',
+      'x\n\n[truncated by grep_search — showing 1 of 9 chars]',
+    );
     const messages: ChatMessage[] = [original];
 
     const out = nudgeTruncatedResults(messages);

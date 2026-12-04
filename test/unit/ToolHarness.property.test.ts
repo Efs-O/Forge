@@ -36,7 +36,8 @@ function arbFromSchema(schema: unknown): fc.Arbitrary<unknown> {
   const alternatives = (node.anyOf ?? node.oneOf) as unknown[] | undefined;
   if (Array.isArray(alternatives) && alternatives.length > 0) {
     const nonNull = alternatives.filter(
-      (branch) => !(branch && typeof branch === 'object' && (branch as { type?: unknown }).type === 'null'),
+      (branch) =>
+        !(branch && typeof branch === 'object' && (branch as { type?: unknown }).type === 'null'),
     );
     const order = [...nonNull, ...alternatives];
     let lastError = 'no branch buildable';
@@ -211,9 +212,7 @@ function deepReverseKeys(value: unknown): unknown {
 
 describe('property: structuralArgsEqual invariants', () => {
   it('is reflexive for any JSON value', () => {
-    fc.assert(
-      fc.property(fc.jsonValue(), (value) => structuralArgsEqual(value, value) === true),
-    );
+    fc.assert(fc.property(fc.jsonValue(), (value) => structuralArgsEqual(value, value) === true));
   });
 
   it('ignores object key order, including nested objects', () => {

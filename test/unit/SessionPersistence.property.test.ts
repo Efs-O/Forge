@@ -250,9 +250,13 @@ const conversationArb = fc.record({
   opened_by: fc.option(fc.string({ minLength: 1, maxLength: 16 }), { nil: undefined }),
   active_model: fc.option(fc.string({ maxLength: 16 }), { nil: undefined }),
   cli_sessions: fc.option(
-    fc.dictionary(fc.string({ minLength: 1, maxLength: 8 }), fc.string({ minLength: 1, maxLength: 8 }), {
-      maxKeys: 3,
-    }),
+    fc.dictionary(
+      fc.string({ minLength: 1, maxLength: 8 }),
+      fc.string({ minLength: 1, maxLength: 8 }),
+      {
+        maxKeys: 3,
+      },
+    ),
     { nil: undefined },
   ),
   compaction: fc.option(compactionArb, { nil: undefined }),
@@ -271,9 +275,12 @@ const conversationArb = fc.record({
   model_request_count: fc.option(fc.integer({ min: 0, max: 1e6 }), { nil: undefined }),
   tool_call_count: fc.option(fc.integer({ min: 0, max: 1e6 }), { nil: undefined }),
   untrusted_since_ms: fc.option(fc.integer({ min: 0, max: 1e12 }), { nil: undefined }),
-  approval_rules: fc.option(fc.array(fc.string({ minLength: 1, maxLength: 50 }), { maxLength: 5 }), {
-    nil: undefined,
-  }),
+  approval_rules: fc.option(
+    fc.array(fc.string({ minLength: 1, maxLength: 50 }), { maxLength: 5 }),
+    {
+      nil: undefined,
+    },
+  ),
   clanker: fc.option(fc.boolean(), { nil: undefined }),
 }) as unknown as fc.Arbitrary<ConversationRuntime>;
 
@@ -283,15 +290,17 @@ const runtimeArb = fc
     history: fc.array(conversationArb, { maxLength: 2 }),
   })
   .chain(({ conversations, history }) =>
-    fc.constantFrom(...conversations.map((c) => c.id)).map(
-      (activeConversationId) =>
-        ({ activeConversationId, conversations, history }) as SidebarRuntime,
-    ),
+    fc
+      .constantFrom(...conversations.map((c) => c.id))
+      .map(
+        (activeConversationId) =>
+          ({ activeConversationId, conversations, history }) as SidebarRuntime,
+      ),
   );
 
-function oneCycle(persisted: ReturnType<typeof runtimeToPersisted>): ReturnType<
-  typeof runtimeToPersisted
-> {
+function oneCycle(
+  persisted: ReturnType<typeof runtimeToPersisted>,
+): ReturnType<typeof runtimeToPersisted> {
   const runtime = {
     activeConversationId: persisted.activeConversationId,
     conversations: persisted.conversations.map(persistedToRuntime),

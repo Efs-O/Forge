@@ -171,7 +171,7 @@ describe('truncated tool calls', () => {
   // Claude's reject of the first BL-056 fix: OpenAI's own wording counts the
   // prompt in its own clause. Unread, that refusal reaches the exhaustion
   // branch and throws away history that fits; read, it just caps the retry.
-  it('caps the retry instead of compacting on OpenAI\'s own context 400', async () => {
+  it("caps the retry instead of compacting on OpenAI's own context 400", async () => {
     const seen: number[] = [];
     let round = 0;
     streamModelChatCompletion.mockImplementation(

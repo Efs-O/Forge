@@ -177,7 +177,9 @@ describe('CloudRelayForward', () => {
     controller.abort();
     await Promise.race([
       upstreamClosed,
-      new Promise((_, reject) => setTimeout(() => reject(new Error('upstream was not aborted')), 1000)),
+      new Promise((_, reject) =>
+        setTimeout(() => reject(new Error('upstream was not aborted')), 1000),
+      ),
     ]);
   });
 });

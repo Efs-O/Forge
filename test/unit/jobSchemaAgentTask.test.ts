@@ -88,10 +88,7 @@ describe('agent task phase 1 check and scheduler guard', () => {
   it('none reports changed with an empty observation', async () => {
     const job = baseJob();
     const state = JobStateSchema.parse({});
-    const result = await runCheck(
-      { job, state },
-      buildCheckContext([], job.id, new Map()),
-    );
+    const result = await runCheck({ job, state }, buildCheckContext([], job.id, new Map()));
     expect(result).toMatchObject({ changed: true, observation: '' });
   });
 

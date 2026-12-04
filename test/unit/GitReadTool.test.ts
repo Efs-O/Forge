@@ -16,7 +16,8 @@ describe('git_read', () => {
   it('advertises one strict operation-enum schema', () => {
     const schema = makeGitReadTool().definition.function.parameters;
     const properties = schema.properties;
-    if (typeof properties !== 'object' || properties === null || !('operation' in properties)) throw new Error('Expected operation schema');
+    if (typeof properties !== 'object' || properties === null || !('operation' in properties))
+      throw new Error('Expected operation schema');
     expect(schema.additionalProperties).toBe(false);
     expect(schema.required).toEqual(['operation']);
     expect(properties.operation).toMatchObject({ enum: operations });

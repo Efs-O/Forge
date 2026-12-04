@@ -3,10 +3,12 @@ import { setWorkspaceFolders } from '../support/workspaceFolders';
 import { workspaceInfoMessage } from '../../src/sidebar/workspaceInfo';
 
 const setFolders = (folders: Array<{ name: string; fsPath: string }>): void => {
-  setWorkspaceFolders(...folders.map((folder) => ({
-    name: folder.name,
-    uri: { fsPath: folder.fsPath },
-  })));
+  setWorkspaceFolders(
+    ...folders.map((folder) => ({
+      name: folder.name,
+      uri: { fsPath: folder.fsPath },
+    })),
+  );
 };
 
 afterEach(() => setWorkspaceFolders());

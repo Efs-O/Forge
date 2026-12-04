@@ -171,9 +171,9 @@ describe('the new shape is accepted everywhere the old one was read', () => {
       old_string: 'alpha',
       new_string: 'beta',
     };
-    expect(
-      repairTrailingPathSpace(tool.definition.function.parameters, args),
-    ).toEqual(['file_path']);
+    expect(repairTrailingPathSpace(tool.definition.function.parameters, args)).toEqual([
+      'file_path',
+    ]);
     expect(args['file_path']).toBe(file);
   });
 
@@ -210,7 +210,11 @@ describe('a saved chat written before the switch still reads', () => {
   it('feeds the compaction ledger for both spellings of the target', () => {
     const files = collectWrittenFiles([
       assistantCall('old', 'edit_file', { path: 'src\\win.ts', old_str: 'a', new_str: 'b' }),
-      assistantCall('new', 'edit_file', { file_path: 'src/linux.ts', old_string: 'a', new_string: 'b' }),
+      assistantCall('new', 'edit_file', {
+        file_path: 'src/linux.ts',
+        old_string: 'a',
+        new_string: 'b',
+      }),
     ]);
     expect(files).toEqual(['src/win.ts', 'src/linux.ts']);
   });

@@ -99,9 +99,7 @@ const requests = (): Extract<WebviewToHost, { type: 'sessionSearchQuery' }>[] =>
   );
 
 /** The host answering this panel. Every field is spelled out so a test can vary one. */
-function answer(over: Partial<
-  Extract<HostToWebview, { type: 'sessionSearchResult' }>
-> = {}): void {
+function answer(over: Partial<Extract<HostToWebview, { type: 'sessionSearchResult' }>> = {}): void {
   const message: HostToWebview = {
     type: 'sessionSearchResult',
     panelId: 1,
@@ -182,7 +180,11 @@ describe('the search box asking the host', () => {
     if (action === 'clear') type('');
     else openTab('jobs');
     expect(posted.at(-1)).toEqual({
-      type: 'sessionSearchQuery', panelId: 1, requestId: 1, tab: 'chats', query: '',
+      type: 'sessionSearchQuery',
+      panelId: 1,
+      requestId: 1,
+      tab: 'chats',
+      query: '',
     });
     expect(requests()).toHaveLength(1);
   });

@@ -77,34 +77,38 @@ describe('request dump writer', () => {
   // Room for the flush: `npm run ci` runs the whole suite in the same two
   // workers, and a real fsync of the dump under that load can pass 5 s, which
   // is the default per-test timeout. The assertion itself is not timing-based.
-  it('flushes the dump through its own handle before renaming it into place', { timeout: 20_000 }, async () => {
-    // The defect BL-002 is about: this writer had its own temp file plus rename
-    // with no flush, so 0.17.42's power-loss fix reached none of it. Order
-    // matters: a rename that is not preceded by a sync can land a file whose
-    // size is right and whose body is NUL after a power loss.
-    const order: string[] = [];
-    const realOpen = fs.promises.open;
-    vi.spyOn(fs.promises, 'open').mockImplementation(async (...args) => {
-      const handle = await realOpen(...args);
-      const sync = handle.sync.bind(handle);
-      handle.sync = async () => {
-        order.push('sync');
-        return sync();
-      };
-      return handle;
-    });
+  it(
+    'flushes the dump through its own handle before renaming it into place',
+    { timeout: 20_000 },
+    async () => {
+      // The defect BL-002 is about: this writer had its own temp file plus rename
+      // with no flush, so 0.17.42's power-loss fix reached none of it. Order
+      // matters: a rename that is not preceded by a sync can land a file whose
+      // size is right and whose body is NUL after a power loss.
+      const order: string[] = [];
+      const realOpen = fs.promises.open;
+      vi.spyOn(fs.promises, 'open').mockImplementation(async (...args) => {
+        const handle = await realOpen(...args);
+        const sync = handle.sync.bind(handle);
+        handle.sync = async () => {
+          order.push('sync');
+          return sync();
+        };
+        return handle;
+      });
 
-    const writer = new RequestDumpWriter(root, vi.fn());
-    writer.enqueue(dumpInput(), { maxBytes: 10_000, keepHours: 24 });
-    await waitForDump('c1', 15_000);
+      const writer = new RequestDumpWriter(root, vi.fn());
+      writer.enqueue(dumpInput(), { maxBytes: 10_000, keepHours: 24 });
+      await waitForDump('c1', 15_000);
 
-    // The shared writer opens its temp file with `wx` and syncs through that
-    // same handle before renaming (src/util/atomicWrite.ts writeAndSyncAsync);
-    // this writer's own temp-plus-rename opened nothing observable, so on the
-    // old code `order` stays empty. Rename-after-sync is pinned by
-    // test/unit/AtomicWrite.test.ts, so only the flush is asserted here.
-    expect(order).toEqual(['sync']);
-  });
+      // The shared writer opens its temp file with `wx` and syncs through that
+      // same handle before renaming (src/util/atomicWrite.ts writeAndSyncAsync);
+      // this writer's own temp-plus-rename opened nothing observable, so on the
+      // old code `order` stays empty. Rename-after-sync is pinned by
+      // test/unit/AtomicWrite.test.ts, so only the flush is asserted here.
+      expect(order).toEqual(['sync']);
+    },
+  );
 
   it('skips an oversized dump and warns once per conversation', async () => {
     const warn = vi.fn();

@@ -60,7 +60,11 @@ const NEXT_DUE = STOPPED_AT + 86_400_000;
 const OBSERVATION = 'llama.cpp-b1568';
 
 /** A `task_run` as the schema takes it on input: only `started_at` is required. */
-type TaskRun = { started_at: number; conversation_id?: string | null; heartbeat_at?: number | null };
+type TaskRun = {
+  started_at: number;
+  conversation_id?: string | null;
+  heartbeat_at?: number | null;
+};
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -307,9 +311,13 @@ describe('resumedRunDecision — when a completed turn closes a stopped run', ()
   });
 
   it('writes nothing for a chat this job does not own', () => {
-    expect(decide(stoppedJobFile(), stoppedRow(), { conversationId: 'conv-some-other-chat' })).toBeNull();
+    expect(
+      decide(stoppedJobFile(), stoppedRow(), { conversationId: 'conv-some-other-chat' }),
+    ).toBeNull();
     expect(decide(stoppedJobFile({ conversationId: null }), stoppedRow())).toBeNull();
-    expect(decide(stoppedJobFile({ conversationId: 'conv-the-previous-chat' }), stoppedRow())).toBeNull();
+    expect(
+      decide(stoppedJobFile({ conversationId: 'conv-the-previous-chat' }), stoppedRow()),
+    ).toBeNull();
   });
 
   it('writes nothing while the job has a run in flight: that chat is a job turn', () => {
@@ -319,12 +327,18 @@ describe('resumedRunDecision — when a completed turn closes a stopped run', ()
     expect(decide(running, stoppedRow())).toBeNull();
     // A stale heartbeat is still a run in flight: the owner cannot have closed it.
     expect(
-      decide(stoppedJobFile({ taskRun: { started_at: STOPPED_AT, heartbeat_at: STOPPED_AT } }), stoppedRow()),
+      decide(
+        stoppedJobFile({ taskRun: { started_at: STOPPED_AT, heartbeat_at: STOPPED_AT } }),
+        stoppedRow(),
+      ),
     ).toBeNull();
   });
 
   it('writes nothing while the chat is unattended, the runner’s own marker', () => {
-    const marker = unattendedConversations.mark(CHAT, { jobId: JOB_ID, jobName: 'Weekly bug hunt' });
+    const marker = unattendedConversations.mark(CHAT, {
+      jobId: JOB_ID,
+      jobName: 'Weekly bug hunt',
+    });
     try {
       expect(decide(stoppedJobFile(), stoppedRow())).toBeNull();
     } finally {
@@ -334,7 +348,9 @@ describe('resumedRunDecision — when a completed turn closes a stopped run', ()
 
   it('writes nothing when the last row is not a failure', () => {
     expect(decide(stoppedJobFile(), stoppedRow({ outcome: 'ok', error: undefined }))).toBeNull();
-    expect(decide(stoppedJobFile(), stoppedRow({ outcome: 'skipped', error: undefined }))).toBeNull();
+    expect(
+      decide(stoppedJobFile(), stoppedRow({ outcome: 'skipped', error: undefined })),
+    ).toBeNull();
     expect(decide(stoppedJobFile(), null)).toBeNull(); // a job that has never run
   });
 
@@ -343,7 +359,10 @@ describe('resumedRunDecision — when a completed turn closes a stopped run', ()
     expect(
       decide(
         stoppedJobFile(),
-        stoppedRow({ error: 'timed out after the max_minutes cap', summary: 'timed out after the max_minutes cap' }),
+        stoppedRow({
+          error: 'timed out after the max_minutes cap',
+          summary: 'timed out after the max_minutes cap',
+        }),
       ),
     ).toBeNull();
     // A stale-build window prefixes the same sentence, and the match is exact:
@@ -389,11 +408,17 @@ describe('resumedRunDecision — when a completed turn closes a stopped run', ()
 describe('recordResumedRun — what it writes', () => {
   it('appends an ok row the schema accepts and turns the state green', async () => {
     const store = await storeWithStoppedRun();
-    await recordResumedRun(store, CHAT, RESUME_AT, 'RESULT: ok — 5 fixes shipped\nmore detail', TURN_ENDED_AT);
+    await recordResumedRun(
+      store,
+      CHAT,
+      RESUME_AT,
+      'RESULT: ok — 5 fixes shipped\nmore detail',
+      TURN_ENDED_AT,
+    );
 
-    const raw = (
-      await fs.promises.readFile(path.join(root, 'runs', `${JOB_ID}.jsonl`), 'utf8')
-    ).trim().split('\n');
+    const raw = (await fs.promises.readFile(path.join(root, 'runs', `${JOB_ID}.jsonl`), 'utf8'))
+      .trim()
+      .split('\n');
     const written = RunRowSchema.parse(JSON.parse(raw[raw.length - 1]!));
     expect(written).toMatchObject({
       at: RESUME_AT,
@@ -420,7 +445,13 @@ describe('recordResumedRun — what it writes', () => {
     const store = await storeWithStoppedRun();
     await recordResumedRun(store, CHAT, RESUME_AT, 'first answer', TURN_ENDED_AT);
     const afterFirst = await store.readRuns(JOB_ID);
-    await recordResumedRun(store, CHAT, RESUME_AT + 60_000, 'second answer', TURN_ENDED_AT + 60_000);
+    await recordResumedRun(
+      store,
+      CHAT,
+      RESUME_AT + 60_000,
+      'second answer',
+      TURN_ENDED_AT + 60_000,
+    );
     expect(await store.readRuns(JOB_ID)).toHaveLength(afterFirst.length);
     expect((await store.load(JOB_ID))!.state.last_run_at).toBe(TURN_ENDED_AT);
   });
@@ -443,7 +474,10 @@ describe('recordResumedRun — what it writes', () => {
 
   it('a completed turn in the job’s own unattended chat is not the owner', async () => {
     const store = await storeWithStoppedRun();
-    const marker = unattendedConversations.mark(CHAT, { jobId: JOB_ID, jobName: 'Weekly bug hunt' });
+    const marker = unattendedConversations.mark(CHAT, {
+      jobId: JOB_ID,
+      jobName: 'Weekly bug hunt',
+    });
     try {
       await recordResumedRun(store, CHAT, RESUME_AT, 'RESULT: ok — done', TURN_ENDED_AT);
     } finally {
@@ -458,11 +492,16 @@ describe('recordResumedRun — what it writes', () => {
     await store.saveJob(job());
     store.patchState(JOB_ID, { conversation_id: CHAT, consecutive_failures: 1 });
     await store.appendRun(JOB_ID, stoppedRow());
-    const stateBefore = await fs.promises.readFile(path.join(root, 'state', `${JOB_ID}.json`), 'utf8');
+    const stateBefore = await fs.promises.readFile(
+      path.join(root, 'state', `${JOB_ID}.json`),
+      'utf8',
+    );
 
     await recordResumedRun(store, CHAT, RESUME_AT, 'RESULT: ok', TURN_ENDED_AT);
     expect(await store.readRuns(JOB_ID)).toHaveLength(1);
-    expect(await fs.promises.readFile(path.join(root, 'state', `${JOB_ID}.json`), 'utf8')).toBe(stateBefore);
+    expect(await fs.promises.readFile(path.join(root, 'state', `${JOB_ID}.json`), 'utf8')).toBe(
+      stateBefore,
+    );
   });
 
   it('writes nothing when a newer row lands in the meantime, so the log stays ordered', async () => {
@@ -473,7 +512,10 @@ describe('recordResumedRun — what it writes', () => {
 
     await recordResumedRun(store, CHAT, RESUME_AT, 'RESULT: ok', TURN_ENDED_AT);
     const rows = await store.readRuns(JOB_ID);
-    expect(rows.map((row) => row.summary)).toEqual([CANCELLED_TURN_ERROR, 'the scheduler ran it again']);
+    expect(rows.map((row) => row.summary)).toEqual([
+      CANCELLED_TURN_ERROR,
+      'the scheduler ran it again',
+    ]);
     expect((await store.load(JOB_ID))!.state.consecutive_failures).toBe(1);
   });
 
@@ -504,41 +546,49 @@ describe('recordResumedRun — what it writes', () => {
 });
 
 describe('withResumedRunReconciliation — the post-turn wiring', () => {
-  it('a completed turn closes the run stopped in that chat and still runs the policy', async () => {
-    const store = await storeWithStoppedRun();
-    const calls: { convId: string; chain: RequestChainContext }[] = [];
-    const wrapped = withResumedRunReconciliation(recordingPolicy(calls), store);
-    const reconciled = watchReconciliation(store);
-    const turn: ForgeTurnOutcome = {
-      kind: 'completed',
-      finalText: 'RESULT: ok — 5 fixes shipped',
-      finishReason: 'stop',
-    };
+  it(
+    'a completed turn closes the run stopped in that chat and still runs the policy',
+    async () => {
+      const store = await storeWithStoppedRun();
+      const calls: { convId: string; chain: RequestChainContext }[] = [];
+      const wrapped = withResumedRunReconciliation(recordingPolicy(calls), store);
+      const reconciled = watchReconciliation(store);
+      const turn: ForgeTurnOutcome = {
+        kind: 'completed',
+        finalText: 'RESULT: ok — 5 fixes shipped',
+        finishReason: 'stop',
+      };
 
-    const action = await wrapped(
-      conversation([
-        { role: 'user', content: 'Resume', createdAt: RESUME_AT },
-        { role: 'assistant', content: 'RESULT: ok — 5 fixes shipped' },
-      ]),
-      CHAIN,
-      turn,
-    );
-    expect(action).toBe(CONTINUE);
-    expect(calls).toEqual([{ convId: CHAT, chain: CHAIN }]);
-    await reconciled();
-    const rows = await store.readRuns(JOB_ID);
-    expect(rows[1]).toMatchObject({ at: RESUME_AT, outcome: 'ok', resumed: true });
-    expect((await store.load(JOB_ID))!.state.consecutive_failures).toBe(0);
-  }, RECONCILE_WAIT_MS + 5_000);
+      const action = await wrapped(
+        conversation([
+          { role: 'user', content: 'Resume', createdAt: RESUME_AT },
+          { role: 'assistant', content: 'RESULT: ok — 5 fixes shipped' },
+        ]),
+        CHAIN,
+        turn,
+      );
+      expect(action).toBe(CONTINUE);
+      expect(calls).toEqual([{ convId: CHAT, chain: CHAIN }]);
+      await reconciled();
+      const rows = await store.readRuns(JOB_ID);
+      expect(rows[1]).toMatchObject({ at: RESUME_AT, outcome: 'ok', resumed: true });
+      expect((await store.load(JOB_ID))!.state.consecutive_failures).toBe(0);
+    },
+    RECONCILE_WAIT_MS + 5_000,
+  );
 
   it('a turn that did not complete writes nothing and still reaches the policy', async () => {
     const store = await storeWithStoppedRun();
     const calls: { convId: string; chain: RequestChainContext }[] = [];
     const wrapped = withResumedRunReconciliation(recordingPolicy(calls), store);
-    const action = await wrapped(conversation([{ role: 'user', content: 'go', createdAt: RESUME_AT }]), CHAIN, {
-      kind: 'cancelled',
-      finalText: '',
-    });
+    const action = await wrapped(
+      conversation([{ role: 'user', content: 'go', createdAt: RESUME_AT }]),
+      CHAIN,
+      {
+        kind: 'cancelled',
+        finalText: '',
+      },
+    );
     expect(action).toBe(CONTINUE);
     expect(calls).toHaveLength(1);
     expect(await store.readRuns(JOB_ID)).toHaveLength(1);
@@ -548,16 +598,25 @@ describe('withResumedRunReconciliation — the post-turn wiring', () => {
     const store = await storeWithStoppedRun();
     // Exactly the state the runner holds while `SendPipeline`'s hook is running:
     // `task_run` still set and the unattended marker not yet disposed.
-    store.patchState(JOB_ID, { task_run: { started_at: RESUME_AT, conversation_id: CHAT, heartbeat_at: RESUME_AT } });
-    const marker = unattendedConversations.mark(CHAT, { jobId: JOB_ID, jobName: 'Weekly bug hunt' });
+    store.patchState(JOB_ID, {
+      task_run: { started_at: RESUME_AT, conversation_id: CHAT, heartbeat_at: RESUME_AT },
+    });
+    const marker = unattendedConversations.mark(CHAT, {
+      jobId: JOB_ID,
+      jobName: 'Weekly bug hunt',
+    });
     const calls: { convId: string; chain: RequestChainContext }[] = [];
     const wrapped = withResumedRunReconciliation(recordingPolicy(calls), store);
     try {
-      await wrapped(conversation([{ role: 'user', content: 'the job prompt', createdAt: RESUME_AT }]), CHAIN, {
-        kind: 'completed',
-        finalText: 'RESULT: ok — done',
-        finishReason: 'stop',
-      });
+      await wrapped(
+        conversation([{ role: 'user', content: 'the job prompt', createdAt: RESUME_AT }]),
+        CHAIN,
+        {
+          kind: 'completed',
+          finalText: 'RESULT: ok — done',
+          finishReason: 'stop',
+        },
+      );
       await sleep(50);
     } finally {
       marker.dispose();
@@ -570,11 +629,15 @@ describe('withResumedRunReconciliation — the post-turn wiring', () => {
     const calls: { convId: string; chain: RequestChainContext }[] = [];
     const spy = vi.spyOn(logger, 'error').mockImplementation(() => undefined);
     const wrapped = withResumedRunReconciliation(recordingPolicy(calls), new BrokenStore(root));
-    const action = await wrapped(conversation([{ role: 'user', content: 'go', createdAt: RESUME_AT }]), CHAIN, {
-      kind: 'completed',
-      finalText: 'RESULT: ok',
-      finishReason: 'stop',
-    });
+    const action = await wrapped(
+      conversation([{ role: 'user', content: 'go', createdAt: RESUME_AT }]),
+      CHAIN,
+      {
+        kind: 'completed',
+        finalText: 'RESULT: ok',
+        finishReason: 'stop',
+      },
+    );
     expect(action).toBe(CONTINUE);
     expect(calls).toHaveLength(1);
     // The reconciliation is fire-and-forget: give its failed read time to land,

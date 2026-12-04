@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { ownerOnlyInstruction, ownerOnlySetFor, type OwnerOnlySet } from '../../src/tools/ownerPaths';
+import {
+  ownerOnlyInstruction,
+  ownerOnlySetFor,
+  type OwnerOnlySet,
+} from '../../src/tools/ownerPaths';
 import { classifyShellCommand } from '../../src/tools/shellPolicy';
 import { directoryChangeFolder, isReadOnly } from '../../src/tools/shellReadOnlyRules';
 
@@ -184,10 +188,14 @@ describe('a here-document body', () => {
   it('is data even when it names ~/.forge, and the open form is refused for its own fault', () => {
     // Balanced: the body is taken out before any path is judged, so the owner
     // guard has nothing to refuse and the command runs.
-    expect(judged("python - <<'PY'\nprint(\"~/.forge/skills/x\")\nPY", 'bash')).not.toBe('refused');
+    expect(judged('python - <<\'PY\'\nprint("~/.forge/skills/x")\nPY', 'bash')).not.toBe('refused');
     // Open: `<<'PY` never closes its quote, so this is refused as bash's own
     // parse error, and the refusal must not talk about Forge's own files.
-    const open = classifyShellCommand("python - <<'PY\nprint(\"~/.forge/skills/x\")\nPY", 'bash', check);
+    const open = classifyShellCommand(
+      'python - <<\'PY\nprint("~/.forge/skills/x")\nPY',
+      'bash',
+      check,
+    );
     expect(open.classification).toBe('refused');
     expect(open.rule?.description).toMatch(/no closing quote/);
     expect(open.rule?.alternative).not.toMatch(/own files|owner only/);
@@ -258,7 +266,9 @@ describe('a script run by an interpreter', () => {
       'python -c "print(1)"',
       'cat ~/.forge/sessions/a.jsonl',
     ]) {
-      expect(classifyShellCommand(command, 'bash', check).classification, command).not.toBe('refused');
+      expect(classifyShellCommand(command, 'bash', check).classification, command).not.toBe(
+        'refused',
+      );
     }
   });
 });
@@ -295,7 +305,10 @@ describe('git subcommands that only print', () => {
   it('stops refusing the command the agent actually ran', () => {
     expect(judged('git check-ignore -v .forge/config.yaml', 'bash')).toBe('read_only');
     expect(
-      judged("git status --short | head -20; echo '== tracked? =='; git check-ignore -v .forge/config.yaml", 'bash'),
+      judged(
+        "git status --short | head -20; echo '== tracked? =='; git check-ignore -v .forge/config.yaml",
+        'bash',
+      ),
     ).not.toBe('refused');
     // `cat-file --textconv` runs the repository's configured program, so naming
     // the config file with it is still a write-shaped statement and refused. A
@@ -375,9 +388,9 @@ describe('`cd` is a read, until something in the same command writes', () => {
     expect(intoForge.rule?.description).toContain("refuses to change Forge's own files");
     // And a `cwd` inside the workspace is not taxed: the same relative write is
     // ordinary work.
-    expect(
-      classifyShellCommand('rm x', 'bash', { ...check, cwd: 'src' }).classification,
-    ).not.toBe('refused');
+    expect(classifyShellCommand('rm x', 'bash', { ...check, cwd: 'src' }).classification).not.toBe(
+      'refused',
+    );
   });
 });
 
@@ -406,7 +419,7 @@ describe('a read of Forge own files is not refused for being a read', () => {
     }
   });
 
-  it('lets icacls list a file\'s permissions and refuses the switches that rewrite them', () => {
+  it("lets icacls list a file's permissions and refuses the switches that rewrite them", () => {
     for (const command of [
       'icacls ~/.forge/hallumeter-bridge.json',
       'icacls "C:/Users/someone/.forge/hallumeter-bridge.json"',
@@ -528,7 +541,9 @@ describe('a PowerShell folder change written with a switch', () => {
       "sl -LP 'N:/vs code apps/Forge'; node x.mjs .forge/tmp/a.log",
       'Push-Location N:/Apps/Forge; node x.mjs .forge/tmp/a.log',
     ]) {
-      expect(classifyShellCommand(command, 'pwsh', check).classification, command).not.toBe('refused');
+      expect(classifyShellCommand(command, 'pwsh', check).classification, command).not.toBe(
+        'refused',
+      );
     }
   });
 

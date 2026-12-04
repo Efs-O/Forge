@@ -173,7 +173,11 @@ describe('edit_file refuses a NUL in new_string', () => {
     fs.writeFileSync(target, original);
     expect(
       await rejectedMessage(
-        makeEditFileTool().handler({ file_path: target, old_string: 'before', new_string: `after${NUL}more` }),
+        makeEditFileTool().handler({
+          file_path: target,
+          old_string: 'before',
+          new_string: `after${NUL}more`,
+        }),
       ),
     ).toBe(refusal('edit_file', 1, 5));
     expect(fs.readFileSync(target).equals(original)).toBe(true);
@@ -239,8 +243,8 @@ describe('apply_line_edits refuses a NUL in replacement_text', () => {
 describe('the sentence lives in one place', () => {
   it('is built by the helper for every tool name, so the tools cannot drift apart', () => {
     const built = new Set(
-      ['write_file', 'edit_file', 'apply_line_edits'].map(
-        (tool) => nulTextRefusal(tool, NUL)?.slice(`${tool}: `.length),
+      ['write_file', 'edit_file', 'apply_line_edits'].map((tool) =>
+        nulTextRefusal(tool, NUL)?.slice(`${tool}: `.length),
       ),
     );
     expect(built.size).toBe(1);

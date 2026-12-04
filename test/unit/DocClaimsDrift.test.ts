@@ -22,11 +22,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { describe, expect, it } from 'vitest';
-import {
-  isPartialExample,
-  validateConfigExample,
-  yamlBlocks,
-} from '../support/docConfigExamples';
+import { isPartialExample, validateConfigExample, yamlBlocks } from '../support/docConfigExamples';
 
 const root = path.resolve(__dirname, '..', '..');
 const read = (relative: string): string => fs.readFileSync(path.join(root, relative), 'utf8');

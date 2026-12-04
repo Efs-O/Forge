@@ -33,7 +33,9 @@ describe('ToolBudget', () => {
 
   it('blocks dispatch of a non-allowlisted tool with a structured message', () => {
     const budget = new ToolBudget({ tools: ['read_file'] });
-    expect(budget.check('budget_test_tool')).toBe('Tool budget_test_tool is not available for this model.');
+    expect(budget.check('budget_test_tool')).toBe(
+      'Tool budget_test_tool is not available for this model.',
+    );
     expect(budget.check('read_file')).toBeNull();
   });
 

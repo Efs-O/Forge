@@ -6,10 +6,7 @@ import {
   buildCliProcessInvocation,
   type CliInvocationDeps,
 } from '../../src/cliAgents/cliInvocation';
-import {
-  spawnCliProcess,
-  waitForCliProcessExit,
-} from '../../src/cliAgents/cliProcess';
+import { spawnCliProcess, waitForCliProcessExit } from '../../src/cliAgents/cliProcess';
 import {
   buildWindowsCmdShellInvocation,
   needsWindowsCmdShellWrap,

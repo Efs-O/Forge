@@ -29,11 +29,13 @@ export interface TelegramContactFixture {
 const activeFixtures = new Set<TelegramContactFixture>();
 const directories = new Set<string>();
 
-export async function createTelegramContactFixture(options: {
-  directory?: string;
-  prefix?: string;
-  run?: ContactPromptRun;
-} = {}): Promise<TelegramContactFixture> {
+export async function createTelegramContactFixture(
+  options: {
+    directory?: string;
+    prefix?: string;
+    run?: ContactPromptRun;
+  } = {},
+): Promise<TelegramContactFixture> {
   const directory =
     options.directory ??
     (await fs.mkdtemp(path.join(os.tmpdir(), options.prefix ?? 'forge-contact-test-')));

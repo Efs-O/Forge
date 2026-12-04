@@ -255,11 +255,11 @@ describe.skipIf(!LIVE || !WIN)('live desktop text round trip (Notepad, manual ga
    * the pid the manager actually spawned, so cleanup can verify the process is
    * really gone instead of trusting a stop() that returned.
    */
-  async function launchVisible(
-    filePath: string,
-  ): Promise<{ id: string; pid: number | undefined }> {
+  async function launchVisible(filePath: string): Promise<{ id: string; pid: number | undefined }> {
     const started = backgroundExecutionManager.start({
-      command: 'notepad.exe', args: [filePath], cwd: process.cwd(),
+      command: 'notepad.exe',
+      args: [filePath],
+      cwd: process.cwd(),
     });
     const id = started.id;
     const job = { id, pid: undefined as number | undefined, windowName: path.basename(filePath) };

@@ -227,7 +227,9 @@ describe('the sentence a peer send answers with', () => {
     expect(admissionStatusSentence({ kind: 'claimed' })).toBe(
       'The running target claimed the message.',
     );
-    expect(admissionStatusSentence({ kind: 'refused', error: 'Multi is serving another chat' })).toBe(
+    expect(
+      admissionStatusSentence({ kind: 'refused', error: 'Multi is serving another chat' }),
+    ).toBe(
       'Target startup failed: Multi is serving another chat. The message was accepted; do not resend automatically.',
     );
     expect(admissionStatusSentence({ kind: 'pending' })).toBe(

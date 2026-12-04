@@ -115,9 +115,13 @@ function checkConcern(concern: Concern, base: string): string[] {
     const copiedBody = copy.after ? copyBody(copyText, copy.after) : undefined;
     const guidance = `${concern.source.file} is the source; copy its section '${concern.source.heading}' into ${copy.file}, or update test/fixtures/instruction-sync.json`;
     if (copiedBody === undefined) {
-      problems.push(`${concern.concern}: marker '${copy.after ?? ''}' is missing in ${copy.file}; ${guidance}`);
+      problems.push(
+        `${concern.concern}: marker '${copy.after ?? ''}' is missing in ${copy.file}; ${guidance}`,
+      );
     } else if (normalize(copiedBody) !== normalize(sourceBody)) {
-      problems.push(`${concern.concern}: ${copy.file} differs from ${concern.source.file}; ${guidance}`);
+      problems.push(
+        `${concern.concern}: ${copy.file} differs from ${concern.source.file}; ${guidance}`,
+      );
     }
   }
 

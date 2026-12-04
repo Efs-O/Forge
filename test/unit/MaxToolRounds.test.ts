@@ -51,9 +51,7 @@ describe('max_tool_rounds through the config layers', () => {
     const resolved = resolveRequestModel(
       cfg({
         defaults: { max_tool_rounds: 500 },
-        models: [
-          { name: 'm', provider: 'llama.cpp', gguf_path: 'x.gguf', max_tool_rounds: 200 },
-        ],
+        models: [{ name: 'm', provider: 'llama.cpp', gguf_path: 'x.gguf', max_tool_rounds: 200 }],
       }),
       'm',
     );

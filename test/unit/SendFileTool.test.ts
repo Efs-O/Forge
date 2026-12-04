@@ -51,7 +51,9 @@ async function screenshotPath(conversationId: string, name: string): Promise<str
 }
 
 function makeTool(
-  deliverFile: UserNotificationService['deliverFile'] = vi.fn<UserNotificationService['deliverFile']>(async () => ({ kind: 'queued' as const, chats: 0 })),
+  deliverFile: UserNotificationService['deliverFile'] = vi.fn<
+    UserNotificationService['deliverFile']
+  >(async () => ({ kind: 'queued' as const, chats: 0 })),
   extra: {
     extraRoots?: () => readonly string[];
     getConfig?: () => ForgeConfig;
@@ -87,7 +89,10 @@ afterEach(async () => {
 describe('send_file', () => {
   it('resolves and queues a workspace-relative path', async () => {
     const file = await writeFile(path.join(root, 'reports', 'summary.pdf'));
-    const deliverFile = vi.fn<UserNotificationService['deliverFile']>(async () => ({ kind: 'queued' as const, chats: 1 }));
+    const deliverFile = vi.fn<UserNotificationService['deliverFile']>(async () => ({
+      kind: 'queued' as const,
+      chats: 1,
+    }));
     const { tool } = makeTool(deliverFile);
 
     const result = await tool.handler({ path: 'reports/summary.pdf' }, context('conv-a'));
@@ -102,7 +107,10 @@ describe('send_file', () => {
 
   it('allows a path in this conversation screenshot directory', async () => {
     const file = await screenshotPath('conv-a', 'capture.png');
-    const deliverFile = vi.fn<UserNotificationService['deliverFile']>(async () => ({ kind: 'queued' as const, chats: 1 }));
+    const deliverFile = vi.fn<UserNotificationService['deliverFile']>(async () => ({
+      kind: 'queued' as const,
+      chats: 1,
+    }));
     const { tool } = makeTool(deliverFile);
 
     const result = await tool.handler({ path: file }, context('conv-a'));
@@ -118,7 +126,10 @@ describe('send_file', () => {
     await fs.symlink(home, homeAlias, 'junction');
     mockedHome.mockReturnValue(homeAlias);
     const file = await screenshotPath('conv-a', 'capture.png');
-    const deliverFile = vi.fn<UserNotificationService['deliverFile']>(async () => ({ kind: 'queued' as const, chats: 1 }));
+    const deliverFile = vi.fn<UserNotificationService['deliverFile']>(async () => ({
+      kind: 'queued' as const,
+      chats: 1,
+    }));
     const { tool } = makeTool(deliverFile);
     expect(await tool.handler({ path: file }, context('conv-a'))).toContain('Queued capture.png');
 
@@ -188,7 +199,7 @@ describe('send_file', () => {
     try {
       const result = await tool.handler({ path: file }, context('conv-a'));
       expect(result).toBe(
-        "Error: path must be in the workspace, a folder listed in extra_file_roots, or this " +
+        'Error: path must be in the workspace, a folder listed in extra_file_roots, or this ' +
           "conversation's screenshot directory. To send a file from elsewhere, copy it into the " +
           'workspace first (for example with the shell tool) and send the copy, or ask the user to ' +
           'add its folder to extra_file_roots.',
@@ -221,7 +232,7 @@ describe('send_file', () => {
     }
   });
 
-  it('refuses a secret under an extra_file_roots folder, with the workspace\'s own text', async () => {
+  it("refuses a secret under an extra_file_roots folder, with the workspace's own text", async () => {
     // `extra_file_roots` here is `N:/vs code apps`, which holds every other
     // project, so B1's widening also widened what could leave the machine:
     // `send_file` warned about credentials in its description and checked
@@ -258,7 +269,10 @@ describe('send_file', () => {
     const inWorkspace = path.join(root, 'deploy', '.env');
     await writeFile(inWorkspace, 'API_TOKEN=secret');
     const allowed = await fs.realpath(inWorkspace);
-    const deliverFile = vi.fn<UserNotificationService['deliverFile']>(async () => ({ kind: 'queued' as const, chats: 1 }));
+    const deliverFile = vi.fn<UserNotificationService['deliverFile']>(async () => ({
+      kind: 'queued' as const,
+      chats: 1,
+    }));
     const { tool } = makeTool(deliverFile, {
       getConfig: () =>
         ({ permissions: { secret_paths_allow: [allowed] } }) as unknown as ForgeConfig,
@@ -434,7 +448,10 @@ describe('send_file', () => {
 
   it('passes captions through and sends an empty caption when omitted', async () => {
     await writeFile(path.join(root, 'report.md'));
-    const deliverFile = vi.fn<UserNotificationService['deliverFile']>(async () => ({ kind: 'queued' as const, chats: 1 }));
+    const deliverFile = vi.fn<UserNotificationService['deliverFile']>(async () => ({
+      kind: 'queued' as const,
+      chats: 1,
+    }));
     const { tool } = makeTool(deliverFile);
     await tool.handler({ path: 'report.md', caption: 'Review this report.' }, context('conv-a'));
     await tool.handler({ path: 'report.md' }, context('conv-a'));

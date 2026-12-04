@@ -73,9 +73,7 @@ describe('wireTurnEndNotes', () => {
   it('tells the model, in one exact sentence, that its turn was stopped', () => {
     const { conv, events } = wire();
     events.onGenerationFinished?.('model-a', 'c1', 'partial answer', 'cancelled');
-    expect(conv.messages).toEqual([
-      { role: 'user', content: TURN_STOPPED_NOTE, internal: true },
-    ]);
+    expect(conv.messages).toEqual([{ role: 'user', content: TURN_STOPPED_NOTE, internal: true }]);
     expect(TURN_STOPPED_NOTE).toBe(
       '[Forge] Your last turn was stopped before it finished. The stop was not a new ' +
         'instruction; the next message says what to do.',

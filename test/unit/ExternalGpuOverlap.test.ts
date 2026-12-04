@@ -452,7 +452,7 @@ describe('prepareExternalForRequest unloads only an overlapping server', () => {
       const registry = new SharedRuntimeRegistry(dir, isAlive);
       let held = false;
       const real = registry.withExternalTurnHoldLock.bind(registry);
-      const wrapped = <T,>(fn: () => Promise<T>): Promise<T> =>
+      const wrapped = <T>(fn: () => Promise<T>): Promise<T> =>
         real(async () => {
           held = true;
           try {
@@ -645,7 +645,7 @@ describe('prepareExternalForRequest unloads only an overlapping server', () => {
       });
     });
 
-    it('publishes a token when a dead host\'s turn hold is reclaimed', async () => {
+    it("publishes a token when a dead host's turn hold is reclaimed", async () => {
       await withBoard(async (dir) => {
         const reader = heldByOtherWindow(dir, 'strata-prod'); // a hold from pid 999999
         reader.bumpExternalResidencyGeneration();

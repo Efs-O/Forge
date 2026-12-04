@@ -13,7 +13,11 @@ import * as os from 'os';
 import * as path from 'path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type * as vscode from 'vscode';
-import { ArchivedSessions, type ArchivedSearchSource, type ArchivedSessionMeta } from '../../src/sidebar/conversation/ArchivedSessions';
+import {
+  ArchivedSessions,
+  type ArchivedSearchSource,
+  type ArchivedSessionMeta,
+} from '../../src/sidebar/conversation/ArchivedSessions';
 import {
   SessionContentSearch,
   sessionLogSearchText,
@@ -22,7 +26,10 @@ import {
 import { SESSION_SEARCH_QUERY_MAX_CHARS } from '../../src/sidebar/conversation/sessionSearchMessages';
 import type { HostToWebview, SessionSearchQueryMsg } from '../../src/sidebar/messageBridge';
 import type { ChatMessage } from '../../src/llm/types';
-import type { ConversationRuntime, SidebarRuntime } from '../../src/sidebar/conversation/sessionTypes';
+import type {
+  ConversationRuntime,
+  SidebarRuntime,
+} from '../../src/sidebar/conversation/sessionTypes';
 
 let posts: HostToWebview[];
 let view: vscode.WebviewView;
@@ -52,7 +59,10 @@ function conversation(
   return { id, title, createdAt: 1, updatedAt, messages };
 }
 
-function session(conversations: ConversationRuntime[], history: ConversationRuntime[] = []): SidebarRuntime {
+function session(
+  conversations: ConversationRuntime[],
+  history: ConversationRuntime[] = [],
+): SidebarRuntime {
   return {
     activeConversationId: conversations[0]?.id ?? '',
     conversations,
@@ -67,12 +77,18 @@ class StubArchive extends ArchivedSessions {
     private readonly prompts: Record<string, string>,
     private readonly delayMs = 0,
   ) {
-    super(path.join(os.tmpdir(), 'session-content-search-unused'), 'unused-workspace', 'unused-logs');
+    super(
+      path.join(os.tmpdir(), 'session-content-search-unused'),
+      'unused-workspace',
+      'unused-logs',
+    );
   }
   override list(): ArchivedSessionMeta[] {
     return this.rows.map((row) => ({ ...row }));
   }
-  override async readForSearch(row: ArchivedSessionMeta): Promise<ArchivedSearchSource | undefined> {
+  override async readForSearch(
+    row: ArchivedSessionMeta,
+  ): Promise<ArchivedSearchSource | undefined> {
     if (this.delayMs > 0) await new Promise((resolve) => setTimeout(resolve, this.delayMs));
     const prompt = this.prompts[row.id];
     if (prompt === undefined) return { kind: 'unreadable', reason: 'no fixture text' };
@@ -167,9 +183,9 @@ describe('what a search is allowed to match', () => {
     expect(text).toBe('');
     // The same turn with an answer keeps the answer and still drops the thought:
     // what the person saw is what a search finds them in.
-    expect(transcriptSearchText([{ role: 'assistant', content: 'the answer', reasoning: 'wobble' }])).toBe(
-      'the answer',
-    );
+    expect(
+      transcriptSearchText([{ role: 'assistant', content: 'the answer', reasoning: 'wobble' }]),
+    ).toBe('the answer');
   });
 
   it('keeps the text of a prompt that also carried an attachment', () => {
@@ -282,7 +298,10 @@ describe('the in-memory half: open tabs and recent history', () => {
     await waitFor(() => latestResult()?.complete === true, 'exclusion search never finished');
     expect(latestResult()?.ids).toEqual([]);
     query(bridge, { query: '-ollama', requestId: 2 });
-    await waitFor(() => latestResult()?.requestId === 2 && latestResult()?.complete === true, 'negative-only search never finished');
+    await waitFor(
+      () => latestResult()?.requestId === 2 && latestResult()?.complete === true,
+      'negative-only search never finished',
+    );
     expect(latestResult()?.ids).toEqual(['excluded']);
     expect(latestResult()?.hits?.[0].snippet).toBeUndefined();
   });
@@ -295,7 +314,10 @@ describe('the in-memory half: open tabs and recent history', () => {
     await waitFor(() => latestResult()?.complete === true, 'badge search never finished');
     expect(latestResult()?.ids).toEqual(['phone']);
     query(bridge, { query: 'server -telegram', requestId: 2 });
-    await waitFor(() => latestResult()?.requestId === 2 && latestResult()?.complete === true, 'badge exclusion never finished');
+    await waitFor(
+      () => latestResult()?.requestId === 2 && latestResult()?.complete === true,
+      'badge exclusion never finished',
+    );
     expect(latestResult()?.ids).toEqual([]);
   });
 });

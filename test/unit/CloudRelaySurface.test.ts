@@ -40,7 +40,9 @@ describe('cloud relay surface (CI-enforced ledger row)', () => {
     for (const file of files) {
       const source = read(...file);
       expect(source).not.toMatch(forbidden);
-      expect(imports(source).filter((name) => /remoteMediaJobs|remoteMediaJobStore/.test(name))).toEqual([]);
+      expect(
+        imports(source).filter((name) => /remoteMediaJobs|remoteMediaJobStore/.test(name)),
+      ).toEqual([]);
     }
     expect(read('media', 'remoteMediaRoutes.ts')).toContain('RemoteMediaPort');
   });
@@ -59,7 +61,14 @@ describe('cloud relay surface (CI-enforced ledger row)', () => {
     );
     if (/path\.startsWith\('\/agent\/'\)/.test(control)) routes.add('/agent/*');
     expect([...routes].sort()).toEqual([
-      '/agent/*', '/chat', '/ensure', '/healthz', '/models', '/release', '/stats', '/unload',
+      '/agent/*',
+      '/chat',
+      '/ensure',
+      '/healthz',
+      '/models',
+      '/release',
+      '/stats',
+      '/unload',
     ]);
     expect(control).toContain(".listen(port, '127.0.0.1'");
   });

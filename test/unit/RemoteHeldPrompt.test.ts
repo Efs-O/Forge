@@ -188,9 +188,7 @@ describe('held remote prompt', () => {
       channel.emit(event({ providerMessageId: 'p1', text: 'refactor the parser' })),
     ).resolves.toEqual({ kind: 'handled' });
     expect(forgeHost.send).not.toHaveBeenCalled();
-    expect(
-      channel.sent.some((item) => item.text.includes('Your prompt is held')),
-    ).toBe(true);
+    expect(channel.sent.some((item) => item.text.includes('Your prompt is held'))).toBe(true);
 
     // Authenticating now returns the replayed prompt's own disposition, not a
     // bare `handled` -- the held prompt was admitted as part of the same turn.
@@ -206,9 +204,7 @@ describe('held remote prompt', () => {
       ),
     );
     // The replay is echoed, never silent.
-    expect(
-      channel.sent.some((item) => item.text.includes('running your held prompt')),
-    ).toBe(true);
+    expect(channel.sent.some((item) => item.text.includes('running your held prompt'))).toBe(true);
     expect((forgeHost.send as ReturnType<typeof vi.fn>).mock.calls).toHaveLength(1);
     await controller.stop();
   });
@@ -273,9 +269,9 @@ describe('held remote prompt', () => {
 
     // The code authenticates and nothing else: /reload must not fire from a
     // keystroke the user made before they were even logged in.
-    await expect(
-      channel.emit(event({ providerMessageId: 'auth', text: code })),
-    ).resolves.toEqual({ kind: 'handled' });
+    await expect(channel.emit(event({ providerMessageId: 'auth', text: code }))).resolves.toEqual({
+      kind: 'handled',
+    });
     expect(forgeHost.send).not.toHaveBeenCalled();
     expect(channel.sent.some((item) => item.text.includes('running your held prompt'))).toBe(false);
     expect(channel.sent.some((item) => item.text.includes('reloading'))).toBe(false);

@@ -13,19 +13,30 @@ const baseArgs = ['--base-url', 'http://127.0.0.1:1', '--model', 'test-model'];
 const parseOptions = (args: string[]) => options(args, process.cwd(), existsSync);
 
 function run(args: string[]) {
-  return spawnSync(process.execPath, [script, ...args], { encoding: 'utf8', env: { ...process.env, CUDA_VISIBLE_DEVICES: '' } });
+  return spawnSync(process.execPath, [script, ...args], {
+    encoding: 'utf8',
+    env: { ...process.env, CUDA_VISIBLE_DEVICES: '' },
+  });
 }
 
 function runAsync(args: string[]) {
-  return new Promise<{ status: number | null; stdout: string; stderr: string }>((resolveRun, reject) => {
-    const child = spawn(process.execPath, [script, ...args], { env: { ...process.env, CUDA_VISIBLE_DEVICES: '' } });
-    let stdout = '';
-    let stderr = '';
-    child.stdout.setEncoding('utf8').on('data', (chunk: string) => { stdout += chunk; });
-    child.stderr.setEncoding('utf8').on('data', (chunk: string) => { stderr += chunk; });
-    child.once('error', reject);
-    child.once('close', (status) => resolveRun({ status, stdout, stderr }));
-  });
+  return new Promise<{ status: number | null; stdout: string; stderr: string }>(
+    (resolveRun, reject) => {
+      const child = spawn(process.execPath, [script, ...args], {
+        env: { ...process.env, CUDA_VISIBLE_DEVICES: '' },
+      });
+      let stdout = '';
+      let stderr = '';
+      child.stdout.setEncoding('utf8').on('data', (chunk: string) => {
+        stdout += chunk;
+      });
+      child.stderr.setEncoding('utf8').on('data', (chunk: string) => {
+        stderr += chunk;
+      });
+      child.once('error', reject);
+      child.once('close', (status) => resolveRun({ status, stdout, stderr }));
+    },
+  );
 }
 
 async function fakeRun() {
@@ -33,10 +44,13 @@ async function fakeRun() {
   const evalFile = resolve(temp, 'eval.jsonl');
   const output = resolve(temp, 'out');
   const rowsOut = resolve(temp, 'rows.jsonl');
-  writeFileSync(evalFile, [
-    JSON.stringify({ id: 'r1', q: 'q1', a: 'a1', system: 'Fixed system' }),
-    JSON.stringify({ id: 'r2', q: 'q2', a: 'a2', system: 'Fixed system' }),
-  ].join('\n') + '\n');
+  writeFileSync(
+    evalFile,
+    [
+      JSON.stringify({ id: 'r1', q: 'q1', a: 'a1', system: 'Fixed system' }),
+      JSON.stringify({ id: 'r2', q: 'q2', a: 'a2', system: 'Fixed system' }),
+    ].join('\n') + '\n',
+  );
   const bodies: Array<Record<string, unknown>> = [];
   const server = createServer(async (req: IncomingMessage, res: ServerResponse) => {
     if (req.url === '/props') return json(res, { build_info: { build: 'fake' }, n_ctx: 4096 });
@@ -46,17 +60,43 @@ async function fakeRun() {
       for await (const chunk of req) data += chunk;
       const body = JSON.parse(data) as Record<string, unknown>;
       bodies.push(body);
-      return json(res, { choices: [{ message: { content: 'answer', reasoning_content: 'reasoning' }, finish_reason: 'stop' }] });
+      return json(res, {
+        choices: [
+          { message: { content: 'answer', reasoning_content: 'reasoning' }, finish_reason: 'stop' },
+        ],
+      });
     }
     res.statusCode = 404;
     res.end();
   });
   const port = await listenLoopback(server);
   try {
-    const args = ['--base-url', `http://127.0.0.1:${port}`, '--model', 'test-model', '--quant', 'test-quant', '--greek-eval', evalFile, '--out', output, '--determinism', '2', '--rows-out', rowsOut];
+    const args = [
+      '--base-url',
+      `http://127.0.0.1:${port}`,
+      '--model',
+      'test-model',
+      '--quant',
+      'test-quant',
+      '--greek-eval',
+      evalFile,
+      '--out',
+      output,
+      '--determinism',
+      '2',
+      '--rows-out',
+      rowsOut,
+    ];
     const result = await runAsync(args);
     expect(result.status, result.stderr).toBe(0);
-    return { result, bodies, rows: readFileSync(rowsOut, 'utf8').trim().split(/\r?\n/u).map((line) => JSON.parse(line) as Record<string, unknown>) };
+    return {
+      result,
+      bodies,
+      rows: readFileSync(rowsOut, 'utf8')
+        .trim()
+        .split(/\r?\n/u)
+        .map((line) => JSON.parse(line) as Record<string, unknown>),
+    };
   } finally {
     await new Promise<void>((resolveClose) => server.close(() => resolveClose()));
     rmSync(temp, { recursive: true, force: true });
@@ -97,9 +137,9 @@ describe('nemotron benchmark script', () => {
   });
 
   it('requires quant before network access', () => {
-    expect(() =>
-      parseOptions([...baseArgs, '--greek-eval', 'missing-greek-eval.jsonl']),
-    ).toThrow('--quant NAME is required.');
+    expect(() => parseOptions([...baseArgs, '--greek-eval', 'missing-greek-eval.jsonl'])).toThrow(
+      '--quant NAME is required.',
+    );
   });
 
   it('refuses rows output in the repository before network access', () => {
@@ -125,7 +165,10 @@ describe('nemotron benchmark script', () => {
 
   it('rejects invalid Greek token and determinism values', () => {
     const evalFile = resolve(tmpdir(), 'nonexistent-eval.jsonl');
-    for (const [flag, value, expected] of [['--greek-max-tokens', '0', 'positive integer'], ['--determinism', '-1', 'greater than or equal to 0']]) {
+    for (const [flag, value, expected] of [
+      ['--greek-max-tokens', '0', 'positive integer'],
+      ['--determinism', '-1', 'greater than or equal to 0'],
+    ]) {
       expect(() =>
         parseOptions([...baseArgs, '--quant', 'test', '--greek-eval', evalFile, flag, value]),
       ).toThrow(expected);
@@ -150,9 +193,7 @@ describe('nemotron benchmark script', () => {
       const rows = [{ system: 'Fixed system' }];
       const disabledSystem = greekSystemInfo(rows, input.greekNoSystem ?? false);
       expect(disabledSystem).toMatchObject({ mode: 'none', prompt: undefined, sha256: null });
-      expect(greekMessages('q', disabledSystem.prompt)).toEqual([
-        { role: 'user', content: 'q' },
-      ]);
+      expect(greekMessages('q', disabledSystem.prompt)).toEqual([{ role: 'user', content: 'q' }]);
       const enabledSystem = greekSystemInfo(rows, false);
       expect(enabledSystem.prompt).toBe('Fixed system');
       expect(greekMessages('q', enabledSystem.prompt)).toEqual([
@@ -169,10 +210,22 @@ describe('nemotron benchmark script', () => {
     expect(result.status).toBe(0);
     expect(bodies.length).toBeGreaterThan(0);
     expect(bodies.every((body) => body.cache_prompt === false)).toBe(true);
-    const greek = bodies.filter((body) => Array.isArray(body.messages) && (body.messages as Array<{ content: string }>).some((message) => message.content === 'q1' || message.content === 'q2'));
+    const greek = bodies.filter(
+      (body) =>
+        Array.isArray(body.messages) &&
+        (body.messages as Array<{ content: string }>).some(
+          (message) => message.content === 'q1' || message.content === 'q2',
+        ),
+    );
     expect(greek.length).toBe(8);
-    expect(greek.every((body) => (body.messages as Array<{ role: string; content: string }>)[0].role === 'system')).toBe(true);
-    expect(greek.every((body) => body.temperature === 0 && body.top_k === 1 && body.seed === 3407)).toBe(true);
+    expect(
+      greek.every(
+        (body) => (body.messages as Array<{ role: string; content: string }>)[0].role === 'system',
+      ),
+    ).toBe(true);
+    expect(
+      greek.every((body) => body.temperature === 0 && body.top_k === 1 && body.seed === 3407),
+    ).toBe(true);
     expect(rows).toHaveLength(5);
     expect(rows[0].type).toBe('header');
     expect(rows.slice(1).every((row) => row.type === 'row')).toBe(true);
@@ -196,7 +249,11 @@ describe('nemotron benchmark script', () => {
       const problems: string[] = [];
       const check = (id: string, toolName: string, args: Record<string, unknown>): void => {
         const parameters = offered.get(toolName) as
-          | { required?: string[]; properties?: Record<string, { enum?: unknown[] }>; additionalProperties?: boolean }
+          | {
+              required?: string[];
+              properties?: Record<string, { enum?: unknown[] }>;
+              additionalProperties?: boolean;
+            }
           | undefined;
         if (!parameters) {
           problems.push(`${id}: asks for "${toolName}", which the benchmark host does not offer`);
@@ -223,10 +280,17 @@ describe('nemotron benchmark script', () => {
         // what the model is told to send, so it is what has to be valid for the
         // tool it is told to call.
         const found = /exact arguments: (\{.*\})\. Do not explain\./u.exec(test.prompt);
-        check(test.id, test.expectedTool, JSON.parse(found?.[1] ?? '{}') as Record<string, unknown>);
+        check(
+          test.id,
+          test.expectedTool,
+          JSON.parse(found?.[1] ?? '{}') as Record<string, unknown>,
+        );
       }
       const entries = JSON.parse(
-        readFileSync(resolve(process.cwd(), 'benchmarks', 'nemotron-greek-tool-calls.json'), 'utf8'),
+        readFileSync(
+          resolve(process.cwd(), 'benchmarks', 'nemotron-greek-tool-calls.json'),
+          'utf8',
+        ),
       ) as Array<{ id: string; expected_tool: string; expected_args: Record<string, unknown> }>;
       for (const entry of entries) check(entry.id, entry.expected_tool, entry.expected_args);
       expect(problems).toEqual([]);
@@ -234,5 +298,4 @@ describe('nemotron benchmark script', () => {
       rmSync(workspace, { recursive: true, force: true });
     }
   });
-
 });

@@ -3,7 +3,10 @@ import * as os from 'os';
 import * as path from 'path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ConversationBodyStore } from '../../src/sidebar/conversation/ConversationBodyStore';
-import { createDefaultSession, runtimeToPersisted } from '../../src/sidebar/conversation/sessionTypes';
+import {
+  createDefaultSession,
+  runtimeToPersisted,
+} from '../../src/sidebar/conversation/sessionTypes';
 import { getLogger } from '../../src/util/logger';
 
 describe('display question record persistence', () => {
@@ -22,9 +25,10 @@ describe('display question record persistence', () => {
     const conversation = session.conversations[0]!;
     conversation.id = 'chat-question-record';
     conversation.messages = [{ role: 'user', content: 'This message must survive.' }];
-    const body = JSON.parse(
-      JSON.stringify(runtimeToPersisted(session).conversations[0]),
-    ) as Record<string, unknown>;
+    const body = JSON.parse(JSON.stringify(runtimeToPersisted(session).conversations[0])) as Record<
+      string,
+      unknown
+    >;
     const options = Array.from({ length: 10 }, (_value, index) => ({
       label: `Option ${index}`.padEnd(90, 'x'),
       description: 'Long description '.repeat(30),

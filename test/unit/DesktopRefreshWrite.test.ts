@@ -252,7 +252,9 @@ describe('applyRefreshPlan', () => {
     // The desktop now reports nothing usable for display_name, token_count or
     // reasoning_effort: the stale values go, the sampling block stays.
     const rows = desktopRows().map((row) =>
-      row.name === 'hy3' ? { name: 'hy3', remote: true, context: 131072, capabilities: ['tool-call'] } : row,
+      row.name === 'hy3'
+        ? { name: 'hy3', remote: true, context: 131072, capabilities: ['tool-call'] }
+        : row,
     );
     applyRefreshPlan(configPath, planFor(fs.readFileSync(configPath, 'utf8'), rows));
 
@@ -264,7 +266,7 @@ describe('applyRefreshPlan', () => {
     expect(hy3.num_ctx).toBe(131072);
   });
 
-  it('refuses with the plan\'s exact sentence when the models moved under the preview', () => {
+  it("refuses with the plan's exact sentence when the models moved under the preview", () => {
     fs.writeFileSync(configPath, seedConfig());
     const planned = planFor(fs.readFileSync(configPath, 'utf8'));
     // The owner adds an entry in another window after the preview was made.
@@ -295,10 +297,7 @@ describe('applyRefreshPlan', () => {
     [
       'groups',
       (text) =>
-        text.replace(
-          'endpoint: http://100.64.0.10:8797',
-          'endpoint: http://127.0.0.1:9999',
-        ),
+        text.replace('endpoint: http://100.64.0.10:8797', 'endpoint: http://127.0.0.1:9999'),
     ],
   ];
   it.each(movedUnderPreview)(
@@ -331,12 +330,12 @@ describe('applyRefreshPlan', () => {
     const planned = planFor(fs.readFileSync(configPath, 'utf8'));
     // A plan built against one file, applied to another that lost an entry it was
     // going to update — the guard catches it first, so reach past the guard.
-    const other = seedConfig().replace(/^  - name: hy3-renamed[\s\S]*?model: hy3-iq4\n/m, '');
+    const other = seedConfig().replace(/^ {2}- name: hy3-renamed[\s\S]*?model: hy3-iq4\n/m, '');
     fs.writeFileSync(configPath, other);
-    const outcome = applyRefreshPlan(
-      configPath,
-      { ...planned, guard: { ...planned.guard, models: YAML.parse(other).models } },
-    );
+    const outcome = applyRefreshPlan(configPath, {
+      ...planned,
+      guard: { ...planned.guard, models: YAML.parse(other).models },
+    });
     expect(outcome.wrote).toBe(false);
     expect(outcome.reason).toMatch(/expected the entry "hy3-renamed" to still be in config\.yaml/);
     expect(fs.readFileSync(configPath, 'utf8')).toBe(other);

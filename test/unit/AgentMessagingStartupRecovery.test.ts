@@ -4,9 +4,7 @@ import { afterAll, describe, expect, it, vi } from 'vitest';
 import { busPaths } from '../../src/agentMesh/bus/agentBus';
 import { processIsAlive } from '../../src/agentMesh/bus/windowEndpoints';
 import { readVerdictArtifact } from '../../src/agentMesh/state/verdictArtifact';
-import {
-  recordAcceptedInboundReply,
-} from '../../src/agentMesh/links/agentReplyLifecycle';
+import { recordAcceptedInboundReply } from '../../src/agentMesh/links/agentReplyLifecycle';
 import { PendingAgentReplies } from '../../src/agentMesh/links/pendingAgentReplies';
 import { ReplyCohorts } from '../../src/agentMesh/links/replyCohorts';
 import type { AgentSenderMetadata } from '../../src/agentMesh/links/chatAgentLinks';
@@ -69,7 +67,9 @@ const sender: AgentSenderMetadata = {
 type WindowSidebar = NonNullable<ReturnType<Parameters<typeof setupAgentMessaging>[1]>>;
 
 function fakeSidebar(chatId: string, title: string) {
-  let recoveryReplyRoute: import('../../src/agentMesh/links/pendingAgentReplies').RecoveryReplyRoute | undefined;
+  let recoveryReplyRoute:
+    | import('../../src/agentMesh/links/pendingAgentReplies').RecoveryReplyRoute
+    | undefined;
   const facade = {
     status: () => ({
       activeConversationId: chatId,

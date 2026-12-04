@@ -9,7 +9,9 @@ import { findFreeLoopbackPort } from '../support/listenLoopback';
 
 const pool: IBackendPool = {
   canDelegate: () => ({ safe: true }),
-  acquireForDelegation: async () => { throw new Error('not used by stats'); },
+  acquireForDelegation: async () => {
+    throw new Error('not used by stats');
+  },
   parallelCapacity: () => 1,
   modelBaseUrl: () => null,
   isModelReady: () => false,

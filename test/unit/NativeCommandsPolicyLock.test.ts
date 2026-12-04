@@ -68,8 +68,9 @@ vi.mock('vscode', () => ({
 }));
 
 vi.mock('../../src/config/policyLock', async () => {
-  const actual =
-    await vi.importActual<typeof import('../../src/config/policyLock')>('../../src/config/policyLock');
+  const actual = await vi.importActual<typeof import('../../src/config/policyLock')>(
+    '../../src/config/policyLock',
+  );
   return {
     ...actual,
     lockPolicyFile: () => ({
@@ -91,9 +92,14 @@ const { registerNativeCommands } = await import('../../src/vscode/nativeCommands
 
 function register(): void {
   const deps = {
-    backend: { acquire: async () => ({} as never), stopAll: async () => {} },
+    backend: { acquire: async () => ({}) as never, stopAll: async () => {} },
     sidebar: { switchModel: async () => {} },
-    statusBar: { setStarting: () => {}, setReady: () => {}, setStopped: () => {}, setError: () => {} },
+    statusBar: {
+      setStarting: () => {},
+      setReady: () => {},
+      setStopped: () => {},
+      setError: () => {},
+    },
     getConfig: () => ({ models: [], active_model: null, llama_server: { port: 8080 } }),
     getConfigPath: () => 'config.yaml',
     setConfig: () => {},

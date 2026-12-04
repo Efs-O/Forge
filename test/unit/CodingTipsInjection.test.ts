@@ -27,7 +27,10 @@ import {
   workspaceShippedTipsPath,
 } from '../../src/llm/codingTips';
 import { pinCodingTips } from '../../src/sidebar/turn/codingTipsPin';
-import { persistedToRuntime, runtimeToPersisted } from '../../src/sidebar/conversation/sessionPersistence';
+import {
+  persistedToRuntime,
+  runtimeToPersisted,
+} from '../../src/sidebar/conversation/sessionPersistence';
 import { openConversationSignature } from '../../src/sidebar/conversation/openConversationsPersistence';
 import { TIPS_PIN_TEXT_MAX_CHARS } from '../../src/llm/codingTipsBudget';
 import {
@@ -62,18 +65,13 @@ function makeForgeWorkspace(pkgName: string, shippedText: string | undefined): s
   fs.writeFileSync(path.join(dir, 'package.json'), `{"name":"${pkgName}"}`, 'utf8');
   if (shippedText !== undefined) {
     fs.mkdirSync(path.join(dir, 'resources', 'tips'), { recursive: true });
-    fs.writeFileSync(
-      path.join(dir, 'resources', 'tips', 'CODING_TIPS.md'),
-      shippedText,
-      'utf8',
-    );
+    fs.writeFileSync(path.join(dir, 'resources', 'tips', 'CODING_TIPS.md'), shippedText, 'utf8');
   }
   return dir;
 }
 
 const OWN_SHIPPED = '## READ\n1. a workspace-only tip → proves which file was read\n';
-const OWN_TABLE_HEADING =
-  "Shipped table (this repository's resources/tips/CODING_TIPS.md):";
+const OWN_TABLE_HEADING = "Shipped table (this repository's resources/tips/CODING_TIPS.md):";
 const INSTALLED_HEADING = 'Shipped table (read-only, from the Forge install):';
 
 let workspace = '';
@@ -159,9 +157,14 @@ describe('loadCodingTips', () => {
     // 60,000 bytes is past MAX_INSTRUCTION_BYTES (48,000): the chain truncates that
     // file, and the tips must arrive whole regardless.
     fs.writeFileSync(path.join(workspace, 'FORGE.md'), 'x'.repeat(60_000), 'utf8');
-    const context = buildTemplateContext({ custom_instructions: '' } as ForgeConfig, { root: workspace, instructionsFor: () => 'x'.repeat(60_000) } as never, undefined, {
-      codingTips: loadCodingTips(workspace)?.text,
-    });
+    const context = buildTemplateContext(
+      { custom_instructions: '' } as ForgeConfig,
+      { root: workspace, instructionsFor: () => 'x'.repeat(60_000) } as never,
+      undefined,
+      {
+        codingTips: loadCodingTips(workspace)?.text,
+      },
+    );
     expect(context['forgeInstructions']).toHaveLength(60_000);
     expect(context['codingTips']).toContain('a guessed end_line');
   });
@@ -227,9 +230,14 @@ describe('the prompt carries the tips', () => {
 
   it('adds a codingTips block to the template context the request renders with', () => {
     workspace = makeWorkspace(TABLE);
-    const context = buildTemplateContext(config, { root: workspace, instructionsFor: () => undefined } as never, undefined, {
-      codingTips: loadCodingTips(workspace)?.text,
-    });
+    const context = buildTemplateContext(
+      config,
+      { root: workspace, instructionsFor: () => undefined } as never,
+      undefined,
+      {
+        codingTips: loadCodingTips(workspace)?.text,
+      },
+    );
     expect(typeof context['codingTips']).toBe('string');
     expect(context['codingTips']).toContain('## READ');
   });

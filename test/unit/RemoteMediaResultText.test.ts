@@ -28,7 +28,7 @@ describe('desktopPathsToNames: the desktop path never crosses', () => {
       'is untouched. To inspect it, call view_image on that path.';
     expect(desktopPathsToNames(text, JOB_DIR)).toBe(
       'Generated image saved to fox.png (image/png, 3 bytes). The original "fox.png" is ' +
-      'untouched. To inspect it, call view_image on that path.',
+        'untouched. To inspect it, call view_image on that path.',
     );
   });
 

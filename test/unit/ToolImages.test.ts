@@ -8,7 +8,11 @@ import type { AppMessage } from '../../webview-ui/src/messageOps';
 import { groupImages, toolImages } from '../../webview-ui/src/toolImages';
 import { screenshotFileUri } from '../../webview-ui/src/workspaceRootUri';
 
-function toolMessage(toolName: string, toolResult: string, extra: Partial<AppMessage> = {}): AppMessage {
+function toolMessage(
+  toolName: string,
+  toolResult: string,
+  extra: Partial<AppMessage> = {},
+): AppMessage {
   return {
     id: toolName,
     role: 'tool',
@@ -46,12 +50,16 @@ describe('toolImages', () => {
     ]);
   });
 
-  it.each(['browser_screenshot', 'desktop_capture'])('returns the %s path as a screenshot', (name) => {
-    const result = 'Capture complete. Saved to C:\\Users\\test\\.forge\\screenshots\\c1\\shot.png.';
-    expect(toolImages(toolMessage(name, result))).toEqual([
-      { kind: 'screenshot', path: 'C:\\Users\\test\\.forge\\screenshots\\c1\\shot.png' },
-    ]);
-  });
+  it.each(['browser_screenshot', 'desktop_capture'])(
+    'returns the %s path as a screenshot',
+    (name) => {
+      const result =
+        'Capture complete. Saved to C:\\Users\\test\\.forge\\screenshots\\c1\\shot.png.';
+      expect(toolImages(toolMessage(name, result))).toEqual([
+        { kind: 'screenshot', path: 'C:\\Users\\test\\.forge\\screenshots\\c1\\shot.png' },
+      ]);
+    },
+  );
 
   it('returns an image-mode rendered page as a workspace image', () => {
     expect(

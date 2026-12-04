@@ -355,7 +355,10 @@ describe('a failure notice for a job the owner stopped mid-run', () => {
   });
 
   it('still reports for a job with an action — action reports are not suppressed', async () => {
-    const withAction = (job: Job): Job => ({ ...job, action: { kind: 'agent_task', task: 'go', report: 'always' } });
+    const withAction = (job: Job): Job => ({
+      ...job,
+      action: { kind: 'agent_task', task: 'go', report: 'always' },
+    });
     const harness = backoffStore(withAction(jobOf(noneCheck, notifyOn)));
 
     await applyJobBackoff(

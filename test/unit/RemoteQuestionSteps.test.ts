@@ -94,7 +94,12 @@ describe('RemoteQuestionSteps', () => {
     state = applyRemoteQuestionStep(state, { type: 'note' }).state;
     const toggled = applyRemoteQuestionStep(state, { type: 'toggle', optionIndex: 0 });
     expect(toggled.state.freeTextStep).toBe(0);
-    const fallback = applyRemoteQuestionText(createRemoteQuestionStepState(specs()), '2', true, true);
+    const fallback = applyRemoteQuestionText(
+      createRemoteQuestionStepState(specs()),
+      '2',
+      true,
+      true,
+    );
     expect(fallback.kind).toBe('step');
     if (fallback.kind === 'step') {
       expect(fallback.previous.picks[0]).toEqual([1]);
@@ -103,9 +108,7 @@ describe('RemoteQuestionSteps', () => {
   });
 
   it('allows free-text-only questions, skip, and resolved elsewhere', () => {
-    const textOnly = createRemoteQuestionStepState(
-      normalizeQuestions({ prompt: 'Why?' }),
-    );
+    const textOnly = createRemoteQuestionStepState(normalizeQuestions({ prompt: 'Why?' }));
     const noteMode = applyRemoteQuestionStep(textOnly, { type: 'note' });
     const answered = applyRemoteQuestionStep(noteMode.state, { type: 'typed', text: 'Because' });
     expect(applyRemoteQuestionStep(answered.state, { type: 'next' }).effect.kind).toBe('settle');

@@ -5,8 +5,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Memento } from 'vscode';
 import { getLogger } from '../../src/util/logger';
 import * as atomicWrites from '../../src/util/atomicWrite';
-import { HistoryArchive, HISTORY_ARCHIVE_FILE } from '../../src/sidebar/conversation/HistoryArchive';
-import { loadSidebarSession, saveSidebarSession } from '../../src/sidebar/conversation/sessionPersistence';
+import {
+  HistoryArchive,
+  HISTORY_ARCHIVE_FILE,
+} from '../../src/sidebar/conversation/HistoryArchive';
+import {
+  loadSidebarSession,
+  saveSidebarSession,
+} from '../../src/sidebar/conversation/sessionPersistence';
 import { opRestoreConversation } from '../../src/sidebar/conversation/ConversationOps';
 import { OPEN_CONVERSATIONS_KEY_V2 } from '../../src/sidebar/conversation/openConversationsPersistence';
 import {
@@ -100,8 +106,9 @@ describe('HistoryArchive', () => {
     expect(reloaded.history[0]).toMatchObject({ retention_activity_at: 1_234, keep_open: true });
     const restored = opRestoreConversation(reloaded, 'old');
     if (!('ok' in restored)) throw new Error('restore failed');
-    expect(restored.sidebar.conversations.find((conversation) => conversation.id === 'old'))
-      .toMatchObject({ retention_activity_at: 1_234, keep_open: true });
+    expect(
+      restored.sidebar.conversations.find((conversation) => conversation.id === 'old'),
+    ).toMatchObject({ retention_activity_at: 1_234, keep_open: true });
   });
 
   // ARCHIVED_SESSIONS_PLAN's CI row: the 41st chat used to delete the oldest.

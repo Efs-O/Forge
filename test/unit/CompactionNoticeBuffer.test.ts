@@ -39,7 +39,9 @@ describe('remoteCompactionNotice (aggregated policy)', () => {
 
   it('suppresses non-auto triggers (manual /compact has its own progress)', () => {
     expect(remoteCompactionNotice(event({ trigger: 'remote', outcome: 'failed' }))).toBeUndefined();
-    expect(remoteCompactionNotice(event({ trigger: 'sidebar', outcome: 'failed' }))).toBeUndefined();
+    expect(
+      remoteCompactionNotice(event({ trigger: 'sidebar', outcome: 'failed' })),
+    ).toBeUndefined();
   });
 });
 
@@ -99,17 +101,15 @@ describe('CompactionNoticeBuffer', () => {
   it('serializes concurrent flushes and records arriving during delivery', async () => {
     let release!: () => void;
     let calls = 0;
-    const deliver = vi.fn(
-      () => {
-        calls += 1;
-        if (calls === 1) {
-          return new Promise<void>((resolve) => {
-            release = resolve;
-          });
-        }
-        return Promise.resolve();
-      },
-    );
+    const deliver = vi.fn(() => {
+      calls += 1;
+      if (calls === 1) {
+        return new Promise<void>((resolve) => {
+          release = resolve;
+        });
+      }
+      return Promise.resolve();
+    });
     const { buffer } = makeBuffer(deliver);
     buffer.record('c1');
     const first = buffer.flush('c1');

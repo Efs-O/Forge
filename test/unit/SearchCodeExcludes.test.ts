@@ -417,7 +417,10 @@ describe('a search rooted inside one of the exclusions', () => {
     // kept for every root — otherwise naming the index folder would switch the
     // duplicate-match guard off.
     const covering = exclusionsCoveringRoot(
-      path.join(root, '.forge', 'embeddings.index.json').replace(/\\/gu, '/').replace(/\/[^/]*$/u, ''),
+      path
+        .join(root, '.forge', 'embeddings.index.json')
+        .replace(/\\/gu, '/')
+        .replace(/\/[^/]*$/u, ''),
     );
     expect(covering.dropped).toEqual([]);
     expect(covering.keep).toContain('!**/.forge/embeddings.index.json');

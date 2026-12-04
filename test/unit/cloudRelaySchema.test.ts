@@ -38,7 +38,9 @@ describe('cloud_relay config schema', () => {
       active_model: 'cloud',
       cloud_relay: { enabled: false, port: 8799, models: ['cloud'] },
     });
-    expect(issues(control as ReturnType<typeof parse>)).toContain('must differ from control_server.port');
+    expect(issues(control as ReturnType<typeof parse>)).toContain(
+      'must differ from control_server.port',
+    );
     const starter = parse(
       { name: 'cloud', provider: 'openai', api_key_secret: 'test.ref' },
       { enabled: false, port: 8798, models: ['cloud'] },
@@ -89,10 +91,7 @@ describe('cloud_relay config schema', () => {
   });
 
   it('requires a non-empty allowlist', () => {
-    const empty = parse(
-      { name: 'cloud', provider: 'openrouter' },
-      { models: [] },
-    );
+    const empty = parse({ name: 'cloud', provider: 'openrouter' }, { models: [] });
     expect(empty.success).toBe(false);
   });
 });

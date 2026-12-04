@@ -72,7 +72,10 @@ describe('trailing space in a path argument (lab arm U6b)', () => {
   it('names both arguments when two are repaired', () => {
     const args: Record<string, unknown> = { cwd: 'N:/x ', path: 'y ' };
     expect(
-      repairTrailingPathSpace(parameters({ cwd: { type: 'string' }, path: { type: 'string' } }), args),
+      repairTrailingPathSpace(
+        parameters({ cwd: { type: 'string' }, path: { type: 'string' } }),
+        args,
+      ),
     ).toEqual(['cwd', 'path']);
     expect(args).toEqual({ cwd: 'N:/x', path: 'y' });
     expect(trailingPathSpaceNote(['cwd', 'path'])).toBe(
@@ -86,7 +89,10 @@ describe('trailing space in a path argument (lab arm U6b)', () => {
       repairTrailingPathSpace(
         parameters({
           from: { type: 'string', description: 'Starting ref (branch, hash). Optional.' },
-          to: { type: 'string', description: 'Another chat id, `#N` from list, or words from the title.' },
+          to: {
+            type: 'string',
+            description: 'Another chat id, `#N` from list, or words from the title.',
+          },
         }),
         args,
       ),

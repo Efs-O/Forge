@@ -17,8 +17,8 @@ function projects(): unknown[] {
 
 /** The two projects `vitest.config.mts` declares, by name. */
 function project(name: string): Record<string, unknown> {
-  const found = projects().find((entry) =>
-    isRecord(entry) && isRecord(entry['test']) && entry['test']['name'] === name,
+  const found = projects().find(
+    (entry) => isRecord(entry) && isRecord(entry['test']) && entry['test']['name'] === name,
   );
   if (!isRecord(found) || !isRecord(found['test']))
     throw new Error(`vitest.config.mts declares no project named ${name}`);
@@ -27,8 +27,8 @@ function project(name: string): Record<string, unknown> {
 
 /** The whole project entry: `plugins` and `resolve` sit beside `test`, not in it. */
 function projectEntry(name: string): Record<string, unknown> {
-  const found = projects().find((entry) =>
-    isRecord(entry) && isRecord(entry['test']) && entry['test']['name'] === name,
+  const found = projects().find(
+    (entry) => isRecord(entry) && isRecord(entry['test']) && entry['test']['name'] === name,
   );
   if (!isRecord(found)) throw new Error(`vitest.config.mts declares no project named ${name}`);
   return found;
@@ -110,7 +110,10 @@ describe('the vitest projects split', () => {
         const full = path.join(dir, entry.name);
         if (entry.isDirectory()) {
           walk(full);
-        } else if (/\.(test|spec)\.(tsx?|jsx?|mjs|mts)$/.test(entry.name) && !/\.test\.ts$/.test(entry.name)) {
+        } else if (
+          /\.(test|spec)\.(tsx?|jsx?|mjs|mts)$/.test(entry.name) &&
+          !/\.test\.ts$/.test(entry.name)
+        ) {
           strays.push(path.relative(REPO_ROOT, full));
         }
       }

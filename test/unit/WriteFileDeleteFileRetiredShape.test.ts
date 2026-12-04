@@ -34,8 +34,7 @@ import type { ChatMessage } from '../../src/llm/types';
 // shape runs any more, and the refusal is the same line from every route that
 // could have run it.
 
-const WRITE_REFUSAL =
-  'Error: write_file takes file_path and content; path is now file_path.';
+const WRITE_REFUSAL = 'Error: write_file takes file_path and content; path is now file_path.';
 const DELETE_REFUSAL =
   'Error: delete_file takes one path per call; paths is gone. Delete several targets with several calls.';
 
@@ -210,7 +209,11 @@ describe('the new shape works everywhere the old one did', () => {
 
   it('names the target of a cut-off write as file_path in the recovery text', async () => {
     const guidance = truncationGuidance(
-      new ToolCallTruncatedError({ finishReason: 'length', message: 'cut off', toolName: 'write_file' }),
+      new ToolCallTruncatedError({
+        finishReason: 'length',
+        message: 'cut off',
+        toolName: 'write_file',
+      }),
       undefined,
       8_000,
     );
@@ -258,9 +261,9 @@ describe('the new shape works everywhere the old one did', () => {
     const folderCheckpoints = new CheckpointStack();
     folderCheckpoints.beginTurn('delete-folder-turn');
     folderCheckpoints.snapshotBefore(resolveWorkspacePath(folder));
-    expect(
-      await makeDeleteFileTool().handler({ path: 'tree', recursive: true }),
-    ).toBe('Moved to recycle bin: tree');
+    expect(await makeDeleteFileTool().handler({ path: 'tree', recursive: true })).toBe(
+      'Moved to recycle bin: tree',
+    );
     expect(fs.existsSync(folder)).toBe(false);
     folderCheckpoints.commitTurn();
     expect(await folderCheckpoints.undo()).toEqual([folder]);
@@ -270,7 +273,10 @@ describe('the new shape works everywhere the old one did', () => {
   it('still asks the dangerous-delete approval for to_trash: false and names that one target', async () => {
     const target = path.join(root, 'forever.txt');
     fs.writeFileSync(target, 'gone for good', 'utf8');
-    const metadata = await makeDeleteFileTool().approval?.({ path: 'forever.txt', to_trash: false });
+    const metadata = await makeDeleteFileTool().approval?.({
+      path: 'forever.txt',
+      to_trash: false,
+    });
     expect(metadata?.dangerous).toBe(true);
     expect(metadata?.approvalTargets).toEqual([resolveWorkspacePath('forever.txt')]);
     expect(String(metadata?.approvalKey)).toMatch(/^rdelete:/u);

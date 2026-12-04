@@ -84,7 +84,11 @@ describe('truncationGuidance keeps the write-chunking text where it belongs', ()
   });
 
   it('a cut-off call with no tool name keeps the write_file advice it was written for', () => {
-    const guidance = truncationGuidance(new ToolCallTruncatedError({ approxBytes: 40000 }), 30000, CEILING);
+    const guidance = truncationGuidance(
+      new ToolCallTruncatedError({ approxBytes: 40000 }),
+      30000,
+      CEILING,
+    );
     expect(guidance).toContain('the "content" argument must be at most');
     expect(guidance).toContain('write_file again with mode "append"');
     expect(guidance).toContain('Your last tool call');
@@ -106,7 +110,7 @@ const OPENAI_CHAT_CONTEXT_400 =
   'Please reduce the length of the messages or completion.", "type": "invalid_request_error", ' +
   '"code": "context_length_exceeded"}}';
 
-describe('the server\'s own context 400', () => {
+describe("the server's own context 400", () => {
   it('reads the room Strata states inside the refusal clause', () => {
     expect(
       serverReportedOutputRoom(
@@ -122,7 +126,7 @@ describe('the server\'s own context 400', () => {
   // Without this one the refusal falls through to isLlamaContextExhaustion and
   // the loop compacts history that fits, to fix a max_tokens that was the only
   // thing too big (Claude's reject of the first BL-056 fix).
-  it('reads the room from OpenAI\'s own wording', () => {
+  it("reads the room from OpenAI's own wording", () => {
     expect(serverReportedOutputRoom(new Error(OPENAI_CHAT_CONTEXT_400))).toBe(3192);
   });
 

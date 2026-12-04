@@ -41,10 +41,7 @@ describe('Always in this project Telegram approval button', () => {
     // The project rule goes below the two answers that run or refuse THIS call,
     // not beside them: four buttons across one row is what Telegram truncates on
     // a phone, and this is the longest label of the four.
-    expect(labels(1)).toEqual([
-      ['Decline', 'Approve'],
-      ['Always in this project'],
-    ]);
+    expect(labels(1)).toEqual([['Decline', 'Approve'], ['Always in this project']]);
     expect(rows(1)[1]![0]?.callback_data).toBe(`p:${correlationId}`);
 
     const callback: TelegramCallbackQuery = {

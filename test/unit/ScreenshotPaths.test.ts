@@ -2,11 +2,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { afterEach, describe, expect, it } from 'vitest';
-import {
-  screenshotDirectory,
-  screenshotRoot,
-  saveScreenshot,
-} from '../../src/tools/screenshots';
+import { screenshotDirectory, screenshotRoot, saveScreenshot } from '../../src/tools/screenshots';
 
 const SAVED_OVERRIDE = process.env.FORGE_SCREENSHOT_DIR;
 let root: string | undefined;

@@ -20,8 +20,14 @@ describe('groupModels', () => {
           { name: 'alpha-local', provider: 'ollama', group: 'Ollama Local' },
         ],
       },
-      { label: 'Ollama Cloud', entries: [{ name: 'qwen:cloud', provider: 'ollama', group: 'Ollama Cloud' }] },
-      { label: 'Cerebras', entries: [{ name: 'cerebras-fast', provider: 'openai-compatible', group: 'Cerebras' }] },
+      {
+        label: 'Ollama Cloud',
+        entries: [{ name: 'qwen:cloud', provider: 'ollama', group: 'Ollama Cloud' }],
+      },
+      {
+        label: 'Cerebras',
+        entries: [{ name: 'cerebras-fast', provider: 'openai-compatible', group: 'Cerebras' }],
+      },
       { label: 'OpenAI', entries: [{ name: 'gpt-5', provider: 'openai', group: 'OpenAI' }] },
       { label: 'CLI agents', entries: [{ name: 'codex', provider: 'cli', group: 'CLI agents' }] },
     ]);
@@ -43,9 +49,15 @@ describe('groupModels', () => {
         { name: 'qwen:cloud', provider: 'ollama', group: 'Ollama Cloud' },
       ]),
     ).toEqual([
-      { label: 'Ollama Cloud', entries: [{ name: 'qwen:cloud', provider: 'ollama', group: 'Ollama Cloud' }] },
+      {
+        label: 'Ollama Cloud',
+        entries: [{ name: 'qwen:cloud', provider: 'ollama', group: 'Ollama Cloud' }],
+      },
       { label: 'Desktop', entries: [desktopModel] },
-      { label: 'OpenRouter', entries: [{ name: 'grok', provider: 'openrouter', group: 'OpenRouter' }] },
+      {
+        label: 'OpenRouter',
+        entries: [{ name: 'grok', provider: 'openrouter', group: 'OpenRouter' }],
+      },
     ]);
   });
 });

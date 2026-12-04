@@ -41,15 +41,13 @@ afterAll(() => fs.rmSync(WORKSPACE, { recursive: true, force: true }));
 describe('retiredShapeRefusal for read_file', () => {
   it('refuses each old key, even beside the new ones', async () => {
     expect(retiredShapeRefusal('read_file', { path: 'src/a.ts' })).toBe(REFUSAL);
-    expect(
-      retiredShapeRefusal('read_file', { file_path: 'src/a.ts', start_line: 3 }),
-    ).toBe(REFUSAL);
-    expect(
-      retiredShapeRefusal('read_file', { file_path: 'src/a.ts', end_line: 9 }),
-    ).toBe(REFUSAL);
-    expect(
-      retiredShapeRefusal('read_file', { file_path: 'src/a.ts', numbered: true }),
-    ).toBe(REFUSAL);
+    expect(retiredShapeRefusal('read_file', { file_path: 'src/a.ts', start_line: 3 })).toBe(
+      REFUSAL,
+    );
+    expect(retiredShapeRefusal('read_file', { file_path: 'src/a.ts', end_line: 9 })).toBe(REFUSAL);
+    expect(retiredShapeRefusal('read_file', { file_path: 'src/a.ts', numbered: true })).toBe(
+      REFUSAL,
+    );
     expect(
       retiredShapeRefusal('read_file', {
         file_path: 'src/a.ts',
@@ -65,7 +63,9 @@ describe('retiredShapeRefusal for read_file', () => {
     expect(
       retiredShapeRefusal('read_file', { file_path: 'src/a.ts', offset: 3, limit: 2 }),
     ).toBeUndefined();
-    expect(retiredShapeRefusal('read_file', { file_path: 'deck.xlsx', pages: '2-3' })).toBeUndefined();
+    expect(
+      retiredShapeRefusal('read_file', { file_path: 'deck.xlsx', pages: '2-3' }),
+    ).toBeUndefined();
   });
 });
 
@@ -157,10 +157,9 @@ describe('the new shape reads', () => {
   });
 
   it('returns lines offset..offset+limit-1, numbered from offset', async () => {
-    const out = await makeReadFileTool().handler(
-      { file_path: file, offset: 3, limit: 2 },
-      { signal } as never,
-    );
+    const out = await makeReadFileTool().handler({ file_path: file, offset: 3, limit: 2 }, {
+      signal,
+    } as never);
     expect(out).toBe('3|three\n4|four');
   });
 
@@ -193,10 +192,7 @@ describe('the new shape reads', () => {
 
   it('selects document pages, as it did before the rename', async () => {
     const workbook = path.join(dir, 'deck.xlsx');
-    fs.copyFileSync(
-      new URL('../fixtures/documents/sample.xlsx', import.meta.url),
-      workbook,
-    );
+    fs.copyFileSync(new URL('../fixtures/documents/sample.xlsx', import.meta.url), workbook);
     const result = await makeReadFileTool().handler({ file_path: workbook, pages: '2' });
     expect(result).toContain('--- sheet Costs ---');
     expect(result).not.toContain('--- sheet Sales ---');
@@ -213,9 +209,11 @@ describe('the new shape reads', () => {
 
   it('asks the owner for a secret file_path', async () => {
     fs.writeFileSync(path.join(dir, '.env'), 'API_KEY=secret-value\n');
-    const card = await makeReadFileTool({ home: 'C:/Users/someone', platform: 'win32' }).approval?.({
-      file_path: '.env',
-    });
+    const card = await makeReadFileTool({ home: 'C:/Users/someone', platform: 'win32' }).approval?.(
+      {
+        file_path: '.env',
+      },
+    );
     expect(card?.dangerous).toBe(true);
     expect(card?.gateKind).toBe('ownerGate');
     expect(card?.cardReason).toBe('reads a secret path (**/.env)');

@@ -7,7 +7,13 @@ import type { ForgeConfig } from '../../src/config/types';
 import type { AgentLink } from '../../src/agentMesh/links/chatAgentLinks';
 
 vi.mock('../../src/agentMesh/bus/agentBus', () => ({
-  busPaths: () => ({ root: '/bus', inbox: '/bus/inbox', outbox: '/bus/outbox', endpoint: '/bus/endpoint', script: '/bus/forge.sh' }),
+  busPaths: () => ({
+    root: '/bus',
+    inbox: '/bus/inbox',
+    outbox: '/bus/outbox',
+    endpoint: '/bus/endpoint',
+    script: '/bus/forge.sh',
+  }),
   clearExchange: vi.fn(),
   ensureBus: vi.fn(),
   newBusId: () => 'fg-test-exchange',

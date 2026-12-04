@@ -2,10 +2,7 @@ import { createTestToolRegistry } from '../support/testToolRegistry';
 import { describe, expect, it } from 'vitest';
 import type { ChatMessage, ToolCall } from '../../src/llm/types';
 import { ToolLoopDetectedError, ToolLoopGuard } from '../../src/agent/ToolLoopGuard';
-import {
-  ALL_TOOL_PERMISSIONS,
-  type RegisteredTool,
-} from '../../src/tools/ToolRegistry';
+import { ALL_TOOL_PERMISSIONS, type RegisteredTool } from '../../src/tools/ToolRegistry';
 import { isMutatingTool, READ_ONLY_PERMISSIONS } from '../../src/tools/toolContract';
 
 function call(name: string, args: Record<string, unknown>): ToolCall[] {
@@ -155,9 +152,7 @@ describe('ToolRegistry loop-guard permission classes', () => {
       handler: async () => '',
     };
     registry.register(tool);
-    expect(isMutatingTool(registry.get(permission))).toBe(
-      !READ_ONLY_PERMISSIONS.has(permission),
-    );
+    expect(isMutatingTool(registry.get(permission))).toBe(!READ_ONLY_PERMISSIONS.has(permission));
   });
 
   it('treats additional mutating permissions as mutating and unknown names as read-only', () => {

@@ -33,9 +33,9 @@ interface ManifestEntry {
   readonly expect?: Expectation;
 }
 
-const manifest = JSON.parse(
-  fs.readFileSync(path.join(FIXTURES, 'manifest.json'), 'utf8'),
-) as { entries: ManifestEntry[] };
+const manifest = JSON.parse(fs.readFileSync(path.join(FIXTURES, 'manifest.json'), 'utf8')) as {
+  entries: ManifestEntry[];
+};
 
 const corpus = JSON.parse(
   fs.readFileSync(path.join(FIXTURES, 'transcripts-whispercpp-large-v3-cuda.json'), 'utf8'),

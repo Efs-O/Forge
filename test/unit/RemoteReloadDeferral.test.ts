@@ -90,7 +90,7 @@ describe('the deferred reload wait', () => {
   });
 
   it('keeps waiting while the count still names this ask', async () => {
-    let asks = 1;
+    const asks = 1;
     let inFlight = ['c1'];
     const wait = waitForRemoteTurnsToEnd({
       inFlight: () => inFlight,

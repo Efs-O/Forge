@@ -274,11 +274,7 @@ describe('which write targets are owner-only', () => {
     expect(ownerOnlyStatementTargetFor(['Set-Content', '-Force'], set, forgeHome)).toBeUndefined();
     // The real destination in the same shape is still caught: the flag is skipped, the path is not.
     expect(
-      ownerOnlyStatementTargetFor(
-        ['Set-Content', '-Force', 'config.yaml'],
-        set,
-        forgeHome,
-      )?.target,
+      ownerOnlyStatementTargetFor(['Set-Content', '-Force', 'config.yaml'], set, forgeHome)?.target,
     ).toContain('/.forge/config.yaml');
     // Claude review 2026-11-09 item 3: in PowerShell the destination can sit *inside* the flag
     // token (`-Path:<file>`), and skipping the whole token would let an owner-only write through.
@@ -301,8 +297,12 @@ describe('which write targets are owner-only', () => {
     // `-Force:$true`) must be skipped exactly like the bare `-Force` above, not resolved against
     // the current folder — and a real path after the colon is still judged even when the
     // surrounding command is otherwise all flags.
-    expect(ownerOnlyStatementTargetFor(['Get-ChildItem', '-Force:$true'], set, forgeHome)).toBeUndefined();
-    expect(ownerOnlyStatementTargetFor(['Get-ChildItem', '-Filter:*.yaml'], set, forgeHome)).toBeUndefined();
+    expect(
+      ownerOnlyStatementTargetFor(['Get-ChildItem', '-Force:$true'], set, forgeHome),
+    ).toBeUndefined();
+    expect(
+      ownerOnlyStatementTargetFor(['Get-ChildItem', '-Filter:*.yaml'], set, forgeHome),
+    ).toBeUndefined();
     expect(
       ownerOnlyStatementTargetFor(['Set-Content', '-Encoding:utf8', 'config.yaml'], set, forgeHome)
         ?.target,
@@ -624,9 +624,7 @@ describe('what a refusal says', () => {
   });
 
   it('uses the complete updated ~/.forge refusal text for policy.yaml', () => {
-    expect(
-      ownerOnlyToolRefusal('edit_file', hitFor('~/.forge/policy.yaml')),
-    ).toBe(
+    expect(ownerOnlyToolRefusal('edit_file', hitFor('~/.forge/policy.yaml'))).toBe(
       "edit_file: ~/.forge/policy.yaml is part of Forge's own files (everything under `~/.forge/` except memory files (`~/.forge/memories/<project>/<name>.md`) and skills (`~/.forge/skills/`); it holds session logs and jobs, and `policy.yaml` there is the owner's settings file, the one that says what an agent may do), which only the owner changes. Reading them with `read_file`, or with the shell (`rg`), is allowed. Tell the user what change you want and why, and let them make it.",
     );
   });

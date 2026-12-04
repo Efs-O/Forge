@@ -80,9 +80,9 @@ describe('local tool harness argument classification', () => {
   });
 
   it('throws when a schema bound is not numeric', () => {
-    expect(() => validateAgainstSchema(1, { type: 'integer', maximum: 'MAX_WAIT_SECONDS' })).toThrow(
-      'Invalid schema bound arguments.maximum: expected a finite number',
-    );
+    expect(() =>
+      validateAgainstSchema(1, { type: 'integer', maximum: 'MAX_WAIT_SECONDS' }),
+    ).toThrow('Invalid schema bound arguments.maximum: expected a finite number');
   });
 
   it('synthesizes values within numeric, string, and array bounds', () => {
@@ -98,7 +98,8 @@ describe('local tool harness argument classification', () => {
     };
     const args = synthesizeArgs(schema);
     expect(validateAgainstSchema(args, schema)).toEqual([]);
-    if (typeof args !== 'object' || args === null || !('capped' in args)) throw new Error('Expected capped property');
+    if (typeof args !== 'object' || args === null || !('capped' in args))
+      throw new Error('Expected capped property');
     const capped = args.capped;
     if (typeof capped !== 'number') throw new Error('Expected capped to be numeric');
     expect(capped).toBeLessThanOrEqual(0);
@@ -121,21 +122,28 @@ describe('local tool harness canonical inventory', () => {
 
   beforeAll(async () => {
     const value: unknown = await extractToolAuditSnapshot();
-    if (typeof value !== 'object' || value === null || !('definitions' in value) ||
-      !('registryDefinitions' in value) || !('names' in value)) {
+    if (
+      typeof value !== 'object' ||
+      value === null ||
+      !('definitions' in value) ||
+      !('registryDefinitions' in value) ||
+      !('names' in value)
+    ) {
       throw new Error('The tool audit snapshot is missing its inventory fields');
     }
     snapshot = value as AuditSnapshot;
     temp = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-tool-coverage-'));
     const report = path.join(temp, 'coverage.md');
     const lines: string[] = [];
-    runListMode(snapshot.definitions, {
-      coverageReport: report,
-      modelEvidence: '',
-      capabilityEvidence: '',
-      list: true,
-    }, (line: string) =>
-      lines.push(line),
+    runListMode(
+      snapshot.definitions,
+      {
+        coverageReport: report,
+        modelEvidence: '',
+        capabilityEvidence: '',
+        list: true,
+      },
+      (line: string) => lines.push(line),
     );
     output = lines.join('\n') + '\n';
     coverage = fs.readFileSync(report, 'utf8');
@@ -172,7 +180,9 @@ describe('local tool harness canonical inventory', () => {
   }, 20_000);
 
   it('keeps audit inventory names and function schemas equal to the live registry', () => {
-    const inventoryNames = snapshot.definitions.map((definition) => definition.function.name).sort();
+    const inventoryNames = snapshot.definitions
+      .map((definition) => definition.function.name)
+      .sort();
     expect(inventoryNames).toEqual(snapshot.names);
     const registryByName = new Map(
       snapshot.registryDefinitions.map((definition) => [definition.function.name, definition]),
@@ -200,16 +210,13 @@ describe('local tool harness canonical inventory', () => {
     const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-tool-coverage-invalid-'));
     try {
       expect(() =>
-        writeCoverageReport(
-          path.join(temp, 'coverage.md'),
-          [
-            {
-              function: { name: 'bad_permission', description: '', parameters: {} },
-              origin: 'native',
-              permission: 'future-permission',
-            },
-          ],
-        ),
+        writeCoverageReport(path.join(temp, 'coverage.md'), [
+          {
+            function: { name: 'bad_permission', description: '', parameters: {} },
+            origin: 'native',
+            permission: 'future-permission',
+          },
+        ]),
       ).toThrow('Coverage matrix does not know permission future-permission');
     } finally {
       fs.rmSync(temp, { recursive: true, force: true });

@@ -40,7 +40,9 @@ describe('disk-backed workspace checkpoints', { timeout: 20_000 }, () => {
     const originalStat = fs.promises.stat;
     const missing = Object.assign(new Error('target gone'), { code: 'ENOENT' });
     vi.spyOn(fs.promises, 'stat').mockImplementation((target, options) =>
-      path.resolve(String(target)) === link ? Promise.reject(missing) : originalStat(target, options),
+      path.resolve(String(target)) === link
+        ? Promise.reject(missing)
+        : originalStat(target, options),
     );
     vi.spyOn(fs.promises, 'readlink').mockResolvedValue('missing-target');
     const warning = vi.spyOn(getLogger(), 'warn').mockImplementation(() => undefined);
@@ -62,7 +64,9 @@ describe('disk-backed workspace checkpoints', { timeout: 20_000 }, () => {
     const originalStat = fs.promises.stat;
     const denied = Object.assign(new Error('permission denied'), { code: 'EACCES' });
     vi.spyOn(fs.promises, 'stat').mockImplementation((target, options) =>
-      path.resolve(String(target)) === link ? Promise.reject(denied) : originalStat(target, options),
+      path.resolve(String(target)) === link
+        ? Promise.reject(denied)
+        : originalStat(target, options),
     );
     vi.spyOn(fs.promises, 'readlink').mockResolvedValue('target');
     const warning = vi.spyOn(getLogger(), 'warn').mockImplementation(() => undefined);
@@ -172,7 +176,12 @@ describe('disk-backed workspace checkpoints', { timeout: 20_000 }, () => {
     stack.commitTurn(checkpoint);
 
     const turn = fs.readdirSync(storage).find((name) => name.startsWith('turn-'))!;
-    const blob = path.join(storage, turn, 'blobs', fs.readdirSync(path.join(storage, turn, 'blobs'))[0]!);
+    const blob = path.join(
+      storage,
+      turn,
+      'blobs',
+      fs.readdirSync(path.join(storage, turn, 'blobs'))[0]!,
+    );
     fs.writeFileSync(blob, 'corrupted');
 
     await expect(stack.undo('corrupt-conversation')).rejects.toThrow(/Undo was incomplete/i);

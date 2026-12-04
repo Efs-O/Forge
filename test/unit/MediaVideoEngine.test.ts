@@ -58,7 +58,9 @@ async function configuredMedia(reserveVramGb: number): Promise<MediaConfig> {
   await fixture(path.join(comfyRoot, 'main.py'));
   const python = await fixture(path.join(comfyRoot, '.venv', 'Scripts', 'python.exe'));
   const workflow = await fixture(path.join(comfyRoot, 'workflows', 'h3_i2v.json'));
-  const h3Diffusion = await fixture(path.join(comfyRoot, 'models', 'diffusion_models', 'h3.safetensors'));
+  const h3Diffusion = await fixture(
+    path.join(comfyRoot, 'models', 'diffusion_models', 'h3.safetensors'),
+  );
   const models = path.join(comfyRoot, 'models');
   for (const name of [
     'diffusion_models/ltx.gguf',
@@ -176,9 +178,12 @@ describe('generate_video: the engine default, the reserve flag and the size grid
     const still = await fixture(path.join(root, 'still.png'));
     const starts: Started[] = [];
     const tool = toolFor(media, starts);
-    await tool.handler({ prompt: 'A slow lateral move over the still.', image_path: still }, {
-      conversationId: 'conversation-1',
-    });
+    await tool.handler(
+      { prompt: 'A slow lateral move over the still.', image_path: still },
+      {
+        conversationId: 'conversation-1',
+      },
+    );
     const job = await jobOf(starts, 0);
     expect(job.engine).toBe('ltx25');
     expect(job.kind).toBe('video');
@@ -196,7 +201,9 @@ describe('generate_video: the engine default, the reserve flag and the size grid
       );
       const job = await jobOf(starts, 0);
       expect(job.engine).toBe('h3');
-      expect(job.models).toEqual({ diffusion: path.join(root, 'comfyui', 'models', 'diffusion_models', 'h3.safetensors') });
+      expect(job.models).toEqual({
+        diffusion: path.join(root, 'comfyui', 'models', 'diffusion_models', 'h3.safetensors'),
+      });
       const inputs = job.inputs as Record<string, string>;
       expect(inputs.workflow_path).toBe(path.join(root, 'comfyui', 'workflows', 'h3_i2v.json'));
       expect(inputs.image_path).toContain(path.join(root, 'media', 'video'));
@@ -213,7 +220,11 @@ describe('generate_video: the engine default, the reserve flag and the size grid
   it('accepts LTX sizes on the 64-pixel grid', async () => {
     const media = await configuredMedia(0);
     const still = await fixture(path.join(root, 'still.png'));
-    for (const [width, height] of [[64, 64], [1_024, 768], [960, 576]]) {
+    for (const [width, height] of [
+      [64, 64],
+      [1_024, 768],
+      [960, 576],
+    ]) {
       const starts: Started[] = [];
       const tool = toolFor(media, starts);
       await tool.handler(
@@ -250,7 +261,12 @@ describe('generate_video: the engine default, the reserve flag and the size grid
     });
     await expect(
       tool.handler(
-        { prompt: 'A slow lateral move over the still.', image_path: still, width: 1_000, height: 768 },
+        {
+          prompt: 'A slow lateral move over the still.',
+          image_path: still,
+          width: 1_000,
+          height: 768,
+        },
         { conversationId: 'conversation-1' },
       ),
     ).rejects.toThrow(/multiple of 64/);

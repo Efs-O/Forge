@@ -14,7 +14,10 @@ describe('compacted context budget', () => {
       { role: 'assistant' as const, content: 'y'.repeat(4000) },
       { role: 'user' as const, content: 'continue' },
     ];
-    const compacted = applyCompactionWindow(messages, { summary: 'finished the first task', fromIndex: 2 });
+    const compacted = applyCompactionWindow(messages, {
+      summary: 'finished the first task',
+      fromIndex: 2,
+    });
     const model = { name: 'm', num_ctx: 8192 } as ModelConfig;
 
     const retained = computeContextBudget({ messages, model });

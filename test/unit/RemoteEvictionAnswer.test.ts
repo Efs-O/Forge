@@ -20,7 +20,12 @@ function runtime(): RemoteRuntime {
     storageDirectory: storage,
     workspaceId: 'ws',
     host: {} as ForgeHostFacade,
-    secrets: { get: vi.fn(), store: vi.fn(), delete: vi.fn(), onDidChange: vi.fn() } as unknown as vscode.SecretStorage,
+    secrets: {
+      get: vi.fn(),
+      store: vi.fn(),
+      delete: vi.fn(),
+      onDidChange: vi.fn(),
+    } as unknown as vscode.SecretStorage,
     notifyLocal: () => undefined,
   });
 }

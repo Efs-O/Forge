@@ -35,7 +35,11 @@ describe('codexAppServerArgs', () => {
   });
 
   it('keeps argsPrefix and effort composing together', () => {
-    const args = codexAppServerArgs({ executable: 'codex', argsPrefix: ['--foo'], effort: 'xhigh' });
+    const args = codexAppServerArgs({
+      executable: 'codex',
+      argsPrefix: ['--foo'],
+      effort: 'xhigh',
+    });
     expect(args[0]).toBe('--foo');
     expect(args).toContain('model_reasoning_effort="xhigh"');
   });

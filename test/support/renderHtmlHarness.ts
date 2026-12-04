@@ -173,10 +173,7 @@ export function fakePlaywright(): {
           addInitScript: async (script: string) => {
             renderFake.initScripts.push(script);
           },
-          route: async (
-            selector: string,
-            handler?: (route: FakeRoute) => void | Promise<void>,
-          ) => {
+          route: async (selector: string, handler?: (route: FakeRoute) => void | Promise<void>) => {
             renderFake.routeSelectors.push(selector);
             if (handler) renderFake.routeHandlers.push(handler);
           },

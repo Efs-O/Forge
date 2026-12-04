@@ -128,7 +128,11 @@ describe('resolveCloudRequestTarget for remote_start models', () => {
 
   it('still resolves a configured key, and still asks the starter for the port', async () => {
     vi.clearAllMocks();
-    const { fetchImpl } = fakeStarter({ port: 8091, leaseId: 'l', expiresAt: Date.now() + 600_000 });
+    const { fetchImpl } = fakeStarter({
+      port: 8091,
+      leaseId: 'l',
+      expiresAt: Date.now() + 600_000,
+    });
     clientWith(fetchImpl);
 
     const target = await resolveCloudRequestTarget(

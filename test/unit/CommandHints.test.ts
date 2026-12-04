@@ -34,7 +34,7 @@ describe('gitIdentityHint', () => {
     );
   });
 
-  it("appends it to git's real \"Author identity unknown\" output", () => {
+  it('appends it to git\'s real "Author identity unknown" output', () => {
     expect(gitIdentityHint(AUTHOR_IDENTITY_UNKNOWN)).toBe('\n' + GIT_IDENTITY_HINT);
   });
 

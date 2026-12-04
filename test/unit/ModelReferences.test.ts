@@ -98,7 +98,13 @@ function fixture(): ForgeConfig {
     active_model: 'keep-cloud',
     aliases: { 'laptop-alias': 'keep-cloud' },
     cloud_relay: { enabled: true, port: 8797, max_body_mb: 32, models: ['keep-cloud'] },
-    jobs: { enabled: true, allowed_hosts: [], max_concurrent: 2, allow_cli_agents: false, default_model: 'keep-cloud' },
+    jobs: {
+      enabled: true,
+      allowed_hosts: [],
+      max_concurrent: 2,
+      allow_cli_agents: false,
+      default_model: 'keep-cloud',
+    },
     llama_server: { binary: '/bin/llama-server' },
   });
 }

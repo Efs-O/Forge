@@ -19,9 +19,7 @@
  * the fake server saw close early, not by trusting the abort wiring.
  */
 import { describe, it, expect, afterEach } from 'vitest';
-import {
-  STARTER_PASSTHROUGH_BODY_BYTES,
-} from '../../src/backend/ModelStarterPassThrough';
+import { STARTER_PASSTHROUGH_BODY_BYTES } from '../../src/backend/ModelStarterPassThrough';
 import {
   starterPost,
   starterRequest,
@@ -34,8 +32,7 @@ const CHAT_BODY = JSON.stringify({ model: 'gemma-iq3s', stream: true });
 
 /** The pass-through path for one model: what a laptop whose `endpoint` is the
  *  shared port plus the model name actually sends. */
-const chatPath = (model: string, query = ''): string =>
-  `/${model}/v1/chat/completions${query}`;
+const chatPath = (model: string, query = ''): string => `/${model}/v1/chat/completions${query}`;
 
 /** What `startPassThroughStarter` hands back, typed once so each test reads as
  *  a fixture rather than as a pile of casts. */
@@ -210,7 +207,10 @@ describe('the pass-through forwards model traffic through the shared port', () =
       method: 'POST',
       path: chatPath('gemma-iq3s'),
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ model: 'gemma-iq3s', pad: 'x'.repeat(STARTER_PASSTHROUGH_BODY_BYTES + 1) }),
+      body: JSON.stringify({
+        model: 'gemma-iq3s',
+        pad: 'x'.repeat(STARTER_PASSTHROUGH_BODY_BYTES + 1),
+      }),
     });
     expect(tooBig.status).toBe(413);
     expect(tooBig.body?.error).toMatch(new RegExp(`at most ${STARTER_PASSTHROUGH_BODY_BYTES}`));

@@ -130,7 +130,9 @@ describe('browser_type on a <select> (dropdown input)', () => {
     const selected = await mgr.pageEvalForTest<string[]>(() => {
       const el = (
         globalThis.document as unknown as {
-          getElementById(id: string): { selectedOptions: { length: number; item(i: number): { value: string } | null } };
+          getElementById(id: string): {
+            selectedOptions: { length: number; item(i: number): { value: string } | null };
+          };
         }
       ).getElementById('m');
       const out: string[] = [];

@@ -92,7 +92,9 @@ describe('runTailscaleCli', () => {
   });
 
   it('a CLI that answers and then fails is reported as itself, not retried somewhere else', async () => {
-    const error = await failure(runTailscaleCli(exits(3), { locations: [CLI, MISSING], timeoutMs: 10_000 }));
+    const error = await failure(
+      runTailscaleCli(exits(3), { locations: [CLI, MISSING], timeoutMs: 10_000 }),
+    );
     // The real exit code, on the real error field: what a failure message needs
     // so the owner can tell "Tailscale refused this command" from "Tailscale is
     // not installed". The second location must not have been tried, which is
@@ -128,7 +130,9 @@ describe('runTailscaleCli', () => {
 
     const already = AbortSignal.abort();
     const before = Date.now();
-    await expect(runTailscaleCli(HANG, { locations: [CLI], timeoutMs: 30_000, signal: already })).rejects.toThrow();
+    await expect(
+      runTailscaleCli(HANG, { locations: [CLI], timeoutMs: 30_000, signal: already }),
+    ).rejects.toThrow();
     expect(Date.now() - before).toBeLessThan(1_000);
   });
 

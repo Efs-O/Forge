@@ -49,8 +49,14 @@ function setup(
   const runtime: AskAgentRuntime = {
     openPanel: vi.fn<AskAgentRuntime['openPanel']>(async () => 'opened'),
     isLive: vi.fn(async () => false),
-    sendLive: vi.fn<AskAgentRuntime['sendLive']>(async () => ({ status: 'completed', finalText: 'reply' })),
-    runHeadless: vi.fn<AskAgentRuntime['runHeadless']>(async () => ({ status: 'completed', finalText: 'reply' })),
+    sendLive: vi.fn<AskAgentRuntime['sendLive']>(async () => ({
+      status: 'completed',
+      finalText: 'reply',
+    })),
+    runHeadless: vi.fn<AskAgentRuntime['runHeadless']>(async () => ({
+      status: 'completed',
+      finalText: 'reply',
+    })),
     ...overrides,
   };
   const checkpoint = {
@@ -63,7 +69,11 @@ function setup(
   const handler = makeAskAgentHandler({
     getConfig: () => config,
     runtime,
-    getLinkConfig: () => ({ open_panel: openPanel, panel_live_timeout_ms: 2, codex_liveness_timeout_ms: 2 }),
+    getLinkConfig: () => ({
+      open_panel: openPanel,
+      panel_live_timeout_ms: 2,
+      codex_liveness_timeout_ms: 2,
+    }),
     createSessionId: () => otherId,
   });
   return { handler, runtime, conv, checkpoint, persistConversation, events };
@@ -230,7 +240,10 @@ describe('ask_agent session resolution', () => {
       const ideSession = 'aa579f7d-5118-4e03-be95-4e53b37f3fb5';
       const state = setup({
         isLive: vi.fn(async () => true),
-        runHeadless: vi.fn<AskAgentRuntime['runHeadless']>(async () => ({ status: 'completed', finalText: 'resumed' })),
+        runHeadless: vi.fn<AskAgentRuntime['runHeadless']>(async () => ({
+          status: 'completed',
+          finalText: 'resumed',
+        })),
       });
       state.conv.agentLinks = { antigravity: linked('antigravity', ideSession, origin) };
       rebuildIndex([state.conv]);
@@ -449,7 +462,10 @@ describe('ask_agent session resolution', () => {
       isLive: vi.fn(async () => {
         throw new Error('Codex discovery timed out after 2000ms.');
       }),
-      runHeadless: vi.fn<AskAgentRuntime['runHeadless']>(async () => ({ status: 'completed', finalText: 'resumed' })),
+      runHeadless: vi.fn<AskAgentRuntime['runHeadless']>(async () => ({
+        status: 'completed',
+        finalText: 'resumed',
+      })),
     });
     state.conv.agentLinks = { codex: linked('codex', otherId, 'user-set') };
     rebuildIndex([state.conv]);
@@ -479,7 +495,10 @@ describe('ask_agent session resolution', () => {
         isLive: vi.fn(async () => {
           throw new Error('Codex discovery timed out after 2000ms.');
         }),
-        runHeadless: vi.fn<AskAgentRuntime['runHeadless']>(async () => ({ status: 'completed', finalText: 'resumed' })),
+        runHeadless: vi.fn<AskAgentRuntime['runHeadless']>(async () => ({
+          status: 'completed',
+          finalText: 'resumed',
+        })),
       },
       'never',
     );
@@ -511,7 +530,10 @@ describe('ask_agent session resolution', () => {
       });
     const state = setup({
       isLive,
-      runHeadless: vi.fn<AskAgentRuntime['runHeadless']>(async () => ({ status: 'completed', finalText: 'resumed' })),
+      runHeadless: vi.fn<AskAgentRuntime['runHeadless']>(async () => ({
+        status: 'completed',
+        finalText: 'resumed',
+      })),
     });
     state.conv.agentLinks = { codex: linked('codex', otherId, 'user-set') };
     rebuildIndex([state.conv]);
@@ -602,7 +624,12 @@ describe('ask_agent session resolution', () => {
 
   it('resumes headlessly when panels are disabled and falls back when the opener is unavailable', async () => {
     const state = setup(
-      { runHeadless: vi.fn<AskAgentRuntime['runHeadless']>(async () => ({ status: 'completed', finalText: 'resumed' })) },
+      {
+        runHeadless: vi.fn<AskAgentRuntime['runHeadless']>(async () => ({
+          status: 'completed',
+          finalText: 'resumed',
+        })),
+      },
       'never',
     );
     state.conv.agentLinks = { codex: linked('codex') };
@@ -628,7 +655,10 @@ describe('ask_agent session resolution', () => {
 
     const unavailable = setup({
       openPanel: vi.fn<AskAgentRuntime['openPanel']>(async () => 'unavailable'),
-      runHeadless: vi.fn<AskAgentRuntime['runHeadless']>(async () => ({ status: 'completed', finalText: 'resumed' })),
+      runHeadless: vi.fn<AskAgentRuntime['runHeadless']>(async () => ({
+        status: 'completed',
+        finalText: 'resumed',
+      })),
     });
     unavailable.conv.agentLinks = { claude: linked('claude') };
     rebuildIndex([unavailable.conv]);
@@ -723,7 +753,11 @@ describe('ask_agent session resolution', () => {
 
   it('removes a pre-created Copilot link when the first run fails without output', async () => {
     const state = setup({
-      runHeadless: vi.fn<AskAgentRuntime['runHeadless']>(async () => ({ status: 'failed', finalText: '', error: 'auth failed' })),
+      runHeadless: vi.fn<AskAgentRuntime['runHeadless']>(async () => ({
+        status: 'failed',
+        finalText: '',
+        error: 'auth failed',
+      })),
     });
     const result = await state.handler(
       { agent: 'copilot', message: 'Review' },
@@ -785,9 +819,11 @@ describe('ask_agent session resolution', () => {
       },
     );
     const rendered = renderAskAgentResult(result);
-    expect(rendered.startsWith(
-      `Codex: started a new background thread <${thread}> (not your open Codex panel chat); use /link in this chat to link a panel chat instead.\n`,
-    )).toBe(true);
+    expect(
+      rendered.startsWith(
+        `Codex: started a new background thread <${thread}> (not your open Codex panel chat); use /link in this chat to link a panel chat instead.\n`,
+      ),
+    ).toBe(true);
     expect(state.persistConversation).toHaveBeenCalledOnce();
   });
 
@@ -870,7 +906,10 @@ describe('ask_agent session resolution', () => {
   it('a Claude transcript this machine does have keeps the panel and the resume', async () => {
     const state = setup({
       hasLocalTranscript: vi.fn(() => true),
-      runHeadless: vi.fn<AskAgentRuntime['runHeadless']>(async () => ({ status: 'completed', finalText: 'resumed' })),
+      runHeadless: vi.fn<AskAgentRuntime['runHeadless']>(async () => ({
+        status: 'completed',
+        finalText: 'resumed',
+      })),
     });
     state.conv.agentLinks = { claude: linked('claude') };
     rebuildIndex([state.conv]);

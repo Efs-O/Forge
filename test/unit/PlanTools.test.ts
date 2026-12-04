@@ -167,8 +167,9 @@ describe('update_plan', () => {
       string,
       Record<string, unknown>
     >;
-    const item = (properties['plan'] as { items: { properties: Record<string, { enum: string[] }> } })
-      .items;
+    const item = (
+      properties['plan'] as { items: { properties: Record<string, { enum: string[] }> } }
+    ).items;
     expect(item.properties['status']?.enum).toEqual(['pending', 'in_progress', 'completed']);
     // And the accepted list stays strict: a word that means none of the three
     // is still refused.
@@ -199,10 +200,7 @@ describe('update_plan', () => {
   it('does not persist a rejected plan', async () => {
     const tool = makeUpdatePlanTool();
     const { ctx, written } = context();
-    await tool.handler(
-      { plan: [{ step: 'ok', status: 'pending', notes: 'x'.repeat(5000) }] },
-      ctx,
-    );
+    await tool.handler({ plan: [{ step: 'ok', status: 'pending', notes: 'x'.repeat(5000) }] }, ctx);
     expect(written).toEqual([]);
   });
 
@@ -308,9 +306,7 @@ describe('plan persistence', () => {
     const store: Record<string, unknown> = {
       [SESSION_KEY_V1]: {
         activeConversationId: 'c1',
-        conversations: [
-          { id: 'c1', title: 'Chat', createdAt: 1, updatedAt: 2, messages: [] },
-        ],
+        conversations: [{ id: 'c1', title: 'Chat', createdAt: 1, updatedAt: 2, messages: [] }],
       },
     };
     const loaded = loadSidebarSession(makeMemento(store));

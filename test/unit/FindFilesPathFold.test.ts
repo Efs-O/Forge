@@ -25,12 +25,7 @@ describe('find_files path folded into the pattern', () => {
   ];
 
   const cases: FoldCase[] = [
-    [
-      'the workspace root named as a folder',
-      { pattern: '*', path: '.' },
-      { pattern: '*' },
-      false,
-    ],
+    ['the workspace root named as a folder', { pattern: '*', path: '.' }, { pattern: '*' }, false],
     ['a nested folder', { pattern: '*.ts', path: 'src' }, { pattern: 'src/*.ts' }, false],
     [
       'a folder written with ./ and a trailing slash',
@@ -44,12 +39,7 @@ describe('find_files path folded into the pattern', () => {
       { pattern: 'smoke-195/out/*.png' },
       false,
     ],
-    [
-      'a folder and no pattern at all',
-      { path: 'smoke-195' },
-      { pattern: 'smoke-195/**' },
-      false,
-    ],
+    ['a folder and no pattern at all', { path: 'smoke-195' }, { pattern: 'smoke-195/**' }, false],
     ['the root with no pattern', { path: '.' }, { pattern: '**/*' }, false],
     [
       'an absolute folder',
@@ -63,7 +53,12 @@ describe('find_files path folded into the pattern', () => {
       { pattern: '*', path: '../other' },
       true,
     ],
-    ['a unix absolute folder', { pattern: '*', path: '/etc' }, { pattern: '*', path: '/etc' }, true],
+    [
+      'a unix absolute folder',
+      { pattern: '*', path: '/etc' },
+      { pattern: '*', path: '/etc' },
+      true,
+    ],
     ['a folder that is not a string', { pattern: '*', path: 3 }, { pattern: '*', path: 3 }, true],
   ];
 

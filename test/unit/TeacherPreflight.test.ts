@@ -56,7 +56,10 @@ describe('teacher preflight', () => {
   it('accepts numeric collect flags through query, form, and message option parsing', async () => {
     expect(parseAgentMessageOptions({ collect: '1' }).collect).toBe(true);
     expect(parseAgentMessageOptions({ collect: '0' }).collect).toBe(false);
-    for (const [value, expected] of [['1', true], ['0', false]] as const) {
+    for (const [value, expected] of [
+      ['1', true],
+      ['0', false],
+    ] as const) {
       const req = new PassThrough() as PassThrough & { headers: Record<string, string> };
       req.headers = { 'content-type': 'application/x-www-form-urlencoded' };
       const parsed = readAgentRouteFields(req as never, new URL('http://localhost/agent/message'));
@@ -155,34 +158,37 @@ describe('teacher preflight', () => {
     });
   });
 
-  it.skipIf(realRg === undefined)('resolves read_file against the workspace and suggests a unique real ripgrep match', async () => {
-    tempWorkspace = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-teacher-preflight-'));
-    previousWorkspace = workspace.workspaceFolders;
-    previousAppRoot = vscode.env.appRoot;
-    vscode.env.appRoot = resolveLiveAppRoot();
-    workspace.workspaceFolders = [{ uri: { fsPath: tempWorkspace } }];
-    const actual = path.join(tempWorkspace, 'scripts', 'lab-sync', 'logscan.py');
-    fs.mkdirSync(path.dirname(actual), { recursive: true });
-    fs.writeFileSync(actual, 'print("ok")\n');
-    const read = makeReadFileTool();
-    const context = { signal: new AbortController().signal } as never;
-    await expect(read.handler({ file_path: 'scripts/lab-sync/logscan.py' }, context)).resolves.toBe(
-      '1|print("ok")',
-    );
-    const missingPath = path.join(tempWorkspace, 'scripts', 'session-scan', 'logscan.py');
-    const expected =
-      `read_file: nothing exists there. "scripts/session-scan/logscan.py" resolved against the workspace root ${tempWorkspace}. ` +
-      `ENOENT: no such file or directory, stat '${missingPath}' ` +
-      'Did you mean "scripts/lab-sync/logscan.py"? ' +
-      'The workspace root is often not the project root, so a path that looks right for the project can still miss. Locate it with the shell (rg --files, or ls), or load_tool_group "files" for find_files, before retrying.';
-    const missingRead = await read
-      .handler({ file_path: 'scripts/session-scan/logscan.py' }, context)
-      .then(
-        () => {
-          throw new Error('Expected read_file to reject a missing path.');
-        },
-        (error: unknown) => error as Error,
-      );
-    expect(missingRead.message).toBe(expected);
-  });
+  it.skipIf(realRg === undefined)(
+    'resolves read_file against the workspace and suggests a unique real ripgrep match',
+    async () => {
+      tempWorkspace = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-teacher-preflight-'));
+      previousWorkspace = workspace.workspaceFolders;
+      previousAppRoot = vscode.env.appRoot;
+      vscode.env.appRoot = resolveLiveAppRoot();
+      workspace.workspaceFolders = [{ uri: { fsPath: tempWorkspace } }];
+      const actual = path.join(tempWorkspace, 'scripts', 'lab-sync', 'logscan.py');
+      fs.mkdirSync(path.dirname(actual), { recursive: true });
+      fs.writeFileSync(actual, 'print("ok")\n');
+      const read = makeReadFileTool();
+      const context = { signal: new AbortController().signal } as never;
+      await expect(
+        read.handler({ file_path: 'scripts/lab-sync/logscan.py' }, context),
+      ).resolves.toBe('1|print("ok")');
+      const missingPath = path.join(tempWorkspace, 'scripts', 'session-scan', 'logscan.py');
+      const expected =
+        `read_file: nothing exists there. "scripts/session-scan/logscan.py" resolved against the workspace root ${tempWorkspace}. ` +
+        `ENOENT: no such file or directory, stat '${missingPath}' ` +
+        'Did you mean "scripts/lab-sync/logscan.py"? ' +
+        'The workspace root is often not the project root, so a path that looks right for the project can still miss. Locate it with the shell (rg --files, or ls), or load_tool_group "files" for find_files, before retrying.';
+      const missingRead = await read
+        .handler({ file_path: 'scripts/session-scan/logscan.py' }, context)
+        .then(
+          () => {
+            throw new Error('Expected read_file to reject a missing path.');
+          },
+          (error: unknown) => error as Error,
+        );
+      expect(missingRead.message).toBe(expected);
+    },
+  );
 });

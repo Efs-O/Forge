@@ -128,11 +128,12 @@ describe('SkillsService', () => {
     );
     let workspace = workspaceRoot;
     const service = new SkillsService({
-      getConfig: () => testConfig({
-        active_model: null,
-        models: [],
-        skills: { enabled: true },
-      }),
+      getConfig: () =>
+        testConfig({
+          active_model: null,
+          models: [],
+          skills: { enabled: true },
+        }),
       extensionPath: fakeExtension,
       home,
       getWorkspaceRoot: () => workspace,
@@ -162,11 +163,12 @@ describe('SkillsService', () => {
     makeSkill(userRoot, 'broken');
     writeManifest(path.join(userRoot, 'broken'), '# nothing to parse\n');
     const service = new SkillsService({
-      getConfig: () => testConfig({
-        active_model: null,
-        models: [],
-        skills: { enabled: true },
-      }),
+      getConfig: () =>
+        testConfig({
+          active_model: null,
+          models: [],
+          skills: { enabled: true },
+        }),
       getTemplateEngine: () => new TemplateEngine(BUILTIN_TEMPLATES),
       extensionPath: fakeExtension,
       home,

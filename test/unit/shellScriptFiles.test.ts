@@ -97,7 +97,9 @@ describe('shell scripts are classified from their file contents', () => {
       check({ [abs('s.sh')]: 'ls' }),
     );
     expect(result.classification).toBe('dangerous');
-    expect(result.rule?.description).toBe(`runs a script this same command changes (${abs('s.sh')})`);
+    expect(result.rule?.description).toBe(
+      `runs a script this same command changes (${abs('s.sh')})`,
+    );
   });
 
   it('classifies a program rewrite of a script run later in the command as dangerous', async () => {
@@ -107,19 +109,20 @@ describe('shell scripts are classified from their file contents', () => {
       check({ [abs('s.sh')]: 'ls', [abs('evil.sh')]: 'ls' }),
     );
     expect(result.classification).toBe('dangerous');
-    expect(result.rule?.description).toBe(`runs a script this same command changes (${abs('s.sh')})`);
+    expect(result.rule?.description).toBe(
+      `runs a script this same command changes (${abs('s.sh')})`,
+    );
   });
 
-  it.each([
-    'chmod +x s.sh && ./s.sh',
-    'cat s.sh && bash s.sh',
-    'ls -la s.sh; bash s.sh',
-  ])('does not treat a non-writing mention in %s as a script rewrite', (command) => {
-    const result = classifyShellCommand(command, 'bash', check({ [abs('s.sh')]: 'ls' }));
-    const direct = classifyShellCommand('bash s.sh', 'bash', check({ [abs('s.sh')]: 'ls' }));
-    expect(result.classification).toBe(direct.classification);
-    expect(result.rule?.description).toBe(direct.rule?.description);
-  });
+  it.each(['chmod +x s.sh && ./s.sh', 'cat s.sh && bash s.sh', 'ls -la s.sh; bash s.sh'])(
+    'does not treat a non-writing mention in %s as a script rewrite',
+    (command) => {
+      const result = classifyShellCommand(command, 'bash', check({ [abs('s.sh')]: 'ls' }));
+      const direct = classifyShellCommand('bash s.sh', 'bash', check({ [abs('s.sh')]: 'ls' }));
+      expect(result.classification).toBe(direct.classification);
+      expect(result.rule?.description).toBe(direct.rule?.description);
+    },
+  );
 
   it('classifies an in-place sed rewrite of a script run later in the command as dangerous', async () => {
     const result = classifyShellCommand(
@@ -128,12 +131,13 @@ describe('shell scripts are classified from their file contents', () => {
       check({ [abs('s.sh')]: 'ls' }),
     );
     expect(result.classification).toBe('dangerous');
-    expect(result.rule?.description).toBe(`runs a script this same command changes (${abs('s.sh')})`);
+    expect(result.rule?.description).toBe(
+      `runs a script this same command changes (${abs('s.sh')})`,
+    );
   });
 
   it('pairs a here-document body with its own redirect after an unrelated redirect', async () => {
-    const command =
-      "echo note > a.txt\ncat > s.sh <<'EOF'\nrm -rf /c/x\nEOF\nbash s.sh";
+    const command = "echo note > a.txt\ncat > s.sh <<'EOF'\nrm -rf /c/x\nEOF\nbash s.sh";
     const result = classifyShellCommand(command, 'bash', check({ [abs('s.sh')]: 'ls' }));
     const inline = classifyShellCommand('rm -rf /c/x', 'bash');
     expect(result.classification).toBe(inline.classification);
@@ -142,8 +146,7 @@ describe('shell scripts are classified from their file contents', () => {
 
   it('follows literal script paths in elevated Start-Process argument lists', async () => {
     const contents = 'Remove-Item -Recurse -Force C:\\x';
-    const command =
-      `powershell -Command "Start-Process powershell -Verb RunAs -ArgumentList '-File','evil.ps1'"`;
+    const command = `powershell -Command "Start-Process powershell -Verb RunAs -ArgumentList '-File','evil.ps1'"`;
     const result = classifyShellCommand(command, 'pwsh', check({ [abs('evil.ps1')]: contents }));
     const inline = classifyShellCommand(contents, 'pwsh');
     expect(result.classification).toBe(inline.classification);
@@ -193,11 +196,7 @@ describe('shell scripts are classified from their file contents', () => {
       `runs a script Forge could not read (${abs('missing.sh')}: does not exist)`,
     );
 
-    const bashQuoted = classifyShellCommand(
-      "pwsh -File 'V:\\Maya\\x.ps1'",
-      'bash',
-      check({}),
-    );
+    const bashQuoted = classifyShellCommand("pwsh -File 'V:\\Maya\\x.ps1'", 'bash', check({}));
     expect(bashQuoted.rule?.description).toBe(
       'runs a script Forge could not read (V:\\Maya\\x.ps1: does not exist)',
     );

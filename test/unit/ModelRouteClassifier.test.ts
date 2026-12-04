@@ -11,9 +11,7 @@ describe('ModelRouteClassifier', () => {
     expect(classifyModelRoute({ name: 'local', provider: 'ollama', model: 'qwen:7b' })).toBe(
       'local-ollama',
     );
-    expect(classifyModelRoute({ name: 'qwen:cloud', provider: 'ollama' })).toBe(
-      'ollama-cloud',
-    );
+    expect(classifyModelRoute({ name: 'qwen:cloud', provider: 'ollama' })).toBe('ollama-cloud');
     expect(classifyModelRoute({ name: 'api', provider: 'openai', model: 'gpt' })).toBe(
       'direct-cloud',
     );

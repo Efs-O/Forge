@@ -11,9 +11,9 @@ type Token = ObjToken | NoiseToken;
 // "object lines, in order" contract without the replay/cursor machinery.
 const objectData = fc
   .dictionary(
-    fc.string({ minLength: 1, maxLength: 5 }).filter(
-      (key) => key !== '__seq__' && key !== 'type' && key !== 'role',
-    ),
+    fc
+      .string({ minLength: 1, maxLength: 5 })
+      .filter((key) => key !== '__seq__' && key !== 'type' && key !== 'role'),
     fc.jsonValue(),
     { maxKeys: 3 },
   )

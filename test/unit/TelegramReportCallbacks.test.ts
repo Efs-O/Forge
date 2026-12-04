@@ -10,10 +10,23 @@ import {
 } from '../../src/remote/RemoteReportCallbacks';
 import type { ForgeHostFacade } from '../../src/sidebar/ForgeHostFacade';
 import { RemoteAgentAsk, parseTelegramAgentAskCallback } from '../../src/remote/remoteAgentAsk';
-import { parseTelegramCommandCallback, telegramCommandButton } from '../../src/remote/TelegramCommandButtons';
-import { parseTelegramHelpCallback, telegramHelpSectionButton } from '../../src/remote/TelegramHelpButtons';
-import { parseTelegramJobCallback, telegramJobCallback, telegramJobHash } from '../../src/remote/TelegramJobButtons';
-import { parseTelegramQueueCallback, telegramQueueCallback } from '../../src/remote/TelegramQueueButtons';
+import {
+  parseTelegramCommandCallback,
+  telegramCommandButton,
+} from '../../src/remote/TelegramCommandButtons';
+import {
+  parseTelegramHelpCallback,
+  telegramHelpSectionButton,
+} from '../../src/remote/TelegramHelpButtons';
+import {
+  parseTelegramJobCallback,
+  telegramJobCallback,
+  telegramJobHash,
+} from '../../src/remote/TelegramJobButtons';
+import {
+  parseTelegramQueueCallback,
+  telegramQueueCallback,
+} from '../../src/remote/TelegramQueueButtons';
 import { parseTelegramQuestionCallback } from '../../src/remote/TelegramQuestionButtons';
 import { parseTelegramSendNowCallback } from '../../src/remote/TelegramSendNowButton';
 import {
@@ -40,23 +53,32 @@ describe('Telegram callback families and report actions', () => {
   };
 
   function map(data: string): RemoteInboundEvent | undefined {
-    return mapTelegramCallbackQuery({
-      id: base.providerMessageId,
-      data,
-      from: { id: 7 },
-      message: { message_id: 42, chat: { id: 9, type: 'private' } },
-    }, telegramChatType);
+    return mapTelegramCallbackQuery(
+      {
+        id: base.providerMessageId,
+        data,
+        from: { id: 7 },
+        message: { message_id: 42, chat: { id: 9, type: 'private' } },
+      },
+      telegramChatType,
+    );
   }
 
   it('keeps callback prefixes disjoint, including q: questions versus queue actions', () => {
     expect(parseTelegramSelectionCallback('s:abcdefghijkl:c:n7')?.action).toBe('pick');
-    expect(parseTelegramHelpCallback('h:s:session')).toEqual({ action: 'section', sectionKey: 'session' });
+    expect(parseTelegramHelpCallback('h:s:session')).toEqual({
+      action: 'section',
+      sectionKey: 'session',
+    });
     expect(parseTelegramCommandCallback('k:status')?.text).toBe('/status');
     expect(parseTelegramCommandCallback('k:system')?.text).toBe('/system');
     expect(parseTelegramCommandCallback('k:chatSolo')?.text).toBe('/chatmode solo');
     expect(parseTelegramCommandCallback('k:chatMulti')?.text).toBe('/chatmode multi');
     expect(parseTelegramJobCallback('j:0:deadbeef:r')?.action).toBe('r');
-    expect(parseTelegramQueueCallback('q:request-1')).toEqual({ kind: 'one', requestId: 'request-1' });
+    expect(parseTelegramQueueCallback('q:request-1')).toEqual({
+      kind: 'one',
+      requestId: 'request-1',
+    });
     expect(parseTelegramQueueCallback('q:question-id:1')).toBeUndefined();
     expect(parseTelegramQuestionCallback('q:question-id:1')).toEqual({
       questionId: 'question-id',
@@ -210,7 +232,9 @@ describe('Telegram callback families and report actions', () => {
 
   it('routes a picker tap into the matching typed command path', async () => {
     const channel = new FakeRemoteChannel('telegram');
-    const setConversationModel = vi.fn<ForgeHostFacade['setConversationModel']>(async () => undefined);
+    const setConversationModel = vi.fn<ForgeHostFacade['setConversationModel']>(
+      async () => undefined,
+    );
     const commandStore = {
       beginControlEvent: async () => 'admitted',
       finishControlEvent: async () => undefined,
@@ -275,7 +299,9 @@ describe('Telegram callback families and report actions', () => {
     expect(result).toEqual({ kind: 'handled' });
     expect(routeText.mock.calls[0]?.[0].text).toBe('/model 2');
     expect(routeText.mock.calls[0]?.[0].callbackMessageId).toBe('42');
-    expect(setConversationModel.mock.calls.map(([conversationId, model]) => [conversationId, model])).toEqual([
+    expect(
+      setConversationModel.mock.calls.map(([conversationId, model]) => [conversationId, model]),
+    ).toEqual([
       ['c1', 'two'],
       ['c1', 'two'],
     ]);
@@ -290,9 +316,10 @@ describe('Telegram callback families and report actions', () => {
       channel,
       store: { selection: () => undefined } as unknown as RemoteRequestStore,
       agentAsk: new RemoteAgentAsk(),
-      commandContext: () => ({
-        jobs: { enabled: true, store: { loadAll: async () => [{ job: { id: 'disk' } }] } },
-      }) as unknown as RemoteCommandContext,
+      commandContext: () =>
+        ({
+          jobs: { enabled: true, store: { loadAll: async () => [{ job: { id: 'disk' } }] } },
+        }) as unknown as RemoteCommandContext,
       routeText,
     };
     const expired = await handleRemoteReportCallback(
@@ -306,7 +333,10 @@ describe('Telegram callback families and report actions', () => {
       },
       deps,
     );
-    expect(expired).toMatchObject({ kind: 'rejected', reason: expect.stringContaining('list expired') });
+    expect(expired).toMatchObject({
+      kind: 'rejected',
+      reason: expect.stringContaining('list expired'),
+    });
 
     await handleRemoteReportCallback(
       { ...base, kind: 'job_action', index: 0, hash: '00000000', action: 'r' },
@@ -326,9 +356,10 @@ describe('Telegram callback families and report actions', () => {
       channel,
       store: {} as RemoteRequestStore,
       agentAsk: new RemoteAgentAsk(),
-      commandContext: () => ({
-        jobs: { enabled: true, store: { loadAll: async () => [file] } },
-      }) as unknown as RemoteCommandContext,
+      commandContext: () =>
+        ({
+          jobs: { enabled: true, store: { loadAll: async () => [file] } },
+        }) as unknown as RemoteCommandContext,
       routeText,
     };
     const cases = [
@@ -368,19 +399,19 @@ describe('Telegram callback families and report actions', () => {
       channel,
       store: {} as RemoteRequestStore,
       agentAsk: asks,
-      commandContext: () => ({} as RemoteCommandContext),
+      commandContext: () => ({}) as RemoteCommandContext,
       routeText,
     };
-    await handleRemoteReportCallback(
-      { ...base, kind: 'queue_action', requestId: 'req-1' },
-      deps,
-    );
+    await handleRemoteReportCallback({ ...base, kind: 'queue_action', requestId: 'req-1' }, deps);
     expect(routeText.mock.calls[0]?.[0].text).toBe('/drop req-1');
     expect(routeText.mock.calls[0]?.[1]).toEqual({ telegramEditMessageId: '42' });
     await handleRemoteReportCallback({ ...base, kind: 'queue_action', all: true }, deps);
     expect(routeText.mock.calls[1]?.[0].text).toBe('/drop all');
 
-    await handleRemoteReportCallback({ ...base, kind: 'agent_ask_action', agentKind: 'claude' }, deps);
+    await handleRemoteReportCallback(
+      { ...base, kind: 'agent_ask_action', agentKind: 'claude' },
+      deps,
+    );
     expect(channel.forceReplies[0]).toEqual({
       chatId: '9',
       text: 'Question for Claude:',
@@ -461,10 +492,7 @@ describe('Telegram callback families and report actions', () => {
       routeText,
     };
 
-    await handleRemoteReportCallback(
-      { ...base, kind: 'queue_action', requestId: 'req-1' },
-      deps,
-    );
+    await handleRemoteReportCallback({ ...base, kind: 'queue_action', requestId: 'req-1' }, deps);
     expect(cancelQueued).toHaveBeenCalledWith('c1', new Set(['req-1']));
     expect(channel.inlineEdits.at(-1)?.text).toContain('Nothing queued.');
 
@@ -479,10 +507,9 @@ describe('Telegram callback families and report actions', () => {
 
   it('maps command buttons to text events that pass the authenticated session gate', async () => {
     const secrets = new MemorySecrets();
-    const auth = new RemoteSessionAuth(
-      secrets as unknown as vscode.SecretStorage,
-      { inactivityTimeoutMinutes: 30 },
-    );
+    const auth = new RemoteSessionAuth(secrets as unknown as vscode.SecretStorage, {
+      inactivityTimeoutMinutes: 30,
+    });
     const now = 1_234_567_890_000;
     const secret = auth.createEnrollmentSecret();
     await auth.confirmEnrollment('telegram', '7', secret, generateTotp(secret, now).code, now);

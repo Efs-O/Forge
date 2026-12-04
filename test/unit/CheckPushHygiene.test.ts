@@ -99,9 +99,21 @@ describe('push hygiene gate', () => {
     ['a subject ending in a period', 'fix(tools): saves the file.', 'ends with a period'],
     ['work-in-progress anywhere', 'fix: wip the save path', 'work-in-progress'],
     ['a review-process subject', 'fix(tools): review fixes for the save path', 'names the process'],
-    ['no Forge trailer', 'fix(tools): a saved file waits for its lock', 'Co-Authored-By: Forge <forge@evolvlabs.dev>` trailer, found 0'],
-    ['two Forge trailers', `${good}\n${'Co-Authored-By: Forge <forge@evolvlabs.dev>'}`, 'Co-Authored-By: Forge <forge@evolvlabs.dev>` trailer, found 2'],
-    ['the trailer not last', 'fix(tools): a saved file\n\nCo-Authored-By: Forge <forge@evolvlabs.dev>\n\nNote after it.', 'last line'],
+    [
+      'no Forge trailer',
+      'fix(tools): a saved file waits for its lock',
+      'Co-Authored-By: Forge <forge@evolvlabs.dev>` trailer, found 0',
+    ],
+    [
+      'two Forge trailers',
+      `${good}\n${'Co-Authored-By: Forge <forge@evolvlabs.dev>'}`,
+      'Co-Authored-By: Forge <forge@evolvlabs.dev>` trailer, found 2',
+    ],
+    [
+      'the trailer not last',
+      'fix(tools): a saved file\n\nCo-Authored-By: Forge <forge@evolvlabs.dev>\n\nNote after it.',
+      'last line',
+    ],
   ])('refuses %s', (_name, message, needle) => {
     repoWith(message);
     const run = gate(['HEAD~1..HEAD']);
@@ -114,7 +126,12 @@ describe('push hygiene gate', () => {
     git(['checkout', '-q', '-b', 'side', 'HEAD~1']);
     fs.writeFileSync(path.join(root!, 'b.txt'), 'side\n');
     git(['add', 'b.txt']);
-    git(['commit', '-q', '-m', 'feat(side): a side file\n\nCo-Authored-By: Forge <forge@evolvlabs.dev>']);
+    git([
+      'commit',
+      '-q',
+      '-m',
+      'feat(side): a side file\n\nCo-Authored-By: Forge <forge@evolvlabs.dev>',
+    ]);
     git(['checkout', '-q', 'main']);
     git(['merge', '--no-ff', '-q', '-m', 'Merge branch side', 'side']);
     const run = gate(['HEAD~2..HEAD']);
@@ -204,16 +221,28 @@ describe('push hygiene gate', () => {
   });
 
   it.each([
-    ['fix(tools) naming shape', `fix(tools): a saved file waits for its lock\n\nFix-level: shape\n\n${CO}`],
+    [
+      'fix(tools) naming shape',
+      `fix(tools): a saved file waits for its lock\n\nFix-level: shape\n\n${CO}`,
+    ],
     [
       'fix(tools,sidebar) naming description',
       `fix(tools,sidebar): a saved file waits for its lock\n\nFix-level: description\n\n${CO}`,
     ],
-    ['fix(prompt) naming prompt', `fix(prompt): the setup note names the voice\n\nFix-level: prompt\n\n${CO}`],
-    ['fix(tools) naming forge-bug', `fix(tools): a saved file waits for its lock\n\nFix-level: forge-bug\n\n${CO}`],
+    [
+      'fix(prompt) naming prompt',
+      `fix(prompt): the setup note names the voice\n\nFix-level: prompt\n\n${CO}`,
+    ],
+    [
+      'fix(tools) naming forge-bug',
+      `fix(tools): a saved file waits for its lock\n\nFix-level: forge-bug\n\n${CO}`,
+    ],
     ['feat(tools) with no Fix-level line', `feat(tools): a saved file waits for its lock\n\n${CO}`],
     ['docs(tips) with no Fix-level line', `docs(tips): the table names the new gate\n\n${CO}`],
-    ['fix(sidebar) with no Fix-level line', `fix(sidebar): the send button clears the draft\n\n${CO}`],
+    [
+      'fix(sidebar) with no Fix-level line',
+      `fix(sidebar): the send button clears the draft\n\n${CO}`,
+    ],
     ['fix(model-turn) with no Fix-level line', `fix(model-turn): the retry backs off\n\n${CO}`],
   ])('allows %s', (_name, message) => {
     repoWith(message);

@@ -148,7 +148,11 @@ describe('RemoteWindowsProbe', () => {
   });
 
   it('dispose stops a probe still running and refuses to start another', async () => {
-    const probe = new RemoteWindowsProbe({ platform: 'win32', timeoutMs: 30_000, spawn: hanging() });
+    const probe = new RemoteWindowsProbe({
+      platform: 'win32',
+      timeoutMs: 30_000,
+      spawn: hanging(),
+    });
     const running = probe.count();
     // The child is still running when the window goes away: its signal is what
     // `spawnAndWait` uses to terminate the process tree.

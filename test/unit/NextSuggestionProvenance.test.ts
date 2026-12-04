@@ -4,7 +4,10 @@ import type { ConversationRuntime } from '../../src/sidebar/conversation/session
 import type { UserPromptOptions } from '../../src/sidebar/transcriptMutations';
 import { nextSuggestionEligible } from '../../src/sidebar/turn/nextSuggestionEligibility';
 import { unattendedConversations } from '../../src/chat/unattendedConversations';
-import { runLocalProviderTurn, type ProviderTurnContext } from '../../src/sidebar/turn/ProviderTurn';
+import {
+  runLocalProviderTurn,
+  type ProviderTurnContext,
+} from '../../src/sidebar/turn/ProviderTurn';
 import { runCloudProviderTurn } from '../../src/sidebar/turn/cloudProviderTurn';
 import { createSidebarPromptRouter } from '../../src/sidebar/backgroundExitNotice';
 import { createWebviewSendAction } from '../../src/sidebar/turnMirrorWiring';
@@ -175,7 +178,10 @@ describe('explicit pre-commit suggestion provenance', () => {
         hitRoundCap: false,
       };
     });
-    await makeRunModelTurn(() => ({}) as TurnServices, run)({
+    await makeRunModelTurn(
+      () => ({}) as TurnServices,
+      run,
+    )({
       resolveBaseUrl: async () => 'http://localhost:0',
       conv,
       model: { name: 'm' },

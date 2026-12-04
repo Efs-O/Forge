@@ -47,10 +47,15 @@ function handlers() {
 }
 
 const request: ChatCompletionRequest = { model: 'm', messages: [], stream: true };
-const CUT_ARGS = { tool_calls: [{ index: 0, id: 'c1', function: { name: 'read_file', arguments: '{"path":"a' } }] };
+const CUT_ARGS = {
+  tool_calls: [{ index: 0, id: 'c1', function: { name: 'read_file', arguments: '{"path":"a' } }],
+};
 
 async function run(lines: string[]) {
-  vi.stubGlobal('fetch', vi.fn(async () => sseResponse(lines)));
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => sseResponse(lines)),
+  );
   const h = handlers();
   await streamChatCompletion('http://x', request, h);
   return h;

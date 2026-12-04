@@ -31,7 +31,11 @@ describe('the ci-static step', () => {
   });
 
   it('passes only when all three exited 0', () => {
-    const results = [check('type-check:ext', 8.8), check('type-check:webview', 4.9), check('lint', 22.2)];
+    const results = [
+      check('type-check:ext', 8.8),
+      check('type-check:webview', 4.9),
+      check('lint', 22.2),
+    ];
     expect(summarize(results).exitCode).toBe(0);
   });
 

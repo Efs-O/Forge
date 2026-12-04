@@ -107,7 +107,11 @@ describe('ServerLogFollower', () => {
 describe('ServerLogFollowers', () => {
   const configWith = (logs: Array<string | undefined>): ForgeConfig =>
     ({
-      models: logs.map((server_log, i) => ({ name: `m${i}`, display_name: `Model ${i}`, server_log })),
+      models: logs.map((server_log, i) => ({
+        name: `m${i}`,
+        display_name: `Model ${i}`,
+        server_log,
+      })),
     }) as unknown as ForgeConfig;
 
   it('follows each distinct path once, keeps followers across reloads, drops removed ones', () => {

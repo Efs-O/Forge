@@ -257,7 +257,8 @@ function harness(
     bytes: () => fs.readFileSync(configPath, 'utf8'),
     parsed: () => YAML.parse(fs.readFileSync(configPath, 'utf8')) as Record<string, unknown>,
     async run(which) {
-      const handler = ui.handlers[which === 'share' ? DESKTOP_SHARE_COMMAND : DESKTOP_STOP_SHARING_COMMAND];
+      const handler =
+        ui.handlers[which === 'share' ? DESKTOP_SHARE_COMMAND : DESKTOP_STOP_SHARING_COMMAND];
       return String(await handler());
     },
     closeWindow() {

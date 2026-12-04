@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { buildSummaryPrompt, SUMMARY_PROMPT_CLOSING } from '../../src/sidebar/compaction/compactionPrompt';
-import { CompactionFailure, compactionFailureCategory } from '../../src/sidebar/compaction/compactionFailure';
+import {
+  buildSummaryPrompt,
+  SUMMARY_PROMPT_CLOSING,
+} from '../../src/sidebar/compaction/compactionPrompt';
+import {
+  CompactionFailure,
+  compactionFailureCategory,
+} from '../../src/sidebar/compaction/compactionFailure';
 import {
   compactionBudget,
   fitSummaryPrompt,
@@ -242,17 +248,25 @@ describe('compaction summary section repair', () => {
       input(async (prompt) => {
         prompts.push(prompt);
         calls += 1;
-        return calls === 1 ? missingTwo : 'Next: continue the exact pending task.\nReference: src/a.ts.';
+        return calls === 1
+          ? missingTwo
+          : 'Next: continue the exact pending task.\nReference: src/a.ts.';
       }),
     );
 
     expect(result.summary).toBe(completeSummary);
     expect(result.calls).toBe(2);
     expect(result.repairedSections).toEqual(['Next', 'Reference']);
-    expect(prompts[1]).toContain('Use the same conversation transcript above. Return only the missing sections');
+    expect(prompts[1]).toContain(
+      'Use the same conversation transcript above. Return only the missing sections',
+    );
     expect(prompts[1]).toContain('Next:\nReference:');
-    expect(prompts[1]).toContain(`Already-written summary for context (do not repeat these sections):\n${missingTwo}`);
-    expect(prompts[1]).toContain('Do not repeat any section already present. Output only the requested missing sections.');
+    expect(prompts[1]).toContain(
+      `Already-written summary for context (do not repeat these sections):\n${missingTwo}`,
+    );
+    expect(prompts[1]).toContain(
+      'Do not repeat any section already present. Output only the requested missing sections.',
+    );
   });
 
   it('reports only the section still missing after the single repair call', async () => {

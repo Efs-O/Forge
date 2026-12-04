@@ -38,9 +38,7 @@ const mocks = vi.hoisted(() => ({
   information: vi.fn(async (_message: string) => undefined),
   /** What `vscode.extensions.getExtension('Efsoo.forge-llm')` reports: undefined
    *  means "not a real host", which is what every other test here wants. */
-  extension: undefined as
-    | { packageJSON: { version: string }; extensionPath: string }
-    | undefined,
+  extension: undefined as { packageJSON: { version: string }; extensionPath: string } | undefined,
   enterSetupMode: vi.fn(),
 }));
 

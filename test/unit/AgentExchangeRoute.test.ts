@@ -21,7 +21,9 @@ describe('agent exchange state mapping', () => {
   });
 
   it('refuses unmapped terminal states rather than hiding them as running', () => {
-    expect(() => mapExchangeState('future-terminal', false)).toThrow('unmapped terminal exchange state: future-terminal');
+    expect(() => mapExchangeState('future-terminal', false)).toThrow(
+      'unmapped terminal exchange state: future-terminal',
+    );
   });
 });
 
@@ -33,16 +35,41 @@ describe('GET /agent/exchange', () => {
     const sessionId = '00000000-0000-4000-8000-000000000101';
     const logPath = path.join(root, 'exchanges.jsonl');
     const rows = [
-      { seq: 1, eventId: 'accepted-1', ts: 1, exchangeId: id, workspace: '/workspace', from: 'claude', senderSessionId: sessionId, type: 'state', state: 'accepted' },
-      { seq: 2, eventId: `verdict-${id}`, ts: 2, exchangeId: id, workspace: '/workspace', from: 'claude', senderSessionId: sessionId, type: 'verdict', state: 'completed', detail: 'turn failed (model failed); retained for read-verdict' },
+      {
+        seq: 1,
+        eventId: 'accepted-1',
+        ts: 1,
+        exchangeId: id,
+        workspace: '/workspace',
+        from: 'claude',
+        senderSessionId: sessionId,
+        type: 'state',
+        state: 'accepted',
+      },
+      {
+        seq: 2,
+        eventId: `verdict-${id}`,
+        ts: 2,
+        exchangeId: id,
+        workspace: '/workspace',
+        from: 'claude',
+        senderSessionId: sessionId,
+        type: 'verdict',
+        state: 'completed',
+        detail: 'turn failed (model failed); retained for read-verdict',
+      },
     ];
     fs.writeFileSync(logPath, `${rows.map((row) => JSON.stringify(row)).join('\n')}\n`);
     const call = async (query: string) => {
       let status = 0;
       let body = '';
       const res = {
-        writeHead: (code: number) => { status = code; },
-        end: (text: string) => { body = text; },
+        writeHead: (code: number) => {
+          status = code;
+        },
+        end: (text: string) => {
+          body = text;
+        },
       } as unknown as import('http').ServerResponse;
       await handleAgentExchange(
         { method: 'GET' } as import('http').IncomingMessage,
@@ -53,16 +80,32 @@ describe('GET /agent/exchange', () => {
       return { status, body: JSON.parse(body) as Record<string, unknown> };
     };
     try {
-      expect((await call(`id=${id}&from=codex&kind=codex&sessionId=${sessionId}`)).status).toBe(404);
-      expect((await call(`id=${id}&from=claude&kind=claude&sessionId=00000000-0000-4000-8000-000000000202`)).status).toBe(404);
+      expect((await call(`id=${id}&from=codex&kind=codex&sessionId=${sessionId}`)).status).toBe(
+        404,
+      );
+      expect(
+        (
+          await call(
+            `id=${id}&from=claude&kind=claude&sessionId=00000000-0000-4000-8000-000000000202`,
+          )
+        ).status,
+      ).toBe(404);
       expect((await call('id=unknown&from=claude')).status).toBe(404);
-      expect((await call(`id=${id}&from=claude&kind=codex&sessionId=${sessionId}`)).status).toBe(400);
+      expect((await call(`id=${id}&from=claude&kind=codex&sessionId=${sessionId}`)).status).toBe(
+        400,
+      );
 
-      expect((await call(`id=${id}&from=claude&kind=claude&sessionId=${sessionId}`)).body['state']).toBe('failed');
+      expect(
+        (await call(`id=${id}&from=claude&kind=claude&sessionId=${sessionId}`)).body['state'],
+      ).toBe('failed');
       fs.mkdirSync(path.dirname(verdictArtifactPath(root, id)), { recursive: true });
       fs.writeFileSync(verdictArtifactPath(root, id), 'Forge failed: model failed');
       const withArtifact = await call(`id=${id}&from=claude&kind=claude&sessionId=${sessionId}`);
-      expect(withArtifact.body).toMatchObject({ state: 'failed', failureState: 'completed', hasVerdict: true });
+      expect(withArtifact.body).toMatchObject({
+        state: 'failed',
+        failureState: 'completed',
+        hasVerdict: true,
+      });
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
@@ -74,17 +117,45 @@ describe('GET /agent/exchange', () => {
     const id = 'exchange-acked-1';
     const sessionId = '00000000-0000-4000-8000-000000000101';
     const rows = [
-      { seq: 1, eventId: 'accepted-1', ts: 1, exchangeId: id, workspace: '/workspace', from: 'claude', senderSessionId: sessionId, type: 'state', state: 'accepted' },
-      { seq: 2, eventId: `verdict-${id}`, ts: 2, exchangeId: id, workspace: '/workspace', from: 'claude', senderSessionId: sessionId, type: 'verdict', state: 'completed', detail: 'answer retained for read-verdict' },
+      {
+        seq: 1,
+        eventId: 'accepted-1',
+        ts: 1,
+        exchangeId: id,
+        workspace: '/workspace',
+        from: 'claude',
+        senderSessionId: sessionId,
+        type: 'state',
+        state: 'accepted',
+      },
+      {
+        seq: 2,
+        eventId: `verdict-${id}`,
+        ts: 2,
+        exchangeId: id,
+        workspace: '/workspace',
+        from: 'claude',
+        senderSessionId: sessionId,
+        type: 'verdict',
+        state: 'completed',
+        detail: 'answer retained for read-verdict',
+      },
     ];
-    fs.writeFileSync(path.join(root, 'exchanges.jsonl'), `${rows.map((row) => JSON.stringify(row)).join('\n')}\n`);
+    fs.writeFileSync(
+      path.join(root, 'exchanges.jsonl'),
+      `${rows.map((row) => JSON.stringify(row)).join('\n')}\n`,
+    );
     const query = `id=${id}&from=claude&kind=claude&sessionId=${sessionId}`;
     const call = async () => {
       let status = 0;
       let body = '';
       const res = {
-        writeHead: (code: number) => { status = code; },
-        end: (text: string) => { body = text; },
+        writeHead: (code: number) => {
+          status = code;
+        },
+        end: (text: string) => {
+          body = text;
+        },
       } as unknown as import('http').ServerResponse;
       await handleAgentExchange(
         { method: 'GET' } as import('http').IncomingMessage,
@@ -121,25 +192,59 @@ describe('GET /agent/exchange', () => {
     const paths: BusPaths = { root, inbox: '', outbox: '', endpoint: '', script: '' };
     const sessionId = '00000000-0000-4000-8000-000000000101';
     const rows = (id: string, state: string, detail: string) => [
-      { seq: 1, eventId: `accepted-${id}`, ts: 1, exchangeId: id, workspace: '/workspace', from: 'claude', senderSessionId: sessionId, type: 'state', state: 'accepted' },
-      { seq: 2, eventId: `verdict-${id}`, ts: 2, exchangeId: id, workspace: '/workspace', from: 'claude', senderSessionId: sessionId, type: 'verdict', state, detail },
+      {
+        seq: 1,
+        eventId: `accepted-${id}`,
+        ts: 1,
+        exchangeId: id,
+        workspace: '/workspace',
+        from: 'claude',
+        senderSessionId: sessionId,
+        type: 'state',
+        state: 'accepted',
+      },
+      {
+        seq: 2,
+        eventId: `verdict-${id}`,
+        ts: 2,
+        exchangeId: id,
+        workspace: '/workspace',
+        from: 'claude',
+        senderSessionId: sessionId,
+        type: 'verdict',
+        state,
+        detail,
+      },
     ];
     const all = [
       ...rows('exchange-recovered-1', 'recovered', 'recovery reply retained for read-verdict'),
-      ...rows('exchange-turnfailed-1', 'completed', 'turn failed (model failed); retained for read-verdict'),
+      ...rows(
+        'exchange-turnfailed-1',
+        'completed',
+        'turn failed (model failed); retained for read-verdict',
+      ),
     ];
-    fs.writeFileSync(path.join(root, 'exchanges.jsonl'), `${all.map((row) => JSON.stringify(row)).join('\n')}\n`);
+    fs.writeFileSync(
+      path.join(root, 'exchanges.jsonl'),
+      `${all.map((row) => JSON.stringify(row)).join('\n')}\n`,
+    );
     const call = async (id: string) => {
       let status = 0;
       let body = '';
       const res = {
-        writeHead: (code: number) => { status = code; },
-        end: (text: string) => { body = text; },
+        writeHead: (code: number) => {
+          status = code;
+        },
+        end: (text: string) => {
+          body = text;
+        },
       } as unknown as import('http').ServerResponse;
       await handleAgentExchange(
         { method: 'GET' } as import('http').IncomingMessage,
         res,
-        new URL(`http://localhost/agent/exchange?id=${id}&from=claude&kind=claude&sessionId=${sessionId}`),
+        new URL(
+          `http://localhost/agent/exchange?id=${id}&from=claude&kind=claude&sessionId=${sessionId}`,
+        ),
         paths,
       );
       return { status, body: JSON.parse(body) as Record<string, unknown> };

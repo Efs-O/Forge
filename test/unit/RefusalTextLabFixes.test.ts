@@ -47,7 +47,9 @@ describe('lab-measured refusal texts', () => {
           replacement_text: 'BETA',
         },
       ]),
-    ).toThrow(/Current file lines 2-3:\n2\|beta\n3\|gamma[\s\S]*the file changed since you read it/);
+    ).toThrow(
+      /Current file lines 2-3:\n2\|beta\n3\|gamma[\s\S]*the file changed since you read it/,
+    );
   });
 
   it('a common line that appears more than once is never named as "the" place', () => {
@@ -213,8 +215,8 @@ describe('lab-measured refusal texts', () => {
       await expect(
         makeReadFileTool().handler({ file_path: target, offset: 13, limit: 8 }),
       ).resolves.toBe(
-        'read_file: the file has 4 line(s), so there is nothing to read from line 13 on. You have '
-          + 'reached the end.',
+        'read_file: the file has 4 line(s), so there is nothing to read from line 13 on. You have ' +
+          'reached the end.',
       );
     } finally {
       fs.rmSync(target, { force: true });
@@ -226,7 +228,11 @@ describe('lab-measured refusal texts', () => {
     fs.writeFileSync(target, file, 'utf8');
     try {
       await expect(
-        makeEditFileTool().handler({ file_path: target, old_string: 'beta\nMISSING', new_string: 'BETA' }),
+        makeEditFileTool().handler({
+          file_path: target,
+          old_string: 'beta\nMISSING',
+          new_string: 'BETA',
+        }),
       ).rejects.toThrow(/The file may have changed since you read it/);
     } finally {
       fs.rmSync(target, { force: true });

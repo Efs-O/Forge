@@ -13,8 +13,7 @@ import * as path from 'path';
  * Windows this resolves Git Bash by location and never falls back to `bash`:
  * a machine without Git Bash skips the bash tests instead of reaching WSL.
  */
-export const TEST_BASH: string | undefined =
-  process.platform === 'win32' ? findGitBash() : 'bash';
+export const TEST_BASH: string | undefined = process.platform === 'win32' ? findGitBash() : 'bash';
 
 function findGitBash(): string | undefined {
   const roots = [process.env.ProgramW6432, process.env.ProgramFiles]

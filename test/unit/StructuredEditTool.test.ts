@@ -171,8 +171,7 @@ describe('apply_line_edits', () => {
     }
     expect(message).toBe(
       'apply_line_edits: operation 1 expected_text has 0 line(s), but lines 1-3 are 3 line(s). ' +
-        'expected_text must be exactly the current text of start_line through end_line, one line '
-      +
+        'expected_text must be exactly the current text of start_line through end_line, one line ' +
         'per newline. Current file lines 1-3:\n1|a\n2|b\n3|c',
     );
   });
@@ -187,17 +186,13 @@ describe('apply_line_edits', () => {
       await expect(
         tool.handler({
           path: relativePath,
-          operations: [
-            { start_line: 2, expected_text: 'two', replacement_text: 'TWO' },
-          ],
+          operations: [{ start_line: 2, expected_text: 'two', replacement_text: 'TWO' }],
         }),
       ).resolves.toContain('"operationsApplied":1');
       await expect(
         tool.handler({
           path: relativePath,
-          operations: [
-            { end_line: 3, expected_text: 'three', replacement_text: 'THREE' },
-          ],
+          operations: [{ end_line: 3, expected_text: 'three', replacement_text: 'THREE' }],
         }),
       ).resolves.toContain('"operationsApplied":1');
       expect(fs.readFileSync(filePath, 'utf8')).toBe('one\nTWO\nTHREE\n');
@@ -524,9 +519,9 @@ describe('the file named inside the operations', () => {
 
   it('checkpoints the lifted file, and nothing when the call cannot be resolved', () => {
     const tool = makeApplyLineEditsTool();
-    expect(tool.mutation?.paths({ operations: [{ path: 'src/a.ts' }, { path: 'src/a.ts' }] })).toEqual(
-      ['src/a.ts'],
-    );
+    expect(
+      tool.mutation?.paths({ operations: [{ path: 'src/a.ts' }, { path: 'src/a.ts' }] }),
+    ).toEqual(['src/a.ts']);
     // A call that will be refused snapshots nothing: the handler writes nothing,
     // so a snapshot of `undefined` would only add a bogus checkpoint.
     expect(tool.mutation?.paths({ operations: [{ path: 'a.ts' }, { path: 'b.ts' }] })).toEqual([]);
@@ -635,7 +630,12 @@ describe('apply_line_edits text fields', () => {
 
   it('refuses the old array field names, naming the new field in both shapes', async () => {
     const tool = makeApplyLineEditsTool();
-    const both = { start_line: 1, end_line: 1, expected_lines: ['one'], replacement_lines: ['ONE'] };
+    const both = {
+      start_line: 1,
+      end_line: 1,
+      expected_lines: ['one'],
+      replacement_lines: ['ONE'],
+    };
     const one = { start_line: 1, end_line: 1, expected_lines: ['one'], replacement_text: 'ONE' };
     let bothMessage = '';
     let oneMessage = '';
@@ -682,9 +682,7 @@ describe('apply_line_edits text fields', () => {
           ],
         }),
       ).resolves.toContain('"operationsApplied":1');
-      expect(fs.readFileSync(filePath, 'utf8')).toBe(
-        'const parts = [\n  "a",\n  "b]",\n];\n',
-      );
+      expect(fs.readFileSync(filePath, 'utf8')).toBe('const parts = [\n  "a",\n  "b]",\n];\n');
     } finally {
       fs.rmSync(directory, { recursive: true, force: true });
     }

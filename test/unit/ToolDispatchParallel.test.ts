@@ -158,7 +158,11 @@ describe('ToolDispatch parallel read batches', () => {
     expect(completed).toEqual(['second', 'first']);
     expect(messages.map((message) => message.tool_call_id)).toEqual(['read-1', 'read-2']);
     expect(messages.map((message) => message.content)).toEqual(['first', 'second']);
-    expect(post.mock.calls.map(([event]) => event.type === 'toolResult' ? event.toolCallId : undefined)).toEqual(['read-1', 'read-2']);
+    expect(
+      post.mock.calls.map(([event]) =>
+        event.type === 'toolResult' ? event.toolCallId : undefined,
+      ),
+    ).toEqual(['read-1', 'read-2']);
   });
 
   it('runs two code intelligence reads concurrently and appends results in call order', async () => {
@@ -191,7 +195,11 @@ describe('ToolDispatch parallel read batches', () => {
     expect(completed).toEqual(['second', 'first']);
     expect(messages.map((message) => message.tool_call_id)).toEqual(['intel-1', 'intel-2']);
     expect(messages.map((message) => message.content)).toEqual(['first', 'second']);
-    expect(post.mock.calls.map(([event]) => event.type === 'toolResult' ? event.toolCallId : undefined)).toEqual(['intel-1', 'intel-2']);
+    expect(
+      post.mock.calls.map(([event]) =>
+        event.type === 'toolResult' ? event.toolCallId : undefined,
+      ),
+    ).toEqual(['intel-1', 'intel-2']);
   });
 
   it('keeps a write between two reads in its original position', async () => {
@@ -332,8 +340,8 @@ describe('ToolDispatch parallel read batches', () => {
         new Promise<'approved' | 'declined'>((resolve) => {
           steps.push('approval');
           releaseApproval = () => {
-          steps.push('approval:answered');
-          resolve('approved');
+            steps.push('approval:answered');
+            resolve('approved');
           };
         }),
     );
@@ -571,9 +579,11 @@ describe('ToolDispatch parallel read batches', () => {
     );
     expect(failureTracker.recordNativeParseFailure).not.toHaveBeenCalled();
     expect(failureTracker.reset).not.toHaveBeenCalled();
-    expect(post.mock.calls.map(([event]) => event.type === 'toolResult' ? event.toolCallId : undefined)).toEqual(
-      calls.map((call) => call.id),
-    );
+    expect(
+      post.mock.calls.map(([event]) =>
+        event.type === 'toolResult' ? event.toolCallId : undefined,
+      ),
+    ).toEqual(calls.map((call) => call.id));
     expect(vscode.workspace.openTextDocument).not.toHaveBeenCalled();
   });
 });

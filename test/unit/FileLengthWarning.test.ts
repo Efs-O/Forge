@@ -292,7 +292,9 @@ describe('the write tools all report the line from the same point', () => {
     // line numbers, and `apply_line_edits` refuses on that rather than guessing.
     fs.writeFileSync(path.join(root, 'le.ts'), lines(449), 'utf8');
 
-    const written = String(await write.handler({ file_path: 'ui.ts', content: lines(900) }, context));
+    const written = String(
+      await write.handler({ file_path: 'ui.ts', content: lines(900) }, context),
+    );
     const appended = String(
       await write.handler({ file_path: 'ui.ts', content: 'tail\n', mode: 'append' }, context),
     );

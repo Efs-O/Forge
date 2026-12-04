@@ -5,10 +5,7 @@ import {
   buildCliSpawnEnvironment,
   type CliProcessInvocation,
 } from '../../src/cliAgents/cliInvocation';
-import {
-  spawnCliProcess,
-  waitForCliProcessExit,
-} from '../../src/cliAgents/cliProcess';
+import { spawnCliProcess, waitForCliProcessExit } from '../../src/cliAgents/cliProcess';
 
 // The start log line is what issue 4 of the Windows report asked for, so the
 // output channel is faked here instead of asserted through vscode. `throwNext`

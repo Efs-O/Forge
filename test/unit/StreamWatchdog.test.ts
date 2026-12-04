@@ -13,8 +13,10 @@ describe('StreamWatchdog stall probes', () => {
 
   it('keeps a silent stream open while the server is alive, then probes again', async () => {
     vi.useFakeTimers();
-    const probe = vi.fn<() => Promise<StallProbeAnswer>>()
-      .mockResolvedValueOnce('alive').mockResolvedValueOnce('not-alive');
+    const probe = vi
+      .fn<() => Promise<StallProbeAnswer>>()
+      .mockResolvedValueOnce('alive')
+      .mockResolvedValueOnce('not-alive');
     const onStalled = vi.fn();
     const watchdog = new StreamWatchdog('test', Date.now(), () => '', vi.fn(), onStalled, probe);
     watchdog.activity();
@@ -36,12 +38,18 @@ describe('StreamWatchdog stall probes', () => {
   });
 
   it.each(['not-alive', 'error: offline', 'skipped: not loopback'] as const)(
-    'ends a stream when the probe returns %s', async (answer) => {
+    'ends a stream when the probe returns %s',
+    async (answer) => {
       vi.useFakeTimers();
       const cancel = vi.fn();
       const onStalled = vi.fn();
       const watchdog = new StreamWatchdog(
-        'test', Date.now(), () => '', cancel, onStalled, async () => answer,
+        'test',
+        Date.now(),
+        () => '',
+        cancel,
+        onStalled,
+        async () => answer,
       );
       watchdog.activity();
       await vi.advanceTimersByTimeAsync(STREAM_STALL_TIMEOUT_MS + 15_000);
@@ -106,7 +114,12 @@ describe('StreamWatchdog stall probes', () => {
     });
     const onStalled = vi.fn();
     const watchdog = new StreamWatchdog(
-      'test', Date.now(), () => '', vi.fn(), onStalled, () => promise,
+      'test',
+      Date.now(),
+      () => '',
+      vi.fn(),
+      onStalled,
+      () => promise,
     );
     watchdog.activity();
     await vi.advanceTimersByTimeAsync(STREAM_STALL_TIMEOUT_MS);

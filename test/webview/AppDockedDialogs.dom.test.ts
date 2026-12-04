@@ -233,7 +233,9 @@ describe('App docked agent dialogs', () => {
         .querySelector<HTMLElement>('#messages')!
         .dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })),
     );
-    expect(posted.some((message) => (message as { type?: string }).type === 'confirmResponse')).toBe(false);
+    expect(
+      posted.some((message) => (message as { type?: string }).type === 'confirmResponse'),
+    ).toBe(false);
     expect(container.querySelector('.docked-dialog-panel')).not.toBeNull();
 
     act(() =>
@@ -266,7 +268,9 @@ describe('App docked agent dialogs', () => {
     expect(container.querySelector('.confirm-tool-name')?.textContent).toContain(
       '⚠ DANGEROUS: delete_file',
     );
-    expect(container.querySelector('.confirm-card-reason')?.textContent).toContain('read_file .env');
+    expect(container.querySelector('.confirm-card-reason')?.textContent).toContain(
+      'read_file .env',
+    );
     expect(container.querySelector('.confirm-btn-approve')?.textContent).toBe(
       'Run (I understand the risk)',
     );
@@ -366,7 +370,9 @@ describe('App docked agent dialogs', () => {
     container.prepend(field);
     act(() => field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
 
-    expect(posted.some((message) => (message as { type?: string }).type === 'confirmResponse')).toBe(false);
+    expect(
+      posted.some((message) => (message as { type?: string }).type === 'confirmResponse'),
+    ).toBe(false);
     expect(container.querySelector('.docked-dialog-panel')).not.toBeNull();
   });
 });

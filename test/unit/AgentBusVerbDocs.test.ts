@@ -162,24 +162,24 @@ describe('every client flag is named in the bus README', () => {
     expect(AGENT_BUS_SKILL).toContain(
       'A `say` to a busy chat is read at its next tool round; its answer arrives when',
     );
-    expect(AGENT_BUS_SKILL).toContain(
-      'the turn ends; use `steer` only to stop the current work.',
-    );
+    expect(AGENT_BUS_SKILL).toContain('the turn ends; use `steer` only to stop the current work.');
   });
 
   it('keeps the bus-skill reload verb exact', () => {
     expect(AGENT_BUS_SKILL.split('\n').find((line) => line.includes('reload <your-name>'))).toBe(
-      '- `reload <your-name> --to <chat> [--reopen-claude <sessionId>]`: reload the VS Code window that holds that chat, so a newly installed VSIX takes effect; it refuses while a turn runs there unless you add `--force`; reopens that idle Claude Code session\'s tab after the reload; a watcher session must still message it awake.',
+      "- `reload <your-name> --to <chat> [--reopen-claude <sessionId>]`: reload the VS Code window that holds that chat, so a newly installed VSIX takes effect; it refuses while a turn runs there unless you add `--force`; reopens that idle Claude Code session's tab after the reload; a watcher session must still message it awake.",
     );
   });
 
   it('ships the exact Claude reopen explanation in the README', () => {
-    const start = BUS_README.indexOf('After a reload the Claude Code extension restores only a session that was');
+    const start = BUS_README.indexOf(
+      'After a reload the Claude Code extension restores only a session that was',
+    );
     const end = BUS_README.indexOf('\nreload goes to the window', start);
     expect(BUS_README.slice(start, end)).toBe(
       'After a reload the Claude Code extension restores only a session that was\n' +
         "mid-turn; an idle session's tab stays closed and no message can reach it.\n" +
-        '`--reopen-claude <sessionId>` makes Forge reopen that session\'s tab in the\n' +
+        "`--reopen-claude <sessionId>` makes Forge reopen that session's tab in the\n" +
         'reloaded window. Reopening does not wake it: another Claude session (a\n' +
         'watcher in a different window) must then send it a message, for example with\n' +
         'SendMessage once `ListAgents` lists it again. The session id stays the same\n' +
@@ -201,7 +201,7 @@ describe('every client flag is named in the bus README', () => {
     expect(BUS_README).toContain('--caption-file <file>');
     expect(BUS_README).toContain('supplies the Telegram caption text');
     expect(BUS_README).toContain(
-      "it waits for the owner; `stop` or `steer`\ncancels that approval card.",
+      'it waits for the owner; `stop` or `steer`\ncancels that approval card.',
     );
   });
 });

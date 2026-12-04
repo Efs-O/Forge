@@ -1,8 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import {
-  routeWebviewMessage,
-  type WebviewActions,
-} from '../../src/sidebar/webviewMessageRouter';
+import { routeWebviewMessage, type WebviewActions } from '../../src/sidebar/webviewMessageRouter';
 
 function rig(cancelled: boolean) {
   const post = vi.fn();

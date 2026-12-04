@@ -105,16 +105,19 @@ describe('browser tools: inspect, index identity, coordinate bounds (Phase 1)', 
 
     // Every selector must resolve to exactly one element, and to the element it
     // describes. A duplicate `id` must not become `#dup`.
-    const resolve = (selector: string): Promise<{ n: number; who: string | null; title: string | null }> =>
+    const resolve = (
+      selector: string,
+    ): Promise<{ n: number; who: string | null; title: string | null }> =>
       mgr.pageEvalForTest<string, { n: number; who: string | null; title: string | null }>(
         (sel: string) => {
           const doc = globalThis.document as unknown as {
             querySelectorAll(s: string): { length: number; item(i: number): unknown };
           };
           const all = doc.querySelectorAll(sel);
-          const first = all.item(0) as
-            | { getAttribute(a: string): string | null; title?: string }
-            | null;
+          const first = all.item(0) as {
+            getAttribute(a: string): string | null;
+            title?: string;
+          } | null;
           return {
             n: all.length,
             who: first ? first.getAttribute('data-who') : null,
@@ -166,8 +169,16 @@ describe('browser tools: inspect, index identity, coordinate bounds (Phase 1)', 
     // the `nth-of-type` path now resolves to the new node.
     await mgr.pageEvalForTest((label: string) => {
       const doc = globalThis.document as unknown as {
-        querySelector(s: string): { parentElement: { insertBefore(n: unknown, c: unknown): void }; nextElementSibling: unknown } | null;
-        createElement(t: string): { textContent: string; setAttribute(a: string, v: string): void; id: string; onclick: string };
+        querySelector(s: string): {
+          parentElement: { insertBefore(n: unknown, c: unknown): void };
+          nextElementSibling: unknown;
+        } | null;
+        createElement(t: string): {
+          textContent: string;
+          setAttribute(a: string, v: string): void;
+          id: string;
+          onclick: string;
+        };
       };
       const target = doc.querySelector('[data-who="original"]');
       if (!target) throw new Error('fixture missing the original button');
@@ -189,7 +200,9 @@ describe('browser tools: inspect, index identity, coordinate bounds (Phase 1)', 
           globalThis.document as unknown as {
             querySelector(s: string): { getAttribute(a: string): string | null } | null;
           }
-        ).querySelector(sel)?.getAttribute('data-who') ?? 'none',
+        )
+          .querySelector(sel)
+          ?.getAttribute('data-who') ?? 'none',
       dup.selector,
     );
     expect(who).toBe('sibling');
@@ -198,7 +211,10 @@ describe('browser tools: inspect, index identity, coordinate bounds (Phase 1)', 
     const res = await callText('browser_click', { index: dup.index });
     expect(res).toMatch(/clicked element/);
     const heading = await mgr.pageEvalForTest<void, string>(
-      () => (globalThis.document as unknown as { getElementById(id: string): { textContent: string } }).getElementById('h').textContent,
+      () =>
+        (
+          globalThis.document as unknown as { getElementById(id: string): { textContent: string } }
+        ).getElementById('h').textContent,
     );
     expect(heading).toBe('ORIGINAL');
   }, 60000);
@@ -219,15 +235,18 @@ describe('browser tools: inspect, index identity, coordinate bounds (Phase 1)', 
     await expect(call('browser_click', { index: disabled.index })).rejects.toThrow(/disabled/);
 
     // And a non-editable target is refused by browser_type with a named reason.
-    await expect(call('browser_type', { index: listed.find((e) => e.text === 'Plain')!.index, text: 'x' })).rejects.toThrow(
-      /is not editable/,
-    );
+    await expect(
+      call('browser_type', { index: listed.find((e) => e.text === 'Plain')!.index, text: 'x' }),
+    ).rejects.toThrow(/is not editable/);
     // The text input accepts the same call shape.
     const input = listed.find((e) => e.role === 'text')!;
     const typed = await callText('browser_type', { index: input.index, text: 'café 🚀你好' });
     expect(typed).toMatch(/typed into element/);
     const value = await mgr.pageEvalForTest<void, string>(
-      () => (globalThis.document as unknown as { getElementById(id: string): { value: string } }).getElementById('q').value,
+      () =>
+        (
+          globalThis.document as unknown as { getElementById(id: string): { value: string } }
+        ).getElementById('q').value,
     );
     expect(value).toBe('café 🚀你好');
   }, 60000);
@@ -278,7 +297,9 @@ describe('browser tools: inspect, index identity, coordinate bounds (Phase 1)', 
       await expect(call('browser_click', bad)).rejects.toThrow(/outside the .* viewport/);
     }
     // The refusal must name the point and the viewport, so the caller can fix it.
-    await expect(call('browser_click', { x: 5000, y: 5000 })).rejects.toThrow(/5000,5000.*1280×800/);
+    await expect(call('browser_click', { x: 5000, y: 5000 })).rejects.toThrow(
+      /5000,5000.*1280×800/,
+    );
 
     const fired = await mgr.pageEvalForTest<void, number>(
       () => (globalThis as unknown as { __clicks?: unknown[] }).__clicks?.length ?? 0,
@@ -286,13 +307,13 @@ describe('browser tools: inspect, index identity, coordinate bounds (Phase 1)', 
     expect(fired).toBe(0);
 
     // An in-bounds point DOES reach the page — the guard did not break the path.
-    const box = await mgr.pageEvalForTest<void, { x: number; y: number }>(
-      () => {
-        const el = (globalThis.document as unknown as { getElementById(id: string): HTMLElement }).getElementById('bg');
-        const r = el.getBoundingClientRect();
-        return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) };
-      },
-    );
+    const box = await mgr.pageEvalForTest<void, { x: number; y: number }>(() => {
+      const el = (
+        globalThis.document as unknown as { getElementById(id: string): HTMLElement }
+      ).getElementById('bg');
+      const r = el.getBoundingClientRect();
+      return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) };
+    });
     const ok = await callText('browser_click', box);
     expect(ok).toMatch(/clicked at/);
     const after = await mgr.pageEvalForTest<void, number>(
@@ -367,9 +388,9 @@ describe('browser tools: inspect, index identity, coordinate bounds (Phase 1)', 
     // what proves the click had to wait.
     const lateExists = await mgr.pageEvalForTest(
       () =>
-        (
-          globalThis.document as unknown as { getElementById(id: string): unknown }
-        ).getElementById('late') !== null,
+        (globalThis.document as unknown as { getElementById(id: string): unknown }).getElementById(
+          'late',
+        ) !== null,
     );
     expect(lateExists).toBe(false);
     const lateAt = Date.now();

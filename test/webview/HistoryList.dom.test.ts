@@ -134,11 +134,7 @@ describe('HistoryList row actions', () => {
   it('opens one row menu at a time', () => {
     renderClosed();
     click(kebabs()[0]!);
-    expect(menuItems().map((b) => b.textContent)).toEqual([
-      'Rename',
-      'Reset approvals',
-      'Delete…',
-    ]);
+    expect(menuItems().map((b) => b.textContent)).toEqual(['Rename', 'Reset approvals', 'Delete…']);
 
     click(kebabs()[1]!);
     // Second row replaces the first rather than both standing open.
@@ -250,7 +246,9 @@ describe('HistoryList row actions', () => {
     expect(open.querySelector('.history-item-status')?.textContent).toContain('Open');
     openTab('archived');
     const archived = container.querySelector('#history-list .history-chat-item')!;
-    expect(archived.querySelector('.history-item-sender .history-row-badge')?.textContent).toBe('You');
+    expect(archived.querySelector('.history-item-sender .history-row-badge')?.textContent).toBe(
+      'You',
+    );
     expect(archived.querySelector('.history-item-title')?.textContent).toBe('hello man');
     expect(container.querySelector('.history-tab-count--archived')).not.toBeNull();
     expect(container.querySelector('.history-tab-count--chats')).not.toBeNull();
@@ -502,12 +500,15 @@ describe('sessions panel — tabs', () => {
     );
     expect(tabLabels()).toEqual(['Chats', 'Archived', 'Jobs']);
     expect(tabCounts()).toEqual(['Chats0', 'Archived4', 'Jobs1']);
-    expect(tabButton('chats').querySelector('.history-tab-count')?.className)
-      .toContain('history-tab-count--chats');
-    expect(tabButton('archived').querySelector('.history-tab-count')?.className)
-      .toContain('history-tab-count--archived');
-    expect(tabButton('jobs').querySelector('.history-tab-count')?.className)
-      .not.toMatch(/--(chats|archived|failing)/u);
+    expect(tabButton('chats').querySelector('.history-tab-count')?.className).toContain(
+      'history-tab-count--chats',
+    );
+    expect(tabButton('archived').querySelector('.history-tab-count')?.className).toContain(
+      'history-tab-count--archived',
+    );
+    expect(tabButton('jobs').querySelector('.history-tab-count')?.className).not.toMatch(
+      /--(chats|archived|failing)/u,
+    );
     expect(tabButton('chats').getAttribute('aria-selected')).toBe('true');
     expect(tabButton('archived').getAttribute('aria-selected')).toBe('false');
     // One tabpanel, not three scroll boxes: the rows you are not looking at are
@@ -961,7 +962,10 @@ describe('sessions panel — the age line keeps itself current', () => {
   const jobAgeLine = (): string => {
     const row = container.querySelector('#history-jobs-list .history-item-row');
     if (!row) return '';
-    return Array.from(row.querySelectorAll('.history-item-meta')).map((el) => el.textContent ?? '')[1] ?? '';
+    return (
+      Array.from(row.querySelectorAll('.history-item-meta')).map((el) => el.textContent ?? '')[1] ??
+      ''
+    );
   };
 
   it('draws the age against the clock as it is now when the panel reopens', () => {

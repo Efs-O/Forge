@@ -44,9 +44,7 @@ describe('the serve commands Forge runs', () => {
     // string built in one place.
     expect(
       renderTailscaleCommand('C:/Program Files/Tailscale/tailscale.exe', serveShareArgs(8798)),
-    ).toBe(
-      '"C:/Program Files/Tailscale/tailscale.exe" serve --bg --tcp 8798 tcp://127.0.0.1:8798',
-    );
+    ).toBe('"C:/Program Files/Tailscale/tailscale.exe" serve --bg --tcp 8798 tcp://127.0.0.1:8798');
     expect(renderTailscaleCommand('tailscale', serveUnshareArgs(8797))).toBe(
       'tailscale serve --tcp=8797 off',
     );
@@ -74,7 +72,9 @@ describe('what serve status --json already forwards', () => {
   });
 
   it('a port that is not a port, or not in range, is not read as a share', () => {
-    const status = parseServeStatus('{"TCP":{"abc":{"TCPForward":"127.0.0.1:1"},"99999":{"TCPForward":"x"}}}');
+    const status = parseServeStatus(
+      '{"TCP":{"abc":{"TCPForward":"127.0.0.1:1"},"99999":{"TCPForward":"x"}}}',
+    );
     expect(status.forwards.size).toBe(0);
     expect(status.otherPorts).toEqual([]);
   });

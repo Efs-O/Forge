@@ -74,21 +74,24 @@ describe('web_fetch DNS SSRF protection', () => {
     'refuses redirect to raw private address %s before asking for host approval',
     async (address) => {
       const lookup = vi.fn(async () => [{ address: '8.8.8.8', family: 4 }]);
-      const fetch = vi.fn(async () =>
-        new Response(null, {
-          status: 302,
-          headers: { location: `http://${address}/private` },
-        }),
+      const fetch = vi.fn(
+        async () =>
+          new Response(null, {
+            status: 302,
+            headers: { location: `http://${address}/private` },
+          }),
       );
       const authorizeFetchRedirect = vi.fn(async () => undefined);
       const tool = makeWebFetchTool({ lookup, fetch });
 
       await expect(
-        tool.handler(
-          { url: 'https://public.example.test/start' },
-          { conversationId: `raw-ip-${address}`, authorizeFetchRedirect } as never,
-        ),
-      ).rejects.toThrow(`redirect target rejected — Blocked: raw IP address not permitted: ${address}`);
+        tool.handler({ url: 'https://public.example.test/start' }, {
+          conversationId: `raw-ip-${address}`,
+          authorizeFetchRedirect,
+        } as never),
+      ).rejects.toThrow(
+        `redirect target rejected — Blocked: raw IP address not permitted: ${address}`,
+      );
 
       expect(authorizeFetchRedirect).not.toHaveBeenCalled();
       expect(lookup).toHaveBeenCalledExactlyOnceWith('public.example.test');
@@ -197,20 +200,24 @@ describe('web_fetch DNS SSRF protection', () => {
         }),
     );
     const tool = makeWebFetchTool({ lookup, fetch });
-    const matched = toolResultText(await tool.handler({
-      url: 'https://public.example.test/',
-      find: 'needle',
-      max_chars: 10,
-    }));
+    const matched = toolResultText(
+      await tool.handler({
+        url: 'https://public.example.test/',
+        find: 'needle',
+        max_chars: 10,
+      }),
+    );
     expect(matched).toMatch(/match offset 10/iu);
     expect(matched).toContain('total length 26');
     expect(matched).toContain('89NeedleAB');
 
-    const absent = toolResultText(await tool.handler({
-      url: 'https://public.example.test/',
-      find: 'missing',
-      max_chars: 4,
-    }));
+    const absent = toolResultText(
+      await tool.handler({
+        url: 'https://public.example.test/',
+        find: 'missing',
+        max_chars: 4,
+      }),
+    );
     expect(absent).toMatch(/no match/iu);
     expect(absent).toContain('0123');
   });

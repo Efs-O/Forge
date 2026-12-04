@@ -51,9 +51,10 @@ describe('wait tool', () => {
     vi.setSystemTime(new Date('2026-11-10T12:00:00Z'));
     const { inbox, drain, registerSource } = busWaitFixture({ unattended: false });
     try {
-      const pending = tool.handler({ seconds: 30 }, ctx(undefined, (callback) =>
-        drain.onArrived('chat', callback),
-      ));
+      const pending = tool.handler(
+        { seconds: 30 },
+        ctx(undefined, (callback) => drain.onArrived('chat', callback)),
+      );
       await vi.advanceTimersByTimeAsync(2_500);
       registerSource();
       inbox.accept('new bus message', 'claude', false, { targetConversationId: 'chat' });
@@ -68,8 +69,18 @@ describe('wait tool', () => {
 
   it.each([
     ['another conversation', { targetConversationId: 'other' }, { unattended: false }, false],
-    ['a held message before release', { targetConversationId: 'chat', hold: true }, { unattended: false }, true],
-    ['an unattended message in an attended turn', { targetConversationId: 'chat', unattended: true }, { unattended: false }, false],
+    [
+      'a held message before release',
+      { targetConversationId: 'chat', hold: true },
+      { unattended: false },
+      true,
+    ],
+    [
+      'an unattended message in an attended turn',
+      { targetConversationId: 'chat', unattended: true },
+      { unattended: false },
+      false,
+    ],
   ] as const)(
     'does not end early for %s',
     async (_case, options, runningTurn, releaseAfterWait) => {
@@ -78,9 +89,10 @@ describe('wait tool', () => {
       const { inbox, drain, accept, registerSource } = busWaitFixture(runningTurn);
       try {
         registerSource();
-        const pending = tool.handler({ seconds: 30 }, ctx(undefined, (callback) =>
-          drain.onArrived('chat', callback),
-        ));
+        const pending = tool.handler(
+          { seconds: 30 },
+          ctx(undefined, (callback) => drain.onArrived('chat', callback)),
+        );
         await vi.advanceTimersByTimeAsync(2_000);
         const accepted = accept(options);
         await vi.advanceTimersByTimeAsync(2_000);
@@ -98,9 +110,7 @@ describe('wait tool', () => {
           await Promise.resolve();
           expect(settled).toBe(false);
           await vi.advanceTimersByTimeAsync(26_000);
-          await expect(pending).resolves.toBe(
-            `Waited 30s. Local time is now ${localTimeOfDay()}.`,
-          );
+          await expect(pending).resolves.toBe(`Waited 30s. Local time is now ${localTimeOfDay()}.`);
         }
       } finally {
         inbox.dispose();
@@ -117,14 +127,17 @@ describe('wait tool', () => {
     drain.registerSource(
       'sidebar',
       async (conversationId) => ({
-        messages: sidebarInbox.drain(conversationId).map((tell) => ({ role: 'user', content: tell.text })),
+        messages: sidebarInbox
+          .drain(conversationId)
+          .map((tell) => ({ role: 'user', content: tell.text })),
       }),
       (conversationId, callback) => sidebarInbox.onAdded(conversationId, callback),
     );
     try {
-      const pending = tool.handler({ seconds: 30 }, ctx(undefined, (callback) =>
-        drain.onArrived('chat', callback),
-      ));
+      const pending = tool.handler(
+        { seconds: 30 },
+        ctx(undefined, (callback) => drain.onArrived('chat', callback)),
+      );
       await vi.advanceTimersByTimeAsync(2_000);
       sidebarInbox.add('chat', { id: 'typed-1', text: 'typed message' });
       await expect(pending).resolves.toBe(
@@ -170,14 +183,18 @@ describe('wait tool', () => {
   // own sleeps, and it cannot see a miscount from the inside.
   it('reports the wall clock so an interval can be timed against it', () => {
     expect(tool.definition.function.description).toContain('local wall-clock time');
-    expect(tool.definition.function.description).toContain(`an hour is four calls of ${MAX_WAIT_SECONDS}s`);
+    expect(tool.definition.function.description).toContain(
+      `an hour is four calls of ${MAX_WAIT_SECONDS}s`,
+    );
   });
 });
 
 function busWaitFixture(runningTurn: { unattended: boolean; jobId?: string }): {
   inbox: AgentInbox;
   drain: MidTurnTellDrain;
-  accept(options: { targetConversationId?: string; hold?: boolean; unattended?: boolean }): { id: string };
+  accept(options: { targetConversationId?: string; hold?: boolean; unattended?: boolean }): {
+    id: string;
+  };
   registerSource(): void;
 } {
   const inbox = new AgentInbox(

@@ -141,7 +141,10 @@ permissions:
   });
 
   it('refuses an approvals.clanker_new_chats that is not a real boolean', () => {
-    const { configDir, policyPath } = pair(BASE_CONFIG, 'approvals:\n  clanker_new_chats: yes please\n');
+    const { configDir, policyPath } = pair(
+      BASE_CONFIG,
+      'approvals:\n  clanker_new_chats: yes please\n',
+    );
     expect(() => loadConfig(configDir, { policyPath })).toThrow();
   });
 

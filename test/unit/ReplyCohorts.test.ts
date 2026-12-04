@@ -63,9 +63,12 @@ describe('the reply-cohort store', () => {
     const second = cohorts.create({ members, chatTitle: 'Review chat', end });
 
     expect(second.cohortId).not.toBe(first.cohortId);
-    expect(cohorts.list().map((cohort) => cohort.cohortId).sort()).toEqual(
-      [first.cohortId, second.cohortId].sort(),
-    );
+    expect(
+      cohorts
+        .list()
+        .map((cohort) => cohort.cohortId)
+        .sort(),
+    ).toEqual([first.cohortId, second.cohortId].sort());
   });
 
   it('refuses a settlement that mixes chats, sender sessions or workspaces', () => {
@@ -105,9 +108,9 @@ describe('the reply-cohort store', () => {
 
   it('refuses a settlement with no members', () => {
     const { cohorts } = store();
-    expect(() =>
-      cohorts.create({ members: [], chatTitle: 'Review chat', end }),
-    ).toThrow('at least one member');
+    expect(() => cohorts.create({ members: [], chatTitle: 'Review chat', end })).toThrow(
+      'at least one member',
+    );
   });
 
   it('refuses a snapshot whose filename is not its cohort id', () => {

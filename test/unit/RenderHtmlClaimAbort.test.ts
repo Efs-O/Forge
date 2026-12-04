@@ -34,7 +34,13 @@ vi.mock('vscode', () => ({ workspace: { workspaceFolders: undefined } }));
 
 import { CLAIM_SUFFIX, makeRenderHtmlToImageTool } from '../../src/tools/renderHtmlToImageTool';
 import { STAMP, renderFake, resetRenderFake } from '../support/renderHtmlHarness';
-import { context, makeWorkspace, removeWorkspace, rigDeps, setWorkspace } from '../support/renderHtmlRig';
+import {
+  context,
+  makeWorkspace,
+  removeWorkspace,
+  rigDeps,
+  setWorkspace,
+} from '../support/renderHtmlRig';
 
 let root: string;
 const outDir = () => path.join(root, 'generated-images');
@@ -81,7 +87,9 @@ describe('render_html_to_image name reservation', () => {
 
   it('gives the base name back when the render fails', async () => {
     renderFake.screenshotError = 'boom';
-    await expect(tool().handler({ html: '<title>Card</title>' }, context())).rejects.toThrow(/boom/);
+    await expect(tool().handler({ html: '<title>Card</title>' }, context())).rejects.toThrow(
+      /boom/,
+    );
     expect(await fs.readdir(outDir())).toEqual([]);
 
     renderFake.screenshotError = undefined;
@@ -131,7 +139,6 @@ describe('render_html_to_image name reservation', () => {
     expect(fsSync.existsSync(stale)).toBe(true);
     expect(await fs.readdir(outDir())).toEqual([`${STAMP}-card-2.png`, path.basename(stale)]);
   });
-
 });
 
 describe('render_html_to_image abort listener', () => {
@@ -159,9 +166,12 @@ describe('render_html_to_image abort listener', () => {
 
   it('detaches exactly the listener it attached after a successful render', async () => {
     const { added, removed, signal } = recordingSignal();
-    await tool().handler({ html: '<p>x</p>' }, context({
-      abortSignal: signal as unknown as AbortSignal,
-    }));
+    await tool().handler(
+      { html: '<p>x</p>' },
+      context({
+        abortSignal: signal as unknown as AbortSignal,
+      }),
+    );
     expect(added).toHaveLength(1);
     expect(removed).toEqual(added);
   });
@@ -171,9 +181,12 @@ describe('render_html_to_image abort listener', () => {
     let releaseScreenshot!: () => void;
     renderFake.screenshotGate = () => new Promise<void>((resolve) => (releaseScreenshot = resolve));
 
-    const pending = tool().handler({ html: '<p>x</p>' }, context({
-      abortSignal: signal as unknown as AbortSignal,
-    }));
+    const pending = tool().handler(
+      { html: '<p>x</p>' },
+      context({
+        abortSignal: signal as unknown as AbortSignal,
+      }),
+    );
     await vi.waitFor(() => expect(renderFake.screenshotCalls).toHaveLength(1));
     signal.fire();
     await expect(pending).rejects.toThrow(/cancelled during rendering/);

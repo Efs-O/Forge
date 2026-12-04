@@ -30,7 +30,9 @@ describe('chooseWriteEol error reporting', () => {
   });
 
   it('warns with the file path when Git discovery fails unexpectedly', async () => {
-    gitRepo.getRepo.mockRejectedValue(Object.assign(new Error('access denied'), { code: 'EACCES' }));
+    gitRepo.getRepo.mockRejectedValue(
+      Object.assign(new Error('access denied'), { code: 'EACCES' }),
+    );
     const warning = vi.spyOn(getLogger(), 'warn').mockImplementation(() => undefined);
 
     await expect(chooseWriteEol('/workspace/file.ts', undefined)).resolves.toEqual({

@@ -5,11 +5,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-(globalThis as unknown as { acquireVsCodeApi: () => { postMessage: (message: unknown) => void } })
-  .acquireVsCodeApi = () => ({ postMessage: () => undefined });
+(
+  globalThis as unknown as { acquireVsCodeApi: () => { postMessage: (message: unknown) => void } }
+).acquireVsCodeApi = () => ({ postMessage: () => undefined });
 
 const { Message } = await import('../../webview-ui/src/components/Message');
-const { displayPersistMessages } = await import('../../src/sidebar/conversation/sessionProjections');
+const { displayPersistMessages } =
+  await import('../../src/sidebar/conversation/sessionProjections');
 const { mergeSyncedMessages } = await import('../../webview-ui/src/messageOps');
 const { formatChatMessage } = await import('../../src/chat/chatMessageText');
 const React = await import('react');
@@ -38,7 +40,8 @@ describe('Message code blocks', () => {
   it('renders a copy button inside each fenced code block', () => {
     act(() => {
       root.render(
-        React.createElement(Message, { id: 'fixture-message',
+        React.createElement(Message, {
+          id: 'fixture-message',
           role: 'assistant',
           content: 'Before\n\n```powershell\nGet-ChildItem\n```\n\nAfter',
         }),
@@ -54,7 +57,8 @@ describe('Message code blocks', () => {
   it('copies only the code content and shows the copied state', async () => {
     act(() => {
       root.render(
-        React.createElement(Message, { id: 'fixture-message',
+        React.createElement(Message, {
+          id: 'fixture-message',
           role: 'assistant',
           content: '```js\nconst answer = 42;\n```',
         }),
@@ -72,13 +76,19 @@ describe('Message code blocks', () => {
 
 describe('chat message bubbles', () => {
   it('renders a matching user message as its sender badge and body only', () => {
-    const content = formatChatMessage('Codex: Meeting room A. This chat is long', '08fb1bcd', 'Please check this.');
+    const content = formatChatMessage(
+      'Codex: Meeting room A. This chat is long',
+      '08fb1bcd',
+      'Please check this.',
+    );
     act(() => {
       root.render(React.createElement(Message, { id: 'fixture-message', role: 'user', content }));
     });
 
     const bubble = container.querySelector('.msg.user.msg-chat-message');
-    expect(bubble?.querySelector('.agent-sender-badge')?.textContent).toBe('📨 From Meeting room A');
+    expect(bubble?.querySelector('.agent-sender-badge')?.textContent).toBe(
+      '📨 From Meeting room A',
+    );
     expect(bubble?.textContent).toBe('📨 From Meeting room APlease check this.');
     expect(bubble?.textContent).not.toContain('Reply with message_chat');
     expect(bubble?.textContent).not.toContain('Message from');
@@ -126,7 +136,14 @@ describe('chat message bubbles', () => {
   it('applies the chat bubble treatment to a mid-turn tell', () => {
     const content = formatChatMessage('Tell source', 'c31e', 'One update mid-turn.');
     act(() => {
-      root.render(React.createElement(Message, { id: 'fixture-message', role: 'user', content, midTurn: true }));
+      root.render(
+        React.createElement(Message, {
+          id: 'fixture-message',
+          role: 'user',
+          content,
+          midTurn: true,
+        }),
+      );
     });
 
     expect(container.querySelector('.msg.user.msg-chat-message')?.textContent).toBe(
@@ -141,7 +158,8 @@ describe('assistant answer layout', () => {
   it('renders the saved colon lead and bold label as separate paragraphs', () => {
     act(() => {
       root.render(
-        React.createElement(Message, { id: 'fixture-message',
+        React.createElement(Message, {
+          id: 'fixture-message',
           role: 'assistant',
           content: `${lead}\n**Mine:**\n- The renderer now separates the lead.`,
         }),
@@ -159,7 +177,8 @@ describe('assistant answer layout', () => {
   it('applies the same colon lead separation while the message is streaming', () => {
     act(() => {
       root.render(
-        React.createElement(Message, { id: 'fixture-message',
+        React.createElement(Message, {
+          id: 'fixture-message',
           role: 'assistant',
           streaming: true,
           content: `${lead}\n**Mine:**\n\n- The renderer now separates the lead.`,
@@ -177,7 +196,8 @@ describe('assistant answer layout', () => {
   it('keeps ordinary assistant prose and code fences in their usual rendering', () => {
     act(() => {
       root.render(
-        React.createElement(Message, { id: 'fixture-message',
+        React.createElement(Message, {
+          id: 'fixture-message',
           role: 'assistant',
           content: 'The fix is ready.\nIt handles saved messages too.\n\n```text\n**Mine:**\n```',
         }),
@@ -194,7 +214,8 @@ describe('assistant answer layout', () => {
   it('keeps consecutive list items in one Markdown list', () => {
     act(() => {
       root.render(
-        React.createElement(Message, { id: 'fixture-message',
+        React.createElement(Message, {
+          id: 'fixture-message',
           role: 'assistant',
           content: '- First item.\n- Second item',
         }),

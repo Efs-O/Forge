@@ -94,7 +94,12 @@ async function configuredMedia(): Promise<MediaConfig> {
         {
           id: 'stable_audio',
           kind: 'comfyui_sa3',
-          checkpoint: path.join(comfyRoot, 'models', 'checkpoints', 'stable_audio_3_medium.safetensors'),
+          checkpoint: path.join(
+            comfyRoot,
+            'models',
+            'checkpoints',
+            'stable_audio_3_medium.safetensors',
+          ),
           text_encoder: path.join(comfyRoot, 'models', 'text_encoders', 't5gemma.safetensors'),
           cuda_devices: [2],
         },
@@ -151,12 +156,13 @@ function toolFor(
   );
   void onStart;
   const deps: MediaToolDeps = {
-    getConfig: () => ({
-      active_model: 'primary',
-      llama_server: { binary: 'llama-server' },
-      models: [{ name: 'primary', gguf_path: '/p.gguf' }],
-      media,
-    }) as ForgeConfig,
+    getConfig: () =>
+      ({
+        active_model: 'primary',
+        llama_server: { binary: 'llama-server' },
+        models: [{ name: 'primary', gguf_path: '/p.gguf' }],
+        media,
+      }) as ForgeConfig,
     adaptersDir: path.join(root, 'resources', 'media'),
     workspaceRoot,
     lifecycle: {
@@ -238,7 +244,10 @@ describe('generate_music: the lyrics choice routes the engine', () => {
     const media = await configuredMedia();
     const starts: Started[] = [];
     const { tool } = toolFor(media, root, starts);
-    const text = (await tool.handler({ lyrics: 'none', style: 'Orchestral swell.' }, CONTEXT)) as string;
+    const text = (await tool.handler(
+      { lyrics: 'none', style: 'Orchestral swell.' },
+      CONTEXT,
+    )) as string;
     const job = await jobOf(starts, 0);
     expect(job.engine).toBe('stable_audio');
     expect(job.inputs).toBeUndefined();
@@ -253,10 +262,7 @@ describe('generate_music: the lyrics choice routes the engine', () => {
     const lyricsPath = path.join(root, 'long-style-lyrics.txt');
     await fs.writeFile(lyricsPath, 'A short lyric.', 'utf8');
     await expect(
-      tool.handler(
-        { lyrics: 'agent', lyrics_path: lyricsPath, style: longStyle },
-        CONTEXT,
-      ),
+      tool.handler({ lyrics: 'agent', lyrics_path: lyricsPath, style: longStyle }, CONTEXT),
     ).rejects.toThrow(/ACE-Step's 512-character caption limit/);
     expect(starts).toHaveLength(0);
 
@@ -320,7 +326,10 @@ describe('generate_music: the lyrics choice routes the engine', () => {
       /lyrics_path is required when lyrics is "user"/,
     );
     await expect(
-      tool.handler({ lyrics: 'none', style: 'Folk.', lyrics_path: path.join(root, 'x.txt') }, CONTEXT),
+      tool.handler(
+        { lyrics: 'none', style: 'Folk.', lyrics_path: path.join(root, 'x.txt') },
+        CONTEXT,
+      ),
     ).rejects.toThrow(/lyrics_path is refused when lyrics is "none"/);
   });
 
@@ -330,9 +339,9 @@ describe('generate_music: the lyrics choice routes the engine', () => {
     await expect(
       tool.handler({ lyrics: 'none', style: 'Folk.', replicate: true }, CONTEXT),
     ).rejects.toThrow(/style must be omitted/);
-    await expect(
-      tool.handler({ lyrics: 'none', replicate: true }, CONTEXT),
-    ).rejects.toThrow(/needs source_audio_path/);
+    await expect(tool.handler({ lyrics: 'none', replicate: true }, CONTEXT)).rejects.toThrow(
+      /needs source_audio_path/,
+    );
   });
 
   it('refuses replicate and analysis lyrics without a real analysis of an MP3', async () => {

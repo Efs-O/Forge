@@ -7,11 +7,18 @@ import {
   pendingAgentAsksFor,
   pendingAgentAsksNotice,
 } from '../../src/agentMesh/links/pendingAgentAsks';
-import { rebuildIndex, type AgentKind, type AgentLink } from '../../src/agentMesh/links/chatAgentLinks';
+import {
+  rebuildIndex,
+  type AgentKind,
+  type AgentLink,
+} from '../../src/agentMesh/links/chatAgentLinks';
 import type { CheckpointStack } from '../../src/checkpoint/CheckpointStack';
 import type { ForgeConfig } from '../../src/config/types';
 import { testConfig } from '../support/configFixture';
-import type { ConversationRuntime, SidebarRuntime } from '../../src/sidebar/conversation/sessionTypes';
+import type {
+  ConversationRuntime,
+  SidebarRuntime,
+} from '../../src/sidebar/conversation/sessionTypes';
 import { runningBackgroundExecutionsNotice } from '../../src/sidebar/backgroundExitNotice';
 
 interface PendingRun {
@@ -72,9 +79,18 @@ function link(kind: AgentKind): AgentLink {
   };
 }
 
-function setup(config: ForgeConfig = testConfig({ agent_bus: {
-  enabled: true, claude_cli: '', codex_cli: '', copilot_cli: '', copilot_model: '', antigravity_cli: '',
-} })) {
+function setup(
+  config: ForgeConfig = testConfig({
+    agent_bus: {
+      enabled: true,
+      claude_cli: '',
+      codex_cli: '',
+      copilot_cli: '',
+      copilot_model: '',
+      antigravity_cli: '',
+    },
+  }),
+) {
   const conv: ConversationRuntime = {
     id: chatId,
     title: 'Design chat',
@@ -93,7 +109,9 @@ function setup(config: ForgeConfig = testConfig({ agent_bus: {
     beginTurn: vi.fn((turnId: string) => ({ turnId })),
     commitTurn: vi.fn(),
   };
-  const deliver = vi.fn<Parameters<typeof createSidebarAgentAsk>[0]['deliver']>(async () => ({ kind: 'turn' as const }));
+  const deliver = vi.fn<Parameters<typeof createSidebarAgentAsk>[0]['deliver']>(async () => ({
+    kind: 'turn' as const,
+  }));
   const onPendingChanged = vi.fn();
   const asker = createSidebarAgentAsk({
     getConfig: () => ({ ...config, agent_links: { ...config.agent_links, open_panel: 'never' } }),
@@ -343,9 +361,16 @@ describe('ask_agent background asks', () => {
   });
 
   it('delivers a queued refusal as a reply when it never starts', async () => {
-    const config = testConfig({ agent_bus: {
-      enabled: true, claude_cli: '', codex_cli: '', copilot_cli: '', copilot_model: '', antigravity_cli: '',
-    } });
+    const config = testConfig({
+      agent_bus: {
+        enabled: true,
+        claude_cli: '',
+        codex_cli: '',
+        copilot_cli: '',
+        copilot_model: '',
+        antigravity_cli: '',
+      },
+    });
     const { asker, deliver } = setup(config);
     await asker.start(chatId, { agent: 'claude', message: 'one' });
     const firstSignal = pendingAgentAsksFor(chatId)[0]!.controller.signal;
@@ -375,13 +400,20 @@ describe('ask_agent background asks', () => {
   });
 
   it('returns a refusal as the tool result without starting anything', async () => {
-    const { asker, deliver, checkpoints } = setup(testConfig({ agent_bus: {
-      enabled: false, claude_cli: '', codex_cli: '', copilot_cli: '', copilot_model: '', antigravity_cli: '',
-    } }));
-    const text = await asker.start(chatId, { agent: 'claude', message: 'one' });
-    expect(text).toMatch(
-      /^Error: Claude could not answer: "Talk to Forge" is off on this PC/u,
+    const { asker, deliver, checkpoints } = setup(
+      testConfig({
+        agent_bus: {
+          enabled: false,
+          claude_cli: '',
+          codex_cli: '',
+          copilot_cli: '',
+          copilot_model: '',
+          antigravity_cli: '',
+        },
+      }),
     );
+    const text = await asker.start(chatId, { agent: 'claude', message: 'one' });
+    expect(text).toMatch(/^Error: Claude could not answer: "Talk to Forge" is off on this PC/u);
     await flush();
     expect(runtime.runHeadless).not.toHaveBeenCalled();
     expect(deliver).not.toHaveBeenCalled();

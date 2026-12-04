@@ -117,10 +117,16 @@ describe('manage_jobs consent', () => {
   });
 
   it('does not ask for a local model or once allowed', async () => {
-    const local = makeManageJobsTool({ store: new JobStore(root), getConfig: () => makeConfig(false) });
+    const local = makeManageJobsTool({
+      store: new JobStore(root),
+      getConfig: () => makeConfig(false),
+    });
     expect(await local.approval?.(createArgs('qwen'))).toBeUndefined();
     expect(await local.approval?.(createArgs())).toBeUndefined(); // pins active_model (qwen)
-    const allowed = makeManageJobsTool({ store: new JobStore(root), getConfig: () => makeConfig(true) });
+    const allowed = makeManageJobsTool({
+      store: new JobStore(root),
+      getConfig: () => makeConfig(true),
+    });
     expect(await allowed.approval?.(createArgs('claude-code'))).toBeUndefined();
   });
 });

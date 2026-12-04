@@ -32,16 +32,19 @@ afterEach(() => {
 const setFor = () => ownerOnlySetFor({ home, workspaceRoot: workspace });
 
 describe('a write judged by what the disk says the path is', () => {
-  it.skipIf(process.platform !== 'win32')('refuses a write through a junction into ~/.forge', () => {
-    const link = path.join(workspace, 'link');
-    fs.symlinkSync(path.join(home, '.forge'), link, 'junction');
-    expect(ownerOnlyWriteTargetFor('link/policy.yaml', setFor(), workspace)).toBeDefined();
-    const set = setFor();
-    const check = { ownerOnly: set.roots, home, platform: 'win32' as const, cwd: workspace };
-    expect(
-      classifyShellCommand("echo x >> link/policy.yaml", 'bash', check).classification,
-    ).toBe('refused');
-  });
+  it.skipIf(process.platform !== 'win32')(
+    'refuses a write through a junction into ~/.forge',
+    () => {
+      const link = path.join(workspace, 'link');
+      fs.symlinkSync(path.join(home, '.forge'), link, 'junction');
+      expect(ownerOnlyWriteTargetFor('link/policy.yaml', setFor(), workspace)).toBeDefined();
+      const set = setFor();
+      const check = { ownerOnly: set.roots, home, platform: 'win32' as const, cwd: workspace };
+      expect(classifyShellCommand('echo x >> link/policy.yaml', 'bash', check).classification).toBe(
+        'refused',
+      );
+    },
+  );
 
   it('refuses an open-area path whose real target escapes through a link', () => {
     const forge = path.join(home, '.forge');

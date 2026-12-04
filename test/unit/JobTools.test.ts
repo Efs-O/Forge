@@ -884,7 +884,7 @@ describe('manage_jobs — discuss', () => {
   it('seeds a new conversation and persists its id', async () => {
     await store.saveJob(job());
     const sent: Array<{ conversationId: string; text: string }> = [];
-    let nextId = 'conv-1';
+    const nextId = 'conv-1';
     const hostFacade = {
       restoreConversation: async () => {
         throw new Error('no such conversation');

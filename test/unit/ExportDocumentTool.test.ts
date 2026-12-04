@@ -30,7 +30,10 @@ const copy = (fixture: string, name: string) =>
 function unzipPart(bytes: Buffer, wanted: string): Buffer | undefined {
   let end = -1;
   for (let offset = bytes.length - 22; offset >= Math.max(0, bytes.length - 65_557); offset--) {
-    if (bytes.readUInt32LE(offset) === 0x06054b50) { end = offset; break; }
+    if (bytes.readUInt32LE(offset) === 0x06054b50) {
+      end = offset;
+      break;
+    }
   }
   if (end < 0) throw new Error('ZIP end record missing');
   let offset = bytes.readUInt32LE(end + 16);
@@ -107,14 +110,17 @@ describe('export_document', () => {
       clankerMode: true,
     });
     expect(result).toContain('DOCX');
-    expect(await readDocument('secret-copy.docx', fs.readFileSync(path.join(root, 'secret-copy.docx')))).toContain(
-      'local secret marker',
-    );
+    expect(
+      await readDocument('secret-copy.docx', fs.readFileSync(path.join(root, 'secret-copy.docx'))),
+    ).toContain('local secret marker');
     await expect(
-      tool.handler({ ...args, output: 'ordinary-copy.docx' }, {
-        beforeMutate: () => undefined,
-        clankerMode: false,
-      }),
+      tool.handler(
+        { ...args, output: 'ordinary-copy.docx' },
+        {
+          beforeMutate: () => undefined,
+          clankerMode: false,
+        },
+      ),
     ).rejects.toThrow('source matches secret path rule');
   });
 
@@ -175,7 +181,10 @@ describe('export_document', () => {
   });
 
   it('preserves replacement-token characters in PDF image alt text', async () => {
-    fs.writeFileSync(path.join(root, 'alts.md'), '![Costs $100](sample.png)\n\n![a$\'b](sample.png)');
+    fs.writeFileSync(
+      path.join(root, 'alts.md'),
+      "![Costs $100](sample.png)\n\n![a$'b](sample.png)",
+    );
     let printed = '';
     const printPdf = vi.fn(async (html: string) => {
       printed = html;
@@ -196,10 +205,14 @@ describe('export_document', () => {
       return Buffer.from('%PDF-test');
     });
     const result = await makeExportDocumentTool({ printPdf }).handler({
-      source: 'image.md', format: 'pdf', output: 'image.pdf',
+      source: 'image.md',
+      format: 'pdf',
+      output: 'image.pdf',
     });
     expect(printed).toContain('image omitted: large.png (too large for PDF export)');
-    expect(result).toContain('Images omitted because they were too large for PDF export: large.png');
+    expect(result).toContain(
+      'Images omitted because they were too large for PDF export: large.png',
+    );
   });
 
   // One bad link used to abort the whole export: a report with a stale
@@ -266,7 +279,9 @@ describe('export_document', () => {
     expect(guarded.refuseBeforeApproval?.({ output: '.env' })).toBe(
       tool.refuseBeforeApproval?.({ output: '.env' }),
     );
-    expect(guarded.refuseBeforeApproval?.({ output: '.env' }, { clankerMode: true })).toBeUndefined();
+    expect(
+      guarded.refuseBeforeApproval?.({ output: '.env' }, { clankerMode: true }),
+    ).toBeUndefined();
     await expect(
       tool.handler({
         source: 'sample.md',
@@ -294,14 +309,9 @@ describe('DOCX image destinations', () => {
 
   const exportDocx = async (markdown: string) => {
     const omitted: string[] = [];
-    const bytes = await markdownToDocx(
-      markdown,
-      path.join(root, 'doc.md'),
-      root,
-      [],
-      undefined,
-      { omittedImages: omitted },
-    );
+    const bytes = await markdownToDocx(markdown, path.join(root, 'doc.md'), root, [], undefined, {
+      omittedImages: omitted,
+    });
     return { bytes, omitted };
   };
   const embedded = (bytes: Buffer) => /word\/media\/[^\u0000]+\.png/.test(bytes.toString('latin1'));

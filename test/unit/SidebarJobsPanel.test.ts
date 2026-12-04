@@ -52,7 +52,8 @@ const sleep = (ms: number): Promise<void> =>
 async function waitFor(check: () => boolean, timeoutMs = 4000): Promise<void> {
   const deadline = Date.now() + timeoutMs;
   while (!check()) {
-    if (Date.now() > deadline) throw new Error('the jobs panel never pushed what the test waited for');
+    if (Date.now() > deadline)
+      throw new Error('the jobs panel never pushed what the test waited for');
     await sleep(10);
   }
 }
@@ -126,14 +127,18 @@ function makeBridge(options: { restoreError?: Error; storeOverride?: JobStore } 
 
 const snapshots = (): JobPanelMeta[][] =>
   posts
-    .filter((msg): msg is Extract<HostToWebview, { type: 'jobsSnapshot' }> => msg.type === 'jobsSnapshot')
+    .filter(
+      (msg): msg is Extract<HostToWebview, { type: 'jobsSnapshot' }> => msg.type === 'jobsSnapshot',
+    )
     .map((msg) => msg.jobs);
 const errors = (): string[] =>
   posts
     .filter((msg): msg is Extract<HostToWebview, { type: 'error' }> => msg.type === 'error')
     .map((msg) => msg.message);
 const latestOf = (id: string): JobPanelMeta | undefined =>
-  snapshots().at(-1)?.find((row) => row.id === id);
+  snapshots()
+    .at(-1)
+    ?.find((row) => row.id === id);
 
 /** A store whose first listing is deliberately slow, to make two reads overlap. */
 class SlowFirstReadStore extends JobStore {
@@ -223,9 +228,7 @@ describe('JobsPanelBridge — pushing the store to an open panel', () => {
     const bridge = makeBridge();
     bridge.openPanel(1);
     await waitFor(() => snapshots().length > 0);
-    expect(posts).toContainEqual(
-      expect.objectContaining({ type: 'jobsSnapshot', panelId: 1 }),
-    );
+    expect(posts).toContainEqual(expect.objectContaining({ type: 'jobsSnapshot', panelId: 1 }));
     expect(snapshots()[0]!.map((row) => row.id)).toEqual(['alpha', 'beta']);
   });
 

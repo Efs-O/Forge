@@ -45,7 +45,7 @@ const generalRulesTailLines = [
   '- After using task memories, save durable facts and clear completed pending notes.',
   '- Follow a refusal and its stated alternative; never route around it.',
   '- When asked to reply only, answer without tools or writes.',
-  '- For `edit_file`, use the shortest unique verbatim anchor (whitespace exact) from the newest read; later calls see earlier ones\' writes',
+  "- For `edit_file`, use the shortest unique verbatim anchor (whitespace exact) from the newest read; later calls see earlier ones' writes",
   '- Before an audit, establish its exact range and baseline; report pre-existing defects separately from new ones.',
   '- Plans need acceptance checks that name invariants and how each is validated.',
   '- For durable state, map create, delete, pause, crash, owner death and expiry.',
@@ -145,10 +145,19 @@ describe('hasDelegationTools', () => {
     expect(localOnly).not.toContain('ask_agent');
     expect(hasDelegationTools(localOnly.map(def))).toBe(true);
     // The agent bus on with nothing local: ask_agent alone is enough.
-    const busOnly = advertised(configWith({
-      agent_bus: { enabled: true, claude_cli: '', codex_cli: '', copilot_cli: '', copilot_model: '', antigravity_cli: '' },
-      models: [],
-    }));
+    const busOnly = advertised(
+      configWith({
+        agent_bus: {
+          enabled: true,
+          claude_cli: '',
+          codex_cli: '',
+          copilot_cli: '',
+          copilot_model: '',
+          antigravity_cli: '',
+        },
+        models: [],
+      }),
+    );
     expect(busOnly).toContain('ask_agent');
     expect(hasDelegationTools(busOnly.map(def))).toBe(true);
     // Neither retired name is registered any more, so no config advertises it.

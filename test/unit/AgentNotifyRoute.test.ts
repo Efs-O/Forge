@@ -43,7 +43,10 @@ function config(
   const base = testConfig();
   return {
     ...base,
-    remote: RemoteConfigSchema.parse({ enabled: remoteEnabled, telegram: { enabled: telegramEnabled } }),
+    remote: RemoteConfigSchema.parse({
+      enabled: remoteEnabled,
+      telegram: { enabled: telegramEnabled },
+    }),
     jobs: JobsConfigSchema.parse({ enabled: jobsEnabled }),
   };
 }
@@ -80,9 +83,7 @@ describe('notifyRefusal', () => {
 
   it('names jobs being off once Telegram is on', () => {
     expect(notifyRefusal(config(true, true, false))).toBe(JOBS_OFF);
-    expect(notifyRefusal({ remote: config(true, true, false).remote })).toBe(
-      JOBS_OFF,
-    );
+    expect(notifyRefusal({ remote: config(true, true, false).remote })).toBe(JOBS_OFF);
   });
 
   it('refuses nothing when a window could deliver the message', () => {
@@ -145,10 +146,12 @@ describe('handleAgentNotifyRoute', () => {
 
   it('answers the queued sentence the agent can repeat to its user', async () => {
     const notifyOwner = async (): Promise<AgentNotifyResult> => ({ kind: 'queued' });
-    await expect(handleAgentNotifyRoute('codex', { text: 'done\n' }, notifyOwner)).resolves.toEqual({
-      status: 200,
-      text: queuedText('codex'),
-    });
+    await expect(handleAgentNotifyRoute('codex', { text: 'done\n' }, notifyOwner)).resolves.toEqual(
+      {
+        status: 200,
+        text: queuedText('codex'),
+      },
+    );
   });
 
   it('answers a refusal with the reason, at 409', async () => {

@@ -165,14 +165,18 @@ function makeRegistry(
       { name: 'worker', gguf_path: '/worker.gguf' },
     ],
     ...(options.extraRoots ? { extra_file_roots: options.extraRoots } : {}),
-    ...(options.agentBus ? { agent_bus: {
-      enabled: true,
-      claude_cli: 'claude',
-      codex_cli: 'codex',
-      copilot_cli: 'copilot',
-      copilot_model: '',
-      antigravity_cli: 'agy',
-    } } : {}),
+    ...(options.agentBus
+      ? {
+          agent_bus: {
+            enabled: true,
+            claude_cli: 'claude',
+            codex_cli: 'codex',
+            copilot_cli: 'copilot',
+            copilot_model: '',
+            antigravity_cli: 'agy',
+          },
+        }
+      : {}),
     ...(options.remoteMedia
       ? {
           remote_media: { enabled: true },

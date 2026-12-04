@@ -48,9 +48,7 @@ describe('checkpointActions', () => {
 
     expect(await actions.undo()).toEqual([file]);
 
-    expect(conv.messages).toEqual([
-      { role: 'user', content: UNDO_NOTE, internal: true },
-    ]);
+    expect(conv.messages).toEqual([{ role: 'user', content: UNDO_NOTE, internal: true }]);
     expect(persist).toHaveBeenCalledTimes(1);
     expect(persist).toHaveBeenCalledWith(conv.id);
   });

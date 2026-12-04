@@ -5,7 +5,10 @@ import * as path from 'path';
 import * as http from 'http';
 import { randomUUID } from 'crypto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { registerBridgeSurface, type BridgeSurface } from '../../src/agentMesh/bridge/agentBridgeRegistry';
+import {
+  registerBridgeSurface,
+  type BridgeSurface,
+} from '../../src/agentMesh/bridge/agentBridgeRegistry';
 import {
   createBridgePairing,
   rootProof,
@@ -16,7 +19,10 @@ import { preflightToolCall } from '../../src/sidebar/toolDispatch/toolCallPrefli
 import { busPaths } from '../../src/agentMesh/bus/agentBus';
 import { AgentRoutes } from '../../src/backend/agentRoutes';
 import { handleAgentPeerRoute } from '../../src/backend/agentPeerRoutes';
-import { runtimeToPersisted, persistedToRuntime } from '../../src/sidebar/conversation/sessionPersistence';
+import {
+  runtimeToPersisted,
+  persistedToRuntime,
+} from '../../src/sidebar/conversation/sessionPersistence';
 import type { ConversationRuntime } from '../../src/sidebar/conversation/sessionTypes';
 import { makeAskAgentTool } from '../../src/tools/askAgentTool';
 import { makeListAgentTargetsTool } from '../../src/tools/listAgentTargetsTool';

@@ -142,7 +142,10 @@ describe('managed external residency across two windows', () => {
   // model it will load next. Answering Y from that port served X for two hours.
   it('refuses Y when the shared launcher still claims X and no entry can stop it', async () => {
     const models = config(fake.port);
-    const windowA = new ExternalModelServers(() => models, async () => undefined);
+    const windowA = new ExternalModelServers(
+      () => models,
+      async () => undefined,
+    );
     const registryA = new SharedRuntimeRegistry(root);
 
     await windowA.unload('x');

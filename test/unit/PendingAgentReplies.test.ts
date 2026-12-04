@@ -25,18 +25,27 @@ describe('pending inbound agent replies', () => {
         '/workspace',
         true,
       );
-      expect(pendingSchema.parse(JSON.parse(fs.readFileSync(
-        path.join(root, 'pending-replies', `${record.exchangeId}.json`), 'utf8',
-      ))).collect).toBe(true);
+      expect(
+        pendingSchema.parse(
+          JSON.parse(
+            fs.readFileSync(
+              path.join(root, 'pending-replies', `${record.exchangeId}.json`),
+              'utf8',
+            ),
+          ),
+        ).collect,
+      ).toBe(true);
       expect(new PendingAgentReplies(root, () => 101, 324).list()[0]?.collect).toBe(true);
-      expect(recoveryReplyRouteSchema.parse({
-        exchangeId: record.exchangeId,
-        sender,
-        conversationId: record.conversationId,
-        workspace: record.workspace,
-        createdAt: 100,
-        collect: true,
-      }).collect).toBe(true);
+      expect(
+        recoveryReplyRouteSchema.parse({
+          exchangeId: record.exchangeId,
+          sender,
+          conversationId: record.conversationId,
+          workspace: record.workspace,
+          createdAt: 100,
+          collect: true,
+        }).collect,
+      ).toBe(true);
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }

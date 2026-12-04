@@ -29,9 +29,9 @@ describe('voice server config', () => {
     });
     expect(result.success).toBe(false);
     if (!result.success) {
-      expect(result.error.issues.some((issue) => issue.path.join('.') === 'voice.server.binary')).toBe(
-        true,
-      );
+      expect(
+        result.error.issues.some((issue) => issue.path.join('.') === 'voice.server.binary'),
+      ).toBe(true);
     }
   });
 
@@ -60,9 +60,9 @@ describe('voice server config', () => {
     });
     expect(result.success).toBe(false);
     if (!result.success) {
-      expect(result.error.issues.some((issue) => issue.path.join('.') === 'voice.whisper_binary')).toBe(
-        true,
-      );
+      expect(
+        result.error.issues.some((issue) => issue.path.join('.') === 'voice.whisper_binary'),
+      ).toBe(true);
     }
   });
 });

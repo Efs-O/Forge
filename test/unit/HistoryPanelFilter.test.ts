@@ -170,13 +170,18 @@ describe("the panel's search box", () => {
     ];
     const hits = new Map([['body', { id: 'body', score: 1 }]]);
     expect(filterChatRows(chats, 'model', new Set(['body']), hits).map((row) => row.id)).toEqual([
-      'new', 'old', 'body',
+      'new',
+      'old',
+      'body',
     ]);
     expect(filterChatRows(chats, '').map((row) => row.id)).toEqual(['body', 'old', 'new']);
   });
 
   it('waits for transcript checks on exclusion queries and accepts cross-field host matches', () => {
-    const chats = [{ id: 'a', title: 'model server' }, { id: 'b', title: 'Ollama server' }];
+    const chats = [
+      { id: 'a', title: 'model server' },
+      { id: 'b', title: 'Ollama server' },
+    ];
     expect(filterChatRows(chats, 'server -ollama')).toEqual([]);
     expect(filterChatRows(chats, 'server -ollama', new Set(['a', 'b']))).toEqual([chats[0]]);
     expect(filterChatRows(chats, 'model renderer', new Set(['a']))).toEqual([chats[0]]);

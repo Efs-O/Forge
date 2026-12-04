@@ -75,7 +75,10 @@ describe('tool disclosure choices across remounts', () => {
     click('.diff-toggle');
     expect(container.querySelectorAll('.diff-line')).toHaveLength(1);
 
-    const items: ActivityGroupItem[] = [{ kind: 'step', step: first }, { kind: 'step', step: edit('b') }];
+    const items: ActivityGroupItem[] = [
+      { kind: 'step', step: first },
+      { kind: 'step', step: edit('b') },
+    ];
     show(React.createElement(ActivityGroup, { items, live: true }));
     const rows = container.querySelectorAll('.activity-row-header');
     expect(rows[0]?.getAttribute('aria-expanded')).toBe('true');
@@ -107,7 +110,9 @@ describe('tool disclosure choices across remounts', () => {
       { kind: 'step', step: completed('second') },
     ];
     show(React.createElement(ActivityGroup, { items, live: true }));
-    expect(container.querySelector('.activity-group-toggle')?.getAttribute('aria-expanded')).toBe('false');
+    expect(container.querySelector('.activity-group-toggle')?.getAttribute('aria-expanded')).toBe(
+      'false',
+    );
     click('.activity-group-toggle');
     expect(container.querySelectorAll('.activity-group-body > .activity-row')).toHaveLength(2);
     expect(container.querySelector('.activity-run')).toBeNull();

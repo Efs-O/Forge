@@ -1,7 +1,11 @@
 import * as net from 'net';
 import { readFileSync } from 'fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { parseLlamaPrometheus, parseLlamaSlots, readLlamaStats } from '../../src/monitor/llamaServerStats';
+import {
+  parseLlamaPrometheus,
+  parseLlamaSlots,
+  readLlamaStats,
+} from '../../src/monitor/llamaServerStats';
 import { readStrataMetrics } from '../../src/monitor/strataStats';
 import { ForgeConfigSchema } from '../../src/config/schema';
 import { ModelConfigSchema } from '../../src/config/modelSchema';
@@ -55,7 +59,10 @@ describe('Monitor readers', () => {
     const document = {
       engine: { model: 'm', max_context: 8192 },
       live: { state: 'idle', tok_s: null },
-      requests: [{ time: 1, finish: 'stop' }, { time: 2, finish: 'stop' }],
+      requests: [
+        { time: 1, finish: 'stop' },
+        { time: 2, finish: 'stop' },
+      ],
       requests_kept: 2,
       hardware: { gpu_util: 12 },
       history: { tok_s: [1, 2] },
@@ -65,7 +72,12 @@ describe('Monitor readers', () => {
       async () => new Response(JSON.stringify(document), { status: 200 }),
     ) as unknown as typeof fetch;
     await expect(
-      readStrataMetrics('http://127.0.0.1:8091/v1', 'secret', new AbortController().signal, fetchImpl),
+      readStrataMetrics(
+        'http://127.0.0.1:8091/v1',
+        'secret',
+        new AbortController().signal,
+        fetchImpl,
+      ),
     ).resolves.toEqual(document);
     expect(fetchImpl).toHaveBeenCalledWith('http://127.0.0.1:8091/metrics?requests=all', {
       signal: expect.any(AbortSignal),

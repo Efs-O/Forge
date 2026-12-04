@@ -11,8 +11,10 @@ import {
 import { renderBusStatus } from '../../src/agentMesh/bus/busStatusView';
 import type { AgentProgressEvent } from '../../src/sidebar/turn/AgentProgress';
 
-const event = (kind: AgentProgressEvent['kind'], extra: Record<string, unknown> = {}): AgentProgressEvent =>
-  ({ conversationId: 'c', kind, ...extra }) as AgentProgressEvent;
+const event = (
+  kind: AgentProgressEvent['kind'],
+  extra: Record<string, unknown> = {},
+): AgentProgressEvent => ({ conversationId: 'c', kind, ...extra }) as AgentProgressEvent;
 
 describe('reduceTurn', () => {
   it('folds tools, narration, warnings and end into an immutable snapshot', () => {
@@ -21,21 +23,39 @@ describe('reduceTurn', () => {
     const c = reduceTurn(b, event('tool', { toolName: 'write_file' }), 30);
     const d = reduceTurn(c, event('notice', { text: 'careful', severity: 'warning' }), 40);
     const ended = reduceTurn(d, event('end', { outcome: 'ok' }), 50);
-    expect(ended).toMatchObject({ state: 'ended', toolCalls: 2, lastTool: 'write_file', lastNarration: 'checking files', warnings: ['careful'], endedOutcome: 'ok' });
+    expect(ended).toMatchObject({
+      state: 'ended',
+      toolCalls: 2,
+      lastTool: 'write_file',
+      lastNarration: 'checking files',
+      warnings: ['careful'],
+      endedOutcome: 'ok',
+    });
     expect(a).toMatchObject({ state: 'running', toolCalls: 1, lastEventAt: 10 });
   });
 
   it('starts a fresh turn after end', () => {
     const ended = reduceTurn(undefined, event('end', { outcome: 'ok' }), 10);
-    expect(reduceTurn(ended, event('status', { text: 'working' }), 20)).toMatchObject({ state: 'running', startedAt: 20, toolCalls: 0, warnings: [] });
+    expect(reduceTurn(ended, event('status', { text: 'working' }), 20)).toMatchObject({
+      state: 'running',
+      startedAt: 20,
+      toolCalls: 0,
+      warnings: [],
+    });
   });
 
   it('never stores commentary text', () => {
-    expect(JSON.stringify(reduceTurn(undefined, event('commentary', { text: 'SECRET' }), 10))).not.toContain('SECRET');
+    expect(
+      JSON.stringify(reduceTurn(undefined, event('commentary', { text: 'SECRET' }), 10)),
+    ).not.toContain('SECRET');
   });
 
   it('clips narration to one line and the configured cap', () => {
-    const result = reduceTurn(undefined, event('narration', { text: `${'x'.repeat(600)}\nmore` }), 10);
+    const result = reduceTurn(
+      undefined,
+      event('narration', { text: `${'x'.repeat(600)}\nmore` }),
+      10,
+    );
     expect(result.lastNarration).toHaveLength(MAX_NARRATION_CHARS);
     expect(result.lastNarration).not.toContain('\n');
   });
@@ -61,12 +81,19 @@ describe('reduceTurn', () => {
 
   it('keeps the previous narration when the new one is blank', () => {
     const said = reduceTurn(undefined, event('narration', { text: 'reading the plan' }), 10);
-    expect(reduceTurn(said, event('narration', { text: ' \n\t ' }), 20).lastNarration).toBe('reading the plan');
+    expect(reduceTurn(said, event('narration', { text: ' \n\t ' }), 20).lastNarration).toBe(
+      'reading the plan',
+    );
   });
 
   it('keeps only the latest four warnings in order', () => {
     let result = reduceTurn(undefined, event('status', { text: 'start' }), 0);
-    for (let i = 0; i < 6; i++) result = reduceTurn(result, event('notice', { text: `warning ${i}`, severity: 'warning' }), i + 1);
+    for (let i = 0; i < 6; i++)
+      result = reduceTurn(
+        result,
+        event('notice', { text: `warning ${i}`, severity: 'warning' }),
+        i + 1,
+      );
     expect(MAX_WARNINGS).toBe(4);
     expect(result.warnings).toEqual(['warning 2', 'warning 3', 'warning 4', 'warning 5']);
   });
@@ -177,7 +204,8 @@ describe('BusTurnWatch', () => {
     expect(watch.attach(source)).toBe(true);
     expect(watch.attach(source)).toBe(true);
     expect(subscriptions).toBe(1);
-    for (let i = 0; i < MAX_WATCHED + 1; i++) listener?.({ conversationId: `c${i}`, kind: 'status', text: 'working' });
+    for (let i = 0; i < MAX_WATCHED + 1; i++)
+      listener?.({ conversationId: `c${i}`, kind: 'status', text: 'working' });
     expect(watch.snapshot('c0')).toBeUndefined();
     expect(watch.snapshot(`c${MAX_WATCHED}`)).toBeDefined();
     watch.dispose();

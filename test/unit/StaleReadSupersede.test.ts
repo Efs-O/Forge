@@ -7,7 +7,11 @@ function read(id: string, path: string): ChatMessage {
     role: 'assistant',
     content: null,
     tool_calls: [
-      { id, type: 'function', function: { name: 'read_file', arguments: JSON.stringify({ path }) } },
+      {
+        id,
+        type: 'function',
+        function: { name: 'read_file', arguments: JSON.stringify({ path }) },
+      },
     ],
   };
 }

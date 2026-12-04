@@ -52,7 +52,11 @@ describe('buildModelManagerState', () => {
   }
 
   it('assembles size, quant/family, active/loaded, and dead-entry flags', async () => {
-    const state = await buildModelManagerState(baseConfig(), configPath, (name) => name === 'gemma-local');
+    const state = await buildModelManagerState(
+      baseConfig(),
+      configPath,
+      (name) => name === 'gemma-local',
+    );
 
     const live = state.models.find((m) => m.name === 'gemma-local')!;
     expect(live.sizeBytes).toBe(1024 + 256);

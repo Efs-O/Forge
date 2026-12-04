@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createTestToolRegistry } from '../support/testToolRegistry';
-import { ConversationTabs, type ConversationTabsDeps } from '../../src/sidebar/conversation/ConversationTabs';
+import {
+  ConversationTabs,
+  type ConversationTabsDeps,
+} from '../../src/sidebar/conversation/ConversationTabs';
 import type { ForgeConfig } from '../../src/config/types';
 import type { SidebarRuntime } from '../../src/sidebar/conversation/sessionTypes';
 import {
@@ -42,12 +45,14 @@ function initialSidebar(ids: string[], messages = true): SidebarRuntime {
   };
 }
 
-function harness(options: {
-  ids?: string[];
-  messages?: boolean;
-  blocked?: (id: string) => boolean;
-  history?: SidebarRuntime['history'];
-} = {}) {
+function harness(
+  options: {
+    ids?: string[];
+    messages?: boolean;
+    blocked?: (id: string) => boolean;
+    history?: SidebarRuntime['history'];
+  } = {},
+) {
   let state = initialSidebar(options.ids ?? ['tab0', 'tab1'], options.messages ?? true);
   state.history = options.history ?? [];
   const setSidebar = vi.fn((next: SidebarRuntime) => {
@@ -121,7 +126,9 @@ describe('ConversationTabs leaving the active chat', () => {
     expect(created).toBeDefined();
     expect(h.getState().history).toEqual([]);
     expect(h.getState().conversations.map((chat) => chat.id)).toContain('tab0');
-    expect(h.getState().conversations.find((chat) => chat.id === 'tab0')?.retention_activity_at).toBe(11);
+    expect(
+      h.getState().conversations.find((chat) => chat.id === 'tab0')?.retention_activity_at,
+    ).toBe(11);
     expect(h.getState().activeConversationId).toBe(created?.id);
     expect(created?.clanker).toBe(false);
   });
@@ -134,8 +141,12 @@ describe('ConversationTabs leaving the active chat', () => {
     expect(h.getState().history).toEqual([]);
     expect(h.getState().conversations.map((chat) => chat.id)).toEqual(['tab0', 'tab1']);
     expect(h.getState().activeConversationId).toBe('tab1');
-    expect(h.getState().conversations.find((chat) => chat.id === 'tab0')?.retention_activity_at).toBe(11);
-    expect(h.getState().conversations.find((chat) => chat.id === 'tab1')?.retention_activity_at).toBe(12);
+    expect(
+      h.getState().conversations.find((chat) => chat.id === 'tab0')?.retention_activity_at,
+    ).toBe(11);
+    expect(
+      h.getState().conversations.find((chat) => chat.id === 'tab1')?.retention_activity_at,
+    ).toBe(12);
     expect(h.refreshUi).toHaveBeenCalledWith({ pointerOnly: true });
   });
 
@@ -149,7 +160,9 @@ describe('ConversationTabs leaving the active chat', () => {
     expect(restored?.id).toBe('restored');
     expect(h.getState().history.map((chat) => chat.id)).not.toContain('tab0');
     expect(h.getState().conversations.map((chat) => chat.id)).toContain('tab0');
-    expect(h.getState().conversations.find((chat) => chat.id === 'tab0')?.retention_activity_at).toBe(11);
+    expect(
+      h.getState().conversations.find((chat) => chat.id === 'tab0')?.retention_activity_at,
+    ).toBe(11);
     expect(h.getState().history.map((chat) => chat.id)).not.toContain('restored');
     expect(h.getState().activeConversationId).toBe('restored');
   });
@@ -198,7 +211,9 @@ describe('ConversationTabs leaving the active chat', () => {
 
   it('does not expose an activation-time startup sweep', () => {
     const h = harness({ ids: ['tab0', 'tab1', 'tab2'] });
-    expect((h.tabs as unknown as { sweepIdleConversations?: () => void }).sweepIdleConversations).toBeUndefined();
+    expect(
+      (h.tabs as unknown as { sweepIdleConversations?: () => void }).sweepIdleConversations,
+    ).toBeUndefined();
     expect(h.getState().conversations.map((chat) => chat.id)).toEqual(['tab0', 'tab1', 'tab2']);
   });
 

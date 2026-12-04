@@ -25,7 +25,10 @@ vi.mock('fs', async (importOriginal) => {
   const actual = await importOriginal<typeof import('fs')>();
   return {
     ...actual,
-    realpathSync: Object.assign(vi.fn((target: string) => target), { native: realpathNative }),
+    realpathSync: Object.assign(
+      vi.fn((target: string) => target),
+      { native: realpathNative },
+    ),
   };
 });
 

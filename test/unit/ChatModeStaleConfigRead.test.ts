@@ -130,11 +130,11 @@ describe('/chatMode when the config changed after the first read', () => {
     const parsed = YAML.parse(fs.readFileSync(file, 'utf8')) as {
       models: Array<{ name?: string; start_command?: string[] }>;
     };
-    expect(
-      parsed.models.find((model) => model.name === 'strata')?.start_command?.[3],
-    ).toBe('multi');
-    expect(
-      parsed.models.find((model) => model.name === 'strata-b')?.start_command?.[3],
-    ).toBe('solo');
+    expect(parsed.models.find((model) => model.name === 'strata')?.start_command?.[3]).toBe(
+      'multi',
+    );
+    expect(parsed.models.find((model) => model.name === 'strata-b')?.start_command?.[3]).toBe(
+      'solo',
+    );
   });
 });

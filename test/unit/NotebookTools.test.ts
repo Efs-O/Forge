@@ -97,11 +97,17 @@ describe('notebook tools', () => {
   it.each(['read_notebook', 'edit_notebook_cell'] as const)(
     '%s names the exact VS Code failure when a valid .ipynb cannot be opened',
     async (tool) => {
-      vscodeMocks.openNotebookDocument.mockRejectedValue(new Error('Assertion Failed: Argument is undefined or null.'));
-      const handler = tool === 'read_notebook' ? makeReadNotebookTool().handler : makeEditNotebookCellTool().handler;
-      const args = tool === 'read_notebook'
-        ? { path: 'notes.ipynb' }
-        : { path: 'notes.ipynb', cell_index: 0, source: 'new source' };
+      vscodeMocks.openNotebookDocument.mockRejectedValue(
+        new Error('Assertion Failed: Argument is undefined or null.'),
+      );
+      const handler =
+        tool === 'read_notebook'
+          ? makeReadNotebookTool().handler
+          : makeEditNotebookCellTool().handler;
+      const args =
+        tool === 'read_notebook'
+          ? { path: 'notes.ipynb' }
+          : { path: 'notes.ipynb', cell_index: 0, source: 'new source' };
 
       const message = await handler(args).then(
         () => '',

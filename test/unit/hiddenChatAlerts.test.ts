@@ -149,15 +149,13 @@ describe('HiddenChatAlerts', () => {
     const warn = vi.spyOn(vscode.window, 'showWarningMessage').mockResolvedValue(undefined);
     state.setActive('background');
     state.setFocused(false);
-    state
-      .approval()
-      .waitingForOwner?.({
-        id: 'gate-1',
-        toolName: 'shell',
-        detail: 'rm -rf the build folder',
-        dangerous: true,
-        conversationId: 'background',
-      });
+    state.approval().waitingForOwner?.({
+      id: 'gate-1',
+      toolName: 'shell',
+      detail: 'rm -rf the build folder',
+      dangerous: true,
+      conversationId: 'background',
+    });
     expect(warn).toHaveBeenCalledOnce();
     state.alerts.dispose();
   });
@@ -239,15 +237,13 @@ describe('HiddenChatAlerts', () => {
     warn.mockResolvedValue('Show');
     const toast = vi.spyOn(vscode.window, 'showInformationMessage').mockResolvedValue(undefined);
     const command = vi.spyOn(vscode.commands, 'executeCommand').mockResolvedValue(undefined);
-    state
-      .approval()
-      .waitingForOwner?.({
-        id: 'gate-1',
-        toolName: 'shell',
-        detail: 'Get-Content .env\nNothing but your answer settles this. Waiting for you.',
-        dangerous: true,
-        conversationId: 'background',
-      });
+    state.approval().waitingForOwner?.({
+      id: 'gate-1',
+      toolName: 'shell',
+      detail: 'Get-Content .env\nNothing but your answer settles this. Waiting for you.',
+      dangerous: true,
+      conversationId: 'background',
+    });
     expect(warn).toHaveBeenCalledWith(
       'Forge chat "Fix the lease" needs your approval: shell Get-Content .env',
       'Show',
@@ -263,15 +259,13 @@ describe('HiddenChatAlerts', () => {
     const state = fixture();
     const warn = vi.spyOn(vscode.window, 'showWarningMessage').mockResolvedValue(undefined);
     state.setActive('background');
-    state
-      .approval()
-      .waitingForOwner?.({
-        id: 'gate-1',
-        toolName: 'shell',
-        detail: 'Get-Content .env',
-        dangerous: true,
-        conversationId: 'background',
-      });
+    state.approval().waitingForOwner?.({
+      id: 'gate-1',
+      toolName: 'shell',
+      detail: 'Get-Content .env',
+      dangerous: true,
+      conversationId: 'background',
+    });
     expect(warn).not.toHaveBeenCalled();
     state.alerts.dispose();
   });

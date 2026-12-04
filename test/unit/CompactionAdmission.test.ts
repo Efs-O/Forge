@@ -13,9 +13,15 @@ vi.mock('../../src/sidebar/conversation/SessionLogger', () => ({
 }));
 
 import { SendPipeline, type SendPipelineDeps } from '../../src/sidebar/SendPipeline';
-import { ContextBudgetPublisher, type AdmissionDecision } from '../../src/sidebar/ContextBudgetPublisher';
+import {
+  ContextBudgetPublisher,
+  type AdmissionDecision,
+} from '../../src/sidebar/ContextBudgetPublisher';
 import type { ForgeConfig } from '../../src/config/types';
-import type { ConversationRuntime, SidebarRuntime } from '../../src/sidebar/conversation/sessionTypes';
+import type {
+  ConversationRuntime,
+  SidebarRuntime,
+} from '../../src/sidebar/conversation/sessionTypes';
 import { RequestChainLifecycle } from '../../src/sidebar/RequestChainLifecycle';
 import { MidTurnInbox } from '../../src/agent/MidTurnInbox';
 
@@ -150,13 +156,16 @@ describe('ContextBudgetPublisher.evaluateAtAdmission', () => {
         throw new Error('boom');
       },
     ],
-  ])('blocks over threshold when compaction %s, once, with an actionable reason', async (_n, run) => {
-    const h = publisher(90_000, true, run);
-    const decision = await h.p.evaluateAtAdmission(h.c);
-    expect(decision.kind).toBe('blocked');
-    if (decision.kind === 'blocked') expect(decision.reason).toMatch(/\/compact/u);
-    expect(h.admissionCompact).toHaveBeenCalledTimes(1);
-  });
+  ])(
+    'blocks over threshold when compaction %s, once, with an actionable reason',
+    async (_n, run) => {
+      const h = publisher(90_000, true, run);
+      const decision = await h.p.evaluateAtAdmission(h.c);
+      expect(decision.kind).toBe('blocked');
+      if (decision.kind === 'blocked') expect(decision.reason).toMatch(/\/compact/u);
+      expect(h.admissionCompact).toHaveBeenCalledTimes(1);
+    },
+  );
 
   it('allows the turn below the threshold or when auto-compact is off', async () => {
     const low = publisher(10_000, true);

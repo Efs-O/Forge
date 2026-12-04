@@ -29,7 +29,11 @@ describe('RemoteHelpBridge', () => {
           method: String(url).split('/').at(-1)!,
           body: JSON.parse(String(init?.body)) as Record<string, unknown>,
         });
-        return { ok: true, status: 200, json: async () => ({ ok: true, result: { message_id: 42 } }) } as Response;
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({ ok: true, result: { message_id: 42 } }),
+        } as Response;
       }) as typeof fetch,
     });
 
@@ -37,7 +41,9 @@ describe('RemoteHelpBridge', () => {
 
     const body = calls[0]?.body;
     const button = (
-      body?.reply_markup as { inline_keyboard: Array<Array<{ text: string; callback_data: string }>> }
+      body?.reply_markup as {
+        inline_keyboard: Array<Array<{ text: string; callback_data: string }>>;
+      }
     ).inline_keyboard[0]?.[0];
     expect(body).toMatchObject({ parse_mode: 'HTML' });
     expect(button?.text).toBe('✕ Close');
@@ -53,7 +59,7 @@ describe('RemoteHelpBridge', () => {
       receivedAt: 2,
       action: 'close',
       helpToken: 'x',
-        messageId: '42',
+      messageId: '42',
     });
     expect(result).toEqual({ kind: 'handled' });
     expect(calls.at(-1)).toEqual({

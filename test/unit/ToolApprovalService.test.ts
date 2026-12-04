@@ -41,7 +41,10 @@ describe('ToolApprovalService', () => {
   afterEach(() => vi.useRealTimers());
 
   it('finds a queued card by conversation without returning another chat active card', () => {
-    const service = new ToolApprovalService(() => undefined, () => ({}) as never);
+    const service = new ToolApprovalService(
+      () => undefined,
+      () => ({}) as never,
+    );
     void service.request('delete_file', 'active A', true, 'chat-A');
     void service.request('write_file', 'queued B', true, 'chat-B');
 
@@ -61,11 +64,18 @@ describe('ToolApprovalService', () => {
     );
     const reason = 'this chat read a secret path (**/.env, from: read_file .env)';
     service.setClankerMode('conv', true);
-    const pending = service.request('web_fetch', 'GET https://a.example/', true, 'conv', undefined, {
-      gateKind: 'taintGate',
-      cardReason: reason,
-      clankerStop: true,
-    });
+    const pending = service.request(
+      'web_fetch',
+      'GET https://a.example/',
+      true,
+      'conv',
+      undefined,
+      {
+        gateKind: 'taintGate',
+        cardReason: reason,
+        clankerStop: true,
+      },
+    );
     const request = posted.find((message) => message.type === 'confirmRequest');
     expect(request).toMatchObject({ type: 'confirmRequest', cardReason: reason });
     if (request?.type !== 'confirmRequest') throw new Error('confirmation was not posted');
@@ -87,12 +97,12 @@ describe('ToolApprovalService', () => {
     });
     service.setClankerMode('conv', true);
     await expect(service.request('write_file', 'safe', false, 'conv')).resolves.toBe('approved');
-    await expect(
-      service.request('delete_file', 'recycle-bin move', false, 'conv'),
-    ).resolves.toBe('approved');
-    await expect(service.request('budget_test_tool', 'non-protected gate', true, 'conv')).resolves.toBe(
+    await expect(service.request('delete_file', 'recycle-bin move', false, 'conv')).resolves.toBe(
       'approved',
     );
+    await expect(
+      service.request('budget_test_tool', 'non-protected gate', true, 'conv'),
+    ).resolves.toBe('approved');
     expect(events.at(-1)?.answeredBy).toBe('clanker');
     expect(posted.some((message) => message.type === 'confirmRequest')).toBe(false);
 
@@ -101,8 +111,13 @@ describe('ToolApprovalService', () => {
       gateKind: 'taintGate',
     });
     const request = posted.find((message) => message.type === 'confirmRequest');
-    expect(request).toMatchObject({ type: 'confirmRequest', toolName: 'web_fetch', isDangerous: true });
-    if (request?.type !== 'confirmRequest') throw new Error('protected confirmation was not posted');
+    expect(request).toMatchObject({
+      type: 'confirmRequest',
+      toolName: 'web_fetch',
+      isDangerous: true,
+    });
+    if (request?.type !== 'confirmRequest')
+      throw new Error('protected confirmation was not posted');
     service.resolve(request.id, 'decline', 'webview');
     await expect(protectedStop).resolves.toBe('declined');
 
@@ -117,7 +132,10 @@ describe('ToolApprovalService', () => {
       (message) => posted.push(message),
       () => ({}) as never,
     );
-    const marker = unattendedConversations.mark('job-conversation', { jobId: 'j1', jobName: 'Job' });
+    const marker = unattendedConversations.mark('job-conversation', {
+      jobId: 'j1',
+      jobName: 'Job',
+    });
     try {
       service.setClankerMode('job-conversation', true);
       await expect(
@@ -135,7 +153,10 @@ describe('ToolApprovalService', () => {
   });
 
   it('tells an unattended bus turn to carry on rather than report a job RESULT', async () => {
-    const service = new ToolApprovalService(() => undefined, () => ({}) as never);
+    const service = new ToolApprovalService(
+      () => undefined,
+      () => ({}) as never,
+    );
     const marker = unattendedConversations.mark('bus-conversation');
     try {
       const denied = service.request('shell', 'rm -rf build', true, 'bus-conversation');
@@ -149,7 +170,10 @@ describe('ToolApprovalService', () => {
   });
 
   it('drops card-only instructions from unattended flagged-exit refusals', async () => {
-    const service = new ToolApprovalService(() => undefined, () => ({}) as never);
+    const service = new ToolApprovalService(
+      () => undefined,
+      () => ({}) as never,
+    );
     const marker = unattendedConversations.mark('flagged-exit-bus');
     const cardReason =
       'This chat has read outside content (a page, a search result or an MCP reply) and this call hands this message to a different chat. Approve it, or the agent will report the step as not done.';
@@ -173,15 +197,25 @@ describe('ToolApprovalService', () => {
   });
 
   it('keeps the unattended new-host fetch refusal wording', async () => {
-    const service = new ToolApprovalService(() => undefined, () => ({}) as never);
+    const service = new ToolApprovalService(
+      () => undefined,
+      () => ({}) as never,
+    );
     const marker = unattendedConversations.mark('new-host-fetch-bus');
     try {
-      const denied = service.request('web_fetch', 'GET https://example.com', false, 'new-host-fetch-bus', undefined, {
-        gateKind: 'ownerGate',
-        policyAllowPath: 'approvals.unattended_bus.allow',
-        policyApprovalKey: 'net:example.com',
-        cardReason: 'new host for this chat: example.com',
-      });
+      const denied = service.request(
+        'web_fetch',
+        'GET https://example.com',
+        false,
+        'new-host-fetch-bus',
+        undefined,
+        {
+          gateKind: 'ownerGate',
+          policyAllowPath: 'approvals.unattended_bus.allow',
+          policyApprovalKey: 'net:example.com',
+          cardReason: 'new host for this chat: example.com',
+        },
+      );
       const message = await denied.catch((error: Error) => error.message);
       expect(message).toBe(
         'unattended: approval key denied by policy: "web_fetch". Add net:example.com to approvals.unattended_bus.allow in ~/.forge/policy.yaml. new host for this chat: example.com. Nobody is present to approve it, so do not retry it. Continue with safe steps or report the step as not done.',
@@ -196,13 +230,23 @@ describe('ToolApprovalService', () => {
       'This chat has read outside content (a page, a search result or an MCP reply) and this call hands this message to a different chat. Approve it, or the agent will report the step as not done.';
     for (const clanker of [false, true]) {
       const posted: HostToWebview[] = [];
-      const service = new ToolApprovalService((message) => posted.push(message), () => ({}) as never);
+      const service = new ToolApprovalService(
+        (message) => posted.push(message),
+        () => ({}) as never,
+      );
       if (clanker) service.setClankerMode('flagged-exit-card', true);
-      const pending = service.request('message_chat', 'send', false, 'flagged-exit-card', undefined, {
-        gateKind: 'taintGate',
-        clankerStop: clanker,
-        cardReason,
-      });
+      const pending = service.request(
+        'message_chat',
+        'send',
+        false,
+        'flagged-exit-card',
+        undefined,
+        {
+          gateKind: 'taintGate',
+          clankerStop: clanker,
+          cardReason,
+        },
+      );
       const request = posted.find((message) => message.type === 'confirmRequest');
       if (request?.type !== 'confirmRequest') throw new Error('confirmation was not posted');
       expect(request.cardReason).toBe(cardReason);
@@ -231,10 +275,12 @@ describe('ToolApprovalService', () => {
 
       const attended = service.request('edit_file', 'config.yaml', false, 'attended-conversation');
       const request = posted.find(
-        (message) => message.type === 'confirmRequest' && message.conversationId === 'attended-conversation',
+        (message) =>
+          message.type === 'confirmRequest' && message.conversationId === 'attended-conversation',
       );
       expect(request).toBeDefined();
-      if (request?.type !== 'confirmRequest') throw new Error('attended confirmation was not posted');
+      if (request?.type !== 'confirmRequest')
+        throw new Error('attended confirmation was not posted');
       service.resolve(request.id, 'approve', 'webview');
       await expect(attended).resolves.toBe('approved');
     } finally {
@@ -274,8 +320,7 @@ describe('ToolApprovalService', () => {
     await expect(service.request('write_file', 'one', false, 'chat-1')).resolves.toBe('approved');
     const gated = service.request('write_file', 'two', false, 'chat-2');
     const card = posted.find(
-      (message) =>
-        message.type === 'confirmRequest' && message.conversationId === 'chat-2',
+      (message) => message.type === 'confirmRequest' && message.conversationId === 'chat-2',
     );
     if (card?.type !== 'confirmRequest')
       throw new Error('a chat that did not arm Clanker was not gated');
@@ -448,7 +493,9 @@ describe('ToolApprovalService', () => {
     );
     const pending = service.request('write_file', 'src/file.ts', true, 'conv');
     let settled = false;
-    void pending.then(() => { settled = true; });
+    void pending.then(() => {
+      settled = true;
+    });
 
     await vi.advanceTimersByTimeAsync(24 * 60 * 60_000);
 
@@ -502,14 +549,18 @@ describe('ToolApprovalService', () => {
       carried: true,
     });
     expect(
-      posted.filter((message) => message.type === 'confirmRequest' && message.conversationId === 'conv-1'),
+      posted.filter(
+        (message) => message.type === 'confirmRequest' && message.conversationId === 'conv-1',
+      ),
     ).toHaveLength(1);
     const other = service.request('write_file', 'other chat', true, 'conv-2');
     expect(service.pending()?.conversationId).toBe('conv-2');
     service.beginTurn('conv-1');
     const nextTurn = service.request('write_file', 'next turn', true, 'conv-1');
     let nextTurnSettled = false;
-    void nextTurn.then(() => { nextTurnSettled = true; });
+    void nextTurn.then(() => {
+      nextTurnSettled = true;
+    });
     expect(nextTurnSettled).toBe(false);
 
     const active = posted.find(
@@ -542,7 +593,8 @@ describe('ToolApprovalService', () => {
         .filter((message) => message.type === 'confirmRequest')
         .filter((message) => message.conversationId === conversationId)
         .at(-1);
-      if (card?.type !== 'confirmRequest') throw new Error(`no card was posted for ${conversationId}`);
+      if (card?.type !== 'confirmRequest')
+        throw new Error(`no card was posted for ${conversationId}`);
       return card;
     };
 
@@ -579,7 +631,12 @@ describe('ToolApprovalService', () => {
 
   it('clears a conversation timeout latch when that conversation is disposed', async () => {
     vi.useFakeTimers();
-    const service = new ToolApprovalService(() => undefined, () => ({}) as never, undefined, () => 1);
+    const service = new ToolApprovalService(
+      () => undefined,
+      () => ({}) as never,
+      undefined,
+      () => 1,
+    );
     service.addSink({ requested: vi.fn(), resolved: vi.fn() });
     const first = service.request('write_file', 'first', true, 'conv');
     await vi.advanceTimersByTimeAsync(60_000);
@@ -684,16 +741,14 @@ describe('ToolApprovalService', () => {
 
   it('reports the owner wait through the grant box, measured from when the card was shown', async () => {
     vi.useFakeTimers();
-    const service = new ToolApprovalService(() => undefined, () => ({}) as never);
-    const grant: ApprovalGrantRecord = {};
-    const pending = service.request(
-      'web_fetch',
-      'https://example.com',
-      false,
-      'conv',
-      undefined,
-      { grant },
+    const service = new ToolApprovalService(
+      () => undefined,
+      () => ({}) as never,
     );
+    const grant: ApprovalGrantRecord = {};
+    const pending = service.request('web_fetch', 'https://example.com', false, 'conv', undefined, {
+      grant,
+    });
     const card = service.pending();
     if (!card) throw new Error('approval card was not shown');
     await vi.advanceTimersByTimeAsync(5_000);

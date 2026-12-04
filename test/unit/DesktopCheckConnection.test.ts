@@ -142,7 +142,8 @@ function laptopConfig(starterUrl: string, relayUrl: string, sharedPort: number):
  *  reported at all — the two ways a laptop can be pointed at a model it cannot
  *  get, which the plan's "a named model fails to ensure" has to cover. */
 function withRefusals(config: ForgeConfig): ForgeConfig {
-  const starter = (config.models[0] as { remote_start: { starter: string[] } }).remote_start.starter;
+  const starter = (config.models[0] as { remote_start: { starter: string[] } }).remote_start
+    .starter;
   return {
     ...config,
     models: [
@@ -243,8 +244,7 @@ describe('Forge: Check connection', () => {
       // Two addresses, so `RemoteStarterRoute`'s probe really runs: the first is
       // a port nothing answers on, and the last is never probed but dialled for
       // real — the rule that keeps away mode from paying for one round trip twice.
-      getConfig: () =>
-        withStarters(config, [`http://127.0.0.1:${dead}`, starterUrl]),
+      getConfig: () => withStarters(config, [`http://127.0.0.1:${dead}`, starterUrl]),
       runTailscale: fakeTailscale(async () => statusJson({ peers: [] })),
       fetchImpl: fetch,
       relayPort: relay.port,
@@ -261,8 +261,12 @@ describe('Forge: Check connection', () => {
     expect(message).toMatch(
       new RegExp(`Model traffic for this laptop arrives on port ${desktop.starterPort}`),
     );
-    expect(message).toMatch(new RegExp(`the earlier address did not answer|http://127\\.0\\.0\\.1:${dead}`));
-    expect(message).toMatch(/Cloud relay: .* answered — cloud_relay is on there and allows 1 model/);
+    expect(message).toMatch(
+      new RegExp(`the earlier address did not answer|http://127\\.0\\.0\\.1:${dead}`),
+    );
+    expect(message).toMatch(
+      /Cloud relay: .* answered — cloud_relay is on there and allows 1 model/,
+    );
     // The media line is read from the same relay, and a desktop whose server
     // answers every path with its model list is reported as what it is: a desktop
     // this laptop cannot ask to render. Not the broken link — this laptop never
@@ -298,18 +302,16 @@ describe('Forge: Check connection', () => {
     const relayUrl = 'http://100.64.0.10:8797';
     const deps: DesktopCheckDeps = {
       getConfig: () => laptopConfig(starterUrl, relayUrl, 8798),
-      runTailscale: fakeTailscale(
-        async () =>
-          statusJson({
-            peers: [
-              { name: 'desktop.example-tailnet.ts.net.', ips: ['100.64.0.10'], online: true },
-            ],
-          }),
+      runTailscale: fakeTailscale(async () =>
+        statusJson({
+          peers: [{ name: 'desktop.example-tailnet.ts.net.', ips: ['100.64.0.10'], online: true }],
+        }),
       ),
       fetchImpl: fakeFetch(
         {
           [`${starterUrl}/models`]: starterRows,
-          [`${relayUrl}/v1/models`]: () => json({ object: 'list', data: [{ id: 'grok-code-fast' }] }),
+          [`${relayUrl}/v1/models`]: () =>
+            json({ object: 'list', data: [{ id: 'grok-code-fast' }] }),
         },
         asked,
       ),
@@ -347,18 +349,16 @@ describe('Forge: Check connection', () => {
           ...laptopConfig(starterUrl, relayUrl, 8798),
           remote_media: { enabled: true },
         }) as never,
-      runTailscale: fakeTailscale(
-        async () =>
-          statusJson({
-            peers: [
-              { name: 'desktop.example-tailnet.ts.net.', ips: ['100.64.0.10'], online: true },
-            ],
-          }),
+      runTailscale: fakeTailscale(async () =>
+        statusJson({
+          peers: [{ name: 'desktop.example-tailnet.ts.net.', ips: ['100.64.0.10'], online: true }],
+        }),
       ),
       fetchImpl: fakeFetch(
         {
           [`${starterUrl}/models`]: starterRows,
-          [`${relayUrl}/v1/models`]: () => json({ object: 'list', data: [{ id: 'grok-code-fast' }] }),
+          [`${relayUrl}/v1/models`]: () =>
+            json({ object: 'list', data: [{ id: 'grok-code-fast' }] }),
           [`${relayUrl}/v1/media/capabilities`]: () => json(caps),
         },
         asked,
@@ -381,19 +381,17 @@ describe('Forge: Check connection', () => {
           ...laptopConfig(starterUrl, relayUrl, 8798),
           remote_media: { enabled: true },
         }) as never,
-      runTailscale: fakeTailscale(
-        async () =>
-          statusJson({
-            peers: [
-              { name: 'desktop.example-tailnet.ts.net.', ips: ['100.64.0.10'], online: true },
-            ],
-          }),
+      runTailscale: fakeTailscale(async () =>
+        statusJson({
+          peers: [{ name: 'desktop.example-tailnet.ts.net.', ips: ['100.64.0.10'], online: true }],
+        }),
       ),
       // The relay answers its model list and nothing else: an older desktop.
       fetchImpl: fakeFetch(
         {
           [`${starterUrl}/models`]: starterRows,
-          [`${relayUrl}/v1/models`]: () => json({ object: 'list', data: [{ id: 'grok-code-fast' }] }),
+          [`${relayUrl}/v1/models`]: () =>
+            json({ object: 'list', data: [{ id: 'grok-code-fast' }] }),
         },
         asked,
       ),
@@ -408,8 +406,7 @@ describe('Forge: Check connection', () => {
   it('Tailscale not running here is the first broken link, and nothing is dialled after it', async () => {
     const asked: string[] = [];
     const deps: DesktopCheckDeps = {
-      getConfig: () =>
-        laptopConfig('http://100.64.0.10:8798', 'http://100.64.0.10:8797', 8798),
+      getConfig: () => laptopConfig('http://100.64.0.10:8798', 'http://100.64.0.10:8797', 8798),
       runTailscale: fakeTailscale(async () => {
         throw new Error('the Tailscale daemon did not answer');
       }),
@@ -426,8 +423,7 @@ describe('Forge: Check connection', () => {
   it('a signed-out Tailscale is reported as broken, not as running', async () => {
     const asked: string[] = [];
     const deps: DesktopCheckDeps = {
-      getConfig: () =>
-        laptopConfig('http://100.64.0.10:8798', 'http://100.64.0.10:8797', 8798),
+      getConfig: () => laptopConfig('http://100.64.0.10:8798', 'http://100.64.0.10:8797', 8798),
       runTailscale: fakeTailscale(async () => statusJson({ state: 'LoginRequired' })),
       fetchImpl: fakeFetch({}, asked),
     };
@@ -474,20 +470,18 @@ describe('Forge: Check connection', () => {
   it('a desktop that is offline in Tailscale is named, and the walk does not probe it', async () => {
     const asked: string[] = [];
     const deps: DesktopCheckDeps = {
-      getConfig: () =>
-        laptopConfig('http://100.64.0.10:8798', 'http://100.64.0.10:8797', 8798),
-      runTailscale: fakeTailscale(
-        async () =>
-          statusJson({
-            peers: [
-              { name: 'laptop.example-tailnet.ts.net.', ips: ['100.64.0.21'], online: true },
-              {
-                name: 'desktop.example-tailnet.ts.net.',
-                ips: ['100.64.0.10'],
-                online: false,
-              },
-            ],
-          }),
+      getConfig: () => laptopConfig('http://100.64.0.10:8798', 'http://100.64.0.10:8797', 8798),
+      runTailscale: fakeTailscale(async () =>
+        statusJson({
+          peers: [
+            { name: 'laptop.example-tailnet.ts.net.', ips: ['100.64.0.21'], online: true },
+            {
+              name: 'desktop.example-tailnet.ts.net.',
+              ips: ['100.64.0.10'],
+              online: false,
+            },
+          ],
+        }),
       ),
       fetchImpl: fakeFetch({}, asked),
     };
@@ -502,9 +496,8 @@ describe('Forge: Check connection', () => {
     const asked: string[] = [];
     const deps: DesktopCheckDeps = {
       getConfig: () => laptopConfig('http://100.99.99.99:8798', 'http://100.99.99.99:8797', 8798),
-      runTailscale: fakeTailscale(
-        async () =>
-          statusJson({ peers: [{ name: 'laptop', ips: ['100.64.0.21'], online: true }] }),
+      runTailscale: fakeTailscale(async () =>
+        statusJson({ peers: [{ name: 'laptop', ips: ['100.64.0.21'], online: true }] }),
       ),
       fetchImpl: fakeFetch({}, asked),
     };
@@ -533,8 +526,12 @@ describe('Forge: Check connection', () => {
     expect(message).toMatch(/Desktop model starter not reachable at any configured address/);
     expect(message).toMatch(new RegExp(`http://127\\.0\\.0\\.1:${deadA} \\(`));
     expect(message).toMatch(new RegExp(`http://127\\.0\\.0\\.1:${deadB} \\(`));
-    expect(message).toMatch(/is a Forge window open on the desktop with model_starter\.enabled: true\?/);
-    expect(message).toMatch(/Open a Forge window on the desktop and run Forge: Share this computer/);
+    expect(message).toMatch(
+      /is a Forge window open on the desktop with model_starter\.enabled: true\?/,
+    );
+    expect(message).toMatch(
+      /Open a Forge window on the desktop and run Forge: Share this computer/,
+    );
   });
 
   it('a silent relay is the first broken link for cloud models only, and the walk goes on', async () => {
@@ -621,8 +618,7 @@ describe('Forge: Check connection', () => {
     const context = { subscriptions: [] as Array<{ dispose(): void }> };
     let inFlight = 0;
     registerDesktopCheckConnectionCommands(context as never, {
-      getConfig: () =>
-        laptopConfig('http://100.64.0.10:8798', 'http://100.64.0.10:8797', 8798),
+      getConfig: () => laptopConfig('http://100.64.0.10:8798', 'http://100.64.0.10:8797', 8798),
       runTailscale: (_args: string[], signal?: AbortSignal) =>
         new Promise<string>((resolve, reject) => {
           inFlight += 1;
@@ -677,18 +673,15 @@ describe('Forge: Check connection', () => {
     const context = { subscriptions: [] as Array<{ dispose(): void }> };
     registerDesktopCheckConnectionCommands(context as never, {
       getConfig: () => laptopConfig('http://100.64.0.10:8798', 'http://100.64.0.10:8797', 8798),
-      runTailscale: fakeTailscale(
-        async () =>
-          statusJson({
-            peers: [
-              { name: 'desktop.example-tailnet.ts.net.', ips: ['100.64.0.10'], online: true },
-            ],
-          }),
+      runTailscale: fakeTailscale(async () =>
+        statusJson({
+          peers: [{ name: 'desktop.example-tailnet.ts.net.', ips: ['100.64.0.10'], online: true }],
+        }),
       ),
       // The starter answers at once, so the walk reaches the relay; the relay
       // holds the connection open until somebody aborts it, which is what a real
       // request does when the window closes before its answer.
-      fetchImpl: ((async (input: RequestInfo | URL, init?: RequestInit) => {
+      fetchImpl: (async (input: RequestInfo | URL, init?: RequestInit) => {
         const url =
           typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
         asked.push(url);
@@ -702,7 +695,7 @@ describe('Forge: Check connection', () => {
           if (init?.signal?.aborted) fail();
           else init?.signal?.addEventListener('abort', fail);
         });
-      }) as unknown as typeof fetch),
+      }) as unknown as typeof fetch,
     });
     const running = ui.handlers[DESKTOP_CHECK_COMMAND]!();
     await new Promise((resolve) => setTimeout(resolve, 10));
@@ -744,8 +737,11 @@ describe('Forge: Check connection', () => {
    *  in the walk goes red, because what a refresh needs is the starter link — and
    *  the inventory travels with the callback, so the refresh does not dial twice. */
   it('hands the validated starter inventory to the desktop refresh when a later link fails', async () => {
-    const snapshots: Array<{ answeredStarter: string; rows: unknown[]; sharedPort: number | null }> =
-      [];
+    const snapshots: Array<{
+      answeredStarter: string;
+      rows: unknown[];
+      sharedPort: number | null;
+    }> = [];
     const starterUrl = 'http://127.0.0.1:59011';
     const config = laptopConfig(starterUrl, 'http://127.0.0.1:59012', 8798);
     const deps: DesktopCheckDeps = {

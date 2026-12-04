@@ -26,8 +26,9 @@ describe('remote.unlock_backlog_max', () => {
 
   it('maps the live config value into RemoteControllerOptions', () => {
     expect(buildRemoteControllerOptions(config({}), deps).unlockBacklogMax).toBe(5);
-    expect(buildRemoteControllerOptions(config({ unlock_backlog_max: 17 }), deps).unlockBacklogMax)
-      .toBe(17);
+    expect(
+      buildRemoteControllerOptions(config({ unlock_backlog_max: 17 }), deps).unlockBacklogMax,
+    ).toBe(17);
   });
 
   it('carries project-scoped approval policy lines to remote /approvals', () => {

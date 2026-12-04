@@ -1,7 +1,12 @@
 import * as http from 'http';
 import * as net from 'net';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createTailnetListener, hostAllowed, isJsonContentType, originRefused } from '../../src/backend/TailnetListener';
+import {
+  createTailnetListener,
+  hostAllowed,
+  isJsonContentType,
+  originRefused,
+} from '../../src/backend/TailnetListener';
 
 const log = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
 
@@ -63,8 +68,12 @@ describe('TailnetListener', () => {
         req.on('error', reject);
         req.end(body);
       });
-    expect(await request({ host: 'desktop.tailnet', 'content-type': 'application/json' })).toBe(403);
-    expect(await request({ origin: 'https://bad.test', 'content-type': 'application/json' })).toBe(403);
+    expect(await request({ host: 'desktop.tailnet', 'content-type': 'application/json' })).toBe(
+      403,
+    );
+    expect(await request({ origin: 'https://bad.test', 'content-type': 'application/json' })).toBe(
+      403,
+    );
     expect(await request({ 'content-type': 'text/plain' })).toBe(415);
     expect(await request({ 'content-type': 'application/json' }, '{"large":1}')).toBe(413);
   });

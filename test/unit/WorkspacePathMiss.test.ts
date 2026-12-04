@@ -99,9 +99,9 @@ describe('shared missing workspace path errors', () => {
 
   it('leaves an outside-workspace error unchanged', () => {
     const outside = path.join(os.tmpdir(), 'outside.txt');
-    expect(toolErrorText('open_file', new Error(`Path resolves outside the workspace: ${outside}`))).toBe(
-      `Error: Path resolves outside the workspace: ${outside}`,
-    );
+    expect(
+      toolErrorText('open_file', new Error(`Path resolves outside the workspace: ${outside}`)),
+    ).toBe(`Error: Path resolves outside the workspace: ${outside}`);
   });
 
   it('leaves non-path errors unchanged', () => {

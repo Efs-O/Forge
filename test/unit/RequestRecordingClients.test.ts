@@ -67,19 +67,21 @@ async function readDump(conversationId: string): Promise<Record<string, unknown>
 describe('request capture in model clients', () => {
   it('dumps the exact OpenAI and Ollama fetch bodies, without headers', async () => {
     const writer = new RequestDumpWriter(root, vi.fn());
-    const dump = (conversationId: string) => (capture: RequestCapture): void => {
-      writer.enqueue(
-        {
-          conversationId,
-          request: capture.body,
-          url: capture.url,
-          model: capture.model,
-          sentAtMs: capture.sentAtMs,
-          stats: requestStatsRow(capture.stats, capture.model, capture.sentAtMs),
-        },
-        { maxBytes: 100_000, keepHours: 24 },
-      );
-    };
+    const dump =
+      (conversationId: string) =>
+      (capture: RequestCapture): void => {
+        writer.enqueue(
+          {
+            conversationId,
+            request: capture.body,
+            url: capture.url,
+            model: capture.model,
+            sentAtMs: capture.sentAtMs,
+            stats: requestStatsRow(capture.stats, capture.model, capture.sentAtMs),
+          },
+          { maxBytes: 100_000, keepHours: 24 },
+        );
+      };
 
     const request: ChatCompletionRequest = {
       model: 'model-a',
@@ -88,7 +90,11 @@ describe('request capture in model clients', () => {
       tools: [
         {
           type: 'function',
-          function: { name: 'read_file', description: 'Read a file', parameters: { type: 'object' } },
+          function: {
+            name: 'read_file',
+            description: 'Read a file',
+            parameters: { type: 'object' },
+          },
         },
       ],
       stream_options: { include_usage: true },
@@ -193,9 +199,12 @@ describe('request capture in model clients', () => {
     ];
     for (const item of outcomes) {
       const events: string[] = [];
-      const capture = vi.fn((recorded: RequestCapture) => events.push(`callback:${recorded.stats.outcome}`));
+      const capture = vi.fn((recorded: RequestCapture) =>
+        events.push(`callback:${recorded.stats.outcome}`),
+      );
       const fetchImpl = async (): Promise<Response> => {
-        if (item.kind === 'abort') throw Object.assign(new Error('aborted'), { name: 'AbortError' });
+        if (item.kind === 'abort')
+          throw Object.assign(new Error('aborted'), { name: 'AbortError' });
         if (item.kind === 'error') throw new Error('transport failed');
         return streamResponse('data: [DONE]\n\n');
       };
@@ -216,7 +225,9 @@ describe('request capture in model clients', () => {
 
   it('marks an incomplete length-finished tool call as truncated before onError', async () => {
     const events: string[] = [];
-    const capture = vi.fn((recorded: RequestCapture) => events.push(`callback:${recorded.stats.outcome}`));
+    const capture = vi.fn((recorded: RequestCapture) =>
+      events.push(`callback:${recorded.stats.outcome}`),
+    );
     await streamChatCompletion(
       'http://example.test',
       { model: 'm', messages: [], stream: true },

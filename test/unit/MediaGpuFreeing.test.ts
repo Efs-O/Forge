@@ -48,21 +48,18 @@ const neverWaits = async (): Promise<void> => undefined;
 describe('freeGpusForEngine: overlap selection', () => {
   it('unloads only the entries whose GPUs overlap the engine, and says why not for the rest', async () => {
     const calls: LifecycleCall[] = [];
-    const result = await freeGpusForEngine(
-      [2],
-      {
-        lifecycle: lifecycle(
-          [
-            { name: 'strata', gpus: [0, 1] },
-            { name: 'coder', gpus: [2] },
-          ],
-          () => false,
-          calls,
-        ),
-        wait: neverWaits,
-        log: () => {},
-      },
-    );
+    const result = await freeGpusForEngine([2], {
+      lifecycle: lifecycle(
+        [
+          { name: 'strata', gpus: [0, 1] },
+          { name: 'coder', gpus: [2] },
+        ],
+        () => false,
+        calls,
+      ),
+      wait: neverWaits,
+      log: () => {},
+    });
     expect(result.unloaded).toEqual(['coder']);
     expect(result.untouched).toEqual([
       { name: 'strata', reason: 'its GPUs do not overlap this engine' },
@@ -74,14 +71,11 @@ describe('freeGpusForEngine: overlap selection', () => {
 
   it('treats an entry that names no GPUs as wanting every card, and logs that reason', async () => {
     const logs: string[] = [];
-    const result = await freeGpusForEngine(
-      [2],
-      {
-        lifecycle: lifecycle([{ name: 'primary' }], () => false, []),
-        wait: neverWaits,
-        log: (line) => logs.push(line),
-      },
-    );
+    const result = await freeGpusForEngine([2], {
+      lifecycle: lifecycle([{ name: 'primary' }], () => false, []),
+      wait: neverWaits,
+      log: (line) => logs.push(line),
+    });
     expect(result.unloaded).toEqual(['primary']);
     expect(logs.join(' ')).toContain('names no gpus');
   });
@@ -89,23 +83,20 @@ describe('freeGpusForEngine: overlap selection', () => {
   it('waits out a busy model before unloading it, then unloads it', async () => {
     const calls: LifecycleCall[] = [];
     const waits: number[] = [];
-    const result = await freeGpusForEngine(
-      [2],
-      {
-        lifecycle: lifecycle(
-          [{ name: 'worker', gpus: [2] }],
-          // Busy for the first two polls, idle on the third.
-          (_model, call) => call < 3,
-          calls,
-        ),
-        wait: (ms) => {
-          waits.push(ms);
-          return Promise.resolve();
-        },
-        idlePollMs: 250,
-        log: () => {},
+    const result = await freeGpusForEngine([2], {
+      lifecycle: lifecycle(
+        [{ name: 'worker', gpus: [2] }],
+        // Busy for the first two polls, idle on the third.
+        (_model, call) => call < 3,
+        calls,
+      ),
+      wait: (ms) => {
+        waits.push(ms);
+        return Promise.resolve();
       },
-    );
+      idlePollMs: 250,
+      log: () => {},
+    });
     expect(waits.length).toBeGreaterThanOrEqual(2);
     const firstUnload = calls.findIndex((call) => call.kind === 'unload');
     expect(firstUnload).toBeGreaterThan(0);
@@ -116,46 +107,41 @@ describe('freeGpusForEngine: overlap selection', () => {
   it('refuses the render when a model is still busy after the wait, naming the models already unloaded', async () => {
     const calls: LifecycleCall[] = [];
     await expect(
-      freeGpusForEngine(
-        [2],
-        {
-          lifecycle: lifecycle(
-            [
-              { name: 'idle-one', gpus: [2] },
-              { name: 'busy-one', gpus: [2] },
-            ],
-            // idle-one is free; busy-one never clears.
-            (model) => model === 'busy-one',
-            calls,
-          ),
-          wait: async () => undefined,
-          idleWaitMs: 50,
-          idlePollMs: 10,
-          log: () => {},
-        },
-      ),
+      freeGpusForEngine([2], {
+        lifecycle: lifecycle(
+          [
+            { name: 'idle-one', gpus: [2] },
+            { name: 'busy-one', gpus: [2] },
+          ],
+          // idle-one is free; busy-one never clears.
+          (model) => model === 'busy-one',
+          calls,
+        ),
+        wait: async () => undefined,
+        idleWaitMs: 50,
+        idlePollMs: 10,
+        log: () => {},
+      }),
     ).rejects.toThrow(/"busy-one" is still generating after .*Already unloaded: idle-one/);
   });
 
   it('aborts the render when the unload itself fails, and never unloads a non-overlapping entry', async () => {
     const calls: LifecycleCall[] = [];
     await expect(
-      freeGpusForEngine(
-        [2],
-        {
-          lifecycle: lifecycle(
-            [
-              { name: 'strata', gpus: [0, 1] },
-              { name: 'coder', gpus: [2] },
-            ],
-            () => false,
-            calls,
-            (model) => (model === 'coder' ? 'has active holds - POST /release them first' : undefined),
-          ),
-          wait: neverWaits,
-          log: () => {},
-        },
-      ),
+      freeGpusForEngine([2], {
+        lifecycle: lifecycle(
+          [
+            { name: 'strata', gpus: [0, 1] },
+            { name: 'coder', gpus: [2] },
+          ],
+          () => false,
+          calls,
+          (model) =>
+            model === 'coder' ? 'has active holds - POST /release them first' : undefined,
+        ),
+        wait: neverWaits,
+        log: () => {},
+      }),
     ).rejects.toThrow(/Could not unload "coder".*No model was unloaded/);
     expect(calls.filter((call) => call.kind === 'unload')).toEqual([
       { kind: 'unload', model: 'coder' },
@@ -164,17 +150,14 @@ describe('freeGpusForEngine: overlap selection', () => {
 
   it('does not wait on the calling conversation\u2019s own model, and still unloads it', async () => {
     const calls: LifecycleCall[] = [];
-    const result = await freeGpusForEngine(
-      [0],
-      {
-        lifecycle: lifecycle([{ name: 'chat-model', gpus: [0] }], () => true, calls),
-        ownModelName: 'chat-model',
-        wait: () => {
-          throw new Error('the calling turn must not be waited out');
-        },
-        log: () => {},
+    const result = await freeGpusForEngine([0], {
+      lifecycle: lifecycle([{ name: 'chat-model', gpus: [0] }], () => true, calls),
+      ownModelName: 'chat-model',
+      wait: () => {
+        throw new Error('the calling turn must not be waited out');
       },
-    );
+      log: () => {},
+    });
     expect(result.unloaded).toEqual(['chat-model']);
   });
 

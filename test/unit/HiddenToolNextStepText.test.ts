@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { getBuiltinDenyList } from '../../src/tools/DenyList';
 import { describeDeletedTrackedFile } from '../../src/tools/gitTrackedStatus';
-import { ownerOnlyInstruction, ownerOnlyToolRefusal, type OwnerOnlyHit } from '../../src/tools/ownerPaths';
+import {
+  ownerOnlyInstruction,
+  ownerOnlyToolRefusal,
+  type OwnerOnlyHit,
+} from '../../src/tools/ownerPaths';
 import { formatPathMiss } from '../../src/tools/pathMissText';
 import { refuseOversize } from '../../src/tools/readFileGuards';
 import { makeEditFileTool } from '../../src/tools/editFileTool';
@@ -115,7 +119,7 @@ describe('a refusal never points at a tool the default offer hides (phase 1 task
   it('the shared path-miss refusals name a way to find the file', async () => {
     const missing = await thrownText(async () => {
       throw new Error(
-        formatPathMiss('read_file', 'src/gone.ts', new Error("ENOENT: no such file"), '/work'),
+        formatPathMiss('read_file', 'src/gone.ts', new Error('ENOENT: no such file'), '/work'),
       );
     });
     assertHasAnActableRoute(missing, 'the missing-path refusal');

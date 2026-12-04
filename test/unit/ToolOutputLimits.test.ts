@@ -31,7 +31,9 @@ describe('toolOutputLimits', () => {
       name: 'small',
       spawn: { num_ctx: 32_768, n_parallel: 4 },
     } as unknown as ModelConfig;
-    expect(toolOutputLimits(cloud, undefined, compact, 'openai')).toEqual(DEFAULT_TOOL_OUTPUT_LIMITS);
+    expect(toolOutputLimits(cloud, undefined, compact, 'openai')).toEqual(
+      DEFAULT_TOOL_OUTPUT_LIMITS,
+    );
     expect(toolOutputLimits(strata, undefined, { enabled: false }, 'openai-compatible')).toEqual(
       DEFAULT_TOOL_OUTPUT_LIMITS,
     );

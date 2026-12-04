@@ -8,7 +8,10 @@ vi.mock('child_process', () => ({ spawn: mocks.spawn }));
 
 function child(): ChildProcess {
   return Object.assign(new EventEmitter(), {
-    pid: 123, exitCode: null, signalCode: null, kill: vi.fn(() => true),
+    pid: 123,
+    exitCode: null,
+    signalCode: null,
+    kill: vi.fn(() => true),
   }) as unknown as ChildProcess;
 }
 
@@ -24,7 +27,9 @@ describe('llama process teardown', () => {
     const killer = child();
     mocks.spawn.mockReturnValue(killer);
     let complete = false;
-    const stopping = killLlamaProcess(proc).then(() => { complete = true; });
+    const stopping = killLlamaProcess(proc).then(() => {
+      complete = true;
+    });
     expect(proc.kill).not.toHaveBeenCalled();
     proc.emit('exit', 0);
     await Promise.resolve();
@@ -49,7 +54,9 @@ describe('llama process teardown', () => {
     const killer = child();
     mocks.spawn.mockReturnValue(killer);
     let complete = false;
-    const stopping = killLlamaProcess(proc).then(() => { complete = true; });
+    const stopping = killLlamaProcess(proc).then(() => {
+      complete = true;
+    });
     killer.emit('exit', 128);
     await Promise.resolve();
     expect(complete).toBe(false);

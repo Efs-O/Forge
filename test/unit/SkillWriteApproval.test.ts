@@ -104,13 +104,19 @@ function harness(options: { clanker?: boolean } = {}) {
 
   const dispatch = new ToolDispatch({
     toolRegistry: registry,
-    checkpoints: { snapshotBefore: vi.fn(), readSnapshotContent: vi.fn() } as unknown as CheckpointStack,
-    codeLens: { markPending: vi.fn(), clearPending: vi.fn() } as unknown as KeepUndoCodeLensProvider,
+    checkpoints: {
+      snapshotBefore: vi.fn(),
+      readSnapshotContent: vi.fn(),
+    } as unknown as CheckpointStack,
+    codeLens: {
+      markPending: vi.fn(),
+      clearPending: vi.fn(),
+    } as unknown as KeepUndoCodeLensProvider,
     failureTracker: {
       recordNativeParseFailure: vi.fn(),
       reset: vi.fn(),
       shouldStrip: vi.fn().mockReturnValue(false),
-      } as unknown as ToolFailureTracker,
+    } as unknown as ToolFailureTracker,
     post: (message: HostToWebview) => posted.push(message),
     requestApproval: (toolName, detail, dangerous, conversationId, signal, callOptions) =>
       service.request(toolName, detail, dangerous, conversationId, signal, callOptions),

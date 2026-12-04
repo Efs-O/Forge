@@ -26,7 +26,8 @@ describe('vision gate (B8 single source of truth)', () => {
     registry.register({
       definition: def('browser_screenshot'),
       permission: 'browser',
-      requiresVision: (name) => `Error: browser_screenshot needs a vision model; "${name}" has none.`,
+      requiresVision: (name) =>
+        `Error: browser_screenshot needs a vision model; "${name}" has none.`,
       handler: async () => 'x',
     });
     registry.register({
@@ -39,7 +40,9 @@ describe('vision gate (B8 single source of truth)', () => {
     expect([...gated].sort()).toEqual(['browser_screenshot', 'view_image']);
 
     // Advertise half: tools remain visible so their refusal can explain why.
-    const advertised = registry.definitions(new Set(['read', 'browser'])).map((d) => d.function.name);
+    const advertised = registry
+      .definitions(new Set(['read', 'browser']))
+      .map((d) => d.function.name);
     expect([...advertised].sort()).toEqual(['browser_screenshot', 'read_file', 'view_image']);
 
     // Refuse half: every gated tool is refused, naming the model.
@@ -53,13 +56,19 @@ describe('vision gate (B8 single source of truth)', () => {
     for (const name of gated) expect(refusals!.has(name)).toBe(true);
 
     // A vision model sees everything (the gate is a no-op for it).
-    const advertisedVision = registry.definitions(new Set(['read', 'browser'])).map((d) => d.function.name);
+    const advertisedVision = registry
+      .definitions(new Set(['read', 'browser']))
+      .map((d) => d.function.name);
     expect([...advertisedVision].sort()).toEqual(['browser_screenshot', 'read_file', 'view_image']);
   });
 
   it('no vision-gated tools → undefined refusals, definitions stay unchanged', () => {
     const registry = createTestToolRegistry();
-    registry.register({ definition: def('read_file'), permission: 'read', handler: async () => 'x' });
+    registry.register({
+      definition: def('read_file'),
+      permission: 'read',
+      handler: async () => 'x',
+    });
     const gated = visionGatedNames(registry);
     expect(gated.size).toBe(0);
     expect(buildVisionRefusals(registry, 'test-model')).toBeUndefined();

@@ -38,7 +38,8 @@ let root: string;
 
 beforeEach(() => {
   root = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-sd-abort-'));
-  for (const file of Object.values(SDCPP_MODEL_FIELDS)) fs.writeFileSync(path.join(root, file), 'test');
+  for (const file of Object.values(SDCPP_MODEL_FIELDS))
+    fs.writeFileSync(path.join(root, file), 'test');
 });
 
 afterEach(() => {
@@ -60,13 +61,19 @@ interface Rig {
 }
 
 function rig(
-  options: { ownerPid?: number; startNow?: number; processes?: Map<number, SdProcessIdentity> } = {},
+  options: {
+    ownerPid?: number;
+    startNow?: number;
+    processes?: Map<number, SdProcessIdentity>;
+  } = {},
 ): Rig {
   const config = localConfig();
   const ownerPid = options.ownerPid ?? 100;
   const processes =
     options.processes ??
-    new Map<number, SdProcessIdentity>([[ownerPid, { executablePath: 'Forge.exe', createdAt: ownerPid * 10 }]]);
+    new Map<number, SdProcessIdentity>([
+      [ownerPid, { executablePath: 'Forge.exe', createdAt: ownerPid * 10 }],
+    ]);
   if (!processes.has(ownerPid)) {
     processes.set(ownerPid, { executablePath: 'Forge.exe', createdAt: ownerPid * 10 });
   }

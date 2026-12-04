@@ -71,10 +71,18 @@ describe('brokenJsonArgumentMismatch', () => {
 
   it('returns undefined for a string that parses, one that is no shape, and a number', () => {
     // A valid stringified array keeps today's refusal: it really is a string.
-    expect(brokenJsonArgumentMismatch('apply_line_edits', 'operations', 'array', '[1,2]')).toBeUndefined();
-    expect(brokenJsonArgumentMismatch('apply_line_edits', 'operations', 'array', 'abc')).toBeUndefined();
-    expect(brokenJsonArgumentMismatch('apply_line_edits', 'operations', 'array', 5)).toBeUndefined();
-    expect(brokenJsonArgumentMismatch('manage_jobs', 'definition', 'object', '{"a":1}')).toBeUndefined();
+    expect(
+      brokenJsonArgumentMismatch('apply_line_edits', 'operations', 'array', '[1,2]'),
+    ).toBeUndefined();
+    expect(
+      brokenJsonArgumentMismatch('apply_line_edits', 'operations', 'array', 'abc'),
+    ).toBeUndefined();
+    expect(
+      brokenJsonArgumentMismatch('apply_line_edits', 'operations', 'array', 5),
+    ).toBeUndefined();
+    expect(
+      brokenJsonArgumentMismatch('manage_jobs', 'definition', 'object', '{"a":1}'),
+    ).toBeUndefined();
     // A field that does not expect a container is none of this function's business.
     expect(brokenJsonArgumentMismatch('read_file', 'end_line', 'integer', '[1]')).toBeUndefined();
   });

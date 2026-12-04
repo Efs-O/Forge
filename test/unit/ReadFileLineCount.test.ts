@@ -32,9 +32,16 @@ describe('read_file line count', () => {
     expect(Object.keys(parameters.properties!)).toEqual(['file_path', 'offset', 'limit', 'pages']);
     expect(parameters.required).toEqual(['file_path']);
     const properties = parameters.properties;
-    if (typeof properties !== 'object' || properties === null || !('offset' in properties) || !('limit' in properties))
+    if (
+      typeof properties !== 'object' ||
+      properties === null ||
+      !('offset' in properties) ||
+      !('limit' in properties)
+    )
       throw new Error('Expected line range properties');
-    expect(properties.offset).toMatchObject({ description: expect.stringContaining('first line number') });
+    expect(properties.offset).toMatchObject({
+      description: expect.stringContaining('first line number'),
+    });
     expect(properties.limit).toMatchObject({ description: expect.stringContaining('line count') });
   });
 
@@ -69,8 +76,8 @@ describe('read_file line count', () => {
     // chunked read; then the owner's prevention pass (10:47) made the resume shape succeed with
     // the one fact it needed — the length — instead of spending a round on a refusal.
     await expect(read({ file_path: target, offset: 4 })).resolves.toBe(
-      'read_file: the file has 3 line(s), so there is nothing to read from line 4 on. You have '
-        + 'reached the end.',
+      'read_file: the file has 3 line(s), so there is nothing to read from line 4 on. You have ' +
+        'reached the end.',
     );
   });
 

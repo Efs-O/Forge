@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import { runAddressedAutoCompact } from '../../src/sidebar/compaction/autoCompactionPolicy';
-import { MAX_CONSECUTIVE_AUTO_CONTINUES, RESUME_PROMPT } from '../../src/sidebar/compaction/CompactionService';
+import {
+  MAX_CONSECUTIVE_AUTO_CONTINUES,
+  RESUME_PROMPT,
+} from '../../src/sidebar/compaction/CompactionService';
 import type { RequestChainContext } from '../../src/sidebar/RequestChainLifecycle';
 import type { ConversationRuntime } from '../../src/sidebar/conversation/sessionTypes';
 

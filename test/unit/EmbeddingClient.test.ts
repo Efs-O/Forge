@@ -66,9 +66,9 @@ describe('EmbeddingClient token-budget batching', () => {
     // 1000 * 3 = 3000 > 2048, so each request holds at most 2 docs.
     expect(requests.length).toBeGreaterThan(1);
     for (const request of requests) {
-      expect(request.reduce((sum, text) => sum + Math.ceil(text.length / 2), 0)).toBeLessThanOrEqual(
-        2048,
-      );
+      expect(
+        request.reduce((sum, text) => sum + Math.ceil(text.length / 2), 0),
+      ).toBeLessThanOrEqual(2048);
     }
     // Every input is embedded exactly once; concatenating the request inputs
     // reproduces the original order (the stub's per-request index is local, so
@@ -183,7 +183,11 @@ describe('EmbeddingClient token-budget batching', () => {
   it('returns an empty array for no inputs without calling fetch', async () => {
     const fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);
-    const client = new EmbeddingClient(() => 'http://127.0.0.1:8091', () => 'none', () => 2048);
+    const client = new EmbeddingClient(
+      () => 'http://127.0.0.1:8091',
+      () => 'none',
+      () => 2048,
+    );
     await expect(client.embedDocuments([])).resolves.toEqual([]);
     expect(fetchMock).not.toHaveBeenCalled();
   });

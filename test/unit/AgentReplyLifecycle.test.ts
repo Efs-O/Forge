@@ -4,10 +4,7 @@ import * as path from 'path';
 import { describe, expect, it, vi } from 'vitest';
 import { readVerdictArtifact } from '../../src/agentMesh/state/verdictArtifact';
 import { deriveLatestState } from '../../src/agentMesh/state/deliveryState';
-import {
-  EXCHANGES_LOG_NAME,
-  readEvents,
-} from '../../src/agentMesh/state/exchangeLog';
+import { EXCHANGES_LOG_NAME, readEvents } from '../../src/agentMesh/state/exchangeLog';
 import {
   makeAgentReplyLifecycle,
   recordAcceptedInboundReply,
@@ -40,7 +37,9 @@ const linked: AgentLink = {
 function fixture(root: string, live: boolean) {
   const pending = new PendingAgentReplies(root, () => 10_000, 90001);
   const notices: string[] = [];
-  let recoveryReplyRoute: import('../../src/agentMesh/links/pendingAgentReplies').RecoveryReplyRoute | undefined;
+  let recoveryReplyRoute:
+    | import('../../src/agentMesh/links/pendingAgentReplies').RecoveryReplyRoute
+    | undefined;
   const sendLive = vi.fn(async (_kind, _link, _text, _signal, purpose) => {
     expect(purpose).toBe('reply');
     return { status: 'completed' as const, finalText: '' };
@@ -72,7 +71,14 @@ function fixture(root: string, live: boolean) {
     getFacade: () => facade,
     showWarning: (message) => notices.push(message),
   });
-  return { pending, lifecycle, notices, sendLive, facade, getRecoveryReplyRoute: () => recoveryReplyRoute };
+  return {
+    pending,
+    lifecycle,
+    notices,
+    sendLive,
+    facade,
+    getRecoveryReplyRoute: () => recoveryReplyRoute,
+  };
 }
 
 /** The events one exchange got, in the order they were written. */
@@ -151,9 +157,9 @@ describe('inbound agent reply lifecycle', () => {
         { kind: 'completed', finalText: 'Collected answer' },
       );
       const paths = { root, inbox: '', outbox: '', endpoint: '', script: '' };
-      expect(readVerdictArtifact(paths, record.exchangeId, sender.kind, sender.sessionId)).toContain(
-        'Collected answer',
-      );
+      expect(
+        readVerdictArtifact(paths, record.exchangeId, sender.kind, sender.sessionId),
+      ).toContain('Collected answer');
       expect(state.sendLive).not.toHaveBeenCalled();
       expect(state.notices.some((notice) => notice.includes('not seen live'))).toBe(false);
       expect(eventsFor(root, record.exchangeId).at(-1)?.detail).toContain(
@@ -174,25 +180,28 @@ describe('inbound agent reply lifecycle', () => {
   it.each([
     { kind: 'failed' as const, error: 'model failed', report: 'failed' },
     { kind: 'cancelled' as const, error: 'user stopped', report: 'failed' },
-  ])('keeps collected $kind outcome visible to exchange readers', async ({ kind, error, report }) => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), `forge-agent-reply-collected-${kind}-`));
-    try {
-      const state = fixture(root, true);
-      const record = state.pending.create(sender, 'chat-1', '/workspace', true);
-      await recordAcceptedInboundReply(root, record);
-      await state.lifecycle.onAgentTurnFinished(
-        { pendingReplyId: record.exchangeId, targetConversationId: 'chat-1', sender },
-        { kind, error },
-      );
-      const verdict = eventsFor(root, record.exchangeId).at(-1);
-      expect(verdict?.detail).toContain(kind === 'failed' ? 'turn failed (' : 'turn cancelled');
-      expect(verdict?.detail).toContain('retained for read-verdict');
-      expect(mapExchangeState(verdict?.state, true, verdict?.detail)).toBe(report);
-      expect(state.sendLive).not.toHaveBeenCalled();
-    } finally {
-      fs.rmSync(root, { recursive: true, force: true });
-    }
-  });
+  ])(
+    'keeps collected $kind outcome visible to exchange readers',
+    async ({ kind, error, report }) => {
+      const root = fs.mkdtempSync(path.join(os.tmpdir(), `forge-agent-reply-collected-${kind}-`));
+      try {
+        const state = fixture(root, true);
+        const record = state.pending.create(sender, 'chat-1', '/workspace', true);
+        await recordAcceptedInboundReply(root, record);
+        await state.lifecycle.onAgentTurnFinished(
+          { pendingReplyId: record.exchangeId, targetConversationId: 'chat-1', sender },
+          { kind, error },
+        );
+        const verdict = eventsFor(root, record.exchangeId).at(-1);
+        expect(verdict?.detail).toContain(kind === 'failed' ? 'turn failed (' : 'turn cancelled');
+        expect(verdict?.detail).toContain('retained for read-verdict');
+        expect(mapExchangeState(verdict?.state, true, verdict?.detail)).toBe(report);
+        expect(state.sendLive).not.toHaveBeenCalled();
+      } finally {
+        fs.rmSync(root, { recursive: true, force: true });
+      }
+    },
+  );
 
   it('records a message withdrawn with cancel, instead of leaving it accepted (audit F8)', async () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-agent-reply-cancelled-'));
@@ -334,7 +343,13 @@ describe('inbound agent reply lifecycle', () => {
         finalText: 'Finished plan',
       });
       expect(state.getRecoveryReplyRoute()).toBeUndefined();
-      expect(readVerdictArtifact({ root, inbox: '', outbox: '', endpoint: '', script: '' }, original.exchangeId, 'claude')).toBe('Finished plan\n');
+      expect(
+        readVerdictArtifact(
+          { root, inbox: '', outbox: '', endpoint: '', script: '' },
+          original.exchangeId,
+          'claude',
+        ),
+      ).toBe('Finished plan\n');
       expect(eventsFor(root, original.exchangeId).at(-1)).toMatchObject({
         exchangeId: original.exchangeId,
         type: 'verdict',
@@ -344,7 +359,13 @@ describe('inbound agent reply lifecycle', () => {
         kind: 'completed',
         finalText: 'A second turn',
       });
-      expect(readVerdictArtifact({ root, inbox: '', outbox: '', endpoint: '', script: '' }, original.exchangeId, 'claude')).toBe('Finished plan\n');
+      expect(
+        readVerdictArtifact(
+          { root, inbox: '', outbox: '', endpoint: '', script: '' },
+          original.exchangeId,
+          'claude',
+        ),
+      ).toBe('Finished plan\n');
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
@@ -372,9 +393,9 @@ describe('inbound agent reply lifecycle', () => {
       expect(verdict?.detail).toContain('retained for read-verdict');
       expect(mapExchangeState(verdict?.state, true, verdict?.detail)).toBe('completed');
       expect(state.sendLive).not.toHaveBeenCalled();
-      expect(fs.readFileSync(path.join(root, 'verdicts', `${record.exchangeId}.md`), 'utf8')).toContain(
-        'Recovered collected answer',
-      );
+      expect(
+        fs.readFileSync(path.join(root, 'verdicts', `${record.exchangeId}.md`), 'utf8'),
+      ).toContain('Recovered collected answer');
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
@@ -390,13 +411,18 @@ describe('inbound agent reply lifecycle', () => {
         root,
         workspaceRoot: '/workspace',
         pending: state.pending,
-        runtime: { isLive: vi.fn(async () => false), sendLive: state.sendLive } as unknown as AskAgentRuntime,
+        runtime: {
+          isLive: vi.fn(async () => false),
+          sendLive: state.sendLive,
+        } as unknown as AskAgentRuntime,
         getFacade: () => state.facade,
         isOwnerAlive: () => false,
         showWarning: (message) => state.notices.push(message),
       }).recover();
       await state.lifecycle.onConversationTurnFinished('chat-1', { kind: 'cancelled' });
-      expect(state.sendLive.mock.calls.at(-1)?.[2]).toBe('Forge (chat "Review chat") replied:\n\nForge cancelled: no final answer');
+      expect(state.sendLive.mock.calls.at(-1)?.[2]).toBe(
+        'Forge (chat "Review chat") replied:\n\nForge cancelled: no final answer',
+      );
       expect(state.getRecoveryReplyRoute()).toBeUndefined();
       expect(
         readVerdictArtifact(
@@ -419,7 +445,10 @@ describe('inbound agent reply lifecycle', () => {
         root,
         workspaceRoot: '/workspace',
         pending: expiredPending,
-        runtime: { isLive: vi.fn(async () => false), sendLive: state.sendLive } as unknown as AskAgentRuntime,
+        runtime: {
+          isLive: vi.fn(async () => false),
+          sendLive: state.sendLive,
+        } as unknown as AskAgentRuntime,
         getFacade: () => state.facade,
         showWarning: (message) => state.notices.push(message),
       });
@@ -509,10 +538,7 @@ describe('inbound agent reply lifecycle', () => {
 
   /** The state a session that never saw its answer leaves behind: the accepted
    *  row, the retained artifact, and the verdict event saying it was kept. */
-  async function retainedFor(
-    state: ReturnType<typeof fixture>,
-    root: string,
-  ): Promise<string> {
+  async function retainedFor(state: ReturnType<typeof fixture>, root: string): Promise<string> {
     const record = state.pending.create(sender, 'chat-1', '/workspace');
     await recordAcceptedInboundReply(root, record);
     await state.lifecycle.onAgentTurnFinished(
@@ -605,10 +631,7 @@ function exitWake(jobId: string, createdAt: number): ChatMessage {
  *  older fixture does not carry: the set of running job ids the lifecycle is
  *  told about through its injected check, and a transcript the test writes, so
  *  its last user message can be a job's exit wake or the owner's own turn. */
-function wakeFixture(
-  root: string,
-  options: { live?: boolean; clock?: () => number } = {},
-) {
+function wakeFixture(root: string, options: { live?: boolean; clock?: () => number } = {}) {
   const notices: string[] = [];
   const running = new Set<string>();
   let recoveryReplyRoute: RecoveryReplyRoute | undefined;
@@ -719,7 +742,8 @@ describe('the background-job reply route', () => {
       );
       const events = eventsFor(root, record.exchangeId);
       const background = events.filter(
-        (event) => event.type === 'verdict' && String(event.eventId).startsWith('background-verdict-'),
+        (event) =>
+          event.type === 'verdict' && String(event.eventId).startsWith('background-verdict-'),
       );
       expect(background).toHaveLength(1);
       expect(background[0]).toMatchObject({
@@ -813,9 +837,9 @@ describe('the background-job reply route', () => {
       expect(readVerdictArtifact(paths, record.exchangeId, 'claude')).toContain(
         'The run finished clean.',
       );
-      expect(
-        eventsFor(root, record.exchangeId).at(-1)?.detail,
-      ).toBe('background-job reply retained for read-verdict');
+      expect(eventsFor(root, record.exchangeId).at(-1)?.detail).toBe(
+        'background-job reply retained for read-verdict',
+      );
       expect(state.notices.some((notice) => notice.includes('not seen live'))).toBe(true);
       expect(state.getRoute()).toBeUndefined();
     } finally {

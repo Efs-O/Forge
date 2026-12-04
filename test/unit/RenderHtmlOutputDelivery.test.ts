@@ -85,7 +85,9 @@ afterEach(async () => {
 describe('render_html_to_image output and delivery', () => {
   it('checkpoints the output path before the write', async () => {
     const order: string[] = [];
-    const beforeMutate = vi.fn((_paths: string[]) => { order.push('beforeMutate'); });
+    const beforeMutate = vi.fn((_paths: string[]) => {
+      order.push('beforeMutate');
+    });
     const { tool } = rig();
 
     const result = await tool.handler(
@@ -153,7 +155,9 @@ describe('render_html_to_image output and delivery', () => {
   });
 
   it('uses image_generation.output_dir when configured', async () => {
-    const { tool } = rig({ config: { image_generation: { output_dir: 'art/posters', backends: [] } } });
+    const { tool } = rig({
+      config: { image_generation: { output_dir: 'art/posters', backends: [] } },
+    });
     await tool.handler({ html: '<title>Card</title>' }, context());
     expect(await fs.readdir(path.join(root, 'art', 'posters'))).toEqual([`${STAMP}-card.png`]);
   });
@@ -213,10 +217,12 @@ describe('render_html_to_image output and delivery', () => {
     const first = pngWith(640, 480, 10);
     const second = pngWith(640, 480, 999);
     const deliveries: unknown[][] = [];
-    const { tool } = rig({ deliver: async (...args: unknown[]) => {
-      deliveries.push(args);
-      return { kind: 'queued' as const, chats: 1 };
-    } });
+    const { tool } = rig({
+      deliver: async (...args: unknown[]) => {
+        deliveries.push(args);
+        return { kind: 'queued' as const, chats: 1 };
+      },
+    });
 
     renderFake.png = first;
     const r1 = await tool.handler({ html: '<title>Same</title>' }, context());
@@ -227,7 +233,12 @@ describe('render_html_to_image output and delivery', () => {
     // reads them — the whole point of the claim.
     const paths = deliveries.map((call) => {
       const payload = call[0];
-      if (typeof payload !== 'object' || payload === null || !('imagePath' in payload) || typeof payload.imagePath !== 'string') {
+      if (
+        typeof payload !== 'object' ||
+        payload === null ||
+        !('imagePath' in payload) ||
+        typeof payload.imagePath !== 'string'
+      ) {
         throw new Error('Expected an image delivery payload');
       }
       return payload.imagePath;
@@ -244,18 +255,25 @@ describe('render_html_to_image output and delivery', () => {
 
   it('delivers through the budgeted deliverFile with a render_html caption', async () => {
     const deliveries: unknown[][] = [];
-    const { tool } = rig({ deliver: async (...args: unknown[]) => {
-      deliveries.push(args);
-      return { kind: 'queued' as const, chats: 1 };
-    } });
+    const { tool } = rig({
+      deliver: async (...args: unknown[]) => {
+        deliveries.push(args);
+        return { kind: 'queued' as const, chats: 1 };
+      },
+    });
     await tool.handler({ html: '<title>Card</title>' }, context({ conversationId: 'c1' }));
     const delivered = deliveries[0]?.[0];
     if (
-      typeof delivered !== 'object' || delivered === null ||
-      !('conversationId' in delivered) || typeof delivered.conversationId !== 'string' ||
-      !('text' in delivered) || typeof delivered.text !== 'string' ||
-      !('imagePath' in delivered) || typeof delivered.imagePath !== 'string'
-    ) throw new Error('Expected a complete image delivery payload');
+      typeof delivered !== 'object' ||
+      delivered === null ||
+      !('conversationId' in delivered) ||
+      typeof delivered.conversationId !== 'string' ||
+      !('text' in delivered) ||
+      typeof delivered.text !== 'string' ||
+      !('imagePath' in delivered) ||
+      typeof delivered.imagePath !== 'string'
+    )
+      throw new Error('Expected a complete image delivery payload');
     expect(delivered.conversationId).toBe('c1');
     expect(delivered.text).toBe(`🖼 render_html: ${STAMP}-card.png`);
     expect(path.basename(delivered.imagePath)).toBe(`${STAMP}-card.png`);

@@ -118,12 +118,7 @@ describe('matchOption', () => {
   });
 
   it('counts duplicate labels so the caller can say it took the first', () => {
-    const dupes = readSelectState(
-      pageSelect([
-        { label: 'Same' },
-        { label: 'Same' },
-      ]),
-    ).options;
+    const dupes = readSelectState(pageSelect([{ label: 'Same' }, { label: 'Same' }])).options;
     const m = matchOption(dupes, 'Same');
     expect(m!.chosen.index).toBe(0);
     expect(m!.ambiguous).toBe(2);
@@ -156,10 +151,7 @@ describe('remainingActionTimeout (one budget, not two)', () => {
 
 describe('selectOptionRefusal', () => {
   const options = readSelectState(
-    pageSelect([
-      { label: 'Red', value: 'r' },
-      { label: 'Blue' },
-    ]),
+    pageSelect([{ label: 'Red', value: 'r' }, { label: 'Blue' }]),
   ).options;
 
   it('names the tool, the element, and the text that failed', () => {
@@ -193,6 +185,8 @@ describe('selectOptionRefusal', () => {
     // The read-options path refuses before Playwright is ever called, so quoting
     // `null` there would be noise.
     expect(selectOptionRefusal('4', 'x', options, null)).not.toContain('Playwright');
-    expect(selectOptionRefusal('4', 'x', options, new Error('boom'))).toContain('(Playwright: boom)');
+    expect(selectOptionRefusal('4', 'x', options, new Error('boom'))).toContain(
+      '(Playwright: boom)',
+    );
   });
 });

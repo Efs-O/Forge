@@ -190,10 +190,7 @@ describe('screenshotPath', () => {
   it('ignores other tools, failures, and results without a saved path', () => {
     expect(screenshotPath('view_image', browserScreenshot)).toBeUndefined();
     expect(
-      screenshotPath(
-        'browser_screenshot',
-        'Error: could not capture the active browser tab.',
-      ),
+      screenshotPath('browser_screenshot', 'Error: could not capture the active browser tab.'),
     ).toBeUndefined();
     expect(screenshotPath('desktop_capture', 'Desktop capture completed.')).toBeUndefined();
   });

@@ -40,7 +40,9 @@ describe('QueuedPromptRow', () => {
     expect(container.textContent).toContain('Run the tests after this task.');
     expect(container.textContent).toContain('Sends when this turn ends · 1 attachment');
     const card = container.querySelector('.queued-prompt-card');
-    expect(card?.querySelector('.msg.user.msg-queued')?.textContent).toBe('Run the tests after this task.');
+    expect(card?.querySelector('.msg.user.msg-queued')?.textContent).toBe(
+      'Run the tests after this task.',
+    );
     expect(card?.querySelector('.queued-prompt-status')?.textContent).toBe(
       'Sends when this turn ends · 1 attachment',
     );

@@ -96,7 +96,9 @@ function makePool(): IBackendPool {
   };
   return {
     canDelegate: () => ({ safe: true }),
-    acquireForDelegation: async () => { throw new Error('not used by vision history'); },
+    acquireForDelegation: async () => {
+      throw new Error('not used by vision history');
+    },
     parallelCapacity: () => 1,
     modelBaseUrl: () => null,
     isBusy: () => false,
@@ -146,7 +148,10 @@ function makeLoop(
     getConfig: () => config,
     toolRegistry,
     checkpoints,
-    codeLens: { markPending: vi.fn(), clearPending: vi.fn() } as unknown as KeepUndoCodeLensProvider,
+    codeLens: {
+      markPending: vi.fn(),
+      clearPending: vi.fn(),
+    } as unknown as KeepUndoCodeLensProvider,
     diffDecorations: {} as DiffDecorations,
     failureTracker: {
       shouldStrip: vi.fn().mockReturnValue(false),
@@ -338,7 +343,10 @@ describe('reload-dropped images', () => {
   it('says nothing when a restored conversation never had an image', async () => {
     const { posted } = await runTurn(
       makeConfig({ mmproj_path: '/models/mmproj-F16.gguf' }),
-      makeConversation([{ role: 'user', content: 'text only' }, { role: 'assistant', content: 'ok' }]),
+      makeConversation([
+        { role: 'user', content: 'text only' },
+        { role: 'assistant', content: 'ok' },
+      ]),
     );
     expect(notices(posted)).toHaveLength(0);
   });
