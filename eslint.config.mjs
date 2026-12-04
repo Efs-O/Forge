@@ -74,6 +74,36 @@ export default tseslint.config(
     },
   },
   {
+    // Audit item 2: JSON from outside the process is parsed as `unknown` and
+    // checked with a schema or a type guard. `jsonInput.ts` owns the parse.
+    files: ['src/**/*.{ts,tsx}'],
+    ignores: ['src/tools/jsonInput.ts'],
+    rules: {
+      'no-restricted-properties': [
+        'error',
+        {
+          object: 'JSON',
+          property: 'parse',
+          message:
+            'Use parseJsonValue or parseJson from src/tools/jsonInput.ts and check the unknown result',
+        },
+      ],
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector:
+            "TSAsExpression[typeAnnotation.type!='TSUnknownKeyword'] > CallExpression[callee.name=/^parseJson(Value)?$/]",
+          message: 'Check the parsed value with a schema or a type guard; do not cast it',
+        },
+        {
+          selector:
+            "TSTypeAssertion[typeAnnotation.type!='TSUnknownKeyword'] > CallExpression[callee.name=/^parseJson(Value)?$/]",
+          message: 'Check the parsed value with a schema or a type guard; do not cast it',
+        },
+      ],
+    },
+  },
+  {
     // Test files are typed by tsconfig.test.json (tsconfig.json excludes test/).
     files: ['test/**/*.{ts,tsx}'],
     languageOptions: {
