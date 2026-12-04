@@ -2,7 +2,6 @@ import { createTestToolRegistry } from '../support/testToolRegistry';
 import * as fs from 'fs';
 import * as path from 'path';
 import { describe, expect, it, vi } from 'vitest';
-import { ToolRegistry } from '../../src/tools/ToolRegistry';
 import { applyLineEditsToContent } from '../../src/tools/structuredEditTool';
 import { makeEditFileTool } from '../../src/tools/editFileTool';
 import { makeApplyLineEditsTool } from '../../src/tools/structuredEditTool';

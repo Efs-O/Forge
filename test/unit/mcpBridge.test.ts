@@ -9,7 +9,6 @@ import {
   mcpToolToRegisteredTool,
 } from '../../src/tools/mcpBridge';
 import { ExfilTaintStore } from '../../src/tools/exfilTaint';
-import { ToolRegistry } from '../../src/tools/ToolRegistry';
 import type { McpToolName } from '../../src/tools/mcpProviderContract';
 import {
   clearConversationExfilState,

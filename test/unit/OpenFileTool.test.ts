@@ -24,7 +24,6 @@ vi.mock('vscode', () => ({
 }));
 
 import { makeOpenFileTool } from '../../src/tools/uxTools';
-import { ToolRegistry } from '../../src/tools/ToolRegistry';
 
 describe('open_file', () => {
   beforeEach(() => {

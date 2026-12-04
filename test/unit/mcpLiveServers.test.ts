@@ -7,7 +7,6 @@ import { parse } from 'yaml';
 import type { McpServerConfig } from '../../src/config/types';
 import { ALL_TOOL_PERMISSIONS } from '../../src/tools/toolContract';
 import { connectMcpServers } from '../../src/tools/mcpBridge';
-import { ToolRegistry } from '../../src/tools/ToolRegistry';
 
 vi.mock('vscode', () => ({
   window: { showWarningMessage: vi.fn() },

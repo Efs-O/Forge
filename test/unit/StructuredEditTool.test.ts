@@ -8,7 +8,6 @@ import {
   makeApplyLineEditsTool,
 } from '../../src/tools/structuredEditTool';
 import { splitEditTextLines } from '../../src/tools/lineEditText';
-import { ToolRegistry } from '../../src/tools/ToolRegistry';
 
 vi.mock('vscode', () => ({
   workspace: { workspaceFolders: [{ uri: { fsPath: process.cwd() } }] },
