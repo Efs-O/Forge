@@ -5,6 +5,7 @@
 import type { ConversationRuntime } from './conversation/sessionTypes';
 import type { TurnServices } from './turn/turnServices';
 import { resolveRequestModel } from '../config/ConfigResolver';
+import { resolveConversationModel } from './turn/conversationModel';
 import { createContactWebTools } from '../tools/contactWebTools';
 import { runPromptToMarkdown } from './PromptRun';
 
@@ -50,15 +51,15 @@ export class ContactPromptGate {
     ) {
       throw new Error('Forge contact model is unavailable.');
     }
-    const activeModels = [...this.deps.streamingIds()].map(
-      (id) => this.deps.conversationLookup()?.(id)?.active_model ?? fallbackModel,
+    const streamingModels = [...this.deps.streamingIds()].map((id) =>
+      resolveConversationModel(config, id, this.deps.conversationLookup()),
     );
-    if (activeModels.some((model) => resolveRequestModel(config, model).name !== target)) {
+    if (streamingModels.some((resolved) => resolved?.name !== target)) {
       throw new Error('Forge contact model is unavailable.');
     }
     if (this.deps.ownerPromptRunCount() > 0) throw new Error('Forge contact model is unavailable.');
     const capacity = this.deps.services.pool.parallelCapacity(target);
-    const occupied = activeModels.length + this.reservations;
+    const occupied = streamingModels.length + this.reservations;
     if (occupied >= capacity) throw new Error('Forge contact model is unavailable.');
     this.reservations += 1;
     let hold;

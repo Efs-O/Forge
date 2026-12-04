@@ -1,0 +1,52 @@
+/** Which model a conversation would use right now, resolved one way for every
+ *  seam that asks. The contact-prompt slot gate and the Strata busy hint both
+ *  need "which model is this other chat on", and two answers would drift.
+ */
+import type { ForgeConfig, ModelConfig } from '../../config/types';
+import type { ConversationRuntime } from '../conversation/sessionTypes';
+import { resolveRequestModel } from '../../config/ConfigResolver';
+
+/** Resolves a conversation id to its runtime object. A seam passes a *getter*
+ *  for this, not the function itself: the lookup is wired after construction
+ *  (see `contactPrompt.ts`), so capturing it early freezes it at `null`. */
+export type ConversationLookup = (id: string) => ConversationRuntime | undefined;
+
+/**
+ * The model a conversation would use for its next request: that chat's own
+ * `active_model`, else the config's active model, flattened exactly as a
+ * request would flatten it (group and profile overlays included).
+ *
+ * Undefined when nothing names a model, or when the name does not resolve. A
+ * caller that counts chats by what they run must not count an unresolvable
+ * chat: its engine is unknown, and guessing is not evidence of load.
+ */
+export function resolveConversationModel(
+  config: ForgeConfig,
+  conversationId: string,
+  lookup: ConversationLookup | null | undefined,
+): ModelConfig | undefined {
+  const name = lookup?.(conversationId)?.active_model ?? config.active_model;
+  if (!name) return undefined;
+  try {
+    return resolveRequestModel(config, name);
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * The engine a model's requests go to, as its endpoint origin.
+ *
+ * Two chats share one engine's serving slots only when their endpoints have
+ * the same origin, so `http://127.0.0.1:8092` and `http://127.0.0.1:8092/`
+ * (and any path or query on that host and port) are one engine. Undefined
+ * when the model names no endpoint, or the endpoint cannot be parsed.
+ */
+export function modelEngineOrigin(model: ModelConfig | undefined): string | undefined {
+  if (!model?.endpoint) return undefined;
+  try {
+    return new URL(model.endpoint).origin;
+  } catch {
+    return undefined;
+  }
+}

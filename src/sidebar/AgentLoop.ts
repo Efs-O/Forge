@@ -267,6 +267,7 @@ export class AgentLoop {
       onToolsOffered: options.onToolsOffered,
       onTextToolCalls: options.onTextToolCalls,
       onRequestStats: options.onRequestStats,
+      conversationLookup: () => this.conversationLookup,
       remoteReach: options.remoteReach,
       ...(turnDeps?.listMemoryLines && { listMemoryLines: turnDeps.listMemoryLines }),
       compactMidTurn: options.compactMidTurn,

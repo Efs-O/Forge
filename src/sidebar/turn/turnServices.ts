@@ -72,6 +72,10 @@ export interface TurnServices {
   /** Emits visible progress only; reasoning has no route into this seam. */
   emitAgentProgress: (event: AgentProgressEvent) => void;
   remoteReach?: (conversationId: string) => number;
+  /** Which engine a conversation's model would use, as an endpoint origin;
+   *  undefined when that chat's model cannot be resolved. Built here so every
+   *  seam that asks the question gets one answer (see `conversationModel.ts`). */
+  engineOf?: (conversationId: string) => string | undefined;
   /** Reads the current workspace memory index for a new chat's first turn. */
   listMemoryLines?: () => readonly string[];
   /** Compacts between two rounds of a running turn; true when it did. */

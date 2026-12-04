@@ -28,6 +28,8 @@ import { makeRunModelTurn } from './turnServices';
 import type { AgentLoopTurnDependencies, TurnServices, MidTurnTellServices } from './turnServices';
 import { listMemoryLines } from '../../tools/memoryTools';
 import { runModelTurn } from './ModelTurn';
+import { resolveConversationModel, modelEngineOrigin } from './conversationModel';
+import type { ConversationLookup } from './conversationModel';
 
 /** The slice of `AgentLoop` the services assembly needs. */
 export interface TurnServicesAssembly {
@@ -56,6 +58,9 @@ export interface TurnServicesAssembly {
   onTextToolCalls?: TurnServices['onTextToolCalls'] | undefined;
   onRequestStats?: TurnServices['onRequestStats'] | undefined;
   remoteReach?: ((conversationId: string) => number) | undefined;
+  /** Getter for the conversation lookup, so a lookup wired after construction
+   *  is not frozen at `null` (see `contactPrompt.ts`). */
+  conversationLookup?: () => ConversationLookup | null;
   listMemoryLines?: () => readonly string[];
   compactMidTurn?: TurnServices['compactMidTurn'] | undefined;
   midTurnTells?: MidTurnTellServices | undefined;
@@ -120,6 +125,13 @@ export function buildTurnServices(d: TurnServicesAssembly): TurnServices {
     onRequestStats: (convId, capture) => d.onRequestStats?.(convId, capture),
     emitAgentProgress: (event) => d.emitAgentProgress(event),
     remoteReach: (conversationId) => d.remoteReach?.(conversationId) ?? 0,
+    // Which engine another chat's model would use, so the Strata busy hint
+    // counts only chats on this turn's engine. `null` when no lookup is wired,
+    // and an unresolvable chat is not evidence of load on this engine.
+    engineOf: (conversationId) =>
+      modelEngineOrigin(
+        resolveConversationModel(d.getConfig(), conversationId, d.conversationLookup?.() ?? null),
+      ),
     ...(d.listMemoryLines ? { listMemoryLines: d.listMemoryLines } : {}),
     compactMidTurn: (conv, request) => d.compactMidTurn?.(conv, request) ?? Promise.resolve(false),
     drainTells: (id) => d.midTurnTells?.drainTells(id) ?? Promise.resolve({ messages: [] }),

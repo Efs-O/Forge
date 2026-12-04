@@ -94,6 +94,11 @@ export interface ModelTurnContext {
   capabilities: (model: ModelConfig, baseUrl: string) => Promise<RuntimeModelCapabilities>;
   /** Shows a warning at most once per key, for the life of the session. */
   warnOnce: (key: string, message: string) => void;
+  /** Which engine another conversation's model would use, as an endpoint origin;
+   *  undefined when that chat's model cannot be resolved. The Strata busy hint
+   *  counts only chats that share this turn's engine. Absent: no other chat
+   *  counts as load, which is the honest answer when nothing can resolve one. */
+  engineOf?: (conversationId: string) => string | undefined;
   onContextChanged?: (convId: string) => void;
   onUsage?: (conv: ConversationRuntime, inputTokens: number, outputTokens: number) => void;
   onToolsOffered?: RequestOfferedListener;
@@ -160,7 +165,17 @@ export async function runModelTurn(
   const turnRoot = conv.workFolder ?? ctx.forgeLoader?.root;
   const turnLoader =
     conv.workFolder && turnRoot ? loadForgeInstructionsForRoot(turnRoot) : ctx.forgeLoader;
-  startStrataBusyWarning(model, conv.id, ctx.lifecycle.streamingIds(), postC, ctrl.signal);
+  // The hint needs this engine's origin to count only chats that share it;
+  // the sixth slot is the turn's own `fetch`, which only tests replace.
+  startStrataBusyWarning(
+    model,
+    conv.id,
+    ctx.lifecycle.streamingIds(),
+    postC,
+    ctrl.signal,
+    undefined,
+    ctx.engineOf,
+  );
   // A cancelled request never reports usage; its leftover estimate must not
   // carry into this turn's first request.
   ctx.streamMeter?.reset(conv.id);
