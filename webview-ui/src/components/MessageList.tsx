@@ -40,7 +40,7 @@ interface Props {
   activityView: ActivityViewMode;
   thinkingDisplay: ThinkingDisplayMode;
   /** Tool calls the model is still writing; grouped view keeps these in its live card. */
-  pendingToolCalls?: readonly PendingToolCall[];
+  pendingToolCalls?: readonly PendingToolCall[] | undefined;
 }
 
 const WARM_ROW_THRESHOLD = 10; // rows arriving at once that justify a full measure pass

@@ -120,7 +120,7 @@ function AssistantContent({
   streaming,
 }: {
   content: string;
-  streaming?: boolean;
+  streaming?: boolean | undefined;
 }): React.ReactElement {
   const renderContent = useMemo(
     () => linkifyForRender(normalizeMarkdownForRender(normalizeAssistantLead(content))),

@@ -31,7 +31,7 @@ export function ChatRowBadge({ item }: { item: ChatProvenance }): ReactElement {
 interface HistoryChatRowProps {
   item: SessionHistoryMeta;
   query?: string;
-  snippet?: string;
+  snippet?: string | undefined;
   renaming: boolean;
   menuOpen: boolean;
   onOpenMenu: (id: string | null) => void;
@@ -231,7 +231,7 @@ export function HistoryOpenRow({
 }: {
   item: SessionTabMeta;
   query?: string;
-  snippet?: string;
+  snippet?: string | undefined;
   active: boolean;
   live: 'running' | 'waiting' | 'queued' | 'open';
   onSwitch: (id: string) => void;

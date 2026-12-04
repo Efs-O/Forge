@@ -20,7 +20,7 @@ export interface ActivityGroupProps {
   /** This group holds the last message and its conversation is streaming. */
   live: boolean;
   /** Calls whose arguments are still streaming, before a transcript row exists. */
-  pendingCalls?: readonly PendingToolCall[];
+  pendingCalls?: readonly PendingToolCall[] | undefined;
   /**
    * Identity the group's open/closed choice and its gap reveals are stored
    * under, for the group whose first message is not stable: the one cut by the
@@ -29,7 +29,7 @@ export interface ActivityGroupProps {
    * back under an id that was never chosen, and the group closes itself.
    * Defaults to the first message's id.
    */
-  disclosureId?: string;
+  disclosureId?: string | undefined;
 }
 
 const Chevron = ({ expanded }: { expanded: boolean }): React.ReactElement => (

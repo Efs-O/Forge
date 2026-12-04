@@ -14,7 +14,11 @@ const RESIDENCY_TITLE: Record<ModelResidency, string> = {
  * models hold no VRAM here, and a "cold" dot on one would imply a load cost
  * that does not exist.
  */
-function ResidencyDot({ residency }: { residency?: ModelResidency }): React.ReactElement | null {
+function ResidencyDot({
+  residency,
+}: {
+  residency?: ModelResidency | undefined;
+}): React.ReactElement | null {
   if (!residency) return null;
   return (
     <span
@@ -28,7 +32,7 @@ function ResidencyDot({ residency }: { residency?: ModelResidency }): React.Reac
 
 const ROLE_SUFFIXES = ['-coding', '-vision', '-worker'] as const;
 
-function ProfileName({ profile }: { profile?: string }): React.ReactElement | null {
+function ProfileName({ profile }: { profile?: string | undefined }): React.ReactElement | null {
   return profile ? <span className="ms-profile">@{profile}</span> : null;
 }
 

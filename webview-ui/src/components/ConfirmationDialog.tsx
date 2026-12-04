@@ -4,10 +4,10 @@ import type { ApprovalOffer } from '../../../src/sidebar/approval/approvalMessag
 interface Props {
   toolName: string;
   detail: string;
-  cardReason?: string;
-  isDangerous?: boolean;
-  allowForChat?: ApprovalOffer;
-  alwaysInProject?: ApprovalOffer;
+  cardReason?: string | undefined;
+  isDangerous?: boolean | undefined;
+  allowForChat?: ApprovalOffer | undefined;
+  alwaysInProject?: ApprovalOffer | undefined;
   onApprove: () => void;
   onAllowForChat: () => void;
   onAlwaysInProject: () => void;

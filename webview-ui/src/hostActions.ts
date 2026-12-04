@@ -33,32 +33,35 @@ export function hostUserPromptToAction(msg: UserPromptMsg): Action | undefined {
 export function hostMessageToAction(msg: HostToWebview): Action | undefined {
   switch (msg.type) {
     case 'generationStarted':
-      return { type: 'GENERATION_STARTED', convId: msg.conversationId };
+      return {
+        type: 'GENERATION_STARTED',
+        ...(msg.conversationId !== undefined ? { convId: msg.conversationId } : {}),
+      };
     case 'token':
       return {
         type: 'TOKEN',
         text: msg.text,
         ...(msg.createdAt !== undefined ? { createdAt: msg.createdAt } : {}),
-        convId: msg.conversationId,
+        ...(msg.conversationId !== undefined ? { convId: msg.conversationId } : {}),
       };
     case 'notice':
       return {
         type: 'NOTICE',
         message: msg.message,
-        convId: msg.conversationId,
-        preformatted: msg.preformatted,
+        ...(msg.conversationId !== undefined ? { convId: msg.conversationId } : {}),
+        ...(msg.preformatted !== undefined ? { preformatted: msg.preformatted } : {}),
       };
     case 'reasoningToken':
       return {
         type: 'REASONING_TOKEN',
         text: msg.text,
         ...(msg.createdAt !== undefined ? { createdAt: msg.createdAt } : {}),
-        convId: msg.conversationId,
+        ...(msg.conversationId !== undefined ? { convId: msg.conversationId } : {}),
       };
     case 'done':
       return {
         type: 'DONE',
-        convId: msg.conversationId,
+        ...(msg.conversationId !== undefined ? { convId: msg.conversationId } : {}),
         finishReason: msg.finishReason,
         // Passed through, never inferred: the host decides which single turn
         // ending is eligible to suggest a next prompt, and says so by sending
@@ -68,7 +71,7 @@ export function hostMessageToAction(msg: HostToWebview): Action | undefined {
     case 'toolCallProgress':
       return {
         type: 'TOOL_CALL_PROGRESS',
-        convId: msg.conversationId,
+        ...(msg.conversationId !== undefined ? { convId: msg.conversationId } : {}),
         index: msg.index,
         toolName: msg.toolName,
         tokens: msg.tokens,
@@ -76,49 +79,71 @@ export function hostMessageToAction(msg: HostToWebview): Action | undefined {
         ...(msg.target ? { target: msg.target } : {}),
       };
     case 'error':
-      return { type: 'ERROR', message: msg.message, convId: msg.conversationId };
+      return {
+        type: 'ERROR',
+        message: msg.message,
+        ...(msg.conversationId !== undefined ? { convId: msg.conversationId } : {}),
+      };
     case 'ready':
-      return { type: 'READY', convId: msg.conversationId };
+      return {
+        type: 'READY',
+        ...(msg.conversationId !== undefined ? { convId: msg.conversationId } : {}),
+      };
     case 'backendStarting':
-      return { type: 'BACKEND_STARTING', message: msg.message, convId: msg.conversationId };
+      return {
+        type: 'BACKEND_STARTING',
+        message: msg.message,
+        ...(msg.conversationId !== undefined ? { convId: msg.conversationId } : {}),
+      };
     case 'backendDown':
-      return { type: 'BACKEND_DOWN', message: msg.message, convId: msg.conversationId };
+      return {
+        type: 'BACKEND_DOWN',
+        message: msg.message,
+        ...(msg.conversationId !== undefined ? { convId: msg.conversationId } : {}),
+      };
     case 'models':
       return { type: 'MODELS', models: msg.models, active: msg.active };
     case 'checkpointReady':
-      return { type: 'CHECKPOINT_READY', convId: msg.conversationId, stats: msg.stats };
+      return {
+        type: 'CHECKPOINT_READY',
+        ...(msg.conversationId !== undefined ? { convId: msg.conversationId } : {}),
+        stats: msg.stats,
+      };
     case 'checkpointDismissed':
-      return { type: 'CHECKPOINT_DISMISSED', convId: msg.conversationId };
+      return {
+        type: 'CHECKPOINT_DISMISSED',
+        ...(msg.conversationId !== undefined ? { convId: msg.conversationId } : {}),
+      };
     case 'toolActivity':
       return {
         type: 'TOOL_ACTIVITY',
         toolName: msg.toolName,
-        toolCallId: msg.toolCallId,
-        detail: msg.detail,
-        convId: msg.conversationId,
+        ...(msg.toolCallId !== undefined ? { toolCallId: msg.toolCallId } : {}),
+        ...(msg.detail !== undefined ? { detail: msg.detail } : {}),
+        ...(msg.conversationId !== undefined ? { convId: msg.conversationId } : {}),
       };
     case 'toolResult':
       return {
         type: 'TOOL_RESULT',
         toolName: msg.toolName,
-        toolCallId: msg.toolCallId,
+        ...(msg.toolCallId !== undefined ? { toolCallId: msg.toolCallId } : {}),
         label: msg.label,
         text: msg.text,
         totalChars: msg.totalChars,
         ...(msg.questionRecord ? { questionRecord: msg.questionRecord } : {}),
         ...(msg.filePath ? { filePath: msg.filePath } : {}),
         ...(msg.isError ? { isError: true } : {}),
-        convId: msg.conversationId,
+        ...(msg.conversationId !== undefined ? { convId: msg.conversationId } : {}),
       };
     case 'fileDiff':
       return {
         type: 'FILE_DIFF',
-        toolCallId: msg.toolCallId,
+        ...(msg.toolCallId !== undefined ? { toolCallId: msg.toolCallId } : {}),
         filePath: msg.filePath,
         hunks: msg.hunks,
         isNew: msg.isNew,
         isDeleted: msg.isDeleted,
-        convId: msg.conversationId,
+        ...(msg.conversationId !== undefined ? { convId: msg.conversationId } : {}),
       };
     case 'clankerChanged':
       return {

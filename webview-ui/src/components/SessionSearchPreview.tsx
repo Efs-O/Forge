@@ -19,7 +19,7 @@ export function SessionSearchPreview({
   snippet,
   query,
 }: {
-  snippet?: string;
+  snippet?: string | undefined;
   query: string;
 }): ReactElement | null {
   if (!snippet || !query.trim()) return null;

@@ -11,8 +11,8 @@ interface Props {
   id: string;
   filePath: string;
   hunks: DiffHunk[] | null | undefined;
-  isNew?: boolean;
-  isDeleted?: boolean;
+  isNew?: boolean | undefined;
+  isDeleted?: boolean | undefined;
 }
 
 export function DiffBlock({ id, filePath, hunks, isNew, isDeleted }: Props): React.ReactElement {

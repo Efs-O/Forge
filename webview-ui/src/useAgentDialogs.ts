@@ -81,7 +81,7 @@ export function useAgentDialogs(activeConversationId: string): AgentDialogs {
           toolName: msg.toolName,
           detail: msg.detail,
           ...(msg.cardReason ? { cardReason: msg.cardReason } : {}),
-          isDangerous: msg.isDangerous,
+          ...(msg.isDangerous !== undefined ? { isDangerous: msg.isDangerous } : {}),
           ...(msg.allowForChat ? { allowForChat: msg.allowForChat } : {}),
           ...(msg.alwaysInProject ? { alwaysInProject: msg.alwaysInProject } : {}),
         });

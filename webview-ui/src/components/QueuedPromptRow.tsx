@@ -4,8 +4,8 @@ import { parseChatMessage } from '../../../src/chat/chatMessageText';
 interface Props {
   text: string;
   attachmentCount: number;
-  tell?: boolean;
-  sendingNow?: boolean;
+  tell?: boolean | undefined;
+  sendingNow?: boolean | undefined;
   onSendNow: () => void;
   onCancel: () => void;
 }

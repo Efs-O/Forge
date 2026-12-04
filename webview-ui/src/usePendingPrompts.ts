@@ -57,7 +57,7 @@ export function usePendingPrompts({
         type: 'send',
         text: prompt.text,
         createdAt,
-        attachments: prompt.attachments.length ? prompt.attachments : undefined,
+        ...(prompt.attachments.length ? { attachments: prompt.attachments } : {}),
         conversationId: prompt.conversationId,
         ...(prompt.tell ? { tellId: prompt.id } : {}),
       });

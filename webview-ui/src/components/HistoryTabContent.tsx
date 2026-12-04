@@ -56,7 +56,7 @@ export interface HistoryTabContentProps {
   onResetApprovals: (id: string) => void;
   onClose: (id: string) => void;
   onSetKeepOpen: (id: string, keepOpen: boolean) => void;
-  onSwitchOpen?: (id: string) => void;
+  onSwitchOpen?: ((id: string) => void) | undefined;
   onOpenJob: (id: string) => void;
 }
 

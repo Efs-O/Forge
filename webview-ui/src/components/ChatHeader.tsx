@@ -8,20 +8,20 @@ import { shortChatTitle } from '../../../src/chat/chatMessageText';
 
 interface Props {
   title: string;
-  workFolder?: string;
+  workFolder?: string | undefined;
   historyExpanded: boolean;
   onNew: () => void;
   onToggleHistory: () => void;
   /** Absent when there is no conversation to rename; the title is then plain text. */
-  onRename?: (title: string) => void;
-  agentLinks?: AgentLinks;
+  onRename?: ((title: string) => void) | undefined;
+  agentLinks?: AgentLinks | undefined;
   onUnlinkAgent: (kind: BusSenderKind) => void;
   /**
    * The open chats this one exchanges `message_chat` messages with. They are not
    * linked sessions, so their chip has no Unlink: it disappears when either
    * side closes. Computed on the host per tab projection.
    */
-  messagedChats?: { id: string; title: string }[];
+  messagedChats?: { id: string; title: string }[] | undefined;
   /** Switch the panel to that chat; the same handler the history list uses. */
   onOpenChat?: (id: string) => void;
 }
