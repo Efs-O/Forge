@@ -116,6 +116,7 @@ describe('parseSkillManifest', () => {
     expect(parseSkillManifest('---\nname: x\n---\nbody\n', 'x').ok).toBe(false);
     const noFence = parseSkillManifest('# just a document\n', 'x');
     expect(noFence.ok).toBe(false);
+    if (noFence.ok) throw new Error('accepted a manifest without frontmatter');
     expect(noFence.reason).toContain('---');
   });
 

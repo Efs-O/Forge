@@ -2,6 +2,7 @@ import * as vscode from 'vscode';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ForgeConfig } from '../../src/config/types';
 import { wireTailnetServices } from '../../src/vscode/tailnetServicesSetup';
+import { testConfig } from '../support/configFixture';
 
 const state = vi.hoisted(() => ({ createTailnetListener: vi.fn() }));
 
@@ -15,10 +16,10 @@ vi.mock('../../src/util/logger', () => ({
 }));
 
 function config(starterEnabled: boolean, relayEnabled: boolean): ForgeConfig {
-  return {
-    model_starter: { enabled: starterEnabled, port: 8798, shared_ports: [] },
+  return testConfig({
+    model_starter: { enabled: starterEnabled, port: 8798, shared_ports: [], lease_ttl_s: 60 },
     cloud_relay: { enabled: relayEnabled, port: 8797, max_body_mb: 16, models: [] },
-  } as ForgeConfig;
+  });
 }
 
 describe('tailnet service flags', () => {

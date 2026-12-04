@@ -79,29 +79,39 @@ describe('StreamWatchdog stall probes', () => {
 
   it('uses the longer first-byte budget and ignores a probe resolving after stop', async () => {
     vi.useFakeTimers();
-    const pending = Promise.withResolvers<StallProbeAnswer>();
-    const probe = vi.fn(() => pending.promise);
+    let resolvePending: (answer: StallProbeAnswer) => void = () => {
+      throw new Error('probe promise was not initialized');
+    };
+    const promise = new Promise<StallProbeAnswer>((resolve) => {
+      resolvePending = resolve;
+    });
+    const probe = vi.fn(() => promise);
     const onStalled = vi.fn();
     const watchdog = new StreamWatchdog('test', Date.now(), () => '', vi.fn(), onStalled, probe);
     await vi.advanceTimersByTimeAsync(FIRST_BYTE_STALL_TIMEOUT_MS + 15_000);
     expect(probe).toHaveBeenCalledOnce();
     watchdog.stop();
-    pending.resolve('not-alive');
+    resolvePending('not-alive');
     await vi.runAllTimersAsync();
     expect(onStalled).not.toHaveBeenCalled();
   });
 
   it('ignores a probe answer when bytes arrived while it was pending', async () => {
     vi.useFakeTimers();
-    const pending = Promise.withResolvers<StallProbeAnswer>();
+    let resolvePending: (answer: StallProbeAnswer) => void = () => {
+      throw new Error('probe promise was not initialized');
+    };
+    const promise = new Promise<StallProbeAnswer>((resolve) => {
+      resolvePending = resolve;
+    });
     const onStalled = vi.fn();
     const watchdog = new StreamWatchdog(
-      'test', Date.now(), () => '', vi.fn(), onStalled, () => pending.promise,
+      'test', Date.now(), () => '', vi.fn(), onStalled, () => promise,
     );
     watchdog.activity();
     await vi.advanceTimersByTimeAsync(STREAM_STALL_TIMEOUT_MS);
     watchdog.activity();
-    pending.resolve('not-alive');
+    resolvePending('not-alive');
     await vi.advanceTimersByTimeAsync(1);
     expect(onStalled).not.toHaveBeenCalled();
     watchdog.stop();

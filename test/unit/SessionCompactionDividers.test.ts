@@ -12,7 +12,6 @@ describe('compaction transcript dividers', () => {
     ];
 
     const rows = displayTranscriptRows(messages, [], {
-      summary: 'second result is complete',
       fromIndex: 4,
       generation: 2,
       dividers: [
@@ -42,7 +41,7 @@ describe('compaction transcript dividers', () => {
         { role: 'assistant', content: 'first result' },
       ],
       [],
-      { summary: 'first result', fromIndex: 2, generation: 3 },
+      { fromIndex: 2, generation: 3, dividers: [] },
     );
 
     expect(rows.at(-1)).toEqual({

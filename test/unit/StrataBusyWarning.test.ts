@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi, type Mock } from 'vitest';
 import type { ModelConfig } from '../../src/config/types';
 import { startStrataBusyWarning } from '../../src/sidebar/turn/strataBusyWarning';
 import type { HostToWebview } from '../../src/sidebar/messageBridge';
@@ -29,7 +29,7 @@ function run(
   fetchImpl: typeof fetch,
   streamingIds: ReadonlySet<string> = new Set(),
   model: ModelConfig = strataModel,
-): { fetch: ReturnType<typeof vi.fn<typeof fetch>>; post: ReturnType<typeof vi.fn> } {
+): { fetch: Mock<typeof globalThis.fetch>; post: ReturnType<typeof vi.fn> } {
   const fetch = vi.fn<typeof globalThis.fetch>(fetchImpl);
   const post = vi.fn<(message: HostToWebview) => void>();
   startStrataBusyWarning(model, 'current', streamingIds, post, undefined, fetch);

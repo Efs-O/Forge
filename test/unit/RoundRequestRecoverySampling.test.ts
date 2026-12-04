@@ -6,7 +6,7 @@ import type { ChatMessage, ToolDefinition } from '../../src/llm/types';
 const TOOLS: ToolDefinition[] = [
   {
     type: 'function',
-    function: { name: 'read_file', parameters: { type: 'object', properties: {} } },
+    function: { name: 'read_file', description: 'Read a workspace file.', parameters: { type: 'object', properties: {} } },
   },
 ];
 

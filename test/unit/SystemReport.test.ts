@@ -428,7 +428,8 @@ describe('get_system_status', () => {
   });
 
   it('answers with the machine report, Forge backend named', async () => {
-    const text = await tool.handler({});
+    const result = await tool.handler({});
+    const text = typeof result === 'string' ? result : result.text;
 
     expect(text).toContain('GPU 1  RTX 5060 Ti');
     expect(text).toContain('20336  llama-server.exe');

@@ -76,13 +76,11 @@ describe('execution action "stop" kills the whole tree, not just the child', () 
 
     // A Windows handle to a dead child can outlive the process, so give the OS a
     // moment to release it before deciding the claim was false.
-    await vi.waitFor(() => expect(alive(childPid as number)).toBe(false), {
+    await vi.waitFor(() => expect(alive(childPid as number), 'the direct child was still running after execution stop').toBe(false), {
       timeout: 10_000,
-      message: 'the direct child was still running after execution stop',
     });
-    await vi.waitFor(() => expect(alive(grandchildPid)).toBe(false), {
+    await vi.waitFor(() => expect(alive(grandchildPid), 'a grandchild survived execution stop').toBe(false), {
       timeout: 10_000,
-      message: 'a grandchild survived execution stop',
     });
   }, 60_000);
 
@@ -116,9 +114,8 @@ describe('execution action "stop" kills the whole tree, not just the child', () 
     const stopped = await manager.stop(started.id);
     expect(stopped.status).toBe('terminated');
 
-    await vi.waitFor(() => expect(alive(descendant)).toBe(false), {
+    await vi.waitFor(() => expect(alive(descendant), `a descendant of the shell survived execution stop (pid ${descendant})`).toBe(false), {
       timeout: 10_000,
-      message: `a descendant of the shell survived execution stop (pid ${descendant})`,
     });
   }, 90_000);
 });

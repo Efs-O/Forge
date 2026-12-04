@@ -19,6 +19,8 @@ import { TemplateEngine } from '../../src/llm/TemplateEngine';
 import { injectSystemPrompt } from '../../src/llm/SystemPromptInjector';
 import { buildTemplateContext } from '../../src/sidebar/turn/turnModelBehavior';
 import type { ForgeConfig } from '../../src/config/types';
+import { testConfig } from '../support/configFixture';
+import type { TemplateContext } from '../../src/llm/TemplateEngine';
 
 const REPO_ROOT = path.resolve(__dirname, '..', '..');
 const BUILTIN_TEMPLATES = path.join(REPO_ROOT, 'config', 'templates', 'builtin');
@@ -30,7 +32,7 @@ const CATALOG =
   '- [user] hf-download — Download models fast.\n' +
   '- [workspace] clip-maker — Make a clip from a picture.\n';
 
-const config: ForgeConfig = { active_model: null, models: [], llama_server: {} };
+const config: ForgeConfig = testConfig({ active_model: null, models: [] });
 
 describe('the builtin execute template', () => {
   it('renders the catalog when one is supplied and nothing when none is', () => {
@@ -90,7 +92,11 @@ describe('the builtin execute template', () => {
     const names = fs.readdirSync(BUILTIN_TEMPLATES).filter((name) => name.endsWith('.njk'));
     expect(names).toContain('skills.njk');
     expect(names).toContain('execute.njk');
-    const rendered = engine.render('skills', { entries: [], header: () => ['probe header'] });
+    const context: TemplateContext & { entries: []; header: () => string[] } = {
+      entries: [],
+      header: () => ['probe header'],
+    };
+    const rendered = engine.render('skills', context);
     expect(rendered).toContain('probe header');
   });
 });

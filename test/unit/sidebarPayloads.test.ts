@@ -8,16 +8,17 @@ import type { ForgeConfig } from '../../src/config/types';
 import type { ModelEntry } from '../../src/sidebar/messageBridge';
 import type { ConversationRuntime, SidebarRuntime } from '../../src/sidebar/conversation/sessionTypes';
 import type { ArchivedSessionMeta } from '../../src/sidebar/conversation/ArchivedSessions';
+import { testConfig } from '../support/configFixture';
 
 const conv = (over: Partial<ConversationRuntime> = {}): ConversationRuntime =>
   ({ id: 'c1', messages: [], ...over }) as ConversationRuntime;
 
 describe('buildModelsMessage', () => {
   it('defaults an unset provider to llama.cpp and carries the active selection', () => {
-    const msg = buildModelsMessage({
+    const msg = buildModelsMessage(testConfig({
       active_model: 'b',
       models: [{ name: 'a' }, { name: 'b', provider: 'ollama' }],
-    } as ForgeConfig);
+    }));
 
     expect(msg).toMatchObject({ type: 'models', active: 'b' });
     const models = (msg as { models: Array<{ name: string; provider: string }> }).models;
@@ -41,13 +42,13 @@ describe('buildModelsMessage', () => {
   });
 
   it('exposes configured request profiles for each base model', () => {
-    const msg = buildModelsMessage({
+    const msg = buildModelsMessage(testConfig({
       active_model: 'a@audit',
       profiles: { audit: { think: true } },
       models: [{ name: 'a' }, { name: 'b', provider: 'ollama' }],
-    } as ForgeConfig) as { models: ModelEntry[] };
+    }));
 
-    expect(msg.models.map((model) => model.profiles)).toEqual([['audit'], ['audit']]);
+    expect((msg as { models: ModelEntry[] }).models.map((model) => model.profiles)).toEqual([['audit'], ['audit']]);
   });
 
   it('omits residency entirely when no pool is supplied', () => {
