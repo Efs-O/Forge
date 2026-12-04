@@ -5,7 +5,7 @@ import type {
   ToolApprovalRequestEvent,
   ToolApprovalResolvedEvent,
 } from '../sidebar/approval/ToolApprovalService';
-import type { ForgeHostFacade } from '../sidebar/ForgeHostFacade';
+import type { HostActivity, HostApprovalsAndQuestions } from '../sidebar/hostFacadeRoles';
 import type { CommandCleanupScheduler } from './CommandCleanupScheduler';
 import type { RemoteAuth } from './RemoteAuth';
 import type { RemoteRequestStore } from './RemoteRequestStore';
@@ -88,7 +88,7 @@ export class RemoteApprovalBridge {
   private readonly channel: RemoteChannel;
   private readonly store: RemoteRequestStore;
   private readonly auth: RemoteAuth;
-  private readonly host: ForgeHostFacade;
+  private readonly host: HostApprovalsAndQuestions & HostActivity;
   private readonly signal: AbortSignal;
   private maxMessageChars: number;
   private readonly onError?: ((message: string) => void) | undefined;

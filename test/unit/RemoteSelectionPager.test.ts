@@ -92,12 +92,15 @@ function hostWithConversations(count: number): ForgeHostFacade {
   } as unknown as ForgeHostFacade;
 }
 
+/** One context object serves both roles here: the pager's selection context and
+ *  the full `RemoteCommandContext` a `/select` is dispatched through, so its
+ *  `host` stays the whole facade rather than the pager's `HostActivity` slice. */
 function context(
   channel: FakeRemoteChannel,
   store: RemoteRequestStore,
   conversationCount: number,
   modelCount = 0,
-): RemoteSelectionContext {
+): RemoteSelectionContext & { host: ForgeHostFacade } {
   return {
     channel,
     store,
@@ -444,7 +447,7 @@ describe('remote selection pagination', () => {
   it('resolves /model <n> off the canonical list without a prior /models', async () => {
     const store = await requestStore();
     const channel = new FakeRemoteChannel();
-    const ctx: RemoteSelectionContext = {
+    const ctx: RemoteSelectionContext & { host: ForgeHostFacade } = {
       ...context(channel, store, 0),
       modelEntries: [
         { name: 'small-local', group: 'Local — llama.cpp' },
@@ -486,7 +489,7 @@ describe('remote selection pagination', () => {
   it('uses a second profile choice before pinning a numbered model', async () => {
     const store = await requestStore();
     const channel = new FakeRemoteChannel();
-    const ctx: RemoteSelectionContext = {
+    const ctx: RemoteSelectionContext & { host: ForgeHostFacade } = {
       ...context(channel, store, 0),
       modelEntries: [{ name: 'qwen', group: 'Local — llama.cpp', profiles: ['main', 'audit'] }],
     };
@@ -538,7 +541,7 @@ describe('remote selection pagination', () => {
   it('matches the sidebar group order and sorts names within each group', async () => {
     const store = await requestStore();
     const channel = new FakeRemoteChannel();
-    const ctx: RemoteSelectionContext = {
+    const ctx: RemoteSelectionContext & { host: ForgeHostFacade } = {
       ...context(channel, store, 0),
       modelEntries: [
         { name: 'zeta-openai', group: 'OpenAI' },
@@ -574,7 +577,7 @@ describe('remote selection pagination', () => {
   it('prints display_name labels, sorts by them, and keeps the real names as selection values', async () => {
     const store = await requestStore();
     const channel = new FakeRemoteChannel();
-    const ctx: RemoteSelectionContext = {
+    const ctx: RemoteSelectionContext & { host: ForgeHostFacade } = {
       ...context(channel, store, 0),
       modelEntries: [
         { name: 'aaa-q6-long-id', displayName: 'Qwen quality', group: 'Local — llama.cpp' },
@@ -598,7 +601,7 @@ describe('remote selection pagination', () => {
   it('lists request profiles as selectable model variants', async () => {
     const store = await requestStore();
     const channel = new FakeRemoteChannel();
-    const ctx: RemoteSelectionContext = {
+    const ctx: RemoteSelectionContext & { host: ForgeHostFacade } = {
       ...context(channel, store, 0),
       modelEntries: [{ name: 'qwen', group: 'Local — llama.cpp', profiles: ['audit'] }],
     };
@@ -616,7 +619,7 @@ describe('remote selection pagination', () => {
   it('keeps the Telegram selection state under the 100-value schema cap', async () => {
     const store = await requestStore();
     const channel = new FakeRemoteChannel();
-    const ctx: RemoteSelectionContext = {
+    const ctx: RemoteSelectionContext & { host: ForgeHostFacade } = {
       ...context(channel, store, 0),
       modelEntries: Array.from({ length: 100 }, (_, index) => ({
         name: `model-${index + 1}`,
@@ -635,7 +638,7 @@ describe('remote selection pagination', () => {
     const store = await requestStore();
     const channel = new FakeRemoteChannel();
     channel.declareHtmlSupport();
-    const ctx: RemoteSelectionContext = {
+    const ctx: RemoteSelectionContext & { host: ForgeHostFacade } = {
       ...context(channel, store, 0),
       modelEntries: [
         { name: 'alpha-local', group: 'Local — llama.cpp' },

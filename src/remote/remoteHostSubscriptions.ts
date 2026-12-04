@@ -1,4 +1,4 @@
-import type { ForgeHostFacade } from '../sidebar/ForgeHostFacade';
+import type { HostActivity, HostContext } from '../sidebar/hostFacadeRoles';
 import type { CompactionEvent } from '../sidebar/compaction/CompactionService';
 import type { HostActivityEvent } from '../sidebar/HostActivity';
 import type { RemoteController } from './RemoteController';
@@ -26,7 +26,7 @@ export interface HostSubscriptionHandlers {
 
 /** Bind available host hooks as one disposable unit; missing optional hooks are no-ops. */
 export function subscribeHostToRemote(
-  host: ForgeHostFacade,
+  host: HostContext & HostActivity,
   controller: RemoteController,
   handlers: HostSubscriptionHandlers,
 ): HostSubscriptions {

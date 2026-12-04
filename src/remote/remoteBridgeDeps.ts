@@ -1,4 +1,4 @@
-import type { ForgeHostFacade } from '../sidebar/ForgeHostFacade';
+import type { HostActivity, HostApprovalsAndQuestions } from '../sidebar/hostFacadeRoles';
 import type { RemoteAuth } from './RemoteAuth';
 import type { RemoteRequestStore } from './RemoteRequestStore';
 import type { RemoteChannel } from './types';
@@ -15,7 +15,7 @@ export interface RemoteBridgeDeps {
   channel: RemoteChannel;
   store: RemoteRequestStore;
   auth: RemoteAuth;
-  host: ForgeHostFacade;
+  host: HostApprovalsAndQuestions & HostActivity;
   signal: AbortSignal;
   maxMessageChars: number;
   onError?: ((message: string) => void) | undefined;

@@ -1,5 +1,10 @@
 import { CONVERSATION_BUSY_ERROR, CONVERSATION_GONE_ERROR } from '../chat/chatErrors';
-import type { ForgeHostFacade } from '../sidebar/ForgeHostFacade';
+import type {
+  HostActivity,
+  HostAgentRouting,
+  HostContext,
+  HostSending,
+} from '../sidebar/hostFacadeRoles';
 import { getLogger } from '../util/logger';
 import type { RemoteAgentProgress } from './RemoteAgentProgress';
 import type { RemoteAttachmentStore } from './RemoteAttachmentStore';
@@ -21,7 +26,7 @@ export interface RemoteQueueDrainDeps {
   channel: RemoteChannel;
   store: RemoteRequestStore;
   auth: RemoteAuth;
-  host: ForgeHostFacade;
+  host: HostAgentRouting & HostContext & HostSending & HostActivity;
   workspaceName?: string | undefined;
   progress: RemoteAgentProgress;
   outbox: RemoteOutboxDelivery;

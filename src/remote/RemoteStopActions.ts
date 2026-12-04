@@ -1,4 +1,4 @@
-import type { ForgeHostFacade } from '../sidebar/ForgeHostFacade';
+import type { HostSending } from '../sidebar/hostFacadeRoles';
 import { describeError } from '../util/describeError';
 import { getLogger } from '../util/logger';
 import type { RemoteAgentProgress } from './RemoteAgentProgress';
@@ -14,7 +14,7 @@ export interface RemoteStopActionDeps {
   progress: RemoteAgentProgress;
   store: RemoteRequestStore;
   auth: RemoteAuth;
-  host: ForgeHostFacade;
+  host: HostSending;
   onError?: (message: string) => void;
 }
 

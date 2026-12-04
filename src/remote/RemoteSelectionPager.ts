@@ -1,4 +1,4 @@
-import type { ForgeHostFacade } from '../sidebar/ForgeHostFacade';
+import type { HostActivity, HostConversations } from '../sidebar/hostFacadeRoles';
 import { sortModelPickerEntries, type ModelPickerDescriptor } from '../chat/modelPicker';
 import { selectModelProfile } from './RemoteModelProfileSelection';
 import { dropWorkspaceConfirm } from './remoteWorkspaceCommand';
@@ -19,7 +19,7 @@ const PAGE_SIZE = 10;
 export interface RemoteSelectionContext {
   channel: RemoteChannel;
   store: RemoteRequestStore;
-  host: ForgeHostFacade;
+  host: HostActivity & HostConversations;
   signal: AbortSignal;
   /** The workspace this window has open — see `workspaceContextOf`. */
   workspaceId: string;

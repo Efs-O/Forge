@@ -3,7 +3,7 @@ import { createServer, type IncomingMessage, type Server } from 'http';
 import type * as vscode from 'vscode';
 import { getLogger } from '../util/logger';
 import { describeError } from '../util/describeError';
-import type { ForgeHostFacade } from '../sidebar/ForgeHostFacade';
+import type { HostActivity } from '../sidebar/hostFacadeRoles';
 import { PowerControl } from '../system/PowerControl';
 
 export const RELAY_SLEEP_SECRET = 'forge.remote.wakeRelay.secret';
@@ -15,7 +15,7 @@ export interface RelaySleepServerOptions {
   port: number;
   relayIp: string;
   secrets: vscode.SecretStorage;
-  forge: ForgeHostFacade;
+  forge: HostActivity;
   notify: (message: string) => void;
 }
 

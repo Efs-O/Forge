@@ -6,7 +6,7 @@
 import type { PowerControl } from '../system/PowerControl';
 import { WakeTimersDisabledError } from '../system/PowerControl';
 import { formatWakeInfo, parseWakeTime } from '../system/wakeInfo';
-import type { ForgeHostFacade } from '../sidebar/ForgeHostFacade';
+import type { HostActivity } from '../sidebar/hostFacadeRoles';
 import { getLogger } from '../util/logger';
 import { describeError } from '../util/describeError';
 import type { RemoteChannel, RemoteInboundDisposition, RemoteInboundEvent } from './types';
@@ -27,7 +27,7 @@ interface PendingSleep {
 
 export interface RemotePowerContext {
   channel: RemoteChannel;
-  host: ForgeHostFacade;
+  host: HostActivity;
   signal: AbortSignal;
   power: PowerControl;
 }
@@ -47,7 +47,7 @@ function keyOf(context: RemotePowerContext, chatId: string): string {
 }
 
 /** True while a turn, a queued request, or an approval is outstanding. */
-export function busyReason(host: ForgeHostFacade): string | undefined {
+export function busyReason(host: HostActivity): string | undefined {
   const status = host.status();
   if (status.streamingConversationIds.length) return 'a turn is still running';
   if (status.requestChains.length) return 'a request is still in flight';

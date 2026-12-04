@@ -1,4 +1,4 @@
-import type { ForgeHostFacade } from '../sidebar/ForgeHostFacade';
+import type { HostActivity } from '../sidebar/hostFacadeRoles';
 import type { RemoteRequestRecord } from './types';
 import type { RemoteRequestStore } from './RemoteRequestStore';
 
@@ -12,7 +12,7 @@ const ID_SEPARATOR = ' · ID: ';
 /** Compose the one-time remote-chat label before the final outbox mutation. */
 export function withConversationIdentity(
   store: RemoteRequestStore,
-  host: ForgeHostFacade,
+  host: HostActivity,
   request: RemoteRequestRecord,
   finalText: string | undefined,
 ): string | undefined {

@@ -1,7 +1,7 @@
 import { randomUUID } from 'crypto';
 import { getLogger } from '../util/logger';
 import { describeError } from '../util/describeError';
-import type { ForgeHostFacade } from '../sidebar/ForgeHostFacade';
+import type { HostSending } from '../sidebar/hostFacadeRoles';
 import { ContactInstructionsLoader } from './ContactInstructionsLoader';
 import {
   CONTACT_BURST_LIMIT,
@@ -52,7 +52,7 @@ export interface TelegramContactServiceDeps {
   channel: RemoteChannel;
   auth: RemoteAuth;
   store: RemoteContactStore;
-  host: ForgeHostFacade;
+  host: HostSending;
   instructions: ContactInstructionsLoader;
   audit?: RemoteAuditLog | undefined;
   onError?: ((message: string) => void) | undefined;
@@ -71,7 +71,7 @@ export class TelegramContactService {
   private readonly channel: RemoteChannel;
   private readonly auth: RemoteAuth;
   private readonly store: RemoteContactStore;
-  private readonly host: ForgeHostFacade;
+  private readonly host: HostSending;
   private readonly instructions: ContactInstructionsLoader;
   private readonly audit?: RemoteAuditLog | undefined;
   private readonly onError?: ((message: string) => void) | undefined;

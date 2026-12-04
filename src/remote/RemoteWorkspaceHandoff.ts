@@ -12,7 +12,7 @@ import { realpathSync } from 'fs';
 import * as path from 'path';
 import { getLogger } from '../util/logger';
 import { describeError } from '../util/describeError';
-import type { ForgeHostFacade } from '../sidebar/ForgeHostFacade';
+import type { HostActivity, HostConversations } from '../sidebar/hostFacadeRoles';
 import type { RemoteRequestStore } from './RemoteRequestStore';
 import type { WorkspaceHandoff } from './RemoteStoreSchemas';
 import { handoffMode } from './RemoteHandoffState';
@@ -103,7 +103,7 @@ export interface WorkspaceArrival {
 export async function resumeWorkspaceHandoffs(
   store: RemoteRequestStore,
   workspaceId: string,
-  host: ForgeHostFacade,
+  host: HostConversations & HostActivity,
 ): Promise<WorkspaceArrival[]> {
   // Read, do not claim: the conversation this chat is going to continue has to
   // be opened **before** anything durable lands, because the old order — claim,
@@ -118,7 +118,7 @@ export async function resumeWorkspaceHandoffs(
   const arrivals: WorkspaceArrival[] = [];
   for (const handoff of handoffs) {
     const resumed = await resumeNewestConversation(host);
-    let conversation: Awaited<ReturnType<ForgeHostFacade['createConversation']>>;
+    let conversation: Awaited<ReturnType<HostConversations['createConversation']>>;
     try {
       conversation = resumed ?? (await host.createConversation({ activate: false }));
     } catch (err) {
@@ -182,7 +182,7 @@ export async function resumeWorkspaceHandoffs(
  * chat bound to nothing — a new conversation is a worse landing than the one
  * you wanted, but it is a landing.
  */
-async function resumeNewestConversation(host: ForgeHostFacade) {
+async function resumeNewestConversation(host: HostConversations & HostActivity) {
   const newest = host
     .status()
     .conversations.slice()

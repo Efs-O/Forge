@@ -1,5 +1,10 @@
 import { randomUUID } from 'crypto';
-import type { ForgeHostFacade } from '../sidebar/ForgeHostFacade';
+import type {
+  HostActivity,
+  HostAgentRouting,
+  HostConversations,
+  HostSending,
+} from '../sidebar/hostFacadeRoles';
 import type { RemoteAttachmentStore } from './RemoteAttachmentStore';
 import type { RemoteAuditLog } from './RemoteAuditLog';
 import { logLostAuditRecord } from './RemoteAuditLog';
@@ -26,7 +31,7 @@ interface RemotePromptAdmissionOptions {
 export interface RemotePromptAdmissionDeps {
   channel: RemoteChannel;
   store: RemoteRequestStore;
-  host: ForgeHostFacade;
+  host: HostAgentRouting & HostConversations & HostSending & HostActivity;
   options: RemotePromptAdmissionOptions;
   isBusy: (conversationId: string) => boolean;
   kickDrain: (conversationId: string) => void;

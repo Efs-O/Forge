@@ -1,4 +1,4 @@
-import type { ForgeHostFacade } from '../sidebar/ForgeHostFacade';
+import type { HostSending } from '../sidebar/hostFacadeRoles';
 import { describeError } from '../util/describeError';
 import type { RemoteAuditLog } from './RemoteAuditLog';
 import type { RemoteAuth } from './RemoteAuth';
@@ -15,7 +15,7 @@ export interface RemoteSendNowDeps {
   channel: RemoteChannel;
   store: RemoteRequestStore;
   auth: RemoteAuth;
-  host: ForgeHostFacade;
+  host: HostSending;
   audit?: RemoteAuditLog;
   isBusy: (conversationId: string) => boolean;
   kickDrain: (conversationId: string) => void;

@@ -4,7 +4,7 @@
  */
 import * as path from 'path';
 import type { ForgeConfig } from '../config/types';
-import type { ForgeHostFacade } from '../sidebar/ForgeHostFacade';
+import type { HostActivity, HostConversations } from '../sidebar/hostFacadeRoles';
 import { getLogger } from '../util/logger';
 import type { RemoteRequestStore } from './RemoteRequestStore';
 import type { RemoteHandoffCoordinator } from './RemoteHandoffCoordinator';
@@ -106,7 +106,7 @@ export interface WorkspaceHandoffRuntimeDeps {
   workspaceId: string;
   /** The folder this window has open, for reading the alias map it will show. */
   workspaceRoot?: string;
-  host: ForgeHostFacade;
+  host: HostConversations & HostActivity;
   isDisposed: () => boolean;
   /** The config this window asked for, kept even when starting failed. */
   requestedConfig: () => ForgeConfig | undefined;

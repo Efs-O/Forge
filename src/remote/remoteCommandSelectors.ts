@@ -7,7 +7,7 @@
  * no host state. Owner of the argument→id rules for `/chat`, `/model` and
  * `/workspace <n>`, and of the miss messages that name the sanctioned list.
  */
-import type { ForgeHostFacade } from '../sidebar/ForgeHostFacade';
+import type { HostActivity } from '../sidebar/hostFacadeRoles';
 import {
   modelPickerSelectionEntries,
   sortModelPickerEntries,
@@ -20,7 +20,7 @@ import type { RemoteInboundEvent } from './types';
  *  so this module does not import back from the handler it was cut out of. */
 export interface SelectionLookup {
   store: RemoteRequestStore;
-  host: ForgeHostFacade;
+  host: HostActivity;
   /**
    * The configured models, in the order `/models` displays them. Present on the
    * full command context; optional here because the conversation and workspace

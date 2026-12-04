@@ -1,5 +1,5 @@
 import type { RemoteChannel } from './types';
-import type { ForgeHostFacade } from '../sidebar/ForgeHostFacade';
+import type { HostActivity } from '../sidebar/hostFacadeRoles';
 import type { RemoteRequestStore } from './RemoteRequestStore';
 import { getLogger } from '../util/logger';
 import { describeError } from '../util/describeError';
@@ -32,7 +32,7 @@ export async function editProgress(
  * question without pretending to have fields it does not have.
  */
 export function globalBusyReason(context: {
-  host: ForgeHostFacade;
+  host: HostActivity;
   store: RemoteRequestStore;
 }): string | undefined {
   const status = context.host.status();
@@ -52,7 +52,7 @@ export function globalBusyReason(context: {
  * still checks all work because it reloads the whole window.
  */
 export function transportsBusyReason(context: {
-  host: ForgeHostFacade;
+  host: HostActivity;
   store: RemoteRequestStore;
   workspaceId: string;
 }): string | undefined {

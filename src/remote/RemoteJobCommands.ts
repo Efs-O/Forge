@@ -10,7 +10,7 @@ import { describeJob, describeSchedule, formatWhen } from '../jobs/jobDescribe';
 import { USER_QUIET_MS } from '../jobs/agentTaskAdmission';
 import { openDiscussChat, type DiscussResult } from '../jobs/jobDiscuss';
 import { approveStaged } from '../jobs/actions/llamacppUpdate';
-import type { ForgeHostFacade } from '../sidebar/ForgeHostFacade';
+import type { HostConversations, HostSending } from '../sidebar/hostFacadeRoles';
 import type { RemoteChannel, RemoteInboundDisposition, RemoteInboundEvent } from './types';
 import { escapeTelegramHtml } from './telegramHtml';
 import { telegramJobButton, telegramJobHash } from './TelegramJobButtons';
@@ -31,7 +31,7 @@ interface PendingDelete {
 
 export interface RemoteJobContext {
   channel: RemoteChannel;
-  host: ForgeHostFacade;
+  host: HostConversations & HostSending;
   signal: AbortSignal;
   store: JobStore;
   /** True when `jobs.enabled` in the active config. */

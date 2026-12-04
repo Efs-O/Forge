@@ -8,7 +8,7 @@
  * `RemoteWorkspaceHandoff`): this window records it and closes, and the window
  * that comes up sends its own arrival receipt.
  */
-import type { ForgeHostFacade } from '../sidebar/ForgeHostFacade';
+import type { HostActivity } from '../sidebar/hostFacadeRoles';
 import { globalBusyReason, transportsBusyReason } from './remoteCommandShared';
 import { numberedSelectionMiss, resolveSelection } from './remoteCommandSelectors';
 import type { RemoteRequestStore } from './RemoteRequestStore';
@@ -28,7 +28,7 @@ export type { WorkspaceSwitchModeChoice };
 export interface WorkspaceSwitchContext {
   channel: RemoteChannel;
   store: RemoteRequestStore;
-  host: ForgeHostFacade;
+  host: HostActivity;
   signal: AbortSignal;
   /** What a `new-window` switch has to know: the conversations bound to this
    *  workspace and channel are the ones the switch moves or strands. */
