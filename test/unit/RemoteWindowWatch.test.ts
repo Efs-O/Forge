@@ -11,15 +11,25 @@
 import * as fs from 'fs/promises';
 import * as os from 'os';
 import * as path from 'path';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
 import { RemoteRequestStore } from '../../src/remote/RemoteRequestStore';
 import { RemoteWindowWatch } from '../../src/remote/RemoteWindowWatch';
 import { getLogger } from '../../src/util/logger';
 
 const TICK_MS = 20;
 /** Comfortable margin over two ticks, so the assertions are about behaviour and
- *  not about how fast the machine happens to be. */
+ *  not about how fast the machine happens to be. Spent on a fake clock: the
+ *  watch ticks on `setInterval`, so advancing a virtual clock runs exactly
+ *  those ticks at no cost. The assertions after each window are absences
+ *  (nothing more ran), and an absence has no event to await. */
 const SETTLE_MS = 200;
+
+// The watch's interval is the code's own timer, so these suites run on a fake
+// clock. The two tests that drive real `RemoteRequestStore` instances switch
+// back to the real clock themselves: a lock retry parked on a real `sleep`
+// would wait for a tick that only the test could give it.
+beforeEach(() => vi.useFakeTimers());
+afterEach(() => vi.useRealTimers());
 
 interface Deferred {
   promise: Promise<void>;
@@ -146,7 +156,7 @@ describe('RemoteWindowWatch', { timeout: 30_000 }, () => {
     fixture.pending.value = true;
     fixture.serving.value = true;
     const comeBacksSoFar = fixture.comeBacks.length;
-    await new Promise((resolve) => setTimeout(resolve, SETTLE_MS));
+    await vi.advanceTimersByTimeAsync(SETTLE_MS);
     expect(calls).toHaveLength(0);
     // Serving is the whole reason the watch exists to begin with: a window that
     // is answering the phone takes no lease and starts nothing.
@@ -177,7 +187,7 @@ describe('RemoteWindowWatch', { timeout: 30_000 }, () => {
     // Many ticks pass while the first attempt is still in flight: exactly one
     // attempt may be in flight, so the count must not grow and nothing may
     // report the guard firing.
-    await new Promise((resolve) => setTimeout(resolve, SETTLE_MS));
+    await vi.advanceTimersByTimeAsync(SETTLE_MS);
     expect(calls).toHaveLength(1);
     expect(fixture.notified).toEqual([]);
     // The cancel path stays alive during an attempt: a tick that could not ask
@@ -209,7 +219,7 @@ describe('RemoteWindowWatch', { timeout: 30_000 }, () => {
     held.resolve();
     // Nothing is left to tick: a window that is shutting down must not start
     // transports after it has stopped them.
-    await new Promise((resolve) => setTimeout(resolve, SETTLE_MS));
+    await vi.advanceTimersByTimeAsync(SETTLE_MS);
     expect(calls).toHaveLength(1);
   });
 
@@ -272,6 +282,9 @@ describe('RemoteWindowWatch', { timeout: 30_000 }, () => {
    * reaching that loop is what `RemoteTakeoverRetry.test.ts` already proves.
    */
   it('cancels a retry from disk, not from the copy the retry itself keeps stale', async () => {
+    // real fs: two real `RemoteRequestStore` instances share one state file, and
+    // the store's lock retry sleeps on the real clock, so this test keeps it.
+    vi.useRealTimers();
     const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'forge-window-watch-'));
     const statePath = path.join(directory, 'remote-state-v2.json');
     const windowThatWasAsked = new RemoteRequestStore(statePath);
@@ -334,6 +347,8 @@ describe('RemoteWindowWatch', { timeout: 30_000 }, () => {
    * failure for a chat another window is answering on the phone right now.
    */
   it('does not cancel a retry when nothing reads the file', async () => {
+    // real fs: as above — the stores and their lock are real here.
+    vi.useRealTimers();
     const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'forge-window-watch-'));
     const statePath = path.join(directory, 'remote-state-v2.json');
     const windowThatWasAsked = new RemoteRequestStore(statePath);
@@ -427,14 +442,14 @@ describe('RemoteWindowWatch', { timeout: 30_000 }, () => {
     expect(signals[0]?.aborted).toBe(false);
     // Many ticks pass with the attempt in flight: exactly one may be running,
     // and none of them reads the state file for a record that does not exist.
-    await new Promise((resolve) => setTimeout(resolve, SETTLE_MS));
+    await vi.advanceTimersByTimeAsync(SETTLE_MS);
     expect(signals).toHaveLength(1);
     expect(fixture.refreshes.count).toBe(0);
     expect(signals[0]?.aborted).toBe(false);
     expect(fixture.notified).toEqual([]);
     fixture.watch.dispose();
     expect(signals[0]?.aborted).toBe(true);
-    await new Promise((resolve) => setTimeout(resolve, SETTLE_MS));
+    await vi.advanceTimersByTimeAsync(SETTLE_MS);
     expect(signals).toHaveLength(1);
   });
 
@@ -479,7 +494,7 @@ describe('RemoteWindowWatch', { timeout: 30_000 }, () => {
     fixture.pending.value = false;
     fixture.waitingForTargetWindow.value = true;
     fixture.watch.start();
-    await new Promise((resolve) => setTimeout(resolve, SETTLE_MS));
+    await vi.advanceTimersByTimeAsync(SETTLE_MS);
     // No lease work at all: not a come-back, not a claim, and not even a disk
     // read for a record that is not coming here.
     expect(fixture.comeBacks).toHaveLength(0);
@@ -522,7 +537,7 @@ describe('RemoteWindowWatch', { timeout: 30_000 }, () => {
     });
     fixture.pending.value = false;
     fixture.watch.start();
-    await new Promise((resolve) => setTimeout(resolve, SETTLE_MS));
+    await vi.advanceTimersByTimeAsync(SETTLE_MS);
     // Repeated, and reported once: the retrying is the point, the toast is not.
     await vi.waitFor(() => expect(attempts).toBeGreaterThan(1), { timeout: 5_000 });
     expect(fixture.notified).toEqual([
@@ -576,7 +591,7 @@ describe('RemoteWindowWatch close inbox', { timeout: 30_000 }, () => {
       },
     });
     fixture.watch.start();
-    await new Promise((resolve) => setTimeout(resolve, SETTLE_MS));
+    await vi.advanceTimersByTimeAsync(SETTLE_MS);
     // Not serving: reading and sending the phone's messages is the serving
     // window's job, which is why an outcome is a file instead of a send.
     expect(reports).toHaveLength(0);
@@ -602,7 +617,7 @@ describe('RemoteWindowWatch close inbox', { timeout: 30_000 }, () => {
     fixture.watch.dispose();
     expect(reads[0]!.aborted).toBe(true);
     const whileShuttingDown = reads.length;
-    await new Promise((resolve) => setTimeout(resolve, SETTLE_MS));
+    await vi.advanceTimersByTimeAsync(SETTLE_MS);
     // No new reads, because the interval is gone: a close cannot happen after
     // `dispose()` on a window that is already closing.
     expect(reads).toHaveLength(whileShuttingDown);
@@ -627,7 +642,7 @@ describe('RemoteWindowWatch close inbox', { timeout: 30_000 }, () => {
     fixture.pending.value = true;
     fixture.watch.start();
     await vi.waitFor(() => expect(claims.length).toBe(1), { timeout: 5_000 });
-    await new Promise((resolve) => setTimeout(resolve, SETTLE_MS));
+    await vi.advanceTimersByTimeAsync(SETTLE_MS);
     // One attempt is still in flight, and only one: the watch is single-flight on
     // its own account, because `takeOver` runs past the 20 s stale horizon.
     expect(claims.length).toBe(1);
