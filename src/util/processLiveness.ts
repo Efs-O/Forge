@@ -1,3 +1,4 @@
+import { errorCode } from './errorCode';
 /**
  * Single owner for "is this PID still running?".
  *
@@ -14,6 +15,6 @@ export function isProcessAlive(pid: number): boolean {
     process.kill(pid, 0);
     return true;
   } catch (err) {
-    return (err as NodeJS.ErrnoException).code === 'EPERM';
+    return errorCode(err) === 'EPERM';
   }
 }

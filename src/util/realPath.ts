@@ -1,6 +1,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { isOnWindowsNetworkDrive } from './windowsNetworkDrives';
+import { errorCode } from './errorCode';
 
 /**
  * Real-path the nearest existing ancestor and re-append the missing tail, so a
@@ -26,7 +27,7 @@ export function realPathOfNearestAncestor(resolved: string): string {
         process.platform === 'win32' ? fs.realpathSync.native(current) : fs.realpathSync(current);
       return path.join(real, ...tail);
     } catch (error) {
-      const code = (error as NodeJS.ErrnoException).code;
+      const code = errorCode(error);
       if (code !== 'ENOENT' && code !== 'ENOTDIR') throw error;
       const parent = path.dirname(current);
       if (parent === current) return resolved;

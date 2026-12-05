@@ -9,6 +9,7 @@ import { perSlotContext } from '../util/contextBudget';
 import { sessionsDirectory } from '../sidebar/conversation/SessionLogger';
 import { getLogger } from '../util/logger';
 import { describeError } from '../util/describeError';
+import { errorCode } from '../util/errorCode';
 
 const log = getLogger();
 
@@ -417,7 +418,7 @@ export class ControlStatsBuilder {
         if (!stat.isFile() || localDay(stat.mtimeMs) !== day) continue;
         files.push({ path: filePath, size: stat.size, mtimeMs: stat.mtimeMs });
       } catch (err) {
-        if ((err as NodeJS.ErrnoException).code !== 'ENOENT') {
+        if (errorCode(err) !== 'ENOENT') {
           log.warn(`[controlStats] could not stat session log ${filePath}: ${describeError(err)}`);
         }
         // ENOENT means the candidate disappeared before it could be read; it is no longer counted.

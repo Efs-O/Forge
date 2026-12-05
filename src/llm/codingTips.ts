@@ -13,6 +13,7 @@ import { withoutReviewedMark } from './tipsReviewed';
 import { parseJsonValue } from '../util/jsonInput';
 import { getLogger } from '../util/logger';
 import { describeError } from '../util/describeError';
+import { errorCode } from '../util/errorCode';
 
 const log = getLogger();
 
@@ -96,7 +97,7 @@ export function workspaceShippedTipsPath(workspaceRoot: string | undefined): str
     // A missing package.json classifies this workspace as "not Forge's source",
     // so the installed table stands: not an error swallowed. Anything else is
     // worth one line, because the same fallback hides it.
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+    if (errorCode(error) !== 'ENOENT') {
       log.warn(
         `[codingTips] could not read workspace manifest ${manifest}: ${describeError(error)}`,
       );

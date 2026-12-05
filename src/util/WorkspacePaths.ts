@@ -7,6 +7,7 @@ import { WorkspacePathMissingError } from './workspacePathMissingError';
 import { currentWorkFolder } from './workFolderScope';
 import { openForgeFileRoots } from '../tools/ownerPathsOpen';
 import { expandLeadingUserToken, normalizePathForMatch } from '../tools/secretPaths';
+import { errorCode } from './errorCode';
 
 export interface ResolveWorkspacePathOptions {
   workspaceRoot?: string;
@@ -195,7 +196,7 @@ export async function resolveRealWorkspacePath(
     try {
       realRoots.push(await fs.realpath(candidate));
     } catch (err) {
-      if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
+      if (errorCode(err) !== 'ENOENT') throw err;
     }
   }
   const insideRealRoot = (p: string): boolean => realRoots.some((r) => isPathInside(r, p));
@@ -221,7 +222,7 @@ export async function resolveRealWorkspacePath(
     }
     return realCandidate;
   } catch (err) {
-    const code = (err as NodeJS.ErrnoException).code;
+    const code = errorCode(err);
     if (code !== 'ENOENT' && code !== 'ENOTDIR') throw err;
     if (!options.allowMissing) {
       throw new WorkspacePathMissingError(
@@ -247,7 +248,7 @@ export async function resolveRealWorkspacePath(
       }
       return path.join(realParent, ...suffix.reverse());
     } catch (err) {
-      if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
+      if (errorCode(err) !== 'ENOENT') throw err;
       suffix.push(path.basename(existing));
       existing = path.dirname(existing);
     }

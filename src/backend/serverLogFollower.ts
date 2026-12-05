@@ -2,6 +2,7 @@ import * as fs from 'node:fs/promises';
 import * as vscode from 'vscode';
 import type { ForgeConfig, ModelConfig } from '../config/types';
 import { logDetachedRejection } from '../util/detachedPromise';
+import { errorCode } from '../util/errorCode';
 
 /**
  * Mirrors the log file of a server Forge does not spawn (Strata, a hand-started
@@ -52,7 +53,7 @@ export class ServerLogFollower {
       try {
         size = (await fs.stat(this.filePath)).size;
       } catch (err) {
-        if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
+        if (errorCode(err) !== 'ENOENT') throw err;
         if (!this.waitingReported) {
           this.sink.appendLine(`[Forge] waiting for ${this.filePath} (not created yet)`);
           this.waitingReported = true;

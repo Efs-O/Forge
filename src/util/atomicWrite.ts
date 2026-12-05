@@ -2,6 +2,7 @@ import { randomUUID } from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
 import { windowsFileHolders, windowsFileHoldersAsync } from './windowsFileHolders';
+import { errorCode } from './errorCode';
 
 export interface DelayedWriteReport {
   elapsedMs: number;
@@ -111,7 +112,7 @@ function syncDirectory(directory: string): void {
 const CONTENDED = new Set(['EPERM', 'EBUSY', 'EACCES']);
 /** Is this errno one of the transient rename-contention codes this module retries? */
 function isContended(error: unknown): boolean {
-  return CONTENDED.has((error as NodeJS.ErrnoException).code ?? '');
+  return CONTENDED.has(errorCode(error) ?? '');
 }
 
 /**
@@ -212,7 +213,7 @@ function retryDelay(
   attempt: number,
   budgetMs: number = RENAME_BUDGET_MS,
 ): number | undefined {
-  if (!CONTENDED.has((error as NodeJS.ErrnoException).code ?? '')) return undefined;
+  if (!CONTENDED.has(errorCode(error) ?? '')) return undefined;
   if (elapsed >= budgetMs) {
     contentionListener?.(
       `[atomicWrite] rename onto ${target} still blocked after ${elapsed} ms (${attempt} retries); giving up`,

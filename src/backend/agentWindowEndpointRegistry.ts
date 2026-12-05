@@ -13,6 +13,7 @@ import {
 } from '../agentMesh/bus/windowEndpoints';
 import { writeFileAtomicSync } from '../util/atomicWrite';
 import { getLogger } from '../util/logger';
+import { errorCode } from '../util/errorCode';
 
 const log = getLogger();
 
@@ -124,7 +125,7 @@ export class AgentWindowEndpointRegistry {
       if (heir) this.publishClientEndpoint(heir);
       else fs.unlinkSync(file);
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT')
+      if (errorCode(error) !== 'ENOENT')
         log.error('[agentRoutes] could not withdraw endpoint.json', error);
     }
   }

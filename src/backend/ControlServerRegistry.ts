@@ -6,6 +6,7 @@ import { writeFileAtomicSync } from '../util/atomicWrite';
 import { parseJsonValue } from '../util/jsonInput';
 import { getLogger } from '../util/logger';
 import { describeError } from '../util/describeError';
+import { errorCode } from '../util/errorCode';
 
 export interface ControlServerRecord {
   url: string;
@@ -66,7 +67,7 @@ export function readControlServerToken(
     return checked.data.token.length > 0 ? checked.data.token : null;
   } catch (error) {
     // No record yet is the normal answer before the control server has started.
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
+    if (errorCode(error) === 'ENOENT') return null;
     log.warn(
       `[control-server] could not read the discovery record ${filePath}: ${describeError(error)}`,
     );
@@ -90,7 +91,7 @@ export class ControlServerRegistry implements IControlServerRegistry {
       record = parseJsonValue(fs.readFileSync(this.filePath, 'utf8'));
     } catch (error) {
       // Nothing to remove when there is no record; anything else is worth knowing.
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+      if (errorCode(error) !== 'ENOENT') {
         log.warn(
           `[control-server] could not read the discovery record ${this.filePath}: ${describeError(error)}`,
         );

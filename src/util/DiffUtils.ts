@@ -5,6 +5,7 @@ import { spawnSync } from 'child_process';
 import type { DiffHunk } from '../sidebar/messageBridge';
 import { getLogger } from './logger';
 import { describeError } from './describeError';
+import { errorCode } from './errorCode';
 export type { DiffHunk } from '../sidebar/messageBridge';
 
 const CONTEXT_SIZE = 3;
@@ -148,7 +149,7 @@ function gitDiffLarge(before: string, after: string): DiffHunk[] | null {
     } catch (error) {
       // Temp-file cleanup: the diff is already in hand, and the file may
       // already be gone or held by the git process that just read it.
-      const code = (error as NodeJS.ErrnoException).code;
+      const code = errorCode(error);
       if (code !== 'ENOENT' && code !== 'EBUSY' && code !== 'EPERM') {
         log.warn(`[diff] could not remove temp file ${beforePath}: ${describeError(error)}`);
       }
@@ -158,7 +159,7 @@ function gitDiffLarge(before: string, after: string): DiffHunk[] | null {
     } catch (error) {
       // Temp-file cleanup: the diff is already in hand, and the file may
       // already be gone or held by the git process that just read it.
-      const code = (error as NodeJS.ErrnoException).code;
+      const code = errorCode(error);
       if (code !== 'ENOENT' && code !== 'EBUSY' && code !== 'EPERM') {
         log.warn(`[diff] could not remove temp file ${afterPath}: ${describeError(error)}`);
       }

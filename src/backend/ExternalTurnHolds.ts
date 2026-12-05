@@ -7,6 +7,7 @@ import { getLogger } from '../util/logger';
 import { describeError } from '../util/describeError';
 import { writeFileAtomicSync } from '../util/atomicWrite';
 import { parseJsonValue } from '../util/jsonInput';
+import { errorCode } from '../util/errorCode';
 
 const log = getLogger();
 
@@ -187,7 +188,7 @@ export class ExternalTurnHolds {
       } catch (error) {
         // `force` already covers a record that is gone; a concurrent window that
         // reclaimed it first, or one Windows has open, is the same outcome.
-        const code = (error as NodeJS.ErrnoException).code;
+        const code = errorCode(error);
         if (code === 'ENOENT' || code === 'EBUSY' || code === 'EPERM') continue;
         log.warn(`[turn-holds] could not reclaim ${file}: ${describeError(error)}`);
       }
@@ -264,7 +265,7 @@ export class ExternalTurnHolds {
         writeFileAtomicSync(ownerFile, `${JSON.stringify({ pid: process.pid, ownerId })}\n`);
         break;
       } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+        if (errorCode(error) !== 'EEXIST') throw error;
         try {
           const checked = LockOwnerSchema.safeParse(
             parseJsonValue(fs.readFileSync(ownerFile, 'utf8')),
@@ -285,7 +286,7 @@ export class ExternalTurnHolds {
           // A partially-created lock is reclaimed after the stale threshold: no
           // owner record yet (ENOENT) or an unreadable one is that case. Anything
           // else is logged, because it is not the shape this reclaim expects.
-          if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+          if (errorCode(error) !== 'ENOENT') {
             log.warn(
               `[turn-holds] could not check the lock owner ${ownerFile}: ${describeError(error)}`,
             );
@@ -295,7 +296,7 @@ export class ExternalTurnHolds {
               fs.rmSync(lock, { recursive: true, force: true });
           } catch (cleanupError) {
             // Another window removed it first.
-            if ((cleanupError as NodeJS.ErrnoException).code !== 'ENOENT') {
+            if (errorCode(cleanupError) !== 'ENOENT') {
               log.warn(`[turn-holds] could not reclaim ${lock}: ${describeError(cleanupError)}`);
             }
           }
@@ -324,7 +325,7 @@ export class ExternalTurnHolds {
         }
       } catch (error) {
         // The lock may already have been reclaimed after a host interruption.
-        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+        if (errorCode(error) !== 'ENOENT') {
           log.warn(`[turn-holds] could not release ${lock}: ${describeError(error)}`);
         }
       }
@@ -357,7 +358,7 @@ export class ExternalTurnHolds {
       return checked.data;
     } catch (error) {
       // A record another window just reclaimed is the normal answer here.
-      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
+      if (errorCode(error) === 'ENOENT') return undefined;
       log.warn(`[turn-holds] could not read hold record ${file}: ${describeError(error)}`);
       return undefined;
     }

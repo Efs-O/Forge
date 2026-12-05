@@ -5,6 +5,7 @@ import { powershellScratch, type PowershellScratch } from './powershellScratchDi
 import { KEEPER_SCRIPT } from './windowsJobKeeperScript';
 import { getLogger } from './logger';
 import { describeError } from './describeError';
+import { errorCode } from './errorCode';
 
 /** Keeps stoppable child trees in Windows job objects; parent traversal alone
  * misses MSYS2 forked descendants. Warm the keeper before spawning to prevent
@@ -297,7 +298,7 @@ export function protectProcessTree(proc: ChildProcess): void {
   try {
     process.kill(pid, 0);
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ESRCH') return;
+    if (errorCode(error) === 'ESRCH') return;
   }
   const target = ensureKeeper();
   if (!target) return;

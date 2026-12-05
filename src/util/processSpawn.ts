@@ -4,6 +4,7 @@ import { terminateProcessTree } from '../cliAgents/cliProcess';
 import { protectProcessTree } from './windowsJobKeeper';
 import { RollingOutputCap } from './outputCap';
 import { logDetachedRejection } from './detachedPromise';
+import { errorCode } from './errorCode';
 
 /**
  * Canonical `spawn`-and-collect primitive. Lives here rather than in
@@ -70,7 +71,7 @@ export function cwdProblem(cwd: string): 'missing' | 'not_folder' | undefined {
   try {
     stat = fs.statSync(normalizeSpawnCwd(cwd));
   } catch (error) {
-    const code = (error as NodeJS.ErrnoException).code;
+    const code = errorCode(error);
     if (code === 'ENOENT' || code === 'ENOTDIR') return 'missing';
     throw error;
   }

@@ -14,6 +14,7 @@ import {
   type ExternalTurnHold,
   type ExternalTurnLease,
 } from './ExternalTurnHolds';
+import { errorCode } from '../util/errorCode';
 
 const log = getLogger();
 
@@ -111,7 +112,7 @@ export class SharedRuntimeRegistry {
       return checked.data.key === key ? checked.data : undefined;
     } catch (error) {
       // Another window released it mid-scan.
-      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
+      if (errorCode(error) === 'ENOENT') return undefined;
       log.warn(
         `[SharedRuntimeRegistry] could not read owner file ${file}: ${describeError(error)}`,
       );
@@ -143,7 +144,7 @@ export class SharedRuntimeRegistry {
       // answers EBUSY or EPERM. Each is the right outcome, so it is not
       // reported; anything else is a surprise and gets logged rather than
       // swallowed.
-      const code = (error as NodeJS.ErrnoException).code;
+      const code = errorCode(error);
       if (code === 'ENOENT' || code === 'ENOTEMPTY' || code === 'EBUSY' || code === 'EPERM') return;
       log.debug(
         `[SharedRuntimeRegistry] could not remove the lease folder for ${key}: ${String(error)}`,
@@ -166,7 +167,7 @@ export class SharedRuntimeRegistry {
       // record is then judged by `acquireLeaseIfActive`'s owner check like any
       // other, so the borrowing window gets the honest "not active, start your
       // own" answer instead of an ENOENT from inside its acquire path.
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+      if (errorCode(error) !== 'ENOENT') throw error;
       fs.mkdirSync(dir, { recursive: true });
       writeFileAtomicSync(target, record);
     }
@@ -211,7 +212,7 @@ export class SharedRuntimeRegistry {
       } catch (error) {
         // Another window reclaimed it first, or the file vanished mid-scan: either
         // way the stale lease is gone, which is what this sweep wanted.
-        const code = (error as NodeJS.ErrnoException).code;
+        const code = errorCode(error);
         if (code === 'ENOENT' || code === 'EBUSY' || code === 'EPERM') continue;
         log.warn(
           `[SharedRuntimeRegistry] could not reclaim lease ${file}: ${describeError(error)}`,
@@ -234,7 +235,7 @@ export class SharedRuntimeRegistry {
       return checked.data;
     } catch (error) {
       // Vanished mid-scan is the normal answer.
-      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
+      if (errorCode(error) === 'ENOENT') return undefined;
       log.warn(
         `[SharedRuntimeRegistry] could not read lease file ${file}: ${describeError(error)}`,
       );
@@ -304,7 +305,7 @@ function canonicalRuntimePath(value: string): string {
     resolved = fs.realpathSync(value);
   } catch (error) {
     // Not on disk (yet) — fall back to lexical normalization.
-    const code = (error as NodeJS.ErrnoException).code;
+    const code = errorCode(error);
     if (code !== 'ENOENT' && code !== 'ENOTDIR' && code !== 'EPERM') {
       log.warn(`[SharedRuntimeRegistry] could not resolve ${value}: ${describeError(error)}`);
     }

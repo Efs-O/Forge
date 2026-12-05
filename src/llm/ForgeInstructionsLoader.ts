@@ -11,6 +11,7 @@ import {
 import starterContent from '../../resources/instructions/FORGE.starter.md';
 import { describeError } from '../util/describeError';
 import { getLogger } from '../util/logger';
+import { errorCode } from '../util/errorCode';
 
 const log = getLogger();
 
@@ -43,7 +44,7 @@ export function ensureForgeInstructionsFile(
     return { status: 'created', path: filePath };
   } catch (error) {
     // Another VS Code window can create the file between existsSync and write.
-    if ((error as NodeJS.ErrnoException).code === 'EEXIST') {
+    if (errorCode(error) === 'EEXIST') {
       return { status: 'exists', path: filePath };
     }
     return { status: 'error', path: filePath, error: error as Error };
@@ -338,7 +339,7 @@ function readInstructionFileFromDisk(
     const stats = fs.statSync(filePath);
     if (!stats.isFile()) return { state: 'absent' };
   } catch (error) {
-    const code = (error as NodeJS.ErrnoException).code;
+    const code = errorCode(error);
     if (code === 'ENOENT' || code === 'ENOTDIR') return { state: 'absent' };
     return { state: 'error', error: code ?? String(error) };
   }
@@ -358,7 +359,7 @@ function readInstructionFileFromDisk(
   try {
     return { state: 'loaded', content: fs.readFileSync(filePath, 'utf8') };
   } catch (error) {
-    const code = (error as NodeJS.ErrnoException).code;
+    const code = errorCode(error);
     if (code === 'ENOENT') return { state: 'absent' };
     return { state: 'error', error: code ?? String(error) };
   }

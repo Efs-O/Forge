@@ -10,6 +10,7 @@ import {
   noticesForSender,
   sendJsonWithWaitingVerdicts,
 } from './agentWaitingVerdicts';
+import { errorCode } from '../util/errorCode';
 
 export interface VerdictRouteDeps {
   paths: () => BusPaths;
@@ -61,7 +62,7 @@ const VERDICT_ARTIFACT_GONE =
 
 /** True when authorization passed and only the file was missing. */
 function isMissingArtifact(error: unknown): boolean {
-  return (error as NodeJS.ErrnoException)?.code === 'ENOENT';
+  return errorCode(error) === 'ENOENT';
 }
 
 export async function handleVerdictRead(

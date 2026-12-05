@@ -19,6 +19,7 @@ import type { ForgeConfig } from './types';
 import { checkConfigCrossRefs } from './configChecks';
 import { everyModelRef } from './modelReferences';
 import { reconcileModels, reconcileTopLevel } from './ConfigWriterHelpers';
+import { errorCode } from '../util/errorCode';
 
 export {
   addModel,
@@ -219,12 +220,12 @@ export function withForgeConfigLock<T>(configPath: string, operation: () => T): 
     try {
       handle = fs.openSync(lockPath, 'wx');
     } catch (err) {
-      if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
+      if (errorCode(err) !== 'EEXIST') throw err;
       try {
         if (Date.now() - fs.statSync(lockPath).mtimeMs > 60_000)
           fs.rmSync(lockPath, { force: true });
       } catch (statError) {
-        if ((statError as NodeJS.ErrnoException).code !== 'ENOENT') throw statError;
+        if (errorCode(statError) !== 'ENOENT') throw statError;
       }
       if (Date.now() - started >= 15_000)
         throw new Error(`Forge config lock timed out: ${lockPath}`);
@@ -370,7 +371,7 @@ function atomicWrite(configPath: string, contents: string): void {
     // seen and reads as a broken disk rather than as the lock they chose an hour ago.
     if (path.basename(configPath) === POLICY_FILENAME && isPermissionDenied(err)) {
       throw new Error(
-        `${policyLockedMessage(configPath)}\n(The file system refused it as well: ${(err as NodeJS.ErrnoException).code}.)`,
+        `${policyLockedMessage(configPath)}\n(The file system refused it as well: ${errorCode(err)}.)`,
       );
     }
     throw err;
@@ -378,6 +379,6 @@ function atomicWrite(configPath: string, contents: string): void {
 }
 
 function isPermissionDenied(err: unknown): boolean {
-  const code = (err as NodeJS.ErrnoException | undefined)?.code;
+  const code = errorCode(err);
   return code === 'EACCES' || code === 'EPERM';
 }

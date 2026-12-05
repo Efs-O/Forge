@@ -286,11 +286,6 @@
       "count": 1
     }
   },
-  "src/backend/ControlServerRegistry.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 2
-    }
-  },
   "src/backend/DirectBackend.ts": {
     "max-lines-per-function": {
       "count": 1
@@ -312,9 +307,6 @@
     }
   },
   "src/backend/ExternalTurnHolds.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 6
-    },
     "max-depth": {
       "count": 1
     }
@@ -337,11 +329,6 @@
   "src/backend/ModelStarterServer.ts": {
     "@typescript-eslint/no-non-null-assertion": {
       "count": 1
-    }
-  },
-  "src/backend/SharedRuntimeRegistry.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 6
     }
   },
   "src/backend/TailnetListener.ts": {
@@ -414,17 +401,7 @@
       "count": 1
     }
   },
-  "src/backend/agentVerdictRoute.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    }
-  },
   "src/backend/agentWhoText.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    }
-  },
-  "src/backend/agentWindowEndpointRegistry.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 1
     }
@@ -435,9 +412,6 @@
     }
   },
   "src/backend/controlStats.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    },
     "complexity": {
       "count": 1
     }
@@ -454,7 +428,7 @@
   },
   "src/backend/serverLogFollower.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 2
+      "count": 1
     }
   },
   "src/benchmark/arms.ts": {
@@ -631,7 +605,7 @@
   },
   "src/config/ConfigWriter.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 7
+      "count": 3
     },
     "complexity": {
       "count": 1
@@ -846,7 +820,7 @@
   },
   "src/llm/ForgeInstructionsLoader.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 4
+      "count": 1
     }
   },
   "src/llm/OllamaNativeClient.ts": {
@@ -914,9 +888,6 @@
     }
   },
   "src/llm/codingTips.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    },
     "complexity": {
       "count": 1
     }
@@ -2586,9 +2557,6 @@
     }
   },
   "src/util/DiffUtils.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 2
-    },
     "complexity": {
       "count": 1
     }
@@ -2600,7 +2568,7 @@
   },
   "src/util/WorkspacePaths.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 4
+      "count": 1
     },
     "complexity": {
       "count": 1
@@ -2608,30 +2576,10 @@
   },
   "src/util/atomicWrite.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 3
+      "count": 1
     }
   },
   "src/util/logger.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    }
-  },
-  "src/util/ndjsonTolerantRead.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    }
-  },
-  "src/util/processLiveness.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    }
-  },
-  "src/util/processSpawn.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    }
-  },
-  "src/util/realPath.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 1
     }
@@ -2643,7 +2591,7 @@
   },
   "src/util/windowsJobKeeper.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 2
+      "count": 1
     }
   },
   "src/voice/SpeechLexicon.ts": {
