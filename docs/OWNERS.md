@@ -229,9 +229,12 @@ overlaps with an existing owner, extend the owner instead.
 | Post-wizard local-setup chat: its `globalState` marker and seed | `src/sidebar/localSetupChat.ts`          |
 | Add-model setup wizard                               | `src/sidebar/AddModelWizard.ts`          |
 | Missing-config setup mode                            | `src/sidebar/SetupMode.ts`               |
+| Setup placeholder screen's message shape and schema   | `src/sidebar/setupMessages.ts`           |
 | AI setup handoff (prompt for Claude Code / Codex)    | `src/vscode/agentSetupCommand.ts` + `AI_SETUP.md` |
 | Keep/Undo CodeLens decorations                       | `src/sidebar/KeepUndoCodeLens.ts`        |
 | Typed webview ↔ host message contract                | `src/sidebar/messageBridge.ts`           |
+| Runtime schema for every sidebar message (`WebviewToHost`) | `src/sidebar/webviewMessageSchema.ts` |
+| The malformed-message drop all five panel handlers share (warn line, no post back) | `src/util/webviewMessageBoundary.ts` |
 | Webview diagnostic message shapes                    | `src/sidebar/diagnosticMessages.ts`      |
 | Conversation-tab webview message shapes              | `src/sidebar/conversation/conversationMessages.ts`    |
 | "Open this in the editor" message shapes             | `src/sidebar/openMessages.ts`            |
@@ -320,10 +323,12 @@ overlaps with an existing owner, extend the owner instead.
 | Concern                                        | Owner                                           |
 | ---------------------------------------------- | ----------------------------------------------- |
 | Typed webview ↔ host message contract          | `src/sidebar/modelManager/messages.ts`          |
+| Runtime schema for every Model Manager message | `src/sidebar/modelManager/modelManagerMessagesSchema.ts` |
 | Panel lifecycle + message dispatch (singleton) | `src/sidebar/modelManager/ModelManagerPanel.ts` |
 | Panel HTML/CSP/nonce builder                   | `src/sidebar/modelManager/panelHtml.ts`         |
 | Agent board panel lifecycle + message dispatch | `src/agentMesh/board/AgentBoardPanel.ts`        |
 | Agent board panel host/webview message contract | `src/agentMesh/board/AgentBoardPanelMessages.ts`|
+| Runtime schema for every agent board message    | `src/agentMesh/board/agentBoardPanelMessagesSchema.ts` |
 | Agent board panel HTML/CSP/nonce builder        | `src/agentMesh/board/agentBoardPanelHtml.ts`    |
 | Agent board panel webview (thread list, posts, compose, new thread) | `webview-ui/src/agentBoard/index.tsx` |
 | Agent board panel webview view helpers: author colour key, author labels, participants, post count, activity time | `webview-ui/src/agentBoard/boardView.ts` |
@@ -338,6 +343,7 @@ overlaps with an existing owner, extend the owner instead.
 | NUT UPS client                                  | `src/monitor/nutClient.ts`                     |
 | LibreHardwareMonitor CPU sensors                | `src/monitor/lhmCpuStats.ts`                   |
 | Monitor message and `GET /metrics`-shaped types | `src/monitor/monitorTypes.ts`                  |
+| Runtime schema for every Monitor message        | `src/monitor/monitorMessagesSchema.ts`          |
 | Shared webview nonce generation                 | `src/util/webviewNonce.ts`                     |
 | The Monitor page itself: vendored Strata JavaScript, CSS, sprite and fonts (its `README.md` lists every change) | `webview-ui/vendor/strata-monitor/` |
 | Full-state assembly (stateless view contract)  | `src/sidebar/modelManager/modelSnapshot.ts`     |
