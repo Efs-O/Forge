@@ -12,7 +12,7 @@ import {
 import { removeExcludeLine, type NoteExcludeTarget } from './agentNoteGit';
 import { SKILL_MARKER_FILE } from './agentSkillInstall';
 import { writeFileAtomicSync, type AtomicWriteOptions } from '../../util/atomicWrite';
-import { describeError } from '../../util/describeError';
+import { describeError, errorMessage } from '../../util/describeError';
 import { parseJson } from '../../util/jsonInput';
 import { errorCode } from '../../util/errorCode';
 
@@ -212,7 +212,7 @@ export function removeNoteFromFile(filePath: string, created: boolean): NoteRemo
   } catch (error) {
     const code = errorCode(error);
     if (code === 'ENOENT' || code === 'ENOTDIR') return { path: filePath, status: 'none' };
-    return { path: filePath, status: 'error', reason: (error as Error).message };
+    return { path: filePath, status: 'error', reason: errorMessage(error) };
   }
 }
 
@@ -273,7 +273,7 @@ function withExcludeRemovals(
     try {
       removeExcludeLine(exclude);
     } catch (error) {
-      return { ...result, reason: `exclude: ${(error as Error).message}` };
+      return { ...result, reason: `exclude: ${errorMessage(error)}` };
     }
     return result;
   });

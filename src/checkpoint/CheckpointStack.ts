@@ -1,5 +1,6 @@
 import * as os from 'os';
 import * as path from 'path';
+import { errorMessage } from '../util/describeError';
 import { getLogger } from '../util/logger';
 import { coverageForPaths } from './CheckpointInventory';
 import {
@@ -254,9 +255,7 @@ export class CheckpointStack {
         restored.push(snapshot.filePath);
       } catch (err) {
         failures.push(err instanceof Error ? err : new Error(String(err)));
-        log.error(
-          `[CheckpointStack] undo failed for ${snapshot.filePath}: ${(err as Error).message}`,
-        );
+        log.error(`[CheckpointStack] undo failed for ${snapshot.filePath}: ${errorMessage(err)}`);
       }
     }
     for (const reference of checkpoint.diskSnapshots) {
@@ -264,7 +263,7 @@ export class CheckpointStack {
         restored.push(...(await this.diskStore.restore(reference)));
       } catch (err) {
         failures.push(err instanceof Error ? err : new Error(String(err)));
-        log.error(`[CheckpointStack] disk undo failed: ${(err as Error).message}`);
+        log.error(`[CheckpointStack] disk undo failed: ${errorMessage(err)}`);
       }
     }
     if (failures.length > 0) {
@@ -278,7 +277,7 @@ export class CheckpointStack {
       try {
         await this.diskStore.discard(reference);
       } catch (err) {
-        log.error(`[CheckpointStack] undo succeeded but cleanup failed: ${(err as Error).message}`);
+        log.error(`[CheckpointStack] undo succeeded but cleanup failed: ${errorMessage(err)}`);
       }
     }
     log.info(
@@ -295,7 +294,7 @@ export class CheckpointStack {
       try {
         await this.diskStore.discard(reference);
       } catch (err) {
-        log.error(`[CheckpointStack] kept changes but cleanup failed: ${(err as Error).message}`);
+        log.error(`[CheckpointStack] kept changes but cleanup failed: ${errorMessage(err)}`);
       }
     }
     log.debug(`[CheckpointStack] kept conversation=${conversationId}, depth=${stack.length}`);
@@ -329,7 +328,7 @@ export class CheckpointStack {
         try {
           await this.diskStore.discard(reference);
         } catch (err) {
-          log.error(`[CheckpointStack] conversation cleanup failed: ${(err as Error).message}`);
+          log.error(`[CheckpointStack] conversation cleanup failed: ${errorMessage(err)}`);
         }
       }
     }

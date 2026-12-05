@@ -33,16 +33,6 @@
       "count": 1
     }
   },
-  "src/agentMesh/board/AgentBoardPanel.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 2
-    }
-  },
-  "src/agentMesh/board/agentBoardAutoOpen.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    }
-  },
   "src/agentMesh/board/agentBoardPost.ts": {
     "@typescript-eslint/no-non-null-assertion": {
       "count": 1
@@ -139,11 +129,6 @@
       "count": 1
     }
   },
-  "src/agentMesh/bus/agentMcpRegistration.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    }
-  },
   "src/agentMesh/bus/agentNoteGit.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 1
@@ -151,12 +136,7 @@
   },
   "src/agentMesh/bus/agentNoteRemoval.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 3
-    }
-  },
-  "src/agentMesh/bus/agentSkillInstall.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 2
+      "count": 1
     }
   },
   "src/agentMesh/bus/busStatusView.ts": {
@@ -211,11 +191,6 @@
       "count": 1
     },
     "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/agentMesh/links/eligibility.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 1
     }
   },
@@ -426,11 +401,6 @@
       "count": 1
     }
   },
-  "src/backend/serverLogFollower.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    }
-  },
   "src/benchmark/arms.ts": {
     "@typescript-eslint/no-non-null-assertion": {
       "count": 3
@@ -488,11 +458,6 @@
   "src/checkpoint/CheckpointFileIO.ts": {
     "max-depth": {
       "count": 1
-    }
-  },
-  "src/checkpoint/CheckpointStack.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 5
     }
   },
   "src/checkpoint/DiskCheckpointRestore.ts": {
@@ -566,7 +531,7 @@
   },
   "src/config/ConfigMigrator.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 4
+      "count": 3
     }
   },
   "src/config/ConfigResolver.ts": {
@@ -737,11 +702,6 @@
       "count": 1
     }
   },
-  "src/llm/ControlChatProxy.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 2
-    }
-  },
   "src/llm/ForgeInstructionsLoader.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 1
@@ -751,9 +711,6 @@
     "@typescript-eslint/no-non-null-assertion": {
       "count": 1
     },
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 2
-    },
     "complexity": {
       "count": 1
     },
@@ -762,9 +719,6 @@
     }
   },
   "src/llm/OpenAIClient.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 2
-    },
     "complexity": {
       "count": 1
     },
@@ -2312,9 +2266,6 @@
     }
   },
   "src/util/WorkspacePaths.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    },
     "complexity": {
       "count": 1
     }

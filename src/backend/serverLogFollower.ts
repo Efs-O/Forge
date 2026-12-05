@@ -1,6 +1,7 @@
 import * as fs from 'node:fs/promises';
 import * as vscode from 'vscode';
 import type { ForgeConfig, ModelConfig } from '../config/types';
+import { errorMessage } from '../util/describeError';
 import { logDetachedRejection } from '../util/detachedPromise';
 import { errorCode } from '../util/errorCode';
 
@@ -96,7 +97,7 @@ export class ServerLogFollower {
         await handle.close();
       }
     } catch (err) {
-      this.sink.appendLine(`[Forge] cannot read ${this.filePath}: ${(err as Error).message}`);
+      this.sink.appendLine(`[Forge] cannot read ${this.filePath}: ${errorMessage(err)}`);
     } finally {
       this.polling = false;
     }

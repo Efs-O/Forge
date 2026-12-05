@@ -7,6 +7,7 @@ import {
   NESTED_GROUP_FIELDS,
   splitFlatKey,
 } from './ConfigGroupHeuristic';
+import { errorMessage } from '../util/describeError';
 import { loadConfig } from './ConfigLoader';
 import {
   resolveRequestModel,
@@ -98,7 +99,7 @@ function outcome(resolve: () => Resolved): Outcome {
   try {
     return { value: withoutGroupRefs(resolve()) };
   } catch (err) {
-    return { error: (err as Error).message };
+    return { error: errorMessage(err) };
   }
 }
 

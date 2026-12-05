@@ -1,5 +1,6 @@
 import type * as vscode from 'vscode';
 import type { ForgeConfig, ModelConfig } from '../config/types';
+import { errorMessage } from '../util/describeError';
 import type { ChatMessage } from './types';
 import { streamModelChatCompletion } from './ChatClient';
 import { isCloudProvider } from './CloudProviders';
@@ -66,7 +67,7 @@ export function buildControlChatProxy(
     try {
       model = resolveRequestModel(getConfig(), req.model);
     } catch (err) {
-      throw new ProxyError(404, (err as Error).message);
+      throw new ProxyError(404, errorMessage(err));
     }
     // A CLI agent is neither cloud nor local-servable: it is an external CLI
     // Forge spawns inside a chat, so calling it a "local model" and sending
@@ -96,7 +97,7 @@ export function buildControlChatProxy(
         (m) => pool?.prepareExternal?.(m.name),
       ));
     } catch (err) {
-      throw new ProxyError(422, (err as Error).message);
+      throw new ProxyError(422, errorMessage(err));
     }
 
     // Apply the model's config defaults (sampling + reasoning_effort) — Relay's

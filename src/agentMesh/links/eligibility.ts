@@ -2,6 +2,7 @@ import type { ForgeConfig, ModelConfig } from '../../config/types';
 import { expandAlias, resolveRequestModel, splitModelProfile } from '../../config/ConfigResolver';
 import { isCloudProvider } from '../../llm/CloudProviders';
 import { classifyModelRoute, type ModelRoute } from '../../llm/ModelRouteClassifier';
+import { errorMessage } from '../../util/describeError';
 
 export interface DelegationTarget {
   requested: string;
@@ -35,7 +36,7 @@ export function resolveDelegationTarget(config: ForgeConfig, requested: string):
     const { profile } = splitModelProfile(expandAlias(config, requested));
     resolvedId = profile ? `${model.name}@${profile}` : model.name;
   } catch (err) {
-    throw new Error(`Unknown delegation target "${requested}": ${(err as Error).message}`);
+    throw new Error(`Unknown delegation target "${requested}": ${errorMessage(err)}`);
   }
 
   const base = model.name;

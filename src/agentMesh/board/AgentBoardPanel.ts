@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import { errorMessage } from '../../util/describeError';
 import { busPaths } from '../bus/agentBus';
 import { MonitorPanel } from '../../monitor/MonitorPanel';
 import { closeAgentBoardThread, deliverGuardedBoardWake, postToAgentBoard } from './agentBoardPost';
@@ -186,7 +187,7 @@ export class AgentBoardPanel {
       });
     } catch (error) {
       if (this.stopped) return;
-      this.post({ type: 'error', message: (error as Error).message });
+      this.post({ type: 'error', message: errorMessage(error) });
     }
   }
 
@@ -250,7 +251,7 @@ export class AgentBoardPanel {
       }
       await this.pushState();
     } catch (error) {
-      this.post({ type: 'error', message: (error as Error).message });
+      this.post({ type: 'error', message: errorMessage(error) });
     }
   }
 }

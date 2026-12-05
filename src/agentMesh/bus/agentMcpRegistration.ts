@@ -9,7 +9,7 @@ import { buildCliProcessInvocation, buildCliSpawnEnvironment } from '../../cliAg
 import { resolveCliExecutable } from '../../cliAgents/resolveCliExecutable';
 import { writeFileAtomicSync } from '../../util/atomicWrite';
 import { parseJson } from '../../util/jsonInput';
-import { describeError } from '../../util/describeError';
+import { describeError, errorMessage } from '../../util/describeError';
 import { errorCode } from '../../util/errorCode';
 
 const execFileAsync = promisify(childProcess.execFile);
@@ -288,7 +288,7 @@ export async function reconcileAgentMcpRegistrations(
           : await reconcileCodex(entry, executable, enabled, prior, run, log);
       if (enabled && managed) next.push(entry);
     } catch (error) {
-      log(`${cli} MCP registration failed: ${(error as Error).message}`);
+      log(`${cli} MCP registration failed: ${errorMessage(error)}`);
       if (prior && sameRegistration(prior, entry)) next.push(prior);
     }
   }

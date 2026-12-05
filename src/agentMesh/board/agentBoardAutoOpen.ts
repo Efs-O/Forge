@@ -1,3 +1,4 @@
+import { errorMessage } from '../../util/describeError';
 import { getLogger } from '../../util/logger';
 import type { AgentBoardEvent, AgentBoardStore } from './agentBoardStore';
 import { logDetachedRejection } from '../../util/detachedPromise';
@@ -58,7 +59,7 @@ export function watchAgentBoardForNewThreads(deps: AgentBoardAutoOpenDeps): { di
       if (warned) return;
       warned = true;
       getLogger().warn(
-        `Forge: the agent board could not be watched for new threads: ${(error as Error).message}`,
+        `Forge: the agent board could not be watched for new threads: ${errorMessage(error)}`,
       );
     }
   };

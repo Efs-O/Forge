@@ -1,6 +1,7 @@
 import * as fs from 'fs/promises';
 import * as path from 'path';
 import * as vscode from 'vscode';
+import { errorMessage } from './describeError';
 import { isPathInside } from './pathContainment';
 import { foldDrivePath } from './drivePath';
 import { WorkspacePathMissingError } from './workspacePathMissingError';
@@ -228,7 +229,7 @@ export async function resolveRealWorkspacePath(
       throw new WorkspacePathMissingError(
         filePath,
         code,
-        (err as Error).message,
+        errorMessage(err),
         defaultWorkspaceRoot(),
       );
     }

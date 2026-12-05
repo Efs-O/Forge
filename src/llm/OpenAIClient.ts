@@ -177,7 +177,7 @@ export async function streamChatCompletion(
     });
   } catch (err) {
     clearTimeout(headerWatchdog);
-    if ((err as Error)?.name === 'AbortError') {
+    if (err instanceof Error && err.name === 'AbortError') {
       log.info(
         `[OpenAIClient] request aborted id=${requestId} elapsed_ms=${Date.now() - startedAt}`,
       );
@@ -437,7 +437,7 @@ export async function streamChatCompletion(
     complete(terminalFinishReason);
   } catch (err) {
     if (watchdog.stalled) return;
-    if ((err as Error)?.name === 'AbortError') {
+    if (err instanceof Error && err.name === 'AbortError') {
       log.info(`[OpenAIClient] stream aborted ${streamSummary()}`);
       complete('cancelled');
     } else {

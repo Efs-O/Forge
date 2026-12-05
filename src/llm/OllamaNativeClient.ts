@@ -314,7 +314,7 @@ export async function streamOllamaChatCompletion(
       signal: signal ?? null,
     });
   } catch (err) {
-    if ((err as Error)?.name === 'AbortError') {
+    if (err instanceof Error && err.name === 'AbortError') {
       complete('cancelled');
     } else {
       const error = err instanceof Error ? err : new Error(String(err));
@@ -458,7 +458,7 @@ export async function streamOllamaChatCompletion(
     complete(null);
   } catch (err) {
     if (watchdog.stalled) return;
-    if ((err as Error)?.name === 'AbortError') {
+    if (err instanceof Error && err.name === 'AbortError') {
       complete('cancelled');
     } else {
       fail(withDescribedCause(err));

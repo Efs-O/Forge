@@ -3,6 +3,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { createHash } from 'crypto';
 import { z } from 'zod';
+import { errorMessage } from '../../util/describeError';
 import { parseJson } from '../../util/jsonInput';
 import { errorCode } from '../../util/errorCode';
 
@@ -263,7 +264,7 @@ function installOne(
     writeMarker(target, hash, forgeVersion);
     return { path: target, status: exists ? 'replaced' : 'created' };
   } catch (error) {
-    return { path: target, status: 'error', reason: (error as Error).message };
+    return { path: target, status: 'error', reason: errorMessage(error) };
   }
 }
 
@@ -314,7 +315,7 @@ export function installCliSkills(home: string, extensionRoot: string, busDir: st
       results.push({
         path: parent,
         status: 'error',
-        reason: `could not create ${parent}: ${(error as Error).message}`,
+        reason: `could not create ${parent}: ${errorMessage(error)}`,
       });
       continue;
     }
