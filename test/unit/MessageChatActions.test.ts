@@ -584,16 +584,17 @@ describe('message_chat new and steer actions', () => {
   });
 
   it('enforces the per-sender steer cap', async () => {
-    const rig = makeRig({ actions: { steer: true }, targets: ['one', 'two', 'three', 'four'] });
-    for (const id of ['one', 'two', 'three']) {
+    const allowed = Array.from({ length: 12 }, (_, index) => `target-${index + 1}`);
+    const rig = makeRig({ actions: { steer: true }, targets: [...allowed, 'one-more'] });
+    for (const id of allowed) {
       await rig.tool.handler({ action: 'steer', to: id, message: 'Check this.' }, context());
     }
     const result = await rig.tool.handler(
-      { action: 'steer', to: 'four', message: 'One more.' },
+      { action: 'steer', to: 'one-more', message: 'One more.' },
       context(),
     );
-    expect(result).toContain('3-steer-per-hour limit');
-    expect(rig.sidebar.deliverChatMessage).toHaveBeenCalledTimes(3);
+    expect(result).toContain('12-steer-per-hour limit');
+    expect(rig.sidebar.deliverChatMessage).toHaveBeenCalledTimes(12);
   });
 
   it('enforces the global two-minute target gap', async () => {

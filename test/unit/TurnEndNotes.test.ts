@@ -1,6 +1,7 @@
 import * as path from 'path';
 import { describe, expect, it, vi } from 'vitest';
 import {
+  TURN_INTERRUPTED_NOTE,
   TURN_STOPPED_NOTE,
   undoNote,
   wireTurnEndNotes,
@@ -80,19 +81,34 @@ describe('wireTurnEndNotes', () => {
     );
   });
 
-  it('stays silent for a steer, a completed turn and an unknown conversation', () => {
+  it('tells the model, in exact text, that a steer cut off its turn and its running call', () => {
     const { conv, events } = wire();
-    events.onGenerationFinished?.('model-a', 'c1', 'text', 'interrupted');
+    events.onGenerationFinished?.('model-a', 'c1', 'partial answer', 'interrupted');
+    expect(conv.messages).toEqual([
+      { role: 'user', content: TURN_INTERRUPTED_NOTE, internal: true },
+    ]);
+    expect(TURN_INTERRUPTED_NOTE).toBe(
+      '[Forge] Your last turn was interrupted by the next message before it finished. ' +
+        'A tool call that was still running was cancelled and did not complete; do not ' +
+        'assume it did anything. First do what the next message says. Then re-run the ' +
+        'interrupted call if it is still needed, and continue your task where you left off.',
+    );
+  });
+
+  it('stays silent for a completed or failed turn and an unknown conversation', () => {
+    const { conv, events } = wire();
     events.onGenerationFinished?.('model-a', 'c1', 'text', 'completed');
     events.onGenerationFinished?.('model-a', 'c1', 'text', 'failed');
     events.onGenerationFinished?.('model-a', undefined, 'text', 'cancelled');
     events.onGenerationFinished?.('model-a', 'no-such-chat', 'text', 'cancelled');
+    events.onGenerationFinished?.('model-a', undefined, 'text', 'interrupted');
     expect(conv.messages).toEqual([]);
   });
 
   it('stays silent for a CLI agent, whose transcript the CLI owns', () => {
     const { conv, events } = wire({ isCliModel: () => true });
     events.onGenerationFinished?.('claude', 'c1', 'text', 'cancelled');
+    events.onGenerationFinished?.('claude', 'c1', 'text', 'interrupted');
     expect(conv.messages).toEqual([]);
   });
 

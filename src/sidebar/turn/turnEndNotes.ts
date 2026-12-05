@@ -26,6 +26,15 @@ export function undoNote(paths: readonly string[], workspaceRoot?: string): stri
 export const TURN_STOPPED_NOTE =
   '[Forge] Your last turn was stopped before it finished. The stop was not a new instruction; the next message says what to do.';
 
+/** The note after a turn that a steer or Send now interrupted. A steer kills the
+ * tool that was running, and without this the model reads only the new message
+ * and never learns its last call was cut off (owner, 2026-12-05). */
+export const TURN_INTERRUPTED_NOTE =
+  '[Forge] Your last turn was interrupted by the next message before it finished. ' +
+  'A tool call that was still running was cancelled and did not complete; do not assume it did anything. ' +
+  'First do what the next message says. Then re-run the interrupted call if it is still needed, ' +
+  'and continue your task where you left off.';
+
 export interface TurnEndNotesWiring {
   /** Open chats only: a closed or evicted conversation has no next request to read. */
   lookup: (conversationId: string) => ConversationRuntime | undefined;
@@ -37,19 +46,22 @@ export interface TurnEndNotesWiring {
  * Tell the model when its turn was stopped.
  *
  * Decorates `onGenerationFinished` the way `wireTurnMirror` does: the event
- * already fires at the right moment and carries the conversation id. Only
- * `cancelled` counts — `interrupted` is a steer, and the steering message that
- * follows says what to do instead. No persist: `SendPipeline` saves the
- * transcript once the turn is over, note included.
+ * already fires at the right moment and carries the conversation id.
+ * `cancelled` gets the stop note; `interrupted` (a steer or Send now) gets the
+ * interrupted note, which lands before the message that interrupted the turn.
+ * No persist: `SendPipeline` saves the transcript once the turn is over, note
+ * included.
  */
 export function wireTurnEndNotes(events: SidebarProviderEvents, deps: TurnEndNotesWiring): void {
   const original = events.onGenerationFinished;
   events.onGenerationFinished = (modelName, conversationId, finalText, outcome) => {
     original?.(modelName, conversationId, finalText, outcome);
-    if (outcome !== 'cancelled' || conversationId === undefined) return;
+    if (outcome !== 'cancelled' && outcome !== 'interrupted') return;
+    if (conversationId === undefined) return;
     if (deps.isCliModel(modelName ?? null)) return;
     const conversation = deps.lookup(conversationId);
     if (!conversation) return;
-    conversation.messages.push({ role: 'user', content: TURN_STOPPED_NOTE, internal: true });
+    const content = outcome === 'cancelled' ? TURN_STOPPED_NOTE : TURN_INTERRUPTED_NOTE;
+    conversation.messages.push({ role: 'user', content, internal: true });
   };
 }

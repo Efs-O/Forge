@@ -30,7 +30,10 @@ import {
   type MessageChatDeliveryResult,
 } from './messageChatShared';
 
-const MESSAGE_CHAT_STEERS_PER_HOUR = 3;
+/** 12, not 3 (owner, 2026-12-05): a lane steers the other lane onto a hold before
+ *  each gate it runs, and a lane runs more than three gates an hour. The
+ *  per-target gap and the loop guard below still stop a ping-pong. */
+const MESSAGE_CHAT_STEERS_PER_HOUR = 12;
 /** Steer keeps the full hour: the cadence `lastSteerByTarget` enforces is a
  *  per-target hour, independent of the 30-minute send/wake window. */
 const HOUR_MS = 60 * 60 * 1000;
