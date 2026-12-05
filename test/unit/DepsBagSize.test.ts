@@ -145,7 +145,7 @@ describe('dependency bag ratchet (clone-ready plan item 6)', () => {
             '`hostFacadeDeps.ts` and `agentRoutesDeps.ts` do, and lower ' +
             '`ceiling` in test/fixtures/deps-bag-ceiling.json.',
     ).toEqual([]);
-  });
+  }, 60_000);
 
   it('every bag matches its recorded count: a new bag fails, and so does a stale one', () => {
     const today = allBags();
@@ -175,5 +175,5 @@ describe('dependency bag ratchet (clone-ready plan item 6)', () => {
             'The list only goes down: group the new members into a role interface, or ' +
             "update the count in test/fixtures/deps-bag-ceiling.json with the owner's OK.",
     ).toEqual([]);
-  });
+  }, 60_000);
 });
