@@ -276,7 +276,7 @@ overlaps with an existing owner, extend the owner instead.
 | Agent question body and options | `webview-ui/src/components/QuestionBody.tsx` |
 | Agent question review step | `webview-ui/src/components/QuestionReview.tsx` |
 | Agent question card theme | `webview-ui/styles/question-card.css` |
-| Escape rule for the docked agent dialogs        | `webview-ui/src/useDockedDialogEscape.ts`       |
+| Escape rule for the docked agent dialogs        | `webview-ui/src/components/ConfirmationDialog.tsx` (question: `components/QuestionDialog.tsx`) |
 | Transcript row folding (diff / thinking runs)   | `webview-ui/src/components/MessageList.tsx`     |
 | Active transcript pane lifecycle               | `webview-ui/src/components/TranscriptPanes.tsx` |
 | Transcript paging, page folding, and prepend viewport anchor | `webview-ui/src/useTranscriptWindow.ts` |
