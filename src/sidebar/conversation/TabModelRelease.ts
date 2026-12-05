@@ -9,7 +9,7 @@ import { isLocalModel } from '../../backend/ModelHeuristics';
 import { unloadModelOnRemote } from '../../llm/RemoteStarterClient';
 import { resolveModelEntry } from '../../config/ConfigResolver';
 import { getLogger } from '../../util/logger';
-import { conversationModelName } from '../turn/conversationModel';
+import { conversationModelName } from '../../chat/conversationModel';
 import type { ConversationTabsDeps } from './ConversationTabs';
 
 const log = getLogger();

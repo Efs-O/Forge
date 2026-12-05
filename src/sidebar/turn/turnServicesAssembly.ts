@@ -28,8 +28,8 @@ import { makeRunModelTurn } from './turnServices';
 import type { AgentLoopTurnDependencies, TurnServices, MidTurnTellServices } from './turnServices';
 import { listMemoryLines } from '../../tools/memoryTools';
 import { runModelTurn } from './ModelTurn';
-import { resolveConversationModel, modelEngineOrigin } from './conversationModel';
-import type { ConversationLookup } from './conversationModel';
+import { resolveConversationModel, modelEngineOrigin } from '../../chat/conversationModel';
+import type { ConversationLookup } from '../../chat/conversationModel';
 
 /** The slice of `AgentLoop` the services assembly needs. */
 export interface TurnServicesAssembly {

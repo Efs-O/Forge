@@ -4,7 +4,7 @@ import type { IBackendPool } from '../../backend/BackendPool';
 import { CountTokensCounter, ServerTokenCounter } from '../../search/TokenCounter';
 import type { TokenCounter } from '../../search/embeddingBudget';
 import type { ConversationRuntime } from '../conversation/sessionTypes';
-import { conversationModelName } from '../turn/conversationModel';
+import { conversationModelName } from '../../chat/conversationModel';
 import type { CompactionCounterName } from './compactionHostFit';
 import type * as vscode from 'vscode';
 

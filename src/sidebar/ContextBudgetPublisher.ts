@@ -11,7 +11,7 @@ import type { HostToWebview } from './messageBridge';
 import type { ConversationRuntime, SidebarRuntime } from './conversation/sessionTypes';
 import { perSlotContext, reportedContextTokens } from '../util/contextBudget';
 import { mergeGroupsIntoModel } from '../config/ConfigResolver';
-import { conversationModelName } from './turn/conversationModel';
+import { conversationModelName } from '../chat/conversationModel';
 import { getLogger } from '../util/logger';
 import { describeError } from '../util/describeError';
 import { isContextExhaustionReason } from '../agent/truncationRecovery';

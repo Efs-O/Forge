@@ -1,6 +1,6 @@
 import type { ModelConfig } from '../../config/types';
 import { sharedModelSlots } from '../../backend/strataStatus';
-import { modelEngineOrigin } from './conversationModel';
+import { modelEngineOrigin } from '../../chat/conversationModel';
 import type { HostToWebview } from '../messageBridge';
 import { getLogger } from '../../util/logger';
 

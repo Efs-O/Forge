@@ -5,7 +5,7 @@
 import type { ConversationRuntime } from './conversation/sessionTypes';
 import type { TurnServices } from './turn/turnServices';
 import { resolveRequestModel } from '../config/ConfigResolver';
-import { resolveConversationModel } from './turn/conversationModel';
+import { resolveConversationModel } from '../chat/conversationModel';
 import { createContactWebTools } from '../tools/contactWebTools';
 import { runPromptToMarkdown } from './PromptRun';
 

@@ -13,7 +13,7 @@ import { availableProfilesFor, mergeGroupsIntoModel } from '../config/ConfigReso
 import type { HostToWebview, ModelResidency, SessionSyncMsg } from './messageBridge';
 import type { HistoryPanelSize } from './historyPanelSize';
 import { withOriginChannel } from './chatProvenance';
-import { conversationModelName } from './turn/conversationModel';
+import { conversationModelName } from '../chat/conversationModel';
 import { classifyModelRoute } from '../llm/ModelRouteClassifier';
 import { isManagedExternalModel } from '../backend/ExternalModelServers';
 import type { ConversationRuntime, SidebarRuntime } from './conversation/sessionTypes';

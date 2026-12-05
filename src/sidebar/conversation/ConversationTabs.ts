@@ -15,7 +15,7 @@ import type { IBackendPool } from '../../backend/BackendPool';
 import type { ToolFailureTracker } from '../../tools/StripTools';
 import type { AgentLoop, SidebarProviderEvents } from '../AgentLoop';
 import type { RequestChainLifecycle } from '../RequestChainLifecycle';
-import { conversationModelName } from '../turn/conversationModel';
+import { conversationModelName } from '../../chat/conversationModel';
 import {
   opClearMessages,
   opArchiveLeastRecent,

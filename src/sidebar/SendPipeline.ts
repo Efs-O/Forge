@@ -14,7 +14,7 @@ import type { ConversationRuntime, SidebarRuntime } from './conversation/session
 import type { AgentLoop, SidebarProviderEvents } from './AgentLoop';
 import { SessionLogCoordinator } from './conversation/SessionLogCoordinator';
 import { resolveRequestModel } from '../config/ConfigResolver';
-import { conversationModelName } from './turn/conversationModel';
+import { conversationModelName } from '../chat/conversationModel';
 import { deriveStaticCapabilities } from '../config/ConfigResolver';
 import { getLogger } from '../util/logger';
 import { messageCreatedAt, type UserPromptOptions } from './transcriptMutations';

@@ -1,10 +1,15 @@
 /** Which model a conversation would use right now, resolved one way for every
  *  seam that asks. The contact-prompt slot gate and the Strata busy hint both
  *  need "which model is this other chat on", and two answers would drift.
+ *
+ *  This file sits outside `sidebar/` on purpose: `sidebar/compaction/` and
+ *  `sidebar/conversation/` are fenced so they reach the host only through the
+ *  files `scripts/check-cycles.mjs` names, and both groups need this precedence.
+ *  A shared leaf outside the fence keeps both lists as they were measured.
  */
-import type { ForgeConfig, ModelConfig } from '../../config/types';
-import type { ConversationRuntime } from '../conversation/sessionTypes';
-import { resolveRequestModel } from '../../config/ConfigResolver';
+import type { ForgeConfig, ModelConfig } from '../config/types';
+import type { ConversationRuntime } from '../sidebar/conversation/sessionTypes';
+import { resolveRequestModel } from '../config/ConfigResolver';
 
 /** Resolves a conversation id to its runtime object. A seam passes a *getter*
  *  for this, not the function itself: the lookup is wired after construction

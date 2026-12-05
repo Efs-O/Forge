@@ -18,7 +18,7 @@ import {
 import type { UserQuestionService } from './UserQuestionService';
 import type { UserNotificationService } from './UserNotificationService';
 import { buildQuestionMessage } from './sidebarPayloads';
-import { conversationModelName } from './turn/conversationModel';
+import { conversationModelName } from '../chat/conversationModel';
 import type { IBackendPool } from '../backend/BackendPool';
 import type { CheckpointStack } from '../checkpoint/CheckpointStack';
 import type { ToolRegistry } from '../tools/ToolRegistry';

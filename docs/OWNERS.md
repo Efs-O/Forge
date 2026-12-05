@@ -70,7 +70,7 @@ overlaps with an existing owner, extend the owner instead.
 | Primary turn + streaming lifecycle                   | `src/sidebar/AgentLoop.ts`               |
 | Contact-prompt capacity gate (ready-slot reservation) | `src/sidebar/contactPrompt.ts`          |
 | Shared Strata status read and serving-slot capacity    | `src/backend/strataStatus.ts`            |
-| A conversation's resolved model + its engine origin    | `src/sidebar/turn/conversationModel.ts`  |
+| A conversation's resolved model + its engine origin    | `src/chat/conversationModel.ts`   |
 | TurnServices object assembly (ctor extraction)       | `src/sidebar/turn/turnServicesAssembly.ts`    |
 | Out-of-band agent-progress pub/sub (safe dispatch)   | `src/sidebar/AgentProgressBus.ts`        |
 | Sidebar attachment access (root URI + open)          | `src/sidebar/attachmentAccess.ts`        |
