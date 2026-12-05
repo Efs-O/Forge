@@ -27,6 +27,7 @@ import type {
   UpsStats,
 } from './monitorTypes';
 import { noModelLoadedMessage, noStatsReaderMessage } from './monitorTypes';
+import { logDetachedRejection } from '../util/detachedPromise';
 
 /** How often the panel's reading is refreshed, as in Strata's own poll loop. */
 const ENGINE_POLL_MS = 2000;
@@ -135,8 +136,10 @@ export function createMonitorPollers(options: MonitorPollerOptions): MonitorPoll
     intervalMs: number,
     read: (signal: AbortSignal) => Promise<MetricsDocument | undefined>,
   ): void => {
-    void run(key, read);
-    timers.add(setInterval(() => void run(key, read), intervalMs));
+    logDetachedRejection(run(key, read), 'monitor: poll a metric');
+    timers.add(
+      setInterval(() => logDetachedRejection(run(key, read), 'monitor: poll a metric'), intervalMs),
+    );
   };
 
   /** The model the panel shows, or undefined when nothing loaded can be read. */
@@ -307,17 +310,20 @@ export function createMonitorPollers(options: MonitorPollerOptions): MonitorPoll
         // The totals the page shows are the server's, so the server has to start them
         // again; then one poll at once, so the page repaints with the reset numbers.
         const secretName = model.api_key_secret;
-        void (async (): Promise<void> => {
-          try {
-            const secret = secretName ? await options.getSecret(secretName) : undefined;
-            const result = await resetStrataMetrics(endpoint, secret, fetchImpl);
-            if (!result.ok) clearError = result.message;
-          } catch (error: unknown) {
-            clearError = error instanceof Error ? error.message : String(error);
-          } finally {
-            void run('engine', engineReading);
-          }
-        })();
+        logDetachedRejection(
+          (async (): Promise<void> => {
+            try {
+              const secret = secretName ? await options.getSecret(secretName) : undefined;
+              const result = await resetStrataMetrics(endpoint, secret, fetchImpl);
+              if (!result.ok) clearError = result.message;
+            } catch (error: unknown) {
+              clearError = error instanceof Error ? error.message : String(error);
+            } finally {
+              logDetachedRejection(run('engine', engineReading), 'monitor: poll the engine metric');
+            }
+          })(),
+          'monitor: reset the engine metrics',
+        );
         return;
       }
       // A llama.cpp engine keeps nothing: the rings here are the totals and the graphs.
