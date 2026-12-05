@@ -6,7 +6,6 @@
  * which backend, which lifecycle transitions). This file owns what is actually
  * sent and what comes back.
  */
-import * as vscode from 'vscode';
 import type { ForgeConfig, ModelConfig } from '../../config/types';
 import type { HostToWebview } from '../messageBridge';
 import type { ConversationRuntime } from '../conversation/sessionTypes';
@@ -20,47 +19,24 @@ import {
 import type { ToolRegistry } from '../../tools/ToolRegistry';
 import type { MidTurnDrainResult } from '../../agent/MidTurnInbox';
 import type { CheckinStage } from '../../agent/elapsedTimeNote';
-import { createContextTrimState } from '../../agent/toolResultContext';
 import type { ToolDispatch } from '../toolDispatch/ToolDispatch';
 import type { ToolApprovalService } from '../approval/ToolApprovalService';
-import { stripDecision, type ToolFailureTracker } from '../../tools/StripTools';
+import type { ToolFailureTracker } from '../../tools/StripTools';
 import type { TurnLifecycle } from './TurnLifecycle';
 import { createOutputBudgetTracker } from '../../util/contextBudget';
 import { announceMissingImages } from './imageNotices';
-import { prepareModelTurnMessages } from './prepareModelTurnMessages';
-import { resolveToolPermissions } from '../../tools/PermissionResolver';
-import { ToolBudget } from '../../tools/ToolBudget';
-import { deriveStaticCapabilities } from '../../config/ConfigResolver';
-import { applyToolCalls } from '../transcriptMutations';
-import { mirrorLiveSessionAnswers } from './liveSessionMirror';
-import { extractToolDetail, activityToolName } from '../toolSummary';
-import { snapshotTurnPromptHead } from './turnPromptSnapshot';
 import { buildTurnStreamHandlers } from './turnStreamHandlers';
-import { pinCodingTips } from './codingTipsPin';
-import {
-  assertTextCallsReadable,
-  buildTextCallDefinitions,
-  buildToolDefinitions,
-} from './turnToolDefinitions';
-import { toolOutputLimits } from '../../tools/toolOutputLimits';
-import { buildVisionRefusals } from './visionGate';
-import {
-  unattendedConversations,
-  withUnattendedRefusals,
-} from '../../chat/unattendedConversations';
 import { runToolCallingLoop, type ToolCallingLoopResult } from '../../agent/ToolCallingLoop';
 import { publishTurnOutcome, trackTurnCompletion } from './turnOutcomeReporting';
-import { canUseThinkingKwargs, isProjectRoot, shouldStripThinking } from './turnModelBehavior';
-import { warnAboutModel } from './modelMismatchWarnings';
 import type { AgentProgressEvent } from './AgentProgress';
 import type { LiveStreamMeter } from '../LiveStreamMeter';
-import { writeChunkLimit } from '../../tools/writeChunking';
 import type { RequestOfferedListener } from '../../sessions/requestFingerprint';
 import type { RequestCapture } from '../../sessions/requestStats';
 import { isMutatingTool, type QuestionWaitRunner } from '../../tools/toolContract';
-import { startStrataBusyWarning } from './strataBusyWarning';
-import { WORK_FOLDER_EXCLUDED_TOOLS } from '../../util/workFolderScope';
-import { windowWorkspaceRoot } from '../../util/WorkspacePaths';
+import { preflightModelTurn } from './turnModelPreflight';
+import { buildTurnToolSurface } from './turnToolSurface';
+import { createTurnToolDispatcher } from './turnToolDispatch';
+import { createTurnMessagePreparer } from './turnMessagePreparation';
 
 /** Tool rounds per sidebar turn when the model does not set `max_tool_rounds`. */
 export const MAX_TOOL_ROUNDS = 1000;
@@ -161,223 +137,76 @@ export async function runModelTurn(
     nextSuggestion = false,
   }: ModelTurnRequest,
 ): Promise<ToolCallingLoopResult> {
-  const config = ctx.getConfig();
+  // What this turn's model can do, and what it is allowed to do: one place
+  // probes, warns, and opens the trackers a turn then carries.
+  const facts = await preflightModelTurn({ ctx, conv, model, resolveBaseUrl, postC, ctrl });
   const turnRoot = conv.workFolder ?? ctx.forgeLoader?.root;
   const turnLoader =
     conv.workFolder && turnRoot ? loadForgeInstructionsForRoot(turnRoot) : ctx.forgeLoader;
-  // The hint needs this engine's origin to count only chats that share it;
-  // the sixth slot is the turn's own `fetch`, which only tests replace.
-  startStrataBusyWarning(
-    model,
-    conv.id,
-    ctx.lifecycle.streamingIds(),
-    postC,
-    ctrl.signal,
-    undefined,
-    ctx.engineOf,
-  );
-  // A cancelled request never reports usage; its leftover estimate must not
-  // carry into this turn's first request.
-  ctx.streamMeter?.reset(conv.id);
-  const allowed = resolveToolPermissions(config);
-  // One budget per turn — model is already resolveRequestModel()'d
-  // (group tools/tool_call_limits merged) by the caller.
-  const budget = new ToolBudget(model);
-  const stripChoice = stripDecision(ctx.failureTracker, conv.id, model);
-  // One probe per turn is right — capabilities describe the model, not the
-  // port it happens to be on — but it must still start from a live endpoint.
-  const runtimeCaps = await ctx.capabilities(model, await resolveBaseUrl());
-  const thinkingKwargs = canUseThinkingKwargs(model, runtimeCaps);
-  const stripThinkingChannels = shouldStripThinking(model, config);
-  if (stripChoice.warning) void vscode.window.showWarningMessage(stripChoice.warning);
-  warnAboutModel(ctx, model, config, runtimeCaps, thinkingKwargs);
-
   const maxRounds = resolveMaxToolRounds(model);
-  const isVisionModel = deriveStaticCapabilities(model).includes('vision');
-  // Single source of truth for the vision gate (B8): both halves derive from
-  // the registry's `requiresVision` tools, so they cannot drift apart.
-  // Keep vision tools advertised but refuse them at dispatch on text-only
-  // models, so a call receives a clear capability explanation.
-  const unattended = unattendedConversations.has(conv.id);
-  const unattendedRefusals = withUnattendedRefusals(undefined, unattended);
-  const baseUnavailableTools = withUnattendedRefusals(
-    isVisionModel ? undefined : buildVisionRefusals(ctx.toolRegistry, model.name),
-    unattended,
-  );
-  const unavailableTools = conv.workFolder
-    ? new Map(baseUnavailableTools ?? [])
-    : baseUnavailableTools;
-  if (conv.workFolder && unavailableTools instanceof Map) {
-    for (const name of WORK_FOLDER_EXCLUDED_TOOLS) {
-      unavailableTools.set(
-        name,
-        `${name} is unavailable in a work-folder chat. Use grep_search/find_files and tsc/eslint through shell; code-intelligence tools are not available here.`,
-      );
-    }
-  }
-  // Config-derived, never per round: that would change the list mid-turn, cold prefill each time.
-  const provider = model.provider ?? 'llama.cpp';
-  const writeLimit = writeChunkLimit(model, config.llama_server, config.auto_compact, provider);
-  const outputLimits = toolOutputLimits(model, config.llama_server, config.auto_compact, provider);
-  // Rebuilt on every round, not snapshotted once: `load_tool_group` activates a lazy
-  // group mid-turn and its schemas must reach the request that follows.
-  const getToolDefinitions = () =>
-    buildToolDefinitions(
-      conv,
-      model,
-      turnLoader ? { ...ctx, forgeLoader: turnLoader } : ctx,
-      allowed,
-      unattendedRefusals,
-      budget,
-    );
-  const getTextCallDefinitions = () =>
-    buildTextCallDefinitions(
-      conv,
-      model,
-      turnLoader ? { ...ctx, forgeLoader: turnLoader } : ctx,
-      allowed,
-      unattendedRefusals,
-      budget,
-    );
-  assertTextCallsReadable(model);
-  ctx.toolRegistry.lazyToolGroups?.setSchemasInResult(
-    conv.id,
-    model.tool_groups?.schemas_in_result === true,
-  );
-  ctx.toolRegistry.lazyToolGroups?.setTextCallCatalog(conv.id, getTextCallDefinitions());
-  const nativeTools = runtimeCaps?.likelySupportsTools !== false;
-  if (getToolDefinitions().length > 0 && !nativeTools) {
-    ctx.warnOnce(
-      `${model.name}:tools`,
-      `Forge: model "${model.name}" does not appear to have a tool-aware chat template. Forge will use its fallback tool format.`,
-    );
-  }
 
-  announceMissingImages(conv, model, isVisionModel, { postC, warnOnce: ctx.warnOnce });
+  // Which tools this turn may offer, with what limits, and to whom.
+  const surface = buildTurnToolSurface({ ctx, conv, model, facts, turnLoader });
 
-  // The prompt head, snapshotted once per turn: turnPromptSnapshot.ts.
-  const { turnContext, instructions } = snapshotTurnPromptHead(
-    turnLoader ? { ...ctx, forgeLoader: turnLoader } : ctx,
+  announceMissingImages(conv, model, facts.isVisionModel, { postC, warnOnce: ctx.warnOnce });
+
+  // The prompt head, snapshotted once per turn, plus the builder the loop calls
+  // per round to turn the transcript into this round's messages.
+  const prepareMessages = createTurnMessagePreparer({
+    ctx,
     conv,
+    model,
     activeFile,
-    unattended,
+    turnLoader,
+    turnRoot,
+    facts,
     nextSuggestion,
-  );
-  const workspaceIsProjectRoot = turnRoot ? isProjectRoot(turnRoot) : false;
-  // Read once per turn, beside the other prompt-head snapshots. The service
-  // freezes the catalog for the conversation, so a skill installed between this
-  // turn's rounds cannot rewrite the system prompt and cost the rest of the turn
-  // a cold re-prefill. `?.()` because a turn-context engine may be a bare render
-  // stub in the prompt-shape tests; a missing catalog means no block.
-  const skillsCatalog = ctx.templateEngine?.skillsCatalogFor?.(conv);
+    getToolDefinitions: surface.getToolDefinitions,
+  });
+  // This turn's dispatch, bound once so a tool call cannot reach another chat's
+  // clock, plan or diff list.
+  const dispatchToolCalls = createTurnToolDispatcher({
+    ctx,
+    conv,
+    model,
+    ctrl,
+    postC,
+    facts,
+    surface,
+    checkpoint,
+    withQuestionWait,
+  });
   const compactor = ctx.compactMidTurn;
-  const outputBudget = createOutputBudgetTracker(conv, model, config.llama_server, provider);
+  const outputBudget = createOutputBudgetTracker(
+    conv,
+    model,
+    facts.config.llama_server,
+    facts.provider,
+  );
   const result = await trackTurnCompletion(ctx.lifecycle, conv.id, () =>
     runToolCallingLoop({
       nextSuggestion,
       resolveBaseUrl,
       model,
       messages: conv.messages,
-      getToolDefinitions,
-      getTextCallDefinitions,
+      getToolDefinitions: surface.getToolDefinitions,
+      getTextCallDefinitions: surface.getTextCallDefinitions,
       onToolsOffered: (names, fingerprint) => ctx.onToolsOffered?.(conv.id, names, fingerprint),
       onTextToolCalls: (names, unlisted) => ctx.onTextToolCalls?.(conv.id, names, unlisted),
       onRequestStats: (capture) => ctx.onRequestStats?.(conv.id, capture),
       signal: ctrl.signal,
       maxRounds,
-      writeChunkLimit: writeLimit,
+      writeChunkLimit: surface.writeChunkLimit,
       holdUntilTruncation: [{ tool: 'write_file', property: 'mode' }],
-      nativeTools,
-      stripAllTools: stripChoice.strip || model.strip_tools === true,
+      nativeTools: surface.nativeTools,
+      stripAllTools: facts.stripChoice.strip || model.strip_tools === true,
       includeUsage: true,
-      canUseThinkingKwargs: thinkingKwargs,
-      stripThinkingChannels,
+      canUseThinkingKwargs: facts.canUseThinkingKwargs,
+      stripThinkingChannels: facts.stripThinkingChannels,
       ...(apiKey ? { apiKey } : {}),
       ...(getApiKey ? { getApiKey } : {}),
-      prepareMessages: (messages) => {
-        const contextTrimState =
-          conv.contextTrimState ?? (conv.contextTrimState = createContextTrimState());
-        return prepareModelTurnMessages(messages, {
-          compaction: conv.compaction,
-          contextTrimState,
-          isVisionModel,
-          model,
-          templateEngine: ctx.templateEngine,
-          config,
-          forgeLoader: turnLoader,
-          activeFile,
-          forgeInstructions: instructions.system,
-          workspaceIsProjectRoot,
-          ...(skillsCatalog !== undefined ? { skillsCatalog } : {}),
-          // Re-evaluated every round: compaction can move the window mid-turn (codingTipsPin.ts).
-          codingTips: pinCodingTips(conv, turnRoot),
-          ...(conv.workFolder ? { workFolder: conv.workFolder } : {}),
-          ...(conv.workFolder && windowWorkspaceRoot()
-            ? { windowRoot: windowWorkspaceRoot()! }
-            : {}),
-          turnContext,
-          getToolDefinitions,
-        });
-      },
-      dispatchToolCalls: async (toolCalls, messages) => {
-        applyToolCalls(conv, toolCalls.length);
-        for (const call of toolCalls) {
-          // The activity row names the tool the call will reach, not the name the
-          // model typed: a renderer keyed on toolName must not miss an alias.
-          const shown = activityToolName(call.function.name, ctx.toolRegistry);
-          ctx.emitAgentProgress({ conversationId: conv.id, kind: 'tool', toolName: shown });
-          const detail = extractToolDetail(call.function.arguments);
-          postC({
-            type: 'toolActivity',
-            toolName: shown,
-            toolCallId: call.id,
-            ...(detail ? { detail } : {}),
-          });
-        }
-        await ctx.toolDispatch.dispatch(toolCalls, {
-          allowed,
-          messages,
-          convId: conv.id,
-          signal: ctrl.signal,
-          checkpoint,
-          budget,
-          recordFileDiff: (diff) => {
-            const displayDiffs = conv.displayDiffs ?? (conv.displayDiffs = []);
-            displayDiffs.push(diff);
-          },
-          unavailableTools,
-          // The host stamps updatedAt, never the model: the staleness shown in
-          // the injected block would be worthless if its writer could choose
-          // it. onTranscriptChanged is what persists and syncs, so the plan is
-          // durable the moment the tool returns.
-          setPlan: (items) => {
-            conv.plan = { items, updatedAt: Date.now() };
-            ctx.onTranscriptChanged?.(conv);
-          },
-          tellArrived: ctx.onTellArrived
-            ? (callback) => ctx.onTellArrived!(conv.id, callback)
-            : undefined,
-          modelContext: {
-            modelName: model.name,
-            isVisionModel,
-            outputLimits,
-            conversation: conv,
-            ...(checkpoint ? { checkpoint } : {}),
-            persistConversation: () => ctx.onTranscriptChanged?.(conv),
-            ...(withQuestionWait ? { withQuestionWait } : {}),
-            // Bound to this conversation here, so the tool never sees a
-            // conversation id and cannot reach another chat's clock.
-            ...(ctx.setCheckin
-              ? {
-                  setCheckin: (minutes: number, byThen: CheckinStage) =>
-                    ctx.setCheckin!(conv.id, minutes, byThen),
-                }
-              : {}),
-          },
-        });
-        mirrorLiveSessionAnswers(conv.id, toolCalls, messages, ctx.emitAgentProgress);
-        // Token bar ticks in `onUsage`: a tool result moves no measured context.
-      },
+      prepareMessages,
+      dispatchToolCalls,
       // An owner approval card that timed out unanswered ends this turn: the
       // verdict is the queue's, read per round, and `beginTurn` cleared it when
       // this turn's message arrived, so a fresh message can wait for a card again.

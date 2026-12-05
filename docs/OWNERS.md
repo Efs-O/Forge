@@ -91,6 +91,10 @@ overlaps with an existing owner, extend the owner instead.
 | The once-per-turn prompt-head snapshot (Layer C, its side effects in order) | `src/sidebar/turn/turnPromptSnapshot.ts` |
 | A turn's live output: stream callbacks, meters and progress | `src/sidebar/turn/turnStreamHandlers.ts` |
 | A turn's tool list and its text-call definitions     | `src/sidebar/turn/turnToolDefinitions.ts`      |
+| What this turn's model can do and may do: probe, warnings, trackers | `src/sidebar/turn/turnModelPreflight.ts` |
+| Which tools this turn offers, with what limits, and to whom | `src/sidebar/turn/turnToolSurface.ts` |
+| This turn's message builder: the prompt head once, the messages per round | `src/sidebar/turn/turnMessagePreparation.ts` |
+| This turn's bound tool dispatch: activity rows, plan/diff writers, answer mirror | `src/sidebar/turn/turnToolDispatch.ts` |
 | Vision-only turn preflight and its owner-facing refusal | `src/sidebar/turn/turnPreflight.ts` |
 | Vision gate: single source of truth (advertise + refuse) | `src/sidebar/turn/visionGate.ts`    |
 | Model-facing message preparation for a turn (window, images, system prompt, turn context, tool-result excerpts) | `src/sidebar/turn/prepareModelTurnMessages.ts` |
