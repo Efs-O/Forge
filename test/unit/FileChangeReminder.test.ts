@@ -118,14 +118,18 @@ function note(
   convId: string | undefined,
   overrides: Partial<ToolCallFacts> & { toolName: string },
 ): void {
-  noteToolCall(convId, {
-    permission: 'read',
-    hasMutation: false,
-    args: {},
-    resultFailed: false,
-    touchedPaths: [],
-    ...overrides,
-  }, fileChangeReminderEnabled);
+  noteToolCall(
+    convId,
+    {
+      permission: 'read',
+      hasMutation: false,
+      args: {},
+      resultFailed: false,
+      touchedPaths: [],
+      ...overrides,
+    },
+    fileChangeReminderEnabled,
+  );
 }
 
 const readCall = (args: Record<string, unknown>, convId: string | undefined = CONV) =>

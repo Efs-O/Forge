@@ -118,11 +118,11 @@ describe('module-level state ratchet (audit item 3)', () => {
       missing.length === 0
         ? ''
         : `New module-level \`let\`(s): ${missing.join(', ')}.\n` +
-          'A module-level `let` is state no import site names, and every test that ' +
-          'imports the file shares it. Pass the value as a dependency (a deps field, ' +
-          'a tool-context field, or a constructor argument) instead. If it really is ' +
-          'one-per-extension-host, add a one-line reason comment above it and add it ' +
-          'to test/fixtures/module-state-baseline.json — with the owner\'s OK.',
+            'A module-level `let` is state no import site names, and every test that ' +
+            'imports the file shares it. Pass the value as a dependency (a deps field, ' +
+            'a tool-context field, or a constructor argument) instead. If it really is ' +
+            'one-per-extension-host, add a one-line reason comment above it and add it ' +
+            "to test/fixtures/module-state-baseline.json — with the owner's OK.",
     ).toEqual([]);
   });
 
@@ -134,7 +134,7 @@ describe('module-level state ratchet (audit item 3)', () => {
       stale.length === 0
         ? ''
         : `Listed but no longer in src: ${stale.join(', ')}. ` +
-          'Delete these from test/fixtures/module-state-baseline.json.',
+            'Delete these from test/fixtures/module-state-baseline.json.',
     ).toEqual([]);
   });
 });
