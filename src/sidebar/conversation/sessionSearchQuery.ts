@@ -82,8 +82,8 @@ export function sessionSearchSegments(
 ): { text: string; match: boolean }[] {
   const ranges = query.include.flatMap((term) =>
     [...text.matchAll(pattern(term, true))].map((hit) => ({
-      start: hit.index!,
-      end: hit.index! + hit[0].length,
+      start: hit.index,
+      end: hit.index + hit[0].length,
     })),
   );
   ranges.sort((a, b) => a.start - b.start || b.end - a.end);

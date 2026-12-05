@@ -77,10 +77,10 @@ export async function resolveGitRequest(
   const paths = requestedPaths.map((requestedPath) => resolveGitPath(requestedPath, cwd));
   if (resolvedCwd !== undefined) {
     for (let index = 0; index < paths.length; index++) {
-      const absolute = paths[index]!;
+      const absolute = paths[index];
       const pathRepo = containsPath(repo.root, absolute) ? await getRepo(absolute) : undefined;
       if (pathRepo === undefined || canonicalPath(pathRepo.root) !== canonicalPath(repo.root)) {
-        const requestedPath = requestedPaths[index]!;
+        const requestedPath = requestedPaths[index];
         throw new Error(
           `${tool}: path "${requestedPath}" resolves to ${absolute}, which is outside the repository that cwd "${cwd}" selects (${repo.root}). ` +
             'Pass a path inside that repository, relative to cwd or to the workspace root.',

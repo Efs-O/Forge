@@ -334,7 +334,7 @@ export function loadSidebarSession(
     // dangling, fall back to the blob and then to the first tab.
     const pointer = workspaceState.get<string>(ACTIVE_ID_KEY);
     const candidates = [pointer, loaded.activeConversationId, d?.activeConversationId];
-    let activeId = conversations[0]!.id;
+    let activeId = conversations[0].id;
     for (const candidate of candidates) {
       if (candidate && conversations.some((conversation) => conversation.id === candidate)) {
         activeId = candidate;

@@ -47,13 +47,13 @@ export function parseChatMessage(
 
   const current = /^📨 Message from (.+) \(id (.+)\):$/u.exec(header);
   if (current) {
-    const fromId = current[2]!;
+    const fromId = current[2];
     const trailer = `\n\n${MESSAGE_TRAILER.replace('{id}', fromId)}`;
     const trailerStart = content.lastIndexOf(trailer);
     if (trailerStart < bodyStart || trailerStart + trailer.length !== content.length)
       return undefined;
     return {
-      fromTitle: shortChatTitle(current[1]!),
+      fromTitle: shortChatTitle(current[1]),
       fromId,
       body: content.slice(bodyStart, trailerStart),
     };
@@ -64,13 +64,13 @@ export function parseChatMessage(
 
   let legacyTitle: unknown;
   try {
-    legacyTitle = parseJsonValue(legacy[1]!);
+    legacyTitle = parseJsonValue(legacy[1]);
   } catch {
     return undefined;
   }
   if (typeof legacyTitle !== 'string') return undefined;
 
-  const fromId = legacy[2]!;
+  const fromId = legacy[2];
   const trailer = `\n\n${LEGACY_MESSAGE_TRAILER.replace('{id}', JSON.stringify(fromId))}`;
   const trailerStart = content.lastIndexOf(trailer);
   if (trailerStart < bodyStart || trailerStart + trailer.length !== content.length)

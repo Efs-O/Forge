@@ -91,7 +91,7 @@ export function parseSkillManifest(content: string, expectedFolderName: string):
   // mistake whose fix is a rule the author needs told, not a syntax note.
   let lastKey = '';
   for (let index = 1; index < lines.length; index += 1) {
-    const line = lines[index]!;
+    const line = lines[index];
     if (line.trim() === '---') {
       closeIndex = index;
       break;
@@ -110,9 +110,9 @@ export function parseSkillManifest(content: string, expectedFolderName: string):
             reason: `frontmatter line ${String(index + 1)} is not \`key: value\`: ${line.slice(0, 60)}`,
           };
     }
-    const key = match[1]!.toLowerCase();
+    const key = match[1].toLowerCase();
     if (values.has(key)) return { ok: false, reason: `duplicate \`${key}\` in the frontmatter` };
-    values.set(key, match[2]!.trim());
+    values.set(key, match[2].trim());
     lastKey = key;
   }
   if (closeIndex === -1) return { ok: false, reason: 'the `---` frontmatter fence is not closed' };

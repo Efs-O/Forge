@@ -169,8 +169,7 @@ export function decideUntrustedExit(input: UntrustedExitInput): UntrustedExitVer
   // The flag raised this card only when no gate did: that is the case this file
   // exists for, and the only one whose judge it may choose.
   if (exitCard && !gateCard) {
-    const label =
-      input.reachesOut === 'none' ? '' : EXIT_LABELS[input.reachesOut as Exclude<ExitKind, 'none'>];
+    const label = input.reachesOut === 'none' ? '' : EXIT_LABELS[input.reachesOut];
     return {
       card: true,
       flaggedBy,

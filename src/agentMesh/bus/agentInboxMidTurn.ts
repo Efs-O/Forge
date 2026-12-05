@@ -115,7 +115,7 @@ export class AgentInboxMidTurn {
   ): ClaimedMidTurnMessage[] {
     const claimed: ClaimedMidTurnMessage[] = [];
     for (let i = 0; i < queued.length; i++) {
-      const item = queued[i] as T;
+      const item = queued[i];
       if (!isClaimableMidTurn(item, conversationId, targetOf, runningTurn, optionsFor)) continue;
       const options = optionsFor(item);
       claimed.push({ content: promptFor(item), ...(options ? { options } : {}) });

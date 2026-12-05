@@ -59,7 +59,7 @@ export interface TailnetListener {
 export function hostAllowed(header: string | undefined): boolean {
   if (!header) return false;
   const bracketed = /^\[([^\]]+)\](?::\d+)?$/.exec(header);
-  if (bracketed) return net.isIP(bracketed[1]!) !== 0;
+  if (bracketed) return net.isIP(bracketed[1]) !== 0;
   const withoutPort = header.includes(']') ? header : header.replace(/:\d+$/, '');
   if (withoutPort.toLowerCase() === 'localhost') return true;
   return net.isIP(withoutPort) !== 0;

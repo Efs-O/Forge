@@ -35,7 +35,7 @@ export async function selectWorkspaceMode(
   if (!selection || event.choice >= selection.values.length) {
     return { kind: 'rejected', reason: 'workspace choice expired; run /workspace again' };
   }
-  const mode = selection.values[event.choice]!;
+  const mode = selection.values[event.choice];
   // The same `workspaces` record carries two different keyboards: the three
   // answers to a refused switch, and the rows of `/workspace windows`. A window
   // id is `<pid>-<startMs>` and an alias has to start with a letter, so a tap on

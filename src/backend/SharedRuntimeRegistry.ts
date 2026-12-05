@@ -331,13 +331,13 @@ export function sharedRuntimeKey(model: ModelConfig, server: LlamaServerConfig):
   const binary = model.llama_server_binary ?? server.binary;
   const identity: string[] = ['binary', binary ? canonicalRuntimePath(binary) : ''];
   for (let i = 0; i < argv.length; i++) {
-    const arg = argv[i]!;
+    const arg = argv[i];
     if (INSTANCE_ARGS.has(arg)) {
       i++; // skip its value too
       continue;
     }
     if (PATH_ARGS.has(arg) && argv[i + 1] !== undefined) {
-      identity.push(arg, canonicalRuntimePath(argv[++i]!));
+      identity.push(arg, canonicalRuntimePath(argv[++i]));
       continue;
     }
     identity.push(arg);

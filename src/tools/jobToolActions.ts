@@ -151,7 +151,7 @@ async function createJob(deps: ManageJobsDeps, args: Record<string, unknown>): P
   }
   const existing = await deps.store.loadAll();
   const taken = new Set(existing.map((jf) => jf.job.id));
-  const id = uniqueJobId(partial['name'] as string, taken);
+  const id = uniqueJobId(partial['name'], taken);
   const now = (deps.now ?? (() => new Date()))();
   const nowMs = now.getTime();
   const candidate: Record<string, unknown> = {

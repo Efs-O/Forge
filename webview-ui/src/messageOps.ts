@@ -203,7 +203,7 @@ export function mergeSyncedMessages(
   const localToHost = new Map<number, number>();
   let hostCursor = 0;
   for (let localIndex = 0; localIndex < local.length; localIndex++) {
-    const message = local[localIndex]!;
+    const message = local[localIndex];
     // Diffs are now part of the authoritative transcript view. Errors and
     // notices remain webview-only, but a matching diff must replace its live
     // precursor instead of being kept as a duplicate or discarded on reload.
@@ -216,14 +216,14 @@ export function mergeSyncedMessages(
     // 1000-row transcript, paid on every sync for every conversation.
     let hostIndex = -1;
     for (let index = hostCursor; index < reconstructed.length; index++) {
-      if (sameRenderableMessage(message, reconstructed[index]!)) {
+      if (sameRenderableMessage(message, reconstructed[index])) {
         hostIndex = index;
         break;
       }
     }
     if (hostIndex < 0) continue;
     localToHost.set(localIndex, hostIndex);
-    adoptLocal(message, reconstructed[hostIndex]!);
+    adoptLocal(message, reconstructed[hostIndex]);
     hostCursor = hostIndex + 1;
   }
 
@@ -234,7 +234,7 @@ export function mergeSyncedMessages(
   // leftovers by shape, in order, within the gap between matched rows.
   hostCursor = 0;
   for (let localIndex = 0; localIndex < local.length; localIndex++) {
-    const message = local[localIndex]!;
+    const message = local[localIndex];
     const mapped = localToHost.get(localIndex);
     if (mapped !== undefined) {
       hostCursor = mapped + 1;
@@ -244,9 +244,9 @@ export function mergeSyncedMessages(
     const nextMapped = nearestMappedHost(localToHost, localIndex, 1, local.length);
     const end = nextMapped ?? reconstructed.length;
     for (let index = hostCursor; index < end; index++) {
-      if (!sameShape(message, reconstructed[index]!)) continue;
+      if (!sameShape(message, reconstructed[index])) continue;
       localToHost.set(localIndex, index);
-      adoptLocal(message, reconstructed[index]!);
+      adoptLocal(message, reconstructed[index]);
       hostCursor = index + 1;
       break;
     }
@@ -255,7 +255,7 @@ export function mergeSyncedMessages(
   const before = new Map<number, AppMessage[]>();
   const after = new Map<number, AppMessage[]>();
   for (let localIndex = 0; localIndex < local.length; localIndex++) {
-    const message = local[localIndex]!;
+    const message = local[localIndex];
     const keepTransient =
       message.role === 'error' ||
       message.role === 'system' ||
@@ -374,7 +374,7 @@ export function findPendingToolRow(
 ): number {
   if (toolCallId !== undefined) {
     for (let i = messages.length - 1; i >= 0; i--) {
-      const message = messages[i]!;
+      const message = messages[i];
       if (
         message.role === 'tool' &&
         message.toolCallId === toolCallId &&
@@ -386,7 +386,7 @@ export function findPendingToolRow(
     return -1;
   }
   for (let i = messages.length - 1; i >= 0; i--) {
-    const m = messages[i]!;
+    const m = messages[i];
     if (m.role === 'tool' && m.toolName === toolName && m.toolResult === undefined) {
       return i;
     }
@@ -426,7 +426,7 @@ export function sameRowList(a: readonly AppMessage[], b: readonly AppMessage[]):
   if (a === b) return true;
   if (a.length !== b.length) return false;
   for (let index = 0; index < a.length; index++) {
-    if (!sameRow(a[index]!, b[index]!)) return false;
+    if (!sameRow(a[index], b[index])) return false;
   }
   return true;
 }

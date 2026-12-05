@@ -144,9 +144,9 @@ export class TelegramContactCommands {
     }
     const approval = /^\/contact\s+approve\s+(\S+)\s+(.+)$/is.exec(text);
     if (approval) {
-      const displayName = cleanContactDisplayName(approval[2]!);
+      const displayName = cleanContactDisplayName(approval[2]);
       const pending = this.findByShortId(
-        approval[1]!,
+        approval[1],
         this.store.pending().map((item) => item.id),
       );
       if (!displayName || displayName.length > 80 || pending.length !== 1) {
@@ -156,7 +156,7 @@ export class TelegramContactCommands {
           'usage: /contact approve <pending-id> <display-name>',
         );
       }
-      const contact = await this.store.approve(pending[0]!, displayName);
+      const contact = await this.store.approve(pending[0], displayName);
       await reply.send(
         event.chatId,
         contact
@@ -175,17 +175,17 @@ export class TelegramContactCommands {
       // Resolved over every request row, not just the pending ones: an id the
       // owner has already declined is answered as such, not read as a typo.
       const matches = this.findByShortId(
-        rejection[1]!,
+        rejection[1],
         this.store.allPendingRequests().map((item) => item.id),
       );
       if (matches.length !== 1) {
         return this.sendOwnerUsage(event, reply, 'usage: /contact reject <pending-id>');
       }
-      const rejected = await this.store.reject(matches[0]!);
+      const rejected = await this.store.reject(matches[0]);
       await reply.send(
         event.chatId,
         rejected
-          ? `Forge: contact request ${matches[0]!.slice(0, 8)} rejected.`
+          ? `Forge: contact request ${matches[0].slice(0, 8)} rejected.`
           : 'Forge: contact request is no longer pending.',
         { signal: this.signal },
       );
@@ -197,7 +197,7 @@ export class TelegramContactCommands {
     }
     const bind = /^\/contact\s+bind\s+(\S+)$/i.exec(text);
     if (bind) {
-      const result = await this.store.confirmGroupLink(bind[1]!, event.senderId);
+      const result = await this.store.confirmGroupLink(bind[1], event.senderId);
       const action = `contact_group_bind_${result}`;
       await this.audit?.record(event, action).catch((error: unknown) => {
         logLostAuditRecord(action, error);
@@ -210,12 +210,12 @@ export class TelegramContactCommands {
       return { kind: 'handled' };
     }
     const disable = /^\/contact\s+disable\s+(.+)$/is.exec(text);
-    if (disable) return this.changeGroupState(event, reply, disable[1]!.trim(), 'disable');
+    if (disable) return this.changeGroupState(event, reply, disable[1].trim(), 'disable');
     const unbind = /^\/contact\s+unbind\s+(.+)$/is.exec(text);
-    if (unbind) return this.changeGroupState(event, reply, unbind[1]!.trim(), 'unbind');
+    if (unbind) return this.changeGroupState(event, reply, unbind[1].trim(), 'unbind');
     const direct = /^\/send\s+([^:]+):\s*([\s\S]+)$/i.exec(text);
     if (direct) {
-      const message = direct[2]!.trim();
+      const message = direct[2].trim();
       if (!message || message.length > MAX_CONTACT_TEXT) {
         return this.sendOwnerUsage(
           event,
@@ -223,7 +223,7 @@ export class TelegramContactCommands {
           'usage: /send <name>: <message up to 12000 characters>',
         );
       }
-      const matches = this.resolveContacts(direct[1]!.trim());
+      const matches = this.resolveContacts(direct[1].trim());
       if (matches.length !== 1) {
         return this.sendOwnerUsage(
           event,
@@ -233,10 +233,10 @@ export class TelegramContactCommands {
             : 'Forge: contact not found.',
         );
       }
-      if (matches[0]!.groupStatus !== 'bound') {
+      if (matches[0].groupStatus !== 'bound') {
         return this.sendOwnerUsage(event, reply, 'Forge: link this contact to a group first.');
       }
-      await this.createAndPreview(matches[0]!, event.senderId, message, event);
+      await this.createAndPreview(matches[0], event.senderId, message, event);
       return { kind: 'handled' };
     }
     return this.sendOwnerUsage(
@@ -320,14 +320,14 @@ export class TelegramContactCommands {
     }
     const changed =
       action === 'disable'
-        ? await this.store.disable(matches[0]!.id)
-        : await this.store.unbind(matches[0]!.id);
+        ? await this.store.disable(matches[0].id)
+        : await this.store.unbind(matches[0].id);
     await reply.send(
       event.chatId,
       changed ? `Forge: contact ${action}d.` : 'Forge: contact was not changed.',
       { signal: this.signal },
     );
-    if (changed) this.onContactStateChanged?.(matches[0]!.id);
+    if (changed) this.onContactStateChanged?.(matches[0].id);
     return { kind: 'handled' };
   }
 

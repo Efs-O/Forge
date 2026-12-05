@@ -25,7 +25,7 @@ export function parseTelegramHelpCallback(data: string): TelegramHelpCallback | 
   if (data === 'h:x') return { action: 'close' };
   if (data === 'h:m') return { action: 'menu' };
   const match = /^h:s:([A-Za-z0-9_-]{1,8})$/.exec(data);
-  return match ? { action: 'section', sectionKey: match[1]! } : undefined;
+  return match ? { action: 'section', sectionKey: match[1] } : undefined;
 }
 
 function encodeHelpCallback(data: string): string {

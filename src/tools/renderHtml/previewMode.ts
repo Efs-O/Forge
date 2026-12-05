@@ -90,7 +90,7 @@ export async function runPreview(
     context?.abortSignal,
   );
   const elapsedS = ((options.now() - started) / 1000).toFixed(1);
-  const dims = pngDimensions(result.frames[0]!.png);
+  const dims = pngDimensions(result.frames[0].png);
 
   const lines = [
     `Preview of ${rawPath} at ${dims.width}x${dims.height}, ${result.frames.length} frame(s) captured (${elapsedS} s total). Nothing was saved or sent.`,
@@ -130,7 +130,7 @@ export async function runPreview(
       { type: 'text', text },
       {
         type: 'image_url',
-        image_url: { url: `data:image/png;base64,${result.frames[0]!.png.toString('base64')}` },
+        image_url: { url: `data:image/png;base64,${result.frames[0].png.toString('base64')}` },
       },
       ...result.frames.slice(1).map((frame) => ({
         type: 'image_url' as const,

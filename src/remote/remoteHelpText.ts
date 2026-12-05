@@ -192,17 +192,17 @@ export function renderRemoteHelpMenu(): { html: string; buttons: RemoteContactBu
   const quick = [
     [
       '/status',
-      REMOTE_HELP_SECTIONS[0]!.commands.find((command) => command.usage === '/status')!.summary,
+      REMOTE_HELP_SECTIONS[0].commands.find((command) => command.usage === '/status')!.summary,
     ],
     [
       '/chats',
-      REMOTE_HELP_SECTIONS[0]!.commands.find((command) => command.usage.startsWith('/chats'))!
+      REMOTE_HELP_SECTIONS[0].commands.find((command) => command.usage.startsWith('/chats'))!
         .summary,
     ],
-    ['/model', REMOTE_HELP_SECTIONS[3]!.commands[0]!.summary],
+    ['/model', REMOTE_HELP_SECTIONS[3].commands[0].summary],
     [
       '/stop',
-      REMOTE_HELP_SECTIONS[0]!.commands.find((command) => command.usage === '/stop')!.summary,
+      REMOTE_HELP_SECTIONS[0].commands.find((command) => command.usage === '/stop')!.summary,
     ],
   ];
   const html = [
@@ -211,7 +211,7 @@ export function renderRemoteHelpMenu(): { html: string; buttons: RemoteContactBu
     '',
     ...quick.map(
       ([usage, summary]) =>
-        `<code>${escapeTelegramHtml(usage!)}</code> ${escapeTelegramHtml(summary!)}`,
+        `<code>${escapeTelegramHtml(usage)}</code> ${escapeTelegramHtml(summary)}`,
     ),
     '',
     '<i>Plain text reaches the running turn at its next step.</i>',
@@ -244,11 +244,11 @@ export function decorateHelpLine(line: string, index: number): string {
   // markupTelegramLines escapes the complete source before this formatter runs.
   if (index === 0) return `<b>${line}</b>`;
   const section = /^([A-Za-z]+):(.*)$/u.exec(line);
-  if (section && HELP_SECTIONS.has(section[1]!)) {
-    return `<b>${section[1]!}:</b>${section[2]!}`;
+  if (section && HELP_SECTIONS.has(section[1])) {
+    return `<b>${section[1]}:</b>${section[2]}`;
   }
   const note = /^(• )(\/[a-z]+)(.*)$/u.exec(line);
-  if (note) return `${note[1]}<b>${note[2]!}</b>${note[3]!}`;
+  if (note) return `${note[1]}<b>${note[2]}</b>${note[3]}`;
   return line;
 }
 

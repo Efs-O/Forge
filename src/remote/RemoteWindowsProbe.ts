@@ -246,7 +246,7 @@ export function parseWindowLines(stdout: string): OsWindowRecord[] {
 }
 
 function isWithinRange(names: readonly string[], image: string): boolean {
-  return (names as readonly string[]).some((name) => name.toLowerCase() === image.toLowerCase());
+  return names.some((name) => name.toLowerCase() === image.toLowerCase());
 }
 
 function clip(value: string): string {

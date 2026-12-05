@@ -44,7 +44,7 @@ export function approvalsSlashCommand(
     ...(words.length > 0
       ? {
           approvalAction:
-            words.length === 1 && words[0]!.toLowerCase() === 'reset' ? 'reset' : 'invalid',
+            words.length === 1 && words[0].toLowerCase() === 'reset' ? 'reset' : 'invalid',
         }
       : {}),
   };

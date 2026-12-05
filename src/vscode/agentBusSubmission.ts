@@ -55,7 +55,7 @@ export function resolveBusMessageTarget(
     if (streaming.includes(status.activeConversationId)) {
       conversationId = status.activeConversationId;
     } else if (streaming.length === 1) {
-      conversationId = streaming[0] as string;
+      conversationId = streaming[0];
     } else if (streaming.length === 0) {
       return { ok: false, status: 409, error: 'Forge has no running chat to target' };
     } else {
@@ -257,7 +257,7 @@ export function busMessageActivityText(
   const inbound = parseForgeInboundPrompt(prompt);
   if (sender) {
     const message = (inbound?.text ?? prompt)
-      .split(/\n\nFrom (?:Claude|Codex|Copilot) session /u)[0]!
+      .split(/\n\nFrom (?:Claude|Codex|Copilot) session /u)[0]
       .trim();
     return `${agentDisplayName(sender.kind)} (${sender.title}) says: ${message}`;
   }

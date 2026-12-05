@@ -155,7 +155,7 @@ export function makeGitReadTool(
         (candidate) => secretPatternOf(candidate) !== undefined,
       );
       if (secretReads.length === 0) return undefined;
-      const candidate = secretReads[0]!;
+      const candidate = secretReads[0];
       const pattern = secretPatternOf(candidate)!;
       // The same rule as `read_file`: one file is a key, two files are not, because a
       // rule for the first would leave the second printing its contents unasked.

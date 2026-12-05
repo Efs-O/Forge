@@ -77,7 +77,7 @@ export function canStartNow(options: StartNowOptions): { start: boolean; reason:
   if (!sharedSlots && others.length > 0 && held.length > 0) {
     return {
       start: false,
-      reason: holdWaitReason(held[0]!),
+      reason: holdWaitReason(held[0]),
     };
   }
   const baseModel = jobModel.split('@')[0];

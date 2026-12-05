@@ -142,7 +142,7 @@ function resultToText(result: string | { text: string }): string {
 function extractSearchUrls(text: string): string[] {
   return [...text.matchAll(/<(https:\/\/[^>\s]+)>/giu)].flatMap((match) => {
     try {
-      return [new URL(match[1]!).toString()];
+      return [new URL(match[1]).toString()];
     } catch {
       return []; // unparseable: readUrl would refuse it anyway
     }

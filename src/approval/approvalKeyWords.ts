@@ -53,7 +53,7 @@ export function describeApprovalKey(key: string): string {
 export function describeApprovalKeys(keys: readonly string[]): string {
   const described = keys.map((key) => describeApprovalKey(key));
   if (described.length === 0) return '';
-  const last = described[described.length - 1]!;
+  const last = described[described.length - 1];
   if (described.length === 1) return last;
   return `${described.slice(0, -1).join(', ')} and ${last}`;
 }

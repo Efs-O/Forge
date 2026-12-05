@@ -253,7 +253,7 @@ export class SessionContentSearch {
       // is looking at, so it is dropped rather than published.
       if (!this.isCurrent(scan)) return;
       if (found.kind === 'text') {
-        const meta = withOriginChannel([{ ...found.meta, id }], this.deps.originChannelOf)[0]!;
+        const meta = withOriginChannel([{ ...found.meta, id }], this.deps.originChannelOf)[0];
         const match = matchSessionSearch(scan.parsed, {
           title: meta.title,
           badge: chatRowView(meta).badge.label,

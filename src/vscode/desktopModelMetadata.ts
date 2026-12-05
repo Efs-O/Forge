@@ -118,7 +118,7 @@ export function projectOwnedMetadata(row: DesktopModelRow, name: string): OwnedP
   put('reasoning_effort', ReasoningEffortSchema.safeParse(effort).success ? effort : undefined);
 
   return {
-    set: set as OwnedMetadata,
+    set: set,
     missing: OWNED_FIELDS.filter((field) => missing.has(field)),
     notes,
   };

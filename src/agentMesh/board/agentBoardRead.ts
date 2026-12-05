@@ -51,7 +51,7 @@ export function readPage(
     const opening = posts[0];
     const potentialHint =
       posts.length > 1
-        ? `posts ${posts[1]!.seq}-${posts.at(-1)!.seq} not shown; read them with since_seq:${posts[1]!.seq - 1}`
+        ? `posts ${posts[1].seq}-${posts.at(-1)!.seq} not shown; read them with since_seq:${posts[1].seq - 1}`
         : '';
     let openingLine = opening
       ? fit(opening, remainingFor(potentialHint ? [potentialHint] : []))
@@ -62,7 +62,7 @@ export function readPage(
       const selected = new Set(chosen.map(({ event: item }) => item.seq));
       const skipped = posts.slice(1).filter((item) => !selected.has(item.seq));
       const hint = skipped.length
-        ? `posts ${skipped[0]!.seq}-${skipped[skipped.length - 1]!.seq} not shown; read them with since_seq:${skipped[0]!.seq - 1}`
+        ? `posts ${skipped[0].seq}-${skipped[skipped.length - 1].seq} not shown; read them with since_seq:${skipped[0].seq - 1}`
         : '';
       const reserved = [
         ...(openingLine ? [openingLine] : []),
@@ -76,7 +76,7 @@ export function readPage(
     let selected = new Set(chosen.map(({ event }) => event.seq));
     let skipped = posts.slice(1).filter((event) => !selected.has(event.seq));
     let hint = skipped.length
-      ? `posts ${skipped[0]!.seq}-${skipped[skipped.length - 1]!.seq} not shown; read them with since_seq:${skipped[0]!.seq - 1}`
+      ? `posts ${skipped[0].seq}-${skipped[skipped.length - 1].seq} not shown; read them with since_seq:${skipped[0].seq - 1}`
       : '';
     while (
       chosen.length &&
@@ -93,7 +93,7 @@ export function readPage(
       selected = new Set(chosen.map(({ event }) => event.seq));
       skipped = posts.slice(1).filter((event) => !selected.has(event.seq));
       hint = skipped.length
-        ? `posts ${skipped[0]!.seq}-${skipped[skipped.length - 1]!.seq} not shown; read them with since_seq:${skipped[0]!.seq - 1}`
+        ? `posts ${skipped[0].seq}-${skipped[skipped.length - 1].seq} not shown; read them with since_seq:${skipped[0].seq - 1}`
         : '';
     }
     if (opening && !openingLine) openingLine = fit(opening, remainingFor(hint ? [hint] : []));
@@ -136,7 +136,7 @@ export function renderWaitPage(
       groups.set(event.threadId, group);
     }
     return [...groups.entries()]
-      .sort((a, b) => a[1][0]!.seq - b[1][0]!.seq)
+      .sort((a, b) => a[1][0].seq - b[1][0].seq)
       .map(([threadId, group]) => {
         const title = threadsById.get(threadId)?.title ?? threadId;
         return [

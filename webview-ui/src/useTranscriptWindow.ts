@@ -103,13 +103,13 @@ export function useTranscriptWindow(
     anchor.current = row
       ? { key: row.dataset.transcriptRow!, top: row.getBoundingClientRect().top - top }
       : undefined;
-    const firstId = view.messages[Math.max(0, view.start - TRANSCRIPT_PAGE_SIZE)]!.id;
+    const firstId = view.messages[Math.max(0, view.start - TRANSCRIPT_PAGE_SIZE)].id;
     const starts =
-      view.pinnedId && view.windowStart ? view.windowStart.starts : [view.messages[view.start]!.id];
+      view.pinnedId && view.windowStart ? view.windowStart.starts : [view.messages[view.start].id];
     const ends =
       view.pinnedId && view.windowStart
         ? view.windowStart.ends
-        : [view.messages[view.renderedEnd - 1]!.id];
+        : [view.messages[view.renderedEnd - 1].id];
     setWindowStart({ conversationId: view.conversationId, starts: [firstId, ...starts], ends });
   }, [container, userScrolledUp, cancelSettling]);
 

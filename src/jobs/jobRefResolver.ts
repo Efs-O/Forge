@@ -23,7 +23,7 @@ export function resolveJobRef(all: readonly JobFile[], ref: string): JobMatch {
     (jf) => jf.job.id.toLowerCase().includes(needle) || jf.job.name.toLowerCase().includes(needle),
   );
   if (partial.length === 0) return { kind: 'none' };
-  if (partial.length === 1) return { kind: 'one', jobFile: partial[0]! };
+  if (partial.length === 1) return { kind: 'one', jobFile: partial[0] };
   return { kind: 'ambiguous', candidates: partial };
 }
 

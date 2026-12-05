@@ -251,7 +251,7 @@ async function runRender(
 
   let html: string;
   if (hasHtml) {
-    html = rawHtml as string;
+    html = rawHtml;
     checkHtmlBytes(html, 'html');
   } else {
     html = await readHtmlFile(rawPath as string);

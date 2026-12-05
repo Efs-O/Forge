@@ -29,5 +29,5 @@ export function isJsonObject(value: unknown): value is Record<string, unknown> {
  * that wants one keeps its own `.catch(...)`.
  */
 export async function readResponseJson(response: Response): Promise<unknown> {
-  return (await response.json()) as unknown;
+  return await response.json();
 }

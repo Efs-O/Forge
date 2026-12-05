@@ -28,7 +28,7 @@ export function renderSearchCodeMatches(matches: SearchCodeMatch[], lineLimit: n
   let droppedFiles = 0;
   const renderedFiles = new Set<string>();
   for (let index = 0; index < matches.length; index += 1) {
-    const match = matches[index]!;
+    const match = matches[index];
     if (outputLines.length >= lineLimit) {
       droppedLines += match.matchCount;
       if (!renderedFiles.has(match.path)) droppedFiles += 1;
@@ -42,7 +42,7 @@ export function renderSearchCodeMatches(matches: SearchCodeMatch[], lineLimit: n
     renderedFiles.add(match.path);
     let stoppedEarly = false;
     for (let snippetIndex = 0; snippetIndex < match.snippets.length; snippetIndex += 1) {
-      const snippet = match.snippets[snippetIndex]!;
+      const snippet = match.snippets[snippetIndex];
       if (outputLines.length >= lineLimit) {
         droppedLines +=
           match.matchCount - match.snippetMatches.slice(0, snippetIndex).filter(Boolean).length;

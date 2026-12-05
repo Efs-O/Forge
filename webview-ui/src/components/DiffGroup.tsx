@@ -43,7 +43,7 @@ function DiffGroupView({ diffs }: Props): React.ReactElement | null {
   if (diffs.length === 0) return null;
 
   if (diffs.length === 1) {
-    const only = diffs[0]!;
+    const only = diffs[0];
     return (
       <DiffBlock
         id={only.id}

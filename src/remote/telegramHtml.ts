@@ -62,7 +62,7 @@ export function boldNumberedLine(line: string): string {
 /** Bolds `Label:` at the head of a line, leaving the value it introduces plain. */
 export function boldLineLabel(line: string, labels: ReadonlySet<string>): string {
   const match = /^([^:]+):(.*)$/u.exec(line);
-  if (!match || !labels.has(match[1]!)) return line;
+  if (!match || !labels.has(match[1])) return line;
   return `<b>${match[1]}:</b>${match[2]}`;
 }
 

@@ -70,7 +70,7 @@ function GroupGapButton({
 }
 
 function itemKey(item: ActivityGroupItem): string {
-  return stepMessages(item.step)[0]!.id;
+  return stepMessages(item.step)[0].id;
 }
 
 function ActivityGroupView({
@@ -92,7 +92,7 @@ function ActivityGroupView({
   const recovered = recoveredFailures(items);
   const unrecovered = Math.max(0, summary.failed - recovered.size);
   const opened = new Set(
-    items.flatMap((item) => (stepRevealed(item.step) ? [stepMessages(item.step)[0]!.id] : [])),
+    items.flatMap((item) => (stepRevealed(item.step) ? [stepMessages(item.step)[0].id] : [])),
   );
   const initialItems = visibleGroupItems(items, recovered, new Set(), opened);
   const revealed = new Set(

@@ -462,7 +462,7 @@ export function buildLlamaMetrics(input: LlamaMetricsInput): MetricsDocument {
   metrics.hardware_static = statics;
 
   if (input.ups && Object.keys(input.ups.values).length > 0) metrics.ups = input.ups.values;
-  if (input.forge) metrics.forge = input.forge as Record<string, unknown>;
+  if (input.forge) metrics.forge = input.forge;
 
   if (input.history) {
     const snapshot = input.history.snapshot();

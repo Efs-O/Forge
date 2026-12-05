@@ -70,7 +70,7 @@ function localDay(timestamp: number): string {
 
 function dayStart(day: string): number {
   const [year, month, date] = day.split('-').map(Number);
-  return new Date(year!, month! - 1, date!).getTime();
+  return new Date(year, month - 1, date).getTime();
 }
 
 function previousLocalDay(now: Date): string {
@@ -136,7 +136,7 @@ function workaroundTargets(command: unknown, scripts: Map<string, string>): stri
     }
   }
   for (let i = 0; i < tokens.length; i += 1) {
-    const exe = executable(tokens[i]!);
+    const exe = executable(tokens[i]);
     if (exe === 'git' && tokens[i + 1] === 'commit') targets.add('commit');
     if ((exe === 'git' && tokens[i + 1] === 'mv') || ['mv', 'move-item'].includes(exe))
       targets.add('move_file');
@@ -172,7 +172,7 @@ function recordHeredoc(command: string, scripts: Map<string, string>): void {
     /\bcat\s*>\s*([^\s]+\.(?:c|m)?js)\s*<<\s*['"]?([\w-]+)['"]?\r?\n([\s\S]*?)\r?\n\2(?:\s|$)/u,
   );
   if (match)
-    scripts.set(match[1]!.replaceAll('\\', '/').replace(/^\.\//u, '').toLowerCase(), match[3]!);
+    scripts.set(match[1].replaceAll('\\', '/').replace(/^\.\//u, '').toLowerCase(), match[3]);
 }
 
 function addCall(
@@ -351,7 +351,7 @@ export function computeToolUsageReports(
     : [];
   const sessions = files.map((file) => ({
     id: path.basename(file),
-    rows: readSessionLogRows(file) as UsageRow[],
+    rows: readSessionLogRows(file),
   }));
   const timestamps = sessions.flatMap(({ rows }) =>
     rows.map((row) => row.timestamp_ms).filter((time): time is number => typeof time === 'number'),

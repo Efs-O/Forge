@@ -87,7 +87,7 @@ export function slimPersistMessages(messages: ChatMessage[]): SlimPersistMessage
     if (!hasText && !hasToolCalls && !hasReasoning) continue;
     out.push({
       role: m.role,
-      content: hasText ? (persistedText as string) : null,
+      content: hasText ? persistedText : null,
       ...(typeof m.createdAt === 'number' ? { createdAt: m.createdAt } : {}),
       ...(m.role === 'assistant' && m.nextSuggestion ? { nextSuggestion: m.nextSuggestion } : {}),
       ...(typeof m.reasoning === 'string' && m.reasoning.length > 0

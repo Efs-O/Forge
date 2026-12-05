@@ -193,7 +193,7 @@ export function statusRowProgress(
 function finalAnswer(conv: ConversationRuntime | undefined): string | undefined {
   if (!conv) return undefined;
   for (let index = conv.messages.length - 1; index >= 0; index -= 1) {
-    const message = conv.messages[index]!;
+    const message = conv.messages[index];
     if (message.role === 'user') return undefined;
     if (message.role !== 'assistant') continue;
     // A round that ended in tool calls was narrated as it happened. When the

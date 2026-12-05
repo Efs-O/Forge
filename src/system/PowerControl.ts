@@ -450,7 +450,7 @@ $scheduledTask = schtasks /query /tn "${SCHEDULED_WAKE_TASK_NAME}" /xml 2>$null 
       );
       const ac = /Current AC Power Setting Index:\s*0x([0-9a-f]+)/i.exec(out);
       if (!ac) return null;
-      return Number.parseInt(ac[1]!, 16) !== 0;
+      return Number.parseInt(ac[1], 16) !== 0;
     } catch {
       return null;
     }

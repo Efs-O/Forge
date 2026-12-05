@@ -89,7 +89,7 @@ function lookup(token: string, language: SpeechLanguage): string | undefined {
   // does not: `YAML` is capitalized because it is an acronym, not because it
   // starts a sentence, and "Yammle" mid-sentence would be wrong.
   const titleCase = /^\p{Lu}/u.test(token) && !/^\p{Lu}+$/u.test(token);
-  return titleCase && /^\p{Ll}/u.test(said) ? said[0]!.toUpperCase() + said.slice(1) : said;
+  return titleCase && /^\p{Ll}/u.test(said) ? said[0].toUpperCase() + said.slice(1) : said;
 }
 
 /**

@@ -10,7 +10,7 @@ import { mergeGroupsIntoModel } from '../config/ConfigResolver';
 import { isOllamaCloudModel } from '../llm/ModelRouteClassifier';
 import { renderTailscaleCommand, serveShareArgs, serveUnshareArgs } from './tailscaleServe';
 import type { ServeStatus } from './tailscaleServe';
-import type { ForgeConfig, ModelConfig } from '../config/types';
+import type { ForgeConfig } from '../config/types';
 
 /** The two ports Forge shares, and the two it never touches. Declared together
  *  so the "never names" rule has a place to say what it means. */
@@ -74,7 +74,7 @@ export interface SharePlan {
  *  because that is what the validator sees. */
 export function relayAllowlist(config: ForgeConfig): string[] {
   return config.models
-    .map((entry) => mergeGroupsIntoModel(config, entry as unknown as ModelConfig))
+    .map((entry) => mergeGroupsIntoModel(config, entry))
     .filter((model) => {
       const provider = model.provider ?? '';
       if (provider === 'ollama') {
@@ -294,12 +294,12 @@ function candidateConfig(config: ForgeConfig, edits: ConfigEdit[]): ForgeConfig 
   const out: ForgeConfig = { ...config };
   for (const edit of edits) {
     if (edit.path.length === 1) {
-      Object.assign(out, { [edit.path[0]!]: edit.value });
+      Object.assign(out, { [edit.path[0]]: edit.value });
       continue;
     }
-    const key = edit.path[0]! as 'model_starter' | 'cloud_relay' | 'control_server';
+    const key = edit.path[0] as 'model_starter' | 'cloud_relay' | 'control_server';
     const previous = (out[key] ?? {}) as Record<string, unknown>;
-    Object.assign(out, { [key]: { ...previous, [edit.path[1]!]: edit.value } });
+    Object.assign(out, { [key]: { ...previous, [edit.path[1]]: edit.value } });
   }
   return out;
 }

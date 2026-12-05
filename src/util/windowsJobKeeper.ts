@@ -185,7 +185,7 @@ function ensureKeeper(): ChildProcess | undefined {
   let child: ChildProcess;
   const keeperTemp = keeperScratch();
   const command = process.env[KEEPER_COMMAND_ENV]
-    ? { file: process.execPath, args: [process.env[KEEPER_COMMAND_ENV] as string] }
+    ? { file: process.execPath, args: [process.env[KEEPER_COMMAND_ENV]] }
     : keeperInvocation(keeperTemp.dir);
   try {
     child = spawn(command.file, command.args, {

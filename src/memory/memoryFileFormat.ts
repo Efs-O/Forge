@@ -50,10 +50,10 @@ export function parseMemory(fileName: string, content: string): StoredMemory {
   const match = /^---\r?\n([\s\S]*?)\r?\n---\r?\n\r?\n([\s\S]*)$/u.exec(content);
   if (!match) throw new Error('invalid or incomplete frontmatter');
   const fields = new Map<string, string>();
-  for (const line of match[1]!.split(/\r?\n/u)) {
+  for (const line of match[1].split(/\r?\n/u)) {
     const field = /^(name|description|updated):\s*(.*)$/u.exec(line);
-    if (!field || fields.has(field[1]!)) throw new Error('invalid frontmatter fields');
-    let value = field[2]!;
+    if (!field || fields.has(field[1])) throw new Error('invalid frontmatter fields');
+    let value = field[2];
     if (value.startsWith('"')) {
       try {
         const checked = z.string().safeParse(parseJsonValue(value));
@@ -63,7 +63,7 @@ export function parseMemory(fileName: string, content: string): StoredMemory {
         throw new Error(`invalid ${field[1]} value`);
       }
     }
-    fields.set(field[1]!, value);
+    fields.set(field[1], value);
   }
   const key = fields.get('name');
   const description = fields.get('description');
@@ -71,7 +71,7 @@ export function parseMemory(fileName: string, content: string): StoredMemory {
   if (!key || !description?.trim() || !updated || !Number.isFinite(Date.parse(updated))) {
     throw new Error('missing or invalid name, description, or updated field');
   }
-  return { key, description, value: match[2]!, fileName, updated };
+  return { key, description, value: match[2], fileName, updated };
 }
 
 export function serializeMemory(

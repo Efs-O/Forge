@@ -306,7 +306,7 @@ function ownedFieldChange(
     }
   }
   if (Object.keys(set).length === 0 && del.length === 0) return null;
-  return { change: { set: set as OwnedMetadata, delete: del }, notes };
+  return { change: { set: set, delete: del }, notes };
 }
 
 /** Deep-enough equality for the values these fields can hold: scalars, and a

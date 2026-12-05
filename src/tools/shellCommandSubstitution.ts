@@ -43,7 +43,7 @@ export function substitutedPipelineTokens(tokens: readonly string[]): string[][]
   let inside = body;
   let trailing: string[] = [];
   if (closeIndex >= 0) {
-    const token = body[closeIndex]!;
+    const token = body[closeIndex];
     const at = token.indexOf(')');
     inside = [...body.slice(0, closeIndex), token.slice(0, at)];
     trailing = [token.slice(at + 1), ...body.slice(closeIndex + 1)].filter(
@@ -82,7 +82,7 @@ export function closedSubstitutionRemainder(tokens: readonly string[]): string[]
   if (tokens.length === 0) return undefined;
   const at = tokens.findIndex((token) => token.endsWith(')'));
   if (at < 0) return undefined;
-  const closer = tokens[at]!;
+  const closer = tokens[at];
   const closeAt = closer.lastIndexOf(')');
   const stage = [...tokens.slice(0, at), closer.slice(0, closeAt)]
     .join(' ')

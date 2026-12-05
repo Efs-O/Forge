@@ -375,7 +375,7 @@ export class JobScheduler {
       // job identity for de-duplication, but must not prevent later due checks.
       while (cursor < toRun.length && this.checkingJobs.size < limit) {
         const index = cursor++;
-        const jobFile = toRun[index]!;
+        const jobFile = toRun[index];
         if (this.runningJobs.has(jobFile.job.id)) continue;
         await this.runJob(jobFile, isResume, modelActions, runNowIds.has(jobFile.job.id));
       }

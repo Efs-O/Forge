@@ -270,7 +270,7 @@ export class ModelStarterServer {
     }
     const ctx = this.deps.controlServer.lifecycleContext();
     const result = await ctx.serialize(() => unloadModel(ctx, target.name));
-    sendJson(res, result.status, result.body as Record<string, unknown>);
+    sendJson(res, result.status, result.body);
   }
 
   /** Resolve through the control server's own rules (alias, @profile, F7 fuzzy)

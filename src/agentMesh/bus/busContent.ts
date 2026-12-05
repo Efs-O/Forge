@@ -422,5 +422,5 @@ export function parseForgeInboundPrompt(
   const match = /^\*\*([A-Za-z0-9._ -]{1,40}) says:\*\*\s*/u.exec(prompt);
   if (!match) return undefined;
   const body = prompt.slice(match[0].length).replace(/\s*_\(Agent-bus message\.[\s\S]*$/u, '');
-  return { from: match[1] as string, text: body.trim() };
+  return { from: match[1], text: body.trim() };
 }

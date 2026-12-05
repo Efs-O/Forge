@@ -120,7 +120,7 @@ function toolResultOmission(
     let inGap = false;
     for (let index = 0; index < entries.length; index += 1) {
       if (messages[index]?.role !== 'tool' || kept.has(index)) {
-        if (entries[index]) selected.push(entries[index]!);
+        if (entries[index]) selected.push(entries[index]);
       } else if (!inGap) {
         selected.push(omittedMarker(toolIndexes.length - kept.size));
         inGap = true;
@@ -167,7 +167,7 @@ function capSummarySource(
   const render = (): string => {
     const entries = formatted.map((entry, index) => {
       if (messages[index]?.role === 'tool') return entry;
-      return formatSummaryMessage(messages[index]!, maxChars, optionsByIndex.get(index));
+      return formatSummaryMessage(messages[index], maxChars, optionsByIndex.get(index));
     });
     return sourceWithHeadLines(lines, toolResults.render(entries));
   };
@@ -202,11 +202,11 @@ function capSummarySource(
       if (lineIndex < 0) {
         lineIndex = lines.length;
         lines.push(headline(affected));
-        renderedLength += lines[lineIndex]!.length + 2;
+        renderedLength += lines[lineIndex].length + 2;
       } else {
-        const oldLine = lines[lineIndex]!;
+        const oldLine = lines[lineIndex];
         lines[lineIndex] = headline(affected);
-        renderedLength += lines[lineIndex]!.length - oldLine.length;
+        renderedLength += lines[lineIndex].length - oldLine.length;
       }
       if (renderedLength <= maxChars && fits()) return true;
     }

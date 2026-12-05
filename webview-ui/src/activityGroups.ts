@@ -22,7 +22,7 @@ function isFailedAttempt(attempt: AppMessage[] | undefined): boolean {
 }
 
 function stepId(step: ActivityStep): string {
-  return stepMessages(step)[0]!.id;
+  return stepMessages(step)[0].id;
 }
 
 function finalTools(step: ActivityStep): AppMessage[] {
@@ -47,7 +47,7 @@ export function recoveredFailures(items: ActivityGroupItem[]): ReadonlySet<strin
   const recovered = new Set<string>();
 
   for (let index = 0; index < items.length; index++) {
-    const failedTools = finalTools(items[index]!.step).filter((tool) => tool.toolIsError);
+    const failedTools = finalTools(items[index].step).filter((tool) => tool.toolIsError);
     if (failedTools.length === 0) continue;
 
     const laterTools = items.slice(index + 1).flatMap((item) => finalTools(item.step));
@@ -56,7 +56,7 @@ export function recoveredFailures(items: ActivityGroupItem[]): ReadonlySet<strin
         laterTools.some((later) => isSuccessfulTool(later) && sameTargetCall(failed, later)),
       )
     ) {
-      recovered.add(stepId(items[index]!.step));
+      recovered.add(stepId(items[index].step));
     }
   }
 
@@ -90,10 +90,10 @@ export function visibleGroupItems(
   if (stepIndexes.length <= LONG_GROUP_AT) return items;
 
   const visibleStepIds = new Set(
-    stepIndexes.slice(-LONG_GROUP_TAIL).map((index) => stepId(items[index]!.step)),
+    stepIndexes.slice(-LONG_GROUP_TAIL).map((index) => stepId(items[index].step)),
   );
   for (const index of stepIndexes) {
-    const item = items[index]!;
+    const item = items[index];
     const id = stepId(item.step);
     if (opened.has(id)) visibleStepIds.add(id);
     if (isFailedAttempt(item.step.attempts.at(-1)?.tools)) {
@@ -106,7 +106,7 @@ export function visibleGroupItems(
   let shownCall = false;
   for (let index = 0; index < items.length; ) {
     if (itemIsVisible[index]) {
-      const item = items[index]!;
+      const item = items[index];
       output.push(item);
       shownCall = true;
       index++;
@@ -117,7 +117,7 @@ export function visibleGroupItems(
     let calls = 0;
     let firstStepId: string | undefined;
     while (index < items.length && !itemIsVisible[index]) {
-      const hidden = items[index]!;
+      const hidden = items[index];
       calls++;
       firstStepId ??= stepId(hidden.step);
       index++;
@@ -196,7 +196,7 @@ export function summarizeGroup(items: ActivityGroupItem[]): GroupSummary {
   }
 
   const fileLabel =
-    files.size === 1 ? `to ${basename([...files.keys()][0]!)}` : `in ${files.size} files`;
+    files.size === 1 ? `to ${basename([...files.keys()][0])}` : `in ${files.size} files`;
 
   return {
     toolCalls,

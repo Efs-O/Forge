@@ -27,7 +27,7 @@ export async function chooseWriteEol(
     const values = new Map<string, string>();
     for (const line of attrs.split(/\r?\n/u)) {
       const match = /^.*: (eol|text): (.*)$/u.exec(line);
-      if (match) values.set(match[1]!, match[2]!);
+      if (match) values.set(match[1], match[2]);
     }
     if (values.get('text') === 'unset') return { eol: 'none' };
     if (values.get('eol') === 'lf') return { eol: '\n', reason: 'from Git eol=lf' };

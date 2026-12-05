@@ -59,7 +59,7 @@ export async function selectModelProfile(
   if (!selection || event.choice >= selection.values.length) {
     return { kind: 'rejected', reason: 'profile choice expired; run /model again' };
   }
-  const modelName = selection.values[event.choice]!;
+  const modelName = selection.values[event.choice];
   if (
     !modelPickerSelectionEntries(context.modelEntries).some((model) => model.name === modelName)
   ) {

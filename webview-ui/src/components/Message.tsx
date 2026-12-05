@@ -244,7 +244,7 @@ function MessageView({
           <div className="agent-sender-badge">📨 From {chatMessage.fromTitle}</div>
         ) : role === 'user' && agentSender ? (
           <div className="agent-sender-badge">
-            From {agentSender.kind[0]!.toUpperCase() + agentSender.kind.slice(1)} ·{' '}
+            From {agentSender.kind[0].toUpperCase() + agentSender.kind.slice(1)} ·{' '}
             {agentSender.title}
           </div>
         ) : null}

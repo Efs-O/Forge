@@ -355,7 +355,7 @@ export class RemoteLiveBubble {
     if (!(await this.deps.canDeliver())) return;
     while (this.retiring.length > 0) {
       try {
-        await this.settle(this.retiring[0]!);
+        await this.settle(this.retiring[0]);
       } catch (err) {
         if (retryAfterMs(err) !== undefined) throw err;
         this.deps.report(err);
@@ -461,6 +461,6 @@ function cutPoint(text: string, room: number): number {
 /** `TelegramRateLimitError.retryAfterMs`, read structurally: this owner is transport-neutral. */
 function retryAfterMs(err: unknown): number | undefined {
   if (typeof err !== 'object' || err === null || !('retryAfterMs' in err)) return undefined;
-  const value = (err as { retryAfterMs: unknown }).retryAfterMs;
+  const value = err.retryAfterMs;
   return typeof value === 'number' ? value : undefined;
 }

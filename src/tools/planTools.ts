@@ -301,7 +301,7 @@ export function makeUpdatePlanTool(): RegisteredTool {
       if (!parsed.success) {
         // Report the first Zod issue in a bounded form so the model can repair
         // the actual problem without receiving a Zod dump.
-        return formatPlanRefusal(describePlanIssue(args, parsed.error.issues[0]!));
+        return formatPlanRefusal(describePlanIssue(args, parsed.error.issues[0]));
       }
       if (!context?.setPlan) {
         return 'Error: update_plan is unavailable outside a conversation turn.';

@@ -325,14 +325,14 @@ function tryNormalize(obj: Record<string, unknown>, envelope: Envelope): ParsedT
   if (typeof obj.tool === 'string' && isPlainObject(obj.arguments)) {
     const name = obj.tool.trim();
     if (!name) return null;
-    return { name, arguments: obj.arguments as Record<string, unknown> };
+    return { name, arguments: obj.arguments };
   }
 
   if (typeof obj.name === 'string' && isPlainObject(obj.arguments)) {
     if (envelope === 'fence') return invalidEnvelope('name', obj.name);
     const name = obj.name.trim();
     if (!name) return null;
-    return { name, arguments: obj.arguments as Record<string, unknown> };
+    return { name, arguments: obj.arguments };
   }
 
   const keys = Object.keys(obj);

@@ -37,7 +37,7 @@ export function describeError(error: unknown): string {
     if (message && !parts.includes(message) && !parts.some((part) => part.includes(message))) {
       parts.push(message);
     }
-    current = current instanceof Error ? (current.cause as unknown) : undefined;
+    current = current instanceof Error ? current.cause : undefined;
   }
   return parts.join(': ') || 'unknown error';
 }

@@ -419,7 +419,7 @@ export class ArchivedSessions {
   }
 
   private numberField(row: Record<string, unknown>, key: string): number | undefined {
-    return typeof row[key] === 'number' ? (row[key] as number) : undefined;
+    return typeof row[key] === 'number' ? row[key] : undefined;
   }
 }
 

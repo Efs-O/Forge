@@ -263,7 +263,7 @@ export class UserQuestionService {
       return box;
     }
 
-    const spec = specs[0]!;
+    const spec = specs[0];
     if (!spec.options.length) return this.showLocalText(request, specs, accept, dismiss, []);
 
     const picker = vscode.window.createQuickPick<QuestionPickItem>();
@@ -317,7 +317,7 @@ export class UserQuestionService {
     picks: number[],
   ): vscode.InputBox {
     const box = vscode.window.createInputBox();
-    const spec = specs[0]!;
+    const spec = specs[0];
     box.prompt = spec.prompt || request.prompt;
     box.placeholder =
       request.placeholder ?? (spec.options.length ? 'Add a note (optional)' : 'Your answer…');
@@ -354,7 +354,7 @@ function optionDescription(option: QuestionOption): { description?: string } {
 
 function resolveSpecsAnswer(text: string, specs: readonly QuestionSpec[]): string {
   return specs.length === 1
-    ? resolveAnswerText(text, specs[0]!)
+    ? resolveAnswerText(text, specs[0])
     : resolveAnswerText(text, undefined, specs);
 }
 
@@ -380,7 +380,7 @@ function structuredAnswerSchema(specs: readonly QuestionSpec[]) {
     .strict()
     .superRefine((value, context) => {
       value.answers.forEach((entry, questionIndex) => {
-        const spec = specs[questionIndex]!;
+        const spec = specs[questionIndex];
         // The card keeps Answer disabled until every question is answered; a
         // payload that slips past it must not reach the model as a blank line.
         if (!isAnswered(entry.picks, entry.note)) {

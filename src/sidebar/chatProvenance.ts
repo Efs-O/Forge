@@ -52,7 +52,7 @@ export function chatRowView(item: ChatProvenance): { title: string; badge: RowBa
     };
   }
   const match = AGENT_TITLE_PREFIX.exec(item.title);
-  const prefixLabel = match ? KNOWN_AGENT_LABELS.get(match[1]!.toLowerCase()) : undefined;
+  const prefixLabel = match ? KNOWN_AGENT_LABELS.get(match[1].toLowerCase()) : undefined;
   // Chats written before `title_source` existed carry no field, and neither do
   // archive rows rebuilt from session logs — insisting on `prompt` there would
   // leave every old agent chat wearing the prefix this change exists to remove.

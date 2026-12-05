@@ -140,7 +140,7 @@ function unflattenToGroupConfig(shared: Record<string, unknown>): GroupConfig {
       group[prefix] = sub;
     }
   }
-  return group as GroupConfig;
+  return group;
 }
 
 /** Only worth creating a group when it captures at least one of the actual
@@ -239,7 +239,7 @@ export function applyComputedGroups(config: ForgeConfig, computed: ComputedGroup
     const groupName = computed.assignment[model.name];
     if (!groupName) return model;
     const stripped = stripFlatFields(model, computed.removedFields[model.name] ?? []);
-    return { ...stripped, group: groupName } as ModelConfig;
+    return { ...stripped, group: groupName };
   });
   return { ...config, groups: computed.groups, models };
 }

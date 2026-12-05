@@ -64,7 +64,7 @@ export async function resolvePeerTarget(
   }
   const matches = findPeerChats((await list(ctx, signal)).peers, needle);
   if (matches.length === 1) {
-    const found = matches[0]!;
+    const found = matches[0];
     return { chat: peerChatRef(found.peer, found.chat), selfWorkspace: ctx.workspaceRoot };
   }
   if (matches.length > 1) {

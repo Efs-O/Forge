@@ -80,7 +80,7 @@ export class TelegramHelpMessages {
       await this.transport.editInlineKeyboardMessage(
         event.chatId,
         event.messageId,
-        section[0]!,
+        section[0],
         buttons,
         { parseMode: 'HTML' },
       );

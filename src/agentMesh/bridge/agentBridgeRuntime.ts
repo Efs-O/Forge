@@ -261,7 +261,7 @@ export class AgentBridgeRuntime implements BridgeRuntime {
       const result = await makeAskAgentHandler(options)(
         {
           agent: 'codex',
-          targetId: target!.targetId,
+          targetId: target.targetId,
           message: request.text,
           subject: 'Paired machine task',
         },

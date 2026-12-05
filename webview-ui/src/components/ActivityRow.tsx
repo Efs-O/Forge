@@ -17,7 +17,7 @@ function finalAttempt(step: ActivityStep): AppMessage[] {
 
 /** Whether the reader explicitly opened this call step. */
 export function stepRevealed(step: ActivityStep): boolean {
-  return readDisclosure('step', stepMessages(step)[0]!.id) === true;
+  return readDisclosure('step', stepMessages(step)[0].id) === true;
 }
 
 function isFailure(attempt: AppMessage[]): boolean {
@@ -125,7 +125,7 @@ function DiffLink({
       onKeyDown={(event) => event.stopPropagation()}
       onClick={(event) => {
         event.stopPropagation();
-        const show = !(readDisclosure('diff', ids[0]!) ?? false);
+        const show = !(readDisclosure('diff', ids[0]) ?? false);
         for (const id of ids) writeDisclosure('diff', id, show);
         onOpenRow();
         onDiffChoiceChanged();
@@ -137,7 +137,7 @@ function DiffLink({
 }
 
 function ActivityRowView({ step }: ActivityRowProps): React.ReactElement | null {
-  const [manualOpen, setManualOpen] = useDisclosure('step', stepMessages(step)[0]!.id);
+  const [manualOpen, setManualOpen] = useDisclosure('step', stepMessages(step)[0].id);
   const open = manualOpen ?? false;
   const [commandVisible, setCommandVisible] = useState(false);
   const [diffRevision, setDiffRevision] = useState(0);
@@ -260,7 +260,7 @@ function ActivityRowView({ step }: ActivityRowProps): React.ReactElement | null 
       {open && (
         <div className="activity-row-body">
           {step.attempts.map(({ tools }, attemptIndex) => (
-            <React.Fragment key={tools[0]!.id}>
+            <React.Fragment key={tools[0].id}>
               {(step.attempts.length > 1 || tools.length > 1) && (
                 <div className="activity-row-attempts" aria-label={`Attempt ${attemptIndex + 1}`}>
                   {tools.map((tool) => (

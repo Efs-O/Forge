@@ -54,10 +54,7 @@ export function listMemoryLines(state: vscode.Memento): string[] {
   if (store) return store.listLines();
   const descriptions = state.get<Record<string, unknown>>(DESCRIPTIONS_INDEX) ?? {};
   return legacyKeys(state).map((key) =>
-    renderMemoryLine(
-      key,
-      typeof descriptions[key] === 'string' ? (descriptions[key] as string) : undefined,
-    ),
+    renderMemoryLine(key, typeof descriptions[key] === 'string' ? descriptions[key] : undefined),
   );
 }
 

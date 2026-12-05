@@ -51,7 +51,7 @@ export function telegramQuestionButtons(
 export function parseTelegramQuestionCallback(data: string): TelegramQuestionCallback | undefined {
   const match = /^q:([A-Za-z0-9_-]{1,48}):(o|d|b|s|[0-9]{1,2})$/.exec(data);
   if (!match) return undefined;
-  const questionId = match[1]!;
+  const questionId = match[1];
   switch (match[2]) {
     case 'o':
       return { questionId, action: 'note' };

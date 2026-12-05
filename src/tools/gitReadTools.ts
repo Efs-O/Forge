@@ -127,7 +127,7 @@ export function makeGitDiffTool(): RegisteredTool {
         filePath === undefined ? [] : [filePath],
       );
       if (filePath !== undefined) {
-        const absolute = paths[0]!;
+        const absolute = paths[0];
         const relative = repoRelative(repo, absolute);
         if (!fs.existsSync(absolute)) {
           try {
@@ -140,7 +140,7 @@ export function makeGitDiffTool(): RegisteredTool {
           }
         }
       }
-      const pathspec = filePath === undefined ? [] : ['--', repoRelative(repo, paths[0]!)];
+      const pathspec = filePath === undefined ? [] : ['--', repoRelative(repo, paths[0])];
       const diff = await runGit(repo, ['diff', ...(staged ? ['--staged'] : []), ...pathspec]);
       return diff || '(no diff)';
     },
@@ -204,7 +204,7 @@ export function makeGitBlameTool(): RegisteredTool {
           '--line-porcelain',
           ...rangeArgs,
           '--',
-          repoRelative(repo, paths[0]!),
+          repoRelative(repo, paths[0]),
         ])) || '(no output)'
       );
     },

@@ -308,7 +308,7 @@ async function streamBodyToFile(
   destPath: string,
   maxBytes: number,
 ): Promise<number> {
-  const nodeStream = Readable.fromWeb(body as unknown as Parameters<typeof Readable.fromWeb>[0]);
+  const nodeStream = Readable.fromWeb(body);
   const out = createWriteStream(destPath);
   let written = 0;
   await new Promise<void>((resolve, reject) => {

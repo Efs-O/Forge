@@ -71,7 +71,7 @@ function parseChatRequest(body: Record<string, unknown>): ParsedChatRequest | st
   }
   const out: ParsedChatRequest = { model, messages: messages as ChatMessage[] };
   for (const k of ['temperature', 'top_p', 'max_tokens'] as const) {
-    if (typeof body[k] === 'number') out[k] = body[k] as number;
+    if (typeof body[k] === 'number') out[k] = body[k];
   }
   const effort = body['reasoning_effort'];
   if (typeof effort === 'string' && (REASONING_EFFORTS as readonly string[]).includes(effort)) {
@@ -82,7 +82,7 @@ function parseChatRequest(body: Record<string, unknown>): ParsedChatRequest | st
     typeof stop === 'string' ||
     (Array.isArray(stop) && stop.every((s) => typeof s === 'string'))
   ) {
-    out.stop = stop as string | string[];
+    out.stop = stop;
   }
   const tools = body['tools'];
   if (tools !== undefined) {

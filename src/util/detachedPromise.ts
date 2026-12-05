@@ -14,8 +14,8 @@ const log = getLogger();
  * Fallbacks Unless Requested": no silent error swallowing).
  */
 export function logDetachedRejection(promise: void | Promise<unknown>, label: string): void {
-  if (promise && typeof (promise as Promise<unknown>).then === 'function') {
-    void (promise as Promise<unknown>).then(undefined, (error: unknown) => {
+  if (promise && typeof promise.then === 'function') {
+    void promise.then(undefined, (error: unknown) => {
       log.error(
         `[detached] ${label} failed: ${error instanceof Error ? error.message : String(error)}`,
       );

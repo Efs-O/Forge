@@ -79,7 +79,7 @@ export class MemoryStore {
             value: state.get<string>(KEY_PREFIX + key)!,
             description: descriptionFor(
               state.get<string>(KEY_PREFIX + key)!,
-              typeof descriptionMap[key] === 'string' ? (descriptionMap[key] as string) : undefined,
+              typeof descriptionMap[key] === 'string' ? descriptionMap[key] : undefined,
             ),
           }))
       : [];

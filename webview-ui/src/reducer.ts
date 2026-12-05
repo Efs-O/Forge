@@ -29,7 +29,7 @@ function updateLastInConv(
 ): State {
   const existing = state.messagesById[convId] ?? [];
   if (existing.length === 0) return state;
-  const updated = [...existing.slice(0, -1), updater(existing[existing.length - 1]!)];
+  const updated = [...existing.slice(0, -1), updater(existing[existing.length - 1])];
   return { ...state, messagesById: { ...state.messagesById, [convId]: updated } };
 }
 
@@ -400,12 +400,12 @@ export function reducer(state: State, action: Action): State {
       const pending = findPendingToolRow(existing, action.toolName, action.toolCallId);
       if (pending >= 0) {
         const updated = [...existing];
-        const startedAt = existing[pending]!.toolStartedAt;
+        const startedAt = existing[pending].toolStartedAt;
         updated[pending] = {
-          ...existing[pending]!,
+          ...existing[pending],
           content: `${action.toolName} → ${action.label}`,
-          ...(existing[pending]!.toolDetail !== undefined
-            ? { toolDetail: existing[pending]!.toolDetail }
+          ...(existing[pending].toolDetail !== undefined
+            ? { toolDetail: existing[pending].toolDetail }
             : {}),
           // Only the announce/return pair can be timed. A result arriving with
           // no activity row before it (the fallback branch below) is a call

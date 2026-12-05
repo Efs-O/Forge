@@ -70,10 +70,10 @@ export function createAgentBridgeServer(options: AgentBridgeServerOptions): Tail
     try {
       options.assertActive();
       const rawAuth = req.rawHeaders.filter(
-        (_, i) => i % 2 === 0 && req.rawHeaders[i]!.toLowerCase() === 'authorization',
+        (_, i) => i % 2 === 0 && req.rawHeaders[i].toLowerCase() === 'authorization',
       );
       const rawPair = req.rawHeaders.filter(
-        (_, i) => i % 2 === 0 && req.rawHeaders[i]!.toLowerCase() === 'x-forge-pair-id',
+        (_, i) => i % 2 === 0 && req.rawHeaders[i].toLowerCase() === 'x-forge-pair-id',
       );
       if (
         rawAuth.length !== 1 ||

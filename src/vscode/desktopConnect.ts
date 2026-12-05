@@ -250,7 +250,7 @@ export async function firstAnsweringRelay(
   }
   return {
     ok: false,
-    reason: tried.length ? tried[tried.length - 1]!.reason : 'no relay answered',
+    reason: tried.length ? tried[tried.length - 1].reason : 'no relay answered',
     tried,
   };
 }

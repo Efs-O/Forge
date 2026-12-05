@@ -171,7 +171,7 @@ export function rememberTrashRefusal(targetPath: string, diagnosis: string): voi
   const key = cacheKey(targetPath);
   refusals.delete(key);
   while (refusals.size >= TRASH_REFUSAL_LIMIT) {
-    const oldest = refusals.keys().next().value as string | undefined;
+    const oldest = refusals.keys().next().value;
     if (oldest === undefined) break;
     refusals.delete(oldest);
   }

@@ -123,7 +123,7 @@ export function findIndentShiftedMatch(
     }
   }
   if (starts.length !== 1) return undefined;
-  const start = starts[0]!;
+  const start = starts[0];
   const window = spans.slice(start, start + needle.length);
   if (trailingNewline && start + needle.length >= spans.length) return undefined;
 
@@ -137,7 +137,7 @@ export function findIndentShiftedMatch(
   let shift: number | undefined;
   for (const [i, line] of needle.entries()) {
     if (stripped[i] === '') continue;
-    const delta = indentWidth(window[i]!.text) - indentWidth(line);
+    const delta = indentWidth(window[i].text) - indentWidth(line);
     if (shift === undefined) shift = delta;
     else if (delta !== shift) return undefined;
   }
@@ -148,13 +148,13 @@ export function findIndentShiftedMatch(
   const pad = (kind ?? ' ').repeat(Math.max(0, shift));
   const shifted = newLines
     .map((line) => {
-      if (line.trim() === '') return line.slice(0, Math.max(0, line.length + Math.min(0, shift!)));
-      return shift! > 0 ? pad + line : line.slice(-shift!);
+      if (line.trim() === '') return line.slice(0, Math.max(0, line.length + Math.min(0, shift)));
+      return shift > 0 ? pad + line : line.slice(-shift);
     })
     .join('\n');
 
-  const index = window[0]!.start;
-  const end = trailingNewline ? spans[start + needle.length]!.start : window.at(-1)!.end;
+  const index = window[0].start;
+  const end = trailingNewline ? spans[start + needle.length].start : window.at(-1)!.end;
   return { index, length: end - index, newStr: shifted, line: start + 1, shift };
 }
 
@@ -273,7 +273,7 @@ function closestLine(lines: string[], firstLine: string): string | undefined {
   }
   // Below this a shared prefix is boilerplate (`const `, `  if (`), not a sighting.
   if (best === -1 || bestLength < Math.max(12, firstLine.length / 3)) return undefined;
-  const text = lines[best]!.trim();
+  const text = lines[best].trim();
   const from = Math.max(0, bestLength - 20);
   return (
     ` The closest line is ${best + 1}; old_string's first line departs from it at character ` +
@@ -315,7 +315,7 @@ function describeIndentShift(content: string, oldStr: string): string | undefine
 function leadingWhitespace(lines: string[], stripped: string[]): string {
   const index = stripped.findIndex((line) => line.length > 0);
   if (index === -1) return '';
-  return lines[index]!.slice(0, lines[index]!.length - stripped[index]!.length);
+  return lines[index].slice(0, lines[index].length - stripped[index].length);
 }
 
 function describeWidth(indent: string): string {

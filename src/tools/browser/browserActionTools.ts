@@ -44,7 +44,7 @@ const consequentialParameter = {
  */
 export function makeBrowserActionTools(ctx: BrowserToolContext): RegisteredTool[] {
   const num = (args: Record<string, unknown>, key: string): number | undefined =>
-    typeof args[key] === 'number' ? (args[key] as number) : undefined;
+    typeof args[key] === 'number' ? args[key] : undefined;
 
   return [
     {

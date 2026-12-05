@@ -182,7 +182,7 @@ export function HistoryList({
 
   const moveTab = (step: number): void => {
     const index = TABS.findIndex((entry) => entry.id === tab);
-    const next = TABS[(index + step + TABS.length) % TABS.length]!;
+    const next = TABS[(index + step + TABS.length) % TABS.length];
     setTab(next.id);
     // Roving tabindex: only the selected tab is in the tab order, so the arrow
     // keys have to carry focus with them or the next Tab lands back on the input.
@@ -198,7 +198,7 @@ export function HistoryList({
       moveTab(-1);
     } else if (event.key === 'Home' || event.key === 'End') {
       event.preventDefault();
-      const edge = event.key === 'Home' ? TABS[0]! : TABS[TABS.length - 1]!;
+      const edge = event.key === 'Home' ? TABS[0] : TABS[TABS.length - 1];
       setTab(edge.id);
       document.getElementById(`history-tab-${edge.id}`)?.focus();
     }

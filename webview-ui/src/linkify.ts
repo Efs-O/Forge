@@ -100,7 +100,7 @@ export function parseFileLink(href: string): ParsedFileLink {
   const raw = decodeURIComponent(href.slice(FILE_LINK_SCHEME.length));
   const match = /^(.*?):(\d+)(?::\d+)?$/.exec(raw);
   if (!match) return { path: raw };
-  return { path: match[1]!, line: Number(match[2]) };
+  return { path: match[1], line: Number(match[2]) };
 }
 
 /**

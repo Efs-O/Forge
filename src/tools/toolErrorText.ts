@@ -40,7 +40,7 @@ export function advertisedValues(parameters: unknown): AdvertisedValues {
     const declared = properties?.[key];
     return Array.isArray(declared?.enum) &&
       declared.enum.every((value) => typeof value === 'string')
-      ? (declared.enum as string[])
+      ? declared.enum
       : undefined;
   };
 }

@@ -26,7 +26,7 @@ export function buildWebFetchGroup(
     index < calls.length && group.length < MAX_PARALLEL_WEB_FETCHES;
     index += 1
   ) {
-    const candidate = calls[index]!;
+    const candidate = calls[index];
     if (candidate.function.name !== 'web_fetch') break;
     const host = fetchHostname(candidate);
     if (host === undefined || hosts.has(host)) break;

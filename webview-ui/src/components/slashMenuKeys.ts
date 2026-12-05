@@ -15,7 +15,7 @@ export function step(
   const count = commands.length;
   for (let hop = 1; hop <= count; hop++) {
     const next = (from + direction * hop + count * count) % count;
-    if (runnable(commands[next]!)) return next;
+    if (runnable(commands[next])) return next;
   }
   return from;
 }

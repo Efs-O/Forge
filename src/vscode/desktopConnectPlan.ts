@@ -182,7 +182,7 @@ function desktopEntry(
     // The schema allows `remote_start` on nothing else, and the desktop's
     // servability matrix already resolved provider + endpoint for us.
     provider: 'openai-compatible',
-    endpoint: sharedEndpoint(targets.starters[0]!, name, sharedPort),
+    endpoint: sharedEndpoint(targets.starters[0], name, sharedPort),
     // Written out even when it equals `name`: the two configs name the same
     // server differently as a rule, and this field exists for that case.
     remote_start: { starter: [...targets.starters], model: name },
@@ -408,7 +408,7 @@ export function describeConnectResult(
   }
   if (plan.notAdded.length) {
     parts.push(
-      `${plan.notAdded.length} ${plan.notAdded.length === 1 ? 'model was' : 'models were'} not added: ${plan.notAdded[0]!.why}`,
+      `${plan.notAdded.length} ${plan.notAdded.length === 1 ? 'model was' : 'models were'} not added: ${plan.notAdded[0].why}`,
     );
   }
   if (!parts.length)

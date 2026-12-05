@@ -2,10 +2,10 @@
 import type { CoordSpace } from './coordinateTransform';
 
 export const num = (args: Record<string, unknown>, key: string): number | undefined =>
-  typeof args[key] === 'number' ? (args[key] as number) : undefined;
+  typeof args[key] === 'number' ? args[key] : undefined;
 
 export const str = (args: Record<string, unknown>, key: string): string | undefined =>
-  typeof args[key] === 'string' && (args[key] as string) !== '' ? (args[key] as string) : undefined;
+  typeof args[key] === 'string' && args[key] !== '' ? args[key] : undefined;
 
 export const coordSpace = (args: Record<string, unknown>): CoordSpace | undefined => {
   const v = args.coord_space;

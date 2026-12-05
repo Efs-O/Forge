@@ -99,7 +99,7 @@ export function mapTelegramCallbackQuery(
       ...common,
       kind: 'contact_action',
       action: contact[2] === 's' ? 'send' : 'cancel',
-      correlationId: contact[1]!,
+      correlationId: contact[1],
     };
   }
   // Approval ids are generated as 24-byte base64url handles. Their fixed shape
@@ -117,7 +117,7 @@ export function mapTelegramCallbackQuery(
             : approval[1] === 'r'
               ? 'allow_chat'
               : 'always_project',
-      correlationId: approval[2]!,
+      correlationId: approval[2],
     };
   }
   return undefined;

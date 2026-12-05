@@ -59,8 +59,7 @@ export function editModelField(
       setModelField(doc, modelName, field, value);
       return;
     }
-    const models = ((doc.toJS() as { models?: Array<Record<string, unknown>> } | null)?.models ??
-      []) as Array<Record<string, unknown>>;
+    const models = (doc.toJS() as { models?: Array<Record<string, unknown>> } | null)?.models ?? [];
     const current = models.find((m) => m['name'] === modelName);
     if (!current) throw new Error(`Forge: model "${modelName}" not found in config`);
     const [top, ...rest] = parts;
@@ -79,7 +78,7 @@ export function removeModelFromConfig(configPath: string, modelName: string): vo
     // Snapshot the references while the model entry is still in the file: once
     // it is gone they no longer resolve to it, and there would be nothing left
     // to recognise as the model's own.
-    const references = findModelReferences((doc.toJS() ?? {}) as unknown as ForgeConfig, modelName);
+    const references = findModelReferences(doc.toJS() ?? {}, modelName);
     removeModel(doc, modelName);
     for (const row of references) {
       if (!row.removedWithModel) continue;

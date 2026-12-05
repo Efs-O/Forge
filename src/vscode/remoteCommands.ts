@@ -230,6 +230,6 @@ function escapeHtml(value: string): string {
       "'": '&#39;',
       '"': '&quot;',
     };
-    return entities[character]!;
+    return entities[character];
   });
 }

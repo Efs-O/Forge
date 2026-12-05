@@ -21,5 +21,5 @@ export function telegramQueueCallback(requestId: string | 'all'): string {
 export function parseTelegramQueueCallback(data: string): TelegramQueueCallback | undefined {
   if (data === 'q:all') return { kind: 'all' };
   const match = /^q:([A-Za-z0-9._~-]{1,60})$/.exec(data);
-  return match ? { kind: 'one', requestId: match[1]! } : undefined;
+  return match ? { kind: 'one', requestId: match[1] } : undefined;
 }

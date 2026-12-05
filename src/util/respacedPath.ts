@@ -17,7 +17,7 @@ export function respacedExistingDir(missing: string): string | undefined {
   let current = root;
   let index = 0;
   while (index < segments.length) {
-    const direct = path.join(current, segments[index]!);
+    const direct = path.join(current, segments[index]);
     if (fs.existsSync(direct)) {
       current = direct;
       index += 1;
@@ -25,7 +25,7 @@ export function respacedExistingDir(missing: string): string | undefined {
     }
     let joined = false;
     for (let take = 2; index + take <= segments.length; take++) {
-      const candidate = path.join(current, segments.slice(index, index + take)!.join(' '));
+      const candidate = path.join(current, segments.slice(index, index + take).join(' '));
       if (fs.existsSync(candidate)) {
         current = candidate;
         index += take;

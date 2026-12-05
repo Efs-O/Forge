@@ -72,7 +72,7 @@ export function resolveConversationSelection(
     return conversations.find((item) => item.title.trim().toLowerCase() === wanted)?.id;
   }
   const index = Number(argument) - 1;
-  return index >= 0 && index < conversations.length ? conversations[index]!.id : undefined;
+  return index >= 0 && index < conversations.length ? conversations[index].id : undefined;
 }
 
 /** The /chats order, shared so a number and a title resolve off one list. */
@@ -120,7 +120,7 @@ export function resolveModelSelection(
   }
   const baseEntries = sortModelPickerEntries(context.modelEntries ?? []);
   const index = Number(argument) - 1;
-  return index >= 0 && index < baseEntries.length ? baseEntries[index]!.name : undefined;
+  return index >= 0 && index < baseEntries.length ? baseEntries[index].name : undefined;
 }
 
 /** Conversation ids are UUIDs; a chat message wants the recognisable ends. */

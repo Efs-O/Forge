@@ -68,8 +68,8 @@ function parseIpv6(address: string): number[] | undefined {
     if (octets.length !== 4 || octets.some((part) => !Number.isInteger(part) || part > 255)) {
       return undefined;
     }
-    const firstGroup = (((octets[0] as number) << 8) | (octets[1] as number)).toString(16);
-    const secondGroup = (((octets[2] as number) << 8) | (octets[3] as number)).toString(16);
+    const firstGroup = ((octets[0] << 8) | octets[1]).toString(16);
+    const secondGroup = ((octets[2] << 8) | octets[3]).toString(16);
     value = `${value.slice(0, lastColon + 1)}` + `${firstGroup}:${secondGroup}`;
   }
   const halves = value.split('::');
@@ -111,23 +111,23 @@ function blockedAddress(address: string): boolean {
   if (!groups) return true;
   if (groups.every((group) => group === 0)) return true;
   if (groups.slice(0, 7).every((group) => group === 0) && groups[7] === 1) return true;
-  if ((groups[0] as number) >= 0xfc00 && (groups[0] as number) <= 0xfdff) return true;
-  if ((groups[0] as number) >= 0xfe80 && (groups[0] as number) <= 0xfebf) return true;
+  if (groups[0] >= 0xfc00 && groups[0] <= 0xfdff) return true;
+  if (groups[0] >= 0xfe80 && groups[0] <= 0xfebf) return true;
   if (groups.slice(0, 6).every((group) => group === 0)) {
     const compatibleIpv4 = [
-      ((groups[6] as number) >> 8) & 0xff,
-      (groups[6] as number) & 0xff,
-      ((groups[7] as number) >> 8) & 0xff,
-      (groups[7] as number) & 0xff,
+      (groups[6] >> 8) & 0xff,
+      groups[6] & 0xff,
+      (groups[7] >> 8) & 0xff,
+      groups[7] & 0xff,
     ].join('.');
     return blockedIpv4(compatibleIpv4);
   }
   if (groups.slice(0, 5).every((group) => group === 0) && groups[5] === 0xffff) {
     const mappedIpv4 = [
-      ((groups[6] as number) >> 8) & 0xff,
-      (groups[6] as number) & 0xff,
-      ((groups[7] as number) >> 8) & 0xff,
-      (groups[7] as number) & 0xff,
+      (groups[6] >> 8) & 0xff,
+      groups[6] & 0xff,
+      (groups[7] >> 8) & 0xff,
+      groups[7] & 0xff,
     ].join('.');
     return blockedIpv4(mappedIpv4);
   }
@@ -139,10 +139,10 @@ function blockedAddress(address: string): boolean {
   // well-known prefix `64:ff9b::/96`, and multicast `ff00::/8`. Refusing
   // everything outside `2000::/3` closes all of those at once, and closes any
   // space nobody has assigned yet too - refused rather than allowed.
-  const head = groups[0] as number;
+  const head = groups[0];
   if (head < 0x2000 || head > 0x3fff) return true;
   if (head === 0x2002) return true;
-  if (head === 0x2001 && ((groups[1] as number) === 0 || (groups[1] as number) === 0x0db8)) {
+  if (head === 0x2001 && (groups[1] === 0 || groups[1] === 0x0db8)) {
     return true;
   }
   return false;
@@ -173,7 +173,7 @@ export function defaultPinnedFetch(
   return undiciFetch(url, {
     ...init,
     dispatcher: agent,
-  } as unknown as Parameters<typeof undiciFetch>[1]) as unknown as Promise<Response>;
+  });
 }
 
 /**
@@ -201,7 +201,7 @@ export function createPinnedAgent(pins: Map<string, ResolvedAddress[]>): Agent {
             vetted.map((pin) => ({ address: pin.address, family: pin.family })),
           );
         else {
-          const first = vetted[0] as ResolvedAddress;
+          const first = vetted[0];
           callback(null, first.address, first.family);
         }
       },

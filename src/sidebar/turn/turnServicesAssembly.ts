@@ -156,9 +156,9 @@ export function buildTurnServices(d: TurnServicesAssembly): TurnServices {
       d.promptRunControllers.delete(ctrl);
     },
   };
-  const full = {
+  const full: TurnServices = {
     ...services,
     runModelTurn: makeRunModelTurn(() => full, runModelTurn),
-  } as TurnServices;
+  };
   return full;
 }

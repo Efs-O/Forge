@@ -50,7 +50,7 @@ function factsFromBlock(block: string, busDir: string): AgentMeshNoteFacts | und
   const meshState = stateLine.slice(NOTE_STATE_ANCHOR.length).trim();
   const config = CONFIG_LINE.exec(block);
   if (meshState === '' || config === null) return undefined;
-  return { busDir, configPath: config[1] as string, meshState };
+  return { busDir, configPath: config[1], meshState };
 }
 
 /**

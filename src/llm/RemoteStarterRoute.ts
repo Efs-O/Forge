@@ -94,13 +94,13 @@ export async function chooseStarter(
   signal?: AbortSignal,
 ): Promise<StarterChoice> {
   const failures: StarterFailure[] = [];
-  if (urls.length === 1) return { starter: urls[0]!, failures };
+  if (urls.length === 1) return { starter: urls[0], failures };
   for (const url of urls.slice(0, -1)) {
     const probe = await probeStarter(url, fetchImpl, signal);
     if (probe.alive) return { starter: url, failures };
     failures.push({ url, reason: probe.reason });
   }
-  return { starter: urls[urls.length - 1]!, failures };
+  return { starter: urls[urls.length - 1], failures };
 }
 
 /**

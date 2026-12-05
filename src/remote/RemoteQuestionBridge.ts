@@ -228,7 +228,7 @@ export class RemoteQuestionBridge {
 
   private async answerTextForEntry(entry: RemoteQuestionEntry, text: string): Promise<void> {
     if (this.questions.get(entry.event.id) !== entry) return;
-    const spec = entry.state.specs[entry.state.step]!;
+    const spec = entry.state.specs[entry.state.step];
     const noteMode = entry.state.freeTextStep === entry.state.step;
     const input = applyRemoteQuestionText(
       entry.state,
@@ -425,7 +425,7 @@ export class RemoteQuestionBridge {
     }
     const body =
       entry.state.specs.length === 1
-        ? renderQuestionAsText(entry.event.prompt, entry.state.specs[0]!)
+        ? renderQuestionAsText(entry.event.prompt, entry.state.specs[0])
         : renderQuestionAsText(entry.event.prompt, undefined, entry.state.specs);
     try {
       const ids = await this.channel.send(

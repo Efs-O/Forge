@@ -82,7 +82,7 @@ export function opCloseConversation(
 ): { sidebar: SidebarRuntime; newActiveId: string } | null {
   const ix = sidebar.conversations.findIndex((c) => c.id === id);
   if (ix < 0) return null;
-  const conv = sidebar.conversations[ix]!;
+  const conv = sidebar.conversations[ix];
   // Tool history alone should not create an archived conversation.
   const shouldArchive = displayPersistMessages(conv.messages).some((m) => m.role !== 'tool');
   const updated = { ...sidebar, conversations: [...sidebar.conversations] };
@@ -106,7 +106,7 @@ export function opCloseConversation(
   if (shouldArchive) upsertHistoryConversation(updated, conv);
   updated.conversations.splice(ix, 1);
   if (updated.activeConversationId === id) {
-    const fallback = updated.conversations[Math.min(ix, updated.conversations.length - 1)]!;
+    const fallback = updated.conversations[Math.min(ix, updated.conversations.length - 1)];
     updated.activeConversationId = fallback.id;
   }
   return { sidebar: updated, newActiveId: updated.activeConversationId };
@@ -161,7 +161,7 @@ export function opDeleteConversation(sidebar: SidebarRuntime, id: string): Delet
   updated.conversations.splice(conversationIndex, 1);
   if (updated.activeConversationId === id) {
     const fallback =
-      updated.conversations[Math.min(conversationIndex, updated.conversations.length - 1)]!;
+      updated.conversations[Math.min(conversationIndex, updated.conversations.length - 1)];
     updated.activeConversationId = fallback.id;
   }
   return { ok: true, sidebar: updated, newActiveId: updated.activeConversationId };
@@ -193,14 +193,14 @@ export function opRenameConversation(
   };
   if (conversationIndex >= 0) {
     updated.conversations[conversationIndex] = {
-      ...updated.conversations[conversationIndex]!,
+      ...updated.conversations[conversationIndex],
       title,
       title_source: source,
     };
   }
   if (historyIndex >= 0) {
     updated.history[historyIndex] = {
-      ...updated.history[historyIndex]!,
+      ...updated.history[historyIndex],
       title,
       title_source: source,
     };

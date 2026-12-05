@@ -17,7 +17,7 @@ const WEEKDAY_ORDER: readonly Weekday[] = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'S
 
 /** Map a JS `getDay()` (0=Sun) to the plan's `Weekday`. */
 export function jsDayToWeekday(jsDay: number): Weekday {
-  return WEEKDAY_ORDER[(jsDay + 6) % 7]!;
+  return WEEKDAY_ORDER[(jsDay + 6) % 7];
 }
 
 /**

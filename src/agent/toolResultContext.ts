@@ -98,7 +98,7 @@ function applyTrimState(
   const excerptedToolCallIds: string[] = [];
 
   for (let index = 0; index < withoutReasoning.length; index += 1) {
-    const message = withoutReasoning[index]!;
+    const message = withoutReasoning[index];
     const id = message.role === 'tool' ? message.tool_call_id : undefined;
     const size = id ? state.excerpts.get(id) : undefined;
     const text = textContent(message);

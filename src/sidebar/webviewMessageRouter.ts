@@ -232,7 +232,7 @@ export function routeWebviewMessage(actions: WebviewActions, msg: WebviewToHost)
       break;
 
     case 'runSlashCommand':
-      actions.runSlashCommand(msg.commandId as ForgeSlashCommandId, msg);
+      actions.runSlashCommand(msg.commandId, msg);
       break;
 
     case 'openFile':

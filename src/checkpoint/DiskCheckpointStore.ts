@@ -58,9 +58,9 @@ async function mapCheckpointEntries<T, R>(
     // Wait for every in-flight write before a failure can clean up the checkpoint directory.
     const settled = await Promise.allSettled(batch.map(visit));
     for (let index = 0; index < settled.length; index += 1) {
-      const outcome = settled[index]!;
+      const outcome = settled[index];
       if (outcome.status === 'rejected') throw outcome.reason;
-      const entry = batch[index]!;
+      const entry = batch[index];
       results.push(outcome.value);
       onComplete?.(entry, outcome.value);
       throwIfCheckpointAborted(signal);

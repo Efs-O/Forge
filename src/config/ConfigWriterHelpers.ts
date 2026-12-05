@@ -81,9 +81,7 @@ export function removeListItem(
 ): boolean {
   const seq = doc.getIn(seqPath, true);
   if (!seq || !YAML.isSeq(seq)) return false;
-  const idx = seq.items.findIndex(
-    (item) => YAML.isScalar(item) && String((item as YAML.Scalar).value) === value,
-  );
+  const idx = seq.items.findIndex((item) => YAML.isScalar(item) && String(item.value) === value);
   if (idx < 0) return false;
   seq.items.splice(idx, 1);
   return true;
@@ -144,7 +142,7 @@ export function setNestedField(
   if (root && YAML.isMap(root)) {
     parent = root;
   } else {
-    parent = doc.createNode({}) as YAML.YAMLMap;
+    parent = doc.createNode({});
     doc.contents = parent;
   }
   for (let i = 0; i < pathKeys.length - 1; i++) {

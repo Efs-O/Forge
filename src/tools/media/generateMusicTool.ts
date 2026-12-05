@@ -446,13 +446,13 @@ async function runGenerateMusic(
     if (lyrics) reports.push(...lyrics.reports);
     const estimates: { bpm?: number; keyscale?: string; timesignature?: string } = {};
     if (typeof analysis.fields['tempo_bpm'] === 'number') {
-      estimates.bpm = analysis.fields['tempo_bpm'] as number;
+      estimates.bpm = analysis.fields['tempo_bpm'];
     }
     if (typeof analysis.fields['key'] === 'string') {
-      estimates.keyscale = analysis.fields['key'] as string;
+      estimates.keyscale = analysis.fields['key'];
     }
     if (typeof analysis.fields['structure'] === 'string') {
-      estimates.timesignature = analysis.fields['structure'] as string;
+      estimates.timesignature = analysis.fields['structure'];
     }
     if (Object.values(estimates).some((value) => value !== undefined)) {
       reports.push(

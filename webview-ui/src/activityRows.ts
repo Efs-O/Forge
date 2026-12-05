@@ -73,15 +73,15 @@ export function rowKey(row: Row): string {
     case 'message':
       return row.message.id;
     case 'diffGroup':
-      return row.diffs[0]!.id;
+      return row.diffs[0].id;
     case 'thinkingGroup':
-      return row.steps[0]!.id;
+      return row.steps[0].id;
     case 'toolGroup':
-      return row.tools[0]!.id;
+      return row.tools[0].id;
     case 'step':
-      return stepMessages(row.step)[0]!.id;
+      return stepMessages(row.step)[0].id;
     case 'activityGroup':
-      return row.head ? 'window-head' : groupMessages(row.items)[0]!.id;
+      return row.head ? 'window-head' : groupMessages(row.items)[0].id;
   }
 }
 
@@ -122,14 +122,14 @@ export function toCompactRows(messages: AppMessage[]): Row[] {
   };
 
   for (let i = 0; i < messages.length; ) {
-    const message = messages[i]!;
+    const message = messages[i];
     const split = splitThoughtAndAnswer(message);
 
     if (split.length > 1) {
       flushUnmatchedDiffs();
       flushThoughts();
-      rows.push({ kind: 'thinkingGroup', steps: [split[0]!] });
-      rows.push({ kind: 'message', message: split[1]!, index: i });
+      rows.push({ kind: 'thinkingGroup', steps: [split[0]] });
+      rows.push({ kind: 'message', message: split[1], index: i });
       previousStep = undefined;
       i++;
       continue;
@@ -147,13 +147,13 @@ export function toCompactRows(messages: AppMessage[]): Row[] {
       flushUnmatchedDiffs();
       flushThoughts();
       let end = i + 1;
-      while (end < messages.length && messages[end]!.role === 'tool') end++;
+      while (end < messages.length && messages[end].role === 'tool') end++;
       const round = messages.slice(i, end);
       const last = previousStep?.attempts.at(-1)?.tools;
       const canMerge =
         round.length === 1 &&
         last?.length === 1 &&
-        sameTarget(last[0]!, round[0]!) &&
+        sameTarget(last[0], round[0]) &&
         (isFailed(last) ||
           (!hasDiffForAttempt(previousStep!, last) && !hasDiffForRound(round, messages, end)));
 
@@ -216,8 +216,8 @@ function hasDiffForRound(round: AppMessage[], messages: AppMessage[], start: num
   const ids = new Set(
     round.map((message) => message.toolCallId).filter((id): id is string => Boolean(id)),
   );
-  for (let i = start; i < messages.length && messages[i]!.role === 'diff'; i++) {
-    if (messages[i]!.toolCallId && ids.has(messages[i]!.toolCallId!)) return true;
+  for (let i = start; i < messages.length && messages[i].role === 'diff'; i++) {
+    if (messages[i].toolCallId && ids.has(messages[i].toolCallId!)) return true;
   }
   return false;
 }
@@ -234,18 +234,18 @@ export function displayDetail(detail: string): string {
 function toFullRows(messages: AppMessage[]): Row[] {
   const rows: Row[] = [];
   for (let i = 0; i < messages.length; i++) {
-    const message = messages[i]!;
+    const message = messages[i];
     const split = splitThoughtAndAnswer(message);
 
     if (split.length > 1) {
-      rows.push({ kind: 'thinkingGroup', steps: [split[0]!] });
-      rows.push({ kind: 'message', message: split[1]!, index: i });
+      rows.push({ kind: 'thinkingGroup', steps: [split[0]] });
+      rows.push({ kind: 'message', message: split[1], index: i });
       continue;
     }
 
     if (message.role === 'diff') {
       const diffs: AppMessage[] = [];
-      while (i < messages.length && messages[i]!.role === 'diff') diffs.push(messages[i++]!);
+      while (i < messages.length && messages[i].role === 'diff') diffs.push(messages[i++]);
       i--;
       rows.push({ kind: 'diffGroup', diffs });
       continue;
@@ -253,7 +253,7 @@ function toFullRows(messages: AppMessage[]): Row[] {
 
     if (isReasoningOnly(message)) {
       const steps: AppMessage[] = [];
-      while (i < messages.length && isReasoningOnly(messages[i]!)) steps.push(messages[i++]!);
+      while (i < messages.length && isReasoningOnly(messages[i])) steps.push(messages[i++]);
       i--;
       rows.push({ kind: 'thinkingGroup', steps });
       continue;
@@ -261,7 +261,7 @@ function toFullRows(messages: AppMessage[]): Row[] {
 
     if (message.role === 'tool') {
       const tools: AppMessage[] = [];
-      while (i < messages.length && messages[i]!.role === 'tool') tools.push(messages[i++]!);
+      while (i < messages.length && messages[i].role === 'tool') tools.push(messages[i++]);
       i--;
       rows.push({ kind: 'toolGroup', tools });
       continue;

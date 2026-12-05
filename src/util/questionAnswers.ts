@@ -213,7 +213,7 @@ export function formatStructuredAnswer(
     throw new RangeError('Structured answer count must match question count.');
   }
   const formatted = specs.map((spec, specIndex) => {
-    const entry = answer.answers[specIndex]!;
+    const entry = answer.answers[specIndex];
     const picks = [...entry.picks].sort((a, b) => a - b);
     const labels = picks.map((index) => {
       const option = spec.options[index];
@@ -292,7 +292,7 @@ function isQuestionSpec(value: unknown): value is QuestionSpec {
 
 function resolveSpecText(text: string, spec: QuestionSpec): string {
   const picks = resolveAnswerPicks(text, spec);
-  return picks?.map((index) => spec.options[index]!.label).join(', ') ?? text;
+  return picks?.map((index) => spec.options[index].label).join(', ') ?? text;
 }
 
 function resolveLabelsOrIndexes(
@@ -301,7 +301,7 @@ function resolveLabelsOrIndexes(
   multiSelect: boolean,
 ): string | undefined {
   const picks = resolveOptionPicks(text, options, multiSelect);
-  return picks?.map((index) => options[index]!.label).join(', ');
+  return picks?.map((index) => options[index].label).join(', ');
 }
 
 function resolveOptionPicks(
@@ -342,7 +342,7 @@ function resolveGroupText(
         },
   );
   if (specs.length === 1) {
-    const spec = specs[0]!;
+    const spec = specs[0];
     const exact = spec.options.find(
       (option) => option.label.trim().toLocaleLowerCase() === text.trim().toLocaleLowerCase(),
     );
@@ -372,7 +372,7 @@ function resolveGroupText(
   if (tokens.length !== specs.length) return text;
   const answers: StructuredAnswer['answers'] = [];
   for (const [index, spec] of specs.entries()) {
-    const value = resolveLabelsOrIndexes(tokens[index]!, spec.options, false);
+    const value = resolveLabelsOrIndexes(tokens[index], spec.options, false);
     const optionIndex =
       value === undefined ? -1 : spec.options.findIndex((option) => option.label === value);
     if (optionIndex < 0) return text;

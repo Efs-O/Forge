@@ -252,7 +252,7 @@ export class AgentTaskRunner {
         jobFile,
         startedAt,
         wasLate,
-        holdWaitReason(heldNow[0]!),
+        holdWaitReason(heldNow[0]),
         admission.runNow,
       );
       return;

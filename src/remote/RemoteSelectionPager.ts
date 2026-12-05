@@ -319,7 +319,7 @@ function pageRejection(
   if (argument === undefined || !/^\d+$/.test(argument)) return usage;
   const index = Number(argument);
   if (index < 1 || index > values.length) return usage;
-  const target = describeValue(context, kind, values[index - 1]!);
+  const target = describeValue(context, kind, values[index - 1]);
   const label = kindLabel(kind);
   return (
     `${commandFor(kind)} takes a page number (1-${pageCount(values.length)}), not a ${label} number. ` +

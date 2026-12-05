@@ -178,17 +178,17 @@ export function shedRecordedActions(
   const removeOldest = (predicate: (action: RecordedCompactionAction) => boolean): void => {
     for (let index = 0; index < kept.length; ) {
       if (stillOver && !stillOver()) return;
-      if (!predicate(kept[index]!)) {
+      if (!predicate(kept[index])) {
         index += 1;
         continue;
       }
       const unresolvedCount = kept.filter(isUnresolved).length;
-      if (isUnresolved(kept[index]!) && unresolvedCount <= keepUnresolved) {
+      if (isUnresolved(kept[index]) && unresolvedCount <= keepUnresolved) {
         index += 1;
         continue;
       }
       const [removed] = kept.splice(index, 1);
-      counts[removed!.kind] += 1;
+      counts[removed.kind] += 1;
       dropped += 1;
       if (stillOver && !stillOver()) return;
     }

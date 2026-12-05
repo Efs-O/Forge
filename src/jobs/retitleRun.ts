@@ -283,7 +283,7 @@ export class RetitleRunner {
         refused++;
         continue;
       }
-      if (host.applyAutoTitle!(candidate.id, proposed)) {
+      if (host.applyAutoTitle(candidate.id, proposed)) {
         applied++;
         // A name handed out in this pass is now taken: two chats renamed in one
         // batch must not land on the same name, and the set this started with is

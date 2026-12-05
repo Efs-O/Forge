@@ -79,7 +79,7 @@ export function renderRemoteQuestionStep(
   state: RemoteQuestionStepState,
   step = state.step,
 ): string {
-  const spec = state.specs[step]!;
+  const spec = state.specs[step];
   const stepName = spec.header?.trim() || truncate(spec.prompt.trim(), 38);
   const prefix =
     state.specs.length > 1
@@ -90,7 +90,7 @@ export function renderRemoteQuestionStep(
 }
 
 export function renderRemoteQuestionNotePrompt(state: RemoteQuestionStepState): string {
-  const spec = state.specs[state.step]!;
+  const spec = state.specs[state.step];
   const name = spec.header?.trim() || `question ${state.step + 1}`;
   return `Send your note for “${name}” as a message.`;
 }
@@ -99,7 +99,7 @@ export function renderRemoteQuestionStepReceipt(
   state: RemoteQuestionStepState,
   step: number,
 ): string {
-  const spec = state.specs[step]!;
+  const spec = state.specs[step];
   const picks = state.picks[step] ?? [];
   const note = state.notes[step] ?? '';
   const answer = isAnswered(picks, note)
@@ -122,7 +122,7 @@ export function buildRemoteQuestionKeyboard(
   questionId: string,
   state: RemoteQuestionStepState,
 ): RemoteContactButton[][] {
-  const spec = state.specs[state.step]!;
+  const spec = state.specs[state.step];
   return telegramQuestionButtons(
     questionId,
     spec,
@@ -142,7 +142,7 @@ export function applyRemoteQuestionStep(
   }
   if (state.resolved) return toast(state, 'Forge already received an answer to this question.');
 
-  const spec = state.specs[state.step]!;
+  const spec = state.specs[state.step];
   const picks = state.picks[state.step] ?? [];
   const note = state.notes[state.step] ?? '';
 

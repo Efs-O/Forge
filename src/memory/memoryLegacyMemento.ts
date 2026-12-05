@@ -21,7 +21,7 @@ export function legacyEntries(state: vscode.Memento): StoredMemory[] {
         value,
         description: descriptionFor(
           value,
-          typeof descriptions[key] === 'string' ? (descriptions[key] as string) : undefined,
+          typeof descriptions[key] === 'string' ? descriptions[key] : undefined,
         ),
         fileName: '',
         updated: new Date(baseTime + index).toISOString(),

@@ -97,7 +97,7 @@ export function effectiveDirectoryFor(
 ): string | undefined {
   let current = base ?? set.workspaceRoot;
   for (let position = 0; position < index; position += 1) {
-    const tokens = statements[position]!;
+    const tokens = statements[position];
     if (!isDirectoryChange(tokens)) continue;
     // `$HOME`, `%USERPROFILE%` and `~` are the home folder whatever the shell
     // does with them, so they are followed; any other variable is not.

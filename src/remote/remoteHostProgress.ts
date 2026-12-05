@@ -57,7 +57,7 @@ export class HostProgressOpener {
     // and that is a change to what a phone sees, not to when the bus can time.
     if (event.kind === 'start') return;
     const prompts = this.prompts.get(conversationId);
-    if (prompts?.length && prompts[0]!.chatId !== this.deps.target(conversationId)) {
+    if (prompts?.length && prompts[0].chatId !== this.deps.target(conversationId)) {
       this.prompts.delete(conversationId);
     }
     const claimed = this.deps.progress.hostChat(conversationId);
@@ -181,7 +181,7 @@ export class HostProgressOpener {
     if (!pending?.length) return;
     this.prompts.delete(conversationId);
     for (let index = 0; index < pending.length; index += 1) {
-      const prompt = pending[index]!;
+      const prompt = pending[index];
       try {
         await this.deps.enqueuePrompt?.(prompt.chatId, prompt.text);
       } catch (err) {

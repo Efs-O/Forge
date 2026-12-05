@@ -66,7 +66,7 @@ function findResolved(dir: string, stdout: string): boolean | undefined {
     }
   }
   const resolved = /["']resolved["']\s*:\s*(true|false)/iu.exec(stdout);
-  return resolved ? resolved[1]!.toLowerCase() === 'true' : undefined;
+  return resolved ? resolved[1].toLowerCase() === 'true' : undefined;
 }
 
 function evaluatorProcess(

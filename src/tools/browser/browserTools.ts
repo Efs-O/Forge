@@ -93,10 +93,7 @@ export function buildBrowserToolContext(
       const origin = webOriginOf(url);
       if (origin) mgr.markOriginApproved(origin);
     },
-    str: (args, key) =>
-      typeof args[key] === 'string' && (args[key] as string) !== ''
-        ? (args[key] as string)
-        : undefined,
+    str: (args, key) => (typeof args[key] === 'string' && args[key] !== '' ? args[key] : undefined),
   };
 }
 

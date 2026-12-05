@@ -201,7 +201,7 @@ export function diffProblems(
     // More copies of this identity than there were, or copies at lines that
     // were not in the before list once the earlier ones are paired off.
     for (let index = beforeLines.length; index < afterSorted.length; index += 1) {
-      introduced.push(afterSorted[index]!);
+      introduced.push(afterSorted[index]);
     }
   }
   return introduced.sort((a, b) => a.line - b.line);

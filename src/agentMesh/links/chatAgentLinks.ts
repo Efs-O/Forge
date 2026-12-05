@@ -135,9 +135,7 @@ function forgetChat(sessionId: string, conversationId: string): void {
 function orderedChats(sessionId: string): string[] {
   const chats = chatsBySession.get(sessionId);
   if (!chats) return [];
-  return [...chats.entries()]
-    .sort((a, b) => b[1]! - a[1]!)
-    .map(([conversationId]) => conversationId);
+  return [...chats.entries()].sort((a, b) => b[1] - a[1]).map(([conversationId]) => conversationId);
 }
 
 /** Rebuild the process-local lookup from every open and recent history chat. */

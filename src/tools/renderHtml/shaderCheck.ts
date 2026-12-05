@@ -36,7 +36,7 @@ export async function runShaderCheck(
     extracted.shaders.length === 0 ? [] : await compile(extracted.shaders, options, abortSignal);
   const lines = ['Shader check (shader text only; the workspace page was not opened):'];
   outcomes.forEach((result, index) => {
-    const shader = extracted.shaders[index]!;
+    const shader = extracted.shaders[index];
     lines.push(`${shader.label}: ${result.length} compiler message(s).`);
     for (const message of result) {
       const position = mappedPosition(shader, message.line, message.column);
@@ -67,7 +67,7 @@ async function compile(
     );
     if (indexes.length === 0) continue;
     const compiled = await compileBatch(
-      indexes.map((index) => shaders[index]!),
+      indexes.map((index) => shaders[index]),
       language,
       options,
       abortSignal,

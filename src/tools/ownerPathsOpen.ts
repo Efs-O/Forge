@@ -74,7 +74,7 @@ function openTextAreaOf(
   const relative = target.slice(memories.length).replace(/^\//u, '');
   const segments = relative.split('/');
   const isMemoryFile =
-    segments.length === 2 && Boolean(segments[0]) && segments[1]!.toLowerCase().endsWith('.md');
+    segments.length === 2 && Boolean(segments[0]) && segments[1].toLowerCase().endsWith('.md');
   return isMemoryFile ? 'memories' : undefined;
 }
 

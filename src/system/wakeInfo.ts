@@ -51,7 +51,7 @@ export function broadcastAddress(ip: string, prefixLength: number): string | nul
   }
   if (!Number.isInteger(prefixLength) || prefixLength < 0 || prefixLength > 32) return null;
   // >>> 0 throughout: a /0 or /1 mask overflows into the sign bit otherwise.
-  const address = ((octets[0]! << 24) | (octets[1]! << 16) | (octets[2]! << 8) | octets[3]!) >>> 0;
+  const address = ((octets[0] << 24) | (octets[1] << 16) | (octets[2] << 8) | octets[3]) >>> 0;
   const mask = prefixLength === 0 ? 0 : (0xffffffff << (32 - prefixLength)) >>> 0;
   const broadcast = (address | (~mask >>> 0)) >>> 0;
   return [24, 16, 8, 0].map((shift) => (broadcast >>> shift) & 0xff).join('.');
@@ -92,7 +92,7 @@ export function parseWakeInfo(
   const rawAdapters: RawAdapter[] = Array.isArray(parsed.adapters)
     ? (parsed.adapters as RawAdapter[])
     : parsed.adapters
-      ? [parsed.adapters as RawAdapter]
+      ? [parsed.adapters]
       : [];
 
   const adapters = rawAdapters.map((entry): WakeAdapter => {
@@ -139,7 +139,7 @@ export function parseWakeTime(input: string, now: Date = new Date()): Date | und
   if (duration) {
     const amount = Number(duration[1]);
     if (!Number.isFinite(amount) || amount <= 0) return undefined;
-    const minutes = /^m/.test(duration[2]!) ? amount : amount * 60;
+    const minutes = /^m/.test(duration[2]) ? amount : amount * 60;
     // 14 days: past that the one-shot task is more likely a typo than a plan.
     if (minutes > 60 * 24 * 14) return undefined;
     return new Date(now.getTime() + minutes * 60_000);

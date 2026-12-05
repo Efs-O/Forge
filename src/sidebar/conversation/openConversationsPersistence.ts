@@ -264,7 +264,7 @@ export function isMinimalV1(session: SidebarSessionPersisted | undefined): boole
   return Boolean(
     session &&
     session.conversations.length === 1 &&
-    session.conversations[0]!.messages.length === 0 &&
+    session.conversations[0].messages.length === 0 &&
     !Object.prototype.hasOwnProperty.call(session, 'history'),
   );
 }

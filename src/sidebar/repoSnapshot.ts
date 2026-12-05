@@ -37,7 +37,7 @@ async function git(cwd: string, args: readonly string[]): Promise<string> {
  *  status listing, so only the summary line earns its place here. */
 function statTotals(stat: string): string {
   const lines = stat.split(/\r?\n/).filter((line) => line.trim());
-  return lines.length > 0 ? (lines[lines.length - 1] as string).trim() : 'no changes';
+  return lines.length > 0 ? lines[lines.length - 1].trim() : 'no changes';
 }
 
 function statusLines(status: string): string {

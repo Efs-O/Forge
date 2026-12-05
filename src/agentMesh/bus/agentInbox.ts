@@ -187,7 +187,7 @@ export class AgentInbox {
   cancel(from: string, id: string): number {
     let removed = 0;
     for (let i = this.queue.length - 1; i >= 0; i--) {
-      const item = this.queue[i] as QueuedMessage;
+      const item = this.queue[i];
       if (item.from !== from || (id !== 'all' && item.id !== id)) continue;
       this.queue.splice(i, 1);
       // Taken back before it started, so its sender is told now, not at the bound.
@@ -335,7 +335,7 @@ export class AgentInbox {
     let waitingOnSomeoneElse = false;
     for (let i = 0; i < this.queue.length; i++) {
       if (this.disposed) return;
-      const item = this.queue[i] as QueuedMessage;
+      const item = this.queue[i];
       if (item.hold) {
         // Held back until the route's last guard passes. Its lane blocks too,
         // so nothing queued later can slip into that chat ahead of the steer.

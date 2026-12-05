@@ -20,7 +20,7 @@ export function localLlamaFetch(url: string, init: RequestInit): Promise<Respons
   return undiciFetch(url, {
     ...(init as unknown as Parameters<typeof undiciFetch>[1]),
     dispatcher: agent,
-  }) as unknown as Promise<Response>;
+  });
 }
 
 /** Closes the shared Agent's sockets on deactivation. */

@@ -72,7 +72,7 @@ export function collectCompactionUserMessages(
   let chars = 0; // the first request is outside USER_CONTEXT_MAX_CHARS
   for (let index = unique.length - 1; index > 0; index--) {
     if (kept.size >= USER_CONTEXT_MAX_MESSAGES) break;
-    const text = unique[index]!;
+    const text = unique[index];
     if (chars + text.length > USER_CONTEXT_MAX_CHARS) continue;
     kept.add(index);
     chars += text.length;

@@ -42,7 +42,7 @@ export function parseTelegramJobCallback(data: string): TelegramJobCallback | un
   if (!match) return undefined;
   return {
     index: Number(match[1]),
-    hash: match[2]!,
+    hash: match[2],
     ...(match[3] ? { action: match[3] as TelegramJobAction } : {}),
   };
 }

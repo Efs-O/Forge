@@ -60,7 +60,7 @@ export function parseSessionLogRows(raw: string, source?: string): Array<Record<
     expectedReplay = undefined;
   };
   for (let index = 0; index < parsedRows.length; index += 1) {
-    const row = parsedRows[index]!;
+    const row = parsedRows[index];
     if (row['type'] === 'cursor' && typeof row['written_count'] === 'number') {
       flushReplayBuffer();
       expectedReplay = hasCursor
@@ -71,7 +71,7 @@ export function parseSessionLogRows(raw: string, source?: string): Array<Record<
       continue;
     }
     const role = row['role'];
-    const hash = parsedHashes[index]!;
+    const hash = parsedHashes[index];
     if (expectedReplay && ['user', 'assistant', 'tool'].includes(String(role))) {
       const offset = replayBuffer.length;
       if (hash === expectedReplay[offset]) {

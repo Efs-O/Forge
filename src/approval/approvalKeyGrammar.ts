@@ -154,7 +154,7 @@ export function commonFolderOf(
     normalized.push(resolved);
   }
   if (normalized.length === 0) return undefined;
-  let prefix = normalized[0]!;
+  let prefix = normalized[0];
   for (const value of normalized.slice(1)) {
     let index = 0;
     while (index < prefix.length && index < value.length && prefix[index] === value[index])

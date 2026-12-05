@@ -61,8 +61,8 @@ function words(value: string): string[] {
 function omittedResolution(chats: ChatRef[], selfId: string): ChatReferenceResolution {
   const others = chats.filter((chat) => chat.id !== selfId);
   const running = others.filter((chat) => chat.running);
-  if (running.length === 1) return { ok: true, chat: running[0]! };
-  if (others.length === 1) return { ok: true, chat: others[0]! };
+  if (running.length === 1) return { ok: true, chat: running[0] };
+  if (others.length === 1) return { ok: true, chat: others[0] };
   if (others.length === 0) {
     return {
       ok: false,
@@ -88,7 +88,7 @@ function omittedResolution(chats: ChatRef[], selfId: string): ChatReferenceResol
 function decideTier(matches: ChatRef[], selfId: string): ChatReferenceResolution | undefined {
   const candidates = matches.filter((chat) => chat.id !== selfId);
   if (candidates.length === 0) return undefined;
-  if (candidates.length === 1) return { ok: true, chat: candidates[0]! };
+  if (candidates.length === 1) return { ok: true, chat: candidates[0] };
   // A closed chat has no tab number to pass back, so the instruction only offers
   // `#N` when at least one candidate is an open tab.
   const tabbable = candidates.some((chat) => !chat.closed);

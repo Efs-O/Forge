@@ -23,7 +23,7 @@ export async function admitRemoteSessionCommand(
   if (/^\/answer(?:\s|$)/u.test(event.text)) {
     const match = /^\/answer\s+([0-9a-f-]{36})\s+([\s\S]+)$/u.exec(event.text);
     if (!match) return ephemeralRejection('usage: /answer <question-id> <answer>');
-    return answerSessionQuestion(event, match[1]!, match[2]!, deps, acknowledge, onError);
+    return answerSessionQuestion(event, match[1], match[2], deps, acknowledge, onError);
   }
   const ask = remoteSessionAskFromText(event.text);
   if (!ask) {

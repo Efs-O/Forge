@@ -106,7 +106,7 @@ export function renderCatalog(
   let used = probe.text.length;
   let omitted = all.length;
   for (let index = 0; index < all.length; index += 1) {
-    const lineLength = describeSkill(all[index]!).length + 1; // +1 for the newline
+    const lineLength = describeSkill(all[index]).length + 1; // +1 for the newline
     const remaining = all.length - index - 1;
     const note = remaining > 0 ? renderWith([], remaining).text.length - probe.text.length : 0;
     if (used + lineLength + note > cap) break;

@@ -235,14 +235,14 @@ export async function dispatchWithParallelReads(
   };
   /** Commit everything the front of the queue has made ready, in call order. */
   const commitReady = (): void => {
-    while (held.length > 0 && held[0]!.settled) commitHead();
+    while (held.length > 0 && held[0].settled) commitHead();
   };
   /** Run the held results out, but never let one of them replace an error that is
    *  already in flight: the round is failing, and the first error is the one worth
    *  reporting. Every slot still commits, so no tool result goes missing. */
   const drainHeldQuietly = async (): Promise<void> => {
     while (held.length > 0) {
-      const head = held[0]!;
+      const head = held[0];
       if (!head.settled) await head.promise;
       try {
         commitHead();
@@ -256,7 +256,7 @@ export async function dispatchWithParallelReads(
   /** Run the round out: every held result must reach the model before the round ends. */
   const drainHeld = async (): Promise<void> => {
     while (held.length > 0) {
-      const head = held[0]!;
+      const head = held[0];
       if (!head.settled) await head.promise;
       commitHead();
     }
@@ -296,7 +296,7 @@ export async function dispatchWithParallelReads(
   let pendingCheck: ParallelReadCheck | undefined;
   try {
     while (callIndex < calls.length) {
-      const call = calls[callIndex]!;
+      const call = calls[callIndex];
       const check = context.signal?.aborted
         ? { eligible: false }
         : (pendingCheck ?? (await checkParallelReadCall(call, context, toolRegistry)));
@@ -333,7 +333,7 @@ export async function dispatchWithParallelReads(
       const run: ParallelReadCall[] = [{ toolCall: call, approval: check.approval }];
       let nextIndex = callIndex + 1;
       while (nextIndex < calls.length && !context.signal?.aborted) {
-        const nextCall = calls[nextIndex]!;
+        const nextCall = calls[nextIndex];
         const nextCheck = await checkParallelReadCall(nextCall, context, toolRegistry);
         if (!nextCheck.eligible) {
           pendingCheck = nextCheck;
@@ -431,7 +431,7 @@ export async function runParallelReadBatch<T, R>(
       const index = nextIndex++;
       if (index >= calls.length) return;
       try {
-        outcomes[index] = { kind: 'completed', value: await execute(calls[index]!, index) };
+        outcomes[index] = { kind: 'completed', value: await execute(calls[index], index) };
       } catch (error) {
         outcomes[index] = { kind: 'failed', error };
         stoppedByFailure = true;
@@ -447,7 +447,7 @@ export async function runParallelReadBatch<T, R>(
     if (outcomes[index] !== undefined) continue;
     if (signal?.aborted && !stoppedByFailure) {
       try {
-        outcomes[index] = { kind: 'completed', value: await execute(calls[index]!, index) };
+        outcomes[index] = { kind: 'completed', value: await execute(calls[index], index) };
       } catch (error) {
         outcomes[index] = { kind: 'failed', error };
         stoppedByFailure = true;

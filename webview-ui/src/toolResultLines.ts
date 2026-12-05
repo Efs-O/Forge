@@ -4,7 +4,7 @@ export function foldConsecutiveLines(text: string): string {
   const folded: string[] = [];
 
   for (let index = 0; index < lines.length; ) {
-    const line = lines[index]!;
+    const line = lines[index];
     let end = index + 1;
     while (end < lines.length && lines[end] === line) end++;
     const count = end - index;

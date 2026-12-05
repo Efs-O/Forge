@@ -115,7 +115,7 @@ async function sendWindowList(
     await context.channel.send(event.chatId, lines.join('\n'), { signal: context.signal });
     return { kind: 'handled' };
   }
-  await sendChoices!(
+  await sendChoices(
     event.chatId,
     lines.join('\n'),
     rows

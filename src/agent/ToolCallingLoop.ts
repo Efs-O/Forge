@@ -302,7 +302,7 @@ export async function runToolCallingLoop(
       const stopNotice =
         streamed.finishReason === 'length'
           ? earlyReasoningStop
-            ? earlyServerLengthStopNotice(streamed.completionTokens!, maxTokens!)
+            ? earlyServerLengthStopNotice(streamed.completionTokens!, maxTokens)
             : OUTPUT_BUDGET_EXHAUSTED_NOTICE
           : REASONING_ONLY_STOP_NOTICE;
       options.messages.push({

@@ -358,7 +358,7 @@ export async function runPromptToMarkdown(
           if (!parsed.ok || !isJsonObject(parsed.value)) {
             throw parsed.ok ? new Error('Tool arguments are not a JSON object') : parsed.error;
           }
-          const args = parsed.value as Record<string, unknown>;
+          const args = parsed.value;
           result = await options.dispatchContactTool(call.function.name, args);
         } catch (error) {
           result = `Contact web tool failed: ${error instanceof Error ? error.message : String(error)}`;

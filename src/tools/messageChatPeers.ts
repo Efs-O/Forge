@@ -317,7 +317,7 @@ export function matchPeerWindow(
       windowLabel(peer),
     ].some((label) => normalize(label) === needle);
   });
-  if (matches.length === 1) return { peer: matches[0] as PeerWindow };
+  if (matches.length === 1) return { peer: matches[0] };
   if (matches.length === 0)
     return {
       refusal: `Error: no other Forge window matches "${wanted}"${

@@ -79,7 +79,7 @@ export async function handleRemoteSessionCommand(
     if (!binding) return { kind: 'rejected', reason: 'no conversation is bound' };
     const status = isAskAgentRunning(binding.conversationId) ? 'running' : 'idle';
     const lines = (['claude', 'codex', 'copilot'] as const).map((kind) => {
-      const title = kind[0]!.toUpperCase() + kind.slice(1);
+      const title = kind[0].toUpperCase() + kind.slice(1);
       const link = context.host.getAgentLink(binding.conversationId, kind);
       if (!link) return { html: `<b>${title}</b> · not linked`, plain: `${title} · not linked` };
       const meta = `${link.title} · ${formatRemoteRelativeDate(link.lastUsedAt)}`;

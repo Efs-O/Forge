@@ -133,7 +133,7 @@ export class TelegramGroupContacts {
       return { kind: 'rejected', reason: 'contact group link target is ambiguous' };
     }
     const link = await store.createGroupLink(
-      contacts[0]!.id,
+      contacts[0].id,
       event.chatId,
       event.senderId,
       event.chatTitle,
@@ -146,12 +146,12 @@ export class TelegramGroupContacts {
     }
     await channel.send(
       event.chatId,
-      `Forge: group link created for ${contacts[0]!.displayName}. Confirm privately with /contact bind ${link.id}.`,
+      `Forge: group link created for ${contacts[0].displayName}. Confirm privately with /contact bind ${link.id}.`,
       { signal },
     );
     await channel.send(
       event.senderId,
-      `Forge: confirm the Telegram group for ${contacts[0]!.displayName} with /contact bind ${link.id}. It expires in 10 minutes.`,
+      `Forge: confirm the Telegram group for ${contacts[0].displayName} with /contact bind ${link.id}. It expires in 10 minutes.`,
       { signal },
     );
     await audit?.record(event, 'contact_group_link_created', link.id).catch((error: unknown) => {

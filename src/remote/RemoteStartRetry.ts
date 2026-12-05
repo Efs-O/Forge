@@ -38,7 +38,7 @@ export class RemoteStartRetry {
       this.timer
     )
       return;
-    const delay = RETRY_DELAYS_MS[Math.min(this.attempt, RETRY_DELAYS_MS.length - 1)]!;
+    const delay = RETRY_DELAYS_MS[Math.min(this.attempt, RETRY_DELAYS_MS.length - 1)];
     this.attempt += 1;
     this.timer = setTimeout(() => {
       this.timer = undefined;

@@ -93,7 +93,7 @@ export const codexAdapter: CliAdapter = {
     }
     if (type === 'patch_apply_begin') {
       const changes = msg['changes'];
-      const files = changes && typeof changes === 'object' ? Object.keys(changes as object) : [];
+      const files = changes && typeof changes === 'object' ? Object.keys(changes) : [];
       ctx.emitStatus(`[codex: edit ${files.join(', ') || '?'}]`);
       return;
     }

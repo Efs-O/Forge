@@ -109,11 +109,11 @@ function holdsPlainStringEntry(value: unknown, paths: readonly string[]): boolea
   for (const spec of paths) {
     const parts = /^([^.[\]]+)\[\]\.(.+)$/.exec(spec);
     if (!parts) continue;
-    const parent = value[parts[1]!];
+    const parent = value[parts[1]];
     if (!Array.isArray(parent)) continue;
     for (const entry of parent) {
       if (!plainObject(entry)) continue;
-      const list = entry[parts[2]!];
+      const list = entry[parts[2]];
       if (Array.isArray(list) && list.some((item) => typeof item === 'string')) return true;
     }
   }

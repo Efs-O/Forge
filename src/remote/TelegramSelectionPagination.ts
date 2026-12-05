@@ -124,20 +124,20 @@ export function parseTelegramSelectionCallback(
   const match = /^s:([A-Za-z0-9_-]{12}):([cmw]):(x|z|n\d{1,3}|[0-9]|p[0-9]{1,2})$/.exec(data);
   if (!match) return undefined;
   const kind = KIND_BY_CODE[match[2] as keyof typeof KIND_BY_CODE];
-  if (match[3] === 'x') return { kind, token: match[1]!, action: 'close' };
-  if (match[3] === 'z') return { kind, token: match[1]!, action: 'noop' };
-  if (match[3]!.startsWith('n')) {
-    return { kind, token: match[1]!, action: 'pick', index: Number(match[3]!.slice(1)) };
+  if (match[3] === 'x') return { kind, token: match[1], action: 'close' };
+  if (match[3] === 'z') return { kind, token: match[1], action: 'noop' };
+  if (match[3].startsWith('n')) {
+    return { kind, token: match[1], action: 'pick', index: Number(match[3].slice(1)) };
   }
-  if (match[3]!.startsWith('p')) {
+  if (match[3].startsWith('p')) {
     return {
       kind,
-      token: match[1]!,
+      token: match[1],
       action: 'select',
-      choice: Number(match[3]!.slice(1)),
+      choice: Number(match[3].slice(1)),
     };
   }
-  return { kind, token: match[1]!, action: 'show', page: Number(match[3]) };
+  return { kind, token: match[1], action: 'show', page: Number(match[3]) };
 }
 
 async function sendTelegramSelectionPage(

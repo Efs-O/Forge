@@ -8,11 +8,11 @@ export function togglePick(spec: QuestionSpec, picks: readonly number[], index: 
   }
   if (!spec.multiSelect) return picks.includes(index) ? [] : [index];
 
-  const option = spec.options[index]!;
+  const option = spec.options[index];
   if (picks.includes(index)) return picks.filter((picked) => picked !== index);
   const next = option.exclusive
     ? [index]
-    : [...picks.filter((picked) => !spec.options[picked]!.exclusive), index];
+    : [...picks.filter((picked) => !spec.options[picked].exclusive), index];
   return next.sort((a, b) => a - b);
 }
 

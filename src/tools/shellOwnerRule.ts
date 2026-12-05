@@ -214,7 +214,7 @@ export function ownerOnlyShellRule(input: OwnerOnlyShellRuleInput): ShellTokenRu
       : ruleFor(redirectHit.hit);
   }
   for (let index = 0; index < statements.length; index += 1) {
-    const statement = statements[index]!;
+    const statement = statements[index];
     if (isReadOnly(statement, shell, cdReadonly)) continue;
     const hit = ownerOnlyStatementTargetFor(statement, set, cwd);
     if (!hit) {
@@ -253,8 +253,8 @@ function movedStatementHit(
 ): OwnerOnlyHit | 'unfollowable' | undefined {
   if (!statements.slice(0, index).some(isDirectoryChange)) return undefined;
   const moved = effectiveDirectoryFor(statements, index, set, cwd);
-  if (moved) return ownerOnlyStatementTargetFor(statements[index]!, set, moved);
-  return statements[index]!.slice(1).some((token) => namesRootTail(token, set))
+  if (moved) return ownerOnlyStatementTargetFor(statements[index], set, moved);
+  return statements[index].slice(1).some((token) => namesRootTail(token, set))
     ? 'unfollowable'
     : undefined;
 }

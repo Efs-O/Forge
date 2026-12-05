@@ -121,7 +121,7 @@ function buildDisplayTranscriptRows(
       });
     }
     if (index === messages.length) break;
-    const m = messages[index]!;
+    const m = messages[index];
     if (m.internal) continue;
     if (m.role === 'assistant') {
       for (const call of m.tool_calls ?? []) {

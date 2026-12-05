@@ -6,7 +6,7 @@ import { parseJson } from '../tools/jsonInput';
 export function partialToolPath(args: string): string | undefined {
   const match = /(?:^|[{,])\s*"(?:file_)?path"\s*:\s*("(?:\\.|[^"\\])*")/.exec(args);
   if (!match) return undefined;
-  const parsed = parseJson(match[1]!);
+  const parsed = parseJson(match[1]);
   return parsed.ok && typeof parsed.value === 'string' ? parsed.value : undefined;
 }
 

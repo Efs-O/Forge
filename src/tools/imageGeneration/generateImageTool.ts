@@ -435,7 +435,7 @@ async function runLocalVariations(
         server,
         prompt,
         size: args['size'],
-        seed: seedChoice.seeds[index] as number,
+        seed: seedChoice.seeds[index],
         alternatives,
         ...(references ? { references } : {}),
         deps: localDeps,

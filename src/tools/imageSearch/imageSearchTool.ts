@@ -221,7 +221,7 @@ async function saveAndDeliverThumbnails(
     lines.push(`${failures.length} thumbnail(s) could not be saved: ${failures.join('; ')}`);
   }
   if (!saved.length || !deps.notifications) return lines.join('\n');
-  const folder = saved[0]!.relativePath.replace(/\/[^/]+$/u, '');
+  const folder = saved[0].relativePath.replace(/\/[^/]+$/u, '');
   // Reservation happens after the files exist, so a cancelled download charges
   // nothing; a cancellation that lands after it costs unused slots until the
   // next turn, which is the same no-refund rule deliverFile already ships.

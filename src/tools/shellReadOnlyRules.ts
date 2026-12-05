@@ -278,10 +278,10 @@ export function isDirectoryChange(tokens: readonly string[]): boolean {
  *  `-PSPath`). Undefined for anything else (no folder, a switch it does not
  *  know, or more than one argument), which callers treat as "cannot follow". */
 export function directoryChangeFolder(tokens: readonly string[]): string | undefined {
-  if (tokens.length === 2 && !tokens[1]!.startsWith('-')) return tokens[1];
+  if (tokens.length === 2 && !tokens[1].startsWith('-')) return tokens[1];
   if (
     tokens.length === 3 &&
-    ['-literalpath', '-path', '-lp', '-pspath'].includes(tokens[1]!.toLowerCase())
+    ['-literalpath', '-path', '-lp', '-pspath'].includes(tokens[1].toLowerCase())
   )
     return tokens[2];
   return undefined;

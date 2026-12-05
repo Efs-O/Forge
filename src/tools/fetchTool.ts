@@ -157,7 +157,7 @@ export function makeWebFetchTool(dependencies: WebFetchToolDependencies = {}): R
           `web_fetch: max_chars must be an integer from 1 to ${MAX_MAX_CHARS}; received ${String(requestedMaxChars)}.`,
         );
       }
-      const maxChars = (requestedMaxChars as number | undefined) ?? DEFAULT_MAX_CHARS;
+      const maxChars = requestedMaxChars ?? DEFAULT_MAX_CHARS;
       const httpsOnly = args['https_only'] === true;
       const find = args['find'] as string | undefined;
 
@@ -322,7 +322,7 @@ async function fetchPublicPage(
           throw new ToolError(`web_fetch: ${reason}`);
         }
       }
-      const pinned = addresses[0] as ResolvedAddress;
+      const pinned = addresses[0];
       // The agent is pinned to every vetted address, not just `pinned`, so a
       // blackholed DNS answer cannot hang the hop while a live one sits unused.
       pins.set(hostname, addresses);
