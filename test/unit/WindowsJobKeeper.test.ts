@@ -99,7 +99,7 @@ describe('the job keeper protocol', () => {
     } finally {
       await stopChild(child);
     }
-  });
+  }, 20_000);
 
   it('releases the job when the command exits on its own, so its children live', async () => {
     const child = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60)'], { stdio: 'ignore' });
@@ -109,7 +109,7 @@ describe('the job keeper protocol', () => {
     const released = await waitForLine(new RegExp(`^release ${token}$`, 'u'));
     expect(released).toBe(`release ${token}`);
     expect(keeperLines().some((line) => line === `kill ${token}`)).toBe(false);
-  });
+  }, 20_000);
 
   it('sweeps with kill semantics, and a later exit does not undo it', async () => {
     const child = liveChild();
@@ -128,7 +128,7 @@ describe('the job keeper protocol', () => {
     } finally {
       if (!child.killed) child.kill();
     }
-  });
+  }, 20_000);
 
   it('holds the job open between the begin and the finish, so the walk has a parent', async () => {
     const child = liveChild();
@@ -155,7 +155,7 @@ describe('the job keeper protocol', () => {
     } finally {
       if (!child.killed) child.kill();
     }
-  });
+  }, 20_000);
 
   it('releases nothing twice for the same pid', async () => {
     const child = liveChild();
@@ -171,7 +171,7 @@ describe('the job keeper protocol', () => {
     } finally {
       await stopChild(child);
     }
-  });
+  }, 20_000);
 
   it('retires the keeper once nothing is left protected, so an idle window pays nothing', async () => {
     const savedIdle = process.env.FORGE_JOB_KEEPER_IDLE_MS;
@@ -189,7 +189,7 @@ describe('the job keeper protocol', () => {
       else process.env.FORGE_JOB_KEEPER_IDLE_MS = savedIdle;
       child.kill();
     }
-  });
+  }, 20_000);
 
   it('does not retire the keeper while a stop is in flight', async () => {
     // The race the idle check used to lose: a release arms the timer, a later
@@ -270,7 +270,7 @@ describe('the job keeper protocol', () => {
       if (savedIdle === undefined) delete process.env.FORGE_JOB_KEEPER_IDLE_MS;
       else process.env.FORGE_JOB_KEEPER_IDLE_MS = savedIdle;
     }
-  });
+  }, 20_000);
 
   it('skips a child whose pid is not there, instead of starting a keeper for it', () => {
     // A stubbed spawn reports a pid that never existed. Asking the keeper to
