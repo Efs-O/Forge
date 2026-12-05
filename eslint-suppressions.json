@@ -1832,14 +1832,6 @@
       "count": 2
     }
   },
-  "src/tools/searchCodeTool.ts": {
-    "complexity": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 2
-    }
-  },
   "src/tools/searchTool.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 2

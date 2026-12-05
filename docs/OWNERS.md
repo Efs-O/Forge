@@ -699,7 +699,10 @@ overlaps with an existing owner, extend the owner instead.
 | The VS Code-backed diagnostics source that note reads: the open that primes a closed file, the event, the workspace roots it will open inside | `src/tools/editDiagnosticsSource.ts` |
 | The sentences that note falls back on when no check happened: not checked, nothing reported (with the reason a file was not opened), the time clause | `src/tools/editDiagnosticsNotes.ts` |
 | Code + file search tools (ripgrep)         | `src/tools/dirTools.ts`               |
-| `search_code`: what a result says + the secret gate | `src/tools/searchCodeTool.ts` |
+| `search_code`: dispatch — parse, crawl, secret gate, result | `src/tools/searchCodeTool.ts` |
+| `search_code`: the definition the model reads, and the `context` bounds its description quotes | `src/tools/searchCodeSchema.ts` |
+| `search_code`: argument normalisation (clamps, the output enum, the newline check) and the crawl call | `src/tools/searchCodeRequest.ts` |
+| `search_code`: the drop-and-count secret gate over one page, and the notes a result carries | `src/tools/searchCodeResult.ts` |
 | `search_code`: the ripgrep crawl, its argv and its page limit | `src/tools/searchCodeCrawl.ts` |
 | Which paths are secrets, and how a path is matched | `src/tools/secretPaths.ts`       |
 | Which paths the agent may not change (Forge's own files, and `config.yaml` only while its security settings are still inside it) | `src/tools/ownerPaths.ts` (its two application surfaces: `src/tools/ownerPathsShell.ts`, `src/tools/ownerPathsWriteGuard.ts`) |
