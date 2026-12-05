@@ -3,6 +3,7 @@ import { access } from 'fs/promises';
 import { terminateProcessTree } from '../cliAgents/cliProcess';
 import type { WhisperCppOptions } from './WhisperCppRunner';
 import { abortableSleep } from '../util/abortableSleep';
+import { logDetachedRejection } from '../util/detachedPromise';
 
 const DEFAULT_HOST = '127.0.0.1';
 const DEFAULT_PORT = 8092;
@@ -216,7 +217,8 @@ export class WhisperServerProcess {
     if (!this.process || this.activeUses > 0 || timeout === 0) return;
     this.idleTimer = setTimeout(() => {
       this.idleTimer = undefined;
-      if (this.activeUses === 0) void this.stop();
+      if (this.activeUses === 0)
+        logDetachedRejection(this.stop(), 'voice: stop the Whisper server');
     }, timeout);
   }
 }
