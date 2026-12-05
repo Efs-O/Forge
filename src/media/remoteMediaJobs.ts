@@ -44,6 +44,7 @@ import {
 import { desktopPathsToNames, toolResultText } from './remoteMediaResultText';
 import { imageToolFor, jobToolFor, rewritePathArgs, upscaleToolFor } from './remoteMediaJobTools';
 import { jsonReply, type MediaReply, type RemoteMediaPort } from './remoteMediaRoutes';
+import { logDetachedRejection } from '../util/detachedPromise';
 
 const log = getLogger();
 
@@ -95,11 +96,14 @@ export class RemoteMediaJobs implements RemoteMediaPort {
   private disposed = false;
 
   constructor(private readonly deps: RemoteMediaJobsDeps) {
-    this.timer = setInterval(() => void this.runSweep(), SWEEP_INTERVAL_MS);
+    this.timer = setInterval(
+      () => logDetachedRejection(this.runSweep(), 'media: run the remote media sweep'),
+      SWEEP_INTERVAL_MS,
+    );
     this.timer.unref?.();
     // The plan's ledger: the jobs the previous owner left behind are reclaimed
     // here, at the start of the window that takes over the relay.
-    void this.runSweep();
+    logDetachedRejection(this.runSweep(), 'media: run the remote media sweep');
   }
 
   /** Off unless the relay itself and its media block are both on. */
@@ -246,7 +250,7 @@ export class RemoteMediaJobs implements RemoteMediaPort {
     const next = this.waiting.shift();
     if (!next) return;
     this.running = next;
-    void this.run(next);
+    logDetachedRejection(this.run(next), 'media: run a remote media job');
   }
 
   /** One job at a time: the desktop has one GPU, and two renders on it lie. */
