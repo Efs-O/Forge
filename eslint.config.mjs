@@ -100,6 +100,27 @@ export default tseslint.config(
             "TSTypeAssertion[typeAnnotation.type!='TSUnknownKeyword'] > CallExpression[callee.name=/^parseJson(Value)?$/]",
           message: 'Check the parsed value with a schema or a type guard; do not cast it',
         },
+        {
+          // `Response.json()` answers `Promise<any>`, so the parse belongs in
+          // `jsonInput.ts` and the value has to be checked after it arrives.
+          selector:
+            "CallExpression[callee.type='MemberExpression'][callee.property.name='json'][arguments.length=0]",
+          message:
+            'Use readResponseJson from src/tools/jsonInput.ts and check the unknown result',
+        },
+        {
+          // The descendant form, so a `.catch(...)` chain or a cast with no
+          // `await` in front of it is caught too: `readResponseJson(r) as T`
+          // is the same unchecked cast the rule above refuses.
+          selector:
+            "TSAsExpression[typeAnnotation.type!='TSUnknownKeyword'] CallExpression[callee.name='readResponseJson']",
+          message: 'Check the parsed value with a schema or a type guard; do not cast it',
+        },
+        {
+          selector:
+            "TSTypeAssertion[typeAnnotation.type!='TSUnknownKeyword'] CallExpression[callee.name='readResponseJson']",
+          message: 'Check the parsed value with a schema or a type guard; do not cast it',
+        },
       ],
     },
   },

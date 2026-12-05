@@ -74,13 +74,34 @@ function restrictedMessage(message: string): string {
   return `'JSON.parse' is restricted from being used. ${message}`;
 }
 
+/**
+ * The configured message of the `no-restricted-syntax` entry whose selector
+ * contains `needle`. That rule's options are a flat list of `{ selector,
+ * message }` entries after `'error'`, so the entry has to be found by what it
+ * matches — a position would silently name whichever selector happens to sit
+ * at that index.
+ */
+function syntaxMessage(needle: string): string {
+  const options = jsonRules['no-restricted-syntax'] as [
+    string,
+    ...{ selector: string; message: string }[],
+  ];
+  const entries = options.slice(1) as { selector: string; message: string }[];
+  const entry = entries.find((candidate) => candidate.selector.includes(needle));
+  if (!entry) throw new Error(`no-restricted-syntax has no selector containing ${needle}`);
+  return entry.message;
+}
+
 /** The message a sample is expected to trip. Read from the config at test time:
  * `beforeAll` has not run yet when the describe body collects the cases. */
-function expectedMessage(rule: 'parse' | 'cast'): string {
+function expectedMessage(rule: 'parse' | 'cast' | 'response'): string {
   if (rule === 'parse') {
     return restrictedMessage(blockMessage(jsonRules['no-restricted-properties'], 0));
   }
-  return blockMessage(jsonRules['no-restricted-syntax'], 0);
+  if (rule === 'response') {
+    return syntaxMessage("callee.property.name='json'");
+  }
+  return syntaxMessage('parseJson');
 }
 
 const linter = new Linter();
@@ -122,22 +143,39 @@ describe('eslint.config.mjs JSON parsing rules', () => {
       string,
       { selector: string; message: string },
       { selector: string; message: string },
+      { selector: string; message: string },
+      { selector: string; message: string },
+      { selector: string; message: string },
     ];
-    expect(syntax).toHaveLength(3);
+    expect(syntax).toHaveLength(6);
     expect(syntax[0]).toBe('error');
     expect(syntax[1].selector).toContain('TSAsExpression');
     expect(syntax[2].selector).toContain('TSTypeAssertion');
     expect(syntax[1].message).toBe(expectedMessage('cast'));
     expect(syntax[2].message).toBe(expectedMessage('cast'));
+    expect(syntax[3].selector).toContain("callee.property.name='json'");
+    expect(syntax[3].message).toBe(expectedMessage('response'));
+    expect(syntax[4].selector).toContain('TSAsExpression');
+    expect(syntax[4].selector).toContain("callee.name='readResponseJson'");
+    expect(syntax[4].message).toBe(expectedMessage('cast'));
+    expect(syntax[5].selector).toContain('TSTypeAssertion');
+    expect(syntax[5].selector).toContain("callee.name='readResponseJson'");
+    expect(syntax[5].message).toBe(expectedMessage('cast'));
   });
 
-  const refused: { code: string; rule: 'parse' | 'cast' }[] = [
+  const refused: { code: string; rule: 'parse' | 'cast' | 'response' }[] = [
     { code: 'JSON.parse(raw);', rule: 'parse' },
     { code: 'const a = JSON.parse(raw) as OutboxItem;', rule: 'parse' },
     { code: 'const b = parseJsonValue(raw) as OutboxItem;', rule: 'cast' },
     { code: 'const c = parseJsonValue(raw) as typeof parsed;', rule: 'cast' },
     { code: 'const d = <OutboxItem>parseJsonValue(raw);', rule: 'cast' },
     { code: 'const e = parseJson(raw) as JsonParseResult;', rule: 'cast' },
+    { code: 'const f = await res.json();', rule: 'response' },
+    { code: 'const g = res.json();', rule: 'response' },
+    { code: 'const h = (await readResponseJson(r)) as Foo;', rule: 'cast' },
+    { code: 'const i = (await readResponseJson(r).catch(() => ({}))) as Foo;', rule: 'cast' },
+    { code: 'const j = readResponseJson(r) as Promise<Foo>;', rule: 'cast' },
+    { code: 'const k = <Foo>(await readResponseJson(r));', rule: 'cast' },
   ];
   for (const { code, rule } of refused) {
     it(`refuses ${code}`, () => {
@@ -152,6 +190,10 @@ describe('eslint.config.mjs JSON parsing rules', () => {
     'const v: unknown = parseJsonValue(raw);',
     'const w = parseJsonValue(raw) as unknown;',
     'const r = parseJson(raw);',
+    'const x = x.json(1);',
+    'const v2: unknown = await readResponseJson(r);',
+    'Schema.safeParse(await readResponseJson(r));',
+    'const w2 = (await readResponseJson(r)) as unknown;',
   ];
   for (const code of allowed) {
     it(`allows ${code}`, () => {
