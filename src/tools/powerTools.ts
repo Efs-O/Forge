@@ -9,7 +9,7 @@ import type { RegisteredTool } from './ToolRegistry';
 import { PowerControl, WakeTimersDisabledError, type SuspendResult } from '../system/PowerControl';
 import { formatWakeInfo, parseWakeTime } from '../system/wakeInfo';
 import { getLogger } from '../util/logger';
-import { describeError } from '../util/describeError';
+import { describeError, errorMessage } from '../util/describeError';
 
 /**
  * Grace period before the machine actually suspends.
@@ -194,7 +194,7 @@ export function makeScheduleWakeTool(power: PowerControl): RegisteredTool {
         // The remedy travels with the refusal: a bare "wake timers are disabled"
         // sends the model looking for a setting it cannot find.
         if (err instanceof WakeTimersDisabledError) throw err;
-        throw new Error(`schedule_wake: ${(err as Error).message}`);
+        throw new Error(`schedule_wake: ${errorMessage(err)}`);
       }
       return (
         `This machine will wake at ${target.toLocaleString()}. ` +

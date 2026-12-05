@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+import { errorMessage } from '../util/describeError';
 import type { ToolPermission, ToolRegistry, RegisteredTool } from './ToolRegistry';
 import type { McpServerConfig } from '../config/types';
 import type { ToolApprovalMetadata } from './toolContract';
@@ -244,7 +245,7 @@ async function connectOne(
         // ToolRegistry.register throws on a duplicate name — skip that one
         // tool rather than failing the whole server.
         log.warn(
-          `MCP server "${server.name}": skipping tool "${name.external}" — ${(err as Error).message}`,
+          `MCP server "${server.name}": skipping tool "${name.external}" — ${errorMessage(err)}`,
         );
       }
     }

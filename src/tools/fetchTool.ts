@@ -1,4 +1,5 @@
 import { lookup as dnsLookup } from 'dns/promises';
+import { errorMessage } from '../util/describeError';
 import type { RegisteredTool } from './ToolRegistry';
 import { ToolApprovalRefusal } from './toolContract';
 import { htmlToText } from '../util/htmlText';
@@ -199,7 +200,7 @@ export function makeWebFetchTool(dependencies: WebFetchToolDependencies = {}): R
         );
       } catch (err) {
         if (err instanceof ToolError || err instanceof ToolApprovalRefusal) throw err;
-        throw new ToolError(`web_fetch: network error — ${(err as Error).message}`);
+        throw new ToolError(`web_fetch: network error — ${errorMessage(err)}`);
       }
       const { response, body: html, bytesRead, truncated } = result;
       const cutNotice = truncated ? `\n[body cut at ${String(bytesRead)} bytes]` : '';

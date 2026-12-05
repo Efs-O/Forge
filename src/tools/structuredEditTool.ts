@@ -1,5 +1,6 @@
 import * as fs from 'fs';
 import * as path from 'path';
+import { errorMessage } from '../util/describeError';
 import type { RegisteredTool } from './ToolRegistry';
 import { defaultWorkspaceRoot, resolveRealWorkspacePath } from '../util/WorkspacePaths';
 import { agentWriteOptions, delayedWriteNote, writeFileAtomic } from '../util/atomicWrite';
@@ -241,7 +242,7 @@ export function makeApplyLineEditsTool(
             `apply_line_edits: no file at ${filePath} (the path "${suppliedPath}" resolved against the workspace root ${workspaceRoot}). apply_line_edits changes an existing file only: to create it, use write_file; to look for it, search with the shell (rg --files), or load_tool_group "files" for find_files.`,
           );
         }
-        throw new Error(`apply_line_edits: cannot read file — ${(error as Error).message}`);
+        throw new Error(`apply_line_edits: cannot read file — ${errorMessage(error)}`);
       }
       const result = applyLineEditsToContent(content, operations);
       // Same rule as `edit_file`: a duplicated tips line costs the prompt twice.

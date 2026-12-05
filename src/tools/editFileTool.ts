@@ -1,4 +1,5 @@
 import * as fs from 'fs';
+import { errorMessage } from '../util/describeError';
 import type { RegisteredTool } from './ToolRegistry';
 import { defaultWorkspaceRoot, resolveRealWorkspacePath } from '../util/WorkspacePaths';
 import {
@@ -126,7 +127,7 @@ export function makeEditFileTool(
             `edit_file: no file at ${filepath} (the path "${requestedPath}" resolved against the workspace root ${workspaceRoot}). edit_file changes an existing file only: to create it, use write_file; to look for it, search with the shell (rg --files), or load_tool_group "files" for find_files.`,
           );
         }
-        throw new Error(`edit_file: cannot read file — ${(err as Error).message}`);
+        throw new Error(`edit_file: cannot read file — ${errorMessage(err)}`);
       }
 
       // One scan answers both "where is it" and "how many copies are there", so

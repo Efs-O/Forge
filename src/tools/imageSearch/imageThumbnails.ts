@@ -1,5 +1,6 @@
 import * as fs from 'fs/promises';
 import * as path from 'path';
+import { errorMessage } from '../../util/describeError';
 import { mimeFromHeader } from '../imageTool';
 
 /** Saves match thumbnails locally for the sidebar and remote delivery; hot-linking would violate CSP and provider links can expire. Forge downloads thumbnails only, never the full-size original. */
@@ -103,7 +104,7 @@ export async function downloadThumbnails(
       } catch (err) {
         // The search's own abort must still end the turn, not become a footnote.
         if (options.signal?.aborted) throw err;
-        return `#${index + 1}: ${(err as Error).message}`;
+        return `#${index + 1}: ${errorMessage(err)}`;
       }
     }),
   );

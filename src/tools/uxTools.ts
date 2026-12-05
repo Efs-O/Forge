@@ -3,6 +3,7 @@ import { createHash } from 'crypto';
 import type { spawn } from 'child_process';
 import * as vscode from 'vscode';
 import { defaultWorkspaceRoot } from '../util/WorkspacePaths';
+import { errorMessage } from '../util/describeError';
 import type { RegisteredTool } from './ToolRegistry';
 import { resolveWorkspaceUri } from '../util/WorkspacePaths';
 import { NOTIFY_IDLE_RESET_MS, NOTIFY_TURN_LIMIT } from '../chat/notifyLimits';
@@ -173,7 +174,7 @@ export function makeOpenFileTool(): RegisteredTool {
       try {
         doc = await vscode.workspace.openTextDocument(uri);
       } catch (err) {
-        throw new Error(`open_file: cannot open ${suppliedPath} — ${(err as Error).message}`);
+        throw new Error(`open_file: cannot open ${suppliedPath} — ${errorMessage(err)}`);
       }
       // `line` arrives 1-based from the model; VS Code positions are 0-based.
       const rawLine = args['line'] as number | undefined;

@@ -5,6 +5,7 @@ import * as fs from 'fs/promises';
 import * as os from 'os';
 import * as path from 'path';
 import * as readline from 'readline';
+import { errorMessage } from '../../util/describeError';
 import driverScript from './desktopDriver.ps1';
 import { isJsonObject, parseJson } from '../../util/jsonInput';
 import { logDetachedRejection } from '../../util/detachedPromise';
@@ -104,7 +105,7 @@ export class PowerShellTransport implements DesktopTransport {
       } catch (err) {
         // `pwsh` (PowerShell 7) absent -> fall back to Windows PowerShell 5.1.
         if ((err as NodeJS.ErrnoException).code !== 'ENOENT') {
-          throw new Error(`desktop driver spawn failed: ${(err as Error).message}`);
+          throw new Error(`desktop driver spawn failed: ${errorMessage(err)}`);
         }
         child = await this.spawnStarted('powershell', this.args());
         this.executable = 'powershell';

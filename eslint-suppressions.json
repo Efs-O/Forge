@@ -1763,7 +1763,7 @@
   },
   "src/tools/desktop/PowerShellTransport.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 3
+      "count": 2
     }
   },
   "src/tools/desktop/desktopApprovals.ts": {
@@ -1791,7 +1791,7 @@
   },
   "src/tools/editFileTool.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 3
+      "count": 2
     },
     "complexity": {
       "count": 1
@@ -1823,7 +1823,7 @@
   },
   "src/tools/fetchTool.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 3
+      "count": 2
     },
     "complexity": {
       "count": 2
@@ -1923,11 +1923,6 @@
       "count": 1
     }
   },
-  "src/tools/imageSearch/imageThumbnails.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    }
-  },
   "src/tools/imageTool.ts": {
     "complexity": {
       "count": 2
@@ -1992,7 +1987,7 @@
   },
   "src/tools/mcpBridge.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 4
+      "count": 3
     }
   },
   "src/tools/mcpProviderContract.ts": {
@@ -2078,11 +2073,6 @@
       "count": 1
     },
     "complexity": {
-      "count": 1
-    }
-  },
-  "src/tools/powerTools.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 1
     }
   },
@@ -2256,7 +2246,7 @@
       "count": 2
     },
     "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 5
+      "count": 4
     },
     "max-lines-per-function": {
       "count": 1
@@ -2292,7 +2282,7 @@
   },
   "src/tools/uxTools.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 10
+      "count": 9
     },
     "max-lines-per-function": {
       "count": 1
