@@ -52,7 +52,10 @@ type ReloadPreparation =
   | { ok: false; status: number; error: string };
 
 /** The agent board: its store per workspace root, the wake delivery, and the
- *  two checks a post makes before it writes (`BoardRouteDeps`). */
+ *  two checks a post makes before it writes (`BoardRouteDeps`).
+ *
+ * @public Exported for the DepsBagSize guard, which counts exported bags.
+ */
 export interface AgentBoardRouteDeps {
   board?: { forRoot: (root: string) => Promise<AgentBoardStore> };
   deliverBoardWake?: (conversationId: string, text: string) => Promise<void>;
@@ -63,7 +66,10 @@ export interface AgentBoardRouteDeps {
 }
 
 /** What the bus plumbing of this window says about itself: whether the bus is
- *  on at all, where its records live, and who may claim the shared endpoint. */
+ *  on at all, where its records live, and who may claim the shared endpoint.
+ *
+ * @public Exported for the DepsBagSize guard, which counts exported bags.
+ */
 export interface AgentBusPlumbingDeps {
   agentBusEnabled?: () => boolean;
   paths: () => BusPaths;
@@ -76,14 +82,20 @@ export interface AgentBusPlumbingDeps {
 
 /** Does this window hold the sender's session link, and is a claimed identity
  *  one it knows? Agent identities are validated by session id here; names by
- *  `validateFrom`, which sits with the read routes that use it. */
+ *  `validateFrom`, which sits with the read routes that use it.
+ *
+ * @public Exported for the DepsBagSize guard, which counts exported bags.
+ */
 export interface AgentSenderValidationDeps {
   holdsLink?: (sender: AgentSender) => boolean;
   validateAgentSender?: (sender: AgentSender) => { ok: true } | { ok: false; error: string };
 }
 
 /** Accepting an inbound message: resolving who it is addressed to, opening or
- *  choosing the chat it lands in, and recording the pending reply it earns. */
+ *  choosing the chat it lands in, and recording the pending reply it earns.
+ *
+ * @public Exported for the DepsBagSize guard, which counts exported bags.
+ */
 export interface AgentInboundAdmissionDeps {
   resolveInboundAgent?: (
     sender: AgentSender,
@@ -126,7 +138,10 @@ export interface AgentInboundAdmissionDeps {
 }
 
 /** Delivering an accepted send to the Forge chat: the inbox it was accepted
- *  into, the interrupt or steer it may cause, and what the response says back. */
+ *  into, the interrupt or steer it may cause, and what the response says back.
+ *
+ * @public Exported for the DepsBagSize guard, which counts exported bags.
+ */
 export interface AgentSendRouteDeps {
   inbox: Pick<AgentInbox, 'accept' | 'cancel' | 'release'>;
   /** Interrupt Forge's addressed chat and report whether it was streaming. A
@@ -184,7 +199,10 @@ export interface AgentSendRouteDeps {
   waitingVerdicts?: (senderSessionId: string) => WaitingVerdict[];
 }
 
-/** The three delivery paths a send can take, and what each one answers. */
+/** The three delivery paths a send can take, and what each one answers.
+ *
+ * @public Exported for the DepsBagSize guard, which counts exported bags.
+ */
 export interface AgentRelayDeps {
   /**
    * Relay for non-agent senders that name a recipient. Agent senders use their
@@ -215,7 +233,10 @@ export interface AgentRelayDeps {
 }
 
 /** Reading a chat from outside: `forge.sh who`, the sender's own chat, the
- *  peer-window reads, and the sender-name check every one of them runs first. */
+ *  peer-window reads, and the sender-name check every one of them runs first.
+ *
+ * @public Exported for the DepsBagSize guard, which counts exported bags.
+ */
 export interface AgentChatReadRouteDeps {
   /**
    * Validate a non-agent sender name against the configured sender set.
@@ -261,7 +282,10 @@ export interface AgentChatReadRouteDeps {
 }
 
 /** The window itself, as the agent routes can act on it: stop a turn, reload,
- *  hand a file to a chat, or act on a paired remote session. */
+ *  hand a file to a chat, or act on a paired remote session.
+ *
+ * @public Exported for the DepsBagSize guard, which counts exported bags.
+ */
 export interface AgentWindowControlRouteDeps {
   /** Cancel Forge's addressed running turn, without queuing another turn. */
   stopForge?: (

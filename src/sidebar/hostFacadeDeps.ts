@@ -60,7 +60,10 @@ export interface FacadeSendOptions {
   onStarted?: () => void;
 }
 
-/** HostConversations — opening, finding and naming chats. */
+/** HostConversations — opening, finding and naming chats.
+ *
+ * @public Exported for the DepsBagSize guard, which counts exported bags.
+ */
 export interface HostConversationsDeps {
   createConversation: (options: {
     activate?: boolean;
@@ -80,7 +83,10 @@ export interface HostConversationsDeps {
   applyAutoTitle?: (conversationId: string, title: string) => boolean;
 }
 
-/** HostSending — putting prompts in and taking them out. */
+/** HostSending — putting prompts in and taking them out.
+ *
+ * @public Exported for the DepsBagSize guard, which counts exported bags.
+ */
 export interface HostSendingDeps {
   send: (
     conversationId: string,
@@ -99,7 +105,10 @@ export interface HostSendingDeps {
   queueIntent: (conversationId: string) => void;
 }
 
-/** HostApprovalsAndQuestions — the tool-approval and agent-question gates. */
+/** HostApprovalsAndQuestions — the tool-approval and agent-question gates.
+ *
+ * @public Exported for the DepsBagSize guard, which counts exported bags.
+ */
 export interface HostApprovalsAndQuestionsDeps {
   addApprovalSink: (sink: ToolApprovalSink) => { dispose(): void };
   pendingApprovalForConversation: (conversationId: string) => ToolApprovalRequestEvent | undefined;
@@ -117,7 +126,10 @@ export interface HostApprovalsAndQuestionsDeps {
   dismissQuestion: (id: string) => boolean;
 }
 
-/** HostAgentRouting — inbound routing and the CLI agent links. */
+/** HostAgentRouting — inbound routing and the CLI agent links.
+ *
+ * @public Exported for the DepsBagSize guard, which counts exported bags.
+ */
 export interface HostAgentRoutingDeps {
   routeInboundAgent: (
     sender: AgentSender,
@@ -128,7 +140,10 @@ export interface HostAgentRoutingDeps {
   askAgent: AskAgentFacadeHandler;
 }
 
-/** HostModels — the model slots and the processes behind them. */
+/** HostModels — the model slots and the processes behind them.
+ *
+ * @public Exported for the DepsBagSize guard, which counts exported bags.
+ */
 export interface HostModelsDeps {
   unloadModels: () => Promise<void>;
   unloadConversationModel: (
@@ -138,7 +153,10 @@ export interface HostModelsDeps {
   backendProcesses?: () => readonly BackendProcess[];
 }
 
-/** HostContext — one chat's context room, compaction and Clanker gate. */
+/** HostContext — one chat's context room, compaction and Clanker gate.
+ *
+ * @public Exported for the DepsBagSize guard, which counts exported bags.
+ */
 export interface HostContextDeps {
   contextBudget: (conversationId: string) => { used: number; max: number } | undefined;
   contextBreakdown?: (
@@ -156,7 +174,10 @@ export interface HostContextDeps {
   setClankerMode: (conversationId: string, on: boolean) => void;
 }
 
-/** HostActivity — notices, the status snapshot and the outward streams. */
+/** HostActivity — notices, the status snapshot and the outward streams.
+ *
+ * @public Exported for the DepsBagSize guard, which counts exported bags.
+ */
 export interface HostActivityDeps {
   showConversationNotice: (conversationId: string, message: string) => void;
   /** Save a status row on the conversation itself and sync it, so it survives a
