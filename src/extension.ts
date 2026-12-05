@@ -39,6 +39,7 @@ import { flushPendingModelUsage } from './sidebar/modelManager/usageTracker';
 import { backgroundExecutionManager } from './tools/BackgroundExecutionManager';
 import { backgroundRegistry } from './tools/backgroundRegistry';
 import { sweepShellOutput } from './tools/shellOutput';
+import { disposeDiagnosticsSource } from './tools/editDiagnosticsSource';
 import type { RemoteRuntime } from './remote/RemoteRuntime';
 import { setupJobs } from './vscode/jobsSetup';
 import { pruneRequestDumps, requestDumpsDirectory } from './sessions/requestDump';
@@ -429,6 +430,12 @@ export async function deactivate(): Promise<void> {
   const desktopDriver = getDesktopDriver();
   await desktopDriver.dispose().catch((e) => getLogger().error('desktop dispose', e));
   flushPendingModelUsage();
+  // The edit-diagnostics observer is installed lazily by the first edit, not by
+  // activate, so it is not on `context.subscriptions`; an edit still waiting for
+  // its report when the window closed left the host calling into a dead
+  // extension. Same for the language-served clearing listener, which keeps no
+  // handle to its disposer.
+  disposeDiagnosticsSource();
   await activeRemoteRuntime?.dispose();
   activeRemoteRuntime = undefined;
 }

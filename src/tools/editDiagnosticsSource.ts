@@ -15,6 +15,10 @@ const completedDiagnosticsChecks = new Set<string>();
 const timedOutDiagnosticsChecks = new Set<string>();
 // shared resource: one diagnostics subscription per host, taken when the first edit needs it.
 let pendingDiagnosticsSubscription: vscode.Disposable | undefined;
+// Every `onDidChangeDiagnostics` subscription this module opens, tracked so the
+// ones whose owner never used the disposer they were handed still go away when
+// the extension does. `disposeDiagnosticsSource()` is the deactivate sweep.
+const openDiagnosticsSubscriptions = new Set<{ dispose(): void }>();
 
 /** The instant a Forge edit began waiting for its next diagnostics check. */
 export interface PendingDiagnosticsMark {
@@ -111,6 +115,7 @@ function installDiagnosticsObserver(): boolean {
       }
       disposeDiagnosticsObserverWhenIdle();
     });
+    openDiagnosticsSubscriptions.add(pendingDiagnosticsSubscription);
     return true;
   } catch {
     return false;
@@ -119,8 +124,33 @@ function installDiagnosticsObserver(): boolean {
 
 function disposeDiagnosticsObserverWhenIdle(): void {
   if (pendingDiagnostics.size > 0) return;
-  pendingDiagnosticsSubscription?.dispose();
+  const subscription = pendingDiagnosticsSubscription;
   pendingDiagnosticsSubscription = undefined;
+  if (!subscription) return;
+  openDiagnosticsSubscriptions.delete(subscription);
+  subscription.dispose();
+}
+
+/**
+ * Dispose every diagnostics subscription this module opened — the idle
+ * observer, and any `onChange` subscription whose owner never called the
+ * disposer it was handed (`editDiagnostics.ts` installs its language-served
+ * clearing listener once per watcher and keeps no handle to it). Called from
+ * `extension.ts` `deactivate()`: a subscription with no owner left behind is
+ * one the host keeps calling into a dead extension.
+ */
+export function disposeDiagnosticsSource(): void {
+  const subscriptions = [...openDiagnosticsSubscriptions];
+  openDiagnosticsSubscriptions.clear();
+  pendingDiagnosticsSubscription = undefined;
+  for (const subscription of subscriptions) {
+    try {
+      subscription.dispose();
+    } catch {
+      // A host that refuses to dispose its own event stream is not a reason to
+      // abandon the rest of shutdown.
+    }
+  }
 }
 
 /** VS Code's test hosts may omit the language namespace entirely. */
@@ -155,7 +185,11 @@ export function vscodeDiagnosticsSource(): DiagnosticsSource | undefined {
     },
     onChange(listener) {
       const subscription = onDidChange((event) => listener(event.uris.map((uri) => uri.fsPath)));
-      return () => subscription.dispose();
+      openDiagnosticsSubscriptions.add(subscription);
+      return () => {
+        openDiagnosticsSubscriptions.delete(subscription);
+        subscription.dispose();
+      };
     },
     /** Loads workspace documents without showing them so diagnostics can run; skips outside-workspace or oversized paths with an explicit reason. */
     async ensureChecked(path: string): Promise<string | undefined> {
