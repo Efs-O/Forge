@@ -45,6 +45,26 @@ export function describeError(error: unknown): string {
 }
 
 /**
+ * The message of a thrown value, as text: `err instanceof Error ? err.message :
+ * String(err)`, with no cast of its own.
+ *
+ * A `catch` variable is `unknown`, and reading its message used to mean writing
+ * `(err as Error).message` at every site — an unchecked claim that the value is
+ * an Error. When it is not, that read gave `undefined` (and threw for null and
+ * undefined), so a log line ended "failed: undefined". `instanceof Error` is the
+ * whole test, so it belongs here: an Error returns its own `message` byte for
+ * byte, and anything else returns `String(err)`.
+ *
+ * Not interchangeable with `describeError`: that walks the `cause` chain and
+ * appends error codes, which is what a report wants but which changes the text
+ * a caller has already committed to. This returns exactly one message — the one
+ * the cast would have returned.
+ */
+export function errorMessage(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
+}
+
+/**
  * Rebuilds an Error whose `message` carries the whole chain, preserving the
  * original as `cause` so nothing downstream loses it. Use at the boundary where
  * a transport error becomes something a person reads.

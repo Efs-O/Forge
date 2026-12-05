@@ -5,7 +5,7 @@ import { randomUUID } from 'crypto';
 import { z } from 'zod';
 import { parseJsonValue } from './jsonInput';
 import { getLogger } from './logger';
-import { describeError } from './describeError';
+import { describeError, errorMessage } from './describeError';
 import { errorCode } from './errorCode';
 
 /** Cooperative cross-process lease using an exclusive-create file and
@@ -106,7 +106,7 @@ export class FileLease {
       } catch (recoveryError) {
         if (recoveryError instanceof FileLeaseError) throw recoveryError;
         throw new FileLeaseError(
-          `Forge could not safely recover a stale lease: ${(recoveryError as Error).message}`,
+          `Forge could not safely recover a stale lease: ${errorMessage(recoveryError)}`,
         );
       }
     }
@@ -254,7 +254,7 @@ export class FileLease {
         this.lose('Forge lease was lost; this window has stopped holding it.');
       }
     } catch (err) {
-      this.lose(`Forge lease heartbeat failed: ${(err as Error).message}`);
+      this.lose(`Forge lease heartbeat failed: ${errorMessage(err)}`);
     } finally {
       if (temporary)
         await fs.unlink(temporary).catch((error: unknown) => {

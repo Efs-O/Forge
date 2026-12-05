@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { describeError, withDescribedCause } from '../../src/util/describeError';
+import { describeError, errorMessage, withDescribedCause } from '../../src/util/describeError';
 
 describe('describeError', () => {
   // The reported failure: undici reports every transport fault as this one
@@ -49,6 +49,51 @@ describe('describeError', () => {
 
   it('falls back to the class name when the message is empty', () => {
     expect(describeError(new TypeError(''))).toBe('TypeError');
+  });
+});
+
+describe('errorMessage', () => {
+  // The contract that lets a sweep replace `(x as Error).message` everywhere:
+  // for an Error the text is byte-identical — no cause chain, no error code.
+  it('returns an Error message unchanged, with its code left out', () => {
+    const error = Object.assign(new Error('read ECONNRESET'), { code: 'ECONNRESET' });
+    expect(errorMessage(error)).toBe('read ECONNRESET');
+  });
+
+  // describeError answers 'TypeError' for this value; errorMessage answers what
+  // the cast answered, so a caller that built `${msg}` keeps its shape.
+  it('returns an empty message as an empty string', () => {
+    expect(errorMessage(new TypeError(''))).toBe('');
+  });
+
+  // Every non-Error read as `undefined` before (and threw for null and
+  // undefined); this is the one behaviour the sweep changes.
+  it('stringifies a thrown string', () => {
+    expect(errorMessage('disk full')).toBe('disk full');
+  });
+
+  it('stringifies a thrown number', () => {
+    expect(errorMessage(42)).toBe('42');
+  });
+
+  it('stringifies null and undefined instead of reading .message off them', () => {
+    expect(errorMessage(null)).toBe('null');
+    expect(errorMessage(undefined)).toBe('undefined');
+  });
+
+  it('stringifies a plain object', () => {
+    expect(errorMessage({ status: 500 })).toBe('[object Object]');
+  });
+
+  it('uses a custom toString, which is what String() does', () => {
+    expect(errorMessage({ toString: () => 'quota exceeded' })).toBe('quota exceeded');
+  });
+
+  // Documented limit: an object with no toString at all cannot be stringified,
+  // and String() throws for it. describeError's non-Error branch has the same
+  // limit, so no caller is worse off than it is today.
+  it('throws for an object with no prototype to fall back on', () => {
+    expect(() => errorMessage(Object.create(null))).toThrow(TypeError);
   });
 });
 
