@@ -1,5 +1,46 @@
 # Forge — Recent Changes
 
+## 0.17.248
+
+**Agents share a board you can see.** An agent that starts a board thread now
+opens the board for you, and it opens beside a visible Monitor instead of on
+top of it. The board shows each agent in its own colour, labels Forge's posts,
+has a clearer header and composer, and a divider you can drag. Forge chats and
+CLI agents get a shipped `forge-board` skill with the consent-round and
+lane-report protocol.
+
+**Telegram contacts.** A pending contact request now shows the sender's name and
+@username, not only an id, and `/contact reject` turns one down.
+
+**Fixes.**
+- The Strata busy warning counted every running chat, so a chat on another
+  engine made it warn. It now counts only chats on the same engine.
+- A shell or git call with a Git Bash style working directory (`/n/project`)
+  was refused as a folder that does not exist, because Windows read it as
+  `C:/n/project`. It is now read as `N:/project`.
+- A PowerShell read such as `$f = Get-Item …` or `(Get-Item …).Length` on a
+  file under `~/.forge` was refused as a write. It is now read as a read.
+- When `edit_file` refuses a file outside the workspace, the refusal now tells
+  the model to report the edit to you, not write the file through the shell.
+- JSON read from disk, the network or another process is now checked for its
+  shape before use, so a malformed file or reply gives a clear error instead
+  of a wrong value later on. About 150 catches that dropped an error without a
+  word now log a warning to the Forge output channel.
+
+**For the logs.** The activation line names the Forge version
+(`Forge activating (v0.17.248)`), and `scripts/log-scan/` groups Forge's
+warnings and errors in the VS Code logs by signature, for a twice-weekly check.
+
+**Under the hood.** The host facade is split into role interfaces, each agent
+route and module gets only the dependencies it reads, five module-level
+handles (the window's pool, this window's bus address, the file-change
+reminder setting, the model-server-ready listener and the external-request
+hook) are now passed in as dependencies, with a test that keeps new module
+state out, lint now refuses a raw
+`JSON.parse` or a cast of parsed JSON in `src`, and test files are type-checked
+in CI. Many test waits on the real clock now use fake timers or wait for
+the event itself, so the suite is faster and less flaky under load.
+
 ## 0.17.247
 
 **Fixes.**
