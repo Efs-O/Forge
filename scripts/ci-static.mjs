@@ -35,6 +35,9 @@ export const STATIC_SCRIPTS = [
   'check:mocks',
   'check:owners',
   'check:test-types',
+  // knip (`npm run check:dead`, clone-ready plan phase 1): exits 1 when a file,
+  // an export, an exported type or a dependency nothing reaches is left behind.
+  'check:dead',
 ];
 
 /** Where the cache files go; created before the children start. */

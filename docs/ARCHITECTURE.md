@@ -147,7 +147,8 @@ A push needs a green run recorded for the exact tree (`scripts/record-ci-pass.mj
 | No import cycles; the direction rules above | `npm run check:cycles` (`scripts/check-cycles.mjs`) |
 | Every `vi.mock` / `vi.importActual` path in `test/` resolves to a file | `npm run check:mocks` (`scripts/check-mocks.mjs`) |
 | Every `src/` path named in `docs/OWNERS.md` exists | `npm run check:owners` (`scripts/check-owners.mjs`) |
-| The static checks above run side by side; type-check and lint are cached, the three `check:` scripts are not | `scripts/ci-static.mjs` |
+| No file, export, exported type or dependency that nothing reaches is left behind | `npm run check:dead` (`knip.jsonc`) |
+| The static checks above run side by side; type-check and lint are cached, the `check:` scripts are not | `scripts/ci-static.mjs` |
 | All tests pass, with coverage floors of 80% statements, 83% lines, 79% functions, 74% branches | `npm run test:coverage` (`vitest.config.mts`) |
 | The bundle builds (`--all`, unminified; the release build is `npm run package`), loads, exports `activate` / `deactivate` and resolves its shipped dependencies | `npm run build`, `npm run check:bundle` (`scripts/bundle-load-check.js`) |
 | This file's layer list matches the rules, and every path and script it names exists | `test/unit/ArchitectureDoc.test.ts` |

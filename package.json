@@ -573,6 +573,7 @@
     "check:cycles": "node scripts/check-cycles.mjs",
     "check:mocks": "node scripts/check-mocks.mjs",
     "check:owners": "node scripts/check-owners.mjs",
+    "check:dead": "knip --no-progress",
     "check:changed": "node scripts/check-changed.mjs",
     "check:comment-diet": "node scripts/comment-diet-check.mjs",
     "comment:report": "node scripts/comment-report.mjs",
