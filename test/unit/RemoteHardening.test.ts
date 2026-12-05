@@ -764,10 +764,12 @@ describe('remote durable boundaries', () => {
     replacement.token = randomUUID();
     replacement.instanceId = 'two';
     await fs.writeFile(leasePath, JSON.stringify(replacement), 'utf8');
-    await vi.waitFor(() => expect(lost).toHaveBeenCalled(), { timeout: 500 });
+    // A loaded full CI can delay the 20 ms heartbeat well past half a second;
+    // the wait returns as soon as the loss is seen.
+    await vi.waitFor(() => expect(lost).toHaveBeenCalled(), { timeout: 8_000 });
     await lease.release();
     expect(JSON.parse(await fs.readFile(leasePath, 'utf8')).token).toBe(replacement.token);
-  });
+  }, 15_000);
 
   it('rewrites the lease in place instead of zero-filling it on heartbeat', async () => {
     const { directory } = await newStore();

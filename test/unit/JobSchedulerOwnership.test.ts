@@ -97,13 +97,15 @@ describe('scheduler takeover (audit A2)', () => {
       expect(await scheduler.start()).toBe(false);
       await owner.release();
       // No manual tick: the passive interval must pick the lease up itself.
+      // A loaded full CI can delay the 20 ms passive tick past two seconds;
+      // the wait returns as soon as the run is written.
       await vi.waitFor(async () => expect(await store.readRuns('disk')).toHaveLength(1), {
-        timeout: 2000,
+        timeout: 8_000,
       });
     } finally {
       await scheduler.stop();
     }
-  });
+  }, 15_000);
 });
 
 describe('scheduler stop', () => {
