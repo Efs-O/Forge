@@ -9,6 +9,7 @@ import {
 import { protectProcessTree, beginTreeStop, finishStoppedTree } from '../util/windowsJobKeeper';
 import { getLogger } from '../util/logger';
 import { describeError } from '../util/describeError';
+import { errorCode } from '../util/errorCode';
 
 const log = getLogger();
 
@@ -147,7 +148,7 @@ export function signalWindowsTree(
       proc.kill();
     } catch (error) {
       // Already gone; taskkill's failure was "process not found".
-      if ((error as NodeJS.ErrnoException).code !== 'ESRCH') {
+      if (errorCode(error) !== 'ESRCH') {
         log.warn(`[cliProcess] fallback kill of pid ${pid} failed: ${describeError(error)}`);
       }
     }
@@ -191,7 +192,7 @@ export function terminateProcessTree(proc: ChildProcess): Promise<void> {
           } catch (error) {
             // Not a group leader, or the group is already gone — fall through to
             // signalling the direct child. Anything else is worth one line.
-            if ((error as NodeJS.ErrnoException).code !== 'ESRCH') {
+            if (errorCode(error) !== 'ESRCH') {
               log.warn(`[cliProcess] group kill -${pid} ${sig} failed: ${describeError(error)}`);
             }
           }

@@ -67,7 +67,7 @@
   },
   "src/agentMesh/board/agentBoardStore.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 3
+      "count": 1
     }
   },
   "src/agentMesh/bridge/AgentBridgeServer.ts": {
@@ -131,12 +131,7 @@
       "count": 6
     },
     "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 3
-    }
-  },
-  "src/agentMesh/bus/agentBus.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 6
+      "count": 1
     }
   },
   "src/agentMesh/bus/agentInbox.ts": {
@@ -146,22 +141,22 @@
   },
   "src/agentMesh/bus/agentMcpRegistration.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 3
+      "count": 1
     }
   },
   "src/agentMesh/bus/agentNoteGit.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 2
+      "count": 1
     }
   },
   "src/agentMesh/bus/agentNoteRemoval.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 4
+      "count": 3
     }
   },
   "src/agentMesh/bus/agentSkillInstall.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 4
+      "count": 2
     }
   },
   "src/agentMesh/bus/busStatusView.ts": {
@@ -169,24 +164,14 @@
       "count": 1
     }
   },
-  "src/agentMesh/bus/claudePeer.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 2
-    }
-  },
   "src/agentMesh/bus/peerHttp.ts": {
     "max-lines-per-function": {
       "count": 2
     }
   },
-  "src/agentMesh/bus/windowEndpoints.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 4
-    }
-  },
   "src/agentMesh/links/agentReplyBatch.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 3
+      "count": 2
     },
     "max-lines-per-function": {
       "count": 1
@@ -234,14 +219,9 @@
       "count": 1
     }
   },
-  "src/agentMesh/links/pendingAgentReplies.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 2
-    }
-  },
   "src/agentMesh/links/replyCohorts.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 3
+      "count": 1
     }
   },
   "src/agentMesh/links/selectedAgentAsk.ts": {
@@ -270,15 +250,7 @@
       "count": 2
     }
   },
-  "src/agentMesh/state/lock.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 3
-    }
-  },
   "src/agentMesh/state/verdictArtifact.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 2
-    },
     "complexity": {
       "count": 1
     }
@@ -617,11 +589,6 @@
     },
     "complexity": {
       "count": 1
-    }
-  },
-  "src/cliAgents/cliProcess.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 2
     }
   },
   "src/cliAgents/codexTurnText.ts": {

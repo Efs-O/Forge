@@ -18,6 +18,7 @@ import { deliverAgentReply, type AskAgentRuntime } from './askAgentService';
 import type { PendingAgentReply, PendingAgentReplies } from './pendingAgentReplies';
 import { withBackgroundJobPendingNotice } from './pendingAgentReplies';
 import type { ReplyCohort, ReplyCohortMember, ReplyCohorts } from './replyCohorts';
+import { errorCode } from '../../util/errorCode';
 
 const log = getLogger();
 
@@ -121,7 +122,7 @@ function messageOf(error: unknown): string {
 }
 
 function isMissingRecord(error: unknown): boolean {
-  return (error as NodeJS.ErrnoException)?.code === 'ENOENT';
+  return errorCode(error) === 'ENOENT';
 }
 
 export interface AgentReplyBatchDeps {

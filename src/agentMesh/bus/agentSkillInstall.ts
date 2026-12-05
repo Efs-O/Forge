@@ -4,6 +4,7 @@ import * as path from 'path';
 import { createHash } from 'crypto';
 import { z } from 'zod';
 import { parseJson } from '../../util/jsonInput';
+import { errorCode } from '../../util/errorCode';
 
 /**
  * The `resources/skills/` folders that also go to the CLI agents. This is the
@@ -163,7 +164,7 @@ function readMarker(
   try {
     raw = fs.readFileSync(path.join(targetFolder, SKILL_MARKER_FILE), 'utf8');
   } catch (error) {
-    const code = (error as NodeJS.ErrnoException).code;
+    const code = errorCode(error);
     if (code === 'ENOENT' || code === 'ENOTDIR')
       return { owned: false, reason: `not Forge's: no ${SKILL_MARKER_FILE} marker` };
     return { owned: false, reason: `not Forge's: ${SKILL_MARKER_FILE} could not be read` };
@@ -232,7 +233,7 @@ function installOne(
     try {
       fs.lstatSync(target);
     } catch (error) {
-      const code = (error as NodeJS.ErrnoException).code;
+      const code = errorCode(error);
       if (code !== 'ENOENT' && code !== 'ENOTDIR') throw error;
       exists = false;
     }

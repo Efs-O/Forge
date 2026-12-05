@@ -11,6 +11,7 @@ import { canonicalPath } from '../../tools/gitDiscovery';
 import { parseJson } from '../../util/jsonInput';
 import { getLogger } from '../../util/logger';
 import { describeError } from '../../util/describeError';
+import { errorCode } from '../../util/errorCode';
 
 const log = getLogger();
 
@@ -116,7 +117,7 @@ export class AgentBoardStore {
     try {
       stat = fs.statSync(this.logPath);
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+      if (errorCode(error) === 'ENOENT') {
         caches.delete(this.logPath);
         return [];
       }
@@ -137,7 +138,7 @@ export class AgentBoardStore {
     try {
       return fs.statSync(this.logPath).size;
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return 0;
+      if (errorCode(error) === 'ENOENT') return 0;
       throw error;
     }
   }

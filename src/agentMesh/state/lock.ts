@@ -4,6 +4,7 @@ import { z } from 'zod';
 import type { HostId, HostLivenessDeps } from './hostIdentity';
 import { isHostAlive } from './hostIdentity';
 import { parseJson } from '../../util/jsonInput';
+import { errorCode } from '../../util/errorCode';
 
 /**
  * The M1 interprocess lock, shared by every durable bus artifact that does a
@@ -78,7 +79,7 @@ function tryPublish(lockPath: string, holder: HostId): boolean {
     fs.linkSync(tmp, lockPath);
     return true;
   } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === 'EEXIST' || isTransient(err)) return false;
+    if (errorCode(err) === 'EEXIST' || isTransient(err)) return false;
     throw err;
   } finally {
     unlinkQuiet(tmp);
@@ -109,7 +110,7 @@ export function reclaim(lockPath: string, seen: string): void {
       } catch (err) {
         // A live publisher won the path during recovery; leave its lock intact and retry.
         // The narrow three-process race can orphan the moved lock, but throwing here loses the RMW.
-        if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
+        if (errorCode(err) !== 'EEXIST') throw err;
       }
     }
   } finally {
@@ -134,7 +135,7 @@ function inspect(lockPath: string): { raw: string; ageMs: number } | undefined {
 }
 
 function isTransient(err: unknown): boolean {
-  const code = (err as NodeJS.ErrnoException).code;
+  const code = errorCode(err);
   return (
     code === 'ENOENT' || (process.platform === 'win32' && (code === 'EPERM' || code === 'EBUSY'))
   );

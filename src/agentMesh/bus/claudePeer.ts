@@ -5,6 +5,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { z } from 'zod';
 import { parseJson, parseJsonValue } from '../../util/jsonInput';
+import { errorCode } from '../../util/errorCode';
 
 /**
  * Reaching a running Claude Code session through its own peer pipe
@@ -68,7 +69,7 @@ function pidAlive(pid: number): boolean {
     return true;
   } catch (err) {
     // EPERM: the process exists but belongs to someone else.
-    return (err as NodeJS.ErrnoException).code === 'EPERM';
+    return errorCode(err) === 'EPERM';
   }
 }
 
@@ -164,7 +165,7 @@ function readPeerToken(dir: string, session: ClaudeSession, pipe: string): strin
     raw = fs.readFileSync(file, 'utf8');
   } catch (err) {
     throw new Error(
-      `\`${session.name}\` publishes no message key (${(err as NodeJS.ErrnoException).code ?? 'unreadable'}). ` +
+      `\`${session.name}\` publishes no message key (${errorCode(err) ?? 'unreadable'}). ` +
         'Its Claude Code may be too old or too new for Forge.',
     );
   }

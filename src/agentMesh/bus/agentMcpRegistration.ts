@@ -10,6 +10,7 @@ import { resolveCliExecutable } from '../../cliAgents/resolveCliExecutable';
 import { writeFileAtomicSync } from '../../util/atomicWrite';
 import { parseJson } from '../../util/jsonInput';
 import { describeError } from '../../util/describeError';
+import { errorCode } from '../../util/errorCode';
 
 const execFileAsync = promisify(childProcess.execFile);
 const SERVER_NAME = 'forge-mesh';
@@ -47,7 +48,7 @@ function readMarker(file: string, log: (message: string) => void): Registration[
   try {
     raw = fs.readFileSync(file, 'utf8');
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+    if (errorCode(error) !== 'ENOENT') {
       log(`could not read ${file}: ${describeError(error)}; treated as no registrations`);
     }
     return [];
@@ -228,7 +229,7 @@ async function reconcileCodex(
   try {
     config = fs.readFileSync(entry.configPath, 'utf8');
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+    if (errorCode(error) !== 'ENOENT') throw error;
   }
   const present = codexEntryPresent(config);
   const matches = Boolean(

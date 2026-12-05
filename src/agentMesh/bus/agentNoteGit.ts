@@ -3,6 +3,7 @@ import { execFileSync } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
 import { writeFileAtomicSync } from '../../util/atomicWrite';
+import { errorCode } from '../../util/errorCode';
 
 /** Every git query gets this timeout: the note is written while the extension
  *  host activates, and a `git` that hangs must not hang the window with it. */
@@ -195,7 +196,7 @@ function readExcludeFile(file: string): string | undefined {
   try {
     return fs.readFileSync(file, 'utf8');
   } catch (error) {
-    const code = (error as NodeJS.ErrnoException).code;
+    const code = errorCode(error);
     if (code === 'ENOENT' || code === 'ENOTDIR') return undefined;
     throw error;
   }

@@ -6,6 +6,7 @@ import { writeFileAtomicSync } from '../../util/atomicWrite';
 import { parseJsonValue } from '../../util/jsonInput';
 import type { AgentSenderMetadata } from './chatAgentLinks';
 import { agentSenderMetadataSchema } from './chatAgentLinks';
+import { errorCode } from '../../util/errorCode';
 
 export const PENDING_AGENT_REPLY_TTL_MS = 24 * 60 * 60_000;
 
@@ -166,7 +167,7 @@ export class PendingAgentReplies {
     try {
       names = fs.readdirSync(this.directory).filter((name) => name.endsWith('.json'));
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return [];
+      if (errorCode(error) === 'ENOENT') return [];
       throw error;
     }
     return names.map((name) => {
@@ -208,7 +209,7 @@ export class PendingAgentReplies {
     try {
       fs.unlinkSync(file);
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+      if (errorCode(error) !== 'ENOENT') throw error;
     }
   }
 }

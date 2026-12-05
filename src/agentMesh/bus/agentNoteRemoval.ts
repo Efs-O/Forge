@@ -14,6 +14,7 @@ import { SKILL_MARKER_FILE } from './agentSkillInstall';
 import { writeFileAtomicSync, type AtomicWriteOptions } from '../../util/atomicWrite';
 import { describeError } from '../../util/describeError';
 import { parseJson } from '../../util/jsonInput';
+import { errorCode } from '../../util/errorCode';
 
 /** One recorded file: where it is, whether Forge created it, and — when Forge
  *  made git ignore it — the exclude line to take back out with it. */
@@ -209,7 +210,7 @@ export function removeNoteFromFile(filePath: string, created: boolean): NoteRemo
     writeFileAtomicSync(filePath, removal.content);
     return { path: filePath, status: 'removed' };
   } catch (error) {
-    const code = (error as NodeJS.ErrnoException).code;
+    const code = errorCode(error);
     if (code === 'ENOENT' || code === 'ENOTDIR') return { path: filePath, status: 'none' };
     return { path: filePath, status: 'error', reason: (error as Error).message };
   }

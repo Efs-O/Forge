@@ -5,6 +5,7 @@ import { readEvents, EXCHANGES_LOG_NAME, type ExchangeEvent } from './exchangeLo
 import { writeFileAtomicSync } from '../../util/atomicWrite';
 import { getLogger } from '../../util/logger';
 import { describeError } from '../../util/describeError';
+import { errorCode } from '../../util/errorCode';
 
 const log = getLogger();
 
@@ -115,7 +116,7 @@ export function pruneStaleVerdicts(root: string, now: number = Date.now()): numb
     names = fs.readdirSync(dir);
   } catch (error) {
     // No folder yet: nothing to prune.
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+    if (errorCode(error) !== 'ENOENT') {
       log.warn(`[verdicts] could not list ${dir}: ${describeError(error)}`);
     }
     return 0;
@@ -131,7 +132,7 @@ export function pruneStaleVerdicts(root: string, now: number = Date.now()): numb
       }
     } catch (error) {
       // Vanished between readdir and stat: another window cleaned it first.
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+      if (errorCode(error) !== 'ENOENT') {
         log.warn(`[verdicts] prune skipped ${full}: ${describeError(error)}`);
       }
     }

@@ -5,6 +5,7 @@ import { writeFileAtomicSync } from '../../util/atomicWrite';
 import { getLogger } from '../../util/logger';
 import { describeError } from '../../util/describeError';
 import { parseJson } from '../../util/jsonInput';
+import { errorCode } from '../../util/errorCode';
 
 const log = getLogger();
 
@@ -44,7 +45,7 @@ export function removeWindowEndpoint(root: string, windowId: string, token: stri
     raw = fs.readFileSync(file, 'utf8');
   } catch (error) {
     // Already gone: another window took it, or this one never wrote it.
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return;
+    if (errorCode(error) === 'ENOENT') return;
     throw error;
   }
   const json = parseJson(raw);
@@ -63,7 +64,7 @@ export function processIsAlive(pid: number): boolean {
     process.kill(pid, 0);
     return true;
   } catch (error) {
-    return (error as NodeJS.ErrnoException).code === 'EPERM';
+    return errorCode(error) === 'EPERM';
   }
 }
 
@@ -73,7 +74,7 @@ export function readWindowEndpoint(file: string): WindowEndpoint | undefined {
   try {
     raw = fs.readFileSync(file, 'utf8');
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
+    if (errorCode(error) === 'ENOENT') return undefined;
     log.warn(`[windowEndpoints] could not read ${file}: ${describeError(error)}`);
     return undefined;
   }
@@ -98,7 +99,7 @@ function windowEndpointFiles(root: string): string[] {
       .filter((name) => name.endsWith('.json'))
       .map((name) => path.join(directory, name));
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return [];
+    if (errorCode(error) === 'ENOENT') return [];
     throw error;
   }
 }

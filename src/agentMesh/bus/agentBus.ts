@@ -7,6 +7,7 @@ import { writeFileAtomicSync } from '../../util/atomicWrite';
 import { getLogger } from '../../util/logger';
 import { describeError } from '../../util/describeError';
 import { abortableSleep } from '../../util/abortableSleep';
+import { errorCode } from '../../util/errorCode';
 
 /**
  * The agent-bus files (docs/plans/AGENT_MESSAGING_PLAN.md). Every artifact
@@ -104,7 +105,7 @@ export function removeLegacyAliasFiles(
   try {
     names = fs.readdirSync(ownershipDir);
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+    if (errorCode(error) !== 'ENOENT') {
       const message = `Could not inspect legacy agent ownership files: ${String(error)}`;
       log.error(message);
       showWarning(message);
@@ -115,7 +116,7 @@ export function removeLegacyAliasFiles(
   try {
     rootNames = fs.readdirSync(paths.root);
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+    if (errorCode(error) !== 'ENOENT') {
       const message = `Could not inspect legacy agent ownership files: ${String(error)}`;
       log.error(message);
       showWarning(message);
@@ -138,7 +139,7 @@ export function removeLegacyAliasFiles(
       removed.push(file);
       log.info(`Removed legacy agent ownership file: ${file}`);
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === 'ENOENT') continue;
+      if (errorCode(error) === 'ENOENT') continue;
       failures.push(`${file}: ${String(error)}`);
     }
   }
@@ -167,7 +168,7 @@ function unlinkQuiet(file: string): void {
   try {
     fs.unlinkSync(file);
   } catch (err) {
-    if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
+    if (errorCode(err) !== 'ENOENT') throw err;
   }
 }
 
@@ -224,7 +225,7 @@ export async function waitForReply(
     try {
       return fs.readFileSync(file, 'utf8');
     } catch (err) {
-      if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
+      if (errorCode(err) !== 'ENOENT') throw err;
     }
     const remaining = deadline - Date.now();
     if (signal?.aborted || remaining <= 0) return undefined;
@@ -253,7 +254,7 @@ export function sweepStale(paths: BusPaths, now: number = Date.now()): void {
         if (now - fs.statSync(full).mtimeMs > TTL_MS) unlinkQuiet(full);
       } catch (error) {
         // Gone between readdir and stat: another asker cleaned up first.
-        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+        if (errorCode(error) !== 'ENOENT') {
           log.warn(`[agentBus] stale sweep skipped ${full}: ${describeError(error)}`);
         }
       }

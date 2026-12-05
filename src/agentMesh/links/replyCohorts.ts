@@ -9,6 +9,7 @@ import { pendingSchema, type PendingAgentReply } from './pendingAgentReplies';
 import { acquireLock, releaseLock } from '../state/lock';
 import { getHostIdentity, isHostAlive } from '../state/hostIdentity';
 import { processIsAlive } from '../bus/windowEndpoints';
+import { errorCode } from '../../util/errorCode';
 
 const activeRecoveries = new Set<string>();
 
@@ -146,7 +147,7 @@ export class ReplyCohorts {
     try {
       names = fs.readdirSync(this.directory).filter((name) => name.endsWith('.json'));
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return [];
+      if (errorCode(error) === 'ENOENT') return [];
       throw error;
     }
     return names.map((name) => {
@@ -210,7 +211,7 @@ export class ReplyCohorts {
     try {
       fs.unlinkSync(this.fileFor(cohortId));
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+      if (errorCode(error) !== 'ENOENT') throw error;
     }
   }
 

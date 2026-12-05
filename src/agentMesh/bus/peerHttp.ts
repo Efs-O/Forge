@@ -5,6 +5,7 @@ import * as http from 'http';
 import { z } from 'zod';
 import { parseJson } from '../../util/jsonInput';
 import type { WindowEndpoint } from './windowEndpoints';
+import { errorCode } from '../../util/errorCode';
 
 export type PeerAnswer<T> =
   | { ok: true; status: number; value: T }
@@ -184,7 +185,7 @@ export function peerRequest<S extends z.ZodTypeAny>(
       });
     };
     request.on('error', (error) => {
-      const code = (error as NodeJS.ErrnoException).code;
+      const code = errorCode(error);
       // A refused or unresolved connection never carried the message, so the
       // caller knows for sure nothing was queued. A reset socket is the opposite
       // case: the bytes were out, and only the answer is gone.

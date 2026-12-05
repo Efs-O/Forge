@@ -2,6 +2,7 @@
 
 import type { ChildProcess } from 'node:child_process';
 import type { CliProcessExit } from './cliProcess';
+import { errorCode } from '../util/errorCode';
 
 /** The message both warm sessions report for a child that never started, built
  *  from the OS error code and message plus the executable Forge asked to run.
@@ -9,7 +10,7 @@ import type { CliProcessExit } from './cliProcess';
  *  made a missing CLI look like a stream bug, while the real reason — the
  *  program was never found — was computed and thrown away. */
 export function cliSpawnFailureMessage(label: string, executable: string, error: Error): string {
-  const code = (error as NodeJS.ErrnoException).code;
+  const code = errorCode(error);
   return (
     `Couldn't start ${label}: ` +
     `${code ? `${code} (${error.message})` : error.message}. ` +

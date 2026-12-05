@@ -18,6 +18,7 @@ import {
   type BridgeAdmission,
   type BridgeSend,
 } from './agentBridgeProtocol';
+import { errorCode } from '../../util/errorCode';
 
 export type { BridgeSource, BridgeOwner, BridgeRecord, BridgeOutgoing } from './agentBridgeRecords';
 import {
@@ -59,7 +60,7 @@ export class AgentBridgeStore {
     try {
       raw = fs.readFileSync(this.file(kind, id), 'utf8');
     } catch (e) {
-      if ((e as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
+      if (errorCode(e) === 'ENOENT') return undefined;
       throw e;
     }
     const r = schema.parse(parseJsonValue(raw));
@@ -75,7 +76,7 @@ export class AgentBridgeStore {
         .filter((n) => n.endsWith('.json'))
         .map((n) => BridgeId.parse(n.slice(0, -5)));
     } catch (e) {
-      if ((e as NodeJS.ErrnoException).code === 'ENOENT') return [];
+      if (errorCode(e) === 'ENOENT') return [];
       throw e;
     }
   }
