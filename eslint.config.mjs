@@ -149,19 +149,17 @@ export default tseslint.config(
     },
   },
   // Clone-ready code-shape rules: these five apply to the code a cloner reads
-  // (`src`, `webview-ui/src`) and never to the shared `**/*.{ts,tsx}` block,
-  // because `test/` alone would add 2,925 unsafe casts and 479 functions over
-  // 100 lines, and `npm run lint` would go red on the first clone.
-  // `no-unsafe-type-assertion` and `no-non-null-assertion`: a cast or a `!` is
-  // a claim the checker cannot verify, so a new one is refused.
-  // `max-lines-per-function` 100, `complexity` 20, `max-depth` 4: a body a
-  // reader cannot hold in one screen is where the next split belongs.
-  // The old code is ratcheted, not fixed at once: `eslint-suppressions.json`
-  // holds today's per-file counts, so a file may only get better. Prune per
-  // folder (`npx eslint <folder> --prune-suppressions`), then `npm run
-  // ceiling:sync`; `--suppress-rule` only ever on one new path (a move or a
-  // split), never `--suppress-all`. `test/unit/SuppressionsShrink.test.ts`
-  // refuses a rule total above `test/fixtures/suppressions-ceiling.json`.
+  // (`src`, `webview-ui/src`), never to the shared `**/*.{ts,tsx}` block —
+  // `test/` alone would add 2,925 unsafe casts and 479 long functions.
+  // `no-unsafe-type-assertion` and `no-non-null-assertion`: a cast or a `!` is a
+  // claim the checker cannot verify, so a new one is refused. `max-lines-per-`
+  // function` 100, `complexity` 20, `max-depth` 4: a body a reader cannot hold
+  // in one screen is where the next split belongs. The old code is ratcheted, not
+  // fixed at once: `eslint-suppressions.json` holds today's per-file counts, so a
+  // file may only get better. Prune per folder
+  // (`npx eslint <folder> --prune-suppressions`), then `npm run ceiling:sync`;
+  // `--suppress-rule` only on one new path (a move or a split), never
+  // `--suppress-all`: `test/unit/SuppressionsShrink.test.ts` refuses a rise.
   {
     files: ['src/**/*.{ts,tsx}'],
     rules: {
