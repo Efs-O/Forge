@@ -658,9 +658,6 @@
     "@typescript-eslint/no-non-null-assertion": {
       "count": 3
     },
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    },
     "max-lines-per-function": {
       "count": 1
     }
@@ -2319,11 +2316,6 @@
       "count": 1
     }
   },
-  "src/uninstall.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    }
-  },
   "src/util/DiffUtils.ts": {
     "complexity": {
       "count": 1
@@ -2395,11 +2387,6 @@
       "count": 1
     }
   },
-  "src/vscode/agentMeshNoteSetup.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 4
-    }
-  },
   "src/vscode/agentMessagingSetup.ts": {
     "max-lines-per-function": {
       "count": 1
@@ -2407,21 +2394,6 @@
   },
   "src/vscode/agentRouteDeps.ts": {
     "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/vscode/agentUserNote.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    }
-  },
-  "src/vscode/commandHelpers.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 4
-    }
-  },
-  "src/vscode/configBootstrap.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 1
     }
   },
@@ -2496,52 +2468,23 @@
     }
   },
   "src/vscode/nativeCommands.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 11
-    },
     "max-lines-per-function": {
       "count": 1
     }
   },
-  "src/vscode/policyMigrationRecovery.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    }
-  },
   "src/vscode/remoteCommands.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 5
-    },
     "max-lines-per-function": {
       "count": 1
     }
   },
   "src/vscode/remoteRuntimeSetup.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    },
     "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/vscode/secretCommands.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    }
-  },
-  "src/vscode/sidebarCommands.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 1
     }
   },
   "src/vscode/tailscalePeers.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 3
-    }
-  },
-  "src/vscode/updateAllAgentNotes.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
     }
   },
   "src/vscode/workspaceBootstrap.ts": {

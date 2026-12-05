@@ -1,6 +1,7 @@
 import * as path from 'path';
 import * as vscode from 'vscode';
 import { loadConfig } from '../config/ConfigLoader';
+import { errorMessage } from '../util/describeError';
 import type { NativeCommandDeps } from './commandDeps';
 import { runBackendAction } from './commandHelpers';
 import { restartBackend, startBackend } from '../backend/restartBackend';
@@ -37,7 +38,7 @@ async function reportPolicyLock(
   } catch (err) {
     // Say which step failed. Blaming the lock that just worked would be the wrong
     // report for a follow-up unlock that did not.
-    void vscode.window.showErrorMessage(`Forge: ${label} failed — ${(err as Error).message}`);
+    void vscode.window.showErrorMessage(`Forge: ${label} failed — ${errorMessage(err)}`);
   }
 }
 
@@ -87,7 +88,7 @@ export function registerNativeCommands(
         deps.statusBar.setReady(modelName);
         void vscode.window.showInformationMessage('Forge: backend restarted');
       } catch (err) {
-        const message = (err as Error).message;
+        const message = errorMessage(err);
         deps.statusBar.setError(message);
         void vscode.window.showErrorMessage(`Forge: ${message}`);
       }
@@ -113,7 +114,7 @@ export function registerNativeCommands(
         await reportPolicyLock(report, 'Unlock it again', 'forge.unlockPolicy');
       } catch (err) {
         void vscode.window.showErrorMessage(
-          `Forge: could not lock policy.yaml — ${(err as Error).message}`,
+          `Forge: could not lock policy.yaml — ${errorMessage(err)}`,
         );
       }
     }),
@@ -123,7 +124,7 @@ export function registerNativeCommands(
         await reportPolicyLock(report, 'Lock it again', 'forge.lockPolicy');
       } catch (err) {
         void vscode.window.showErrorMessage(
-          `Forge: could not unlock policy.yaml — ${(err as Error).message}`,
+          `Forge: could not unlock policy.yaml — ${errorMessage(err)}`,
         );
       }
     }),
@@ -133,7 +134,7 @@ export function registerNativeCommands(
         deps.setConfig(config);
         void vscode.window.showInformationMessage('Forge: config is valid');
       } catch (err) {
-        void vscode.window.showErrorMessage((err as Error).message);
+        void vscode.window.showErrorMessage(errorMessage(err));
       }
     }),
     vscode.commands.registerCommand('forge.pickModel', async () => {
@@ -196,7 +197,7 @@ export function registerNativeCommands(
         deps.statusBar.setReady(selectedId);
         void vscode.window.showInformationMessage(`Forge: switched to ${selectedId}`);
       } catch (err) {
-        const message = (err as Error).message;
+        const message = errorMessage(err);
         deps.statusBar.setError(message);
         void vscode.window.showErrorMessage(`Forge: ${message}`);
       }
@@ -224,7 +225,7 @@ export function registerNativeCommands(
         deps.setConfig(next);
         void vscode.window.showInformationMessage('Forge: models added successfully.');
       } catch (err) {
-        void vscode.window.showErrorMessage(`Forge: ${(err as Error).message}`);
+        void vscode.window.showErrorMessage(`Forge: ${errorMessage(err)}`);
       }
     }),
     vscode.commands.registerCommand('forge.compactConfig', () => {
@@ -243,9 +244,7 @@ export function registerNativeCommands(
           `Forge: compacted config.yaml into ${result.groupCount} group(s) (${result.linesBefore} → ${result.linesAfter} lines). Backup: ${result.backupPath}`,
         );
       } catch (err) {
-        void vscode.window.showErrorMessage(
-          `Forge: compact config failed — ${(err as Error).message}`,
-        );
+        void vscode.window.showErrorMessage(`Forge: compact config failed — ${errorMessage(err)}`);
       }
     }),
     // The healthy-path half of a pair: the failed-load half is registered by
@@ -279,9 +278,7 @@ export function registerNativeCommands(
               : ''),
         );
       } catch (err) {
-        void vscode.window.showErrorMessage(
-          `Forge: policy split failed — ${(err as Error).message}`,
-        );
+        void vscode.window.showErrorMessage(`Forge: policy split failed — ${errorMessage(err)}`);
       }
     }),
     vscode.commands.registerCommand('forge.clearChat', () => {
@@ -296,7 +293,7 @@ export function registerNativeCommands(
           `Forge: ${model} ${wasLoaded ? 'unloaded' : 'was not loaded'}`,
         );
       } catch (err) {
-        void vscode.window.showErrorMessage(`Forge: ${(err as Error).message}`);
+        void vscode.window.showErrorMessage(`Forge: ${errorMessage(err)}`);
       }
     }),
     vscode.commands.registerCommand('forge.unloadAllModels', async () => {
@@ -306,7 +303,7 @@ export function registerNativeCommands(
         deps.statusBar.setStopped(modelName);
         void vscode.window.showInformationMessage('Forge: all models unloaded');
       } catch (err) {
-        const message = (err as Error).message;
+        const message = errorMessage(err);
         deps.statusBar.setError(message);
         void vscode.window.showErrorMessage(`Forge: ${message}`);
       }

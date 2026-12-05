@@ -5,6 +5,7 @@ import type { ForgeConfig } from '../config/types';
 import type { RemoteRuntime } from '../remote/RemoteRuntime';
 import { TELEGRAM_BOT_TOKEN_SECRET } from '../remote/TelegramChannel';
 import { newRelaySecret, RELAY_SLEEP_SECRET } from '../remote/RelaySleepServer';
+import { errorMessage } from '../util/describeError';
 
 export function registerRemoteCommands(
   context: vscode.ExtensionContext,
@@ -70,9 +71,7 @@ export function registerRemoteCommands(
         ];
         void vscode.window.showInformationMessage(lines.join('\n'), { modal: true });
       } catch (err) {
-        void vscode.window.showErrorMessage(
-          `Forge remote validation failed: ${(err as Error).message}`,
-        );
+        void vscode.window.showErrorMessage(`Forge remote validation failed: ${errorMessage(err)}`);
       }
     }),
     vscode.commands.registerCommand('forge.remote.pairTelegram', async () => {
@@ -84,7 +83,7 @@ export function registerRemoteCommands(
           { modal: true },
         );
       } catch (err) {
-        void vscode.window.showErrorMessage((err as Error).message);
+        void vscode.window.showErrorMessage(errorMessage(err));
       }
     }),
     vscode.commands.registerCommand('forge.remote.unpairTelegram', async () => {
@@ -109,7 +108,7 @@ export function registerRemoteCommands(
         void vscode.window.showInformationMessage('Forge: Telegram TOTP disabled locally.');
       } catch (err) {
         void vscode.window.showErrorMessage(
-          `Forge remote TOTP disable failed: ${(err as Error).message}`,
+          `Forge remote TOTP disable failed: ${errorMessage(err)}`,
         );
       }
     }),
@@ -161,7 +160,7 @@ export function registerRemoteCommands(
         );
       } catch (err) {
         void vscode.window.showErrorMessage(
-          `Forge remote timeout update failed: ${(err as Error).message}`,
+          `Forge remote timeout update failed: ${errorMessage(err)}`,
         );
       }
     }),
@@ -198,7 +197,7 @@ async function enrollTotp(
     );
   } catch (err) {
     void vscode.window.showErrorMessage(
-      `Forge remote TOTP enrollment failed: ${(err as Error).message}`,
+      `Forge remote TOTP enrollment failed: ${errorMessage(err)}`,
     );
   } finally {
     // The QR code and secret must not stay on screen after a wrong code (U20-04).

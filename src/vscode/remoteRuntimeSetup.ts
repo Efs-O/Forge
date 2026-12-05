@@ -1,5 +1,6 @@
 import * as path from 'path';
 import * as vscode from 'vscode';
+import { errorMessage } from '../util/describeError';
 import { executeWindowReloadCommand } from './windowReload';
 import type { ForgeConfig } from '../config/types';
 import { loadConfig } from '../config/ConfigLoader';
@@ -316,7 +317,7 @@ export async function setupRemoteRuntime(
     }
   };
   await remoteRuntime.applyConfig(deps.getConfig()).catch((err) => {
-    const message = (err as Error).message;
+    const message = errorMessage(err);
     log.error(`[remote] start failed: ${message}`);
     void vscode.window.showErrorMessage(`Forge remote failed to start: ${message}`);
   });

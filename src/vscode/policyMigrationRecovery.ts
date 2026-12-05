@@ -5,6 +5,7 @@
  */
 import * as vscode from 'vscode';
 import { runPolicyMigration } from '../config/policyMigration';
+import { errorMessage } from '../util/describeError';
 
 export function registerPolicyMigrationRecovery(configPath: string): vscode.Disposable {
   return vscode.commands.registerCommand('forge.movePolicy', async () => {
@@ -26,7 +27,7 @@ export function registerPolicyMigrationRecovery(configPath: string): vscode.Disp
       if (picked === 'Reload now')
         await vscode.commands.executeCommand('workbench.action.reloadWindow');
     } catch (err) {
-      void vscode.window.showErrorMessage(`Forge: ${(err as Error).message}`);
+      void vscode.window.showErrorMessage(`Forge: ${errorMessage(err)}`);
     }
   });
 }

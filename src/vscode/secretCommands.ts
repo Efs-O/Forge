@@ -3,6 +3,7 @@ import { updateForgeKeyFile } from '../config/ConfigWriter';
 import type { ForgeWriteOptions } from '../config/ConfigWriter';
 import type { ForgeConfig } from '../config/types';
 import { secretKeyNameFor } from '../tools/searchTool';
+import { errorMessage } from '../util/describeError';
 
 /** Add `search:` in its current owner file; preserve existing blocks and validate the config/policy pair. */
 export function addSearchBlock(
@@ -51,7 +52,7 @@ export function registerSecretCommands(
           // No block, so no point storing a key nothing names: stop here rather
           // than ask the user for a key that would never be read.
           void vscode.window.showErrorMessage(
-            `Forge: could not add the search block: ${(err as Error).message}`,
+            `Forge: could not add the search block: ${errorMessage(err)}`,
           );
           return;
         }

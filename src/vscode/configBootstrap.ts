@@ -2,6 +2,7 @@ import * as path from 'path';
 import * as vscode from 'vscode';
 import type { ForgeConfig } from '../config/types';
 import { loadConfig, findConfigPath, resolveExplicitConfigPath } from '../config/ConfigLoader';
+import { errorMessage } from '../util/describeError';
 import { getLogger } from '../util/logger';
 import { noticeStaleBuildOnConfigFailure } from './staleBuild';
 import { registerPolicyMigrationRecovery } from './policyMigrationRecovery';
@@ -57,7 +58,7 @@ export function bootstrapConfig(
   try {
     config = loadConfig(path.dirname(configPath));
   } catch (err) {
-    const msg = (err as Error).message;
+    const msg = errorMessage(err);
     log.error(msg);
     // A config that the installed build would accept can still fail here: this
     // window may be running last night's rules because it was never reloaded

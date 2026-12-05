@@ -6,6 +6,7 @@ import { HistoryArchive } from './sidebar/conversation/HistoryArchive';
 import { watchWorkspaceFolders } from './sidebar/workspaceInfo';
 import { buildStatusBarTurnEvents } from './sidebar/statusBarTurnEvents';
 import { disposeServerChannel } from './backend/DirectBackend';
+import { errorMessage } from './util/describeError';
 import { wireTailnetServices, type TailnetServicesWiring } from './vscode/tailnetServicesSetup';
 import { activateAgentBridge } from './vscode/agentBridgeActivation';
 import { RemoteMediaJobs } from './media/remoteMediaJobs';
@@ -138,7 +139,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     templateEngine = new TemplateEngine(builtinDir, userDirs);
   } catch (err) {
     log.warn(
-      `[TemplateEngine] init failed; prompt-based turns will report the setup error: ${(err as Error).message}`,
+      `[TemplateEngine] init failed; prompt-based turns will report the setup error: ${errorMessage(err)}`,
     );
   }
 

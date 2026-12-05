@@ -28,6 +28,7 @@ import {
 import { discoverWorkspaceRepositoryRoots } from '../llm/ForgeInstructionsLoader';
 import type { ForgeConfig } from '../config/types';
 import { writeFileAtomicSync } from '../util/atomicWrite';
+import { errorMessage } from '../util/describeError';
 import { errorCode } from '../util/errorCode';
 
 /** Install the marked workspace note on activation or command; remove it when the mesh is disabled. */
@@ -136,7 +137,7 @@ function readInstructionFile(filePath: string): {
   } catch (err) {
     const code = errorCode(err);
     if (code === 'ENOENT' || code === 'ENOTDIR') return { absent: true };
-    return { error: `${code ?? 'read failed'}: ${(err as Error).message}` };
+    return { error: `${code ?? 'read failed'}: ${errorMessage(err)}` };
   }
 }
 
@@ -152,7 +153,7 @@ export function installIntoOneFile(filePath: string, note: string): AgentMeshNot
   try {
     writeFileAtomicSync(filePath, applied.content);
   } catch (err) {
-    return { path: filePath, status: 'error', reason: `write failed: ${(err as Error).message}` };
+    return { path: filePath, status: 'error', reason: `write failed: ${errorMessage(err)}` };
   }
   return { path: filePath, status: applied.status };
 }
@@ -190,7 +191,7 @@ function writeAgentNoteImportFile(filePath: string): AgentMeshNoteFileResult {
   try {
     writeFileAtomicSync(filePath, AGENTS_MD_IMPORT_FILE_CONTENT);
   } catch (err) {
-    return { path: filePath, status: 'error', reason: `write failed: ${(err as Error).message}` };
+    return { path: filePath, status: 'error', reason: `write failed: ${errorMessage(err)}` };
   }
   return { path: filePath, status: 'created' };
 }
@@ -228,7 +229,7 @@ function writeWithExclude(
   try {
     addExcludeLine(exclude);
   } catch (error) {
-    return { path: filePath, status: 'error', reason: `exclude: ${(error as Error).message}` };
+    return { path: filePath, status: 'error', reason: `exclude: ${errorMessage(error)}` };
   }
   return { ...write(), exclude };
 }

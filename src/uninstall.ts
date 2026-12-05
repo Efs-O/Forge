@@ -18,6 +18,7 @@ import {
   reconcileAgentMcpRegistrations,
   type AgentMcpRegistrationDeps,
 } from './agentMesh/bus/agentMcpRegistration';
+import { errorMessage } from './util/describeError';
 
 /** Remove the note from every file the registry under `home` names. Exported so
  *  a test can point it at a temporary home instead of the operator's own. */
@@ -52,7 +53,7 @@ if (require.main === module) {
     })
     .catch((error: unknown) => {
       // eslint-disable-next-line no-console -- A CLI's stdout is its only output.
-      console.error(`agent note uninstall cleanup failed: ${(error as Error).message}`);
+      console.error(`agent note uninstall cleanup failed: ${errorMessage(error)}`);
       process.exitCode = 1;
     });
 }

@@ -4,6 +4,7 @@ import * as path from 'path';
 import * as vscode from 'vscode';
 import { buildAgentMeshNote, type AgentMeshNoteFacts } from '../agentMesh/bus/agentMeshNote';
 import { noteFilesRegistryPath, recordNoteFiles } from '../agentMesh/bus/agentNoteRemoval';
+import { errorMessage } from '../util/describeError';
 import {
   describeSkillInstall,
   installCliSkills,
@@ -70,7 +71,7 @@ function ensureFolder(folder: string): string | undefined {
     fs.mkdirSync(folder, { recursive: true });
     return undefined;
   } catch (err) {
-    return `could not create ${folder}: ${(err as Error).message}`;
+    return `could not create ${folder}: ${errorMessage(err)}`;
   }
 }
 

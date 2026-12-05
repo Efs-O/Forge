@@ -8,6 +8,7 @@
 
 import * as vscode from 'vscode';
 import type { SidebarProvider } from '../sidebar/SidebarProvider';
+import { errorMessage } from '../util/describeError';
 import type { NativeCommandDeps } from './commandDeps';
 import {
   activeFileBlock,
@@ -34,7 +35,7 @@ export async function runBackendAction(
     else deps.statusBar.setReady(modelName);
     void vscode.window.showInformationMessage(success);
   } catch (err) {
-    const message = (err as Error).message;
+    const message = errorMessage(err);
     deps.statusBar.setError(message);
     void vscode.window.showErrorMessage(`Forge: ${message}`);
   }
@@ -128,7 +129,7 @@ export async function draftScratch(deps: NativeCommandDeps, instruction: string)
     );
     await openMarkdownScratch(content.trim() ? content : '# Forge\n\nNo content returned.');
   } catch (err) {
-    const message = (err as Error).message;
+    const message = errorMessage(err);
     deps.statusBar.setError(message);
     void vscode.window.showErrorMessage(`Forge: ${message}`);
   } finally {
@@ -149,7 +150,7 @@ export async function runSelectionPrompt(
   try {
     await deps.sidebar.submitPrompt(`${instruction}\n\n${formatContextBlocks([block])}`);
   } catch (err) {
-    const message = (err as Error).message;
+    const message = errorMessage(err);
     deps.statusBar.setError(message);
     void vscode.window.showErrorMessage(`Forge: ${message}`);
   }
@@ -167,7 +168,7 @@ export async function runDiagnosticPrompt(
   try {
     await deps.sidebar.submitPrompt(prompt);
   } catch (err) {
-    const message = (err as Error).message;
+    const message = errorMessage(err);
     deps.statusBar.setError(message);
     void vscode.window.showErrorMessage(`Forge: ${message}`);
   }

@@ -5,6 +5,7 @@ import type { SidebarProvider } from '../sidebar/SidebarProvider';
 import { ModelManagerPanel } from '../sidebar/modelManager/ModelManagerPanel';
 import { MonitorPanel, type MonitorPanelOptions } from '../monitor/MonitorPanel';
 import type { ControlStats } from '../backend/controlStats';
+import { errorMessage } from '../util/describeError';
 import { logDetachedRejection } from '../util/detachedPromise';
 import { AgentBoardPanel, agentBoardStoreFor } from '../agentMesh/board/AgentBoardPanel';
 import { watchAgentBoardForNewThreads } from '../agentMesh/board/agentBoardAutoOpen';
@@ -25,7 +26,7 @@ async function reportOutcome(run: () => Promise<string>): Promise<void> {
   try {
     void vscode.window.showInformationMessage(await run());
   } catch (err) {
-    void vscode.window.showErrorMessage(`Forge: ${(err as Error).message}`);
+    void vscode.window.showErrorMessage(`Forge: ${errorMessage(err)}`);
   }
 }
 

@@ -10,6 +10,7 @@ import {
   type AgentMeshNoteFacts,
 } from '../agentMesh/bus/agentMeshNote';
 import { noteFilesRegistryPath, readNoteFiles } from '../agentMesh/bus/agentNoteRemoval';
+import { errorMessage } from '../util/describeError';
 import { refreshIntoOneFile } from './agentMeshNoteSetup';
 import { userNoteFiles } from './agentUserNote';
 
@@ -78,7 +79,7 @@ export function updateAllAgentNotes(
       results.push({
         path: record.path,
         status: 'error',
-        reason: `could not read it: ${(error as Error).message}`,
+        reason: `could not read it: ${errorMessage(error)}`,
       });
       continue;
     }
