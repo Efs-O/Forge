@@ -1999,11 +1999,6 @@
       "count": 2
     }
   },
-  "src/tools/browser/browserTools.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "src/tools/browser/seededBrowser.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 3
