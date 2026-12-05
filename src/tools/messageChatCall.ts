@@ -29,16 +29,16 @@ import {
   requestShapeSchema,
   type MessageChatActionFlags,
 } from './messageChatSchema';
+import { listRefusal } from './messageChatToolFormatting';
+import { discoverPeers, type PeerContext } from './messageChatPeers';
 import {
+  createMessageChatActions,
   emitPromptActivity,
   MESSAGE_CHAT_NEW_CHATS_PER_HOUR_DEFAULT,
   type MessageChatActionContext,
   type MessageChatActionSidebar,
   type MessageChatWindow,
-} from './messageChatShared';
-import { listRefusal } from './messageChatToolFormatting';
-import { discoverPeers, type PeerContext } from './messageChatPeers';
-import { createMessageChatActions } from './messageChatActions';
+} from './messageChatActions';
 import type { IBackendPool } from '../backend/poolTypes';
 
 /** What the model sent, once `requestShapeSchema` has checked it. */

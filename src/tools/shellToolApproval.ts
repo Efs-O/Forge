@@ -21,7 +21,7 @@ import type { ToolApprovalMetadata } from './toolContract';
  * what raised this card: a command that both reads a secret file and runs `curl`
  * must not be answerable by a rule for `curl`, or the secret read goes unasked.
  */
-export function shellApprovalKeyFor(classified: ShellClassification): string | undefined {
+function shellApprovalKeyFor(classified: ShellClassification): string | undefined {
   return (
     classified.approvalKey ??
     (classified.networkProgram ? `net:prog:${classified.networkProgram}` : undefined)
