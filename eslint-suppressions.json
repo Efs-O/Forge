@@ -1133,9 +1133,6 @@
     }
   },
   "src/sidebar/AgentLoop.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    },
     "complexity": {
       "count": 1
     },
@@ -1164,11 +1161,6 @@
       "count": 1
     },
     "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/sidebar/SetupMode.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 1
     }
   },
@@ -1206,9 +1198,6 @@
     }
   },
   "src/sidebar/approval/chatRuleApproval.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 3
-    },
     "complexity": {
       "count": 1
     },
@@ -1257,11 +1246,6 @@
   "src/sidebar/compaction/midTurnCompaction.ts": {
     "complexity": {
       "count": 1
-    }
-  },
-  "src/sidebar/conversation/ArchivedSessions.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 2
     }
   },
   "src/sidebar/conversation/ConversationRetentionScheduler.ts": {
@@ -1315,23 +1299,8 @@
       "count": 1
     }
   },
-  "src/sidebar/conversation/sessionSchema.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    }
-  },
   "src/sidebar/conversation/slimPersist.ts": {
     "complexity": {
-      "count": 1
-    }
-  },
-  "src/sidebar/evictionGate.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    }
-  },
-  "src/sidebar/linkAgentPicker.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 1
     }
   },
@@ -1341,16 +1310,6 @@
     },
     "max-lines-per-function": {
       "count": 1
-    }
-  },
-  "src/sidebar/modelManager/editOps.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 3
-    }
-  },
-  "src/sidebar/modelManager/resolvedView.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 4
     }
   },
   "src/sidebar/sendChainExecution.ts": {
@@ -1381,17 +1340,11 @@
     }
   },
   "src/sidebar/toolDispatch/toolCallPreflight.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    },
     "complexity": {
       "count": 1
     }
   },
   "src/sidebar/toolSummary.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    },
     "complexity": {
       "count": 1
     }
@@ -1425,11 +1378,6 @@
       "count": 1
     },
     "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/sidebar/turn/providerQuestionWait.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 1
     }
   },

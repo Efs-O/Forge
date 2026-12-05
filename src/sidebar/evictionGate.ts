@@ -124,9 +124,16 @@ export function remoteEvictionSignals(
  * blocked. A chat with a Keep/Undo still undecided is NOT in this list: an
  * archived chat keeps its checkpoint stack, so there is nothing to warn about.
  */
+/** `Object.keys` answers `string[]`, which cannot index the signals object. This
+ *  guard re-reads the labels record's own key set, so the loop below indexes with
+ *  the type the record already declares. */
+function isBlockerKey(key: string): key is keyof ConversationEvictionSignals {
+  return key in EVICTION_BLOCKER_LABELS;
+}
+
 export function evictionBlockers(signals: ConversationEvictionSignals): string[] {
   const labels: string[] = [];
-  for (const key of Object.keys(EVICTION_BLOCKER_LABELS) as (keyof ConversationEvictionSignals)[]) {
+  for (const key of Object.keys(EVICTION_BLOCKER_LABELS).filter(isBlockerKey)) {
     if (signals[key] !== true && signals[key] !== undefined) continue;
     const label = EVICTION_BLOCKER_LABELS[key];
     if (!labels.includes(label)) labels.push(label);

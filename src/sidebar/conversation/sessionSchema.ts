@@ -23,6 +23,7 @@ import type { ChatMessage } from '../../llm/types';
 import type { DiffHunk } from '../messageBridge';
 import { slimMsgSchema } from './slimPersist';
 import { questionAnswerRecordSchema } from '../../util/questionAnswers';
+import { isJsonObject } from '../../util/jsonInput';
 import type { QuestionAnswerRecord } from '../../util/questionAnswers';
 import { getLogger } from '../../util/logger';
 import type { TitleSource } from '../../chat/conversationTitle';
@@ -110,8 +111,8 @@ const displayNoticeSchema = z.object({
 const log = getLogger();
 
 function questionRecordToolCallId(value: unknown): string {
-  if (typeof value !== 'object' || value === null) return '<missing>';
-  const id = (value as Record<string, unknown>)['toolCallId'];
+  if (!isJsonObject(value)) return '<missing>';
+  const id = value['toolCallId'];
   return typeof id === 'string' && id.length > 0 ? id : '<missing>';
 }
 

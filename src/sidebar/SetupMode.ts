@@ -18,8 +18,13 @@ export const SETUP_AGENT_LABELS: Readonly<Record<SetupAgentName, string>> = {
   copilot: 'GitHub Copilot',
 };
 
-/** The same order as `SETUP_AGENT_LABELS`: claude, then codex, then copilot. */
-const SETUP_AGENT_ORDER = Object.keys(SETUP_AGENT_LABELS) as SetupAgentName[];
+/** The same order as `SETUP_AGENT_LABELS`: claude, then codex, then copilot.
+ *  Written out rather than read back from the labels, because `Object.keys` answers
+ *  `string[]` and every user of it needs a `SetupAgentName`. A name added to
+ *  `CliAgentName` lands here by the compiler: the labels above are a
+ *  `Record<SetupAgentName, string>`, so they refuse to build until it is added, and
+ *  an entry here that is not a real agent name fails to compile too. */
+const SETUP_AGENT_ORDER: readonly SetupAgentName[] = ['claude', 'codex', 'copilot'];
 
 /** The first coding agent CLI on PATH (claude, then codex, then copilot), or
  *  undefined. Runs on every activation; nothing is cached, so an agent

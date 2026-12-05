@@ -11,7 +11,9 @@ import { mergeGroupsIntoModel } from '../../config/ConfigResolver';
 
 // Request-time profile fields `defaults` can supply (ConfigResolver.resolveRequestModel
 // mirrors this set — kept in sync manually since ProfileConfig has no key-list export).
-const DEFAULTS_FIELDS: (keyof ProfileConfig)[] = [
+// Every field is named on both schemas, which is what lets the merge below read and
+// write it by name; `satisfies` refuses an entry that stops being on one of them.
+const DEFAULTS_FIELDS = [
   'system_prompt',
   'system_prompt_mode',
   'sampling',
@@ -20,28 +22,36 @@ const DEFAULTS_FIELDS: (keyof ProfileConfig)[] = [
   'strip_tools',
   'strip_thinking_channels',
   'capabilities',
-];
+] as const satisfies readonly (keyof ProfileConfig & keyof ModelConfig)[];
+
+/** Copy one request-time field from `defaults` into `out` when the merged entry has
+ *  none. Generic over the field so each keeps its own type: the value is written
+ *  through `Object.assign` with a computed key because `out[field] = …` would demand
+ *  it fit every field in the union at once. */
+function fillField<K extends keyof ProfileConfig & keyof ModelConfig>(
+  out: ModelConfig,
+  defaults: ProfileConfig,
+  field: K,
+): void {
+  if (out[field] !== undefined || defaults[field] === undefined) return;
+  Object.assign(out, { [field]: defaults[field] });
+}
 
 /** `raw` with `group`/`groups` merged in, then any still-undefined
  *  request-time field filled from `config.defaults` (lowest precedence). */
 export function resolveModelForDisplay(config: ForgeConfig, raw: ModelConfig): ModelConfig {
-  const groupMerged = mergeGroupsIntoModel(config, raw);
+  const out = { ...mergeGroupsIntoModel(config, raw) };
   const defaults = config.defaults;
-  if (!defaults) return groupMerged;
+  if (!defaults) return out;
 
-  const out = { ...groupMerged } as unknown as Record<string, unknown>;
-  const defaultsRecord = defaults as unknown as Record<string, unknown>;
-  for (const field of DEFAULTS_FIELDS) {
-    if (out[field] === undefined && defaultsRecord[field] !== undefined) {
-      out[field] = defaultsRecord[field];
-    }
-  }
-  return out as unknown as ModelConfig;
+  for (const field of DEFAULTS_FIELDS) fillField(out, defaults, field);
+  return out;
 }
 
 /** Top-level keys explicitly set on the raw config entry (excluding `name`) —
  *  anything in `resolved` but not here came from a group or `defaults`. */
 export function overrideKeysOf(raw: ModelConfig): string[] {
-  const record = raw as unknown as Record<string, unknown>;
-  return Object.keys(record).filter((k) => k !== 'name' && record[k] !== undefined);
+  return Object.entries(raw)
+    .filter(([key, value]) => key !== 'name' && value !== undefined)
+    .map(([key]) => key);
 }

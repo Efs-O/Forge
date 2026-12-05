@@ -16,6 +16,7 @@ import { samePath } from '../../tools/gitDiscovery';
 import { getLogger } from '../../util/logger';
 import { describeError } from '../../util/describeError';
 import { errorCode } from '../../util/errorCode';
+import { isJsonObject } from '../../util/jsonInput';
 
 const log = getLogger();
 
@@ -39,7 +40,7 @@ function setNestedPath(
     else next[head] = value;
     return next;
   }
-  const nested = (obj[head] ?? {}) as Record<string, unknown>;
+  const nested = isJsonObject(obj[head]) ? obj[head] : {};
   return { ...obj, [head]: setNestedPath(nested, rest, value) };
 }
 
@@ -60,11 +61,18 @@ export function editModelField(
       setModelField(doc, modelName, field, value);
       return;
     }
-    const models = (doc.toJS() as { models?: Array<Record<string, unknown>> } | null)?.models ?? [];
+    // `doc.toJS()` answers `any`: this is the YAML file on disk, so the shape is
+    // checked, not assumed. `updateConfigFile` re-validates with Zod before the
+    // write, so a malformed read can still never reach disk.
+    const fileValue: unknown = doc.toJS();
+    const models =
+      isJsonObject(fileValue) && Array.isArray(fileValue['models'])
+        ? fileValue['models'].filter(isJsonObject)
+        : [];
     const current = models.find((m) => m['name'] === modelName);
     if (!current) throw new Error(`Forge: model "${modelName}" not found in config`);
     const [top, ...rest] = parts;
-    const currentTop = (current[top] ?? {}) as Record<string, unknown>;
+    const currentTop = isJsonObject(current[top]) ? current[top] : {};
     const nextTop = setNestedPath(currentTop, rest, value);
     setModelField(doc, modelName, top, Object.keys(nextTop).length > 0 ? nextTop : undefined);
   });

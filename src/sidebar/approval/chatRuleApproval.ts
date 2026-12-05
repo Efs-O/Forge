@@ -170,9 +170,14 @@ export function createChatRuleApproval(options: {
       const { ctx, config } = env(call.conversation?.workFolder ?? options.workspaceRoot);
       const keyInput = keyInputFor(call);
       const keys = approvalKeysFor(keyInput, ctx);
-      const approvalKey = keys.kind === 'keyed' ? approvalKeysText(keys.requirements) : undefined;
       const unattended = unattendedConversations.has(call.conversationId);
-      function answered(answeredBy: 'policy_rule' | 'chat_rule' | 'clanker'): string | undefined {
+      /** Write the gate-ledger row for an answer. The key travels with it only when
+       *  the call had one: an unkeyable call has no key text to record, and a ledger
+       *  row that invented one would read as a key the owner never saw. */
+      function recordAnswer(
+        answeredBy: 'policy_rule' | 'chat_rule' | 'clanker',
+        approvalKey: string | undefined,
+      ): void {
         options.recordAutoGate({
           toolName: call.toolName,
           ...(call.approvalMetadata?.detail ? { detail: call.approvalMetadata.detail } : {}),
@@ -181,7 +186,6 @@ export function createChatRuleApproval(options: {
           ...(approvalKey !== undefined ? { approvalKey } : {}),
           answeredBy,
         });
-        return approvalKey;
       }
       // The owner-only wall is the first result from approvalKeysFor, before any
       // policy or Clanker lookup. Keep that ordering even for a keyless call.
@@ -196,11 +200,14 @@ export function createChatRuleApproval(options: {
         !(call.exitVerdict.flaggedBy === 'secret' && call.reachesOut !== 'none');
       if (keys.kind !== 'keyed') {
         if (clankerMayAnswer) {
-          const key = answered('clanker');
-          return { kind: 'answered', ...(key !== undefined ? { key } : {}) };
+          // An unkeyable call has no key text, so its answer carries none.
+          recordAnswer('clanker', undefined);
+          return { kind: 'answered' };
         }
         return undefined;
       }
+      // Past that return `keys` is keyed, so its joined key text always exists.
+      const approvalKey = approvalKeysText(keys.requirements);
       const policy = approvalPolicyDecision(
         policySession.rulesFor(config?.approvals),
         keys.requirements,
@@ -210,7 +217,8 @@ export function createChatRuleApproval(options: {
         unattendedConversations.jobMeta(call.conversationId)?.jobId,
       );
       if (policy.kind === 'allowed') {
-        return { kind: 'answered', key: answered('policy_rule') as string };
+        recordAnswer('policy_rule', approvalKey);
+        return { kind: 'answered', key: approvalKey };
       }
       if (unattended) {
         const job = unattendedConversations.jobMeta(call.conversationId);
@@ -222,18 +230,20 @@ export function createChatRuleApproval(options: {
               : job
                 ? `approvals.jobs.${job.jobId}.allow`
                 : 'approvals.unattended_bus.allow',
-          key: approvalKeysText(keys.requirements),
+          key: approvalKey,
         };
       }
       if (coveredByChatRules(call.conversation, call.conversationId, keys, ctx, config)) {
-        return { kind: 'answered', key: answered('chat_rule') as string };
+        recordAnswer('chat_rule', approvalKey);
+        return { kind: 'answered', key: approvalKey };
       }
       // Clanker is last and chat-scoped. Deny-list recursive deletes can have a key,
       // so they stay gated here even though an owner chat rule may still answer them.
       const denyList =
         keyInput.approvalGateKind === 'denyList' || keyInput.exitGateKind === 'denyList';
       if (clankerMayAnswer && !denyList) {
-        return { kind: 'answered', key: answered('clanker') as string };
+        recordAnswer('clanker', approvalKey);
+        return { kind: 'answered', key: approvalKey };
       }
       // These validated keys define both the card copy and what its button stores.
       // `approvalKeysFor` makes invalid or wall-reaching keys unkeyable first.

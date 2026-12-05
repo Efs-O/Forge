@@ -391,8 +391,17 @@ export class AgentLoop {
     promptOptions?: UserPromptOptions,
   ): Promise<ForgeTurnOutcome> {
     const convId = conv.id;
-    const postC = (msg: HostToWebview): void =>
-      this.post({ ...msg, conversationId: convId } as HostToWebview);
+    // Stamp every message this turn emits with the chat it belongs to. Widening,
+    // not a new shape: `conversationId` is already a field on most `HostToWebview`
+    // members, and the webview ignores it on the window-wide ones. The annotation
+    // carries that proof; an assertion would have said the same thing with less.
+    const postC = (msg: HostToWebview): void => {
+      const stamped: HostToWebview & { conversationId?: string } = {
+        ...msg,
+        conversationId: convId,
+      };
+      this.post(stamped);
+    };
     if (conv.workFolder) {
       const validation = await validateWorkFolder(conv.workFolder, windowWorkspaceRoot() ?? '');
       if (!validation.ok) {

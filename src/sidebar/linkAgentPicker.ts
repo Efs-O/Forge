@@ -118,6 +118,12 @@ function toItem(
   };
 }
 
+/** A session worth picking: it has a real id. Typed as a guard so the map below
+ *  reads `session.sessionId` as the string this filter already proved. */
+function hasSessionId(session: ClaudeSession): session is ClaudeSession & { sessionId: string } {
+  return typeof session.sessionId === 'string' && session.sessionId.trim().length > 0;
+}
+
 /** Claude sessions started in this folder, newest first, skipping the
  *  programmatic (`sdk`) launches the registry reader says never to pick. The
  *  registry itself is already newest-first; sorting here keeps that promise
@@ -127,13 +133,14 @@ function claudeSessionItems(
   deps: SessionListDeps,
 ): SessionPickItem[] {
   return sessions
-    .filter((session) => !session.sdk && Boolean(session.sessionId?.trim()))
+    .filter((session) => !session.sdk)
+    .filter(hasSessionId)
     .filter((session) => sameFolder(session.cwd, deps.workspaceFolder))
     .sort((a, b) => (b.startedAt ?? 0) - (a.startedAt ?? 0))
     .map((session) => {
       const started = ago(session.startedAt);
       return toItem(
-        session.sessionId as string,
+        session.sessionId,
         session.name,
         started ? `running · started ${started}` : 'running',
         deps,

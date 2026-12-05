@@ -74,6 +74,10 @@ export function acquireExternalHold(
   });
 }
 
+/** The wait's own answer, held so the capacity release and re-acquire below always
+ *  run before either the value or the error leaves `withSuspendedQuestionWait`. */
+type WaitOutcome<T> = { ok: true; value: T } | { ok: false; error: unknown };
+
 /** Release provider capacity only around an attended question's remaining wait. */
 export async function withSuspendedQuestionWait<T>(
   lifecycle: TurnLifecycle,
@@ -87,22 +91,19 @@ export async function withSuspendedQuestionWait<T>(
   lifecycle.clearBackend(conversationId);
   lifecycle.suspendModelDemand(conversationId);
 
-  let value: T | undefined;
-  let waitError: unknown;
-  let waitFailed = false;
+  let outcome: WaitOutcome<T>;
   try {
-    value = await wait();
+    outcome = { ok: true, value: await wait() };
   } catch (error) {
-    waitFailed = true;
-    waitError = error;
+    outcome = { ok: false, error };
   }
 
   if (!signal.aborted) {
     await reacquire();
     if (!signal.aborted) lifecycle.resumeModelDemand(conversationId);
   }
-  if (waitFailed) throw waitError;
-  return value as T;
+  if (!outcome.ok) throw outcome.error;
+  return outcome.value;
 }
 
 /** Retry only a recognized capacity refusal; cancellation ends the wait promptly. */

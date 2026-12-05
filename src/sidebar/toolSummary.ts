@@ -54,9 +54,8 @@ export function extractToolDetail(argsJson: string): string {
     const questions = args['questions'];
     if (Array.isArray(questions)) {
       const first = questions[0];
-      if (first !== null && typeof first === 'object' && !Array.isArray(first)) {
-        const entry = first as Record<string, unknown>;
-        const asked = entry['question'] ?? entry['prompt'];
+      if (isJsonObject(first)) {
+        const asked = first['question'] ?? first['prompt'];
         if (typeof asked === 'string') {
           return asked.length > 50 ? asked.slice(0, 50) + '…' : asked;
         }

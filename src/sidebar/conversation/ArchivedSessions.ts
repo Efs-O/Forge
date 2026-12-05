@@ -11,7 +11,7 @@ import { parseConversationBody } from './conversationBodyParse';
 import { conversationPersistedSchema, type ConversationPersisted } from './sessionSchema';
 import type { SlimPersistMessage } from './slimPersist';
 import { screenshotDirectory } from '../../tools/screenshots';
-import { parseJsonValue } from '../../util/jsonInput';
+import { isJsonObject, parseJsonValue } from '../../util/jsonInput';
 import { agentLinksSchema } from '../../agentMesh/links/chatAgentLinks';
 import { errorCode } from '../../util/errorCode';
 
@@ -365,23 +365,24 @@ export class ArchivedSessions {
     }
     const pendingCallIds: string[] = [];
     const messages = readSessionLogRows(file).flatMap((row, index) => {
-      if (!['user', 'assistant', 'tool'].includes(String(row['role']))) return [];
-      const role = row['role'] as 'user' | 'assistant' | 'tool';
+      // The guard below is the narrowing: a row whose role is not one of the three
+      // a restored message can carry is skipped, not cast.
+      const role: unknown = row['role'];
+      if (!isLogRole(role)) return [];
       const content = typeof row['content'] === 'string' ? row['content'] : null;
       const reasoning = this.stringField(row, 'reasoning');
       const rawCalls = Array.isArray(row['tool_calls']) ? row['tool_calls'] : [];
       const tool_calls = rawCalls.flatMap((call, callIndex) => {
-        if (typeof call !== 'object' || call === null) return [];
-        const value = call as Record<string, unknown>;
-        const callId = typeof value['id'] === 'string' ? value['id'] : `log-${index}-${callIndex}`;
+        if (!isJsonObject(call)) return [];
+        const callId = typeof call['id'] === 'string' ? call['id'] : `log-${index}-${callIndex}`;
         pendingCallIds.push(callId);
         return [
           {
             id: callId,
             type: 'function' as const,
             function: {
-              name: typeof value['name'] === 'string' ? value['name'] : 'tool',
-              arguments: JSON.stringify(value['input'] ?? {}),
+              name: typeof call['name'] === 'string' ? call['name'] : 'tool',
+              arguments: JSON.stringify(call['input'] ?? {}),
             },
           },
         ];
@@ -430,6 +431,13 @@ function samePath(logged: string | undefined, workspace: string): boolean {
   const a = path.resolve(logged);
   const b = path.resolve(workspace);
   return process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b;
+}
+
+/** The roles a transcript row may carry to become a restored message. Everything
+ *  else in the log — metadata, request records — is not a message, and a row with
+ *  some other role is skipped rather than guessed at. */
+function isLogRole(role: unknown): role is 'user' | 'assistant' | 'tool' {
+  return role === 'user' || role === 'assistant' || role === 'tool';
 }
 
 /** A read or parse failure, as one line the search can report. */

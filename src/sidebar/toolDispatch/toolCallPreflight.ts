@@ -119,10 +119,9 @@ function excerpt(value: string): string {
 
 /** The parameter names of one registered tool, for the leak shapes that need them. */
 function parameterNames(reg: RegisteredTool): readonly string[] {
-  const schema = reg.definition.function.parameters as unknown as {
-    properties?: Record<string, unknown>;
-  };
-  return Object.keys(schema?.properties ?? {});
+  const parameters = reg.definition.function.parameters;
+  const properties = isJsonObject(parameters['properties']) ? parameters['properties'] : {};
+  return Object.keys(properties);
 }
 
 export type ToolCallPreflight =
