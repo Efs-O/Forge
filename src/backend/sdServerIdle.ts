@@ -4,6 +4,7 @@
  */
 
 import type { SdcppImageBackendConfig } from '../config/types';
+import { errorMessage } from '../util/describeError';
 import { getLogger } from '../util/logger';
 import { sdServerBaseUrl, sdServerSignature } from './sdServerArgs';
 import { reconcileSdServerRecord } from './sdServerReconciliation';
@@ -209,8 +210,4 @@ export function startSdServerOrphanMonitor(deps: SdServerOrphanMonitorDeps): {
       timer = null;
     },
   };
-}
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }

@@ -3,6 +3,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { randomBytes } from 'crypto';
 import { lookupWindowsProcess } from '../backend/sdServerOwnerRecord';
+import { errorMessage } from '../util/describeError';
 import { parseJsonValue } from '../util/jsonInput';
 import { errorCode } from '../util/errorCode';
 
@@ -346,8 +347,4 @@ async function lookupProcessStartTime(pid: number): Promise<number | undefined> 
     throw new Error('Media GPU process identity currently requires Windows Get-CimInstance.');
   }
   return (await lookupWindowsProcess(pid))?.createdAt;
-}
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }

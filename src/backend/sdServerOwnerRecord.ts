@@ -3,6 +3,7 @@ import * as fs from 'fs/promises';
 import * as path from 'path';
 import { promisify } from 'util';
 import { writeFileAtomic } from '../util/atomicWrite';
+import { errorMessage } from '../util/describeError';
 import { errorCode } from '../util/errorCode';
 import { z } from 'zod';
 import { parseJsonValue } from '../util/jsonInput';
@@ -198,8 +199,4 @@ export async function waitForSdProcessExit(
 
 function normalizeExecutablePath(value: string): string {
   return value.replace(/\//g, '\\').replace(/\\+$/, '').toLowerCase();
-}
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }

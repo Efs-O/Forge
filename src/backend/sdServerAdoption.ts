@@ -1,4 +1,5 @@
 import type { SdcppImageBackendConfig } from '../config/types';
+import { errorMessage } from '../util/describeError';
 import { readResponseJson } from '../util/jsonInput';
 import { sdServerSignature } from './sdServerArgs';
 import {
@@ -70,8 +71,4 @@ function readModelPath(value: unknown): string | undefined {
   const model = value.model;
   if (typeof model !== 'object' || model === null || !('path' in model)) return undefined;
   return typeof model.path === 'string' ? model.path : undefined;
-}
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }

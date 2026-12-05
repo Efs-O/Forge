@@ -2,6 +2,7 @@ import { type ChildProcess } from 'child_process';
 import * as path from 'path';
 import * as vscode from 'vscode';
 import type { SdcppImageBackendConfig } from '../config/types';
+import { errorMessage } from '../util/describeError';
 import { touchAdoptedSdServerRecord } from './sdServerAdoption';
 import { composeSdServerArgs, sdServerBaseUrl, sdServerSignature } from './sdServerArgs';
 import { spawnLlamaServer, killLlamaProcess } from './llamaProcess';
@@ -462,8 +463,4 @@ export class SdServerBackend {
       this.output?.appendLine(`[Forge] Could not release media GPU lease: ${errorMessage(error)}`);
     }
   }
-}
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }

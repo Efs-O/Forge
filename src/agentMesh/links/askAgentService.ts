@@ -1,4 +1,5 @@
 import { randomUUID } from 'crypto';
+import { errorMessage } from '../../util/describeError';
 import { askSelectedAgent } from './selectedAgentAsk';
 import type { ForgeConfig } from '../../config/types';
 import type { AgentLinksConfig } from '../../config/agentBusSchema';
@@ -229,10 +230,6 @@ export function makeAskAgentHandler(options: AskAgentServiceOptions) {
  *  so the same ask would fail the same way until the row is removed. */
 const RESUME_FAILED_HINT =
   ' If it keeps failing, unlink this session in the chat header and ask again to start a fresh one.';
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
 
 async function ask(
   request: AskAgentRequest,

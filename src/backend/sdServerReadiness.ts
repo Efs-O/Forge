@@ -1,6 +1,7 @@
 import type { ChildProcess } from 'child_process';
 import type * as vscode from 'vscode';
 import { sleepOrThrow } from '../util/abortableSleep';
+import { errorMessage } from '../util/describeError';
 
 const READY_TIMEOUT_MS = 30_000;
 const READY_POLL_MS = 250;
@@ -107,8 +108,4 @@ export function isConnectionRefused(error: unknown): boolean {
     return error.errors.some((nested: unknown) => isConnectionRefused(nested));
   }
   return false;
-}
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }
