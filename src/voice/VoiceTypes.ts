@@ -3,7 +3,8 @@
  * second agent mode: audio becomes ordinary UTF-8 user text and then follows
  * every gate typed input follows.
  *
- * Plan: docs/VOICE_STT_TTS_IMPLEMENTATION_PLAN.md §5, §9.2, §20.1.
+ * Plan: VOICE_STT_TTS_IMPLEMENTATION_PLAN.md §5, §9.2, §20.1 (untracked history,
+ * git show 45b754ea:docs/VOICE_STT_TTS_IMPLEMENTATION_PLAN.md).
  */
 
 /** Where an utterance came from. Recorded on every audit row (§20.1). */

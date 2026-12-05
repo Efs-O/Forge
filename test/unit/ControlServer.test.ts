@@ -1069,7 +1069,8 @@ describe('ControlServer', () => {
     let base = '';
     const pool = new FakePool();
     // capacity 4: slots are NOT the constraint — VRAM-policy eviction must
-    // still unload idle A before spawning B (docs/archive/validation/RELAY_SMOKE_FINDINGS.md F4).
+    // still unload idle A before spawning B (RELAY_SMOKE_FINDINGS.md F4; untracked
+    // history, git show 9e66c367:docs/archive/validation/RELAY_SMOKE_FINDINGS.md).
     server = new ControlServer(pool, makeConfig(port, 4), testDeps());
     server.start();
     base = await waitReady(server!);

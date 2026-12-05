@@ -18,7 +18,8 @@ import {
  * It replays the failure shapes as well as the happy path, because those are
  * what the state machine actually has to survive.
  *
- * Plan: docs/VOICE_STT_TTS_IMPLEMENTATION_PLAN.md §24 (Tier A), R4.
+ * Plan: VOICE_STT_TTS_IMPLEMENTATION_PLAN.md §24 (Tier A), R4 (untracked history,
+ * git show 45b754ea:docs/VOICE_STT_TTS_IMPLEMENTATION_PLAN.md).
  */
 export type FakeOutcome =
   | { kind: 'text'; text: string; languageDetected?: string }

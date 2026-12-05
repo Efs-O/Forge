@@ -941,7 +941,7 @@ overlaps with an existing owner, extend the owner instead.
 | Atomic writes, hashing, abort checks           | `src/checkpoint/CheckpointFileIO.ts`      |
 | Leftover-checkpoint reporting on startup       | `src/checkpoint/CheckpointRecovery.ts`    |
 
-## Voice (STT/TTS transport — plan: `docs/VOICE_STT_TTS_IMPLEMENTATION_PLAN.md`)
+## Voice (STT/TTS transport — plan `VOICE_STT_TTS_IMPLEMENTATION_PLAN.md`, untracked history at git 45b754ea)
 
 | Concern                                          | Owner                                  |
 | ------------------------------------------------ | -------------------------------------- |

@@ -9,7 +9,8 @@ import { isWorthSpeaking, renderForSpeech } from '../../src/voice/SpeechRenderer
  * reason to switch the feature off. So these are quality assertions, not
  * correctness ones, and they are the point of the module.
  *
- * Plan: docs/VOICE_STT_TTS_IMPLEMENTATION_PLAN.md §12, §13.
+ * Plan: VOICE_STT_TTS_IMPLEMENTATION_PLAN.md §12, §13 (untracked history,
+ * git show 45b754ea:docs/VOICE_STT_TTS_IMPLEMENTATION_PLAN.md).
  */
 describe('renderForSpeech', () => {
   it('summarizes a fenced code block instead of reading it', () => {

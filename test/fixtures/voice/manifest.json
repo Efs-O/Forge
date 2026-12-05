@@ -1,6 +1,6 @@
 {
   "$comment": [
-    "Voice corpus definition. Plan: docs/VOICE_STT_TTS_IMPLEMENTATION_PLAN.md §24 (R3, R9).",
+    "Voice corpus definition. Plan: VOICE_STT_TTS_IMPLEMENTATION_PLAN.md §24 (R3, R9); untracked history, git show 45b754ea:docs/VOICE_STT_TTS_IMPLEMENTATION_PLAN.md.",
     "",
     "TWO KINDS OF ENTRY, and conflating them would invalidate the Phase 0 decision:",
     "",

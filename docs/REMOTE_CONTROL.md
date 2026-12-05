@@ -57,8 +57,8 @@ token itself may have been exposed.
 Run `Forge: Validate Remote Control` for a credential-safe local report covering
 configuration, active consumers, lease ownership, paired-owner presence,
 provider reachability, durable request health, and notification delivery. The
-complete release checklist is in
-[real-device validation](REMOTE_CONTROL_VALIDATION.md).
+complete release checklist is in the 0.14.1 real-device validation guide
+(untracked history: `git show a0120fe5:docs/REMOTE_CONTROL_VALIDATION.md`).
 
 Remote commands come from one source, `src/remote/remoteHelpText.ts`, and `/help`
 on Telegram prints the same list grouped this way. **Session:** `/help`,
@@ -126,7 +126,7 @@ from the separate private account that will control Forge. `Forge: Unlink
 WhatsApp Device` revokes both the linked device and remote owner.
 
 Its dependency, license, runtime compatibility, encrypted authentication
-persistence, risks, and rollback are documented in the
-[adapter ADR](adr/WHATSAPP_REMOTE_ADAPTER.md). Enabling it does not change the
+persistence, risks, and rollback are documented in the adapter ADR (untracked history:
+`git show 02e43962:docs/adr/WHATSAPP_REMOTE_ADAPTER.md`). Enabling it does not change the
 shared remote admission, authorization, queue, outbox, approval, or lease
 semantics.

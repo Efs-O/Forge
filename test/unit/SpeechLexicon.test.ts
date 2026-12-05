@@ -11,7 +11,8 @@ import { renderForSpeech } from '../../src/voice/SpeechRenderer';
  * `b10733`, `a15...bdc`, `Q3_K_XL.gguf` and a full Windows path, and espeak
  * attempted every one of them as a word.
  *
- * Plan: docs/VOICE_STT_TTS_IMPLEMENTATION_PLAN.md §14.
+ * Plan: VOICE_STT_TTS_IMPLEMENTATION_PLAN.md §14 (untracked history,
+ * git show 45b754ea:docs/VOICE_STT_TTS_IMPLEMENTATION_PLAN.md).
  */
 describe('applyLexicon', () => {
   it('spells known acronyms rather than attempting them as words', () => {

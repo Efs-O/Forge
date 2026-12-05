@@ -25,7 +25,8 @@ import { silentPcmWav } from '../support/silentPcmWav';
  * the state machine around transcription -- gates, drafts, audit rows and
  * temp-file lifetime -- which is where the bugs that matter live.
  *
- * Plan: docs/VOICE_STT_TTS_IMPLEMENTATION_PLAN.md §9.5, §9.6, §20.1, §24 (Tier A).
+ * Plan: VOICE_STT_TTS_IMPLEMENTATION_PLAN.md §9.5, §9.6, §20.1, §24 (Tier A);
+ * untracked history, git show 45b754ea:docs/VOICE_STT_TTS_IMPLEMENTATION_PLAN.md.
  */
 
 const SETTINGS: VoiceBridgeSettings = {

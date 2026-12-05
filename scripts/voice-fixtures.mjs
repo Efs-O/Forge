@@ -22,7 +22,8 @@
  *        (--piper and --voices are required: no machine path is guessed here)
  *
  * Nothing here is wired into `npm run ci`: it needs Piper and ffmpeg, which are
- * Tier B dependencies (docs/VOICE_STT_TTS_IMPLEMENTATION_PLAN.md §24).
+ * Tier B dependencies (VOICE_STT_TTS_IMPLEMENTATION_PLAN.md §24; untracked
+ * history, git show 45b754ea:docs/VOICE_STT_TTS_IMPLEMENTATION_PLAN.md).
  */
 import { execFileSync } from 'child_process';
 import * as fs from 'fs';

@@ -53,7 +53,8 @@ export const TelegramUpdateSchema = z.object({
       /**
        * `duration` is load-bearing, not informational: with `date` it defines
        * the recording window that correlates a spoken command to one pending
-       * approval (docs/VOICE_STT_TTS_IMPLEMENTATION_PLAN.md §22A R1-revised).
+       * approval (VOICE_STT_TTS_IMPLEMENTATION_PLAN.md §22A R1-revised; untracked
+       * history, git show 45b754ea:docs/VOICE_STT_TTS_IMPLEMENTATION_PLAN.md).
        */
       voice: TelegramVoiceSchema.optional(),
       audio: TelegramFileSchema.extend({

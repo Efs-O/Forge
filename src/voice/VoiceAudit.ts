@@ -8,7 +8,8 @@ import type { VoiceRejectionReason, VoiceSurface, VoiceTranscript } from './Voic
  * user's real input is audio Forge deliberately does not retain, so if this is
  * not written the origin of a voice turn is gone the moment it completes.
  *
- * Plan: docs/VOICE_STT_TTS_IMPLEMENTATION_PLAN.md §20.1.
+ * Plan: VOICE_STT_TTS_IMPLEMENTATION_PLAN.md §20.1 (untracked history,
+ * git show 45b754ea:docs/VOICE_STT_TTS_IMPLEMENTATION_PLAN.md).
  */
 
 export interface VoiceIngressStarted {

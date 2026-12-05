@@ -36,15 +36,22 @@ fireworks.html
 # 2026-10-10); the copies committed before then remain in git history.
 # docs/local/ holds the machine-local scratch that used to sit at the root.
 docs/*
+# History stays local (owner, 2026-12-05): dated reports, reviews, audits,
+# investigations, one-off plans, validation logs, ADRs, benchmark write-ups,
+# design mockups and live reports are not tracked; git history is the record.
+# These folders are named so the rule is visible -- `docs/*` already covers
+# them, and nothing re-admits them.
+docs/archive/
+docs/adr/
+docs/benchmarks/
+docs/design/
+docs/live-reports/
+# The index of every tracked doc under docs/; DocsIndex.test.ts keeps it true.
+!docs/README.md
 !docs/ARCHITECTURE.md
 !docs/MEDIA.md
 !docs/AGENT_BRIDGE.md
-# Design references a plan points at - mockups meant to be opened in a browser.
-!docs/design/
-!docs/design/**
 !docs/TOOL_COVERAGE.md
-!docs/live-reports/
-!docs/live-reports/*.json
 !docs/OWNERS.md
 !docs/WORKSPACE_FORENSICS.md
 !docs/CODING_TIPS.md
@@ -52,18 +59,24 @@ docs/*
 # The agent-task llama job reads this at run time (AGENT_TASK_JOBS_PLAN phase 5).
 !docs/LLAMACPP_UPDATE.md
 # Reference lifted out of README.md in 0.15.4 so the store page stops being
-# contributor documentation. README links to all four, and vsce rewrites those
-# links to absolute GitHub URLs at package time -- untracked here means a 404
-# on the Marketplace Overview page.
+# contributor documentation. README links the ones it names, and vsce rewrites
+# those links to absolute GitHub URLs at package time -- untracked here means a
+# 404 on the Marketplace Overview page.
 !docs/COMMANDS.md
-!docs/TOOL_SCHEMA_AUDIT.md
 !docs/LOCAL_MODEL_OPTIMIZATIONS.md
 !docs/SHARED_RUNTIME.md
 !docs/DELEGATION.md
-!docs/SAFE_WORKER_TOOL_UPGRADE_PLAN.md
-!docs/DELEGATION_UNBLOCK_PLAN.md
 # llama.cpp install procedure; FORGE.md and CHANGES.md point at it.
 !docs/LLAMACPP_INSTALL.md
+# User guides and current design notes a reader or a test needs. They were
+# committed before `docs/*` landed, so they were tracked while ignored; they are
+# re-admitted by name instead (owner, 2026-12-05).
+!docs/JOBS.md
+!docs/REMOTE_CONTROL.md
+!docs/AGENT_TOOL_TRAPS.md
+!docs/BROWSER_DESKTOP_TOOLS.md
+!docs/CODEX_MODEL_SELECTION.md
+!docs/TELEGRAM_QUICKSTART.md
 AUDIT_REPORT.md
 FORGE_REPORT.md
 AGENTS.md
@@ -103,9 +116,6 @@ FORGE_TOOL_AUDIT_AND_IMPLEMENTATION_PLAN.md
 LARGE_FILE_REFACTORING_PLAN.md
 REPO_SUMMARY.md
 SYSTEM_PROMPT_MODE_PLAN.md
-!docs/COMPACTION_PLAN.md
-!docs/CLOUD_DELEGATION_PLAN.md
-!docs/TOOL_RESULT_CONTEXT_EFFICIENCY_PLAN.md
 
 # Generated voice smoke fixtures (scripts/voice-fixtures.mjs --generate).
 # Synthetic audio is reproducible from the manifest; recorded takes are not and
@@ -132,6 +142,16 @@ generated-images/
 
 # One-off local analysis scripts (underscore prefix) - kept on disk, never tracked.
 scripts/_*.mjs
+
+# Experiment scripts kept on disk, local only (owner, 2026-12-05): one-off
+# probes and analysis runs whose work is finished. Nothing in package.json,
+# .github/, .githooks/, another used script, the build or a test runs them.
+scripts/lab/
+
+# Dated benchmark write-ups and the suite config for the paid CLI arms that
+# were deferred (2026-09-03): history, local only.
+benchmarks/COST_ESTIMATES.md
+benchmarks/swe-bench-verified-50-suite.json
 
 # Local benchmark workspaces.
 .bench/

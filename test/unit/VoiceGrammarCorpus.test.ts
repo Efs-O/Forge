@@ -16,7 +16,8 @@ import { matchVoiceCommand } from '../../src/voice/VoiceGrammar';
  * Tier A: the transcripts are checked in, so no binary, model or GPU is needed.
  * Regenerate them when the backend changes (see the fixture's $comment).
  *
- * Plan: docs/VOICE_STT_TTS_IMPLEMENTATION_PLAN.md §24 (R3, R9).
+ * Plan: VOICE_STT_TTS_IMPLEMENTATION_PLAN.md §24 (R3, R9); untracked history,
+ * git show 45b754ea:docs/VOICE_STT_TTS_IMPLEMENTATION_PLAN.md.
  */
 
 const FIXTURES = path.join(__dirname, '..', 'fixtures', 'voice');

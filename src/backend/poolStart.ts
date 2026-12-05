@@ -137,7 +137,8 @@ export async function restartSlot(
 /**
  * A ready backend's process died without Forge stopping it (external kill,
  * crash). Free the slot so /models and capacity decisions reflect reality
- * (docs/archive/validation/RELAY_SMOKE_FINDINGS.md F5). Skipped while a restart
+ * (RELAY_SMOKE_FINDINGS.md F5; untracked history, git show
+ * 9e66c367:docs/archive/validation/RELAY_SMOKE_FINDINGS.md). Skipped while a restart
  * is in flight — restartSlot owns the slot during `starting` and frees it
  * itself on failure.
  */
