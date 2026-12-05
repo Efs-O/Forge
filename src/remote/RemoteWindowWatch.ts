@@ -9,7 +9,7 @@ import { windowDirectory } from './RemoteWindowRegistry';
 import { reportCloseResults, runWindowClose } from './RemoteWindowClose';
 import { currentWorkspaceIdentity, workspaceAliases } from './remoteControllerOptions';
 import { getLogger } from '../util/logger';
-import { describeError } from '../util/describeError';
+import { describeError, errorMessage } from '../util/describeError';
 import {
   claimWorkspaceArrivals,
   comeBackIntoService,
@@ -175,8 +175,8 @@ export class RemoteWindowWatch {
       // saying once, because the next tick will try again and a stuck claim
       // must not be invisible.
       const failure = claim
-        ? `Forge remote could not claim an arriving chat: ${(err as Error).message}`
-        : `Forge remote could not come back into service: ${(err as Error).message}`;
+        ? `Forge remote could not claim an arriving chat: ${errorMessage(err)}`
+        : `Forge remote could not come back into service: ${errorMessage(err)}`;
       if (!abort.droppedForNoHandoff && !this.reported.has(failure)) {
         this.reported.add(failure);
         this.deps.notifyLocal(failure);
@@ -203,7 +203,7 @@ export class RemoteWindowWatch {
       // can reach the phone, which is why the outcome is a file at all.
       if (reporting && this.deps.serving()) await reporting(abort.signal);
     } catch (err) {
-      const failure = `Forge remote could not act on a window request: ${(err as Error).message}`;
+      const failure = `Forge remote could not act on a window request: ${errorMessage(err)}`;
       if (!this.inboxReported.has(failure)) {
         this.inboxReported.add(failure);
         this.deps.notifyLocal(failure);

@@ -2,7 +2,7 @@
 
 import * as fs from 'fs/promises';
 import { getLogger } from '../util/logger';
-import { describeError } from '../util/describeError';
+import { describeError, errorMessage } from '../util/describeError';
 import type { RemoteRequestStore } from './RemoteRequestStore';
 import { logDetachedRejection } from '../util/detachedPromise';
 import { errorCode } from '../util/errorCode';
@@ -133,7 +133,7 @@ export class RemoteHandoffCoordinator {
       })
       .catch((err) =>
         this.deps.notifyLocal(
-          `Forge remote could not undo the workspace switch: ${(err as Error).message}`,
+          `Forge remote could not undo the workspace switch: ${errorMessage(err)}`,
         ),
       );
   }
@@ -167,9 +167,7 @@ export class RemoteHandoffCoordinator {
         await this.deps.claimArrivals();
       });
     } catch (err) {
-      this.deps.notifyLocal(
-        `Forge remote could not claim an arriving chat: ${(err as Error).message}`,
-      );
+      this.deps.notifyLocal(`Forge remote could not claim an arriving chat: ${errorMessage(err)}`);
     } finally {
       this.checking = false;
     }

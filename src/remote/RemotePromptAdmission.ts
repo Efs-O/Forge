@@ -5,6 +5,7 @@ import type {
   HostConversations,
   HostSending,
 } from '../sidebar/hostFacadeRoles';
+import { errorMessage } from '../util/describeError';
 import type { RemoteAttachmentStore } from './RemoteAttachmentStore';
 import type { RemoteAuditLog } from './RemoteAuditLog';
 import { logLostAuditRecord } from './RemoteAuditLog';
@@ -97,7 +98,7 @@ export async function admitRemotePrompt(
   try {
     attachments = await saveAttachments(event, binding.conversationId, requestId, deps);
   } catch (err) {
-    return { kind: 'rejected', reason: `attachment rejected: ${(err as Error).message}` };
+    return { kind: 'rejected', reason: `attachment rejected: ${errorMessage(err)}` };
   }
   const request: RemoteRequestRecord = {
     id: requestId,
@@ -122,7 +123,7 @@ export async function admitRemotePrompt(
       return { kind: 'duplicate', requestId: existing.id, state: existing.state };
     }
   } catch (err) {
-    return { kind: 'retry', reason: `durable admission failed: ${(err as Error).message}` };
+    return { kind: 'retry', reason: `durable admission failed: ${errorMessage(err)}` };
   }
 
   if (busy) deps.host.queueIntent(binding.conversationId);

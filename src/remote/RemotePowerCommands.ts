@@ -8,7 +8,7 @@ import { WakeTimersDisabledError } from '../system/PowerControl';
 import { formatWakeInfo, parseWakeTime } from '../system/wakeInfo';
 import type { HostActivity } from '../sidebar/hostFacadeRoles';
 import { getLogger } from '../util/logger';
-import { describeError } from '../util/describeError';
+import { describeError, errorMessage } from '../util/describeError';
 import type { RemoteChannel, RemoteInboundDisposition, RemoteInboundEvent } from './types';
 
 /** How long a `/sleep` stays confirmable. Short: this is a destructive action. */
@@ -181,7 +181,7 @@ async function performSleep(
       // Armed before the suspend, not after: after, there is no "after".
       await context.power.armWakeTimer(held.wakeAt);
     } catch (err) {
-      const detail = err instanceof WakeTimersDisabledError ? err.message : (err as Error).message;
+      const detail = err instanceof WakeTimersDisabledError ? err.message : errorMessage(err);
       await reply(
         context,
         chatId,
@@ -227,7 +227,7 @@ async function handleWake(
     try {
       removed = await context.power.clearWakeTimer();
     } catch (err) {
-      const detail = (err as Error).message;
+      const detail = errorMessage(err);
       await reply(context, event.chatId, `Forge: could not clear the wake timer.\n\n${detail}`);
       return { kind: 'handled' };
     }
@@ -257,7 +257,7 @@ async function handleWake(
     try {
       await context.power.armWakeTimer(target);
     } catch (err) {
-      const detail = err instanceof WakeTimersDisabledError ? err.message : (err as Error).message;
+      const detail = err instanceof WakeTimersDisabledError ? err.message : errorMessage(err);
       await reply(context, event.chatId, `Forge: could not arm the wake timer.\n\n${detail}`);
       return { kind: 'handled' };
     }

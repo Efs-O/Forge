@@ -2,6 +2,7 @@ import * as path from 'path';
 import { randomUUID } from 'crypto';
 import type { ForgeConfig } from '../config/types';
 import type { CompactionEvent } from '../sidebar/compaction/CompactionService';
+import { errorMessage } from '../util/describeError';
 import { RemoteAuth } from './RemoteAuth';
 import { RemoteController } from './RemoteController';
 import { buildVoiceBridge, type VoiceBridgeBundle } from './RemoteVoiceBridge';
@@ -181,7 +182,7 @@ export class RemoteTransportManager {
         this.options.notifyLocal(message);
         void this.stopTransport(channelName).catch((err) =>
           this.options.notifyLocal(
-            `Forge remote ${channelName} shutdown failed: ${(err as Error).message}`,
+            `Forge remote ${channelName} shutdown failed: ${errorMessage(err)}`,
           ),
         );
       },

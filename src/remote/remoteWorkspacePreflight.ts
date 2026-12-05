@@ -7,7 +7,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { findConfigPathFor, loadConfig } from '../config/ConfigLoader';
 import { getLogger } from '../util/logger';
-import { describeError } from '../util/describeError';
+import { describeError, errorMessage } from '../util/describeError';
 import { isJsonObject, parseJson } from '../util/jsonInput';
 import type { ForgeConfig } from '../config/types';
 import { errorCode } from '../util/errorCode';
@@ -155,7 +155,7 @@ export function preflightRemoteWorkspaceSwitch(deps: WorkspacePreflightDeps): Wo
   } catch (err) {
     return {
       ok: false,
-      reason: `${target} loads ${configPath}, which will not parse: ${(err as Error).message.replace(/\n/g, ' ')}`,
+      reason: `${target} loads ${configPath}, which will not parse: ${errorMessage(err).replace(/\n/g, ' ')}`,
     };
   }
   if (config.remote?.enabled !== true) {

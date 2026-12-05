@@ -9,7 +9,7 @@ import * as path from 'path';
 import type { HostId } from '../agentMesh/state/hostIdentity';
 import { writeFileAtomic } from '../util/atomicWrite';
 import { getLogger } from '../util/logger';
-import { describeError } from '../util/describeError';
+import { describeError, errorMessage } from '../util/describeError';
 import {
   CloseRequestSchema,
   CloseResultSchema,
@@ -192,7 +192,7 @@ export async function runWindowClose(deps: {
   try {
     await deps.closeWindow();
   } catch (err) {
-    return answer('refused', `could not close it: ${(err as Error).message}`);
+    return answer('refused', `could not close it: ${errorMessage(err)}`);
   }
   return { outcome: 'closed' };
 }

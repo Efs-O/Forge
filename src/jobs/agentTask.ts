@@ -12,7 +12,7 @@ import type { IBackendPool } from '../backend/poolTypes';
 import { unattendedConversations } from '../chat/unattendedConversations';
 import { JobDelivery } from './JobDelivery';
 import { getLogger } from '../util/logger';
-import { describeError } from '../util/describeError';
+import { describeError, errorMessage } from '../util/describeError';
 import { resolveJobConversation } from './jobDiscuss';
 import { restartAfterTurn } from './agentTaskRestart';
 import type { Action, JobFile, RunRow, OccurrenceTiming } from './jobSchema';
@@ -337,7 +337,7 @@ export class AgentTaskRunner {
     } catch (err) {
       outcome = {
         kind: 'failed',
-        sentence: (err as Error).message,
+        sentence: errorMessage(err),
         restart: false,
         finalText: '',
       };

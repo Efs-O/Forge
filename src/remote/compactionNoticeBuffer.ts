@@ -1,3 +1,4 @@
+import { errorMessage } from '../util/describeError';
 import { compactionAggregationText, remoteCompactionNotice } from './remoteCompactionNotice';
 import type { CompactionEvent } from '../sidebar/compaction/CompactionService';
 import type { RemoteController } from './RemoteController';
@@ -60,7 +61,7 @@ export class CompactionNoticeBuffer {
         try {
           await this.deliver(conversationId, text);
         } catch (err) {
-          this.onError((err as Error).message);
+          this.onError(errorMessage(err));
         }
         lastText = text;
       }
@@ -104,7 +105,7 @@ export class RemoteCompactionNoticeBuffers {
       if (this.stoppedControllers.has(controller)) return;
       await controller.enqueueHostNotification(event.conversationId, text);
     })().catch((err) => {
-      this.notifyLocal(`Forge remote compaction notification failed: ${(err as Error).message}`);
+      this.notifyLocal(`Forge remote compaction notification failed: ${errorMessage(err)}`);
     });
   }
 

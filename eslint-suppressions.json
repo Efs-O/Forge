@@ -665,30 +665,12 @@
       "count": 1
     }
   },
-  "src/jobs/JobDelivery.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    }
-  },
   "src/jobs/JobScheduler.ts": {
     "complexity": {
       "count": 1
     }
   },
-  "src/jobs/JobStore.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    }
-  },
-  "src/jobs/actions/stagedBuild.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    }
-  },
   "src/jobs/agentTask.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    },
     "complexity": {
       "count": 1
     },
@@ -712,9 +694,6 @@
     }
   },
   "src/jobs/jobRunLifecycle.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    },
     "complexity": {
       "count": 1
     },
@@ -919,11 +898,6 @@
       "count": 2
     }
   },
-  "src/remote/JobOutboxWatcher.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 3
-    }
-  },
   "src/remote/RelaySleepServer.ts": {
     "@typescript-eslint/no-non-null-assertion": {
       "count": 3
@@ -955,11 +929,6 @@
       "count": 1
     }
   },
-  "src/remote/RemoteHandoffCoordinator.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 2
-    }
-  },
   "src/remote/RemoteJobCommands.ts": {
     "complexity": {
       "count": 1
@@ -985,16 +954,6 @@
     },
     "max-depth": {
       "count": 1
-    }
-  },
-  "src/remote/RemotePowerCommands.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 3
-    }
-  },
-  "src/remote/RemotePromptAdmission.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 2
     }
   },
   "src/remote/RemoteQueueDrain.ts": {
@@ -1034,34 +993,14 @@
       "count": 2
     }
   },
-  "src/remote/RemoteStartRetry.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    }
-  },
   "src/remote/RemoteTransportManager.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 2
+      "count": 1
     },
     "complexity": {
       "count": 1
     },
     "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/remote/RemoteWindowClose.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    }
-  },
-  "src/remote/RemoteWindowWatch.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 3
-    }
-  },
-  "src/remote/RemoteWindowsProbe.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 1
     }
   },
@@ -1124,11 +1063,6 @@
       "count": 1
     }
   },
-  "src/remote/compactionNoticeBuffer.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 2
-    }
-  },
   "src/remote/remoteAgentAsk.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 1
@@ -1152,11 +1086,6 @@
   "src/remote/remoteHostProgress.ts": {
     "complexity": {
       "count": 1
-    }
-  },
-  "src/remote/remoteHostSubscriptions.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 2
     }
   },
   "src/remote/remoteModelCommands.ts": {
@@ -1202,7 +1131,7 @@
   },
   "src/remote/remoteWorkspacePreflight.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 2
+      "count": 1
     }
   },
   "src/remote/remoteWorkspaceSwitch.ts": {

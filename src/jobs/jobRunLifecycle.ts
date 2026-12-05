@@ -15,7 +15,7 @@ import { runCheck, buildCheckContext } from './checks/runCheck';
 import { releaseObservationSchema } from './checks/github';
 import { parseJsonValue } from '../util/jsonInput';
 import { getLogger } from '../util/logger';
-import { describeError } from '../util/describeError';
+import { describeError, errorMessage } from '../util/describeError';
 import { nextDueWithBackoff, BACKOFF_THRESHOLD } from './backoff';
 import {
   shouldSleepIfIdle,
@@ -201,7 +201,7 @@ export async function executeScheduledJob(
       summary_pending: nextSummaryPending,
     });
   } catch (err) {
-    const message = (err as Error).message;
+    const message = errorMessage(err);
     await deps.store
       .appendRun(job.id, {
         at: now.getTime(),

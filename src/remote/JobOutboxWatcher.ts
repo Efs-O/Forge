@@ -5,6 +5,7 @@ import {
   reclaimOutboxClaims,
   renderOutboxMessage,
 } from '../jobs/JobOutbox';
+import { errorMessage } from '../util/describeError';
 
 /** Drains pending jobs outbox items from the Telegram-lease window. Delete an
  * item only after accepted delivery; if no owner is paired, keep it pending for
@@ -79,7 +80,7 @@ export class JobOutboxWatcher {
     try {
       await this.mkdir(this.outboxDir, { recursive: true });
     } catch (err) {
-      this.onError(`Forge jobs outbox directory unavailable: ${(err as Error).message}`);
+      this.onError(`Forge jobs outbox directory unavailable: ${errorMessage(err)}`);
       return;
     }
     if (!this.started || generation !== this.generation) return;
@@ -118,7 +119,7 @@ export class JobOutboxWatcher {
         if (generation !== this.generation) return;
         const text = renderOutboxMessage(item, this.now());
         const reached = await this.deliver(text).catch((err) => {
-          this.onError(`Forge job notification delivery failed: ${(err as Error).message}`);
+          this.onError(`Forge job notification delivery failed: ${errorMessage(err)}`);
           return 0;
         });
         if (reached > 0) {
@@ -127,7 +128,7 @@ export class JobOutboxWatcher {
           // coalescing puts it in this same file. Removing it blind would drop a
           // change nothing counted.
           await deleteOutboxItem(this.outboxDir, item.job_id, item.changed_at).catch((err) => {
-            this.onError(`Forge could not remove a delivered job item: ${(err as Error).message}`);
+            this.onError(`Forge could not remove a delivered job item: ${errorMessage(err)}`);
           });
         }
         // reached === 0: no owner chat yet; leave the file pending for the

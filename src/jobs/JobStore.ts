@@ -14,7 +14,7 @@ import { clearStaged } from './actions/stagedBuild';
 import { deleteOutboxItem } from './JobOutbox';
 import { removeConfigBackup } from './agentTaskState';
 import { getLogger } from '../util/logger';
-import { describeError } from '../util/describeError';
+import { describeError, errorMessage } from '../util/describeError';
 import { parseJson } from '../util/jsonInput';
 import { nextDue } from './schedule';
 import {
@@ -464,9 +464,7 @@ export class JobStore {
       await fs.promises.rename(full, quarantine);
       getLogger().error(`[JobStore] quarantined ${name}: ${reason}`);
     } catch (err) {
-      getLogger().error(
-        `[JobStore] could not quarantine ${name}: ${reason}; ${(err as Error).message}`,
-      );
+      getLogger().error(`[JobStore] could not quarantine ${name}: ${reason}; ${errorMessage(err)}`);
     }
   }
 }

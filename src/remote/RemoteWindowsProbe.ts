@@ -7,7 +7,7 @@
 import { z } from 'zod';
 import { ExecCommandError, spawnAndWait, type SpawnResult } from '../util/processSpawn';
 import { getLogger } from '../util/logger';
-import { describeError } from '../util/describeError';
+import { describeError, errorMessage } from '../util/describeError';
 import { parseJson } from '../util/jsonInput';
 
 /** One OS window, in the shape the real probe returns. */
@@ -203,7 +203,7 @@ export class RemoteWindowsProbe {
       } catch (err) {
         if (signal.aborted) return { source: 'unavailable', reason: 'probe cancelled' };
         if (err instanceof ExecCommandError && err.kind === 'missing_executable') continue;
-        return { source: 'unavailable', reason: (err as Error).message };
+        return { source: 'unavailable', reason: errorMessage(err) };
       }
     }
     return { source: 'unavailable', reason: 'no PowerShell on this machine' };

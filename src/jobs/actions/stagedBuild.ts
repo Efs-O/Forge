@@ -7,7 +7,7 @@ import { resolveModelEntry } from '../../config/ConfigResolver';
 import type { ForgeConfig } from '../../config/types';
 import { parseJson } from '../../util/jsonInput';
 import { getLogger } from '../../util/logger';
-import { describeError } from '../../util/describeError';
+import { describeError, errorMessage } from '../../util/describeError';
 import { errorCode } from '../../util/errorCode';
 
 /** Persist staged build, prior binary, and expiry time under the jobs root.
@@ -93,7 +93,7 @@ export function pruneOldBuilds(root: string, keep: readonly (string | undefined)
       fs.rmSync(path.join(root, entry.name), { recursive: true, force: true });
       result.removed.push(entry.name);
     } catch (err) {
-      result.failed.push(`${entry.name} (${(err as Error).message})`);
+      result.failed.push(`${entry.name} (${errorMessage(err)})`);
     }
   }
   return result;

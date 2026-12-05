@@ -1,7 +1,7 @@
 import { writeOutboxItem } from './JobOutbox';
 import type { Job } from './jobSchema';
 import type { JobStore } from './JobStore';
-import { describeError } from '../util/describeError';
+import { describeError, errorMessage } from '../util/describeError';
 import { getLogger } from '../util/logger';
 
 /** Turn check results into user-facing job notices.
@@ -229,7 +229,7 @@ export class JobDelivery {
         if (failures === 1) {
           await this.deliver(
             after.job,
-            `could not summarize the recorded change (${(err as Error).message}); ` +
+            `could not summarize the recorded change (${errorMessage(err)}); ` +
               'retrying with backoff.',
           );
         }

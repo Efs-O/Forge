@@ -1,4 +1,5 @@
 import type { ForgeConfig } from '../config/types';
+import { errorMessage } from '../util/describeError';
 import { getLogger } from '../util/logger';
 import { RemoteLeaseError } from './RemoteTransportLease';
 
@@ -48,7 +49,7 @@ export class RemoteStartRetry {
           try {
             await this.deps.start(config);
           } catch (retryError) {
-            log.error(`[remote] start retry failed: ${(retryError as Error).message}`);
+            log.error(`[remote] start retry failed: ${errorMessage(retryError)}`);
             this.failed(config, retryError);
           }
         })

@@ -1,6 +1,7 @@
 import type { HostActivity, HostContext } from '../sidebar/hostFacadeRoles';
 import type { CompactionEvent } from '../sidebar/compaction/CompactionService';
 import type { HostActivityEvent } from '../sidebar/HostActivity';
+import { errorMessage } from '../util/describeError';
 import type { RemoteController } from './RemoteController';
 import { routeHostActivity } from './remoteActivityRouting';
 
@@ -60,7 +61,7 @@ export function subscribeHostToRemote(
     host.onHostActivity?.((event: HostActivityEvent) => {
       if (event.kind === 'prompt') {
         void routeHostActivity(event, controller).catch((err) => {
-          handlers.onActivityError((err as Error).message);
+          handlers.onActivityError(errorMessage(err));
         });
         return;
       }
@@ -75,7 +76,7 @@ export function subscribeHostToRemote(
         if (event.kind !== 'turn') await before;
         await routeHostActivity(event, controller, before);
       })().catch((err) => {
-        handlers.onActivityError((err as Error).message);
+        handlers.onActivityError(errorMessage(err));
       });
     }),
   ];
