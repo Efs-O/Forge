@@ -9,6 +9,7 @@ import { OccurrenceTimingSchema, type JobFile, type JobState, type RunRow } from
 import { randomUUID } from 'crypto';
 import { persistRunCompletion } from './jobTiming';
 import { nextDueWithBackoff } from './backoff';
+import { logDetachedRejection } from '../util/detachedPromise';
 
 /**
  * The durable state an agent-task run leaves behind: the config.yaml backup
@@ -100,7 +101,10 @@ export function startTaskRunHeartbeat(
       getLogger().warn(`[AgentTask] heartbeat write failed: ${describeError(err)}`);
     }
   };
-  const timer = setInterval(() => void beat(), TASK_RUN_HEARTBEAT_MS);
+  const timer = setInterval(
+    () => logDetachedRejection(beat(), 'jobs: beat the task-run heartbeat'),
+    TASK_RUN_HEARTBEAT_MS,
+  );
   return (finished = true) => {
     stopped = true;
     clearInterval(timer);

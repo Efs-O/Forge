@@ -13,6 +13,7 @@ import { CANCELLED_TURN_ERROR, INTERRUPTED_TURN_ERROR } from './agentTaskReport'
 import { JobStore } from './JobStore';
 import { truncate } from './jobDescribe';
 import type { JobFile, JobState, RunRow } from './jobSchema';
+import { logDetachedRejection } from '../util/detachedPromise';
 
 /** The prefix every reconciled row carries, so the card says how it went green. */
 export const RESUMED_RUN_SUMMARY_PREFIX = 'resumed by the owner after a stopped run: ';
@@ -187,7 +188,10 @@ export function withResumedRunReconciliation(
 ) => Promise<ContextThresholdAction | undefined> {
   return (conv, chain, turn) => {
     if (turn.kind === 'completed') {
-      void recordResumedRun(store, conv.id, lastTurnStartAt(conv), turn.finalText);
+      logDetachedRejection(
+        recordResumedRun(store, conv.id, lastTurnStartAt(conv), turn.finalText),
+        'jobs: record a resumed run',
+      );
     }
     return policy.evaluateAfterTurn(conv, chain);
   };
