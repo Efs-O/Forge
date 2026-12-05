@@ -21,6 +21,7 @@ import { logWebviewDiagnostic } from './webviewDiagnostics';
 import { postActivityViewSetting } from './activityViewSetting';
 import type { WebviewActions } from './webviewMessageRouter';
 import { runInWorkFolder } from '../util/workFolderScope';
+import { logDetachedRejection } from '../util/detachedPromise';
 
 /** Everything the webview actions close over — the provider's internals, by reference. */
 export interface ProviderWebviewCapabilities {
@@ -114,7 +115,8 @@ export function createProviderWebviewActions(caps: ProviderWebviewCapabilities):
     sendQueuedNow: (conversationId, tellId) =>
       caps.promptRouter.sendQueuedNow(conversationId, tellId),
     // The facade's cancel: it also aborts this chat's pending ask_agent exchanges.
-    cancel: () => void caps.hostFacade().cancel(activeId()),
+    cancel: () =>
+      logDetachedRejection(caps.hostFacade().cancel(activeId()), 'sidebar: cancel the active turn'),
     answerQuestion: (id, answer) => caps.questions.answerStructured(id, answer),
     skipQuestion: (id) => caps.questions.skip(id),
     switchModel: (name) => caps.tabs.pinModel(name),
@@ -126,13 +128,19 @@ export function createProviderWebviewActions(caps: ProviderWebviewCapabilities):
     closeConversation: (id) => {
       // Before the close disposes the checkpoint stack the ask commits into.
       caps.cancelAgentAsk(id);
-      void caps.tabs.close(id);
+      logDetachedRejection(caps.tabs.close(id), 'sidebar: close a chat tab');
     },
     restoreConversation: (id) => caps.tabs.restore(id),
-    deleteConversation: (id) => void caps.tabs.deleteConversation(id),
+    deleteConversation: (id) =>
+      logDetachedRejection(caps.tabs.deleteConversation(id), 'sidebar: delete a conversation'),
     renameConversation: (id, title) => caps.tabs.rename(id, title),
-    resetApprovals: (conversationId) => void caps.slashHandler.resetApprovals(conversationId),
-    runSlashCommand: (id, agent) => void caps.slashHandler.handle(id, agent),
+    resetApprovals: (conversationId) =>
+      logDetachedRejection(
+        caps.slashHandler.resetApprovals(conversationId),
+        'sidebar: reset approvals',
+      ),
+    runSlashCommand: (id, agent) =>
+      logDetachedRejection(caps.slashHandler.handle(id, agent), 'sidebar: run a slash command'),
     openFile: (path, line, beside) =>
       runInWorkFolder(caps.hostFacade().getConversation(activeId())?.workFolder, () =>
         caps.agentLoop.openFile(path, { line, beside }),
@@ -155,11 +163,15 @@ export function createProviderWebviewActions(caps: ProviderWebviewCapabilities):
       caps.tabs.refreshRetention();
     },
     setConversationKeepOpen: (id, keepOpen) => {
-      void caps.tabs.setKeepOpen(id, keepOpen);
+      logDetachedRejection(caps.tabs.setKeepOpen(id, keepOpen), 'sidebar: set keep-open on a tab');
     },
     jobsPanelOpened: openJobsPanel,
     jobsPanelClosed: (panelId) => caps.jobsBridge()?.closePanel(panelId),
-    openJob: (panelId, id) => void caps.jobsBridge()?.clickJob(panelId, id),
+    openJob: (panelId, id) =>
+      logDetachedRejection(
+        caps.jobsBridge()?.clickJob(panelId, id),
+        'sidebar: click a job in the panel',
+      ),
     // The bridge validates the request itself: a bad generation, tab or needle
     // is refused there and answered to the panel that sent it, so this switch
     // stays the one-line hand-off its header promises.

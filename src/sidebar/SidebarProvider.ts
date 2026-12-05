@@ -195,7 +195,8 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
       post: (message) => this.post(message),
       activeConversationId: () => this.sidebar.activeConversationId,
       findConversation: (id) => this.sidebar.conversations.find((conv) => conv.id === id),
-      persist: (id) => void this.persistSession(id),
+      persist: (id) =>
+        logDetachedRejection(this.persistSession(id), 'sidebar: save the chat state'),
       ...(this.workspaceRoot ? { workspaceRoot: this.workspaceRoot } : {}),
     });
     this.agentAsker = createSidebarAgentAsk({
@@ -290,7 +291,8 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
       questions,
       notifications,
       getConfig: () => this.config,
-      persistConversation: (conversationId) => void this.persistSession(conversationId),
+      persistConversation: (conversationId) =>
+        logDetachedRejection(this.persistSession(conversationId), 'sidebar: save the chat state'),
       interrupt: (conversationId) => this.promptRouter.interruptForSteering(conversationId),
       unloadModels: () => this.unloadModels(),
       restartModel: (modelName) => this.restartModel(modelName),
@@ -347,7 +349,8 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
       undo: () => this.undo(),
       keep: () => this.keep(),
       reviewCheckpoint: () => this.reviewCheckpoint(),
-      newConversation: () => void this.newConversation(),
+      newConversation: () =>
+        logDetachedRejection(this.newConversation(), 'sidebar: open a new chat'),
     });
   }
 

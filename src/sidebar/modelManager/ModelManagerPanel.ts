@@ -11,6 +11,7 @@ import { addGroup, removeGroup, setGroupField } from './groupsOps';
 import type { ModelManagerHostToPanel, ModelManagerPanelToHost } from './messages';
 import { modelManagerPanelToHostSchema } from './modelManagerMessagesSchema';
 import { parseWebviewMessage } from '../../util/webviewMessageBoundary';
+import { logDetachedRejection } from '../../util/detachedPromise';
 
 /**
  * Singleton editor-area webview panel for the Model Zoo Manager (F7/§2.3).
@@ -69,7 +70,7 @@ export class ModelManagerPanel {
 
   /** Push fresh state — call on open, and whenever config.yaml reloads. */
   refresh(): void {
-    void this.pushState();
+    logDetachedRejection(this.pushState(), 'sidebar: refresh the model manager panel');
   }
 
   private post(msg: ModelManagerHostToPanel): void {
@@ -104,7 +105,7 @@ export class ModelManagerPanel {
     switch (msg.type) {
       case 'ready':
       case 'refresh':
-        void this.pushState();
+        logDetachedRejection(this.pushState(), 'sidebar: refresh the model manager panel');
         return;
 
       case 'editField':
@@ -250,7 +251,7 @@ export class ModelManagerPanel {
         if (choice !== 'Delete permanently') return;
         try {
           purgeOrphanFile(msg.path);
-          void this.pushState();
+          logDetachedRejection(this.pushState(), 'sidebar: refresh the model manager panel');
         } catch (err) {
           this.reportError(err);
         }

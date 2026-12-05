@@ -11,6 +11,7 @@ import type { BackendController } from '../../backend/BackendController';
 import { getLogger } from '../../util/logger';
 import { describeError } from '../../util/describeError';
 import type { ForgeTurnOutcome } from './turnOutcome';
+import { logDetachedRejection } from '../../util/detachedPromise';
 
 const log = getLogger();
 
@@ -226,7 +227,10 @@ export class TurnLifecycle {
         for (const id of cancelling) this.cancellingConvIds.delete(id);
       });
     this.cancellationSettlements.add(settled);
-    void settled.finally(() => this.cancellationSettlements.delete(settled));
+    logDetachedRejection(
+      settled.finally(() => this.cancellationSettlements.delete(settled)),
+      'sidebar: settle a cancelled turn',
+    );
     return settled;
   }
 

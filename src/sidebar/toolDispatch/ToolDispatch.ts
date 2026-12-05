@@ -56,6 +56,7 @@ import {
   type ToolDispatchRoundContext,
 } from './toolDispatchTypes';
 import { preflightToolCall } from './toolCallPreflight';
+import { logDetachedRejection } from '../../util/detachedPromise';
 
 const log = getLogger();
 export const resolveToolPath = resolveWorkspacePath;
@@ -534,6 +535,7 @@ export class ToolDispatch {
     const autoOpenChangedFiles = vscode.workspace
       .getConfiguration('forge.editor')
       .get<boolean>('autoOpenChangedFiles', false);
-    if (autoOpenChangedFiles) void this.openFile(pathArg);
+    if (autoOpenChangedFiles)
+      logDetachedRejection(this.openFile(pathArg), 'sidebar: open a changed file');
   }
 }

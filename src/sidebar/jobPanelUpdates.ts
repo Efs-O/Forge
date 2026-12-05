@@ -15,6 +15,7 @@ import { getLogger } from '../util/logger';
 import { ChatCapacityError } from './ForgeHostFacade';
 import type { HostConversations, HostSending } from './hostFacadeRoles';
 import type { HostToWebview } from './messageBridge';
+import { logDetachedRejection } from '../util/detachedPromise';
 
 /** How long a burst of store writes has to settle before the panel re-reads. */
 export const JOBS_REFRESH_DEBOUNCE_MS = 400;
@@ -86,9 +87,12 @@ export class JobsPanelBridge {
       // a replaced view, `dispose()` — clears it on every path that stops the
       // pushes. It re-reads through `refresh()`, so the same staleness guards
       // apply: a pulse that lands after the panel closed publishes nothing.
-      this.pulse = setInterval(() => void this.refresh(), JOBS_PANEL_REFRESH_INTERVAL_MS);
+      this.pulse = setInterval(
+        () => logDetachedRejection(this.refresh(), 'sidebar: refresh the jobs panel'),
+        JOBS_PANEL_REFRESH_INTERVAL_MS,
+      );
     }
-    void this.refresh();
+    logDetachedRejection(this.refresh(), 'sidebar: refresh the jobs panel');
   }
 
   /**
@@ -189,7 +193,7 @@ export class JobsPanelBridge {
     if (this.debounce) return;
     this.debounce = setTimeout(() => {
       this.debounce = undefined;
-      void this.refresh();
+      logDetachedRejection(this.refresh(), 'sidebar: refresh the jobs panel');
     }, JOBS_REFRESH_DEBOUNCE_MS);
   };
 

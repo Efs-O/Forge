@@ -31,6 +31,7 @@ import type { AgentLink } from '../agentMesh/links/chatAgentLinks';
 import { logger } from '../util/logger';
 import type { ChatMessageDelivery } from './backgroundExitNotice';
 import { findConversation, type SidebarRuntime } from './conversation/sessionTypes';
+import { logDetachedRejection } from '../util/detachedPromise';
 
 export function createSidebarAgentAsk(options: {
   getConfig: () => ForgeConfig;
@@ -88,7 +89,11 @@ export function createSidebarAgentAsk(options: {
     if (entry.controller.signal.aborted) {
       removePendingAgentAsk(entry);
       const next = pendingAgentAsksForAgent(entry.conversationId, entry.agent)[0];
-      if (next) void runEntry(next, conversation, true);
+      if (next)
+        logDetachedRejection(
+          runEntry(next, conversation, true),
+          'sidebar: run the next queued agent ask',
+        );
       options.onPendingChanged?.(entry.conversationId);
       return renderAskAgentResult({
         agent: entry.agent,
@@ -143,11 +148,18 @@ export function createSidebarAgentAsk(options: {
         options.persist();
       }
     })();
-    void run.then((result) => {
-      if (started || queued) deliverReply(entry, result);
-      const next = pendingAgentAsksForAgent(entry.conversationId, entry.agent)[0];
-      if (next) void runEntry(next, conversation, true);
-    });
+    logDetachedRejection(
+      run.then((result) => {
+        if (started || queued) deliverReply(entry, result);
+        const next = pendingAgentAsksForAgent(entry.conversationId, entry.agent)[0];
+        if (next)
+          logDetachedRejection(
+            runEntry(next, conversation, true),
+            'sidebar: run the next queued agent ask',
+          );
+      }),
+      'sidebar: deliver an agent-ask reply',
+    );
     const early = await Promise.race([
       startedSignal.then(() => undefined),
       run.then((result) => (started ? undefined : result)),

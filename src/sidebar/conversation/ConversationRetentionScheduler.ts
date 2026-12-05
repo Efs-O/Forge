@@ -5,6 +5,7 @@ import { z } from 'zod';
 import type { HostToWebview } from '../messageBridge';
 import type { ConversationRuntime, SidebarRuntime } from './sessionTypes';
 import { subscribeConversationSettled } from '../../chat/workerChatWake';
+import { logDetachedRejection } from '../../util/detachedPromise';
 
 export const DEFAULT_AUTO_ARCHIVE_MINUTES = 30;
 export const MAX_AUTO_ARCHIVE_MINUTES = 1440;
@@ -257,7 +258,7 @@ export class ConversationRetentionScheduler {
       () => {
         if (this.disposed || generation !== this.timerGeneration) return;
         this.timer = undefined;
-        void this.expireDue();
+        logDetachedRejection(this.expireDue(), 'sidebar: expire due conversations');
       },
       Math.max(0, nearest - now),
     );

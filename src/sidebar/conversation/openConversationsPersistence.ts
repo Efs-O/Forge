@@ -16,6 +16,7 @@ import {
   type SidebarRuntime,
   type SidebarSessionPersisted,
 } from './sessionSchema';
+import { logDetachedRejection } from '../../util/detachedPromise';
 
 const log = getLogger();
 
@@ -299,10 +300,13 @@ export class OpenConversationsPersistence {
       log.error(
         `[sessionPersistence] invalid ${SESSION_KEY_V1}; keeping a quarantine copy: ${parsedV1.error.message}`,
       );
-      void persistMemento(workspaceState, SESSION_KEY_V1_CORRUPT, {
-        quarantinedAt: Date.now(),
-        value: rawV1,
-      });
+      logDetachedRejection(
+        persistMemento(workspaceState, SESSION_KEY_V1_CORRUPT, {
+          quarantinedAt: Date.now(),
+          value: rawV1,
+        }),
+        'sidebar: quarantine a corrupt open-tab record',
+      );
     }
 
     const rawV2 = workspaceState.get<unknown>(OPEN_CONVERSATIONS_KEY_V2);
@@ -402,7 +406,11 @@ export class OpenConversationsPersistence {
       if (!committed) return false;
       this.bodies?.pruneRemoved();
       pruneHistory?.();
-      if (this.needsV1Shrink) void this.shrinkV1(workspaceState);
+      if (this.needsV1Shrink)
+        logDetachedRejection(
+          this.shrinkV1(workspaceState),
+          'sidebar: shrink the v1 open-tab record',
+        );
       this.forceMigrationIds.clear();
       return true;
     });

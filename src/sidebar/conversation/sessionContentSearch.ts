@@ -23,6 +23,7 @@ import {
   type SessionSearchTab,
   type SessionSearchHit,
 } from './sessionSearchMessages';
+import { logDetachedRejection } from '../../util/detachedPromise';
 
 /**
  * The contract the host enforces on every search request, kept here rather than
@@ -189,7 +190,7 @@ export class SessionContentSearch {
     this.current = scan;
     this.clearResume();
     this.collectTargets(scan);
-    void this.runPass(scan);
+    logDetachedRejection(this.runPass(scan), 'sidebar: run a content search pass');
   }
 
   /** The panel that asked closed. A close from another generation is ignored. */
@@ -318,7 +319,8 @@ export class SessionContentSearch {
     this.clearResume();
     this.resumeTimer = setTimeout(() => {
       this.resumeTimer = undefined;
-      if (this.isCurrent(scan)) void this.runPass(scan);
+      if (this.isCurrent(scan))
+        logDetachedRejection(this.runPass(scan), 'sidebar: run a content search pass');
     }, this.deps.resumeMs ?? SESSION_SEARCH_RESUME_MS);
   }
 

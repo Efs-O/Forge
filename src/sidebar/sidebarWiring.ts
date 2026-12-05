@@ -281,7 +281,11 @@ export function wireSidebar(host: SidebarHost, parts: SidebarParts): SidebarRunt
         conv,
         chain,
       ),
-    manualCompact: () => void requireRef(refs.slashHandler, 'slashHandler').handle('compact'),
+    manualCompact: () =>
+      logDetachedRejection(
+        requireRef(refs.slashHandler, 'slashHandler').handle('compact'),
+        'sidebar: run manual compaction',
+      ),
     incompleteTurnReason: (convId) => agentLoop.incompleteTurnReason(convId),
   });
   refs.budget = budget;

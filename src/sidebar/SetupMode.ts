@@ -7,6 +7,7 @@ import { resolveCliExecutable } from '../cliAgents/resolveCliExecutable';
 import { parseWebviewMessage } from '../util/webviewMessageBoundary';
 import { setupPlaceholderToHostSchema } from './setupMessages';
 import type { CliAgentName } from '../cliAgents/types';
+import { logDetachedRejection } from '../util/detachedPromise';
 
 export type SetupAgentName = Exclude<CliAgentName, 'antigravity'>;
 
@@ -76,9 +77,12 @@ class SetupPlaceholderProvider implements vscode.WebviewViewProvider {
     view.webview.options = { enableScripts: true };
     view.webview.html = setupPlaceholderHtml('detecting');
     // `detectSetupAgent` never rejects, so this only ever swaps in the real screen.
-    void this.agent.then((found) => {
-      view.webview.html = setupPlaceholderHtml(found);
-    });
+    logDetachedRejection(
+      this.agent.then((found) => {
+        view.webview.html = setupPlaceholderHtml(found);
+      }),
+      'sidebar: show the detected setup agent',
+    );
     view.webview.onDidReceiveMessage((raw: unknown) => {
       const message = parseWebviewMessage('setup', raw, setupPlaceholderToHostSchema);
       if (message === undefined) return;
@@ -108,12 +112,15 @@ export function enterSetupMode(
       await runFirstRunWizard(context);
     }),
   );
-  void agent.then(async (found) => {
-    const wizardLabel = 'Setup Wizard';
-    const agentLabel = 'Set up with an AI agent';
-    const buttons = found ? [agentLabel, wizardLabel] : [wizardLabel, agentLabel];
-    const choice = await vscode.window.showInformationMessage(message, ...buttons);
-    if (choice === wizardLabel) void vscode.commands.executeCommand('forge.setupWizard');
-    else if (choice === agentLabel) void vscode.commands.executeCommand(SETUP_WITH_AGENT_COMMAND);
-  });
+  logDetachedRejection(
+    agent.then(async (found) => {
+      const wizardLabel = 'Setup Wizard';
+      const agentLabel = 'Set up with an AI agent';
+      const buttons = found ? [agentLabel, wizardLabel] : [wizardLabel, agentLabel];
+      const choice = await vscode.window.showInformationMessage(message, ...buttons);
+      if (choice === wizardLabel) void vscode.commands.executeCommand('forge.setupWizard');
+      else if (choice === agentLabel) void vscode.commands.executeCommand(SETUP_WITH_AGENT_COMMAND);
+    }),
+    'sidebar: offer the setup wizard',
+  );
 }

@@ -11,6 +11,7 @@ import { logger } from '../util/logger';
 import { randomUUID } from 'node:crypto';
 import { pendingAgentAsksNotice } from '../agentMesh/links/pendingAgentAsks';
 import { unattendedConversations, type UnattendedJobMeta } from '../chat/unattendedConversations';
+import { logDetachedRejection } from '../util/detachedPromise';
 
 function formatBackgroundExitNotice(notice: BackgroundExecutionExitNotice): string {
   const command = [notice.command, ...notice.args].join(' ').slice(0, 200);
@@ -173,43 +174,55 @@ export function routeSidebarPrompt(text: string, request: SidebarPromptRouteRequ
     return;
   }
   if (target.ownerAuthored)
-    void send({
-      text,
-      attachments: target.attachments,
-      conversationId: target.conversationId,
-      echoPrompt,
-      internal,
-      createdAt: target.createdAt,
-      origin,
-      ownerAuthored: true,
-    });
+    logDetachedRejection(
+      send({
+        text,
+        attachments: target.attachments,
+        conversationId: target.conversationId,
+        echoPrompt,
+        internal,
+        createdAt: target.createdAt,
+        origin,
+        ownerAuthored: true,
+      }),
+      'sidebar: send the background exit notice',
+    );
   else if (origin)
-    void send({
-      text,
-      attachments: target.attachments,
-      conversationId: target.conversationId,
-      echoPrompt,
-      internal,
-      createdAt: target.createdAt,
-      origin,
-    });
+    logDetachedRejection(
+      send({
+        text,
+        attachments: target.attachments,
+        conversationId: target.conversationId,
+        echoPrompt,
+        internal,
+        createdAt: target.createdAt,
+        origin,
+      }),
+      'sidebar: send the background exit notice',
+    );
   else if (target.createdAt === undefined)
-    void send({
-      text,
-      attachments: target.attachments,
-      conversationId: target.conversationId,
-      echoPrompt,
-      internal,
-    });
+    logDetachedRejection(
+      send({
+        text,
+        attachments: target.attachments,
+        conversationId: target.conversationId,
+        echoPrompt,
+        internal,
+      }),
+      'sidebar: send the background exit notice',
+    );
   else
-    void send({
-      text,
-      attachments: target.attachments,
-      conversationId: target.conversationId,
-      echoPrompt,
-      internal,
-      createdAt: target.createdAt,
-    });
+    logDetachedRejection(
+      send({
+        text,
+        attachments: target.attachments,
+        conversationId: target.conversationId,
+        echoPrompt,
+        internal,
+        createdAt: target.createdAt,
+      }),
+      'sidebar: send the background exit notice',
+    );
 }
 
 export function deliverBackgroundExitNotice(
@@ -412,7 +425,11 @@ export function createSidebarPromptRouter(options: {
     if (tellId && !options.markSendNow(conversationId, tellId)) return false;
     // Only a turn the agent loop is running: a chain that is evaluating or
     // compacting runs the held tell as its follow-up once it releases.
-    if (options.isStreaming(conversationId)) void options.interruptForSteering(conversationId);
+    if (options.isStreaming(conversationId))
+      logDetachedRejection(
+        options.interruptForSteering(conversationId),
+        'sidebar: interrupt for steering',
+      );
     return true;
   };
   const steerChatMessage = (text: string, conversationId: string): boolean => {

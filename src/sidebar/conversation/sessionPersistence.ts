@@ -23,6 +23,7 @@ import {
   type SidebarRuntime,
   type SidebarSessionPersisted,
 } from './sessionSchema';
+import { logDetachedRejection } from '../../util/detachedPromise';
 
 function emptyConversation(id: string, now: number): ConversationRuntime {
   return {
@@ -341,7 +342,10 @@ export function loadSidebarSession(
       }
     }
 
-    void persistMemento(workspaceState, HISTORY_KEY_LEGACY, undefined);
+    logDetachedRejection(
+      persistMemento(workspaceState, HISTORY_KEY_LEGACY, undefined),
+      'sidebar: clear the legacy history key',
+    );
     archive?.overflow.list([
       ...conversations.map((conversation) => conversation.id),
       ...(d?.history ?? []).map((conversation) => conversation.id),
@@ -369,7 +373,10 @@ export function loadSidebarSession(
     const migrated = migrateLegacyHistory(legacy);
     // Preserve the legacy record until a later successful cleanup. Clearing it
     // here could erase the only durable copy when the replacement hits quota.
-    void persistMemento(workspaceState, SESSION_KEY_V1, runtimeToPersisted(migrated));
+    logDetachedRejection(
+      persistMemento(workspaceState, SESSION_KEY_V1, runtimeToPersisted(migrated)),
+      'sidebar: save the migrated session',
+    );
     archive?.overflow.list(migrated.conversations.map((conversation) => conversation.id));
     return indexSession(migrated, archive);
   }
@@ -491,7 +498,10 @@ export function saveSidebarSession(
  * cost a visible second. See `docs/plans/SIDEBAR_SWITCH_LATENCY_PLAN.md`.
  */
 export function saveActiveConversationId(workspaceState: Memento, id: string): void {
-  void persistMemento(workspaceState, ACTIVE_ID_KEY, id);
+  logDetachedRejection(
+    persistMemento(workspaceState, ACTIVE_ID_KEY, id),
+    'sidebar: save the active chat id',
+  );
 }
 
 /** Tab list + transcripts for authoritative webview sync. */
