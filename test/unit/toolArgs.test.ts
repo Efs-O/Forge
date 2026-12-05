@@ -151,10 +151,7 @@ describe('optionalBooleanArg', () => {
 
 describe('stringArrayArg', () => {
   it('returns a present array as written', () => {
-    expect(stringArrayArg({ paths: ['a.ts', 'b.ts'] }, 'paths', TOOL)).toEqual([
-      'a.ts',
-      'b.ts',
-    ]);
+    expect(stringArrayArg({ paths: ['a.ts', 'b.ts'] }, 'paths', TOOL)).toEqual(['a.ts', 'b.ts']);
     expect(stringArrayArg({ paths: [] }, 'paths', TOOL)).toEqual([]);
   });
 
