@@ -1163,6 +1163,7 @@ the configured override stays the existing `video.ffmpeg_path` key.
 | The folder a path was meant to name when a separator stands for a space in its name (`respacedExistingDir`) | `src/util/respacedPath.ts` |
 | Structured logging                          | `src/util/logger.ts`          |
 | Error message + cause-chain description     | `src/util/describeError.ts`   |
+| The `code` field of a Node system error (ENOENT, EACCES, ESRCH), the one reader every errno check uses | `src/util/errorCode.ts` |
 | The "keys are per computer" sentence on every missing-secret message | `src/util/secretHint.ts` |
 | The ports `fetch()` refuses before it contacts anything (WHATWG blocked list) | `src/util/fetchBlockedPorts.ts`; rebinders: `src/jobs/actions/llamacppInstall.ts` (`findFreePort`) and `test/support/listenLoopback.ts` |
 | Where a past-session lookup lives (raw logs, memento keys, the open body file) | `docs/WORKSPACE_FORENSICS.md`; `test/unit/SessionForensicsDocs.test.ts` keeps that doc and the starter `FORGE.md` text agreeing |

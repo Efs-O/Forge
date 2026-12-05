@@ -3,6 +3,7 @@ import * as fs from 'fs/promises';
 import * as path from 'path';
 import { promisify } from 'util';
 import { writeFileAtomic } from '../util/atomicWrite';
+import { errorCode } from '../util/errorCode';
 import { z } from 'zod';
 import { parseJsonValue } from '../util/jsonInput';
 
@@ -51,7 +52,7 @@ export async function readSdServerRecord(
   try {
     contents = await fs.readFile(recordPath, 'utf8');
   } catch (error) {
-    if (isErrno(error, 'ENOENT')) return undefined;
+    if (errorCode(error) === 'ENOENT') return undefined;
     throw new Error(
       `Could not read sd-server owner record "${recordPath}": ${errorMessage(error)}`,
     );
@@ -96,7 +97,7 @@ export async function deleteSdServerRecord(recordPath: string): Promise<void> {
   try {
     await fs.unlink(recordPath);
   } catch (error) {
-    if (!isErrno(error, 'ENOENT')) {
+    if (errorCode(error) !== 'ENOENT') {
       throw new Error(
         `Could not delete sd-server owner record "${recordPath}": ${errorMessage(error)}`,
       );
@@ -197,10 +198,6 @@ export async function waitForSdProcessExit(
 
 function normalizeExecutablePath(value: string): string {
   return value.replace(/\//g, '\\').replace(/\\+$/, '').toLowerCase();
-}
-
-function isErrno(error: unknown, code: string): boolean {
-  return typeof error === 'object' && error !== null && 'code' in error && error.code === code;
 }
 
 function errorMessage(error: unknown): string {

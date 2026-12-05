@@ -2653,7 +2653,7 @@
   },
   "src/util/FileLease.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 8
+      "count": 2
     }
   },
   "src/util/WorkspacePaths.ts": {

@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { parseJsonValue } from './jsonInput';
 import { getLogger } from './logger';
 import { describeError } from './describeError';
+import { errorCode } from './errorCode';
 
 /** Cooperative cross-process lease using an exclusive-create file and
  * heartbeat. Reclaim stale owners; callers that ignore the lease are not
@@ -74,7 +75,7 @@ export class FileLease {
     try {
       await FileLease.createExclusive(filePath, record);
     } catch (err) {
-      if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
+      if (errorCode(err) !== 'EEXIST') throw err;
       // An unreadable lease is either another window's create caught between
       // `wx` and its write, or garbage from a crash mid-write. Its mtime tells
       // them apart: fresh, it is live (reclaiming it would let both windows
@@ -99,7 +100,7 @@ export class FileLease {
         await fs.unlink(stalePath).catch((error: unknown) => {
           // Our own copy of the reclaimed lease: gone already means somebody else
           // swept it, which is the outcome we wanted anyway.
-          if ((error as NodeJS.ErrnoException).code === 'ENOENT') return;
+          if (errorCode(error) === 'ENOENT') return;
           log.warn(`[lease] could not remove stale lease ${stalePath}: ${describeError(error)}`);
         });
       } catch (recoveryError) {
@@ -175,7 +176,7 @@ export class FileLease {
         startedAt: checked.data.processStartedAt,
       };
     } catch (err) {
-      if ((err as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
+      if (errorCode(err) === 'ENOENT') return undefined;
       log.warn(`[lease] could not read the lease file ${filePath}: ${describeError(err)}`);
       return 'unreadable';
     }
@@ -241,7 +242,7 @@ export class FileLease {
           renameSync(temporary, this.filePath);
           break;
         } catch (err) {
-          const code = (err as NodeJS.ErrnoException).code;
+          const code = errorCode(err);
           if (code !== 'EPERM' && code !== 'EBUSY') throw err;
           if (attempt >= 5) throw err;
           await new Promise<void>((resolve) => setTimeout(resolve, 5));
@@ -259,7 +260,7 @@ export class FileLease {
         await fs.unlink(temporary).catch((error: unknown) => {
           // The rename already landed or the heartbeat already failed and reported
           // it; a temp left behind cannot change who holds the lease.
-          if ((error as NodeJS.ErrnoException).code === 'ENOENT') return;
+          if (errorCode(error) === 'ENOENT') return;
           log.warn(`[lease] could not remove heartbeat temp ${temporary}: ${describeError(error)}`);
         });
     }
@@ -324,7 +325,7 @@ export class FileLease {
     try {
       return await FileLease.read(filePath);
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
+      if (errorCode(error) === 'ENOENT') return undefined;
       log.warn(`[lease] could not read the lease file ${filePath}: ${describeError(error)}`);
       return undefined;
     }

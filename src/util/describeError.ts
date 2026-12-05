@@ -3,6 +3,8 @@
  * and include the distinguishing cause. (see f8825469)
  */
 
+import { errorCode } from './errorCode';
+
 /** Depth guard. A cause chain this long is a bug in the thrower, not a report. */
 const MAX_CAUSE_DEPTH = 5;
 
@@ -11,7 +13,7 @@ function messageOf(value: unknown): string {
     // Node's system errors carry the useful part in `code` (ECONNRESET,
     // UND_ERR_HEADERS_TIMEOUT) while `message` is often the same generic text
     // as the parent, so name the code when it adds something.
-    const code = (value as NodeJS.ErrnoException).code;
+    const code = errorCode(value);
     const base = value.message.trim() || value.name;
     return code && !base.includes(code) ? `${base} (${code})` : base;
   }

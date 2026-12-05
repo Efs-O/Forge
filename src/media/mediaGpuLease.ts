@@ -4,6 +4,7 @@ import * as path from 'path';
 import { randomBytes } from 'crypto';
 import { lookupWindowsProcess } from '../backend/sdServerOwnerRecord';
 import { parseJsonValue } from '../util/jsonInput';
+import { errorCode } from '../util/errorCode';
 
 export interface MediaGpuLeaseRecord {
   pid: number;
@@ -66,7 +67,7 @@ export async function acquireMediaGpuLease(
   try {
     await createExclusive(leasePath, record, deps);
   } catch (error) {
-    if (!isErrno(error, 'EEXIST')) throw error;
+    if (errorCode(error) !== 'EEXIST') throw error;
     const existing = await readLease(leasePath);
     const holderStart = await (deps.lookupProcessStartTime ?? lookupProcessStartTime)(existing.pid);
     if (holderStart !== undefined && holderStart === existing.process_start_time) {
@@ -93,7 +94,7 @@ export async function acquireMediaGpuLease(
     try {
       await (deps.rename ?? fs.rename)(leasePath, stalePath);
     } catch (renameError) {
-      if (!isErrno(renameError, 'ENOENT')) {
+      if (errorCode(renameError) !== 'ENOENT') {
         throw new Error(
           `Could not atomically reclaim stale media GPU lease "${leasePath}": ${errorMessage(renameError)}`,
         );
@@ -103,7 +104,7 @@ export async function acquireMediaGpuLease(
     try {
       moved = await readLease(stalePath);
     } catch (readError) {
-      if (!isErrno(readError, 'ENOENT')) throw readError;
+      if (errorCode(readError) !== 'ENOENT') throw readError;
     }
     if (
       moved &&
@@ -115,7 +116,7 @@ export async function acquireMediaGpuLease(
         await (deps.link ?? fs.link)(stalePath, leasePath);
         await (deps.unlink ?? fs.unlink)(stalePath);
       } catch (restoreError) {
-        if (isErrno(restoreError, 'EEXIST')) {
+        if (errorCode(restoreError) === 'EEXIST') {
           throw new Error(
             `A live media GPU lease was claimed during stale-lease recovery; inspect both "${leasePath}" and "${stalePath}".`,
           );
@@ -129,7 +130,7 @@ export async function acquireMediaGpuLease(
     try {
       await createExclusive(leasePath, record, deps);
     } catch (retryError) {
-      if (isErrno(retryError, 'EEXIST')) {
+      if (errorCode(retryError) === 'EEXIST') {
         throw new Error(
           `Media GPU lease was claimed during stale-lease recovery at "${leasePath}".`,
         );
@@ -185,7 +186,7 @@ function makeHandle(
       try {
         current = await readLease(leasePath);
       } catch (error) {
-        if (isErrno(error, 'ENOENT')) {
+        if (errorCode(error) === 'ENOENT') {
           released = true;
           return;
         }
@@ -223,7 +224,7 @@ async function createExclusive(
       await handle.close();
     } finally {
       await (deps.unlink ?? fs.unlink)(tempPath).catch((error: unknown) => {
-        if (!isErrno(error, 'ENOENT')) throw error;
+        if (errorCode(error) !== 'ENOENT') throw error;
       });
     }
   }
@@ -250,7 +251,7 @@ async function replaceLease(
     await renameOver(tempPath, leasePath, deps);
   } finally {
     await (deps.unlink ?? fs.unlink)(tempPath).catch((error: unknown) => {
-      if (!isErrno(error, 'ENOENT')) throw error;
+      if (errorCode(error) !== 'ENOENT') throw error;
     });
   }
 }
@@ -278,7 +279,7 @@ async function renameOver(from: string, to: string, deps: MediaGpuLeaseDeps): Pr
       await renameImpl(from, to);
       return;
     } catch (error) {
-      if (!isErrno(error, 'EPERM') && !isErrno(error, 'EBUSY')) throw error;
+      if (errorCode(error) !== 'EPERM' && errorCode(error) !== 'EBUSY') throw error;
       if (attempt >= RENAME_ATTEMPTS) {
         throw new Error(
           `Could not replace media GPU lease "${to}" after ${attempt} rename attempts: ` +
@@ -303,7 +304,7 @@ async function readLease(leasePath: string): Promise<MediaGpuLeaseRecord> {
   try {
     raw = await fs.readFile(leasePath, 'utf8');
   } catch (error) {
-    if (isErrno(error, 'ENOENT')) throw error;
+    if (errorCode(error) === 'ENOENT') throw error;
     throw new Error(`Could not read media GPU lease "${leasePath}": ${errorMessage(error)}`);
   }
   let parsed: unknown;
@@ -345,10 +346,6 @@ async function lookupProcessStartTime(pid: number): Promise<number | undefined> 
     throw new Error('Media GPU process identity currently requires Windows Get-CimInstance.');
   }
   return (await lookupWindowsProcess(pid))?.createdAt;
-}
-
-function isErrno(error: unknown, code: string): boolean {
-  return typeof error === 'object' && error !== null && 'code' in error && error.code === code;
 }
 
 function errorMessage(error: unknown): string {
