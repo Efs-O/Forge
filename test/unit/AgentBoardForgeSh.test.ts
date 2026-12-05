@@ -102,49 +102,55 @@ describe.skipIf(!TEST_BASH)('forge.sh board routing and wait', () => {
     return { root, bin, env };
   }
 
-  it('routes a chat post to its holding window and read to endpoint.json', () => {
-    const fixture = shellFixture();
-    try {
-      const post = spawnSync(
-        TEST_BASH!,
-        [
-          path.join(fixture.root, 'forge.sh'),
-          'board',
-          'post',
-          'claude',
-          '--new',
-          'hello',
-          '--to',
-          'chat-7',
-        ],
-        {
-          cwd: fixture.root,
-          encoding: 'utf8',
-          env: fixture.env,
-        },
-      );
-      expect(post.status, post.stderr).toBe(0);
-      expect(fs.readFileSync(path.join(fixture.root, 'curl.log'), 'utf8')).toContain(
-        'http://window-2/agent/board/post',
-      );
-      const read = spawnSync(
-        TEST_BASH!,
-        [path.join(fixture.root, 'forge.sh'), 'board', 'read', 'claude'],
-        {
-          cwd: fixture.root,
-          encoding: 'utf8',
-          env: fixture.env,
-        },
-      );
-      expect(read.status).toBe(0);
-      expect(read.stdout.replace(/\r\n/gu, '\n')).toBe('Board\ntext');
-      expect(fs.readFileSync(path.join(fixture.root, 'curl.log'), 'utf8')).toContain(
-        'http://primary/agent/board/read',
-      );
-    } finally {
-      fs.rmSync(fixture.root, { recursive: true, force: true });
-    }
-  });
+  // real process: two Git Bash spawns, like the wait test below; under full-suite
+  // load they exceeded the 5 s default (2 of 3 main CI runs, 2026-12-05).
+  it(
+    'routes a chat post to its holding window and read to endpoint.json',
+    { timeout: 20_000 },
+    () => {
+      const fixture = shellFixture();
+      try {
+        const post = spawnSync(
+          TEST_BASH!,
+          [
+            path.join(fixture.root, 'forge.sh'),
+            'board',
+            'post',
+            'claude',
+            '--new',
+            'hello',
+            '--to',
+            'chat-7',
+          ],
+          {
+            cwd: fixture.root,
+            encoding: 'utf8',
+            env: fixture.env,
+          },
+        );
+        expect(post.status, post.stderr).toBe(0);
+        expect(fs.readFileSync(path.join(fixture.root, 'curl.log'), 'utf8')).toContain(
+          'http://window-2/agent/board/post',
+        );
+        const read = spawnSync(
+          TEST_BASH!,
+          [path.join(fixture.root, 'forge.sh'), 'board', 'read', 'claude'],
+          {
+            cwd: fixture.root,
+            encoding: 'utf8',
+            env: fixture.env,
+          },
+        );
+        expect(read.status).toBe(0);
+        expect(read.stdout.replace(/\r\n/gu, '\n')).toBe('Board\ntext');
+        expect(fs.readFileSync(path.join(fixture.root, 'curl.log'), 'utf8')).toContain(
+          'http://primary/agent/board/read',
+        );
+      } finally {
+        fs.rmSync(fixture.root, { recursive: true, force: true });
+      }
+    },
+  );
 
   it.runIf(process.platform === 'win32')(
     'gives the native curl a Windows path for the post body under Git Bash',
