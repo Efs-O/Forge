@@ -3,6 +3,7 @@ import * as fs from 'fs';
 import { terminateCliProcessTree } from '../cliAgents/cliProcess';
 import { protectProcessTree } from './windowsJobKeeper';
 import { RollingOutputCap } from './outputCap';
+import { logDetachedRejection } from './detachedPromise';
 
 /**
  * Canonical `spawn`-and-collect primitive. Lives here rather than in
@@ -144,7 +145,10 @@ export function spawnAndWait(
     const terminate = (): void => {
       // npm/npx often launch a shell shim then a Node process. Killing only
       // the shim leaves the test runner alive and its stdio open forever.
-      void terminateCliProcessTree(proc);
+      logDetachedRejection(
+        terminateCliProcessTree(proc),
+        'util: terminate a timed-out process tree',
+      );
     };
     const onAbort = (): void => {
       terminate();
