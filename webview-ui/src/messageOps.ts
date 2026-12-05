@@ -6,6 +6,76 @@ import type {
 import type { AgentSenderMetadata } from '../../src/agentMesh/links/chatAgentLinks';
 import type { QuestionAnswerRecord } from '../../src/util/questionAnswers';
 
+function reconstructPersistedRow(row: PersistedRow, attachmentsRoot?: string): AppMessage {
+  const base: AppMessage = {
+    id: mkId(),
+    role: row.role,
+    content: row.content,
+  };
+  if (row.role === 'compaction') {
+    return {
+      ...base,
+      compactionGeneration: row.generation,
+      ...(row.source ? { compactionSource: row.source } : {}),
+    };
+  }
+  if (row.role === 'tool') return reconstructToolRow(base, row);
+  if (row.role === 'diff') return reconstructDiffRow(base, row);
+  if (row.role === 'user' || row.role === 'assistant') {
+    return reconstructConversationRow(base, row, attachmentsRoot);
+  }
+  return row.createdAt !== undefined ? { ...base, createdAt: row.createdAt } : base;
+}
+
+function reconstructConversationRow(
+  base: AppMessage,
+  row: Extract<PersistedRow, { role: 'user' | 'assistant' }>,
+  attachmentsRoot?: string,
+): AppMessage {
+  return {
+    ...base,
+    ...(row.createdAt !== undefined ? { createdAt: row.createdAt } : {}),
+    ...(row.reasoning !== undefined ? { reasoning: row.reasoning } : {}),
+    ...(row.reasoningMs !== undefined ? { reasoningMs: row.reasoningMs } : {}),
+    ...(row.midTurn ? { midTurn: true } : {}),
+    ...(row.agentSender ? { agentSender: row.agentSender } : {}),
+    ...(row.attachments?.length
+      ? { attachments: row.attachments.map((ref) => restoredAttachment(ref, attachmentsRoot)) }
+      : {}),
+  };
+}
+
+function reconstructToolRow(
+  base: AppMessage,
+  row: Extract<PersistedRow, { role: 'tool' }>,
+): AppMessage {
+  return {
+    ...base,
+    toolName: row.toolName,
+    ...(row.toolCallId !== undefined ? { toolCallId: row.toolCallId } : {}),
+    ...(row.toolTarget !== undefined ? { toolTarget: row.toolTarget } : {}),
+    ...(row.toolDetail !== undefined ? { toolDetail: row.toolDetail } : {}),
+    toolResult: row.toolResult,
+    toolResultTotal: row.toolResultTotal,
+    ...(row.questionRecord ? { questionRecord: row.questionRecord } : {}),
+    ...(row.toolIsError ? { toolIsError: true } : {}),
+    ...(row.toolMs !== undefined ? { toolMs: row.toolMs } : {}),
+  };
+}
+
+function reconstructDiffRow(
+  base: AppMessage,
+  row: Extract<PersistedRow, { role: 'diff' }>,
+): AppMessage {
+  return {
+    ...base,
+    diffHunks: row.diffHunks,
+    ...(row.toolCallId !== undefined ? { toolCallId: row.toolCallId } : {}),
+    diffIsNew: row.diffIsNew,
+    diffIsDeleted: row.diffIsDeleted,
+  };
+}
+
 /**
  * One file shown under a message bubble.
  *
@@ -122,6 +192,30 @@ export function mkId(): string {
   return Math.random().toString(36).slice(2);
 }
 
+function matchSyncedMessages(
+  local: AppMessage[],
+  reconstructed: AppMessage[],
+): Map<number, number> {
+  const localToHost = new Map<number, number>();
+  let hostCursor = 0;
+  for (let localIndex = 0; localIndex < local.length; localIndex++) {
+    const message = local[localIndex];
+    if (message.role === 'error' || message.role === 'system') continue;
+    let hostIndex = -1;
+    for (let index = hostCursor; index < reconstructed.length; index++) {
+      if (sameRenderableMessage(message, reconstructed[index])) {
+        hostIndex = index;
+        break;
+      }
+    }
+    if (hostIndex < 0) continue;
+    localToHost.set(localIndex, hostIndex);
+    adoptLocal(message, reconstructed[hostIndex]);
+    hostCursor = hostIndex + 1;
+  }
+  return localToHost;
+}
+
 /**
  * Reconciles a conversation against the host's persisted view.
  *
@@ -140,55 +234,9 @@ export function mergeSyncedMessages(
   rows: PersistedRow[],
   attachmentsRoot?: string,
 ): AppMessage[] {
-  const reconstructed: AppMessage[] = rows.map((m) => ({
-    id: mkId(),
-    role: m.role,
-    content: m.content,
-    ...(m.role === 'compaction'
-      ? {
-          compactionGeneration: m.generation,
-          ...(m.source ? { compactionSource: m.source } : {}),
-        }
-      : {}),
-    ...((m.role === 'user' || m.role === 'assistant' || m.role === 'system') &&
-    m.createdAt !== undefined
-      ? { createdAt: m.createdAt }
-      : {}),
-    ...((m.role === 'user' || m.role === 'assistant') && m.reasoning !== undefined
-      ? { reasoning: m.reasoning }
-      : {}),
-    ...((m.role === 'user' || m.role === 'assistant') && m.reasoningMs !== undefined
-      ? { reasoningMs: m.reasoningMs }
-      : {}),
-    ...((m.role === 'user' || m.role === 'assistant') && m.midTurn ? { midTurn: true } : {}),
-    ...((m.role === 'user' || m.role === 'assistant') && m.agentSender
-      ? { agentSender: m.agentSender }
-      : {}),
-    ...((m.role === 'user' || m.role === 'assistant') && m.attachments?.length
-      ? { attachments: m.attachments.map((ref) => restoredAttachment(ref, attachmentsRoot)) }
-      : {}),
-    ...(m.role === 'tool'
-      ? {
-          toolName: m.toolName,
-          ...(m.toolCallId !== undefined ? { toolCallId: m.toolCallId } : {}),
-          ...(m.toolTarget !== undefined ? { toolTarget: m.toolTarget } : {}),
-          ...(m.toolDetail !== undefined ? { toolDetail: m.toolDetail } : {}),
-          toolResult: m.toolResult,
-          toolResultTotal: m.toolResultTotal,
-          ...(m.questionRecord ? { questionRecord: m.questionRecord } : {}),
-          ...(m.toolIsError ? { toolIsError: true } : {}),
-          ...(m.toolMs !== undefined ? { toolMs: m.toolMs } : {}),
-        }
-      : {}),
-    ...(m.role === 'diff'
-      ? {
-          diffHunks: m.diffHunks,
-          ...(m.toolCallId !== undefined ? { toolCallId: m.toolCallId } : {}),
-          diffIsNew: m.diffIsNew,
-          diffIsDeleted: m.diffIsDeleted,
-        }
-      : {}),
-  }));
+  const reconstructed: AppMessage[] = rows.map((row) =>
+    reconstructPersistedRow(row, attachmentsRoot),
+  );
 
   // Hydrating an empty conversation - a tab switch, a reload, a restored
   // webview - has nothing to reconcile against, and this is the hot path: the
@@ -200,39 +248,14 @@ export function mergeSyncedMessages(
   // Match the local renderable rows to the authoritative host rows in order.
   // The host can omit an assistant tool-call turn (content: null), so this is
   // deliberately an ordered subsequence rather than a position-by-position map.
-  const localToHost = new Map<number, number>();
-  let hostCursor = 0;
-  for (let localIndex = 0; localIndex < local.length; localIndex++) {
-    const message = local[localIndex];
-    // Diffs are now part of the authoritative transcript view. Errors and
-    // notices remain webview-only, but a matching diff must replace its live
-    // precursor instead of being kept as a duplicate or discarded on reload.
-    if (message.role === 'error' || message.role === 'system') continue;
-    // Scan forward from the cursor rather than `findIndex` from zero. The old
-    // predicate rejected everything below `hostCursor` anyway, so this matches
-    // exactly the same rows - but it walks each host row once across the whole
-    // loop instead of once per local row. That quadratic scan, with a full
-    // `content` string compare at every step, was ~500k comparisons on a
-    // 1000-row transcript, paid on every sync for every conversation.
-    let hostIndex = -1;
-    for (let index = hostCursor; index < reconstructed.length; index++) {
-      if (sameRenderableMessage(message, reconstructed[index])) {
-        hostIndex = index;
-        break;
-      }
-    }
-    if (hostIndex < 0) continue;
-    localToHost.set(localIndex, hostIndex);
-    adoptLocal(message, reconstructed[hostIndex]);
-    hostCursor = hostIndex + 1;
-  }
+  const localToHost = matchSyncedMessages(local, reconstructed);
 
   // The host stores the text its turn assembled, which can differ from what
   // streamed (whitespace, stripped channels), so an exact match misses rows the
   // reader is looking at. Unmatched, a row took a fresh id, and every bubble or
   // step the reader had opened collapsed when the final sync landed. Pair the
   // leftovers by shape, in order, within the gap between matched rows.
-  hostCursor = 0;
+  let hostCursor = 0;
   for (let localIndex = 0; localIndex < local.length; localIndex++) {
     const message = local[localIndex];
     const mapped = localToHost.get(localIndex);

@@ -149,6 +149,22 @@ export function toCompactRows(messages: AppMessage[]): Row[] {
       let end = i + 1;
       while (end < messages.length && messages[end].role === 'tool') end++;
       const round = messages.slice(i, end);
+      previousStep = mergeToolRound(round, previousStep, rows, messages, end);
+      for (const tool of round) {
+        if (tool.toolCallId && previousStep) stepByCallId.set(tool.toolCallId, previousStep);
+      }
+      thoughts = [];
+      i = end;
+      continue;
+    }
+
+    function mergeToolRound(
+      round: AppMessage[],
+      previousStep: ActivityStep | undefined,
+      rows: Row[],
+      messages: AppMessage[],
+      end: number,
+    ): ActivityStep {
       const last = previousStep?.attempts.at(-1)?.tools;
       const canMerge =
         previousStep !== undefined &&
@@ -157,20 +173,14 @@ export function toCompactRows(messages: AppMessage[]): Row[] {
         sameTarget(last[0], round[0]) &&
         (isFailed(last) ||
           (!hasDiffForAttempt(previousStep, last) && !hasDiffForRound(round, messages, end)));
-
       const attempt: StepAttempt = { tools: round };
       if (canMerge && previousStep) {
         previousStep.attempts.push(attempt);
-      } else {
-        previousStep = { attempts: [attempt], diffs: [] };
-        rows.push({ kind: 'step', step: previousStep });
+        return previousStep;
       }
-      for (const tool of round) {
-        if (tool.toolCallId && previousStep) stepByCallId.set(tool.toolCallId, previousStep);
-      }
-      thoughts = [];
-      i = end;
-      continue;
+      const nextStep = { attempts: [attempt], diffs: [] };
+      rows.push({ kind: 'step', step: nextStep });
+      return nextStep;
     }
 
     if (message.role === 'diff') {

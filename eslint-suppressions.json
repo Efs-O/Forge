@@ -712,11 +712,6 @@
       "count": 1
     }
   },
-  "webview-ui/src/activityRows.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "webview-ui/src/agentBoard/index.tsx": {
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 1
@@ -802,22 +797,6 @@
   },
   "webview-ui/src/components/ToolRow.tsx": {
     "complexity": {
-      "count": 1
-    }
-  },
-  "webview-ui/src/hostActions.ts": {
-    "complexity": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "webview-ui/src/messageOps.ts": {
-    "complexity": {
-      "count": 2
-    },
-    "max-lines-per-function": {
       "count": 1
     }
   },
