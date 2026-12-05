@@ -70,7 +70,7 @@ export function ModelSelector({
   useEffect(() => {
     if (!open) return;
     function onDown(e: MouseEvent) {
-      if (rootRef.current && !rootRef.current.contains(e.target as Node)) {
+      if (rootRef.current && e.target instanceof Node && !rootRef.current.contains(e.target)) {
         setOpen(false);
         setProfileModel(null);
       }

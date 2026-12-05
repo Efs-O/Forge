@@ -115,6 +115,7 @@ export function useSessionContentSearch(args: {
   useEffect(() => {
     if (!panelId) return;
     const handler = (event: MessageEvent): void => {
+      // Host message bridge guarantees this shape for session search replies.
       const message = event.data as HostToWebview;
       if (message.type !== 'sessionSearchResult') return;
       const expected = currentRequest.current;

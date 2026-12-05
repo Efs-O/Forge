@@ -196,13 +196,15 @@ export function ToolRow({
             className="tool-row-open"
             type="button"
             title={`Open ${message.toolFilePath}`}
-            onClick={(e) =>
+            onClick={(e) => {
+              const toolFilePath = message.toolFilePath;
+              if (!toolFilePath) return;
               vscode.postMessage({
                 type: 'openFile',
-                path: message.toolFilePath!,
+                path: toolFilePath,
                 ...(e.ctrlKey || e.metaKey ? { beside: true } : {}),
-              })
-            }
+              });
+            }}
           >
             open
           </button>

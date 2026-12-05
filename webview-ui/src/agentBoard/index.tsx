@@ -117,6 +117,7 @@ function AgentBoard(): React.ReactElement {
   return (
     <main
       className="ab-root"
+      // React.CSSProperties omits custom properties, while this host reads the named CSS variable.
       style={{ '--ab-left': `${leftWidth}px` } as React.CSSProperties}
       onClick={() => {
         setError('');

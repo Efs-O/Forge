@@ -21,7 +21,7 @@ import { InputRow } from './components/InputRow';
 import { useNextSuggestion } from './components/useNextSuggestion';
 import { ConfirmationDialog } from './components/ConfirmationDialog';
 import { QuestionDialog } from './components/QuestionDialog';
-import { selectVisibleQuestion, useAgentDialogs } from './useAgentDialogs';
+import { selectVisibleQuestion, useAgentDialogs, type QuestionDraft } from './useAgentDialogs';
 import { ChatHeader } from './components/ChatHeader';
 import { HistoryList } from './components/HistoryList';
 import { EmptyState } from './components/EmptyState';
@@ -40,6 +40,15 @@ import {
 export type { QueuedPrompt } from './usePendingPrompts';
 
 type WorkspaceContextInfo = WorkspaceInfo & { screenshotsUri?: string };
+
+function requiredQuestionDraft(
+  drafts: ReadonlyMap<string, QuestionDraft>,
+  id: string,
+): QuestionDraft {
+  const draft = drafts.get(id);
+  if (draft === undefined) throw new Error(`Missing draft for question ${id}`);
+  return draft;
+}
 
 export function App(): React.ReactElement {
   webviewDiagnostics.recordRender();
@@ -106,6 +115,7 @@ export function App(): React.ReactElement {
   });
   useEffect(() => {
     function handler(event: MessageEvent): void {
+      // Host message bridge guarantees this shape before dispatch reaches the webview.
       const msg = event.data as HostToWebview;
       webviewDiagnostics.recordHostMessage(msg);
       // Consumes the approval/question messages and reports that it did, so the
@@ -265,6 +275,7 @@ export function App(): React.ReactElement {
   // deleted job or a refused discuss leaves it visible with the host's error.
   useEffect(() => {
     function handler(event: MessageEvent): void {
+      // Host message bridge guarantees this shape before dispatch reaches the webview.
       const msg = event.data as HostToWebview;
       if (msg.type !== 'jobsSnapshot' && msg.type !== 'jobOpened') return;
       if (msg.panelId !== jobsPanelId.current) return;
@@ -488,7 +499,7 @@ export function App(): React.ReactElement {
             <QuestionDialog
               key={visibleQuestion.id}
               question={visibleQuestion}
-              draft={dialogs.drafts.get(visibleQuestion.id)!}
+              draft={requiredQuestionDraft(dialogs.drafts, visibleQuestion.id)}
               autoFocus={visibleQuestion.focusOnOpen}
               onDraftChange={(draft) => dialogs.updateQuestionDraft(visibleQuestion.id, draft)}
               onAnswer={(answer) => dialogs.answerQuestion(visibleQuestion.id, answer)}

@@ -142,11 +142,12 @@ export function HistoryList({
   useEffect(() => {
     if (!expanded) return;
     const onDown = (e: MouseEvent): void => {
-      const target = e.target as Node;
+      if (!(e.target instanceof Node)) return;
+      const target = e.target;
       if (panelRef.current?.contains(target)) return;
       // The toolbar button toggles; letting the outside-click close fire too
       // would reopen-and-close on the same press.
-      if ((target as HTMLElement).closest?.('#history-toolbar-btn')) return;
+      if (target instanceof HTMLElement && target.closest('#history-toolbar-btn')) return;
       onDismiss();
     };
     const onKey = (e: KeyboardEvent): void => {

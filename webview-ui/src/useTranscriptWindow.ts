@@ -47,7 +47,8 @@ export function useTranscriptWindow(
   const rows = useMemo(() => {
     // Fold each loaded page separately: prepending must not merge its first
     // group into an existing card and change that card's key/disclosure state.
-    const boundaries = pinnedIndex >= 0 ? windowStart!.starts : [];
+    const boundaries =
+      pinnedIndex >= 0 && windowStart?.conversationId === conversationId ? windowStart.starts : [];
     const indexes = boundaries.map((id) => messages.findIndex((message) => message.id === id));
     const starts = [
       start,
@@ -100,9 +101,9 @@ export function useTranscriptWindow(
     const row = Array.from(el.querySelectorAll<HTMLElement>('[data-transcript-row]')).find(
       (candidate) => candidate.getBoundingClientRect().bottom > top,
     );
-    anchor.current = row
-      ? { key: row.dataset.transcriptRow!, top: row.getBoundingClientRect().top - top }
-      : undefined;
+    const rowKey = row?.dataset.transcriptRow;
+    anchor.current =
+      row && rowKey ? { key: rowKey, top: row.getBoundingClientRect().top - top } : undefined;
     const firstId = view.messages[Math.max(0, view.start - TRANSCRIPT_PAGE_SIZE)].id;
     const starts =
       view.pinnedId && view.windowStart ? view.windowStart.starts : [view.messages[view.start].id];

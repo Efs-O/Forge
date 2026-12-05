@@ -151,21 +151,22 @@ export function toCompactRows(messages: AppMessage[]): Row[] {
       const round = messages.slice(i, end);
       const last = previousStep?.attempts.at(-1)?.tools;
       const canMerge =
+        previousStep !== undefined &&
         round.length === 1 &&
         last?.length === 1 &&
         sameTarget(last[0], round[0]) &&
         (isFailed(last) ||
-          (!hasDiffForAttempt(previousStep!, last) && !hasDiffForRound(round, messages, end)));
+          (!hasDiffForAttempt(previousStep, last) && !hasDiffForRound(round, messages, end)));
 
       const attempt: StepAttempt = { tools: round };
-      if (canMerge) {
-        previousStep!.attempts.push(attempt);
+      if (canMerge && previousStep) {
+        previousStep.attempts.push(attempt);
       } else {
         previousStep = { attempts: [attempt], diffs: [] };
         rows.push({ kind: 'step', step: previousStep });
       }
       for (const tool of round) {
-        if (tool.toolCallId) stepByCallId.set(tool.toolCallId, previousStep!);
+        if (tool.toolCallId && previousStep) stepByCallId.set(tool.toolCallId, previousStep);
       }
       thoughts = [];
       i = end;
@@ -217,7 +218,8 @@ function hasDiffForRound(round: AppMessage[], messages: AppMessage[], start: num
     round.map((message) => message.toolCallId).filter((id): id is string => Boolean(id)),
   );
   for (let i = start; i < messages.length && messages[i].role === 'diff'; i++) {
-    if (messages[i].toolCallId && ids.has(messages[i].toolCallId!)) return true;
+    const toolCallId = messages[i].toolCallId;
+    if (toolCallId && ids.has(toolCallId)) return true;
   }
   return false;
 }

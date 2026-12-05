@@ -412,10 +412,7 @@ function sameRow(a: AppMessage, b: AppMessage): boolean {
   const keys = Object.keys(a);
   if (keys.length !== Object.keys(b).length) return false;
   for (const key of keys) {
-    if (
-      (a as unknown as Record<string, unknown>)[key] !==
-      (b as unknown as Record<string, unknown>)[key]
-    ) {
+    if (Reflect.get(a, key) !== Reflect.get(b, key)) {
       return false;
     }
   }

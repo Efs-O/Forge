@@ -99,6 +99,7 @@ export function useResizablePanel(
   // message, and nothing to wait for.
   useEffect(() => {
     const onMessage = (event: MessageEvent): void => {
+      // The host sync payload supplies the optional historyPanelSize field.
       const message = event.data as { type?: string; historyPanelSize?: HistoryPanelSize };
       if (message?.type !== 'sessionSync' || !message.historyPanelSize) return;
       // A sync that lands while the owner is dragging carries the size from

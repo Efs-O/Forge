@@ -12,6 +12,11 @@ export function orderOpenItems<T extends { id: string }>(
     else added.push(item);
   }
 
-  captured.sort((a, b) => positions.get(a.id)! - positions.get(b.id)!);
+  captured.sort((a, b) => {
+    const aPosition = positions.get(a.id);
+    const bPosition = positions.get(b.id);
+    if (aPosition === undefined || bPosition === undefined) return 0;
+    return aPosition - bPosition;
+  });
   return [...added, ...captured];
 }

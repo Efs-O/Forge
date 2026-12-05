@@ -17,6 +17,7 @@ export function App(): React.ReactElement {
 
   useEffect(() => {
     function onMessage(event: MessageEvent): void {
+      // The model-manager host is the typed sender for this separate webview.
       const msg = event.data as PanelMessage;
       switch (msg.type) {
         case 'state':

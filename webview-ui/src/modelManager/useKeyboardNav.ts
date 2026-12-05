@@ -25,8 +25,8 @@ const PAGE_SIZE = 10;
 export function useKeyboardNav(handlers: KeyboardNavHandlers): void {
   useEffect(() => {
     function isEditableTarget(target: EventTarget | null): boolean {
-      const el = target as HTMLElement | null;
-      if (!el) return false;
+      if (!(target instanceof HTMLElement)) return false;
+      const el = target;
       const tag = el.tagName;
       return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el.isContentEditable;
     }

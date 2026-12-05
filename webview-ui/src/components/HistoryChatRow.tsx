@@ -85,7 +85,9 @@ export function HistoryChatRow({
   useEffect(() => {
     if (!menuOpen) return;
     const onDown = (e: MouseEvent): void => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) onOpenMenu(null);
+      if (menuRef.current && e.target instanceof Node && !menuRef.current.contains(e.target)) {
+        onOpenMenu(null);
+      }
     };
     const onKey = (e: KeyboardEvent): void => {
       if (e.key === 'Escape') onOpenMenu(null);

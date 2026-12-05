@@ -705,9 +705,6 @@
     }
   },
   "webview-ui/src/App.tsx": {
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 1
-    },
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 2
     },
@@ -716,9 +713,6 @@
     }
   },
   "webview-ui/src/activityRows.ts": {
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 4
-    },
     "complexity": {
       "count": 1
     }
@@ -758,17 +752,11 @@
     }
   },
   "webview-ui/src/components/HistoryChatRow.tsx": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    },
     "max-lines-per-function": {
       "count": 1
     }
   },
   "webview-ui/src/components/HistoryList.tsx": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 2
-    },
     "max-lines-per-function": {
       "count": 1
     }
@@ -797,9 +785,6 @@
     }
   },
   "webview-ui/src/components/ModelSelector.tsx": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    },
     "complexity": {
       "count": 1
     },
@@ -816,15 +801,7 @@
     }
   },
   "webview-ui/src/components/ToolRow.tsx": {
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 1
-    },
     "complexity": {
-      "count": 1
-    }
-  },
-  "webview-ui/src/components/useAttachments.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 1
     }
   },
@@ -837,9 +814,6 @@
     }
   },
   "webview-ui/src/messageOps.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 2
-    },
     "complexity": {
       "count": 2
     },
@@ -860,27 +834,14 @@
       "count": 1
     }
   },
-  "webview-ui/src/modelManager/components/detail/FieldEditor.tsx": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    }
-  },
   "webview-ui/src/modelManager/reducer.ts": {
     "complexity": {
       "count": 1
     }
   },
   "webview-ui/src/modelManager/useKeyboardNav.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    },
     "complexity": {
       "count": 1
-    }
-  },
-  "webview-ui/src/openItemOrder.ts": {
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 2
     }
   },
   "webview-ui/src/reducer.ts": {
@@ -915,9 +876,6 @@
     }
   },
   "webview-ui/src/useTranscriptWindow.ts": {
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 2
-    },
     "max-lines-per-function": {
       "count": 1
     }

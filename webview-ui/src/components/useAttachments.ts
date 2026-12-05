@@ -58,7 +58,11 @@ function readFile(file: File, kind: 'image' | 'text'): Promise<AttachmentData> {
     const reader = new FileReader();
     reader.onerror = () => reject(new Error(`${file.name} could not be read.`));
     reader.onload = () => {
-      const raw = reader.result as string;
+      const raw = reader.result;
+      if (typeof raw !== 'string') {
+        reject(new Error(`${file.name} could not be read as text.`));
+        return;
+      }
       resolve({
         name: file.name,
         mediaType: attachmentMediaType(file.name, file.type || 'application/octet-stream'),
