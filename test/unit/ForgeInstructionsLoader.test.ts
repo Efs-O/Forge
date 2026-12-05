@@ -108,7 +108,10 @@ describe('ensureForgeInstructionsFile', () => {
     // in the tips table, refused tool arguments, gate logs, the push rule. Cap 9,157.
     // 2026-11-18: 9,211 bytes. The tips rule names `## FORGE_TOOLS`, where a Forge-tool
     // mistake goes (the tool's tips move into its description). Cap 9,286.
-    expect(Buffer.byteLength(content, 'utf8')).toBeLessThan(9286);
+    // 2026-12-05: 9,376 bytes. Two rules for chats working side by side: another
+    // chat's hold comes first, and the chats to ask before a heavy check are the
+    // ones running now (lanes kept working through holds). Cap 9,451.
+    expect(Buffer.byteLength(content, 'utf8')).toBeLessThan(9451);
   });
 
   it('carries the review items that took this repo to 0.8% failed calls', () => {

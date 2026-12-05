@@ -34,7 +34,9 @@ an empty `who` is normal before any session is linked.
   and runs your text next. A `say` to a busy chat is read at its next tool round; its answer arrives when
   the turn ends; use `steer` only to stop the current work. When `<to>` is `claude`, `codex`, `copilot` or `antigravity`, it withdraws
   what this chat already asked that agent and asks this instead — Forge cannot interrupt
-  an agent session the owner has open in a terminal.
+  an agent session the owner has open in a terminal. A steer cancels the tool call the
+  chat was running; Forge tells the chat so, so the steering text should say what to do
+  next, including whether to re-run the cut-off call.
 - `stop <your-name> [--to <chat>]`: cancel a running Forge turn; queued messages may
   still start. `cancel <your-name> <id|all>`: withdraw your queued messages.
 - `reload <your-name> --to <chat> [--reopen-claude <sessionId>]`: reload the VS Code window that holds that chat, so a newly installed VSIX takes effect; it refuses while a turn runs there unless you add `--force`; reopens that idle Claude Code session's tab after the reload; a watcher session must still message it awake.

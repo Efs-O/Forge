@@ -59,6 +59,8 @@ Fill in the blanks below; delete any rule that does not fit this project.
 - If files you did not touch keep changing, your edits are undone, or a commit picks up changes that are not yours: stop. Do not revert, overwrite or tidy the other changes; contact the other agent or ask the user, and agree on ownership first.
 - Parallel lanes need separate worktrees when they edit overlapping files or one runs a full gate while another edits. Agree who lands first; the second lane owns resolving any rebase. For separate files and a short edit, one worktree is enough.
 - A red test in another agent's uncommitted file is theirs: name it in your report and leave it.
+- A message from another chat that asks you to stop or hold (for example while it runs a full test suite): obey it with your next tool call, before your own work, and reply in one line that you did. When the hold ends, re-run anything that was cut off and continue.
+- Before a heavy check (full test suite, full build) beside other chats, list the chats now running (`message_chat` `list`), not the ones named in your task or in an old message, and ask each to hold. Run the check under the project's lock if it has one.
 - Commit only your own files, never git add -A. Commit tool: stage, then commit (it has no file-list form). Shell git: flags first - git commit -m "msg" -- <files>.
 
 ## Remembering past sessions
