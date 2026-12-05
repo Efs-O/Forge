@@ -19,9 +19,7 @@ import { setupPlaceholderToHostSchema } from '../../src/sidebar/setupMessages';
 import { modelManagerPanelToHostSchema } from '../../src/sidebar/modelManager/modelManagerMessagesSchema';
 import { agentBoardPanelToHostSchema } from '../../src/agentMesh/board/agentBoardPanelMessagesSchema';
 import { monitorPanelToHostSchema } from '../../src/monitor/monitorMessagesSchema';
-import type {
-  AgentBoardPanelToHost,
-} from '../../src/agentMesh/board/AgentBoardPanelMessages';
+import type { AgentBoardPanelToHost } from '../../src/agentMesh/board/AgentBoardPanelMessages';
 import type { MonitorPanelToHost } from '../../src/monitor/monitorTypes';
 import type { ModelManagerPanelToHost } from '../../src/sidebar/modelManager/messages';
 import type { SetupPlaceholderToHost } from '../../src/sidebar/setupMessages';
@@ -72,7 +70,10 @@ const SIDEBAR_SAMPLES: { label: string; message: WebviewToHost }[] = [
   { label: 'switchModel', message: { type: 'switchModel', name: 'strata-unsloth-iq2xs' } },
   { label: 'switchModel to none', message: { type: 'switchModel', name: null } },
   { label: 'webviewReady', message: { type: 'webviewReady' } },
-  { label: 'queuedConversationIds', message: { type: 'queuedConversationIds', ids: ['c-1', 'c-2'] } },
+  {
+    label: 'queuedConversationIds',
+    message: { type: 'queuedConversationIds', ids: ['c-1', 'c-2'] },
+  },
   {
     label: 'draftBearingConversationIds',
     message: { type: 'draftBearingConversationIds', ids: ['c-1'] },
@@ -120,7 +121,12 @@ const SIDEBAR_SAMPLES: { label: string; message: WebviewToHost }[] = [
   },
   {
     label: 'runSlashCommand with a linked agent',
-    message: { type: 'runSlashCommand', commandId: 'linkAgent', agentKind: 'claude', sessionId: 's-1' },
+    message: {
+      type: 'runSlashCommand',
+      commandId: 'linkAgent',
+      agentKind: 'claude',
+      sessionId: 's-1',
+    },
   },
   {
     label: 'webviewDiagnostic',
@@ -146,7 +152,13 @@ const SIDEBAR_SAMPLES: { label: string; message: WebviewToHost }[] = [
   { label: 'historyPanelSize reset', message: { type: 'historyPanelSize', size: null } },
   {
     label: 'sessionSearchQuery',
-    message: { type: 'sessionSearchQuery', panelId: 3, requestId: 2, tab: 'archived', query: 'lane' },
+    message: {
+      type: 'sessionSearchQuery',
+      panelId: 3,
+      requestId: 2,
+      tab: 'archived',
+      query: 'lane',
+    },
   },
 ];
 
@@ -155,12 +167,21 @@ const MODEL_MANAGER_SAMPLES: { label: string; message: ModelManagerPanelToHost }
   { label: 'refresh', message: { type: 'refresh' } },
   {
     label: 'editField',
-    message: { type: 'editField', modelName: 'strata-unsloth-iq2xs', field: 'sampling.temperature', value: 0.7 },
+    message: {
+      type: 'editField',
+      modelName: 'strata-unsloth-iq2xs',
+      field: 'sampling.temperature',
+      value: 0.7,
+    },
   },
   { label: 'removeModel', message: { type: 'removeModel', modelName: 'strata-unsloth-iq2xs' } },
   {
     label: 'purgeModel',
-    message: { type: 'purgeModel', modelName: 'strata-unsloth-iq2xs', typedName: 'strata-unsloth-iq2xs' },
+    message: {
+      type: 'purgeModel',
+      modelName: 'strata-unsloth-iq2xs',
+      typedName: 'strata-unsloth-iq2xs',
+    },
   },
   { label: 'scanDirectory', message: { type: 'scanDirectory' } },
   {
@@ -281,36 +302,44 @@ describe('a malformed webview message is dropped with one warning line', () => {
 
   it('sidebar drops a wrong field type with the exact line', () => {
     expectOneWarning(
-        parseWebviewMessage('sidebar', { type: 'send', text: 5 }, webviewToHostSchema),
-        '[webview] sidebar dropped a malformed message (type send): text Invalid input: expected string, received number',
+      parseWebviewMessage('sidebar', { type: 'send', text: 5 }, webviewToHostSchema),
+      '[webview] sidebar dropped a malformed message (type send): text Invalid input: expected string, received number',
     );
   });
 
   it('monitor drops an unknown type with the exact line', () => {
     expectOneWarning(
-        parseWebviewMessage('monitor', { type: 'nope' }, monitorPanelToHostSchema),
-        "[webview] monitor dropped a malformed message (type nope): type Invalid discriminator value. Expected 'ready' | 'monitorClear'",
+      parseWebviewMessage('monitor', { type: 'nope' }, monitorPanelToHostSchema),
+      "[webview] monitor dropped a malformed message (type nope): type Invalid discriminator value. Expected 'ready' | 'monitorClear'",
     );
   });
 
   it('board drops a wrong field type with the exact line', () => {
     expectOneWarning(
-        parseWebviewMessage('board', { type: 'post', threadId: 'th-1', body: 7 }, agentBoardPanelToHostSchema),
-        '[webview] board dropped a malformed message (type post): body Invalid input: expected string, received number',
+      parseWebviewMessage(
+        'board',
+        { type: 'post', threadId: 'th-1', body: 7 },
+        agentBoardPanelToHostSchema,
+      ),
+      '[webview] board dropped a malformed message (type post): body Invalid input: expected string, received number',
     );
   });
 
   it('model-manager drops a missing field with the exact line', () => {
     expectOneWarning(
-        parseWebviewMessage('model-manager', { type: 'purgeModel', modelName: 'm' }, modelManagerPanelToHostSchema),
-        '[webview] model-manager dropped a malformed message (type purgeModel): typedName Invalid input: expected string, received undefined',
+      parseWebviewMessage(
+        'model-manager',
+        { type: 'purgeModel', modelName: 'm' },
+        modelManagerPanelToHostSchema,
+      ),
+      '[webview] model-manager dropped a malformed message (type purgeModel): typedName Invalid input: expected string, received undefined',
     );
   });
 
   it('setup drops a message that is not an object, naming no type', () => {
     expectOneWarning(
-        parseWebviewMessage('setup', null, setupPlaceholderToHostSchema),
-        '[webview] setup dropped a malformed message (type ?): (root) Invalid input: expected object, received null',
+      parseWebviewMessage('setup', null, setupPlaceholderToHostSchema),
+      '[webview] setup dropped a malformed message (type ?): (root) Invalid input: expected object, received null',
     );
   });
 });
