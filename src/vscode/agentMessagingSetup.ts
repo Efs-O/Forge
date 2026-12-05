@@ -3,7 +3,7 @@ import * as vscode from 'vscode';
 import { busPaths, removeLegacyAliasFiles } from '../agentMesh/bus/agentBus';
 import { rememberClaudeReopen } from '../agentMesh/bus/claudeReopen';
 import { claudeSessionIsLive } from '../agentMesh/bus/claudePeer';
-import { clearSelfWindow, setSelfWindow } from '../agentMesh/bus/selfWindow';
+import type { SelfWindow } from '../agentMesh/bus/selfWindow';
 import { EXCHANGES_LOG_NAME } from '../agentMesh/state/exchangeLog';
 import {
   MESH_MAINTENANCE_INTERVAL_MS,
@@ -165,6 +165,10 @@ export function setupAgentMessaging(
   },
   getConfig: () => ForgeConfig,
   workspaceRoot: string,
+  /** Where this window's bus address is published. `src/extension.ts` owns the
+   *  holder and hands the same one to the tool layer, so `message_chat` reads
+   *  the address this very setup wrote. */
+  selfWindow: { current?: SelfWindow | undefined },
   getRemoteRuntime: () => RemoteRuntime | undefined = () => undefined,
 ): AgentMessagingWiring {
   const paths = busPaths();
@@ -326,8 +330,15 @@ export function setupAgentMessaging(
   // This window's own address on the bus, for a chat that talks to a peer
   // window: the bus folder, this window's id, and the folder it is open on. The
   // id exists nowhere else, and the tool layer cannot reach this file.
-  setSelfWindow({ busRoot: paths.root, windowId: routes.windowId, workspaceRoot });
-  context.subscriptions.push({ dispose: () => clearSelfWindow(routes.windowId) });
+  selfWindow.current = { busRoot: paths.root, windowId: routes.windowId, workspaceRoot };
+  // Forget the address only if it is still the one this setup wrote: a reload
+  // that activated before the old activation disposed must not clear the new
+  // record.
+  context.subscriptions.push({
+    dispose: () => {
+      if (selfWindow.current?.windowId === routes.windowId) selfWindow.current = undefined;
+    },
+  });
   context.subscriptions.push(
     vscode.window.onDidChangeWindowState((state) => {
       if (state.focused) routes.claim();

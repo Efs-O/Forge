@@ -19,7 +19,7 @@ import { z } from 'zod';
 import * as path from 'path';
 import type { ChatsReportChat } from '../backend/agentChatReadRoute';
 import { MAX_INBOUND_CHARS } from '../agentMesh/bus/busContent';
-import { getSelfWindow } from '../agentMesh/bus/selfWindow';
+import type { SelfWindow } from '../agentMesh/bus/selfWindow';
 import { liveWindowEndpoints } from '../agentMesh/bus/windowEndpoints';
 import {
   PEER_READ_LIMIT_MS,
@@ -77,9 +77,13 @@ const LABEL_PREFIX = 'peer ';
 
 /** This window's bus address, or nothing while the bus is off. Off here means
  *  `message_chat` keeps the single-window behaviour it had before cross-window
- *  messaging existed, down to the byte-for-byte `list` output. */
-export function peerContextFor(getConfig?: () => ForgeConfig | undefined): PeerContext | undefined {
-  const self = getSelfWindow();
+ *  messaging existed, down to the byte-for-byte `list` output. `self` is the
+ *  address the composition root published for this activation; nothing here
+ *  means no bus was ever mounted. */
+export function peerContextFor(
+  getConfig?: () => ForgeConfig | undefined,
+  self?: SelfWindow,
+): PeerContext | undefined {
   if (!self) return undefined;
   if (getConfig?.()?.agent_bus?.enabled !== true) return undefined;
   return { busRoot: self.busRoot, windowId: self.windowId, workspaceRoot: self.workspaceRoot };

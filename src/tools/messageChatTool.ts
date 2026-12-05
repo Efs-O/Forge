@@ -41,7 +41,6 @@ import { peerNew, peerSend, peerSteer, peerView } from './messageChatPeerActions
 import {
   discoverPeers,
   formatPeerSection,
-  peerContextFor,
   peerWindowTarget,
   type PeerChatRef,
   type PeerContext,
@@ -85,9 +84,10 @@ export function makeMessageChatTool(options: {
   const actions = createMessageChatActions();
   // This window's bus address. Undefined while the bus is off, which keeps
   // every peer branch off and `list` printing exactly what it printed before
-  // cross-window messaging existed.
-  const peerContext = (): PeerContext | undefined =>
-    options.getPeerContext ? options.getPeerContext() : peerContextFor(options.getConfig);
+  // cross-window messaging existed. The composition root supplies it
+  // (`registerAllTools` reads the address `vscode/agentMessagingSetup.ts`
+  // published); nothing means no bus here.
+  const peerContext = (): PeerContext | undefined => options.getPeerContext?.();
   const listPeers = options.discoverPeers ?? discoverPeers;
   const windowFor = (senderId: string): MessageChatWindow => {
     let window = windows.get(senderId);

@@ -141,6 +141,9 @@ describe('pending-reply recovery at window startup', () => {
       () => sidebar as WindowSidebar,
       () => ({ models: [], profiles: {} }) as unknown as ForgeConfig,
       WORKSPACE,
+      // Where this window's bus address would be published; nothing in this
+      // test reads it back, so an empty holder is the honest stand-in.
+      {},
     );
 
     // Setup must not have touched the sidebar: recovery is the window's own
@@ -198,6 +201,9 @@ describe('pending-reply recovery at window startup', () => {
       () => sidebar as WindowSidebar,
       () => ({ models: [], profiles: {} }) as unknown as ForgeConfig,
       WORKSPACE,
+      // Where this window's bus address would be published; nothing in this
+      // test reads it back, so an empty holder is the honest stand-in.
+      {},
     );
     const { facade, sidebar: provider } = fakeSidebar(CHAT_ID, 'Review chat');
     sidebar = provider;

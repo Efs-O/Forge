@@ -11,7 +11,6 @@ import * as os from 'os';
 import * as path from 'path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { setSelfWindow } from '../../src/agentMesh/bus/selfWindow';
 import { peerRequest, type PeerAnswer } from '../../src/agentMesh/bus/peerHttp';
 import { writeWindowEndpoint } from '../../src/agentMesh/bus/windowEndpoints';
 import {
@@ -604,15 +603,16 @@ describe('the sender label a peer sees', () => {
 
 describe("this window's own bus address", () => {
   it('is absent until the bus is up here, and while the config has it off', () => {
+    const self = { busRoot, windowId: WINDOW_B, workspaceRoot: 'N:/repo-b' };
     expect(peerContextFor(() => ({ agent_bus: { enabled: true } }) as never)).toBeUndefined();
-    setSelfWindow({ busRoot, windowId: WINDOW_B, workspaceRoot: 'N:/repo-b' });
-    expect(peerContextFor(() => ({ agent_bus: { enabled: false } }) as never)).toBeUndefined();
-    expect(peerContextFor(() => undefined)).toBeUndefined();
-    expect(peerContextFor(() => ({ agent_bus: { enabled: true } }) as never)).toEqual({
+    expect(
+      peerContextFor(() => ({ agent_bus: { enabled: false } }) as never, self),
+    ).toBeUndefined();
+    expect(peerContextFor(() => undefined, self)).toBeUndefined();
+    expect(peerContextFor(() => ({ agent_bus: { enabled: true } }) as never, self)).toEqual({
       busRoot,
       windowId: WINDOW_B,
       workspaceRoot: 'N:/repo-b',
     });
-    setSelfWindow({ busRoot, windowId: WINDOW_A, workspaceRoot: 'N:/repo-a' });
   });
 });

@@ -2,7 +2,6 @@
   "src/agentMesh/board/agentBoardPost.ts:sizeWarningSent",
   "src/agentMesh/board/agentBoardStore.ts:queue",
   "src/agentMesh/bridge/agentBridgeRegistry.ts:active",
-  "src/agentMesh/bus/selfWindow.ts:current",
   "src/agentMesh/links/askAgentService.ts:activeAsks",
   "src/agentMesh/state/exchangeLog.ts:inProcessQueue",
   "src/agentMesh/state/hostIdentity.ts:ownStartMs",

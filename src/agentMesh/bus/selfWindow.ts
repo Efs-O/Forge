@@ -1,28 +1,17 @@
-/** Expose this window's bus address, id, and workspace for peer discovery.
- * Windows on the same workspace share chat records and are not peers of each other.
- * Refresh on activation and clear on disposal.
+/** This window's bus address, id and workspace, as the composition root hands
+ * them to the tool layer for peer discovery. Windows on the same workspace
+ * share chat records and are not peers of each other.
+ *
+ * No module state: `src/extension.ts` owns the one live value in an
+ * activation-scoped holder, `vscode/agentMessagingSetup.ts` fills it once the
+ * bus is up, and `vscode/toolActivationSetup.ts` hands the tool layer a getter
+ * for it. A chat that talks to a peer window therefore reads the address the
+ * same activation published, and a test can say "no other windows here" by
+ * handing back nothing.
  */
 export interface SelfWindow {
   /** The agent-bus folder: `~/.forge/agent-bus` unless a profile says otherwise. */
   busRoot: string;
   windowId: string;
   workspaceRoot: string;
-}
-
-let current: SelfWindow | undefined;
-
-export function setSelfWindow(self: SelfWindow): void {
-  current = self;
-}
-
-/** Forget the address only if it is still the one `windowId` set: a reload that
- *  activated before the old activation disposed must not clear the new record. */
-export function clearSelfWindow(windowId: string): void {
-  if (current?.windowId === windowId) current = undefined;
-}
-
-/** Undefined until the bus is up in this window — which is also the honest answer
- *  for a workspace that has `agent_bus.enabled` off. */
-export function getSelfWindow(): SelfWindow | undefined {
-  return current;
 }

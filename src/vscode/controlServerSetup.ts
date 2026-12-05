@@ -8,6 +8,7 @@ import type { SidebarProvider } from '../sidebar/SidebarProvider';
 import type { RemoteRuntime } from '../remote/RemoteRuntime';
 import { registerControlServerCommands } from './controlCommands';
 import { setupAgentMessaging } from './agentMessagingSetup';
+import type { SelfWindow } from '../agentMesh/bus/selfWindow';
 
 /** What wiring the control API gives back to `activate()`: the server itself,
  *  and the agent-bus task that must wait until this window has a sidebar. */
@@ -29,6 +30,10 @@ export function wireControlServer(options: {
   workspaceRoot: string;
   getSidebarProvider: () => SidebarProvider;
   getRemoteRuntime: () => RemoteRuntime | undefined;
+  /** The holder this window's bus address is published into, so `message_chat`
+   *  can reach a peer window. `src/extension.ts` owns it and reads it back
+   *  through the tool layer. */
+  selfWindow: { current?: SelfWindow | undefined };
 }): ControlServerWiring {
   const registryPath = controlServerRegistryPath();
   const registry = registryPath ? new ControlServerRegistry(registryPath) : undefined;
@@ -50,6 +55,7 @@ export function wireControlServer(options: {
         options.getSidebarProvider,
         options.getConfig,
         options.workspaceRoot,
+        options.selfWindow,
         options.getRemoteRuntime,
       );
       controlServer.setAgentRoutes(agentMessaging.routes);

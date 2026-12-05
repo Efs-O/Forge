@@ -44,6 +44,8 @@ import { makeAskAgentTool } from './askAgentTool';
 import { makeListAgentTargetsTool } from './listAgentTargetsTool';
 import type { StartAgentAsk } from '../agentMesh/links/pendingAgentAsks';
 import { makeMessageChatTool, type MessageChatSidebar } from './messageChatTool';
+import { peerContextFor } from './messageChatPeers';
+import type { SelfWindow } from '../agentMesh/bus/selfWindow';
 import { makeReadToolResultTool } from './toolResultTools';
 import { makeUpdatePlanTool } from './planTools';
 import { makeGitReadTool } from './gitReadTool';
@@ -133,6 +135,12 @@ export interface RegisterAllToolsOptions {
   /** This window's backend pool, for `message_chat action:new`'s model-slot
    *  read. Absent means the tool asks nothing of a slot table. */
   getBackendPool?: () => IBackendPool | undefined;
+  /** This window's address on the agent bus, for `message_chat`'s peer
+   *  branches. `vscode/agentMessagingSetup.ts` publishes it once the bus is
+   *  mounted, so the composition root hands this as a getter. Absent means no
+   *  bus here, which is the single-window behaviour `message_chat` had before
+   *  cross-window messaging existed. */
+  getSelfWindow?: () => SelfWindow | undefined;
   /**
    * The skills service (`src/skills/skillsService.ts`): the roots, the frozen
    * catalog and the reader behind `load_skill`. Optional because the benchmark
@@ -172,6 +180,7 @@ export function registerAllTools(
     onForgetMemory,
     messageChatSidebar,
     getBackendPool,
+    getSelfWindow,
     skills,
     pdfPageRenderer,
     mediaTools,
@@ -427,6 +436,10 @@ export function registerAllTools(
     getSidebar: messageChatSidebar ?? (() => undefined),
     ...(getConfig ? { getConfig } : {}),
     ...(getBackendPool ? { getBackendPool } : {}),
+    // This window's bus address, gated on `agent_bus.enabled` exactly as the
+    // tool's own fallback was: nothing published here, or the config off,
+    // leaves every peer branch closed.
+    getPeerContext: () => peerContextFor(getConfig, getSelfWindow?.()),
     exfilTaint,
   });
   registry.register(messageChatTool);

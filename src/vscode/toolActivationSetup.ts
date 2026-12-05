@@ -14,6 +14,7 @@ import { connectMcpServers } from '../tools/mcpBridge';
 import { ToolRegistry } from '../tools/ToolRegistry';
 import { registerAllTools } from '../tools/registerAllTools';
 import { mediaLifecycleFor, type MediaExternals } from './mediaLifecycle';
+import type { SelfWindow } from '../agentMesh/bus/selfWindow';
 import { UserQuestionService } from '../sidebar/UserQuestionService';
 import { UserNotificationService } from '../sidebar/UserNotificationService';
 import { SidebarProvider } from '../sidebar/SidebarProvider';
@@ -50,6 +51,13 @@ export interface ToolActivationOptions {
    * while any window is streaming on it (BL-031).
    */
   getExternals?: () => MediaExternals;
+  /**
+   * This window's address on the agent bus, resolved per call: the bus is
+   * mounted by `setupAgentMessaging` inside `wireControlServer`, below the tool
+   * registry, and a `message_chat` call can only happen after activation, so the
+   * registry holds a getter rather than a value. Absent means no bus here.
+   */
+  getSelfWindow?: () => SelfWindow | undefined;
 }
 
 export interface ToolActivationSetup {
@@ -159,6 +167,7 @@ export function setupToolActivation(options: ToolActivationOptions): ToolActivat
     onForgetMemory: (key) => getSidebarProvider().forgetMemoryKey(key),
     messageChatSidebar: getSidebarProvider,
     getBackendPool: () => pool,
+    ...(options.getSelfWindow ? { getSelfWindow: options.getSelfWindow } : {}),
     skills,
     pdfPageRenderer: renderPdfPages,
     mediaTools,

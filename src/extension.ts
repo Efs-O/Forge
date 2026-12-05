@@ -11,6 +11,7 @@ import { wireTailnetServices, type TailnetServicesWiring } from './vscode/tailne
 import { activateAgentBridge } from './vscode/agentBridgeActivation';
 import { RemoteMediaJobs } from './media/remoteMediaJobs';
 import { wireControlServer } from './vscode/controlServerSetup';
+import type { SelfWindow } from './agentMesh/bus/selfWindow';
 import type { ControlServer } from './backend/ControlServer';
 import { wireRemoteStarter, releaseRemoteStarterLeases } from './llm/RemoteStarterClient';
 import { configureRemoteWindowRoute } from './llm/RemoteWindowRoute';
@@ -153,6 +154,11 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   // The media tools unload models through the control server, which is wired
   // below the tool registry; the getter resolves it per call.
   const controlServerRef: { current?: ControlServer } = {};
+  // This window's address on the agent bus, published by `setupAgentMessaging`
+  // inside `wireControlServer`, below the tool registry; `message_chat` reads it
+  // through a getter. One holder per activation, so an old activation disposing
+  // cannot clear the address a newer one published.
+  const selfWindowRef: { current?: SelfWindow | undefined } = {};
   const toolSetup = setupToolActivation({
     context,
     config,
@@ -172,6 +178,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       servers: externalServers,
       holds: sharedRegistry.externalTurnHolders(),
     }),
+    getSelfWindow: () => selfWindowRef.current,
   });
   const {
     indexManager,
@@ -195,6 +202,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     workspaceRoot,
     getSidebarProvider: () => sidebarProviderRef.current!,
     getRemoteRuntime: () => activeRemoteRuntime,
+    selfWindow: selfWindowRef,
   });
   const { controlServer, recoverPendingReplies } = wiredControlServer;
   controlServerRef.current = controlServer;

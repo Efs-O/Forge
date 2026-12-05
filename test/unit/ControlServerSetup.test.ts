@@ -62,6 +62,7 @@ function wiring(configRef: { current: ForgeConfig }) {
     workspaceRoot: 'workspace',
     getSidebarProvider: () => ({}) as never,
     getRemoteRuntime: () => undefined,
+    selfWindow: {},
   });
   return { result, context, routes };
 }
