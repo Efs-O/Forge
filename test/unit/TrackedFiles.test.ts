@@ -10,7 +10,7 @@
  */
 import { execFileSync } from 'child_process';
 import * as path from 'path';
-import { describe, expect, it } from 'vitest';
+import { describe, it } from 'vitest';
 import { isGitCheckout } from '../support/trackedDocs';
 
 const root = path.resolve(__dirname, '..', '..');
