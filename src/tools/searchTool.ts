@@ -7,16 +7,21 @@ import type { DuckDuckGoOutcome, SearchResult } from './searchToolDuckDuckGo';
 import type { RegisteredTool } from './ToolRegistry';
 import { PER_COMPUTER_SECRET_HINT } from '../util/secretHint';
 import { wrapUntrusted } from './untrustedText';
+import { z } from 'zod';
+import { readResponseJson } from './jsonInput';
 
-interface TavilyResult {
-  title?: string;
-  url?: string;
-  content?: string;
-}
-
-interface TavilyResponse {
-  results?: TavilyResult[];
-}
+/** Tavily's search reply, narrowed to the fields the tool reads. */
+export const tavilyResponseSchema = z.object({
+  results: z
+    .array(
+      z.object({
+        title: z.string().exactOptional(),
+        url: z.string().exactOptional(),
+        content: z.string().exactOptional(),
+      }),
+    )
+    .exactOptional(),
+});
 
 const REQUEST_TIMEOUT_MS = 15_000;
 const MAX_DUCKDUCKGO_HTML_BYTES = 1_000_000;
@@ -272,8 +277,11 @@ async function searchTavily(
         : '';
     throw new Error(`Tavily search failed: HTTP ${response.status}${hint}`);
   }
-  const data = (await response.json()) as TavilyResponse;
-  return (data.results ?? []).slice(0, maxResults).map((result) => ({
+  const parsed = tavilyResponseSchema.safeParse(await readResponseJson(response));
+  if (!parsed.success) {
+    throw new Error('Tavily search answered 200 with a body that is not a search document.');
+  }
+  return (parsed.data.results ?? []).slice(0, maxResults).map((result) => ({
     title: result.title ?? 'Untitled',
     url: result.url ?? '',
     snippet: result.content?.slice(0, 300) ?? '',

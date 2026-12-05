@@ -1,4 +1,32 @@
+import { z } from 'zod';
 import type { MetricsDocument } from './monitorTypes';
+import { readResponseJson } from '../tools/jsonInput';
+
+/**
+ * Strata's `GET /metrics` document: the keys the Monitor page names, checked at
+ * the type each one carries, plus `catchall` so every other key still travels
+ * to the page untouched (the pass-through is the contract).
+ */
+export const metricsDocumentSchema = z
+  .object({
+    engine: z.record(z.string(), z.unknown()).exactOptional(),
+    live: z.record(z.string(), z.unknown()).exactOptional(),
+    requests: z.array(z.unknown()).exactOptional(),
+    requests_kept: z.number().exactOptional(),
+    conversation_cache: z.record(z.string(), z.unknown()).nullable().exactOptional(),
+    totals: z.record(z.string(), z.unknown()).exactOptional(),
+    monitor_totals: z.record(z.string(), z.unknown()).exactOptional(),
+    monitor_totals_reset: z.boolean().exactOptional(),
+    hardware: z.record(z.string(), z.unknown()).exactOptional(),
+    hardware_static: z.record(z.string(), z.unknown()).exactOptional(),
+    history: z.record(z.string(), z.unknown()).exactOptional(),
+    time: z.number().exactOptional(),
+    forge: z.record(z.string(), z.unknown()).exactOptional(),
+    ups: z.record(z.string(), z.unknown()).nullable().exactOptional(),
+    error: z.string().exactOptional(),
+    clear_error: z.string().exactOptional(),
+  })
+  .catchall(z.unknown());
 
 /**
  * Strata's `GET /metrics`, passed through whole.
@@ -23,7 +51,11 @@ export async function readStrataMetrics(
     },
   });
   if (!response.ok) return { error: `/metrics answered HTTP ${response.status}` };
-  return (await response.json()) as MetricsDocument;
+  const parsed = metricsDocumentSchema.safeParse(await readResponseJson(response));
+  if (!parsed.success) {
+    return { error: '/metrics answered something other than a metrics document' };
+  }
+  return parsed.data;
 }
 
 /**

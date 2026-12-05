@@ -16,6 +16,8 @@ import {
 import { writeConfigSafely } from '../config/ConfigWriter';
 import { loadConfig } from '../config/ConfigLoader';
 import { runCommand } from '../jobs/actions/llamacppIo';
+import { z } from 'zod';
+import { readResponseJson } from '../tools/jsonInput';
 import {
   applyTrustDeclines,
   applyTrustPicks,
@@ -145,12 +147,18 @@ async function pickModel(): Promise<WizardModelPick | undefined> {
   return picked?.pick;
 }
 
+/** Ollama's `GET /api/tags`, narrowed to the one field read. */
+export const ollamaTagsSchema = z.object({
+  models: z.array(z.object({ name: z.string() })).exactOptional(),
+});
+
 export async function fetchOllamaModels(endpoint: string): Promise<string[]> {
   const base = endpoint.replace(/\/$/, '').replace(/\/(v1|api)$/, '');
   const res = await fetch(`${base}/api/tags`, { signal: AbortSignal.timeout(5000) });
   if (!res.ok) return [];
-  const data = (await res.json()) as { models?: { name: string }[] };
-  return (data.models ?? []).map((m) => m.name).filter(Boolean);
+  const parsed = ollamaTagsSchema.safeParse(await readResponseJson(res));
+  if (!parsed.success) return [];
+  return (parsed.data.models ?? []).map((m) => m.name).filter(Boolean);
 }
 
 /** A GGUF the scan did not see: the same fields the scanner fills, read off the

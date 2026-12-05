@@ -1,6 +1,12 @@
 import { createHash } from 'crypto';
 import { z } from 'zod';
 import type { TokenCounter } from './embeddingBudget';
+import { readResponseJson } from '../tools/jsonInput';
+
+/** llama-server's `POST /tokenize`, narrowed to the one field read. */
+export const tokenizeResponseSchema = z.object({
+  tokens: z.array(z.unknown()).exactOptional(),
+});
 
 const CountTokensResponseSchema = z.object({ input_tokens: z.number().int().nonnegative() });
 
@@ -38,12 +44,13 @@ export class ServerTokenCounter implements TokenCounter {
       throw new Error(`Tokenize failed: HTTP ${response.status}${detail ? ` - ${detail}` : ''}`);
     }
 
-    const payload = (await response.json()) as { tokens?: unknown[] };
-    if (!Array.isArray(payload.tokens)) {
+    const parsed = tokenizeResponseSchema.safeParse(await readResponseJson(response));
+    const tokens = parsed.success ? parsed.data.tokens : undefined;
+    if (!Array.isArray(tokens)) {
       throw new Error('Tokenize response had no tokens array.');
     }
 
-    const n = payload.tokens.length;
+    const n = tokens.length;
     if (this.cache.size >= ServerTokenCounter.CACHE_LIMIT) {
       // FIFO evict the oldest entry (Map preserves insertion order).
       const oldest = this.cache.keys().next().value;
@@ -86,7 +93,7 @@ export class CountTokensCounter implements TokenCounter {
         `count_tokens failed at ${endpoint}: HTTP ${response.status}${detail ? ` - ${detail}` : ''}`,
       );
     }
-    const parsed = CountTokensResponseSchema.safeParse(await response.json());
+    const parsed = CountTokensResponseSchema.safeParse(await readResponseJson(response));
     if (!parsed.success) {
       throw new Error(`count_tokens response from ${endpoint} had no valid input_tokens integer.`);
     }

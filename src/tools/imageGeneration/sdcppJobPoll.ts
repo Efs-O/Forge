@@ -8,25 +8,31 @@ import { alternativeText, describeHttpFailure } from './sdcppErrors';
 import type { SdServerHandle, SdcppFetch } from './sdcppImageBackend';
 import { assertVramAvailable } from './sdcppVramGate';
 import { abortableSleep } from '../../util/abortableSleep';
+import { z } from 'zod';
+import { readResponseJson } from '../jsonInput';
 
 /** Owns the asynchronous `sdcpp/v1/img_gen` reference-conditioned job loop: submit, poll, and fetch. The synchronous endpoints do not provide equivalent reference conditioning. */
 
 /** Job contract observed on build 929. Unknown fields are tolerated, not assumed. */
-interface JobSubmission {
-  id?: string;
-  poll_url?: string;
-  status?: string;
-}
+export const jobSubmissionSchema = z.object({
+  id: z.string().exactOptional(),
+  poll_url: z.string().exactOptional(),
+  status: z.string().exactOptional(),
+});
 
-interface JobStatus {
-  status?: string;
-  error?: string | null;
-  queue_position?: number;
-  result?: {
-    images?: unknown;
-    output_format?: string;
-  };
-}
+export const jobStatusSchema = z.object({
+  status: z.string().exactOptional(),
+  error: z.string().nullable().exactOptional(),
+  queue_position: z.number().exactOptional(),
+  result: z
+    .object({
+      images: z.unknown().exactOptional(),
+      output_format: z.string().exactOptional(),
+    })
+    .exactOptional(),
+});
+
+type JobStatus = z.infer<typeof jobStatusSchema>;
 
 export interface SdcppImageJobRequest {
   backend: SdcppImageBackendConfig;
@@ -104,7 +110,7 @@ export async function runSdcppImageJob(request: SdcppImageJobRequest): Promise<S
             await describeHttpFailure(backend, response, request.alternatives, endpoint),
           );
         }
-        const submission = (await response.json()) as JobSubmission;
+        const submission = jobSubmissionSchema.parse(await readResponseJson(response));
         const pollPath = submission.poll_url;
         jobId = submission.id ?? pollPath ?? 'unknown';
         if (!pollPath) {
@@ -128,7 +134,7 @@ export async function runSdcppImageJob(request: SdcppImageJobRequest): Promise<S
               await describeHttpFailure(backend, polled, request.alternatives, pollPath),
             );
           }
-          const status = (await polled.json()) as JobStatus;
+          const status = jobStatusSchema.parse(await readResponseJson(polled));
           last = status;
           const state = String(status.status ?? '').toLowerCase();
           if (TERMINAL_FAILURE.has(state)) {

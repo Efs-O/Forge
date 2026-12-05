@@ -10,6 +10,20 @@ import {
   maxPossibleTokens,
   type TokenCounter,
 } from './embeddingBudget';
+import { z } from 'zod';
+import { readResponseJson } from '../tools/jsonInput';
+
+/** OpenAI-compatible `POST /v1/embeddings`, narrowed to the fields read. */
+export const embeddingResponseSchema = z.object({
+  data: z
+    .array(
+      z.object({
+        index: z.number().exactOptional(),
+        embedding: z.array(z.number()).exactOptional(),
+      }),
+    )
+    .exactOptional(),
+});
 
 export class EmbeddingClient {
   constructor(
@@ -136,14 +150,13 @@ export class EmbeddingClient {
       );
     }
 
-    const payload = (await response.json()) as {
-      data?: Array<{ index?: number; embedding?: number[] }>;
-    };
-    if (!Array.isArray(payload.data)) {
+    const parsed = embeddingResponseSchema.safeParse(await readResponseJson(response));
+    const items = parsed.success ? parsed.data.data : undefined;
+    if (!Array.isArray(items)) {
       throw new Error('Embedding response was missing a data array.');
     }
 
-    return payload.data
+    return items
       .sort((left, right) => (left.index ?? 0) - (right.index ?? 0))
       .map((item) => {
         if (!Array.isArray(item.embedding)) {

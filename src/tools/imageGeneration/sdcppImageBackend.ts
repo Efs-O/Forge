@@ -6,6 +6,8 @@ import { mimeFromHeader } from '../imageTool';
 import { MAX_GENERATED_IMAGE_BYTES, type GeneratedImage } from './cloudImageBackend';
 import { alternativeText, describeHttpFailure } from './sdcppErrors';
 import { assertVramAvailable } from './sdcppVramGate';
+import { z } from 'zod';
+import { readResponseJson } from '../jsonInput';
 
 /**
  * The `size` argument: Qwen-Image's native training resolutions (about 1.7 MP). Owned here so the tool's enum and
@@ -84,9 +86,12 @@ export type SdcppGeneratedImage = GeneratedImage & {
  */
 export type SdcppFetch = (url: string, init: RequestInit) => Promise<Response>;
 
-interface Txt2ImgResponse {
-  images?: unknown;
-}
+/** `POST /sdapi/v1/txt2img`, narrowed to the one field read. */
+export const txt2ImgResponseSchema = z.object({
+  images: z.unknown().exactOptional(),
+});
+
+type Txt2ImgResponse = z.infer<typeof txt2ImgResponseSchema>;
 
 /** Calls local `sd-server` txt2img, which honors the configured seed and sampling fields; the VRAM gate runs only before this call spawns its own server. */
 export async function generateSdcppImage(request: SdcppImageRequest): Promise<SdcppGeneratedImage> {
@@ -123,7 +128,7 @@ export async function generateSdcppImage(request: SdcppImageRequest): Promise<Sd
             await describeHttpFailure(backend, response, request.alternatives, '/sdapi/v1/txt2img'),
           );
         }
-        return (await response.json()) as Txt2ImgResponse;
+        return txt2ImgResponseSchema.parse(await readResponseJson(response));
       },
       {
         beforeSpawn: () =>

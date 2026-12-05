@@ -4,6 +4,8 @@ import { resolveCloudRequestTarget } from '../../llm/CloudRequestResolver';
 import type { WebFetchDependencies } from '../fetchTool';
 import { mimeFromHeader } from '../imageTool';
 import { guardedFetchResource } from '../renderHtml/previewFetch';
+import { z } from 'zod';
+import { readResponseJson } from '../jsonInput';
 
 /** Generous: a 2k render from a busy provider has been seen past a minute. */
 const GENERATION_TIMEOUT_MS = 180_000;
@@ -29,9 +31,18 @@ export interface CloudImageRequest {
   webFetchDependencies?: WebFetchDependencies;
 }
 
-interface ImagesResponse {
-  data?: { url?: string; b64_json?: string; revised_prompt?: string }[];
-}
+/** `POST /v1/images/generations`, narrowed to the fields the tool reads. */
+export const imagesResponseSchema = z.object({
+  data: z
+    .array(
+      z.object({
+        url: z.string().exactOptional(),
+        b64_json: z.string().exactOptional(),
+        revised_prompt: z.string().exactOptional(),
+      }),
+    )
+    .exactOptional(),
+});
 
 /** Requests one image without `response_format`; accepts either base64 or URL results and fetches temporary URLs immediately. */
 export async function generateCloudImage(request: CloudImageRequest): Promise<GeneratedImage> {
@@ -68,8 +79,8 @@ export async function generateCloudImage(request: CloudImageRequest): Promise<Ge
     throw new Error(await describeHttpFailure(backend, response));
   }
 
-  const body = (await response.json()) as ImagesResponse;
-  const first = body.data?.[0];
+  const parsed = imagesResponseSchema.safeParse(await readResponseJson(response));
+  const first = parsed.success ? parsed.data.data?.[0] : undefined;
   let bytes: Buffer;
   if (first?.b64_json) {
     bytes = Buffer.from(first.b64_json, 'base64');

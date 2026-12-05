@@ -1,4 +1,6 @@
 import type { ChildProcess } from 'child_process';
+import { z } from 'zod';
+import { readResponseJson } from '../tools/jsonInput';
 
 /** Single non-retrying probe — true if the server is already up on this URL. */
 export async function probeHealthy(baseUrl: string): Promise<boolean> {
@@ -25,14 +27,16 @@ export async function probeHttp(baseUrl: string): Promise<HttpProbeResult> {
   }
 }
 
-interface ModelsPayload {
-  data?: Array<{ id?: string }>;
-}
+/** `GET /v1/models`, narrowed to the one field this probe reads. */
+export const servedModelsSchema = z.object({
+  data: z.array(z.object({ id: z.string().exactOptional() })).exactOptional(),
+});
 
-interface PropsPayload {
-  model_path?: string;
-  default_generation_settings?: { model?: string };
-}
+/** `GET /props`, narrowed to the two fields this probe reads. */
+export const servedPropsSchema = z.object({
+  model_path: z.string().exactOptional(),
+  default_generation_settings: z.object({ model: z.string().exactOptional() }).exactOptional(),
+});
 
 /**
  * Best-effort identification of the model a running server is serving, so a
@@ -45,7 +49,7 @@ export async function probeServedModel(baseUrl: string): Promise<string | null> 
   try {
     const res = await fetch(`${baseUrl}/v1/models`, { signal: AbortSignal.timeout(2000) });
     if (res.ok) {
-      const body = (await res.json()) as ModelsPayload;
+      const body = servedModelsSchema.parse(await readResponseJson(res));
       const id = body.data?.[0]?.id;
       if (id) return id;
     }
@@ -57,7 +61,7 @@ export async function probeServedModel(baseUrl: string): Promise<string | null> 
   try {
     const res = await fetch(`${baseUrl}/props`, { signal: AbortSignal.timeout(2000) });
     if (res.ok) {
-      const body = (await res.json()) as PropsPayload;
+      const body = servedPropsSchema.parse(await readResponseJson(res));
       return body.model_path ?? body.default_generation_settings?.model ?? null;
     }
   } catch {

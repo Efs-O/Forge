@@ -9,6 +9,20 @@ import {
 } from '../backend/ControlServerRegistry';
 import { resolveRequestModel, resolveSpawnModel } from '../config/ConfigResolver';
 import { inspectQwenEndpoint, normalizeLlamaBaseUrl, type QwenEndpointFacts } from './preflight';
+import { z } from 'zod';
+import { readResponseJson } from '../tools/jsonInput';
+
+/** The one field of a control-server `/ensure` reply Forge reads. */
+export const ensureResponseSchema = z.object({
+  baseUrl: z.string().exactOptional(),
+});
+
+/** The control-server catalog, narrowed to the entries the benchmark reads. */
+export const chatNodeCatalogSchema = z.object({
+  models: z
+    .array(z.object({ name: z.string(), loaded: z.boolean(), holds: z.number() }))
+    .exactOptional(),
+});
 
 interface QwenLifecycleOptions {
   forgeConfigPath: string;
@@ -57,7 +71,7 @@ async function controlRequest(
   baseUrl: string,
   route: 'ensure' | 'release' | 'unload',
   model: string,
-): Promise<Record<string, unknown>> {
+): Promise<unknown> {
   const token = readControlServerToken();
   const response = await fetch(`${baseUrl}/${route}`, {
     method: 'POST',
@@ -67,7 +81,7 @@ async function controlRequest(
     },
     body: JSON.stringify({ model }),
   });
-  const body = (await response.json().catch(() => ({}))) as Record<string, unknown>;
+  const body = await readResponseJson(response).catch(() => ({}));
   if (!response.ok) {
     throw new Error(
       `Forge /${route} failed: ${JSON.stringify(body)}` +
@@ -120,10 +134,10 @@ async function fetchChatNodeEntry(
       );
     }
     if (!response.ok) return null;
-    const body = (await response.json().catch(() => ({}))) as {
-      models?: Array<{ name: string; loaded: boolean; holds: number }>;
-    };
-    const candidates = body.models ?? [];
+    const parsed = chatNodeCatalogSchema.safeParse(
+      await readResponseJson(response).catch(() => ({})),
+    );
+    const candidates = parsed.success ? (parsed.data.models ?? []) : [];
     const exact = modelName ? candidates.find((m) => m.name === modelName) : undefined;
     if (exact) return exact;
     // Fall back to any loaded local Qwen model when no exact name was given.
@@ -192,8 +206,10 @@ export async function ensureForgeQwen(options: QwenLifecycleOptions): Promise<Qw
   const logicalModel = selected.name;
   const requestModel = resolveRequestModel(config, logicalModel);
   const response = await controlRequest(controlUrl(config), 'ensure', logicalModel);
-  if (typeof response.baseUrl !== 'string') throw new Error('Forge /ensure returned no baseUrl.');
-  const endpoint = normalizeLlamaBaseUrl(response.baseUrl);
+  const parsed = ensureResponseSchema.safeParse(response);
+  const baseUrl = parsed.success ? parsed.data.baseUrl : undefined;
+  if (typeof baseUrl !== 'string') throw new Error('Forge /ensure returned no baseUrl.');
+  const endpoint = normalizeLlamaBaseUrl(baseUrl);
   const facts = await inspectQwenEndpoint(endpoint);
   return { phase: 'forge', endpoint, logicalModel, facts, requestModel };
 }

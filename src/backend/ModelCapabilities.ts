@@ -1,4 +1,6 @@
 import type { ModelConfig } from '../config/types';
+import { z } from 'zod';
+import { readResponseJson } from '../tools/jsonInput';
 
 export interface RuntimeModelCapabilities {
   source: 'runtime' | 'heuristic' | 'unknown';
@@ -8,10 +10,17 @@ export interface RuntimeModelCapabilities {
   chatTemplate: string | null;
 }
 
-interface PropsPayload {
-  chat_template?: unknown;
-  chat_template_caps?: unknown;
-}
+/**
+ * `GET /props`, narrowed to the two fields the capability read looks at.
+ * Their types stay `unknown` on purpose: the hints below walk whatever the
+ * server put there, so the schema's job is only to prove the reply is an object.
+ */
+export const propsPayloadSchema = z.object({
+  chat_template: z.unknown().exactOptional(),
+  chat_template_caps: z.unknown().exactOptional(),
+});
+
+type PropsPayload = z.infer<typeof propsPayloadSchema>;
 
 const TOOL_HINTS = ['tool', 'function', 'parallel_tool_calls'] as const;
 
@@ -143,9 +152,8 @@ function deriveRuntimeCapabilities(
 async function fetchProps(baseUrl: string): Promise<PropsPayload | null> {
   const response = await fetch(`${baseUrl}/props`);
   if (!response.ok) return null;
-  const payload = (await response.json()) as unknown;
-  if (!payload || typeof payload !== 'object') return null;
-  return payload as PropsPayload;
+  const parsed = propsPayloadSchema.safeParse(await readResponseJson(response));
+  return parsed.success ? parsed.data : null;
 }
 
 export async function inspectRuntimeModelCapabilities(
