@@ -15,6 +15,7 @@ import type { ForgeConfig } from '../config/types';
 import type { SharedRuntimeRegistry } from './SharedRuntimeRegistry';
 import type { PoolSlot, PortClaim } from './poolSlots';
 import { getLogger } from '../util/logger';
+import { logDetachedRejection } from '../util/detachedPromise';
 
 const log = getLogger();
 
@@ -101,7 +102,7 @@ export function startSlot(
       rejectStart(err);
     });
 
-  void boot;
+  logDetachedRejection(boot, 'backend: boot a model server');
   return starting.then(() => backend);
 }
 

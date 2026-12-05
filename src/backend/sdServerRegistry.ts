@@ -2,6 +2,7 @@ import type * as vscode from 'vscode';
 import type { ForgeConfig, SdcppImageBackendConfig } from '../config/types';
 import { getLogger } from '../util/logger';
 import { SdServerBackend, type SdServerBackendDeps } from './SdServerBackend';
+import { logDetachedRejection } from '../util/detachedPromise';
 
 /**
  * The window's `sd-server` owners: one `SdServerBackend` per configured
@@ -47,7 +48,7 @@ export class SdServerRegistry implements vscode.Disposable {
       const next = wanted.get(name);
       if (next && sameConfig(existing.config, next)) continue;
       this.servers.delete(name);
-      void this.disposeOne(name, existing);
+      logDetachedRejection(this.disposeOne(name, existing), 'backend: dispose an SD server');
     }
     for (const [name, backend] of wanted) {
       if (this.servers.has(name)) continue;
@@ -72,7 +73,7 @@ export class SdServerRegistry implements vscode.Disposable {
     this.disposed = true;
     for (const [name, server] of [...this.servers]) {
       this.servers.delete(name);
-      void this.disposeOne(name, server);
+      logDetachedRejection(this.disposeOne(name, server), 'backend: dispose an SD server');
     }
   }
 

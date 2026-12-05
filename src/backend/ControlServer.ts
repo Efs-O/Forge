@@ -42,6 +42,7 @@ import {
   type UnloadModelResult,
 } from './ControlModelLifecycle';
 import { DEFAULT_RECLAIM_INTERVAL_MS, startPortReclaim } from './controlPortReclaim';
+import { logDetachedRejection } from '../util/detachedPromise';
 
 const log = getLogger();
 const DEFAULT_PORT = 8799;
@@ -176,7 +177,7 @@ export class ControlServer implements vscode.Disposable {
 
   private listenOn(port: number, fallback: boolean): void {
     const server = http.createServer((req, res) => {
-      void this.handle(req, res);
+      logDetachedRejection(this.handle(req, res), 'backend: serve a control-server request');
     });
     server.on('error', (err: NodeJS.ErrnoException) => {
       if (this.server !== server) return;
@@ -239,7 +240,10 @@ export class ControlServer implements vscode.Disposable {
     this.stopReclaim ??= startPortReclaim({
       port: this.port,
       intervalMs: this.reclaimIntervalMs,
-      createServer: () => http.createServer((req, res) => void this.handle(req, res)),
+      createServer: () =>
+        http.createServer((req, res) =>
+          logDetachedRejection(this.handle(req, res), 'backend: serve a control-server request'),
+        ),
       onBound: (server) => this.adoptReclaimed(server),
     });
   }

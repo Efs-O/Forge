@@ -1,5 +1,6 @@
 import { parseLlamaSlots } from '../monitor/llamaServerStats';
 import { readResponseJson } from '../tools/jsonInput';
+import { logDetachedRejection } from '../util/detachedPromise';
 
 /** Poll adopted servers: two `/health` misses indicate death; `/slots` can stall during prefill. */
 
@@ -102,5 +103,8 @@ export function startAdoptedServerMonitor(
     }
   };
 
-  return setInterval(() => void check(), intervalMs);
+  return setInterval(
+    () => logDetachedRejection(check(), 'backend: check an adopted server'),
+    intervalMs,
+  );
 }

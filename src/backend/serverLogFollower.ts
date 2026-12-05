@@ -1,6 +1,7 @@
 import * as fs from 'node:fs/promises';
 import * as vscode from 'vscode';
 import type { ForgeConfig, ModelConfig } from '../config/types';
+import { logDetachedRejection } from '../util/detachedPromise';
 
 /**
  * Mirrors the log file of a server Forge does not spawn (Strata, a hand-started
@@ -35,8 +36,11 @@ export class ServerLogFollower {
 
   start(intervalMs = SERVER_LOG_POLL_MS): void {
     this.sink.appendLine(`[Forge] following ${this.filePath}`);
-    void this.poll();
-    this.timer = setInterval(() => void this.poll(), intervalMs);
+    logDetachedRejection(this.poll(), 'backend: follow a server log');
+    this.timer = setInterval(
+      () => logDetachedRejection(this.poll(), 'backend: follow a server log'),
+      intervalMs,
+    );
   }
 
   /** One read of whatever was appended since the last poll. Public for tests. */

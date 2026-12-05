@@ -4,6 +4,7 @@ import * as vscode from 'vscode';
 import type { ForgeConfig } from '../config/types';
 import { spawnLlamaServer, killLlamaProcess } from './llamaProcess';
 import { waitForHealthy, probeHealthy, probeServedModel } from './HealthCheck';
+import { logDetachedRejection } from '../util/detachedPromise';
 
 /** EmbeddingGemma 300M's trained context window. Override via embeddings.n_ctx. */
 const DEFAULT_EMBEDDING_CTX = 2048;
@@ -255,7 +256,8 @@ export class EmbeddingBackend implements vscode.Disposable {
     if (!this.proc || !this.ownsProcess || this.activeUses > 0) return;
     this.idleTimer = setTimeout(() => {
       this.idleTimer = null;
-      if (this.activeUses === 0 && this.proc) void this.stop();
+      if (this.activeUses === 0 && this.proc)
+        logDetachedRejection(this.stop(), 'backend: stop the embedding backend');
     }, this.idleTimeoutMs());
   }
 
@@ -265,7 +267,7 @@ export class EmbeddingBackend implements vscode.Disposable {
    * of leaking. Best-effort: stop() is async, dispose() is sync.
    */
   dispose(): void {
-    void this.stop();
+    logDetachedRejection(this.stop(), 'backend: stop the embedding backend');
     this.output?.dispose();
     this.output = null;
   }

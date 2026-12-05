@@ -1,5 +1,6 @@
 import type { BackendController } from './BackendController';
 import type { BackendTurnLease } from './poolTypes';
+import { logDetachedRejection } from '../util/detachedPromise';
 
 /** Pins a model until its acquire is cancelled or the returned lease is released. */
 export function acquireTurnLease(
@@ -21,14 +22,14 @@ export function acquireTurnLease(
     .then(
       (backend) => ({ backend, release: releasePin }),
       (error: unknown) => {
-        void releasePin();
+        logDetachedRejection(releasePin(), 'backend: release a turn lease pin');
         throw error;
       },
     );
   if (!signal) return acquisition;
   return new Promise<BackendTurnLease>((resolve, reject) => {
     const onAbort = (): void => {
-      void releasePin();
+      logDetachedRejection(releasePin(), 'backend: release a turn lease pin');
       reject(new Error('Backend turn acquisition cancelled.'));
     };
     signal.addEventListener('abort', onAbort, { once: true });
@@ -36,7 +37,7 @@ export function acquireTurnLease(
       (lease) => {
         signal.removeEventListener('abort', onAbort);
         if (signal.aborted) {
-          void lease.release();
+          logDetachedRejection(lease.release(), 'backend: release a turn lease');
           reject(new Error('Backend turn acquisition cancelled.'));
           return;
         }

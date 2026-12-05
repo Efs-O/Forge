@@ -1,6 +1,7 @@
 import type { ChildProcess } from 'child_process';
 import { z } from 'zod';
 import { readResponseJson } from '../tools/jsonInput';
+import { logDetachedRejection } from '../util/detachedPromise';
 
 /** Single non-retrying probe — true if the server is already up on this URL. */
 export async function probeHealthy(baseUrl: string): Promise<boolean> {
@@ -187,8 +188,8 @@ export async function waitForHealthy(
     };
 
     const ticker = setInterval(() => {
-      void probe();
+      logDetachedRejection(probe(), 'backend: run a health probe');
     }, intervalMs);
-    void probe();
+    logDetachedRejection(probe(), 'backend: run a health probe');
   });
 }

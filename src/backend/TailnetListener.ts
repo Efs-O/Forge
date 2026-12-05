@@ -1,6 +1,7 @@
 import * as http from 'http';
 import * as net from 'net';
 import { errText, readJson, sendJson } from './httpJson';
+import { logDetachedRejection } from '../util/detachedPromise';
 
 const REBIND_INTERVAL_MS = 30_000;
 
@@ -208,7 +209,9 @@ export function createTailnetListener(options: TailnetListenerOptions): TailnetL
 
   const bind = (): void => {
     if (disposed || server || rebindTimer) return;
-    const next = http.createServer((req, res) => void handle(req, res));
+    const next = http.createServer((req, res) =>
+      logDetachedRejection(handle(req, res), 'backend: serve a tailnet request'),
+    );
     if (options.requestTimeoutMs !== undefined) next.requestTimeout = options.requestTimeoutMs;
     if (options.headersTimeoutMs !== undefined) next.headersTimeout = options.headersTimeoutMs;
     next.on('connection', (socket) => socket.setTimeout(0));
