@@ -1,5 +1,6 @@
 import type { RegisteredTool } from './ToolRegistry';
 import { localTimeOfDay } from '../util/localClock';
+import { numberArg } from './toolArgs';
 
 /**
  * Longest single pause, in seconds.
@@ -61,7 +62,7 @@ export function makeWaitTool(): RegisteredTool {
     },
     permission: 'read',
     handler: async (args, context) => {
-      const requestedSeconds = args['seconds'] as number;
+      const requestedSeconds = numberArg(args, 'seconds', 'wait');
       if (!Number.isInteger(requestedSeconds) || requestedSeconds < 1) {
         throw new Error(`wait: seconds must be a whole number from 1 to ${MAX_WAIT_SECONDS}.`);
       }

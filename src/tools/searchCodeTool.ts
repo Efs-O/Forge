@@ -20,6 +20,7 @@ import type { RegisteredTool } from './ToolRegistry';
 import type { ForgeConfig } from '../config/types';
 import { secretPatternForArgument, secretPatternForTaint } from './secretPaths';
 import { resolveWorkspacePath } from '../util/WorkspacePaths';
+import { optionalStringArg, stringArg } from './toolArgs';
 import { DEFAULT_TOOL_OUTPUT_LIMITS } from './toolOutputLimits';
 import { gitignoredGlobNote, isGlobInclude, SEARCH_EXCLUDES } from './searchScope';
 import {
@@ -203,10 +204,11 @@ export function makeSearchCodeTool(
       // out of a heredoc, not part of the search: dropping it is lossless, and
       // keeping it would refuse a query that means what it says. A query that is
       // nothing but a line break keeps it, so the refusal still says why.
-      const strippedQuery = (args['query'] as string).replace(/\r?\n$/u, '');
-      const query = strippedQuery.length > 0 ? strippedQuery : (args['query'] as string);
+      const requestedQuery = stringArg(args, 'query', 'grep_search');
+      const strippedQuery = requestedQuery.replace(/\r?\n$/u, '');
+      const query = strippedQuery.length > 0 ? strippedQuery : requestedQuery;
       const literal = args['literal'] === true;
-      const include = (args['include'] as string | undefined) ?? '**/*';
+      const include = optionalStringArg(args, 'include', 'grep_search') ?? '**/*';
       const maxResults = boundedInt(args['max_results'], 20, 1, 200);
       const offset = boundedInt(args['offset'], 0, 0, 1_000_000);
       const output = outputModeOf(args['output']);

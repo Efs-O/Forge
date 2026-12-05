@@ -1981,7 +1981,7 @@
   },
   "src/tools/notebookTools.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 7
+      "count": 1
     }
   },
   "src/tools/pathArgTrim.ts": {
@@ -2069,9 +2069,6 @@
     }
   },
   "src/tools/searchCodeTool.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 3
-    },
     "complexity": {
       "count": 1
     },
@@ -2081,7 +2078,7 @@
   },
   "src/tools/searchTool.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 3
+      "count": 2
     },
     "complexity": {
       "count": 1
@@ -2186,9 +2183,6 @@
   "src/tools/toolGroupTools.ts": {
     "@typescript-eslint/no-non-null-assertion": {
       "count": 1
-    },
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
     }
   },
   "src/tools/toolResultTools.ts": {
@@ -2203,7 +2197,7 @@
   },
   "src/tools/uxTools.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 9
+      "count": 1
     },
     "max-lines-per-function": {
       "count": 1
@@ -2211,11 +2205,6 @@
   },
   "src/tools/videoTool.ts": {
     "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/tools/waitTool.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 1
     }
   },

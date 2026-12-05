@@ -4,6 +4,7 @@ import type { spawn } from 'child_process';
 import * as vscode from 'vscode';
 import { defaultWorkspaceRoot } from '../util/WorkspacePaths';
 import { errorMessage } from '../util/describeError';
+import { optionalNumberArg, optionalStringArg, stringArg } from './toolArgs';
 import type { RegisteredTool } from './ToolRegistry';
 import { resolveWorkspaceUri } from '../util/WorkspacePaths';
 import { NOTIFY_IDLE_RESET_MS, NOTIFY_TURN_LIMIT } from '../chat/notifyLimits';
@@ -67,9 +68,9 @@ export function makeShowDiffTool(): RegisteredTool {
     },
     permission: 'read',
     handler: async (args) => {
-      const uri1 = resolveWorkspaceUri(args['original_path'] as string);
-      const uri2 = resolveWorkspaceUri(args['modified_path'] as string);
-      const title = (args['title'] as string | undefined) ?? 'Forge Diff';
+      const uri1 = resolveWorkspaceUri(stringArg(args, 'original_path', 'show_diff'));
+      const uri2 = resolveWorkspaceUri(stringArg(args, 'modified_path', 'show_diff'));
+      const title = optionalStringArg(args, 'title', 'show_diff') ?? 'Forge Diff';
       await vscode.commands.executeCommand('vscode.diff', uri1, uri2, title);
       return 'Diff opened.';
     },
@@ -164,7 +165,7 @@ export function makeOpenFileTool(): RegisteredTool {
     },
     permission: 'read',
     handler: async (args) => {
-      const suppliedPath = args['path'] as string;
+      const suppliedPath = stringArg(args, 'path', 'open_file');
       const uri = resolveWorkspaceUri(suppliedPath);
       if (BINARY_FILE_EXTENSIONS.has(path.extname(uri.fsPath).toLowerCase())) {
         await vscode.commands.executeCommand('vscode.open', uri);
@@ -177,7 +178,7 @@ export function makeOpenFileTool(): RegisteredTool {
         throw new Error(`open_file: cannot open ${suppliedPath} — ${errorMessage(err)}`);
       }
       // `line` arrives 1-based from the model; VS Code positions are 0-based.
-      const rawLine = args['line'] as number | undefined;
+      const rawLine = optionalNumberArg(args, 'line', 'open_file');
       const lastLine = doc.lineCount > 0 ? doc.lineCount - 1 : 0;
       const zeroBased =
         rawLine === undefined ? undefined : Math.min(Math.max(0, rawLine - 1), lastLine);
@@ -234,7 +235,7 @@ export function makeNotifyUserTool(
     },
     permission: 'read',
     handler: async (args, context) => {
-      const message = args['message'] as string;
+      const message = stringArg(args, 'message', 'notify_user');
       const conversationId = context?.conversationId;
       const isUnattended = conversationId !== undefined && unattended.has(conversationId);
       if (notifications.remaining(context?.conversationId) <= 0) {
@@ -310,7 +311,7 @@ export function makeShowNotificationTool(): RegisteredTool {
     },
     permission: 'read',
     handler: async (args) => {
-      const message = args['message'] as string;
+      const message = stringArg(args, 'message', 'show_notification');
       const level = (args['level'] as NotifLevel | undefined) ?? 'info';
       if (level === 'error') {
         void vscode.window.showErrorMessage(message);
@@ -391,7 +392,7 @@ export function makeOpenUrlTool(
       };
     },
     handler: async (args) => {
-      const url = args['url'] as string;
+      const url = stringArg(args, 'url', 'open_url_in_browser');
       if (url.startsWith('https://') || url.startsWith('http://')) {
         await openSystemBrowser(url, process.platform, deps.spawnProcess);
         return `Opened ${url} in the default browser.`;

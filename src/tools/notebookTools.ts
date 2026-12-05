@@ -3,6 +3,7 @@ import type { RegisteredTool } from './ToolRegistry';
 import { resolveWorkspaceUri } from '../util/WorkspacePaths';
 import { describePathMiss } from './pathErrorHint';
 import { capResultText, MAX_READ_FILE_CHARS } from './resultCap';
+import { numberArg, optionalNumberArg, stringArg } from './toolArgs';
 
 function notebookUri(path: string): vscode.Uri {
   return resolveWorkspaceUri(path);
@@ -74,13 +75,13 @@ export function makeReadNotebookTool(): RegisteredTool {
     },
     permission: 'read',
     handler: async (args) => {
-      const requestedPath = args['path'] as string;
+      const requestedPath = stringArg(args, 'path', 'read_notebook');
       const document = await openNotebookOrExplain(
         'read_notebook',
         requestedPath,
         notebookUri(requestedPath),
       );
-      const requested = args['cell_index'] as number | undefined;
+      const requested = optionalNumberArg(args, 'cell_index', 'read_notebook');
       if (requested !== undefined && (requested < 0 || requested >= document.cellCount)) {
         throw new Error(
           `read_notebook: cell_index ${requested} is outside this ${document.cellCount}-cell notebook.`,
@@ -126,13 +127,10 @@ export function makeEditNotebookCellTool(): RegisteredTool {
     permission: 'write',
     mutation: { paths: (args) => [args['path'] as string], showDiff: false },
     handler: async (args) => {
-      const uri = notebookUri(args['path'] as string);
-      const document = await openNotebookOrExplain(
-        'edit_notebook_cell',
-        args['path'] as string,
-        uri,
-      );
-      const index = args['cell_index'] as number;
+      const requestedPath = stringArg(args, 'path', 'edit_notebook_cell');
+      const uri = notebookUri(requestedPath);
+      const document = await openNotebookOrExplain('edit_notebook_cell', requestedPath, uri);
+      const index = numberArg(args, 'cell_index', 'edit_notebook_cell');
       if (index >= document.cellCount) {
         throw new Error(
           `edit_notebook_cell: cell_index ${index} is outside this ${document.cellCount}-cell notebook.`,
@@ -141,7 +139,7 @@ export function makeEditNotebookCellTool(): RegisteredTool {
       const previous = document.cellAt(index);
       const replacement = new vscode.NotebookCellData(
         previous.kind,
-        args['source'] as string,
+        stringArg(args, 'source', 'edit_notebook_cell'),
         previous.document.languageId,
       );
       replacement.metadata = previous.metadata;

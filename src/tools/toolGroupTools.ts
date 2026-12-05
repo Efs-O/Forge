@@ -2,6 +2,7 @@ import type { NATIVE_LAZY_GROUP_NAMES } from '../config/toolGroupNames';
 import type { ToolDefinition } from '../llm/types';
 import type { RegisteredTool } from './ToolRegistry';
 import { currentWorkFolder } from '../util/workFolderScope';
+import { stringArg } from './toolArgs';
 import {
   type LazyToolGroupState,
   hasAvailableLazyGroup,
@@ -172,7 +173,7 @@ export function makeLoadToolGroupTool(
     // that cannot load.
     advertise: hasAvailableLazyGroup,
     handler: async (args, context) => {
-      const group = args['group'] as string;
+      const group = stringArg(args, 'group', 'load_tool_group');
       const conversationId = context?.conversationId;
       if (conversationId === undefined) {
         throw new Error(

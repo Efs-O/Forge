@@ -4,6 +4,7 @@ import { sleepOrThrow } from '../util/abortableSleep';
 import { readTextCapped } from '../util/readTextCapped';
 import { DUCKDUCKGO_URL, extractDuckDuckGoResults } from './searchToolDuckDuckGo';
 import type { DuckDuckGoOutcome, SearchResult } from './searchToolDuckDuckGo';
+import { stringArg } from './toolArgs';
 import type { RegisteredTool } from './ToolRegistry';
 import { PER_COMPUTER_SECRET_HINT } from '../util/secretHint';
 import { wrapUntrusted } from './untrustedText';
@@ -63,7 +64,7 @@ export function makeWebSearchTool(
      *  question, so it brings outside content in exactly as `web_fetch` does. */
     untrustedResult: true,
     handler: async (args, context) => {
-      const query = args['query'] as string;
+      const query = stringArg(args, 'query', 'web_search');
       const requestedProvider = args['provider'];
       if (
         requestedProvider !== undefined &&
