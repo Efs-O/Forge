@@ -33,7 +33,10 @@ import type { ChatMessageDelivery } from './backgroundExitNotice';
 import { findConversation, type SidebarRuntime } from './conversation/sessionTypes';
 import { logDetachedRejection } from '../util/detachedPromise';
 
-export function createSidebarAgentAsk(options: {
+/** What the sidebar's agent-ask service is built from: config, the live chats,
+ *  the checkpoint stack it wraps each ask in, and the two routes a reply can
+ *  take back to a chat. */
+export interface SidebarAgentAskOptions {
   getConfig: () => ForgeConfig;
   getSidebar: () => SidebarRuntime;
   checkpoints: CheckpointStack;
@@ -43,183 +46,212 @@ export function createSidebarAgentAsk(options: {
   onPendingChanged?: (conversationId: string) => void;
   /** The `message_chat` path: a tell when the chat is busy, else a visible turn. */
   deliver: (text: string, conversationId: string) => Promise<ChatMessageDelivery>;
-}) {
-  const controllers = new Map<string, AbortController>();
-  const makeHandler = (waitLimitMs?: number) =>
-    makeAskAgentHandler({
+}
+
+/** The ask handler: its runtime and the link config it reads. `waitLimitMs`
+ *  bounds a background ask; a remote one keeps the default limits. */
+function askHandlerFor(
+  options: SidebarAgentAskOptions,
+  waitLimitMs?: number,
+): ReturnType<typeof makeAskAgentHandler> {
+  return makeAskAgentHandler({
+    getConfig: options.getConfig,
+    runtime: makeAskAgentRuntime({
       getConfig: options.getConfig,
-      runtime: makeAskAgentRuntime({
-        getConfig: options.getConfig,
-        ...(waitLimitMs ? { waitLimitMs } : {}),
-      }),
-      getLinkConfig: () => AgentLinksConfigSchema.parse(options.getConfig().agent_links),
-    });
-  // The remote ask blocks its caller, so it keeps the default limits.
-  const handler = makeHandler();
-  const backgroundHandler = makeHandler(BACKGROUND_ASK_LIMIT_MS);
+      ...(waitLimitMs ? { waitLimitMs } : {}),
+    }),
+    getLinkConfig: () => AgentLinksConfigSchema.parse(options.getConfig().agent_links),
+  });
+}
 
-  const deliverReply = (entry: PendingAgentAsk, result: AskAgentResult): void => {
-    const where = `ask ${entry.exchangeId} in ${entry.conversationId}`;
-    // Stop and close abort the ask; a reply then must not start a new turn.
-    if (entry.controller.signal.aborted || result.status === 'cancelled') {
-      logger.info(`[ask-agent] ${where} was cancelled; no reply delivered`);
-      return;
-    }
-    // Open chats only: `findConversation` also matches archived ones.
-    if (!options.getSidebar().conversations.some((c) => c.id === entry.conversationId)) {
-      logger.info(`[ask-agent] dropped the reply to ${where}: the chat is no longer open`);
-      return;
-    }
-    void options
-      .deliver(renderAskReplyMessage(entry.exchangeId, result), entry.conversationId)
-      .then(
-        (delivery) => {
-          if (delivery.kind === 'refused')
-            logger.warn(`[ask-agent] the reply to ${where} was refused: ${delivery.error}`);
-        },
-        (err: unknown) => logger.warn(`[ask-agent] the reply to ${where} failed: ${String(err)}`),
+/** Deliver a background ask's reply to the chat that asked. */
+function deliverAgentAskReply(
+  options: SidebarAgentAskOptions,
+  entry: PendingAgentAsk,
+  result: AskAgentResult,
+): void {
+  const where = `ask ${entry.exchangeId} in ${entry.conversationId}`;
+  // Stop and close abort the ask; a reply then must not start a new turn.
+  if (entry.controller.signal.aborted || result.status === 'cancelled') {
+    logger.info(`[ask-agent] ${where} was cancelled; no reply delivered`);
+    return;
+  }
+  // Open chats only: `findConversation` also matches archived ones.
+  if (!options.getSidebar().conversations.some((c) => c.id === entry.conversationId)) {
+    logger.info(`[ask-agent] dropped the reply to ${where}: the chat is no longer open`);
+    return;
+  }
+  void options.deliver(renderAskReplyMessage(entry.exchangeId, result), entry.conversationId).then(
+    (delivery) => {
+      if (delivery.kind === 'refused')
+        logger.warn(`[ask-agent] the reply to ${where} was refused: ${delivery.error}`);
+    },
+    (err: unknown) => logger.warn(`[ask-agent] the reply to ${where} failed: ${String(err)}`),
+  );
+}
+
+/**
+ * Run one ask: its checkpoint, its handler call, and the next ask this agent
+ * was waiting behind. A queued entry reports as queued or started, never as the
+ * answer, because the answer reaches the chat as a delivery later.
+ */
+async function runAgentAskEntry(
+  options: SidebarAgentAskOptions,
+  backgroundHandler: ReturnType<typeof makeAskAgentHandler>,
+  entry: PendingAgentAsk,
+  conversation: NonNullable<ReturnType<typeof findConversation>>,
+  queued: boolean,
+): Promise<string> {
+  if (entry.controller.signal.aborted) {
+    removePendingAgentAsk(entry);
+    const next = pendingAgentAsksForAgent(entry.conversationId, entry.agent)[0];
+    if (next)
+      logDetachedRejection(
+        runAgentAskEntry(options, backgroundHandler, next, conversation, true),
+        'sidebar: run the next queued agent ask',
       );
-  };
-
-  const runEntry = async (
-    entry: PendingAgentAsk,
-    conversation: NonNullable<ReturnType<typeof findConversation>>,
-    queued: boolean,
-  ): Promise<string> => {
-    if (entry.controller.signal.aborted) {
-      removePendingAgentAsk(entry);
-      const next = pendingAgentAsksForAgent(entry.conversationId, entry.agent)[0];
-      if (next)
-        logDetachedRejection(
-          runEntry(next, conversation, true),
-          'sidebar: run the next queued agent ask',
-        );
-      options.onPendingChanged?.(entry.conversationId);
-      return renderAskAgentResult({
+    options.onPendingChanged?.(entry.conversationId);
+    return renderAskAgentResult({
+      agent: entry.agent,
+      status: 'cancelled',
+      finalText: '',
+      sessionTitle: '',
+      subject: '',
+      live: false,
+    });
+  }
+  // Starting now: from here the notice reports it as running, aged from its start.
+  if (queued) {
+    delete entry.queuedAfterExchangeId;
+    entry.startedAt = Date.now();
+  }
+  let started = false;
+  let markStarted!: () => void;
+  const startedSignal = new Promise<void>((resolve) => {
+    markStarted = resolve;
+  });
+  const checkpoint = options.checkpoints.beginTurn(
+    `agent-ask-${entry.exchangeId}`,
+    entry.conversationId,
+  );
+  const run = (async (): Promise<AskAgentResult> => {
+    try {
+      return await backgroundHandler(entry.request, {
+        conversation,
+        checkpoint,
+        signal: entry.controller.signal,
+        workspaceRoot: conversation.workFolder ?? options.workspaceRoot ?? '',
+        persistConversation: options.persist,
+        onStarted: () => {
+          started = true;
+          markStarted();
+        },
+      });
+    } catch (err) {
+      return {
         agent: entry.agent,
-        status: 'cancelled',
+        status: 'failed',
         finalText: '',
         sessionTitle: '',
         subject: '',
         live: false,
-      });
+        error: err instanceof Error ? err.message : String(err),
+      };
+    } finally {
+      options.checkpoints.commitTurn(checkpoint);
+      removePendingAgentAsk(entry);
+      options.onPendingChanged?.(entry.conversationId);
+      options.persist();
     }
-    // Starting now: from here the notice reports it as running, aged from its start.
-    if (queued) {
-      delete entry.queuedAfterExchangeId;
-      entry.startedAt = Date.now();
-    }
-    let started = false;
-    let markStarted!: () => void;
-    const startedSignal = new Promise<void>((resolve) => {
-      markStarted = resolve;
-    });
-    const checkpoint = options.checkpoints.beginTurn(
-      `agent-ask-${entry.exchangeId}`,
-      entry.conversationId,
-    );
-    const run = (async (): Promise<AskAgentResult> => {
-      try {
-        return await backgroundHandler(entry.request, {
-          conversation,
-          checkpoint,
-          signal: entry.controller.signal,
-          workspaceRoot: conversation.workFolder ?? options.workspaceRoot ?? '',
-          persistConversation: options.persist,
-          onStarted: () => {
-            started = true;
-            markStarted();
-          },
-        });
-      } catch (err) {
-        return {
-          agent: entry.agent,
-          status: 'failed',
-          finalText: '',
-          sessionTitle: '',
-          subject: '',
-          live: false,
-          error: err instanceof Error ? err.message : String(err),
-        };
-      } finally {
-        options.checkpoints.commitTurn(checkpoint);
-        removePendingAgentAsk(entry);
-        options.onPendingChanged?.(entry.conversationId);
-        options.persist();
-      }
-    })();
-    logDetachedRejection(
-      run.then((result) => {
-        if (started || queued) deliverReply(entry, result);
-        const next = pendingAgentAsksForAgent(entry.conversationId, entry.agent)[0];
-        if (next)
-          logDetachedRejection(
-            runEntry(next, conversation, true),
-            'sidebar: run the next queued agent ask',
-          );
-      }),
-      'sidebar: deliver an agent-ask reply',
-    );
-    const early = await Promise.race([
-      startedSignal.then(() => undefined),
-      run.then((result) => (started ? undefined : result)),
-    ]);
-    return queued
-      ? renderAskQueued(entry.agent, entry.exchangeId, entry.queuedAfterExchangeId ?? '')
-      : early
-        ? renderAskAgentResult(early)
-        : renderAskStarted(entry.agent, entry.exchangeId);
-  };
-
-  const start: StartAgentAsk = async (conversationId, request) => {
-    const conversation = findConversation(options.getSidebar(), conversationId);
-    if (!conversation) return 'Error: ask_agent: this chat is not available in this window.';
-    const message = request.message.trim();
-    const queuedRequest = { ...request, message };
-    let targetIdentity: string | undefined;
-    if (request.targetId) {
-      try {
-        const selected = agentTargetCatalog.pin(
-          queuedRequest,
-          conversationId,
-          conversation.workFolder ?? options.workspaceRoot ?? '',
-          request.targetId,
+  })();
+  logDetachedRejection(
+    run.then((result) => {
+      if (started || queued) deliverAgentAskReply(options, entry, result);
+      const next = pendingAgentAsksForAgent(entry.conversationId, entry.agent)[0];
+      if (next)
+        logDetachedRejection(
+          runAgentAskEntry(options, backgroundHandler, next, conversation, true),
+          'sidebar: run the next queued agent ask',
         );
-        if (selected.agent !== request.agent)
-          return 'Error: CLI target belongs to a different agent; nothing was sent.';
-        targetIdentity = agentTargetIdentity(selected);
-      } catch (error) {
-        return `Error: ${error instanceof Error ? error.message : String(error)}`;
-      }
-    }
-    const queue = pendingAgentAsksForAgent(conversationId, request.agent);
-    const busy = queue.find(
-      (entry) => entry.message === message && entry.targetIdentity === targetIdentity,
-    );
-    if (busy)
-      return renderAskStillPending(
-        request.agent,
-        busy.exchangeId,
-        formatAskAge(busy.startedAt, Date.now()),
+    }),
+    'sidebar: deliver an agent-ask reply',
+  );
+  const early = await Promise.race([
+    startedSignal.then(() => undefined),
+    run.then((result) => (started ? undefined : result)),
+  ]);
+  return queued
+    ? renderAskQueued(entry.agent, entry.exchangeId, entry.queuedAfterExchangeId ?? '')
+    : early
+      ? renderAskAgentResult(early)
+      : renderAskStarted(entry.agent, entry.exchangeId);
+}
+
+/** Start an ask: pin the CLI target, refuse a duplicate of what is already
+ *  running, then run it or queue it behind the agent's current ask. */
+async function startAgentAsk(
+  options: SidebarAgentAskOptions,
+  backgroundHandler: ReturnType<typeof makeAskAgentHandler>,
+  conversationId: string,
+  request: AskAgentRequest,
+): Promise<string> {
+  const conversation = findConversation(options.getSidebar(), conversationId);
+  if (!conversation) return 'Error: ask_agent: this chat is not available in this window.';
+  const message = request.message.trim();
+  const queuedRequest = { ...request, message };
+  let targetIdentity: string | undefined;
+  if (request.targetId) {
+    try {
+      const selected = agentTargetCatalog.pin(
+        queuedRequest,
+        conversationId,
+        conversation.workFolder ?? options.workspaceRoot ?? '',
+        request.targetId,
       );
-    const tail = queue[queue.length - 1];
-    const entry: PendingAgentAsk = {
-      exchangeId: newExchangeId(),
-      conversationId,
-      agent: request.agent,
-      message,
-      request: queuedRequest,
-      ...(targetIdentity ? { targetIdentity } : {}),
-      startedAt: Date.now(),
-      controller: new AbortController(),
-      ...(tail ? { queuedAfterExchangeId: tail.exchangeId } : {}),
-    };
-    addPendingAgentAsk(entry);
-    options.onPendingChanged?.(conversationId);
-    return tail
-      ? renderAskQueued(request.agent, entry.exchangeId, tail.exchangeId)
-      : runEntry(entry, conversation, false);
+      if (selected.agent !== request.agent)
+        return 'Error: CLI target belongs to a different agent; nothing was sent.';
+      targetIdentity = agentTargetIdentity(selected);
+    } catch (error) {
+      return `Error: ${error instanceof Error ? error.message : String(error)}`;
+    }
+  }
+  const queue = pendingAgentAsksForAgent(conversationId, request.agent);
+  const busy = queue.find(
+    (entry) => entry.message === message && entry.targetIdentity === targetIdentity,
+  );
+  if (busy)
+    return renderAskStillPending(
+      request.agent,
+      busy.exchangeId,
+      formatAskAge(busy.startedAt, Date.now()),
+    );
+  const tail = queue[queue.length - 1];
+  const entry: PendingAgentAsk = {
+    exchangeId: newExchangeId(),
+    conversationId,
+    agent: request.agent,
+    message,
+    request: queuedRequest,
+    ...(targetIdentity ? { targetIdentity } : {}),
+    startedAt: Date.now(),
+    controller: new AbortController(),
+    ...(tail ? { queuedAfterExchangeId: tail.exchangeId } : {}),
   };
+  addPendingAgentAsk(entry);
+  options.onPendingChanged?.(conversationId);
+  return tail
+    ? renderAskQueued(request.agent, entry.exchangeId, tail.exchangeId)
+    : runAgentAskEntry(options, backgroundHandler, entry, conversation, false);
+}
+
+export function createSidebarAgentAsk(options: SidebarAgentAskOptions) {
+  const controllers = new Map<string, AbortController>();
+  // The remote ask blocks its caller, so it keeps the default limits.
+  const handler = askHandlerFor(options);
+  const backgroundHandler = askHandlerFor(options, BACKGROUND_ASK_LIMIT_MS);
+
+  const start: StartAgentAsk = (conversationId, request) =>
+    startAgentAsk(options, backgroundHandler, conversationId, request);
 
   return {
     start,

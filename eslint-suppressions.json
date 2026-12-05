@@ -1437,11 +1437,6 @@
       "count": 2
     }
   },
-  "src/sidebar/sidebarAgentAsk.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "src/sidebar/sidebarFacadeWiring.ts": {
     "max-lines-per-function": {
       "count": 1
