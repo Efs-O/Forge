@@ -156,34 +156,40 @@ function isForgeBusNewChat(tokens: readonly string[]): boolean {
   });
 }
 
-export function getBuiltinDenyList(): ShellTokenRule[] {
-  // Every deny-list entry carries `gateKind: 'denyList'`: Clanker does not answer
-  // these calls, and an unattended run refuses them with the sanctioned tool in
-  // `alternative`. A dangerous rule with no safe counterpart must say so explicitly.
-  const dangerous = (
-    description: string,
-    alternative: string,
-    match: ShellTokenRule['match'],
-    keyKind?: ShellTokenRule['keyKind'],
-  ): ShellTokenRule => ({
-    class: 'dangerous',
-    description,
-    alternative,
-    gateKind: 'denyList',
-    ...(keyKind ? { keyKind } : {}),
-    match,
-  });
-  const refused = (
-    description: string,
-    alternative: string,
-    match: ShellTokenRule['match'],
-  ): ShellTokenRule => ({
-    class: 'refused',
-    description,
-    alternative,
-    gateKind: 'denyList',
-    match,
-  });
+/**
+ * The two builders every deny-list entry goes through, so a rule cannot be added
+ * without its class, its sanctioned alternative and its gate kind. Every entry
+ * carries `gateKind: 'denyList'`: Clanker does not answer these calls, and an
+ * unattended run refuses them with the sanctioned tool in `alternative`. A
+ * dangerous rule with no safe counterpart must say so explicitly.
+ */
+const dangerous = (
+  description: string,
+  alternative: string,
+  match: ShellTokenRule['match'],
+  keyKind?: ShellTokenRule['keyKind'],
+): ShellTokenRule => ({
+  class: 'dangerous',
+  description,
+  alternative,
+  gateKind: 'denyList',
+  ...(keyKind ? { keyKind } : {}),
+  match,
+});
+const refused = (
+  description: string,
+  alternative: string,
+  match: ShellTokenRule['match'],
+): ShellTokenRule => ({
+  class: 'refused',
+  description,
+  alternative,
+  gateKind: 'denyList',
+  match,
+});
+
+/** Destructive deletes, and the git commands that rewrite or discard history. */
+function destructiveHistoryRules(): ShellTokenRule[] {
   return [
     dangerous(
       'recursive force delete',
@@ -273,6 +279,12 @@ export function getBuiltinDenyList(): ShellTokenRule[] {
           (i) => lower(t.slice(i + 1, i + 3)).join(' ') === 'reflog expire',
         ),
     ),
+  ];
+}
+
+/** SQL DDL, and the Windows and PowerShell commands that delete or evaluate. */
+function sqlAndWindowsRules(): ShellTokenRule[] {
+  return [
     dangerous('SQL DROP', 'Use a reviewed migration with a backup.', (t) => {
       // Anywhere in the argument: a client is often handed several statements (`BEGIN; DROP ...`).
       const sqlStart = /\bdrop\s+(?:table|database|schema)\b/iu;
@@ -318,6 +330,12 @@ export function getBuiltinDenyList(): ShellTokenRule[] {
       isRecursiveDelete,
       'rdelete',
     ),
+  ];
+}
+
+/** The commands refused outright rather than asked about. */
+function outrightRefusals(): ShellTokenRule[] {
+  return [
     refused(
       'disk format',
       'Use the operating system disk management UI after confirming the target.',
@@ -363,10 +381,24 @@ export function getBuiltinDenyList(): ShellTokenRule[] {
         'A Forge chat opens a new chat with message_chat (action: "new"), which keeps this ' +
         "chat's Clanker setting. forge.sh say --new is for agents outside Forge.",
     },
-  ].map((rule) => ({
-    ...rule,
-    match: (tokens: readonly string[]) => rule.match(gitCommandTokens(tokens)),
-  }));
+  ];
+}
+
+/**
+ * The built-in deny list. The families above are separate so a reader can find a
+ * rule by what it guards, but the order is the classifier's answer:
+ * `shellPolicy.ts` takes the FIRST rule whose `match` answers, so the families
+ * concatenate in the order the single list was written in, and no family may be
+ * reordered or moved past another. Every rule then gets the git-token
+ * normalisation the single list always gave it.
+ */
+export function getBuiltinDenyList(): ShellTokenRule[] {
+  return [...destructiveHistoryRules(), ...sqlAndWindowsRules(), ...outrightRefusals()].map(
+    (rule) => ({
+      ...rule,
+      match: (tokens: readonly string[]) => rule.match(gitCommandTokens(tokens)),
+    }),
+  );
 }
 
 // ── the recursive-delete key ──────────────────────────────────────────────────
