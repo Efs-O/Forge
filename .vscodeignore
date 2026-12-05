@@ -44,6 +44,7 @@ tsconfig.json
 eslint.config.mjs
 .prettierrc
 vitest.config.*
+knip.jsonc
 *.md
 # vsce matches `*.md` against the root only, so a note in a subdirectory ships
 # unnoticed: benchmarks/COST_ESTIMATES.md rode along in every VSIX until 0.15.27.
