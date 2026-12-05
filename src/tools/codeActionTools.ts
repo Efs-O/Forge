@@ -2,6 +2,7 @@ import * as vscode from 'vscode';
 import type { RegisteredTool } from './ToolRegistry';
 import { resolveRealWorkspacePath, resolveWorkspaceUri } from '../util/WorkspacePaths';
 import { applyAndSaveWorkspaceEdit } from './workspaceEditApply';
+import { numberArg, stringArg } from './toolArgs';
 import {
   clearPendingDiagnostics,
   hasDiagnosticsProvider,
@@ -213,9 +214,9 @@ async function codeActions(
 /** Lists LSP quick fixes without executing provider commands or making edits. */
 export async function getCodeActions(args: Record<string, unknown>): Promise<string> {
   const result = await codeActions(
-    args['path'] as string,
-    args['line'] as number,
-    args['character'] as number,
+    stringArg(args, 'path', 'code_intel'),
+    numberArg(args, 'line', 'code_intel'),
+    numberArg(args, 'character', 'code_intel'),
   );
   const listed: ListedCodeAction[] = result.actions.map((action) => ({
     title: action.title,
@@ -265,14 +266,17 @@ export function makeApplyCodeActionTool(
     permission: 'write',
     mutation: { paths: (args) => [args['path'] as string], showDiff: true },
     handler: async (args, context) => {
-      const filePath = await resolveRealWorkspacePath(args['path'] as string, undefined, {
+      const requestedPath = stringArg(args, 'path', 'apply_code_action');
+      const line = numberArg(args, 'line', 'apply_code_action');
+      const character = numberArg(args, 'character', 'apply_code_action');
+      const filePath = await resolveRealWorkspacePath(requestedPath, undefined, {
         extraRoots: extraRoots(),
       });
       await codeActions(
         filePath,
-        args['line'] as number,
-        args['character'] as number,
-        args['path'] as string,
+        line,
+        character,
+        requestedPath,
         'apply_code_action',
         async (actions, documentUri) => {
           const action = actions.find((candidate) => candidate.title === args['title']);
@@ -280,7 +284,7 @@ export function makeApplyCodeActionTool(
             const applicableTitles = [
               ...new Set(actions.filter(codeActionApplies).map((candidate) => candidate.title)),
             ];
-            const location = `${args['path'] as string}:${args['line'] as number}:${args['character'] as number} (zero-based)`;
+            const location = `${requestedPath}:${line}:${character} (zero-based)`;
             if (applicableTitles.length) {
               const titles = applicableTitles.map((title) => `"${title}"`).join(', ');
               throw new Error(
@@ -306,7 +310,7 @@ export function makeApplyCodeActionTool(
           await applyAndSaveWorkspaceEdit('apply_code_action', action.edit, extraRoots(), context);
         },
       );
-      return `Applied code action: ${args['title'] as string}`;
+      return `Applied code action: ${stringArg(args, 'title', 'apply_code_action')}`;
     },
   };
 }

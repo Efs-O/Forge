@@ -1643,11 +1643,6 @@
       "count": 1
     }
   },
-  "src/tools/backgroundExecutionTools.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 3
-    }
-  },
   "src/tools/browser/BrowserSessionManager.ts": {
     "@typescript-eslint/no-non-null-assertion": {
       "count": 4
@@ -1686,7 +1681,7 @@
       "count": 1
     },
     "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 4
+      "count": 2
     },
     "max-lines-per-function": {
       "count": 1
@@ -1694,7 +1689,7 @@
   },
   "src/tools/codeActionTools.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 13
+      "count": 2
     },
     "complexity": {
       "count": 1
@@ -1740,7 +1735,7 @@
   },
   "src/tools/editFileTool.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 2
+      "count": 1
     },
     "complexity": {
       "count": 1
@@ -1771,9 +1766,6 @@
     }
   },
   "src/tools/fetchTool.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 2
-    },
     "complexity": {
       "count": 2
     },
@@ -1783,7 +1775,7 @@
   },
   "src/tools/fileEditTools.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 12
+      "count": 4
     },
     "max-lines-per-function": {
       "count": 1
@@ -1791,7 +1783,7 @@
   },
   "src/tools/formatFileTool.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 3
+      "count": 2
     }
   },
   "src/tools/gitDiscovery.ts": {
@@ -1810,11 +1802,6 @@
       "count": 1
     }
   },
-  "src/tools/gitReadTools.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 9
-    }
-  },
   "src/tools/gitRepo.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 1
@@ -1822,7 +1809,7 @@
   },
   "src/tools/gitTools.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 13
+      "count": 2
     }
   },
   "src/tools/imageGeneration/generateImageTool.ts": {
@@ -1909,27 +1896,12 @@
       "count": 1
     }
   },
-  "src/tools/listDirectoryTool.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 2
-    }
-  },
-  "src/tools/lspDiagnosticsTools.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    }
-  },
   "src/tools/lspFormat.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 2
     }
   },
   "src/tools/lspPositionTools.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 14
-    }
-  },
-  "src/tools/lspTools.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 2
     }

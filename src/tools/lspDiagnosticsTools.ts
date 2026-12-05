@@ -3,6 +3,7 @@ import * as vscode from 'vscode';
 import type { RegisteredTool } from './ToolRegistry';
 import { resolveWorkspaceUri } from '../util/WorkspacePaths';
 import { withDiagnosticsReady } from './codeActionTools';
+import { optionalStringArg } from './toolArgs';
 
 /** Severity as a word, the way a model reads it in a result. */
 function severityLabel(s: vscode.DiagnosticSeverity): string {
@@ -69,7 +70,7 @@ export function makeGetDiagnosticsTool(): RegisteredTool {
     permission: 'read',
     handler: async (args, context) => {
       context?.abortSignal?.throwIfAborted();
-      const p = args['path'] as string | undefined;
+      const p = optionalStringArg(args, 'path', 'code_intel');
       let pairs: [vscode.Uri, vscode.Diagnostic[]][];
       let timedOutEmpty = false;
       let freshnessNote = '';

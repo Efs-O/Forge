@@ -10,6 +10,7 @@ import { z } from 'zod';
 import type { RegisteredTool } from './ToolRegistry';
 import { readLiveGitStatus, resolveGitRequest, repoRelative, runGit } from './gitRepo';
 import { formatGitLog, gitLogArgs, gitShowArgs, isEmptyHistoryError } from './gitLog';
+import { optionalNumberArg, optionalStringArg, stringArg } from './toolArgs';
 
 const cwdParameter = {
   type: 'string',
@@ -34,7 +35,7 @@ export function makeGitStatusTool(): RegisteredTool {
     },
     permission: 'git-read',
     handler: async (args) => {
-      const cwd = args['cwd'] as string | undefined;
+      const cwd = optionalStringArg(args, 'cwd', 'git_read');
       const { repo } = await resolveGitRequest('git_read', cwd);
       const lines: string[] = [];
 
@@ -76,10 +77,10 @@ export function makeGitLogTool(): RegisteredTool {
     },
     permission: 'git-read',
     handler: async (args) => {
-      const cwd = args['cwd'] as string | undefined;
+      const cwd = optionalStringArg(args, 'cwd', 'git_read');
       const { repo } = await resolveGitRequest('git_read', cwd);
-      const maxEntries = (args['max_entries'] as number | undefined) ?? 20;
-      const ref = args['branch'] as string | undefined;
+      const maxEntries = optionalNumberArg(args, 'max_entries', 'git_read') ?? 20;
+      const ref = optionalStringArg(args, 'branch', 'git_read');
 
       try {
         return formatGitLog(await runGit(repo, gitLogArgs(maxEntries, ref)));
@@ -117,10 +118,10 @@ export function makeGitDiffTool(): RegisteredTool {
     },
     permission: 'git-read',
     handler: async (args) => {
-      const cwd = args['cwd'] as string | undefined;
+      const cwd = optionalStringArg(args, 'cwd', 'git_read');
       const staged = args['staged'] === true;
 
-      const filePath = args['path'] as string | undefined;
+      const filePath = optionalStringArg(args, 'path', 'git_read');
       const { repo, paths } = await resolveGitRequest(
         'git_read',
         cwd,
@@ -179,8 +180,8 @@ export function makeGitBlameTool(): RegisteredTool {
     },
     permission: 'git-read',
     handler: async (args) => {
-      const requestedPath = args['path'] as string;
-      const cwd = args['cwd'] as string | undefined;
+      const requestedPath = stringArg(args, 'path', 'git_read');
+      const cwd = optionalStringArg(args, 'cwd', 'git_read');
       const range = z
         .object({
           start_line: z.number().int().positive().optional(),
@@ -241,7 +242,7 @@ export function makeGitShowTool(): RegisteredTool {
     },
     permission: 'git-read',
     handler: async (args) => {
-      const cwd = args['cwd'] as string | undefined;
+      const cwd = optionalStringArg(args, 'cwd', 'git_read');
       const { repo } = await resolveGitRequest('git_read', cwd);
       return (await runGit(repo, gitShowArgs(args['ref']))) || '(no output)';
     },

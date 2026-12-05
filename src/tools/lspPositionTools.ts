@@ -16,6 +16,7 @@ import { sleepOrThrow } from '../util/abortableSleep';
 import { describePosition, primeSymbolAtPosition } from './symbolSearch';
 import { formatLocationResults, noSymbolMessage } from './lspFormat';
 import { openForAnalysis } from './lspTools';
+import { numberArg, stringArg } from './toolArgs';
 
 function noProviderAnswer(
   kind: 'references' | 'definition' | 'implementations' | 'hover information',
@@ -113,9 +114,12 @@ export function makeGetHoverTool(): RegisteredTool {
     },
     permission: 'read',
     handler: async (args, context) => {
-      const displayPath = args['path'] as string;
+      const displayPath = stringArg(args, 'path', 'code_intel');
       const uri = await openForAnalysis(displayPath);
-      const position = new vscode.Position(args['line'] as number, args['character'] as number);
+      const position = new vscode.Position(
+        numberArg(args, 'line', 'code_intel'),
+        numberArg(args, 'character', 'code_intel'),
+      );
       const description = await describePosition(uri, position, displayPath);
       if (!description.word) return noSymbolMessage(description, position);
       const answer = await hoverWithLoadingRetry(uri, position, context?.abortSignal);
@@ -147,9 +151,12 @@ export function makeGoToDefinitionTool(): RegisteredTool {
     },
     permission: 'read',
     handler: async (args) => {
-      const displayPath = args['path'] as string;
+      const displayPath = stringArg(args, 'path', 'code_intel');
       const uri = await openForAnalysis(displayPath);
-      const position = new vscode.Position(args['line'] as number, args['character'] as number);
+      const position = new vscode.Position(
+        numberArg(args, 'line', 'code_intel'),
+        numberArg(args, 'character', 'code_intel'),
+      );
       const description = await describePosition(uri, position, displayPath);
       if (!description.word) return noSymbolMessage(description, position);
       await primeSymbolAtPosition(uri, position);
@@ -185,9 +192,12 @@ export function makeFindReferencesTool(): RegisteredTool {
     },
     permission: 'read',
     handler: async (args) => {
-      const displayPath = args['path'] as string;
+      const displayPath = stringArg(args, 'path', 'code_intel');
       const uri = await openForAnalysis(displayPath);
-      const position = new vscode.Position(args['line'] as number, args['character'] as number);
+      const position = new vscode.Position(
+        numberArg(args, 'line', 'code_intel'),
+        numberArg(args, 'character', 'code_intel'),
+      );
       const description = await describePosition(uri, position, displayPath);
       if (!description.word) return noSymbolMessage(description, position);
       const primed = await primeSymbolAtPosition(uri, position);
@@ -242,9 +252,12 @@ export function makeFindImplementationsTool(): RegisteredTool {
     },
     permission: 'read',
     handler: async (args) => {
-      const displayPath = args['path'] as string;
+      const displayPath = stringArg(args, 'path', 'code_intel');
       const uri = await openForAnalysis(displayPath);
-      const position = new vscode.Position(args['line'] as number, args['character'] as number);
+      const position = new vscode.Position(
+        numberArg(args, 'line', 'code_intel'),
+        numberArg(args, 'character', 'code_intel'),
+      );
       const description = await describePosition(uri, position, displayPath);
       if (!description.word) return noSymbolMessage(description, position);
       await primeSymbolAtPosition(uri, position);

@@ -9,6 +9,7 @@ import { parseJsonValue } from '../util/jsonInput';
 import { resolveRealWorkspacePath } from '../util/WorkspacePaths';
 import { diffContents } from '../util/DiffUtils';
 import { diffStats } from '../util/diffMessages';
+import { stringArg } from './toolArgs';
 
 /** How long the project's own formatter may take before Forge calls it a failure. */
 const FORMATTER_TIMEOUT_MS = 60_000;
@@ -217,7 +218,7 @@ export function makeFormatFileTool(extraRoots: () => readonly string[] = () => [
     permission: 'write',
     mutation: { paths: (args) => [args['path'] as string], showDiff: true },
     handler: async (args, context) => {
-      const filePath = args['path'] as string;
+      const filePath = stringArg(args, 'path', 'format_file');
       const uri = vscode.Uri.file(
         await resolveRealWorkspacePath(filePath, undefined, {
           allowMissing: true,

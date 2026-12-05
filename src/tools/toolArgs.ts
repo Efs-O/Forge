@@ -25,6 +25,18 @@
  * string array reaches the handler today. Rejecting such an element here would
  * turn a call that works into a refusal, so the element type stays the handler's
  * business — the guard says what it proves.
+ *
+ * **Not every `args['x'] as string` belongs here.** A reader throws, and a
+ * refusal is a decision about a call; some readers of the argument bag run
+ * before the registry has made that decision. `ToolRegistry.invalidArgs` calls
+ * `refuseBeforeApproval` (`:135`) before it refuses a missing required argument
+ * (`:161`) or a wrong JSON type (`:176`), and the owner-only write wall
+ * (`ownerPathsWriteGuard.ts`) reaches the arguments through
+ * `tool.mutation.paths(args)`, which skips anything that is not a string. A
+ * `mutation.paths` callback therefore keeps its cast: a missing path must reach
+ * the guard as `undefined` and be skipped, so the model gets the registry's
+ * `missing required argument` refusal rather than one from a guard that had not
+ * looked. `test/integration/OwnerOnlyFileTools.test.ts` pins that order.
  */
 
 /** A tool's argument bag, as every handler receives it. */

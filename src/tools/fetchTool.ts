@@ -4,6 +4,7 @@ import type { RegisteredTool } from './ToolRegistry';
 import { ToolApprovalRefusal } from './toolContract';
 import { htmlToText } from '../util/htmlText';
 import { defuseMarkers } from './untrustedText';
+import { optionalStringArg, stringArg } from './toolArgs';
 import { readTextCapped } from '../util/readTextCapped';
 import {
   allowedHostsFor,
@@ -135,7 +136,7 @@ export function makeWebFetchTool(dependencies: WebFetchToolDependencies = {}): R
     untrustedResult: true,
     approval: approvalFor,
     handler: async (args, context) => {
-      const url = args['url'] as string;
+      const url = stringArg(args, 'url', 'web_fetch');
       const requestedMaxChars = args['max_chars'];
       if (
         requestedMaxChars !== undefined &&
@@ -150,7 +151,7 @@ export function makeWebFetchTool(dependencies: WebFetchToolDependencies = {}): R
       }
       const maxChars = requestedMaxChars ?? DEFAULT_MAX_CHARS;
       const httpsOnly = args['https_only'] === true;
-      const find = args['find'] as string | undefined;
+      const find = optionalStringArg(args, 'find', 'web_fetch');
 
       const blocked = ssrfCheck(url);
       if (blocked) {

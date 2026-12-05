@@ -2,6 +2,7 @@ import * as vscode from 'vscode';
 import type { RegisteredTool } from './ToolRegistry';
 import { resolveWorkspaceUri } from '../util/WorkspacePaths';
 import { formatSymbolTree, formatWorkspaceSymbols, POSITION_NOTE } from './lspFormat';
+import { stringArg } from './toolArgs';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -53,7 +54,7 @@ export function makeGetDocumentSymbolsTool(): RegisteredTool {
     permission: 'read',
     handler: async (args, context) => {
       context?.abortSignal?.throwIfAborted();
-      const uri = await openForAnalysis(args['path'] as string);
+      const uri = await openForAnalysis(stringArg(args, 'path', 'code_intel'));
       const result = await vscode.commands.executeCommand<vscode.DocumentSymbol[] | undefined>(
         'vscode.executeDocumentSymbolProvider',
         uri,
@@ -106,7 +107,7 @@ export function makeGetWorkspaceSymbolsTool(): RegisteredTool {
     },
     permission: 'read',
     handler: async (args) => {
-      const query = args['query'] as string;
+      const query = stringArg(args, 'query', 'code_intel');
       const result = await vscode.commands.executeCommand<vscode.SymbolInformation[] | undefined>(
         'vscode.executeWorkspaceSymbolProvider',
         query,

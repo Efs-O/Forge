@@ -9,6 +9,7 @@ import { diagnoseTrashRefusal, forgetTrashRefusal, rememberTrashRefusal } from '
 import { applyAndSaveWorkspaceEdit } from './workspaceEditApply';
 import { noSymbolMessage } from './lspFormat';
 import { describePosition, primeSymbolAtPosition, remainingSymbolFiles } from './symbolSearch';
+import { numberArg, stringArg } from './toolArgs';
 
 /** Join a result line to its optional follow-up sentence. */
 function withWarning(result: string, warning: string): string {
@@ -64,17 +65,19 @@ export function makeMoveFileTool(extraRoots: () => readonly string[] = () => [])
       showDiff: true,
     },
     handler: async (args) => {
-      const src = await resolveRealWorkspacePath(args['source'] as string, undefined, {
+      const requestedSource = stringArg(args, 'source', 'move_file');
+      const requestedDestination = stringArg(args, 'destination', 'move_file');
+      const src = await resolveRealWorkspacePath(requestedSource, undefined, {
         allowMissing: true,
         extraRoots: extraRoots(),
       });
-      const dst = await resolveRealWorkspacePath(args['destination'] as string, undefined, {
+      const dst = await resolveRealWorkspacePath(requestedDestination, undefined, {
         allowMissing: true,
         extraRoots: extraRoots(),
       });
       fs.mkdirSync(path.dirname(dst), { recursive: true });
       fs.renameSync(src, dst);
-      return `Moved to ${args['destination'] as string}`;
+      return `Moved to ${requestedDestination}`;
     },
   };
 }
@@ -152,7 +155,7 @@ export function makeDeleteFileTool(extraRoots: () => readonly string[] = () => [
       showDiff: true,
     },
     handler: async (args) => {
-      const filePath = args['path'] as string;
+      const filePath = stringArg(args, 'path', 'delete_file');
       const recursive = args['recursive'] === true;
       let resolved: string;
       try {
@@ -230,16 +233,16 @@ export function makeRenameSymbolTool(
     permission: 'write',
     mutation: { paths: (args) => [args['path'] as string], showDiff: true },
     handler: async (args, context) => {
-      const filePath = args['path'] as string;
-      const newName = args['new_name'] as string;
+      const filePath = stringArg(args, 'path', 'rename_symbol');
+      const newName = stringArg(args, 'new_name', 'rename_symbol');
       const uri = vscode.Uri.file(
         await resolveRealWorkspacePath(filePath, undefined, {
           allowMissing: true,
           extraRoots: extraRoots(),
         }),
       );
-      const line = args['line'] as number;
-      const character = args['character'] as number;
+      const line = numberArg(args, 'line', 'rename_symbol');
+      const character = numberArg(args, 'character', 'rename_symbol');
       const position = new vscode.Position(line, character);
       const description = await describePosition(uri, position, filePath);
       if (!description.word) {

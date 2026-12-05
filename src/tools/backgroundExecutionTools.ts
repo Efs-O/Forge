@@ -14,6 +14,7 @@ import {
 } from './BackgroundExecutionManager';
 import { MAX_BACKGROUND_OUTPUT_CHARS } from './backgroundOutput';
 import { parseJsonValue } from '../util/jsonInput';
+import { optionalNumberArg } from './toolArgs';
 
 /** Default wait for a fresh `watch` action, and the value backoff resets to. */
 const DEFAULT_MONITOR_WAIT_MS = 10_000;
@@ -125,7 +126,7 @@ async function watchRun(
   args: Record<string, unknown>,
   context: ToolHandlerContext | undefined,
 ): Promise<string> {
-  const requestedWaitMs = args['wait_ms'] === undefined ? 10_000 : (args['wait_ms'] as number);
+  const requestedWaitMs = optionalNumberArg(args, 'wait_ms', 'execution') ?? 10_000;
   if (!Number.isInteger(requestedWaitMs) || requestedWaitMs < 0) {
     throw new Error('execution: wait_ms must be a non-negative integer.');
   }
@@ -141,8 +142,8 @@ async function watchRun(
   const observation = await backgroundExecutionManager.observe(
     requireExecutionId('watch', args),
     waitMs,
-    (args['stdout_cursor'] as number | undefined) ?? 0,
-    (args['stderr_cursor'] as number | undefined) ?? 0,
+    optionalNumberArg(args, 'stdout_cursor', 'execution') ?? 0,
+    optionalNumberArg(args, 'stderr_cursor', 'execution') ?? 0,
     context?.abortSignal,
   );
   const formatted = formatBackgroundObservation(

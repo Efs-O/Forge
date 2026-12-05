@@ -2,6 +2,7 @@ import * as vscode from 'vscode';
 import type { RegisteredTool } from './ToolRegistry';
 import { resolveWorkspaceUri } from '../util/WorkspacePaths';
 import { describePathMiss } from './pathErrorHint';
+import { stringArg } from './toolArgs';
 
 /**
  * Above this many entries the per-entry `stat` is skipped.
@@ -37,12 +38,13 @@ export function makeListDirectoryTool(): RegisteredTool {
     },
     permission: 'read',
     handler: async (args) => {
-      const uri = resolveWorkspaceUri(args['path'] as string);
+      const requestedPath = stringArg(args, 'path', 'list_directory');
+      const uri = resolveWorkspaceUri(requestedPath);
       let entries: [string, vscode.FileType][];
       try {
         entries = await vscode.workspace.fs.readDirectory(uri);
       } catch (err) {
-        throw new Error(describePathMiss('list_directory', args['path'] as string, err));
+        throw new Error(describePathMiss('list_directory', requestedPath, err));
       }
       if (!entries.length) return '(empty directory)';
 

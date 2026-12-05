@@ -17,6 +17,7 @@ import {
   runGit,
   type GitRepoHandle,
 } from './gitRepo';
+import { optionalStringArg, optionalStringArrayArg, stringArg, stringArrayArg } from './toolArgs';
 
 const cwdParameter = {
   type: 'string',
@@ -87,9 +88,9 @@ export function makeBranchTool(): RegisteredTool {
       const refusal = workFolderGitRefusal(args);
       if (refusal) throw new Error(refusal);
       const action = args['action'];
-      const { repo } = await resolveGitRequest('branch', args['cwd'] as string | undefined);
-      const name = validateBranchName('branch', args['name'] as string);
-      const from = args['from'] as string | undefined;
+      const { repo } = await resolveGitRequest('branch', optionalStringArg(args, 'cwd', 'branch'));
+      const name = validateBranchName('branch', stringArg(args, 'name', 'branch'));
+      const from = optionalStringArg(args, 'from', 'branch');
       if (action === 'create') {
         if (from !== undefined) validateStartPoint(from);
         // `-b` makes <name> a branch by definition, and the trailing `--` with no
@@ -151,9 +152,9 @@ export function makeStageTool(): RegisteredTool {
     handler: async (args) => {
       const refusal = workFolderGitRefusal(args);
       if (refusal) throw new Error(refusal);
-      const requestedPaths = args['paths'] as string[];
+      const requestedPaths = stringArrayArg(args, 'paths', 'stage');
       if (requestedPaths.length === 0) throw new Error('git_stage: at least one path is required');
-      const cwd = args['cwd'] as string | undefined;
+      const cwd = optionalStringArg(args, 'cwd', 'stage');
       const { repo, paths: resolvedPaths } = await resolveGitRequest('stage', cwd, requestedPaths);
       const relativePaths = resolvedPaths.map((filePath) => repoRelative(repo, filePath));
       await runGit(repo, ['add', '--', ...relativePaths]);
@@ -234,7 +235,7 @@ export function makeRestoreFileTool(): RegisteredTool {
       showDiff: true,
     },
     approval: (args) => {
-      const paths = Array.isArray(args['paths']) ? (args['paths'] as string[]) : [];
+      const paths = optionalStringArrayArg(args, 'paths', 'restore_file') ?? [];
       const ref = typeof args['ref'] === 'string' ? args['ref'] : 'HEAD';
       return {
         // `mutation.paths` snapshots these paths before the write, so Undo already
@@ -246,12 +247,15 @@ export function makeRestoreFileTool(): RegisteredTool {
       };
     },
     handler: async (args) => {
-      const requestedPaths = args['paths'] as string[];
-      const cwd = args['cwd'] as string | undefined;
-      if (!Array.isArray(requestedPaths) || requestedPaths.length === 0) {
+      const requestedPaths = stringArrayArg(args, 'paths', 'restore_file');
+      const cwd = optionalStringArg(args, 'cwd', 'restore_file');
+      if (requestedPaths.length === 0) {
         throw new Error('restore_file: at least one path is required');
       }
-      const ref = validateRef('restore_file', (args['ref'] as string | undefined) ?? 'HEAD');
+      const ref = validateRef(
+        'restore_file',
+        optionalStringArg(args, 'ref', 'restore_file') ?? 'HEAD',
+      );
       const { repo, paths: resolvedPaths } = await resolveGitRequest(
         'restore_file',
         cwd,
@@ -318,9 +322,9 @@ export function makeCommitTool(): RegisteredTool {
     handler: async (args) => {
       const refusal = workFolderGitRefusal(args);
       if (refusal) throw new Error(refusal);
-      const cwd = args['cwd'] as string | undefined;
+      const cwd = optionalStringArg(args, 'cwd', 'commit');
       const { repo } = await resolveGitRequest('commit', cwd);
-      const message = args['message'] as string;
+      const message = stringArg(args, 'message', 'commit');
       const amend = args['amend'] === true;
       const staged = (await readLiveGitStatus(repo)).some(
         (entry) => entry.index !== ' ' && entry.index !== '?',

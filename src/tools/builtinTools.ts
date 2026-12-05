@@ -13,6 +13,7 @@ import { guardTipsWrite, tipsWriteNote } from './tipsWriteGuard';
 import { withFileLengthWarning, type FileLengthWarningGetter } from './fileLengthWarning';
 import { NO_PROBLEM_WATCHER, withProblemNote, type ProblemWatcher } from './editDiagnostics';
 import { applyWriteEol, chooseWriteEol, readExistingForWrite } from './writeEol';
+import { stringArg } from './toolArgs';
 import { guardNulFreeText } from './writeTextGuard';
 import { errorCode } from '../util/errorCode';
 
@@ -102,12 +103,16 @@ export function makeWriteFileTool(
       // A NUL in the text is an escape the model meant as source text, and a file
       // holding one reads as binary to git while passing every test: refused here,
       // before the target is read, so a refusal writes nothing in either mode.
-      const content = args['content'] as string;
+      const content = stringArg(args, 'content', 'write_file');
       guardNulFreeText('write_file', content);
-      const filePath = await resolveRealWorkspacePath(args['file_path'] as string, undefined, {
-        allowMissing: true,
-        extraRoots: extraRoots(),
-      });
+      const filePath = await resolveRealWorkspacePath(
+        stringArg(args, 'file_path', 'write_file'),
+        undefined,
+        {
+          allowMissing: true,
+          extraRoots: extraRoots(),
+        },
+      );
       const appendSnapshot = mode === 'append' ? readAppendSnapshot(filePath) : undefined;
       const existing = mode === 'append' ? appendSnapshot?.text : readExistingForWrite(filePath);
       const converted = applyWriteEol(content, await chooseWriteEol(filePath, existing));

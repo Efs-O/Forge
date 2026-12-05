@@ -1,6 +1,7 @@
 import * as fs from 'fs';
 import { errorMessage } from '../util/describeError';
 import type { RegisteredTool } from './ToolRegistry';
+import { stringArg } from './toolArgs';
 import { defaultWorkspaceRoot, resolveRealWorkspacePath } from '../util/WorkspacePaths';
 import {
   applyEol,
@@ -90,7 +91,7 @@ export function makeEditFileTool(
     mutation: { paths: (args) => [args['file_path'] as string], showDiff: true },
     handler: async (args, context) => {
       const workspaceRoot = defaultWorkspaceRoot();
-      const requestedPath = args['file_path'] as string;
+      const requestedPath = stringArg(args, 'file_path', 'edit_file');
       const filepath = await resolveRealWorkspacePath(requestedPath, workspaceRoot, {
         allowMissing: true,
         extraRoots: extraRoots(),
