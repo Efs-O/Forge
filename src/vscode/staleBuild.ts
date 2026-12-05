@@ -2,6 +2,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as vscode from 'vscode';
 import { getLogger } from '../util/logger';
+import { logDetachedRejection } from '../util/detachedPromise';
 
 /**
  * "This window is running an older Forge than the one on disk."
@@ -140,5 +141,5 @@ export function noticeStaleBuildOnConfigFailure(): void {
   const notice = detectStaleBuild();
   if (!notice) return;
   getLogger().warn(notice);
-  void showStaleBuildWarning(notice);
+  logDetachedRejection(showStaleBuildWarning(notice), 'vscode: warn about a stale build');
 }

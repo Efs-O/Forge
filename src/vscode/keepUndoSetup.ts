@@ -2,6 +2,7 @@ import * as vscode from 'vscode';
 import { KeepUndoCodeLensProvider } from '../sidebar/KeepUndoCodeLens';
 import { DiffDecorations } from '../sidebar/DiffDecorations';
 import type { SidebarProvider } from '../sidebar/SidebarProvider';
+import { logDetachedRejection } from '../util/detachedPromise';
 
 export interface KeepUndoSetup {
   diffDecorations: DiffDecorations;
@@ -18,10 +19,10 @@ export function setupKeepUndo(
 
   const codeLensProvider = new KeepUndoCodeLensProvider(
     () => {
-      void getSidebarProvider().keep();
+      logDetachedRejection(getSidebarProvider().keep(), 'vscode: keep the undo state');
     },
     () => {
-      void getSidebarProvider().undo();
+      logDetachedRejection(getSidebarProvider().undo(), 'vscode: undo the last change');
     },
     diffDecorations,
   );

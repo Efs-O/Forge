@@ -29,6 +29,7 @@ import {
   reloadForTelegram,
   writeReloadReservation,
 } from '../remote/remoteReloadReservation';
+import { logDetachedRejection } from '../util/detachedPromise';
 
 const log = getLogger();
 const RELOAD_NOTICE_KEY = 'forge.remote.telegramReloadNotice';
@@ -261,12 +262,12 @@ export async function setupRemoteRuntime(
       vscode.workspace.textDocuments.some((document) => document.isDirty) ||
       vscode.workspace.notebookDocuments.some((notebook) => notebook.isDirty),
     onStatusChanged: () => {
-      void deliverReloadNotice();
-      void publishRemoteStatus();
+      logDetachedRejection(deliverReloadNotice(), 'vscode: deliver a reload notice');
+      logDetachedRejection(publishRemoteStatus(), 'vscode: publish remote status');
       // Serving is a state change, not a heartbeat: this is the one timer that
       // moves the record's `serving` field, and it fires when transports start or
       // stop, not every tick.
-      void publishWindowRecordNow();
+      logDetachedRejection(publishWindowRecordNow(), 'vscode: publish the window record');
     },
   });
 
@@ -327,8 +328,15 @@ export async function setupRemoteRuntime(
   // by the next reader anyway, but a clean close should not leave one behind for
   // that reader to discover.
   context.subscriptions.push({
-    dispose: () => void removeWindowRecord({ directory: windowsDirectory, windowId }),
+    dispose: () =>
+      logDetachedRejection(
+        removeWindowRecord({ directory: windowsDirectory, windowId }),
+        'vscode: remove the window record',
+      ),
   });
-  context.subscriptions.push({ dispose: () => void remoteRuntime.dispose() });
+  context.subscriptions.push({
+    dispose: () =>
+      logDetachedRejection(remoteRuntime.dispose(), 'vscode: dispose the remote runtime'),
+  });
   return remoteRuntime;
 }

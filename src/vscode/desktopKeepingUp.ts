@@ -10,6 +10,7 @@ import { failureReasonOf, listStarterModels } from '../llm/RemoteStarterHttp';
 import { getLogger } from '../util/logger';
 import { runConnect, toDesktopRow, errText, type DesktopConnectDeps } from './desktopConnect';
 import { starterCandidatesFromConfig, type DesktopModelRow } from './desktopConnectPlan';
+import { logDetachedRejection } from '../util/detachedPromise';
 
 const log = getLogger();
 
@@ -69,7 +70,7 @@ export function wireDesktopKeepingUp(
       controller.abort();
     },
   });
-  void check();
+  logDetachedRejection(check(), 'vscode: run the keeping-up check');
   return {
     dispose: () => {
       askedThisWindow = true;

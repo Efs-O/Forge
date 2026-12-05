@@ -20,6 +20,7 @@ import { jobDefaultModel } from '../config/jobsSchema';
 import { extractZip, makeSetBinary, runCommand, sha256File } from '../jobs/actions/llamacppIo';
 import { detectStaleBuild, showStaleBuildWarning } from './staleBuild';
 import { getLogger } from '../util/logger';
+import { logDetachedRejection } from '../util/detachedPromise';
 
 /** Wire the lease-owned scheduler; when disabled, remove stale wake tasks only if no window holds the lease. */
 
@@ -121,7 +122,8 @@ export function setupJobs(
         // cause, not the config error the old build produced.
         staleWindow: () => {
           const notice = detectStaleBuild();
-          if (notice) void showStaleBuildWarning(notice);
+          if (notice)
+            logDetachedRejection(showStaleBuildWarning(notice), 'vscode: warn about a stale build');
           return notice;
         },
         gpuGate: {
@@ -186,7 +188,8 @@ export function setupJobs(
         cliAgentSkip: (model, at, late) => cliAgentSkip(getConfig(), model, at, late),
         staleWindow: () => {
           const notice = detectStaleBuild();
-          if (notice) void showStaleBuildWarning(notice);
+          if (notice)
+            logDetachedRejection(showStaleBuildWarning(notice), 'vscode: warn about a stale build');
           return notice;
         },
       },
@@ -261,7 +264,7 @@ export function setupJobs(
           });
   if (!isHomeWindow(getConfig(), workspaceId)) reportNonHome();
   else if (getConfig().jobs?.enabled === true) startIfEnabled();
-  else void clearStaleWakes();
+  else logDetachedRejection(clearStaleWakes(), 'vscode: clear stale wakes');
 
   const stopScheduler = (): Promise<void> => {
     const stopping = scheduler?.stop() ?? Promise.resolve();
@@ -298,16 +301,19 @@ export function setupJobs(
         return;
       }
       startIfEnabled();
-      void scheduler?.reconcileWakes();
+      logDetachedRejection(scheduler?.reconcileWakes(), 'vscode: reconcile scheduled wakes');
     },
     dispose: () => {
       store.unwatch();
       // A lease that fails to release at shutdown was an unhandled rejection (U20-05).
-      void scheduler?.stop().catch((err: Error) => {
-        void vscode.window.showErrorMessage(
-          `Forge jobs scheduler did not stop cleanly: ${err.message}`,
-        );
-      });
+      logDetachedRejection(
+        scheduler?.stop().catch((err: Error) => {
+          void vscode.window.showErrorMessage(
+            `Forge jobs scheduler did not stop cleanly: ${err.message}`,
+          );
+        }),
+        'vscode: stop the jobs scheduler',
+      );
     },
   };
   context.subscriptions.push(setup);
