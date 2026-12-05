@@ -1,5 +1,19 @@
 # Forge — Recent Changes
 
+## 0.17.251
+
+**Fixed.** Two diagnostics listeners that an edit could leave running after
+VS Code closed the window are now disposed when Forge deactivates.
+
+**Under the hood.** Dead code is out and stays out: `npm run check:dead`
+(knip) runs in CI. One unused webview file, 347 unused exports and five
+unused packages were removed, and two exports that were a second name for
+another now have one name each. `jsonInput` moved to `src/util/`. The two
+largest dependency bags (host facade, agent routes) are split into named
+roles, and tests now cap every bag's size and pin the few remaining
+`eslint-disable` lines. One helper resolves a conversation's model where
+ten places did it by hand.
+
 ## 0.17.250
 
 **Cleaner to clone.** The repository now tracks only what a user or
