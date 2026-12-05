@@ -137,4 +137,14 @@ export default tseslint.config(
       'max-lines': 'off',
     },
   },
+  {
+    // Audit re-score fix 4: in the extension host a bare `void promise` drops its
+    // rejection where nobody can see it, so `src` refuses the bare `void` and
+    // requires logDetachedRejection (src/util/detachedPromise.ts). The webview has
+    // no host logger, so `webview-ui/src` keeps the default `ignoreVoid: true`.
+    files: ['src/**/*.{ts,tsx}'],
+    rules: {
+      '@typescript-eslint/no-floating-promises': ['error', { ignoreVoid: false }],
+    },
+  },
 );

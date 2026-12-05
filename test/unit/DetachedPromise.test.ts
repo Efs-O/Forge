@@ -32,6 +32,17 @@ describe('logDetachedRejection', () => {
     expect(message).toContain('disk write failed');
   });
 
+  // The whole line, not a substring: a dropped `[detached]` prefix or a missing
+  // colon changes the one line the owner greps for.
+  it('writes the line in the exact shape it promises', async () => {
+    logDetachedRejection(Promise.reject(new Error('disk write failed')), 'save chat state');
+    await settle();
+    expect(errorSpy).toHaveBeenCalledTimes(1);
+    expect(errorSpy.mock.calls[0]?.[0]).toBe(
+      '[detached] save chat state failed: disk write failed',
+    );
+  });
+
   it('logs nothing when the promise resolves', async () => {
     logDetachedRejection(Promise.resolve(true), 'save chat state');
     await settle();

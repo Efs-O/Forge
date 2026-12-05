@@ -201,3 +201,52 @@ describe('eslint.config.mjs JSON parsing rules', () => {
     });
   }
 });
+
+/**
+ * `@typescript-eslint/no-floating-promises` needs type information, which this
+ * file's snippet `Linter` does not have, so the rule is asserted as config: the
+ * exact options, and that only `src` gets them. The failure mode this guards is
+ * someone re-adding `ignoreVoid: true` (or dropping the block), which lets a
+ * bare `void promise` back in: its rejection becomes an unhandled rejection the
+ * extension host prints and nobody reads. The fix is `logDetachedRejection`
+ * (src/util/detachedPromise.ts). `webview-ui/src` is exempt on purpose: the
+ * webview has no host logger to write to.
+ */
+describe('detached promises', () => {
+  let entries: ConfigBlock[];
+
+  beforeAll(async () => {
+    entries = (await import(path.join(root, 'eslint.config.mjs'))).default as ConfigBlock[];
+  });
+
+  const strict: [string, { ignoreVoid: boolean }] = ['error', { ignoreVoid: false }];
+
+  it('refuses a bare void on a promise in src', () => {
+    const block = entries.find(
+      (entry) =>
+        entry.files?.join() === 'src/**/*.{ts,tsx}' &&
+        entry.rules?.['@typescript-eslint/no-floating-promises'] !== undefined &&
+        entry.rules['no-restricted-properties'] === undefined,
+    );
+    if (!block?.rules) throw new Error('eslint.config.mjs has no detached-promise rules config');
+    expect(block.rules['@typescript-eslint/no-floating-promises']).toEqual(strict);
+  });
+
+  it('turns the void exemption off for src only, never for the webview', () => {
+    const strictBlocks = entries.filter(
+      (entry) =>
+        JSON.stringify(entry.rules?.['@typescript-eslint/no-floating-promises']) ===
+        JSON.stringify(strict),
+    );
+    expect(strictBlocks).toHaveLength(1);
+    expect(strictBlocks[0]?.files).toEqual(['src/**/*.{ts,tsx}']);
+    // Every other block, including the ones that reach webview-ui/src, keeps the
+    // rule's own default and so has no `ignoreVoid` option at all.
+    for (const entry of entries) {
+      if (entry === strictBlocks[0]) continue;
+      const rule = entry.rules?.['@typescript-eslint/no-floating-promises'];
+      const options = Array.isArray(rule) ? rule[1] : undefined;
+      expect(options).not.toEqual({ ignoreVoid: false });
+    }
+  });
+});
