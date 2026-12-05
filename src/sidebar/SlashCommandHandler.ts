@@ -24,7 +24,6 @@ import { collectSystemReport } from '../system/SystemReport';
 import { formatSystemReport } from '../system/formatSystemReport';
 import {
   agentKindSchema,
-  busSenderKindSchema,
   link,
   parseAgentIdentity,
   unlink,
@@ -182,7 +181,7 @@ export class SlashCommandHandler {
           return;
         }
         try {
-          const kind = busSenderKindSchema.parse(agent.agentKind);
+          const kind = agentKindSchema.parse(agent.agentKind);
           if (unlink(deps.getActiveConv(), kind)) {
             deps.persistSession();
             deps.postSessionSync();

@@ -1,5 +1,5 @@
 import * as readline from 'readline';
-import { spawnCliProcess, terminateCliProcessTree, waitForCliProcessExit } from './cliProcess';
+import { spawnCliProcess, terminateProcessTree, waitForCliProcessExit } from './cliProcess';
 import { decideCodexApproval } from './CodexApprovalPolicy';
 import type {
   CliAgentSessionOptions,
@@ -484,7 +484,7 @@ export class CodexAppServerSession {
         ...(this.threadId ? { sessionId: this.threadId } : {}),
       });
     }
-    if (child) await terminateCliProcessTree(child);
+    if (child) await terminateProcessTree(child);
     if (this.currentState !== 'disposed') this.currentState = 'idle';
   }
 

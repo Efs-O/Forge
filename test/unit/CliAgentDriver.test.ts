@@ -37,8 +37,8 @@ vi.mock('../../src/cliAgents/cliProcess', async (importOriginal) => {
       return child;
     },
     // The real one runs `taskkill` against a faked pid.
-    terminateCliProcessTree: async (child: Parameters<typeof real.terminateCliProcessTree>[0]) => {
-      if (!fake.behaviour) return real.terminateCliProcessTree(child);
+    terminateProcessTree: async (child: Parameters<typeof real.terminateProcessTree>[0]) => {
+      if (!fake.behaviour) return real.terminateProcessTree(child);
       child.kill();
     },
   };

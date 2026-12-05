@@ -213,6 +213,3 @@ export function terminateProcessTree(proc: ChildProcess): Promise<void> {
     setTimeout(finish, 6000);
   });
 }
-
-/** Backward-compatible name for CLI adapters. */
-export const terminateCliProcessTree = terminateProcessTree;

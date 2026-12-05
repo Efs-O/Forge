@@ -2,7 +2,7 @@ import * as readline from 'readline';
 import type { ChildProcess } from 'node:child_process';
 import { getLogger } from '../util/logger';
 import { getCliAdapter } from './adapters/index';
-import { spawnCliProcess, terminateCliProcessTree, waitForCliProcessExit } from './cliProcess';
+import { spawnCliProcess, terminateProcessTree, waitForCliProcessExit } from './cliProcess';
 import type { CliAgentEvent, CliAgentName, CliAgentRunResult, CliParseContext } from './types';
 import { logDetachedRejection } from '../util/detachedPromise';
 
@@ -123,7 +123,7 @@ export class CliAgentDriver {
       } catch (error) {
         protocolError = error instanceof Error ? error.message : String(error);
         logDetachedRejection(
-          terminateCliProcessTree(child),
+          terminateProcessTree(child),
           'cliAgents: terminate the CLI process tree',
         );
       }
@@ -135,7 +135,7 @@ export class CliAgentDriver {
     const timer = setTimeout(() => {
       timedOut = true;
       logDetachedRejection(
-        terminateCliProcessTree(child),
+        terminateProcessTree(child),
         'cliAgents: terminate the CLI process tree',
       );
     }, timeoutMs);
@@ -143,7 +143,7 @@ export class CliAgentDriver {
     const onAbort = (): void => {
       cancelled = true;
       logDetachedRejection(
-        terminateCliProcessTree(child),
+        terminateProcessTree(child),
         'cliAgents: terminate the CLI process tree',
       );
     };

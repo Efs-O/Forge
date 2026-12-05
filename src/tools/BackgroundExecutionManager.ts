@@ -1,6 +1,6 @@
 import { randomUUID } from 'crypto';
 import { spawn } from 'child_process';
-import { terminateCliProcessTree } from '../cliAgents/cliProcess';
+import { terminateProcessTree } from '../cliAgents/cliProcess';
 import { protectProcessTree } from '../util/windowsJobKeeper';
 import { assertSpawnCwd, normalizeSpawnCwd } from '../util/processSpawn';
 import { getLogger } from '../util/logger';
@@ -111,7 +111,7 @@ export class BackgroundExecutionManager {
         execution.stopRequested = true;
         execution.error = `execution timed out after ${String(options.timeoutMs)}ms`;
         logDetachedRejection(
-          terminateCliProcessTree(execution.process),
+          terminateProcessTree(execution.process),
           'tools: terminate a background execution',
         );
       }, options.timeoutMs);
@@ -274,7 +274,7 @@ export class BackgroundExecutionManager {
     execution.terminalObserved = true;
     if (execution.status === 'running') {
       execution.stopRequested = true;
-      await terminateCliProcessTree(execution.process);
+      await terminateProcessTree(execution.process);
       if (execution.status === 'running') this.finish(execution, 'terminated', null);
     }
     return this.snapshot(execution, execution.stdoutBase, execution.stderrBase);
@@ -299,7 +299,7 @@ export class BackgroundExecutionManager {
       }
       if (execution.status === 'running') {
         execution.stopRequested = true;
-        terminations.push(terminateCliProcessTree(execution.process));
+        terminations.push(terminateProcessTree(execution.process));
       }
     }
     // All trees are signalled concurrently; the host has a fixed shutdown budget.

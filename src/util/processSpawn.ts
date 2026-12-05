@@ -1,6 +1,6 @@
 import * as child_process from 'child_process';
 import * as fs from 'fs';
-import { terminateCliProcessTree } from '../cliAgents/cliProcess';
+import { terminateProcessTree } from '../cliAgents/cliProcess';
 import { protectProcessTree } from './windowsJobKeeper';
 import { RollingOutputCap } from './outputCap';
 import { logDetachedRejection } from './detachedPromise';
@@ -145,10 +145,7 @@ export function spawnAndWait(
     const terminate = (): void => {
       // npm/npx often launch a shell shim then a Node process. Killing only
       // the shim leaves the test runner alive and its stdio open forever.
-      logDetachedRejection(
-        terminateCliProcessTree(proc),
-        'util: terminate a timed-out process tree',
-      );
+      logDetachedRejection(terminateProcessTree(proc), 'util: terminate a timed-out process tree');
     };
     const onAbort = (): void => {
       terminate();

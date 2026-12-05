@@ -49,8 +49,8 @@ vi.mock('../../src/cliAgents/cliProcess', async (importOriginal) => {
       fake.spawns.push({ writes });
       return child;
     },
-    terminateCliProcessTree: async (
-      ...args: Parameters<typeof real.terminateCliProcessTree>
+    terminateProcessTree: async (
+      ...args: Parameters<typeof real.terminateProcessTree>
     ): Promise<void> => {
       const [child] = args;
       // A faked child has no process to taskkill; the count is what these
@@ -72,7 +72,7 @@ vi.mock('../../src/cliAgents/cliProcess', async (importOriginal) => {
           if (!child.kill()) resolve();
         });
       } else {
-        await real.terminateCliProcessTree(...args);
+        await real.terminateProcessTree(...args);
       }
       if (!stops.on) return;
       if (!dead) return;

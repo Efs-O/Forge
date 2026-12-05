@@ -36,11 +36,5 @@
   // Ambient types, not an import: tsc resolves `import * as vscode from 'vscode'`
   // through this package (measured 2026-12-05: removing it from node_modules
   // fails type-check with TS2307 in every file that imports vscode).
-  "ignoreDependencies": ["@types/vscode"],
-  // Two exports name one value on purpose, and both names have live importers:
-  // `busSenderKindSchema` (the inbound forge.sh kind, `src/agentMesh/links/chatAgentLinks.ts`)
-  // and `terminateCliProcessTree` (the CLI-agent name for `terminateProcessTree`,
-  // `src/cliAgents/cliProcess.ts`). Neither is dead, so the rule only re-asks a
-  // decided question; both are listed in lane 1a's report for the reviewer.
-  "rules": { "duplicates": "off" }
+  "ignoreDependencies": ["@types/vscode"]
 }

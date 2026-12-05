@@ -3,7 +3,7 @@ import { randomUUID } from 'crypto';
 import type { ChildProcess } from 'node:child_process';
 import { CLAUDE_SPAWN_ENV, claudeAdapter } from './adapters/claudeAdapter';
 import { collectStderrTail } from './CliAgentDriver';
-import { spawnCliProcess, terminateCliProcessTree, waitForCliProcessExit } from './cliProcess';
+import { spawnCliProcess, terminateProcessTree, waitForCliProcessExit } from './cliProcess';
 import { cliProcessFailureLine, waitForCliSpawn } from './cliStartFailure';
 import { getLogger } from '../util/logger';
 import type { CliAgentEvent, CliAgentRunResult, CliParseContext } from './types';
@@ -295,7 +295,7 @@ export class CliAgentSession {
       // Recorded before the await, so the exit this termination causes is
       // recognised as ours and writes no channel line.
       this.terminatedByUs.add(child);
-      await terminateCliProcessTree(child);
+      await terminateProcessTree(child);
     }
     if (this.child === child) {
       this.child = undefined;

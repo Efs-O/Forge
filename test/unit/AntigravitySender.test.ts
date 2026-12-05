@@ -3,7 +3,6 @@ import {
   agentDisplayName,
   agentKindSchema,
   agentSenderSchema,
-  busSenderKindSchema,
   findBySession,
   get,
   link,
@@ -29,7 +28,6 @@ const CLAUDE_UUID = '8e395649-705e-47f9-b499-03a36e908f51';
 
 describe('antigravity bus sender identity', () => {
   it('accepts antigravity as both a bus sender and a first-class agent kind', () => {
-    expect(busSenderKindSchema.safeParse('antigravity').success).toBe(true);
     expect(agentKindSchema.safeParse('antigravity').success).toBe(true);
     expect(agentDisplayName('antigravity')).toBe('Antigravity');
 

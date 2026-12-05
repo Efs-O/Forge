@@ -4,9 +4,7 @@ import type { ConversationRuntime } from '../../sidebar/conversation/sessionType
 export const agentKindSchema = z.enum(['claude', 'codex', 'copilot', 'antigravity']);
 export type AgentKind = z.infer<typeof agentKindSchema>;
 
-/** Inbound `forge.sh` sender kinds (matches `agentKindSchema`). */
-export const busSenderKindSchema = agentKindSchema;
-export type BusSenderKind = z.infer<typeof busSenderKindSchema>;
+export type BusSenderKind = z.infer<typeof agentKindSchema>;
 
 export function agentDisplayName(kind: BusSenderKind): string {
   return { claude: 'Claude', codex: 'Codex', copilot: 'Copilot', antigravity: 'Antigravity' }[kind];
@@ -14,7 +12,7 @@ export function agentDisplayName(kind: BusSenderKind): string {
 
 const agentSenderShape = z
   .object({
-    kind: busSenderKindSchema,
+    kind: agentKindSchema,
     sessionId: z.string().min(1),
   })
   .strict();
@@ -65,13 +63,13 @@ export function parseAgentIdentity(
   kind: BusSenderKind;
   sessionId: string;
 } {
-  const parsedKind = busSenderKindSchema.parse(kind);
+  const parsedKind = agentKindSchema.parse(kind);
   return { kind: parsedKind, sessionId: sessionIdSchemas[parsedKind].parse(sessionId) };
 }
 
 const agentLinkSchema = z
   .object({
-    kind: busSenderKindSchema,
+    kind: agentKindSchema,
     sessionId: z.string().min(1),
     cwd: z.string().min(1),
     title: z.string().min(1),
@@ -93,7 +91,7 @@ const agentLinkSchema = z
 
 export type AgentLink = z.infer<typeof agentLinkSchema>;
 export const agentLinksSchema = z
-  .partialRecord(busSenderKindSchema, agentLinkSchema)
+  .partialRecord(agentKindSchema, agentLinkSchema)
   .superRefine((links, context) => {
     for (const [kind, value] of Object.entries(links)) {
       if (value && value.kind !== kind) {
@@ -219,7 +217,7 @@ export function get(
   conversation: Pick<ConversationRuntime, 'agentLinks'>,
   kind: BusSenderKind,
 ): AgentLink | undefined {
-  const value = conversation.agentLinks?.[busSenderKindSchema.parse(kind)];
+  const value = conversation.agentLinks?.[agentKindSchema.parse(kind)];
   return value ? agentLinkSchema.parse(value) : undefined;
 }
 
