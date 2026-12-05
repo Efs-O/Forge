@@ -2,7 +2,7 @@ import { randomUUID } from 'crypto';
 import * as vscode from 'vscode';
 import type { ForgeConfig } from '../config/types';
 import { BackendPool } from '../backend/BackendPool';
-import { ExternalModelServers, setExternalRequestHook } from '../backend/ExternalModelServers';
+import { ExternalModelServers } from '../backend/ExternalModelServers';
 import { SharedRuntimeRegistry } from '../backend/SharedRuntimeRegistry';
 import { ModelStarterLeases } from '../backend/ModelStarterLeases';
 import { getLogger } from '../util/logger';
@@ -53,7 +53,6 @@ export function setupBackendPool(
     () => (getConfig().model_starter?.lease_ttl_s ?? 600) * 1000,
   );
   const pool = new BackendPool(config, sharedRegistry, externalServers, remoteLeases);
-  setExternalRequestHook((model) => pool.prepareExternal(model.name));
   return { pool, externalServers, sharedRegistry, remoteLeases, externalLifecycleLeaseId };
 }
 

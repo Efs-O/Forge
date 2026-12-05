@@ -476,18 +476,15 @@ export class ExternalModelServers {
 
 /**
  * Runs before every openai-compatible request (`resolveCloudRequestTarget`).
- * The pool registers it at activation: a request to a managed server first
- * frees any local llama.cpp/Ollama model. Unset in tests and for configs
- * without managed servers.
+ * A request to a managed server (Strata) first frees any local llama.cpp/Ollama
+ * model, which is the window pool's `prepareExternal`: the caller hands it in
+ * rather than this module holding one, so a test's pool never leaks into the
+ * next test's request. Only a model with `unload_path` is a managed server, so
+ * a plain cloud model never reaches the hook at all.
  */
-let requestHook: ((model: ModelConfig) => Promise<void>) | undefined;
-
-export function setExternalRequestHook(
-  hook: ((model: ModelConfig) => Promise<void>) | undefined,
-): void {
-  requestHook = hook;
-}
-
-export async function beforeExternalRequest(model: ModelConfig): Promise<void> {
-  if (model.unload_path) await requestHook?.(model);
+export async function beforeExternalRequest(
+  model: ModelConfig,
+  prepareExternal: ((model: ModelConfig) => Promise<void> | undefined) | undefined,
+): Promise<void> {
+  if (model.unload_path) await prepareExternal?.(model);
 }

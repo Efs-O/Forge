@@ -10,7 +10,6 @@ import {
   ExternalModelServers,
   ExternalServerBusyError,
   beforeExternalRequest,
-  setExternalRequestHook,
   START_TIMEOUT_MS,
   START_POLL_MS,
 } from '../../src/backend/ExternalModelServers';
@@ -269,7 +268,6 @@ describe('ExternalModelServers', () => {
       const secondWindow = new BackendPool(config, registryB, servers);
       let refused = '';
       let unloadCountAtRefusal = -1;
-      setExternalRequestHook((model) => firstWindow.prepareExternal(model.name));
       const turnContext = {
         pool: firstWindow,
         lifecycle: {
@@ -298,19 +296,18 @@ describe('ExternalModelServers', () => {
           };
         },
       } as unknown as ProviderTurnContext;
-      try {
-        await runCloudProviderTurn(turnContext, {
-          conv: { id: 'chat-a', title: 'Build helper', updatedAt: Date.now() } as never,
-          model: config.models[0]!,
-          text: 'hello',
-          attachments: undefined,
-          activeFile: undefined,
-          ctrl: new AbortController(),
-          postC: () => {},
-        });
-      } finally {
-        setExternalRequestHook(undefined);
-      }
+      // The turn's own pool is what frees the local models now: `cloudProviderTurn`
+      // hands `ctx.pool.prepareExternal` to the resolver, so nothing is registered
+      // behind the resolver's back here.
+      await runCloudProviderTurn(turnContext, {
+        conv: { id: 'chat-a', title: 'Build helper', updatedAt: Date.now() } as never,
+        model: config.models[0]!,
+        text: 'hello',
+        attachments: undefined,
+        activeFile: undefined,
+        ctrl: new AbortController(),
+        postC: () => {},
+      });
       expect(refused).toContain(
         "iq2xs is serving chat 'Build helper' right now. Loading iq3s would cut that turn off.",
       );
@@ -1630,14 +1627,9 @@ describe('BackendPool with a managed external server', () => {
 
   it('a request-resolved model keeps unload_path, so the hook fires', async () => {
     const hook = vi.fn(async () => {});
-    setExternalRequestHook(hook);
-    try {
-      await beforeExternalRequest(resolveRequestModel(makeConfig(), 'strata'));
-      await beforeExternalRequest(resolveRequestModel(makeConfig(), 'cloud'));
-      expect(hook).toHaveBeenCalledTimes(1);
-    } finally {
-      setExternalRequestHook(undefined);
-    }
+    await beforeExternalRequest(resolveRequestModel(makeConfig(), 'strata'), hook);
+    await beforeExternalRequest(resolveRequestModel(makeConfig(), 'cloud'), hook);
+    expect(hook).toHaveBeenCalledTimes(1);
   });
 
   it('frees local models before starting the external server (VRAM order)', async () => {

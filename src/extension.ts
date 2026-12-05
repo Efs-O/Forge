@@ -5,7 +5,6 @@ import { openPendingLocalSetup } from './sidebar/localSetupChat';
 import { HistoryArchive } from './sidebar/conversation/HistoryArchive';
 import { watchWorkspaceFolders } from './sidebar/workspaceInfo';
 import { buildStatusBarTurnEvents } from './sidebar/statusBarTurnEvents';
-import { setExternalRequestHook } from './backend/ExternalModelServers';
 import { disposeServerChannel } from './backend/DirectBackend';
 import { wireTailnetServices, type TailnetServicesWiring } from './vscode/tailnetServicesSetup';
 import { activateAgentBridge } from './vscode/agentBridgeActivation';
@@ -418,7 +417,6 @@ export async function deactivate(): Promise<void> {
   // must not wait on a desktop that may be asleep.
   await releaseRemoteStarterLeases();
   await deactivateExternalModelLifecycle();
-  setExternalRequestHook(undefined);
   disposeServerChannel();
   await closeBrowserSessionOnShutdown((err) => getLogger().error('browser close failed', err));
   const desktopDriver = getDesktopDriver();

@@ -52,6 +52,10 @@ export async function generateCloudImage(request: CloudImageRequest): Promise<Ge
     // is told that rather than sent to a chat endpoint that cannot render.
     request.signal,
     'image',
+    // No pool: this request names an image backend, not a config model, and the
+    // object carries no `unload_path`, so there is no managed server to free the
+    // local models for.
+    undefined,
   );
 
   const response = await fetchImpl(`${baseUrl}/v1/images/generations`, {

@@ -7,7 +7,6 @@
   "src/agentMesh/state/hostIdentity.ts:ownStartMs",
   "src/agentMesh/state/meshContext.ts:boardContext",
   "src/backend/DirectBackend.ts:sharedServerChannel",
-  "src/backend/ExternalModelServers.ts:requestHook",
   "src/chat/newChatPrologue.ts:newChatPrologue",
   "src/extension.ts:activeRemoteRuntime",
   "src/extension.ts:activeTailnetServices",

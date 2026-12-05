@@ -4,6 +4,7 @@ import type { ChatMessage } from './types';
 import { streamModelChatCompletion } from './ChatClient';
 import { isCloudProvider } from './CloudProviders';
 import { resolveCloudRequestTarget } from './CloudRequestResolver';
+import type { IBackendPool } from '../backend/poolTypes';
 import { mergeSampling } from './SamplingMerge';
 import { resolveRequestModel } from '../config/ConfigResolver';
 import type { ChatCompletionRequest, ToolCall, ToolDefinition } from './types';
@@ -53,6 +54,9 @@ export type ChatProxyFn = (req: ChatProxyRequest) => Promise<ChatProxyResult>;
 export function buildControlChatProxy(
   getConfig: () => ForgeConfig,
   secrets: vscode.SecretStorage | undefined,
+  /** This window's pool: a request to a managed external server (Strata) frees
+   *  the local models first. Absent means this proxy has no pool to free. */
+  pool?: IBackendPool,
 ): ChatProxyFn {
   return async (req: ChatProxyRequest): Promise<ChatProxyResult> => {
     // Request-time resolution: req.model may be `base@profile` (F6). The profile
@@ -84,7 +88,13 @@ export function buildControlChatProxy(
     let baseUrl: string;
     let apiKey: string;
     try {
-      ({ baseUrl, apiKey } = await resolveCloudRequestTarget(model, secrets));
+      ({ baseUrl, apiKey } = await resolveCloudRequestTarget(
+        model,
+        secrets,
+        undefined,
+        'chat',
+        (m) => pool?.prepareExternal?.(m.name),
+      ));
     } catch (err) {
       throw new ProxyError(422, (err as Error).message);
     }

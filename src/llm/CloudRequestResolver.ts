@@ -22,6 +22,11 @@ export async function resolveCloudRequestTarget(
   /** `image` is the one request the desktop relay does not forward, so a remote
    *  window is told that instead of being sent to a chat endpoint. */
   purpose: 'chat' | 'image' = 'chat',
+  /** Frees this window's local models before a request to a managed external
+   *  server (Strata): the caller's pool `prepareExternal`. Absent means this
+   *  path has no pool to free — the image backend's synthesized model carries no
+   *  `unload_path`, so `beforeExternalRequest` does nothing either way. */
+  prepareExternal?: (model: ModelConfig) => Promise<void> | undefined,
 ): Promise<CloudRequestTarget> {
   if (!isCloudProvider(model.provider)) {
     throw new Error(`Forge: model "${model.name}" is not a direct cloud provider model`);
@@ -50,7 +55,7 @@ export async function resolveCloudRequestTarget(
   // that is missing from SecretStorage is still an error below.
   if (model.provider === 'openai-compatible' && !keyName) {
     if (starter) return { baseUrl: (await starter.ensure(model, signal)).baseUrl, apiKey: '' };
-    await beforeExternalRequest(model);
+    await beforeExternalRequest(model, prepareExternal);
     return { baseUrl, apiKey: '' };
   }
   const apiKey = keyName ? await secrets?.get(keyName) : undefined;
@@ -63,6 +68,6 @@ export async function resolveCloudRequestTarget(
   }
   if (starter) return { baseUrl: (await starter.ensure(model, signal)).baseUrl, apiKey };
   // A local server Forge unloads (Strata) frees the local models first.
-  await beforeExternalRequest(model);
+  await beforeExternalRequest(model, prepareExternal);
   return { baseUrl, apiKey };
 }

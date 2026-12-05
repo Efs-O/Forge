@@ -4,6 +4,7 @@ import type * as vscode from 'vscode';
 import { mergeGroupsIntoModel } from '../config/ConfigResolver';
 import type { ForgeConfig, ModelConfig } from '../config/types';
 import { normalizeOllamaEndpoint } from '../backend/OllamaAdapter';
+import type { IBackendPool } from '../backend/poolTypes';
 import { createTailnetListener, type TailnetListener } from '../backend/TailnetListener';
 import { sendJson } from '../backend/httpJson';
 import { getLogger } from '../util/logger';
@@ -82,6 +83,10 @@ class CloudRelayServer implements CloudRelayWiring {
     /** The window's media job runner, when this window wires one. Absent means
      *  every media route answers 404: the kill switch, not a broken listener. */
     media: RemoteMediaPort | (() => RemoteMediaPort | undefined) | undefined,
+    /** The window's pool: a relayed request to a managed external server
+     *  (Strata) frees this machine's local models first, as any other request
+     *  path does. Absent means the relay has no pool to free. */
+    private readonly pool?: IBackendPool,
   ) {
     this.getMedia = typeof media === 'function' ? media : () => media;
     this.mediaRoutes = createMediaRoutes(this.getMedia);
@@ -249,7 +254,13 @@ class CloudRelayServer implements CloudRelayWiring {
       resolveTarget: (targetModel) =>
         isOllamaRoute
           ? Promise.resolve({ baseUrl: normalizeOllamaEndpoint(targetModel.endpoint!), apiKey: '' })
-          : resolveCloudRequestTarget(targetModel, this.extensionContext.secrets),
+          : resolveCloudRequestTarget(
+              targetModel,
+              this.extensionContext.secrets,
+              undefined,
+              'chat',
+              (m) => this.pool?.prepareExternal?.(m.name),
+            ),
       shutdownSignal: controller.signal,
       logLine: (line) => log.info(line),
     });
@@ -294,8 +305,9 @@ export function wireCloudRelay(
   extensionContext: vscode.ExtensionContext,
   getConfig: () => ForgeConfig,
   media?: RemoteMediaPort | (() => RemoteMediaPort | undefined),
+  pool?: IBackendPool,
 ): CloudRelayWiring {
-  const server = new CloudRelayServer(extensionContext, getConfig, media);
+  const server = new CloudRelayServer(extensionContext, getConfig, media, pool);
   server.applyConfig();
   return server;
 }

@@ -39,7 +39,7 @@ export function wireControlServer(options: {
   const registry = registryPath ? new ControlServerRegistry(registryPath) : undefined;
   const packageVersion = options.context.extension.packageJSON['version'];
   const controlServer = new ControlServer(options.pool, options.getConfig(), {
-    chatProxy: buildControlChatProxy(options.getConfig, options.context.secrets),
+    chatProxy: buildControlChatProxy(options.getConfig, options.context.secrets, options.pool),
     ...(registry ? { registry } : {}),
     version: typeof packageVersion === 'string' ? packageVersion : 'unknown',
   });

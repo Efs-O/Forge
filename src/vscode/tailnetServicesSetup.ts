@@ -57,7 +57,7 @@ export function wireTailnetServices(
     if (media) context.subscriptions.push(media);
   };
   ensureMedia();
-  const relay = wireCloudRelay(context, getConfig, () => media);
+  const relay = wireCloudRelay(context, getConfig, () => media, pool);
   const wiring: TailnetServicesWiring = {
     applyConfig: () => {
       starter.applyConfig();

@@ -41,7 +41,13 @@ export async function runCloudProviderTurn(
   let baseUrl: string;
   try {
     externalHold = await acquireExternalHold(ctx.pool, model.name, convId, conv.title, ctrl.signal);
-    ({ baseUrl, apiKey } = await resolveCloudRequestTarget(model, ctx.secrets, ctrl.signal));
+    ({ baseUrl, apiKey } = await resolveCloudRequestTarget(
+      model,
+      ctx.secrets,
+      ctrl.signal,
+      undefined,
+      (m) => ctx.pool.prepareExternal?.(m.name),
+    ));
     if (ctrl.signal.aborted) throw new Error('Cloud model startup cancelled.');
     log.info(`[AgentLoop] ${model.provider} token resolved for model=${model.name}`);
   } catch (err) {
@@ -104,7 +110,13 @@ export async function runCloudProviderTurn(
                     conv.title,
                     ctrl.signal,
                   );
-                  const target = await resolveCloudRequestTarget(model, ctx.secrets, ctrl.signal);
+                  const target = await resolveCloudRequestTarget(
+                    model,
+                    ctx.secrets,
+                    ctrl.signal,
+                    undefined,
+                    (m) => ctx.pool.prepareExternal?.(m.name),
+                  );
                   if (ctrl.signal.aborted) throw new Error('Cloud model reacquisition cancelled.');
                   baseUrl = target.baseUrl;
                   apiKey = target.apiKey;

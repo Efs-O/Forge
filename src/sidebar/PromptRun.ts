@@ -172,7 +172,15 @@ async function resolveRunTarget(
   signal?: AbortSignal,
 ): Promise<RunTarget> {
   if (!reserved && isCloudProvider(model.provider)) {
-    const { baseUrl, apiKey } = await resolveCloudRequestTarget(model, ctx.secrets, signal);
+    const { baseUrl, apiKey } = await resolveCloudRequestTarget(
+      model,
+      ctx.secrets,
+      signal,
+      undefined,
+      // A managed external server (Strata) frees this window's local models
+      // first, exactly as the pool does when it loads one itself.
+      (m) => ctx.pool.prepareExternal?.(m.name),
+    );
     return { baseUrl, apiKey, loadedModel: model.name };
   }
   const backend = reserved ?? (await ctx.pool.acquire(model.name));
