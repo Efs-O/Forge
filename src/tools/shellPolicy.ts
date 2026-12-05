@@ -1,9 +1,8 @@
-import * as os from 'os';
-import { getBuiltinDenyList, rdeleteTargetsFor, type ShellTokenRule } from './DenyList';
+import { getBuiltinDenyList, type ShellTokenRule } from './DenyList';
 import { extractHeredocs, feedsHeredocToShell, openHeredocRule } from './shellHeredoc';
 import { baseProgram, type ShellKind } from './shellCommandTokens';
 import { parseCommand } from './shellCommandParse';
-import { commandIsAllReadOnly, isReadOnly, pipeTargetReadsContents } from './shellReadOnlyRules';
+import { commandIsAllReadOnly } from './shellReadOnlyRules';
 import {
   executableStatements,
   expandLiteralBashAssignments,
@@ -12,17 +11,26 @@ import {
   isPurePwshExpression,
   maskBashAssignmentSubstitutions,
 } from './shellCommandStrings';
-import { argumentLooksComputed, secretDeclineHint } from './secretPaths';
-import { secretReadInStatements } from './shellSecretReads';
-import { statementNetworkProgram } from './shellNetworkPrograms';
 import { firstOwnerOnlyRedirect } from './ownerPathsShell';
-import { commonFolderOf } from '../approval/approvalKeyGrammar';
-import { ownerOnlySetForGuard, ownerOnlyShellRule } from './shellOwnerRule';
+import { ownerOnlySetForGuard } from './shellOwnerRule';
 import { commandStartsElevation, scriptNestedCommands } from './shellScriptFiles';
 import { nestedShellCommands } from './shellNestedBlocks';
+import {
+  applyPolicyRewrites,
+  assembleClassification,
+  folderContextFor,
+  precedence,
+  scanStatements,
+  secretReadsFor,
+} from './shellPolicyVerdict';
 import type { ForgeConfig } from '../config/types';
 
-type ShellClass = 'read_only' | 'normal' | 'dangerous' | 'refused';
+export type ShellClass = 'read_only' | 'normal' | 'dangerous' | 'refused';
+
+/** One parsed statement — its tokens, as `parseCommand` split them — and the list
+ *  of them, so the phases below can name what they read without re-deriving it. */
+export type ParsedStatements = ReturnType<typeof parseCommand>['statements'];
+export type ParsedStatement = ParsedStatements[number];
 
 /** What the gates need to judge a command: the config's extra secret patterns,
  *  the home folder `~` expands against, the folder the command's relative paths
@@ -90,10 +98,6 @@ export interface ShellClassification {
   approvalTargets?: readonly string[];
 }
 
-function precedence(classification: ShellClass): number {
-  return { read_only: 0, normal: 1, dangerous: 2, refused: 3 }[classification];
-}
-
 export function classifyShellCommand(
   command: string,
   shell: ShellKind,
@@ -102,20 +106,18 @@ export function classifyShellCommand(
   return classifyShellCommandAtDepth(command, shell, check, 0, new Set());
 }
 
-function classifyShellCommandAtDepth(
+/** One command, cut open: the parse, the two shapes of its statements (the
+ *  expanded ones the owner guard reads, the executable ones the deny list reads),
+ *  and whether the whole line is nothing but a bash assignment. */
+function openShellCommand(
   command: string,
   shell: ShellKind,
-  check: ShellSecretCheck,
-  scriptDepth: number,
-  scriptPaths: ReadonlySet<string>,
-): ShellClassification {
-  // A here-document body is stdin, not commands, unless a shell reads it or bash expands `$(` in it.
-  const heredocs = extractHeredocs(command, shell);
-  // `<<'PY` with the quote never closed is bash's own parse error, refused here
-  // so no rule below can mistake a path in the body for a write to Forge's files.
-  if (heredocs.unterminated)
-    return { classification: 'refused', rule: openHeredocRule(heredocs.unterminated) };
-  command = heredocs.command;
+): {
+  parsed: ReturnType<typeof parseCommand>;
+  assignmentOnly: boolean;
+  sourceStatements: ParsedStatements;
+  statements: ParsedStatements;
+} {
   const parsed = parseCommand(
     shell === 'bash' ? maskBashAssignmentSubstitutions(command) : command,
     shell,
@@ -123,23 +125,20 @@ function classifyShellCommandAtDepth(
   const assignmentOnly = shell === 'bash' && isBashAssignmentOnly(command);
   const sourceStatements =
     shell === 'bash' ? expandLiteralBashAssignments(parsed.statements) : parsed.statements;
-  const statements = executableStatements(sourceStatements);
-  const rules = getBuiltinDenyList();
-  /**
-   * The two facts `commonFolderOf` needs to name the folder a recursive delete sits
-   * in. The rest of the key context — the owner-only roots, `extra_file_roots`, the
-   * workspace root — belongs to the window, not to a command, and it arrives in
-   * `approvalKeysFor`, which is where every key this file proposes is finally
-   * validated. So this file resolves the folder and that function decides whether a
-   * chat may be asked to allow it.
-   */
-  const folderContext = {
-    platform: check.platform ?? process.platform,
-    home: check.home ?? os.homedir(),
-    workspaceRoot: undefined,
-    ownerOnly: [] as readonly string[],
-    extraFileRoots: [] as readonly string[],
+  return {
+    parsed,
+    assignmentOnly,
+    sourceStatements,
+    statements: executableStatements(sourceStatements),
   };
+}
+
+/** `curl … | sh` in any of its shapes: a downloaded script handed to a shell,
+ *  refused whatever the statements themselves say. */
+function downloadPipedToShellRule(
+  parsed: ReturnType<typeof parseCommand>,
+  rules: ShellTokenRule[],
+): ShellTokenRule | undefined {
   const downloaders = new Set(['curl', 'wget', 'iwr', 'invoke-webrequest']);
   const shellPrograms = new Set(['sh', 'bash', 'iex', 'invoke-expression']);
   const downloadPipe = parsed.separators.some(
@@ -148,50 +147,77 @@ function classifyShellCommandAtDepth(
       downloaders.has(baseProgram(parsed.statements[index]?.[0] ?? '')) &&
       shellPrograms.has(baseProgram(parsed.statements[index + 1]?.[0] ?? '')),
   );
-  if (downloadPipe) {
-    const rule = rules.find(
-      (candidate) =>
-        candidate.class === 'refused' && candidate.description === 'download piped to a shell',
-    );
-    if (rule) return { classification: 'refused', rule };
-  }
+  if (!downloadPipe) return undefined;
+  return rules.find(
+    (candidate) =>
+      candidate.class === 'refused' && candidate.description === 'download piped to a shell',
+  );
+}
+
+/** The blocks this command hides commands in: a script a program reads, a here-doc
+ *  body a shell reads or bash expands, `$(…)`, a backtick, an `iex` string, and any
+ *  command string the parse lifted out. Each entry carries what the fold below needs
+ *  to judge it: the text, the shell it runs in, and, for a script, the path that
+ *  stops the same file being read twice. */
+function nestedCommandBlocks(input: {
+  command: string;
+  shell: ShellKind;
+  check: ShellSecretCheck;
+  heredocs: ReturnType<typeof extractHeredocs>;
+  parsed: ReturnType<typeof parseCommand>;
+  scriptDepth: number;
+  scriptPaths: ReadonlySet<string>;
+}) {
+  const shellReadsHeredoc = input.parsed.statements.some((statement) =>
+    feedsHeredocToShell(statement),
+  );
+  return [
+    ...scriptNestedCommands(
+      input.command,
+      input.shell,
+      {
+        platform: input.check.platform ?? process.platform,
+        ...(input.check.cwd ? { cwd: input.check.cwd } : {}),
+        ...(input.check.home ? { home: input.check.home } : {}),
+        ...(input.check.readScript ? { readScript: input.check.readScript } : {}),
+      },
+      { bodies: input.heredocs.bodies, redirects: input.parsed.redirects },
+      input.scriptDepth,
+      input.scriptPaths,
+    ),
+    ...input.heredocs.bodies
+      .filter((body) => shellReadsHeredoc || body.expands)
+      .map((body) => body.text),
+    ...nestedShellCommands(input.command, input.shell),
+    ...extractCommandStrings(input.parsed.statements),
+  ];
+}
+
+/**
+ * The fold over every hidden block: the strongest classification any of them
+ * earned, and the network and elevation flags that travel up with it.
+ */
+function foldNestedCommands(input: {
+  nestedCommands: ReturnType<typeof nestedCommandBlocks>;
+  shell: ShellKind;
+  check: ShellSecretCheck;
+  scriptDepth: number;
+  scriptPaths: ReadonlySet<string>;
+  elevationSeen: boolean;
+}): {
+  strongest: ShellClassification;
+  networkSeen: boolean;
+  networkThroughNestedShell: boolean;
+  elevationSeen: boolean;
+} {
   let strongest: ShellClassification = { classification: 'read_only' };
-  let elevationSeen = commandStartsElevation(command, shell, check.platform ?? process.platform);
   let networkSeen = false;
-  /** Every distinct network-reaching program this command names. More than one means
-   *  no key, so the set stays small and the answer is a name or nothing. */
-  const networkPrograms = new Set<string>();
   /** True when a `$(…)`, a backtick, an `iex` string or a here-doc a shell reads
    *  reached a host: the bytes still left, but the program that sent them is inside
    *  a block this card cannot show the owner the whole of, so no program is named. */
   let networkThroughNestedShell = false;
-  /** How many statements matched an `rdelete` rule. Two of them means the folder
-   *  this function could name covers only one of the two cards' worth of targets. */
-  let rdeleteStatements = 0;
-  let rdeleteKey: { key: string; targets: readonly string[] } | undefined;
-  /** The one file the secret gate can locate, when it is what raised this card. */
-  let secretApprovalFile: string | undefined;
-  const shellReadsHeredoc = parsed.statements.some((statement) => feedsHeredocToShell(statement));
-  const scriptNested = scriptNestedCommands(
-    command,
-    shell,
-    {
-      platform: check.platform ?? process.platform,
-      ...(check.cwd ? { cwd: check.cwd } : {}),
-      ...(check.home ? { home: check.home } : {}),
-      ...(check.readScript ? { readScript: check.readScript } : {}),
-    },
-    { bodies: heredocs.bodies, redirects: parsed.redirects },
-    scriptDepth,
-    scriptPaths,
-  );
-  const nestedCommands = [
-    ...scriptNested,
-    ...heredocs.bodies.filter((body) => shellReadsHeredoc || body.expands).map((body) => body.text),
-    ...nestedShellCommands(command, shell),
-    ...extractCommandStrings(parsed.statements),
-  ];
-  for (const nestedCommand of nestedCommands) {
+  let { elevationSeen } = input;
+  for (const nestedCommand of input.nestedCommands) {
     if (typeof nestedCommand !== 'string' && 'rule' in nestedCommand) {
       if (precedence(nestedCommand.rule.class) > precedence(strongest.classification)) {
         strongest = { classification: nestedCommand.rule.class, rule: nestedCommand.rule };
@@ -201,17 +227,17 @@ function classifyShellCommandAtDepth(
     const nestedText = typeof nestedCommand === 'string' ? nestedCommand : nestedCommand.command;
     // A block that only compares `$_` properties stays read-only; any other
     // nested command (a call, an assignment) ranks like a top-level one.
-    if (shell !== 'bash' && isPurePwshExpression(nestedText)) continue;
+    if (input.shell !== 'bash' && isPurePwshExpression(nestedText)) continue;
     const nestedIsScript =
       typeof nestedCommand !== 'string' && 'script' in nestedCommand && nestedCommand.script;
     const nestedPaths = nestedIsScript
-      ? new Set([...scriptPaths, nestedCommand.path])
-      : scriptPaths;
+      ? new Set([...input.scriptPaths, nestedCommand.path])
+      : input.scriptPaths;
     const nested = classifyShellCommandAtDepth(
       nestedText,
-      typeof nestedCommand === 'string' ? shell : nestedCommand.shell,
-      check,
-      scriptDepth + (nestedIsScript ? 1 : 0),
+      typeof nestedCommand === 'string' ? input.shell : nestedCommand.shell,
+      input.check,
+      input.scriptDepth + (nestedIsScript ? 1 : 0),
       nestedPaths,
     );
     if (precedence(nested.classification) > precedence(strongest.classification)) {
@@ -237,6 +263,45 @@ function classifyShellCommandAtDepth(
     }
     if (nested.elevatedProcess) elevationSeen = true;
   }
+  return { strongest, networkSeen, networkThroughNestedShell, elevationSeen };
+}
+
+function classifyShellCommandAtDepth(
+  command: string,
+  shell: ShellKind,
+  check: ShellSecretCheck,
+  scriptDepth: number,
+  scriptPaths: ReadonlySet<string>,
+): ShellClassification {
+  // A here-document body is stdin, not commands, unless a shell reads it or bash expands `$(` in it.
+  const heredocs = extractHeredocs(command, shell);
+  // `<<'PY` with the quote never closed is bash's own parse error, refused here
+  // so no rule below can mistake a path in the body for a write to Forge's files.
+  if (heredocs.unterminated)
+    return { classification: 'refused', rule: openHeredocRule(heredocs.unterminated) };
+  command = heredocs.command;
+  const { parsed, assignmentOnly, sourceStatements, statements } = openShellCommand(command, shell);
+  const rules = getBuiltinDenyList();
+  const downloadRule = downloadPipedToShellRule(parsed, rules);
+  if (downloadRule) return { classification: 'refused', rule: downloadRule };
+  const elevationSeen = commandStartsElevation(command, shell, check.platform ?? process.platform);
+  const nestedFold = foldNestedCommands({
+    nestedCommands: nestedCommandBlocks({
+      command,
+      shell,
+      check,
+      heredocs,
+      parsed,
+      scriptDepth,
+      scriptPaths,
+    }),
+    shell,
+    check,
+    scriptDepth,
+    scriptPaths,
+    elevationSeen,
+  });
+  let strongest = nestedFold.strongest;
   // A `cd` writes nothing, so it may count as a read — but only when nothing in
   // the same command writes INTO Forge's own files. A redirection is the trap:
   // `cd ~/.forge && echo hi > notes.txt` is made of two read-only programs and
@@ -251,165 +316,57 @@ function classifyShellCommandAtDepth(
       ? firstOwnerOnlyRedirect(sourceStatements, parsed.redirects, ownerSet, check.cwd)
       : undefined;
   const cdReadonly = commandIsAllReadOnly(statements, shell) && redirectHit === undefined;
-  for (const statement of statements) {
-    const networkProgram = statementNetworkProgram(statement);
-    if (networkProgram !== undefined) {
-      networkSeen = true;
-      networkPrograms.add(networkProgram);
-    }
-    const rule = rules.find((candidate) => candidate.match(statement));
-    if (rule?.keyKind === 'rdelete') {
-      rdeleteStatements += 1;
-      if (rdeleteStatements === 1) {
-        const targets = rdeleteTargetsFor(statement, check);
-        if (targets) {
-          const folder = commonFolderOf(targets, folderContext);
-          if (folder) rdeleteKey = { key: `rdelete:${folder}`, targets };
-        }
-      }
-    }
-    const current: ShellClassification = rule
-      ? { classification: rule.class, rule }
-      : {
-          classification:
-            (parsed.disqualifiesReadOnly && !assignmentOnly) ||
-            parsed.redirects.length > 0 ||
-            (!assignmentOnly && !isReadOnly(statement, shell, cdReadonly))
-              ? 'normal'
-              : 'read_only',
-        };
-    if (precedence(current.classification) > precedence(strongest.classification))
-      strongest = current;
-  }
-  // The two questions asked of one matcher, and the answers are not the same:
-  // `honorAllowList` false is the TAINT question (an owner-allowed `.env` still costs
-  // this chat its next fetch), true is the CARD question (that same path asks for
-  // nothing). Both are read before the rewrites below, because a path inside `$(…)`
-  // or a here-document only surfaces in a nested classification.
-  const readsMetadataTargets = new Set<number>();
-  for (let index = 0; index < parsed.separators.length; index += 1) {
-    if (parsed.separators[index] !== 'pipe') continue;
-    for (let stage = index + 1; stage < statements.length; stage += 1) {
-      if (pipeTargetReadsContents(statements[stage] ?? [], shell)) {
-        readsMetadataTargets.add(index);
-        break;
-      }
-      if (parsed.separators[stage] !== 'pipe') break;
-    }
-  }
-  const cardSecretRead = secretReadInStatements(
+  const scan = scanStatements({
     statements,
-    secretScan(check, true, readsMetadataTargets, shell),
-  );
-  const readSecret =
-    secretReadInStatements(statements, secretScan(check, false, readsMetadataTargets, shell))
-      ?.pattern ?? strongest.readSecretIgnoringAllowList;
-  if (
-    (parsed.redirects.length > 0 || heredocs.bodies.length > 0) &&
-    strongest.classification === 'read_only'
-  )
-    strongest = { classification: 'normal' };
-  const ownerRule = ownerSet
-    ? ownerOnlyShellRule({
-        statements: assignmentOnly ? [] : statements,
-        shell,
-        ...(check.cwd ? { cwd: check.cwd } : {}),
-        cdReadonly,
-        set: ownerSet,
-        ...(redirectHit ? { redirectHit } : {}),
-      })
-    : undefined;
-  if (ownerRule && precedence('refused') > precedence(strongest.classification))
-    strongest = { classification: 'refused', rule: ownerRule };
-  const secretRule = secretRuleFor(cardSecretRead?.pattern);
-  if (secretRule && precedence('dangerous') > precedence(strongest.classification)) {
-    strongest = { classification: 'dangerous', rule: secretRule };
-    // The key is the file, not the pattern: `*.pem` says which rule matched, and a
-    // chat rule has to name the one file the owner is agreeing to let this chat read.
-    // When the command reads two secret files, or reads one whose path it builds at
-    // run time, there is no file to name and the card stays unkeyable.
-    secretApprovalFile = cardSecretRead?.file;
-  }
-  if (
-    strongest.classification === 'read_only' &&
-    statements.some((statement) => argumentLooksComputed(statement))
-  )
-    strongest = { classification: 'normal' };
+    shell,
+    parsed,
+    rules,
+    check,
+    folderContext: folderContextFor(check),
+    assignmentOnly,
+    cdReadonly,
+    strongest,
+  });
+  strongest = scan.strongest;
+  const networkSeen = nestedFold.networkSeen || scan.networkSeen;
+  const secretReads = secretReadsFor({
+    statements,
+    separators: parsed.separators,
+    shell,
+    check,
+    strongest,
+  });
+  const rewrites = applyPolicyRewrites({
+    strongest,
+    redirectCount: parsed.redirects.length,
+    heredocCount: heredocs.bodies.length,
+    statements,
+    assignmentOnly,
+    shell,
+    check,
+    ownerSet,
+    cdReadonly,
+    redirectHit,
+    cardSecretRead: secretReads.cardSecretRead,
+  });
+  strongest = rewrites.strongest;
   /** The key this call's own gate knows, if it knows one: the folder a readable
    *  recursive delete is inside, or the one file the secret gate located. The deny
    *  list's other dangerous rules, and any gate that names neither, get nothing and
    *  ask the owner every time. */
   const gateKey: { key: string; targets?: readonly string[] } | undefined =
-    strongest.rule?.keyKind === 'rdelete' && rdeleteStatements === 1 && rdeleteKey
-      ? rdeleteKey
-      : secretApprovalFile !== undefined
-        ? { key: `secret:${secretApprovalFile}` }
+    strongest.rule?.keyKind === 'rdelete' && scan.rdeleteStatements === 1 && scan.rdeleteKey
+      ? scan.rdeleteKey
+      : rewrites.secretApprovalFile !== undefined
+        ? { key: `secret:${rewrites.secretApprovalFile}` }
         : undefined;
-  /** One program, reached directly, is a key. Two programs, or a host reached from
-   *  inside a nested shell, is not: see `networkProgram` above. */
-  const singleNetworkProgram =
-    networkSeen && !networkThroughNestedShell && networkPrograms.size === 1
-      ? [...networkPrograms][0]
-      : undefined;
-  return {
-    ...strongest,
-    ...(elevationSeen ? { elevatedProcess: true } : {}),
-    ...(readSecret ? { readSecretIgnoringAllowList: readSecret } : {}),
-    ...(networkSeen && !strongest.networkReaching ? { networkReaching: true } : {}),
-    ...(singleNetworkProgram ? { networkProgram: singleNetworkProgram } : {}),
-    ...(gateKey
-      ? {
-          approvalKey: gateKey.key,
-          ...(gateKey.targets ? { approvalTargets: gateKey.targets } : {}),
-        }
-      : {}),
-  };
-}
-
-/**
- * The secret scan's options for one command: its config, the home `~` expands
- * against, the platform being judged, the folder the command's relative paths
- * resolve against, and which of the two questions is being asked. Built here rather
- * than inside the scanner so `shellPolicy.ts` stays the place that knows what a
- * command's environment is, and the scanner stays the place that knows what a
- * secret path is.
- */
-function secretScan(
-  check: ShellSecretCheck,
-  honorAllowList: boolean,
-  readsMetadataTargets?: ReadonlySet<number>,
-  shell?: ShellKind,
-): {
-  config?: ForgeConfig;
-  home?: string;
-  platform?: NodeJS.Platform;
-  cwd?: string;
-  honorAllowList: boolean;
-  shell?: ShellKind;
-  readsMetadataTargets?: ReadonlySet<number>;
-} {
-  return {
-    ...(check.getConfig ? { config: check.getConfig() } : {}),
-    ...(check.home ? { home: check.home } : {}),
-    ...(check.platform ? { platform: check.platform } : {}),
-    ...(check.cwd ? { cwd: check.cwd } : {}),
-    honorAllowList,
-    ...(shell ? { shell } : {}),
-    ...(readsMetadataTargets ? { readsMetadataTargets } : {}),
-  };
-}
-
-/**
- * The rule for a secret path the owner has not allowed. The command is dangerous
- * so unattended policy denies it instead of allowing a job to read the file.
- */
-function secretRuleFor(pattern: string | undefined): ShellTokenRule | undefined {
-  if (!pattern) return undefined;
-  return {
-    match: () => true,
-    description: `reads a secret path (${pattern})`,
-    alternative: secretDeclineHint(pattern),
-    class: 'dangerous',
-    gateKind: 'ownerGate',
-  };
+  return assembleClassification({
+    strongest,
+    elevationSeen: nestedFold.elevationSeen,
+    readSecret: secretReads.readSecret,
+    networkSeen,
+    networkThroughNestedShell: nestedFold.networkThroughNestedShell,
+    networkPrograms: scan.networkPrograms,
+    gateKey,
+  });
 }

@@ -1876,17 +1876,6 @@
       "count": 1
     }
   },
-  "src/tools/shellPolicy.ts": {
-    "complexity": {
-      "count": 1
-    },
-    "max-depth": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "src/tools/shellReadOnlyRules.ts": {
     "complexity": {
       "count": 1
