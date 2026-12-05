@@ -24,6 +24,9 @@ export interface DesktopWindow {
 
 type DesktopCaptureTarget = { kind: 'window'; title: string } | { kind: 'monitor'; index: number };
 
+/** True only on Windows: the desktop driver is PowerShell over Win32, so every desktop tool hides itself on any other platform. */
+export const isWindowsDesktop = (): boolean => process.platform === 'win32';
+
 /** Requires a finite non-negative integer monitor ordinal; the driver separately refuses indices beyond the available display count. */
 export function assertMonitorIndex(index: unknown): number {
   if (typeof index !== 'number' || !Number.isSafeInteger(index) || index < 0) {

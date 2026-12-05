@@ -809,6 +809,9 @@ overlaps with an existing owner, extend the owner instead.
 | Desktop B2 target-window gate (refused windows, foreground + rect check, `allow_vscode` revocation) | `src/tools/desktop/targetWindowGate.ts` |
 | Desktop driver wrapper (approval binding, coordinate transform, identity) | `src/tools/desktop/PowerShellDesktopDriver.ts` |
 | Desktop driver process transport (spawn/fallback, per-request timeout, respawn, release-all backstop) | `src/tools/desktop/PowerShellTransport.ts` |
+| Desktop screen-reading and target-binding tools (`desktop_capture`, `desktop_windows`, `desktop_focus_window`) | `src/tools/desktop/desktopScreenTools.ts` |
+| Desktop coordinate-input tools (`desktop_move_mouse`, `desktop_click`, `desktop_drag`, `desktop_scroll`) | `src/tools/desktop/desktopPointerTools.ts` |
+| Desktop text-input tools (`desktop_type`, `desktop_press`) | `src/tools/desktop/desktopKeyboardTools.ts` |
 
 ## Skills
 
