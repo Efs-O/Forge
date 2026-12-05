@@ -38,6 +38,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { describe, expect, it } from 'vitest';
+import { gitLsFiles } from '../support/trackedDocs';
 
 const root = path.resolve(__dirname, '..', '..');
 const read = (relative: string): string => fs.readFileSync(path.join(root, relative), 'utf8');
@@ -48,10 +49,7 @@ const INSTRUCTION_SOURCES = [
   'README.md',
   'AI_SETUP.md',
   'ROADMAP.md',
-  ...fs
-    .readdirSync(path.join(root, 'docs'))
-    .filter((name) => name.endsWith('.md'))
-    .map((name) => `docs/${name}`),
+  ...gitLsFiles(root, ['docs']).filter((file) => file.endsWith('.md')),
 ];
 /** History: audits, reviews, plans, benchmarks, findings, TODOs. They quote the
  *  command names of their own era, so a wrong name there is not a live claim. */

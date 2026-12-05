@@ -1124,6 +1124,10 @@ the configured override stays the existing `video.ffmpeg_path` key.
 | Forge log scan: group Forge's own WARN and ERROR lines in the VS Code output logs by signature | `scripts/log-scan/scan_forge_logs.py` |
 | What the log scanner must keep doing: signature placeholders, cutoff written last, no token in any output | `scripts/log-scan/test_scan_forge_logs.py` |
 | Log scanner run line, output formats and normalisation rules | `scripts/log-scan/README.md` |
+| Docs index: one line per tracked doc, both directions checked | `docs/README.md` (kept true by `test/unit/DocsIndex.test.ts`) |
+| Nothing tracked that the ignore rules exclude; history stays local | `test/unit/TrackedFiles.test.ts` (ignore rules: `.gitignore`) |
+| Repository layout: README names every tracked root entry | `test/unit/RootLayout.test.ts` (the section it reads lives in `README.md`) |
+| Which documents a test may read: the tracked set, never the folder listing | `test/support/trackedDocs.ts` |
 
 ## Test support
 

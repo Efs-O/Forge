@@ -1201,6 +1201,45 @@ npm run ci
 npm run package
 ```
 
+## Repository layout
+
+Everything git tracks at the repository root, and what it is for.
+`test/unit/RootLayout.test.ts` fails when a tracked root entry is missing here.
+
+| Path | What it is |
+| --- | --- |
+| `.gitattributes` | Line-ending and diff attributes for the working copy. |
+| `.githooks/` | `commit-msg` and `pre-push`: commit shape, one fix-level line, push hygiene. |
+| `.github/` | CI and publish workflows. |
+| `.gitignore` | Ignore rules, including the `docs/*` default and the by-name re-admits. |
+| `.prettierrc` | Formatting rules for the lint gate. |
+| `.vscodeignore` | What `vsce package` leaves out of the VSIX. |
+| `AI_SETUP.md` | Setup steps for an AI coding agent; ships inside the extension. |
+| `CHANGES.md` | Release notes, newest first; `CHANGELOG.md` is generated from it at package time. |
+| `GEMINI.md` | Pointer file for Antigravity, which does not auto-load `CLAUDE.md`. |
+| `LICENSE` | Apache 2.0. |
+| `NOTICE` | Attribution notice shipped with the extension. |
+| `README.md` | This file: the Marketplace and Open VSX Overview page. |
+| `ROADMAP.md` | Open work only; shipped items live in `CHANGES.md`. |
+| `assets/` | Icons and the screenshots this page embeds. |
+| `benchmarks/` | Task and suite definitions the benchmark scripts read. |
+| `config/` | Shipped default configuration and templates. |
+| `docs/` | Tracked documentation; `docs/README.md` is its index. |
+| `esbuild.config.mjs` | The bundle build. |
+| `eslint.config.mjs` | Lint rules, including the code-shape rules and their suppressions. |
+| `eslint-suppressions.json` | Bulk suppressions the shape rules start from; the counts only shrink. |
+| `package-lock.json` | Locked dependency tree. |
+| `package.json` | Extension manifest (contributes, activation) and the npm scripts. |
+| `resources/` | Files that ship inside the VSIX: skills, instruction templates. |
+| `scripts/` | Build, gate and maintenance scripts; `scripts/lab/` holds local-only experiments. |
+| `skills-lab/` | Skills under development: loaded and tested, not shipped. |
+| `src/` | The extension host: backend, sidebar, tools, remote control, agent mesh. |
+| `test/` | Vitest suites, fixtures and support harnesses. |
+| `tsconfig.json` | TypeScript config for `src`. |
+| `tsconfig.test.json` | TypeScript config for `test`. |
+| `vitest.config.mts` | Test runner config, setup files and the CI lock. |
+| `webview-ui/` | The React apps that run inside the webviews. |
+
 ## License
 
 Apache 2.0. See [LICENSE](LICENSE).

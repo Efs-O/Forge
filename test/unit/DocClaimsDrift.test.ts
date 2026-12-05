@@ -23,6 +23,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { describe, expect, it } from 'vitest';
 import { isPartialExample, validateConfigExample, yamlBlocks } from '../support/docConfigExamples';
+import { gitLsFiles } from '../support/trackedDocs';
 
 const root = path.resolve(__dirname, '..', '..');
 const read = (relative: string): string => fs.readFileSync(path.join(root, relative), 'utf8');
@@ -342,7 +343,6 @@ describe('forge.* names in the active docs', () => {
     'docs/DELEGATION.md',
     'docs/JOBS.md',
     'docs/REMOTE_CONTROL.md',
-    'docs/REMOTE_CONTROL_VALIDATION.md',
     'docs/TELEGRAM_QUICKSTART.md',
     'docs/SHARED_RUNTIME.md',
     'docs/BROWSER_DESKTOP_TOOLS.md',
@@ -353,6 +353,15 @@ describe('forge.* names in the active docs', () => {
     'docs/OWNERS.md',
     'docs/TOOL_COVERAGE.md',
   ];
+
+  it('lists only docs a clean clone has', () => {
+    // Untracked history stays on disk in this checkout, so the existsSync
+    // filter below keeps passing while the doc it checks has quietly left the
+    // repo. Naming the gap is the point: drop the name here when you untrack.
+    const tracked = new Set(gitLsFiles(root, ['docs']));
+    const missing = activeDocs.filter((file) => file.startsWith('docs/') && !tracked.has(file));
+    expect(missing).toEqual([]);
+  });
 
   const known = new Set<string>([
     ...Object.keys(pkg.contributes.configuration.properties),
