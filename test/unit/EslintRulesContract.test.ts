@@ -18,6 +18,7 @@
  * nothing.
  */
 import * as path from 'path';
+import { readFileSync, readdirSync, statSync } from 'fs';
 import { Linter } from 'eslint';
 import tseslint from 'typescript-eslint';
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -248,5 +249,116 @@ describe('detached promises', () => {
       const options = Array.isArray(rule) ? rule[1] : undefined;
       expect(options).not.toEqual({ ignoreVoid: false });
     }
+  });
+});
+
+/**
+ * Clone-ready code-shape rules (clone-ready plan, phase 0a). The failure modes
+ * this pins: a shape rule dropped from the `src` or `webview-ui/src` block; an
+ * option loosened (`max: 80`, `complexity: 25`); a shape rule moved onto one of
+ * the shared blocks that match every TypeScript file, which would make
+ * `npm run lint` red on `test/` alone (2,925 unsafe casts and 479 long functions
+ * there); a sixth rule id sneaking into
+ * `eslint-suppressions.json`; the DOM-lib exemption widened past the three files
+ * that need it; and a bulk-suppression flag added to `package.json` or a workflow,
+ * which is how the whole ratchet gets undone in one line.
+ */
+describe('clone-ready ratchet', () => {
+  let entries: ConfigBlock[];
+
+  beforeAll(async () => {
+    entries = (await import(path.join(root, 'eslint.config.mjs'))).default as ConfigBlock[];
+  });
+
+  /** The five rules that carry a suppression baseline. */
+  const SHAPE_RULES: Record<string, unknown> = {
+    '@typescript-eslint/no-unsafe-type-assertion': 'error',
+    '@typescript-eslint/no-non-null-assertion': 'error',
+    'max-lines-per-function': ['error', { max: 100, skipBlankLines: true, skipComments: true }],
+    complexity: ['error', 20],
+    'max-depth': ['error', 4],
+  };
+
+  /** Plus the one that is fixed to 0 instead of baselined. */
+  const ALL_RULES: Record<string, unknown> = {
+    ...SHAPE_RULES,
+    '@typescript-eslint/no-unnecessary-type-assertion': 'error',
+  };
+
+  /** The DOM-lib bridge files `no-unnecessary-type-assertion` is off for. */
+  const BRIDGES = [
+    'src/jobs/jobsFetch.ts',
+    'src/llm/localLlamaFetch.ts',
+    'src/tools/webFetchSsrf.ts',
+  ];
+
+  function shapeBlock(folder: string): Record<string, unknown> {
+    const block = entries.find(
+      (entry) =>
+        entry.files?.join() === `${folder}/**/*.{ts,tsx}` &&
+        entry.rules?.['max-lines-per-function'] !== undefined,
+    );
+    if (!block?.rules) throw new Error(`eslint.config.mjs has no code-shape rules for ${folder}`);
+    return block.rules;
+  }
+
+  it('holds src and webview-ui/src to the six rules with exactly these options', () => {
+    for (const folder of ['src', 'webview-ui/src']) {
+      const rules = shapeBlock(folder);
+      for (const [rule, options] of Object.entries(ALL_RULES)) {
+        expect([folder, rule, rules[rule]]).toEqual([folder, rule, options]);
+      }
+    }
+  });
+
+  it('never sets a shape rule on a shared **/*.{ts,tsx} block, where test/ would go red', () => {
+    const offenders: string[] = [];
+    for (const entry of entries) {
+      if (!entry.files?.includes('**/*.{ts,tsx}')) continue;
+      for (const rule of Object.keys(ALL_RULES)) {
+        if (entry.rules?.[rule] !== undefined) offenders.push(`**/*.{ts,tsx} sets ${rule}`);
+      }
+    }
+    expect(offenders).toEqual([]);
+  });
+
+  it('turns the redundant-cast rule off only for the three DOM-lib bridge files', () => {
+    const off = entries.filter(
+      (entry) => entry.rules?.['@typescript-eslint/no-unnecessary-type-assertion'] === 'off',
+    );
+    expect(off).toHaveLength(1);
+    expect(off[0]?.files).toEqual(BRIDGES);
+  });
+
+  it('keeps eslint-suppressions.json to the five ratcheted rules', () => {
+    const suppressions = JSON.parse(
+      readFileSync(path.join(root, 'eslint-suppressions.json'), 'utf8'),
+    ) as Record<string, Record<string, unknown>>;
+    const rules = new Set<string>();
+    for (const perFile of Object.values(suppressions)) {
+      for (const rule of Object.keys(perFile)) rules.add(rule);
+    }
+    expect([...rules].sort()).toEqual(Object.keys(SHAPE_RULES).sort());
+  });
+
+  it('keeps the bulk-suppression flags out of package.json and every CI file', () => {
+    const flags = ['--suppress-all', '--suppress-rule', '--pass-on-unpruned-suppressions'];
+    const haystacks = [
+      { name: 'package.json', text: readFileSync(path.join(root, 'package.json'), 'utf8') },
+    ];
+    const github = path.join(root, '.github');
+    for (const rel of readdirSync(github, { recursive: true })) {
+      const file = path.join(github, String(rel));
+      if (statSync(file).isFile()) {
+        haystacks.push({ name: String(rel), text: readFileSync(file, 'utf8') });
+      }
+    }
+    const offenders: string[] = [];
+    for (const { name, text } of haystacks) {
+      for (const flag of flags) {
+        if (text.includes(flag)) offenders.push(`${name}: ${flag}`);
+      }
+    }
+    expect(offenders).toEqual([]);
   });
 });
