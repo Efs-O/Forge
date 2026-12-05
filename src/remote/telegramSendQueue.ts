@@ -134,7 +134,7 @@ export async function postTelegram(
  * failure has, while a caller that can use the interval -- the live bubble,
  * which waits and then renders its newest state -- reads `retryAfterMs`.
  */
-export class TelegramRateLimitError extends Error {
+class TelegramRateLimitError extends Error {
   constructor(readonly retryAfterMs: number) {
     super(`Telegram Bot API HTTP ${RATE_LIMIT_STATUS}.`);
     this.name = 'TelegramRateLimitError';

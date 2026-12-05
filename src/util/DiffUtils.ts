@@ -5,7 +5,7 @@ import { spawnSync } from 'child_process';
 import type { DiffHunk } from '../sidebar/messageBridge';
 import { getLogger } from './logger';
 import { describeError } from './describeError';
-export type { DiffHunk, DiffLine, DiffLineKind } from '../sidebar/messageBridge';
+export type { DiffHunk } from '../sidebar/messageBridge';
 
 const CONTEXT_SIZE = 3;
 const MAX_LINES = 500;

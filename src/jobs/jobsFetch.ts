@@ -79,7 +79,7 @@ export const MAX_ETAG_CACHE_ENTRIES = 256;
  * missing entry only means the next request sends no `If-None-Match` and reads
  * a fresh 200 body — it can never produce a wrong observation.
  */
-export function setEtagCacheEntry(
+function setEtagCacheEntry(
   cache: Map<string, JobsFetchCacheEntry>,
   key: string,
   entry: JobsFetchCacheEntry,

@@ -143,7 +143,7 @@ export function recordNoteFiles(
 /** What removing the note from one file did. `skill-removed` is the folder case:
  *  a skill folder Forge installed (`agentSkillInstall.ts`), marked as its own and
  *  deleted whole rather than searched for a marked section. */
-export type NoteRemovalStatus =
+type NoteRemovalStatus =
   | 'removed'
   | 'deleted'
   | 'skill-removed'

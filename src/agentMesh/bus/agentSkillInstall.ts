@@ -36,7 +36,7 @@ const TEMP_SUFFIX = /\.tmp-\d+$/u;
 /** What one target ended up doing. `created`, `replaced` and `unchanged` are the
  *  three the note registry records (`RECORDED_STATUSES` in `agentNoteRemoval.ts`);
  *  `skipped` and `error` carry the reason the log and the toast show. */
-export type SkillInstallStatus = 'created' | 'replaced' | 'unchanged' | 'skipped' | 'error';
+type SkillInstallStatus = 'created' | 'replaced' | 'unchanged' | 'skipped' | 'error';
 
 export interface SkillInstallResult {
   path: string;

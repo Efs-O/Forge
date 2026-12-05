@@ -37,7 +37,7 @@ export const CODING_TIPS_TAG = 'coding_tips';
 
 const TRUNCATION_NOTICE = '\n[… truncated to fit the tips allowance for this file';
 
-export interface CodingTipsSource {
+interface CodingTipsSource {
   kind: 'shipped' | 'project';
   /** Path shown to the model: the install-relative name, not a machine path. */
   displayPath: string;
@@ -53,7 +53,7 @@ export interface CodingTipsBlock {
 }
 
 /** Where the shipped table lives, for both a packaged build and this repo's tests. */
-export function shippedTipsCandidates(startDir = __dirname): string[] {
+function shippedTipsCandidates(startDir = __dirname): string[] {
   return [
     // Packaged: dist/extension.js -> <extension>/resources/tips/.
     path.resolve(startDir, '..', 'resources', 'tips', 'CODING_TIPS.md'),

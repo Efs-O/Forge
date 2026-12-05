@@ -87,7 +87,7 @@ export function ownWindowId(): string {
   return windowIdFor(getHostIdentity());
 }
 
-export function windowRecordPath(directory: string, windowId: string): string {
+function windowRecordPath(directory: string, windowId: string): string {
   return path.join(directory, `${windowId}${RECORD_SUFFIX}`);
 }
 export function closeRequestPath(directory: string, windowId: string): string {
@@ -348,7 +348,7 @@ export function refuseOverCap(count: WindowCount, cap: number): string | undefin
 }
 
 /** One row of `/workspace windows`. */
-export interface RemoteWindowRow {
+interface RemoteWindowRow {
   windowId: string;
   name: string;
   workspace: string;
@@ -358,7 +358,7 @@ export interface RemoteWindowRow {
   serving: boolean;
 }
 
-export interface RemoteWindowList {
+interface RemoteWindowList {
   rows: RemoteWindowRow[];
   count: WindowCount;
 }

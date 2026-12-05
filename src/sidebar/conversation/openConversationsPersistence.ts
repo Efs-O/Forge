@@ -260,7 +260,7 @@ export interface OpenConversationsLoad {
   inlineHistory: ConversationPersisted[];
 }
 
-export function isMinimalV1(session: SidebarSessionPersisted | undefined): boolean {
+function isMinimalV1(session: SidebarSessionPersisted | undefined): boolean {
   return Boolean(
     session &&
     session.conversations.length === 1 &&

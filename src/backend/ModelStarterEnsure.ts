@@ -26,7 +26,7 @@ import { errText } from './controlHttp';
  *  on itself, and forwarding a laptop's model traffic into the control server,
  *  the cloud relay, the starter's own surface or Ollama's daemon is not serving
  *  a model. */
-export type RemoteReason =
+type RemoteReason =
   | 'not_local'
   | 'ollama_not_shared'
   | 'cli_agent'
@@ -76,7 +76,7 @@ export interface EnsureOutcome {
  *  the starter's own four-route surface (a forward to it is a loop) or an
  *  unbounded Ollama daemon is not serving a model, and the laptop would get an
  *  answer from something that is not its model. */
-export function forgeServicePorts(config: ForgeConfig, starter: ModelStarterConfig): Set<number> {
+function forgeServicePorts(config: ForgeConfig, starter: ModelStarterConfig): Set<number> {
   return new Set([
     config.control_server?.port ?? 8799,
     config.cloud_relay?.port ?? 8797,

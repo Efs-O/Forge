@@ -3,8 +3,8 @@
  * the message that carries them to the sidebar.
  */
 
-export type DiffLineKind = 'context' | 'added' | 'removed';
-export interface DiffLine {
+type DiffLineKind = 'context' | 'added' | 'removed';
+interface DiffLine {
   kind: DiffLineKind;
   text: string;
 }

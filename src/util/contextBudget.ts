@@ -33,7 +33,7 @@ export {
   perSlotContext,
   computeContextBudget,
 } from './llamaContextBudget';
-export type { ContextBudget, PromptRequestSnapshot, PromptAnchor } from './llamaContextBudget';
+export type { PromptRequestSnapshot, PromptAnchor } from './llamaContextBudget';
 
 /** The usage counters a conversation carries; structural so util stays leaf. */
 export interface ReportedUsage {

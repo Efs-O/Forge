@@ -33,7 +33,7 @@ import { writeFileAtomicSync } from '../util/atomicWrite';
 
 /** Re-runs the install on demand. Registered from `workspaceBootstrap.ts`,
  *  which is where the config is already in hand. */
-export const AGENT_NOTE_COMMAND = 'forge.agentMesh.installNote';
+const AGENT_NOTE_COMMAND = 'forge.agentMesh.installNote';
 
 /** workspaceState markers. `.v1` so a changed rule starts fresh rather than
  *  inheriting a decision made under an older one. */

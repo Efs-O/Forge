@@ -85,7 +85,7 @@ export function freeSlot(table: SlotTable, modelName: string, slot: PoolSlot): v
   table.freePorts.push(slot.port);
 }
 
-export function lruSlot(table: SlotTable): [string, PoolSlot] | undefined {
+function lruSlot(table: SlotTable): [string, PoolSlot] | undefined {
   let lru: [string, PoolSlot] | undefined;
   for (const entry of table.slots.entries()) {
     if (table.isPinned(entry[0])) continue;

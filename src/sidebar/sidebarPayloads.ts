@@ -250,7 +250,7 @@ export function buildSessionMetrics(
 }
 
 /** Metrics for a followed open chat, else the active tab. */
-export function buildFollowedSessionMetrics(
+function buildFollowedSessionMetrics(
   sidebar: SidebarRuntime,
   active: ConversationRuntime,
   followedId: string | undefined,

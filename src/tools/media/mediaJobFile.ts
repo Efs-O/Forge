@@ -14,9 +14,9 @@ export const MEDIA_JOB_SCHEMA_VERSION = 1;
 export const COMFYUI_STARTUP_TIMEOUT_SECONDS = 120;
 export const COMFYUI_JOB_TIMEOUT_SECONDS = 3_600;
 /** The Flamingo DLT launcher's own budget. */
-export const ANALYZER_TIMEOUT_SECONDS = 3_600;
+const ANALYZER_TIMEOUT_SECONDS = 3_600;
 /** ACE-Step's standalone runtime budget, passed as ace.timeout_seconds. */
-export const ACE_TIMEOUT_SECONDS = 3_600;
+const ACE_TIMEOUT_SECONDS = 3_600;
 
 /** ACE-Step's own caption and lyrics ceilings, enforced again by the adapter. */
 export const ACE_CAPTION_LIMIT_CHARS = 512;
@@ -29,7 +29,7 @@ export const VIDEO_PROMPT_LIMIT_CHARS = 2_000;
  * constants because `media:` has no keys for them. `prompt_enhance` stays off:
  * it needs a second model file the plan names no config key for.
  */
-export const VIDEO_BLOCK_DEFAULTS = {
+const VIDEO_BLOCK_DEFAULTS = {
   image_compression: 10,
   base_strength: 0.7,
   refine_strength: 1.0,
@@ -38,7 +38,7 @@ export const VIDEO_BLOCK_DEFAULTS = {
 } as const;
 
 /** Proven Stable Audio 3 Medium post-trained settings (HANDOFF.md: 8 steps, lcm/simple, CFG 1, tiled VAE 256/32). */
-export const SA3_BLOCK_DEFAULTS = {
+const SA3_BLOCK_DEFAULTS = {
   mode: 'instrumental',
   steps: 8,
   cfg: 1,
@@ -56,7 +56,7 @@ export const SA3_BLOCK_DEFAULTS = {
 } as const;
 
 /** Proven ACE-Step 1.5 Turbo parameters; `config_path` names the Turbo preset. */
-export const ACE_BLOCK_DEFAULTS = {
+const ACE_BLOCK_DEFAULTS = {
   config_path: 'acestep-v15-turbo',
   task_type: 'text2music',
   instrumental: false,

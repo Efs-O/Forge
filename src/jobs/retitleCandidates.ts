@@ -146,10 +146,10 @@ export function pickRetitleCandidates(
 /** Build a bounded title request so transcript text cannot dominate the model input.
  * Ask for the work, preserve identifiers, use one language/style, and avoid existing titles.
  */
-export const RETITLE_INPUT_CAP_CHARS = 4000;
+const RETITLE_INPUT_CAP_CHARS = 4000;
 
 /** How much of each passage reaches the model. */
-export const RETITLE_PASSAGE_CHARS = 1600;
+const RETITLE_PASSAGE_CHARS = 1600;
 
 export function buildRetitleRequest(candidate: RetitleCandidate, avoid?: string): string {
   const clip = (value: string): string =>

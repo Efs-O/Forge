@@ -7,7 +7,7 @@ import type { RemoteRequestStore } from './RemoteRequestStore';
 import { logDetachedRejection } from '../util/detachedPromise';
 
 /** Allow target startup and lease claim before the source rolls back a new-window handoff. */
-export const NEW_WINDOW_ROLLBACK_MS = 90_000;
+const NEW_WINDOW_ROLLBACK_MS = 90_000;
 
 export interface HandoffRollbackContext {
   handoffId: string;

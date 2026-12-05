@@ -13,7 +13,7 @@ import {
   type BridgeSend,
 } from './agentBridgeProtocol';
 
-export type BridgeSourceCustody =
+type BridgeSourceCustody =
   | { kind: 'local' }
   | { kind: 'bridged'; marker: BridgeMarker }
   | { kind: 'unknown' };

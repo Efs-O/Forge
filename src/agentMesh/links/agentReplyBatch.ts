@@ -29,7 +29,7 @@ export interface SettlementTurn {
 }
 
 /** The answer text a turn's sender gets, whatever the batch shape. */
-export function turnAnswerText(chatTitle: string, end: BusTurnEnd): string {
+function turnAnswerText(chatTitle: string, end: BusTurnEnd): string {
   const finalText = end.finalText?.trim() ? end.finalText : undefined;
   return (
     finalText ??
@@ -65,7 +65,7 @@ export function turnVerdictDetail(end: BusTurnEnd, delivered: boolean): string {
  * exchange id is listed so each stays individually addressable with
  * `read-verdict`, and the answer — the same text for all of them — appears once.
  */
-export function groupedSettlementText(
+function groupedSettlementText(
   chatTitle: string,
   exchangeIds: readonly string[],
   end: BusTurnEnd,
@@ -79,7 +79,7 @@ export function groupedSettlementText(
 
 /** The exchanges a batch settles together: one chat, one sender kind, one
  *  sender session. Never merged on answer text. */
-export function settlementGroupKey(record: PendingAgentReply): string {
+function settlementGroupKey(record: PendingAgentReply): string {
   return JSON.stringify([
     record.workspace,
     record.conversationId,
@@ -88,9 +88,7 @@ export function settlementGroupKey(record: PendingAgentReply): string {
   ]);
 }
 
-export function groupSettlementRecords(
-  records: readonly PendingAgentReply[],
-): PendingAgentReply[][] {
+function groupSettlementRecords(records: readonly PendingAgentReply[]): PendingAgentReply[][] {
   const groups = new Map<string, PendingAgentReply[]>();
   for (const record of records) {
     const key = settlementGroupKey(record);

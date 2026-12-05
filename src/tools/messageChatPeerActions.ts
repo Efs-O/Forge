@@ -66,7 +66,7 @@ export interface PeerActionContext extends Omit<MessageChatActionContext, 'forma
  *  thing that tells the two apart, so it is quoted in full: two folders can
  *  share a basename, and a paid turn sent to the wrong one is not a mistake the
  *  caller can spot from a folder name. */
-export function peerName(target: PeerChatRef): string {
+function peerName(target: PeerChatRef): string {
   return `"${target.title}" in ${target.peer.workspace}`;
 }
 

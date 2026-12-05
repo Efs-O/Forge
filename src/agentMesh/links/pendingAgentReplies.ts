@@ -59,7 +59,7 @@ export function backgroundJobReplyRoute(
  * the turn that says it is actually coming. Pinned whole by its tests: it is
  * text the sender reads.
  */
-export const BACKGROUND_JOB_PENDING_REPLY_NOTICE =
+const BACKGROUND_JOB_PENDING_REPLY_NOTICE =
   'Forge: this chat still has a background job running. The answer it writes when the job finishes will be delivered here too.';
 
 export function withBackgroundJobPendingNotice(reply: string): string {

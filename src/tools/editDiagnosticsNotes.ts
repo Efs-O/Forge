@@ -7,7 +7,7 @@ import type { ReportedProblem } from './editDiagnostics';
 const REPORTABLE_SEVERITY = 1;
 
 /** The path as the rest of the result names it: workspace-relative when it can be. */
-export function displayPath(writtenPath: string): string {
+function displayPath(writtenPath: string): string {
   try {
     const relative = vscode.workspace.asRelativePath(vscode.Uri.file(writtenPath), false);
     return relative === writtenPath ? writtenPath : relative;
@@ -19,7 +19,7 @@ export function displayPath(writtenPath: string): string {
 }
 
 /** Names a skipped check as unchecked; `deadlineMs` is absent when no wait ran, so the message does not claim elapsed time. */
-export function notCheckedNote(
+function notCheckedNote(
   writtenPath: string,
   aborted: boolean,
   deadlineMs: number | undefined,
@@ -32,7 +32,7 @@ export function notCheckedNote(
 }
 
 /** Nothing ever reported on this file: the note may say only that much. */
-export function notReportedNote(
+function notReportedNote(
   aborted: boolean,
   deadlineMs: number | undefined,
   reason?: string,

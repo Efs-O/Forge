@@ -36,7 +36,7 @@ export function collectLastReply(messages: readonly ChatMessage[]): string | und
 }
 
 /** Keep the opening and the ending, with the elision made explicit. */
-export function clampKeepingEnding(text: string, maxChars: number): string {
+function clampKeepingEnding(text: string, maxChars: number): string {
   if (text.length <= maxChars) return text;
   const room = Math.max(0, maxChars - ELISION.length);
   const head = Math.floor(room * HEAD_SHARE);

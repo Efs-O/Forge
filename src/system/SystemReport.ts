@@ -14,9 +14,7 @@ import {
   type WindowsProbe,
 } from './systemProbes';
 
-export type { DriveInfo, GpuInfo } from './systemProbes';
-export { MIN_VRAM_BYTES } from './systemProbes';
-
+export type { GpuInfo } from './systemProbes';
 /** One llama-server this window spawned. Ollama models and runtimes borrowed
  *  from another Forge window are excluded: their processes are not ours. */
 export interface BackendProcess {

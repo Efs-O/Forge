@@ -20,7 +20,7 @@ export const RESTART_CAP_MS = 5 * 60_000;
  * could finish first and leave the backend on the new binary with config
  * rolled back.
  */
-export const RESTART_SETTLE_MS = 60_000;
+const RESTART_SETTLE_MS = 60_000;
 
 interface RestartResult {
   ok: boolean;

@@ -4,7 +4,7 @@ import { MAX_TELEGRAM_IMAGES_PER_MESSAGE } from './TelegramAlbumBuffer';
 import { escapeTelegramHtml } from './telegramHtml';
 import { telegramHelpSectionButton } from './TelegramHelpButtons';
 
-export interface RemoteHelpCommand {
+interface RemoteHelpCommand {
   usage: string;
   summary: string;
 }

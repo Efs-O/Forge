@@ -17,12 +17,12 @@ const activeRecoveries = new Set<string>();
  * The cohort id, not matching answer text, defines which exchanges settled together.
  */
 
-export const REPLY_COHORT_DIR_NAME = 'reply-cohorts';
+const REPLY_COHORT_DIR_NAME = 'reply-cohorts';
 
 /** The one snapshot format this store has ever written. */
 export const REPLY_COHORT_VERSION = 1;
 
-export const replyCohortPhaseSchema = z.enum([
+const replyCohortPhaseSchema = z.enum([
   /** Snapshot on disk; members not all settled yet. */
   'expanding',
   /** Every member has canonical authorization and a readable — or already
@@ -33,7 +33,7 @@ export const replyCohortPhaseSchema = z.enum([
   /** Pending member records are being removed; the cohort file goes last. */
   'cleaning',
 ]);
-export type ReplyCohortPhase = z.infer<typeof replyCohortPhaseSchema>;
+type ReplyCohortPhase = z.infer<typeof replyCohortPhaseSchema>;
 
 // Typed by shape here; the snapshot's own type narrows `end` back to
 // `BusTurnEnd`, because zod's optional inference adds `| undefined` and
@@ -57,7 +57,7 @@ const cohortMemberSchema = z
   .strict();
 export type ReplyCohortMember = z.infer<typeof cohortMemberSchema>;
 
-export const replyCohortSchema = z
+const replyCohortSchema = z
   .object({
     version: z.literal(REPLY_COHORT_VERSION),
     cohortId: z.string().uuid(),

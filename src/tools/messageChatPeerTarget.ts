@@ -5,7 +5,7 @@ import type { PeerContext, PeerWindow, PeerChatRef } from './messageChatPeers';
 import { discoverPeers, peerChatRef, windowLabel } from './messageChatPeers';
 
 /** A full chat id or a prefix long enough to identify one across all windows. */
-export const FULL_CHAT_ID = /^[0-9a-f][0-9a-f-]{7,}$/iu;
+const FULL_CHAT_ID = /^[0-9a-f][0-9a-f-]{7,}$/iu;
 const MIN_PEER_ID_PREFIX = 8;
 
 /** What a peer lookup answers: the chat, the folder this window is open on (the

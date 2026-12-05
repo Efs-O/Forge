@@ -51,8 +51,6 @@ export const REFRESH_GUARD_FIELDS = [
   'groups',
 ] as const satisfies readonly (keyof ForgeConfig)[];
 
-export type RefreshGuardField = (typeof REFRESH_GUARD_FIELDS)[number];
-
 /** The whole refresh, decided from the config and one desktop answer. */
 export interface RefreshPlan {
   /** Laptop entry names whose remote model is gone. */

@@ -3,7 +3,6 @@ import * as fs from 'fs/promises';
 import * as path from 'path';
 import { writeFileAtomic } from '../../util/atomicWrite';
 import { randomBytes } from 'crypto';
-import { displayPath } from '../displayPath';
 
 /** The adapter's own run-id rule (`media_job._RUN_ID`). */
 const RUN_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$/;
@@ -15,7 +14,7 @@ export interface MediaRunFolders {
   outputDir: string;
 }
 
-export function newRunId(now = Date.now()): string {
+function newRunId(now = Date.now()): string {
   return `m${now.toString(36)}-${randomBytes(3).toString('hex')}`;
 }
 
@@ -80,11 +79,6 @@ export function adapterInvocation(
       ...extraEnv,
     },
   };
-}
-
-/** The workspace-relative path a user of the tool can act on. */
-export function runDisplayPath(runDir: string, workspaceRoot: string): string {
-  return displayPath(runDir) || runDir.replace(`${workspaceRoot}${path.sep}`, '');
 }
 
 /**

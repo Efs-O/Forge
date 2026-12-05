@@ -11,7 +11,7 @@ import type { JobStore } from './JobStore';
 export const JOB_DETAIL_MAX_CHARS = 120;
 
 /** The newest recorded run, as the row shows it. */
-export interface JobPanelLastRun {
+interface JobPanelLastRun {
   at: number;
   outcome: 'ok' | 'failed' | 'skipped';
   /** `error` when the run failed, else the run's summary — truncated. */

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { BridgeMarkerSchema, type BridgeMarker } from './agentBridgeMarker';
-export { BridgeMarkerSchema, type BridgeMarker } from './agentBridgeMarker';
+export { type BridgeMarker } from './agentBridgeMarker';
 import { agentTargetCatalog, discoverAgentTargets } from '../links/agentTargets';
 import {
   makeAskAgentHandler,
@@ -64,7 +64,7 @@ export interface BridgeCodexHooks {
   /** Must durably bind synchronously before the new session can use bridge routes. */
   bindSession(sessionId: string, marker: BridgeMarker): void;
 }
-export const BRIDGED_OWNER_ACCESS_REFUSAL =
+const BRIDGED_OWNER_ACCESS_REFUSAL =
   'Bridged work cannot notify the owner or address owner sessions. Return the result through the bridge verdict.';
 
 /** Host routes and native preflight both call this; hiding tools is insufficient. */

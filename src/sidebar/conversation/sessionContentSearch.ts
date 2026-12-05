@@ -45,9 +45,9 @@ const sessionSearchQuerySchema = z
   .strict();
 
 /** How long one pass may read before it publishes what it has and resumes. */
-export const SESSION_SEARCH_PASS_BUDGET_MS = 600;
+const SESSION_SEARCH_PASS_BUDGET_MS = 600;
 /** The gap between passes, so a long walk yields to whatever else is running. */
-export const SESSION_SEARCH_RESUME_MS = 250;
+const SESSION_SEARCH_RESUME_MS = 250;
 
 const log = getLogger();
 

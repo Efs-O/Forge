@@ -55,7 +55,7 @@ export interface ExchangeLogDeps extends HostLivenessDeps {
 /** Last-N terminal exchanges kept by compaction (the plan's N=200). */
 const DEFAULT_MAX_EXCHANGES = 200;
 /** 24 h backstop; only fires when fewer than N exchanges exist. */
-export const DEFAULT_TTL_MS = 24 * 60 * 60_000;
+const DEFAULT_TTL_MS = 24 * 60 * 60_000;
 /**
  * M8: a non-terminal exchange that has no new event within this window gets a
  * terminal `timeout` event (e.g. a user-opened session that stays `accepted`

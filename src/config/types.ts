@@ -52,9 +52,6 @@ export type {
   VoiceConfig,
 } from './mediaTypes';
 export type { MediaConfig } from './mediaSchema';
-export type { CloudRelayConfig } from './cloudRelaySchema';
-export type { EngineConfig } from './engineSchema';
-
 /**
  * The model-definition types live in `modelTypes.ts` (the same seam the Zod
  * side has in `modelSchema.ts`) and are re-exported here, so every importer of

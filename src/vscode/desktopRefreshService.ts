@@ -37,19 +37,13 @@ export interface StarterSnapshot {
 
 /** What asked for the refresh. `startup` and `check` are automatic: they write
  *  without asking, but only when the owner turned the switch on. */
-export type RefreshTrigger = 'startup' | 'check' | 'manual';
+type RefreshTrigger = 'startup' | 'check' | 'manual';
 
 /** How the run ended. Every caller has to be able to tell these apart: a test
  *  that cannot see `skipped` cannot prove a disabled start-up fetched nothing. */
-export type RefreshOutcomeKind =
-  | 'written'
-  | 'quiet'
-  | 'skipped'
-  | 'unreachable'
-  | 'refused'
-  | 'error';
+type RefreshOutcomeKind = 'written' | 'quiet' | 'skipped' | 'unreachable' | 'refused' | 'error';
 
-export interface RefreshOutcome {
+interface RefreshOutcome {
   kind: RefreshOutcomeKind;
   /** What the owner was told (or what the log says), for the caller's return
    *  value. An automatic quiet run shows nothing but still reports its sentence. */
@@ -61,7 +55,7 @@ export interface RefreshOutcome {
 }
 
 /** The UI seam, so a test can watch what the owner was offered and answer it. */
-export interface RefreshUi {
+interface RefreshUi {
   info(message: string): void;
   warning(message: string): void;
   error(message: string): void;

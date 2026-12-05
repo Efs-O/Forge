@@ -38,7 +38,7 @@ export type TaskRunMarker = NonNullable<JobState['task_run']>;
  * corruption is recoverable everywhere in this store: a malformed state merely
  * makes the next job run establish a new baseline.
  */
-export function parseStateOrBaseline(raw: string): JobState {
+function parseStateOrBaseline(raw: string): JobState {
   const json = parseJson(raw);
   if (!json.ok) return defaultState();
   const result = JobStateSchema.safeParse(json.value);

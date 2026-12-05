@@ -1,11 +1,11 @@
 import * as vscode from 'vscode';
 
 export const CLAUDE_REOPEN_KEY = 'forge.agentBus.claudeReopen';
-export const CLAUDE_SESSION_ID_PATTERN =
+const CLAUDE_SESSION_ID_PATTERN =
   /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/u;
 const CLAUDE_REOPEN_TTL_MS = 5 * 60 * 1000;
 
-export interface ClaudeReopenEntry {
+interface ClaudeReopenEntry {
   sessionId: string;
   expiresAt: number;
 }

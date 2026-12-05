@@ -26,10 +26,7 @@ type TipsPinConversation = Pick<ConversationRuntime, 'compaction'> & {
  * creates the pin on a chat's first request. Mutates `conv`'s pin; the caller's
  * normal persist writes it. Returns the pinned block text ('' when there is none).
  */
-export function ensureCodingTipsPin(
-  conv: TipsPinConversation,
-  workspaceRoot: string | undefined,
-): string {
+function ensureCodingTipsPin(conv: TipsPinConversation, workspaceRoot: string | undefined): string {
   const current = loadCodingTips(workspaceRoot)?.text ?? '';
   const windowStart = compactionWindowStart(conv.compaction);
   const pin = conv.codingTipsPin;

@@ -68,12 +68,12 @@ export function describeCheck(check: Job['check']): string {
 }
 
 /** A short human-readable form of an on_change policy. */
-export function describeOnChange(onChange: Job['on_change']): string {
+function describeOnChange(onChange: Job['on_change']): string {
   return onChange.kind === 'notify' ? 'notify' : `summarize (${onChange.focus.join(', ')})`;
 }
 
 /** A short human-readable form of an action. */
-export function describeAction(action: NonNullable<Job['action']>): string {
+function describeAction(action: NonNullable<Job['action']>): string {
   switch (action.kind) {
     case 'llamacpp_update':
       return `llamacpp_update [${action.mode}]`;

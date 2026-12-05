@@ -62,7 +62,7 @@ function claudeSessionsDir(home: string = os.homedir()): string {
   return path.join(home, '.claude', 'sessions');
 }
 
-export function pidAlive(pid: number): boolean {
+function pidAlive(pid: number): boolean {
   try {
     process.kill(pid, 0);
     return true;

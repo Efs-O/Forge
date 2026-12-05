@@ -55,7 +55,7 @@ export const TOOL_NAME_ALIASES: Readonly<Record<string, string>> = {
  * the caller never had a chance to send. A call that already names an action keeps
  * its own — the model meant something specific.
  */
-export const ALIAS_ACTIONS: Readonly<Record<string, string>> = {
+const ALIAS_ACTIONS: Readonly<Record<string, string>> = {
   BashOutput: 'watch',
 };
 

@@ -7,7 +7,7 @@ import {
 } from '../config/mediaSchema';
 import { resolveFfmpeg, type FfmpegTools } from '../tools/ffmpegLocate';
 
-export type MediaPathKind = 'file' | 'directory';
+type MediaPathKind = 'file' | 'directory';
 
 export interface MediaSetupCheckOptions {
   inspectPath?: (candidate: string, kind: MediaPathKind) => boolean;

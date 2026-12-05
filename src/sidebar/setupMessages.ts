@@ -18,6 +18,12 @@ export const setupPlaceholderToHostSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('agent') }),
 ]) satisfies z.ZodType<SetupPlaceholderToHost>;
 
+/**
+ * Compile-time assertion, not a value anyone reads: assigning `true` fails to
+ * type-check the moment the schema stops matching the hand-written type.
+ *
+ * @public knip: kept exported so `noUnusedLocals` does not delete the check.
+ */
 export const setupPlaceholderToHostMatchesSchema: UnionMatchesSchema<
   SetupPlaceholderToHost,
   z.infer<typeof setupPlaceholderToHostSchema>

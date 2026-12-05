@@ -39,13 +39,13 @@ export async function readJsonObject(response: Response): Promise<Record<string,
   return parsed.value;
 }
 
-export function textOf(body: Record<string, unknown>, key: string): string {
+function textOf(body: Record<string, unknown>, key: string): string {
   const value = body[key];
   return typeof value === 'string' ? value : '';
 }
 
 /** An HTTP status the starter answered with, already turned into a message. */
-export class StarterHttpError extends Error {}
+class StarterHttpError extends Error {}
 
 /**
  * The path to a starter is not there — it refused, reset, hung, or never
@@ -151,7 +151,7 @@ export async function postToStarter(
  * wait, 422 is an edit to config.yaml, 404 is a name mismatch between the two
  * machines, 502 is the desktop's own failure and must not be softened.
  */
-export function describeStatus(
+function describeStatus(
   url: string,
   status: number,
   body: Record<string, unknown>,
@@ -215,7 +215,7 @@ export function describeStatus(
  * have to read as unreachable — that is the defect the laptop config's missing
  * `unload_path` used to paper over.
  */
-export function isUnreachable(error: unknown): boolean {
+function isUnreachable(error: unknown): boolean {
   const code =
     (error as { code?: string; cause?: { code?: string } })?.code ??
     (error as { cause?: { code?: string } })?.cause?.code;
@@ -226,7 +226,7 @@ export function isUnreachable(error: unknown): boolean {
   );
 }
 
-export const UNREACHABLE_CODES = new Set([
+const UNREACHABLE_CODES = new Set([
   'ECONNREFUSED',
   'ECONNRESET',
   'EHOSTUNREACH',

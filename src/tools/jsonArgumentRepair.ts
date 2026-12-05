@@ -106,7 +106,7 @@ interface RepairResult {
  *
  * Valid JSON escapes are passed through unchanged.
  */
-export function repairJsonStringEscapes(text: string): RepairResult | undefined {
+function repairJsonStringEscapes(text: string): RepairResult | undefined {
   const out: string[] = [];
   const repairs: string[] = [];
   let total = 0;

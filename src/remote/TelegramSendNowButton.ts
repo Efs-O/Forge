@@ -5,7 +5,7 @@ const log = getLogger();
 
 const CALLBACK_PATTERN = /^n:([0-9a-f-]{36})$/;
 
-export function telegramSendNowButton(requestId: string): RemoteContactButton[][] {
+function telegramSendNowButton(requestId: string): RemoteContactButton[][] {
   if (!/^[0-9a-f-]{36}$/.test(requestId)) {
     throw new Error('Forge Telegram queued request identifier is invalid.');
   }

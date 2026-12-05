@@ -12,13 +12,13 @@ import { describeError } from '../../util/describeError';
 
 /** Where a `generate_image` with no `path` argument lands: the same folder the
  *  desktop's own tool uses for an omitted path. */
-export const DEFAULT_IMAGE_DIR = 'generated-images';
+const DEFAULT_IMAGE_DIR = 'generated-images';
 
 /** Room for the job's own JSON (arguments, client, names) around the base64. */
 const BODY_HEADER_BUDGET_BYTES = 8 * 1024;
 
 /** One file argument the handler has to move across the wire. */
-export interface PreparedInput {
+interface PreparedInput {
   arg: string;
   /** The bare name the desktop sees; the laptop path never crosses. */
   name: string;

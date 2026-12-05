@@ -153,13 +153,7 @@ export function resolveExecCwd(cwd: string | undefined): ExecCwd {
  * vscode-free callers can use it. Re-exported here to keep existing importers
  * — and this module's own use below — on one name.
  */
-export {
-  ExecCommandError,
-  normalizeSpawnCwd,
-  spawnAndWait,
-  type ExecCommandErrorKind,
-  type SpawnResult,
-} from '../util/processSpawn';
+export { spawnAndWait } from '../util/processSpawn';
 import { cwdProblem, normalizeSpawnCwd } from '../util/processSpawn';
 
 // ── ANSI stripping ───────────────────────────────────────────────────────────

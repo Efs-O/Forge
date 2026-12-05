@@ -153,7 +153,7 @@ async function smokeTest(newBinary: string, tag: string, env: LlamacppInstallEnv
 }
 
 /** Accept either the release tag or its numeric build identifier in `--version` output. */
-export function versionReportsTag(output: string, tag: string): boolean {
+function versionReportsTag(output: string, tag: string): boolean {
   if (output.includes(tag)) return true;
   const n = /^b(\d+)$/u.exec(tag)?.[1];
   return n !== undefined && new RegExp(`\\bbuild ${n}\\b`, 'u').test(output);
@@ -201,7 +201,7 @@ const MAX_PORT_ATTEMPTS = 32;
 
 /** The slice of `net.Server` `findFreePort` uses, so a test can hand in a
  *  socket that reports the ports it wants. `net.Server` satisfies it. */
-export interface FreePortProbe {
+interface FreePortProbe {
   once(event: 'error', listener: (err: Error) => void): unknown;
   listen(port: 0, host: string, onListening?: () => void): unknown;
   address(): { port: number } | string | null;
@@ -211,7 +211,7 @@ export interface FreePortProbe {
 /** Find a port this process can bind and `fetch()` can reach; retry blocked ports from `listen(0)`.
  * `createServer` is injectable; production binds a real socket.
  */
-export async function findFreePort(
+async function findFreePort(
   host: string,
   createServer: () => FreePortProbe = () => net.createServer(),
 ): Promise<number> {

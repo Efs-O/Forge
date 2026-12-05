@@ -8,7 +8,7 @@
  * single typed bridge stays the one import every surface reaches for.
  */
 
-export type WebviewDiagnosticKind =
+type WebviewDiagnosticKind =
   | 'mount'
   | 'unmount'
   | 'heartbeat'
@@ -16,14 +16,14 @@ export type WebviewDiagnosticKind =
   | 'unhandledrejection'
   | 'react-error';
 
-export interface WebviewDiagnosticBreadcrumb {
+interface WebviewDiagnosticBreadcrumb {
   timestamp: number;
   event: string;
   conversationId?: string;
   detail?: string;
 }
 
-export interface WebviewDiagnosticSummary {
+interface WebviewDiagnosticSummary {
   uptimeMs: number;
   hostMessages: number;
   messageTypes: Record<string, number>;

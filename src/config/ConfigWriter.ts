@@ -24,7 +24,6 @@ export {
   addModel,
   deepEqual,
   deleteModelSubField,
-  ensureModelsSeq,
   findModelItem,
   isEmptyBlock,
   removeListItem,

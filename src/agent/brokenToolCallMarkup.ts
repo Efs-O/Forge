@@ -3,7 +3,7 @@ import type { ChatMessage } from '../llm/types';
 /** Detects unparsed tool-call markup and nudges the model to retry instead of ending the turn with it as an answer. */
 
 /** Broken rounds in one run before the answer is accepted as the turn's end. */
-export const MAX_BROKEN_TOOL_CALL_RETRIES = 1;
+const MAX_BROKEN_TOOL_CALL_RETRIES = 1;
 
 /** The internal user message that asks the model to try the call again. */
 export const BROKEN_TOOL_CALL_NUDGE =

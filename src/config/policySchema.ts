@@ -40,8 +40,6 @@ export const POLICY_KEYS = [
   'model_hosts',
 ] as const;
 
-export type PolicyKey = (typeof POLICY_KEYS)[number];
-
 /** Allowed in both files: YAML anchors cannot cross a file boundary, so a policy
  *  file that wants its own anchors needs its own copy. Inert to Forge either way
  *  — Zod strips it, and `config.yaml`'s copy is the one the wizard maintains. */

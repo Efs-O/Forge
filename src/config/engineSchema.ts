@@ -57,8 +57,6 @@ export const EnginesSchema = z.record(z.string().min(1), EngineConfigSchema).opt
  *  permissions, not in the file an agent can edit. */
 export const ModelHostsSchema = z.array(z.string().min(1)).optional();
 
-export type EngineConfig = z.infer<typeof EngineConfigSchema>;
-
 /**
  * The exec fields an engine owns, in the order the migration writes them.
  * `gpus` is deliberately NOT in this list even though it lives on the engine: these

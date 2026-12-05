@@ -270,7 +270,7 @@ export function isExecNamedField(name: string): boolean {
 /** A field in `config.yaml` that names a program Forge runs, or one of the four
  *  fields the migration turns into an engine (`unload_path` names no program, but it
  *  is an engine's field and lands in the same engine, so it moves with them). */
-export interface ExecFieldHit {
+interface ExecFieldHit {
   /** `models[2].start_command` — the path the owner can find in the file. */
   path: string;
   /** The field name, which is what the message refuses. */
@@ -289,7 +289,7 @@ function joinPath(parent: string, part: string): string {
  *  `mcp_servers[].command` have always lived in config.yaml and are legal there,
  *  and once policy.yaml exists they are refused by name (`assertConfigFileKeys`), so
  *  nothing inside them is left to judge. */
-export function execFieldsInConfig(configState: YamlFileState): ExecFieldHit[] {
+function execFieldsInConfig(configState: YamlFileState): ExecFieldHit[] {
   const hits: ExecFieldHit[] = [];
   const walk = (value: unknown, path: string, model: string | undefined, engineFields: boolean) => {
     if (Array.isArray(value)) {

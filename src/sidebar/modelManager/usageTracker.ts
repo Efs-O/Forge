@@ -20,7 +20,7 @@ export interface ForgeState {
 
 /** `.forge/state.json` as `writeForgeState` writes it; `last_used` is optional
  *  because a file that carries none reads the same as an empty one here. */
-export const ForgeStateSchema = z.object({
+const ForgeStateSchema = z.object({
   last_used: z.record(z.string(), z.string()).optional(),
 });
 

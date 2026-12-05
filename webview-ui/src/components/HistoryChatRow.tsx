@@ -14,7 +14,7 @@ import { chatRowView, type ChatProvenance } from '../historyFilter';
 import { SessionSearchPreview, SessionSearchText } from './SessionSearchPreview';
 
 /** The small outlined label beside a row: who it is answering, or `You`. */
-export function ChatRowBadge({ item }: { item: ChatProvenance }): ReactElement {
+function ChatRowBadge({ item }: { item: ChatProvenance }): ReactElement {
   const { badge } = chatRowView(item);
   const classes = [
     'history-row-badge',
@@ -308,7 +308,7 @@ export function relativeTime(ts: number): string {
 }
 
 /** The row's hover text: when it last moved, to the minute. */
-export function absoluteTime(ts: number): string {
+function absoluteTime(ts: number): string {
   return new Date(ts).toLocaleString([], {
     month: 'short',
     day: 'numeric',

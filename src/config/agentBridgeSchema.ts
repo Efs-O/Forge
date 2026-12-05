@@ -69,8 +69,6 @@ export const AgentBridgeConfigSchema = z
   });
 
 export type AgentBridgeConfig = z.infer<typeof AgentBridgeConfigSchema>;
-export type BridgeMachine = z.infer<typeof BridgeMachineSchema>;
-export type BridgeTarget = z.infer<typeof BridgeTargetSchema>;
 
 /** Also run at policy boundary with the actual configured control port. */
 export function validateBridgeControlPort(config: AgentBridgeConfig, controlPort: number): void {

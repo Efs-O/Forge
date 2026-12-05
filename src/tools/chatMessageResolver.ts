@@ -27,7 +27,7 @@ export interface ChatRef {
  *  `unmatched` — the reference named one chat and nothing among the open tabs
  *  matched it — is the only code `view`'s closed-chat fallback reruns. An
  *  ambiguous or self-matched reference was already answered by the open chats. */
-export type ChatReferenceFailureCode = 'ambiguous' | 'self' | 'omitted' | 'unmatched';
+type ChatReferenceFailureCode = 'ambiguous' | 'self' | 'omitted' | 'unmatched';
 
 export type ChatReferenceResolution =
   | { ok: true; chat: ChatRef }

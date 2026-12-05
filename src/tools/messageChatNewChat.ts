@@ -97,7 +97,7 @@ export function pickWorkerModel(input: {
  *  for, inside the cap `deriveTitle` enforces. The sender's title is cut to 16
  *  units so the task keeps the rest — a tab named `📨 Message from Sender (id
  *  sender): Ple…` tells a supervisor nothing about which worker it is. */
-export function workerTitle(sender: ChatRef, message: string): string {
+function workerTitle(sender: ChatRef, message: string): string {
   return deriveTitle(`${shortChatTitle(sender.title, 16)}: ${message.replace(/\s+/g, ' ').trim()}`);
 }
 

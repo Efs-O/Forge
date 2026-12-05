@@ -2,7 +2,7 @@ import { MAX_READ_FILE_CHARS, capResultText } from './resultCap';
 import { LEGACY_OFFICE_EXTENSIONS } from '../documents/index';
 
 /** The largest file `read_file` will read at all, documents included. */
-export const MAX_READ_FILE_BYTES = 50 * 1024 * 1024;
+const MAX_READ_FILE_BYTES = 50 * 1024 * 1024;
 
 /**
  * Refuse a file over the read limit, with the route that works on it.

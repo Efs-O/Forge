@@ -4,7 +4,7 @@ import type { HostToWebview } from './messageBridge';
 
 const ActivityViewModeSchema = z.enum(['grouped', 'compact', 'full']);
 export type ActivityViewMode = z.infer<typeof ActivityViewModeSchema>;
-export const ThinkingDisplayModeSchema = z.enum(['preview', 'open', 'collapsed']);
+const ThinkingDisplayModeSchema = z.enum(['preview', 'open', 'collapsed']);
 export type ThinkingDisplayMode = z.infer<typeof ThinkingDisplayModeSchema>;
 
 export function parseActivityViewMode(

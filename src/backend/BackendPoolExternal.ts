@@ -206,10 +206,7 @@ export async function unloadManagedForLocalLoad(
  * call, and a tab close or model switch already ends that chat's turn — and so
  * releases its hold — before it asks for the release.
  */
-export function refuseCrossWindowManagedRelease(
-  ctx: ExternalCoordinationContext,
-  key: string,
-): void {
+function refuseCrossWindowManagedRelease(ctx: ExternalCoordinationContext, key: string): void {
   const blocker = ctx.registry
     .externalTurnHolders()
     // Only another PROCESS blocks here: `TabModelRelease.streamingHolder` and

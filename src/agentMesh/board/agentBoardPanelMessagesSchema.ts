@@ -21,6 +21,12 @@ export const agentBoardPanelToHostSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('close'), threadId: z.string() }),
 ]) satisfies z.ZodType<AgentBoardPanelToHost>;
 
+/**
+ * Compile-time assertion, not a value anyone reads: assigning `true` fails to
+ * type-check the moment the schema stops matching the hand-written type.
+ *
+ * @public knip: kept exported so `noUnusedLocals` does not delete the check.
+ */
 export const agentBoardPanelToHostMatchesSchema: UnionMatchesSchema<
   AgentBoardPanelToHost,
   z.infer<typeof agentBoardPanelToHostSchema>

@@ -11,7 +11,7 @@ import type { AgentRoutesDeps } from './agentRoutesDeps';
 export const WAITING_VERDICT_TRAILER = 'WAITING_VERDICT';
 
 /** The JSON field, present only when the list is non-empty. */
-export const WAITING_VERDICTS_FIELD = 'waiting_verdicts';
+const WAITING_VERDICTS_FIELD = 'waiting_verdicts';
 
 /** The trailer for these answers: `''` when there is none to announce, so a
  *  window with nothing waiting answers byte-identically to today. */

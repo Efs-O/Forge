@@ -9,7 +9,7 @@ import { summarySource, truncateText } from './compactionSummarySource';
 import { parseJsonValue } from '../../tools/jsonInput';
 
 /** Keep the summary small enough to be useful, not a second transcript. */
-export const COMPACTION_SUMMARY_MAX_CHARS = 8000;
+const COMPACTION_SUMMARY_MAX_CHARS = 8000;
 
 /** Bound the input to the summarization turn as well as its output. */
 const SUMMARY_SOURCE_MAX_CHARS = 24000;

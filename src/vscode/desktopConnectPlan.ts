@@ -197,7 +197,7 @@ function desktopEntry(
 }
 
 /** Build the pass-through URL from the starter host and shared port; preserve model names such as `v1`. */
-export function sharedEndpoint(starter: string, modelName: string, sharedPort: number): string {
+function sharedEndpoint(starter: string, modelName: string, sharedPort: number): string {
   const url = new URL(starter);
   url.port = String(sharedPort);
   url.pathname = `/${modelName}`;
@@ -284,7 +284,7 @@ export function relayCandidates(
 /** The host part of a URL, with the brackets an IPv6 literal carries stripped,
  *  so a starter address and an endpoint can be compared (the same rule
  *  `modelSchema.ts`'s `validateRemoteStartEntry` uses). */
-export function hostOf(url: string): string {
+function hostOf(url: string): string {
   try {
     return new URL(url).hostname.replace(/^\[|\]$/g, '');
   } catch {

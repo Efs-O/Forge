@@ -52,7 +52,7 @@ export function invalidJsonAdvice(raw: string, parserMessage: string): string {
 /** Detect leaked `<parameter=NAME>` blocks only in boundary positions, never by substring alone.
  * A lone markup token may be legitimate file content requested by the user.
  */
-export function markupLeakInArgs(
+function markupLeakInArgs(
   name: string,
   args: Record<string, unknown>,
   paramNames: readonly string[],

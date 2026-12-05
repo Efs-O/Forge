@@ -13,7 +13,7 @@ import { parseJsonValue } from '../tools/jsonInput';
 export const MIN_VRAM_BYTES = 150 * 1024 * 1024;
 
 /** Bounds the combined Windows counter and process queries. */
-export const PROBE_TIMEOUT_MS = 12_000;
+const PROBE_TIMEOUT_MS = 12_000;
 const NVIDIA_SMI_TIMEOUT_MS = 6_000;
 
 export interface GpuInfo {

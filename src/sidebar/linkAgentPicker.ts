@@ -122,7 +122,7 @@ function toItem(
  *  programmatic (`sdk`) launches the registry reader says never to pick. The
  *  registry itself is already newest-first; sorting here keeps that promise
  *  local to this module instead of inheriting it from an undocumented file. */
-export function claudeSessionItems(
+function claudeSessionItems(
   sessions: readonly ClaudeSession[],
   deps: SessionListDeps,
 ): SessionPickItem[] {
@@ -144,7 +144,7 @@ export function claudeSessionItems(
 /** Codex threads started in this folder, newest first. A thread with no
  *  user-facing name is labelled by its first message, which is what the daemon
  *  has; the id appears only when there is nothing else to read. */
-export function codexThreadItems(
+function codexThreadItems(
   threads: readonly DiscoveredThread[],
   deps: SessionListDeps,
 ): SessionPickItem[] {

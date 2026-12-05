@@ -12,10 +12,7 @@ export type { ChatAttachmentRef };
 // an agent's brief from a person's sentence without them.
 export type { SessionTabMeta, SessionHistoryMeta } from './conversation/sessionMetaMessages';
 import type { SessionTabMeta, SessionHistoryMeta } from './conversation/sessionMetaMessages';
-export type {
-  SessionSearchQueryMsg,
-  SessionSearchResultMsg,
-} from './conversation/sessionSearchMessages';
+export type { SessionSearchQueryMsg } from './conversation/sessionSearchMessages';
 import type {
   SessionSearchQueryMsg,
   SessionSearchResultMsg,
@@ -115,7 +112,7 @@ interface BackendDownMsg {
   message: string;
   conversationId?: string;
 }
-export type { ModelResidency, ModelEntry, ModelsMsg } from './modelMessages';
+export type { ModelResidency, ModelEntry } from './modelMessages';
 import type { ModelsMsg } from './modelMessages';
 export interface CheckpointReadyMsg {
   type: 'checkpointReady';
@@ -136,7 +133,6 @@ interface NewChatMsg {
 // `confirmResponse`, the offers the card carries and the ways it may be
 // answered — live in `approvalMessages.ts`, because the card is one concern that
 // the sidebar, the Telegram mirror and the gate ledger all read the same way.
-export type { ApprovalOffer, ApprovalDecision } from './approval/approvalMessages';
 import type {
   ConfirmRequestMsg,
   ConfirmResolvedMsg,
@@ -212,14 +208,7 @@ interface TokenBudgetMsg {
   compactAt?: number;
 }
 
-export type {
-  CheckpointStats,
-  DiffLineKind,
-  DiffLine,
-  DiffHunk,
-  DiffStats,
-  FileDiffMsg,
-} from '../util/diffMessages';
+export type { DiffHunk } from '../util/diffMessages';
 import type { CheckpointStats, FileDiffMsg } from '../util/diffMessages';
 
 interface ClankerChangedMsg {
@@ -312,10 +301,10 @@ import type {
   JobsPanelClosedMsg,
   OpenJobMsg,
 } from './jobPanelMessages';
-export type { JobPanelMeta, JobsSnapshotMsg, JobOpenedMsg } from './jobPanelMessages';
+export type { JobPanelMeta } from './jobPanelMessages';
 
 // The saved panel size travels inside `sessionSync`, so reloads need no extra message.
-export type { HistoryPanelSize, HistoryPanelSizeMsg } from './historyPanelSize';
+export type { HistoryPanelSize } from './historyPanelSize';
 import type { HistoryPanelSize, HistoryPanelSizeMsg } from './historyPanelSize';
 
 export type HostToWebview =
@@ -359,12 +348,7 @@ export type HostToWebview =
 
 // Re-exported rather than moved out of reach: the bridge stays the single
 // import for every message shape, wherever the declaration happens to live.
-export type {
-  WebviewDiagnosticKind,
-  WebviewDiagnosticBreadcrumb,
-  WebviewDiagnosticSummary,
-  WebviewDiagnosticMsg,
-} from './diagnosticMessages';
+export type { WebviewDiagnosticMsg } from './diagnosticMessages';
 
 import type { WebviewDiagnosticMsg } from './diagnosticMessages';
 
@@ -386,7 +370,6 @@ interface SendMsg {
   /** Present on a mid-turn tell: the id `cancelTell` withdraws it by. */
   tellId?: string;
 }
-export type { CancelTellMsg, SendQueuedNowMsg } from './tellMessages';
 import type { CancelTellMsg, SendQueuedNowMsg } from './tellMessages';
 interface CancelMsg {
   type: 'cancel';
@@ -412,18 +395,6 @@ interface KeepMsg {
 interface ReviewCheckpointMsg {
   type: 'reviewCheckpoint';
 }
-export type {
-  NewChatRequestMsg,
-  NewConversationMsg,
-  SwitchConversationMsg,
-  CloseConversationMsg,
-  RestoreConversationMsg,
-  DeleteConversationMsg,
-  RenameConversationMsg,
-  DraftBearingConversationIdsMsg,
-  SetConversationKeepOpenMsg,
-} from './conversation/conversationMessages';
-
 import type {
   NewChatRequestMsg,
   NewConversationMsg,
@@ -457,8 +428,6 @@ interface RunSlashCommandMsg {
   sessionId?: string;
   approvalAction?: 'reset' | 'invalid';
 }
-
-export type { OpenFileMsg, OpenAttachmentMsg } from './openMessages';
 
 import type { OpenFileMsg, OpenAttachmentMsg } from './openMessages';
 

@@ -7,15 +7,11 @@ export {
   ACTIVE_ID_KEY,
   HISTORY_KEY_LEGACY,
   MAX_CONVERSATIONS,
-  MAX_HISTORY_CONVERSATIONS,
   SESSION_KEY_V1,
-  SESSION_KEY_V1_CORRUPT,
   chatCapMessage,
   conversationPersistedBaseSchema,
   conversationPersistedSchema,
   findConversation,
-  newConversationId,
-  planItemSchema,
   sidebarSessionPersistedSchema,
   type ConversationDisplayDiff,
   type ConversationDisplayNotice,
@@ -25,7 +21,6 @@ export {
   type ConversationRuntime,
   type PlanItem,
   type SidebarRuntime,
-  type SidebarSessionPersisted,
 } from './sessionSchema';
 
 export {
@@ -45,7 +40,6 @@ export {
   displayTitle,
   isUntitled,
   stripHeadingMarker,
-  titleSourceOf,
   type TitleSource,
 } from '../../chat/conversationTitle';
 

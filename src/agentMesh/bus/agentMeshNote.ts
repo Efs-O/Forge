@@ -73,7 +73,7 @@ export function buildAgentMeshNote(
 }
 
 /** What a write did, so the caller can say it plainly instead of "saved". */
-export type AgentMeshNoteApplyStatus = 'created' | 'appended' | 'replaced' | 'unchanged';
+type AgentMeshNoteApplyStatus = 'created' | 'appended' | 'replaced' | 'unchanged';
 
 export interface AgentMeshNoteApplyResult {
   status: AgentMeshNoteApplyStatus;
@@ -218,7 +218,7 @@ export const AGENT_INSTRUCTION_FILE_NAMES = ['AGENTS.md', 'CLAUDE.md'] as const;
  * path with a directory or a glob, and `@AGENTS.md` alone is the whole of what
  * Forge writes, so that is the whole of what Forge reads back.
  */
-export const AGENTS_MD_IMPORT_LINE = '@AGENTS.md';
+const AGENTS_MD_IMPORT_LINE = '@AGENTS.md';
 
 /** Does this content already import `AGENTS.md` on a line of its own? A mention
  *  inside a sentence does not count: only a line Claude Code would act on. */

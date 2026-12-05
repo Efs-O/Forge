@@ -161,7 +161,7 @@ export async function writeRemoteStateFile(filePath: string, contents: string): 
 }
 
 /** Removes aged atomic-write and reclaim artifacts belonging to this state file. */
-export async function sweepRemoteStateTemps(filePath: string): Promise<void> {
+async function sweepRemoteStateTemps(filePath: string): Promise<void> {
   const directory = path.dirname(filePath);
   const base = path.basename(filePath).replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
   const patterns = [

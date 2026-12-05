@@ -24,7 +24,7 @@ export const REMOTE_MEDIA_RELOAD_NOTE =
   ' Reload the window (Developer: Reload Window) to generate images on the desktop.';
 
 /** The check line's label, so `adviceFor` and the headline name the same thing. */
-export const MEDIA_CHECK_LABEL = 'Media on the desktop';
+const MEDIA_CHECK_LABEL = 'Media on the desktop';
 
 export interface RemoteMediaProbe {
   /** What the desktop will render, or `undefined` when it will not render, or

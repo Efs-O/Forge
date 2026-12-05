@@ -87,7 +87,7 @@ export async function readCloseRequest(input: {
 }
 
 /** The window's own answer, written before it closes so a failed close can overwrite it. */
-export async function writeCloseResult(result: CloseResult & { directory: string }): Promise<void> {
+async function writeCloseResult(result: CloseResult & { directory: string }): Promise<void> {
   await ensureDirectory(result.directory);
   await writeFileAtomic(
     closeResultPath(result.directory, result.windowId),
@@ -271,7 +271,7 @@ export async function reportCloseResults(deps: {
 }
 
 /** The phone's sentence for one outcome; `unknown` is never phrased as success. */
-export function reportText(result: CloseResult): string {
+function reportText(result: CloseResult): string {
   if (result.outcome === 'closed') return `Forge closed ${result.windowName}.`;
   if (result.outcome === 'refused')
     return `Forge did not close ${result.windowName}: ${result.detail ?? 'it refused'}.`;

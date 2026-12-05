@@ -11,8 +11,8 @@
  */
 
 /** The most lines one operation may expect or replace, and the longest any one of them may be. */
-export const MAX_LINES_PER_OPERATION = 500;
-export const MAX_LINE_CHARS = 4_000;
+const MAX_LINES_PER_OPERATION = 500;
+const MAX_LINE_CHARS = 4_000;
 
 /**
  * Split one side of an operation into lines. A trailing newline ends the last line rather than

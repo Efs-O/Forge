@@ -65,12 +65,12 @@ export interface WorkspaceSwitchContext {
  * a second VS Code window and keeps this one, so the owner is offered the choice
  * that does not destroy the window they are looking at.
  */
-export type WorkspaceSwitchMode = 'replace' | 'new-window' | 'cancel';
+type WorkspaceSwitchMode = 'replace' | 'new-window' | 'cancel';
 
 /** The two modes that actually move the chat, for the switch itself. */
 /** Stored as the selection's values, so a tap resolves by index and the
  *  keyboard can grow without breaking one that is already on screen. */
-export const WORKSPACE_MODE_VALUES: WorkspaceSwitchMode[] = ['replace', 'new-window', 'cancel'];
+const WORKSPACE_MODE_VALUES: WorkspaceSwitchMode[] = ['replace', 'new-window', 'cancel'];
 
 /** How long a refused `/workspace` stays confirmable. Short on purpose: the
  *  danger is the reload itself, and a stale yes must not outlive the warning

@@ -3,7 +3,7 @@ import * as vscode from 'vscode';
 import type { ForgeConfig } from '../config/types';
 import { checkMediaSetup } from '../media/mediaSetupCheck';
 
-export const CHECK_MEDIA_SETUP_COMMAND = 'forge.checkMediaSetup';
+const CHECK_MEDIA_SETUP_COMMAND = 'forge.checkMediaSetup';
 
 /** Register the read-only media setup report. */
 export function registerMediaSetupCommand(

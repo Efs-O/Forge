@@ -9,7 +9,7 @@ import { displayPersistMessages } from './sessionProjections';
 import { copyQuestionRecords } from './sessionQuestionRecords';
 import { resetContextTrimState } from '../../agent/toolResultContext';
 
-export { fenceTextAttachment, opResetReportedContext };
+export { opResetReportedContext };
 
 export type NewConvResult =
   | { atCap: true }

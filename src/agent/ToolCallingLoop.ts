@@ -41,7 +41,6 @@ import {
 export {
   CONTEXT_INPUT_EXHAUSTED_MESSAGE,
   CONTEXT_EXHAUSTED_MESSAGE,
-  isContextExhaustionReason,
   isTurnCutOffError,
   ROUND_CAP_INCOMPLETE_PREFIX,
 } from './truncationRecovery';

@@ -38,7 +38,7 @@ export interface PolicyMigrationOptions {
   now?: Date;
 }
 
-export interface EnginePlanRow {
+interface EnginePlanRow {
   name: string;
   /** The exec fields this engine carries, in written order. */
   fields: string[];

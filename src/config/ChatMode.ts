@@ -19,7 +19,7 @@ import type { ForgeConfig } from './types';
 
 export type ChatModeChoice = 'solo' | 'multi';
 
-export interface ChatModeState {
+interface ChatModeState {
   modelName: string;
   kind: 'strata' | 'llama';
   mode: ChatModeChoice;

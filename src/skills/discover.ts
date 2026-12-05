@@ -36,7 +36,7 @@ export interface SkillEntry {
   shadowNote?: string;
 }
 
-export interface SkillSkip {
+interface SkillSkip {
   /** The folder name as found, which is what the owner can go and look at. */
   name: string;
   root: SkillRootKind;

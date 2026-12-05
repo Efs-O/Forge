@@ -22,7 +22,7 @@ import {
   type BridgePairing,
 } from './agentBridgeProtocol';
 
-export const AGENT_BRIDGE_ROUTES = ['GET /who', 'POST /send'] as const;
+const AGENT_BRIDGE_ROUTES = ['GET /who', 'POST /send'] as const;
 export function bridgeDynamicRoute(method: string, path: string): boolean {
   const match = /^\/(verdict|ack)\/([^/]+)$/u.exec(path);
   return (

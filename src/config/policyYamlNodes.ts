@@ -32,7 +32,7 @@ export function findPair(map: YAML.YAMLMap, key: string): YAML.Pair<unknown, unk
   return undefined;
 }
 
-export function keyName(node: unknown): string | undefined {
+function keyName(node: unknown): string | undefined {
   if (YAML.isScalar(node)) {
     const value = node.value;
     return typeof value === 'string' ? value : value === undefined ? undefined : String(value);

@@ -134,7 +134,7 @@ function validDisplayQuestionRecords(chatId: string, values: unknown[]) {
 // unknown keys would accept the arbitrary blob the advertised
 // `additionalProperties: false` promises to refuse, and the model would never
 // learn its call was wrong.
-export const planItemSchema = z
+const planItemSchema = z
   .object({
     text: z.string().min(1).max(PLAN_ITEM_MAX_CHARS),
     status: z.preprocess(canonicalPlanStatus, z.enum(PLAN_STATUSES)),

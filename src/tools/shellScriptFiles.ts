@@ -13,7 +13,7 @@ const SCRIPT_EXTENSION = /\.(?:ps1|sh|bash|bat|cmd)$/iu;
 // Keep script-file execution within the same confirmation policy. Three
 // were one script rerun because its log sat in C:\Windows\Temp, which the
 // unelevated shell cannot read; most others were one admin step per prompt.
-export const ELEVATION_RESULT_NOTE =
+const ELEVATION_RESULT_NOTE =
   'This started an elevated process; Windows asked the owner to confirm it, and only the owner at the PC can. ' +
   'Before starting another elevated process, tell the owner why, and: put every remaining admin step (drivers, services, HKLM, Program Files) in one script, so one prompt covers them; ' +
   'have it write its log where this shell can read it (the workspace or C:\\Users\\Public, never C:\\Windows\\Temp) and read that log before running anything again; ' +
@@ -30,13 +30,13 @@ export interface ScriptReadOptions {
   readScript?: (absPath: string) => string | { error: string };
 }
 
-export interface ScriptCommand {
+interface ScriptCommand {
   command: string;
   shell: ShellKind;
   path: string;
 }
 
-export interface ScriptCommandsResult {
+interface ScriptCommandsResult {
   scripts: ScriptCommand[];
   error?: string;
 }
@@ -218,7 +218,7 @@ function launchedPaths(
 }
 
 /** Reads script files named as executable command tokens; it never follows interpreters such as Python or Node. */
-export function scriptCommandsFor(
+function scriptCommandsFor(
   command: string,
   shell: ShellKind,
   options: ScriptReadOptions,

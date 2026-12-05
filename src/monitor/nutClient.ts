@@ -13,7 +13,7 @@ const KEYS = new Set([
   'output.voltage',
 ]);
 
-export function splitNutSpec(spec: string): { name: string; host: string; port: number } {
+function splitNutSpec(spec: string): { name: string; host: string; port: number } {
   const match = /^([^@\s]+)@(?:\[([^\]]+)\]|([^:\s]+))(?::(\d+))?$/.exec(spec);
   if (!match) throw new Error(`Invalid NUT UPS spec: ${spec}`);
   const port = match[4] ? Number(match[4]) : 3493;

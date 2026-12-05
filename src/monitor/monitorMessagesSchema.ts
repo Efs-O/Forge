@@ -15,6 +15,12 @@ export const monitorPanelToHostSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('monitorClear') }),
 ]) satisfies z.ZodType<MonitorPanelToHost>;
 
+/**
+ * Compile-time assertion, not a value anyone reads: assigning `true` fails to
+ * type-check the moment the schema stops matching the hand-written type.
+ *
+ * @public knip: kept exported so `noUnusedLocals` does not delete the check.
+ */
 export const monitorPanelToHostMatchesSchema: UnionMatchesSchema<
   MonitorPanelToHost,
   z.infer<typeof monitorPanelToHostSchema>

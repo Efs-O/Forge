@@ -12,7 +12,7 @@ import { abortableSleep } from '../util/abortableSleep';
 /** How long a deferred config reload waits before asking again whether the remote
  *  turns it is waiting on have ended. Long enough to be cheap to poll, short
  *  enough that the transports come back well under a second after the turn does. */
-export const REMOTE_RELOAD_DEFER_POLL_MS = 500;
+const REMOTE_RELOAD_DEFER_POLL_MS = 500;
 
 /** The chats this window's phone transports serve that the host is still working
  *  on: a turn streaming, or a request chain between rounds.

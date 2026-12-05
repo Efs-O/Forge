@@ -12,8 +12,8 @@ import { parseJsonValue } from '../tools/jsonInput';
 
 export const BRIDGE_PAIRING_WARNING =
   "Pairing lets the other machine start native Forge work under this machine's tool policy. If allow_unrestricted_cli is enabled, it can also start unrestricted Codex tasks; Forge approval cards do not gate those tasks.";
-export const BRIDGE_PAIR_COMMAND = 'forge.pairAgentBridge';
-export const BRIDGE_UNPAIR_COMMAND = 'forge.unpairAgentBridge';
+const BRIDGE_PAIR_COMMAND = 'forge.pairAgentBridge';
+const BRIDGE_UNPAIR_COMMAND = 'forge.unpairAgentBridge';
 type Secrets = Pick<vscode.SecretStorage, 'get' | 'store' | 'delete' | 'onDidChange'>;
 
 /** Cache invalidation fences operations BEFORE asynchronous SecretStorage reads. */

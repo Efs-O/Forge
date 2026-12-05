@@ -117,7 +117,7 @@ export function numberedBlock(
  *  the lookup a model pays a re-read for when its target moved: the text is usually still in the
  *  file, just under a different line number. Every copy is reported, because naming one copy of
  *  common text as "the" place sends the model to the wrong lines. */
-export function findBlockLocations(
+function findBlockLocations(
   lines: readonly string[],
   block: readonly string[],
 ): Array<[number, number]> {

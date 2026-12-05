@@ -55,7 +55,7 @@ function firstNamedIssue(issues: z.ZodIssue[]): z.ZodIssue | undefined {
  * the schema found the problem, `(root)` when it had no key to name (the whole
  * message was wrong).
  */
-export function malformedWebviewMessageLine(
+function malformedWebviewMessageLine(
   panel: WebviewPanelName,
   raw: unknown,
   error: z.ZodError,

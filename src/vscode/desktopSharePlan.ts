@@ -14,8 +14,8 @@ import type { ForgeConfig } from '../config/types';
 
 /** The two ports Forge shares, and the two it never touches. Declared together
  *  so the "never names" rule has a place to say what it means. */
-export const DEFAULT_STARTER_PORT = 8798;
-export const DEFAULT_RELAY_PORT = 8797;
+const DEFAULT_STARTER_PORT = 8798;
+const DEFAULT_RELAY_PORT = 8797;
 /** Forge's own control API and the Ollama daemon: never shared, never named. */
 const PORTS_NEVER_SHARED = [8799, 11434];
 

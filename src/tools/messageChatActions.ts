@@ -24,18 +24,11 @@ export interface ViewContext extends MessageChatActionContext {
 export type {
   MessageChatActionContext,
   MessageChatActionSidebar,
-  MessageChatDeliveryResult,
   MessageChatWindow,
 } from './messageChatShared';
 export {
-  awaitMessageChatDelivery,
-  clearUnclaimedSend,
   emitPromptActivity,
-  markUnclaimedSend,
-  messageChatSendLimit,
   pruneMessageChatWindow,
-  unclaimedSendRefusal,
-  MESSAGE_CHAT_DELIVERY_CONFIRM_MS,
   MESSAGE_CHAT_NEW_CHATS_PER_HOUR_DEFAULT,
 } from './messageChatShared';
 

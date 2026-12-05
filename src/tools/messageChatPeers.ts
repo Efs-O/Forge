@@ -397,7 +397,7 @@ export async function postPeerMessage(
  *  failed read, not thrown at the caller as an unhandled error mid-turn. This is
  *  also the schema `peerRequest` validates the body against, so the wire type
  *  below has one source. */
-export const PeerViewReportSchema = z.object({
+const PeerViewReportSchema = z.object({
   windowId: z.string().default(''),
   // Same as the chat list above: a window with no folder open reports an empty
   // workspace, and `view` must still read its transcript (BUG-26).

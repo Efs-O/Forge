@@ -24,23 +24,10 @@ import type { ExitKind } from '../sidebar/approval/untrustedExitPolicy';
 /** The rule grammar, re-exported so `chatApprovalRules.ts`, phase 4's policy
  *  loader and the tests all read the key rules through this one module. */
 export {
-  APPROVAL_KEY_PREFIXES,
-  DELEGATE_KEY,
   NET_KEY,
   NET_PROG_KEY,
-  RDELETE_KEY,
-  SECRET_NET_KEY,
-  SECRET_KEY,
-  TOOL_KEY,
-  WRITE_KEY,
-  commonFolderOf,
-  holdsProtectedFolder,
   keyPathOf,
-  pathInsideFolder,
-  pathStrictlyInsideFolder,
-  protectedFolders,
   ruleCovers,
-  sanctionedRootFor,
   validateRuleKey,
   type ApprovalKeyContext,
   type ApprovalRequirement,

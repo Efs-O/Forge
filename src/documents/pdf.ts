@@ -1,5 +1,5 @@
 import { logDetachedRejection } from '../util/detachedPromise';
-export interface ExtractedPdfPage {
+interface ExtractedPdfPage {
   page: number;
   text: string;
 }

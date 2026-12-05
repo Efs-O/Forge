@@ -2,7 +2,7 @@
 
 import type { CoordSpace } from './coordinateTransform';
 
-export interface DesktopRect {
+interface DesktopRect {
   x: number;
   y: number;
   width: number;

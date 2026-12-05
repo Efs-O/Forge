@@ -66,7 +66,7 @@ export type ChatRuleDecision =
  *  refused it — reported to the owner, because the call ran either way and a rule
  *  that did not land means the next identical call asks again.
  */
-export interface ChatRuleAllowFailure {
+interface ChatRuleAllowFailure {
   key: string;
   reason: string;
 }

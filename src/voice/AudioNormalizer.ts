@@ -29,7 +29,7 @@ export interface NormalizeOptions {
  * corrupt file) must not hold the voice turn forever. Decoding the 300-second
  * input cap takes a few seconds, so a minute is far past any honest run.
  */
-export const FFMPEG_TIMEOUT_MS = 60_000;
+const FFMPEG_TIMEOUT_MS = 60_000;
 
 /**
  * Decodes and resamples `source` into a WAV owned by the same operation.

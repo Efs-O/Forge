@@ -9,7 +9,7 @@ import { createHash } from 'crypto';
 export const TIP_ENTRY = /^\s*\d+\.\s+\S/;
 
 /** The review mark, a whole line of its own. */
-export const REVIEWED_MARK_LINE = /^<!-- tips reviewed:([0-9a-f ]*)-->[ \t]*$/m;
+const REVIEWED_MARK_LINE = /^<!-- tips reviewed:([0-9a-f ]*)-->[ \t]*$/m;
 
 /**
  * The key that identifies an entry. The number is STRIPPED: entries are numbered

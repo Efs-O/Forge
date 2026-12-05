@@ -20,7 +20,7 @@ const InboundBaseSchema = z.object({
   chatTitle: z.string().trim().max(256).optional(),
 });
 
-export const RemoteInboundAttachmentSchema = z.object({
+const RemoteInboundAttachmentSchema = z.object({
   name: z.string().min(1).max(255),
   mediaType: z.string().min(1).max(128),
   /** Base64 for binary input, UTF-8 for text. Never persisted in remote state. */

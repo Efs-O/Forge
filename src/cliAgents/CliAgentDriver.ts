@@ -13,7 +13,7 @@ const DEFAULT_TIMEOUT_MS = 10 * 60 * 1000;
 /** Characters of CLI stderr a failed run keeps and reports. The single cap for
  *  every CLI-agent path — this driver and both warm chat sessions — so a
  *  verbose CLI cannot grow the retained tail without bound. */
-export const STDERR_TAIL_CHARS = 4000;
+const STDERR_TAIL_CHARS = 4000;
 
 /** Drains a child's stderr into a bounded tail.
  *  A pipe nobody reads fills the OS buffer and stalls the writer, so every

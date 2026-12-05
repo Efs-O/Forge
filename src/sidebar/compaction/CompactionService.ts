@@ -56,8 +56,6 @@ export const RESUME_PROMPT = 'Continue the active task from the compacted contex
 /** Consecutive auto-resumes allowed without an intervening user prompt. */
 export const MAX_CONSECUTIVE_AUTO_CONTINUES = 2;
 
-export { MIN_WINDOW_CHARS_FOR_FIT_GUARD } from './compactionStage';
-
 /** What the floor-mode retry gave up, for its one notice. */
 function reducedModeNote(shed: readonly string[]): string {
   return ['no recent messages kept verbatim', 'older history condensed', ...shed].join(', ');
@@ -456,8 +454,4 @@ async function compactOnce(
   }
 }
 
-export {
-  RETAINED_TAIL_MAX_CHARS,
-  selectCompactionSplit,
-  type CompactionSplit,
-} from './compactionSplit';
+export { RETAINED_TAIL_MAX_CHARS, selectCompactionSplit } from './compactionSplit';

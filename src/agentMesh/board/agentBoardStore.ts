@@ -14,7 +14,7 @@ import { describeError } from '../../util/describeError';
 
 const log = getLogger();
 
-export type AgentBoardKind = 'start' | 'post' | 'close';
+type AgentBoardKind = 'start' | 'post' | 'close';
 export interface AgentBoardEvent {
   seq: number;
   eventId: string;

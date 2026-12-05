@@ -39,7 +39,7 @@ export interface SharedRuntimeRecord {
 }
 
 /** An owner record as `publish` writes it; the shape a reader must prove. */
-export const SharedRuntimeRecordSchema = z.object({
+const SharedRuntimeRecordSchema = z.object({
   key: z.string(),
   model: z.string(),
   endpoint: z.string(),

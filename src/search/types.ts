@@ -6,7 +6,7 @@ import type { EmbeddingPromptStyle } from './embeddingPrompts';
 export const SEARCH_INDEX_VERSION = 6;
 
 /** The chunk record, as `index.json` stores it. */
-export const searchChunkSchema = z.object({
+const searchChunkSchema = z.object({
   id: z.string(),
   path: z.string(),
   languageId: z.string(),

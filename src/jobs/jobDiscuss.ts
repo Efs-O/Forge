@@ -100,7 +100,7 @@ export async function openDiscussChat(
 }
 
 /** Build the discuss-chat seed (B.6): the job, last 10 run rows, last observation. */
-export function buildDiscussSeed(jobFile: JobFile, runs: RunRow[]): string {
+function buildDiscussSeed(jobFile: JobFile, runs: RunRow[]): string {
   const { job, state } = jobFile;
   const recent = runs.slice(-10);
   const runLines = recent.length

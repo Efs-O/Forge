@@ -203,6 +203,12 @@ export const webviewToHostSchema = z.union([
  * a `WebviewToHost` member with no schema is not assignable to what the schema
  * infers, so `true` no longer fits the type.
  */
+/**
+ * Compile-time assertion, not a value anyone reads: assigning `true` fails to
+ * type-check the moment the schema stops matching the hand-written type.
+ *
+ * @public knip: kept exported so `noUnusedLocals` does not delete the check.
+ */
 export const webviewToHostMatchesSchema: UnionMatchesSchema<
   WebviewToHost,
   z.infer<typeof webviewToHostSchema>

@@ -5,7 +5,7 @@ import { resolveWorkspaceUri } from '../util/WorkspacePaths';
 import { withDiagnosticsReady } from './codeActionTools';
 
 /** Severity as a word, the way a model reads it in a result. */
-export function severityLabel(s: vscode.DiagnosticSeverity): string {
+function severityLabel(s: vscode.DiagnosticSeverity): string {
   switch (s) {
     case vscode.DiagnosticSeverity.Error:
       return 'error';

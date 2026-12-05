@@ -8,7 +8,7 @@ import * as path from 'path';
  * disk and writability is verified by opening the file. Kept VS Code-free.
  */
 
-export type PolicyLockState = 'absent' | 'locked' | 'unlocked';
+type PolicyLockState = 'absent' | 'locked' | 'unlocked';
 
 export interface PolicyLockReport {
   policyPath: string;

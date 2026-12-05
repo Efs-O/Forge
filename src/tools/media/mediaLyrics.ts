@@ -37,11 +37,7 @@ export function replicateSourceNote(engine: MusicCaptionEngine): string {
 }
 
 /** Trim to an engine's ceiling and keep what was cut, so the result can say so. */
-export function trimTo(
-  text: string,
-  limit: number,
-  what: string,
-): { text: string; report?: string } {
+function trimTo(text: string, limit: number, what: string): { text: string; report?: string } {
   if (text.length <= limit) return { text };
   const cut = text.slice(limit);
   return {

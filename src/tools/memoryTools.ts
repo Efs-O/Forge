@@ -5,7 +5,7 @@ import { memoryStoreFor, renderMemoryLine } from '../memory/memoryStore';
 const KEY_PREFIX = 'forge.memory.';
 const KEYS_INDEX = 'forge.memory.__keys__';
 const DESCRIPTIONS_INDEX = 'forge.memory.__descriptions__';
-export const MEMORY_INDEX_MAX_LINES = 60;
+const MEMORY_INDEX_MAX_LINES = 60;
 
 function memoryKey(args: Record<string, unknown>, creating = false): string {
   const key = args['key'];

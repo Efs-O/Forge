@@ -83,7 +83,7 @@ export const LlamaServerConfigSchema = z.object({
 });
 
 /** Opt-in machine-wide reuse for compatible direct llama.cpp servers. */
-export const SharedRuntimeSchema = z.object({ enabled: z.boolean() }).optional();
+const SharedRuntimeSchema = z.object({ enabled: z.boolean() }).optional();
 
 /**
  * `brave` remains in the enum so the refine can name the removed provider and
@@ -114,7 +114,7 @@ export const SearchConfigSchema = z
   });
 
 /** `embeddings:` — the local embedding server the code search index uses. */
-export const EmbeddingsConfigSchema = z
+const EmbeddingsConfigSchema = z
   .object({
     enabled: z.boolean().optional(),
     model_path: z.string().min(1).optional(),

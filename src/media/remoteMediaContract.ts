@@ -39,7 +39,7 @@ const FileName = z
   .max(200)
   .regex(/^[^\\/:*?"<>|]+$/u, 'a bare file name, no folders');
 
-export const RemoteMediaInputSchema = z
+const RemoteMediaInputSchema = z
   .object({ arg: z.string().min(1).max(64), name: FileName, base64: z.string().min(1) })
   .strict();
 
@@ -58,7 +58,7 @@ export const RemoteMediaJobAcceptedSchema = z.object({ id: JobId }).strict();
 
 export const REMOTE_MEDIA_JOB_STATES = ['queued', 'running', 'done', 'failed'] as const;
 
-export const RemoteMediaFileSchema = z
+const RemoteMediaFileSchema = z
   .object({
     name: FileName,
     bytes: z.number().int().nonnegative(),

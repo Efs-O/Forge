@@ -38,7 +38,7 @@ interface PendingTelegramAlbum {
 }
 
 /** Buffers adjacent Telegram album photos without owning polling or I/O. */
-export class TelegramAlbumBuffer {
+class TelegramAlbumBuffer {
   private pending: PendingTelegramAlbum | undefined;
 
   get hasPending(): boolean {

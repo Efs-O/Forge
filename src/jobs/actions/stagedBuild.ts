@@ -12,7 +12,7 @@ import { describeError } from '../../util/describeError';
 /** Persist staged build, prior binary, and expiry time under the jobs root.
  * `switch_pending` is the only switch trigger; prepare waits for approval, apply sets it immediately.
  */
-export const stagedBuildSchema = z.object({
+const stagedBuildSchema = z.object({
   job_id: z.string(),
   /** The build tag, e.g. `b10991`. */
   tag: z.string(),

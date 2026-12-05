@@ -19,7 +19,6 @@ const postSchema = z
 const readSchema = z
   .object({ thread: z.string().optional(), since_seq: z.number().int().nonnegative().optional() })
   .strict();
-export const AGENT_BOARD_TOOLS = ['board_post', 'board_read'] as const;
 export interface AgentBoardToolOptions {
   getStore: () => Promise<AgentBoardStore>;
   getConfig?: () => ForgeConfig;

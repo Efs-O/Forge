@@ -34,7 +34,7 @@ export type NoteGitClassification =
   | { gitFailed: string };
 
 /** Is this classification the "git could not tell us" answer? */
-export function isGitFailed(classification: NoteGitClassification): classification is {
+function isGitFailed(classification: NoteGitClassification): classification is {
   gitFailed: string;
 } {
   return typeof classification === 'object';
@@ -150,7 +150,7 @@ export function classifyNoteTarget(root: string, name: string): NoteGitClassific
 /** Use `git --git-path info/exclude` so linked worktrees ignore notes in their own checkout.
  * Use `git --show-prefix` for repository-relative patterns; Node path spellings can differ on Windows.
  */
-export function excludeTarget(root: string, name: string): NoteExcludeTarget {
+function excludeTarget(root: string, name: string): NoteExcludeTarget {
   const prefix = gitOutput(root, ['rev-parse', '--show-prefix']);
   const infoExclude = gitOutput(root, ['rev-parse', '--git-path', 'info/exclude']);
   return { file: path.resolve(root, infoExclude), line: `/${prefix}${name}` };

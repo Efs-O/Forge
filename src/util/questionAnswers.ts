@@ -20,7 +20,7 @@ export interface QuestionSpec {
   options: QuestionOption[];
 }
 
-export interface QuestionOptionObjectInput {
+interface QuestionOptionObjectInput {
   label: string;
   description?: string | undefined;
   exclusive?: boolean | undefined;
@@ -29,7 +29,7 @@ export interface QuestionOptionObjectInput {
 
 export type QuestionOptionInput = string | QuestionOptionObjectInput;
 
-export interface QuestionSpecInput {
+interface QuestionSpecInput {
   prompt: string;
   header?: string | undefined;
   multiSelect?: boolean | undefined;

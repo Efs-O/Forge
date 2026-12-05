@@ -23,7 +23,7 @@ const log = getLogger();
 /** The poll cadence the plan fixes: 2 s for the first minute, 5 s after. A job
  *  that is still running at a minute is a video or a music render, and the
  *  laptop stops asking twice a second about one. */
-export const REMOTE_MEDIA_POLL = Object.freeze({
+const REMOTE_MEDIA_POLL = Object.freeze({
   fastMs: 2_000,
   slowMs: 5_000,
   /** How long the fast cadence runs before it slows down. */
@@ -197,7 +197,7 @@ export async function submitJob(
 }
 
 /** One `GET /v1/media/job?id=` read. */
-export async function jobStatus(
+async function jobStatus(
   fetchImpl: typeof fetch,
   origin: string,
   id: string,

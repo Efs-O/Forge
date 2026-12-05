@@ -12,7 +12,7 @@ type TextEvent = Extract<RemoteInboundEvent, { kind: 'text' }>;
 type SelectionEvent = Extract<RemoteInboundEvent, { kind: 'selection' }>;
 
 /** The subcommand words `/workspace` answers before it treats its argument as a workspace. */
-export const WORKSPACE_WINDOWS_SUBCOMMANDS = ['windows', 'cap', 'close'] as const;
+const WORKSPACE_WINDOWS_SUBCOMMANDS = ['windows', 'cap', 'close'] as const;
 
 /** What the list, the cap and the close request need — a narrow slice of the command context. */
 export interface WorkspaceWindowsContext {
@@ -21,12 +21,6 @@ export interface WorkspaceWindowsContext {
   signal: AbortSignal;
   /** Built once per window in `remoteRuntimeSetup.ts`; absent means this window has no window files. */
   windowSurface?: RemoteWindowSurface | undefined;
-}
-
-/** The same, for a tap on one of the list's `✕` buttons. */
-export interface WorkspaceWindowsTapContext extends WorkspaceWindowsContext {
-  /** The row the phone tapped, already resolved from the selection the tap carried. */
-  windowId: string;
 }
 
 /**
@@ -65,7 +59,7 @@ export async function handleWorkspaceWindowsSubcommand(
   return closeWindowByNumber(second, event, context, context.windowSurface);
 }
 
-export function isWorkspaceWindowsSubcommand(word: string): boolean {
+function isWorkspaceWindowsSubcommand(word: string): boolean {
   return (WORKSPACE_WINDOWS_SUBCOMMANDS as readonly string[]).includes(word);
 }
 

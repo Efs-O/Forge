@@ -19,7 +19,7 @@ export interface ControlServerRecord {
 
 /** The discovery record a reader must prove before trusting it. Not `.strict()`:
  *  a record written by a newer Forge stays readable to an older reader. */
-export const ControlServerRecordSchema = z.object({
+const ControlServerRecordSchema = z.object({
   url: z.string(),
   pid: z.number().int(),
   startedAt: z.string(),

@@ -37,11 +37,8 @@ export type ProbeOutcome =
 /** The two process names a VS Code window can belong to. */
 export const VSCODE_IMAGE_NAMES = ['Code', 'Code - Insiders'] as const;
 
-/** A window class is not a VS Code window unless it is this one, Electron's. */
-export const VSCODE_WINDOW_CLASS = 'Chrome_WidgetWin_1';
-
 /** PowerShell cold-starts and compiles `Add-Type` in well under this; a probe that needs longer has hung. */
-export const WINDOWS_PROBE_TIMEOUT_MS = 8_000;
+const WINDOWS_PROBE_TIMEOUT_MS = 8_000;
 
 /**
  * The script. It prints one JSON object per matching window, so a fake can

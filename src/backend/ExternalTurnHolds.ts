@@ -22,7 +22,7 @@ export interface ExternalTurnHold {
 /** A hold record as `writeExternalHold` writes it; the schema a reader must
  *  prove before acting on it. A record that fails it is reclaimed below, which
  *  is what an unreadable record has always meant here. */
-export const ExternalTurnHoldSchema = z.object({
+const ExternalTurnHoldSchema = z.object({
   id: z.string(),
   model: z.string(),
   pid: z.number().int().positive(),

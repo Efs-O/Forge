@@ -72,7 +72,7 @@ export function runningBackgroundExecutionsNotice(
   ].join('\n');
 }
 
-export interface SidebarPromptRoute {
+interface SidebarPromptRoute {
   ownerAuthored?: boolean;
   conversationId?: string;
   createdAt?: number;
@@ -85,7 +85,7 @@ export interface SidebarPromptRoute {
 /** One tell to hold for a chat that is busy: its text, the chip it replaces,
  *  and who authored it. The router seam takes an object; the inbox behind it
  *  keeps its own positional `add`. */
-export interface AddTellRequest {
+interface AddTellRequest {
   conversationId: string;
   text: string;
   internal?: boolean;
@@ -99,7 +99,7 @@ export type AddTell = (request: AddTellRequest) => void;
 
 /** One prompt to start in a conversation, however it arrived: a webview send, a
  *  steering message, another chat's `message_chat`, or a background notice. */
-export interface SendPromptRequest {
+interface SendPromptRequest {
   text: string;
   attachments?: AttachmentData[] | undefined;
   conversationId?: string | undefined;

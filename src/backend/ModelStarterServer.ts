@@ -55,8 +55,6 @@ const EnsureSchema = z
 const ReleaseSchema = z.object({ client: ClientSchema }).strict();
 const UnloadSchema = EnsureSchema;
 
-export { hostAllowed, isJsonContentType, originRefused } from './TailnetListener';
-
 /** What `extension.ts` gets back: the three things the desktop needs to know
  *  about the starter, and the disposal it pushes into `context.subscriptions`. */
 export interface ModelStarterWiring {

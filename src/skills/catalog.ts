@@ -10,7 +10,7 @@ import type { TemplateContext, TemplateEngine } from '../llm/TemplateEngine';
 export const SKILL_CATALOG_CHAR_CAP = 4_000;
 
 /** The line per skill, in the shape the plan and the tests describe. */
-export function describeSkill(entry: SkillEntry): string {
+function describeSkill(entry: SkillEntry): string {
   const label = SKILL_ROOT_LABELS[entry.root];
   const shadow = entry.shadowNote ? ` (${entry.shadowNote})` : '';
   return `- [${label}] ${entry.name} — ${entry.description}${shadow}`;

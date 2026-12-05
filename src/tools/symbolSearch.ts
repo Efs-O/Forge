@@ -63,7 +63,7 @@ export async function describePosition(
 }
 
 /** Search with grep_search's ripgrep executable and ignore policy. */
-export async function searchSymbolFiles(name: string): Promise<string[]> {
+async function searchSymbolFiles(name: string): Promise<string[]> {
   const root = defaultWorkspaceRoot();
   if (!root) return [];
   const resolution = resolveRipgrep(vscode.env.appRoot);

@@ -14,8 +14,6 @@ export const RemoteMediaConfigSchema = z
   .strict()
   .optional();
 
-export type RemoteMediaConfig = NonNullable<z.infer<typeof RemoteMediaConfigSchema>>;
-
 /** Cross-block check kept beside the block it reads, the way
  *  `validateCloudRelayConfig` keeps the relay's (`cloudRelaySchema.ts`). */
 export function validateRemoteMediaConfig(config: ForgeConfig, ctx: z.RefinementCtx): void {

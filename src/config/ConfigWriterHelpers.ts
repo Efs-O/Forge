@@ -34,7 +34,7 @@ export function deepEqual(a: unknown, b: unknown): boolean {
 }
 
 /** Get (and lazily create) the top-level `models:` sequence node. */
-export function ensureModelsSeq(doc: YAML.Document): YAML.YAMLSeq {
+function ensureModelsSeq(doc: YAML.Document): YAML.YAMLSeq {
   const existing = doc.get('models', true);
   if (existing && YAML.isSeq(existing)) return existing;
   const seq = doc.createNode([]) as YAML.YAMLSeq;

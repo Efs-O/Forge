@@ -1,11 +1,11 @@
 import type { AgentBoardThread } from './agentBoardStore';
 
-export interface AgentBoardChatOption {
+interface AgentBoardChatOption {
   id: string;
   title: string;
 }
 
-export interface AgentBoardToOption {
+interface AgentBoardToOption {
   id: string;
   label: string;
 }

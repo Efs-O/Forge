@@ -11,8 +11,6 @@ import type { ApprovalAnswerSource, ApprovalDecision, ApprovalOffer } from './ap
  * here so a consumer of the card contract can read the whole contract from one
  * import, the way this file has always re-exported the event types it owns.
  */
-export type { ApprovalAnswerSource, ApprovalDecision, ApprovalOffer } from './approvalMessages';
-
 export interface ToolApprovalRequestEvent {
   id: string;
   toolName: string;

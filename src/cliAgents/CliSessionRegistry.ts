@@ -29,7 +29,7 @@ export interface WarmCliSession {
 export type CliSessionFactory = (options: CliAgentSessionOptions) => WarmCliSession;
 
 export const DEFAULT_MAX_CLI_AGENTS = 4;
-export const DEFAULT_CLI_IDLE_TIMEOUT_MS = 15 * 60 * 1000;
+const DEFAULT_CLI_IDLE_TIMEOUT_MS = 15 * 60 * 1000;
 
 export function cliSessionRegistryFromConfig(
   config: Pick<ForgeConfig, 'max_cli_agents' | 'cli_idle_timeout_ms'>,

@@ -10,7 +10,7 @@ import type { CliAgentName, CliAgentRunStatus } from '../cliAgents/types';
 import { parseJsonValue } from '../tools/jsonInput';
 import type { BenchmarkToolHost } from './toolHost';
 
-export interface QwenUsage {
+interface QwenUsage {
   last?: { prompt_tokens: number; completion_tokens: number; total_tokens: number };
   rounds: number;
   prompt_tokens: number;

@@ -48,7 +48,7 @@ interface MidTurnArrivalListener {
   callback: () => void;
 }
 
-export function isClaimableMidTurn<T extends MidTurnQueueItem>(
+function isClaimableMidTurn<T extends MidTurnQueueItem>(
   item: T,
   conversationId: string,
   targetOf: (options?: InboxMessageOptions) => string,

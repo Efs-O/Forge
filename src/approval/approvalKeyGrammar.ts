@@ -23,7 +23,7 @@ export interface ApprovalKeyContext {
 }
 
 /** The prefixes a rule may use. `cross_chat` is a whole key, not a prefix. */
-export const APPROVAL_KEY_PREFIXES = [
+const APPROVAL_KEY_PREFIXES = [
   'secret-net:',
   'net:',
   'net:prog:',
@@ -207,7 +207,7 @@ function isDriveOrOsRoot(value: string): boolean {
  * owner-only roots, workspace, and Windows system/app folders. Check both containment directions.
  * Shared by rule and requirement validation; ignore Windows-shaped paths on POSIX.
  */
-export function protectedFolders(ctx: ApprovalKeyContext): readonly string[] {
+function protectedFolders(ctx: ApprovalKeyContext): readonly string[] {
   const names = [
     ctx.home,
     `${ctx.home}/${FORGE_DIR}`,

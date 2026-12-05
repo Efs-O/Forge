@@ -1,7 +1,6 @@
 import { TelegramAlbumCoordinator, MAX_TELEGRAM_IMAGES_PER_MESSAGE } from './TelegramAlbumBuffer';
 import { TelegramAcknowledgement, type EphemeralMessageHandler } from './TelegramAcknowledgement';
 import { pollTelegramUpdates, TELEGRAM_CURSOR_KEY } from './TelegramPolling';
-export { MAX_TELEGRAM_IMAGES_PER_MESSAGE } from './TelegramAlbumBuffer';
 export { splitTelegramText } from './TelegramText';
 import { z } from 'zod';
 import { getLogger } from '../util/logger';

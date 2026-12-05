@@ -27,7 +27,7 @@ export type RemoteQuestionStepAction =
   | { type: 'skip' }
   | { type: 'resolved' };
 
-export type RemoteQuestionStepEffect =
+type RemoteQuestionStepEffect =
   | { kind: 'rerender' }
   | { kind: 'sendStep'; step: number }
   | { kind: 'needNote' }
@@ -108,7 +108,7 @@ export function renderRemoteQuestionStepReceipt(
   return `${renderRemoteQuestionStep(state, step)}\n\n✓ Answer: ${answer}`;
 }
 
-export function formatRemoteQuestionStepAnswer(
+function formatRemoteQuestionStepAnswer(
   spec: QuestionSpec,
   picks: readonly number[],
   note: string,

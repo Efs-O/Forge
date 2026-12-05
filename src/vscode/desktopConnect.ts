@@ -265,7 +265,7 @@ function hostLabel(url: string): string {
 }
 
 /** Pick an online Tailscale peer or let the owner enter a custom address. */
-export async function pickDesktop(deps: DesktopConnectDeps): Promise<string | undefined> {
+async function pickDesktop(deps: DesktopConnectDeps): Promise<string | undefined> {
   const run = deps.runTailscale ?? defaultRunTailscale;
   const starterPort = deps.starterPort ?? 8798;
   let peers: TailnetPeer[] = [];

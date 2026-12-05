@@ -42,7 +42,7 @@ export const ProofSchema = z
   })
   .strict();
 export type BridgeProof = z.infer<typeof ProofSchema>;
-export const ThreadSchema = z.object({ parent: ProofSchema, node: ProofSchema }).strict();
+const ThreadSchema = z.object({ parent: ProofSchema, node: ProofSchema }).strict();
 export const BridgeSendSchema = z
   .object({
     v: z.literal(1),

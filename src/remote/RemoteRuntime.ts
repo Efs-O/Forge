@@ -36,17 +36,10 @@ import {
   type WorkspaceSwitchModeChoice,
   type RemoteFileSendResult,
   type RemoteValidationStatus,
-  type RemoteChannelFactory,
-  type RemoteChannelFactoryContext,
   type RemoteStatus,
 } from './types';
 
-export type {
-  RemoteRuntimeOptions,
-  RemoteValidationStatus,
-  RemoteChannelFactory,
-  RemoteChannelFactoryContext,
-};
+export type { RemoteRuntimeOptions, RemoteValidationStatus };
 
 /**
  * Extension-scoped, serially reconfigurable owner of all remote transports.

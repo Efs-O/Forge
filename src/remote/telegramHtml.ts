@@ -42,23 +42,6 @@ export function markupTelegramLines(
   return escapeTelegramHtml(text).split('\n').map(decorate).join('\n');
 }
 
-/**
- * `12. rest` → `<b>12.</b> rest`.
- *
- * Every list Forge sends numbers its entries, and the number is the part the
- * user types back into `/select`, `/model` or `/new` — so it is the part worth
- * making findable when the list is a wall of names and paths.
- */
-export function boldLeadingNumber(line: string): string {
-  const match = /^(\d+\.)(\s.*)$/u.exec(line);
-  return match ? `<b>${match[1]}</b>${match[2]}` : line;
-}
-
-/** `12. rest` → `<b>12. rest</b>`, for entries whose whole line is a title. */
-export function boldNumberedLine(line: string): string {
-  return /^\d+\.\s/u.test(line) ? `<b>${line}</b>` : line;
-}
-
 /** Bolds `Label:` at the head of a line, leaving the value it introduces plain. */
 export function boldLineLabel(line: string, labels: ReadonlySet<string>): string {
   const match = /^([^:]+):(.*)$/u.exec(line);

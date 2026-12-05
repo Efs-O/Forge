@@ -28,11 +28,11 @@ export type DisclosureKind =
   | 'command'
   | 'gap';
 
-export function readFoldChoice(id: string): FoldChoice | undefined {
+function readFoldChoice(id: string): FoldChoice | undefined {
   return foldChoices.get(id);
 }
 
-export function writeFoldChoice(id: string, choice: FoldChoice): void {
+function writeFoldChoice(id: string, choice: FoldChoice): void {
   foldChoices.set(id, choice);
 }
 

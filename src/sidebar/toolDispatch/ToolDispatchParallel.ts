@@ -34,7 +34,7 @@ const PARALLEL_READ_ONLY_TOOLS: ReadonlySet<string> = new Set([
 
 const MAX_PARALLEL_READ_CALLS = 10;
 
-export interface ParallelReadCheck {
+interface ParallelReadCheck {
   eligible: boolean;
   approval?: CachedToolApproval;
 }
@@ -80,7 +80,7 @@ export function parallelReadOnlyToolNames(): readonly string[] {
  * path. Approval callbacks in this allowlist only inspect arguments/config;
  * cards and chat-rule bookkeeping remain in ToolDispatch's serial path.
  */
-export async function checkParallelReadCall(
+async function checkParallelReadCall(
   tc: ToolCall,
   context: ToolDispatchRoundContext,
   toolRegistry: ToolRegistry,
@@ -412,13 +412,13 @@ function canParkForApproval(
   return reg.approval !== undefined || reg.reachesOut !== undefined;
 }
 
-export type ParallelBatchOutcome<T> =
+type ParallelBatchOutcome<T> =
   | { kind: 'completed'; value: T }
   | { kind: 'failed'; error: unknown }
   | { kind: 'not-started' };
 
 /** Runs a consecutive read-only run with at most ten active calls. */
-export async function runParallelReadBatch<T, R>(
+async function runParallelReadBatch<T, R>(
   calls: readonly T[],
   signal: AbortSignal | undefined,
   execute: (call: T, index: number) => Promise<R>,

@@ -34,7 +34,7 @@ const log = getLogger();
  *  all name it. */
 export type { WorkspaceSwitchModeChoice } from './types';
 
-export interface RemoteWorkspaceSwitchDeps {
+interface RemoteWorkspaceSwitchDeps {
   config: ForgeConfig;
   alias: string;
   channel: string;
@@ -53,7 +53,7 @@ export interface RemoteWorkspaceSwitchDeps {
 }
 
 /** Persists the handoff now, then returns the move to run after inbound disposition. */
-export async function prepareRemoteWorkspaceSwitch(
+async function prepareRemoteWorkspaceSwitch(
   deps: RemoteWorkspaceSwitchDeps,
 ): Promise<() => Promise<void>> {
   const aliases = workspaceAliases(deps.config, deps.workspaceRoot);

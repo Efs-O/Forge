@@ -24,7 +24,6 @@ export type WorkspaceSwitchModeChoice = 'replace' | 'new-window';
  * of this file keep naming those types locally.
  */
 export {
-  RemoteInboundAttachmentSchema,
   RemoteInboundEventSchema,
   type RemoteInboundAttachment,
   type RemoteInboundEvent,
@@ -396,11 +395,11 @@ export interface RemoteStatus {
  * (not in RemoteRuntime.ts) so RemoteTransportManager can import it without
  * importing the runtime class back — the dependency must point one way.
  */
-export interface RemoteChannelFactoryContext {
+interface RemoteChannelFactoryContext {
   getCursor: (key: string) => string | undefined;
   setCursor: (key: string, value: string) => Promise<void>;
 }
-export type RemoteChannelFactory = (
+type RemoteChannelFactory = (
   context: RemoteChannelFactoryContext,
 ) => Promise<RemoteChannel> | RemoteChannel;
 

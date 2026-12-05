@@ -27,17 +27,7 @@ import {
   type ResolvedAddress,
   type WebFetchDependencies,
 } from './webFetchSsrf';
-export {
-  MAX_REDIRECT_HOPS,
-  REQUEST_TIMEOUT_MS,
-  USER_AGENT,
-  ToolError,
-  blockedResolvedAddress,
-  defaultPinnedFetch,
-  parseFetchUrl,
-  ssrfCheck,
-} from './webFetchSsrf';
-export type { ResolvedAddress, WebFetchDependencies } from './webFetchSsrf';
+export type { WebFetchDependencies } from './webFetchSsrf';
 interface WebFetchToolDependencies extends WebFetchDependencies {
   exfilTaint?: import('./exfilTaint').ExfilTaintStore;
 }

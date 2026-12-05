@@ -8,9 +8,7 @@ import type { AttachmentData } from './messageBridge';
 // schema and the webview bridge all name it, and only one of them may define it.
 import type { ChatAttachmentRef } from '../llm/types';
 
-export type { ChatAttachmentRef };
-
-export interface ChatAttachmentSaveFailure {
+interface ChatAttachmentSaveFailure {
   name: string;
   error: string;
 }

@@ -19,7 +19,7 @@ export const SHIPPED_TIPS_ALLOWANCE = FULL_TABLE_ALLOWANCE;
 export const PROJECT_TIPS_ALLOWANCE = FULL_TABLE_ALLOWANCE;
 
 /** Space for headings, the duplicate note, and blank lines around both tables. */
-export const TIPS_BLOCK_HEADROOM_CHARS = 1_024;
+const TIPS_BLOCK_HEADROOM_CHARS = 1_024;
 
 /** The ceiling a pinned tips block may hold: the largest block `loadCodingTips`
  *  can produce, with headroom. Anything larger in `session.json` is corruption,

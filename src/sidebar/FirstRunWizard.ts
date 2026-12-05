@@ -69,7 +69,7 @@ function describeCliAgents(found: FoundCliAgents): string {
 
 // ── One pick, every model source ──────────────────────────────────────────────
 
-export type WizardModelPick =
+type WizardModelPick =
   | { kind: 'gguf'; candidate: GgufCandidate }
   | { kind: 'ollama'; tag: string }
   | { kind: 'browse-gguf' }

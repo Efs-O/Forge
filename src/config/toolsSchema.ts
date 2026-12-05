@@ -11,7 +11,7 @@ import { z } from 'zod';
  * convention, not a universal one, so there is no built-in default to fall
  * back on — `elapsed_time_note` uses the same "absent means off" shape.
  */
-export const FileLengthWarningSchema = z
+const FileLengthWarningSchema = z
   .object({
     /** At this line count the write result starts saying so. */
     warn_at: z.number().int().positive(),
@@ -37,7 +37,7 @@ export const FileLengthWarningSchema = z
   });
 
 /** Diagnostics are enabled by default; `settle_ms` is a maximum wait shortened by quiet events. */
-export const EditDiagnosticsSchema = z
+const EditDiagnosticsSchema = z
   .object({
     /** Off restores today's write results exactly: no note, no wait. */
     enabled: z.boolean().optional(),

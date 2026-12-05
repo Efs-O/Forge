@@ -15,11 +15,11 @@ import { userNoteFiles } from './agentUserNote';
 
 /** Refresh marked notes in every registered file, using each file's own workspace facts. */
 
-export const UPDATE_ALL_NOTES_COMMAND = 'forge.agentMesh.updateAllNotes';
+const UPDATE_ALL_NOTES_COMMAND = 'forge.agentMesh.updateAllNotes';
 
 /** What one registry entry ended up doing. `replaced` and `unchanged` are what
  *  the owner expects to see; `skipped` and `error` carry the reason. */
-export type UpdateAllNotesStatus = 'replaced' | 'unchanged' | 'skipped' | 'error';
+type UpdateAllNotesStatus = 'replaced' | 'unchanged' | 'skipped' | 'error';
 
 export interface UpdateAllNotesResult {
   path: string;

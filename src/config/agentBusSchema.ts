@@ -56,9 +56,6 @@ export const AgentBusConfigSchema = z
   })
   .optional();
 
-/** `agent_bus:` block (validated by agentBusSchema.ts). */
-export type AgentBusConfig = NonNullable<z.infer<typeof AgentBusConfigSchema>>;
-
 export const AgentLinksConfigSchema = z.object({
   open_panel: z.enum(['every_ask', 'never']).default('every_ask'),
   panel_live_timeout_ms: z.number().int().positive().default(20_000),

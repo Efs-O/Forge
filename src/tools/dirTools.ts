@@ -27,7 +27,7 @@ import {
  * "no matches" three times in one session for text it plainly held, and the
  * agent fell back to eight blind `read_file` pages. Say so on the miss.
  */
-export function gitignoredNote(
+function gitignoredNote(
   glob: string,
   includeIgnored = false,
   fix = 'pass an exact file or folder path, or set include_ignored: true',

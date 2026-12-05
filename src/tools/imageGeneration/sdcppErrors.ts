@@ -7,7 +7,7 @@ import type { ImageBackendConfig } from '../../config/types';
  * the same failure, and so neither has to import the other.
  */
 
-export const MAX_ERROR_BODY_CHARS = 400;
+const MAX_ERROR_BODY_CHARS = 400;
 
 export function alternativeText(alternatives: readonly string[]): string {
   return alternatives.length ? `backend ${alternatives.join(' or ')}` : 'a cloud image backend';

@@ -9,7 +9,7 @@ function symbolKindLabel(kind: vscode.SymbolKind): string {
 }
 
 /** Format either locations or the location links returned by VS Code providers. */
-export function locationToString(loc: vscode.Location | vscode.LocationLink): string {
+function locationToString(loc: vscode.Location | vscode.LocationLink): string {
   const link = loc as vscode.LocationLink;
   const plain = loc as vscode.Location;
   const uri = link.targetUri ?? plain.uri;

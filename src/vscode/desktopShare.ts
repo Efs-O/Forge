@@ -92,7 +92,7 @@ export function registerDesktopShareCommands(
 /** The whole run of either command. Returns the message to show, and never
  *  throws: a palette command that rejects tells the owner nothing, so every
  *  failure comes back as text with the reason and the fix. */
-export async function runCommand(
+async function runCommand(
   deps: DesktopShareDeps,
   signal: AbortSignal,
   which: 'share' | 'stop',

@@ -7,14 +7,14 @@ const log = getLogger();
 
 export type RequestOutcome = 'ok' | 'error' | 'aborted' | 'truncated';
 
-export interface RequestClientMetrics {
+interface RequestClientMetrics {
   ttfb_ms?: number;
   first_token_ms?: number;
   total_ms: number;
   chunks: number;
 }
 
-export interface OllamaDurationsNs {
+interface OllamaDurationsNs {
   load_duration?: unknown;
   prompt_eval_duration?: unknown;
   eval_duration?: unknown;
@@ -226,7 +226,7 @@ export function requestStatsRow(
   return row;
 }
 
-export function requestOutcome(
+function requestOutcome(
   finishReason: string | null | undefined,
   error?: unknown,
   aborted = false,
@@ -247,7 +247,7 @@ export function requestOutcome(
 }
 
 /** Drop query strings and origins before any endpoint is written to disk. */
-export function endpointPath(url: string): string {
+function endpointPath(url: string): string {
   const match = /^(?:[a-z][a-z0-9+.-]*:\/\/[^/?#]*)?([^?#]*)/iu.exec(url);
   const path = match?.[1] ?? '';
   return path.startsWith('/') ? path : `/${path}`;

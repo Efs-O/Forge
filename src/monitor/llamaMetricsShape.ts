@@ -30,7 +30,7 @@ const MIB = 1048576;
 type Numeric = number | null;
 
 /** One card's readings in a history sample, in Strata's per-card key names. */
-export interface HistoryGpuSample {
+interface HistoryGpuSample {
   index: number;
   util?: Numeric | undefined;
   mem_used?: Numeric | undefined;
@@ -41,7 +41,7 @@ export interface HistoryGpuSample {
 
 /** One poll's readings, in Strata's history series names. A key left `undefined` never
  *  opens a series; a key set to `null` records a gap. */
-export interface HistorySample {
+interface HistorySample {
   gpu_util?: Numeric | undefined;
   gpu_mem_used?: Numeric | undefined;
   gpu_temp?: Numeric | undefined;

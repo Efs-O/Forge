@@ -21,7 +21,6 @@ import type { MidTurnTellDrain } from '../agent/MidTurnTellDrain';
 import type { MidTurnDrainResult } from '../agent/MidTurnInbox';
 import type { BusTurnEnd } from '../agentMesh/bus/agentInbox';
 import { busMessageActivityText, busTarget, submitBusMessage } from './agentBusSubmission';
-export { submitBusMessage } from './agentBusSubmission';
 import { BusTurnWatch } from '../agentMesh/bus/busTurnWatch';
 import type { RemoteRuntime } from '../remote/RemoteRuntime';
 import { PendingAgentReplies } from '../agentMesh/links/pendingAgentReplies';

@@ -10,7 +10,7 @@ import type { ForgeConfig } from './types';
 /** Top-level config fields whose values name a model. */
 export const MODEL_REF_FIELDS = Object.freeze(['active_model', 'aliases', 'cloud_relay', 'jobs']);
 
-export type ModelRefKind = 'cloud_relay_model' | 'alias' | 'active_model' | 'jobs_default_model';
+type ModelRefKind = 'cloud_relay_model' | 'alias' | 'active_model' | 'jobs_default_model';
 
 /** One place in config.yaml that names a model. */
 export interface ModelReference {

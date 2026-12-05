@@ -7,7 +7,7 @@ import {
   type ToolApprovalResolvedEvent,
   type ToolApprovalSink,
 } from './toolApprovalEvents';
-import type { ApprovalAnswerSource, ApprovalDecision, ApprovalOffer } from './approvalMessages';
+import type { ApprovalAnswerSource, ApprovalDecision } from './approvalMessages';
 import type { ChatRuleApproval } from './chatRuleApproval';
 import type { AlwaysApprovalWriteResult } from '../../approval/approvalPolicyRules';
 import { applyAlwaysProjectApproval } from './approvalProjectWriter';
@@ -40,7 +40,7 @@ export {
   type ToolApprovalResolvedEvent,
   type ToolApprovalSink,
 };
-export type { ApprovalAnswerSource, ApprovalDecision, ApprovalOffer };
+export type { ApprovalAnswerSource, ApprovalDecision };
 
 interface PendingApproval extends ToolApprovalRequestEvent {
   /** The card's identity and text come from the event type it extends: this adds

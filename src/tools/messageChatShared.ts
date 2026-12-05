@@ -21,7 +21,7 @@ import type { ChatMessageMirrorStatus } from '../chat/chatMessageText';
 import { clipMirroredPrompt } from '../chat/mirroredPrompt';
 import type { ChatRef } from './chatMessageResolver';
 
-export const HOUR_MS = 60 * 60 * 1000;
+const HOUR_MS = 60 * 60 * 1000;
 /** The send/wake/new-chat counters count a 30-minute window, not
  *  an hour; `HOUR_MS` stays for the steer cadence, which keeps its hour. */
 export const MESSAGE_CHAT_WINDOW_MS = 30 * 60 * 1000;
@@ -54,7 +54,7 @@ export type MessageChatDeliveryResult =
  *  answer was lost after the bytes left cannot be told apart from one that
  *  queued the message and then died, so the caller keeps its counters and its
  *  cooldown and tells the sender not to resend. */
-export interface UncertainDelivery {
+interface UncertainDelivery {
   kind: 'refused';
   error: string;
   uncertain: true;

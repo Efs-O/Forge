@@ -9,12 +9,6 @@ import {
 } from '../agentMesh/bridge/agentBridgeProtocol';
 import { BridgeMachineSchema } from '../config/agentBridgeSchema';
 
-export const AGENT_PEER_ROUTES = [
-  'GET /agent/peer/who',
-  'POST /agent/peer/send',
-  'GET /agent/peer/verdict',
-  'POST /agent/peer/ack',
-] as const;
 export interface AgentPeerRouteDeps {
   assertOwner(): void;
   /** Derive this from authenticated local sender/chat context, NEVER request JSON. */

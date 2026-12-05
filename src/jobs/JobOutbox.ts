@@ -15,7 +15,7 @@ import { z } from 'zod';
 const log = getLogger();
 
 /** One pending notification for a job. At most one file per job id. */
-export const outboxItemSchema = z.object({
+const outboxItemSchema = z.object({
   /** The job id (also the file name). */
   job_id: z.string(),
   /** The job's display name, used by the stale-count message. */

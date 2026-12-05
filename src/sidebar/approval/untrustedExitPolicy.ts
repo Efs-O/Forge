@@ -21,7 +21,7 @@ const FLAG_LABELS = {
   secret: 'a secret file',
 } as const;
 
-export type FlaggedBy = 'content' | 'secret';
+type FlaggedBy = 'content' | 'secret';
 
 export interface UntrustedExitInput {
   toolName: string;
@@ -75,10 +75,10 @@ export const FLAGGED_EXIT_CARD_SENTENCE =
   ' Approve it, or the agent will report the step as not done.';
 
 /** Card-only instruction appended to the flagged-exit alternative. */
-export const FLAGGED_EXIT_CARD_CLAUSE = '; the owner approves this card when they return.';
+const FLAGGED_EXIT_CARD_CLAUSE = '; the owner approves this card when they return.';
 
 /** The way forward a flagged exit names, in the agent's own words. */
-export const FLAGGED_EXIT_ALTERNATIVE =
+const FLAGGED_EXIT_ALTERNATIVE =
   'Ask the owner in your final reply, or do the step with a tool that does not ' +
   'leave the machine' +
   FLAGGED_EXIT_CARD_CLAUSE;
@@ -124,7 +124,7 @@ export const UNTRUSTED_EXIT_REFUSAL_REASON =
   'browser snapshot or an MCP reply — so nothing it chose to send out is ' +
   "certainly the owner's choice. Nothing more is sent out of it without you.";
 
-export function refusalReasonForFlag(flaggedBy: FlaggedBy): string {
+function refusalReasonForFlag(flaggedBy: FlaggedBy): string {
   if (flaggedBy === 'secret') return SECRET_TAINT_REFUSAL_REASON;
   return UNTRUSTED_EXIT_REFUSAL_REASON;
 }

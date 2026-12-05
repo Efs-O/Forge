@@ -132,7 +132,7 @@ export const CheckSchema = z.discriminatedUnion(
   ],
   { error: kindUnionError },
 );
-export type Check = z.infer<typeof CheckSchema>;
+type Check = z.infer<typeof CheckSchema>;
 export type GithubReleaseCheck = Extract<Check, { kind: 'github_release' }>;
 export type GithubIssueCheck = Extract<Check, { kind: 'github_issue' }>;
 export type HfDiscussionCheck = Extract<Check, { kind: 'hf_discussion' }>;

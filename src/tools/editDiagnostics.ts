@@ -7,7 +7,7 @@ export { diffProblems } from './editDiagnosticsNotes';
 
 /** `tools.edit_diagnostics` as config.yaml states it. Every field is optional in
  *  the schema, so a parsed block can hold an explicit `undefined` for any of them. */
-export interface EditDiagnosticsSettings {
+interface EditDiagnosticsSettings {
   enabled?: boolean | undefined;
   settle_ms?: number | undefined;
   max_items?: number | undefined;

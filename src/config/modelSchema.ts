@@ -101,7 +101,7 @@ function hostOf(url: string): string {
   }
 }
 
-export const RemoteStartSchema = z
+const RemoteStartSchema = z
   .object({
     /** Where to reach the desktop's model starter: `http://100.64.0.10:8798`
      *  is the tailnet address `tailscale serve` forwards to the desktop's

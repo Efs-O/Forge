@@ -7,8 +7,7 @@ import type { ConversationRuntime, SidebarRuntime } from './sessionTypes';
 import { subscribeConversationSettled } from '../../chat/workerChatWake';
 import { logDetachedRejection } from '../../util/detachedPromise';
 
-export const DEFAULT_AUTO_ARCHIVE_MINUTES = 30;
-export const MAX_AUTO_ARCHIVE_MINUTES = 1440;
+const MAX_AUTO_ARCHIVE_MINUTES = 1440;
 const MINUTE_MS = 60_000;
 const autoArchiveMinutesSchema = z.number().int().min(0).max(MAX_AUTO_ARCHIVE_MINUTES);
 

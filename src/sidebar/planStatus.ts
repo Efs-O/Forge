@@ -7,12 +7,12 @@
  * spellings models send for them.
  */
 export const PLAN_STATUSES = ['pending', 'active', 'done'] as const;
-export type PlanStatus = (typeof PLAN_STATUSES)[number];
+type PlanStatus = (typeof PLAN_STATUSES)[number];
 
 /** Accept only explicit status aliases and store canonical spellings.
  * Refuse unknown synonyms; every downstream reader sees only the three canonical states.
  */
-export const PLAN_STATUS_ALIASES: Partial<Record<string, PlanStatus>> = {
+const PLAN_STATUS_ALIASES: Partial<Record<string, PlanStatus>> = {
   in_progress: 'active',
   completed: 'done',
 };

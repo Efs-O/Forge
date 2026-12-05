@@ -2,8 +2,8 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState, type RefObject
 import type { AppMessage } from './messageOps';
 import { toRows, type ActivityViewMode } from './activityRows';
 
-export const TRANSCRIPT_PAGE_SIZE = 100;
-export const TRANSCRIPT_MAX_HELD = 300;
+const TRANSCRIPT_PAGE_SIZE = 100;
+const TRANSCRIPT_MAX_HELD = 300;
 
 interface Anchor {
   key: string;

@@ -4,7 +4,7 @@ import { vscode } from '../vscode';
 import { useDisclosure } from '../disclosureState';
 
 import { diffStats } from '../../../src/util/diffMessages';
-export { diffStats, type DiffStats } from '../../../src/util/diffMessages';
+export { diffStats } from '../../../src/util/diffMessages';
 
 interface Props {
   /** The diff message's id; keys the reader's open/closed choice. Starts closed. */

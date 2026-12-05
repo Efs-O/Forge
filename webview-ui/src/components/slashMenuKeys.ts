@@ -6,7 +6,7 @@ import type { SlashCommand } from '../slashCommands';
  * `direction`. Returns `from` when nothing in the list is runnable, so the
  * caller never lands on an index that Enter would ignore.
  */
-export function step(
+function step(
   commands: SlashCommand[],
   runnable: (cmd: SlashCommand) => boolean,
   from: number,

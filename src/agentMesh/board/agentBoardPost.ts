@@ -36,15 +36,15 @@ function refusal(error: string): AgentBoardPostResult {
   return { ok: false, error };
 }
 
-export function missingAgentBoardThreadMessage(threadId: string, count: number): string {
+function missingAgentBoardThreadMessage(threadId: string, count: number): string {
   return `no board thread ${threadId} on this board (threads: ${count})`;
 }
 
-export function otherAgentBoardThreadMessage(threadId: string): string {
+function otherAgentBoardThreadMessage(threadId: string): string {
   return `thread ${threadId} belongs to another repository's board`;
 }
 
-export function closedAgentBoardThreadMessage(threadId: string): string {
+function closedAgentBoardThreadMessage(threadId: string): string {
   return `thread ${threadId} is closed; start a new one`;
 }
 

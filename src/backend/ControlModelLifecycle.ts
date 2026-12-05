@@ -254,7 +254,7 @@ export function releaseHold(ctx: ModelLifecycleContext, model: string): boolean 
 
 /** `POST /unload` body. `stopped` and `reason` appear only when `stop` was asked
  *  for; `reason` is absent when the stop succeeded. */
-export interface UnloadBody {
+interface UnloadBody {
   unloaded: boolean;
   stopped?: boolean;
   reason?: string;

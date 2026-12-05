@@ -137,7 +137,7 @@ export interface MultimodalToolResult {
   content: ContentPart[];
 }
 
-export interface QuestionToolResult {
+interface QuestionToolResult {
   text: string;
   questionRecord: QuestionAnswerRecord;
 }

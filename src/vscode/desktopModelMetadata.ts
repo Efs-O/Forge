@@ -14,7 +14,7 @@ import type { DesktopModelRow } from './desktopConnectPlan';
  *  string would fail `ForgeConfigSchema` and refuse the WHOLE write, so one
  *  desktop build inventing a new capability could not stop a laptop from getting
  *  the other sixteen models it was told about. */
-export const KNOWN_CAPABILITIES = ['tool-call', 'vision', 'long-context'] as const;
+const KNOWN_CAPABILITIES = ['tool-call', 'vision', 'long-context'] as const;
 
 /** The six fields a desktop row owns on a laptop entry. Nothing else: `sampling`,
  *  `endpoint`, `remote_start` and every other field belong to the laptop. */
