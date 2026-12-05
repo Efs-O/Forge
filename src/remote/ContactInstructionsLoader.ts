@@ -1,5 +1,6 @@
 import * as fs from 'fs';
 import * as path from 'path';
+import { errorCode } from '../util/errorCode';
 
 const CONTACT_INSTRUCTIONS = path.join('.forge', 'contact-instructions.md');
 const MAX_CONTACT_INSTRUCTIONS_BYTES = 20_000;
@@ -29,7 +30,7 @@ export class ContactInstructionsLoader {
       const text = bytes.toString('utf8').trim();
       return text || undefined;
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
+      if (errorCode(error) === 'ENOENT') return undefined;
       throw error;
     }
   }

@@ -7,6 +7,7 @@ import { getLogger } from '../util/logger';
 import { describeError } from '../util/describeError';
 import { isJsonObject, parseJson, parseJsonValue } from '../util/jsonInput';
 import { logDetachedRejection } from '../util/detachedPromise';
+import { errorCode } from '../util/errorCode';
 
 const TEMP_MAX_AGE_MS = 10 * 60_000;
 const PRUNE_INTERVAL_MS = 60_000;
@@ -24,7 +25,7 @@ export interface PruneRequestDumpsOptions {
 }
 
 function isMissing(error: unknown): boolean {
-  return (error as NodeJS.ErrnoException | undefined)?.code === 'ENOENT';
+  return errorCode(error) === 'ENOENT';
 }
 
 function isSafeConversationId(id: string): boolean {
@@ -140,7 +141,7 @@ export async function pruneRequestDumps(
         await fs.promises.rmdir(directory);
       }
     } catch (error) {
-      if (!isMissing(error) && (error as NodeJS.ErrnoException).code !== 'ENOTEMPTY') {
+      if (!isMissing(error) && errorCode(error) !== 'ENOTEMPTY') {
         warnFailure(`could not remove empty conversation folder ${folder.name}`, error);
       }
     }
@@ -256,7 +257,7 @@ export async function deleteRequestDumps(
     try {
       await fs.promises.rmdir(directory);
     } catch (error) {
-      if (!isMissing(error) && (error as NodeJS.ErrnoException).code !== 'ENOTEMPTY') {
+      if (!isMissing(error) && errorCode(error) !== 'ENOTEMPTY') {
         warnFailure(`could not remove folder for conversation ${conversationId}`, error);
       }
     }

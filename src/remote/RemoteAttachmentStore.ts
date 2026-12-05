@@ -14,6 +14,7 @@ import { isTextMediaType } from './TelegramInboundMapping';
 import { mimeFromHeader } from '../tools/imageTool';
 import type { RemoteAttachmentReference, RemoteInboundAttachment } from './types';
 import { extractPdfText as extractSharedPdfText } from '../documents/index';
+import { errorCode } from '../util/errorCode';
 
 const MAX_PDF_BYTES = 10 * 1024 * 1024;
 const MAX_REMOTE_AUDIO_BYTES = 20 * 1024 * 1024;
@@ -81,7 +82,7 @@ export class RemoteAttachmentStore {
     try {
       conversations = await fs.readdir(inbox, { withFileTypes: true });
     } catch (err) {
-      if ((err as NodeJS.ErrnoException).code === 'ENOENT') return;
+      if (errorCode(err) === 'ENOENT') return;
       throw err;
     }
     for (const conversation of conversations) {
@@ -93,7 +94,7 @@ export class RemoteAttachmentStore {
       } catch (err) {
         // Removed between readdir and here (another window's prune, a workspace
         // delete): there is nothing left to remove, and that is not a failure.
-        if ((err as NodeJS.ErrnoException).code === 'ENOENT') continue;
+        if (errorCode(err) === 'ENOENT') continue;
         throw err;
       }
     }

@@ -9,6 +9,7 @@ import { describeError } from '../util/describeError';
 import { parseJsonValue } from '../util/jsonInput';
 import { dropRetiredChannelRows } from './RemoteStoreSchemas';
 import type { RemoteInboundEvent } from './types';
+import { errorCode } from '../util/errorCode';
 
 const AuditEntrySchema = z.object({
   timestamp: z.number().int().nonnegative(),
@@ -80,7 +81,7 @@ export class RemoteAuditLog {
       }
       this.state = checked.data;
     } catch (err) {
-      if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
+      if (errorCode(err) !== 'ENOENT') throw err;
     }
     this.loaded = true;
   }

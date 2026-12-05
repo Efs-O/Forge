@@ -28,6 +28,7 @@ import {
 import { discoverWorkspaceRepositoryRoots } from '../llm/ForgeInstructionsLoader';
 import type { ForgeConfig } from '../config/types';
 import { writeFileAtomicSync } from '../util/atomicWrite';
+import { errorCode } from '../util/errorCode';
 
 /** Install the marked workspace note on activation or command; remove it when the mesh is disabled. */
 
@@ -133,7 +134,7 @@ function readInstructionFile(filePath: string): {
     if (!stats.isFile()) return { skipped: 'not a regular file' };
     return { content: fs.readFileSync(filePath, 'utf8') };
   } catch (err) {
-    const code = (err as NodeJS.ErrnoException).code;
+    const code = errorCode(err);
     if (code === 'ENOENT' || code === 'ENOTDIR') return { absent: true };
     return { error: `${code ?? 'read failed'}: ${(err as Error).message}` };
   }

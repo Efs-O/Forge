@@ -6,6 +6,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { isInsideRealPath, sameRealPath } from './paths';
+import { errorCode } from '../util/errorCode';
 
 export type SkillRootKind = 'shipped' | 'user' | 'workspace';
 
@@ -236,7 +237,7 @@ export function discoverSkills(roots: readonly SkillRoot[]): DiscoveredSkills {
       realRoot = fs.realpathSync(root.directory);
       names = fs.readdirSync(root.directory).sort();
     } catch (error) {
-      const code = (error as NodeJS.ErrnoException).code;
+      const code = errorCode(error);
       // Absent is the ordinary case for a root nobody has filled in yet; saying
       // so once per conversation would be noise. Anything else is a fact.
       if (code !== 'ENOENT' && code !== 'ENOTDIR' && code !== 'EPERM') {
@@ -299,7 +300,7 @@ export function discoverSkills(roots: readonly SkillRoot[]): DiscoveredSkills {
         }
         content = fs.readFileSync(realManifest, 'utf8');
       } catch (error) {
-        const code = (error as NodeJS.ErrnoException).code;
+        const code = errorCode(error);
         if (code === 'ENOENT' || code === 'ENOTDIR') {
           skip(name, root, linkPath, 'no SKILL.md inside it');
         } else {

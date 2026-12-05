@@ -3,6 +3,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { readClaudeUsage, readCodexUsage, type UsageEvidence } from './usage';
 import { describeError } from '../util/describeError';
+import { errorCode } from '../util/errorCode';
 
 export interface CapturedUsage {
   status: 'available' | 'unavailable';
@@ -46,7 +47,7 @@ function findFiles(root: string, predicate: (file: string, stat: fs.Stats) => bo
           if (predicate(full, stat)) result.push(full);
         } catch (error) {
           // A CLI may rotate or delete a transcript while we inspect it.
-          if ((error as NodeJS.ErrnoException).code !== 'ENOENT')
+          if (errorCode(error) !== 'ENOENT')
             process.stderr.write(
               `forge-bench: could not inspect ${full}: ${describeError(error)}\n`,
             );

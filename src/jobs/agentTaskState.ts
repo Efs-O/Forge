@@ -10,6 +10,7 @@ import { randomUUID } from 'crypto';
 import { persistRunCompletion } from './jobTiming';
 import { nextDueWithBackoff } from './backoff';
 import { logDetachedRejection } from '../util/detachedPromise';
+import { errorCode } from '../util/errorCode';
 
 /**
  * The durable state an agent-task run leaves behind: the config.yaml backup
@@ -52,7 +53,7 @@ export async function snapshotConfig(
   try {
     bytes = await fs.promises.readFile(configPath);
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
+    if (errorCode(error) === 'ENOENT') return undefined;
     throw new Error(`Could not read config.yaml to back it up: ${describeError(error)}`);
   }
   try {

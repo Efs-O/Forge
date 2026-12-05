@@ -7,6 +7,7 @@ import { getLogger } from '../util/logger';
 import { describeError } from '../util/describeError';
 import { parseJson } from '../util/jsonInput';
 import { z } from 'zod';
+import { errorCode } from '../util/errorCode';
 
 /** Coalescing file outbox transfers job notices from the scheduler lease holder to Telegram.
  * Keep one pending atomic-write file per job; coalesce changes and summarize stale items by count.
@@ -58,7 +59,7 @@ export async function readOutboxItem(dir: string, jobId: string): Promise<Outbox
   try {
     raw = await fs.promises.readFile(file, 'utf8');
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
+    if (errorCode(error) === 'ENOENT') return undefined;
     throw error;
   }
   const json = parseJson(raw);
@@ -89,7 +90,7 @@ export async function writeOutboxItem(
   const existing = await readOutboxItem(dir, jobId).catch((error: unknown) => {
     // ENOENT means the item was already delivered or removed — the normal case.
     // Anything else means this write may reset a coalescing count, so it is said.
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+    if (errorCode(error) !== 'ENOENT') {
       log.warn(
         `[JobOutbox] pending item for ${jobId} under ${dir} could not be read: ${describeError(error)}; starting a fresh count`,
       );
@@ -134,7 +135,7 @@ async function restoreClaim(claim: string, file: string): Promise<void> {
     await fs.promises.link(claim, file);
     await fs.promises.unlink(claim);
   } catch (err) {
-    if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
+    if (errorCode(err) !== 'EEXIST') throw err;
     await unlinkQuiet(claim);
   }
 }
@@ -158,7 +159,7 @@ export async function deleteOutboxItem(
   } catch (err) {
     // Nothing pending, or another pass already claimed it: this delivery has
     // nothing left to settle either way.
-    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return;
+    if (errorCode(err) === 'ENOENT') return;
     throw err;
   }
   // `rename` carries the source's mtime, and a pending item can be far older
@@ -171,7 +172,7 @@ export async function deleteOutboxItem(
   } catch (err) {
     // Already gone: a reclaim pass handed it back, so this delivery has
     // nothing left to settle either way.
-    if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
+    if (errorCode(err) !== 'ENOENT') throw err;
     return;
   }
   let claimed: OutboxItem | undefined;
@@ -207,7 +208,7 @@ export async function reclaimOutboxClaims(
   try {
     entries = await fs.promises.readdir(dir);
   } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return 0;
+    if (errorCode(err) === 'ENOENT') return 0;
     throw err;
   }
   let touched = 0;
@@ -231,7 +232,7 @@ export async function readOutboxItems(dir: string): Promise<OutboxItem[]> {
   try {
     entries = await fs.promises.readdir(dir, { withFileTypes: true });
   } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return [];
+    if (errorCode(err) === 'ENOENT') return [];
     throw err;
   }
   const items: OutboxItem[] = [];
@@ -244,7 +245,7 @@ export async function readOutboxItems(dir: string): Promise<OutboxItem[]> {
     const file = path.join(dir, entry.name);
     const raw = await fs.promises.readFile(file, 'utf8').catch((error: unknown) => {
       // Gone between readdir and read: a delivery or a reclaim pass took it.
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+      if (errorCode(error) !== 'ENOENT') {
         log.warn(`[JobOutbox] could not read ${file}: ${describeError(error)}`);
       }
       return null;

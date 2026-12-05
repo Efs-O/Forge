@@ -18,6 +18,7 @@ import {
 import { parseJson } from '../util/jsonInput';
 import { describeError } from '../util/describeError';
 import { getLogger } from '../util/logger';
+import { errorCode } from '../util/errorCode';
 
 export type JobState = RemoteMediaJobStatus['state'];
 export type JobFile = NonNullable<RemoteMediaJobStatus['files']>[number];
@@ -98,7 +99,7 @@ export async function readRecord(dir: string): Promise<JobRecord | undefined> {
   } catch (error) {
     // A job folder with no record yet is the normal case; anything else says
     // the folder is there but unreadable, which is worth seeing.
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT')
+    if (errorCode(error) !== 'ENOENT')
       getLogger().warn(`remote media: reading ${file} failed: ${describeError(error)}`);
     return undefined;
   }

@@ -10,6 +10,7 @@ import { getLogger } from '../util/logger';
 import { describeError } from '../util/describeError';
 import { isJsonObject, parseJson } from '../util/jsonInput';
 import type { ForgeConfig } from '../config/types';
+import { errorCode } from '../util/errorCode';
 
 export interface WorkspacePreflightDeps {
   /** The alias's configured path — a folder, or a `.code-workspace` file. */
@@ -45,7 +46,7 @@ function readJsonObject(file: string): Record<string, unknown> | null {
   } catch (error) {
     // A workspace file that is not there has no folders, which is what the
     // target window has too; anything else is worth naming once.
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+    if (errorCode(error) !== 'ENOENT') {
       getLogger().warn(`[remote] could not read ${file}: ${describeError(error)}`);
     }
     return null;

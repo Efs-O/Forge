@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process';
 import { describeError } from '../util/describeError';
+import { errorCode } from '../util/errorCode';
 
 export interface ProcessResult {
   code: number | null;
@@ -49,7 +50,7 @@ export function runProcess(
         child.kill();
       } catch (error) {
         // The process may have exited between the timeout and kill call.
-        if ((error as NodeJS.ErrnoException).code !== 'ESRCH')
+        if (errorCode(error) !== 'ESRCH')
           process.stderr.write(`forge-bench: killing ${command} failed: ${describeError(error)}\n`);
       }
     };

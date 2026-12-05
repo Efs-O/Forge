@@ -8,6 +8,7 @@ import { isInsideRealPath, sameRealPath } from './paths';
 import { parseSkillManifest, type SkillEntry } from './discover';
 import { describeError } from '../util/describeError';
 import { getLogger } from '../util/logger';
+import { errorCode } from '../util/errorCode';
 
 export interface LoadedSkill {
   entry: SkillEntry;
@@ -106,7 +107,7 @@ function locateSkill(
   try {
     manifest = fs.realpathSync(path.join(folder, 'SKILL.md'));
   } catch (error) {
-    const code = (error as NodeJS.ErrnoException).code;
+    const code = errorCode(error);
     return { ok: false, reason: `SKILL.md could not be read (${code ?? String(error)})` };
   }
   if (!isInsideRealPath(folder, manifest)) {
@@ -123,7 +124,7 @@ function locateSkill(
       return { ok: false, reason: 'SKILL.md is not a file, so there is nothing to read' };
     }
   } catch (error) {
-    const code = (error as NodeJS.ErrnoException).code;
+    const code = errorCode(error);
     return { ok: false, reason: `SKILL.md could not be read (${code ?? String(error)})` };
   }
   return { ok: true, folder, manifest };
@@ -154,7 +155,7 @@ export async function loadSkill(entry: SkillEntry): Promise<LoadedSkill> {
   try {
     content = fs.readFileSync(located.manifest, 'utf8');
   } catch (error) {
-    const code = (error as NodeJS.ErrnoException).code;
+    const code = errorCode(error);
     readError = `SKILL.md could not be read (${code ?? String(error)})`;
   }
   for (const [sub, out] of [
@@ -169,7 +170,7 @@ export async function loadSkill(entry: SkillEntry): Promise<LoadedSkill> {
     } catch (error) {
       // The folder is optional; its absence says nothing. Anything else means
       // the skill folder is there and cannot be walked.
-      const code = (error as NodeJS.ErrnoException).code;
+      const code = errorCode(error);
       if (code !== 'ENOENT' && code !== 'ENOTDIR' && code !== 'ELOOP')
         getLogger().warn(
           `skill ${entry.name}: walking ${path.join(root, sub)} failed: ${describeError(error)}`,

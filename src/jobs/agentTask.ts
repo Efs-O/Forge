@@ -43,6 +43,7 @@ import {
 import { sendWithCap, sleepWithAbort } from './agentTaskCap';
 import { outcomeOf, reportMessage, type AgentTaskOutcome } from './agentTaskReport';
 import { applySendRefusals, takeSendRefusals } from './agentTaskSendRefusals';
+import { errorCode } from '../util/errorCode';
 export { parseResult } from './agentTaskPrompt';
 export { canStartNow, schedulePeriodMs } from './agentTaskAdmission';
 export type { AgentTaskOutcome } from './agentTaskReport';
@@ -503,7 +504,7 @@ export class AgentTaskRunner {
       await fs.promises.unlink(backupPath).catch((error: unknown) => {
         // Already gone is the normal case (a previous pass took it); anything
         // else leaves the pre-turn snapshot on disk, which is worth one line.
-        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+        if (errorCode(error) !== 'ENOENT') {
           getLogger().warn(
             `[agentTask] could not remove config backup ${backupPath}: ${describeError(error)}`,
           );

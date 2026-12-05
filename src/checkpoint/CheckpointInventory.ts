@@ -3,6 +3,7 @@ import * as path from 'path';
 import { getLogger } from '../util/logger';
 import { describeError } from '../util/describeError';
 import { fromManifestPath, toManifestPath } from './CheckpointManifest';
+import { errorCode } from '../util/errorCode';
 
 const log = getLogger();
 
@@ -114,7 +115,7 @@ async function walkTarget(
   try {
     stat = await fs.promises.lstat(absolute);
   } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return;
+    if (errorCode(err) === 'ENOENT') return;
     throw err;
   }
   const relativePath = toManifestPath(path.relative(root, absolute));
@@ -127,7 +128,7 @@ async function walkTarget(
     try {
       targetIsDirectory = (await fs.promises.stat(absolute)).isDirectory();
     } catch (err) {
-      const code = (err as NodeJS.ErrnoException).code;
+      const code = errorCode(err);
       if (code !== 'ENOENT' && code !== 'ENOTDIR') {
         log.warn(
           `[CheckpointInventory] could not stat symlink target ${absolute}: ${describeError(err)}`,

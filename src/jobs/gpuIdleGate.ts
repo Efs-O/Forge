@@ -8,6 +8,7 @@ import type { GpuGateConfig, ModelConfig } from '../config/types';
 import { getLogger } from '../util/logger';
 import { describeError } from '../util/describeError';
 import { parseJson } from '../util/jsonInput';
+import { errorCode } from '../util/errorCode';
 
 const GpuHoldSchema = z.object({
   reason: z.string().min(1).optional(),
@@ -35,7 +36,7 @@ function processExists(pid: number): boolean {
     process.kill(pid, 0);
     return true;
   } catch (err) {
-    const code = (err as NodeJS.ErrnoException).code;
+    const code = errorCode(err);
     if (code === 'ESRCH') return false;
     if (code === 'EPERM') return true;
     throw err;
@@ -57,7 +58,7 @@ async function readGpuHold(
   try {
     stat = await fs.promises.stat(holdPath);
   } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return { blocked: false };
+    if (errorCode(err) === 'ENOENT') return { blocked: false };
     return {
       blocked: true,
       reason: `unreadable GPU hold file: ${err instanceof Error ? err.message : String(err)}`,
@@ -68,7 +69,7 @@ async function readGpuHold(
   try {
     raw = await fs.promises.readFile(holdPath, 'utf8');
   } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return { blocked: false };
+    if (errorCode(err) === 'ENOENT') return { blocked: false };
     return {
       blocked: true,
       reason: `unreadable GPU hold file: ${err instanceof Error ? err.message : String(err)}`,

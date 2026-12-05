@@ -45,6 +45,7 @@ import { desktopPathsToNames, toolResultText } from './remoteMediaResultText';
 import { imageToolFor, jobToolFor, rewritePathArgs, upscaleToolFor } from './remoteMediaJobTools';
 import { jsonReply, type MediaReply, type RemoteMediaPort } from './remoteMediaRoutes';
 import { logDetachedRejection } from '../util/detachedPromise';
+import { errorCode } from '../util/errorCode';
 
 const log = getLogger();
 
@@ -312,7 +313,7 @@ export class RemoteMediaJobs implements RemoteMediaPort {
         stored.push({ name, bytes: stat.size, kind: kindOf(name), path: inside });
       } catch (error) {
         // A file the tool stopped writing is not listed, so it stays unservable.
-        const code = (error as NodeJS.ErrnoException).code;
+        const code = errorCode(error);
         if (code !== 'ENOENT' && code !== 'EACCES' && code !== 'EPERM')
           log.warn(`remote media job ${job.id}: stat of ${absolute} failed: ${errText(error)}`);
       }

@@ -6,6 +6,7 @@ import { getLogger } from '../util/logger';
 import type { RemoteOutboxDelivery } from './RemoteOutboxDelivery';
 import type { RemoteRequestStore } from './RemoteRequestStore';
 import type { RemoteInboundEvent } from './types';
+import { errorCode } from '../util/errorCode';
 
 const REPLY_DEADLINE_MS = 20 * 60_000;
 const ANSWER_RETENTION_MS = 24 * 60 * 60_000;
@@ -46,7 +47,7 @@ export function startRemoteSessionRecovery(
               answer = (await fs.readFile(file, 'utf8')).trim();
               break;
             } catch (err) {
-              if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
+              if (errorCode(err) !== 'ENOENT') throw err;
             }
           }
         }
@@ -90,7 +91,7 @@ async function pruneRemoteAnswerFiles(root: string): Promise<void> {
   try {
     names = await fs.readdir(dir);
   } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return;
+    if (errorCode(err) === 'ENOENT') return;
     throw err;
   }
   for (const name of names) {

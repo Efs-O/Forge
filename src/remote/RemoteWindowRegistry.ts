@@ -16,6 +16,7 @@ import { describeError } from '../util/describeError';
 import { parseJson } from '../util/jsonInput';
 import { workspaceIdFor } from './RemoteWorkspaceHandoff';
 import type { ProbeOutcome } from './RemoteWindowsProbe';
+import { errorCode } from '../util/errorCode';
 
 const RECORD_SUFFIX = '.json';
 
@@ -121,7 +122,7 @@ export async function publishWindowRecord(input: {
  */
 function unlinkWindowFile(filePath: string, what: string): Promise<void> {
   return fs.unlink(filePath).catch((error: unknown) => {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return;
+    if (errorCode(error) === 'ENOENT') return;
     getLogger().warn(`[remote] could not prune ${what} ${filePath}: ${describeError(error)}`);
   });
 }

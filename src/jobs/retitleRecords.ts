@@ -14,6 +14,7 @@ import { describeError } from '../util/describeError';
 import { OPEN_BODIES_DIR, HISTORY_BODIES_DIR } from '../sidebar/conversation/HistoryArchive';
 import { ARCHIVE_BODIES_DIR, ArchivedSessions } from '../sidebar/conversation/ArchivedSessions';
 import type { RetitleConversation } from './retitleCandidates';
+import { errorCode } from '../util/errorCode';
 
 /** Where this workspace's conversation stores live. */
 export interface RetitleDirs {
@@ -41,7 +42,7 @@ export function readRetitleRecords(
       raw = fs.readFileSync(file, 'utf8');
     } catch (error) {
       // Gone between readdir and read: the row says nothing and is skipped.
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+      if (errorCode(error) !== 'ENOENT') {
         getLogger().warn(`[retitle] could not read ${file}: ${describeError(error)}`);
       }
       return undefined;

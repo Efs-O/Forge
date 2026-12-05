@@ -5,6 +5,7 @@ import { getLogger } from '../util/logger';
 import { describeError } from '../util/describeError';
 import type { RemoteRequestStore } from './RemoteRequestStore';
 import { logDetachedRejection } from '../util/detachedPromise';
+import { errorCode } from '../util/errorCode';
 
 /** Allow target startup and lease claim before the source rolls back a new-window handoff. */
 const NEW_WINDOW_ROLLBACK_MS = 90_000;
@@ -152,7 +153,7 @@ export class RemoteHandoffCoordinator {
         .catch((error: unknown) => {
           // No state file yet means nothing to arrive; anything else is a folder
           // this window cannot read, and polling would quietly stop noticing.
-          if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
+          if (errorCode(error) === 'ENOENT') return undefined;
           getLogger().warn(
             `[remote] could not stat the remote state file ${this.deps.storePath}: ${describeError(error)}`,
           );

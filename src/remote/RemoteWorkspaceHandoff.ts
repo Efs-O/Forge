@@ -18,6 +18,7 @@ import type { WorkspaceHandoff } from './RemoteStoreSchemas';
 import { handoffMode } from './RemoteHandoffState';
 import type { WorkspaceAliasTarget } from './RemoteWorkspaceDiscovery';
 import type { RemoteChannel } from './types';
+import { errorCode } from '../util/errorCode';
 
 const log = getLogger();
 
@@ -36,7 +37,7 @@ export function workspaceIdFor(target: string): string {
   try {
     canonical = realpathSync.native(resolved);
   } catch (error) {
-    const code = (error as NodeJS.ErrnoException).code;
+    const code = errorCode(error);
     // A configured target may disappear between discovery and hashing. Keep
     // the deterministic resolved spelling so its setup error is surfaced by
     // the caller rather than hidden here.

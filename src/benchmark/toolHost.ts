@@ -12,6 +12,7 @@ import type { ToolCall, ToolDefinition } from '../llm/types';
 import { MAX_SINGLE_WRITE_CHARS } from '../tools/writeChunking';
 import { parseJsonValue } from '../util/jsonInput';
 import { describeError } from '../util/describeError';
+import { errorCode } from '../util/errorCode';
 
 const MAX_RESULT_CHARS = 12_000;
 const EXCLUDED = new Set(['.git', 'node_modules', '.venv', '__pycache__', 'dist', 'build']);
@@ -244,7 +245,7 @@ export function createBenchmarkToolHost(root: string): BenchmarkToolHost {
           if (line >= 0) hits.push(`${file}:${line + 1}: ${content.split(/\r?\n/u)[line]}`);
         } catch (error) {
           // Binary, gone, or a directory we cannot read: not a search candidate.
-          const code = (error as NodeJS.ErrnoException).code;
+          const code = errorCode(error);
           if (code !== 'ENOENT' && code !== 'EISDIR' && code !== 'EACCES' && code !== 'EPERM')
             process.stderr.write(
               `forge-bench: grep_search could not read ${file}: ${describeError(error)}\n`,

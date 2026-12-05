@@ -5,6 +5,7 @@ import { writeFileAtomic } from '../util/atomicWrite';
 import { getLogger } from '../util/logger';
 import { describeError } from '../util/describeError';
 import { parseJson } from '../util/jsonInput';
+import { errorCode } from '../util/errorCode';
 
 export const RELOAD_RESERVATION_MS = 120_000;
 
@@ -28,7 +29,7 @@ async function readReservation(filePath: string): Promise<ReloadReservation | un
     text = await fs.readFile(filePath, 'utf8');
   } catch (error) {
     // No reservation file is the normal state: nothing is holding the key.
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+    if (errorCode(error) !== 'ENOENT') {
       getLogger().warn(
         `[remote] could not read the reload reservation ${filePath}: ${describeError(error)}`,
       );

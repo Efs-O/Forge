@@ -6,6 +6,7 @@ import type { AgentTaskOutcome } from './agentTaskReport';
 import { sleepWithAbort } from './agentTaskCap';
 import { describeError } from '../util/describeError';
 import { getLogger } from '../util/logger';
+import { errorCode } from '../util/errorCode';
 
 /** After the turn ends, restart only when requested and the result is successful.
  * Restore the prior config and retry once on failure; report a failed restore for manual repair.
@@ -215,7 +216,7 @@ function readBinaryFrom(backupPath: string | undefined): string | undefined {
   } catch (error) {
     // A snapshot that is gone or unreadable names no old binary, so the caller
     // falls back to its generic wording exactly as it does today.
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+    if (errorCode(error) !== 'ENOENT') {
       getLogger().warn(
         `[AgentTask] could not read llama_server.binary from ${backupPath}: ${describeError(error)}`,
       );

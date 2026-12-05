@@ -3,6 +3,7 @@ import * as path from 'path';
 import { createHash } from 'crypto';
 import { assertCheckpointWithinLimits, type CheckpointLimits } from './CheckpointPolicy';
 import { writeFileAtomicSync } from '../util/atomicWrite';
+import { errorCode } from '../util/errorCode';
 
 type MemoryLeafState =
   | { kind: 'file'; content: Buffer }
@@ -72,7 +73,7 @@ export function fingerprintMemoryState(target: string): string {
     try {
       stat = fs.lstatSync(absolute);
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+      if (errorCode(error) === 'ENOENT') {
         hash.update(`missing:${relative}\0`);
         return;
       }

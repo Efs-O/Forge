@@ -9,6 +9,7 @@ import {
   parseCommittedManifest,
 } from './CheckpointManifest';
 import { fingerprintMemoryState } from './MemoryCheckpointState';
+import { errorCode } from '../util/errorCode';
 
 function resolveWorkspaceTarget(root: string, relativePath: string): string {
   const target = path.resolve(root, fromManifestPath(relativePath));
@@ -23,7 +24,7 @@ async function removeCheckpointTarget(target: string): Promise<void> {
   try {
     stat = await fs.promises.lstat(target);
   } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return;
+    if (errorCode(err) === 'ENOENT') return;
     throw err;
   }
   if (stat.isSymbolicLink()) await fs.promises.unlink(target);
@@ -35,7 +36,7 @@ async function isExistingDirectory(target: string): Promise<boolean> {
     const stat = await fs.promises.lstat(target);
     return stat.isDirectory() && !stat.isSymbolicLink();
   } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return false;
+    if (errorCode(err) === 'ENOENT') return false;
     throw err;
   }
 }

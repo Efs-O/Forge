@@ -24,6 +24,7 @@ import {
   RemoteStateSchema,
   type RemoteStoreState,
 } from './RemoteStoreSchemas';
+import { errorCode } from '../util/errorCode';
 
 const LOCK_WAIT_MS = 25;
 const LOCK_TIMEOUT_MS = 15_000;
@@ -100,7 +101,7 @@ export async function withRemoteStateLock<T>(
       // loop is about to try again; the real error is classified two lines down.
       await handle?.close().catch(() => undefined);
       handle = undefined;
-      if (!isLockContention((err as NodeJS.ErrnoException).code)) throw err;
+      if (!isLockContention(errorCode(err))) throw err;
       try {
         const [raw, stat] = await Promise.all([fs.readFile(lockPath, 'utf8'), fs.stat(lockPath)]);
         const match = /^(\d+):(\d+)\s*$/.exec(raw);
@@ -114,7 +115,7 @@ export async function withRemoteStateLock<T>(
       } catch (inspectError) {
         // A lock being deleted or renamed opens with EPERM/EBUSY on Windows,
         // not ENOENT; it is the same "going away" state, so poll again.
-        const code = (inspectError as NodeJS.ErrnoException).code;
+        const code = errorCode(inspectError);
         if (code !== 'ENOENT' && !isLockContention(code)) throw inspectError;
       }
       if (now() - started >= (options.timeoutMs ?? LOCK_TIMEOUT_MS)) {
@@ -150,7 +151,7 @@ async function releaseOwnLock(lockPath: string, record: string): Promise<void> {
   if (current !== record) return;
   await fs.unlink(lockPath).catch((error: unknown) => {
     // A contender or a reclaim already removed it: releasing is done either way.
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return;
+    if (errorCode(error) === 'ENOENT') return;
     log.warn(`[remote] could not release the state lock ${lockPath}: ${describeError(error)}`);
   });
 }
@@ -179,7 +180,7 @@ async function sweepRemoteStateTemps(filePath: string): Promise<void> {
     const candidate = path.join(directory, name);
     const stat = await fs.stat(candidate).catch((error: unknown) => {
       // A temp a writer is finishing may vanish between listing and stat.
-      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
+      if (errorCode(error) === 'ENOENT') return undefined;
       log.warn(`[remote] could not stat orphaned state temp ${candidate}: ${describeError(error)}`);
       return undefined;
     });
@@ -189,7 +190,7 @@ async function sweepRemoteStateTemps(filePath: string): Promise<void> {
       .then(() => removed++)
       .catch((error: unknown) => {
         // Gone already, or Windows has it open: the next sweep tries again.
-        const code = (error as NodeJS.ErrnoException).code;
+        const code = errorCode(error);
         if (code === 'ENOENT' || isLockContention(code)) return;
         log.warn(
           `[remote] could not remove orphaned state temp ${candidate}: ${describeError(error)}`,
@@ -228,7 +229,7 @@ export async function openRemoteState(
         }
         state = migrateLegacyState(checked.data);
       } catch (err) {
-        if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
+        if (errorCode(err) !== 'ENOENT') throw err;
       }
     }
     await writeRemoteStateFile(filePath, JSON.stringify(state));
@@ -247,7 +248,7 @@ export async function readRemoteState(filePath: string): Promise<RemoteStoreStat
     }
     return checked.data;
   } catch (err) {
-    if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
+    if (errorCode(err) !== 'ENOENT') throw err;
     return undefined;
   }
 }

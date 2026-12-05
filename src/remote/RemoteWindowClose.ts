@@ -24,6 +24,7 @@ import {
   type CloseRequest,
   type CloseResult,
 } from './RemoteWindowRegistry';
+import { errorCode } from '../util/errorCode';
 
 /** How long an unconsumed close-request or an unreported close-result survives. */
 export const CLOSE_TTL_MS = 60_000;
@@ -42,7 +43,7 @@ export type CloseRequestReading =
 /** Consume one of these files: already gone means consumed, anything else is named. */
 function unlinkCloseFile(filePath: string, what: string): Promise<void> {
   return fs.unlink(filePath).catch((error: unknown) => {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return;
+    if (errorCode(error) === 'ENOENT') return;
     getLogger().warn(`[remote] could not consume ${what} ${filePath}: ${describeError(error)}`);
   });
 }

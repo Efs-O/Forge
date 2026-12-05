@@ -6,6 +6,7 @@ import { runProcess } from './process';
 import { parseJson } from '../util/jsonInput';
 import { describeError } from '../util/describeError';
 import { getLogger } from '../util/logger';
+import { errorCode } from '../util/errorCode';
 
 export interface EvaluatorResult {
   resolved: boolean | undefined;
@@ -37,7 +38,7 @@ function findResolved(dir: string, stdout: string): boolean | undefined {
         } catch (error) {
           // The harness may delete or rotate a report between the listing and
           // the read; any other failure is worth seeing.
-          if ((error as NodeJS.ErrnoException).code !== 'ENOENT')
+          if (errorCode(error) !== 'ENOENT')
             getLogger().warn(
               `benchmark evaluator: reading ${full} failed: ${describeError(error)}`,
             );

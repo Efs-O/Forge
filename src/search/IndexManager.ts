@@ -14,6 +14,7 @@ import type { SearchChunk, SearchHit, SearchIndexFile, SearchResultSummary } fro
 import { parseJson } from '../util/jsonInput';
 import { describeError } from '../util/describeError';
 import { getLogger } from '../util/logger';
+import { errorCode } from '../util/errorCode';
 
 // Bump to 6: file metadata enables searches to detect edits made outside VS Code.
 // Bump to 5: the fit pass now measures the FORMATTED text with the server's
@@ -379,7 +380,7 @@ export class IndexManager {
     } catch (error) {
       // No index file yet is the normal first-run case; anything else means the
       // file is there and unreadable, which is worth seeing before rebuilding.
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT')
+      if (errorCode(error) !== 'ENOENT')
         getLogger().warn(
           `search: reading index ${this.indexPath()} failed: ${describeError(error)}`,
         );

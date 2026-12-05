@@ -8,6 +8,7 @@
 import { execFile } from 'child_process';
 import * as fs from 'fs';
 import { promisify } from 'util';
+import { errorCode } from '../util/errorCode';
 
 const execFileAsync = promisify(execFile);
 
@@ -103,7 +104,7 @@ export async function runTailscaleCli(
       // Not installed here: try the next location. Anything else (a timeout, a
       // daemon that refuses, a killed child) is the answer, and retrying it at
       // the next location would only hide which one it was.
-      if ((error as NodeJS.ErrnoException).code === 'ENOENT') continue;
+      if (errorCode(error) === 'ENOENT') continue;
       throw error;
     }
   }

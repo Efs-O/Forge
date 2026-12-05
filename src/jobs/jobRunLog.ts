@@ -6,6 +6,7 @@ import { RunRowSchema, type RunRow, type RunRowInput } from './jobSchema';
 import { getLogger } from '../util/logger';
 import { describeError } from '../util/describeError';
 import { parseJson } from '../util/jsonInput';
+import { errorCode } from '../util/errorCode';
 
 /** No await under this lock: same-process and cross-window writers serialize. */
 export function withRunLogLock<T>(
@@ -40,7 +41,7 @@ export function appendRunRowOnce(
     try {
       raw = fs.readFileSync(file, 'utf8');
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+      if (errorCode(error) !== 'ENOENT') throw error;
     }
     if (
       parsed.run_id &&
@@ -81,7 +82,7 @@ export async function readRunRows(root: string, id: string): Promise<RunRow[]> {
   try {
     raw = await fs.promises.readFile(path.join(root, 'runs', `${id}.jsonl`), 'utf8');
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return [];
+    if (errorCode(error) === 'ENOENT') return [];
     throw error;
   }
   const rows: RunRow[] = [];

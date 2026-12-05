@@ -27,6 +27,7 @@ import {
   type RunRow,
   type RunRowInput,
 } from './jobSchema';
+import { errorCode } from '../util/errorCode';
 
 /**
  * Whether a file in the jobs root is a job definition (`<id>.json`). The root
@@ -143,7 +144,7 @@ export class JobStore {
     try {
       raw = await fs.promises.readFile(full, 'utf8');
     } catch (err) {
-      if ((err as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
+      if (errorCode(err) === 'ENOENT') return undefined;
       throw err;
     }
     const json = parseJson(raw);
@@ -287,7 +288,7 @@ export class JobStore {
     try {
       return { file: full, raw: fs.readFileSync(full, 'utf8') };
     } catch (err) {
-      if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
+      if (errorCode(err) !== 'ENOENT') throw err;
       // No state file: creating one for a job with no definition would revive
       // `state/<id>.json` for good (`delete()` is the only thing that removes it).
       if (!this.hasDefinition(id)) return undefined;
@@ -302,7 +303,7 @@ export class JobStore {
     try {
       raw = await fs.promises.readFile(full, 'utf8');
     } catch (err) {
-      if ((err as NodeJS.ErrnoException).code === 'ENOENT') return defaultState();
+      if (errorCode(err) === 'ENOENT') return defaultState();
       throw err;
     }
     const json = parseJson(raw);
@@ -334,7 +335,7 @@ export class JobStore {
         try {
           fs.unlinkSync(full);
         } catch (err) {
-          if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
+          if (errorCode(err) !== 'ENOENT') throw err;
         }
       }
     });
@@ -402,7 +403,7 @@ export class JobStore {
     try {
       entries = await fs.promises.readdir(this.runRequests, { withFileTypes: true });
     } catch (err) {
-      if ((err as NodeJS.ErrnoException).code === 'ENOENT') return [];
+      if (errorCode(err) === 'ENOENT') return [];
       throw err;
     }
     const ids: string[] = [];

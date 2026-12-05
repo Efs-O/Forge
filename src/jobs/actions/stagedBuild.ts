@@ -8,6 +8,7 @@ import type { ForgeConfig } from '../../config/types';
 import { parseJson } from '../../util/jsonInput';
 import { getLogger } from '../../util/logger';
 import { describeError } from '../../util/describeError';
+import { errorCode } from '../../util/errorCode';
 
 /** Persist staged build, prior binary, and expiry time under the jobs root.
  * `switch_pending` is the only switch trigger; prepare waits for approval, apply sets it immediately.
@@ -82,7 +83,7 @@ export function pruneOldBuilds(root: string, keep: readonly (string | undefined)
   try {
     entries = fs.readdirSync(root, { withFileTypes: true });
   } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return result;
+    if (errorCode(err) === 'ENOENT') return result;
     throw err;
   }
   for (const entry of entries) {
@@ -132,7 +133,7 @@ export function readStaged(jobsRoot: string, jobId: string): StagedBuild | undef
   try {
     raw = fs.readFileSync(full, 'utf8');
   } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
+    if (errorCode(err) === 'ENOENT') return undefined;
     throw err;
   }
   const json = parseJson(raw);
@@ -163,7 +164,7 @@ export function clearStaged(jobsRoot: string, jobId: string): void {
   try {
     fs.unlinkSync(stagedFile(jobsRoot, jobId));
   } catch (err) {
-    if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
+    if (errorCode(err) !== 'ENOENT') throw err;
   }
 }
 
