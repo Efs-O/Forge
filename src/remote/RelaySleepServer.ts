@@ -5,6 +5,7 @@ import { getLogger } from '../util/logger';
 import { describeError } from '../util/describeError';
 import type { HostActivity } from '../sidebar/hostFacadeRoles';
 import { PowerControl } from '../system/PowerControl';
+import { logDetachedRejection } from '../util/detachedPromise';
 
 export const RELAY_SLEEP_SECRET = 'forge.remote.wakeRelay.secret';
 const MAX_BODY_BYTES = 128;
@@ -27,7 +28,12 @@ export class RelaySleepServer implements vscode.Disposable {
 
   async start(options: RelaySleepServerOptions): Promise<void> {
     if (this.server) return;
-    this.server = createServer((request, response) => void this.handle(request, response, options));
+    this.server = createServer((request, response) =>
+      logDetachedRejection(
+        this.handle(request, response, options),
+        'remote: serve a relay sleep request',
+      ),
+    );
     await new Promise<void>((resolve, reject) => {
       this.server!.once('error', reject);
       this.server!.listen(options.port, options.host, () => {

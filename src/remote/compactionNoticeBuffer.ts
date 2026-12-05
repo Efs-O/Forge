@@ -1,6 +1,7 @@
 import { compactionAggregationText, remoteCompactionNotice } from './remoteCompactionNotice';
 import type { CompactionEvent } from '../sidebar/compaction/CompactionService';
 import type { RemoteController } from './RemoteController';
+import { logDetachedRejection } from '../util/detachedPromise';
 
 /** Aggregate completed auto-compactions per conversation into one notice.
  * Flush on the quiet timer or before the next conversation notification so the
@@ -28,7 +29,7 @@ export class CompactionNoticeBuffer {
     this.timers.set(
       conversationId,
       setTimeout(() => {
-        void this.flush(conversationId);
+        logDetachedRejection(this.flush(conversationId), 'remote: flush a compaction notice');
       }, this.flushDelayMs),
     );
   }

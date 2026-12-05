@@ -9,6 +9,7 @@ import { MAX_VIEW_COUNT, parseViewCount, sendTranscriptView } from './RemoteTran
 import { isAskAgentRunning } from '../agentMesh/links/askAgentService';
 import { formatRemoteRelativeDate } from './RemoteDateTime';
 import { telegramCloseButton } from './TelegramHelpButtons';
+import { logDetachedRejection } from '../util/detachedPromise';
 
 type TextEvent = Extract<RemoteInboundEvent, { kind: 'text' }>;
 
@@ -211,8 +212,12 @@ export async function handleRemoteSessionCommand(
     // Returning first lets both land, after which a redelivery is recognised
     // as already handled and dropped.
     setTimeout(() => {
-      if (reauth && event.channel === 'telegram') void context.reloadWindow?.(event.chatId);
-      else void context.reloadWindow?.();
+      if (reauth && event.channel === 'telegram')
+        logDetachedRejection(
+          context.reloadWindow?.(event.chatId),
+          'remote: reload the window for re-auth',
+        );
+      else logDetachedRejection(context.reloadWindow?.(), 'remote: reload the window for re-auth');
     }, RELOAD_SETTLE_MS).unref?.();
     return { kind: 'handled' };
   }

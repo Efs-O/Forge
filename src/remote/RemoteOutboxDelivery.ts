@@ -14,6 +14,7 @@ import {
 } from '../util/fileDeliveryValidation';
 import { getLogger } from '../util/logger';
 import { describeError } from '../util/describeError';
+import { logDetachedRejection } from '../util/detachedPromise';
 
 const log = getLogger();
 
@@ -118,7 +119,7 @@ export class RemoteOutboxDelivery {
 
   kick(): void {
     if (this.stopped) return;
-    void this.ensureRunning();
+    logDetachedRejection(this.ensureRunning(), 'remote: start outbox delivery');
   }
 
   /** Drain this chat's queue for at most two rounds; false leaves the caller responsible for a completion notice. */
@@ -172,7 +173,7 @@ export class RemoteOutboxDelivery {
       )
       .finally(() => {
         this.running = undefined;
-        void this.scheduleRetry();
+        logDetachedRejection(this.scheduleRetry(), 'remote: retry an outbox delivery');
       });
     return this.running;
   }

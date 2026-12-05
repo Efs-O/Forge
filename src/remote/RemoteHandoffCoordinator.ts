@@ -4,6 +4,7 @@ import * as fs from 'fs/promises';
 import { getLogger } from '../util/logger';
 import { describeError } from '../util/describeError';
 import type { RemoteRequestStore } from './RemoteRequestStore';
+import { logDetachedRejection } from '../util/detachedPromise';
 
 /** Allow target startup and lease claim before the source rolls back a new-window handoff. */
 export const NEW_WINDOW_ROLLBACK_MS = 90_000;
@@ -64,7 +65,10 @@ export class RemoteHandoffCoordinator {
   /** Idempotent: a config reload restarts transports, not the watch. */
   watch(): void {
     if (this.timer) return;
-    this.timer = setInterval(() => void this.poll(), this.deps.pollIntervalMs ?? 3_000);
+    this.timer = setInterval(
+      () => logDetachedRejection(this.poll(), 'remote: poll for handoffs'),
+      this.deps.pollIntervalMs ?? 3_000,
+    );
   }
 
   dispose(): void {
@@ -78,7 +82,7 @@ export class RemoteHandoffCoordinator {
   armRollback(context: HandoffRollbackContext): void {
     if (this.rollbackTimer) clearTimeout(this.rollbackTimer);
     this.rollbackTimer = setTimeout(
-      () => void this.rollback(context),
+      () => logDetachedRejection(this.rollback(context), 'remote: roll back a handoff'),
       this.deps.rollbackDelayMs ??
         (context.mode === 'new-window' ? NEW_WINDOW_ROLLBACK_MS : 20_000),
     );

@@ -41,6 +41,7 @@ import { handleRemoteSendNow } from './remoteSendNow';
 import { handleRemoteStopAction } from './RemoteStopActions';
 import { RemoteAgentAsk } from './remoteAgentAsk';
 import { handleRemoteReportCallback } from './RemoteReportCallbacks';
+import { logDetachedRejection } from '../util/detachedPromise';
 export type { RemoteControllerOptions };
 type HostNotificationArgs = Parameters<RemoteNotificationFanout['toConversation']>;
 /** Durable transport-independent admission, FIFO execution, and notification. */
@@ -411,7 +412,11 @@ export class RemoteController {
           resolveSpoken: (gateId, approve, chatId, nonce) =>
             this.approvals.resolveSpoken(gateId, approve, chatId, nonce),
           conversationFor: (channel, chatId) => this.store.binding(channel, chatId)?.conversationId,
-          interrupt: (conversationId) => void this.host.interrupt(conversationId),
+          interrupt: (conversationId) =>
+            logDetachedRejection(
+              this.host.interrupt(conversationId),
+              'remote: interrupt a conversation',
+            ),
         }),
       );
       if (result.kind !== 'rejected' && result.kind !== 'retry') this.auth.touch(event);

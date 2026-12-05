@@ -2,6 +2,7 @@ import { remoteDedupKey } from './RemoteRequestStore';
 import type { RemoteChannel, RemoteInboundEvent } from './types';
 import { getLogger } from '../util/logger';
 import { describeError } from '../util/describeError';
+import { logDetachedRejection } from '../util/detachedPromise';
 
 const log = getLogger();
 
@@ -137,28 +138,31 @@ export class CommandCleanupScheduler {
     const timer = setTimeout(() => {
       this.pending.delete(timer);
       if (this.deps.signal.aborted) return;
-      void (async () => {
-        let message: string;
-        try {
-          await this.deps.channel.deleteMessage!(chatId, messageId, {
-            signal: this.deps.signal,
-          });
-          return;
-        } catch (err) {
-          message = `Forge Telegram command auto-delete failed: ${
-            err instanceof Error ? err.message : String(err)
-          }`;
-        }
-        // Report the failure; a throwing onError must not escape the timer
-        // as an unhandled rejection.
-        try {
-          this.deps.onError?.(message);
-        } catch (err) {
-          // A broken reporter loses the auto-delete failure entirely: this log
-          // line is the only place the owner can still see it.
-          log.warn(`[CommandCleanupScheduler] auto-delete report failed: ${describeError(err)}`);
-        }
-      })();
+      logDetachedRejection(
+        (async () => {
+          let message: string;
+          try {
+            await this.deps.channel.deleteMessage!(chatId, messageId, {
+              signal: this.deps.signal,
+            });
+            return;
+          } catch (err) {
+            message = `Forge Telegram command auto-delete failed: ${
+              err instanceof Error ? err.message : String(err)
+            }`;
+          }
+          // Report the failure; a throwing onError must not escape the timer
+          // as an unhandled rejection.
+          try {
+            this.deps.onError?.(message);
+          } catch (err) {
+            // A broken reporter loses the auto-delete failure entirely: this log
+            // line is the only place the owner can still see it.
+            log.warn(`[CommandCleanupScheduler] auto-delete report failed: ${describeError(err)}`);
+          }
+        })(),
+        'remote: auto-delete a Telegram command',
+      );
     }, delaySeconds * 1000);
     this.pending.add(timer);
   }

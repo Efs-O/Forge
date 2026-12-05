@@ -4,6 +4,7 @@ import { QUEUED_ACK_DELETE_SECONDS } from './TelegramAcknowledgement';
 import { DEFAULT_STATUS, renderProgressFooter } from './remoteProgressRender';
 import { keepTail, sanitize, sanitizeToolName } from './remoteProgressText';
 import { RemoteLiveBubble } from './RemoteLiveBubble';
+import { logDetachedRejection } from '../util/detachedPromise';
 
 /** Telegram allows about one edit per second per chat. */
 const DEFAULT_EDIT_INTERVAL_MS = 1_000;
@@ -219,13 +220,16 @@ export class RemoteAgentProgress {
       // RemoteQueueDrain closes remote requests with their richer queue
       // outcome; this event closes only a host-started turn.
       if (state.origin !== 'host') return;
-      void this.finish(
-        event.conversationId,
-        event.outcome === 'stopped'
-          ? 'Forge: stopped.'
-          : event.outcome === 'ok'
-            ? 'Forge: completed.'
-            : 'Forge: failed.',
+      logDetachedRejection(
+        this.finish(
+          event.conversationId,
+          event.outcome === 'stopped'
+            ? 'Forge: stopped.'
+            : event.outcome === 'ok'
+              ? 'Forge: completed.'
+              : 'Forge: failed.',
+        ),
+        'remote: finish a progress bubble',
       );
       return;
     }

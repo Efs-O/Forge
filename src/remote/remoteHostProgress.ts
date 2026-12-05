@@ -2,6 +2,7 @@ import type { AgentProgressEvent } from '../sidebar/turn/AgentProgress';
 import type { RemoteAgentProgress } from './RemoteAgentProgress';
 import type { RemoteChannel } from './types';
 import { openProgressBubble } from './remoteProgressOpen';
+import { logDetachedRejection } from '../util/detachedPromise';
 
 /**
  * Events held while the opening message is in flight.
@@ -65,7 +66,10 @@ export class HostProgressOpener {
       // The message used to keep streaming until the turn ended, so a phone
       // following one chat heard two. Close it; if another chat now watches
       // this conversation, the code below opens a message there.
-      void this.deps.progress.finish(conversationId, STOPPED_TEXT);
+      logDetachedRejection(
+        this.deps.progress.finish(conversationId, STOPPED_TEXT),
+        'remote: stop a progress bubble',
+      );
     }
     if (this.deps.progress.has(conversationId)) {
       this.deps.progress.handle(event);
@@ -80,7 +84,7 @@ export class HostProgressOpener {
       }
       this.declined.delete(conversationId);
       this.lockedCheckedAt.delete(conversationId);
-      void this.flushPrompt(conversationId);
+      logDetachedRejection(this.flushPrompt(conversationId), 'remote: flush a held prompt');
       return;
     }
     if (this.declined.has(conversationId)) return;
@@ -95,7 +99,7 @@ export class HostProgressOpener {
     const chatId = this.deps.target(conversationId);
     if (!chatId) return;
     this.opening.set(conversationId, [event]);
-    void this.open(conversationId, chatId);
+    logDetachedRejection(this.open(conversationId, chatId), 'remote: open a progress bubble');
   }
 
   /** Holds a formatted sidebar prompt until progress opens or the turn ends. */
@@ -131,13 +135,13 @@ export class HostProgressOpener {
         if (bubble.locked) this.lockedCheckedAt.set(conversationId, Date.now());
         else {
           this.declined.add(conversationId);
-          void this.flushPrompt(conversationId);
+          logDetachedRejection(this.flushPrompt(conversationId), 'remote: flush a held prompt');
         }
         if (
           bubble.locked &&
           this.opening.get(conversationId)?.some((event) => event.kind === 'end')
         ) {
-          void this.flushPrompt(conversationId);
+          logDetachedRejection(this.flushPrompt(conversationId), 'remote: flush a held prompt');
         }
         if (bubble.error) {
           this.deps.onError?.(`Forge remote progress could not be opened: ${bubble.error}`);
@@ -161,7 +165,7 @@ export class HostProgressOpener {
       }
     } catch (err) {
       this.declined.add(conversationId);
-      void this.flushPrompt(conversationId);
+      logDetachedRejection(this.flushPrompt(conversationId), 'remote: flush a held prompt');
       this.deps.onError?.(
         `Forge remote progress could not be opened: ${
           err instanceof Error ? err.message : String(err)

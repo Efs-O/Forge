@@ -28,6 +28,7 @@ import type {
   RemoteInboundDisposition,
   RemoteInboundEvent,
 } from './types';
+import { logDetachedRejection } from '../util/detachedPromise';
 
 const OWNER_ALERT_COOLDOWN_MS = 60_000;
 const log = getLogger();
@@ -169,7 +170,11 @@ export class TelegramContactService {
           text: r.text,
         })),
         messageIds: open.map((r) => r.id),
-        timer: setTimeout(() => void this.processBurst(contactId), 0),
+        timer: setTimeout(
+          () =>
+            logDetachedRejection(this.processBurst(contactId), 'remote: process a contact burst'),
+          0,
+        ),
       });
     }
   }
@@ -275,7 +280,10 @@ export class TelegramContactService {
     }
     if (burst.timer) clearTimeout(burst.timer);
     const delay = Math.max(0, burst.startedAt + this.burstWindowMs - Date.now());
-    burst.timer = setTimeout(() => void this.processBurst(contact.id), delay);
+    burst.timer = setTimeout(
+      () => logDetachedRejection(this.processBurst(contact.id), 'remote: process a contact burst'),
+      delay,
+    );
     const action = burst.count === 1 ? 'contact_request_accepted' : 'contact_request_coalesced';
     await this.audit?.record(event, action).catch((error: unknown) => {
       logLostAuditRecord(action, error);
@@ -289,7 +297,10 @@ export class TelegramContactService {
     this.bursts.delete(contactId);
     if (this.activeGenerations.has(contactId)) {
       this.bursts.set(contactId, burst);
-      burst.timer = setTimeout(() => void this.processBurst(contactId), 1_000);
+      burst.timer = setTimeout(
+        () => logDetachedRejection(this.processBurst(contactId), 'remote: process a contact burst'),
+        1_000,
+      );
       return;
     }
     const contact = this.store.byId(contactId);
@@ -374,7 +385,8 @@ export class TelegramContactService {
       );
     } finally {
       this.activeGenerations.delete(contactId);
-      if (this.bursts.has(contactId)) void this.processBurst(contactId);
+      if (this.bursts.has(contactId))
+        logDetachedRejection(this.processBurst(contactId), 'remote: process a contact burst');
     }
   }
 
@@ -389,7 +401,11 @@ export class TelegramContactService {
     const burst = this.bursts.get(contactId);
     if (burst?.timer) clearTimeout(burst.timer);
     this.bursts.delete(contactId);
-    if (burst) void this.settle(burst.messageIds, 'failed');
+    if (burst)
+      logDetachedRejection(
+        this.settle(burst.messageIds, 'failed'),
+        'remote: settle a contact burst',
+      );
     if (this.activeGenerations.has(contactId)) this.host.cancelContactPrompts?.();
   }
 

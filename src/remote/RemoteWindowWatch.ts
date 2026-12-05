@@ -15,6 +15,7 @@ import {
   comeBackIntoService,
   type WorkspaceHandoffRuntimeDeps,
 } from './remoteWorkspaceSwitch';
+import { logDetachedRejection } from '../util/detachedPromise';
 
 const log = getLogger();
 
@@ -96,7 +97,10 @@ export class RemoteWindowWatch {
   /** Idempotent: a config reload restarts transports, not this watch. */
   start(): void {
     if (this.timer) return;
-    this.timer = setInterval(() => void this.tick(), this.deps.tickIntervalMs ?? TICK_INTERVAL_MS);
+    this.timer = setInterval(
+      () => logDetachedRejection(this.tick(), 'remote: watch the window records'),
+      this.deps.tickIntervalMs ?? TICK_INTERVAL_MS,
+    );
   }
 
   /** Clears the interval **and** cancels an in-flight attempt, so nothing keeps

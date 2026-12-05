@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { sleepOrThrow } from '../util/abortableSleep';
 import { readResponseJson } from '../tools/jsonInput';
+import { logDetachedRejection } from '../util/detachedPromise';
 
 /**
  * Telegram's own rate-limit reply. `retry_after` is seconds, and it is the only
@@ -46,11 +47,14 @@ export class TelegramChatQueue {
       () => undefined,
     );
     this.lanes.set(chatId, tail);
-    void tail.then(() => {
-      // Only the lane's own tail clears it: a later send has already replaced
-      // this entry, and deleting it then would let the next call jump the lane.
-      if (this.lanes.get(chatId) === tail) this.lanes.delete(chatId);
-    });
+    logDetachedRejection(
+      tail.then(() => {
+        // Only the lane's own tail clears it: a later send has already replaced
+        // this entry, and deleting it then would let the next call jump the lane.
+        if (this.lanes.get(chatId) === tail) this.lanes.delete(chatId);
+      }),
+      'remote: clear a finished send lane',
+    );
     return result;
   }
 
