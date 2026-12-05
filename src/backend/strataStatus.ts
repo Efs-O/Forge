@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { usesLocalGpu } from './ModelHeuristics';
 import type { ModelConfig } from '../config/types';
 import { getLogger } from '../util/logger';
+import { readResponseJson } from '../tools/jsonInput';
 
 /** Capacity reported by the exact local Strata model a request will use. */
 export interface SharedModelSlots {
@@ -48,7 +49,7 @@ export async function sharedModelSlots(
       getLogger().debug(`[StrataStatus] status read returned HTTP ${response.status}`);
       return undefined;
     }
-    const parsed = StrataStatusSchema.safeParse(await response.json());
+    const parsed = StrataStatusSchema.safeParse(await readResponseJson(response));
     if (!parsed.success) {
       getLogger().debug('[StrataStatus] status response did not match the expected schema');
       return undefined;

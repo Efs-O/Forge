@@ -1,4 +1,5 @@
 import { parseLlamaSlots } from '../monitor/llamaServerStats';
+import { readResponseJson } from '../tools/jsonInput';
 
 /** Poll adopted servers: two `/health` misses indicate death; `/slots` can stall during prefill. */
 
@@ -61,7 +62,7 @@ export function startAdoptedServerMonitor(
       try {
         const slotsRes = await probe('/slots');
         if (slotsRes.ok) {
-          const stats = parseLlamaSlots(await slotsRes.json());
+          const stats = parseLlamaSlots(await readResponseJson(slotsRes));
           slotsPart = stats?.total ? `slots: ${stats.active}/${stats.total} active` : '';
           const first = stats?.slots[0];
           ctx = first ? `${first.used ?? 0}/${first.size ?? '?'} ctx` : '';

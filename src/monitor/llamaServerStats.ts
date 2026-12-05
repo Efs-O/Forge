@@ -1,4 +1,5 @@
 import type { SlotStats } from './monitorTypes';
+import { readResponseJson } from '../tools/jsonInput';
 
 export function parseLlamaSlots(value: unknown): SlotStats | undefined {
   if (!Array.isArray(value)) return undefined;
@@ -38,7 +39,7 @@ export async function readLlamaStats(
   const result: { slots?: SlotStats; metrics?: Record<string, number>; error?: string } = {};
   const slotsResponse = await fetchImpl(`${baseUrl}/slots`, { signal: requestSignal(signal) });
   if (slotsResponse.ok) {
-    const slots = parseLlamaSlots(await slotsResponse.json());
+    const slots = parseLlamaSlots(await readResponseJson(slotsResponse));
     if (slots) result.slots = slots;
   } else if (slotsResponse.status !== 404 && slotsResponse.status !== 501)
     result.error = `/slots answered HTTP ${slotsResponse.status}`;

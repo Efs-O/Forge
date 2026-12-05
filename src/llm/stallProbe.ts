@@ -1,4 +1,5 @@
 import type { StallProbeAnswer } from './streamWatchdog';
+import { readResponseJson } from '../tools/jsonInput';
 
 const PROBE_TIMEOUT_MS = 4_000;
 const STATUS_SAMPLE_DELAY_MS = 2_000;
@@ -30,7 +31,7 @@ export function createStallProbe(
         signal: controller.signal,
       });
       if (!response.ok) throw new Error(`${endpoint} returned HTTP ${response.status}`);
-      return await response.json();
+      return await readResponseJson(response);
     } finally {
       clearTimeout(timer);
       parentSignal.removeEventListener('abort', abort);

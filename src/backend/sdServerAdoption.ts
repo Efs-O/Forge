@@ -1,4 +1,5 @@
 import type { SdcppImageBackendConfig } from '../config/types';
+import { readResponseJson } from '../tools/jsonInput';
 import { sdServerSignature } from './sdServerArgs';
 import {
   readSdServerRecord,
@@ -23,7 +24,7 @@ export async function verifySdServerAdoption(
   }
   let body: unknown;
   try {
-    body = await response.json();
+    body = await readResponseJson(response);
   } catch (error) {
     throw new Error(
       `sdcpp port ${config.port} returned invalid capabilities JSON: ${errorMessage(error)}.`,

@@ -6,6 +6,7 @@
 
 import { getCloudProviderLabel, isCloudProvider } from './CloudProviders';
 import type { ForgeConfig, ModelConfig } from '../config/types';
+import { readResponseJson } from '../tools/jsonInput';
 
 /** The probe is `GET /v1/models` on loopback, against a window on this same
  *  machine, so 2 s is generous: the only thing it can be waiting for is a Forge
@@ -96,7 +97,7 @@ export async function remoteRelayTarget(
     // Cannot matter for the answer: a body that is not JSON says the same thing a
     // non-200 says below — something other than a relay is answering this port —
     // and `listedIds(undefined)` is the "no relay" answer the caller reports.
-    const body = await response.json().catch(() => undefined);
+    const body = await readResponseJson(response).catch(() => undefined);
     // A non-200 means something else is answering on the relay's port, which is
     // the same practical fault as nothing answering: this window has no relay.
     listed = response.ok ? listedIds(body) : undefined;

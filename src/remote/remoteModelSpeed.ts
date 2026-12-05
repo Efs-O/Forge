@@ -1,6 +1,7 @@
 import { isIP } from 'node:net';
 import { mergeGroupsIntoModel, resolveRequestModel } from '../config/ConfigResolver';
 import type { ForgeConfig } from '../config/types';
+import { readResponseJson } from '../tools/jsonInput';
 
 const STATUS_TIMEOUT_MS = 2_500;
 
@@ -56,7 +57,7 @@ export function createRemoteModelSpeedReader(
         signal: controller.signal,
       });
       if (!response.ok) return undefined;
-      return parseSpeedSnapshot(await response.json(), expectedModel);
+      return parseSpeedSnapshot(await readResponseJson(response), expectedModel);
     } catch {
       return undefined;
     } finally {

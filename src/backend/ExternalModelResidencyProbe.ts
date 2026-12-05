@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { readResponseJson } from '../tools/jsonInput';
 import { StrataStatusSchema } from './strataStatus';
 
 export type ExternalModelResidencyProbeResult =
@@ -185,7 +186,7 @@ async function readJson(
   }
   if (response.status !== 200) return { state: 'unknown' };
   try {
-    return { state: 'ok', body: await response.json() };
+    return { state: 'ok', body: await readResponseJson(response) };
   } catch {
     return { state: 'unknown' };
   }

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { sleepOrThrow } from '../util/abortableSleep';
+import { readResponseJson } from '../tools/jsonInput';
 
 /**
  * Telegram's own rate-limit reply. `retry_after` is seconds, and it is the only
@@ -140,7 +141,7 @@ export class TelegramRateLimitError extends Error {
  *  worth masking the HTTP status with. */
 async function readJson(response: Response, signal: AbortSignal): Promise<unknown> {
   try {
-    return await response.json();
+    return await readResponseJson(response);
   } catch (err) {
     // A body cut off by the deadline is a lost connection, not a bad payload.
     if (signal.aborted) throw err;

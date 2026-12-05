@@ -3,6 +3,7 @@
  */
 
 import type { CpuStats } from './monitorTypes';
+import { readResponseJson } from '../tools/jsonInput';
 
 const CPU_SENSOR = /^\/(?:intel|amd)cpu\/0\/(temperature|power)\/\d+$/;
 type CpuKind = 'temperature' | 'power';
@@ -72,5 +73,5 @@ export async function readLhmCpuStats(
   if (!response.ok) {
     throw new Error(`LibreHardwareMonitor at ${url} answered ${response.status}`);
   }
-  return readLhmCpuTree(await response.json());
+  return readLhmCpuTree(await readResponseJson(response));
 }

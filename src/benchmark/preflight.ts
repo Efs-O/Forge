@@ -1,6 +1,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { parse as parseYaml } from 'yaml';
+import { readResponseJson } from '../tools/jsonInput';
 import type { BenchmarkArm, BenchmarkTask } from './contracts';
 import { commandSucceeded, runProcess, type ProcessResult } from './process';
 import {
@@ -73,7 +74,7 @@ async function probeJson(
     const response = await fetch(url, { signal: AbortSignal.timeout(5_000) });
     // A server answering with a non-JSON body still has a status to report, so
     // the body stays undefined rather than failing the probe.
-    const body = await response.json().catch(() => undefined);
+    const body = await readResponseJson(response).catch(() => undefined);
     return {
       ok: response.ok,
       status: response.status,
