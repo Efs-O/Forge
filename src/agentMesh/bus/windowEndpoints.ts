@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { writeFileAtomicSync } from '../../util/atomicWrite';
 import { getLogger } from '../../util/logger';
 import { describeError } from '../../util/describeError';
-import { parseJson } from '../../tools/jsonInput';
+import { parseJson } from '../../util/jsonInput';
 
 const log = getLogger();
 

@@ -4,7 +4,7 @@ import * as path from 'path';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
-import { parseJson, parseJsonValue } from '../../tools/jsonInput';
+import { parseJson, parseJsonValue } from '../../util/jsonInput';
 import { resolveGitBash } from '../../tools/execProgramResolver';
 
 const WAIT_MS = 270_000;

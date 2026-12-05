@@ -5,7 +5,7 @@ import type { RequestStatsRow } from './requestStats';
 import { writeFileAtomic } from '../util/atomicWrite';
 import { getLogger } from '../util/logger';
 import { describeError } from '../util/describeError';
-import { isJsonObject, parseJson, parseJsonValue } from '../tools/jsonInput';
+import { isJsonObject, parseJson, parseJsonValue } from '../util/jsonInput';
 import { logDetachedRejection } from '../util/detachedPromise';
 
 const TEMP_MAX_AGE_MS = 10 * 60_000;

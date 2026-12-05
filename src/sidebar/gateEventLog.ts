@@ -4,7 +4,7 @@
  * Readers treat unknown historical row kinds as opaque records.
  */
 import { SECRET_TAINT_REFUSAL_REASON } from './approval/toolApprovalOutcome';
-import { isJsonObject, parseJsonValue } from '../tools/jsonInput';
+import { isJsonObject, parseJsonValue } from '../util/jsonInput';
 import type {
   ToolApprovalAutoApprovedEvent,
   ToolApprovalRequestEvent,

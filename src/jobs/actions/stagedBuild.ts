@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { writeFileAtomicSync } from '../../util/atomicWrite';
 import { resolveModelEntry } from '../../config/ConfigResolver';
 import type { ForgeConfig } from '../../config/types';
-import { parseJson } from '../../tools/jsonInput';
+import { parseJson } from '../../util/jsonInput';
 import { getLogger } from '../../util/logger';
 import { describeError } from '../../util/describeError';
 

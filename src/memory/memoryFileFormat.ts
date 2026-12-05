@@ -1,6 +1,6 @@
 import { createHash } from 'crypto';
 import { z } from 'zod';
-import { parseJsonValue } from '../tools/jsonInput';
+import { parseJsonValue } from '../util/jsonInput';
 
 /** Defines a workspace memory's persisted record, frontmatter, filename, and derived description. */
 

@@ -1,4 +1,4 @@
-import { isJsonObject, parseJson } from '../tools/jsonInput';
+import { isJsonObject, parseJson } from '../util/jsonInput';
 import { canonicalToolName } from '../tools/toolNameAliases';
 import type { ToolRegistry } from '../tools/ToolRegistry';
 

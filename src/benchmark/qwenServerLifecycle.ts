@@ -10,7 +10,7 @@ import {
 import { resolveRequestModel, resolveSpawnModel } from '../config/ConfigResolver';
 import { inspectQwenEndpoint, normalizeLlamaBaseUrl, type QwenEndpointFacts } from './preflight';
 import { z } from 'zod';
-import { readResponseJson } from '../tools/jsonInput';
+import { readResponseJson } from '../util/jsonInput';
 
 /** The one field of a control-server `/ensure` reply Forge reads. */
 export const ensureResponseSchema = z.object({

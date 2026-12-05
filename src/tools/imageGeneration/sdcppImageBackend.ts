@@ -7,7 +7,7 @@ import { MAX_GENERATED_IMAGE_BYTES, type GeneratedImage } from './cloudImageBack
 import { alternativeText, describeHttpFailure } from './sdcppErrors';
 import { assertVramAvailable } from './sdcppVramGate';
 import { z } from 'zod';
-import { readResponseJson } from '../jsonInput';
+import { readResponseJson } from '../../util/jsonInput';
 
 /**
  * The `size` argument: Qwen-Image's native training resolutions (about 1.7 MP). Owned here so the tool's enum and

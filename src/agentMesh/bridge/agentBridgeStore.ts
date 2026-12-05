@@ -2,7 +2,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { z } from 'zod';
 import { writeFileAtomicSync } from '../../util/atomicWrite';
-import { parseJsonValue } from '../../tools/jsonInput';
+import { parseJsonValue } from '../../util/jsonInput';
 import {
   AdmissionSchema,
   BridgeDigest,

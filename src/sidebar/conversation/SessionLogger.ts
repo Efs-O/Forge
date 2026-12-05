@@ -17,7 +17,7 @@ import type {
 import { buildGateRefusalRow, type GateEventRow } from '../gateEventLog';
 import { readResumeCursor } from '../../sessions/sessionCursor';
 import { getLogger } from '../../util/logger';
-import { parseJsonValue } from '../../tools/jsonInput';
+import { parseJsonValue } from '../../util/jsonInput';
 import { describeError } from '../../util/describeError';
 
 const log = getLogger();

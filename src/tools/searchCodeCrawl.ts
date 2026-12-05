@@ -15,7 +15,7 @@ import type { RipgrepResolution } from './RipgrepResolver';
 import { capSnippetLine } from './searchSnippet';
 import { getLogger } from '../util/logger';
 import { describeError } from '../util/describeError';
-import { isJsonObject, parseJsonValue } from './jsonInput';
+import { isJsonObject, parseJsonValue } from '../util/jsonInput';
 import {
   exclusionsCoveringRoot,
   resolveSearchCodeScope,

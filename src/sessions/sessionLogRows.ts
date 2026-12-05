@@ -2,7 +2,7 @@
 import * as fs from 'fs';
 import { createHash } from 'crypto';
 import { getLogger } from '../util/logger';
-import { isJsonObject, parseJson } from '../tools/jsonInput';
+import { isJsonObject, parseJson } from '../util/jsonInput';
 
 const log = getLogger();
 

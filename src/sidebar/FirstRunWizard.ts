@@ -17,7 +17,7 @@ import { writeConfigSafely } from '../config/ConfigWriter';
 import { loadConfig } from '../config/ConfigLoader';
 import { runCommand } from '../jobs/actions/llamacppIo';
 import { z } from 'zod';
-import { readResponseJson } from '../tools/jsonInput';
+import { readResponseJson } from '../util/jsonInput';
 import {
   applyTrustDeclines,
   applyTrustPicks,

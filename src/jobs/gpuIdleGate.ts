@@ -7,7 +7,7 @@ import { describeProbeFailure, probeGpus, type GpuInfo } from '../system/systemP
 import type { GpuGateConfig, ModelConfig } from '../config/types';
 import { getLogger } from '../util/logger';
 import { describeError } from '../util/describeError';
-import { parseJson } from '../tools/jsonInput';
+import { parseJson } from '../util/jsonInput';
 
 const GpuHoldSchema = z.object({
   reason: z.string().min(1).optional(),

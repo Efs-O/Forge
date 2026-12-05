@@ -3,7 +3,7 @@
  */
 import * as http from 'http';
 import { z } from 'zod';
-import { parseJson } from '../../tools/jsonInput';
+import { parseJson } from '../../util/jsonInput';
 import type { WindowEndpoint } from './windowEndpoints';
 
 export type PeerAnswer<T> =

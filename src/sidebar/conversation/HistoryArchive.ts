@@ -5,7 +5,7 @@ import * as path from 'path';
 import { getLogger } from '../../util/logger';
 import { ArchivedSessions } from './ArchivedSessions';
 import { ConversationBodyStore } from './ConversationBodyStore';
-import { parseJsonValue } from '../../tools/jsonInput';
+import { parseJsonValue } from '../../util/jsonInput';
 import { OpenConversationsPersistence } from './openConversationsPersistence';
 import {
   conversationPersistedSchema,

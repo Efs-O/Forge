@@ -1,5 +1,5 @@
 import * as http from 'http';
-import { isJsonObject, parseJsonValue } from '../tools/jsonInput';
+import { isJsonObject, parseJsonValue } from '../util/jsonInput';
 
 const MAX_BODY_BYTES = 256 * 1024;
 

@@ -9,7 +9,7 @@ import type { SdServerHandle, SdcppFetch } from './sdcppImageBackend';
 import { assertVramAvailable } from './sdcppVramGate';
 import { abortableSleep } from '../../util/abortableSleep';
 import { z } from 'zod';
-import { readResponseJson } from '../jsonInput';
+import { readResponseJson } from '../../util/jsonInput';
 
 /** Owns the asynchronous `sdcpp/v1/img_gen` reference-conditioned job loop: submit, poll, and fetch. The synchronous endpoints do not provide equivalent reference conditioning. */
 

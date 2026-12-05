@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { MetricsDocument } from './monitorTypes';
-import { readResponseJson } from '../tools/jsonInput';
+import { readResponseJson } from '../util/jsonInput';
 
 /**
  * Strata's `GET /metrics` document: the keys the Monitor page names, checked at

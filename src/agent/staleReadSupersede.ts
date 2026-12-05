@@ -1,6 +1,6 @@
 import type { ChatMessage } from '../llm/types';
 import { isCapTruncated } from '../tools/resultCap';
-import { parseJson } from '../tools/jsonInput';
+import { parseJson } from '../util/jsonInput';
 
 /** Mark a `read_file` result stale only when an earlier complete result for that path exists.
  * Check backward only and modify the model-facing copy; preserve transcript bytes and prompt prefix.

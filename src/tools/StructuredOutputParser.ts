@@ -1,5 +1,5 @@
 import { canonicalToolName } from './toolNameAliases';
-import { parseJsonValue } from './jsonInput';
+import { parseJsonValue } from '../util/jsonInput';
 
 /** Parses tool calls emitted as JSON-fenced `{tool, arguments}` objects, provider markers, Hermes `<tool_call>` envelopes, or llama.cpp template XML; fallback typing uses the tool schema. */
 

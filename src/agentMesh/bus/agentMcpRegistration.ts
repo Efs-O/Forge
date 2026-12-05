@@ -8,7 +8,7 @@ import { z } from 'zod';
 import { buildCliProcessInvocation, buildCliSpawnEnvironment } from '../../cliAgents/cliInvocation';
 import { resolveCliExecutable } from '../../cliAgents/resolveCliExecutable';
 import { writeFileAtomicSync } from '../../util/atomicWrite';
-import { parseJson } from '../../tools/jsonInput';
+import { parseJson } from '../../util/jsonInput';
 import { describeError } from '../../util/describeError';
 
 const execFileAsync = promisify(childProcess.execFile);

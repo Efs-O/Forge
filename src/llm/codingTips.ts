@@ -10,7 +10,7 @@ import { z } from 'zod';
 import { clampUtf8 } from './forgeInstructionsChain';
 import { PROJECT_TIPS_ALLOWANCE, SHIPPED_TIPS_ALLOWANCE } from './codingTipsBudget';
 import { withoutReviewedMark } from './tipsReviewed';
-import { parseJsonValue } from '../tools/jsonInput';
+import { parseJsonValue } from '../util/jsonInput';
 import { getLogger } from '../util/logger';
 import { describeError } from '../util/describeError';
 

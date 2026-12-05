@@ -15,7 +15,7 @@ import { deleteOutboxItem } from './JobOutbox';
 import { removeConfigBackup } from './agentTaskState';
 import { getLogger } from '../util/logger';
 import { describeError } from '../util/describeError';
-import { parseJson } from '../tools/jsonInput';
+import { parseJson } from '../util/jsonInput';
 import { nextDue } from './schedule';
 import {
   JobSchema,

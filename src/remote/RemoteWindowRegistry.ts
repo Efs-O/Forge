@@ -13,7 +13,7 @@ import { isProcessAlive } from '../util/processLiveness';
 import { writeFileAtomic } from '../util/atomicWrite';
 import { getLogger } from '../util/logger';
 import { describeError } from '../util/describeError';
-import { parseJson } from '../tools/jsonInput';
+import { parseJson } from '../util/jsonInput';
 import { workspaceIdFor } from './RemoteWorkspaceHandoff';
 import type { ProbeOutcome } from './RemoteWindowsProbe';
 

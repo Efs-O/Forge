@@ -15,7 +15,7 @@ import {
   type RemoteMediaJobStatus,
   type RemoteMediaTool,
 } from './remoteMediaContract';
-import { parseJson } from '../tools/jsonInput';
+import { parseJson } from '../util/jsonInput';
 import { describeError } from '../util/describeError';
 import { getLogger } from '../util/logger';
 

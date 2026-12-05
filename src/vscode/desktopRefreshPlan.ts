@@ -8,7 +8,7 @@
 import type { ForgeConfig, ModelConfig } from '../config/types';
 import { starterUrls } from '../config/modelSchema';
 import { splitModelProfile } from '../config/ConfigResolver';
-import { parseJsonValue } from '../tools/jsonInput';
+import { parseJsonValue } from '../util/jsonInput';
 import {
   planConnect,
   type ConnectPlan,

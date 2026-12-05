@@ -10,7 +10,7 @@ import {
 } from '../tools/ToolRegistry';
 import type { ToolCall, ToolDefinition } from '../llm/types';
 import { MAX_SINGLE_WRITE_CHARS } from '../tools/writeChunking';
-import { parseJsonValue } from '../tools/jsonInput';
+import { parseJsonValue } from '../util/jsonInput';
 import { describeError } from '../util/describeError';
 
 const MAX_RESULT_CHARS = 12_000;

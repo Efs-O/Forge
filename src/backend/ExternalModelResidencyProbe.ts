@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { readResponseJson } from '../tools/jsonInput';
+import { readResponseJson } from '../util/jsonInput';
 import { StrataStatusSchema } from './strataStatus';
 
 export type ExternalModelResidencyProbeResult =

@@ -8,7 +8,7 @@ import type { JsonArgumentRepairReport } from '../../tools/jsonArgumentRepair';
 import { unknownToolResult } from './retiredTools';
 import { retiredShapeRefusal } from '../../tools/argumentAliases';
 import { applyToolNameAlias, recordToolNameAliasHit } from '../../tools/toolNameAliases';
-import { isJsonObject, parseJsonValue } from '../../tools/jsonInput';
+import { isJsonObject, parseJsonValue } from '../../util/jsonInput';
 
 /** Suggests a correction that matches the JSON parser's reported failure. */
 export function invalidJsonAdvice(raw: string, parserMessage: string): string {

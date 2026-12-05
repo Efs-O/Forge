@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { usesLocalGpu } from './ModelHeuristics';
 import type { ModelConfig } from '../config/types';
 import { getLogger } from '../util/logger';
-import { readResponseJson } from '../tools/jsonInput';
+import { readResponseJson } from '../util/jsonInput';
 
 /** Capacity reported by the exact local Strata model a request will use. */
 export interface SharedModelSlots {

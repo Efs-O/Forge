@@ -6,7 +6,7 @@ import { z } from 'zod';
 import type * as vscode from 'vscode';
 import { getLogger } from '../util/logger';
 import { describeError } from '../util/describeError';
-import { parseJsonValue } from '../tools/jsonInput';
+import { parseJsonValue } from '../util/jsonInput';
 import { dropRetiredChannelRows } from './RemoteStoreSchemas';
 import type { RemoteInboundEvent } from './types';
 

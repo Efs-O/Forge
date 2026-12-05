@@ -5,7 +5,7 @@
  * no provider API key or CacheWarden runtime dependency is involved.
  */
 import { z } from 'zod';
-import { parseJson } from '../tools/jsonInput';
+import { parseJson } from '../util/jsonInput';
 import { describeError } from '../util/describeError';
 import { getLogger } from '../util/logger';
 

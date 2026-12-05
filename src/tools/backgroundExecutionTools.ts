@@ -13,7 +13,7 @@ import {
   type BackgroundExecutionObservation,
 } from './BackgroundExecutionManager';
 import { MAX_BACKGROUND_OUTPUT_CHARS } from './backgroundOutput';
-import { parseJsonValue } from './jsonInput';
+import { parseJsonValue } from '../util/jsonInput';
 
 /** Default wait for a fresh `watch` action, and the value backoff resets to. */
 const DEFAULT_MONITOR_WAIT_MS = 10_000;

@@ -1,5 +1,5 @@
 import type { ToolCall, ToolDefinition } from '../llm/types';
-import { parseJson } from './jsonInput';
+import { parseJson } from '../util/jsonInput';
 import {
   ALL_FORMS,
   parseStructuredOutput,

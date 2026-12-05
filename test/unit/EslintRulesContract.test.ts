@@ -127,7 +127,7 @@ function lintSample(code: string): Linter.LintMessage[] {
 describe('eslint.config.mjs JSON parsing rules', () => {
   it('applies to src and exempts jsonInput.ts, the one owner of the parse', () => {
     expect(jsonBlock.files).toEqual(['src/**/*.{ts,tsx}']);
-    expect(jsonBlock.ignores).toEqual(['src/tools/jsonInput.ts']);
+    expect(jsonBlock.ignores).toEqual(['src/util/jsonInput.ts']);
   });
 
   it('carries one message per rule, and a selector for each cast form', () => {
@@ -137,7 +137,7 @@ describe('eslint.config.mjs JSON parsing rules', () => {
         object: 'JSON',
         property: 'parse',
         message:
-          'Use parseJsonValue or parseJson from src/tools/jsonInput.ts and check the unknown result',
+          'Use parseJsonValue or parseJson from src/util/jsonInput.ts and check the unknown result',
       },
     ]);
     const syntax = jsonRules['no-restricted-syntax'] as [

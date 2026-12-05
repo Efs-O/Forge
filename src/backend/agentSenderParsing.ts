@@ -1,6 +1,6 @@
 import { agentSenderSchema, type AgentSender } from '../agentMesh/links/chatAgentLinks';
 import { AgentRouteHttpError } from './agentRouteFields';
-import { parseJsonValue } from '../tools/jsonInput';
+import { parseJsonValue } from '../util/jsonInput';
 
 /**
  * The shape of a plain bus sender name — `forge.sh say <name>`, and the `from`

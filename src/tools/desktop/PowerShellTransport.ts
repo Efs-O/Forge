@@ -6,7 +6,7 @@ import * as os from 'os';
 import * as path from 'path';
 import * as readline from 'readline';
 import driverScript from './desktopDriver.ps1';
-import { isJsonObject, parseJson } from '../jsonInput';
+import { isJsonObject, parseJson } from '../../util/jsonInput';
 import { logDetachedRejection } from '../../util/detachedPromise';
 
 const str = (v: unknown): string => (typeof v === 'string' ? v : '');

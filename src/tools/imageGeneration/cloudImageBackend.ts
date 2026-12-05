@@ -5,7 +5,7 @@ import type { WebFetchDependencies } from '../fetchTool';
 import { mimeFromHeader } from '../imageTool';
 import { guardedFetchResource } from '../renderHtml/previewFetch';
 import { z } from 'zod';
-import { readResponseJson } from '../jsonInput';
+import { readResponseJson } from '../../util/jsonInput';
 
 /** Generous: a 2k render from a busy provider has been seen past a minute. */
 const GENERATION_TIMEOUT_MS = 180_000;

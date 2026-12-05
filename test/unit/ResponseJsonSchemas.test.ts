@@ -11,7 +11,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import type { z } from 'zod';
-import { readResponseJson } from '../../src/tools/jsonInput';
+import { readResponseJson } from '../../src/util/jsonInput';
 import { servedModelsSchema, servedPropsSchema } from '../../src/backend/HealthCheck';
 import { propsPayloadSchema } from '../../src/backend/ModelCapabilities';
 import { metricsDocumentSchema } from '../../src/monitor/strataStats';

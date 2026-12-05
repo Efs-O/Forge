@@ -3,7 +3,7 @@ import { readFileSync, renameSync } from 'fs';
 import * as path from 'path';
 import { randomUUID } from 'crypto';
 import { z } from 'zod';
-import { parseJsonValue } from '../tools/jsonInput';
+import { parseJsonValue } from './jsonInput';
 import { getLogger } from './logger';
 import { describeError } from './describeError';
 

@@ -1,7 +1,7 @@
 import { createHash } from 'crypto';
 import { z } from 'zod';
 import type { TokenCounter } from './embeddingBudget';
-import { readResponseJson } from '../tools/jsonInput';
+import { readResponseJson } from '../util/jsonInput';
 
 /** llama-server's `POST /tokenize`, narrowed to the one field read. */
 export const tokenizeResponseSchema = z.object({

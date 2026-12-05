@@ -4,7 +4,7 @@ import * as path from 'path';
 import type { Dirent } from 'fs';
 import type { BrowserContext, BrowserContextOptions, BrowserType } from 'playwright-core';
 import { getPlaywright, type BrowserChannel } from './browserPrimitives';
-import { isJsonObject, parseJson } from '../jsonInput';
+import { isJsonObject, parseJson } from '../../util/jsonInput';
 
 /** Seeds each throwaway Chromium profile with Chromium's own cached blank-password answer on Windows; the cache is channel-specific and stops matching when the password changes. */
 

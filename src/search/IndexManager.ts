@@ -11,7 +11,7 @@ import { DEFAULT_PROMPT_STYLE, type EmbeddingPromptStyle } from './embeddingProm
 import { DEFAULT_EMBEDDING_WINDOW } from './embeddingBudget';
 import { SEARCH_INDEX_VERSION, searchIndexFileSchema } from './types';
 import type { SearchChunk, SearchHit, SearchIndexFile, SearchResultSummary } from './types';
-import { parseJson } from '../tools/jsonInput';
+import { parseJson } from '../util/jsonInput';
 import { describeError } from '../util/describeError';
 import { getLogger } from '../util/logger';
 

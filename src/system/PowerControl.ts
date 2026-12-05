@@ -7,7 +7,7 @@ import * as os from 'os';
 import { spawnAndWait } from '../util/processSpawn';
 import { getLogger } from '../util/logger';
 import { describeError } from '../util/describeError';
-import { isJsonObject, parseJsonValue } from '../tools/jsonInput';
+import { isJsonObject, parseJsonValue } from '../util/jsonInput';
 import { availableStates, parseWakeInfo, type WakeInfo } from './wakeInfo';
 import {
   oneShotTaskXml,

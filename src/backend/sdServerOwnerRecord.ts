@@ -4,7 +4,7 @@ import * as path from 'path';
 import { promisify } from 'util';
 import { writeFileAtomic } from '../util/atomicWrite';
 import { z } from 'zod';
-import { parseJsonValue } from '../tools/jsonInput';
+import { parseJsonValue } from '../util/jsonInput';
 
 const execFileAsync = promisify(execFile);
 

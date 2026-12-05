@@ -4,7 +4,7 @@ import { randomUUID } from 'crypto';
 import { z } from 'zod';
 import type { BusTurnEnd } from '../bus/agentInboxPrompt';
 import { writeFileAtomicSync } from '../../util/atomicWrite';
-import { parseJsonValue } from '../../tools/jsonInput';
+import { parseJsonValue } from '../../util/jsonInput';
 import { pendingSchema, type PendingAgentReply } from './pendingAgentReplies';
 import { acquireLock, releaseLock } from '../state/lock';
 import { getHostIdentity, isHostAlive } from '../state/hostIdentity';

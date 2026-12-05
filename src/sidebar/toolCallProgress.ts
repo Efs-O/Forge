@@ -1,6 +1,6 @@
 import type { ToolCallProgress } from '../llm/OpenAIClient';
 import type { ToolCallProgressMsg } from './messageBridge';
-import { parseJson } from '../tools/jsonInput';
+import { parseJson } from '../util/jsonInput';
 
 /** Read a path only after its JSON string closes in streamed arguments. */
 export function partialToolPath(args: string): string | undefined {

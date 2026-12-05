@@ -17,7 +17,7 @@ import { JOB_DELETE_KEY } from '../approval/approvalKeyGrammar';
 import { jobDefaultModel } from '../config/jobsSchema';
 import type { RegisteredTool } from './ToolRegistry';
 import { ACTIONS, runManageJobs, type Action } from './jobToolActions';
-import { parseJsonValue } from './jsonInput';
+import { parseJsonValue } from '../util/jsonInput';
 
 export interface ManageJobsDeps {
   store: JobStore;

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { sleepOrThrow } from '../util/abortableSleep';
-import { readResponseJson } from '../tools/jsonInput';
+import { readResponseJson } from '../util/jsonInput';
 import { logDetachedRejection } from '../util/detachedPromise';
 
 /**

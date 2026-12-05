@@ -1,6 +1,6 @@
 import type { ModelConfig } from '../config/types';
 import { z } from 'zod';
-import { readResponseJson } from '../tools/jsonInput';
+import { readResponseJson } from '../util/jsonInput';
 
 export interface RuntimeModelCapabilities {
   source: 'runtime' | 'heuristic' | 'unknown';

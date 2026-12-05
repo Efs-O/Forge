@@ -25,7 +25,7 @@ import {
   QwenArmUnavailableError,
   type QwenServerHandle,
 } from './qwenServerLifecycle';
-import { parseJsonValue } from '../tools/jsonInput';
+import { parseJsonValue } from '../util/jsonInput';
 import { describeError } from '../util/describeError';
 import { getLogger } from '../util/logger';
 

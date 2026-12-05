@@ -1,6 +1,6 @@
 /** Build and describe Tailscale serve commands and parse current serve status; execution requires confirmation. */
 
-import { isJsonObject, parseJsonValue } from '../tools/jsonInput';
+import { isJsonObject, parseJsonValue } from '../util/jsonInput';
 
 /** What `tailscale serve` already forwards, read from `serve status --json`.
  *  A `Map` because the plan needs "is this port shared, and to what" for exactly

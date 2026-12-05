@@ -16,7 +16,7 @@ import type { RegisteredTool, ToolHandlerContext } from '../ToolRegistry';
 import { probeImageArgv, defaultRunFfmpeg, type RunFfmpeg } from './sdcppReferenceInput';
 import { assertDeviceVramAvailable } from './sdcppVramGate';
 import { runUpscale, upscaleArgv, type UpscaleRun, type UpscaleRunResult } from './upscaleRunner';
-import { isJsonObject, parseJson } from '../jsonInput';
+import { isJsonObject, parseJson } from '../../util/jsonInput';
 
 /** `upscale_image` runs one ESRGAN ×4 pass on any existing picture; validates inputs and claims the output path before probing VRAM or spawning. */
 

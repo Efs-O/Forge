@@ -15,7 +15,7 @@ import { reclaim, UNREADABLE_LOCK_GRACE_MS } from '../agentMesh/state/lock';
 import { isProcessAlive } from '../util/processLiveness';
 import { getLogger } from '../util/logger';
 import { describeError } from '../util/describeError';
-import { parseJsonValue } from '../tools/jsonInput';
+import { parseJsonValue } from '../util/jsonInput';
 import {
   dropRetiredChannelRows,
   EMPTY_REMOTE_STATE,

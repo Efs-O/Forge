@@ -1,5 +1,5 @@
 import type { CliAdapter } from '../types';
-import { isJsonObject, parseJson } from '../../tools/jsonInput';
+import { isJsonObject, parseJson } from '../../util/jsonInput';
 
 function errorDetailFor(obj: Record<string, unknown>, status: unknown): string {
   for (const key of ['error', 'message', 'response'] as const) {

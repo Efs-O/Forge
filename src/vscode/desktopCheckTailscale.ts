@@ -9,7 +9,7 @@
  */
 
 import { tailscaleStatusPeers } from './tailscalePeers';
-import { isJsonObject, parseJsonValue } from '../tools/jsonInput';
+import { isJsonObject, parseJsonValue } from '../util/jsonInput';
 import { TAILSCALE_READ_TIMEOUT_MS, runTailscaleCli } from './tailscaleCli';
 import { errText } from './desktopConnect';
 import type { DesktopCheckDeps } from './desktopCheckConnection';

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { parseJsonValue } from '../../tools/jsonInput';
+import { parseJsonValue } from '../../util/jsonInput';
 import type { AgentBridgeConfig } from '../../config/agentBridgeSchema';
 import { isBridgePeerUrl } from '../../config/agentBridgeSchema';
 import { AgentBridgeStore, type BridgeSource } from './agentBridgeStore';

@@ -3,7 +3,7 @@
  */
 
 import type { CpuStats } from './monitorTypes';
-import { readResponseJson } from '../tools/jsonInput';
+import { readResponseJson } from '../util/jsonInput';
 
 const CPU_SENSOR = /^\/(?:intel|amd)cpu\/0\/(temperature|power)\/\d+$/;
 type CpuKind = 'temperature' | 'power';

@@ -1,6 +1,6 @@
 /** Parse and present wake configuration reported by Windows power tools. */
 
-import { isJsonObject, parseJsonValue } from '../tools/jsonInput';
+import { isJsonObject, parseJsonValue } from '../util/jsonInput';
 
 interface WakeAdapter {
   name: string;

@@ -4,7 +4,7 @@ import * as net from 'net';
 import * as os from 'os';
 import * as path from 'path';
 import { z } from 'zod';
-import { parseJson, parseJsonValue } from '../../tools/jsonInput';
+import { parseJson, parseJsonValue } from '../../util/jsonInput';
 
 /**
  * Reaching a running Claude Code session through its own peer pipe

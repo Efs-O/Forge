@@ -26,7 +26,7 @@ import type { ToolCall } from '../llm/types';
 import { getLogger } from '../util/logger';
 import { describeError } from '../util/describeError';
 import { writeFileAtomicSync } from '../util/atomicWrite';
-import { isJsonObject, parseJson, parseJsonValue } from './jsonInput';
+import { isJsonObject, parseJson, parseJsonValue } from '../util/jsonInput';
 
 const log = getLogger();
 

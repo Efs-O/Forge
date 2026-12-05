@@ -4,7 +4,7 @@ import * as path from 'path';
 import { z } from 'zod';
 import { ExecCommandError, spawnAndWait } from '../util/processSpawn';
 import { FfmpegMissingError, type FfmpegTools } from './ffmpegLocate';
-import { parseJsonValue } from './jsonInput';
+import { parseJsonValue } from '../util/jsonInput';
 
 export { FfmpegMissingError, resolveFfmpeg, type FfmpegTools } from './ffmpegLocate';
 

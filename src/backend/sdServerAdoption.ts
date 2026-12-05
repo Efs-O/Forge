@@ -1,5 +1,5 @@
 import type { SdcppImageBackendConfig } from '../config/types';
-import { readResponseJson } from '../tools/jsonInput';
+import { readResponseJson } from '../util/jsonInput';
 import { sdServerSignature } from './sdServerArgs';
 import {
   readSdServerRecord,

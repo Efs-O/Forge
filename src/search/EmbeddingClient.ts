@@ -11,7 +11,7 @@ import {
   type TokenCounter,
 } from './embeddingBudget';
 import { z } from 'zod';
-import { readResponseJson } from '../tools/jsonInput';
+import { readResponseJson } from '../util/jsonInput';
 
 /** OpenAI-compatible `POST /v1/embeddings`, narrowed to the fields read. */
 export const embeddingResponseSchema = z.object({

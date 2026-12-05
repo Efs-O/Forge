@@ -7,7 +7,7 @@
  * protocol on top of it.
  */
 
-import { isJsonObject, parseJson } from '../tools/jsonInput';
+import { isJsonObject, parseJson } from '../util/jsonInput';
 
 export interface PendingRequest {
   method: string;

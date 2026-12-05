@@ -1,5 +1,5 @@
 import type { CliAdapter } from '../types';
-import { isJsonObject, parseJson } from '../../tools/jsonInput';
+import { isJsonObject, parseJson } from '../../util/jsonInput';
 
 /**
  * Parses `codex exec <task> --json` JSONL protocol events (codex-rs

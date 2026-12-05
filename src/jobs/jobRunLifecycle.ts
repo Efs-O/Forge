@@ -13,7 +13,7 @@ import type { JobDelivery } from './JobDelivery';
 import { nextDue } from './schedule';
 import { runCheck, buildCheckContext } from './checks/runCheck';
 import { releaseObservationSchema } from './checks/github';
-import { parseJsonValue } from '../tools/jsonInput';
+import { parseJsonValue } from '../util/jsonInput';
 import { getLogger } from '../util/logger';
 import { describeError } from '../util/describeError';
 import { nextDueWithBackoff, BACKOFF_THRESHOLD } from './backoff';

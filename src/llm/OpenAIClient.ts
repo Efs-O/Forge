@@ -8,7 +8,7 @@ import { StreamedToolCallAccumulator, type ToolCallDelta } from './StreamedToolC
 import { imageUnsupportedMessage, isImageUnsupportedError } from './imageUnsupportedError';
 import { getLogger } from '../util/logger';
 import { withDescribedCause } from '../util/describeError';
-import { isJsonObject, parseJsonValue } from '../tools/jsonInput';
+import { isJsonObject, parseJsonValue } from '../util/jsonInput';
 import { StreamWatchdog } from './streamWatchdog';
 import { createStallProbe } from './stallProbe';
 import { toWireRequest } from './wireRequest';

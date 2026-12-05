@@ -78,7 +78,7 @@ export default tseslint.config(
     // Audit item 2: JSON from outside the process is parsed as `unknown` and
     // checked with a schema or a type guard. `jsonInput.ts` owns the parse.
     files: ['src/**/*.{ts,tsx}'],
-    ignores: ['src/tools/jsonInput.ts'],
+    ignores: ['src/util/jsonInput.ts'],
     rules: {
       'no-restricted-properties': [
         'error',
@@ -86,7 +86,7 @@ export default tseslint.config(
           object: 'JSON',
           property: 'parse',
           message:
-            'Use parseJsonValue or parseJson from src/tools/jsonInput.ts and check the unknown result',
+            'Use parseJsonValue or parseJson from src/util/jsonInput.ts and check the unknown result',
         },
       ],
       'no-restricted-syntax': [
@@ -107,7 +107,7 @@ export default tseslint.config(
           selector:
             "CallExpression[callee.type='MemberExpression'][callee.property.name='json'][arguments.length=0]",
           message:
-            'Use readResponseJson from src/tools/jsonInput.ts and check the unknown result',
+            'Use readResponseJson from src/util/jsonInput.ts and check the unknown result',
         },
         {
           // The descendant form, so a `.catch(...)` chain or a cast with no

@@ -1,5 +1,5 @@
 import type { SlotStats } from './monitorTypes';
-import { readResponseJson } from '../tools/jsonInput';
+import { readResponseJson } from '../util/jsonInput';
 
 export function parseLlamaSlots(value: unknown): SlotStats | undefined {
   if (!Array.isArray(value)) return undefined;

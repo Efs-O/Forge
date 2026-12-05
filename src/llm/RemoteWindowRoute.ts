@@ -6,7 +6,7 @@
 
 import { getCloudProviderLabel, isCloudProvider } from './CloudProviders';
 import type { ForgeConfig, ModelConfig } from '../config/types';
-import { readResponseJson } from '../tools/jsonInput';
+import { readResponseJson } from '../util/jsonInput';
 
 /** The probe is `GET /v1/models` on loopback, against a window on this same
  *  machine, so 2 s is generous: the only thing it can be waiting for is a Forge

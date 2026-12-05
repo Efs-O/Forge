@@ -1,5 +1,5 @@
 import { parseLlamaSlots } from '../monitor/llamaServerStats';
-import { readResponseJson } from '../tools/jsonInput';
+import { readResponseJson } from '../util/jsonInput';
 import { logDetachedRejection } from '../util/detachedPromise';
 
 /** Poll adopted servers: two `/health` misses indicate death; `/slots` can stall during prefill. */

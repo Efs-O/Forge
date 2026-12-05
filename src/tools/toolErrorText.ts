@@ -1,5 +1,5 @@
 import { z, type ZodIssue } from 'zod';
-import { parseJsonValue } from './jsonInput';
+import { parseJsonValue } from '../util/jsonInput';
 import { formatPathMiss } from './pathMissText';
 import { WorkspacePathMissingError } from '../util/workspacePathMissingError';
 

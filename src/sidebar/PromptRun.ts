@@ -34,7 +34,7 @@ import {
 } from './turn/turnModelBehavior';
 import { reasoningReserve } from '../util/contextBudget';
 import { getLogger } from '../util/logger';
-import { isJsonObject, parseJson } from '../tools/jsonInput';
+import { isJsonObject, parseJson } from '../util/jsonInput';
 
 const log = getLogger();
 

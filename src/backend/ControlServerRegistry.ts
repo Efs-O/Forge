@@ -3,7 +3,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { z } from 'zod';
 import { writeFileAtomicSync } from '../util/atomicWrite';
-import { parseJsonValue } from '../tools/jsonInput';
+import { parseJsonValue } from '../util/jsonInput';
 import { getLogger } from '../util/logger';
 import { describeError } from '../util/describeError';
 

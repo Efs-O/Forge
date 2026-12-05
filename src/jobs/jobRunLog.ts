@@ -5,7 +5,7 @@ import { getHostIdentity, type HostLivenessDeps } from '../agentMesh/state/hostI
 import { RunRowSchema, type RunRow, type RunRowInput } from './jobSchema';
 import { getLogger } from '../util/logger';
 import { describeError } from '../util/describeError';
-import { parseJson } from '../tools/jsonInput';
+import { parseJson } from '../util/jsonInput';
 
 /** No await under this lock: same-process and cross-window writers serialize. */
 export function withRunLogLock<T>(

@@ -1,7 +1,7 @@
 import type { ChatMessage, ToolCall } from '../../llm/types';
 import type { AgentProgressEvent } from './AgentProgress';
 import { agentKindSchema, agentDisplayName } from '../../agentMesh/links/chatAgentLinks';
-import { isJsonObject, parseJson } from '../../tools/jsonInput';
+import { isJsonObject, parseJson } from '../../util/jsonInput';
 
 const TOOL = 'ask_agent';
 

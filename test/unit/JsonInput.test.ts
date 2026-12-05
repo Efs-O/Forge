@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseJsonValue } from '../../src/tools/jsonInput';
+import { parseJsonValue } from '../../src/util/jsonInput';
 
 describe('parseJsonValue', () => {
   it('returns a JSON object as unknown without changing its values', () => {

@@ -8,7 +8,7 @@ import type { LlamaServerConfig, ModelConfig } from '../config/types';
 import { getLogger } from '../util/logger';
 import { describeError } from '../util/describeError';
 import { writeFileAtomicSync } from '../util/atomicWrite';
-import { parseJsonValue } from '../tools/jsonInput';
+import { parseJsonValue } from '../util/jsonInput';
 import {
   ExternalTurnHolds,
   type ExternalTurnHold,

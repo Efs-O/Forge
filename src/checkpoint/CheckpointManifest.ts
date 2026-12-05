@@ -1,6 +1,6 @@
 import * as path from 'path';
 import { z } from 'zod';
-import { parseJsonValue } from '../tools/jsonInput';
+import { parseJsonValue } from '../util/jsonInput';
 
 export const CHECKPOINT_MANIFEST_VERSION = 1 as const;
 

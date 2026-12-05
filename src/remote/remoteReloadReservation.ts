@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { writeFileAtomic } from '../util/atomicWrite';
 import { getLogger } from '../util/logger';
 import { describeError } from '../util/describeError';
-import { parseJson } from '../tools/jsonInput';
+import { parseJson } from '../util/jsonInput';
 
 export const RELOAD_RESERVATION_MS = 120_000;
 

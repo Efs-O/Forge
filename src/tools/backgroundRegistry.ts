@@ -12,7 +12,7 @@ import {
 import { isProcessAlive } from '../util/processLiveness';
 import { writeFileAtomicSync } from '../util/atomicWrite';
 import { getLogger } from '../util/logger';
-import { parseJsonValue } from './jsonInput';
+import { parseJsonValue } from '../util/jsonInput';
 
 const execFileAsync = promisify(execFile);
 const EntrySchema = z.object({

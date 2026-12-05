@@ -13,7 +13,7 @@ import { removeExcludeLine, type NoteExcludeTarget } from './agentNoteGit';
 import { SKILL_MARKER_FILE } from './agentSkillInstall';
 import { writeFileAtomicSync, type AtomicWriteOptions } from '../../util/atomicWrite';
 import { describeError } from '../../util/describeError';
-import { parseJson } from '../../tools/jsonInput';
+import { parseJson } from '../../util/jsonInput';
 
 /** One recorded file: where it is, whether Forge created it, and — when Forge
  *  made git ignore it — the exclude line to take back out with it. */

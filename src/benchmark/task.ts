@@ -3,7 +3,7 @@ import * as path from 'node:path';
 import { z } from 'zod';
 import type { BenchmarkTask } from './contracts';
 import { commandSucceeded, runProcess } from './process';
-import { parseJson, parseJsonValue } from '../tools/jsonInput';
+import { parseJson, parseJsonValue } from '../util/jsonInput';
 import { describeError } from '../util/describeError';
 import { getLogger } from '../util/logger';
 

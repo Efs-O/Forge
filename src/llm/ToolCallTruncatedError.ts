@@ -1,4 +1,4 @@
-import { parseJson } from '../tools/jsonInput';
+import { parseJson } from '../util/jsonInput';
 
 /** Distinguish context-truncated tool arguments (retry smaller) from malformed calls (change protocol). */
 export class ToolCallTruncatedError extends Error {

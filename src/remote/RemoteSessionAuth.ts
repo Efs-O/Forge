@@ -1,6 +1,6 @@
 import { randomBytes, randomUUID } from 'crypto';
 import type * as vscode from 'vscode';
-import { parseJsonValue } from '../tools/jsonInput';
+import { parseJsonValue } from '../util/jsonInput';
 import type { RemoteInboundEvent } from './types';
 import { verifyTotp } from './RemoteTotp';
 

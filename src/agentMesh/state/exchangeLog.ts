@@ -7,7 +7,7 @@ import { acquireLock, releaseLock } from './lock';
 import { writeFileAtomicSync } from '../../util/atomicWrite';
 import { canTransition, deriveLatestState, isTerminal, type ExchangeState } from './deliveryState';
 import { readTolerantNdjson } from '../../util/ndjsonTolerantRead';
-import { parseJson } from '../../tools/jsonInput';
+import { parseJson } from '../../util/jsonInput';
 
 /** Durable append-only exchange event log; derive current state by reading it.
  * Compact only whole terminal exchanges. Serialize writes in-process and across processes.

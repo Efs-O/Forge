@@ -4,7 +4,7 @@
  */
 
 import { normalizeOpenAiCompatibleBaseUrl } from './CloudProviders';
-import { isJsonObject, parseJson } from '../tools/jsonInput';
+import { isJsonObject, parseJson } from '../util/jsonInput';
 
 /** Use the responding starter host and reported port; preserve scheme and proxy path from `endpoint`.
  * Pass-through entries keep the starter port because their model port is desktop-local.

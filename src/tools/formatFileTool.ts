@@ -5,7 +5,7 @@ import { execFile } from 'child_process';
 import * as vscode from 'vscode';
 import { z } from 'zod';
 import type { RegisteredTool } from './ToolRegistry';
-import { parseJsonValue } from './jsonInput';
+import { parseJsonValue } from '../util/jsonInput';
 import { resolveRealWorkspacePath } from '../util/WorkspacePaths';
 import { diffContents } from '../util/DiffUtils';
 import { diffStats } from '../util/diffMessages';

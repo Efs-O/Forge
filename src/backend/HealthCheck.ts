@@ -1,6 +1,6 @@
 import type { ChildProcess } from 'child_process';
 import { z } from 'zod';
-import { readResponseJson } from '../tools/jsonInput';
+import { readResponseJson } from '../util/jsonInput';
 import { logDetachedRejection } from '../util/detachedPromise';
 
 /** Single non-retrying probe — true if the server is already up on this URL. */

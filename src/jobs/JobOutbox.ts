@@ -5,7 +5,7 @@ import * as path from 'path';
 import { writeFileAtomicSync } from '../util/atomicWrite';
 import { getLogger } from '../util/logger';
 import { describeError } from '../util/describeError';
-import { parseJson } from '../tools/jsonInput';
+import { parseJson } from '../util/jsonInput';
 import { z } from 'zod';
 
 /** Coalescing file outbox transfers job notices from the scheduler lease holder to Telegram.

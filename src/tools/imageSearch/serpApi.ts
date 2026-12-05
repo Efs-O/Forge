@@ -4,7 +4,7 @@
  * how SerpApi reports a failure.
  */
 
-import { parseJsonValue } from '../jsonInput';
+import { parseJsonValue } from '../../util/jsonInput';
 
 const SERPAPI_ENDPOINT = 'https://serpapi.com/search.json';
 

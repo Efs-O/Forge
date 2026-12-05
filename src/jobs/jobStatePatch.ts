@@ -5,7 +5,7 @@
  */
 
 import { JobStateSchema, type JobState } from './jobSchema';
-import { parseJson } from '../tools/jsonInput';
+import { parseJson } from '../util/jsonInput';
 
 /** The default state for a job that has never run. */
 export function defaultState(): JobState {

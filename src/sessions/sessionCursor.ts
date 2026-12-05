@@ -1,7 +1,7 @@
 /** Recovers the append cursor from session logs so reloads do not duplicate previously written conversation rows. */
 import * as fs from 'fs';
 import { z } from 'zod';
-import { parseJson } from '../tools/jsonInput';
+import { parseJson } from '../util/jsonInput';
 
 /** Scan enough trailing bytes to include the last flush's cursor row. */
 const CURSOR_SCAN_BYTES = 1024 * 1024;

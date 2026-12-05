@@ -8,7 +8,7 @@ import { getHostIdentity, type HostLivenessDeps } from '../state/hostIdentity';
 import { readTolerantNdjson } from '../../util/ndjsonTolerantRead';
 import { gitRoots } from '../../util/workFolderValidation';
 import { canonicalPath } from '../../tools/gitDiscovery';
-import { parseJson } from '../../tools/jsonInput';
+import { parseJson } from '../../util/jsonInput';
 import { getLogger } from '../../util/logger';
 import { describeError } from '../../util/describeError';
 

@@ -1,5 +1,5 @@
 import type { ChatMessage, ToolCall } from '../llm/types';
-import { isJsonObject, parseJson } from '../tools/jsonInput';
+import { isJsonObject, parseJson } from '../util/jsonInput';
 
 interface ToolRoundRecord {
   call: string;

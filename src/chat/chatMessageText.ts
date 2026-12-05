@@ -1,5 +1,5 @@
 import { displayTitle, isUntitled } from './conversationTitle';
-import { parseJsonValue } from '../tools/jsonInput';
+import { parseJsonValue } from '../util/jsonInput';
 
 const DEFAULT_CHAT_TITLE_LENGTH = 40;
 const MESSAGE_TRAILER =

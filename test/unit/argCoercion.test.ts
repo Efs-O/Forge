@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isJsonObject, parseJson } from '../../src/tools/jsonInput';
+import { isJsonObject, parseJson } from '../../src/util/jsonInput';
 
 describe('strict JSON argument parsing', () => {
   it('parses a valid JSON object without changing its values', () => {

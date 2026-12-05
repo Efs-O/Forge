@@ -8,7 +8,7 @@ import * as path from 'path';
 import { findConfigPathFor, loadConfig } from '../config/ConfigLoader';
 import { getLogger } from '../util/logger';
 import { describeError } from '../util/describeError';
-import { isJsonObject, parseJson } from '../tools/jsonInput';
+import { isJsonObject, parseJson } from '../util/jsonInput';
 import type { ForgeConfig } from '../config/types';
 
 export interface WorkspacePreflightDeps {

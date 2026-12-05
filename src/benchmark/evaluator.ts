@@ -3,7 +3,7 @@ import * as path from 'node:path';
 import type { BenchmarkTask } from './contracts';
 import type { SweTaskRecord } from './task';
 import { runProcess } from './process';
-import { parseJson } from '../tools/jsonInput';
+import { parseJson } from '../util/jsonInput';
 import { describeError } from '../util/describeError';
 import { getLogger } from '../util/logger';
 

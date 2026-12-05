@@ -6,7 +6,7 @@ import { wireMessageContent } from './wireRequest';
 import { StreamWatchdog } from './streamWatchdog';
 import { withDescribedCause } from '../util/describeError';
 import { ToolCallTruncatedError, argumentsAreIncomplete } from './ToolCallTruncatedError';
-import { isJsonObject, parseJson, parseJsonValue } from '../tools/jsonInput';
+import { isJsonObject, parseJson, parseJsonValue } from '../util/jsonInput';
 import { createRequestClientClock, createRequestStatsReporter } from '../sessions/requestStats';
 import {
   reportOllamaUsage,

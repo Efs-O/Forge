@@ -4,7 +4,7 @@ import * as path from 'path';
 import { z } from 'zod';
 import { getLogger } from '../../util/logger';
 import { describeError } from '../../util/describeError';
-import { parseJson } from '../jsonInput';
+import { parseJson } from '../../util/jsonInput';
 
 const LOG_TAIL_CHARS = 1_200;
 const MANIFEST_NAME = 'manifest.json';

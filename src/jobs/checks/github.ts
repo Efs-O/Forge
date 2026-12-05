@@ -1,7 +1,7 @@
 import type { CheckContext, CheckResult } from './checkTypes';
 import type { GithubIssueCheck, GithubReleaseCheck } from '../jobSchema';
 import { z } from 'zod';
-import { parseJsonValue } from '../../tools/jsonInput';
+import { parseJsonValue } from '../../util/jsonInput';
 
 /** GitHub release and issue checks use gated `ctx.fetch` and stable structured observations.
  * Release observations include tag, publish time, matching asset names/digests, and bounded body.

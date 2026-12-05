@@ -3,7 +3,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { randomBytes } from 'crypto';
 import { lookupWindowsProcess } from '../backend/sdServerOwnerRecord';
-import { parseJsonValue } from '../tools/jsonInput';
+import { parseJsonValue } from '../util/jsonInput';
 
 export interface MediaGpuLeaseRecord {
   pid: number;

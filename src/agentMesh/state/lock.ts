@@ -3,7 +3,7 @@ import * as fs from 'fs';
 import { z } from 'zod';
 import type { HostId, HostLivenessDeps } from './hostIdentity';
 import { isHostAlive } from './hostIdentity';
-import { parseJson } from '../../tools/jsonInput';
+import { parseJson } from '../../util/jsonInput';
 
 /**
  * The M1 interprocess lock, shared by every durable bus artifact that does a

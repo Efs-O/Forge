@@ -8,7 +8,7 @@ import {
   type ConversationPersisted,
 } from '../sidebar/conversation/sessionTypes';
 import { readSessionLogRows } from '../sessions/sessionLogRows';
-import { parseJson } from '../tools/jsonInput';
+import { parseJson } from '../util/jsonInput';
 import { getLogger } from '../util/logger';
 import { describeError } from '../util/describeError';
 import { OPEN_BODIES_DIR, HISTORY_BODIES_DIR } from '../sidebar/conversation/HistoryArchive';

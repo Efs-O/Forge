@@ -5,7 +5,7 @@
 import * as os from 'os';
 import { z } from 'zod';
 import { spawnAndWait, ExecCommandError, type SpawnResult } from '../util/processSpawn';
-import { parseJsonValue } from '../tools/jsonInput';
+import { parseJsonValue } from '../util/jsonInput';
 
 /** Processes under this are desktop noise. The probe that motivated the report
  *  separated one 14.70 GB consumer from a 0.25 GB floor, so the threshold has

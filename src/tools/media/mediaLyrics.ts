@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { writeFileAtomic } from '../../util/atomicWrite';
 import { getLogger } from '../../util/logger';
 import { describeError } from '../../util/describeError';
-import { parseJson, parseJsonValue } from '../jsonInput';
+import { parseJson, parseJsonValue } from '../../util/jsonInput';
 import { mediaManifestSchema, type MediaManifest } from './mediaManifest';
 import {
   ACE_CAPTION_LIMIT_CHARS,

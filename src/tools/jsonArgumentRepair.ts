@@ -42,7 +42,7 @@
  * schema declares, and it changes nothing unless the repaired text parses.
  */
 
-import { isJsonObject, parseJson } from './jsonInput';
+import { isJsonObject, parseJson } from '../util/jsonInput';
 
 /** A repaired argument's value, plus what was changed, for the refusal-free path. */
 export interface RepairedJsonArgument {

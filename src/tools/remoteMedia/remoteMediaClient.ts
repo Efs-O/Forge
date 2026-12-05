@@ -16,7 +16,7 @@ import {
 export type RemoteMediaInput = NonNullable<RemoteMediaJobRequest['inputs']>[number];
 import { sleepOrThrow } from '../../util/abortableSleep';
 import { getLogger } from '../../util/logger';
-import { isJsonObject, parseJsonValue } from '../jsonInput';
+import { isJsonObject, parseJsonValue } from '../../util/jsonInput';
 
 const log = getLogger();
 

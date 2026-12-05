@@ -8,7 +8,7 @@ import type { RegisteredTool } from './ToolRegistry';
 import { PER_COMPUTER_SECRET_HINT } from '../util/secretHint';
 import { wrapUntrusted } from './untrustedText';
 import { z } from 'zod';
-import { readResponseJson } from './jsonInput';
+import { readResponseJson } from '../util/jsonInput';
 
 /** Tavily's search reply, narrowed to the fields the tool reads. */
 export const tavilyResponseSchema = z.object({

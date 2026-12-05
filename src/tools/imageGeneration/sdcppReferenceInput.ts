@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { ExecCommandError, spawnAndWait } from '../../util/processSpawn';
 import { FfmpegMissingError, type FfmpegTools } from '../ffmpegLocate';
 import { mimeFromHeader } from '../imageTool';
-import { parseJsonValue } from '../jsonInput';
+import { parseJsonValue } from '../../util/jsonInput';
 
 /** Validates and downscales reference images before GPU work; the pure Node module keeps resize rules testable without a server or VS Code. */
 

@@ -1,7 +1,7 @@
 import type { CheckContext, CheckResult } from './checkTypes';
 import type { HfDiscussionCheck } from '../jobSchema';
 import { z } from 'zod';
-import { parseJsonValue } from '../../tools/jsonInput';
+import { parseJsonValue } from '../../util/jsonInput';
 
 /**
  * `hf_discussion`: watch a Hugging Face discussion thread (a model, dataset or

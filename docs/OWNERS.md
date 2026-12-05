@@ -698,7 +698,6 @@ overlaps with an existing owner, extend the owner instead.
 | Shell/git output cap + spill files          | `src/tools/shellOutput.ts`            |
 | Exec child-process helpers                 | `src/tools/execHelpers.ts`            |
 | Git Bash / program resolution              | `src/tools/execProgramResolver.ts`    |
-| Every JSON parse in src — `parseJsonValue` / `parseJson` / `readResponseJson` — for tool arguments, session views and provider payloads | `src/tools/jsonInput.ts` |
 | Windows Restart Manager file-holder lookup | `src/util/windowsFileHolders.ts` |
 | Git tools (status, diff, commit)           | `src/tools/gitTools.ts`               |
 | Strict `git_read` operation schema/dispatch | `src/tools/gitReadTool.ts`           |
@@ -1143,6 +1142,7 @@ the configured override stays the existing `video.ffmpeg_path` key.
 | Concern                                     | Owner                         |
 | ------------------------------------------- | ----------------------------- |
 | Path containment test (vscode-free)         | `src/util/pathContainment.ts` |
+| Every JSON parse in src — `parseJsonValue` / `parseJson` / `readResponseJson` — for tool arguments, session views and provider payloads | `src/util/jsonInput.ts` |
 | Per-conversation async work-folder scope     | `src/util/workFolderScope.ts` |
 | Work-folder git repository validation       | `src/util/workFolderValidation.ts` |
 | Work-folder write isolation guard            | `src/tools/workFolderWriteGuard.ts` |

@@ -10,7 +10,7 @@ import * as net from 'net';
 import type { RelayModelRow } from '../llm/RemoteStarterHttp';
 import type { ForgeConfig, ModelConfig } from '../config/types';
 import { tailscaleStatusPeers } from './tailscalePeers';
-import { parseJsonValue } from '../tools/jsonInput';
+import { parseJsonValue } from '../util/jsonInput';
 import { projectOwnedMetadata } from './desktopModelMetadata';
 
 /** One entry of `groups:` — `GroupSchema`'s shape, taken from the parsed config

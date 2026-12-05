@@ -7,7 +7,7 @@ import { mergeSampling } from '../llm/SamplingMerge';
 import type { ChatMessage, ToolCall, ToolDefinition } from '../llm/types';
 import { CliAgentDriver } from '../cliAgents/CliAgentDriver';
 import type { CliAgentName, CliAgentRunStatus } from '../cliAgents/types';
-import { parseJsonValue } from '../tools/jsonInput';
+import { parseJsonValue } from '../util/jsonInput';
 import type { BenchmarkToolHost } from './toolHost';
 
 interface QwenUsage {

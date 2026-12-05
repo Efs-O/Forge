@@ -14,7 +14,7 @@ import { createWriteStream } from 'fs';
 import { Readable } from 'stream';
 import { z } from 'zod';
 import { readTextCapped } from '../util/readTextCapped';
-import { parseJsonValue } from '../tools/jsonInput';
+import { parseJsonValue } from '../util/jsonInput';
 
 export interface JobsFetchOptions {
   /** The host a job is allowed to reach. A job may only fetch from these. */

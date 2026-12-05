@@ -3,7 +3,7 @@ import { applyToolNameAlias, recordToolNameAliasHit } from '../../tools/toolName
 import type { ChatMessage, ToolCall } from '../../llm/types';
 import type { ToolRegistry } from '../../tools/ToolRegistry';
 import type { ToolFailureTracker } from '../../tools/StripTools';
-import { isJsonObject, parseJson } from '../../tools/jsonInput';
+import { isJsonObject, parseJson } from '../../util/jsonInput';
 import { READ_ONLY_PERMISSIONS } from '../../tools/toolContract';
 import { buildWebFetchGroup } from './toolDispatchWebGroup';
 import {

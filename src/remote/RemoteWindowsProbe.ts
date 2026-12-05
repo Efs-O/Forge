@@ -8,7 +8,7 @@ import { z } from 'zod';
 import { ExecCommandError, spawnAndWait, type SpawnResult } from '../util/processSpawn';
 import { getLogger } from '../util/logger';
 import { describeError } from '../util/describeError';
-import { parseJson } from '../tools/jsonInput';
+import { parseJson } from '../util/jsonInput';
 
 /** One OS window, in the shape the real probe returns. */
 export interface OsWindowRecord {

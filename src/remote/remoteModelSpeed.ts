@@ -1,7 +1,7 @@
 import { isIP } from 'node:net';
 import { mergeGroupsIntoModel, resolveRequestModel } from '../config/ConfigResolver';
 import type { ForgeConfig } from '../config/types';
-import { readResponseJson } from '../tools/jsonInput';
+import { readResponseJson } from '../util/jsonInput';
 
 const STATUS_TIMEOUT_MS = 2_500;
 

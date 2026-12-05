@@ -6,7 +6,7 @@ import type { ChatMessage } from '../../llm/types';
 import type { PlanItem } from '../conversation/sessionTypes';
 import { PLAN_MODEL_WORDS } from '../../tools/planTools';
 import { summarySource, truncateText } from './compactionSummarySource';
-import { parseJsonValue } from '../../tools/jsonInput';
+import { parseJsonValue } from '../../util/jsonInput';
 
 /** Keep the summary small enough to be useful, not a second transcript. */
 const COMPACTION_SUMMARY_MAX_CHARS = 8000;

@@ -8,7 +8,7 @@ import {
   workspaceFor,
   type BridgePairing,
 } from '../agentMesh/bridge/agentBridgeProtocol';
-import { parseJsonValue } from '../tools/jsonInput';
+import { parseJsonValue } from '../util/jsonInput';
 
 export const BRIDGE_PAIRING_WARNING =
   "Pairing lets the other machine start native Forge work under this machine's tool policy. If allow_unrestricted_cli is enabled, it can also start unrestricted Codex tasks; Forge approval cards do not gate those tasks.";

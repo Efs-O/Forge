@@ -1,5 +1,5 @@
 import type { StallProbeAnswer } from './streamWatchdog';
-import { readResponseJson } from '../tools/jsonInput';
+import { readResponseJson } from '../util/jsonInput';
 
 const PROBE_TIMEOUT_MS = 4_000;
 const STATUS_SAMPLE_DELAY_MS = 2_000;
