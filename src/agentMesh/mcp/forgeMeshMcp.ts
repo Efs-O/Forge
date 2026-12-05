@@ -281,12 +281,21 @@ export function stillRunningText(exchangeId: string): string {
   return `Still running (exchange ${exchangeId}). Call forge_check with this id.`;
 }
 
+/** This file also runs as a standalone node script: the MCP bundle is built
+ * without a `vscode` module, so `logDetachedRejection` (host logger) cannot be
+ * imported here. A rejection is written to stderr instead, which whoever started
+ * this server reads; `.catch(...)` is the lint rule's own handled form. */
+function reportFailure(what: string, error: unknown): void {
+  const message = error instanceof Error ? error.message : String(error);
+  process.stderr.write(`[forge-mesh-mcp] ${what} failed: ${message}\n`);
+}
+
 async function main(): Promise<void> {
   const { server, close } = createForgeMeshServer();
   const transport = new StdioServerTransport();
   const shutdown = () => {
     close();
-    void server.close();
+    server.close().catch((error: unknown) => reportFailure('server.close', error));
   };
   transport.onclose = shutdown;
   process.once('SIGTERM', shutdown);
@@ -295,4 +304,12 @@ async function main(): Promise<void> {
   await server.connect(transport);
 }
 
-if (process.argv[1]?.endsWith('forge-mesh-mcp.mjs')) void main();
+if (process.argv[1]?.endsWith('forge-mesh-mcp.mjs')) {
+  main().catch((error: unknown) => {
+    reportFailure('main', error);
+    // The old `void main()` let the rejection kill the process with exit code 1;
+    // reporting and exiting 1 keeps that, instead of leaving a server with no
+    // transport running on.
+    process.exit(1);
+  });
+}

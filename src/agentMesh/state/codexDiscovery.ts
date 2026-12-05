@@ -12,6 +12,7 @@ import {
   JsonRpcResponseError,
   routeJsonRpcLine,
 } from '../../cliAgents/jsonRpcStdio';
+import { logDetachedRejection } from '../../util/detachedPromise';
 
 /** Discovers live Codex threads through a short-lived app-server using `thread/list` or `thread/read`. This independent path does not block the existing Forge-owned Codex flow. */
 
@@ -163,22 +164,25 @@ export class CodexDiscovery {
       ? readline.createInterface({ input: child.stdout, crlfDelay: Infinity })
       : undefined;
     this.input?.on('line', (line) => this.handleLine(line));
-    void waitForCliProcessExit(child).then((exit) => {
-      if (this.child !== child) return;
-      const exited = `Codex app-server exited with code ${exit.code ?? '?'} before thread/list completed.`;
-      // The reason lives in the child's stderr, which nothing else reports: without
-      // it the agent is told only that something exited, and cannot tell a bad
-      // config from a missing binary.
-      const tail = stderr.tail().trim();
-      this.protocolError = exit.error
-        ? `Codex app-server transport failed: ${exit.error.message}`
-        : tail
-          ? `${exited} stderr: ${tail}`
-          : exited;
-      this.pending.rejectAll(new Error(this.protocolError));
-    });
+    logDetachedRejection(
+      waitForCliProcessExit(child).then((exit) => {
+        if (this.child !== child) return;
+        const exited = `Codex app-server exited with code ${exit.code ?? '?'} before thread/list completed.`;
+        // The reason lives in the child's stderr, which nothing else reports: without
+        // it the agent is told only that something exited, and cannot tell a bad
+        // config from a missing binary.
+        const tail = stderr.tail().trim();
+        this.protocolError = exit.error
+          ? `Codex app-server transport failed: ${exit.error.message}`
+          : tail
+            ? `${exited} stderr: ${tail}`
+            : exited;
+        this.pending.rejectAll(new Error(this.protocolError));
+      }),
+      'agentMesh: watch the Codex app-server exit',
+    );
     const onAbort = (): void => {
-      void this.dispose();
+      logDetachedRejection(this.dispose(), 'agentMesh: dispose the Codex discovery client');
     };
     this.options.signal?.addEventListener('abort', onAbort, { once: true });
     // F-11: a hard bound on the whole request. Without it a hung app-server
@@ -191,7 +195,7 @@ export class CodexDiscovery {
         this.protocolError =
           this.protocolError ?? `Codex discovery timed out after ${this.options.timeoutMs}ms.`;
         this.pending.rejectAll(new Error(this.protocolError));
-        void this.dispose();
+        logDetachedRejection(this.dispose(), 'agentMesh: dispose the Codex discovery client');
       }, this.options.timeoutMs);
       timeout.unref?.();
     }

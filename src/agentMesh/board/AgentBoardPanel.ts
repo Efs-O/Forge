@@ -10,6 +10,7 @@ import { parseWebviewMessage } from '../../util/webviewMessageBoundary';
 import type { ForgeConfig } from '../../config/types';
 import type { HostActivity } from '../../sidebar/hostFacadeRoles';
 import type { SidebarProvider } from '../../sidebar/SidebarProvider';
+import { logDetachedRejection } from '../../util/detachedPromise';
 
 export const AGENT_BOARD_READ_ONLY_MESSAGE =
   'The agent bus is off (agent_bus.enabled), so the board is read-only.';
@@ -85,7 +86,10 @@ export class AgentBoardPanel {
       this.stopPolling();
       if (AgentBoardPanel.current === this) AgentBoardPanel.current = undefined;
     });
-    this.timer = setInterval(() => void this.pushState(), 1_000);
+    this.timer = setInterval(
+      () => logDetachedRejection(this.pushState(), 'agentMesh: refresh the board panel'),
+      1_000,
+    );
     context.subscriptions.push({ dispose: () => this.stopPolling() });
   }
 
@@ -115,7 +119,7 @@ export class AgentBoardPanel {
   }
 
   refresh(): void {
-    void this.pushState();
+    logDetachedRejection(this.pushState(), 'agentMesh: refresh the board panel');
   }
 
   private stopPolling(): void {

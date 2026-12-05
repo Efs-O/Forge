@@ -5,6 +5,7 @@ import {
   waitForCliProcessExit,
 } from '../../cliAgents/cliProcess';
 import { resolveCliExecutable } from '../../cliAgents/resolveCliExecutable';
+import { logDetachedRejection } from '../../util/detachedPromise';
 
 /** `codex queue` only hands the message to the open session; it returns fast. */
 const QUEUE_TIMEOUT_MS = 30_000;
@@ -64,7 +65,8 @@ export async function queueToCodex(
     stderr = (stderr + chunk.toString('utf8')).slice(-STDERR_TAIL_CHARS);
   });
   proc.stdout?.resume();
-  const kill = (): void => void terminateProcessTree(proc);
+  const kill = (): void =>
+    logDetachedRejection(terminateProcessTree(proc), 'agentMesh: kill the Codex delivery process');
   const timer = setTimeout(kill, QUEUE_TIMEOUT_MS);
   signal?.addEventListener('abort', kill, { once: true });
   try {

@@ -1,5 +1,6 @@
 import { getLogger } from '../../util/logger';
 import type { AgentBoardEvent, AgentBoardStore } from './agentBoardStore';
+import { logDetachedRejection } from '../../util/detachedPromise';
 
 /**
  * Opens the agent board when an agent starts a thread on this window's
@@ -61,8 +62,11 @@ export function watchAgentBoardForNewThreads(deps: AgentBoardAutoOpenDeps): { di
       );
     }
   };
-  void tick();
-  const timer = setInterval(() => void tick(), deps.intervalMs ?? 2_000);
+  logDetachedRejection(tick(), 'agentMesh: check for auto-openable files');
+  const timer = setInterval(
+    () => logDetachedRejection(tick(), 'agentMesh: check for auto-openable files'),
+    deps.intervalMs ?? 2_000,
+  );
   return {
     dispose: () => {
       stopped = true;

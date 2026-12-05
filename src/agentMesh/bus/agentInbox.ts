@@ -364,7 +364,7 @@ export class AgentInbox {
       i--; // Whatever took this slot is still unexamined.
       blocked.add(lane);
       this.inFlight.add(lane);
-      void this.runItem(item, lane);
+      logDetachedRejection(this.runItem(item, lane), 'agentMesh: run an inbox item');
     }
     // Only a turn this inbox did not start needs polling: a lane that frees up
     // schedules its own rescan, so a long bus turn no longer polls the sidebar
