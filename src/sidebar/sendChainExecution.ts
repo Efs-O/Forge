@@ -30,6 +30,7 @@ import {
 } from './undeliveredTells';
 import { getLogger } from '../util/logger';
 import { logDetachedRejection } from '../util/detachedPromise';
+import { errorMessage } from '../util/describeError';
 
 const log = getLogger();
 
@@ -125,7 +126,7 @@ export async function runSendChain({
         } catch (err) {
           // The threshold-aware path reports its own failures as `blocked`; a
           // throw here is a defect in the check, not evidence of an over-full window.
-          log.warn(`[SendPipeline] admission check failed: ${(err as Error).message}`);
+          log.warn(`[SendPipeline] admission check failed: ${errorMessage(err)}`);
         }
         if (decision.kind === 'blocked') {
           // The prompt never reached conv.messages; hand it back so it is not lost.

@@ -8,6 +8,7 @@
 import * as vscode from 'vscode';
 import type { HostToWebview } from './messageBridge';
 import type { IndexManager } from '../search/IndexManager';
+import { errorMessage } from '../util/describeError';
 
 export async function reindexCodebase(
   indexManager: IndexManager,
@@ -26,7 +27,7 @@ export async function reindexCodebase(
     post({ type: 'token', text: `\n> ${message}\n` });
     void vscode.window.showInformationMessage(message);
   } catch (err) {
-    const message = `Forge: ${(err as Error).message}`;
+    const message = `Forge: ${errorMessage(err)}`;
     post({ type: 'error', message });
     void vscode.window.showErrorMessage(message);
   }

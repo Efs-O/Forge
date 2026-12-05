@@ -11,6 +11,7 @@ import { execFile } from 'child_process';
 import { promisify } from 'util';
 import { gitCwd } from '../tools/gitRepo';
 import { getLogger } from '../util/logger';
+import { errorMessage } from '../util/describeError';
 
 const execFileAsync = promisify(execFile);
 const log = getLogger();
@@ -77,7 +78,7 @@ export async function snapshotRepoState(): Promise<string> {
   } catch (err) {
     // Not a repo, git absent, timed out, or the workspace has no folder. All
     // are ordinary, none is worth a warning the user cannot act on.
-    log.info(`[compact] repo snapshot unavailable — ${(err as Error).message}`);
+    log.info(`[compact] repo snapshot unavailable — ${errorMessage(err)}`);
     return '';
   }
 }

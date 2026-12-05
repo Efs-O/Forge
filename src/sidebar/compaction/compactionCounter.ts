@@ -7,6 +7,7 @@ import type { ConversationRuntime } from '../conversation/sessionTypes';
 import { conversationModelName } from '../../chat/conversationModel';
 import type { CompactionCounterName } from './compactionHostFit';
 import type * as vscode from 'vscode';
+import { errorMessage } from '../../util/describeError';
 
 /** Selects and caches the configured tokenizer for a conversation's model. */
 export function createCompactionCounter(deps: {
@@ -66,7 +67,7 @@ export function createCompactionCounter(deps: {
       try {
         return await counter.count(text);
       } catch (err) {
-        throw new Error(`${endpoint}: ${(err as Error).message}`);
+        throw new Error(`${endpoint}: ${errorMessage(err)}`);
       }
     },
   };

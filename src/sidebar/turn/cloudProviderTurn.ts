@@ -9,7 +9,7 @@
 
 import { resolveCloudRequestTarget } from '../../llm/CloudRequestResolver';
 import { getLogger } from '../../util/logger';
-import { describeError } from '../../util/describeError';
+import { describeError, errorMessage } from '../../util/describeError';
 import { abortedTurnOutcome, type ForgeTurnOutcome } from './turnOutcome';
 import { finishTurn, type ProviderTurnContext, type ProviderTurnRequest } from './ProviderTurn';
 import { nextSuggestionEligible } from './nextSuggestionEligibility';
@@ -52,7 +52,7 @@ export async function runCloudProviderTurn(
     log.info(`[AgentLoop] ${model.provider} token resolved for model=${model.name}`);
   } catch (err) {
     externalHold?.release();
-    const msg = (err as Error).message;
+    const msg = errorMessage(err);
     if (ctrl.signal.aborted) {
       postC({ type: 'done', finishReason: 'cancelled' });
       ctx.lifecycle.settle(convId);

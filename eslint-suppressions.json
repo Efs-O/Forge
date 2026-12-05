@@ -1143,20 +1143,12 @@
       "count": 1
     }
   },
-  "src/sidebar/ContextBudgetPublisher.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    }
-  },
   "src/sidebar/ForgeHostFacade.ts": {
     "@typescript-eslint/no-non-null-assertion": {
       "count": 5
     }
   },
   "src/sidebar/PromptRun.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    },
     "complexity": {
       "count": 1
     },
@@ -1168,9 +1160,6 @@
     }
   },
   "src/sidebar/SendPipeline.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 2
-    },
     "complexity": {
       "count": 1
     },
@@ -1189,18 +1178,10 @@
     }
   },
   "src/sidebar/SlashCommandHandler.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 4
-    },
     "complexity": {
       "count": 1
     },
     "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/sidebar/UserNotificationService.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 1
     }
   },
@@ -1235,11 +1216,6 @@
       "count": 1
     }
   },
-  "src/sidebar/approval/deletePreview.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    }
-  },
   "src/sidebar/approval/toolApprovalEvaluation.ts": {
     "complexity": {
       "count": 1
@@ -1250,31 +1226,8 @@
       "count": 1
     }
   },
-  "src/sidebar/compaction/CompactionService.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    }
-  },
-  "src/sidebar/compaction/compactionAttemptPolicy.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 2
-    }
-  },
   "src/sidebar/compaction/compactionCounter.ts": {
     "@typescript-eslint/no-non-null-assertion": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    }
-  },
-  "src/sidebar/compaction/compactionHostFit.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    }
-  },
-  "src/sidebar/compaction/compactionPolicy.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 1
     }
   },
@@ -1289,11 +1242,6 @@
     },
     "max-lines-per-function": {
       "count": 1
-    }
-  },
-  "src/sidebar/compaction/compactionStageRun.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 2
     }
   },
   "src/sidebar/compaction/compactionSummaryRunner.ts": {
@@ -1388,9 +1336,6 @@
     }
   },
   "src/sidebar/modelManager/ModelManagerPanel.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 3
-    },
     "complexity": {
       "count": 1
     },
@@ -1408,26 +1353,8 @@
       "count": 4
     }
   },
-  "src/sidebar/modelManager/usageTracker.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    }
-  },
-  "src/sidebar/reindexCommand.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    }
-  },
-  "src/sidebar/repoSnapshot.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    }
-  },
   "src/sidebar/sendChainExecution.ts": {
     "@typescript-eslint/no-non-null-assertion": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 1
     },
     "complexity": {
@@ -1493,15 +1420,7 @@
       "count": 1
     }
   },
-  "src/sidebar/turn/TurnLifecycle.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 2
-    }
-  },
   "src/sidebar/turn/cloudProviderTurn.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    },
     "complexity": {
       "count": 1
     },
@@ -1516,11 +1435,6 @@
   },
   "src/sidebar/turn/turnMessagePreparation.ts": {
     "@typescript-eslint/no-non-null-assertion": {
-      "count": 1
-    }
-  },
-  "src/sidebar/turn/turnOutcomeReporting.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 1
     }
   },

@@ -13,6 +13,7 @@ import type { HostToWebview } from '../messageBridge';
 import type { TurnLifecycle } from './TurnLifecycle';
 import type { ModelTurnContext } from './ModelTurn';
 import { runningBackgroundExecutionsNotice } from '../backgroundExitNotice';
+import { errorMessage } from '../../util/describeError';
 
 /**
  * Records turns that ended for want of room. `runToolCallingLoop` *throws* on
@@ -27,7 +28,7 @@ export async function trackTurnCompletion<T>(
   try {
     return await run();
   } catch (err) {
-    if (isTurnCutOffError(err)) lifecycle.markIncomplete(convId, (err as Error).message);
+    if (isTurnCutOffError(err)) lifecycle.markIncomplete(convId, errorMessage(err));
     throw err;
   }
 }

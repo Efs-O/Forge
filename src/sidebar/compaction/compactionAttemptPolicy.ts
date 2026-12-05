@@ -6,6 +6,7 @@ import type { CompactionDeps, CompactionOptions, CompactionOutcome } from './Com
 import type { CompactionFailureCategory } from './compactionFailure';
 import { getLogger } from '../../util/logger';
 import { reportedContextTokens } from '../../util/contextBudget';
+import { errorMessage } from '../../util/describeError';
 
 const FIRST_TRANSIENT_RETRY_MS = 30_000;
 const MAX_TRANSIENT_RETRY_MS = 5 * 60_000;
@@ -71,7 +72,7 @@ export function logAttemptSafely(
   try {
     deps.logCompactionAttempt?.(conv, entry);
   } catch (err) {
-    const message = (err as Error).message;
+    const message = errorMessage(err);
     log.warn(`[compact] attempt log write failed — ${message}`);
     void vscode.window.showWarningMessage(
       `Forge: could not record the compaction attempt in the session log (${message}). Compaction itself was not affected.`,
@@ -142,7 +143,7 @@ export async function runCompactionWithPolicy(
         try {
           deps.onCompacted?.(conversationId);
         } catch (err) {
-          log.warn(`[compact] onCompacted hook failed: ${(err as Error).message}`);
+          log.warn(`[compact] onCompacted hook failed: ${errorMessage(err)}`);
         }
       } else if (options.auto && outcome === 'failed') {
         autoFailures.set(conv, {

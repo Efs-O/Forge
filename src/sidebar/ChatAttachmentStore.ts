@@ -8,6 +8,7 @@ import type { AttachmentData } from './messageBridge';
 // schema and the webview bridge all name it, and only one of them may define it.
 import type { ChatAttachmentRef } from '../llm/types';
 import { errorCode } from '../util/errorCode';
+import { errorMessage } from '../util/describeError';
 
 interface ChatAttachmentSaveFailure {
   name: string;
@@ -36,10 +37,6 @@ const EXTENSIONS: Record<string, string> = {
 
 const log = getLogger();
 const OWNER_MARKER = '.owner';
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
 
 function extensionFor(name: string, mediaType: string): string {
   const known = EXTENSIONS[mediaType];

@@ -1,4 +1,5 @@
 import { NOTIFY_IDLE_RESET_MS, NOTIFY_TURN_LIMIT } from '../chat/notifyLimits';
+import { errorMessage } from '../util/describeError';
 
 export interface UserNotificationEvent {
   conversationId?: string;
@@ -273,7 +274,7 @@ export class UserNotificationService {
         try {
           return await sink(event);
         } catch (err) {
-          this.onSinkError?.(`Forge notification sink failed: ${(err as Error).message}`);
+          this.onSinkError?.(`Forge notification sink failed: ${errorMessage(err)}`);
           return 0;
         }
       }),

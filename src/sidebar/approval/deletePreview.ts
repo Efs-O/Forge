@@ -3,6 +3,7 @@ import * as path from 'path';
 import { resolveWorkspacePath } from '../../util/WorkspacePaths';
 import { describeGitLineForDelete } from '../../tools/gitTrackedStatus';
 import { trashRefusalForPath } from '../../tools/trashRefusal';
+import { errorMessage } from '../../util/describeError';
 
 const DELETE_PREVIEW_LIMIT = 8;
 const DELETE_SCAN_LIMIT = 2_000;
@@ -79,7 +80,7 @@ async function describeTarget(
     }
   } catch (err) {
     lines.push('Status: Forge could not inspect this target before deletion.');
-    lines.push(`Inspection error: ${(err as Error).message}`);
+    lines.push(`Inspection error: ${errorMessage(err)}`);
     lines.push(
       recursive
         ? 'Scope requested: recursive — all contents would be deleted if the target is accessible.'

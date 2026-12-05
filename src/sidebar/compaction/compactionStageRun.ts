@@ -20,6 +20,7 @@ import { floorModeSplit } from './compactionSplit';
 import { compactionFailureCategory } from './compactionFailure';
 import { getLogger } from '../../util/logger';
 import { compactionRefusalNotice } from './compactionRefusal';
+import { errorMessage } from '../../util/describeError';
 
 const log = getLogger();
 
@@ -67,7 +68,7 @@ export async function runSummarizeStage(
         // Evidence is optional even when an injected implementation is faulty.
         // The real snapshotter already catches its own git errors; this guard
         // preserves CompactionDeps' promise that it can never block compaction.
-        log.info(`[compact] repo snapshot unavailable — ${(err as Error).message}`);
+        log.info(`[compact] repo snapshot unavailable — ${errorMessage(err)}`);
       }
     }
     const stageInput = {
@@ -108,7 +109,7 @@ export async function runSummarizeStage(
       // output, which a smaller request does not fix.
       if (compactionFailureCategory(err) !== 'budget-refusal' || attempt.calls !== undefined)
         throw err;
-      log.info(`[compact] ${(err as Error).message} — retrying once in floor mode`);
+      log.info(`[compact] ${errorMessage(err)} — retrying once in floor mode`);
       floorMode = true;
       attempt.floorMode = true;
       result = await runCompactionStage({

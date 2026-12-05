@@ -3,7 +3,7 @@ import * as path from 'path';
 import { z } from 'zod';
 import { writeFileAtomicSync } from '../../util/atomicWrite';
 import { getLogger } from '../../util/logger';
-import { describeError } from '../../util/describeError';
+import { describeError, errorMessage } from '../../util/describeError';
 import { parseJsonValue } from '../../util/jsonInput';
 import { errorCode } from '../../util/errorCode';
 
@@ -94,9 +94,7 @@ function flushOne(configPath: string, modelName: string, key: string): void {
     state.last_used[modelName] = new Date().toISOString();
     writeForgeState(configPath, state);
   } catch (err) {
-    getLogger().warn(
-      `Forge model usage state write failed for ${modelName}: ${(err as Error).message}`,
-    );
+    getLogger().warn(`Forge model usage state write failed for ${modelName}: ${errorMessage(err)}`);
   }
 }
 

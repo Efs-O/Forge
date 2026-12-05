@@ -25,6 +25,7 @@ import { planCompactionCut } from './compactionCutPlan';
 import { openCompactionAttempt } from './compactionAttemptState';
 import { runSummarizeStage } from './compactionStageRun';
 import { applyCompaction } from './compactionApply';
+import { errorMessage } from '../../util/describeError';
 
 export type {
   CompactionDeps,
@@ -163,7 +164,7 @@ async function compactOnce(
     attempt.reportCategory(category);
     deps.post({
       type: 'error',
-      message: `Forge: compaction failed — ${(err as Error).message}`,
+      message: `Forge: compaction failed — ${errorMessage(err)}`,
       conversationId: conv.id,
     });
     return 'failed';

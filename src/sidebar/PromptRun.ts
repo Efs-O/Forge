@@ -35,6 +35,7 @@ import {
 import { reasoningReserve } from '../util/contextBudget';
 import { getLogger } from '../util/logger';
 import { isJsonObject, parseJson } from '../util/jsonInput';
+import { errorMessage } from '../util/describeError';
 
 const log = getLogger();
 
@@ -373,7 +374,7 @@ export async function runPromptToMarkdown(
     }
   } catch (err) {
     // Preserve setup/render failures for the caller's visible error path.
-    if (!ctrl.signal.aborted) ctx.events.onBackendError?.((err as Error).message);
+    if (!ctrl.signal.aborted) ctx.events.onBackendError?.(errorMessage(err));
     throw err;
   } finally {
     if (ctrl.signal.aborted && conversationId) {

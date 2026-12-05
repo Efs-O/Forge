@@ -5,6 +5,7 @@
 import type { HostToWebview } from '../messageBridge';
 import { RESUME_PROMPT } from './CompactionService';
 import type { UserPromptOptions } from '../transcriptMutations';
+import { errorMessage } from '../../util/describeError';
 
 export interface CompactionPolicyDeps {
   post: (msg: HostToWebview) => void;
@@ -28,7 +29,7 @@ export function runManualCompactResume(
   return deps.send(RESUME_PROMPT, convId, { internal: true }).catch((err) => {
     deps.post({
       type: 'error',
-      message: `Forge: could not resume after compaction — ${(err as Error).message}`,
+      message: `Forge: could not resume after compaction — ${errorMessage(err)}`,
       conversationId: convId,
     });
   });

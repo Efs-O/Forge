@@ -12,6 +12,7 @@ import type { ModelManagerHostToPanel, ModelManagerPanelToHost } from './message
 import { modelManagerPanelToHostSchema } from './modelManagerMessagesSchema';
 import { parseWebviewMessage } from '../../util/webviewMessageBoundary';
 import { logDetachedRejection } from '../../util/detachedPromise';
+import { errorMessage } from '../../util/describeError';
 
 /**
  * Singleton editor-area webview panel for the Model Zoo Manager (F7/§2.3).
@@ -84,7 +85,7 @@ export class ModelManagerPanel {
       );
       this.post(state);
     } catch (err) {
-      this.post({ type: 'error', message: `Forge: ${(err as Error).message}` });
+      this.post({ type: 'error', message: `Forge: ${errorMessage(err)}` });
     }
   }
 
@@ -95,7 +96,7 @@ export class ModelManagerPanel {
     noticeStaleBuildOnConfigFailure();
     this.post({
       type: 'error',
-      message: `Forge: ${(err as Error).message}`,
+      message: `Forge: ${errorMessage(err)}`,
       ...(field !== undefined ? { field } : {}),
       ...(modelName !== undefined ? { modelName } : {}),
     });
@@ -205,7 +206,7 @@ export class ModelManagerPanel {
             type: 'loadResult',
             modelName: msg.modelName,
             ok: false,
-            message: (err as Error).message,
+            message: errorMessage(err),
           });
         }
         return;

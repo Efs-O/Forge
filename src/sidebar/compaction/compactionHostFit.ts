@@ -11,6 +11,7 @@ import {
   firstRequestExtraChars,
   USER_CONTEXT_MAX_CHARS,
 } from './compactionUserContext';
+import { errorMessage } from '../../util/describeError';
 
 /** Optional host facts. Required facts (user requests, recorded actions, memory keys) are only cut to their floors. */
 export interface OptionalHostFacts {
@@ -159,7 +160,7 @@ export async function fitCompactionHostBlock(options: {
       const where = endpoint ? ` at ${endpoint}` : '';
       throw new CompactionFailure(
         'model-error',
-        `Configured ${counter} counter${where} failed: ${(err as Error).message}; previous context kept.`,
+        `Configured ${counter} counter${where} failed: ${errorMessage(err)}; previous context kept.`,
       );
     }
   }

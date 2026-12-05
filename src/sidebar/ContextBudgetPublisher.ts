@@ -13,7 +13,7 @@ import { perSlotContext, reportedContextTokens } from '../util/contextBudget';
 import { mergeGroupsIntoModel } from '../config/ConfigResolver';
 import { conversationModelName } from '../chat/conversationModel';
 import { getLogger } from '../util/logger';
-import { describeError } from '../util/describeError';
+import { describeError, errorMessage } from '../util/describeError';
 import { isContextExhaustionReason } from '../agent/truncationRecovery';
 import type { RequestChainContext } from './RequestChainLifecycle';
 import type { UserPromptOptions } from './transcriptMutations';
@@ -198,7 +198,7 @@ export class ContextBudgetPublisher {
     try {
       outcome = await this.deps.admissionCompact(conv);
     } catch (err) {
-      log.warn(`[auto-compact] admission compaction threw — ${(err as Error).message}`);
+      log.warn(`[auto-compact] admission compaction threw — ${errorMessage(err)}`);
       outcome = 'threw';
     }
     if (outcome === 'compacted') return { kind: 'proceed' };

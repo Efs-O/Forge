@@ -38,9 +38,7 @@ import {
 } from './approval/approvalSlashCommands';
 import { armNewChatClanker, clearChatClanker, clankerNewChatsFor } from './chatClanker';
 import { clearConversationFileReads } from '../agent/fileChangeReminder';
-
-const errorMessage = (error: unknown): string =>
-  error instanceof Error ? error.message : String(error);
+import { errorMessage } from '../util/describeError';
 
 export interface SlashCommandDeps extends CompactionDeps {
   /** UI-only commands still target the selected tab. */
@@ -143,7 +141,7 @@ export class SlashCommandHandler {
           void vscode.window.showInformationMessage(outcome);
           this.emitActivity({ text: outcome });
         } catch (err) {
-          const message = `Forge: ${(err as Error).message}`;
+          const message = `Forge: ${errorMessage(err)}`;
           void vscode.window.showErrorMessage(message);
           // A failed restart is the case a remote user most needs to hear:
           // silence would read as a backend that came back.
@@ -264,7 +262,7 @@ export class SlashCommandHandler {
             `Forge: undid last turn, restored ${restored.length} file(s)`,
           );
         } catch (err) {
-          void vscode.window.showErrorMessage(`Forge: ${(err as Error).message}`);
+          void vscode.window.showErrorMessage(`Forge: ${errorMessage(err)}`);
         }
         return;
 
@@ -273,7 +271,7 @@ export class SlashCommandHandler {
           await deps.keep();
           void vscode.window.showInformationMessage('Forge: changes kept');
         } catch (err) {
-          void vscode.window.showErrorMessage(`Forge: ${(err as Error).message}`);
+          void vscode.window.showErrorMessage(`Forge: ${errorMessage(err)}`);
         }
         return;
 
@@ -450,7 +448,7 @@ export class SlashCommandHandler {
       // that governs command replies.
       this.emitActivity({ text: await unload(), ephemeral: true });
     } catch (err) {
-      this.deps.post({ type: 'error', message: `Failed to unload: ${(err as Error).message}` });
+      this.deps.post({ type: 'error', message: `Failed to unload: ${errorMessage(err)}` });
     }
   }
 

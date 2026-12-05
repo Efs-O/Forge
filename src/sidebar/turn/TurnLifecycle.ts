@@ -9,7 +9,7 @@
 
 import type { BackendController } from '../../backend/BackendController';
 import { getLogger } from '../../util/logger';
-import { describeError } from '../../util/describeError';
+import { describeError, errorMessage } from '../../util/describeError';
 import type { ForgeTurnOutcome } from './turnOutcome';
 import { logDetachedRejection } from '../../util/detachedPromise';
 
@@ -183,7 +183,7 @@ export class TurnLifecycle {
         try {
           await this.activeBackends.get(id)?.stop();
         } catch (err) {
-          log.debug(`[AgentLoop] backend stop during cancel-all failed: ${(err as Error).message}`);
+          log.debug(`[AgentLoop] backend stop during cancel-all failed: ${errorMessage(err)}`);
         }
       }
     }
@@ -221,7 +221,7 @@ export class TurnLifecycle {
     }
     const settled = this.stopStreaming(convId, stopBackend, reason)
       .catch((err) => {
-        log.debug(`[AgentLoop] cancellation cleanup failed: ${(err as Error).message}`);
+        log.debug(`[AgentLoop] cancellation cleanup failed: ${errorMessage(err)}`);
       })
       .finally(() => {
         for (const id of cancelling) this.cancellingConvIds.delete(id);

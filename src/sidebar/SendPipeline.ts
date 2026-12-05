@@ -30,6 +30,7 @@ import type { ChatAttachmentRef } from '../llm/types';
 import type { MidTurnInbox } from '../agent/MidTurnInbox';
 import { notifyFinalOutcome, runSendChain } from './sendChainExecution';
 import { CONVERSATION_BUSY_ERROR, CONVERSATION_GONE_ERROR } from '../chat/chatErrors';
+import { errorMessage } from '../util/describeError';
 
 const log = getLogger();
 
@@ -140,7 +141,7 @@ export class SendPipeline {
     try {
       selectedModel = resolveRequestModel(config, modelName, (m) => log.info(m));
     } catch (err) {
-      return refuse((err as Error).message, (err as Error).message, conv.id);
+      return refuse(errorMessage(err), errorMessage(err), conv.id);
     }
     const hasImage = attachments?.some((attachment) => attachment.mediaType.startsWith('image/'));
     if (hasImage && !deriveStaticCapabilities(selectedModel).includes('vision')) {
