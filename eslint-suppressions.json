@@ -1979,14 +1979,6 @@
       "count": 2
     }
   },
-  "src/tools/browser/browserActionTools.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "src/tools/browser/browserInspect.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 5

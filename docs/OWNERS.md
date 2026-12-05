@@ -803,6 +803,9 @@ overlaps with an existing owner, extend the owner instead.
 | Throwaway Chromium profile + per-channel blank-password seed (`%LOCALAPPDATA%\forge-llm\browser-seed\<channel>.json`) | `src/tools/browser/seededBrowser.ts` |
 | Browser input-action guards (coordinate bounds, locator timeout, failure naming) | `src/tools/browser/browserActionGuards.ts` |
 | Browser text-input mode for an inspected node (fill vs dropdown option) | `src/tools/browser/browserTextInput.ts` |
+| Browser action tools that read a tab (`browser_screenshot`, `browser_inspect`) | `src/tools/browser/browserActionReadTools.ts` |
+| Browser action tools that change a tab (`browser_click`, `browser_type`, `browser_press`, `browser_scroll`, `browser_hover`, `browser_drag`) | `src/tools/browser/browserActionInputTools.ts` |
+| The parameter schemas the browser action tools repeat, in one wording | `src/tools/browser/browserActionParameters.ts` |
 | Screenshot root, per-chat capture folder, `FORGE_SCREENSHOT_DIR` override, atomic writer, delete-with-owner | `src/tools/screenshots.ts` |
 | Desktop driver contract (SendInput/GDI impl lands Phase 2) | `src/tools/desktop/DesktopDriver.ts` |
 | Desktop tool approval predicates (window-capture binding, cloud monitor gate, system chords, consequential) | `src/tools/desktop/desktopApprovals.ts` |
