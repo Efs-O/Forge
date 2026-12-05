@@ -1,5 +1,28 @@
 # Forge — Recent Changes
 
+## 0.17.249
+
+**Chats that work side by side hold for each other.** When one chat steers
+another onto a hold, the steered chat is now told that the tool call it was
+running was cut off, so it re-runs that call after the hold instead of acting
+as if it had finished. A chat obeys another chat's stop or hold before its own
+work and answers in one line, and before a heavy check it asks the chats that
+are running now, not the ones its task named. One chat may now send 12 steers
+an hour (was 3); the two-minute gap per target stays.
+
+**Fixes.**
+- A message from a panel (chat, board, model manager, setup, monitor) with a
+  wrong field used to reach the host and fail there as an unexplained error. It
+  is now checked first; a malformed one is dropped with one warning line that
+  names the panel and the field.
+- Every network reply Forge reads is now checked for its shape before use.
+- About 160 background tasks started without waiting (saving tabs, health
+  checks, Telegram sends and more) could fail with no trace. Each failure now
+  logs one `[detached]` line naming the task.
+
+**Under the hood.** Lint now refuses `response.json()` and a cast of a read
+reply in `src`, and a bare `void` on a promise in `src`.
+
 ## 0.17.248
 
 **Agents share a board you can see.** An agent that starts a board thread now
