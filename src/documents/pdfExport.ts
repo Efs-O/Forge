@@ -1,6 +1,7 @@
 import { DEFAULT_BROWSER_CHANNEL } from '../config/browserSchema';
 import type { ForgeConfig } from '../config/types';
 import { HARDENED_LAUNCH_ARGS, withRenderBrowser } from '../tools/renderHtml/renderBrowser';
+import { logDetachedRejection } from '../util/detachedPromise';
 
 export async function printHtmlToPdf(
   html: string,
@@ -18,7 +19,9 @@ export async function printHtmlToPdf(
     abortSignal,
     async (browser) => {
       const context = await browser.newContext({ javaScriptEnabled: false });
-      await context.route('**/*', (route) => void route.abort());
+      await context.route('**/*', (route) =>
+        logDetachedRejection(route.abort(), 'documents: abort a blocked route'),
+      );
       try {
         const page = await context.newPage();
         await page.setContent(html, { waitUntil: 'load', timeout: 15_000 });

@@ -4,6 +4,7 @@ import { DEFAULT_BROWSER_CHANNEL } from '../config/browserSchema';
 import type { ForgeConfig } from '../config/types';
 import { HARDENED_LAUNCH_ARGS, withRenderBrowser } from '../tools/renderHtml/renderBrowser';
 import { pngDimensions } from '../tools/browser/BrowserSessionManager';
+import { logDetachedRejection } from '../util/detachedPromise';
 
 export const MAX_PDF_BYTES = 10 * 1024 * 1024;
 const MAX_RENDERED_EDGE = 4096;
@@ -62,7 +63,9 @@ export async function renderPdfPages(
       viewport: { width: 1280, height: 900 },
       deviceScaleFactor: 1,
     });
-    await context.route('**/*', (route) => void route.abort());
+    await context.route('**/*', (route) =>
+      logDetachedRejection(route.abort(), 'documents: abort a blocked route'),
+    );
     try {
       const page = await context.newPage();
       await page.setContent('<!doctype html><html><body></body></html>', { waitUntil: 'load' });

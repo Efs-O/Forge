@@ -1,3 +1,4 @@
+import { logDetachedRejection } from '../util/detachedPromise';
 export interface ExtractedPdfPage {
   page: number;
   text: string;
@@ -69,7 +70,7 @@ export async function extractPdfPages(
     isEvalSupported: false,
   });
   const onAbort = () => {
-    void loading.destroy();
+    logDetachedRejection(loading.destroy(), 'documents: close a parsed PDF document');
   };
   abortSignal?.addEventListener('abort', onAbort, { once: true });
   let document: Awaited<typeof loading.promise> | undefined;
