@@ -1,0 +1,40 @@
+{
+  // Entry points come from knip's own plugins, which read this repo's real build
+  // and test configs: the esbuild plugin resolves src/extension.ts,
+  // src/uninstall.ts and the three webview bundles from esbuild.config.mjs; the
+  // package.json plugin resolves every `node scripts/x.mjs` script (and
+  // `vscode:uninstall`); the GitHub Actions plugin resolves the workflows; the
+  // Vitest plugin resolves the test suites and their global/setup files. Naming
+  // those here again only earns a "redundant pattern" hint, so they are not.
+  "entry": [
+    // Bundles built by a script at run time, so no static import edge reaches them.
+    "src/benchmark/cli.ts", // scripts/forge-bench.mjs:96 (`npm run bench:smoke`)
+    "scripts/tool-audit-registry.ts", // scripts/tool-audit-catalog.mjs:18 (`npm run test:local-tools`)
+    // Webview fixtures a browser test bundles and loads in Chromium.
+    "test/support/MessageListBrowserFixture.tsx", // test/integration/MessageListScroll.browser.test.ts:39
+    "test/support/SessionLayoutBrowserFixture.tsx" // test/integration/SessionLayout.browser.test.ts:39
+  ],
+  // Lane 1a deletes dead code in src, webview-ui/src and package.json only
+  // (CLONE_READY_PLAN Phase 1). The ~20 findings under these two prefixes are
+  // tooling and test-support seams, reported to the reviewer instead; the
+  // ignored files still count as importers, so nothing behind them looks dead.
+  "ignore": ["scripts/**", "test/**"],
+  "ignoreFiles": [
+    // Third-party code copied in verbatim and loaded by the webview at run time
+    // (src/monitor/monitorHtml.ts points at dist/webview/strata-monitor/).
+    "webview-ui/vendor/**"
+  ],
+  // Binaries a tool calls through a shell; knip cannot see them in node_modules
+  // and they are not npm packages. (`where`, `ffmpeg` and `pwsh` are already in
+  // knip's own global-binary list, so only these two are needed.)
+  "ignoreBinaries": [
+    // Locates executables on PATH (src/tools/execProgramResolver.ts).
+    "where.exe",
+    // `net use` for the drive-mapping probe (src/util/windowsNetworkDrives.ts).
+    "net"
+  ],
+  // Ambient types, not an import: tsc resolves `import * as vscode from 'vscode'`
+  // through this package (measured 2026-12-05: removing it from node_modules
+  // fails type-check with TS2307 in every file that imports vscode).
+  "ignoreDependencies": ["@types/vscode"]
+}

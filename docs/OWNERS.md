@@ -1112,6 +1112,7 @@ the configured override stays the existing `video.ffmpeg_path` key.
 | Code-shape rules for `src` and `webview-ui/src` (five rules, ratcheted) | `eslint.config.mjs` (pinned by `test/unit/EslintRulesContract.test.ts`) |
 | Suppression ceiling: derived from `eslint-suppressions.json`, refuses a rise (`npm run ceiling:sync`) | `scripts/ceiling-sync.mjs` (ceiling equality: `test/unit/SuppressionsShrink.test.ts`) |
 | Proof a comment-diet commit changed nothing but comments (`npm run check:comment-diet`) | `scripts/comment-diet-check.mjs` |
+| Dead-code check: knip's entry points and every ignore with its reason (`npm run check:dead`) | `knip.jsonc` |
 | Comment numbers of a folder — a report, never a gate (`npm run comment:report`) | `scripts/comment-report.mjs` |
 | Architecture overview: layers (generated from `check-cycles.mjs`), what CI guarantees, recorded decisions | `docs/ARCHITECTURE.md` (layer list: `scripts/gen-architecture-layers.mjs`, kept current by `test/unit/ArchitectureDoc.test.ts`) |
 | Tool-shapes baseline kit (fixture, reset, check, session measure) | `scripts/tool-shapes-bench/` |

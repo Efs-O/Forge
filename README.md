@@ -1228,6 +1228,7 @@ Everything git tracks at the repository root, and what it is for.
 | `esbuild.config.mjs` | The bundle build. |
 | `eslint.config.mjs` | Lint rules, including the code-shape rules and their suppressions. |
 | `eslint-suppressions.json` | Bulk suppressions the shape rules start from; the counts only shrink. |
+| `knip.jsonc` | Dead-code check (`npm run check:dead`): the real entry points, and every ignore with its reason. |
 | `package-lock.json` | Locked dependency tree. |
 | `package.json` | Extension manifest (contributes, activation) and the npm scripts. |
 | `resources/` | Files that ship inside the VSIX: skills, instruction templates. |
