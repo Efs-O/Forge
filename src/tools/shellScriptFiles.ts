@@ -6,6 +6,7 @@ import { parseCommand } from './shellCommandParse';
 import type { RedirectTarget } from './shellCommandParse';
 import type { ShellTokenRule } from './DenyList';
 import { commandIsAllReadOnly } from './shellReadOnlyRules';
+import { errorCode } from '../util/errorCode';
 
 const MAX_SCRIPT_BYTES = 256 * 1024;
 const MAX_SCRIPT_DEPTH = 3;
@@ -80,8 +81,7 @@ function defaultReadScript(filePath: string): string | { error: string } {
     return fs.readFileSync(filePath, 'utf8');
   } catch (error) {
     return {
-      error:
-        (error as NodeJS.ErrnoException).code === 'ENOENT' ? 'does not exist' : 'cannot be read',
+      error: errorCode(error) === 'ENOENT' ? 'does not exist' : 'cannot be read',
     };
   }
 }

@@ -27,6 +27,7 @@ import { getLogger } from '../util/logger';
 import { describeError } from '../util/describeError';
 import { writeFileAtomicSync } from '../util/atomicWrite';
 import { isJsonObject, parseJson, parseJsonValue } from '../util/jsonInput';
+import { errorCode } from '../util/errorCode';
 
 const log = getLogger();
 
@@ -135,7 +136,7 @@ export function recordToolNameAliasHit(hit: ToolNameAliasHit, file = aliasUsageF
         );
       }
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+      if (errorCode(error) !== 'ENOENT') {
         log.warn(
           `[toolNameAliases] usage file read failed; resetting counts: ${describeError(error)}`,
         );

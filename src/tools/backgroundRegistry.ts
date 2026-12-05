@@ -13,6 +13,7 @@ import { isProcessAlive } from '../util/processLiveness';
 import { writeFileAtomicSync } from '../util/atomicWrite';
 import { getLogger } from '../util/logger';
 import { parseJsonValue } from '../util/jsonInput';
+import { errorCode } from '../util/errorCode';
 
 const execFileAsync = promisify(execFile);
 const EntrySchema = z.object({
@@ -91,7 +92,7 @@ export class BackgroundRegistry {
     try {
       fs.unlinkSync(file);
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+      if (errorCode(error) !== 'ENOENT') throw error;
     }
   }
 
@@ -100,7 +101,7 @@ export class BackgroundRegistry {
     try {
       files = fs.readdirSync(this.directory).filter((name) => name.endsWith('.json'));
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return;
+      if (errorCode(error) === 'ENOENT') return;
       throw error;
     }
     for (const name of files) {
@@ -110,7 +111,7 @@ export class BackgroundRegistry {
         entry = EntrySchema.parse(parseJsonValue(fs.readFileSync(file, 'utf8')));
       } catch (error) {
         // Another window may have completed this entry after readdirSync.
-        if ((error as NodeJS.ErrnoException).code === 'ENOENT') continue;
+        if (errorCode(error) === 'ENOENT') continue;
         this.deps.warn(
           `Deleting unreadable background execution registry entry ${file}: ${message(error)}`,
         );
@@ -183,14 +184,14 @@ async function killVerifiedProcessTree(pid: number): Promise<void> {
   try {
     process.kill(-pid, 'SIGTERM');
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ESRCH') throw error;
+    if (errorCode(error) !== 'ESRCH') throw error;
     return;
   }
   await new Promise((resolve) => setTimeout(resolve, 500));
   try {
     process.kill(-pid, 'SIGKILL');
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ESRCH') throw error;
+    if (errorCode(error) !== 'ESRCH') throw error;
   }
 }
 

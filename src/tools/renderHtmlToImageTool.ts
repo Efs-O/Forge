@@ -25,6 +25,7 @@ import {
 import { renderPng } from './renderHtml/renderEngine';
 import { runShaderCheck } from './renderHtml/shaderCheck';
 import type { RegisteredTool, ToolHandlerContext, ToolHandlerResult } from './ToolRegistry';
+import { errorCode } from '../util/errorCode';
 
 /** A PNG past this is already enormous; refusing beats shipping it to Telegram. */
 const MAX_PNG_BYTES = 10 * 1024 * 1024;
@@ -394,7 +395,7 @@ async function claimUniquePath(wanted: string, base: string): Promise<string> {
       await fs.stat(candidate);
       continue; // a real PNG already owns this name
     } catch (err) {
-      if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
+      if (errorCode(err) !== 'ENOENT') throw err;
     }
     try {
       // `wx` in writeFile: exclusive create, and the handle is opened and closed
@@ -402,7 +403,7 @@ async function claimUniquePath(wanted: string, base: string): Promise<string> {
       await fs.writeFile(`${candidate}${CLAIM_SUFFIX}`, '', { flag: 'wx' });
       return candidate;
     } catch (err) {
-      if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
+      if (errorCode(err) !== 'EEXIST') throw err;
     }
   }
   throw new Error(

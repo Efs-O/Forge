@@ -5,6 +5,7 @@ import * as path from 'path';
 import type { Readable } from 'stream';
 import { finished } from 'stream/promises';
 import { logDetachedRejection } from '../util/detachedPromise';
+import { errorCode } from '../util/errorCode';
 
 export const SHELL_OUTPUT_CAP = 30_000;
 export const SHELL_OUTPUT_HEAD = 10_000;
@@ -169,7 +170,7 @@ export async function sweepShellOutput(root = shellOutputRoot(), now = Date.now(
     try {
       entries = await fs.readdir(directory, { withFileTypes: true });
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return;
+      if (errorCode(error) === 'ENOENT') return;
       throw error;
     }
     for (const entry of entries) {
@@ -183,7 +184,7 @@ export async function sweepShellOutput(root = shellOutputRoot(), now = Date.now(
     try {
       if ((await fs.readdir(directory)).length === 0) await fs.rmdir(directory);
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+      if (errorCode(error) !== 'ENOENT') throw error;
     }
   };
   await sweepDir(root);

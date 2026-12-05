@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { getLogger } from '../../util/logger';
 import { describeError } from '../../util/describeError';
 import { parseJson } from '../../util/jsonInput';
+import { errorCode } from '../../util/errorCode';
 
 const LOG_TAIL_CHARS = 1_200;
 const MANIFEST_NAME = 'manifest.json';
@@ -51,7 +52,7 @@ async function readManifest(runDir: string): Promise<MediaManifest | undefined> 
   } catch (error) {
     // Absent is the normal case (a run that wrote nothing). Anything else is
     // worth one line, since the notice then reads "ended without a manifest".
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+    if (errorCode(error) !== 'ENOENT') {
       getLogger().warn(`[media] manifest read failed at ${file}: ${describeError(error)}`);
     }
     return undefined;
@@ -86,7 +87,7 @@ export async function archiveAnalysisManifest(
     await fs.rename(path.join(runDir, MANIFEST_NAME), path.join(runDir, ANALYSIS_MANIFEST_NAME));
     return true;
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return true;
+    if (errorCode(error) === 'ENOENT') return true;
     log(
       `[media] The manifest of "${runDir}" could not be moved aside to ` +
         `${ANALYSIS_MANIFEST_NAME}: ` +
@@ -111,7 +112,7 @@ async function logTail(runDir: string): Promise<string | undefined> {
     const full = path.join(runDir, 'logs', name);
     const stat = await fs.stat(full).catch((error: unknown) => {
       // Gone between readdir and stat is the normal race; anything else is said.
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+      if (errorCode(error) !== 'ENOENT') {
         getLogger().warn(`[media] log stat failed at ${full}: ${describeError(error)}`);
       }
       return undefined;
@@ -123,7 +124,7 @@ async function logTail(runDir: string): Promise<string | undefined> {
   const full = path.join(runDir, 'logs', newest.name);
   const handle = await fs.open(full, 'r').catch((error: unknown) => {
     // Gone between stat and open is the normal race; anything else is said.
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+    if (errorCode(error) !== 'ENOENT') {
       getLogger().warn(`[media] log open failed at ${full}: ${describeError(error)}`);
     }
     return undefined;

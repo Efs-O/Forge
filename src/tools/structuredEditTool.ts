@@ -19,6 +19,7 @@ import {
   MAX_EDIT_OPERATIONS,
   OPERATION_REQUIRED_FIELDS,
 } from './structuredEditParameters';
+import { errorCode } from '../util/errorCode';
 
 const MAX_EXPECTED_CHARS = 64_000;
 const MAX_REPLACEMENT_CHARS = 64_000;
@@ -235,7 +236,7 @@ export function makeApplyLineEditsTool(
           throw new Error('file changed while it was being read; re-read and retry');
         }
       } catch (error) {
-        if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+        if (errorCode(error) === 'ENOENT') {
           throw new Error(
             `apply_line_edits: no file at ${filePath} (the path "${suppliedPath}" resolved against the workspace root ${workspaceRoot}). apply_line_edits changes an existing file only: to create it, use write_file; to look for it, search with the shell (rg --files), or load_tool_group "files" for find_files.`,
           );

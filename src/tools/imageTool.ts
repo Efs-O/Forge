@@ -6,6 +6,7 @@ import { defaultWorkspaceRoot, resolveWorkspacePath } from '../util/WorkspacePat
 import type { MultimodalToolResult, RegisteredTool } from './ToolRegistry';
 import type { ForgeConfig } from '../config/types';
 import { MAX_PDF_BYTES } from '../documents/pdfRenderer';
+import { errorCode } from '../util/errorCode';
 
 /** Keep tool-loaded images within the same practical envelope as UI uploads. */
 export const MAX_VIEW_IMAGE_BYTES = 10 * 1024 * 1024;
@@ -126,7 +127,7 @@ async function resolveImagePath(requestedPath: string): Promise<{ root: string; 
   // Reading is not gated to the workspace, as for read_file.
   const candidate = resolveWorkspacePath(requestedPath);
   const realFile = await fs.realpath(candidate).catch(async (error: unknown) => {
-    const code = (error as NodeJS.ErrnoException).code;
+    const code = errorCode(error);
     if (code !== 'ENOENT' && code !== 'ENOTDIR') throw error;
     throw new Error(await missingFileMessage(requestedPath, candidate));
   });

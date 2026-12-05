@@ -19,6 +19,7 @@ import { guardTipsWrite, tipsWriteNote } from './tipsWriteGuard';
 import { withFileLengthWarning, type FileLengthWarningGetter } from './fileLengthWarning';
 import { NO_PROBLEM_WATCHER, withProblemNote, type ProblemWatcher } from './editDiagnostics';
 import { guardNulFreeText } from './writeTextGuard';
+import { errorCode } from '../util/errorCode';
 
 // ── edit_file ──────────────────────────────────────────────────────────────────
 //
@@ -120,7 +121,7 @@ export function makeEditFileTool(
           throw new Error('file changed while it was being read; re-read and retry');
         }
       } catch (err) {
-        if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
+        if (errorCode(err) === 'ENOENT') {
           throw new Error(
             `edit_file: no file at ${filepath} (the path "${requestedPath}" resolved against the workspace root ${workspaceRoot}). edit_file changes an existing file only: to create it, use write_file; to look for it, search with the shell (rg --files), or load_tool_group "files" for find_files.`,
           );

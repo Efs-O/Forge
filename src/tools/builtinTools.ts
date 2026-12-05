@@ -14,6 +14,7 @@ import { withFileLengthWarning, type FileLengthWarningGetter } from './fileLengt
 import { NO_PROBLEM_WATCHER, withProblemNote, type ProblemWatcher } from './editDiagnostics';
 import { applyWriteEol, chooseWriteEol, readExistingForWrite } from './writeEol';
 import { guardNulFreeText } from './writeTextGuard';
+import { errorCode } from '../util/errorCode';
 
 /** Re-exports `makeReadFileTool` from its owner so existing registration and execution imports remain valid. */
 export { makeReadFileTool } from './readFileTool';
@@ -30,7 +31,7 @@ function readAppendSnapshot(filePath: string): AppendFileSnapshot {
   try {
     descriptor = fs.openSync(filePath, 'r');
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+    if (errorCode(error) === 'ENOENT') {
       return { bytes: Buffer.alloc(0), text: undefined, expected: null };
     }
     throw error;

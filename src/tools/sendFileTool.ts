@@ -12,6 +12,7 @@ import { resolveRealWorkspacePath } from '../util/WorkspacePaths';
 import { matchesSecretPattern, secretPathAllowListFor, secretPatternsFor } from './secretPaths';
 import { screenshotRoot } from './screenshots';
 import type { RegisteredTool, ToolHandlerContext } from './ToolRegistry';
+import { errorCode } from '../util/errorCode';
 
 const PATH_REFUSAL =
   "Error: path must be in the workspace or this conversation's screenshot directory.";
@@ -179,7 +180,7 @@ async function missingWorkspaceFile(
       await fs.stat(candidate);
       return undefined;
     } catch (error) {
-      const code = (error as NodeJS.ErrnoException).code;
+      const code = errorCode(error);
       if (code !== 'ENOENT' && code !== 'ENOTDIR') return undefined;
     }
     const root = defaultWorkspaceRoot();

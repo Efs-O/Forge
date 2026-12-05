@@ -26,6 +26,7 @@ import { workFolderPathRefusal } from './workFolderWriteGuard';
 import { shellTimeoutPlan, TIMEOUT_HINT } from './shellToolTimeout';
 import { appendElevationResultNote } from './shellScriptFiles';
 import { andChainHint, gitIdentityHint, pwshHint } from './commandHints';
+import { errorCode } from '../util/errorCode';
 
 export { posixIdioms } from './commandHints';
 
@@ -485,7 +486,7 @@ export function makeShellTool(options: ShellToolOptions = {}): RegisteredTool {
           classified.elevatedProcess,
         );
       } catch (error) {
-        if ((error as NodeJS.ErrnoException).code === 'ENOENT' && shell === 'pwsh') {
+        if (errorCode(error) === 'ENOENT' && shell === 'pwsh') {
           throw new Error(
             'pwsh: PowerShell 7 is missing. Install PowerShell 7 using the MSI, or set permissions.exec.shell: powershell.',
           );

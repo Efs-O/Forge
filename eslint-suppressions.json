@@ -1879,11 +1879,6 @@
       "count": 3
     }
   },
-  "src/tools/backgroundRegistry.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 5
-    }
-  },
   "src/tools/browser/BrowserSessionManager.ts": {
     "@typescript-eslint/no-non-null-assertion": {
       "count": 4
@@ -1922,7 +1917,7 @@
       "count": 1
     },
     "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 5
+      "count": 4
     },
     "max-lines-per-function": {
       "count": 1
@@ -1981,7 +1976,7 @@
   },
   "src/tools/editFileTool.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 4
+      "count": 3
     },
     "complexity": {
       "count": 1
@@ -2037,7 +2032,7 @@
   },
   "src/tools/gitDiscovery.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 2
+      "count": 1
     }
   },
   "src/tools/gitReadTool.ts": {
@@ -2100,11 +2095,6 @@
       "count": 1
     }
   },
-  "src/tools/imageGeneration/upscaleImageTool.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 2
-    }
-  },
   "src/tools/imageGeneration/upscaleRunner.ts": {
     "max-lines-per-function": {
       "count": 1
@@ -2124,9 +2114,6 @@
     }
   },
   "src/tools/imageTool.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    },
     "complexity": {
       "count": 2
     },
@@ -2225,16 +2212,6 @@
       "count": 1
     }
   },
-  "src/tools/media/mediaLyrics.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    }
-  },
-  "src/tools/media/mediaManifest.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 4
-    }
-  },
   "src/tools/media/mediaRenderRunner.ts": {
     "max-depth": {
       "count": 1
@@ -2281,11 +2258,6 @@
       "count": 2
     }
   },
-  "src/tools/pathErrorHint.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    }
-  },
   "src/tools/planTools.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 1
@@ -2316,9 +2288,6 @@
     }
   },
   "src/tools/remoteMedia/remoteMediaInputs.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    },
     "complexity": {
       "count": 1
     }
@@ -2359,7 +2328,7 @@
   },
   "src/tools/renderHtmlToImageTool.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 3
+      "count": 1
     },
     "complexity": {
       "count": 1
@@ -2393,9 +2362,6 @@
     }
   },
   "src/tools/sendFileTool.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    },
     "complexity": {
       "count": 1
     }
@@ -2426,11 +2392,6 @@
       "count": 1
     }
   },
-  "src/tools/shellOutput.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 2
-    }
-  },
   "src/tools/shellOwnerRule.ts": {
     "max-lines-per-function": {
       "count": 1
@@ -2453,9 +2414,6 @@
     }
   },
   "src/tools/shellScriptFiles.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    },
     "complexity": {
       "count": 1
     }
@@ -2466,9 +2424,6 @@
     }
   },
   "src/tools/shellTool.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    },
     "complexity": {
       "count": 2
     },
@@ -2486,7 +2441,7 @@
       "count": 2
     },
     "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 6
+      "count": 5
     },
     "max-lines-per-function": {
       "count": 1
@@ -2506,11 +2461,6 @@
     "@typescript-eslint/no-non-null-assertion": {
       "count": 1
     },
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    }
-  },
-  "src/tools/toolNameAliases.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 1
     }

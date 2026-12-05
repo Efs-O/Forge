@@ -12,6 +12,7 @@ import {
   ACE_INSTRUMENTAL_LYRICS,
   ACE_LYRICS_LIMIT_CHARS,
 } from './mediaJobFile';
+import { errorCode } from '../../util/errorCode';
 
 export type MusicCaptionEngine = 'ace_standalone' | 'comfyui_sa3';
 
@@ -155,7 +156,7 @@ export async function readAnalysis(runDir: string, toolName: string): Promise<Me
   } catch (error) {
     // A manifest that was never written is reported below in the tool's own
     // words; anything else deserves the same line with the path.
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+    if (errorCode(error) !== 'ENOENT') {
       getLogger().warn(`[media] manifest read failed at ${manifestPath}: ${describeError(error)}`);
     }
     manifest = undefined;

@@ -17,6 +17,7 @@ import { probeImageArgv, defaultRunFfmpeg, type RunFfmpeg } from './sdcppReferen
 import { assertDeviceVramAvailable } from './sdcppVramGate';
 import { runUpscale, upscaleArgv, type UpscaleRun, type UpscaleRunResult } from './upscaleRunner';
 import { isJsonObject, parseJson } from '../../util/jsonInput';
+import { errorCode } from '../../util/errorCode';
 
 /** `upscale_image` runs one ESRGAN ×4 pass on any existing picture; validates inputs and claims the output path before probing VRAM or spawning. */
 
@@ -267,13 +268,13 @@ async function claimOutput(input: string): Promise<string> {
       await fs.stat(candidate);
       continue; // a real file already owns this name
     } catch (err) {
-      if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
+      if (errorCode(err) !== 'ENOENT') throw err;
     }
     try {
       await fs.writeFile(`${candidate}${CLAIM_SUFFIX}`, '', { flag: 'wx' });
       return candidate;
     } catch (err) {
-      if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
+      if (errorCode(err) !== 'EEXIST') throw err;
     }
   }
   throw new Error(

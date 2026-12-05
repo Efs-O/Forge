@@ -6,12 +6,13 @@ import { promisify } from 'util';
 import { resolveRipgrep } from './RipgrepResolver';
 import { formatPathMiss } from './pathMissText';
 import { gitCwd, repoRelative, resolveFilePath } from './gitRepo';
+import { errorCode } from '../util/errorCode';
 
 const execFileAsync = promisify(execFile);
 
 function isMissingPathError(err: unknown): boolean {
   return (
-    (err as NodeJS.ErrnoException)?.code === 'ENOENT' ||
+    errorCode(err) === 'ENOENT' ||
     (err instanceof Error && /\bnonexistent file\b/u.test(err.message))
   );
 }

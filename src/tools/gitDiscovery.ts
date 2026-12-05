@@ -9,6 +9,7 @@ import { logger } from '../util/logger';
 import { defaultWorkspaceRoot } from '../util/WorkspacePaths';
 import { currentWorkFolder } from '../util/workFolderScope';
 import { isPathInside } from '../util/pathContainment';
+import { errorCode } from '../util/errorCode';
 
 const execFileAsync = promisify(execFile);
 
@@ -104,7 +105,7 @@ export function nearestExistingDirectory(
     try {
       if (statSync(current).isDirectory()) return current;
     } catch (error) {
-      const code = (error as NodeJS.ErrnoException).code;
+      const code = errorCode(error);
       if (code !== 'ENOENT' && code !== 'ENOTDIR') throw error;
       /* missing: walk up */
     }
