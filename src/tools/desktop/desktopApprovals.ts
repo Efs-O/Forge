@@ -10,6 +10,7 @@ import type { ToolApprovalMetadata } from '../ToolRegistry';
 import { isSystemChord, type DesktopDriver, type FoundWindow } from './DesktopDriver';
 import type { PowerShellDesktopDriver } from './PowerShellDesktopDriver';
 import { isVsCodeTarget } from './targetWindowGate';
+import { optionalStringArrayArg } from '../toolArgs';
 
 type Approval = (args: Record<string, unknown>) => ToolApprovalMetadata | undefined;
 
@@ -70,7 +71,7 @@ export function systemChordApproval(): (
   args: Record<string, unknown>,
 ) => ToolApprovalMetadata | undefined {
   return (args) => {
-    const keys = Array.isArray(args.keys) ? (args.keys as string[]) : [];
+    const keys = optionalStringArrayArg(args, 'keys', 'desktop_press') ?? [];
     if (isSystemChord(keys)) {
       return {
         dangerous: true,

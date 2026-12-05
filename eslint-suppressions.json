@@ -1710,11 +1710,6 @@
       "count": 2
     }
   },
-  "src/tools/desktop/desktopApprovals.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    }
-  },
   "src/tools/desktop/driverProtocol.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 8
