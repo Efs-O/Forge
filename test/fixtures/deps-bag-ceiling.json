@@ -21,6 +21,7 @@
     "AgentWindowControlRouteDeps": 6,
     "AutoAnswerDeps": 4,
     "BackgroundRegistryDeps": 7,
+    "BoardWakeDeps": 6,
     "CheckpointActionsDeps": 8,
     "CliInvocationDeps": 4,
     "CommandCleanupSchedulerDeps": 5,
