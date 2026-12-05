@@ -293,3 +293,12 @@ Entry shape (copy it, fill it, newest entry last):
 - Should: allow read-only stat/LastWriteTime reads, or say so in the refusal. The practical loss: the owner asked whether a file's displayed mtime was a timezone bug, and only Git Bash's `ls` rendering was reachable — Windows' own `LastWriteTime` could not be read to cross-check it, so the answer stayed unverified.
 - Workaround: `ls -la --time-style=full-iso "$HOME/.forge/" | rg policy.yaml` (accepted). It prints an explicit `+0200`, but it is still one source, not two.
 - Status: fixed in `fix(shell): read $f=Get-Item and (Get-Item …).Prop as reads, not writes to ~/.forge`
+
+## `write_file` refuses a path inside a listed `extra_file_roots` folder, then accepts it seconds later
+
+- Seen: 2026-12-05, Forge 0.17.249, chat 9fe01d9c (lane 0a, worktree `N:/vs code apps/Forge-cr-0a`)
+- Tool: `write_file` with `N:/vs code apps/Forge-cr-0a/test/unit/SuppressionsShrink.test.ts`.
+- Did: refused with `Path is outside the workspace: … (and outside extra_file_roots: N:/models, …, N:/vs code apps)`, and added "Every path under `N:\vs code\apps\Forge-cr-0a\test\unit` is refused the same way, whatever the spelling or file name." The refusal contradicts itself: the path sits under `N:/vs code apps`, which the same message lists as an allowed root. Earlier in the same turn `write_file` had written `N:/vs code apps/Forge-cr-0a/scripts/ceiling-sync.mjs` and six files under `.forge/tmp/` of that same worktree, and a plain retry of the identical call (different first line of content) wrote the file.
+- Should: accept the path the first time, or name the rule that rejected it. The cost was a round trip and the risk was skipping a required deliverable (the refusal tells you to skip and hand the text back).
+- Workaround: resend the same call unchanged in spelling; it landed on the second attempt.
+- Status: open
