@@ -1,5 +1,20 @@
 # Forge — Recent Changes
 
+## 0.17.250
+
+**Cleaner to clone.** The repository now tracks only what a user or
+contributor needs: finished reports, dated plans and one-off experiment
+scripts stay out of git (history keeps them). `docs/README.md` indexes the
+docs, and the README explains every file at the root. Tests keep it that way.
+
+**Under the hood.** Five code-shape lint rules now hold `src` and the webview:
+no unchecked casts, no `!` non-null assertions, functions under 100 lines,
+complexity under 20, nesting under 5 levels. The violations that exist today
+are counted in `eslint-suppressions.json` so the build stays green; new code
+must follow the rules, and the counts can only go down (`npm run ceiling:sync`
+refuses a rise). 384 casts that changed nothing were removed. Two timing tests
+got more room under a full CI.
+
 ## 0.17.249
 
 **Chats that work side by side hold for each other.** When one chat steers
