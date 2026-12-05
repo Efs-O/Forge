@@ -33,7 +33,16 @@ overlaps with an existing owner, extend the owner instead.
 | Images a tool call produced (row + group strip data) | `webview-ui/src/toolImages.ts` (thumbnails, strip, placeholder: `components/ToolThumbnails.tsx`) |
 | Grouped activity row component                       | `webview-ui/src/components/ActivityGroup.tsx` |
 | Sidebar host->webview event contract                 | `src/sidebar/providerEvents.ts`          |
-| Sidebar collaborator construction                    | `src/sidebar/sidebarWiring.ts`           |
+| Sidebar collaborator construction order | `src/sidebar/sidebarWiring.ts` |
+| Sidebar late-bound collaborator box (`refs`, `requireRef`) | `src/sidebar/sidebarWiringRefs.ts` |
+| Sidebar AgentLoop configuration (per-round event callbacks) | `src/sidebar/agentLoopWiring.ts` |
+| Sidebar context-budget publisher configuration (the three compaction asks) | `src/sidebar/contextBudgetWiring.ts` |
+| The one CompactionDeps every sidebar compaction path runs on | `src/sidebar/compactionDepsWiring.ts` |
+| Sidebar slash-command handler configuration | `src/sidebar/slashHandlerWiring.ts` |
+| Sidebar send-pipeline configuration | `src/sidebar/sendPipelineWiring.ts` |
+| The one prompt routing decision: busy chat's inbox, or a new turn | `src/sidebar/promptRouterWiring.ts` |
+| Question and approval sinks: who renders and logs a card | `src/sidebar/questionApprovalSinksWiring.ts` |
+| Sidebar listeners on the provider's turn events | `src/sidebar/sidebarTurnEventsWiring.ts` |
 | Sidebar inbox and elapsed-time tell composition | `src/sidebar/midTurnTellWiring.ts` |
 | Conversation eviction gate (signals, refusal labels) | `src/sidebar/evictionGate.ts`            |
 | Chat inactivity timestamp, Keep open and nearest-deadline scheduler | `src/sidebar/conversation/ConversationRetentionScheduler.ts` |
@@ -1033,7 +1042,7 @@ the configured override stays the existing `video.ffmpeg_path` key.
 | `retitle` action: reading this workspace's chats off disk            | `src/jobs/retitleRecords.ts`                                     |
 | `retitle` action: gates, model ask, host apply, run row             | `src/jobs/retitleRun.ts`                                          |
 | `agent_task` report (outcome mapping, report text)                 | `src/jobs/agentTaskReport.ts`                                    |
-| A stopped run the owner closed by finishing it in the job's chat    | `src/jobs/resumedRun.ts` (wired at `src/sidebar/sidebarWiring.ts`) |
+| A stopped run the owner closed by finishing it in the job's chat    | `src/jobs/resumedRun.ts` (wired at `src/sidebar/sendPipelineWiring.ts`) |
 | `llamacpp_update` action (stages 6-8, switch, rollback)    | `src/jobs/actions/llamacppUpdate.ts`                           |
 | llama.cpp install pipeline (download, verify, smoke test)  | `src/jobs/actions/llamacppInstall.ts`                          |
 | Scheduler-facing llamacpp action wrapper + busy gate       | `src/jobs/actions/llamacppAction.ts`                           |

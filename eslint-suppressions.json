@@ -1447,11 +1447,6 @@
       "count": 1
     }
   },
-  "src/sidebar/sidebarWiring.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "src/sidebar/toolDispatch/ToolDispatch.ts": {
     "complexity": {
       "count": 1
