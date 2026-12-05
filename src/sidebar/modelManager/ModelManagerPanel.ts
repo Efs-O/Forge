@@ -9,6 +9,8 @@ import { editModelField, purgeModel, purgeOrphanFile, removeModelFromConfig } fr
 import { addScannedModels, scanDirectoryForCandidates } from './scanOps';
 import { addGroup, removeGroup, setGroupField } from './groupsOps';
 import type { ModelManagerHostToPanel, ModelManagerPanelToHost } from './messages';
+import { modelManagerPanelToHostSchema } from './modelManagerMessagesSchema';
+import { parseWebviewMessage } from '../../util/webviewMessageBoundary';
 
 /**
  * Singleton editor-area webview panel for the Model Zoo Manager (F7/§2.3).
@@ -40,9 +42,11 @@ export class ModelManagerPanel {
       },
     );
     this.panel.webview.html = buildModelManagerHtml(extensionUri, this.panel.webview);
-    this.panel.webview.onDidReceiveMessage((raw: unknown) =>
-      this.handleMessage(raw as ModelManagerPanelToHost),
-    );
+    this.panel.webview.onDidReceiveMessage((raw: unknown) => {
+      const message = parseWebviewMessage('model-manager', raw, modelManagerPanelToHostSchema);
+      if (message === undefined) return;
+      return this.handleMessage(message);
+    });
     this.panel.onDidDispose(() => {
       if (ModelManagerPanel.current === this) ModelManagerPanel.current = undefined;
     });

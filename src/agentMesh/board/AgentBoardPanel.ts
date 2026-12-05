@@ -5,6 +5,8 @@ import { closeAgentBoardThread, deliverGuardedBoardWake, postToAgentBoard } from
 import { AgentBoardStore, agentBoardKey, type AgentBoardEvent } from './agentBoardStore';
 import { buildAgentBoardHtml } from './agentBoardPanelHtml';
 import type { AgentBoardHostToPanel, AgentBoardPanelToHost } from './AgentBoardPanelMessages';
+import { agentBoardPanelToHostSchema } from './agentBoardPanelMessagesSchema';
+import { parseWebviewMessage } from '../../util/webviewMessageBoundary';
 import type { ForgeConfig } from '../../config/types';
 import type { HostActivity } from '../../sidebar/hostFacadeRoles';
 import type { SidebarProvider } from '../../sidebar/SidebarProvider';
@@ -74,9 +76,11 @@ export class AgentBoardPanel {
       },
     );
     this.panel.webview.html = buildAgentBoardHtml(options.extensionUri, this.panel.webview);
-    this.panel.webview.onDidReceiveMessage((raw: unknown) =>
-      this.handleMessage(raw as AgentBoardPanelToHost),
-    );
+    this.panel.webview.onDidReceiveMessage((raw: unknown) => {
+      const message = parseWebviewMessage('board', raw, agentBoardPanelToHostSchema);
+      if (message === undefined) return;
+      return this.handleMessage(message);
+    });
     this.panel.onDidDispose(() => {
       this.stopPolling();
       if (AgentBoardPanel.current === this) AgentBoardPanel.current = undefined;

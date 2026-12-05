@@ -4,6 +4,8 @@ import { runFirstRunWizard } from './FirstRunWizard';
 import { SidebarProvider } from './SidebarProvider';
 import { SETUP_WITH_AGENT_COMMAND } from '../vscode/agentSetupCommand';
 import { resolveCliExecutable } from '../cliAgents/resolveCliExecutable';
+import { parseWebviewMessage } from '../util/webviewMessageBoundary';
+import { setupPlaceholderToHostSchema } from './setupMessages';
 import type { CliAgentName } from '../cliAgents/types';
 
 export type SetupAgentName = Exclude<CliAgentName, 'antigravity'>;
@@ -77,7 +79,9 @@ class SetupPlaceholderProvider implements vscode.WebviewViewProvider {
     void this.agent.then((found) => {
       view.webview.html = setupPlaceholderHtml(found);
     });
-    view.webview.onDidReceiveMessage((message) => {
+    view.webview.onDidReceiveMessage((raw: unknown) => {
+      const message = parseWebviewMessage('setup', raw, setupPlaceholderToHostSchema);
+      if (message === undefined) return;
       if (message.type === 'wizard') void vscode.commands.executeCommand('forge.setupWizard');
       if (message.type === 'agent') void vscode.commands.executeCommand(SETUP_WITH_AGENT_COMMAND);
     });

@@ -10,6 +10,7 @@ import {
 } from '../../src/agentMesh/board/AgentBoardPanel';
 import { AgentBoardStore } from '../../src/agentMesh/board/agentBoardStore';
 import type { AgentBoardPanelToHost } from '../../src/agentMesh/board/AgentBoardPanelMessages';
+import { getLogger } from '../../src/util/logger';
 import type { ForgeHostFacade } from '../../src/sidebar/ForgeHostFacade';
 import type { SidebarProvider } from '../../src/sidebar/SidebarProvider';
 
@@ -262,6 +263,21 @@ describe('AgentBoardPanel', () => {
       message: `thread ${threadId} is closed; start a new one`,
     });
     expect(store.readThreads().some((thread) => thread.id === threadId)).toBe(true);
+  });
+
+  it('drops a malformed message with one warning line and nothing posted back', async () => {
+    createPanel();
+    mocks.webview.postMessage.mockClear();
+    const warning = vi.spyOn(getLogger(), 'warn').mockImplementation(() => undefined);
+
+    await receive({ type: 'post', threadId: 'th-1', body: 7 } as unknown as AgentBoardPanelToHost);
+
+    expect(warning).toHaveBeenCalledTimes(1);
+    expect(warning.mock.calls[0]?.[0]).toBe(
+      '[webview] board dropped a malformed message (type post): body Invalid input: expected string, received number',
+    );
+    expect(mocks.webview.postMessage).not.toHaveBeenCalled();
+    warning.mockRestore();
   });
 
   it('clears polling on panel close and extension deactivation', () => {

@@ -4,7 +4,9 @@ import type { IBackendPool } from '../backend/BackendPool';
 import type { ControlStats } from '../backend/controlStats';
 import { createMonitorPollers, type MonitorPollers } from './monitorPollers';
 import { buildMonitorHtml } from './monitorHtml';
-import type { MonitorHostToPanel, MonitorPanelToHost } from './monitorTypes';
+import type { MonitorHostToPanel } from './monitorTypes';
+import { monitorPanelToHostSchema } from './monitorMessagesSchema';
+import { parseWebviewMessage } from '../util/webviewMessageBoundary';
 
 export interface MonitorPanelOptions {
   extensionUri: vscode.Uri;
@@ -41,7 +43,8 @@ export class MonitorPanel implements vscode.Disposable {
       post: (metrics) => this.post({ type: 'monitorMetrics', metrics }),
     });
     this.panel.webview.onDidReceiveMessage((raw: unknown) => {
-      const message = raw as MonitorPanelToHost;
+      const message = parseWebviewMessage('monitor', raw, monitorPanelToHostSchema);
+      if (message === undefined) return;
       if (message.type === 'ready' && this.panel.visible) this.pollers.start();
       else if (message.type === 'monitorClear') this.pollers.clear();
     });

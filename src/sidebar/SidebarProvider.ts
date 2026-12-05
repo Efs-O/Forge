@@ -31,6 +31,8 @@ import type { ContextBudgetPublisher } from './ContextBudgetPublisher';
 import type { ConversationTabs } from './conversation/ConversationTabs';
 import type { SendPipeline } from './SendPipeline';
 import { routeWebviewMessage } from './webviewMessageRouter';
+import { webviewToHostSchema } from './webviewMessageSchema';
+import { parseWebviewMessage } from '../util/webviewMessageBoundary';
 import { createProviderWebviewActions } from './providerWebviewActions';
 import { JobsPanelBridge } from './jobPanelUpdates';
 import { SessionContentSearch } from './conversation/sessionContentSearch';
@@ -365,7 +367,9 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
     };
     webviewView.webview.html = buildWebviewHtml(this.extensionUri, webviewView.webview);
     webviewView.webview.onDidReceiveMessage((raw: unknown) => {
-      this.handleMessage(raw as WebviewToHost);
+      const message = parseWebviewMessage('sidebar', raw, webviewToHostSchema);
+      if (message === undefined) return;
+      this.handleMessage(message);
     });
     watchActivityViewConfiguration(webviewView, (message) => this.post(message));
     webviewView.onDidChangeVisibility(() => {
