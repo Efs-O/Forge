@@ -6,6 +6,7 @@ import { assertSpawnCwd, normalizeSpawnCwd } from '../util/processSpawn';
 import { getLogger } from '../util/logger';
 import { backgroundRegistry, type BackgroundRegistry } from './backgroundRegistry';
 import { readOutput, retainOutput, tailLines } from './backgroundOutput';
+import { logDetachedRejection } from '../util/detachedPromise';
 
 const MAX_BACKGROUND_EXECUTIONS = 32;
 const FINISHED_EXECUTION_TTL_MS = 10 * 60 * 1000;
@@ -109,7 +110,10 @@ export class BackgroundExecutionManager {
         if (execution.status !== 'running') return;
         execution.stopRequested = true;
         execution.error = `execution timed out after ${String(options.timeoutMs)}ms`;
-        void terminateCliProcessTree(execution.process);
+        logDetachedRejection(
+          terminateCliProcessTree(execution.process),
+          'tools: terminate a background execution',
+        );
       }, options.timeoutMs);
     }
 
@@ -138,14 +142,17 @@ export class BackgroundExecutionManager {
     });
 
     if (execution.pid !== undefined) {
-      void this.registry.register(
-        {
-          id: execution.id,
-          pid: execution.pid,
-          command: execution.command,
-          args: [...execution.args],
-        },
-        () => execution.status === 'running' && !execution.stopRequested,
+      logDetachedRejection(
+        this.registry.register(
+          {
+            id: execution.id,
+            pid: execution.pid,
+            command: execution.command,
+            args: [...execution.args],
+          },
+          () => execution.status === 'running' && !execution.stopRequested,
+        ),
+        'tools: register a background execution',
       );
     } else {
       getLogger().error(

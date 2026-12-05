@@ -96,6 +96,7 @@ import { makeAllowCliAgents } from '../jobs/cliAgentGate';
 import type { UserNotificationService } from '../sidebar/UserNotificationService';
 import type { ExfilTaintStore } from './exfilTaint';
 import type { LazyToolGroupState } from './lazyToolGroups';
+import { logDetachedRejection } from '../util/detachedPromise';
 
 export function isToolAdvertisedInCurrentWorkFolder(name: string): boolean {
   return !(currentWorkFolder() && WORK_FOLDER_EXCLUDED_TOOLS.has(name));
@@ -410,7 +411,7 @@ export function registerAllTools(
     }
     if (remoteMedia) {
       for (const tool of remoteMedia.tools) registry.register(tool);
-      void remoteMedia.refresh();
+      logDetachedRejection(remoteMedia.refresh(), 'tools: refresh remote media');
     }
   }
 

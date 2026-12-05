@@ -3,6 +3,7 @@ import { spawn, type ChildProcess } from 'child_process';
 import { terminateProcessTree } from '../../cliAgents/cliProcess';
 import { RollingOutputCap } from '../../util/outputCap';
 import { normalizeSpawnCwd } from '../../util/processSpawn';
+import { logDetachedRejection } from '../../util/detachedPromise';
 
 /** Owns the one-shot upscaler child lifecycle and argv; it kills only the PID it spawned and waits for exit before resolving so output cleanup cannot race the child. */
 
@@ -110,18 +111,21 @@ export function runUpscale(spec: UpscaleSpawnSpec): Promise<UpscaleRunResult> {
     function terminate(kind: UpscaleFailureKind): void {
       if (killRequested || settled) return;
       killRequested = kind;
-      void terminateProcessTree(child).then(() => {
-        // The exit event usually lands first and has already resolved; this is
-        // the backstop for a child that dies without emitting one.
-        finish({
-          ok: false,
-          kind,
-          exitCode: child.exitCode,
-          stderr: collected(),
-          ...(child.pid ? { pid: child.pid } : {}),
-          processGone: true,
-        });
-      });
+      logDetachedRejection(
+        terminateProcessTree(child).then(() => {
+          // The exit event usually lands first and has already resolved; this is
+          // the backstop for a child that dies without emitting one.
+          finish({
+            ok: false,
+            kind,
+            exitCode: child.exitCode,
+            stderr: collected(),
+            ...(child.pid ? { pid: child.pid } : {}),
+            processGone: true,
+          });
+        }),
+        'tools: kill a timed-out upscale',
+      );
     }
     const onAbort = (): void => terminate('cancelled');
     spec.signal?.addEventListener('abort', onAbort, { once: true });

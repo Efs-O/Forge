@@ -5,6 +5,7 @@ import {
   launchSeededBrowser,
   type SeededBrowser,
 } from '../browser/seededBrowser';
+import { logDetachedRejection } from '../../util/detachedPromise';
 
 /** Host resolver rules block Chrome's outbound DNS because `context.route` cannot intercept browser-owned traffic. Do not exempt localhost or quote the rule: Chrome uses a pipe, and `args` bypasses a shell. */
 export const HARDENED_LAUNCH_ARGS = [
@@ -77,7 +78,7 @@ export async function withRenderBrowser<T>(
   });
   const onAbort = (): void => {
     giveUp = true;
-    void closeQuietly();
+    logDetachedRejection(closeQuietly(), 'tools: close the render browser');
     rejectAborted?.(new Error('render_html_to_image: cancelled during rendering.'));
   };
   if (abortSignal) {
@@ -107,7 +108,7 @@ export async function withRenderBrowser<T>(
           browser = session;
           // launch won the race against the deadline or the abort: close now,
           // because whoever set `giveUp` had no handle to close at the time.
-          if (giveUp) void closeQuietly();
+          if (giveUp) logDetachedRejection(closeQuietly(), 'tools: close the render browser');
           return session;
         });
         return (await launched).context;
@@ -117,7 +118,7 @@ export async function withRenderBrowser<T>(
     const deadline = new Promise<never>((_, reject) => {
       timer = setTimeout(() => {
         giveUp = true;
-        void closeQuietly();
+        logDetachedRejection(closeQuietly(), 'tools: close the render browser');
         reject(
           new Error(
             `render_html_to_image: timed out after ${launch.timeoutMs / 1000}s; the browser was closed. ` +

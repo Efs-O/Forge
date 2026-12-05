@@ -4,6 +4,7 @@ import * as os from 'os';
 import * as path from 'path';
 import type { Readable } from 'stream';
 import { finished } from 'stream/promises';
+import { logDetachedRejection } from '../util/detachedPromise';
 
 export const SHELL_OUTPUT_CAP = 30_000;
 export const SHELL_OUTPUT_HEAD = 10_000;
@@ -67,7 +68,10 @@ export class ShellOutputCollector {
     stream.setEncoding('utf8').on('data', (chunk: string) => {
       if (this.append(chunk)) return;
       stream.pause();
-      void this.drained().then(() => stream.resume());
+      logDetachedRejection(
+        this.drained().then(() => stream.resume()),
+        'tools: resume a paused output stream',
+      );
     });
   }
 

@@ -1,5 +1,6 @@
 import type { BrowserChannel } from '../browser/BrowserSessionManager';
 import { HARDENED_LAUNCH_ARGS, withRenderBrowser } from './renderBrowser';
+import { logDetachedRejection } from '../../util/detachedPromise';
 
 export interface RenderRequest {
   html: string;
@@ -65,7 +66,9 @@ export async function renderPng(
       // Registered on the CONTEXT, before setContent, so nothing the page asks
       // for can reach the network. data: URLs never reach a route handler in
       // Chromium (they resolve internally), so no data: branch is needed here.
-      await context.route('**/*', (route) => void route.abort());
+      await context.route('**/*', (route) =>
+        logDetachedRejection(route.abort(), 'tools: abort a blocked route'),
+      );
       try {
         const page = await context.newPage();
         // setContent, never file:// navigation: that would need the origin-

@@ -6,6 +6,7 @@ import { terminateCliProcessTree } from '../cliAgents/cliProcess';
 import { respacedExistingDir } from '../util/respacedPath';
 import { protectProcessTree, warmWindowsJobKeeper } from '../util/windowsJobKeeper';
 import { ShellOutputCollector } from './shellOutput';
+import { logDetachedRejection } from '../util/detachedPromise';
 
 export const MAX_OUTPUT_CHARS = 16_000;
 export const MAX_OUTPUT_CHARS_CEILING = 32_000;
@@ -226,7 +227,10 @@ export async function runShellInForeground(
       if (killing || settled) return;
       killing = true;
       clearTimeout(timer);
-      void terminateCliProcessTree(proc).then(() => finish(null));
+      logDetachedRejection(
+        terminateCliProcessTree(proc).then(() => finish(null)),
+        'tools: kill a timed-out exec process',
+      );
     };
     const timer = setTimeout(() => {
       timedOut = true;

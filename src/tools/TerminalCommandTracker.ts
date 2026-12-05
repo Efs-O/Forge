@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import { logDetachedRejection } from '../util/detachedPromise';
 
 /** Per-command output cap. Several commands are carried at once. */
 const MAX_USER_OUTPUT_CHARS = 4_000;
@@ -95,7 +96,10 @@ export class TerminalCommandTracker implements vscode.Disposable {
     this.subscriptions.push(
       events.onDidStartTerminalShellExecution((event) => this.captureStarted(event)),
       events.onDidEndTerminalShellExecution((event) => {
-        void this.captureEnded(event);
+        logDetachedRejection(
+          this.captureEnded(event),
+          'tools: capture a finished terminal command',
+        );
       }),
       config.onDidChangeConfiguration((event) => {
         if (event.affectsConfiguration(WATCH_USER_COMMANDS) && !this.captureEnabled()) {

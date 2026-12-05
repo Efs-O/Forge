@@ -7,6 +7,7 @@ import * as path from 'path';
 import * as readline from 'readline';
 import driverScript from './desktopDriver.ps1';
 import { isJsonObject, parseJson } from '../jsonInput';
+import { logDetachedRejection } from '../../util/detachedPromise';
 
 const str = (v: unknown): string => (typeof v === 'string' ? v : '');
 
@@ -198,7 +199,7 @@ export class PowerShellTransport implements DesktopTransport {
         // A hung driver's state (held button, attached input) is unknown: kill it
         // and release everything; the next request respawns a clean driver.
         this.child?.kill();
-        void this.oneShotReleaseAll();
+        logDetachedRejection(this.oneShotReleaseAll(), 'tools: release all desktop locks');
       }, this.requestTimeoutMs);
       this.pending.set(id, {
         resolve: (v) => {
