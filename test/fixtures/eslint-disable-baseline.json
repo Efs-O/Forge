@@ -1,0 +1,11 @@
+[
+  "src/agentMesh/board/agentBoardPost.ts:// eslint-disable-next-line no-control-regex -- titles are rendered on one line.",
+  "src/cliAgents/cliProcess.ts:// eslint-disable-next-line no-console -- The channel was the report; this is its fallback.",
+  "src/sidebar/UserQuestionService.ts:// eslint-disable-next-line no-console -- Invalid host payloads must be visible for diagnosis.",
+  "src/tools/browser/browserPrimitives.ts:// eslint-disable-next-line @typescript-eslint/no-require-imports",
+  "src/tools/browser/seededBrowser.ts:// eslint-disable-next-line @typescript-eslint/no-require-imports",
+  "src/tools/browser/seededBrowser.ts:// eslint-disable-next-line no-console -- The channel was the report; this is its fallback.",
+  "src/tools/execHelpers.ts:// eslint-disable-next-line no-control-regex",
+  "src/uninstall.ts:// eslint-disable-next-line no-console -- A CLI's stdout is its only output.",
+  "src/uninstall.ts:// eslint-disable-next-line no-console -- A CLI's stdout is its only output."
+]
