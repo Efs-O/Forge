@@ -4,6 +4,7 @@ import { getLogger } from '../util/logger';
 import { getCliAdapter } from './adapters/index';
 import { spawnCliProcess, terminateCliProcessTree, waitForCliProcessExit } from './cliProcess';
 import type { CliAgentEvent, CliAgentName, CliAgentRunResult, CliParseContext } from './types';
+import { logDetachedRejection } from '../util/detachedPromise';
 
 const log = getLogger();
 
@@ -121,7 +122,10 @@ export class CliAgentDriver {
         adapter.handleLine(line, ctx);
       } catch (error) {
         protocolError = error instanceof Error ? error.message : String(error);
-        void terminateCliProcessTree(child);
+        logDetachedRejection(
+          terminateCliProcessTree(child),
+          'cliAgents: terminate the CLI process tree',
+        );
       }
     });
 
@@ -130,12 +134,18 @@ export class CliAgentDriver {
     const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
     const timer = setTimeout(() => {
       timedOut = true;
-      void terminateCliProcessTree(child);
+      logDetachedRejection(
+        terminateCliProcessTree(child),
+        'cliAgents: terminate the CLI process tree',
+      );
     }, timeoutMs);
 
     const onAbort = (): void => {
       cancelled = true;
-      void terminateCliProcessTree(child);
+      logDetachedRejection(
+        terminateCliProcessTree(child),
+        'cliAgents: terminate the CLI process tree',
+      );
     };
     if (options.signal?.aborted) onAbort();
     else options.signal?.addEventListener('abort', onAbort, { once: true });

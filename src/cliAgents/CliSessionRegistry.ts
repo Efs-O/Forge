@@ -6,6 +6,7 @@ import {
 import type { CliAgentRunResult } from './types';
 import { CodexAppServerSession } from './CodexAppServerSession';
 import type { ForgeConfig } from '../config/types';
+import { logDetachedRejection } from '../util/detachedPromise';
 
 interface RegistryEntry {
   session: WarmCliSession;
@@ -156,7 +157,7 @@ export class CliSessionRegistry {
     entry.idleTimer = setTimeout(() => {
       if (entry.session.state !== 'idle' || this.getEntry(key) !== entry) return;
       this.removeEntry(key);
-      void this.disposeEntry(entry);
+      logDetachedRejection(this.disposeEntry(entry), 'cliAgents: dispose a CLI session');
     }, this.idleTimeoutMs);
   }
 

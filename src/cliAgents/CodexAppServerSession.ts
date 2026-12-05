@@ -22,6 +22,7 @@ import {
   captureTerminalTurnMessages,
   type ActiveTurn,
 } from './codexTurnText';
+import { logDetachedRejection } from '../util/detachedPromise';
 
 const log = getLogger();
 
@@ -144,7 +145,10 @@ export class CodexAppServerSession {
           // gives up while the child keeps running leaves an app-server nobody
           // owns. `stop()` terminates it and fails the requests it was waiting
           // on, so the start itself unwinds.
-          void this.stop('Codex app-server start was cancelled.');
+          logDetachedRejection(
+            this.stop('Codex app-server start was cancelled.'),
+            'cliAgents: stop the Codex app-server',
+          );
           reject(new Error('Cancelled.'));
         };
         if (signal.aborted) {
@@ -179,28 +183,34 @@ export class CodexAppServerSession {
     // Nothing read stderr before this, so a chatty app-server could fill the OS
     // pipe buffer and stall, and none of it survived to be logged.
     const stderr = collectStderrTail(child);
-    void waitForCliProcessExit(child).then((exit) => {
-      if (this.child !== child) return;
-      const detail = exit.error
-        ? `Codex app-server transport failed: ${exit.error.message}`
-        : `Codex app-server exited with code ${exit.code ?? '?'}.`;
-      // Exactly one channel line per failed process. A child this class ended
-      // itself already has its message, and a clean exit is no failure: `stop()`
-      // clears the child synchronously, so neither case reaches here.
-      if (exit.error || exit.code !== 0) {
-        log.warn(
-          cliProcessFailureLine(
-            'codex app-server',
-            detail,
-            this.options.executable,
-            exit,
-            child.signalCode,
-            stderr.tail(),
-          ),
+    logDetachedRejection(
+      waitForCliProcessExit(child).then((exit) => {
+        if (this.child !== child) return;
+        const detail = exit.error
+          ? `Codex app-server transport failed: ${exit.error.message}`
+          : `Codex app-server exited with code ${exit.code ?? '?'}.`;
+        // Exactly one channel line per failed process. A child this class ended
+        // itself already has its message, and a clean exit is no failure: `stop()`
+        // clears the child synchronously, so neither case reaches here.
+        if (exit.error || exit.code !== 0) {
+          log.warn(
+            cliProcessFailureLine(
+              'codex app-server',
+              detail,
+              this.options.executable,
+              exit,
+              child.signalCode,
+              stderr.tail(),
+            ),
+          );
+        }
+        logDetachedRejection(
+          this.failProtocol(detail),
+          'cliAgents: fail the Codex app-server protocol',
         );
-      }
-      void this.failProtocol(detail);
-    });
+      }),
+      'cliAgents: watch the Codex app-server exit',
+    );
     // Gate the first write on the start outcome, so a missing executable is
     // reported as one instead of as the `write EPIPE` a write to a stream with
     // no reader produces. The exit watcher above owns the stop, the termination
@@ -243,14 +253,21 @@ export class CodexAppServerSession {
 
   private write(message: object): void {
     if (!this.child?.stdin?.writable) {
-      void this.failProtocol('Codex app-server stdin is unavailable.');
+      logDetachedRejection(
+        this.failProtocol('Codex app-server stdin is unavailable.'),
+        'cliAgents: fail the Codex app-server protocol',
+      );
       return;
     }
     this.child.stdin.write(
       `${JSON.stringify(message)}
 `,
       (error) => {
-        if (error) void this.failProtocol(`Codex app-server write failed: ${error.message}`);
+        if (error)
+          logDetachedRejection(
+            this.failProtocol(`Codex app-server write failed: ${error.message}`),
+            'cliAgents: fail the Codex app-server write',
+          );
       },
     );
   }
@@ -259,7 +276,11 @@ export class CodexAppServerSession {
     routeJsonRpcLine(line, this.pending, {
       onRequest: (id, method, params) => this.handleServerRequest(id, method, params),
       onNotification: (method, params) => this.handleNotification(method, params),
-      onProtocolError: (message) => void this.failProtocol(message),
+      onProtocolError: (message) =>
+        logDetachedRejection(
+          this.failProtocol(message),
+          'cliAgents: fail the Codex app-server protocol',
+        ),
     });
   }
 
@@ -276,7 +297,10 @@ export class CodexAppServerSession {
         : undefined;
     const active = this.active;
     if (!params || !active || params['threadId'] !== this.threadId) {
-      void this.failProtocol(`Codex ${method} did not match the active thread.`);
+      logDetachedRejection(
+        this.failProtocol(`Codex ${method} did not match the active thread.`),
+        'cliAgents: fail the Codex app-server protocol',
+      );
       return;
     }
 
@@ -293,7 +317,10 @@ export class CodexAppServerSession {
         : undefined;
     const active = this.active;
     if (!params || !active || params['threadId'] !== this.threadId) {
-      void this.failProtocol(`Codex ${method} did not match the active thread.`);
+      logDetachedRejection(
+        this.failProtocol(`Codex ${method} did not match the active thread.`),
+        'cliAgents: fail the Codex app-server protocol',
+      );
       return;
     }
     if (method === 'turn/started') {
@@ -301,7 +328,10 @@ export class CodexAppServerSession {
       const id =
         turn && typeof turn === 'object' ? (turn as Record<string, unknown>)['id'] : undefined;
       if (typeof id !== 'string') {
-        void this.failProtocol('Codex turn/started returned no turn id.');
+        logDetachedRejection(
+          this.failProtocol('Codex turn/started returned no turn id.'),
+          'cliAgents: fail the Codex app-server protocol',
+        );
         return;
       }
       this.setTurnId(id);
@@ -309,12 +339,18 @@ export class CodexAppServerSession {
     }
     const eventTurnId = params['turnId'];
     if (typeof eventTurnId === 'string' && active.turnId && eventTurnId !== active.turnId) {
-      void this.failProtocol(`Codex ${method} did not match the active turn.`);
+      logDetachedRejection(
+        this.failProtocol(`Codex ${method} did not match the active turn.`),
+        'cliAgents: fail the Codex app-server protocol',
+      );
       return;
     }
     if (method === 'item/agentMessage/delta') {
       if (typeof params['delta'] !== 'string') {
-        void this.failProtocol('Codex agent-message delta had no text.');
+        logDetachedRejection(
+          this.failProtocol('Codex agent-message delta had no text.'),
+          'cliAgents: fail the Codex app-server protocol',
+        );
         return;
       }
       const itemId = params['itemId'];
@@ -333,7 +369,8 @@ export class CodexAppServerSession {
       captureCompletedAgentMessage(active, params);
       return;
     }
-    if (method === 'turn/completed') void this.finishFromTerminal(params);
+    if (method === 'turn/completed')
+      logDetachedRejection(this.finishFromTerminal(params), 'cliAgents: finish a Codex turn');
   }
 
   private captureTurnId(result: unknown): void {
@@ -348,7 +385,10 @@ export class CodexAppServerSession {
     const active = this.active;
     if (!active) return;
     if (active.turnId && active.turnId !== id) {
-      void this.failProtocol('Codex returned mismatched turn ids.');
+      logDetachedRejection(
+        this.failProtocol('Codex returned mismatched turn ids.'),
+        'cliAgents: fail the Codex app-server protocol',
+      );
       return;
     }
     active.turnId = id;
@@ -370,7 +410,10 @@ export class CodexAppServerSession {
     const id = record?.['id'];
     const status = record?.['status'];
     if (typeof id !== 'string' || id !== this.active?.turnId || typeof status !== 'string') {
-      void this.failProtocol('Codex terminal event did not match the active turn.');
+      logDetachedRejection(
+        this.failProtocol('Codex terminal event did not match the active turn.'),
+        'cliAgents: fail the Codex app-server protocol',
+      );
       return;
     }
     const active = this.active;

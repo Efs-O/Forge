@@ -7,6 +7,7 @@ import { spawnCliProcess, terminateCliProcessTree, waitForCliProcessExit } from 
 import { cliProcessFailureLine, waitForCliSpawn } from './cliStartFailure';
 import { getLogger } from '../util/logger';
 import type { CliAgentEvent, CliAgentRunResult, CliParseContext } from './types';
+import { logDetachedRejection } from '../util/detachedPromise';
 
 const DEFAULT_TIMEOUT_MS = 10 * 60 * 1000;
 const log = getLogger();
@@ -94,7 +95,7 @@ export class CliAgentSession {
       const onAbort = (): void => {
         if (!this.active) return;
         this.active.cancelled = true;
-        void this.stopActiveProcess();
+        logDetachedRejection(this.stopActiveProcess(), 'cliAgents: stop the active CLI process');
       };
       const turn: ActiveTurn = {
         resolve,
@@ -103,7 +104,7 @@ export class CliAgentSession {
         timer: setTimeout(() => {
           if (!this.active) return;
           this.active.timedOut = true;
-          void this.stopActiveProcess();
+          logDetachedRejection(this.stopActiveProcess(), 'cliAgents: stop the active CLI process');
         }, timeoutMs),
         ...(options.signal ? { signal: options.signal } : {}),
         onAbort,
@@ -118,7 +119,10 @@ export class CliAgentSession {
       // The turn slot is reserved above, before this await, so a second send in
       // the same tick still sees `this.active` and is refused rather than
       // starting a second process or overwriting this turn.
-      void this.writeWhenSpawned(turn, child, gate, task);
+      logDetachedRejection(
+        this.writeWhenSpawned(turn, child, gate, task),
+        'cliAgents: write the turn once the CLI spawns',
+      );
     });
   }
 
@@ -137,11 +141,18 @@ export class CliAgentSession {
     if (this.active !== turn) return; // cancelled or stopped while the child was starting
     if (failure) return; // the exit watcher reports it; there is nothing to write
     if (!child.stdin?.writable) {
-      void this.handleTransportFailure('Claude CLI stdin is unavailable.');
+      logDetachedRejection(
+        this.handleTransportFailure('Claude CLI stdin is unavailable.'),
+        'cliAgents: report a CLI transport failure',
+      );
       return;
     }
     child.stdin.write(`${JSON.stringify(this.userMessage(task))}\n`, (error) => {
-      if (error) void this.handleTransportFailure(`Claude CLI write failed: ${error.message}`);
+      if (error)
+        logDetachedRejection(
+          this.handleTransportFailure(`Claude CLI write failed: ${error.message}`),
+          'cliAgents: report a CLI write failure',
+        );
     });
   }
 
@@ -194,28 +205,34 @@ export class CliAgentSession {
     // Nothing read stderr before this, so a chatty CLI could fill the OS pipe
     // buffer and stall writing to it, and none of it survived to be logged.
     const stderr = collectStderrTail(child);
-    void waitForCliProcessExit(child).then((exit) => {
-      if (this.child !== child) return;
-      const detail = exit.error
-        ? `Claude CLI transport failed: ${exit.error.message}`
-        : `Claude CLI exited with code ${exit.code ?? '?'}.`;
-      // Exactly one channel line per failed process, and only for a failure the
-      // CLI caused itself: a child we killed on timeout, cancel or dispose
-      // already has its own message, and a clean exit is no failure at all.
-      if (!this.terminatedByUs.has(child) && (exit.error || exit.code !== 0)) {
-        log.warn(
-          cliProcessFailureLine(
-            'claude',
-            detail,
-            this.options.executable,
-            exit,
-            child.signalCode,
-            stderr.tail(),
-          ),
+    logDetachedRejection(
+      waitForCliProcessExit(child).then((exit) => {
+        if (this.child !== child) return;
+        const detail = exit.error
+          ? `Claude CLI transport failed: ${exit.error.message}`
+          : `Claude CLI exited with code ${exit.code ?? '?'}.`;
+        // Exactly one channel line per failed process, and only for a failure the
+        // CLI caused itself: a child we killed on timeout, cancel or dispose
+        // already has its own message, and a clean exit is no failure at all.
+        if (!this.terminatedByUs.has(child) && (exit.error || exit.code !== 0)) {
+          log.warn(
+            cliProcessFailureLine(
+              'claude',
+              detail,
+              this.options.executable,
+              exit,
+              child.signalCode,
+              stderr.tail(),
+            ),
+          );
+        }
+        logDetachedRejection(
+          this.handleTransportFailure(detail),
+          'cliAgents: report a CLI transport failure',
         );
-      }
-      void this.handleTransportFailure(detail);
-    });
+      }),
+      'cliAgents: watch the CLI process exit',
+    );
     this.currentState = 'idle';
     return child;
   }
@@ -244,8 +261,11 @@ export class CliAgentSession {
     try {
       claudeAdapter.handleLine(line, ctx);
     } catch (error) {
-      void this.handleTransportFailure(
-        `Claude CLI protocol failed: ${error instanceof Error ? error.message : String(error)}`,
+      logDetachedRejection(
+        this.handleTransportFailure(
+          `Claude CLI protocol failed: ${error instanceof Error ? error.message : String(error)}`,
+        ),
+        'cliAgents: report a CLI transport failure',
       );
     }
   }
