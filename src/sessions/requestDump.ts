@@ -6,6 +6,7 @@ import { writeFileAtomic } from '../util/atomicWrite';
 import { getLogger } from '../util/logger';
 import { describeError } from '../util/describeError';
 import { isJsonObject, parseJson, parseJsonValue } from '../tools/jsonInput';
+import { logDetachedRejection } from '../util/detachedPromise';
 
 const TEMP_MAX_AGE_MS = 10 * 60_000;
 const PRUNE_INTERVAL_MS = 60_000;
@@ -174,7 +175,9 @@ export class RequestDumpWriter {
 
   enqueue(input: RequestDumpInput, settings: RequestDumpSettings): void {
     if (this.disabledConversations.has(input.conversationId)) return;
-    setImmediate(() => void this.write(input, settings));
+    setImmediate(() =>
+      logDetachedRejection(this.write(input, settings), 'sessions: write a request dump'),
+    );
   }
 
   private async write(input: RequestDumpInput, settings: RequestDumpSettings): Promise<void> {
