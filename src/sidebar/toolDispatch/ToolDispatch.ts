@@ -9,25 +9,16 @@ import type { KeepUndoCodeLensProvider } from '../KeepUndoCodeLens';
 import type { RegisteredTool, ToolHandlerResult } from '../../tools/ToolRegistry';
 import { ToolApprovalRefusal } from '../../tools/toolContract';
 import { ToolRegistry } from '../../tools/ToolRegistry';
-import { repairTrailingPathSpace, trailingPathSpaceNote } from '../../tools/pathArgTrim';
-import { jsonArgumentRepairNote } from '../../tools/jsonArgumentRepair';
+import { repairTrailingPathSpace } from '../../tools/pathArgTrim';
 import { ToolFailureTracker } from '../../tools/StripTools';
 import type { DiffDecorations } from '../DiffDecorations';
 import { resolveWorkspacePath } from '../../util/WorkspacePaths';
-import { capDisplayText } from '../../tools/resultCap';
-import { describeDelete } from '../approval/deletePreview';
 import { rememberQuestionRecord } from '../conversation/sessionQuestionRecords';
-import {
-  isFailureResult,
-  readPathArg,
-  resultLabel,
-  touchedFilePath,
-} from '../../tools/toolResultView';
+import { isFailureResult } from '../../tools/toolResultView';
 import type { QuestionAnswerRecord } from '../../util/questionAnswers';
 import type { ChatRuleApproval } from '../approval/chatRuleApproval';
 import { getLogger } from '../../util/logger';
 import {
-  approvalGrantNote,
   ToolApprovalPolicyDenied,
   toolApprovalResult,
   type ApprovalGrantRecord,
@@ -35,7 +26,6 @@ import {
   type ToolApprovalOutcome,
 } from '../approval/toolApprovalOutcome';
 import { toolErrorText } from '../../tools/toolErrorText';
-import { approvalCallOptions } from '../approval/approvalCallOptions';
 import { noteToolCall } from '../../agent/fileChangeReminder';
 import { unattendedConversations } from '../../chat/unattendedConversations';
 import {
@@ -56,7 +46,13 @@ import {
   type ToolDispatchRoundContext,
 } from './toolDispatchTypes';
 import { preflightToolCall } from './toolCallPreflight';
-import { logDetachedRejection } from '../../util/detachedPromise';
+import { withRunNotes } from './toolCallRunNotes';
+import {
+  requestCallApproval,
+  requestFetchRedirectApproval,
+  type CallApprovalRoute,
+} from './callApproval';
+import { postToolResult } from './toolResultPosting';
 
 const log = getLogger();
 export const resolveToolPath = resolveWorkspacePath;
@@ -101,16 +97,24 @@ export interface ToolDispatchDeps {
   fileChangeReminderEnabled?: (() => boolean) | undefined;
 }
 
+/** Everything one `dispatch` call carries: the round's context, its messages,
+ *  and the internal flags the parallel path re-enters with. */
+type DispatchRound = ToolDispatchRoundContext & {
+  messages: ChatMessage[];
+  internal?: InternalToolDispatchOptions;
+};
+
 export class ToolDispatch {
   private readonly toolRegistry: ToolRegistry;
   private readonly checkpoints: CheckpointStack;
   private readonly codeLens: KeepUndoCodeLensProvider;
   private readonly failureTracker: ToolFailureTracker;
   private readonly post: (msg: HostToWebview) => void;
-  private readonly requestApproval: ToolDispatchDeps['requestApproval'];
   private readonly diffDecorations: DiffDecorations;
   private readonly chatRuleApproval?: ChatRuleApproval | undefined;
   private readonly fileChangeReminderEnabled: () => boolean;
+  /** The routes a call's approval needs: the registry, the chat rules, the queue. */
+  private readonly approvalRoute: CallApprovalRoute;
 
   constructor(deps: ToolDispatchDeps) {
     this.toolRegistry = deps.toolRegistry;
@@ -118,18 +122,68 @@ export class ToolDispatch {
     this.codeLens = deps.codeLens;
     this.failureTracker = deps.failureTracker;
     this.post = deps.post;
-    this.requestApproval = deps.requestApproval;
     this.diffDecorations = deps.diffDecorations;
     this.chatRuleApproval = deps.chatRuleApproval;
     this.fileChangeReminderEnabled = deps.fileChangeReminderEnabled ?? (() => false);
+    this.approvalRoute = {
+      toolRegistry: deps.toolRegistry,
+      requestApproval: deps.requestApproval,
+      chatRuleApproval: deps.chatRuleApproval,
+    };
   }
 
-  async dispatch(
-    toolCalls: ToolCall[],
-    options: ToolDispatchRoundContext & {
-      messages: ChatMessage[];
-      internal?: InternalToolDispatchOptions;
-    },
+  /**
+   * Run a round's calls. Reads may go out in parallel; everything else runs one
+   * call at a time through `runOneToolCall`, in call order.
+   */
+  async dispatch(toolCalls: ToolCall[], round: DispatchRound): Promise<void> {
+    const { messages, internal } = round;
+    const effects: ToolDispatchEffects = internal?.effects ?? {
+      messages,
+      post: this.post,
+      failureTracker: this.failureTracker,
+    };
+    const context: ToolDispatchRoundContext = {
+      allowed: round.allowed,
+      convId: round.convId,
+      signal: round.signal,
+      checkpoint: round.checkpoint,
+      budget: round.budget,
+      recordFileDiff: round.recordFileDiff,
+      unavailableTools: round.unavailableTools,
+      setPlan: round.setPlan,
+      tellArrived: round.tellArrived,
+      modelContext: round.modelContext,
+    };
+    const withinRound = (
+      call: ToolCall,
+      approval?: CachedToolApproval,
+      bufferedEffects?: BufferedToolDispatchEffects,
+    ): Promise<void> => this.dispatchWithinRound(call, round, approval, bufferedEffects);
+    if (!internal?.skipParallel) {
+      await dispatchWithParallelReads(toolCalls, {
+        context,
+        toolRegistry: this.toolRegistry,
+        messages,
+        failureTracker: effects.failureTracker,
+        post: effects.post,
+        dispatchSerial: withinRound,
+        dispatchBuffered: withinRound,
+      });
+      return;
+    }
+    for (const tc of toolCalls) {
+      await this.runOneToolCall(tc, round, context, effects);
+    }
+  }
+
+  /** One call re-entered by the parallel path: the same round, one call, and no
+   *  second fan-out. Its messages may be the buffered copy, not the live ones. */
+  private dispatchWithinRound(
+    call: ToolCall,
+    round: DispatchRound,
+    approval?: CachedToolApproval,
+    bufferedEffects?: BufferedToolDispatchEffects,
   ): Promise<void> {
     const {
       allowed,
@@ -143,15 +197,10 @@ export class ToolDispatch {
       setPlan,
       tellArrived,
       modelContext,
-      internal,
-    } = options;
-    const effects = internal?.effects ?? {
-      messages,
-      post: this.post,
-      failureTracker: this.failureTracker,
-    };
-    const context: ToolDispatchRoundContext = {
+    } = round;
+    return this.dispatch([call], {
       allowed,
+      messages: bufferedEffects?.messages ?? messages,
       convId,
       signal,
       checkpoint,
@@ -161,315 +210,316 @@ export class ToolDispatch {
       setPlan,
       tellArrived,
       modelContext,
-    };
-    const dispatchOne = (
-      call: ToolCall,
-      approval?: CachedToolApproval,
-      bufferedEffects?: BufferedToolDispatchEffects,
-    ): Promise<void> =>
-      this.dispatch([call], {
-        allowed,
-        messages: bufferedEffects?.messages ?? messages,
-        convId,
-        signal,
-        checkpoint,
-        budget,
-        recordFileDiff,
-        unavailableTools,
-        setPlan,
-        tellArrived,
-        modelContext,
-        internal: {
-          skipParallel: true,
-          cachedApproval: approval,
-          ...(bufferedEffects ? { effects: bufferedEffects } : {}),
-        },
-      });
-    if (!internal?.skipParallel) {
-      await dispatchWithParallelReads(toolCalls, {
-        context,
-        toolRegistry: this.toolRegistry,
-        messages,
-        failureTracker: effects.failureTracker,
-        post: effects.post,
-        dispatchSerial: dispatchOne,
-        dispatchBuffered: dispatchOne,
-      });
-      return;
-    }
-
-    for (const tc of toolCalls) {
-      // The span is stamped once here and read by `toolResultMessage` on whichever branch
-      // wins. The early refusals (declined, unknown tool, budget) are timed too: they are
-      // near-instant and fall under the display floor, so they render without a duration.
-      const startedAt = Date.now();
-      let result: ToolHandlerResult;
-      let args: Record<string, unknown> | undefined;
-      try {
-        const clankerMode =
-          convId !== undefined &&
-          !unattendedConversations.has(convId) &&
-          this.chatRuleApproval?.isClankerEnabled?.(convId) === true;
-        const pre = preflightToolCall(tc, {
-          toolRegistry: this.toolRegistry,
-          allowed,
-          convId,
-          signal,
-          budget,
-          unavailableTools,
-          clankerMode,
-        });
-        if (pre.kind === 'refused') {
-          // A protocolFailure counts toward the streak that switches this chat to text tools.
-          if (pre.protocolFailure) effects.failureTracker.recordNativeParseFailure(convId);
-          this.postResult(tc, toolResultText(pre.result), undefined, convId, effects.post);
-          messages.push(toolResultMessage(tc, toolResultContent(pre.result), startedAt));
-          continue;
-        }
-        args = pre.args;
-        const handlerArgs = pre.args;
-        const reg = pre.reg;
-        const jsonArgRepairs = pre.repairs;
-        // The queue writes the owner's answer time into this box; the call's own
-        // result then says a human was asked and what the wait cost (BUG-14).
-        const grant: ApprovalGrantRecord = {};
-
-        // A path argument ending in whitespace is a stray space, not a filename
-        // (pathArgTrim.ts). Repair it here, before the approval metadata, `mutation.paths`
-        // and the checkpoint snapshot read `args`, so every gate and the handler judge the
-        // one path the tool will write. The repair is reported with the call's result.
-        const repairedPathArgs = repairTrailingPathSpace(
-          (reg.describe ? reg.describe() : reg.definition).function.parameters,
-          args,
-        );
-
-        const approvalCache =
-          internal?.cachedApproval ??
-          (await readToolApprovalMetadata(reg, args, convId, this.toolRegistry.exfilTaint));
-        const evaluation = evaluateToolApproval(
-          tc,
-          reg,
-          args,
-          context,
-          approvalCache,
-          this.toolRegistry,
-        );
-        const { mutationPaths } = evaluation;
-        const outcome = await this.requestToolApproval(tc, args, evaluation, context, grant);
-        if (outcome !== 'approved') {
-          result = toolApprovalResult(tc.function.name, outcome);
-          this.postResult(tc, toolResultText(result), undefined, convId, effects.post);
-          messages.push(toolResultMessage(tc, toolResultContent(result), startedAt));
-          continue;
-        }
-
-        this.snapshotPaths(mutationPaths, checkpoint);
-        const callBase = reg.mutation?.showDiff ? readCallDiffBase(mutationPaths) : undefined;
-        // Paths a tool reports at run time, on top of the `mutation.paths` the
-        // evaluation already resolved. The file-change reminder needs both.
-        const reportedMutationPaths: string[] = [];
-
-        result = await this.toolRegistry.dispatch(tc.function.name, args, allowed, {
-          beforeMutate: (paths) => {
-            const resolved = paths.map((p) => resolveToolPath(p));
-            reportedMutationPaths.push(...resolved);
-            this.snapshotPaths(resolved, checkpoint);
-          },
-          ...(signal !== undefined ? { abortSignal: signal } : {}),
-          ...(convId !== undefined ? { conversationId: convId } : {}),
-          ...(this.toolRegistry.exfilTaint ? { exfilTaint: this.toolRegistry.exfilTaint } : {}),
-          ...(convId !== undefined ? { clankerMode } : {}),
-          ...(tc.function.name === 'web_fetch'
-            ? {
-                authorizeFetchRedirect: (url: string) =>
-                  this.requestFetchRedirectApproval(url, tc, handlerArgs, reg, context, grant),
-              }
-            : {}),
-          toolCallId: tc.id,
-          ...(modelContext ?? {}),
-          conversationMessages: messages,
-          ...(setPlan !== undefined ? { setPlan } : {}),
-          ...(tellArrived !== undefined ? { tellArrived } : {}),
-        });
-
-        // The repair is reported here, where the call's own result is in hand: a trim the
-        // model cannot see is a lie by omission, and on POSIX a trailing space is legal.
-        const pathNote = trailingPathSpaceNote(repairedPathArgs);
-        if (pathNote && typeof result === 'string') result = `${result}\n${pathNote}`;
-        const repairNote = jsonArgumentRepairNote(jsonArgRepairs);
-        if (repairNote && typeof result === 'string') result = `${result}\n${repairNote}`;
-        // A card the owner answered: say so, and how long it cost, next to the
-        // result it unlocked. Without this the model has seen a 5-minute card and
-        // reports "auto-approved, no card" to whoever asks what the run cost.
-        const grantNote = approvalGrantNote(grant.waitedMs);
-        if (grantNote && typeof result === 'string') result = `${result}\n${grantNote}`;
-
-        if (reg.mutation) {
-          this.codeLens.markPending(mutationPaths);
-          if (reg.mutation.showDiff) {
-            // Rendering a diff happens AFTER the mutation succeeded, so a
-            // failure here is a display problem, not a tool failure. Letting it
-            // escape reported a completed `move_file` as EISDIR and charged the
-            // failure tracker for it — the model then spent three rounds
-            // "recovering" a move that had already happened.
-            for (const resolved of mutationPaths) {
-              try {
-                this.applyDiffDecorations(resolved, checkpoint);
-                postFileDiff(
-                  this.post,
-                  checkpoint ?? this.checkpoints,
-                  resolved,
-                  callBase,
-                  convId,
-                  tc.id,
-                  recordFileDiff,
-                );
-              } catch (err) {
-                log.error(`[ToolDispatch] diff render failed for ${resolved}: ${String(err)}`);
-              }
-            }
-          }
-        }
-
-        // A call that ran clears this conversation's streak. The tracker counts
-        // CONSECUTIVE failures: without this a model that recovered after nine
-        // bad calls was still one call from losing its tools for the rest of
-        // the chat. Refusals and declines are not successes and do not reset.
-        if (!isFailureResult(toolResultText(result))) effects.failureTracker.reset(convId);
-        /* The flag this chat now carries: `untrustedResult` means the tool brought
-         * content in from outside, and a model can be told what to do by the text it
-         * is reading. Marked after the handler ran, and only for a result that is not
-         * a failure: a declined call produced no content to flag with.
-         */
-        if (
-          reg.untrustedResult === true &&
-          convId !== undefined &&
-          !isFailureResult(toolResultText(result))
-        ) {
-          this.toolRegistry.exfilTaint?.markConversationReadUntrusted(
-            convId,
-            Date.now(),
-            modelContext?.conversation,
-          );
-        }
-        // What this call did to the files this chat has read, for the "changed on
-        // disk since you read it" reminder (`fileChangeReminder.ts`). Only a call
-        // that ran is reported: a declined or refused call wrote nothing, and a
-        // reminder that is wrong is worse than none.
-        if (convId !== undefined)
-          noteToolCall(
-            convId,
-            {
-              toolName: tc.function.name,
-              permission: reg.permission,
-              hasMutation: reg.mutation !== undefined,
-              args: handlerArgs,
-              resultFailed: isFailureResult(toolResultText(result)),
-              touchedPaths: [...mutationPaths, ...reportedMutationPaths],
-            },
-            this.fileChangeReminderEnabled,
-          );
-      } catch (err) {
-        const policyDenied = err instanceof ToolApprovalPolicyDenied;
-        const approvalRefused = err instanceof ToolApprovalRefusal;
-        // Nothing is recorded here: a failed call is not a protocol failure.
-        // A schema refusal is formatted, not printed: Zod's own message is a JSON
-        // array of issues, which the model reads as data and re-sends unchanged.
-        // `toolErrorText.ts` owns the one place every thrown tool error becomes a
-        // result string, so no tool has to word its own refusals.
-        result =
-          policyDenied || approvalRefused
-            ? err.message
-            : toolErrorText(tc.function.name, err, args);
-      }
-
-      const questionRecord = toolResultQuestionRecord(result);
-      if (questionRecord && modelContext?.conversation) {
-        rememberQuestionRecord(modelContext.conversation, tc.id, questionRecord);
-      }
-      this.postResult(tc, toolResultText(result), args, convId, effects.post, questionRecord);
-      messages.push(toolResultMessage(tc, toolResultContent(result), startedAt));
-    }
+      internal: {
+        skipParallel: true,
+        cachedApproval: approval,
+        ...(bufferedEffects ? { effects: bufferedEffects } : {}),
+      },
+    });
   }
 
-  /** Handler-side redirects use the same metadata, chat rules and queue as direct calls. */
-  private async requestFetchRedirectApproval(
-    url: string,
+  /** One call, from preflight to the transcript line it leaves behind. */
+  private async runOneToolCall(
+    tc: ToolCall,
+    round: DispatchRound,
+    context: ToolDispatchRoundContext,
+    effects: ToolDispatchEffects,
+  ): Promise<void> {
+    const { allowed, messages, convId, signal, checkpoint, budget, unavailableTools, internal } =
+      round;
+    // The span is stamped once here and read by `toolResultMessage` on whichever branch
+    // wins. The early refusals (declined, unknown tool, budget) are timed too: they are
+    // near-instant and fall under the display floor, so they render without a duration.
+    const startedAt = Date.now();
+    let result: ToolHandlerResult;
+    let args: Record<string, unknown> | undefined;
+    try {
+      const clankerMode = this.clankerEnabledFor(convId);
+      const pre = preflightToolCall(tc, {
+        toolRegistry: this.toolRegistry,
+        allowed,
+        convId,
+        signal,
+        budget,
+        unavailableTools,
+        clankerMode,
+      });
+      if (pre.kind === 'refused') {
+        // A protocolFailure counts toward the streak that switches this chat to text tools.
+        if (pre.protocolFailure) effects.failureTracker.recordNativeParseFailure(convId);
+        this.postRefusedResult(tc, pre.result, startedAt, convId, effects, messages);
+        return;
+      }
+      args = pre.args;
+      const handlerArgs = pre.args;
+      const reg = pre.reg;
+      const jsonArgRepairs = pre.repairs;
+      // The queue writes the owner's answer time into this box; the call's own
+      // result then says a human was asked and what the wait cost (BUG-14).
+      const grant: ApprovalGrantRecord = {};
+
+      // A path argument ending in whitespace is a stray space, not a filename
+      // (pathArgTrim.ts). Repair it here, before the approval metadata, `mutation.paths`
+      // and the checkpoint snapshot read `args`, so every gate and the handler judge the
+      // one path the tool will write. The repair is reported with the call's result.
+      const repairedPathArgs = repairTrailingPathSpace(
+        (reg.describe ? reg.describe() : reg.definition).function.parameters,
+        args,
+      );
+
+      const { evaluation, outcome } = await this.approveCall(
+        tc,
+        args,
+        reg,
+        context,
+        internal?.cachedApproval,
+        grant,
+      );
+      const { mutationPaths } = evaluation;
+      if (outcome !== 'approved') {
+        result = toolApprovalResult(tc.function.name, outcome);
+        this.postRefusedResult(tc, result, startedAt, convId, effects, messages);
+        return;
+      }
+
+      this.snapshotPaths(mutationPaths, checkpoint);
+      const callBase = reg.mutation?.showDiff ? readCallDiffBase(mutationPaths) : undefined;
+      // Paths a tool reports at run time, on top of the `mutation.paths` the
+      // evaluation already resolved. The file-change reminder needs both.
+      const reportedMutationPaths: string[] = [];
+
+      result = await this.toolRegistry.dispatch(
+        tc.function.name,
+        args,
+        allowed,
+        this.buildHandlerOptions(
+          tc,
+          handlerArgs,
+          reg,
+          round,
+          grant,
+          reportedMutationPaths,
+          clankerMode,
+        ),
+      );
+
+      result = withRunNotes(result, repairedPathArgs, jsonArgRepairs, grant.waitedMs);
+
+      if (reg.mutation) {
+        this.renderMutationEffects(reg, mutationPaths, checkpoint, callBase, tc, round);
+      }
+
+      this.recordCallEffects(
+        reg,
+        tc,
+        handlerArgs,
+        result,
+        context,
+        [...mutationPaths, ...reportedMutationPaths],
+        effects,
+      );
+    } catch (err) {
+      const policyDenied = err instanceof ToolApprovalPolicyDenied;
+      const approvalRefused = err instanceof ToolApprovalRefusal;
+      // Nothing is recorded here: a failed call is not a protocol failure.
+      // A schema refusal is formatted, not printed: Zod's own message is a JSON
+      // array of issues, which the model reads as data and re-sends unchanged.
+      // `toolErrorText.ts` owns the one place every thrown tool error becomes a
+      // result string, so no tool has to word its own refusals.
+      result =
+        policyDenied || approvalRefused ? err.message : toolErrorText(tc.function.name, err, args);
+    }
+
+    const questionRecord = toolResultQuestionRecord(result);
+    if (questionRecord && context.modelContext?.conversation) {
+      rememberQuestionRecord(context.modelContext.conversation, tc.id, questionRecord);
+    }
+    this.postResult(tc, toolResultText(result), args, convId, effects.post, questionRecord);
+    messages.push(toolResultMessage(tc, toolResultContent(result), startedAt));
+  }
+
+  /** Whether this chat's approvals are answered by Clanker rather than the owner.
+   *  An unattended chat is never a Clanker chat: its owner is the phone. */
+  private clankerEnabledFor(convId: string | undefined): boolean {
+    return (
+      convId !== undefined &&
+      !unattendedConversations.has(convId) &&
+      this.chatRuleApproval?.isClankerEnabled?.(convId) === true
+    );
+  }
+
+  /** The approval a call must pass before its handler runs: the answer the
+   *  parallel path carried with it, or a fresh metadata read and evaluation,
+   *  then the chat rules and the queue. */
+  private async approveCall(
     tc: ToolCall,
     args: Record<string, unknown>,
     reg: RegisteredTool,
     context: ToolDispatchRoundContext,
+    cachedApproval: CachedToolApproval | undefined,
     grant: ApprovalGrantRecord,
-  ): Promise<void> {
-    const redirectArgs = { ...args, url };
-    const cached = await readToolApprovalMetadata(
-      reg,
-      redirectArgs,
-      context.convId,
-      this.toolRegistry.exfilTaint,
-    );
+  ): Promise<{
+    evaluation: ReturnType<typeof evaluateToolApproval>;
+    outcome: ToolApprovalOutcome;
+  }> {
+    const approvalCache =
+      cachedApproval ??
+      (await readToolApprovalMetadata(reg, args, context.convId, this.toolRegistry.exfilTaint));
     const evaluation = evaluateToolApproval(
       tc,
       reg,
-      redirectArgs,
+      args,
       context,
-      cached,
+      approvalCache,
       this.toolRegistry,
     );
-    const metadata = evaluation.approvalMetadata;
-    if (!metadata) throw new Error('web_fetch redirect approval metadata is missing.');
-    if (metadata.cardTextOnly) return;
-    const outcome = await this.requestToolApproval(tc, redirectArgs, evaluation, context, grant);
-    if (outcome !== 'approved') {
-      throw new ToolApprovalRefusal(
-        `${toolApprovalResult(tc.function.name, outcome)} Redirect host: ${new URL(url).hostname}.`,
-      );
+    const outcome = await requestCallApproval(
+      this.approvalRoute,
+      tc,
+      args,
+      evaluation,
+      context,
+      grant,
+    );
+    return { evaluation, outcome };
+  }
+
+  /** A call that never ran: its refusal text posted and written, with no args,
+   *  because the host has no call of the model's to show. */
+  private postRefusedResult(
+    tc: ToolCall,
+    result: ToolHandlerResult,
+    startedAt: number,
+    convId: string | undefined,
+    effects: ToolDispatchEffects,
+    messages: ChatMessage[],
+  ): void {
+    this.postResult(tc, toolResultText(result), undefined, convId, effects.post);
+    messages.push(toolResultMessage(tc, toolResultContent(result), startedAt));
+  }
+
+  /** What the handler is called with: the round's permissions and bindings, the
+   *  approval route a handler-side redirect needs, and the boxes a run reports
+   *  back through. */
+  private buildHandlerOptions(
+    tc: ToolCall,
+    args: Record<string, unknown>,
+    reg: RegisteredTool,
+    round: DispatchRound,
+    grant: ApprovalGrantRecord,
+    reportedMutationPaths: string[],
+    clankerMode: boolean,
+  ): Parameters<ToolRegistry['dispatch']>[3] {
+    const { signal, convId, modelContext, setPlan, tellArrived, checkpoint, messages } = round;
+    return {
+      beforeMutate: (paths) => {
+        const resolved = paths.map((p) => resolveToolPath(p));
+        reportedMutationPaths.push(...resolved);
+        this.snapshotPaths(resolved, checkpoint);
+      },
+      ...(signal !== undefined ? { abortSignal: signal } : {}),
+      ...(convId !== undefined ? { conversationId: convId } : {}),
+      ...(this.toolRegistry.exfilTaint ? { exfilTaint: this.toolRegistry.exfilTaint } : {}),
+      ...(convId !== undefined ? { clankerMode } : {}),
+      ...(tc.function.name === 'web_fetch'
+        ? {
+            authorizeFetchRedirect: (url: string) =>
+              requestFetchRedirectApproval(this.approvalRoute, url, tc, args, reg, round, grant),
+          }
+        : {}),
+      toolCallId: tc.id,
+      ...(modelContext ?? {}),
+      conversationMessages: messages,
+      ...(setPlan !== undefined ? { setPlan } : {}),
+      ...(tellArrived !== undefined ? { tellArrived } : {}),
+    };
+  }
+
+  /** A mutation's after-effects: the undo lens on the paths it changed, and the
+   *  diff when the tool asks to show one. */
+  private renderMutationEffects(
+    reg: RegisteredTool,
+    mutationPaths: string[],
+    checkpoint: CheckpointSession | undefined,
+    callBase: ReturnType<typeof readCallDiffBase> | undefined,
+    tc: ToolCall,
+    round: DispatchRound,
+  ): void {
+    this.codeLens.markPending(mutationPaths);
+    if (!reg.mutation?.showDiff) return;
+    // Rendering a diff happens AFTER the mutation succeeded, so a
+    // failure here is a display problem, not a tool failure. Letting it
+    // escape reported a completed `move_file` as EISDIR and charged the
+    // failure tracker for it — the model then spent three rounds
+    // "recovering" a move that had already happened.
+    for (const resolved of mutationPaths) {
+      try {
+        this.applyDiffDecorations(resolved, checkpoint);
+        postFileDiff(
+          this.post,
+          checkpoint ?? this.checkpoints,
+          resolved,
+          callBase,
+          round.convId,
+          tc.id,
+          round.recordFileDiff,
+        );
+      } catch (err) {
+        log.error(`[ToolDispatch] diff render failed for ${resolved}: ${String(err)}`);
+      }
     }
   }
 
-  /** Shared by direct calls and redirects so chat rules, cards and auto-answers cannot drift. */
-  private async requestToolApproval(
+  /** What a call that ran leaves in the trackers: the streak it cleared, the
+   *  untrusted-content mark it earned, and the reminder it wrote. */
+  private recordCallEffects(
+    reg: RegisteredTool,
     tc: ToolCall,
     args: Record<string, unknown>,
-    evaluation: ReturnType<typeof evaluateToolApproval>,
+    result: ToolHandlerResult,
     context: ToolDispatchRoundContext,
-    grant: ApprovalGrantRecord,
-  ): Promise<ToolApprovalOutcome> {
-    const { approvalMetadata, isDangerous, exitInput, exitVerdict } = evaluation;
-    const chatRule =
-      exitVerdict.card && context.convId !== undefined
-        ? this.chatRuleApproval?.decide({
-            ...exitInput,
-            args,
-            approvalMetadata,
-            exitVerdict,
-            mutationPaths: evaluation.mutationPaths,
-            outsideMutationPaths: evaluation.outsideMutationPaths,
-            conversationId: context.convId,
-            conversation: context.modelContext?.conversation,
-          })
-        : undefined;
-    if (!exitVerdict.card || chatRule?.kind === 'answered') return 'approved';
-    const raw = JSON.stringify(args, null, 2);
-    const fallbackDetail = raw.length > 300 ? raw.slice(0, 300) + '\n…' : raw;
-    const detail =
-      approvalMetadata?.detail ??
-      (tc.function.name === 'delete_file' ? await describeDelete(args) : fallbackDetail);
-    const callOptions = approvalCallOptions(
-      approvalMetadata,
-      exitVerdict,
-      chatRule,
-      exitInput.reachesOut,
-    );
-    callOptions.grant = grant;
-    return this.requestApproval(
-      tc.function.name,
-      detail,
-      isDangerous,
-      context.convId,
-      context.signal,
-      callOptions,
-    );
+    touchedPaths: string[],
+    effects: ToolDispatchEffects,
+  ): void {
+    const { convId } = context;
+    // A call that ran clears this conversation's streak. The tracker counts
+    // CONSECUTIVE failures: without this a model that recovered after nine
+    // bad calls was still one call from losing its tools for the rest of
+    // the chat. Refusals and declines are not successes and do not reset.
+    if (!isFailureResult(toolResultText(result))) effects.failureTracker.reset(convId);
+    /* The flag this chat now carries: `untrustedResult` means the tool brought
+     * content in from outside, and a model can be told what to do by the text it
+     * is reading. Marked after the handler ran, and only for a result that is not
+     * a failure: a declined call produced no content to flag with.
+     */
+    if (
+      reg.untrustedResult === true &&
+      convId !== undefined &&
+      !isFailureResult(toolResultText(result))
+    ) {
+      this.toolRegistry.exfilTaint?.markConversationReadUntrusted(
+        convId,
+        Date.now(),
+        context.modelContext?.conversation,
+      );
+    }
+    // What this call did to the files this chat has read, for the "changed on
+    // disk since you read it" reminder (`fileChangeReminder.ts`). Only a call
+    // that ran is reported: a declined or refused call wrote nothing, and a
+    // reminder that is wrong is worse than none.
+    if (convId !== undefined)
+      noteToolCall(
+        convId,
+        {
+          toolName: tc.function.name,
+          permission: reg.permission,
+          hasMutation: reg.mutation !== undefined,
+          args,
+          resultFailed: isFailureResult(toolResultText(result)),
+          touchedPaths,
+        },
+        this.fileChangeReminderEnabled,
+      );
   }
 
   async openFile(filePath: string, options?: OpenFileOptions): Promise<void> {
@@ -504,6 +554,8 @@ export class ToolDispatch {
     this.diffDecorations.apply(resolvedPath, beforeContent);
   }
 
+  /** This dispatch's row for a finished call: the shared poster, bound to this
+   *  class's own file opener. */
   private postResult(
     tc: ToolCall,
     result: string,
@@ -512,30 +564,6 @@ export class ToolDispatch {
     post: (msg: HostToWebview) => void = this.post,
     questionRecord?: QuestionAnswerRecord,
   ): void {
-    const toolName = tc.function.name;
-    const pathArg = readPathArg(args);
-    const touchedFile = touchedFilePath(toolName, result, args, resolveToolPath);
-    const { text, totalChars } = capDisplayText(result);
-    const isError = isFailureResult(result);
-
-    post({
-      type: 'toolResult',
-      toolName,
-      toolCallId: tc.id,
-      label: resultLabel(toolName, result, pathArg),
-      text,
-      totalChars,
-      ...(questionRecord ? { questionRecord } : {}),
-      ...(touchedFile ? { filePath: touchedFile } : {}),
-      ...(isError ? { isError: true } : {}),
-      ...(convId ? { conversationId: convId } : {}),
-    });
-
-    if (!touchedFile || !pathArg) return;
-    const autoOpenChangedFiles = vscode.workspace
-      .getConfiguration('forge.editor')
-      .get<boolean>('autoOpenChangedFiles', false);
-    if (autoOpenChangedFiles)
-      logDetachedRejection(this.openFile(pathArg), 'sidebar: open a changed file');
+    postToolResult(tc, result, args, convId, post, this.openFile, questionRecord);
   }
 }

@@ -1447,17 +1447,6 @@
       "count": 1
     }
   },
-  "src/sidebar/toolDispatch/ToolDispatch.ts": {
-    "complexity": {
-      "count": 1
-    },
-    "max-depth": {
-      "count": 2
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "src/sidebar/toolDispatch/ToolDispatchParallel.ts": {
     "complexity": {
       "count": 2

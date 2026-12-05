@@ -142,6 +142,9 @@ overlaps with an existing owner, extend the owner instead.
 | Tool call execution + result formatting              | `src/sidebar/toolDispatch/ToolDispatch.ts`            |
 | The one file's diff card after a write (before/after content, hunks, new/deleted) | `src/sidebar/toolDispatch/postFileDiff.ts` |
 | Early refusals that stop a tool call before approval (cancelled, bad args, unknown/withheld tool, budget) | `src/sidebar/toolDispatch/toolCallPreflight.ts` |
+| Who must approve a call, direct or redirected: chat rules first, then the queue | `src/sidebar/toolDispatch/callApproval.ts` |
+| The notes a finished run carries back with its result (path/JSON repairs, the approval wait) | `src/sidebar/toolDispatch/toolCallRunNotes.ts` |
+| A finished call's webview row: label, capped text, touched file, auto-open | `src/sidebar/toolDispatch/toolResultPosting.ts` |
 | Approval gate inputs and verdict for one tool call (shared by serial dispatch and parallel-read preflight) | `src/sidebar/approval/toolApprovalEvaluation.ts` |
 | Tool dispatch context and result-message types/helpers | `src/sidebar/toolDispatch/toolDispatchTypes.ts`       |
 | Ordered batching of independent read-only tool calls | `src/sidebar/toolDispatch/ToolDispatchParallel.ts`     |
