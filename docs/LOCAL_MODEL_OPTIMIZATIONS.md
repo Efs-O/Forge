@@ -71,7 +71,7 @@ model's normal thinking setting is restored as soon as a round completes.
 ## 3. Lazy tool groups
 
 **Owner:** [`src/tools/lazyToolGroups.ts`](../src/tools/lazyToolGroups.ts), applied
-per round by [`src/sidebar/turn/ModelTurn.ts`](../src/sidebar/turn/ModelTurn.ts). Measurements: [`docs/plans/LAZY_TOOL_GROUPS_EXPERIMENT.md`](plans/LAZY_TOOL_GROUPS_EXPERIMENT.md).
+per round by [`src/sidebar/turn/ModelTurn.ts`](../src/sidebar/turn/ModelTurn.ts). Measurements: `docs/plans/LAZY_TOOL_GROUPS_EXPERIMENT.md` (plan history, untracked).
 
 Every advertised tool schema costs prompt tokens on every turn. Rarely used
 groups are replaced by a single small `load_tool_group` tool that the model calls
@@ -103,7 +103,7 @@ what keeps one build log from costing tens of thousands of tokens.
 ## 5. Prompt-prefix stability
 
 **Owner:** [`src/sidebar/turn/turnModelBehavior.ts`](../src/sidebar/turn/turnModelBehavior.ts).
-Rationale: [`docs/plans/PROMPT_PREFIX_STABILITY_PLAN.md`](plans/PROMPT_PREFIX_STABILITY_PLAN.md).
+Rationale: `docs/plans/PROMPT_PREFIX_STABILITY_PLAN.md` (plan history, untracked).
 
 Volatile state is kept **out of the head of the system prompt**. Rendering the
 active file there changed one line per turn and measured a **12–17× prompt-eval
@@ -186,6 +186,6 @@ prevented. The comparison is a character-count **estimate**, not a token count.
 ## Related documents
 
 - [`docs/OWNERS.md`](OWNERS.md) — canonical owner file for every concern.
-- [`docs/plans/TOOL_CALL_TRUNCATION_PLAN.md`](plans/TOOL_CALL_TRUNCATION_PLAN.md) — measurements and failure transcripts behind §1 and §6.
-- [`docs/plans/COMPACTION_STATE_LEDGER_PLAN.md`](plans/COMPACTION_STATE_LEDGER_PLAN.md) — the ledger's design and its rule for adding new state fields.
-- [`CLAUDE.md`](../CLAUDE.md) — the constraints these behaviours are built under.
+- `docs/plans/TOOL_CALL_TRUNCATION_PLAN.md` (plan history, untracked) — measurements and failure transcripts behind §1 and §6.
+- `docs/plans/COMPACTION_STATE_LEDGER_PLAN.md` (plan history, untracked) — the ledger's design and its rule for adding new state fields.
+- `CLAUDE.md` (the machine-local instruction file, not tracked) — the constraints these behaviours are built under.
