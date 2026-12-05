@@ -15,6 +15,7 @@ import type { IBackendPool } from '../../backend/BackendPool';
 import type { ToolFailureTracker } from '../../tools/StripTools';
 import type { AgentLoop, SidebarProviderEvents } from '../AgentLoop';
 import type { RequestChainLifecycle } from '../RequestChainLifecycle';
+import { conversationModelName } from '../turn/conversationModel';
 import {
   opClearMessages,
   opArchiveLeastRecent,
@@ -176,7 +177,7 @@ export class ConversationTabs {
    *  failed CLI model is not silently retried while the header shows another. */
   async pinModel(name: string | null): Promise<void> {
     const conv = this.active();
-    const outgoing = conv.active_model ?? this.deps.getConfig().active_model ?? null;
+    const outgoing = conversationModelName(this.deps.getConfig(), conv) ?? null;
     this.deps.setActiveModel(name);
     opSetActiveConversationModel(this.deps.getSidebar(), name);
     this.deps.refreshUi();

@@ -4,6 +4,7 @@ import type { IBackendPool } from '../../backend/BackendPool';
 import { CountTokensCounter, ServerTokenCounter } from '../../search/TokenCounter';
 import type { TokenCounter } from '../../search/embeddingBudget';
 import type { ConversationRuntime } from '../conversation/sessionTypes';
+import { conversationModelName } from '../turn/conversationModel';
 import type { CompactionCounterName } from './compactionHostFit';
 import type * as vscode from 'vscode';
 
@@ -20,7 +21,7 @@ export function createCompactionCounter(deps: {
   const counters = new Map<string, TokenCounter>();
   const modelFor = (conv: ConversationRuntime): ModelConfig | undefined => {
     const config = deps.getConfig();
-    const name = conv.active_model ?? config.active_model;
+    const name = conversationModelName(config, conv);
     return name ? resolveRequestModel(config, name) : undefined;
   };
   const mode = (conv: ConversationRuntime): CompactionCounterName => {

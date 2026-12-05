@@ -11,6 +11,7 @@ import type { HostToWebview } from './messageBridge';
 import type { ConversationRuntime, SidebarRuntime } from './conversation/sessionTypes';
 import { perSlotContext, reportedContextTokens } from '../util/contextBudget';
 import { mergeGroupsIntoModel } from '../config/ConfigResolver';
+import { conversationModelName } from './turn/conversationModel';
 import { getLogger } from '../util/logger';
 import { describeError } from '../util/describeError';
 import { isContextExhaustionReason } from '../agent/truncationRecovery';
@@ -115,7 +116,7 @@ export class ContextBudgetPublisher {
     // config-level active_model is only a fallback default. Reading the config
     // alone measured the budget for the wrong model whenever the two differed —
     // and wrote (or skipped) the HalluMeter bridge on that wrong model's ctx.
-    const activeSelection = conv.active_model ?? config.active_model;
+    const activeSelection = conversationModelName(config, conv);
     const activeBase = this.deps.baseOf(activeSelection);
     const activeModel = this.resolveModel(config, activeBase);
     // `max` is the PER-SLOT window: --ctx-size is the total and --parallel
@@ -164,7 +165,7 @@ export class ContextBudgetPublisher {
    */
   resolvedSnapshot(conv: ConversationRuntime): { used: number; max: number } | undefined {
     const config = this.deps.getConfig();
-    const selection = conv.active_model ?? config.active_model;
+    const selection = conversationModelName(config, conv);
     const model = this.resolveModel(config, this.deps.baseOf(selection));
     if (!model) return undefined;
     return {
@@ -183,7 +184,7 @@ export class ContextBudgetPublisher {
     const config = this.deps.getConfig();
     const auto = config.auto_compact;
     if (auto?.enabled !== true || !this.deps.admissionCompact) return { kind: 'proceed' };
-    const selection = conv.active_model ?? config.active_model;
+    const selection = conversationModelName(config, conv);
     const model = this.resolveModel(config, this.deps.baseOf(selection));
     const max = model
       ? perSlotContext(model, config.llama_server, model.provider ?? 'llama.cpp')
@@ -219,7 +220,7 @@ export class ContextBudgetPublisher {
     chain: RequestChainContext,
   ): Promise<ContextThresholdAction | undefined> {
     const config = this.deps.getConfig();
-    const selection = conv.active_model ?? config.active_model;
+    const selection = conversationModelName(config, conv);
     const model = this.resolveModel(config, this.deps.baseOf(selection));
     const max = model
       ? perSlotContext(model, config.llama_server, model.provider ?? 'llama.cpp')

@@ -13,6 +13,7 @@ import { availableProfilesFor, mergeGroupsIntoModel } from '../config/ConfigReso
 import type { HostToWebview, ModelResidency, SessionSyncMsg } from './messageBridge';
 import type { HistoryPanelSize } from './historyPanelSize';
 import { withOriginChannel } from './chatProvenance';
+import { conversationModelName } from './turn/conversationModel';
 import { classifyModelRoute } from '../llm/ModelRouteClassifier';
 import { isManagedExternalModel } from '../backend/ExternalModelServers';
 import type { ConversationRuntime, SidebarRuntime } from './conversation/sessionTypes';
@@ -42,7 +43,7 @@ export function modelsMessageFor(
   const active = sidebar.conversations.find(
     (conversation) => conversation.id === sidebar.activeConversationId,
   );
-  return buildModelsMessage(config, pool, active?.active_model ?? config.active_model);
+  return buildModelsMessage(config, pool, conversationModelName(config, active));
 }
 
 /** Publish the model list and active selection; session sync does not carry a model.

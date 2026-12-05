@@ -9,6 +9,7 @@ import { isLocalModel } from '../../backend/ModelHeuristics';
 import { unloadModelOnRemote } from '../../llm/RemoteStarterClient';
 import { resolveModelEntry } from '../../config/ConfigResolver';
 import { getLogger } from '../../util/logger';
+import { conversationModelName } from '../turn/conversationModel';
 import type { ConversationTabsDeps } from './ConversationTabs';
 
 const log = getLogger();
@@ -106,7 +107,7 @@ export class TabModelRelease {
     const sidebar = this.deps.getSidebar();
     const conv = sidebar.conversations.find((c) => c.id === convId);
     if (!conv) throw new Error('conversation not found');
-    const model = conv.active_model ?? this.deps.getConfig().active_model;
+    const model = conversationModelName(this.deps.getConfig(), conv);
     const base = this.deps.baseOf(model);
     if (!model || !base) throw new Error('this chat has no model selected');
     await this.deps.agentLoop.waitForCancelledTurns();

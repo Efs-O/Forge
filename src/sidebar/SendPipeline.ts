@@ -14,6 +14,7 @@ import type { ConversationRuntime, SidebarRuntime } from './conversation/session
 import type { AgentLoop, SidebarProviderEvents } from './AgentLoop';
 import { SessionLogCoordinator } from './conversation/SessionLogCoordinator';
 import { resolveRequestModel } from '../config/ConfigResolver';
+import { conversationModelName } from './turn/conversationModel';
 import { deriveStaticCapabilities } from '../config/ConfigResolver';
 import { getLogger } from '../util/logger';
 import { messageCreatedAt, type UserPromptOptions } from './transcriptMutations';
@@ -127,7 +128,7 @@ export class SendPipeline {
       return refuse(busyAgain, CONVERSATION_BUSY_ERROR, conv.id);
     }
     const config = deps.getConfig();
-    const modelName = conv.active_model ?? config.active_model;
+    const modelName = conversationModelName(config, conv);
     if (!modelName) {
       const message = 'Forge: no active model selected. Pick a model before sending.';
       deps.events.onBackendError?.(message);

@@ -18,6 +18,7 @@ import {
 import type { UserQuestionService } from './UserQuestionService';
 import type { UserNotificationService } from './UserNotificationService';
 import { buildQuestionMessage } from './sidebarPayloads';
+import { conversationModelName } from './turn/conversationModel';
 import type { IBackendPool } from '../backend/BackendPool';
 import type { CheckpointStack } from '../checkpoint/CheckpointStack';
 import type { ToolRegistry } from '../tools/ToolRegistry';
@@ -311,7 +312,7 @@ export function wireSidebar(host: SidebarHost, parts: SidebarParts): SidebarRunt
       const { max } = budget.snapshot(conv);
       const config = host.getConfig();
       const at = config.auto_compact?.at;
-      const modelName = conv.active_model ?? config.active_model;
+      const modelName = conversationModelName(config, conv);
       const model = modelName ? resolveRequestModel(config, modelName) : undefined;
       const reserve = model ? reasoningReserve(model) : 0;
       return {

@@ -12,6 +12,25 @@ import { resolveRequestModel } from '../../config/ConfigResolver';
 export type ConversationLookup = (id: string) => ConversationRuntime | undefined;
 
 /**
+ * Which model a conversation would use for its next request, before any
+ * resolution: that chat's own `active_model`, else the config's active model.
+ *
+ * The one place this precedence is written. Some seams then resolve the name
+ * through `resolveRequestModel`, some flatten `@profile` with `baseOf` first,
+ * and some only need the name — what must not drift is which chat is being
+ * asked about, so every one of them takes the name from here. `undefined` when
+ * the chat names nothing, `null` when it falls back to a config with no active
+ * model (`ActiveModelSchema.default(null)`), which is what the call sites
+ * already compared against.
+ */
+export function conversationModelName(
+  config: ForgeConfig,
+  conv: ConversationRuntime | undefined,
+): string | null | undefined {
+  return conv?.active_model ?? config.active_model;
+}
+
+/**
  * The model a conversation would use for its next request: that chat's own
  * `active_model`, else the config's active model, flattened exactly as a
  * request would flatten it (group and profile overlays included).
@@ -25,7 +44,7 @@ export function resolveConversationModel(
   conversationId: string,
   lookup: ConversationLookup | null | undefined,
 ): ModelConfig | undefined {
-  const name = lookup?.(conversationId)?.active_model ?? config.active_model;
+  const name = conversationModelName(config, lookup?.(conversationId));
   if (!name) return undefined;
   try {
     return resolveRequestModel(config, name);
