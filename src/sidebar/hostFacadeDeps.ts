@@ -1,14 +1,18 @@
 /**
- * What `SidebarHostFacade` forwards to: the shape of the collaborators it is
+ * What `ForgeHostFacade` forwards to: the shape of the collaborators it is
  * built on, kept apart from the facade class so that file stays about behaviour
  * rather than about a 52-entry list of function types. Every entry here is
  * supplied by `createSidebarHostFacade` from a collaborator `wireSidebar`
  * already built — this is construction, not policy.
  *
- * The list is grouped by the same concerns as the facade's role interfaces
- * (`hostFacadeRoles.ts`): one comment line per role, in the order those
- * interfaces are declared. A member that serves two roles sits under the one
- * whose facade method reads it; where a read backs several, the comment says so.
+ * The list is declared as one small interface per role, in the order the
+ * facade's role interfaces (`hostFacadeRoles.ts`) are declared, and
+ * `SidebarHostFacadeDeps` is their union. That keeps a 50-member bag from
+ * becoming the type of every seam: a caller that needs only the questions can
+ * name `HostApprovalsAndQuestionsDeps`, and the guard in
+ * `test/unit/DepsBagSize.test.ts` caps each role bag rather than the whole.
+ * A member that serves two roles sits under the one whose facade method reads
+ * it; where a read backs several, the comment says so.
  */
 import type { AttachmentData } from './messageBridge';
 import type { ConversationRuntime } from './conversation/sessionTypes';
@@ -56,8 +60,8 @@ export interface FacadeSendOptions {
   onStarted?: () => void;
 }
 
-export interface SidebarHostFacadeDeps {
-  // HostConversations — opening, finding and naming chats.
+/** HostConversations — opening, finding and naming chats. */
+export interface HostConversationsDeps {
   createConversation: (options: {
     activate?: boolean;
     openedBy?: string;
@@ -74,8 +78,10 @@ export interface SidebarHostFacadeDeps {
   capBlockers: (options?: { activate?: boolean }) => string[];
   setConversationModel: (conversationId: string, modelName: string | null) => boolean;
   applyAutoTitle?: (conversationId: string, title: string) => boolean;
+}
 
-  // HostSending — putting prompts in and taking them out.
+/** HostSending — putting prompts in and taking them out. */
+export interface HostSendingDeps {
   send: (
     conversationId: string,
     text: string,
@@ -91,8 +97,10 @@ export interface SidebarHostFacadeDeps {
   cancel: (conversationId: string, reason?: string) => Promise<void>;
   interrupt: (conversationId: string) => Promise<void>;
   queueIntent: (conversationId: string) => void;
+}
 
-  // HostApprovalsAndQuestions — the tool-approval and agent-question gates.
+/** HostApprovalsAndQuestions — the tool-approval and agent-question gates. */
+export interface HostApprovalsAndQuestionsDeps {
   addApprovalSink: (sink: ToolApprovalSink) => { dispose(): void };
   pendingApprovalForConversation: (conversationId: string) => ToolApprovalRequestEvent | undefined;
   hasPendingQuestion: (conversationId: string) => boolean;
@@ -107,8 +115,10 @@ export interface SidebarHostFacadeDeps {
   answerQuestionStructured: (id: string, answer: StructuredAnswer) => boolean;
   skipQuestion: (id: string) => boolean;
   dismissQuestion: (id: string) => boolean;
+}
 
-  // HostAgentRouting — inbound routing and the CLI agent links.
+/** HostAgentRouting — inbound routing and the CLI agent links. */
+export interface HostAgentRoutingDeps {
   routeInboundAgent: (
     sender: AgentSender,
     selection: InboundAgentSelection,
@@ -116,16 +126,20 @@ export interface SidebarHostFacadeDeps {
   getAgentLink: (conversationId: string, kind: BusSenderKind) => AgentLink | undefined;
   setRecoveryReplyRoute: (conversationId: string, route: RecoveryReplyRoute | undefined) => boolean;
   askAgent: AskAgentFacadeHandler;
+}
 
-  // HostModels — the model slots and the processes behind them.
+/** HostModels — the model slots and the processes behind them. */
+export interface HostModelsDeps {
   unloadModels: () => Promise<void>;
   unloadConversationModel: (
     conversationId: string,
   ) => Promise<{ model: string; wasLoaded: boolean; serverStopped?: boolean }>;
   restartModel: (modelName: string) => Promise<void>;
   backendProcesses?: () => readonly BackendProcess[];
+}
 
-  // HostContext — one chat's context room, compaction and Clanker gate.
+/** HostContext — one chat's context room, compaction and Clanker gate. */
+export interface HostContextDeps {
   contextBudget: (conversationId: string) => { used: number; max: number } | undefined;
   contextBreakdown?: (
     conversationId: string,
@@ -140,8 +154,10 @@ export interface SidebarHostFacadeDeps {
   onCompactionEvent?: (listener: (event: CompactionEvent) => void) => { dispose(): void };
   clankerMode: (conversationId: string) => boolean;
   setClankerMode: (conversationId: string, on: boolean) => void;
+}
 
-  // HostActivity — notices, the status snapshot and the outward streams.
+/** HostActivity — notices, the status snapshot and the outward streams. */
+export interface HostActivityDeps {
   showConversationNotice: (conversationId: string, message: string) => void;
   /** Save a status row on the conversation itself and sync it, so it survives a
    *  reload with no remote transport subscribed. False when the chat is not here. */
@@ -169,3 +185,13 @@ export interface SidebarHostFacadeDeps {
   takeTurnSpeedLine?: (conversationId: string) => string | undefined;
   onAgentProgress: (listener: (event: AgentProgressEvent) => void) => { dispose(): void };
 }
+
+export interface SidebarHostFacadeDeps
+  extends
+    HostConversationsDeps,
+    HostSendingDeps,
+    HostApprovalsAndQuestionsDeps,
+    HostAgentRoutingDeps,
+    HostModelsDeps,
+    HostContextDeps,
+    HostActivityDeps {}
