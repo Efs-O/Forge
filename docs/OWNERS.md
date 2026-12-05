@@ -711,7 +711,10 @@ overlaps with an existing owner, extend the owner instead.
 | Search scope: excludes + named-path rule   | `src/tools/searchScope.ts`            |
 | search_code snippet/result size bounds     | `src/tools/searchSnippet.ts`          |
 | list_directory + size/age formatting       | `src/tools/listDirectoryTool.ts`      |
-| `shell` tool (spawn, approval, background)  | `src/tools/shellTool.ts`              |
+| `shell` tool: dispatch — plan, classify, run | `src/tools/shellTool.ts` |
+| `shell`: the eager definition the audit catalog reads, and the advertised one the describe step builds | `src/tools/shellToolSchema.ts` |
+| `shell`: the approval card per classification, and the rule that picks its approval key | `src/tools/shellToolApproval.ts` |
+| `shell`: the handler's steps — validate, refusal text, wake decision, child environment, background and foreground run | `src/tools/shellToolRun.ts` |
 | Shell call classification cache and attended Clanker refusal release | `src/tools/shellToolCallGate.ts` |
 | Shell `timeout_ms` hint text and argument check | `src/tools/shellToolTimeout.ts` |
 | Hints appended to a command's result (PowerShell vs POSIX syntax, missing git identity) | `src/tools/commandHints.ts` |

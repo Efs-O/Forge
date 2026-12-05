@@ -1902,14 +1902,6 @@
       "count": 1
     }
   },
-  "src/tools/shellTool.ts": {
-    "complexity": {
-      "count": 2
-    },
-    "max-lines-per-function": {
-      "count": 2
-    }
-  },
   "src/tools/shellWritePositions.ts": {
     "complexity": {
       "count": 1

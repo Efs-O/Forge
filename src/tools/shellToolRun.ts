@@ -1,0 +1,264 @@
+/**
+ * The `shell` handler's steps, in the order its refusals must land: validate the
+ * call, honour the refusal the classifier raised, decide whether a background run
+ * reports back, build the child's environment, then run it — in the background or
+ * the foreground.
+ *
+ * Split out of `shellTool.ts` for the 100-line and complexity caps on its
+ * handler. The split is by step, not by handing a bag to everything: `planShellCall`
+ * refuses what cannot run and says what will, `shellRefusalMessage` turns a refused
+ * classification into the error text the model reads, `shellWakePlan` decides who
+ * hears about a finished background run, `shellEnvironment` builds what the child
+ * sees, and the two runners own their own result text. `formatResult` moved here
+ * with the foreground runner, the only code that reads it.
+ */
+import { unattendedConversations } from '../chat/unattendedConversations';
+import { type BackgroundExecutionManager } from './BackgroundExecutionManager';
+import { runShellInForeground } from './execHelpers';
+import { warmWindowsJobKeeper } from '../util/windowsJobKeeper';
+import { withPathEntry } from './shellPathEnv';
+import type { ShellClassification } from './shellPolicy';
+import { clankerMayRunShellRefusal } from './shellToolCallGate';
+import type { ShellKind } from './shellCommandTokens';
+import { ShellOutputCollector, sigabrtNote } from './shellOutput';
+import { DEFAULT_TOOL_OUTPUT_LIMITS } from './toolOutputLimits';
+import { appendElevationResultNote } from './shellScriptFiles';
+import { andChainHint, gitIdentityHint, pwshHint } from './commandHints';
+import { errorCode } from '../util/errorCode';
+import { shellTimeoutPlan, type ShellTimeoutRun } from './shellToolTimeout';
+import type { ToolHandlerContext } from './toolContract';
+
+/** What this call may run: the validated command, the shell it runs in, and how
+ *  long it gets. `timeoutPlan` — not `args['run_in_background']` — decides whether
+ *  the rest of the call runs detached, because a `timeout` over the foreground
+ *  limit moves the call to the background instead of refusing it. */
+export interface ShellCallPlan {
+  command: string;
+  shell: ShellKind;
+  timeoutPlan: ShellTimeoutRun;
+  background: boolean;
+  /** The kill timer: the caller's `timeout`, or the 120-second default. */
+  timeout: number;
+  /** The `cwd` exactly as the caller wrote it, for the work-folder guard. The
+   *  resolved folder is the handler's to read, since resolving it is its step. */
+  suppliedCwd: string | undefined;
+}
+
+/** Refuse a call that cannot run, in the order the refusals were always raised:
+ *  a missing command, a `cwd` that is not a path, a `timeout` the plan cannot
+ *  carry, a `shell` override that only exists on Windows. Nothing here starts a
+ *  process or touches the filesystem beyond the Git Bash probe `shellFor` makes. */
+export function planShellCall(
+  args: Record<string, unknown>,
+  platform: NodeJS.Platform,
+  shellFor: (requested: unknown) => ShellKind,
+): ShellCallPlan {
+  if (typeof args['command'] !== 'string' || args['command'].length === 0)
+    throw new Error('shell: command must be a non-empty string.');
+  if (args['cwd'] !== undefined && typeof args['cwd'] !== 'string')
+    throw new Error('shell: cwd must be a string.');
+  // A `timeout` over the foreground limit is not refused: the plan moves the
+  // call to the background, so it — not `args['run_in_background']` — decides
+  // how the rest of this handler runs.
+  const timeoutPlan = shellTimeoutPlan(args['timeout'], args['run_in_background'] === true);
+  if ('error' in timeoutPlan) throw new Error(timeoutPlan.error);
+  if (
+    args['shell'] !== undefined &&
+    (platform !== 'win32' || !['pwsh', 'bash'].includes(String(args['shell'])))
+  ) {
+    throw new Error('shell: shell can be pwsh or bash on Windows only.');
+  }
+  return {
+    command: args['command'],
+    shell: shellFor(args['shell']),
+    timeoutPlan,
+    background: timeoutPlan.runInBackground,
+    timeout: typeof args['timeout'] === 'number' ? args['timeout'] : 120_000,
+    suppliedCwd: typeof args['cwd'] === 'string' ? args['cwd'] : undefined,
+  };
+}
+
+/**
+ * True when this turn is a scheduled job run. The agent_task runner marks its
+ * conversation with the job's meta for the whole turn, so the shell tool reads
+ * that marker instead of threading a "is this a job" argument through every
+ * caller: a job turn has already written its RESULT: line, and a wake turn
+ * would report the same run again, so a job run keeps the opt-in default.
+ */
+function isAgentTaskTurn(conversationId: string | undefined): boolean {
+  if (!conversationId) return false;
+  return unattendedConversations.jobMeta(conversationId) !== undefined;
+}
+
+/** The refusal a classified call carries, or nothing when it may run. Attended
+ *  Clanker mode may let a non-owner, non-deny-list refusal through, and the rule's
+ *  own `refusal` text wins word for word: it is quoted in the docs and pinned by a
+ *  test, so the composed form would be a second home for the same claim. */
+export function shellRefusalMessage(
+  classified: ShellClassification,
+  context: Pick<ToolHandlerContext, 'clankerMode' | 'conversationId'> | undefined,
+): string | undefined {
+  if (classified.classification !== 'refused') return undefined;
+  if (
+    clankerMayRunShellRefusal(
+      classified,
+      context?.clankerMode === true,
+      context?.conversationId !== undefined && !unattendedConversations.has(context.conversationId),
+    )
+  )
+    return undefined;
+  return (
+    classified.rule?.refusal ??
+    `shell: ${classified.rule?.description ?? 'command refused'} (deny list) — ${classified.rule?.alternative ?? 'choose a safe alternative'}`
+  );
+}
+
+/** Whether a finished background run should wake this chat.
+ *
+ * On by default for a background command in a chat: a flag that has to be
+ * remembered at launch and cannot be added later made an agent that forgot it
+ * spend four rounds polling. `false` is the opt-out (a server the agent does not
+ * want to hear about); a scheduled job run keeps the opt-in default (see
+ * `isAgentTaskTurn`); an explicit flag wins either way, and an omitted flag with
+ * no conversation arms nothing and errors nothing. */
+export function shellWakePlan(
+  args: Record<string, unknown>,
+  background: boolean,
+  conversationId: string | undefined,
+): boolean {
+  const notifyOnExit = args['notify_on_exit'];
+  if (notifyOnExit === true && !background)
+    throw new Error('shell: notify_on_exit requires run_in_background=true.');
+  if (notifyOnExit === true && !conversationId)
+    throw new Error('shell: notify_on_exit requires a conversation.');
+  return notifyOnExit !== false && (notifyOnExit === true || !isAgentTaskTurn(conversationId));
+}
+
+/** What the child process sees: the bundled ripgrep and (on Windows) Git Bash on
+ *  PATH, the conversation this call belongs to, and no interactive git prompts. */
+export function shellEnvironment(input: {
+  env?: NodeJS.ProcessEnv | undefined;
+  ripgrepDir?: (() => string | undefined) | undefined;
+  platform: NodeJS.Platform;
+  gitBash: () => string | undefined;
+  conversationId: string | undefined;
+}): NodeJS.ProcessEnv {
+  return {
+    ...withPathEntry(
+      withPathEntry(input.env ?? process.env, input.ripgrepDir?.()),
+      input.platform === 'win32' ? input.gitBash() : undefined,
+      'prepend',
+    ),
+    ...(input.conversationId ? { FORGE_CONVERSATION_ID: input.conversationId } : {}),
+    GIT_TERMINAL_PROMPT: '0',
+  };
+}
+
+export function formatResult(
+  code: number | null,
+  seconds: number,
+  timedOut: boolean,
+  text: string,
+): string {
+  const note = sigabrtNote(code);
+  return (
+    `exit ${code ?? 'null'} · ${seconds.toFixed(1)} s${timedOut ? ' · timed out' : ''}\n${text}` +
+    (note ? `\nNote: ${note}` : '')
+  );
+}
+
+/** Start the command detached and report the `execution_id` it answers with. */
+export async function runShellInBackground(input: {
+  manager: BackgroundExecutionManager;
+  resolved: { command: string; args: string[] };
+  cwd: string;
+  cwdNote: string | undefined;
+  timeoutMs: number | undefined;
+  timeoutNote: string | undefined;
+  env: NodeJS.ProcessEnv;
+  wakeOnExit: boolean;
+  conversationId: string | undefined;
+  elevatedProcess: boolean | undefined;
+}): Promise<string> {
+  // The job helper must hold the job before the command's first fork.
+  await warmWindowsJobKeeper();
+  const start = input.manager.start({
+    command: input.resolved.command,
+    args: input.resolved.args,
+    cwd: input.cwd,
+    ...(input.timeoutMs !== undefined ? { timeoutMs: input.timeoutMs } : {}),
+    env: input.env,
+    ...(input.wakeOnExit && input.conversationId
+      ? { notifyConversationId: input.conversationId }
+      : {}),
+  });
+  return appendElevationResultNote(
+    [
+      ...(input.cwdNote ? [input.cwdNote] : []),
+      `execution_id: ${start.id}`,
+      `status: ${start.status}`,
+      `pid: ${start.pid ?? 'unknown'}`,
+      ...(input.timeoutNote ? [input.timeoutNote] : []),
+    ].join('\n'),
+    input.elevatedProcess,
+  );
+}
+
+/** Run the command to its exit and format what it printed. The spill-file
+ *  collector is built per call, so a long run's tail is still readable after the
+ *  inline cap; a command that printed a secret path taints the chat for its next
+ *  fetch, allow list or not. */
+export async function runShellForeground(input: {
+  resolved: { command: string; args: string[] };
+  cwd: string;
+  cwdNote: string | undefined;
+  timeout: number;
+  env: NodeJS.ProcessEnv;
+  context: ToolHandlerContext | undefined;
+  classified: ShellClassification;
+  shell: ShellKind;
+  command: string;
+  exfilTaint?: import('./exfilTaint').ExfilTaintStore | undefined;
+}): Promise<string> {
+  const output = new ShellOutputCollector(
+    input.context?.conversationId ?? 'unknown',
+    input.context?.toolCallId ?? 'unknown',
+    input.context?.outputLimits?.shellInlineChars ?? DEFAULT_TOOL_OUTPUT_LIMITS.shellInlineChars,
+  );
+  try {
+    const result = await runShellInForeground(
+      input.resolved.command,
+      input.resolved.args,
+      input.cwd,
+      input.timeout,
+      input.env,
+      input.context?.abortSignal,
+      output,
+    );
+    const capped = await output.finish();
+    // The command printed a secret path into this chat, allow list or not,
+    // so its next fetch is judged; a background run is not marked, as its
+    // output never reaches the chat.
+    if (input.classified.readSecretIgnoringAllowList)
+      (input.context?.exfilTaint ?? input.exfilTaint)?.markConversationReadSecret(
+        input.context?.conversationId,
+        input.classified.readSecretIgnoringAllowList,
+        `shell "${input.command}"`,
+      );
+    return appendElevationResultNote(
+      (input.cwdNote ? `${input.cwdNote}\n` : '') +
+        formatResult(result.code, result.seconds, result.timedOut, capped.text) +
+        pwshHint(input.shell, result.code, input.command) +
+        andChainHint(input.shell, result.code, result.timedOut, input.command) +
+        gitIdentityHint(capped.text),
+      input.classified.elevatedProcess,
+    );
+  } catch (error) {
+    if (errorCode(error) === 'ENOENT' && input.shell === 'pwsh') {
+      throw new Error(
+        'pwsh: PowerShell 7 is missing. Install PowerShell 7 using the MSI, or set permissions.exec.shell: powershell.',
+      );
+    }
+    throw error;
+  }
+}
