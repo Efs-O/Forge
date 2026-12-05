@@ -35,7 +35,8 @@ import {
 } from './generateMusicSchema';
 import { adapterInvocation, isFileQuiet, prepareRunFolders, writeRunNotes } from './mediaRun';
 import { copyRunInputFile, isSupportedMusicAudioPath } from './mediaInputFiles';
-import { booleanArg, enumArg, numberArg, pathArg, textArg } from './mediaArgs';
+import { enumArg, pathArg, textArg } from './mediaArgs';
+import { optionalBooleanArg, optionalNumberArg } from '../toolArgs';
 import { refuseInvalidMusicRequest, refuseOverlongAceStyle } from './generateMusicGuards';
 import {
   captionOriginReport,
@@ -112,8 +113,8 @@ async function runGenerateMusic(
   const style = textArg(args, 'style', MUSIC_TOOL_NAME, MUSIC_PROMPT_ARGUMENT_LIMIT);
   const lyricsPathArg = pathArg(args, 'lyrics_path', MUSIC_TOOL_NAME);
   const sourceAudioArg = pathArg(args, 'source_audio_path', MUSIC_TOOL_NAME);
-  const analyzeArg = booleanArg(args, 'analyze', MUSIC_TOOL_NAME);
-  const replicate = booleanArg(args, 'replicate', MUSIC_TOOL_NAME) === true;
+  const analyzeArg = optionalBooleanArg(args, 'analyze', MUSIC_TOOL_NAME);
+  const replicate = optionalBooleanArg(args, 'replicate', MUSIC_TOOL_NAME) === true;
   const requestedEngine = media.music.engines.length
     ? enumArg(
         args,
@@ -122,8 +123,8 @@ async function runGenerateMusic(
         media.music.engines.map((engine) => engine.id),
       )
     : textArg(args, 'engine', MUSIC_TOOL_NAME, 120);
-  const seconds = numberArg(args, 'seconds', MUSIC_TOOL_NAME, { min: 1, max: 3_600 });
-  const seed = numberArg(args, 'seed', MUSIC_TOOL_NAME, { integer: true, min: 0 });
+  const seconds = optionalNumberArg(args, 'seconds', MUSIC_TOOL_NAME, { min: 1, max: 3_600 });
+  const seed = optionalNumberArg(args, 'seed', MUSIC_TOOL_NAME, { integer: true, min: 0 });
 
   const analyze = analyzeArg ?? sourceAudioArg !== undefined;
   refuseInvalidMusicRequest({

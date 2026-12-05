@@ -1,4 +1,9 @@
-/** Reads named media arguments and enforces engine-specific bounds JSON Schema cannot express; refusals identify the field and correction. */
+/**
+ * Reads the media-specific arguments and enforces the bounds JSON Schema cannot
+ * express (a length an engine accepts, a fixed list of values); refusals identify
+ * the field and correction. The plain string, number and boolean reads are not
+ * here: `../toolArgs.ts` owns those for every tool.
+ */
 const MAX_NAME_CHARS = 120;
 
 export function textArg(
@@ -29,42 +34,6 @@ export function textArg(
     );
   }
   return trimmed;
-}
-
-export function numberArg(
-  args: Record<string, unknown>,
-  name: string,
-  toolName: string,
-  { min, max, integer = false }: { min?: number; max?: number; integer?: boolean } = {},
-): number | undefined {
-  const value = args[name];
-  if (value === undefined || value === null) return undefined;
-  if (typeof value !== 'number' || !Number.isFinite(value)) {
-    throw new Error(`${toolName}: "${name}" must be a number.`);
-  }
-  if (integer && !Number.isInteger(value)) {
-    throw new Error(`${toolName}: "${name}" must be a whole number.`);
-  }
-  if (min !== undefined && value < min) {
-    throw new Error(`${toolName}: "${name}" must be at least ${min}.`);
-  }
-  if (max !== undefined && value > max) {
-    throw new Error(`${toolName}: "${name}" must be at most ${max}.`);
-  }
-  return value;
-}
-
-export function booleanArg(
-  args: Record<string, unknown>,
-  name: string,
-  toolName: string,
-): boolean | undefined {
-  const value = args[name];
-  if (value === undefined || value === null) return undefined;
-  if (typeof value !== 'boolean') {
-    throw new Error(`${toolName}: "${name}" must be true or false.`);
-  }
-  return value;
 }
 
 export function enumArg(

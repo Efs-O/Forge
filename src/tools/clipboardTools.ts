@@ -6,6 +6,7 @@
 import * as vscode from 'vscode';
 import type { RegisteredTool } from './ToolRegistry';
 import { wrapUntrusted } from './untrustedText';
+import { stringArg } from './toolArgs';
 
 // ── copy_to_clipboard ─────────────────────────────────────────────────────────
 
@@ -28,7 +29,7 @@ export function makeCopyToClipboardTool(): RegisteredTool {
     },
     permission: 'read',
     handler: async (args) => {
-      await vscode.env.clipboard.writeText(args['text'] as string);
+      await vscode.env.clipboard.writeText(stringArg(args, 'text', 'copy_to_clipboard'));
       return 'Copied.';
     },
   };

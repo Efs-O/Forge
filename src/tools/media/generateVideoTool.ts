@@ -27,7 +27,8 @@ import {
 } from './mediaJobFile';
 import { adapterInvocation, isFileQuiet, prepareRunFolders } from './mediaRun';
 import { copyRunInputFile } from './mediaInputFiles';
-import { enumArg, numberArg, pathArg, textArg } from './mediaArgs';
+import { enumArg, pathArg, textArg } from './mediaArgs';
+import { optionalNumberArg } from '../toolArgs';
 import { renderMediaStill, stillSizeName } from './mediaStill';
 import { prepareTelegramPreview, workspaceRelativePath } from './mediaDelivery';
 import { startMediaRender } from './mediaRenderRunner';
@@ -180,11 +181,15 @@ async function runGenerateVideo(
         media.video.engines.map((e) => e.id),
       )
     : textArg(args, 'engine', TOOL_NAME, 120);
-  const seconds = numberArg(args, 'seconds', TOOL_NAME, { min: 0.5, max: 600 });
-  const width = numberArg(args, 'width', TOOL_NAME, { integer: true, min: 64, max: 4_096 });
-  const height = numberArg(args, 'height', TOOL_NAME, { integer: true, min: 64, max: 4_096 });
-  const fps = numberArg(args, 'fps', TOOL_NAME, { integer: true, min: 1, max: 60 });
-  const seed = numberArg(args, 'seed', TOOL_NAME, { integer: true, min: 0 });
+  const seconds = optionalNumberArg(args, 'seconds', TOOL_NAME, { min: 0.5, max: 600 });
+  const width = optionalNumberArg(args, 'width', TOOL_NAME, { integer: true, min: 64, max: 4_096 });
+  const height = optionalNumberArg(args, 'height', TOOL_NAME, {
+    integer: true,
+    min: 64,
+    max: 4_096,
+  });
+  const fps = optionalNumberArg(args, 'fps', TOOL_NAME, { integer: true, min: 1, max: 60 });
+  const seed = optionalNumberArg(args, 'seed', TOOL_NAME, { integer: true, min: 0 });
 
   const selection = resolveVideoEngine(media, requestedEngine);
   if (!selection) {

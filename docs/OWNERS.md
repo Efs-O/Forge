@@ -125,6 +125,7 @@ overlaps with an existing owner, extend the owner instead.
 | Owner-only wall attached to a file tool (`refuseBeforeApproval` + handler, before any card) | `src/tools/ownerPathsWriteGuard.ts` |
 | Recycle-bin refusal diagnosis + short-lived path cache | `src/tools/trashRefusal.ts`             |
 | Argument names a model reached for that a tool does not declare (rewrites + refusal hints) | `src/tools/argumentAliases.ts` |
+| Typed readers for a tool's named arguments (string, number, boolean, string array) | `src/tools/toolArgs.ts` |
 | Tool call execution + result formatting              | `src/sidebar/toolDispatch/ToolDispatch.ts`            |
 | The one file's diff card after a write (before/after content, hunks, new/deleted) | `src/sidebar/toolDispatch/postFileDiff.ts` |
 | Early refusals that stop a tool call before approval (cancelled, bad args, unknown/withheld tool, budget) | `src/sidebar/toolDispatch/toolCallPreflight.ts` |

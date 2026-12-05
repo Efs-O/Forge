@@ -1692,11 +1692,6 @@
       "count": 1
     }
   },
-  "src/tools/clipboardTools.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    }
-  },
   "src/tools/codeActionTools.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 13
