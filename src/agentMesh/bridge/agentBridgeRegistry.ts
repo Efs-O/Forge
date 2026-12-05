@@ -33,6 +33,12 @@ export interface BridgeSurface {
   ): Promise<unknown>;
   assertOwnerAction(sender: AgentSender | undefined, action: string): void;
 }
+// composition-root locator: `activateAgentBridge` registers the surface after the
+// tools, the sidebar and the agent bus are wired, so all seven readers need a
+// getter; reaching them adds a field down three hops apiece (`agentRouteDeps`,
+// `sidebarWiring` → `ToolDispatch`, `registerAllTools`) through layers that
+// otherwise never see a bridge. This registry also owns the one-surface-per-window
+// check below, which a holder would have to re-implement in the activation code.
 let active: BridgeSurface | undefined;
 export function registerBridgeSurface(surface: BridgeSurface): { dispose(): void } {
   if (active) throw new Error('This window already has an agent bridge surface.');

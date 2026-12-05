@@ -13,6 +13,10 @@ export interface BoardContext {
   log: string;
 }
 
+// composition-root locator: agent messaging publishes it once per window, and its
+// two readers sit in the remote (Telegram) layer, which would have to carry it
+// through `RemoteRuntime` → `buildRemoteControllerOptions` → `RemoteCommandContext`
+// — three hops neither layer otherwise needs — to reach one line each.
 let boardContext: BoardContext | undefined;
 
 export function setBoardContext(ctx: BoardContext | undefined): void {

@@ -350,6 +350,10 @@ export class RemoteStarterClient {
 
 // ── the window's client ───────────────────────────────────────────────────────
 
+// composition-root locator: one client per window, built at activation. Its
+// readers are `resolveCloudRequestTarget`'s `remote_start` branch (a free function
+// five request paths call), the tab unload in `TabModelRelease`, and `deactivate()`;
+// handing it to the resolver means the same argument through all five of them.
 let activeClient: RemoteStarterClient | undefined;
 
 /** Create and install this window's starter client. `activeTurnModels` is

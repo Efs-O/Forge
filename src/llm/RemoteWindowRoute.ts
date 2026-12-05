@@ -12,6 +12,12 @@ import type { ForgeConfig, ModelConfig } from '../config/types';
  *  window that is not open. */
 const RELAY_PROBE_TIMEOUT_MS = 2_000;
 
+// composition-root locator: activation configures both once, from
+// `thisWindowHostedElsewhere()` and the live config. The only reader is
+// `remoteRelayTarget`, reached from `resolveCloudRequestTarget`, whose five call
+// sites (relay server, control proxy, prompt run, provider turn, image tool) would
+// each have to carry the window-kind fact and a config getter — the image tool has
+// neither.
 let windowHostedElsewhere = false;
 let readConfig: (() => ForgeConfig) | undefined;
 
