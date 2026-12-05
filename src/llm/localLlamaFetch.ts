@@ -16,11 +16,16 @@ export function localLlamaFetch(url: string, init: RequestInit): Promise<Respons
     bodyTimeout: LOCAL_BODY_TIMEOUT_MS,
   });
   // undici types its RequestInit/Response separately from the DOM lib's; at
-  // runtime they are the same web-standard shapes Node's own fetch uses.
+  // runtime they are the same web-standard shapes Node's own fetch uses. The
+  // assertions are that bridge: `tsconfig.json` (no DOM lib) resolves the global
+  // `Response` to undici's and reads them as no-ops, while
+  // `webview-ui/tsconfig.json` and `tsconfig.test.json` (both lib DOM) refuse the
+  // value without them, so this file is exempted from
+  // `no-unnecessary-type-assertion` in `eslint.config.mjs`.
   return undiciFetch(url, {
     ...(init as unknown as Parameters<typeof undiciFetch>[1]),
     dispatcher: agent,
-  });
+  }) as unknown as Promise<Response>;
 }
 
 /** Closes the shared Agent's sockets on deactivation. */

@@ -577,6 +577,7 @@
     "check:comment-diet": "node scripts/comment-diet-check.mjs",
     "comment:report": "node scripts/comment-report.mjs",
     "check:push": "node scripts/check-push.mjs",
+    "ceiling:sync": "node scripts/ceiling-sync.mjs",
     "canary": "node scripts/canary.mjs",
     "ab:compaction": "node scripts/compaction-ab.mjs",
     "ab:tool-result-context": "node scripts/tool-result-context-ab.mjs",

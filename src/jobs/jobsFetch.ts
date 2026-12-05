@@ -308,7 +308,11 @@ async function streamBodyToFile(
   destPath: string,
   maxBytes: number,
 ): Promise<number> {
-  const nodeStream = Readable.fromWeb(body);
+  // The assertion bridges the DOM-lib `ReadableStream` a fetch body carries to
+  // Node's `Readable.fromWeb`: `tsconfig.json` (no DOM lib) reads it as a no-op,
+  // `tsconfig.test.json` (lib DOM) needs it, so this file is exempted from
+  // `no-unnecessary-type-assertion` in `eslint.config.mjs`.
+  const nodeStream = Readable.fromWeb(body as unknown as Parameters<typeof Readable.fromWeb>[0]);
   const out = createWriteStream(destPath);
   let written = 0;
   await new Promise<void>((resolve, reject) => {

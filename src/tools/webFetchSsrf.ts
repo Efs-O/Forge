@@ -170,10 +170,14 @@ export function defaultPinnedFetch(
   init: RequestInitWithSignal,
   agent: Agent,
 ): Promise<Response> {
+  // The two assertions bridge undici's RequestInit/Response to the DOM lib's:
+  // `tsconfig.json` (no DOM lib) reads them as no-ops, `webview-ui/tsconfig.json`
+  // and `tsconfig.test.json` (both lib DOM) need them, so this file is exempted
+  // from `no-unnecessary-type-assertion` in `eslint.config.mjs`.
   return undiciFetch(url, {
     ...init,
     dispatcher: agent,
-  });
+  } as unknown as Parameters<typeof undiciFetch>[1]) as unknown as Promise<Response>;
 }
 
 /**

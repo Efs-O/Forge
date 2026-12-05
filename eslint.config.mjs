@@ -13,6 +13,7 @@ export default tseslint.config(
       'webview-ui/vendor/',
       '**/*.js',
       '**/*.mjs',
+      '**/*.cjs',
     ],
   },
   {
@@ -147,16 +148,58 @@ export default tseslint.config(
       '@typescript-eslint/no-floating-promises': ['error', { ignoreVoid: false }],
     },
   },
+  // Clone-ready code-shape rules: these five apply to the code a cloner reads
+  // (`src`, `webview-ui/src`) and never to the shared `**/*.{ts,tsx}` block,
+  // because `test/` alone would add 2,925 unsafe casts and 479 functions over
+  // 100 lines, and `npm run lint` would go red on the first clone.
+  // `no-unsafe-type-assertion` and `no-non-null-assertion`: a cast or a `!` is
+  // a claim the checker cannot verify, so a new one is refused.
+  // `max-lines-per-function` 100, `complexity` 20, `max-depth` 4: a body a
+  // reader cannot hold in one screen is where the next split belongs.
+  // The old code is ratcheted, not fixed at once: `eslint-suppressions.json`
+  // holds today's per-file counts, so a file may only get better. Prune per
+  // folder (`npx eslint <folder> --prune-suppressions`), then `npm run
+  // ceiling:sync`; `--suppress-rule` only ever on one new path (a move or a
+  // split), never `--suppress-all`. `test/unit/SuppressionsShrink.test.ts`
+  // refuses a rule total above `test/fixtures/suppressions-ceiling.json`.
   {
     files: ['src/**/*.{ts,tsx}'],
     rules: {
       '@typescript-eslint/no-unnecessary-type-assertion': 'error',
+      '@typescript-eslint/no-unsafe-type-assertion': 'error',
+      '@typescript-eslint/no-non-null-assertion': 'error',
+      'max-lines-per-function': ['error', { max: 100, skipBlankLines: true, skipComments: true }],
+      complexity: ['error', 20],
+      'max-depth': ['error', 4],
     },
   },
   {
     files: ['webview-ui/src/**/*.{ts,tsx}'],
     rules: {
       '@typescript-eslint/no-unnecessary-type-assertion': 'error',
+      '@typescript-eslint/no-unsafe-type-assertion': 'error',
+      '@typescript-eslint/no-non-null-assertion': 'error',
+      'max-lines-per-function': ['error', { max: 100, skipBlankLines: true, skipComments: true }],
+      complexity: ['error', 20],
+      'max-depth': ['error', 4],
+    },
+  },
+  {
+    // Three src files bridge a DOM-lib type to Node's: an undici `Response`
+    // returned as `Promise<Response>` (`localLlamaFetch.ts`, `webFetchSsrf.ts`)
+    // and a fetch body handed to `Readable.fromWeb` (`jobsFetch.ts`).
+    // `tsconfig.json` has no DOM lib, so it resolves those globals to Node's own
+    // and `no-unnecessary-type-assertion` reads the bridge as a no-op, while
+    // `webview-ui/tsconfig.json` and `tsconfig.test.json` (both lib DOM) reject
+    // the value without the assertion. The rule is off for these three files
+    // only; the five ratchet rules above still apply to them.
+    files: [
+      'src/jobs/jobsFetch.ts',
+      'src/llm/localLlamaFetch.ts',
+      'src/tools/webFetchSsrf.ts',
+    ],
+    rules: {
+      '@typescript-eslint/no-unnecessary-type-assertion': 'off',
     },
   },
 );
