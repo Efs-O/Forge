@@ -214,7 +214,10 @@ overlaps with an existing owner, extend the owner instead.
 | Inbound session identity validation (agent senders and plain bus sender names) | `src/backend/agentSenderParsing.ts` |
 | Sidebar link-routing facade dependencies | `src/sidebar/agentLinkFacadeDeps.ts` |
 | `ask_agent` strict tool boundary | `src/tools/askAgentTool.ts` |
-| `message_chat` schema, config-gated advertisement, and list/send dispatch | `src/tools/messageChatTool.ts` |
+| `message_chat` tool assembly: advertisement, approval wiring, and action routing | `src/tools/messageChatTool.ts` |
+| `message_chat` per-call record: argument validation, the open-chat read, and the shared action context | `src/tools/messageChatCall.ts` |
+| `message_chat` action dispatch: one function per action (`list`, `view`, `new`, `steer`, `send`) | `src/tools/messageChatDispatch.ts` |
+| `message_chat` board_post wake path: deliver a board message here or to another window | `src/tools/messageChatBoardWake.ts` |
 | `message_chat` delivery caps, new/steer actions, and steering guards | `src/tools/messageChatActions.ts` |
 | `message_chat` local send: send/idle-wake caps, unclaimed guard, delivery wait, mirror lines, result sentences | `src/tools/messageChatLocalSend.ts` |
 | Chat-to-chat message text: header format/parse (incl. 0.17.73-74 legacy), short titles, Telegram mirror lines | `src/chat/chatMessageText.ts` |

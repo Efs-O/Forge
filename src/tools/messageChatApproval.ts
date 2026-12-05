@@ -26,6 +26,9 @@ import type { ForgeConfig } from '../config/types';
 import type { HostActivity } from '../sidebar/hostFacadeRoles';
 import type { IBackendPool } from '../backend/poolTypes';
 import type { ExfilTaintStore } from './exfilTaint';
+import type { ToolApprovalMetadata } from './toolContract';
+import type { MessageChatActionSidebar } from './messageChatShared';
+import { actionFlags } from './messageChatSchema';
 import {
   externalPrimaryConflict,
   externalPrimaryRefusal,
@@ -160,4 +163,48 @@ export function newChatLoadRefusal(input: {
     `${check.reason ?? 'no free model slot.'} Loaded here: ${loaded.length > 0 ? loaded.join(', ') : 'none'}. ` +
     'Nothing was created and no counter was used.'
   );
+}
+
+/**
+ * The card `message_chat` shows for one call, if any: the GPU card for
+ * `action: new` (C1), and the steering card for `action: steer` unless the chat
+ * that is sending runs Clanker. Moved out of the tool so the card rules sit
+ * with the card they come from; the decision, the key and the wording are
+ * unchanged.
+ */
+export function messageChatApprovalCard(input: {
+  args: Record<string, unknown>;
+  gateContext?: { conversationId?: string; exfilTaint?: ExfilTaintStore } | undefined;
+  getConfig: (() => ForgeConfig) | undefined;
+  getSidebar: () => MessageChatActionSidebar | undefined;
+  exfilTaint?: ExfilTaintStore | undefined;
+}): ToolApprovalMetadata | undefined {
+  const { args, gateContext, getConfig, getSidebar, exfilTaint } = input;
+  // C1: the GPU card that used to sit on `ask_local_agent`, now on the one
+  // path that can start a worker. Keyed per target, so "Allow for this chat"
+  // on one model never silences another model's card or the `steer` card.
+  if (args['action'] === 'new' && typeof args['model'] === 'string' && getConfig) {
+    const decision = newChatApproval({
+      config: getConfig(),
+      ...(exfilTaint ? { exfilTaint } : {}),
+      requestedModel: args['model'],
+      ...(gateContext?.conversationId ? { conversationId: gateContext.conversationId } : {}),
+      senderModel: senderModelOf(getSidebar()?.getHostFacade(), gateContext?.conversationId),
+    });
+    if (decision.card) return { detail: decision.detail, approvalKey: decision.approvalKey };
+  }
+  if (args['action'] !== 'steer' || !actionFlags(getConfig).steer) return undefined;
+  const sidebar = getSidebar();
+  if (!sidebar) return undefined;
+  // Clanker is a chat's, so it is read for the chat that is sending: a chat the
+  // owner armed may interrupt another chat without asking, and one they did not
+  // arm still asks, whatever another tab in the same window is doing.
+  const conversationId = gateContext?.conversationId;
+  if (conversationId && sidebar.getHostFacade().clankerMode(conversationId)) {
+    return undefined;
+  }
+  return {
+    detail: 'Allow this chat to interrupt another chat and send it a steering message?',
+    dangerous: true,
+  };
 }

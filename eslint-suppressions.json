@@ -1751,14 +1751,6 @@
       "count": 1
     }
   },
-  "src/tools/messageChatTool.ts": {
-    "complexity": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 2
-    }
-  },
   "src/tools/notebookTools.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 1
