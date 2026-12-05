@@ -1,4 +1,5 @@
 import { getLogger } from '../util/logger';
+import { logDetachedRejection } from '../util/detachedPromise';
 
 const log = getLogger();
 
@@ -72,7 +73,10 @@ export class StreamWatchdog {
     private readonly now: () => number = Date.now,
   ) {
     this.nextProbeAt = STREAM_STALL_TIMEOUT_MS;
-    this.timer = setInterval(() => void this.check(), WATCHDOG_INTERVAL_MS);
+    this.timer = setInterval(
+      () => logDetachedRejection(this.check(), 'llm: run the stream watchdog check'),
+      WATCHDOG_INTERVAL_MS,
+    );
   }
 
   /** Record bytes arriving, resetting the idle clock, first-byte budget, and probe schedule. */
