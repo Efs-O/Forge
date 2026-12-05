@@ -8,6 +8,7 @@ import { isSafeId } from './ArchivedSessions';
 import { parseConversationBody } from './conversationBodyParse';
 import { parseJsonValue } from '../../util/jsonInput';
 import type { ConversationPersisted, ConversationRuntime } from './sessionSchema';
+import { errorCode } from '../../util/errorCode';
 
 const log = getLogger();
 
@@ -42,7 +43,7 @@ export class ConversationBodyStore {
     try {
       filenames = fs.readdirSync(this.directory).filter((name) => name.endsWith('.json'));
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+      if (errorCode(error) !== 'ENOENT') {
         log.error(`[${this.name}] could not list ${this.directory}: ${detailOf(error)}`);
         this.blocked = true;
         return [];
@@ -124,7 +125,7 @@ export class ConversationBodyStore {
         this.pendingRemovals.delete(id);
         this.written.delete(id);
       } catch (error) {
-        if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+        if (errorCode(error) === 'ENOENT') {
           this.pendingRemovals.delete(id);
           this.written.delete(id);
           continue;
@@ -161,7 +162,7 @@ export class ConversationBodyStore {
       }
       return parsed.body;
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
+      if (errorCode(error) === 'ENOENT') return undefined;
       this.quarantineBody(target, expectedId, detailOf(error));
     }
     return undefined;

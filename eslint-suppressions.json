@@ -1395,11 +1395,6 @@
       "count": 1
     }
   },
-  "src/sidebar/ChatAttachmentStore.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 4
-    }
-  },
   "src/sidebar/ContextBudgetPublisher.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 1
@@ -1507,11 +1502,6 @@
       "count": 1
     }
   },
-  "src/sidebar/checkpointStats.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    }
-  },
   "src/sidebar/compaction/CompactionService.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 3
@@ -1576,12 +1566,7 @@
   },
   "src/sidebar/conversation/ArchivedSessions.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 8
-    }
-  },
-  "src/sidebar/conversation/ConversationBodyStore.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 3
+      "count": 2
     }
   },
   "src/sidebar/conversation/ConversationRetentionScheduler.ts": {
@@ -1592,11 +1577,6 @@
   "src/sidebar/conversation/ConversationTabs.ts": {
     "complexity": {
       "count": 1
-    }
-  },
-  "src/sidebar/conversation/HistoryArchive.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 2
     }
   },
   "src/sidebar/conversation/SessionLogCoordinator.ts": {
@@ -1673,7 +1653,7 @@
   },
   "src/sidebar/modelManager/editOps.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 5
+      "count": 3
     }
   },
   "src/sidebar/modelManager/resolvedView.ts": {
@@ -1683,7 +1663,7 @@
   },
   "src/sidebar/modelManager/usageTracker.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 2
+      "count": 1
     }
   },
   "src/sidebar/reindexCommand.ts": {
@@ -1744,11 +1724,6 @@
       "count": 3
     },
     "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/sidebar/toolDispatch/callDiffBase.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 1
     }
   },

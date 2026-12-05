@@ -5,6 +5,7 @@ import { writeFileAtomicSync } from '../../util/atomicWrite';
 import { getLogger } from '../../util/logger';
 import { describeError } from '../../util/describeError';
 import { parseJsonValue } from '../../util/jsonInput';
+import { errorCode } from '../../util/errorCode';
 
 /**
  * Lightweight `last_used` tracking for the Model Manager's zoo-hygiene view
@@ -45,8 +46,7 @@ export function readForgeState(configPath: string): ForgeState {
     return { last_used: checked.data.last_used ?? {} };
   } catch (error) {
     // No state file yet is the normal first-run answer.
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT')
-      return { ...EMPTY_STATE, last_used: {} };
+    if (errorCode(error) === 'ENOENT') return { ...EMPTY_STATE, last_used: {} };
     getLogger().warn(`[usageTracker] could not read state file ${target}: ${describeError(error)}`);
     return { ...EMPTY_STATE, last_used: {} };
   }

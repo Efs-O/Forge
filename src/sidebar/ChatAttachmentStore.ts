@@ -7,6 +7,7 @@ import type { AttachmentData } from './messageBridge';
 // Owned by the message shape, not by this store: the transcript, the persistence
 // schema and the webview bridge all name it, and only one of them may define it.
 import type { ChatAttachmentRef } from '../llm/types';
+import { errorCode } from '../util/errorCode';
 
 interface ChatAttachmentSaveFailure {
   name: string;
@@ -114,7 +115,7 @@ export class ChatAttachmentStore {
       if (owner !== this.workspaceId) throw new Error('conversation belongs to another workspace');
       return;
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+      if (errorCode(error) !== 'ENOENT') throw error;
     }
 
     const temporary = path.join(directory, `${OWNER_MARKER}-${randomUUID()}.tmp`);
@@ -129,7 +130,7 @@ export class ChatAttachmentStore {
       try {
         await fs.link(temporary, marker);
       } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+        if (errorCode(error) !== 'EEXIST') throw error;
       }
       const owner = await fs.readFile(marker, 'utf8');
       if (owner !== this.workspaceId) throw new Error('conversation belongs to another workspace');
@@ -160,7 +161,7 @@ export class ChatAttachmentStore {
     try {
       entries = await fs.readdir(this.root, { withFileTypes: true });
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+      if (errorCode(error) !== 'ENOENT') {
         log.warn(`[ChatAttachmentStore] could not list ${this.root}: ${errorMessage(error)}`);
       }
       return;
@@ -171,7 +172,7 @@ export class ChatAttachmentStore {
       try {
         owner = await fs.readFile(path.join(this.root, entry.name, OWNER_MARKER), 'utf8');
       } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+        if (errorCode(error) !== 'ENOENT') {
           log.warn(
             `[ChatAttachmentStore] could not read owner marker for ${entry.name}: ${errorMessage(error)}`,
           );

@@ -15,6 +15,7 @@ import { expandAlias, splitModelProfile } from '../../config/ConfigResolver';
 import { samePath } from '../../tools/gitDiscovery';
 import { getLogger } from '../../util/logger';
 import { describeError } from '../../util/describeError';
+import { errorCode } from '../../util/errorCode';
 
 const log = getLogger();
 
@@ -102,7 +103,7 @@ function deleteFileBestEffort(target: string): void {
     // Cleanup of a sibling after the config entry is already gone: a missing or
     // locked file must not abort the rest of the purge, and a leftover weights
     // file costs disk space, not correctness. Anything else is worth a line.
-    const code = (error as NodeJS.ErrnoException).code;
+    const code = errorCode(error);
     if (code === 'ENOENT' || code === 'EBUSY' || code === 'EPERM' || code === 'EACCES') return;
     log.warn(`[modelManager] could not remove ${target}: ${describeError(error)}`);
   }
@@ -168,7 +169,7 @@ export function purgeModel(
     } catch (error) {
       // best-effort — leaving an empty dir behind is harmless: it vanished, filled
       // between the count and the rmdir, or Windows has it open.
-      const code = (error as NodeJS.ErrnoException).code;
+      const code = errorCode(error);
       if (
         code !== 'ENOENT' &&
         code !== 'ENOTEMPTY' &&

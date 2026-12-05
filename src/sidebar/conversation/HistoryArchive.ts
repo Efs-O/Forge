@@ -12,6 +12,7 @@ import {
   type ConversationPersisted,
   type ConversationRuntime,
 } from './sessionTypes';
+import { errorCode } from '../../util/errorCode';
 
 const log = getLogger();
 
@@ -91,7 +92,7 @@ export class HistoryArchive {
       fs.unlinkSync(this.filePath);
       this.legacyMayExist = false;
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+      if (errorCode(error) === 'ENOENT') {
         this.legacyMayExist = false;
         return true;
       }
@@ -113,7 +114,7 @@ export class HistoryArchive {
     try {
       raw = fs.readFileSync(this.filePath, 'utf8');
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
+      if (errorCode(error) === 'ENOENT') return undefined;
       log.error(
         `[HistoryArchive] could not read ${this.filePath}; leaving it untouched: ${detailOf(error)}`,
       );

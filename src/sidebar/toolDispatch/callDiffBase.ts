@@ -1,4 +1,5 @@
 import * as fs from 'fs';
+import { errorCode } from '../../util/errorCode';
 
 /** Capture each path immediately before one tool call; `null` means it did not yet exist.
  * Unreadable paths are omitted so the caller falls back to the turn checkpoint.
@@ -9,7 +10,7 @@ export function readCallDiffBase(paths: readonly string[]): Map<string, string |
     try {
       base.set(target, fs.readFileSync(target, 'utf8'));
     } catch (err) {
-      if ((err as NodeJS.ErrnoException).code === 'ENOENT') base.set(target, null);
+      if (errorCode(err) === 'ENOENT') base.set(target, null);
     }
   }
   return base;

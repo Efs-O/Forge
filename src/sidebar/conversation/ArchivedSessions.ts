@@ -13,6 +13,7 @@ import type { SlimPersistMessage } from './slimPersist';
 import { screenshotDirectory } from '../../tools/screenshots';
 import { parseJsonValue } from '../../util/jsonInput';
 import { agentLinksSchema } from '../../agentMesh/links/chatAgentLinks';
+import { errorCode } from '../../util/errorCode';
 
 /** One archive row. Named apart from the array so a single entry can be parsed
  *  against it (`carryableRows` below rebuilds from a damaged index). */
@@ -109,7 +110,7 @@ export class ArchivedSessions {
     try {
       parsed = this.readIndex(recentIds);
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return [];
+      if (errorCode(error) === 'ENOENT') return [];
       throw error;
     }
     const valid = parsed.filter(
@@ -176,7 +177,7 @@ export class ArchivedSessions {
     try {
       json = parseJsonValue(fs.readFileSync(path.join(this.directory, filename), 'utf8'));
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
+      if (errorCode(error) === 'ENOENT') return undefined;
       log.error(`[ArchivedSessions] ignoring unreadable body ${filename}: ${String(error)}`);
       return undefined;
     }
@@ -232,7 +233,7 @@ export class ArchivedSessions {
     try {
       raw = await fs.promises.readFile(this.bodyPath(id), 'utf8');
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
+      if (errorCode(error) === 'ENOENT') return undefined;
       return { kind: 'unreadable', reason: detailOf(error) };
     }
     let json: unknown;
@@ -253,7 +254,7 @@ export class ArchivedSessions {
     try {
       raw = await fs.promises.readFile(file, 'utf8');
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
+      if (errorCode(error) === 'ENOENT') return undefined;
       return { kind: 'unreadable', reason: detailOf(error) };
     }
     return { kind: 'log', rows: parseSessionLogRows(raw, file) };
@@ -275,7 +276,7 @@ export class ArchivedSessions {
     try {
       fs.unlinkSync(this.bodyPath(id));
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+      if (errorCode(error) !== 'ENOENT') throw error;
     }
     writeFileAtomicSync(this.indexPath, JSON.stringify(rows));
   }
@@ -286,7 +287,7 @@ export class ArchivedSessions {
     try {
       fs.unlinkSync(path.join(this.logsDirectory, `${id}.jsonl`));
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+      if (errorCode(error) !== 'ENOENT') throw error;
     }
     if (!isSafeId(id)) return;
     try {

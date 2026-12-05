@@ -4,6 +4,7 @@ import { diffStats } from '../util/diffMessages';
 import { diffContents } from '../util/DiffUtils';
 import type { CheckpointStack } from '../checkpoint/CheckpointStack';
 import type { CheckpointReadyMsg } from './messageBridge';
+import { errorCode } from '../util/errorCode';
 
 /** Current text of a checkpointed path: null when it is gone, undefined for a directory. */
 function readCurrent(filePath: string): string | null | undefined {
@@ -11,7 +12,7 @@ function readCurrent(filePath: string): string | null | undefined {
   try {
     stat = fs.statSync(filePath);
   } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return null;
+    if (errorCode(err) === 'ENOENT') return null;
     throw err;
   }
   return stat.isDirectory() ? undefined : fs.readFileSync(filePath, 'utf8');
