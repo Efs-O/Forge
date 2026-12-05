@@ -667,6 +667,7 @@ overlaps with an existing owner, extend the owner instead.
 | search_code capped result rendering        | `src/tools/searchCodeOutput.ts`        |
 | Config-to-tool permission resolution       | `src/tools/PermissionResolver.ts`     |
 | Tool registration entry point              | `src/tools/registerAllTools.ts`       |
+| What the tool set is wired from, and the guards derived once per registration | `src/tools/registerAllToolsContext.ts` |
 | Tool-audit registry snapshot              | `scripts/tool-audit-registry.ts`       |
 | Built-in tools + active-editor access      | `src/tools/builtinTools.ts`           |
 | Workspace-relative display paths for tool and turn text | `src/tools/displayPath.ts` |

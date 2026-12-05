@@ -1777,14 +1777,6 @@
       "count": 2
     }
   },
-  "src/tools/registerAllTools.ts": {
-    "complexity": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "src/tools/remoteMedia/remoteMediaInputs.ts": {
     "complexity": {
       "count": 1

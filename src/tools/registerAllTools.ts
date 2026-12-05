@@ -1,6 +1,5 @@
 import * as vscode from 'vscode';
-import type { RegisteredTool, ToolRegistry } from './ToolRegistry';
-import type { SearchConfig, ForgeConfig } from '../config/types';
+import type { ToolRegistry } from './ToolRegistry';
 import { makeReadFileTool, makeWriteFileTool, makeGetEditorContextTool } from './builtinTools';
 import { makeFindFilesTool } from './dirTools';
 import { makeSearchCodeTool } from './searchCodeTool';
@@ -17,7 +16,7 @@ import {
 } from './uxTools';
 import { makeCopyToClipboardTool, makeReadClipboardTool } from './clipboardTools';
 import { makeAskUserTool } from './askUserTool';
-import { makeLoadSkillTool, type LoadSkillProvider } from './loadSkillTool';
+import { makeLoadSkillTool } from './loadSkillTool';
 import { PowerControl } from '../system/PowerControl';
 import { makeGetPowerInfoTool, makeScheduleWakeTool, makeSleepComputerTool } from './powerTools';
 import { makeWebFetchTool } from './fetchTool';
@@ -28,46 +27,28 @@ import {
   makeListMemoriesTool,
   makeForgetTool,
 } from './memoryTools';
-import { makeProblemWatcher } from './editDiagnostics';
 import { makeEditFileTool } from './editFileTool';
 import { makeMoveFileTool, makeDeleteFileTool, makeRenameSymbolTool } from './fileEditTools';
 import { makeFormatFileTool } from './formatFileTool';
 import { bundledRipgrepDir } from './RipgrepResolver';
 import { makeShellTool } from './shellTool';
 import { makeSystemStatusTool } from './systemStatusTool';
-import type { BackendProcess } from '../system/SystemReport';
-import type { IBackendPool } from '../backend/poolTypes';
 import { makeLoadToolGroupTool } from './toolGroupTools';
 import type { MediaToolDeps } from './media/mediaToolDeps';
 import { makeManageJobsTool } from './jobTools';
 import { makeAskAgentTool } from './askAgentTool';
 import { makeListAgentTargetsTool } from './listAgentTargetsTool';
-import type { StartAgentAsk } from '../agentMesh/links/pendingAgentAsks';
-import { makeMessageChatTool, type MessageChatSidebar } from './messageChatTool';
+import { makeMessageChatTool } from './messageChatTool';
 import { peerContextFor } from './messageChatPeers';
-import type { SelfWindow } from '../agentMesh/bus/selfWindow';
 import { makeReadToolResultTool } from './toolResultTools';
 import { makeUpdatePlanTool } from './planTools';
 import { makeGitReadTool } from './gitReadTool';
 import { makeBranchTool, makeStageTool, makeCommitTool, makeRestoreFileTool } from './gitTools';
 import { makeSearchCodebaseTool } from './semanticSearchTool';
-import type { IndexManager } from '../search/IndexManager';
-import type { JobStore } from '../jobs/JobStore';
-import type {
-  HostActivity,
-  HostConversations,
-  HostContext,
-  HostSending,
-} from '../sidebar/hostFacadeRoles';
 import { makeApplyLineEditsTool } from './structuredEditTool';
-import { ownerOnlySetFor, type OwnerOnlySet } from './ownerPaths';
-import { applyOwnerOnlyWriteGuard } from './ownerPathsWriteGuard';
-import { applyWorkFolderWriteGuard } from './workFolderWriteGuard';
-import { openForgeFileRoots } from './ownerPathsOpen';
 import { windowWorkspaceRoot } from '../util/WorkspacePaths';
 import { currentWorkFolder, WORK_FOLDER_EXCLUDED_TOOLS } from '../util/workFolderScope';
 import { makeViewImageTool } from './imageTool';
-import type { PdfPageRenderer } from './imageTool';
 import { makeExportDocumentTool } from './exportDocumentTool';
 import { makeSendFileTool } from './sendFileTool';
 import { makeWaitTool } from './waitTool';
@@ -80,7 +61,6 @@ import { makeRenderHtmlToImageTool } from './renderHtmlToImageTool';
 import { makeGenerateMusicTool } from './media/generateMusicTool';
 import { makeGenerateVideoTool } from './media/generateVideoTool';
 import { SdServerRegistry } from '../backend/sdServerRegistry';
-import type { MediaModelLifecycle } from './media/mediaGpuFreeing';
 import { makeImageSearchTool } from './imageSearch/imageSearchTool';
 import { makeBrowserTools } from './browser/browserTools';
 import { makeDesktopTools } from './desktop/desktopTools';
@@ -91,152 +71,32 @@ import { busPaths } from '../agentMesh/bus/agentBus';
 import { makeNotifyOwner } from '../backend/agentNotifyRoute';
 import { defaultOutboxDir } from '../jobs/JobOutbox';
 
-import type { UserQuestionService } from '../sidebar/UserQuestionService';
 import { makeAllowCliAgents } from '../jobs/cliAgentGate';
-import type { UserNotificationService } from '../sidebar/UserNotificationService';
-import type { ExfilTaintStore } from './exfilTaint';
-import type { LazyToolGroupState } from './lazyToolGroups';
 import { logDetachedRejection } from '../util/detachedPromise';
+import {
+  buildToolRegistrationSteps,
+  type RegisterAllToolsOptions,
+  type ToolRegistrationSteps,
+} from './registerAllToolsContext';
 
 export function isToolAdvertisedInCurrentWorkFolder(name: string): boolean {
   return !(currentWorkFolder() && WORK_FOLDER_EXCLUDED_TOOLS.has(name));
 }
 
-/** Everything the tool set is wired from beyond the registry it fills: the two
- *  VS Code stores, the search and index services, the question and notification
- *  routes, and the optional seams a benchmark or audit host leaves out. */
-export interface RegisterAllToolsOptions {
-  exfilTaint: ExfilTaintStore;
-  lazyToolGroups: LazyToolGroupState;
-  workspaceState: vscode.Memento;
-  secrets: vscode.SecretStorage;
-  searchConfig: SearchConfig | undefined;
-  indexManager: IndexManager;
-  questions: UserQuestionService;
-  notifications: UserNotificationService;
-  getConfig?: (() => ForgeConfig) | undefined;
-  backendProcesses?: (() => readonly BackendProcess[]) | undefined;
-  resolveChatAttachment?: ((relativePath: string) => string) | undefined;
-  jobs?:
-    | {
-        store: JobStore;
-        hostFacade: () =>
-          | (HostConversations & HostSending & HostContext & HostActivity)
-          | undefined;
-        /** The active config.yaml, for the owner-only guard below and
-         *  `manage_jobs`' CLI-agent allowance. */
-        configPath?: string | undefined;
-      }
-    | undefined;
-  onForgetMemory?: ((key: string) => void) | undefined;
-  /** The sidebar, for `message_chat` and `ask_agent`'s background starter. */
-  messageChatSidebar?:
-    | (() => (MessageChatSidebar & { startAgentAsk: StartAgentAsk }) | undefined)
-    | undefined;
-  /** This window's backend pool, for `message_chat action:new`'s model-slot
-   *  read. Absent means the tool asks nothing of a slot table. */
-  getBackendPool?: () => IBackendPool | undefined;
-  /** This window's address on the agent bus, for `message_chat`'s peer
-   *  branches. `vscode/agentMessagingSetup.ts` publishes it once the bus is
-   *  mounted, so the composition root hands this as a getter. Absent means no
-   *  bus here, which is the single-window behaviour `message_chat` had before
-   *  cross-window messaging existed. */
-  getSelfWindow?: () => SelfWindow | undefined;
-  /**
-   * The skills service (`src/skills/skillsService.ts`): the roots, the frozen
-   * catalog and the reader behind `load_skill`. Optional because the benchmark
-   * tool host and the audit registry build a registry without one; unwired, the
-   * tool still answers, and answers the same way a user with skills on and
-   * nothing installed does — "no skills installed".
-   */
-  skills?: LoadSkillProvider | undefined;
-  pdfPageRenderer?: PdfPageRenderer | undefined;
-  /**
-   * The shipped media renderers: the adapters folder inside this extension's
-   * install, and the model-lifecycle seam (loaded models, busy state, the
-   * control server's unload) the tools drive to free a GPU. Supplied by
-   * `vscode/toolActivationSetup.ts`, which owns both the pool and the extension
-   * path; absent, no media tool is registered at all.
-   */
-  mediaTools?: { adaptersDir: string; lifecycle: MediaModelLifecycle } | undefined;
-}
-
-export function registerAllTools(
-  registry: ToolRegistry,
-  options: RegisterAllToolsOptions,
-): SdServerRegistry | undefined {
+/** v0.1 builtins: read a file, look at the editor, and the four render/deliver
+ *  tools that need no config block to exist. */
+function registerBuiltinFileTools(ctx: ToolRegistrationSteps): void {
   const {
-    workspaceState,
-    exfilTaint,
-    lazyToolGroups,
-    secrets,
-    searchConfig,
-    indexManager,
-    questions,
-    notifications,
+    registry,
+    secretDeps,
     getConfig,
-    backendProcesses,
-    resolveChatAttachment,
-    jobs,
-    onForgetMemory,
-    messageChatSidebar,
-    getBackendPool,
-    getSelfWindow,
-    skills,
     pdfPageRenderer,
-    mediaTools,
-  } = options;
-  // config.yaml `extra_file_roots`: absolute folders outside the workspace that
-  // delete_file and every file-writing tool may also reach. A getter, so a
-  // config reload applies without re-registering the tools.
-  const extraRoots = (): readonly string[] => [
-    ...(getConfig?.().extra_file_roots ?? []),
-    ...openForgeFileRoots(),
-  ];
-  // `tools.file_length_warning`, read live for the same reason: a config edit
-  // changes the threshold without re-registering the tools. Absent block = off,
-  // so a workspace that never set it gets the results it always got.
-  const lengthWarning = () => getConfig?.().tools?.file_length_warning;
-  // `tools.edit_diagnostics`, read live for the same reason. ON when absent —
-  // the one `tools:` block that is, because two seconds per edit was priced
-  // against the 271 `tsc`/`eslint` shell rounds the note replaces (`
-  // editDiagnostics.ts`). A host with no language services gets a no-op watcher
-  // from the same call, so the benchmark tool host waits for nothing and appends
-  // nothing. `enabled: false` restores the write results these tools produced
-  // before registration was centralized.
-  const watchProblems = makeProblemWatcher({
-    settings: () => getConfig?.().tools?.edit_diagnostics,
-  });
-  const secretDeps = { exfilTaint, ...(getConfig ? { getConfig } : {}) };
-  /**
-   * The paths an agent may not change: the config file this window loaded, the
-   * workspace's `.forge/config.yaml`, and everything under `~/.forge/`
-   * (`ownerPaths.ts`, Lane A of `docs/plans/OWNER_GUARDS_PLAN.md` item 4). Every
-   * file-mutating tool below is wrapped to refuse one, in every mode, before any
-   * card. Read per call rather than once at registration, because a workspace
-   * folder can appear after activation and a wrapped tool must not refuse a path
-   * it was never shown.
-   *
-   * Deliberately NOT wrapped, each one checked: `manage_jobs` writes `~/.forge/jobs/<id>.json` as its own state, and the
-   * image tools declare no paths. Refusing those would refuse a feature, not a
-   * risk — the guard is about an agent rewriting the rules it is judged by.
-   * The config path comes from `jobs.configPath`, the same value extension.ts
-   * threads to the jobs tools. It matters only while the policy file is
-   * absent: `ownerOnlySetFor` asks whether `~/.forge/policy.yaml` exists on every
-   * call, from this closure, so the wall on `config.yaml` comes back the moment the
-   * owner deletes that file and goes the moment it exists — with no window reload
-   * and nothing cached between decisions.
-   */
-  const ownerOnly = (): OwnerOnlySet => {
-    const root = windowWorkspaceRoot();
-    return ownerOnlySetFor({
-      ...(jobs?.configPath ? { configPath: jobs.configPath } : {}),
-      ...(root ? { workspaceRoot: root } : {}),
-    });
-  };
-  const guarded = (tool: RegisteredTool): RegisteredTool =>
-    applyWorkFolderWriteGuard(applyOwnerOnlyWriteGuard(tool, ownerOnly));
-  // v0.1 builtins
+    notifications,
+    extraRoots,
+    guarded,
+    lengthWarning,
+    watchProblems,
+  } = ctx;
   registry.register(makeReadFileTool(secretDeps));
   registry.register(makeViewImageTool(getConfig, pdfPageRenderer));
   // Registered unconditionally, unlike generate_image: send_file reads a file
@@ -264,8 +124,13 @@ export function registerAllTools(
   registry.register(makeViewVideoTool(getConfig ? () => getConfig().video : undefined));
   registry.register(guarded(makeWriteFileTool(extraRoots, lengthWarning, watchProblems)));
   registry.register(makeGetEditorContextTool());
+}
 
-  // v0.5 read-only
+/** v0.5 read-only: the tools that change nothing on disk, plus `ask_user`,
+ *  `load_skill` and `notify_user`, which sit here for the historical reason the
+ *  version note carries. */
+function registerReadOnlyTools(ctx: ToolRegistrationSteps): void {
+  const { registry, secretDeps, indexManager, questions, skills, notifications } = ctx;
   registry.register(makeListDirectoryTool());
   registry.register(makeFindFilesTool());
   registry.register(makeSearchCodeTool(undefined, secretDeps));
@@ -293,7 +158,21 @@ export function registerAllTools(
     ),
   );
   registry.register(makeNotifyUserTool(notifications));
+}
 
+/** Power, wait, notification, clipboard, the two web tools, the memory tools,
+ *  and web search — the system surface, registered while its dependency exists. */
+function registerSystemAndWebTools(ctx: ToolRegistrationSteps): void {
+  const {
+    registry,
+    exfilTaint,
+    getConfig,
+    extraRoots,
+    secrets,
+    searchConfig,
+    workspaceState,
+    onForgetMemory,
+  } = ctx;
   // Power control. One PowerControl instance for all three: it is stateless,
   // and a second one would be a second owner of the same spawn sites.
   const power = new PowerControl();
@@ -315,8 +194,20 @@ export function registerAllTools(
   if (searchConfig) {
     registry.register(makeWebSearchTool(secrets, searchConfig));
   }
+}
 
-  // v0.6 write tools
+/** v0.6 write tools: every file-mutating tool, each wrapped in the owner-only
+ *  and work-folder guards. */
+function registerFileWriteTools(ctx: ToolRegistrationSteps): void {
+  const {
+    registry,
+    extraRoots,
+    lengthWarning,
+    watchProblems,
+    guarded,
+    getConfig,
+    messageChatSidebar,
+  } = ctx;
   registry.register(
     guarded(
       makeExportDocumentTool({
@@ -335,8 +226,22 @@ export function registerAllTools(
   registry.register(guarded(makeRenameSymbolTool(extraRoots)));
   registry.register(guarded(makeApplyCodeActionTool(extraRoots)));
   registry.register(guarded(makeEditNotebookCellTool()));
+}
 
-  // v0.7 exec + git
+/** v0.7 exec + git: the shell (with the same owner-only wall, as a
+ *  classification rather than a wrapper), background execution, system status,
+ *  and the five git tools. */
+function registerExecAndGitTools(ctx: ToolRegistrationSteps): void {
+  const {
+    registry,
+    exfilTaint,
+    getConfig,
+    messageChatSidebar,
+    secretDeps,
+    backendProcesses,
+    guarded,
+    ownerOnly,
+  } = ctx;
   registry.register(
     makeShellTool({
       exfilTaint,
@@ -358,7 +263,13 @@ export function registerAllTools(
   registry.register(makeStageTool());
   registry.register(makeCommitTool());
   registry.register(guarded(makeRestoreFileTool()));
+}
 
+/** The image tools and the `sd-server` children they dispatch to. Returns the
+ *  server registry so `registerAllTools` can hand it back for disposal on
+ *  deactivate, and the media tools below can read the same handles. */
+function registerImageTools(ctx: ToolRegistrationSteps): SdServerRegistry | undefined {
+  const { registry, getConfig, secrets, notifications, resolveChatAttachment } = ctx;
   // Self-suppressing until config.yaml has an image_generation block, so a
   // config without one keeps the tool list -- and the KV prefix -- unchanged.
   //
@@ -414,8 +325,13 @@ export function registerAllTools(
       logDetachedRejection(remoteMedia.refresh(), 'tools: refresh remote media');
     }
   }
+  return sdServers;
+}
 
-  // Persistent agent jobs (B2). Self-suppressing until a `jobs:` block is
+/** Persistent agent jobs (B2). */
+function registerJobTools(ctx: ToolRegistrationSteps): void {
+  const { registry, jobs, getConfig } = ctx;
+  // Self-suppressing until a `jobs:` block is
   // present, so a config without one keeps the tool list unchanged. The tool
   // needs `getConfig` for its advertise predicate, so it is registered only
   // when both the jobs wiring and a config getter are supplied.
@@ -429,8 +345,14 @@ export function registerAllTools(
       }),
     );
   }
+}
 
-  // Agent messaging. Self-suppressing until `agent_bus.enabled`, so a config
+/** Agent messaging: `message_chat`, the agent-board tools that wake through
+ *  its send path, `list_agent_targets` and `ask_agent`. */
+function registerAgentMessagingTools(ctx: ToolRegistrationSteps): void {
+  const { registry, messageChatSidebar, getConfig, getBackendPool, getSelfWindow, exfilTaint } =
+    ctx;
+  // Self-suppressing until `agent_bus.enabled`, so a config
   // without it keeps the tool list unchanged. The board wake shares its send
   // path and per-sender counters instead of maintaining another chat map.
   const messageChatTool = makeMessageChatTool({
@@ -484,8 +406,12 @@ export function registerAllTools(
       }),
     );
   }
+}
 
-  // The model's own check-in timer. Always registered; its `advertise` predicate
+/** The model's own check-in timer. */
+function registerCheckinTool(ctx: ToolRegistrationSteps): void {
+  const { registry, getConfig } = ctx;
+  // Always registered; its `advertise` predicate
   // reads the live config, so the tool is offered only while the
   // `elapsed_time_note` block exists and a config without it never pays the
   // schema. Registering only when the block existed at activation meant adding
@@ -493,8 +419,12 @@ export function registerAllTools(
   if (getConfig) {
     registry.register(makeSetCheckinTool({ getConfig }));
   }
+}
 
-  // Browser tools (plan §4.2): registered when a config getter exists; the
+/** Browser and desktop tools (plan §4.2). */
+function registerBrowserAndDesktopTools(ctx: ToolRegistrationSteps): void {
+  const { registry, getConfig } = ctx;
+  // Registered when a config getter exists; the
   // `browser` permission (deny-by-default) filters advertisement and dispatch, so
   // a config without `permissions.browser.enabled` advertises none of them and
   // the native prefix stays byte-identical for existing users.
@@ -504,8 +434,16 @@ export function registerAllTools(
     // `advertise: isWin` (B7) filter advertisement and dispatch.
     for (const tool of makeDesktopTools(getConfig)) registry.register(tool);
   }
+}
 
-  // The shipped media renderers (docs/plans/MEDIA_SHIPPED_PLAN.md §1). Registered
+/** The shipped media renderers (docs/plans/MEDIA_SHIPPED_PLAN.md §1), sharing
+ *  the `sd-server` handles the image tools built. */
+function registerShippedMediaTools(
+  ctx: ToolRegistrationSteps,
+  sdServers: SdServerRegistry | undefined,
+): void {
+  const { registry, mediaTools, getConfig, notifications } = ctx;
+  // Registered
   // ONLY while `media.enabled` is true: a config without media pays no schema,
   // and each tool also carries an `advertise` predicate so turning media off in
   // a reloaded config hides it without a window reload. They are appended after
@@ -547,7 +485,12 @@ export function registerAllTools(
       registry.register(makeGenerateMusicTool(mediaDeps));
     }
   }
+}
 
+/** `load_tool_group`, registered last so the tool list above it — the native
+ *  prefix the KV cache holds — stays byte-identical. */
+function registerLoadToolGroupTool(ctx: ToolRegistrationSteps): void {
+  const { registry, lazyToolGroups } = ctx;
   // Registered last, and self-suppressing until a lazy group is actually
   // bridged in: definitions() follows insertion order, so appending here
   // leaves the native prefix above byte-identical for the KV cache.
@@ -561,5 +504,27 @@ export function registerAllTools(
       );
     }),
   );
+}
+
+export function registerAllTools(
+  registry: ToolRegistry,
+  options: RegisterAllToolsOptions,
+): SdServerRegistry | undefined {
+  const ctx = buildToolRegistrationSteps(registry, options);
+  // The order below is the tool list's order, and the KV cache cares about it:
+  // each step registers its family in the order the families were registered
+  // before this split, and `load_tool_group` still goes last.
+  registerBuiltinFileTools(ctx);
+  registerReadOnlyTools(ctx);
+  registerSystemAndWebTools(ctx);
+  registerFileWriteTools(ctx);
+  registerExecAndGitTools(ctx);
+  const sdServers = registerImageTools(ctx);
+  registerJobTools(ctx);
+  registerAgentMessagingTools(ctx);
+  registerCheckinTool(ctx);
+  registerBrowserAndDesktopTools(ctx);
+  registerShippedMediaTools(ctx, sdServers);
+  registerLoadToolGroupTool(ctx);
   return sdServers;
 }
