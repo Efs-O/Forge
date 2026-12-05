@@ -54,6 +54,7 @@ import { setupToolActivation } from './vscode/toolActivationSetup';
 import { MemoryStore, memoryFolderFor, attachMemoryStore } from './memory/memoryStore';
 import { ExfilTaintStore } from './tools/exfilTaint';
 import { LazyToolGroupState } from './tools/lazyToolGroups';
+import { logDetachedRejection } from './util/detachedPromise';
 
 // composition-root handle: activate() builds it, deactivate() disposes it.
 let activeRemoteRuntime: RemoteRuntime | undefined;
@@ -270,8 +271,14 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     globalState: context.globalState,
   });
   sidebarProviderRef.current = sidebarProvider;
-  context.subscriptions.push({ dispose: () => void sidebarProvider.dispose() });
-  context.subscriptions.push({ dispose: () => void disposeLocalLlamaFetch() });
+  context.subscriptions.push({
+    dispose: () =>
+      logDetachedRejection(sidebarProvider.dispose(), 'extension: dispose the sidebar provider'),
+  });
+  context.subscriptions.push({
+    dispose: () =>
+      logDetachedRejection(disposeLocalLlamaFetch(), 'extension: dispose the local llama fetch'),
+  });
   trackExternalModelLifecycle({
     pool,
     servers: externalServers,
@@ -283,7 +290,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   // The laptop side: before a request to a `remote_start` model, ask the desktop
   // to start or load it and hold a lease, renewed only while a turn runs here.
   wireRemoteStarter(() => config, activeTurnModels);
-  void recoverPendingReplies();
+  logDetachedRejection(recoverPendingReplies(), 'extension: recover pending replies');
   // globalStorage is shared: prune after session load and only with a workspace,
   // since workspace-less windows share a derived id.
   if (workspaceRoot) {
