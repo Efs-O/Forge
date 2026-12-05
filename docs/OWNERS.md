@@ -141,7 +141,11 @@ overlaps with an existing owner, extend the owner instead.
 | `/chatMode` model picker and choice descriptions      | `src/sidebar/chatModeCommand.ts`          |
 | `/checkin` reminder input box and its value check    | `src/sidebar/checkinReminderCommand.ts`  |
 | `/init` (`/initForge`) agent turn that fills in FORGE.md | `src/sidebar/initForgeCommand.ts`      |
-| Compaction: cut point, run, resume                   | `src/sidebar/compaction/CompactionService.ts`       |
+| Compaction: entry point, phase order, attempt close-out | `src/sidebar/compaction/CompactionService.ts` |
+| Compaction cut point + the budget facts measured with it | `src/sidebar/compaction/compactionCutPlan.ts` |
+| Compaction summarize request, floor-mode retry, and the busy bracket around them | `src/sidebar/compaction/compactionStageRun.ts` |
+| Applying a compaction summary: fit the text, check it shrinks, write it in | `src/sidebar/compaction/compactionApply.ts` |
+| One compaction attempt's mutable state + its terminal log row | `src/sidebar/compaction/compactionAttemptState.ts` |
 | Compaction host-context assembly (preserved facts + candidate state) | `src/sidebar/compaction/compactionHostContext.ts` |
 | Compaction between rounds of a running turn (policy) | `src/sidebar/compaction/midTurnCompaction.ts`       |
 | Summary prompt text + summary validation             | `src/sidebar/compaction/compactionPrompt.ts`        |

@@ -1252,12 +1252,6 @@
   },
   "src/sidebar/compaction/CompactionService.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 3
-    },
-    "complexity": {
-      "count": 1
-    },
-    "max-lines-per-function": {
       "count": 1
     }
   },
@@ -1295,6 +1289,11 @@
     },
     "max-lines-per-function": {
       "count": 1
+    }
+  },
+  "src/sidebar/compaction/compactionStageRun.ts": {
+    "@typescript-eslint/no-unsafe-type-assertion": {
+      "count": 2
     }
   },
   "src/sidebar/compaction/compactionSummaryRunner.ts": {
