@@ -22,8 +22,9 @@ export interface AttachmentAccess {
  * message.
  */
 export function attachmentsRootUri(a: AttachmentAccess): string | undefined {
-  if (!a.store || !a.view()) return undefined;
-  return a.view()!.webview.asWebviewUri(vscode.Uri.file(a.store.rootPath)).toString();
+  const view = a.view();
+  if (!a.store || !view) return undefined;
+  return view.webview.asWebviewUri(vscode.Uri.file(a.store.rootPath)).toString();
 }
 
 /**

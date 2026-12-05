@@ -133,23 +133,24 @@ function buildDisplayTranscriptRows(
     if (m.role === 'tool' && toolText !== null) {
       const toolName = m.name ?? 'tool';
       const { text: toolResult, totalChars: toolResultTotal } = capDisplayText(toolText);
+      // Each lookup runs once: the value it answers is both the guard and the
+      // field, so nothing below has to assert that a hit exists.
+      const toolCallId = m.tool_call_id ?? '';
+      const toolTarget = toolDetailsByCall.get(toolCallId);
+      const questionRecord = questionRecordsByCall.get(toolCallId);
       out.push({
         role: 'tool',
         content: `${toolName} → ${resultLabel(toolName, toolText, null)}`,
         toolName,
         ...(m.tool_call_id ? { toolCallId: m.tool_call_id } : {}),
-        ...(toolDetailsByCall.get(m.tool_call_id ?? '')
-          ? { toolTarget: toolDetailsByCall.get(m.tool_call_id!)! }
-          : {}),
+        ...(toolTarget ? { toolTarget } : {}),
         toolResult,
         toolResultTotal,
-        ...(questionRecordsByCall.get(m.tool_call_id ?? '')
-          ? { questionRecord: questionRecordsByCall.get(m.tool_call_id ?? '')! }
-          : {}),
+        ...(questionRecord ? { questionRecord } : {}),
         ...(isFailureResult(toolText) ? { toolIsError: true } : {}),
         ...(typeof m.toolMs === 'number' ? { toolMs: m.toolMs } : {}),
       });
-      for (const diff of diffsByToolCall.get(m.tool_call_id ?? '') ?? []) {
+      for (const diff of diffsByToolCall.get(toolCallId) ?? []) {
         out.push({
           role: 'diff',
           content: diff.filePath,
@@ -260,6 +261,7 @@ export function tabMetasFromSession(
 ): SessionTabMeta[] {
   const messagedChats = messagedChatsByConversation(session.conversations);
   return session.conversations.map((c) => {
+    const messaged = messagedChats.get(c.id);
     // Tool turns are restored but must not inflate the user-facing badge.
     return {
       id: c.id,
@@ -272,7 +274,7 @@ export function tabMetasFromSession(
       messageCount: countDisplayMessages(c.messages, c.displayDiffs),
       ...(c.active_model !== undefined ? { active_model: c.active_model } : {}),
       ...(c.agentLinks !== undefined ? { agentLinks: { ...c.agentLinks } } : {}),
-      ...(messagedChats.get(c.id)?.length ? { messagedChats: messagedChats.get(c.id)! } : {}),
+      ...(messaged?.length ? { messagedChats: messaged } : {}),
       ...(c.title_source !== undefined ? { title_source: c.title_source } : {}),
       ...(c.origin_agent !== undefined ? { origin_agent: c.origin_agent } : {}),
       clanker: c.clanker === true,

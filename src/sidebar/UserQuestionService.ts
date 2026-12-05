@@ -289,8 +289,11 @@ export class UserQuestionService {
     picker.onDidAccept(() => {
       const selected = picker.selectedItems;
       const picks = selected
-        .filter((item) => item.questionKind === 'option' && item.optionIndex !== undefined)
-        .map((item) => item.optionIndex!)
+        .flatMap((item) =>
+          item.questionKind === 'option' && item.optionIndex !== undefined
+            ? [item.optionIndex]
+            : [],
+        )
         .sort((a, b) => a - b);
       const writeOwn = selected.some((item) => item.questionKind === 'write');
       if (!picks.length && !writeOwn) return;

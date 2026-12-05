@@ -16,11 +16,12 @@ export const TOOL_INTERRUPTED_RESULT =
  * not pretend the tool completed.
  */
 export function repairInterruptedToolCalls(messages: ChatMessage[]): ChatMessage[] {
-  const answered = new Set(
-    messages
-      .filter((m) => m.role === 'tool' && typeof m.tool_call_id === 'string')
-      .map((m) => m.tool_call_id!),
-  );
+  const answered = new Set<string>();
+  for (const message of messages) {
+    if (message.role === 'tool' && typeof message.tool_call_id === 'string') {
+      answered.add(message.tool_call_id);
+    }
+  }
   const repaired: ChatMessage[] = [];
   for (const message of messages) {
     repaired.push(message);

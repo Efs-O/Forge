@@ -42,6 +42,11 @@ export function createTurnToolDispatcher(input: {
   withQuestionWait?: QuestionWaitRunner | undefined;
 }): (toolCalls: ToolCall[], messages: ChatMessage[]) => Promise<void> {
   const { ctx, conv, model, ctrl, postC, facts, surface, checkpoint, withQuestionWait } = input;
+  // Bound once, like the rest of `input`: an optional collaborator read off `ctx`
+  // inside a callback is not narrowed by the ternary that guards it, so the binding
+  // is what keeps the two calls below free of an assertion.
+  const onTellArrived = ctx.onTellArrived;
+  const setCheckin = ctx.setCheckin;
   return async (toolCalls, messages) => {
     applyToolCalls(conv, toolCalls.length);
     for (const call of toolCalls) {
@@ -77,9 +82,7 @@ export function createTurnToolDispatcher(input: {
         conv.plan = { items, updatedAt: Date.now() };
         ctx.onTranscriptChanged?.(conv);
       },
-      tellArrived: ctx.onTellArrived
-        ? (callback) => ctx.onTellArrived!(conv.id, callback)
-        : undefined,
+      tellArrived: onTellArrived ? (callback) => onTellArrived(conv.id, callback) : undefined,
       modelContext: {
         modelName: model.name,
         isVisionModel: facts.isVisionModel,
@@ -90,10 +93,10 @@ export function createTurnToolDispatcher(input: {
         ...(withQuestionWait ? { withQuestionWait } : {}),
         // Bound to this conversation here, so the tool never sees a
         // conversation id and cannot reach another chat's clock.
-        ...(ctx.setCheckin
+        ...(setCheckin
           ? {
               setCheckin: (minutes: number, byThen: CheckinStage) =>
-                ctx.setCheckin!(conv.id, minutes, byThen),
+                setCheckin(conv.id, minutes, byThen),
             }
           : {}),
       },

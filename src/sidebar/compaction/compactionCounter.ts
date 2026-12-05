@@ -45,7 +45,13 @@ export function createCompactionCounter(deps: {
       const endpoint =
         (model.provider ?? 'llama.cpp') === 'llama.cpp'
           ? (await deps.pool.acquire(model.name)).baseUrl()
-          : model.endpoint!;
+          : model.endpoint;
+      // A remote model with no endpoint has nowhere for the tokenizer to ask, and
+      // the counter would have reached that `undefined` from its own fetch. Named
+      // here, in the same words the missing tokenizer above is named in.
+      if (endpoint === undefined) {
+        throw new Error(`No endpoint is configured for model "${model.name}".`);
+      }
       const serverModel = model.model ?? model.name;
       const key = `${selected}|${endpoint}|${model.name}|${serverModel}`;
       let counter = counters.get(key);

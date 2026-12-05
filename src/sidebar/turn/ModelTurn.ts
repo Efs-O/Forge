@@ -177,6 +177,11 @@ export async function runModelTurn(
     withQuestionWait,
   });
   const compactor = ctx.compactMidTurn;
+  // Bound once, like `compactor` above: an optional collaborator read off `ctx`
+  // inside a callback cannot be narrowed by the ternary that guards it, so the
+  // binding is what keeps the call below free of an assertion.
+  const approvals = ctx.approvals;
+  const drainTells = ctx.drainTells;
   const outputBudget = createOutputBudgetTracker(
     conv,
     model,
@@ -210,12 +215,10 @@ export async function runModelTurn(
       // An owner approval card that timed out unanswered ends this turn: the
       // verdict is the queue's, read per round, and `beginTurn` cleared it when
       // this turn's message arrived, so a fresh message can wait for a card again.
-      ...(ctx.approvals
-        ? { shouldEndTurn: (): boolean => ctx.approvals!.turnStoppedFor(conv.id) }
-        : {}),
+      ...(approvals ? { shouldEndTurn: (): boolean => approvals.turnStoppedFor(conv.id) } : {}),
       isMutatingTool: (name) => isMutatingTool(ctx.toolRegistry.get(name)),
       onMessagesChanged: () => ctx.onTranscriptChanged?.(conv),
-      ...(ctx.drainTells ? { drainTells: () => ctx.drainTells!(conv.id) } : {}),
+      ...(drainTells ? { drainTells: () => drainTells(conv.id) } : {}),
       ...buildTurnStreamHandlers({ ctx, conv, model, postC, ctrl, outputBudget }),
       getOutputRoom: outputBudget.getOutputRoom,
       ...(compactor ? { compactMidTurn: (req) => compactor(conv, req) } : {}),

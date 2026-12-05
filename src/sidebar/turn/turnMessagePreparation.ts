@@ -61,6 +61,10 @@ export function createTurnMessagePreparer(input: {
   return (messages) => {
     const contextTrimState =
       conv.contextTrimState ?? (conv.contextTrimState = createContextTrimState());
+    // Only read for a chat that works in a folder, exactly as the field below is
+    // read: whether this window has a workspace root is not a question a folder-less
+    // chat asks, and some turn-context engines mock the editor without that part.
+    const windowRoot = conv.workFolder ? windowWorkspaceRoot() : undefined;
     return prepareModelTurnMessages(messages, {
       compaction: conv.compaction,
       contextTrimState,
@@ -76,7 +80,7 @@ export function createTurnMessagePreparer(input: {
       // Re-evaluated every round: compaction can move the window mid-turn (codingTipsPin.ts).
       codingTips: pinCodingTips(conv, turnRoot),
       ...(conv.workFolder ? { workFolder: conv.workFolder } : {}),
-      ...(conv.workFolder && windowWorkspaceRoot() ? { windowRoot: windowWorkspaceRoot()! } : {}),
+      ...(conv.workFolder && windowRoot ? { windowRoot } : {}),
       turnContext,
       getToolDefinitions: input.getToolDefinitions,
     });

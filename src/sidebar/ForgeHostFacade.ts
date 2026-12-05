@@ -312,12 +312,21 @@ export class SidebarHostFacade implements ForgeHostFacade {
     return this.deps.backendProcesses?.() ?? [];
   }
 
+  /** Forward to a collaborator this facade cannot work without. The five members
+   *  below are wired by `createSidebarHostFacade` in every real window, so a facade
+   *  built without one is a wiring bug: naming it here beats failing later with
+   *  "is not a function", and keeps the assertion out of the type. */
+  private wired<T>(member: T | undefined, name: string): T {
+    if (member === undefined) throw new Error(`Forge: ${name} is not wired in this window.`);
+    return member;
+  }
+
   onCompactionEvent(listener: (event: CompactionEvent) => void): { dispose(): void } {
-    return this.deps.onCompactionEvent!(listener);
+    return this.wired(this.deps.onCompactionEvent, 'onCompactionEvent')(listener);
   }
 
   onHostActivity(listener: HostActivityListener): { dispose(): void } {
-    return this.deps.onHostActivity!(listener);
+    return this.wired(this.deps.onHostActivity, 'onHostActivity')(listener);
   }
 
   emitHostActivity(event: HostActivityEvent): void {
@@ -329,11 +338,11 @@ export class SidebarHostFacade implements ForgeHostFacade {
   }
 
   onUserNotification(sink: UserNotificationSink): { dispose(): void } {
-    return this.deps.onUserNotification!(sink);
+    return this.wired(this.deps.onUserNotification, 'onUserNotification')(sink);
   }
 
   setReachProbe(probe: (conversationId: string) => number): { dispose(): void } {
-    return this.deps.setReachProbe!(probe);
+    return this.wired(this.deps.setReachProbe, 'setReachProbe')(probe);
   }
 
   takeTurnSpeedLine(conversationId: string): string | undefined {
@@ -364,7 +373,7 @@ export class SidebarHostFacade implements ForgeHostFacade {
   }
 
   applyAutoTitle(conversationId: string, title: string): boolean {
-    return this.deps.applyAutoTitle!(conversationId, title);
+    return this.wired(this.deps.applyAutoTitle, 'applyAutoTitle')(conversationId, title);
   }
 
   status(): ForgeHostStatus {

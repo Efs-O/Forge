@@ -246,7 +246,11 @@ export class SessionContentSearch {
     const deadline = Date.now() + budget;
     while (scan.pending.length > 0) {
       if (!this.isCurrent(scan)) return;
-      const id = scan.pending.shift()!;
+      // `shift` answers `T | undefined` even on a list the guard above proved
+      // non-empty, so the value is checked rather than asserted; an empty list
+      // ends the pass, which is what the guard would have done.
+      const id = scan.pending.shift();
+      if (id === undefined) break;
       const found = await this.textFor(id, scan);
       // The read landed after the panel closed, the query changed or this
       // window's view was replaced: whatever it found belongs to a panel nobody

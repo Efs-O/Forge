@@ -250,13 +250,14 @@ export async function runLocalProviderTurn(
             },
             async () => {
               const messages = resumeWaitMessages(convId, model.name, postC);
-              if (!ctx.pool.acquireForTurn) {
+              const acquireForTurn = ctx.pool.acquireForTurn;
+              if (!acquireForTurn) {
                 throw new Error('Backend pool cannot safely reacquire the turn model.');
               }
               turnLease = await retryResumeAcquire(
                 ctrl.signal,
                 async () => {
-                  const lease = await ctx.pool.acquireForTurn!(model.name, { signal: ctrl.signal });
+                  const lease = await acquireForTurn(model.name, { signal: ctrl.signal });
                   if (ctrl.signal.aborted) {
                     await lease.release();
                     throw new Error('Model reacquisition cancelled.');

@@ -177,7 +177,12 @@ export async function runSendChain({
             sendNowHeld = runsAfterStop(turn.kind, undelivered);
             return toRequestOutcome(turn);
           }
-          const nextBatch = pendingTellBatches.shift()!;
+          // `shift` answers `T | undefined` even though the guard above proved the
+          // queue non-empty; checking keeps that proof in the type. A queue that
+          // lied has nothing left to run, so the turn's own outcome ends the
+          // request rather than a guessed batch.
+          const nextBatch = pendingTellBatches.shift();
+          if (nextBatch === undefined) return toRequestOutcome(turn);
           const nextCreatedAt = nextBatch.createdAt ?? Date.now();
           if (!nextBatch.internal) {
             deps.post({
