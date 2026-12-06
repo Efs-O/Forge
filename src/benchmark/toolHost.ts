@@ -220,10 +220,13 @@ export function createBenchmarkToolHost(root: string): BenchmarkToolHost {
     handler: async (args) => {
       const query = stringArg(args, 'query');
       const literal = args.literal === true;
-      let regex: RegExp | undefined;
-      if (!literal) {
+      let matchesLine: (line: string) => boolean;
+      if (literal) {
+        matchesLine = (line) => line.includes(query);
+      } else {
         try {
-          regex = new RegExp(query, 'u');
+          const regex = new RegExp(query, 'u');
+          matchesLine = (line) => regex.test(line);
         } catch (error) {
           const detail = error instanceof Error ? error.message : String(error);
           return `regex parse error: ${detail}\nEscape the special characters, or retry with literal: true.`;
@@ -239,9 +242,7 @@ export function createBenchmarkToolHost(root: string): BenchmarkToolHost {
         if (!matcher.test(file) || hits.length >= limit) continue;
         try {
           const content = fs.readFileSync(inside(root, file), 'utf8');
-          const line = content
-            .split(/\r?\n/u)
-            .findIndex((entry) => (literal ? entry.includes(query) : regex!.test(entry)));
+          const line = content.split(/\r?\n/u).findIndex(matchesLine);
           if (line >= 0) hits.push(`${file}:${line + 1}: ${content.split(/\r?\n/u)[line]}`);
         } catch (error) {
           // Binary, gone, or a directory we cannot read: not a search candidate.

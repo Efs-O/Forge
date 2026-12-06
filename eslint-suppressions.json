@@ -141,11 +141,6 @@
       "count": 1
     }
   },
-  "src/benchmark/arms.ts": {
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 3
-    }
-  },
   "src/benchmark/orchestrator.ts": {
     "complexity": {
       "count": 1
@@ -166,9 +161,6 @@
     }
   },
   "src/benchmark/toolHost.ts": {
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 1
-    },
     "max-lines-per-function": {
       "count": 1
     }

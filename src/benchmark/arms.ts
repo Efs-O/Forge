@@ -104,6 +104,13 @@ const completionResponseSchema = z.object({
     .optional(),
 });
 
+/** llama-server's token counts only count when all three arrive together. */
+const exactUsageSchema = z.object({
+  prompt_tokens: z.number(),
+  completion_tokens: z.number(),
+  total_tokens: z.number(),
+});
+
 type CompletionResponse = z.infer<typeof completionResponseSchema>;
 
 async function minimalCompletion(
@@ -174,19 +181,10 @@ export async function runQwenMinimal(
       callbacks.stdout(`${JSON.stringify(response)}\n`);
       const message = response.choices?.[0]?.message;
       if (!message) throw new Error('llama-server returned no assistant message.');
-      const promptTokens = response.usage?.prompt_tokens;
-      const completionTokens = response.usage?.completion_tokens;
-      const totalTokens = response.usage?.total_tokens;
-      if (
-        [promptTokens, completionTokens, totalTokens].every((value) => typeof value === 'number')
-      ) {
-        const exact = {
-          prompt_tokens: promptTokens!,
-          completion_tokens: completionTokens!,
-          total_tokens: totalTokens!,
-        };
-        addUsage(usage, exact);
-        callbacks.usage?.(exact);
+      const exact = exactUsageSchema.safeParse(response.usage);
+      if (exact.success) {
+        addUsage(usage, exact.data);
+        callbacks.usage?.(exact.data);
       }
       const calls = message.tool_calls ?? [];
       messages.push({
