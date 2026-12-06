@@ -28,11 +28,6 @@
       "count": 1
     }
   },
-  "src/benchmark/toolHost.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "src/checkpoint/CheckpointFileIO.ts": {
     "max-depth": {
       "count": 1

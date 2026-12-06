@@ -138,8 +138,8 @@ function fileTool(
   };
 }
 
-export function createBenchmarkToolHost(root: string): BenchmarkToolHost {
-  const registry = new ToolRegistry();
+/** `read_file`: a UTF-8 text file, or the slice of it the model asked for. */
+function readFileTool(root: string): RegisteredTool {
   const read = fileTool(
     'read_file',
     'Read a UTF-8 text file in the benchmark workspace.',
@@ -164,9 +164,12 @@ export function createBenchmarkToolHost(root: string): BenchmarkToolHost {
     required: ['file_path'],
     additionalProperties: false,
   };
-  registry.register(read);
+  return read;
+}
 
-  registry.register({
+/** `find_files`: the workspace files matching a glob, sorted and capped. */
+function findFilesTool(root: string): RegisteredTool {
+  return {
     definition: {
       type: 'function',
       function: {
@@ -193,8 +196,12 @@ export function createBenchmarkToolHost(root: string): BenchmarkToolHost {
           .join('\n') || 'No matching files.'
       );
     },
-  });
-  registry.register({
+  };
+}
+
+/** `grep_search`: the first line of each file that matches, as regex or plain text. */
+function grepSearchTool(root: string): RegisteredTool {
+  return {
     definition: {
       type: 'function',
       function: {
@@ -258,8 +265,11 @@ export function createBenchmarkToolHost(root: string): BenchmarkToolHost {
         `No matches found for "${query}" (${literal ? 'plain-text' : 'ripgrep-regex'} search).`
       );
     },
-  });
+  };
+}
 
+/** `write_file`: a whole file, or one append chunk of a larger one. */
+function writeFileTool(root: string): RegisteredTool {
   const write = fileTool(
     'write_file',
     `Write a UTF-8 file. Keep each call under ${MAX_SINGLE_WRITE_CHARS} characters; ` +
@@ -293,7 +303,11 @@ export function createBenchmarkToolHost(root: string): BenchmarkToolHost {
     required: ['file_path', 'content'],
     additionalProperties: false,
   };
-  registry.register(write);
+  return write;
+}
+
+/** `edit_file`: one exact replacement, refusing an ambiguous one. */
+function editFileTool(root: string): RegisteredTool {
   const edit = fileTool(
     'edit_file',
     'Replace the first occurrence of exact text in a UTF-8 file. Read the file first and make the smallest change.',
@@ -333,8 +347,16 @@ export function createBenchmarkToolHost(root: string): BenchmarkToolHost {
     required: ['file_path', 'old_string', 'new_string'],
     additionalProperties: false,
   };
-  registry.register(edit);
+  return edit;
+}
 
+export function createBenchmarkToolHost(root: string): BenchmarkToolHost {
+  const registry = new ToolRegistry();
+  registry.register(readFileTool(root));
+  registry.register(findFilesTool(root));
+  registry.register(grepSearchTool(root));
+  registry.register(writeFileTool(root));
+  registry.register(editFileTool(root));
   registerBenchmarkTerminalTools(registry, root);
 
   const allowed = new Set<ToolPermission>(['read', 'write', 'terminal', 'headless']);
