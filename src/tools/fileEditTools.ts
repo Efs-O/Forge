@@ -61,7 +61,8 @@ export function makeMoveFileTool(extraRoots: () => readonly string[] = () => [])
     },
     permission: 'write',
     mutation: {
-      paths: (args) => [args['source'] as string, args['destination'] as string],
+      paths: (args) =>
+        [args['source'], args['destination']].filter((v): v is string => typeof v === 'string'),
       showDiff: true,
     },
     handler: async (args) => {
@@ -199,7 +200,7 @@ export function makeDeleteFileTool(extraRoots: () => readonly string[] = () => [
     /** Permanent deletes use the target's parent as the `rdelete:` key, so a folder approval covers other files there; unresolved paths get no key, and resolved targets are rechecked against it. */
     approval: (args) => deleteFileApproval(args),
     mutation: {
-      paths: (args) => [args['path'] as string],
+      paths: (args) => (typeof args['path'] === 'string' ? [args['path']] : []),
       showDiff: true,
     },
     handler: (args) => runDeleteFile(args, extraRoots),
@@ -238,7 +239,10 @@ export function makeRenameSymbolTool(
       },
     },
     permission: 'write',
-    mutation: { paths: (args) => [args['path'] as string], showDiff: true },
+    mutation: {
+      paths: (args) => (typeof args['path'] === 'string' ? [args['path']] : []),
+      showDiff: true,
+    },
     handler: async (args, context) => {
       const filePath = stringArg(args, 'path', 'rename_symbol');
       const newName = stringArg(args, 'new_name', 'rename_symbol');

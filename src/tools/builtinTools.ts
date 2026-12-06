@@ -187,7 +187,10 @@ export function makeWriteFileTool(
       },
     },
     permission: 'write',
-    mutation: { paths: (args) => [args['file_path'] as string], showDiff: true },
+    mutation: {
+      paths: (args) => (typeof args['file_path'] === 'string' ? [args['file_path']] : []),
+      showDiff: true,
+    },
     handler: (args, context) =>
       runWriteFile(args, context, extraRoots, lengthWarning, watchProblems),
   };

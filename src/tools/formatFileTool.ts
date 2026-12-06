@@ -218,7 +218,10 @@ export function makeFormatFileTool(extraRoots: () => readonly string[] = () => [
       },
     },
     permission: 'write',
-    mutation: { paths: (args) => [args['path'] as string], showDiff: true },
+    mutation: {
+      paths: (args) => (typeof args['path'] === 'string' ? [args['path']] : []),
+      showDiff: true,
+    },
     handler: async (args, context) => {
       const filePath = stringArg(args, 'path', 'format_file');
       const uri = vscode.Uri.file(

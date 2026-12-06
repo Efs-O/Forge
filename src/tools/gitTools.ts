@@ -229,8 +229,11 @@ export function makeRestoreFileTool(): RegisteredTool {
     permission: 'write',
     mutation: {
       paths: (args) => {
-        const cwd = args['cwd'] as string | undefined;
-        return (args['paths'] as string[]).map((filePath) => resolveGitPath(filePath, cwd));
+        const cwd = typeof args['cwd'] === 'string' ? args['cwd'] : undefined;
+        const paths = Array.isArray(args['paths'])
+          ? args['paths'].filter((entry): entry is string => typeof entry === 'string')
+          : [];
+        return paths.map((filePath) => resolveGitPath(filePath, cwd));
       },
       showDiff: true,
     },

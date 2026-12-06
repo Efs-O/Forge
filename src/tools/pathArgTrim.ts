@@ -48,6 +48,18 @@ function trimmed(value: string): string | undefined {
   return next === value || next === '' ? undefined : next;
 }
 
+function asDeclaredArgument(raw: unknown): DeclaredArgument | undefined {
+  if (typeof raw !== 'object' || raw === null) return undefined;
+  const type = 'type' in raw ? raw.type : undefined;
+  const description = 'description' in raw ? raw.description : undefined;
+  const itemsRaw = 'items' in raw ? raw.items : undefined;
+  const items =
+    typeof itemsRaw === 'object' && itemsRaw !== null
+      ? { type: 'type' in itemsRaw ? itemsRaw.type : undefined }
+      : undefined;
+  return items ? { type, description, items } : { type, description };
+}
+
 /**
  * Repair the path arguments of `args` in place, so every later reader — the approval
  * metadata, `mutation.paths`, the checkpoint snapshot and the handler — sees one path.
@@ -64,9 +76,8 @@ export function repairTrailingPathSpace(
   if (typeof properties !== 'object' || properties === null) return [];
   const repaired: string[] = [];
   for (const [name, raw] of Object.entries(properties)) {
-    if (typeof raw !== 'object' || raw === null) continue;
-    const schema = raw as DeclaredArgument;
-    if (!isPathArgument(name, schema)) continue;
+    const schema = asDeclaredArgument(raw);
+    if (!schema || !isPathArgument(name, schema)) continue;
     const value = args[name];
     if (schema.type === 'string' && typeof value === 'string') {
       const next = trimmed(value);

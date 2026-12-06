@@ -125,7 +125,10 @@ export function makeEditNotebookCellTool(): RegisteredTool {
       },
     },
     permission: 'write',
-    mutation: { paths: (args) => [args['path'] as string], showDiff: false },
+    mutation: {
+      paths: (args) => (typeof args['path'] === 'string' ? [args['path']] : []),
+      showDiff: false,
+    },
     handler: async (args) => {
       const requestedPath = stringArg(args, 'path', 'edit_notebook_cell');
       const uri = notebookUri(requestedPath);

@@ -280,7 +280,10 @@ export function makeApplyCodeActionTool(
       },
     },
     permission: 'write',
-    mutation: { paths: (args) => [args['path'] as string], showDiff: true },
+    mutation: {
+      paths: (args) => (typeof args['path'] === 'string' ? [args['path']] : []),
+      showDiff: true,
+    },
     handler: async (args, context) => {
       const requestedPath = stringArg(args, 'path', 'apply_code_action');
       const line = numberArg(args, 'line', 'apply_code_action');

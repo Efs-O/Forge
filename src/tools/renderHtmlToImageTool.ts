@@ -59,104 +59,105 @@ export interface RenderHtmlDeps {
   renderTimeoutMs?: number;
 }
 
-export function makeRenderHtmlToImageTool(deps: RenderHtmlDeps): RegisteredTool {
-  const tool: RegisteredTool = {
-    // Canonical literal: scripts/tool-audit-catalog.mjs extracts it statically.
-    definition: {
-      type: 'function',
-      function: {
-        name: 'render_html_to_image',
-        description:
-          'Render an HTML page. mode "preview": shows you how a page you wrote (canvas, WebGL, ' +
-          'three.js, animation, any UI) renders — runs its ' +
-          'scripts headless, uses the real GPU (which may briefly slow a local model on the same GPU), ' +
-          'and can load libraries from public hosts. It opens nothing for the user; only you ' +
-          'see the result. console.log from the page is how to read a value out; page errors, ' +
-          'console output and screenshots come back to you only, nothing is saved or sent. ' +
-          'mode "image" (default): render an HTML/CSS/SVG page to a PNG and send it to the ' +
-          'remote chat watching this turn — posters, cards, invites, diagrams, infographics. ' +
-          'image mode runs no JavaScript and loads nothing external, so inline everything ' +
-          '(system fonts, base64 images); use generate_image for photographs and painterly ' +
-          'scenes. mode "shader_check": compile WGSL or GLSL shader text from a workspace file ' +
-          'and return the compiler errors; it opens no page and uses no network or GPU.',
-        parameters: {
-          type: 'object',
-          properties: {
-            mode: {
-              type: 'string',
-              enum: ['image', 'preview', 'shader_check'],
-              description:
-                'image (default): save a PNG and send it to the remote chat. preview: screenshot + page errors for you, nothing saved or sent; requires path. shader_check: compile shader text from a workspace file; no workspace page, network, or GPU.',
-            },
-            html: {
-              type: 'string',
-              description:
-                'Inline HTML — a full document or a fragment. Image mode only. Provide exactly one of html or path.',
-            },
-            path: {
-              type: 'string',
-              description:
-                'Workspace-relative file to render or check (resolves against the workspace root). shader_check accepts .wgsl, .glsl, .vert, .frag, .js, .mjs, .ts, or .html. Provide exactly one of html or path; preview and shader_check require path. Relative preview assets (./tex.png) do not load.',
-            },
-            width: {
-              type: 'integer',
-              description: `Viewport width in CSS px (default 1024). ${MIN_VIEWPORT_PX}–${MAX_VIEWPORT_PX}.`,
-            },
-            height: {
-              type: 'integer',
-              description: `Viewport height in CSS px (default 1024). ${MIN_VIEWPORT_PX}–${MAX_VIEWPORT_PX}. Ignored when full_page is true.`,
-            },
-            full_page: {
-              type: 'boolean',
-              description:
-                'Image mode only. If true, the height is the content height (the poster case) instead of clipping to height. Default false.',
-            },
-            wait_ms: {
-              type: 'integer',
-              minimum: 0,
-              maximum: MAX_PREVIEW_WAIT_MS,
-              description: `Preview only: wait after the page loads before the screenshot, so scripts can draw (default ${DEFAULT_PREVIEW_WAIT_MS}). 0–30000 ms.`,
-            },
-            frames: {
-              type: 'array',
-              minItems: 1,
-              maxItems: 4,
-              items: { type: 'integer', minimum: 0, maximum: MAX_PREVIEW_WAIT_MS },
-              description:
-                'Preview only: 1–4 strictly ascending capture times in ms, each 0–30000 ms, counted from after the last key (or from load). Each frame shows the page at exactly that page time (timers, requestAnimationFrame, performance.now, Date), so the same time-driven animation gives the same still every run; CSS animations, video, workers and Math.random are not controlled. If wait_ms is also given, frames sets the capture times and the result says wait_ms was ignored.',
-            },
-            keys: {
-              type: 'array',
-              maxItems: 8,
-              items: {
-                type: 'object',
-                properties: {
-                  key: {
-                    type: 'string',
-                    enum: [...PREVIEW_KEY_NAMES],
-                    description:
-                      'The key to press, by name: a letter, Enter, Tab, ArrowDown, and so on.',
-                  },
-                  hold_ms: {
-                    type: 'integer',
-                    minimum: 0,
-                    maximum: 3000,
-                    description:
-                      'How long to hold the key down, in milliseconds; 0 is a quick press.',
-                  },
-                },
-                required: ['key', 'hold_ms'],
-                additionalProperties: false,
+// Canonical literal: scripts/tool-audit-catalog.mjs extracts it statically.
+const RENDER_HTML_TO_IMAGE_DEFINITION: RegisteredTool['definition'] = {
+  type: 'function',
+  function: {
+    name: 'render_html_to_image',
+    description:
+      'Render an HTML page. mode "preview": shows you how a page you wrote (canvas, WebGL, ' +
+      'three.js, animation, any UI) renders — runs its ' +
+      'scripts headless, uses the real GPU (which may briefly slow a local model on the same GPU), ' +
+      'and can load libraries from public hosts. It opens nothing for the user; only you ' +
+      'see the result. console.log from the page is how to read a value out; page errors, ' +
+      'console output and screenshots come back to you only, nothing is saved or sent. ' +
+      'mode "image" (default): render an HTML/CSS/SVG page to a PNG and send it to the ' +
+      'remote chat watching this turn — posters, cards, invites, diagrams, infographics. ' +
+      'image mode runs no JavaScript and loads nothing external, so inline everything ' +
+      '(system fonts, base64 images); use generate_image for photographs and painterly ' +
+      'scenes. mode "shader_check": compile WGSL or GLSL shader text from a workspace file ' +
+      'and return the compiler errors; it opens no page and uses no network or GPU.',
+    parameters: {
+      type: 'object',
+      properties: {
+        mode: {
+          type: 'string',
+          enum: ['image', 'preview', 'shader_check'],
+          description:
+            'image (default): save a PNG and send it to the remote chat. preview: screenshot + page errors for you, nothing saved or sent; requires path. shader_check: compile shader text from a workspace file; no workspace page, network, or GPU.',
+        },
+        html: {
+          type: 'string',
+          description:
+            'Inline HTML — a full document or a fragment. Image mode only. Provide exactly one of html or path.',
+        },
+        path: {
+          type: 'string',
+          description:
+            'Workspace-relative file to render or check (resolves against the workspace root). shader_check accepts .wgsl, .glsl, .vert, .frag, .js, .mjs, .ts, or .html. Provide exactly one of html or path; preview and shader_check require path. Relative preview assets (./tex.png) do not load.',
+        },
+        width: {
+          type: 'integer',
+          description: `Viewport width in CSS px (default 1024). ${MIN_VIEWPORT_PX}–${MAX_VIEWPORT_PX}.`,
+        },
+        height: {
+          type: 'integer',
+          description: `Viewport height in CSS px (default 1024). ${MIN_VIEWPORT_PX}–${MAX_VIEWPORT_PX}. Ignored when full_page is true.`,
+        },
+        full_page: {
+          type: 'boolean',
+          description:
+            'Image mode only. If true, the height is the content height (the poster case) instead of clipping to height. Default false.',
+        },
+        wait_ms: {
+          type: 'integer',
+          minimum: 0,
+          maximum: MAX_PREVIEW_WAIT_MS,
+          description: `Preview only: wait after the page loads before the screenshot, so scripts can draw (default ${DEFAULT_PREVIEW_WAIT_MS}). 0–30000 ms.`,
+        },
+        frames: {
+          type: 'array',
+          minItems: 1,
+          maxItems: 4,
+          items: { type: 'integer', minimum: 0, maximum: MAX_PREVIEW_WAIT_MS },
+          description:
+            'Preview only: 1–4 strictly ascending capture times in ms, each 0–30000 ms, counted from after the last key (or from load). Each frame shows the page at exactly that page time (timers, requestAnimationFrame, performance.now, Date), so the same time-driven animation gives the same still every run; CSS animations, video, workers and Math.random are not controlled. If wait_ms is also given, frames sets the capture times and the result says wait_ms was ignored.',
+        },
+        keys: {
+          type: 'array',
+          maxItems: 8,
+          items: {
+            type: 'object',
+            properties: {
+              key: {
+                type: 'string',
+                enum: [...PREVIEW_KEY_NAMES],
+                description:
+                  'The key to press, by name: a letter, Enter, Tab, ArrowDown, and so on.',
               },
-              description:
-                'Preview only: press these keys in order after load and before the first frame. Before the first key, the first canvas (or focusable element) is focused, as a click would.',
+              hold_ms: {
+                type: 'integer',
+                minimum: 0,
+                maximum: 3000,
+                description: 'How long to hold the key down, in milliseconds; 0 is a quick press.',
+              },
             },
+            required: ['key', 'hold_ms'],
+            additionalProperties: false,
           },
-          required: [],
-          additionalProperties: false,
+          description:
+            'Preview only: press these keys in order after load and before the first frame. Before the first key, the first canvas (or focusable element) is focused, as a click would.',
         },
       },
+      required: [],
+      additionalProperties: false,
     },
+  },
+};
+
+export function makeRenderHtmlToImageTool(deps: RenderHtmlDeps): RegisteredTool {
+  const tool: RegisteredTool = {
+    definition: RENDER_HTML_TO_IMAGE_DEFINITION,
     // Image mode writes a PNG into the workspace AND sends it to
     // api.telegram.org, so a profile with fetch off must not be able to push
     // files out through it. Preview writes nothing, but fetches CDN scripts —
