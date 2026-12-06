@@ -11,6 +11,8 @@ import { telegramCommandButton } from './TelegramCommandButtons';
 import { telegramCloseButton } from './TelegramHelpButtons';
 import { runChatModeCommand } from '../config/ChatMode';
 
+type TextEvent = Extract<RemoteInboundEvent, { kind: 'text' }>;
+
 /**
  * The model-management remote commands: `/models`, `/model`, `/system`,
  * `/unload`, `/unloadall`, and `/restart`. Returns a disposition when the
@@ -20,192 +22,225 @@ import { runChatModeCommand } from '../config/ChatMode';
 export async function handleRemoteModelCommand(
   command: string,
   argument: string | undefined,
-  event: Extract<RemoteInboundEvent, { kind: 'text' }>,
+  event: TextEvent,
   context: RemoteCommandContext,
 ): Promise<RemoteInboundDisposition | undefined> {
-  if (command === '/chatmode') {
-    const choice = argument?.toLowerCase();
-    if (choice !== undefined && choice !== 'solo' && choice !== 'multi' && choice !== 'status') {
-      return { kind: 'rejected', reason: 'usage: /chatmode [solo|multi|status]' };
-    }
-    if (!context.configPath) {
-      return { kind: 'rejected', reason: 'Chat mode config path is unavailable.' };
-    }
-    const binding = context.store.binding(event.channel, event.chatId);
-    const status = context.host.status();
-    const fallbackModelName = binding
-      ? (status.conversations.find((conversation) => conversation.id === binding.conversationId)
-          ?.activeModel ?? undefined)
-      : undefined;
-    const result = runChatModeCommand(
-      context.configPath,
-      fallbackModelName,
-      choice === 'solo' || choice === 'multi' ? choice : 'status',
-      (modelName) => context.isModelLoaded?.(modelName) ?? false,
-      status.streamingConversationIds.length,
-    );
-    if (result.changed) context.markCommitted?.();
-    if (
-      (choice === undefined || choice === 'status') &&
-      result.mode &&
-      context.channel.sendInlineKeyboard
-    ) {
-      const buttons = [
-        [
-          telegramCommandButton('chatSolo', result.mode === 'solo' ? '✓ Solo' : 'Solo'),
-          telegramCommandButton('chatMulti', result.mode === 'multi' ? '✓ Multi' : 'Multi'),
-        ],
-        [telegramCloseButton()],
-      ];
-      await context.channel.sendInlineKeyboard(event.chatId, result.message, buttons, {
-        signal: context.signal,
-      });
-      return { kind: 'handled' };
-    }
-    await context.channel.send(event.chatId, result.message, { signal: context.signal });
-    return { kind: 'handled' };
+  if (command === '/chatmode') return handleChatModeCommand(argument, event, context);
+  if (command === '/models') return sendModelSelection(event, context, argument);
+  if (command === '/speed') return handleSpeedCommand(event, context);
+  if (command === '/model' && argument) return handleModelPinCommand(argument, event, context);
+  // /model with no argument lists the models, the way /chats and /workspace do
+  // with no argument — a bare command is a request to see the list, not a
+  // failed pick.
+  if (command === '/model') return sendModelSelection(event, context, undefined);
+  if (command === '/system') return handleSystemCommand(event, context);
+  if (command === '/unload') return handleUnloadCommand(event, context);
+  if (command === '/unloadall') return handleUnloadAllCommand(event, context);
+  if (command === '/restart') return handleRestartCommand(event, context);
+  return undefined;
+}
+
+async function handleChatModeCommand(
+  argument: string | undefined,
+  event: TextEvent,
+  context: RemoteCommandContext,
+): Promise<RemoteInboundDisposition> {
+  const choice = argument?.toLowerCase();
+  if (choice !== undefined && choice !== 'solo' && choice !== 'multi' && choice !== 'status') {
+    return { kind: 'rejected', reason: 'usage: /chatmode [solo|multi|status]' };
   }
-  if (command === '/models') {
-    return sendModelSelection(event, context, argument);
+  if (!context.configPath) {
+    return { kind: 'rejected', reason: 'Chat mode config path is unavailable.' };
   }
-  if (command === '/speed') {
-    const binding = context.store.binding(event.channel, event.chatId);
-    const modelName = binding
-      ? context.host.status().conversations.find((item) => item.id === binding.conversationId)
-          ?.activeModel
-      : undefined;
-    if (!modelName) {
-      await context.channel.send(
-        event.chatId,
-        'Forge: latest completed model request speed is unavailable (no model is bound to this chat).',
-        { signal: context.signal },
-      );
-      return { kind: 'handled' };
-    }
-    const metrics = await context.getLatestModelSpeed?.(modelName, context.signal);
-    const text = metrics
-      ? `Forge: latest completed model request (model-global) for ${metrics.model}: ${metrics.predictedN} output tokens at ${metrics.predictedPerSecond.toFixed(1)} tok/s; ${metrics.promptN} prompt tokens at ${metrics.promptPerSecond.toFixed(1)} tok/s. Measured at ${metrics.at}.`
-      : `Forge: latest completed model request speed is unavailable for ${modelName}.`;
-    await context.channel.send(event.chatId, text, { signal: context.signal });
-    return { kind: 'handled' };
-  }
-  if (command === '/model' && argument) {
-    const binding = context.store.binding(event.channel, event.chatId);
-    if (!binding) return { kind: 'rejected', reason: 'no conversation is bound' };
-    const status = context.host.status();
-    if (
-      status.requestChains.some((chain) => chain.conversationId === binding.conversationId) ||
-      status.streamingConversationIds.includes(binding.conversationId) ||
-      context.store.queued(binding.conversationId).length > 0
-    ) {
-      return { kind: 'rejected', reason: 'the bound conversation is busy or has queued work' };
-    }
-    const modelName = resolveModelSelection(context, event, argument);
-    if (
-      !modelName ||
-      !modelPickerSelectionEntries(context.modelEntries).some((model) => model.name === modelName)
-    ) {
-      return { kind: 'rejected', reason: 'model is unavailable; use /models' };
-    }
-    const baseEntry = context.modelEntries.find((model) => model.name === modelName);
-    if (baseEntry?.profiles?.length && !modelName.includes('@')) {
-      return sendModelProfileSelection(event, context, modelName);
-    }
-    await context.host.setConversationModel(binding.conversationId, modelName);
-    await context.channel.send(event.chatId, `Forge: pinned ${modelName} to this chat.`, {
+  const binding = context.store.binding(event.channel, event.chatId);
+  const status = context.host.status();
+  const fallbackModelName = binding
+    ? (status.conversations.find((conversation) => conversation.id === binding.conversationId)
+        ?.activeModel ?? undefined)
+    : undefined;
+  const result = runChatModeCommand(
+    context.configPath,
+    fallbackModelName,
+    choice === 'solo' || choice === 'multi' ? choice : 'status',
+    (modelName) => context.isModelLoaded?.(modelName) ?? false,
+    status.streamingConversationIds.length,
+  );
+  if (result.changed) context.markCommitted?.();
+  if (
+    (choice === undefined || choice === 'status') &&
+    result.mode &&
+    context.channel.sendInlineKeyboard
+  ) {
+    const buttons = [
+      [
+        telegramCommandButton('chatSolo', result.mode === 'solo' ? '✓ Solo' : 'Solo'),
+        telegramCommandButton('chatMulti', result.mode === 'multi' ? '✓ Multi' : 'Multi'),
+      ],
+      [telegramCloseButton()],
+    ];
+    await context.channel.sendInlineKeyboard(event.chatId, result.message, buttons, {
       signal: context.signal,
     });
     return { kind: 'handled' };
   }
-  // /model with no argument lists the models, the way /chats and /workspace do
-  // with no argument — a bare command is a request to see the list, not a
-  // failed pick.
-  if (command === '/model') {
-    return sendModelSelection(event, context, undefined);
-  }
-  if (command === '/system') {
-    // Deliberately not gated on a busy window: "what is holding the VRAM" is
-    // the question a user asks precisely while a turn is running, and the
-    // probes read counters without touching anything the turn owns.
-    const report = await collectSystemReport({
-      backendProcesses: () => context.host.backendProcesses?.() ?? [],
-    });
-    if (context.channel.parseMode && context.channel.sendInlineKeyboard) {
-      const text = formatSystemReport(report, { telegramCards: true });
-      const buttons = [[telegramCommandButton('system', 'Refresh')], [telegramCloseButton()]];
-      if (context.telegramEditMessageId && context.channel.editInlineKeyboardMessage) {
-        await context.channel.editInlineKeyboardMessage(
-          event.chatId,
-          context.telegramEditMessageId,
-          text,
-          buttons,
-          {
-            signal: context.signal,
-            parseMode: 'HTML',
-          },
-        );
-      } else {
-        await context.channel.sendInlineKeyboard(event.chatId, text, buttons, {
-          signal: context.signal,
-          parseMode: 'HTML',
-        });
-      }
-      return { kind: 'handled' };
-    }
-    const text = formatSystemReport(report, { compact: true });
-    if (context.channel.sendHtml) {
-      await context.channel.sendHtml(event.chatId, text, { signal: context.signal });
-    } else {
-      await context.channel.send(event.chatId, text, { signal: context.signal });
-    }
-    return { kind: 'handled' };
-  }
-  if (command === '/unload') {
-    const idleReason = globalBusyReason(context);
-    if (idleReason) return { kind: 'rejected', reason: idleReason };
-    const binding = context.store.binding(event.channel, event.chatId);
-    if (!binding) {
-      return { kind: 'rejected', reason: 'this chat has no conversation; use /unloadall' };
-    }
-    const { model, wasLoaded, serverStopped } = await context.host.unloadConversationModel(
-      binding.conversationId,
-    );
-    const text = wasLoaded
-      ? `Forge: ${model} unloaded, memory released${serverStopped ? ', server stopped' : ''}. Other loaded models stay; /unloadall frees them too.`
-      : `Forge: ${model} was not loaded${serverStopped ? ', server stopped' : ''}.`;
-    await context.channel.send(event.chatId, text, { signal: context.signal });
-    return { kind: 'handled' };
-  }
-  if (command === '/unloadall') {
-    const idleReason = globalBusyReason(context);
-    if (idleReason) return { kind: 'rejected', reason: idleReason };
-    await context.host.unloadModels();
+  await context.channel.send(event.chatId, result.message, { signal: context.signal });
+  return { kind: 'handled' };
+}
+
+async function handleSpeedCommand(
+  event: TextEvent,
+  context: RemoteCommandContext,
+): Promise<RemoteInboundDisposition> {
+  const binding = context.store.binding(event.channel, event.chatId);
+  const modelName = binding
+    ? context.host.status().conversations.find((item) => item.id === binding.conversationId)
+        ?.activeModel
+    : undefined;
+  if (!modelName) {
     await context.channel.send(
       event.chatId,
-      'Forge: all models unloaded, memory released. Send a prompt to start the backend again.',
+      'Forge: latest completed model request speed is unavailable (no model is bound to this chat).',
       { signal: context.signal },
     );
     return { kind: 'handled' };
   }
-  if (command === '/restart') {
-    const idleReason = globalBusyReason(context);
-    if (idleReason) return { kind: 'rejected', reason: idleReason };
-    const binding = context.store.binding(event.channel, event.chatId);
-    const modelName = binding
-      ? context.host.status().conversations.find((item) => item.id === binding.conversationId)
-          ?.activeModel
-      : undefined;
-    if (!modelName) {
-      return {
-        kind: 'rejected',
-        reason: 'this chat has no explicitly pinned model; use /models then /model',
-      };
+  const metrics = await context.getLatestModelSpeed?.(modelName, context.signal);
+  const text = metrics
+    ? `Forge: latest completed model request (model-global) for ${metrics.model}: ${metrics.predictedN} output tokens at ${metrics.predictedPerSecond.toFixed(1)} tok/s; ${metrics.promptN} prompt tokens at ${metrics.promptPerSecond.toFixed(1)} tok/s. Measured at ${metrics.at}.`
+    : `Forge: latest completed model request speed is unavailable for ${modelName}.`;
+  await context.channel.send(event.chatId, text, { signal: context.signal });
+  return { kind: 'handled' };
+}
+
+async function handleModelPinCommand(
+  argument: string,
+  event: TextEvent,
+  context: RemoteCommandContext,
+): Promise<RemoteInboundDisposition> {
+  const binding = context.store.binding(event.channel, event.chatId);
+  if (!binding) return { kind: 'rejected', reason: 'no conversation is bound' };
+  const status = context.host.status();
+  if (
+    status.requestChains.some((chain) => chain.conversationId === binding.conversationId) ||
+    status.streamingConversationIds.includes(binding.conversationId) ||
+    context.store.queued(binding.conversationId).length > 0
+  ) {
+    return { kind: 'rejected', reason: 'the bound conversation is busy or has queued work' };
+  }
+  const modelName = resolveModelSelection(context, event, argument);
+  if (
+    !modelName ||
+    !modelPickerSelectionEntries(context.modelEntries).some((model) => model.name === modelName)
+  ) {
+    return { kind: 'rejected', reason: 'model is unavailable; use /models' };
+  }
+  const baseEntry = context.modelEntries.find((model) => model.name === modelName);
+  if (baseEntry?.profiles?.length && !modelName.includes('@')) {
+    return sendModelProfileSelection(event, context, modelName);
+  }
+  await context.host.setConversationModel(binding.conversationId, modelName);
+  await context.channel.send(event.chatId, `Forge: pinned ${modelName} to this chat.`, {
+    signal: context.signal,
+  });
+  return { kind: 'handled' };
+}
+
+async function handleSystemCommand(
+  event: TextEvent,
+  context: RemoteCommandContext,
+): Promise<RemoteInboundDisposition> {
+  // Deliberately not gated on a busy window: "what is holding the VRAM" is
+  // the question a user asks precisely while a turn is running, and the
+  // probes read counters without touching anything the turn owns.
+  const report = await collectSystemReport({
+    backendProcesses: () => context.host.backendProcesses?.() ?? [],
+  });
+  if (context.channel.parseMode && context.channel.sendInlineKeyboard) {
+    const text = formatSystemReport(report, { telegramCards: true });
+    const buttons = [[telegramCommandButton('system', 'Refresh')], [telegramCloseButton()]];
+    if (context.telegramEditMessageId && context.channel.editInlineKeyboardMessage) {
+      await context.channel.editInlineKeyboardMessage(
+        event.chatId,
+        context.telegramEditMessageId,
+        text,
+        buttons,
+        {
+          signal: context.signal,
+          parseMode: 'HTML',
+        },
+      );
+    } else {
+      await context.channel.sendInlineKeyboard(event.chatId, text, buttons, {
+        signal: context.signal,
+        parseMode: 'HTML',
+      });
     }
-    await context.host.restartModel(modelName);
-    await context.channel.send(event.chatId, `Forge: restarted ${modelName}.`, {
-      signal: context.signal,
-    });
     return { kind: 'handled' };
   }
-  return undefined;
+  const text = formatSystemReport(report, { compact: true });
+  if (context.channel.sendHtml) {
+    await context.channel.sendHtml(event.chatId, text, { signal: context.signal });
+  } else {
+    await context.channel.send(event.chatId, text, { signal: context.signal });
+  }
+  return { kind: 'handled' };
+}
+
+async function handleUnloadCommand(
+  event: TextEvent,
+  context: RemoteCommandContext,
+): Promise<RemoteInboundDisposition> {
+  const idleReason = globalBusyReason(context);
+  if (idleReason) return { kind: 'rejected', reason: idleReason };
+  const binding = context.store.binding(event.channel, event.chatId);
+  if (!binding) {
+    return { kind: 'rejected', reason: 'this chat has no conversation; use /unloadall' };
+  }
+  const { model, wasLoaded, serverStopped } = await context.host.unloadConversationModel(
+    binding.conversationId,
+  );
+  const text = wasLoaded
+    ? `Forge: ${model} unloaded, memory released${serverStopped ? ', server stopped' : ''}. Other loaded models stay; /unloadall frees them too.`
+    : `Forge: ${model} was not loaded${serverStopped ? ', server stopped' : ''}.`;
+  await context.channel.send(event.chatId, text, { signal: context.signal });
+  return { kind: 'handled' };
+}
+
+async function handleUnloadAllCommand(
+  event: TextEvent,
+  context: RemoteCommandContext,
+): Promise<RemoteInboundDisposition> {
+  const idleReason = globalBusyReason(context);
+  if (idleReason) return { kind: 'rejected', reason: idleReason };
+  await context.host.unloadModels();
+  await context.channel.send(
+    event.chatId,
+    'Forge: all models unloaded, memory released. Send a prompt to start the backend again.',
+    { signal: context.signal },
+  );
+  return { kind: 'handled' };
+}
+
+async function handleRestartCommand(
+  event: TextEvent,
+  context: RemoteCommandContext,
+): Promise<RemoteInboundDisposition> {
+  const idleReason = globalBusyReason(context);
+  if (idleReason) return { kind: 'rejected', reason: idleReason };
+  const binding = context.store.binding(event.channel, event.chatId);
+  const modelName = binding
+    ? context.host.status().conversations.find((item) => item.id === binding.conversationId)
+        ?.activeModel
+    : undefined;
+  if (!modelName) {
+    return {
+      kind: 'rejected',
+      reason: 'this chat has no explicitly pinned model; use /models then /model',
+    };
+  }
+  await context.host.restartModel(modelName);
+  await context.channel.send(event.chatId, `Forge: restarted ${modelName}.`, {
+    signal: context.signal,
+  });
+  return { kind: 'handled' };
 }
