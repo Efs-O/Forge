@@ -31,18 +31,10 @@ export const CLOUD_RELAY_ROUTES = Object.freeze([
 
 /** The media routes are the only ones this server does not answer itself. */
 type MediaRoute = (typeof REMOTE_MEDIA_ROUTES)[number];
+const MEDIA_ROUTE_SET: ReadonlySet<string> = new Set<string>(REMOTE_MEDIA_ROUTES);
 
 function asMediaRoute(route: string): MediaRoute | undefined {
-  return REMOTE_MEDIA_ROUTES.find((known) => known === route);
-}
-
-/** The address an `/api/chat` route may forward to: the model's own endpoint,
- *  and only when that route was asked for and the endpoint is loopback.
- *  Returning the address is what lets the caller both refuse and forward without
- *  re-deriving the route or asserting the config field. */
-function loopbackOllamaEndpoint(route: string, endpoint: string | undefined): string | undefined {
-  if (route !== 'POST /api/chat') return undefined;
-  return endpoint && isLoopbackEndpoint(endpoint) ? endpoint : undefined;
+  return MEDIA_ROUTE_SET.has(route) ? (route as MediaRoute) : undefined;
 }
 
 const log = getLogger();
@@ -166,92 +158,39 @@ class CloudRelayServer implements CloudRelayWiring {
     const startedAt = Date.now();
     const bytesIn = Buffer.byteLength(JSON.stringify(body));
     if (route === 'GET /v1/models') {
-      const entries = this.allowlisted();
-      const models = entries.flatMap(({ configured, model }) => {
-        if (!this.isRelayModel(model)) return [];
-        return [
-          {
-            id: configured.name,
-            owned_by: 'forge-relay',
-            kind: model.provider === 'ollama' ? 'ollama' : 'openai',
-          },
-        ];
-      });
-      const result = { object: 'list', data: models };
-      const output = JSON.stringify(result);
-      sendJson(res, 200, result);
-      logLocalRequest(route, '-', 200, startedAt, bytesIn, Buffer.byteLength(output));
-      return;
+      return this.handleModelsList(res, route, startedAt, bytesIn);
     }
-    const name = typeof body.model === 'string' ? body.model : '';
-    if (!name.trim()) {
-      const result = { error: { message: 'body.model must be a non-empty string' } };
-      const output = JSON.stringify(result);
-      sendJson(res, 400, result);
-      logLocalRequest(route, '-', 400, startedAt, bytesIn, Buffer.byteLength(output));
-      return;
-    }
-    const model = this.findAllowedModel(name);
-    if (!model) {
-      const gone = this.noLongerOnDesktop(name);
-      const result = {
-        error: {
-          message:
-            `model "${name}" is not allowlisted by the desktop cloud relay` +
-            (gone
-              ? ` — "${name}" is no longer configured on the desktop: it is still ` +
-                'listed in `cloud_relay.models`, but the model entry is gone.'
-              : ''),
-        },
-      };
-      const output = JSON.stringify(result);
-      sendJson(res, 404, result);
-      logLocalRequest(route, name || '-', 404, startedAt, bytesIn, Buffer.byteLength(output));
-      return;
-    }
+    const resolved = this.resolveRequestedModel(res, route, body, startedAt, bytesIn);
+    if (!resolved) return;
+    const { name, model } = resolved;
     if (route === 'POST /api/generate') {
-      if (!isOllamaCloudModel(model) || Object.keys(body).length !== 2 || body.keep_alive !== 0) {
-        const result = {
-          error: {
-            message: 'body must be exactly {model, keep_alive: 0} for an Ollama cloud model',
-          },
-        };
-        const output = JSON.stringify(result);
-        sendJson(res, 400, result);
-        logLocalRequest(route, name, 400, startedAt, bytesIn, Buffer.byteLength(output));
-        return;
-      }
-      sendJson(res, 200, { model: name, done: true });
-      logLocalRequest(
-        route,
-        name,
-        200,
-        startedAt,
-        bytesIn,
-        Buffer.byteLength(JSON.stringify({ model: name, done: true })),
-      );
-      return;
+      return this.handleGenerateRoute(res, route, body, name, model, startedAt, bytesIn);
     }
     const isOllamaRoute = route === 'POST /api/chat';
     if (
       (isOllamaRoute && !isOllamaCloudModel(model)) ||
       (!isOllamaRoute && !this.isRelayModel(model))
     ) {
-      const result = { error: { message: `model "${name}" is not valid for ${route}` } };
-      const output = JSON.stringify(result);
-      sendJson(res, 404, result);
-      logLocalRequest(route, name, 404, startedAt, bytesIn, Buffer.byteLength(output));
-      return;
+      return this.sendLoggedError(
+        res,
+        route,
+        name,
+        404,
+        `model "${name}" is not valid for ${route}`,
+        startedAt,
+        bytesIn,
+      );
     }
-    // Past the 422 below the address is set, so `resolveTarget` can branch on it
-    // instead of re-deriving the route and asserting the config field.
-    const ollamaEndpoint = loopbackOllamaEndpoint(route, model.endpoint);
-    if (isOllamaRoute && ollamaEndpoint === undefined) {
-      const result = { error: { message: 'desktop Ollama cloud endpoint must be loopback' } };
-      const output = JSON.stringify(result);
-      sendJson(res, 422, result);
-      logLocalRequest(route, name, 422, startedAt, bytesIn, Buffer.byteLength(output));
-      return;
+    if (isOllamaRoute && !isLoopbackEndpoint(model.endpoint ?? '')) {
+      return this.sendLoggedError(
+        res,
+        route,
+        name,
+        422,
+        'desktop Ollama cloud endpoint must be loopback',
+        startedAt,
+        bytesIn,
+      );
     }
     const controller = new AbortController();
     this.inFlight.add(controller);
@@ -263,8 +202,8 @@ class CloudRelayServer implements CloudRelayWiring {
       route,
       upstreamPath: isOllamaRoute ? '/api/chat' : '/v1/chat/completions',
       resolveTarget: (targetModel) =>
-        ollamaEndpoint !== undefined
-          ? Promise.resolve({ baseUrl: normalizeOllamaEndpoint(ollamaEndpoint), apiKey: '' })
+        isOllamaRoute
+          ? Promise.resolve({ baseUrl: normalizeOllamaEndpoint(targetModel.endpoint!), apiKey: '' })
           : resolveCloudRequestTarget(
               targetModel,
               this.extensionContext.secrets,
@@ -276,6 +215,118 @@ class CloudRelayServer implements CloudRelayWiring {
       logLine: (line) => log.info(line),
     });
     this.inFlight.delete(controller);
+  }
+
+  private sendLoggedError(
+    res: http.ServerResponse,
+    route: string,
+    modelName: string,
+    status: number,
+    message: string,
+    startedAt: number,
+    bytesIn: number,
+  ): void {
+    const result = { error: { message } };
+    const output = JSON.stringify(result);
+    sendJson(res, status, result);
+    logLocalRequest(route, modelName, status, startedAt, bytesIn, Buffer.byteLength(output));
+  }
+
+  private handleModelsList(
+    res: http.ServerResponse,
+    route: string,
+    startedAt: number,
+    bytesIn: number,
+  ): void {
+    const entries = this.allowlisted();
+    const models = entries.flatMap(({ configured, model }) => {
+      if (!this.isRelayModel(model)) return [];
+      return [
+        {
+          id: configured.name,
+          owned_by: 'forge-relay',
+          kind: model.provider === 'ollama' ? 'ollama' : 'openai',
+        },
+      ];
+    });
+    const result = { object: 'list', data: models };
+    const output = JSON.stringify(result);
+    sendJson(res, 200, result);
+    logLocalRequest(route, '-', 200, startedAt, bytesIn, Buffer.byteLength(output));
+  }
+
+  private resolveRequestedModel(
+    res: http.ServerResponse,
+    route: string,
+    body: Record<string, unknown>,
+    startedAt: number,
+    bytesIn: number,
+  ): { name: string; model: ModelConfig } | undefined {
+    const name = typeof body.model === 'string' ? body.model : '';
+    if (!name.trim()) {
+      this.sendLoggedError(
+        res,
+        route,
+        '-',
+        400,
+        'body.model must be a non-empty string',
+        startedAt,
+        bytesIn,
+      );
+      return undefined;
+    }
+    const model = this.findAllowedModel(name);
+    if (!model) {
+      const gone = this.noLongerOnDesktop(name);
+      this.sendLoggedError(
+        res,
+        route,
+        name || '-',
+        404,
+        `model "${name}" is not allowlisted by the desktop cloud relay` +
+          (gone
+            ? ` — "${name}" is no longer configured on the desktop: it is still ` +
+              'listed in `cloud_relay.models`, but the model entry is gone.'
+            : ''),
+        startedAt,
+        bytesIn,
+      );
+      return undefined;
+    }
+    return { name, model };
+  }
+
+  private handleGenerateRoute(
+    res: http.ServerResponse,
+    route: string,
+    body: Record<string, unknown>,
+    name: string,
+    model: ModelConfig,
+    startedAt: number,
+    bytesIn: number,
+  ): void {
+    if (!isOllamaCloudModel(model) || Object.keys(body).length !== 2 || body.keep_alive !== 0) {
+      this.sendLoggedError(
+        res,
+        route,
+        name,
+        400,
+        'body must be exactly {model, keep_alive: 0} for an Ollama cloud model',
+        startedAt,
+        bytesIn,
+      );
+      return;
+    }
+    const result = { model: name, done: true };
+    sendJson(res, 200, result);
+    logLocalRequest(
+      route,
+      name,
+      200,
+      startedAt,
+      bytesIn,
+      Buffer.byteLength(JSON.stringify(result)),
+    );
   }
 
   private allowlisted(): Array<{ configured: ModelConfig; model: ModelConfig }> {

@@ -18,6 +18,21 @@ export interface MergeSamplingOptions {
   allowPreserveThinking?: boolean;
 }
 
+const SAMPLING_OVERRIDE_KEYS = [
+  'temperature',
+  'top_p',
+  'top_k',
+  'min_p',
+  'max_tokens',
+  'seed',
+  'presence_penalty',
+  'frequency_penalty',
+  'repetition_penalty',
+  'repeat_penalty',
+  'repeat_last_n',
+  'stop',
+] as const;
+
 function modelSamplingOverrides(
   model: ModelConfig | undefined,
   opts: MergeSamplingOptions,
@@ -33,39 +48,17 @@ function modelSamplingOverrides(
       : { chat_template_kwargs: { preserve_thinking: preserveThinkingKwarg } };
   }
 
-  const {
-    temperature,
-    top_p,
-    top_k,
-    min_p,
-    max_tokens,
-    presence_penalty,
-    frequency_penalty,
-    seed,
-    repetition_penalty,
-    repeat_penalty,
-    repeat_last_n,
-    stop,
-  } = model.sampling;
-
-  const chatTemplateKwargs =
-    preserveThinkingKwarg === undefined ? undefined : { preserve_thinking: preserveThinkingKwarg };
-
-  return {
-    ...(temperature !== undefined ? { temperature } : {}),
-    ...(top_p !== undefined ? { top_p } : {}),
-    ...(top_k !== undefined ? { top_k } : {}),
-    ...(min_p !== undefined ? { min_p } : {}),
-    ...(max_tokens !== undefined ? { max_tokens } : {}),
-    ...(seed !== undefined ? { seed } : {}),
-    ...(presence_penalty !== undefined ? { presence_penalty } : {}),
-    ...(frequency_penalty !== undefined ? { frequency_penalty } : {}),
-    ...(repetition_penalty !== undefined ? { repetition_penalty } : {}),
-    ...(repeat_penalty !== undefined ? { repeat_penalty } : {}),
-    ...(repeat_last_n !== undefined ? { repeat_last_n } : {}),
-    ...(stop !== undefined ? { stop } : {}),
-    ...(chatTemplateKwargs ? { chat_template_kwargs: chatTemplateKwargs } : {}),
-  };
+  const overrides: Partial<ChatCompletionRequest> = {};
+  for (const key of SAMPLING_OVERRIDE_KEYS) {
+    const value = model.sampling[key];
+    if (value !== undefined) {
+      Object.assign(overrides, { [key]: value });
+    }
+  }
+  if (preserveThinkingKwarg !== undefined) {
+    overrides.chat_template_kwargs = { preserve_thinking: preserveThinkingKwarg };
+  }
+  return overrides;
 }
 
 function getSamplingDefaults(model?: ModelConfig): SamplingDefaults {

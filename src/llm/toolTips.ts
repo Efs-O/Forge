@@ -26,6 +26,42 @@ export interface SplitToolTips {
   byTool: Map<string, string[]>;
 }
 
+interface ToolTipsState {
+  byTool: Map<string, string[]>;
+  keptBytes: Map<string, number>;
+  overflowCounts: Map<string, number>;
+  overflowRows: string[];
+}
+
+function collectToolTipSection(
+  lines: string[],
+  startRow: number,
+  endRow: number,
+  state: ToolTipsState,
+): void {
+  for (let row = startRow; row < endRow; row++) {
+    const body = (lines[row] ?? '').replace(NUMBER_PREFIX, '').trim();
+    if (!body) continue;
+    const named = NAMED_ROW.exec(body);
+    if (!named) {
+      state.overflowRows.push(body);
+      continue;
+    }
+    const name = named[1] ?? '';
+    const bullet = named[2] ?? '';
+    const kept = state.byTool.get(name) ?? [];
+    const bytes = Buffer.byteLength(bullet, 'utf8');
+    const candidateBytes = kept.length === 0 ? bytes : (state.keptBytes.get(name) ?? 0) + 1 + bytes;
+    if (kept.length >= TOOL_TIPS_MAX_PER_TOOL || candidateBytes > TOOL_TIPS_MAX_BYTES_PER_TOOL) {
+      state.overflowRows.push(`\`${name}\` \u00B7 ${bullet}`);
+      state.overflowCounts.set(name, (state.overflowCounts.get(name) ?? 0) + 1);
+      continue;
+    }
+    state.byTool.set(name, [...kept, bullet]);
+    state.keptBytes.set(name, candidateBytes);
+  }
+}
+
 /** Extract numbered tool rows, merge duplicate sections in file order, and return overflow rows to the table. */
 export function splitToolTips(text: string): SplitToolTips {
   const lines = text.split('\n');
@@ -37,11 +73,12 @@ export function splitToolTips(text: string): SplitToolTips {
   }
   const lineAt = (n: number): string => lines[n] ?? '';
 
-  const byTool = new Map<string, string[]>();
-  /** Bytes of the kept bullets joined, as `Buffer.byteLength(bullets.join('\n'))`. */
-  const keptBytes = new Map<string, number>();
-  const overflowCounts = new Map<string, number>();
-  const overflowRows: string[] = [];
+  const state: ToolTipsState = {
+    byTool: new Map<string, string[]>(),
+    keptBytes: new Map<string, number>(),
+    overflowCounts: new Map<string, number>(),
+    overflowRows: [],
+  };
   const removals: Array<[number, number]> = [];
 
   let i = 0;
@@ -62,33 +99,15 @@ export function splitToolTips(text: string): SplitToolTips {
       while (from > 0 && lineAt(from - 1).trim() === '') from--;
     }
     removals.push([starts[from] ?? 0, starts[end] ?? text.length]);
-
-    for (let row = i + 1; row < end; row++) {
-      const body = lineAt(row).replace(NUMBER_PREFIX, '').trim();
-      if (!body) continue;
-      const named = NAMED_ROW.exec(body);
-      if (!named) {
-        overflowRows.push(body);
-        continue;
-      }
-      const name = named[1] ?? '';
-      const bullet = named[2] ?? '';
-      const kept = byTool.get(name) ?? [];
-      const bytes = Buffer.byteLength(bullet, 'utf8');
-      const candidateBytes = kept.length === 0 ? bytes : (keptBytes.get(name) ?? 0) + 1 + bytes;
-      if (kept.length >= TOOL_TIPS_MAX_PER_TOOL || candidateBytes > TOOL_TIPS_MAX_BYTES_PER_TOOL) {
-        overflowRows.push(`\`${name}\` \u00B7 ${bullet}`);
-        overflowCounts.set(name, (overflowCounts.get(name) ?? 0) + 1);
-        continue;
-      }
-      byTool.set(name, [...kept, bullet]);
-      keptBytes.set(name, candidateBytes);
-    }
+    collectToolTipSection(lines, i + 1, end, state);
     i = end;
   }
 
-  for (const [name, count] of overflowCounts) {
-    byTool.set(name, [...(byTool.get(name) ?? []), `(${count} more in the tips table)`]);
+  for (const [name, count] of state.overflowCounts) {
+    state.byTool.set(name, [
+      ...(state.byTool.get(name) ?? []),
+      `(${count} more in the tips table)`,
+    ]);
   }
 
   let table = text;
@@ -96,6 +115,7 @@ export function splitToolTips(text: string): SplitToolTips {
     const [from, to] = removals[r] ?? [0, 0];
     table = table.slice(0, from) + table.slice(to);
   }
+  const { byTool, overflowRows } = state;
   if (overflowRows.length > 0) {
     const rows = overflowRows.map((row, n) => `${n + 1}. ${row}`).join('\n');
     const kept = table.replace(/\s+$/, '');

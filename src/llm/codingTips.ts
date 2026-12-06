@@ -148,6 +148,58 @@ function readBounded(
   return { text: body.text + notice, truncated: true };
 }
 
+function resolveProjectTipsSource(
+  projectPath: string | undefined,
+  shippedFile: string | undefined,
+  hasShipped: boolean,
+): { source?: CodingTipsSource; duplicateSkipped: boolean } {
+  if (!projectPath || !fs.existsSync(projectPath)) {
+    return { duplicateSkipped: false };
+  }
+  let isDuplicate = false;
+  if (shippedFile) {
+    try {
+      isDuplicate =
+        hasShipped &&
+        tableOf(fs.readFileSync(projectPath, 'utf8')) ===
+          tableOf(fs.readFileSync(shippedFile, 'utf8'));
+    } catch {
+      isDuplicate = false;
+    }
+  }
+  if (isDuplicate) return { duplicateSkipped: true };
+  const project = readBounded(projectPath, PROJECT_TIPS_ALLOWANCE, PROJECT_TIPS_RELATIVE_PATH);
+  return {
+    ...(project
+      ? { source: { kind: 'project', displayPath: PROJECT_TIPS_RELATIVE_PATH, ...project } }
+      : {}),
+    duplicateSkipped: false,
+  };
+}
+
+function formatCodingTipsBlock(
+  sources: CodingTipsSource[],
+  duplicateSkipped: boolean,
+  fromWorkspace: boolean,
+): CodingTipsBlock | undefined {
+  if (!sources.length) return undefined;
+  const parts = sources.map((source) => {
+    const heading =
+      source.kind === 'shipped'
+        ? fromWorkspace
+          ? `Shipped table (this repository's resources/tips/CODING_TIPS.md):`
+          : `Shipped table (read-only, from the Forge install):`
+        : `Project table (${PROJECT_TIPS_RELATIVE_PATH}, this repository's own):`;
+    return `${heading}\n${source.text}`;
+  });
+  if (duplicateSkipped) {
+    parts.push(
+      `(${PROJECT_TIPS_RELATIVE_PATH} holds the shipped table unchanged, so it was injected once.)`,
+    );
+  }
+  return { text: parts.join('\n\n'), sources, duplicateSkipped };
+}
+
 /**
  * Render the tips block, or undefined when there is no table to show.
  *
@@ -181,54 +233,16 @@ export function loadCodingTips(
   if (seen && seen.signature === signature) return seen.block;
 
   const sources: CodingTipsSource[] = [];
-  let duplicateSkipped = false;
-
   const shipped = shippedFile
     ? readBounded(shippedFile, SHIPPED_TIPS_ALLOWANCE, 'resources/tips/CODING_TIPS.md')
     : undefined;
   if (shipped) {
     sources.push({ kind: 'shipped', displayPath: 'resources/tips/CODING_TIPS.md', ...shipped });
   }
+  const projectResult = resolveProjectTipsSource(projectPath, shippedFile, Boolean(shipped));
+  if (projectResult.source) sources.push(projectResult.source);
 
-  if (projectPath && fs.existsSync(projectPath)) {
-    let isDuplicate = false;
-    if (shippedFile) {
-      try {
-        isDuplicate =
-          !!shipped &&
-          tableOf(fs.readFileSync(projectPath, 'utf8')) ===
-            tableOf(fs.readFileSync(shippedFile, 'utf8'));
-      } catch {
-        isDuplicate = false;
-      }
-    }
-    if (isDuplicate) {
-      duplicateSkipped = true;
-    } else {
-      const project = readBounded(projectPath, PROJECT_TIPS_ALLOWANCE, PROJECT_TIPS_RELATIVE_PATH);
-      if (project)
-        sources.push({ kind: 'project', displayPath: PROJECT_TIPS_RELATIVE_PATH, ...project });
-    }
-  }
-
-  let block: CodingTipsBlock | undefined;
-  if (sources.length) {
-    const parts = sources.map((source) => {
-      const heading =
-        source.kind === 'shipped'
-          ? fromWorkspace
-            ? `Shipped table (this repository's resources/tips/CODING_TIPS.md):`
-            : `Shipped table (read-only, from the Forge install):`
-          : `Project table (${PROJECT_TIPS_RELATIVE_PATH}, this repository's own):`;
-      return `${heading}\n${source.text}`;
-    });
-    if (duplicateSkipped) {
-      parts.push(
-        `(${PROJECT_TIPS_RELATIVE_PATH} holds the shipped table unchanged, so it was injected once.)`,
-      );
-    }
-    block = { text: parts.join('\n\n'), sources, duplicateSkipped };
-  }
+  const block = formatCodingTipsBlock(sources, projectResult.duplicateSkipped, fromWorkspace);
 
   cache.set(key, { signature, block });
   return block;

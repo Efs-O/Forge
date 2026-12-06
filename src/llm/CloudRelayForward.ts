@@ -61,6 +61,33 @@ function waitForDrain(res: http.ServerResponse): Promise<void> {
   });
 }
 
+async function writeUpstreamResponse(
+  upstreamReader: ReadableStreamDefaultReader<Uint8Array>,
+  status: number,
+  apiKey: string,
+  res: http.ServerResponse,
+  signal: AbortSignal,
+): Promise<number> {
+  if (status >= 400) {
+    const errorBytes = await readCapped(upstreamReader);
+    const text = new TextDecoder().decode(errorBytes);
+    const safe = apiKey ? text.split(apiKey).join('[redacted]') : text;
+    const safeBytes = Buffer.from(safe);
+    res.end(safeBytes);
+    return safeBytes.byteLength;
+  }
+  let bytesOut = 0;
+  while (!signal.aborted) {
+    const { done, value } = await upstreamReader.read();
+    if (done) break;
+    if (!value) continue;
+    bytesOut += value.byteLength;
+    if (!res.write(value)) await waitForDrain(res);
+  }
+  if (!res.destroyed) res.end();
+  return bytesOut;
+}
+
 /** Forward one provider request. Incoming credentials and all X-* headers are never copied. */
 export async function forwardCloudRequest(options: CloudRelayForwardOptions): Promise<void> {
   const startedAt = Date.now();
@@ -95,30 +122,19 @@ export async function forwardCloudRequest(options: CloudRelayForwardOptions): Pr
       signal: controller.signal,
     });
     status = response.status;
-    const contentType = response.headers.get('content-type');
-    writeHeaders(options.res, response.status, contentType);
+    writeHeaders(options.res, response.status, response.headers.get('content-type'));
     upstreamReader = response.body?.getReader();
     if (!upstreamReader) {
       options.res.end();
       return;
     }
-    if (response.status >= 400) {
-      const errorBytes = await readCapped(upstreamReader);
-      const text = new TextDecoder().decode(errorBytes);
-      const safe = target.apiKey ? text.split(target.apiKey).join('[redacted]') : text;
-      const safeBytes = Buffer.from(safe);
-      bytesOut += safeBytes.byteLength;
-      options.res.end(safeBytes);
-      return;
-    }
-    while (!controller.signal.aborted) {
-      const { done, value } = await upstreamReader.read();
-      if (done) break;
-      if (!value) continue;
-      bytesOut += value.byteLength;
-      if (!options.res.write(value)) await waitForDrain(options.res);
-    }
-    if (!options.res.destroyed) options.res.end();
+    bytesOut += await writeUpstreamResponse(
+      upstreamReader,
+      response.status,
+      target.apiKey,
+      options.res,
+      controller.signal,
+    );
   } catch (error) {
     if (!controller.signal.aborted && !options.res.headersSent) {
       writeHeaders(options.res, 502, 'application/json');
