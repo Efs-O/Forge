@@ -192,19 +192,13 @@ export async function handleRemoteCommand(
   }
 }
 
-async function executeRemoteCommand(
+async function dispatchRemoteSubcommands(
+  command: string,
+  argument: string | undefined,
+  operands: string[],
   event: Extract<RemoteInboundEvent, { kind: 'text' }>,
   context: RemoteCommandContext,
-  dedupKey: string,
-): Promise<RemoteInboundDisposition> {
-  const contactCommand = await context.contactCommands?.(event, context.channel);
-  if (contactCommand) return contactCommand;
-  const mediaCommand = await handleRemoteMediaCommand(event, context, dedupKey);
-  if (mediaCommand) return mediaCommand;
-  // Split whole: `/workspace list 2` needs two operands, and a limit of 2 threw
-  // the page number away, so the documented page fallback never paged.
-  const [command, ...operands] = event.text.trim().split(/\s+/);
-  const argument = operands[0];
+): Promise<RemoteInboundDisposition | undefined> {
   const sessionCommand = await handleRemoteSessionCommand(command, argument, event, context);
   if (sessionCommand) return sessionCommand;
   const powerCommand = await handleRemotePowerCommand(command, operands, event, {
@@ -228,105 +222,189 @@ async function executeRemoteCommand(
     });
     if (jobCommand) return jobCommand;
   }
-  const settingsCommand = await handleRemoteSettingsCommand(command, argument, event, context);
-  if (settingsCommand) return settingsCommand;
-  if (command === '/compact') {
-    const binding = context.store.binding(event.channel, event.chatId);
-    if (!binding) return { kind: 'rejected', reason: 'no conversation is bound' };
-    const progressId = await context.channel
-      .sendProgress?.(event.chatId, 'Forge: compacting…', { signal: context.signal })
-      .catch((error: unknown) => {
-        // Compaction runs anyway; the phone just never saw the "compacting" line.
-        getLogger().warn(
-          `[remote] could not send the compaction progress message: ${describeError(error)}`,
-        );
-        return undefined;
-      });
-    let outcome: CompactionOutcome;
-    try {
-      outcome = await context.host.compact(binding.conversationId, {
-        trigger: 'remote',
-        remoteOrigin: { channel: event.channel, chatId: event.chatId },
-      });
-    } catch (err) {
-      // Only a throw from host.compact itself (no outcome available) edits the
-      // progress line to failed; the error then flows through the existing
-      // command error path below.
-      await editProgress(context.channel, event.chatId, progressId, 'Forge: compaction failed.');
-      if (progressId)
-        context.commandCleanup?.armAfter(event.chatId, [progressId], QUEUED_ACK_DELETE_SECONDS);
-      throw err;
-    }
-    // Edit the progress line from the captured outcome BEFORE the authoritative
-    // result send, so a send failure after a successful compaction never
-    // displays a false "failed" state.
-    await editProgress(
-      context.channel,
-      event.chatId,
-      progressId,
-      outcome === 'compacted'
-        ? 'Forge: compaction complete.'
-        : outcome === 'skipped'
-          ? 'Forge: compaction skipped.'
-          : 'Forge: compaction failed.',
-    );
+  return handleRemoteSettingsCommand(command, argument, event, context);
+}
+
+async function handleCompactCommand(
+  event: Extract<RemoteInboundEvent, { kind: 'text' }>,
+  context: RemoteCommandContext,
+): Promise<RemoteInboundDisposition> {
+  const binding = context.store.binding(event.channel, event.chatId);
+  if (!binding) return { kind: 'rejected', reason: 'no conversation is bound' };
+  const progressId = await context.channel
+    .sendProgress?.(event.chatId, 'Forge: compacting…', { signal: context.signal })
+    .catch((error: unknown) => {
+      // Compaction runs anyway; the phone just never saw the "compacting" line.
+      getLogger().warn(
+        `[remote] could not send the compaction progress message: ${describeError(error)}`,
+      );
+      return undefined;
+    });
+  let outcome: CompactionOutcome;
+  try {
+    outcome = await context.host.compact(binding.conversationId, {
+      trigger: 'remote',
+      remoteOrigin: { channel: event.channel, chatId: event.chatId },
+    });
+  } catch (err) {
+    // Only a throw from host.compact itself (no outcome available) edits the
+    // progress line to failed; the error then flows through the existing
+    // command error path below.
+    await editProgress(context.channel, event.chatId, progressId, 'Forge: compaction failed.');
     if (progressId)
       context.commandCleanup?.armAfter(event.chatId, [progressId], QUEUED_ACK_DELETE_SECONDS);
-    const budget = context.host.contextBudget(binding.conversationId);
-    await context.channel.send(
-      event.chatId,
-      `Forge: compaction ${outcome}. Context: ${describeBudget(budget)}`,
-      { signal: context.signal },
-    );
-    return { kind: 'handled' };
+    throw err;
   }
-  if (command === '/workspace') {
-    // `/workspace` lists and numbers the workspaces; `/workspace 27` goes to
-    // number 27. It used to read that number as a PAGE, so the one command
-    // carried two number spaces and answered `/workspace 27` with "takes a
-    // page number (1-3)" — for the workspace the user had just read off this
-    // very list. Paging is the inline keyboard's job now. `list` still parses
-    // as a no-op verb so the namespace stays open for the create/confirm
-    // subcommands the remote plan has queued behind it.
-    const [first, second] = operands;
-    // `windows`, `cap` and `close` are subcommands, so they are read before the
-    // argument is treated as a workspace — the same way `list` already is, and
-    // they cannot be alias names. `/workspace windows` cannot be a workspace
-    // called `windows`, and that is stated in the help text.
-    const windowsCommand = await handleWorkspaceWindowsSubcommand(
-      first === 'list' ? undefined : first,
-      second,
-      event,
-      context,
-    );
-    if (windowsCommand) return windowsCommand;
-    const selector = first === 'list' ? second : first;
-    if (selector === undefined) return sendWorkspaceSelection(event, context);
-    // The word after the workspace is the answer to a busy refusal
-    // (`/workspace 27 replace`), not part of the alias. Passing it lets the
-    // verbs work on a transport without choice buttons.
-    return switchWorkspaceCommand(selector, event, context, first === 'list' ? undefined : second);
+  // Edit the progress line from the captured outcome BEFORE the authoritative
+  // result send, so a send failure after a successful compaction never
+  // displays a false "failed" state.
+  await editProgress(
+    context.channel,
+    event.chatId,
+    progressId,
+    outcome === 'compacted'
+      ? 'Forge: compaction complete.'
+      : outcome === 'skipped'
+        ? 'Forge: compaction skipped.'
+        : 'Forge: compaction failed.',
+  );
+  if (progressId)
+    context.commandCleanup?.armAfter(event.chatId, [progressId], QUEUED_ACK_DELETE_SECONDS);
+  const budget = context.host.contextBudget(binding.conversationId);
+  await context.channel.send(
+    event.chatId,
+    `Forge: compaction ${outcome}. Context: ${describeBudget(budget)}`,
+    { signal: context.signal },
+  );
+  return { kind: 'handled' };
+}
+
+async function handleWorkspaceCommand(
+  operands: string[],
+  event: Extract<RemoteInboundEvent, { kind: 'text' }>,
+  context: RemoteCommandContext,
+): Promise<RemoteInboundDisposition> {
+  // `/workspace` lists and numbers the workspaces; `/workspace 27` goes to
+  // number 27. It used to read that number as a PAGE, so the one command
+  // carried two number spaces and answered `/workspace 27` with "takes a
+  // page number (1-3)" — for the workspace the user had just read off this
+  // very list. Paging is the inline keyboard's job now. `list` still parses
+  // as a no-op verb so the namespace stays open for the create/confirm
+  // subcommands the remote plan has queued behind it.
+  const [first, second] = operands;
+  // `windows`, `cap` and `close` are subcommands, so they are read before the
+  // argument is treated as a workspace — the same way `list` already is, and
+  // they cannot be alias names. `/workspace windows` cannot be a workspace
+  // called `windows`, and that is stated in the help text.
+  const windowsCommand = await handleWorkspaceWindowsSubcommand(
+    first === 'list' ? undefined : first,
+    second,
+    event,
+    context,
+  );
+  if (windowsCommand) return windowsCommand;
+  const selector = first === 'list' ? second : first;
+  if (selector === undefined) return sendWorkspaceSelection(event, context);
+  // The word after the workspace is the answer to a busy refusal
+  // (`/workspace 27 replace`), not part of the alias. Passing it lets the
+  // verbs work on a transport without choice buttons.
+  return switchWorkspaceCommand(selector, event, context, first === 'list' ? undefined : second);
+}
+
+async function handleSelectChatCommand(
+  operands: string[],
+  event: Extract<RemoteInboundEvent, { kind: 'text' }>,
+  context: RemoteCommandContext,
+): Promise<RemoteInboundDisposition> {
+  // A numbered selection normally resolves through the last /chats pager,
+  // which preserves the exact list the person saw.  Do not make that pager a
+  // prerequisite, though: `/chat 2` is useful (and documented) by itself.
+  // Fall back to the same newest-first order the pager uses instead of trying
+  // to restore a conversation literally named "2".
+  // Titles carry spaces ("Untitled chat"), so the whole remainder is the
+  // selector here — a single number joins to itself and still resolves.
+  const selector = operands.join(' ');
+  const conversationId = resolveConversationSelection(context, event, selector) ?? selector;
+  // restoreConversation THROWS when the tab cannot be opened — the
+  // MAX_CONVERSATIONS cap, or an id that is not in history. An uncaught throw
+  // here became a `retry` disposition, which the Telegram poll loop answers by
+  // redelivering the same update without advancing its offset: one `/select 1`
+  // produced ~30 inbound events in four seconds and stopped only because the
+  // rate limiter began rejecting them. The user then saw "rate limit
+  // exceeded" and never saw the real reason. Rejecting names the cause and
+  // advances the offset.
+  let conv: Awaited<ReturnType<typeof context.host.restoreConversation>>;
+  try {
+    conv = await context.host.restoreConversation(conversationId, { activate: false });
+  } catch (err) {
+    // A bare "could not be restored" sends the user looking for a missing
+    // conversation when what they typed was a name or a stale number. Name
+    // the list that numbers them instead — a refusal that does not point at
+    // the sanctioned move teaches the capability does not exist.
+    const cause = err instanceof Error ? err.message : String(err);
+    return {
+      kind: 'rejected',
+      reason:
+        conversationId === selector && !/^\d+$/.test(selector)
+          ? `no conversation matches “${selector}”; run /chats, then /chat <number>`
+          : cause,
+    };
   }
+  await context.store.setBinding({
+    channel: event.channel,
+    chatId: event.chatId,
+    workspaceId: context.workspaceId,
+    conversationId: conv.id,
+  });
+  await context.channel.send(event.chatId, `Forge: selected ${conv.title} (${shortId(conv.id)}).`, {
+    signal: context.signal,
+  });
+  return { kind: 'handled' };
+}
+
+async function handleNewCommand(
+  operands: string[],
+  event: Extract<RemoteInboundEvent, { kind: 'text' }>,
+  context: RemoteCommandContext,
+): Promise<RemoteInboundDisposition> {
   // `/new <n>` is retained as a silent alias: it is in muscle memory and in
   // older help screenshots. `/workspace <n>` is the documented spelling,
   // because `/new` reads as "make me a new one" and never joined anything.
-  if (command === '/new' && argument)
-    return switchWorkspaceCommand(argument, event, context, operands[1]);
-  if (command === '/new') {
-    const conv = await context.host.createConversation({ activate: false });
-    await context.store.setBinding({
-      channel: event.channel,
-      chatId: event.chatId,
-      workspaceId: context.workspaceId,
-      conversationId: conv.id,
-    });
-    // A redelivery after a failed ack must not create a second conversation.
-    context.markCommitted?.();
-    await context.channel.send(event.chatId, `Forge: bound to a new chat (${shortId(conv.id)}).`, {
-      signal: context.signal,
-    });
-    return { kind: 'handled' };
-  }
+  const argument = operands[0];
+  if (argument) return switchWorkspaceCommand(argument, event, context, operands[1]);
+  const conv = await context.host.createConversation({ activate: false });
+  await context.store.setBinding({
+    channel: event.channel,
+    chatId: event.chatId,
+    workspaceId: context.workspaceId,
+    conversationId: conv.id,
+  });
+  // A redelivery after a failed ack must not create a second conversation.
+  context.markCommitted?.();
+  await context.channel.send(event.chatId, `Forge: bound to a new chat (${shortId(conv.id)}).`, {
+    signal: context.signal,
+  });
+  return { kind: 'handled' };
+}
+
+async function executeRemoteCommand(
+  event: Extract<RemoteInboundEvent, { kind: 'text' }>,
+  context: RemoteCommandContext,
+  dedupKey: string,
+): Promise<RemoteInboundDisposition> {
+  const contactCommand = await context.contactCommands?.(event, context.channel);
+  if (contactCommand) return contactCommand;
+  const mediaCommand = await handleRemoteMediaCommand(event, context, dedupKey);
+  if (mediaCommand) return mediaCommand;
+  // Split whole: `/workspace list 2` needs two operands, and a limit of 2 threw
+  // the page number away, so the documented page fallback never paged.
+  const [command, ...operands] = event.text.trim().split(/\s+/);
+  const argument = operands[0];
+  const subcommand = await dispatchRemoteSubcommands(command, argument, operands, event, context);
+  if (subcommand) return subcommand;
+  if (command === '/compact') return handleCompactCommand(event, context);
+  if (command === '/workspace') return handleWorkspaceCommand(operands, event, context);
+  if (command === '/new') return handleNewCommand(operands, event, context);
   // `/chats` lists, `/chat <n>` picks — the same plural/singular pair as
   // `/models` and `/model`. `/list` and `/select` stay as silent aliases: they
   // are in muscle memory and in older help text screenshots.
@@ -334,54 +412,7 @@ async function executeRemoteCommand(
     return sendConversationSelection(event, context, argument);
   }
   if ((command === '/chat' || command === '/select' || command === '/resume') && argument) {
-    // A numbered selection normally resolves through the last /chats pager,
-    // which preserves the exact list the person saw.  Do not make that pager a
-    // prerequisite, though: `/chat 2` is useful (and documented) by itself.
-    // Fall back to the same newest-first order the pager uses instead of trying
-    // to restore a conversation literally named "2".
-    // Titles carry spaces ("Untitled chat"), so the whole remainder is the
-    // selector here — a single number joins to itself and still resolves.
-    const selector = operands.join(' ');
-    const conversationId = resolveConversationSelection(context, event, selector) ?? selector;
-    // restoreConversation THROWS when the tab cannot be opened — the
-    // MAX_CONVERSATIONS cap, or an id that is not in history. An uncaught throw
-    // here became a `retry` disposition, which the Telegram poll loop answers by
-    // redelivering the same update without advancing its offset: one `/select 1`
-    // produced ~30 inbound events in four seconds and stopped only because the
-    // rate limiter began rejecting them. The user then saw "rate limit
-    // exceeded" and never saw the real reason. Rejecting names the cause and
-    // advances the offset.
-    let conv: Awaited<ReturnType<typeof context.host.restoreConversation>>;
-    try {
-      conv = await context.host.restoreConversation(conversationId, { activate: false });
-    } catch (err) {
-      // A bare "could not be restored" sends the user looking for a missing
-      // conversation when what they typed was a name or a stale number. Name
-      // the list that numbers them instead — a refusal that does not point at
-      // the sanctioned move teaches the capability does not exist.
-      const cause = err instanceof Error ? err.message : String(err);
-      return {
-        kind: 'rejected',
-        reason:
-          conversationId === selector && !/^\d+$/.test(selector)
-            ? `no conversation matches “${selector}”; run /chats, then /chat <number>`
-            : cause,
-      };
-    }
-    await context.store.setBinding({
-      channel: event.channel,
-      chatId: event.chatId,
-      workspaceId: context.workspaceId,
-      conversationId: conv.id,
-    });
-    await context.channel.send(
-      event.chatId,
-      `Forge: selected ${conv.title} (${shortId(conv.id)}).`,
-      {
-        signal: context.signal,
-      },
-    );
-    return { kind: 'handled' };
+    return handleSelectChatCommand(operands, event, context);
   }
   if (command === '/chat' || command === '/select') {
     return {

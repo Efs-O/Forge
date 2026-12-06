@@ -321,14 +321,6 @@
       "count": 1
     }
   },
-  "src/remote/RemoteCommandHandler.ts": {
-    "complexity": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "src/remote/RemoteController.ts": {
     "complexity": {
       "count": 1
