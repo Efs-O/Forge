@@ -1,7 +1,8 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { z } from 'zod';
 import { parse as parseYaml } from 'yaml';
-import { readResponseJson } from '../util/jsonInput';
+import { isJsonObject, readResponseJson } from '../util/jsonInput';
 import type { BenchmarkArm, BenchmarkTask } from './contracts';
 import { commandSucceeded, runProcess, type ProcessResult } from './process';
 import {
@@ -45,17 +46,23 @@ export interface PreflightContext {
   llamaProps: unknown;
   cliExecutables: Partial<Record<'claude' | 'codex', string>>;
   evaluatorExecutable: string;
-  workspaces: Record<BenchmarkArm, string>;
+  workspaces: Partial<Record<BenchmarkArm, string>>;
   checks: Record<string, unknown>;
 }
+
+/** The `models[]` entries this probe reads out of Forge's YAML config file. */
+const cliConfigSchema = z.object({
+  models: z
+    .array(z.object({ provider: z.string().optional(), cli: z.string().optional() }))
+    .optional(),
+});
 
 function cliFromConfig(configPath: string, wanted: 'claude' | 'codex'): string | undefined {
   if (!fs.existsSync(configPath)) return undefined;
   try {
-    const config = parseYaml(fs.readFileSync(configPath, 'utf8')) as {
-      models?: Array<{ provider?: string; cli?: string }>;
-    };
-    const found = config.models?.find(
+    const checked = cliConfigSchema.safeParse(parseYaml(fs.readFileSync(configPath, 'utf8')));
+    if (!checked.success) return undefined;
+    const found = checked.data.models?.find(
       (model) =>
         model.provider === 'cli' &&
         typeof model.cli === 'string' &&
@@ -87,12 +94,10 @@ async function probeJson(
 }
 
 function modelId(models: unknown, requested: string | undefined, manifestModel?: string): string {
-  const entries =
-    models && typeof models === 'object' && Array.isArray((models as { data?: unknown }).data)
-      ? (models as { data: Array<{ id?: unknown }> }).data
-      : [];
+  const data = isJsonObject(models) ? models.data : undefined;
+  const entries: unknown[] = Array.isArray(data) ? data : [];
   const available = entries
-    .map((entry) => entry.id)
+    .map((entry) => (isJsonObject(entry) ? entry.id : undefined))
     .filter((id): id is string => typeof id === 'string');
   const chosen = requested ?? manifestModel ?? (available.length === 1 ? available[0] : undefined);
   if (!chosen)
@@ -138,16 +143,21 @@ export async function inspectQwenEndpoint(
   };
 }
 
+/** The one field of Forge's YAML config this probe needs. */
+const controlServerConfigSchema = z.object({
+  control_server: z.object({ port: z.number().optional() }).optional(),
+});
+
 async function inspectQwenControlServer(configPath: string): Promise<{
   health: Awaited<ReturnType<typeof probeJson>>;
   models: Awaited<ReturnType<typeof probeJson>>;
 }> {
   if (!fs.existsSync(configPath))
     throw new Error(`Forge config not found for Qwen lifecycle control: ${configPath}`);
-  const config = parseYaml(fs.readFileSync(configPath, 'utf8')) as {
-    control_server?: { port?: number };
-  };
-  const port = config.control_server?.port;
+  const checked = controlServerConfigSchema.safeParse(
+    parseYaml(fs.readFileSync(configPath, 'utf8')),
+  );
+  const port = checked.success ? checked.data.control_server?.port : undefined;
   if (!port) throw new Error('Forge control_server.port is required for Qwen lifecycle control.');
   const baseUrl = `http://127.0.0.1:${port}`;
   return {
@@ -265,7 +275,7 @@ export async function preparePreflight(options: BenchmarkOptions): Promise<Prefl
     cliExecutables[cli] = executable;
   }
 
-  const workspaces = {} as Record<BenchmarkArm, string>;
+  const workspaces: Partial<Record<BenchmarkArm, string>> = {};
   for (const arm of options.arms) {
     const armDir = path.join(runDir, arm);
     const workspace = path.join(armDir, 'workspace');

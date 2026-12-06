@@ -25,7 +25,7 @@ import {
   QwenArmUnavailableError,
   type QwenServerHandle,
 } from './qwenServerLifecycle';
-import { parseJsonValue } from '../util/jsonInput';
+import { isJsonObject, parseJsonValue } from '../util/jsonInput';
 import { describeError } from '../util/describeError';
 import { getLogger } from '../util/logger';
 
@@ -40,15 +40,22 @@ function append(file: string, text: string): void {
  * `num_ctx`, which is the total across slots.
  */
 function slotContextFromProps(props: unknown): number | undefined {
-  if (!props || typeof props !== 'object') return undefined;
-  const record = props as Record<string, unknown>;
-  const settings = record.default_generation_settings;
-  const nested =
-    settings && typeof settings === 'object'
-      ? (settings as Record<string, unknown>).n_ctx
-      : undefined;
-  const value = typeof nested === 'number' ? nested : record.n_ctx;
+  if (!isJsonObject(props)) return undefined;
+  const settings = props.default_generation_settings;
+  const nested = isJsonObject(settings) ? settings.n_ctx : undefined;
+  const value = typeof nested === 'number' ? nested : props.n_ctx;
   return typeof value === 'number' && value > 0 ? value : undefined;
+}
+
+/**
+ * The workspace this run bootstrapped for `arm`. Only the arms selected for
+ * the run get a directory, so a missing entry means an arm was asked to run
+ * without one — reported as such rather than passed on as `undefined`.
+ */
+function armWorkspace(context: PreflightContext, arm: BenchmarkArm): string {
+  const workspace = context.workspaces[arm];
+  if (!workspace) throw new Error(`forge-bench: no workspace was prepared for the ${arm} arm.`);
+  return workspace;
 }
 
 /**
@@ -103,7 +110,7 @@ function recordSkippedArm(
     status: 'SKIPPED',
     started_at: at,
     completed_at: at,
-    workspace: context.workspaces[arm],
+    workspace: armWorkspace(context, arm),
     runtime_file: runtimeFile,
     error: reason,
   };
@@ -142,7 +149,7 @@ async function runAgent(
       endpoint,
       model,
       problem,
-      createBenchmarkToolHost(context.workspaces[arm]),
+      createBenchmarkToolHost(armWorkspace(context, arm)),
       signal,
       callbacks,
       server?.requestModel,
@@ -152,7 +159,7 @@ async function runAgent(
       endpoint,
       model,
       problem,
-      createBenchmarkToolHost(context.workspaces[arm]),
+      createBenchmarkToolHost(armWorkspace(context, arm)),
       signal,
       callbacks,
       server?.requestModel,
@@ -164,7 +171,7 @@ async function runAgent(
     cliName,
     executable,
     problem,
-    context.workspaces[arm],
+    armWorkspace(context, arm),
     context.task.timeout_minutes * 60_000,
     signal,
     callbacks,
@@ -228,7 +235,7 @@ async function runArm(
     clearTimeout(timer);
   }
   try {
-    patch = await collectPatch(context.workspaces[arm], patchFile);
+    patch = await collectPatch(armWorkspace(context, arm), patchFile);
   } catch (error) {
     execution = {
       ...execution,
@@ -346,7 +353,7 @@ async function runArm(
     status,
     started_at: started.toISOString(),
     completed_at: completed.toISOString(),
-    workspace: context.workspaces[arm],
+    workspace: armWorkspace(context, arm),
     runtime_file: runtimeFile,
     patch_file: patchFile,
     usage_file: usageFile,
@@ -385,8 +392,9 @@ export async function executeBenchmark(context: PreflightContext): Promise<Bench
       });
       forgeEndpoint = forge.endpoint;
       process.stdout.write(`forge-bench: running qwen-forge\n`);
-      results.push(await runArm(context, 'qwen-forge', forge));
-      process.stdout.write(`forge-bench: qwen-forge ${results.at(-1)!.status}\n`);
+      const forgeResult = await runArm(context, 'qwen-forge', forge);
+      results.push(forgeResult);
+      process.stdout.write(`forge-bench: qwen-forge ${forgeResult.status}\n`);
       // Unload only when the standalone minimal server needs the GPU. Otherwise
       // eviction costs the chat node its port; without a minimal arm, release
       // our hold and leave the model resident. (see a0309a01)
@@ -440,8 +448,9 @@ export async function executeBenchmark(context: PreflightContext): Promise<Bench
       }
       if (minimal) {
         process.stdout.write('forge-bench: running qwen-minimal\n');
-        results.push(await runArm(context, 'qwen-minimal', minimal));
-        process.stdout.write(`forge-bench: qwen-minimal ${results.at(-1)!.status}\n`);
+        const minimalResult = await runArm(context, 'qwen-minimal', minimal);
+        results.push(minimalResult);
+        process.stdout.write(`forge-bench: qwen-minimal ${minimalResult.status}\n`);
       }
     }
   } finally {
@@ -462,8 +471,9 @@ export async function executeBenchmark(context: PreflightContext): Promise<Bench
   );
   for (const arm of nonQwenArms) {
     process.stdout.write(`forge-bench: running ${arm}\n`);
-    results.push(await runArm(context, arm));
-    process.stdout.write(`forge-bench: ${arm} ${results.at(-1)!.status}\n`);
+    const armResult = await runArm(context, arm);
+    results.push(armResult);
+    process.stdout.write(`forge-bench: ${arm} ${armResult.status}\n`);
   }
   return results;
 }

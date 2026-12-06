@@ -125,9 +125,11 @@ function serverLogs(dir: string): {
 
 export async function runBenchmarkPing(options: PingOptions): Promise<void> {
   const allowed = ['qwen-minimal', 'qwen-forge'] as const;
-  const invalid = options.arms.filter((arm) => !allowed.some((candidate) => candidate === arm));
+  const isQwenArm = (arm: BenchmarkArm): arm is (typeof allowed)[number] =>
+    allowed.some((candidate) => candidate === arm);
+  const invalid = options.arms.filter((arm) => !isQwenArm(arm));
   if (invalid.length) throw new Error(`bench:ping only permits Qwen arms: ${invalid.join(', ')}`);
-  const arms = options.arms as Array<(typeof allowed)[number]>;
+  const arms = options.arms.filter(isQwenArm);
   const runId = `ping-${new Date().toISOString().replace(/[:.]/gu, '-')}`;
   const runDir = path.resolve(options.outputRoot, runId);
   fs.mkdirSync(runDir, { recursive: true });
@@ -148,17 +150,16 @@ export async function runBenchmarkPing(options: PingOptions): Promise<void> {
       });
       forgeEndpoint = forge.endpoint;
       phases.forge = { endpoint: forge.endpoint, model: forge.facts.model, facts: forge.facts };
-      results.push(
-        await runArm(
-          'qwen-forge',
-          forge.endpoint,
-          forge.facts.model,
-          'forge',
-          forgeDir,
-          forge.requestModel,
-        ),
+      const forgePing = await runArm(
+        'qwen-forge',
+        forge.endpoint,
+        forge.facts.model,
+        'forge',
+        forgeDir,
+        forge.requestModel,
       );
-      process.stdout.write(`forge-bench: qwen-forge ${results.at(-1)!.status}\n`);
+      results.push(forgePing);
+      process.stdout.write(`forge-bench: qwen-forge ${forgePing.status}\n`);
       await unloadForgeQwen(forge, options.forgeConfigPath);
       forge = undefined;
     }
@@ -179,17 +180,16 @@ export async function runBenchmarkPing(options: PingOptions): Promise<void> {
         model: minimal.facts.model,
         facts: minimal.facts,
       };
-      results.push(
-        await runArm(
-          'qwen-minimal',
-          minimal.endpoint,
-          minimal.facts.model,
-          'minimal',
-          minimalDir,
-          minimal.requestModel,
-        ),
+      const minimalPing = await runArm(
+        'qwen-minimal',
+        minimal.endpoint,
+        minimal.facts.model,
+        'minimal',
+        minimalDir,
+        minimal.requestModel,
       );
-      process.stdout.write(`forge-bench: qwen-minimal ${results.at(-1)!.status}\n`);
+      results.push(minimalPing);
+      process.stdout.write(`forge-bench: qwen-minimal ${minimalPing.status}\n`);
     }
   } finally {
     if (minimal) await stopMinimalQwen(minimal);

@@ -3,7 +3,7 @@ import * as path from 'node:path';
 import type { BenchmarkTask } from './contracts';
 import type { SweTaskRecord } from './task';
 import { runProcess } from './process';
-import { parseJson } from '../util/jsonInput';
+import { isJsonObject, parseJson } from '../util/jsonInput';
 import { describeError } from '../util/describeError';
 import { getLogger } from '../util/logger';
 import { errorCode } from '../util/errorCode';
@@ -16,9 +16,9 @@ export interface EvaluatorResult {
 }
 
 function jsonValues(value: unknown): unknown[] {
-  if (!value || typeof value !== 'object') return [];
-  const record = value as Record<string, unknown>;
-  return [value, ...Object.values(record).flatMap(jsonValues)];
+  if (Array.isArray(value)) return [value, ...value.flatMap(jsonValues)];
+  if (!isJsonObject(value)) return [];
+  return [value, ...Object.values(value).flatMap(jsonValues)];
 }
 
 function findResolved(dir: string, stdout: string): boolean | undefined {
@@ -58,12 +58,8 @@ function findResolved(dir: string, stdout: string): boolean | undefined {
   };
   visit(dir);
   for (const value of candidates.flatMap(jsonValues)) {
-    if (
-      value &&
-      typeof value === 'object' &&
-      typeof (value as Record<string, unknown>).resolved === 'boolean'
-    ) {
-      return (value as Record<string, unknown>).resolved as boolean;
+    if (isJsonObject(value) && typeof value.resolved === 'boolean') {
+      return value.resolved;
     }
   }
   const resolved = /["']resolved["']\s*:\s*(true|false)/iu.exec(stdout);
