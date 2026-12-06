@@ -30,6 +30,19 @@ describe('shellEnvironment: how the call runs', () => {
     expect(Object.prototype.hasOwnProperty.call(env, 'FORGE_SHELL_TIMEOUT_MS')).toBe(false);
   });
 
+  it('drops the markers an outer Forge shell left in the inherited environment', () => {
+    const env = shellEnvironment({
+      env: { PATH: '/usr/bin', FORGE_SHELL_BACKGROUND: '1', FORGE_SHELL_TIMEOUT_MS: '5000' },
+      platform: 'linux',
+      gitBash: () => undefined,
+      conversationId: 'conv-1',
+      timeoutMs: 600_000,
+      background: false,
+    });
+    expect(Object.prototype.hasOwnProperty.call(env, 'FORGE_SHELL_BACKGROUND')).toBe(false);
+    expect(env['FORGE_SHELL_TIMEOUT_MS']).toBe('600000');
+  });
+
   it('keeps the conversation id and the git prompt switch unchanged', () => {
     const env = environmentFor({ timeoutMs: 120_000, background: false });
     expect(env['FORGE_CONVERSATION_ID']).toBe('conv-1');

@@ -32,11 +32,13 @@ A gate is **heavy** when it is the repo's full CI, a `check:changed` that runs t
 full CI, a vitest run of more than 20 test files, or anything you expect to take
 over a minute. Only before a heavy gate:
 
-1. Do not trust the lane named in your brief or in an old message: lanes finish
-   and new ones start while you work. Run `message_chat` `action: "list"` and steer
-   EVERY other chat it shows as `running` (a lane, a reviewer, any task). Skip
-   chats that are idle. `message_chat` `action: "steer"` to each, this text, with
-   the placeholder filled in from the paths `load_skill` printed:
+1. Run `message_chat` `action: "list"` and steer EVERY other chat it shows as
+   `running` (a lane, a reviewer, any task); skip chats it shows as idle. Then
+   also steer every chat your brief names (an "Other lane" section, a peer chat
+   id) that the list does not show at all: the list may not reach another window
+   (see below), so a missing chat is not a finished one. `message_chat`
+   `action: "steer"` to each, this text, with the placeholder filled in from the
+   paths `load_skill` printed:
 
    > Per the standing rules: STOP what you are doing NOW. I am about to run CI (or
    > a check that takes the CI lock). Reply "On hold" with message_chat first, then

@@ -148,9 +148,16 @@ export function shellEnvironment(input: {
   timeoutMs?: number | undefined;
   background?: boolean | undefined;
 }): NodeJS.ProcessEnv {
+  // An outer Forge shell's values must not leak into this call: a foreground wait
+  // that inherited FORGE_SHELL_BACKGROUND=1 would refuse to hold.
+  const {
+    FORGE_SHELL_TIMEOUT_MS: _timeout,
+    FORGE_SHELL_BACKGROUND: _background,
+    ...base
+  } = input.env ?? process.env;
   return {
     ...withPathEntry(
-      withPathEntry(input.env ?? process.env, input.ripgrepDir?.()),
+      withPathEntry(base, input.ripgrepDir?.()),
       input.platform === 'win32' ? input.gitBash() : undefined,
       'prepend',
     ),
