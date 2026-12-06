@@ -296,39 +296,20 @@ async function executeChainLoop(
   }
 }
 
-async function settleAfterChainRelease(
+async function maybeNotifyOutcome(
+  metadata: SendRequestMetadata | undefined,
+  convId: string,
+  outcome: ForgeRequestOutcome,
+): Promise<void> {
+  if (!metadata?.suppressWorkerWake) await notifyFinalOutcome(convId, outcome);
+}
+
+async function runFollowUpTellBatches(
   req: SendChainRequest,
   outcome: ForgeRequestOutcome,
-  pendingTellBatches: TellBatch[],
-  sendNowHeld: boolean,
+  tellBatches: readonly TellBatch[],
 ): Promise<ForgeRequestOutcome> {
-  const { deps, conv, metadata, send } = req;
-  // A cancelled chain (Stop, forge.sh stop, a remote Stop) keeps its jobs
-  // running and visible to `execution`; only their wake is cleared. An
-  // interrupted chain is not disarmed: its steering turn still wants the notice.
-  if (outcome.kind === 'cancelled') backgroundExecutionManager.disarmNotify(conv.id);
-  const undeliveredAfterRelease = deps.midTurnInbox.takeUndelivered(conv.id);
-  const tellBatches = [
-    ...(sendNowHeld || outcome.kind === 'cancelled' || outcome.kind === 'interrupted'
-      ? pendingTellBatches
-      : []),
-    ...groupTellBatches(undeliveredAfterRelease),
-  ];
-  if (tellBatches.length === 0) {
-    if (!metadata?.suppressWorkerWake) await notifyFinalOutcome(conv.id, outcome);
-    return outcome;
-  }
-  const stopped = outcome.kind === 'cancelled' || outcome.kind === 'interrupted';
-  if (stopped && !sendNowHeld && !runsAfterStop(outcome.kind, undeliveredAfterRelease)) {
-    const userText = inputTextOf(tellBatches);
-    if (userText) deps.post({ type: 'setInput', text: userText, conversationId: conv.id });
-    for (const tell of heldTellsOf(tellBatches)) deps.midTurnInbox.add(conv.id, tell);
-    if (!metadata?.suppressWorkerWake) await notifyFinalOutcome(conv.id, outcome);
-    return outcome;
-  }
-  // The chain has released here. A tell that arrived during evaluation or
-  // compaction becomes a new addressed send, so it cannot be stranded in the
-  // inbox after the original request has settled.
+  const { conv, metadata, send } = req;
   let followUpOutcome: ForgeRequestOutcome = outcome;
   try {
     for (const batch of tellBatches) {
@@ -348,18 +329,50 @@ async function settleAfterChainRelease(
       );
     }
   } catch (error) {
-    if (!metadata?.suppressWorkerWake) {
-      await notifyFinalOutcome(conv.id, {
-        kind: 'failed',
-        error: error instanceof Error ? error.message : String(error),
-      });
-    }
+    await maybeNotifyOutcome(metadata, conv.id, {
+      kind: 'failed',
+      error: error instanceof Error ? error.message : String(error),
+    });
     throw error;
   }
-  if (!metadata?.suppressWorkerWake) {
-    await notifyFinalOutcome(conv.id, followUpOutcome);
-  }
+  await maybeNotifyOutcome(metadata, conv.id, followUpOutcome);
   return followUpOutcome;
+}
+
+async function settleAfterChainRelease(
+  req: SendChainRequest,
+  outcome: ForgeRequestOutcome,
+  pendingTellBatches: TellBatch[],
+  sendNowHeld: boolean,
+): Promise<ForgeRequestOutcome> {
+  const { deps, conv, metadata } = req;
+  // A cancelled chain (Stop, forge.sh stop, a remote Stop) keeps its jobs
+  // running and visible to `execution`; only their wake is cleared. An
+  // interrupted chain is not disarmed: its steering turn still wants the notice.
+  if (outcome.kind === 'cancelled') backgroundExecutionManager.disarmNotify(conv.id);
+  const undeliveredAfterRelease = deps.midTurnInbox.takeUndelivered(conv.id);
+  const tellBatches = [
+    ...(sendNowHeld || outcome.kind === 'cancelled' || outcome.kind === 'interrupted'
+      ? pendingTellBatches
+      : []),
+    ...groupTellBatches(undeliveredAfterRelease),
+  ];
+  if (tellBatches.length === 0) {
+    await maybeNotifyOutcome(metadata, conv.id, outcome);
+    return outcome;
+  }
+  const stopped = outcome.kind === 'cancelled' || outcome.kind === 'interrupted';
+  if (stopped && !sendNowHeld && !runsAfterStop(outcome.kind, undeliveredAfterRelease)) {
+    const userText = inputTextOf(tellBatches);
+    if (userText) deps.post({ type: 'setInput', text: userText, conversationId: conv.id });
+    for (const tell of heldTellsOf(tellBatches)) deps.midTurnInbox.add(conv.id, tell);
+    await maybeNotifyOutcome(metadata, conv.id, outcome);
+    return outcome;
+  }
+  // The chain has released here. A tell that arrived during evaluation or
+  // compaction becomes a new addressed send, so it cannot be stranded in the
+  // inbox after the original request has settled.
+  return runFollowUpTellBatches(req, outcome, tellBatches);
 }
 
 export async function runSendChain(req: SendChainRequest): Promise<ForgeRequestOutcome> {
