@@ -223,14 +223,15 @@ export async function runToolCallingLoop(
         ? extractTextCalls(rawAssistant, toolDefinitions, forms, options, offeredToolNames)
         : null;
     const maxTokens = request.max_tokens;
+    const completionTokens = streamed.completionTokens;
     const earlyLengthStop =
       streamed.finishReason === 'length' &&
       typeof maxTokens === 'number' &&
-      streamed.completionTokens !== undefined &&
-      streamed.completionTokens < 0.9 * maxTokens;
+      completionTokens !== undefined &&
+      completionTokens < 0.9 * maxTokens;
     if (earlyLengthStop) {
       logger.info(
-        `finish_reason=length completion_tokens=${streamed.completionTokens} ` +
+        `finish_reason=length completion_tokens=${completionTokens} ` +
           `max_tokens=${maxTokens} early=true`,
       );
     }
@@ -301,7 +302,7 @@ export async function runToolCallingLoop(
       const stopNotice =
         streamed.finishReason === 'length'
           ? earlyReasoningStop
-            ? earlyServerLengthStopNotice(streamed.completionTokens!, maxTokens)
+            ? earlyServerLengthStopNotice(completionTokens, maxTokens)
             : OUTPUT_BUDGET_EXHAUSTED_NOTICE
           : REASONING_ONLY_STOP_NOTICE;
       options.messages.push({

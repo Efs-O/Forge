@@ -160,22 +160,27 @@ export function prepareToolResultContext(input: {
     // chase each new small result and move the watermark on every tool round.
     const includeShortResults = state.excerpts.size === 0;
     const candidates = input.messages
-      .map((message) => ({ message, text: textContent(message) }))
-      .filter(
-        (candidate): candidate is { message: ChatMessage; text: string } =>
-          candidate.message.role === 'tool' &&
-          candidate.message.tool_call_id !== undefined &&
-          candidate.text !== undefined &&
-          (candidate.text.length > PREFERRED_TOOL_RESULT_CHARS ||
-            (includeShortResults && candidate.text.length > MIN_TOOL_RESULT_EXCERPT_CHARS)),
-      )
+      .flatMap((message) => {
+        const text = textContent(message);
+        const id = message.tool_call_id;
+        if (
+          message.role !== 'tool' ||
+          typeof id !== 'string' ||
+          text === undefined ||
+          !(
+            text.length > PREFERRED_TOOL_RESULT_CHARS ||
+            (includeShortResults && text.length > MIN_TOOL_RESULT_EXCERPT_CHARS)
+          )
+        )
+          return [];
+        return [{ id, text }];
+      })
       .sort((a, b) => b.text.length - a.text.length);
 
     for (const candidate of candidates) {
       if (applied.used <= target) break;
-      const id = candidate.message.tool_call_id!;
-      if (state.excerpts.has(id)) continue;
-      state.excerpts.set(id, PREFERRED_TOOL_RESULT_CHARS);
+      if (state.excerpts.has(candidate.id)) continue;
+      state.excerpts.set(candidate.id, PREFERRED_TOOL_RESULT_CHARS);
       trimAdvanced = true;
       applied = applyTrimState(input.messages, state, (messages) => estimate(messages).used);
     }
