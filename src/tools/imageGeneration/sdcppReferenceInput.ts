@@ -215,6 +215,96 @@ async function readImageDimensions(
   return { width: stream.width, height: stream.height };
 }
 
+async function readValidatedReferenceBytes(filePath: string, backend: string): Promise<Buffer> {
+  const unreadable = (): Error =>
+    new Error(
+      `generate_image: ${backend}: reference image "${filePath}" could not be read. Check the path ` +
+        'exists; a path outside the workspace is allowed, a path that does not exist is not.',
+    );
+  // stat first: a directory must be named as one, and an oversized file
+  // refused before all of it is read into memory.
+  let stat: Awaited<ReturnType<typeof fs.stat>>;
+  try {
+    stat = await fs.stat(filePath);
+  } catch {
+    throw unreadable();
+  }
+  if (stat.isDirectory()) {
+    throw new Error(
+      `generate_image: ${backend}: reference image "${filePath}" is a directory. Pass the path ` +
+        'of one picture file inside it.',
+    );
+  }
+  const size = Number(stat.size);
+  if (size > MAX_REFERENCE_INPUT_BYTES) {
+    throw new Error(
+      `generate_image: ${backend}: reference image "${path.basename(filePath)}" is ` +
+        `${(size / 1024 / 1024).toFixed(1)} MB, over the ` +
+        `${(MAX_REFERENCE_INPUT_BYTES / 1024 / 1024).toFixed(0)} MB limit. Send a smaller picture.`,
+    );
+  }
+  let bytes: Buffer;
+  try {
+    bytes = await fs.readFile(filePath);
+  } catch {
+    throw unreadable();
+  }
+  if (!mimeFromHeader(bytes)) {
+    throw refusal(
+      backend,
+      'generate_image',
+      `"${path.basename(filePath)}" is not a PNG, JPEG, GIF, BMP or WEBP file by its header.`,
+    );
+  }
+  return bytes;
+}
+
+async function decodeReferenceToPng(
+  filePath: string,
+  outputPath: string,
+  scale: ReturnType<typeof computeReferenceScale>,
+  backend: string,
+  options: PrepareReferencesOptions,
+): Promise<Buffer> {
+  const run = options.run ?? defaultRunFfmpeg;
+  const argv = referenceArgv(filePath, scale, outputPath);
+  options.onSpawn?.([tools(options).ffmpeg, ...argv]);
+  let result: { code: number; stdout: string; stderr: string };
+  try {
+    result = await run(tools(options).ffmpeg, argv, {
+      timeoutMs: REFERENCE_DECODE_TIMEOUT_MS,
+      ...(options.signal ? { signal: options.signal } : {}),
+    });
+  } catch (error) {
+    if (error instanceof ExecCommandError && error.kind === 'missing_executable') {
+      throw new FfmpegMissingError(`ffmpeg could not be executed at ${tools(options).ffmpeg}.`);
+    }
+    throw error;
+  }
+  if (result.code !== 0) {
+    throw refusal(
+      backend,
+      'ffmpeg',
+      `It failed to decode ${path.basename(filePath)} (exit ${result.code}). ` +
+        (result.stderr.trim() ? `It said: ${result.stderr.trim().slice(-300)}` : ''),
+    );
+  }
+  let encoded: Buffer;
+  try {
+    encoded = await fs.readFile(outputPath);
+  } catch {
+    throw refusal(
+      backend,
+      'ffmpeg',
+      `It reported success but wrote no image for ${path.basename(filePath)}.`,
+    );
+  }
+  if (encoded.byteLength === 0) {
+    throw refusal(backend, 'ffmpeg', `It decoded ${path.basename(filePath)} to an empty image.`);
+  }
+  return encoded;
+}
+
 /** Reads, validates, and downscales references in order before GPU work, returning base64 input or refusing invalid paths, sizes, and formats. */
 export async function prepareReferences(
   filePaths: readonly string[],
@@ -225,93 +315,12 @@ export async function prepareReferences(
   let scratch: string | undefined;
   try {
     for (const [index, filePath] of filePaths.entries()) {
-      const unreadable = (): Error =>
-        new Error(
-          `generate_image: ${backend}: reference image "${filePath}" could not be read. Check the path ` +
-            'exists; a path outside the workspace is allowed, a path that does not exist is not.',
-        );
-      // stat first: a directory must be named as one, and an oversized file
-      // refused before all of it is read into memory.
-      let stat: Awaited<ReturnType<typeof fs.stat>>;
-      try {
-        stat = await fs.stat(filePath);
-      } catch {
-        throw unreadable();
-      }
-      if (stat.isDirectory()) {
-        throw new Error(
-          `generate_image: ${backend}: reference image "${filePath}" is a directory. Pass the path ` +
-            'of one picture file inside it.',
-        );
-      }
-      const size = Number(stat.size);
-      if (size > MAX_REFERENCE_INPUT_BYTES) {
-        throw new Error(
-          `generate_image: ${backend}: reference image "${path.basename(filePath)}" is ` +
-            `${(size / 1024 / 1024).toFixed(1)} MB, over the ` +
-            `${(MAX_REFERENCE_INPUT_BYTES / 1024 / 1024).toFixed(0)} MB limit. Send a smaller picture.`,
-        );
-      }
-      let bytes: Buffer;
-      try {
-        bytes = await fs.readFile(filePath);
-      } catch {
-        throw unreadable();
-      }
-      const mime = mimeFromHeader(bytes);
-      if (!mime) {
-        throw refusal(
-          backend,
-          'generate_image',
-          `"${path.basename(filePath)}" is not a PNG, JPEG, GIF, BMP or WEBP file by its header.`,
-        );
-      }
-
+      const bytes = await readValidatedReferenceBytes(filePath, backend);
       const source = await readImageDimensions(options.tools, filePath, backend, options);
       const scale = computeReferenceScale(source.width, source.height, options.maxEdgePx);
-      const run = options.run ?? defaultRunFfmpeg;
       scratch ??= await fs.mkdtemp(path.join(os.tmpdir(), 'forge-reference-'));
       const outputPath = path.join(scratch, `reference-${index}.png`);
-      const argv = referenceArgv(filePath, scale, outputPath);
-      options.onSpawn?.([tools(options).ffmpeg, ...argv]);
-
-      let result: { code: number; stdout: string; stderr: string };
-      try {
-        result = await run(tools(options).ffmpeg, argv, {
-          timeoutMs: REFERENCE_DECODE_TIMEOUT_MS,
-          ...(options.signal ? { signal: options.signal } : {}),
-        });
-      } catch (error) {
-        if (error instanceof ExecCommandError && error.kind === 'missing_executable') {
-          throw new FfmpegMissingError(`ffmpeg could not be executed at ${tools(options).ffmpeg}.`);
-        }
-        throw error;
-      }
-      if (result.code !== 0) {
-        throw refusal(
-          backend,
-          'ffmpeg',
-          `It failed to decode ${path.basename(filePath)} (exit ${result.code}). ` +
-            (result.stderr.trim() ? `It said: ${result.stderr.trim().slice(-300)}` : ''),
-        );
-      }
-      let encoded: Buffer;
-      try {
-        encoded = await fs.readFile(outputPath);
-      } catch {
-        throw refusal(
-          backend,
-          'ffmpeg',
-          `It reported success but wrote no image for ${path.basename(filePath)}.`,
-        );
-      }
-      if (encoded.byteLength === 0) {
-        throw refusal(
-          backend,
-          'ffmpeg',
-          `It decoded ${path.basename(filePath)} to an empty image.`,
-        );
-      }
+      const encoded = await decodeReferenceToPng(filePath, outputPath, scale, backend, options);
       const outMime = mimeFromHeader(encoded) ?? 'image/png';
       const target = scale ?? source;
       prepared.push({

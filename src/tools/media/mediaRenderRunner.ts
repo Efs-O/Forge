@@ -199,6 +199,85 @@ async function reportChainFailure(
   }
 }
 
+async function waitCurrentStage(
+  current: MediaRenderStart,
+  currentReq: MediaRenderRequest,
+  deps: MediaRenderDeps,
+  background: BackgroundSeam,
+  log: (line: string) => void,
+): Promise<boolean> {
+  try {
+    const completion = await background.waitFinished(current.executionId);
+    if (currentReq.next) return true;
+    try {
+      await currentReq.onFinished?.(completion);
+    } catch (error) {
+      log(
+        `[media] Completed output delivery failed for run ${currentReq.runId}: ` +
+          `${error instanceof Error ? error.message : String(error)}. The files remain in the run folder.`,
+      );
+    }
+    return false;
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    log(
+      `[media] Could not wait for execution ${current.executionId}: ` +
+        `${message}. The lease is released now rather than left to staleness.`,
+    );
+    await reportChainFailure(
+      currentReq,
+      `its running stage could not be waited on (${message}), so the render is over`,
+      deps,
+      log,
+    );
+    return false;
+  }
+}
+
+async function resolveNextStageRequest(
+  currentReq: MediaRenderRequest,
+  deps: MediaRenderDeps,
+  log: (line: string) => void,
+): Promise<MediaRenderRequest | undefined> {
+  let nextReq: MediaRenderRequest | undefined;
+  try {
+    nextReq = await currentReq.next?.();
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    log(`[media] The next stage of run ${currentReq.runId} was not started: ` + message);
+    await reportChainFailure(
+      currentReq,
+      `it was not started (${message}), so nothing was rendered`,
+      deps,
+      log,
+    );
+    return undefined;
+  }
+  if (!nextReq) {
+    await reportChainFailure(
+      currentReq,
+      'the next stage was not scheduled, so nothing more was rendered',
+      deps,
+      log,
+    );
+    return undefined;
+  }
+  // The stage that just ended wrote its own `manifest.json`. Rename it
+  // aside as `analysis-manifest.json` (kept: it is the analysis record) so
+  // the final notice can only read the render's own manifest, and a render
+  // that died without one is reported as "ended without a manifest".
+  if (!(await archiveAnalysisManifest(currentReq.runDir, log))) {
+    await reportChainFailure(
+      currentReq,
+      'the finished stage’s manifest could not be moved aside, so the render stage was not started',
+      deps,
+      log,
+    );
+    return undefined;
+  }
+  return nextReq;
+}
+
 /** Waits for every stage before releasing the lease; turn cancellation silences notices but does not stop a background job or free its VRAM early. */
 async function runStages(
   first: MediaRenderStart,
@@ -213,33 +292,8 @@ async function runStages(
   let stage = 1;
   try {
     for (;;) {
-      try {
-        const completion = await background.waitFinished(current.executionId);
-        if (!currentReq.next) {
-          try {
-            await currentReq.onFinished?.(completion);
-          } catch (error) {
-            log(
-              `[media] Completed output delivery failed for run ${currentReq.runId}: ` +
-                `${error instanceof Error ? error.message : String(error)}. The files remain in the run folder.`,
-            );
-          }
-          break;
-        }
-      } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
-        log(
-          `[media] Could not wait for execution ${current.executionId}: ` +
-            `${message}. The lease is released now rather than left to staleness.`,
-        );
-        await reportChainFailure(
-          currentReq,
-          `its running stage could not be waited on (${message}), so the render is over`,
-          deps,
-          log,
-        );
-        break;
-      }
+      const hasNext = await waitCurrentStage(current, currentReq, deps, background, log);
+      if (!hasNext) break;
       if (firstReq.abortSignal?.aborted) {
         log(
           `[media] Run ${currentReq.runId} was stopped after stage ${stage}: the turn was ` +
@@ -247,42 +301,8 @@ async function runStages(
         );
         break;
       }
-      let nextReq: MediaRenderRequest | undefined;
-      try {
-        nextReq = await currentReq.next();
-      } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
-        log(`[media] The next stage of run ${currentReq.runId} was not started: ` + message);
-        await reportChainFailure(
-          currentReq,
-          `it was not started (${message}), so nothing was rendered`,
-          deps,
-          log,
-        );
-        break;
-      }
-      if (!nextReq) {
-        await reportChainFailure(
-          currentReq,
-          'the next stage was not scheduled, so nothing more was rendered',
-          deps,
-          log,
-        );
-        break;
-      }
-      // The stage that just ended wrote its own `manifest.json`. Rename it
-      // aside as `analysis-manifest.json` (kept: it is the analysis record) so
-      // the final notice can only read the render's own manifest, and a render
-      // that died without one is reported as "ended without a manifest".
-      if (!(await archiveAnalysisManifest(currentReq.runDir, log))) {
-        await reportChainFailure(
-          currentReq,
-          'the finished stage’s manifest could not be moved aside, so the render stage was not started',
-          deps,
-          log,
-        );
-        break;
-      }
+      const nextReq = await resolveNextStageRequest(currentReq, deps, log);
+      if (!nextReq) break;
       try {
         current = await spawnStage(nextReq, lease, deps, background, log);
       } catch (error) {

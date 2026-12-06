@@ -1227,29 +1227,6 @@
       "count": 2
     }
   },
-  "src/tools/imageGeneration/sdcppJobPoll.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/tools/imageGeneration/sdcppReferenceInput.ts": {
-    "complexity": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/tools/imageGeneration/upscaleRunner.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/tools/imageSearch/imageSearchTool.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "src/tools/imageTool.ts": {
     "complexity": {
       "count": 2
@@ -1259,14 +1236,6 @@
     }
   },
   "src/tools/listAgentTargetsTool.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/tools/media/mediaRenderRunner.ts": {
-    "max-depth": {
-      "count": 1
-    },
     "max-lines-per-function": {
       "count": 1
     }
@@ -1301,31 +1270,12 @@
       "count": 1
     }
   },
-  "src/tools/remoteMedia/remoteMediaInputs.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "src/tools/remoteMedia/remoteMediaTools.ts": {
-    "complexity": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "src/tools/renderHtml/shaderCheck.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 2
     }
   },
   "src/tools/renderHtmlToImageTool.ts": {
-    "complexity": {
-      "count": 1
-    },
     "max-lines-per-function": {
       "count": 1
     }

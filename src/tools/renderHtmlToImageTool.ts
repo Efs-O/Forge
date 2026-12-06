@@ -226,11 +226,21 @@ async function dispatch(
   return runRender(deps, args, context);
 }
 
-async function runRender(
+interface RenderInputPlan {
+  html: string;
+  width: number;
+  height: number;
+  fullPage: boolean;
+  outputPosixDir: string;
+  wanted: string;
+  base: string;
+}
+
+async function prepareRenderInput(
   deps: RenderHtmlDeps,
   args: Record<string, unknown>,
   context: ToolHandlerContext | undefined,
-): Promise<string> {
+): Promise<RenderInputPlan> {
   const rawHtml = args['html'];
   const rawPath = args['path'];
   const hasHtml = typeof rawHtml === 'string' && rawHtml.trim() !== '';
@@ -245,7 +255,6 @@ async function runRender(
   if (!hasHtml && !hasPath) {
     throw new Error('render_html_to_image: one of html or path is required.');
   }
-
   const width = readViewportPx(args['width'], 1024, 'width');
   const height = readViewportPx(args['height'], 1024, 'height');
   const fullPage = args['full_page'] === true;
@@ -281,10 +290,35 @@ async function runRender(
   const outputPosixDir = outputDir.replace(/\\/g, '/');
   const target = path.posix.join(outputPosixDir, `${base}.png`);
   const wanted = await resolveRealWorkspacePath(target, undefined, { allowMissing: true });
+  return { html, width, height, fullPage, outputPosixDir, wanted, base };
+}
+
+function formatRenderResult(
+  outputPosixDir: string,
+  absolute: string,
+  png: Buffer,
+  reached: Awaited<ReturnType<RenderHtmlDeps['notifications']['deliverFile']>>,
+): string {
+  const dims = pngDimensions(png);
+  // The claimed name, which may carry a `-2` suffix, so not `target`.
+  const workspacePath = path.posix.join(outputPosixDir, path.basename(absolute));
+  const head = `${RENDERED_IMAGE_PREFIX}${workspacePath} (PNG, ${png.length.toLocaleString()} bytes) at ${dims.width}x${dims.height}.`;
+  if (reached.kind === 'refused') return `${head}\n${reached.reason}`;
+  return reached.chats > 0
+    ? `${head} Queued for ${reached.chats} remote chat(s).`
+    : `${head} No remote chat is watching this turn, so the PNG is only saved in the workspace; send_file cannot send it either. You have not seen it: view_image shows it to you, and for scripts or animation, mode "preview" with frames shows it running.`;
+}
+
+async function runRender(
+  deps: RenderHtmlDeps,
+  args: Record<string, unknown>,
+  context: ToolHandlerContext | undefined,
+): Promise<string> {
+  const plan = await prepareRenderInput(deps, args, context);
   // The output directory may not exist yet, and the reservation file below has
   // to live inside it, so create it first. Resolution came first: mkdir on the
   // lexical path would run ahead of the symlink/junction check.
-  await fs.mkdir(path.dirname(wanted), { recursive: true });
+  await fs.mkdir(path.dirname(plan.wanted), { recursive: true });
   // Claim the name BEFORE rendering. The stamp has one-second granularity, and
   // `deliverFile` reads the path asynchronously from inside the queued task, so
   // a second render that lands on the same name while the first upload is still
@@ -292,7 +326,7 @@ async function runRender(
   // file, so it holds against other extension hosts and other processes, not
   // just this one; a taken name moves to `-2`, `-3`, … (Codex review MUST-FIX,
   // A taken name moves to the next suffix.
-  const absolute = await claimUniquePath(wanted, base);
+  const absolute = await claimUniquePath(plan.wanted, plan.base);
   try {
     // Everything from here to the delivery is under one `finally`, so no exit —
     // a throwing `beforeMutate`, a render error, a rejected write, an abort —
@@ -305,17 +339,17 @@ async function runRender(
 
     const png = await renderPng(
       {
-        html,
-        width,
-        height,
-        fullPage,
+        html: plan.html,
+        width: plan.width,
+        height: plan.height,
+        fullPage: plan.fullPage,
         channel: deps.getConfig?.().browser?.channel ?? DEFAULT_BROWSER_CHANNEL,
         timeoutMs: deps.renderTimeoutMs ?? RENDER_TIMEOUT_MS,
-        ...(fullPage ? { maxHeightPx: MAX_FULL_PAGE_HEIGHT_PX } : {}),
+        ...(plan.fullPage ? { maxHeightPx: MAX_FULL_PAGE_HEIGHT_PX } : {}),
       },
       context?.abortSignal,
     );
-    checkPng(png, fullPage);
+    checkPng(png, plan.fullPage);
 
     // An abort during the render must be seen before the write: the turn is over,
     // and queuing a delivery the user already cancelled is the defect (review
@@ -343,14 +377,7 @@ async function runRender(
       imagePath: absolute,
     });
 
-    const dims = pngDimensions(png);
-    // The claimed name, which may carry a `-2` suffix, so not `target`.
-    const workspacePath = path.posix.join(outputPosixDir, path.basename(absolute));
-    const head = `${RENDERED_IMAGE_PREFIX}${workspacePath} (PNG, ${png.length.toLocaleString()} bytes) at ${dims.width}x${dims.height}.`;
-    if (reached.kind === 'refused') return `${head}\n${reached.reason}`;
-    return reached.chats > 0
-      ? `${head} Queued for ${reached.chats} remote chat(s).`
-      : `${head} No remote chat is watching this turn, so the PNG is only saved in the workspace; send_file cannot send it either. You have not seen it: view_image shows it to you, and for scripts or animation, mode "preview" with frames shows it running.`;
+    return formatRenderResult(plan.outputPosixDir, absolute, png, reached);
   } finally {
     // The file now exists, so the reservation has done its job; on a failure it
     // is freed so the next call gets the base name. Never throws.

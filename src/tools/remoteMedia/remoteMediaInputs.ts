@@ -106,6 +106,31 @@ async function prepareInput(
   };
 }
 
+function collectDirectionValues(direction: 'input' | 'input-list', value: unknown): string[] {
+  if (direction === 'input-list') {
+    return Array.isArray(value)
+      ? value.filter((item): item is string => typeof item === 'string')
+      : [];
+  }
+  return typeof value === 'string' ? [value] : [];
+}
+
+function assertEncodedBodyBudget(
+  name: RemoteMediaTool,
+  inputs: readonly PreparedInput[],
+  maxBodyBytes: number,
+): void {
+  const budget = maxBodyBytes - BODY_HEADER_BUDGET_BYTES;
+  const encodedBytes = inputs.reduce((total, input) => total + Math.ceil(input.bytes / 3) * 4, 0);
+  if (encodedBytes <= budget) return;
+  const names = inputs.map((input) => `"${input.sourcePath}" (${mb(input.bytes)} MB)`).join(', ');
+  throw new Error(
+    `${name}: the desktop accepts a request body up to ${mb(maxBodyBytes)} MB, and ` +
+      `${inputs.length === 1 ? 'this input is' : `${inputs.length} inputs are`} ${mb(encodedBytes)} MB once encoded: ${names}. ` +
+      'Nothing was sent: shrink the input, or send it to the desktop another way.',
+  );
+}
+
 /**
  * Read every file argument out of this workspace and get it ready to send, or
  * refuse. Everything here happens before the request is made: a refusal the
@@ -133,14 +158,7 @@ export async function prepareJobInputs(
       askedPath = value;
       continue;
     }
-    const values =
-      direction === 'input-list'
-        ? Array.isArray(value)
-          ? value.filter((item): item is string => typeof item === 'string')
-          : []
-        : typeof value === 'string'
-          ? [value]
-          : [];
+    const values = collectDirectionValues(direction, value);
     const uploaded: string[] = [];
     for (const item of values) {
       const prepared = await prepareInput(name, arg, item, root, usedUploadNames);
@@ -172,17 +190,7 @@ export async function prepareJobInputs(
     }
   }
 
-  const budget = maxBodyBytes - BODY_HEADER_BUDGET_BYTES;
-  const encodedBytes = inputs.reduce((total, input) => total + Math.ceil(input.bytes / 3) * 4, 0);
-  if (encodedBytes > budget) {
-    const names = inputs.map((input) => `"${input.sourcePath}" (${mb(input.bytes)} MB)`).join(', ');
-    throw new Error(
-      `${name}: the desktop accepts a request body up to ${mb(maxBodyBytes)} MB, and ` +
-        `${inputs.length === 1 ? 'this input is' : `${inputs.length} inputs are`} ${mb(encodedBytes)} MB once encoded: ${names}. ` +
-        'Nothing was sent: shrink the input, or send it to the desktop another way.',
-    );
-  }
-
+  assertEncodedBodyBudget(name, inputs, maxBodyBytes);
   return {
     sent,
     inputs,

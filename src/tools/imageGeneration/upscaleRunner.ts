@@ -48,6 +48,16 @@ export type UpscaleRun = (spec: UpscaleSpawnSpec) => Promise<UpscaleRunResult>;
 /** Bound on retained stderr. sd-cli prints per-tile diagnostics on some builds. */
 const STDERR_BUDGET_CHARS = 4_000;
 
+function collectUpscaleOutput(stderrCap: RollingOutputCap, stdoutCap: RollingOutputCap): string {
+  const err = stderrCap.text().trim();
+  const out = stdoutCap.text().trim();
+  // sd-cli writes its progress to stdout and its errors to stderr. Lead with
+  // stderr, and keep the tail: the failing tile or the missing model is last.
+  if (err) return err.length > 1_200 ? `…${err.slice(-1_200)}` : err;
+  if (out) return out.length > 1_200 ? `…${out.slice(-1_200)}` : out;
+  return '';
+}
+
 /** Spawns one pass without a shell, from the binary directory, with CUDA pinned through the environment. */
 export function runUpscale(spec: UpscaleSpawnSpec): Promise<UpscaleRunResult> {
   return new Promise((resolve) => {
@@ -98,15 +108,6 @@ export function runUpscale(spec: UpscaleSpawnSpec): Promise<UpscaleRunResult> {
       spec.signal?.removeEventListener('abort', onAbort);
       resolve(result);
     };
-    const collected = (): string => {
-      const err = stderrCap.text().trim();
-      const out = stdoutCap.text().trim();
-      // sd-cli writes its progress to stdout and its errors to stderr. Lead with
-      // stderr, and keep the tail: the failing tile or the missing model is last.
-      if (err) return err.length > 1_200 ? `…${err.slice(-1_200)}` : err;
-      if (out) return out.length > 1_200 ? `…${out.slice(-1_200)}` : out;
-      return '';
-    };
     /** Kill this exact PID's tree, then wait for the exit event before resolving. */
     function terminate(kind: UpscaleFailureKind): void {
       if (killRequested || settled) return;
@@ -119,7 +120,7 @@ export function runUpscale(spec: UpscaleSpawnSpec): Promise<UpscaleRunResult> {
             ok: false,
             kind,
             exitCode: child.exitCode,
-            stderr: collected(),
+            stderr: collectUpscaleOutput(stderrCap, stdoutCap),
             ...(child.pid ? { pid: child.pid } : {}),
             processGone: true,
           });
@@ -150,7 +151,7 @@ export function runUpscale(spec: UpscaleSpawnSpec): Promise<UpscaleRunResult> {
           ok: false,
           kind: killRequested,
           exitCode: code,
-          stderr: collected(),
+          stderr: collectUpscaleOutput(stderrCap, stdoutCap),
           ...(child.pid ? { pid: child.pid } : {}),
           processGone: true,
         });
@@ -160,7 +161,7 @@ export function runUpscale(spec: UpscaleSpawnSpec): Promise<UpscaleRunResult> {
         ok: code === 0,
         ...(code === 0 ? {} : { kind: 'exit' as const }),
         exitCode: code,
-        stderr: collected(),
+        stderr: collectUpscaleOutput(stderrCap, stdoutCap),
         ...(child.pid ? { pid: child.pid } : {}),
         processGone: true,
       });

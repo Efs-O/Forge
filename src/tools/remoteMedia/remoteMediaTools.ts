@@ -212,6 +212,112 @@ function laptopPath(root: string, absolute: string): string {
   return path.relative(root, absolute).split(path.sep).join('/');
 }
 
+async function buildRemoteMediaRequest(
+  name: RemoteMediaTool,
+  sent: Record<string, unknown>,
+  inputs: Awaited<ReturnType<typeof prepareJobInputs>>['inputs'],
+): Promise<RemoteMediaJobRequest> {
+  return {
+    tool: name,
+    args: sent,
+    client: 'forge-laptop',
+    ...(inputs.length
+      ? {
+          inputs: await Promise.all(
+            inputs.map(async (input): Promise<RemoteMediaInput> => {
+              const bytes = await fs.readFile(input.sourcePath);
+              return { arg: input.arg, name: input.name, base64: bytes.toString('base64') };
+            }),
+          ),
+        }
+      : {}),
+  };
+}
+
+interface DownloadRemoteFilesSpec {
+  fetchImpl: typeof fetch;
+  origin: string;
+  id: string;
+  name: RemoteMediaTool;
+  files: ReadonlyArray<{ name: string }>;
+  root: string;
+  askedPath: string | undefined;
+  inputPath: string | undefined;
+  laptopNames: Record<string, string>;
+  context: ToolHandlerContext | undefined;
+}
+
+async function downloadRemoteMediaFiles(
+  spec: DownloadRemoteFilesSpec,
+): Promise<{ saved: string[]; earlyReply?: string }> {
+  const { fetchImpl, origin, id, name, files, root, askedPath, inputPath, laptopNames, context } =
+    spec;
+  const signal = context?.abortSignal;
+  const saved: string[] = [];
+  for (const file of files) {
+    const relative = destinationFor(name, file.name, askedPath, inputPath);
+    const absolute = path.resolve(root, relative);
+    if (!isInside(root, absolute)) {
+      throw new Error(
+        `${name}: the desktop named "${file.name}", which would leave this workspace. Nothing was written.`,
+      );
+    }
+    context?.beforeMutate([absolute]);
+    try {
+      await downloadFile(fetchImpl, origin, id, file.name, absolute, {
+        ...(signal ? { signal } : {}),
+      });
+    } catch (error) {
+      if (signal?.aborted) {
+        await cancelJob(fetchImpl, origin, id);
+        return { saved, earlyReply: `${name}: cancelled while saving ${file.name}.` };
+      }
+      return { saved, earlyReply: surface(error) };
+    }
+    const here = laptopPath(root, absolute);
+    saved.push(here);
+    laptopNames[file.name] = here;
+  }
+  return { saved };
+}
+
+async function submitAndPollRemoteJob(
+  deps: RemoteMediaToolDeps,
+  fetchImpl: typeof fetch,
+  origin: string,
+  name: RemoteMediaTool,
+  request: RemoteMediaJobRequest,
+  signal: AbortSignal | undefined,
+): Promise<{ id: string; status: Awaited<ReturnType<typeof pollJob>> } | { earlyReply: string }> {
+  let id: string;
+  try {
+    id = await submitJob(fetchImpl, origin, request, { ...(signal ? { signal } : {}) });
+  } catch (error) {
+    return { earlyReply: surface(error) };
+  }
+  try {
+    const status = await pollJob({
+      fetchImpl,
+      origin,
+      id,
+      ...(signal ? { signal } : {}),
+      ...(deps.poll ? { poll: deps.poll } : {}),
+      ...(deps.now ? { now: deps.now } : {}),
+      onProgress: (progress) => log.info(`[RemoteMedia] ${name} ${id}: ${progress}`),
+    });
+    if (status.state === 'failed') {
+      return { earlyReply: status.error ?? `${name}: the desktop stopped without saying why.` };
+    }
+    return { id, status };
+  } catch (error) {
+    if (signal?.aborted) {
+      await cancelJob(fetchImpl, origin, id);
+      return { earlyReply: `${name}: cancelled. The desktop was asked to stop.` };
+    }
+    return { earlyReply: surface(error) };
+  }
+}
+
 async function runRemoteMediaJob(
   deps: RemoteMediaToolDeps,
   fetchImpl: typeof fetch,
@@ -245,51 +351,17 @@ async function runRemoteMediaJob(
     root,
     caps.max_body_bytes,
   );
-
-  const request: RemoteMediaJobRequest = {
-    tool: name,
-    args: sent,
-    client: 'forge-laptop',
-    ...(inputs.length
-      ? {
-          inputs: await Promise.all(
-            inputs.map(async (input): Promise<RemoteMediaInput> => {
-              const bytes = await fs.readFile(input.sourcePath);
-              return { arg: input.arg, name: input.name, base64: bytes.toString('base64') };
-            }),
-          ),
-        }
-      : {}),
-  };
-
-  const signal = context?.abortSignal;
-  let id: string;
-  try {
-    id = await submitJob(fetchImpl, origin, request, { ...(signal ? { signal } : {}) });
-  } catch (error) {
-    return surface(error);
-  }
-  let status: Awaited<ReturnType<typeof pollJob>>;
-  try {
-    status = await pollJob({
-      fetchImpl,
-      origin,
-      id,
-      ...(signal ? { signal } : {}),
-      ...(deps.poll ? { poll: deps.poll } : {}),
-      ...(deps.now ? { now: deps.now } : {}),
-      onProgress: (progress) => log.info(`[RemoteMedia] ${name} ${id}: ${progress}`),
-    });
-  } catch (error) {
-    if (signal?.aborted) {
-      await cancelJob(fetchImpl, origin, id);
-      return `${name}: cancelled. The desktop was asked to stop.`;
-    }
-    return surface(error);
-  }
-  if (status.state === 'failed') {
-    return status.error ?? `${name}: the desktop stopped without saying why.`;
-  }
+  const request = await buildRemoteMediaRequest(name, sent, inputs);
+  const polled = await submitAndPollRemoteJob(
+    deps,
+    fetchImpl,
+    origin,
+    name,
+    request,
+    context?.abortSignal,
+  );
+  if ('earlyReply' in polled) return polled.earlyReply;
+  const { id, status } = polled;
 
   const files = status.files ?? [];
   // The names the desktop uses for this job's files, mapped to where they are
@@ -304,36 +376,24 @@ async function runRemoteMediaJob(
       laptopNames,
     );
   }
-  const saved: string[] = [];
-  for (const file of files) {
-    const relative = destinationFor(name, file.name, askedPath, inputPath);
-    const absolute = path.resolve(root, relative);
-    if (!isInside(root, absolute)) {
-      throw new Error(
-        `${name}: the desktop named "${file.name}", which would leave this workspace. Nothing was written.`,
-      );
-    }
-    context?.beforeMutate([absolute]);
-    try {
-      await downloadFile(fetchImpl, origin, id, file.name, absolute, {
-        ...(signal ? { signal } : {}),
-      });
-    } catch (error) {
-      if (signal?.aborted) {
-        await cancelJob(fetchImpl, origin, id);
-        return `${name}: cancelled while saving ${file.name}.`;
-      }
-      return surface(error);
-    }
-    const here = laptopPath(root, absolute);
-    saved.push(here);
-    laptopNames[file.name] = here;
-  }
+  const downloaded = await downloadRemoteMediaFiles({
+    fetchImpl,
+    origin,
+    id,
+    name,
+    files,
+    root,
+    askedPath,
+    inputPath,
+    laptopNames,
+    context,
+  });
+  if (downloaded.earlyReply !== undefined) return downloaded.earlyReply;
   const text = namesToLaptopPaths(
     status.result ?? `${name}: rendered on the desktop.`,
     laptopNames,
   );
-  return `${text}\nSaved on this laptop: ${saved.join(', ')}`;
+  return `${text}\nSaved on this laptop: ${downloaded.saved.join(', ')}`;
 }
 
 /** What the model gets back for a desktop that refused or did not answer: the

@@ -72,6 +72,80 @@ const SUCCESS = 'completed';
  */
 const JOB_POLL_INTERVAL_MS = 3_000;
 
+async function pollSdcppJobStatus(
+  request: SdcppImageJobRequest,
+  endpoint: string,
+  fetchImpl: SdcppFetch,
+  signal: AbortSignal,
+  pollPath: string,
+  jobId: string,
+  onStatus: (status: JobStatus) => void,
+): Promise<void> {
+  const { backend, server } = request;
+  const pollIntervalMs = request.pollIntervalMs ?? JOB_POLL_INTERVAL_MS;
+  for (;;) {
+    await abortableSleep(pollIntervalMs, signal);
+    signal.throwIfAborted();
+    const polled = await fetchImpl(`${server.baseUrl()}${pollPath}`, {
+      method: 'GET',
+      signal,
+    });
+    if (!polled.ok) {
+      throw new Error(await describeHttpFailure(backend, polled, request.alternatives, pollPath));
+    }
+    const status = jobStatusSchema.parse(await readResponseJson(polled));
+    onStatus(status);
+    const state = String(status.status ?? '').toLowerCase();
+    if (TERMINAL_FAILURE.has(state)) {
+      throw new Error(
+        `${backend.name}: the ${endpoint} job ${jobId} ${state}` +
+          `${status.error ? `: ${String(status.error).slice(0, 400)}` : ''}. See the ` +
+          `"Forge - image server" output channel, or use ` +
+          `${alternativeText(request.alternatives)}.`,
+      );
+    }
+    if (state === SUCCESS || status.result) return;
+  }
+}
+
+function decodeSdcppJobResult(
+  request: SdcppImageJobRequest,
+  jobId: string,
+  last: JobStatus,
+  startedAt: number,
+): SdcppJobResult {
+  const { backend } = request;
+  const encoded = firstImageBase64(last.result?.images);
+  if (!encoded) {
+    throw new Error(
+      `${backend.name}: sd-server reported job ${jobId} complete but put no image in ` +
+        `result.images[0]. Check the "Forge - image server" output channel, or use ` +
+        `${alternativeText(request.alternatives)}.`,
+    );
+  }
+  const bytes = Buffer.from(encoded, 'base64');
+  if (bytes.length > MAX_GENERATED_IMAGE_BYTES) {
+    throw new Error(
+      `${backend.name}: image is ${bytes.length.toLocaleString()} bytes, over the cap.`,
+    );
+  }
+  const mime = mimeFromHeader(bytes);
+  if (!mime) {
+    throw new Error(
+      `${backend.name}: sd-server returned data that is not a PNG, JPEG, GIF, BMP or WebP image.`,
+    );
+  }
+  return {
+    bytes,
+    mime,
+    width: request.width,
+    height: request.height,
+    seed: request.seed,
+    seconds: (Date.now() - startedAt) / 1000,
+    jobId,
+  };
+}
+
 /** Bounds spawn, submit, polls, and waits with one request timeout, and holds one `withActivity` for the whole job so idle shutdown cannot stop it mid-render. Aborting the HTTP request does not cancel the render; the owned server is stopped by the caller. */
 export async function runSdcppImageJob(request: SdcppImageJobRequest): Promise<SdcppJobResult> {
   const { backend, server } = request;
@@ -120,33 +194,17 @@ export async function runSdcppImageJob(request: SdcppImageJobRequest): Promise<S
               `output channel, or use ${alternativeText(request.alternatives)}.`,
           );
         }
-
-        const pollIntervalMs = request.pollIntervalMs ?? JOB_POLL_INTERVAL_MS;
-        for (;;) {
-          await abortableSleep(pollIntervalMs, signal);
-          signal.throwIfAborted();
-          const polled = await fetchImpl(`${server.baseUrl()}${pollPath}`, {
-            method: 'GET',
-            signal,
-          });
-          if (!polled.ok) {
-            throw new Error(
-              await describeHttpFailure(backend, polled, request.alternatives, pollPath),
-            );
-          }
-          const status = jobStatusSchema.parse(await readResponseJson(polled));
-          last = status;
-          const state = String(status.status ?? '').toLowerCase();
-          if (TERMINAL_FAILURE.has(state)) {
-            throw new Error(
-              `${backend.name}: the ${endpoint} job ${jobId} ${state}` +
-                `${status.error ? `: ${String(status.error).slice(0, 400)}` : ''}. See the ` +
-                `"Forge - image server" output channel, or use ` +
-                `${alternativeText(request.alternatives)}.`,
-            );
-          }
-          if (state === SUCCESS || status.result) return;
-        }
+        await pollSdcppJobStatus(
+          request,
+          endpoint,
+          fetchImpl,
+          signal,
+          pollPath,
+          jobId,
+          (status) => {
+            last = status;
+          },
+        );
       },
       // The VRAM gate belongs to the spawn, exactly as on the sync path: models
       // load lazily, so gating a spawn gates the first request, and gating an
@@ -170,36 +228,7 @@ export async function runSdcppImageJob(request: SdcppImageJobRequest): Promise<S
   }
   // Unreachable unless the loop returned without a status; kept so `last` narrows.
   if (!last) throw jobTimeoutError(request, endpoint, jobId, last);
-
-  const encoded = firstImageBase64(last.result?.images);
-  if (!encoded) {
-    throw new Error(
-      `${backend.name}: sd-server reported job ${jobId} complete but put no image in ` +
-        `result.images[0]. Check the "Forge - image server" output channel, or use ` +
-        `${alternativeText(request.alternatives)}.`,
-    );
-  }
-  const bytes = Buffer.from(encoded, 'base64');
-  if (bytes.length > MAX_GENERATED_IMAGE_BYTES) {
-    throw new Error(
-      `${backend.name}: image is ${bytes.length.toLocaleString()} bytes, over the cap.`,
-    );
-  }
-  const mime = mimeFromHeader(bytes);
-  if (!mime) {
-    throw new Error(
-      `${backend.name}: sd-server returned data that is not a PNG, JPEG, GIF, BMP or WebP image.`,
-    );
-  }
-  return {
-    bytes,
-    mime,
-    width: request.width,
-    height: request.height,
-    seed: request.seed,
-    seconds: (Date.now() - startedAt) / 1000,
-    jobId,
-  };
+  return decodeSdcppJobResult(request, jobId, last, startedAt);
 }
 
 /** `result.images` is `[{ b64_json, index }]` on build 929; tolerate a bare string. */

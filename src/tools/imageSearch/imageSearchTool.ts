@@ -198,6 +198,34 @@ async function runEngine(
   };
 }
 
+function thumbnailDeliverySummary(
+  savedCount: number,
+  queued: number,
+  chats: number,
+  granted: number,
+  stopped: string | undefined,
+  folder: string,
+): string[] {
+  const summary: string[] = [];
+  if (queued && chats) {
+    summary.push(`Sent ${queued} thumbnail(s) to ${chats} remote chat(s).`);
+  } else if (granted === 0) {
+    summary.push(
+      "No thumbnails were queued to a phone: this turn's file-delivery limit is already spent.",
+    );
+  } else {
+    summary.push('No remote chat is watching this turn, so no thumbnails were sent to a phone.');
+  }
+  const unsent = savedCount - queued;
+  if (unsent) {
+    summary.push(
+      `${unsent} of ${savedCount} thumbnail(s) were not queued to a phone${stopped ? ` — ${stopped}` : ''}. ` +
+        `All ${savedCount} are saved under ${folder}; name that folder to the user instead of sending them.`,
+    );
+  }
+  return summary;
+}
+
 /** Saves thumbnails and delivers them to a watching remote chat; each photo consumes the conversation's per-turn file budget, and the result reports exactly what was sent. */
 async function saveAndDeliverThumbnails(
   deps: ImageSearchDeps,
@@ -214,9 +242,7 @@ async function saveAndDeliverThumbnails(
     { stamp, signal },
   );
   const lines: string[] = [];
-  if (saved.length) {
-    lines.push(formatThumbnailLine(saved));
-  }
+  if (saved.length) lines.push(formatThumbnailLine(saved));
   if (failures.length) {
     lines.push(`${failures.length} thumbnail(s) could not be saved: ${failures.join('; ')}`);
   }
@@ -271,22 +297,9 @@ async function saveAndDeliverThumbnails(
   // that queued nothing is reported by the unsent line below, which names the
   // reason; the reservation-to-first-send span is synchronous, so a lease
   // cannot go stale before its first attempt.
-  if (queued && chats) {
-    lines.push(`Sent ${queued} thumbnail(s) to ${chats} remote chat(s).`);
-  } else if (lease.granted === 0) {
-    lines.push(
-      "No thumbnails were queued to a phone: this turn's file-delivery limit is already spent.",
-    );
-  } else {
-    lines.push('No remote chat is watching this turn, so no thumbnails were sent to a phone.');
-  }
-  const unsent = saved.length - queued;
-  if (unsent) {
-    lines.push(
-      `${unsent} of ${saved.length} thumbnail(s) were not queued to a phone${stopped ? ` — ${stopped}` : ''}. ` +
-        `All ${saved.length} are saved under ${folder}; name that folder to the user instead of sending them.`,
-    );
-  }
+  lines.push(
+    ...thumbnailDeliverySummary(saved.length, queued, chats, lease.granted, stopped, folder),
+  );
   return lines.join('\n');
 }
 

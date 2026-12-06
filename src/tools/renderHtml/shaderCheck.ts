@@ -85,6 +85,109 @@ async function compile(
   return results;
 }
 
+type ShaderPage = Awaited<
+  ReturnType<
+    Awaited<
+      ReturnType<Parameters<Parameters<typeof withRenderBrowser>[2]>[0]['newContext']>
+    >['newPage']
+  >
+>;
+
+type ShaderGpuDevice = {
+  createShaderModule: (source: { code: string }) => {
+    getCompilationInfo: () => Promise<{
+      messages: Array<{ type: string; lineNum: number; linePos: number; message: string }>;
+    }>;
+  };
+  destroy: () => void;
+};
+
+type ShaderWebGlContext = {
+  VERTEX_SHADER: number;
+  FRAGMENT_SHADER: number;
+  COMPILE_STATUS: number;
+  createShader: (type: number) => object | null;
+  shaderSource: (shader: object, source: string) => void;
+  compileShader: (shader: object) => void;
+  getShaderInfoLog: (shader: object) => string | null;
+  getShaderParameter: (shader: object, parameter: number) => boolean;
+  deleteShader: (shader: object) => void;
+};
+
+async function evaluateShaderBatch(
+  page: ShaderPage,
+  shaders: ShaderCandidate[],
+): Promise<CompilerMessage[][]> {
+  return page.evaluate(
+    async (items) => {
+      // Proof: Playwright page.evaluate runs in Chromium where globalThis is Window (Node tsconfig omits DOM lib).
+      const pageGlobals = globalThis as unknown as {
+        navigator?: {
+          gpu?: {
+            requestAdapter: () => Promise<{ requestDevice: () => Promise<ShaderGpuDevice> } | null>;
+          };
+        };
+        document: {
+          createElement: (tag: string) => {
+            getContext: (name: string) => ShaderWebGlContext | null;
+          };
+        };
+      };
+      const results: Array<Array<{ line: number; column: number; text: string }>> = [];
+      for (const item of items) {
+        if (item.language === 'wgsl') {
+          const adapter = await pageGlobals.navigator?.gpu?.requestAdapter();
+          if (!adapter) {
+            results.push([{ line: 1, column: 1, text: 'WebGPU software adapter unavailable.' }]);
+            continue;
+          }
+          const device = await adapter.requestDevice();
+          const info = await device.createShaderModule({ code: item.code }).getCompilationInfo();
+          results.push(
+            info.messages.map((message) => ({
+              line: message.lineNum || 1,
+              column: message.linePos || 1,
+              text: `${message.type}: ${message.message}`,
+            })),
+          );
+          device.destroy();
+        } else {
+          const gl = pageGlobals.document.createElement('canvas').getContext('webgl2');
+          if (!gl) {
+            results.push([{ line: 1, column: 1, text: 'WebGL2 compiler unavailable.' }]);
+            continue;
+          }
+          const shader = gl.createShader(
+            item.stage === 'vertex' ? gl.VERTEX_SHADER : gl.FRAGMENT_SHADER,
+          );
+          if (!shader) {
+            results.push([{ line: 1, column: 1, text: 'Could not create WebGL2 shader.' }]);
+            continue;
+          }
+          gl.shaderSource(shader, item.code);
+          gl.compileShader(shader);
+          const log = gl.getShaderInfoLog(shader) ?? '';
+          const messages = log
+            .split('\n')
+            .filter(Boolean)
+            .map((text: string) => {
+              const match = /(?:ERROR|WARNING):\s*\d+:(\d+):\s*(.*)/.exec(text);
+              const line = Number(match?.[1] ?? 1);
+              const token = /'([^']+)'/.exec(text)?.[1];
+              const sourceLine = item.code.split('\n')[line - 1] ?? '';
+              const tokenOffset = token ? sourceLine.indexOf(token) : -1;
+              return { line, column: tokenOffset >= 0 ? tokenOffset + 1 : 1, text };
+            });
+          results.push(gl.getShaderParameter(shader, gl.COMPILE_STATUS) ? [] : messages);
+          gl.deleteShader(shader);
+        }
+      }
+      return results;
+    },
+    shaders.map(({ language, stage, code }) => ({ language, stage, code })),
+  );
+}
+
 async function compileBatch(
   shaders: ShaderCandidate[],
   language: 'wgsl' | 'glsl',
@@ -116,108 +219,7 @@ async function compileBatch(
       try {
         const page = await context.newPage();
         await page.goto(`${PREVIEW_ORIGIN}/`, { waitUntil: 'load' });
-        return await page.evaluate(
-          async (items) => {
-            type GpuDevice = {
-              createShaderModule: (source: { code: string }) => {
-                getCompilationInfo: () => Promise<{
-                  messages: Array<{
-                    type: string;
-                    lineNum: number;
-                    linePos: number;
-                    message: string;
-                  }>;
-                }>;
-              };
-              destroy: () => void;
-            };
-            // Proof: Playwright page.evaluate runs in Chromium where globalThis is Window (Node tsconfig omits DOM lib).
-            const pageGlobals = globalThis as unknown as {
-              navigator?: {
-                gpu?: {
-                  requestAdapter: () => Promise<{ requestDevice: () => Promise<GpuDevice> } | null>;
-                };
-              };
-              document: {
-                createElement: (tag: string) => {
-                  getContext: (name: string) => WebGlContext | null;
-                };
-              };
-            };
-            type WebGlContext = {
-              VERTEX_SHADER: number;
-              FRAGMENT_SHADER: number;
-              COMPILE_STATUS: number;
-              createShader: (type: number) => object | null;
-              shaderSource: (shader: object, source: string) => void;
-              compileShader: (shader: object) => void;
-              getShaderInfoLog: (shader: object) => string | null;
-              getShaderParameter: (shader: object, parameter: number) => boolean;
-              deleteShader: (shader: object) => void;
-            };
-            const results: Array<Array<{ line: number; column: number; text: string }>> = [];
-            for (const item of items) {
-              if (item.language === 'wgsl') {
-                const gpu = pageGlobals.navigator?.gpu;
-                const adapter = await gpu?.requestAdapter();
-                if (!adapter) {
-                  results.push([
-                    { line: 1, column: 1, text: 'WebGPU software adapter unavailable.' },
-                  ]);
-                  continue;
-                }
-                const device = await adapter.requestDevice();
-                const module = device.createShaderModule({ code: item.code });
-                const info = await module.getCompilationInfo();
-                results.push(
-                  info.messages.map(
-                    (message: {
-                      type: string;
-                      lineNum: number;
-                      linePos: number;
-                      message: string;
-                    }) => ({
-                      line: message.lineNum || 1,
-                      column: message.linePos || 1,
-                      text: `${message.type}: ${message.message}`,
-                    }),
-                  ),
-                );
-                device.destroy();
-              } else {
-                const gl = pageGlobals.document.createElement('canvas').getContext('webgl2');
-                if (!gl) {
-                  results.push([{ line: 1, column: 1, text: 'WebGL2 compiler unavailable.' }]);
-                  continue;
-                }
-                const type = item.stage === 'vertex' ? gl.VERTEX_SHADER : gl.FRAGMENT_SHADER;
-                const shader = gl.createShader(type);
-                if (!shader) {
-                  results.push([{ line: 1, column: 1, text: 'Could not create WebGL2 shader.' }]);
-                  continue;
-                }
-                gl.shaderSource(shader, item.code);
-                gl.compileShader(shader);
-                const log = gl.getShaderInfoLog(shader) ?? '';
-                const messages = log
-                  .split('\n')
-                  .filter(Boolean)
-                  .map((text: string) => {
-                    const match = /(?:ERROR|WARNING):\s*\d+:(\d+):\s*(.*)/.exec(text);
-                    const line = Number(match?.[1] ?? 1);
-                    const token = /'([^']+)'/.exec(text)?.[1];
-                    const sourceLine = item.code.split('\n')[line - 1] ?? '';
-                    const tokenOffset = token ? sourceLine.indexOf(token) : -1;
-                    return { line, column: tokenOffset >= 0 ? tokenOffset + 1 : 1, text };
-                  });
-                results.push(gl.getShaderParameter(shader, gl.COMPILE_STATUS) ? [] : messages);
-                gl.deleteShader(shader);
-              }
-            }
-            return results;
-          },
-          shaders.map(({ language, stage, code }) => ({ language, stage, code })),
-        );
+        return await evaluateShaderBatch(page, shaders);
       } finally {
         // The compile verdict is already in hand; a context that will not close
         // leaks nothing this call can still report.
