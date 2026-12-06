@@ -135,6 +135,16 @@ function workaroundTargets(command: unknown, scripts: Map<string, string>): stri
       targets.add('render_html_to_image');
     }
   }
+  for (const target of tokenWorkarounds(tokens)) targets.add(target);
+  return [...targets];
+}
+
+/** The tools a shell command stands in for: commit, move, mkdir, delete and a
+ *  wait. Each check carries the spelling that says the agent meant the tool and
+ *  not the shell primitive itself — a `git rm`, or a recursive `rm -r`, is its
+ *  own work rather than the tool the agent never had. */
+function tokenWorkarounds(tokens: string[]): string[] {
+  const targets = new Set<string>();
   for (let i = 0; i < tokens.length; i += 1) {
     const exe = executable(tokens[i]);
     if (exe === 'git' && tokens[i + 1] === 'commit') targets.add('commit');
@@ -210,6 +220,167 @@ function bucketFor(buckets: Map<string, Bucket>, version: string, model: string)
   return bucket;
 }
 
+/** What one session has told the counter so far, carried across its rows: the
+ *  bucket its current version and model belong to, the tools it was offered, the
+ *  scripts it wrote, and the tool results a call is scored against. */
+interface SessionScan {
+  bucket: Bucket | undefined;
+  visible: Set<string>;
+  everOffered: Set<string>;
+  scripts: Map<string, string>;
+  results: Map<string, UsageRow>;
+}
+
+/** Every tool result row, keyed by the call id it answers. */
+function indexToolResults(rows: UsageRow[]): Map<string, UsageRow> {
+  const results = new Map<string, UsageRow>();
+  for (const row of rows)
+    if (row.role === 'tool' && typeof row['tool_call_id'] === 'string')
+      results.set(row['tool_call_id'], row);
+  return results;
+}
+
+/** Follow the files the agent wrote, so a shell command that runs one of them can
+ *  be judged on the source the agent actually put in it, including a heredoc and
+ *  the append spelling. */
+function trackWrittenFile(call: ToolCall, scripts: Map<string, string>): void {
+  const input = callInput(call);
+  // append_file is retired in favour of write_file with mode "append"; the
+  // old name stays readable so logs written before the change still
+  // reconstruct the file the agent built across calls.
+  const append =
+    call.name === 'append_file' || (call.name === 'write_file' && input['mode'] === 'append');
+  // Read both persisted spellings for history; the registry still refuses new calls using `path`.
+  const writtenPath = input['file_path'] ?? input['path'];
+  if (
+    ['write_file', 'append_file'].includes(String(call.name)) &&
+    typeof writtenPath === 'string' &&
+    typeof input['content'] === 'string'
+  ) {
+    const key = writtenPath.replaceAll('\\', '/').replace(/^\.\//u, '');
+    scripts.set(
+      key.toLowerCase(),
+      append ? `${scripts.get(key.toLowerCase()) ?? ''}${input['content']}` : input['content'],
+    );
+  }
+  if (call.name === 'shell') {
+    const command = input['command'] ?? input['cmd'];
+    if (typeof command === 'string') recordHeredoc(command, scripts);
+  }
+}
+
+/** What one tool call adds to the bucket: its count and failure, a lazy-group
+ *  load, and any tool the agent worked around from the shell. */
+function accountCall(scan: SessionScan, call: ToolCall, session: string): void {
+  const bucket = scan.bucket;
+  if (!bucket || typeof call.name !== 'string') return;
+  const input = callInput(call);
+  addCall(
+    bucket,
+    call.name,
+    scan.visible.has(call.name),
+    countFailure(typeof call.id === 'string' ? scan.results.get(call.id) : undefined, call.name),
+    session,
+  );
+  if (call.name === 'load_tool_group' && typeof input['group'] === 'string') {
+    bucket.lazyGroups.set(input['group'], (bucket.lazyGroups.get(input['group']) ?? 0) + 1);
+  }
+  if (call.name === 'shell') {
+    for (const target of workaroundTargets(input['command'] ?? input['cmd'], scan.scripts)) {
+      if (!scan.visible.has(target) && !scan.everOffered.has(target)) {
+        bucket.workarounds.set(target, (bucket.workarounds.get(target) ?? 0) + 1);
+      }
+    }
+  }
+}
+
+/** Count one session's rows into the day's buckets. */
+function scanSession(
+  buckets: Map<string, Bucket>,
+  start: number,
+  end: number,
+  session: { id: string; rows: UsageRow[] },
+): void {
+  let version = 'unknown';
+  let model = 'unknown';
+  const scan: SessionScan = {
+    bucket: undefined,
+    visible: new Set<string>(),
+    everOffered: new Set<string>(),
+    scripts: new Map<string, string>(),
+    results: indexToolResults(session.rows),
+  };
+  for (const row of session.rows) {
+    if (row.type === 'session_start') {
+      if (typeof row['forge_version'] === 'string') version = row['forge_version'];
+      if (typeof row['model'] === 'string') model = row['model'];
+      scan.bucket = bucketFor(buckets, version, model);
+    }
+    if (row.type === 'tools_offered' && Array.isArray(row['names'])) {
+      scan.visible = new Set(
+        row['names'].filter((name): name is string => typeof name === 'string'),
+      );
+      for (const name of scan.visible) scan.everOffered.add(name);
+    }
+    if (
+      scan.bucket &&
+      typeof row.timestamp_ms === 'number' &&
+      row.timestamp_ms >= start &&
+      row.timestamp_ms < end
+    ) {
+      scan.bucket.sessions.add(session.id);
+    }
+    if (row.role !== 'assistant' || !Array.isArray(row.tool_calls)) continue;
+    const timestamp = row.timestamp_ms;
+    const isDay = typeof timestamp === 'number' && timestamp >= start && timestamp < end;
+    const calls = row.tool_calls.filter(isRecord) as ToolCall[];
+    for (const call of calls) {
+      // A file the agent wrote outside the day still shapes what a call inside
+      // the day did, so this runs for every call.
+      trackWrittenFile(call, scan.scripts);
+      if (isDay) accountCall(scan, call, session.id);
+    }
+  }
+}
+
+/** One model's rows: its sessions, every tool it called, the lazy groups it
+ *  loaded and the shell workarounds it reached for. */
+function modelEntry(bucket: Bucket): ToolUsageReport['builds'][number]['models'][number] {
+  return {
+    model: bucket.model,
+    sessions: bucket.sessions.size,
+    tools: [...bucket.tools]
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([tool, counts]) => ({
+        tool,
+        calls: counts.calls,
+        sessions: counts.sessions.size,
+        failures: counts.failures,
+        offered_calls: counts.offered_calls,
+        hidden_calls: counts.hidden_calls,
+      })),
+    lazy_groups: [...bucket.lazyGroups]
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([group, loads]) => ({ group, loads })),
+    shell_workarounds: [...bucket.workarounds]
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([tool, calls]) => ({ tool, calls })),
+  };
+}
+
+/** The buckets as the report's build list: one entry per Forge version, each
+ *  with its models sorted underneath. */
+function buildsFrom(buckets: Map<string, Bucket>): ToolUsageReport['builds'] {
+  const versions = [...buckets.values()].sort((a, b) => a.version.localeCompare(b.version));
+  return [...new Set(versions.map((bucket) => bucket.version))].map((version) => ({
+    forge_version: version,
+    models: versions
+      .filter((bucket) => bucket.version === version)
+      .sort((a, b) => a.model.localeCompare(b.model))
+      .map(modelEntry),
+  }));
+}
+
 function reportDay(
   day: string,
   sessions: Array<{ id: string; rows: UsageRow[] }>,
@@ -219,118 +390,8 @@ function reportDay(
   const endDate = new Date(start);
   endDate.setDate(endDate.getDate() + 1);
   const end = endDate.getTime();
-  for (const session of sessions) {
-    let version = 'unknown';
-    let model = 'unknown';
-    let activeBucket: Bucket | undefined;
-    let visible = new Set<string>();
-    const everOffered = new Set<string>();
-    const scripts = new Map<string, string>();
-    const results = new Map<string, UsageRow>();
-    for (const row of session.rows) {
-      if (row.role === 'tool' && typeof row['tool_call_id'] === 'string')
-        results.set(row['tool_call_id'], row);
-    }
-    for (const row of session.rows) {
-      if (row.type === 'session_start') {
-        if (typeof row['forge_version'] === 'string') version = row['forge_version'];
-        if (typeof row['model'] === 'string') model = row['model'];
-        activeBucket = bucketFor(buckets, version, model);
-      }
-      if (row.type === 'tools_offered' && Array.isArray(row['names'])) {
-        visible = new Set(row['names'].filter((name): name is string => typeof name === 'string'));
-        for (const name of visible) everOffered.add(name);
-      }
-      if (
-        activeBucket &&
-        typeof row.timestamp_ms === 'number' &&
-        row.timestamp_ms >= start &&
-        row.timestamp_ms < end
-      ) {
-        activeBucket.sessions.add(session.id);
-      }
-      if (row.role !== 'assistant' || !Array.isArray(row.tool_calls)) continue;
-      const timestamp = row.timestamp_ms;
-      const isDay = typeof timestamp === 'number' && timestamp >= start && timestamp < end;
-      const calls = row.tool_calls.filter(isRecord) as ToolCall[];
-      for (const call of calls) {
-        const input = callInput(call);
-        // append_file is retired in favour of write_file with mode "append"; the
-        // old name stays readable so logs written before the change still
-        // reconstruct the file the agent built across calls.
-        const append =
-          call.name === 'append_file' || (call.name === 'write_file' && input['mode'] === 'append');
-        // Read both persisted spellings for history; the registry still refuses new calls using `path`.
-        const writtenPath = input['file_path'] ?? input['path'];
-        if (
-          ['write_file', 'append_file'].includes(String(call.name)) &&
-          typeof writtenPath === 'string' &&
-          typeof input['content'] === 'string'
-        ) {
-          const key = writtenPath.replaceAll('\\', '/').replace(/^\.\//u, '');
-          scripts.set(
-            key.toLowerCase(),
-            append
-              ? `${scripts.get(key.toLowerCase()) ?? ''}${input['content']}`
-              : input['content'],
-          );
-        }
-        if (call.name === 'shell') {
-          const command = input['command'] ?? input['cmd'];
-          if (typeof command === 'string') recordHeredoc(command, scripts);
-        }
-        if (!isDay || !activeBucket || typeof call.name !== 'string') continue;
-        addCall(
-          activeBucket,
-          call.name,
-          visible.has(call.name),
-          countFailure(typeof call.id === 'string' ? results.get(call.id) : undefined, call.name),
-          session.id,
-        );
-        if (call.name === 'load_tool_group' && typeof input['group'] === 'string') {
-          activeBucket.lazyGroups.set(
-            input['group'],
-            (activeBucket.lazyGroups.get(input['group']) ?? 0) + 1,
-          );
-        }
-        if (call.name === 'shell') {
-          for (const target of workaroundTargets(input['command'] ?? input['cmd'], scripts)) {
-            if (!visible.has(target) && !everOffered.has(target)) {
-              activeBucket.workarounds.set(target, (activeBucket.workarounds.get(target) ?? 0) + 1);
-            }
-          }
-        }
-      }
-    }
-  }
-  const versions = [...buckets.values()].sort((a, b) => a.version.localeCompare(b.version));
-  const builds = [...new Set(versions.map((bucket) => bucket.version))].map((version) => ({
-    forge_version: version,
-    models: versions
-      .filter((bucket) => bucket.version === version)
-      .sort((a, b) => a.model.localeCompare(b.model))
-      .map((bucket) => ({
-        model: bucket.model,
-        sessions: bucket.sessions.size,
-        tools: [...bucket.tools]
-          .sort(([a], [b]) => a.localeCompare(b))
-          .map(([tool, counts]) => ({
-            tool,
-            calls: counts.calls,
-            sessions: counts.sessions.size,
-            failures: counts.failures,
-            offered_calls: counts.offered_calls,
-            hidden_calls: counts.hidden_calls,
-          })),
-        lazy_groups: [...bucket.lazyGroups]
-          .sort(([a], [b]) => a.localeCompare(b))
-          .map(([group, loads]) => ({ group, loads })),
-        shell_workarounds: [...bucket.workarounds]
-          .sort(([a], [b]) => a.localeCompare(b))
-          .map(([tool, calls]) => ({ tool, calls })),
-      })),
-  }));
-  return { date: day, builds };
+  for (const session of sessions) scanSession(buckets, start, end, session);
+  return { date: day, builds: buildsFrom(buckets) };
 }
 
 /** Compute up to 30 local calendar days, including the previous complete day. */

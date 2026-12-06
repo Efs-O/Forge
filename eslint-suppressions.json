@@ -83,17 +83,6 @@
       "count": 1
     }
   },
-  "src/sessions/toolUsage.ts": {
-    "complexity": {
-      "count": 2
-    },
-    "max-depth": {
-      "count": 3
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "src/skills/discover.ts": {
     "complexity": {
       "count": 1
