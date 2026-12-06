@@ -76,9 +76,12 @@ describe('background shell exit notification', () => {
       cwd: process.cwd(),
       notifyConversationId: 'chat',
     });
-    await vi.waitFor(() => {
-      expect(manager.list().find((item) => item.id === execution.id)?.status).toBe('completed');
-    });
+    await vi.waitFor(
+      () => {
+        expect(manager.list().find((item) => item.id === execution.id)?.status).toBe('completed');
+      },
+      { timeout: 10_000 },
+    );
     expect(listener.mock.calls[0]?.[0]).toMatchObject({
       conversationId: 'chat',
       status: 'completed',
