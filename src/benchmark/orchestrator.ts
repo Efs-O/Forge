@@ -1,6 +1,5 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { z } from 'zod';
 import { renderSmokeReport, buildSmokeReport } from './report';
 import type { BenchmarkArm, BenchmarkRunResult } from './contracts';
 import { runOfficialSweEvaluator, evaluatorSucceeded } from './evaluator';
@@ -11,8 +10,8 @@ import {
   type AgentExecution,
   type ArmCallbacks,
 } from './arms';
-import { BENCHMARK_TOOL_NAMES, createBenchmarkToolHost } from './toolHost';
-import { captureCliUsage, qwenUsage } from './usageCapture';
+import { createBenchmarkToolHost } from './toolHost';
+import { captureCliUsage, qwenUsage, type CapturedUsage } from './usageCapture';
 import { commandSucceeded, runProcess } from './process';
 import type { PreflightContext } from './preflight';
 import {
@@ -25,9 +24,10 @@ import {
   QwenArmUnavailableError,
   type QwenServerHandle,
 } from './qwenServerLifecycle';
-import { isJsonObject, parseJsonValue } from '../util/jsonInput';
+import { isJsonObject } from '../util/jsonInput';
 import { describeError } from '../util/describeError';
 import { getLogger } from '../util/logger';
+import { runtimeRecord, type ArmFacts } from './armRuntimeRecord';
 
 function append(file: string, text: string): void {
   fs.appendFileSync(file, text, 'utf8');
@@ -56,20 +56,6 @@ function armWorkspace(context: PreflightContext, arm: BenchmarkArm): string {
   const workspace = context.workspaces[arm];
   if (!workspace) throw new Error(`forge-bench: no workspace was prepared for the ${arm} arm.`);
   return workspace;
-}
-
-/**
- * Forge's own version, from the package.json the benchmark runs against. A
- * missing or unreadable file is a run-provenance defect, so it says so rather
- * than recording `undefined` next to a real commit.
- */
-function readForgePackageVersion(file: string): string {
-  const checked = z
-    .object({ version: z.string() })
-    .safeParse(parseJsonValue(fs.readFileSync(file, 'utf8')));
-  if (!checked.success)
-    throw new Error(`Cannot read Forge's version from ${file}: ${checked.error.message}`);
-  return checked.data.version;
 }
 
 /**
@@ -178,23 +164,41 @@ async function runAgent(
   );
 }
 
+/** The files one arm's run writes under its arm directory. */
+interface ArmArtifacts {
+  armDir: string;
+  events: string;
+  stdout: string;
+  stderr: string;
+  patchFile: string;
+  usageFile: string;
+  runtimeFile: string;
+}
+
+function armArtifacts(context: PreflightContext, arm: BenchmarkArm): ArmArtifacts {
+  const armDir = path.join(context.runDir, arm);
+  return {
+    armDir,
+    events: path.join(armDir, 'agent-events.jsonl'),
+    stdout: path.join(armDir, 'stdout.log'),
+    stderr: path.join(armDir, 'stderr.log'),
+    patchFile: path.join(armDir, 'patch.diff'),
+    usageFile: path.join(armDir, 'usage.json'),
+    runtimeFile: path.join(armDir, 'runtime.json'),
+  };
+}
+
 async function runArm(
   context: PreflightContext,
   arm: BenchmarkArm,
   server?: QwenServerHandle,
 ): Promise<BenchmarkRunResult> {
-  const armDir = path.join(context.runDir, arm);
-  const events = path.join(armDir, 'agent-events.jsonl');
-  const stdout = path.join(armDir, 'stdout.log');
-  const stderr = path.join(armDir, 'stderr.log');
-  const patchFile = path.join(armDir, 'patch.diff');
+  const artifacts = armArtifacts(context, arm);
   const started = new Date();
   let execution: AgentExecution = { status: 'failed', finalText: '' };
   let patch = '';
-  const usageFile = path.join(armDir, 'usage.json');
-  const runtimeFile = path.join(armDir, 'runtime.json');
-  const event = (kind: string, text: string): void =>
-    append(events, `${JSON.stringify({ at: new Date().toISOString(), kind, text })}\n`);
+  const log = (kind: string, text: string): void =>
+    append(artifacts.events, `${JSON.stringify({ at: new Date().toISOString(), kind, text })}\n`);
   // Context pressure, recorded per round. The benchmark's Qwen arms call
   // `runToolCallingLoop` directly and therefore never auto-compact — there is
   // no compaction event to log. What they do instead is run out of room, and
@@ -204,147 +208,63 @@ async function runArm(
   const slotContext = slotContextFromProps(server?.facts.props);
   let peakPromptTokens = 0;
   const callbacks: ArmCallbacks = {
-    event: (kind, text) => event(kind, text),
-    stdout: (text) => append(stdout, text),
-    stderr: (text) => append(stderr, text),
+    event: (kind, text) => log(kind, text),
+    stdout: (text) => append(artifacts.stdout, text),
+    stderr: (text) => append(artifacts.stderr, text),
     usage: (value) => {
       if (value.prompt_tokens > peakPromptTokens) peakPromptTokens = value.prompt_tokens;
-      event(
-        'status',
-        slotContext
-          ? `context: ${value.prompt_tokens}/${slotContext} tokens ` +
-              `(${Math.round((value.prompt_tokens / slotContext) * 100)}% of slot)`
-          : `context: ${value.prompt_tokens} prompt tokens (slot window unknown)`,
-      );
+      log('status', contextLine(value.prompt_tokens, slotContext));
     },
   };
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), context.task.timeout_minutes * 60_000);
   try {
-    event('status', `Starting ${arm} at ${context.record.base_commit}`);
+    log('status', `Starting ${arm} at ${context.record.base_commit}`);
     execution = await runAgent(context, arm, callbacks, controller.signal, server);
-    if (execution.finalText) append(stdout, `\n\nFINAL:\n${execution.finalText}\n`);
+    if (execution.finalText) append(artifacts.stdout, `\n\nFINAL:\n${execution.finalText}\n`);
   } catch (error) {
     execution = {
       status: controller.signal.aborted ? 'timed_out' : 'failed',
       finalText: '',
       error: error instanceof Error ? error.message : String(error),
     };
-    event('error', execution.error ?? 'agent failed');
+    log('error', execution.error ?? 'agent failed');
   } finally {
     clearTimeout(timer);
   }
   try {
-    patch = await collectPatch(armWorkspace(context, arm), patchFile);
+    patch = await collectPatch(armWorkspace(context, arm), artifacts.patchFile);
   } catch (error) {
     execution = {
       ...execution,
       status: 'failed',
       error: error instanceof Error ? error.message : String(error),
     };
-    fs.writeFileSync(patchFile, patch, 'utf8');
+    fs.writeFileSync(artifacts.patchFile, patch, 'utf8');
   }
-  const evaluatorDir = path.join(armDir, 'evaluator');
-  let evaluator: Awaited<ReturnType<typeof runOfficialSweEvaluator>> | undefined;
-  try {
-    evaluator = await runOfficialSweEvaluator(
-      context.task,
-      context.record,
-      patch,
-      evaluatorDir,
-      context.evaluatorExecutable,
-    );
-  } catch (error) {
-    event('error', `Official evaluator failed: ${String(error)}`);
-  }
-  const usage = arm.startsWith('qwen')
-    ? qwenUsage(execution.qwenUsage?.last)
-    : captureCliUsage(
-        arm === 'claude-code' ? 'claude' : 'codex',
-        execution.sessionId,
-        started.getTime(),
-      );
+  const evaluatorDir = path.join(artifacts.armDir, 'evaluator');
+  const evaluator = await evaluateArm(context, patch, evaluatorDir, log);
+  const usage = armUsage(arm, execution, started);
   const completed = new Date();
-  const status =
-    execution.status === 'timed_out'
-      ? 'TIMEOUT'
-      : execution.status !== 'completed'
-        ? 'ERROR'
-        : evaluator && evaluatorSucceeded(evaluator)
-          ? evaluator.resolved
-            ? 'PASS'
-            : 'FAIL'
-          : 'ERROR';
-  const runtime = {
-    version: 1,
+  const status = armStatus(execution, evaluator);
+  const facts: ArmFacts = {
+    context,
     arm,
+    ...(server ? { server } : {}),
+    execution,
     status,
-    started_at: started.toISOString(),
-    completed_at: completed.toISOString(),
-    runtime_ms: completed.getTime() - started.getTime(),
-    forge_commit: await runProcess('git', ['rev-parse', 'HEAD'], {
-      cwd: process.cwd(),
-      timeoutMs: 30_000,
-    })
-      .then((r) => r.stdout.trim())
-      .catch((error) => {
-        getLogger().warn(
-          `forge-bench: reading the run's git commit failed: ${describeError(error)}`,
-        );
-        return undefined;
-      }),
-    forge_version: readForgePackageVersion(path.resolve(process.cwd(), 'package.json')),
-    os: { platform: process.platform, release: process.release, arch: process.arch },
-    task: {
-      instance_id: context.task.instance_id,
-      base_commit: context.record.base_commit,
-      timeout_minutes: context.task.timeout_minutes,
-    },
-    model: arm.startsWith('qwen')
-      ? {
-          endpoint: server?.endpoint ?? context.options.baseUrl,
-          id: server?.facts.model ?? context.model,
-          sampling: server?.requestModel?.sampling,
-          thinking: {
-            enabled: server?.requestModel?.think !== false,
-            reasoning_effort: server?.requestModel?.reasoning_effort ?? 'low',
-          },
-          system_prompt:
-            arm === 'qwen-forge'
-              ? {
-                  source: 'Forge template plus resolved config system_prompt',
-                  configured: server?.requestModel?.system_prompt,
-                  mode: server?.requestModel?.system_prompt_mode ?? 'append',
-                }
-              : { source: 'Qwen chat-template default; no explicit system message' },
-          tool_allowlist: BENCHMARK_TOOL_NAMES,
-          models: server?.facts.models ?? context.llamaModels,
-          props: server?.facts.props ?? context.llamaProps,
-          server_phase: server?.phase,
-        }
-      : undefined,
-    cli:
-      arm === 'claude-code' || arm === 'codex'
-        ? {
-            session_id: execution.sessionId,
-            status: execution.cliStatus,
-            preflight: context.checks[arm === 'claude-code' ? 'claude' : 'codex'],
-          }
-        : undefined,
-    agent: { status: execution.status, error: execution.error },
-    context: arm.startsWith('qwen')
-      ? {
-          slot_window: slotContext,
-          peak_prompt_tokens: peakPromptTokens,
-          peak_fraction:
-            slotContext && peakPromptTokens ? peakPromptTokens / slotContext : undefined,
-          compaction: 'none — the benchmark arms run the raw tool loop, which does not compact',
-        }
-      : undefined,
+    started,
+    completed,
+    slotContext,
+    peakPromptTokens,
   };
-  fs.writeFileSync(runtimeFile, JSON.stringify(runtime, null, 2), 'utf8');
   fs.writeFileSync(
-    usageFile,
+    artifacts.runtimeFile,
+    JSON.stringify(await runtimeRecord(facts), null, 2),
+    'utf8',
+  );
+  fs.writeFileSync(
+    artifacts.usageFile,
     JSON.stringify({ ...usage, qwen_round_usage: execution.qwenUsage }, null, 2),
     'utf8',
   );
@@ -354,9 +274,9 @@ async function runArm(
     started_at: started.toISOString(),
     completed_at: completed.toISOString(),
     workspace: armWorkspace(context, arm),
-    runtime_file: runtimeFile,
-    patch_file: patchFile,
-    usage_file: usageFile,
+    runtime_file: artifacts.runtimeFile,
+    patch_file: artifacts.patchFile,
+    usage_file: artifacts.usageFile,
     runtime_ms: completed.getTime() - started.getTime(),
   };
   if (evaluator) {
@@ -370,6 +290,92 @@ async function runArm(
       : undefined);
   if (error) output.error = error;
   return output;
+}
+
+/** The official SWE-evaluator run for the collected patch. A missing or failing
+ *  evaluator is logged against the arm and reported as `undefined`: the arm's
+ *  own run still stands, and the status the report shows comes from the pair. */
+async function evaluateArm(
+  context: PreflightContext,
+  patch: string,
+  evaluatorDir: string,
+  log: (kind: string, text: string) => void,
+): Promise<Awaited<ReturnType<typeof runOfficialSweEvaluator>> | undefined> {
+  try {
+    return await runOfficialSweEvaluator(
+      context.task,
+      context.record,
+      patch,
+      evaluatorDir,
+      context.evaluatorExecutable,
+    );
+  } catch (error) {
+    log('error', `Official evaluator failed: ${String(error)}`);
+    return undefined;
+  }
+}
+
+/** The one line that says how full the slot window is. */
+function contextLine(promptTokens: number, slotContext: number | undefined): string {
+  return slotContext
+    ? `context: ${promptTokens}/${slotContext} tokens ` +
+        `(${Math.round((promptTokens / slotContext) * 100)}% of slot)`
+    : `context: ${promptTokens} prompt tokens (slot window unknown)`;
+}
+
+/** The token counts the arm reports: its own loop usage for a Qwen arm, the CLI's
+ *  session record for a Claude or Codex arm. */
+function armUsage(arm: BenchmarkArm, execution: AgentExecution, started: Date): CapturedUsage {
+  return arm.startsWith('qwen')
+    ? qwenUsage(execution.qwenUsage?.last)
+    : captureCliUsage(
+        arm === 'claude-code' ? 'claude' : 'codex',
+        execution.sessionId,
+        started.getTime(),
+      );
+}
+
+/** How the run ended, in the word the report uses: a timeout, an arm that never
+ *  completed, an evaluator that gave no verdict, or the evaluator's own answer. */
+function armStatus(
+  execution: AgentExecution,
+  evaluator: Awaited<ReturnType<typeof runOfficialSweEvaluator>> | undefined,
+): BenchmarkRunResult['status'] {
+  if (execution.status === 'timed_out') return 'TIMEOUT';
+  if (execution.status !== 'completed') return 'ERROR';
+  if (!evaluator || !evaluatorSucceeded(evaluator)) return 'ERROR';
+  return evaluator.resolved ? 'PASS' : 'FAIL';
+}
+
+/** Hand the GPU on after the qwen-forge arm: unload the server when a minimal
+ *  arm still needs it, otherwise drop only our hold so the chat node keeps its
+ *  resident model.
+ *
+ *  The forge arm is already scored at this point. A failed unload means the
+ *  *next* arm has no GPU, not that this result is invalid — so the reason is
+ *  returned for qwen-minimal to carry below, never by discarding this one. A
+ *  dropped hold keeps the chat node's model resident; the run itself is already
+ *  scored, so only that leak is reported. */
+async function releaseAfterForgeArm(
+  forge: QwenServerHandle,
+  forgeConfigPath: string,
+  needsExclusiveGpu: boolean,
+): Promise<string | undefined> {
+  if (!needsExclusiveGpu) {
+    await releaseForgeQwen(forge, forgeConfigPath).catch((error) => {
+      getLogger().warn(
+        `forge-bench: releasing the Forge chat node hold failed: ${describeError(error)}`,
+      );
+    });
+    return undefined;
+  }
+  try {
+    await unloadForgeQwen(forge, forgeConfigPath);
+  } catch (error) {
+    if (!(error instanceof QwenArmUnavailableError)) throw error;
+    return error.message;
+  }
+  return undefined;
 }
 
 export async function executeBenchmark(context: PreflightContext): Promise<BenchmarkRunResult[]> {
@@ -398,26 +404,11 @@ export async function executeBenchmark(context: PreflightContext): Promise<Bench
       // Unload only when the standalone minimal server needs the GPU. Otherwise
       // eviction costs the chat node its port; without a minimal arm, release
       // our hold and leave the model resident. (see a0309a01)
-      if (needsExclusiveGpu) {
-        // The forge arm is already scored at this point. A failed teardown
-        // means the *next* arm has no GPU, not that this result is invalid —
-        // so it is reported against qwen-minimal below, never by discarding
-        // this one.
-        try {
-          await unloadForgeQwen(forge, context.options.forgeConfigPath);
-        } catch (error) {
-          if (!(error instanceof QwenArmUnavailableError)) throw error;
-          teardownFailure = error.message;
-        }
-      } else {
-        await releaseForgeQwen(forge, context.options.forgeConfigPath).catch((error) => {
-          // A dropped hold keeps the chat node's model resident; the run itself
-          // is already scored, so only the leak is reported.
-          getLogger().warn(
-            `forge-bench: releasing the Forge chat node hold failed: ${describeError(error)}`,
-          );
-        });
-      }
+      teardownFailure = await releaseAfterForgeArm(
+        forge,
+        context.options.forgeConfigPath,
+        needsExclusiveGpu,
+      );
       forge = undefined;
     }
     if (context.options.arms.includes('qwen-minimal')) {

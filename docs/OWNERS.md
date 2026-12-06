@@ -1191,6 +1191,7 @@ the configured override stays the existing `video.ffmpeg_path` key.
 | Shared sdcpp backend config fixtures   | `test/support/sdServerFixtures.ts`     |
 | Shared silent PCM WAV fixture          | `test/support/silentPcmWav.ts`         |
 | Benchmark harness (arms, evaluator, orchestrator, report; `bench:smoke` / `bench:ping`) | `src/benchmark/orchestrator.ts` |
+| Benchmark runtime record (what `runtime.json` holds: model, CLI, context blocks) | `src/benchmark/armRuntimeRecord.ts` |
 
 ## Misc
 

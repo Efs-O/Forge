@@ -9,17 +9,6 @@
       "count": 1
     }
   },
-  "src/benchmark/orchestrator.ts": {
-    "complexity": {
-      "count": 1
-    },
-    "max-depth": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "src/benchmark/preflight.ts": {
     "complexity": {
       "count": 1
