@@ -167,17 +167,6 @@
       "count": 1
     }
   },
-  "src/agentMesh/links/askAgentService.ts": {
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 3
-    },
-    "complexity": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "src/agentMesh/links/replyCohorts.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 1
