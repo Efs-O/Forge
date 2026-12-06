@@ -1662,15 +1662,7 @@
       "count": 2
     }
   },
-  "src/tools/media/generateMusicSchema.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 2
-    }
-  },
   "src/tools/media/generateMusicTool.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 9
-    },
     "complexity": {
       "count": 1
     },
@@ -1679,9 +1671,6 @@
     }
   },
   "src/tools/media/generateVideoTool.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 4
-    },
     "complexity": {
       "count": 1
     },

@@ -11,7 +11,21 @@ export function textArg(
   name: string,
   toolName: string,
   maxLength: number,
-  { required = false } = {},
+  options: { required: true },
+): string;
+export function textArg(
+  args: Record<string, unknown>,
+  name: string,
+  toolName: string,
+  maxLength: number,
+  options?: { required?: boolean },
+): string | undefined;
+export function textArg(
+  args: Record<string, unknown>,
+  name: string,
+  toolName: string,
+  maxLength: number,
+  { required = false }: { required?: boolean } = {},
 ): string | undefined {
   const value = args[name];
   if (value === undefined || value === null) {
@@ -36,13 +50,27 @@ export function textArg(
   return trimmed;
 }
 
-export function enumArg(
+export function enumArg<const T extends string>(
   args: Record<string, unknown>,
   name: string,
   toolName: string,
-  allowed: readonly string[],
+  allowed: readonly T[],
+  options: { required: true },
+): T;
+export function enumArg<const T extends string>(
+  args: Record<string, unknown>,
+  name: string,
+  toolName: string,
+  allowed: readonly T[],
+  options?: { required?: boolean },
+): T | undefined;
+export function enumArg<const T extends string>(
+  args: Record<string, unknown>,
+  name: string,
+  toolName: string,
+  allowed: readonly T[],
   { required = false }: { required?: boolean } = {},
-): string | undefined {
+): T | undefined {
   const value = args[name];
   if (value === undefined || value === null) {
     if (required) {
@@ -50,13 +78,14 @@ export function enumArg(
     }
     return undefined;
   }
-  if (typeof value !== 'string' || !allowed.includes(value)) {
+  const match = typeof value === 'string' ? allowed.find((entry) => entry === value) : undefined;
+  if (match === undefined) {
     throw new Error(
       `${toolName}: "${name}" must be one of ${allowed.join(', ')}` +
         `(got ${typeof value === 'string' ? JSON.stringify(value) : typeof value}).`,
     );
   }
-  return value;
+  return match;
 }
 
 /** A file argument: workspace-relative or absolute, never a name that wanders. */

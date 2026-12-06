@@ -43,7 +43,7 @@ import type { RegisteredTool, ToolHandlerContext } from '../ToolRegistry';
 const TOOL_NAME = 'generate_video';
 
 /** The static, canonical definition (`scripts/tool-audit-catalog.mjs` extracts it). */
-const DEFINITION: ToolDefinition = {
+const DEFINITION = {
   type: 'function',
   function: {
     name: TOOL_NAME,
@@ -104,24 +104,35 @@ const DEFINITION: ToolDefinition = {
       additionalProperties: false,
     },
   },
-};
+} satisfies ToolDefinition;
 
 /** The configured ids, offered as the enum the model was actually shown. */
 function withEngineEnum(media: MediaConfig | undefined): ToolDefinition {
-  const copy = structuredClone(DEFINITION);
   const engines = media?.video?.engines ?? [];
-  const properties = copy.function.parameters.properties as Record<string, unknown>;
-  const engine = properties.engine as Record<string, unknown>;
   const resolvedDefault = media ? resolveVideoEngine(media) : undefined;
-  engine.description = !engines.length
+  const description = !engines.length
     ? 'A configured media.video.engines id. Omit it for the default engine.'
     : resolvedDefault
       ? `A configured media.video.engines id. Omit it for the default engine, ${resolvedDefault.id}.`
       : 'A configured media.video.engines id. No default engine is configured, so name one.';
-  if (engines.length) {
-    engine.enum = engines.map((configuredEngine) => configuredEngine.id);
-  }
-  return copy;
+  const engine: Record<string, unknown> = {
+    type: 'string',
+    description,
+    ...(engines.length ? { enum: engines.map((configuredEngine) => configuredEngine.id) } : {}),
+  };
+  return {
+    ...DEFINITION,
+    function: {
+      ...DEFINITION.function,
+      parameters: {
+        ...DEFINITION.function.parameters,
+        properties: {
+          ...DEFINITION.function.parameters.properties,
+          engine,
+        },
+      },
+    },
+  };
 }
 
 export function makeGenerateVideoTool(deps: MediaToolDeps): RegisteredTool {
@@ -169,7 +180,7 @@ async function runGenerateVideo(
   const workspaceRoot = toolWorkspaceRoot(deps);
   const prompt = textArg(args, 'prompt', TOOL_NAME, VIDEO_PROMPT_LIMIT_CHARS, {
     required: true,
-  }) as string;
+  });
   const imagePath = pathArg(args, 'image_path', TOOL_NAME);
   // With no engine configured there is no enum to check: the plain read keeps
   // the refusal the useful one ("no video engine is configured").
@@ -320,9 +331,11 @@ async function runGenerateVideo(
   };
   if (engine.kind === 'ltx25') {
     job.models = Object.fromEntries(
-      Object.entries(engine.models)
-        .filter(([, value]) => typeof value === 'string' && value.trim())
-        .map(([name, value]) => [name, absolutePath(value as string, workspaceRoot)]),
+      Object.entries(engine.models).flatMap(([name, value]) =>
+        typeof value === 'string' && value.trim()
+          ? [[name, absolutePath(value, workspaceRoot)]]
+          : [],
+      ),
     );
   }
   if (engine.kind === 'comfyui_workflow') {

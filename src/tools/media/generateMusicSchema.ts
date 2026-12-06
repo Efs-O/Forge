@@ -12,7 +12,7 @@ export const MUSIC_TOOL_NAME = 'generate_music';
 export const POWERSHELL = 'powershell.exe';
 export const MUSIC_PROMPT_ARGUMENT_LIMIT = 2_000;
 
-export const MUSIC_DEFINITION: ToolDefinition = {
+export const MUSIC_DEFINITION = {
   type: 'function',
   function: {
     name: MUSIC_TOOL_NAME,
@@ -90,24 +90,19 @@ export const MUSIC_DEFINITION: ToolDefinition = {
       additionalProperties: false,
     },
   },
-};
+} satisfies ToolDefinition;
 
 /** The configured ids, offered as the enum the model was actually shown. */
 export function withMusicEngineEnum(media: MediaConfig | undefined): ToolDefinition {
-  const copy = structuredClone(MUSIC_DEFINITION);
   const engines = media?.music?.engines ?? [];
-  const properties = copy.function.parameters.properties as Record<string, unknown>;
-  const engine = properties.engine as Record<string, unknown>;
-  if (!engines.length || !media) {
-    engine.description =
-      'Override the routed engine with a configured media.music.engines id. An engine that ' +
-      'cannot sing refuses lyrics.';
-  } else {
+  let description =
+    'Override the routed engine with a configured media.music.engines id. An engine that ' +
+    'cannot sing refuses lyrics.';
+  if (engines.length && media) {
     const words = resolveMusicEngineForLyrics(media, 'user');
     const instrumental = resolveMusicEngineForLyrics(media, 'none');
-    engine.description = [
-      'Override the routed engine with a configured media.music.engines id. An engine that ' +
-        'cannot sing refuses lyrics.',
+    description = [
+      description,
       words
         ? `Words (lyrics user, agent or analysis) go to ${words.id}.`
         : 'No engine for words is configured.',
@@ -116,8 +111,22 @@ export function withMusicEngineEnum(media: MediaConfig | undefined): ToolDefinit
         : 'No instrumental engine is configured.',
     ].join(' ');
   }
-  if (engines.length) {
-    engine.enum = engines.map((configuredEngine) => configuredEngine.id);
-  }
-  return copy;
+  const engine: Record<string, unknown> = {
+    type: 'string',
+    description,
+    ...(engines.length ? { enum: engines.map((configuredEngine) => configuredEngine.id) } : {}),
+  };
+  return {
+    ...MUSIC_DEFINITION,
+    function: {
+      ...MUSIC_DEFINITION.function,
+      parameters: {
+        ...MUSIC_DEFINITION.function.parameters,
+        properties: {
+          ...MUSIC_DEFINITION.function.parameters.properties,
+          engine,
+        },
+      },
+    },
+  };
 }

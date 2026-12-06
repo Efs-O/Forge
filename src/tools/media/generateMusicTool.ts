@@ -87,6 +87,13 @@ function kindLabel(lyricsMode: string): string {
     : 'ace_step (ACE-Step 1.5)';
 }
 
+function requireMusicField<T>(value: T | undefined, label: string): T {
+  if (value === undefined) {
+    throw new Error(`${MUSIC_TOOL_NAME}: ${label} is required.`);
+  }
+  return value;
+}
+
 async function runGenerateMusic(
   deps: MediaToolDeps,
   args: Record<string, unknown>,
@@ -109,7 +116,7 @@ async function runGenerateMusic(
     {
       required: true,
     },
-  ) as 'user' | 'agent' | 'analysis' | 'none';
+  );
   const style = textArg(args, 'style', MUSIC_TOOL_NAME, MUSIC_PROMPT_ARGUMENT_LIMIT);
   const lyricsPathArg = pathArg(args, 'lyrics_path', MUSIC_TOOL_NAME);
   const sourceAudioArg = pathArg(args, 'source_audio_path', MUSIC_TOOL_NAME);
@@ -344,7 +351,7 @@ async function runGenerateMusic(
       cuda_devices: engine.cuda_devices,
       ffmpeg: ffmpegTools.ffmpeg,
       ffprobe: ffmpegTools.ffprobe,
-      inputs: { source_audio_path: sourceAudio as string },
+      inputs: { source_audio_path: requireMusicField(sourceAudio, 'source_audio_path') },
       analyzer: analyzerBlock(media.music.analyzer, POWERSHELL, workspaceRoot),
     };
     const analysisJobFile = await writeJobFile(folders.runDir, analysisJob, 'job.analyze.json');
@@ -359,13 +366,16 @@ async function runGenerateMusic(
       renderDepsFrom(deps, context),
     );
   } else {
-    const caption = style as string;
+    const caption = requireMusicField(style, 'style');
     const lyrics =
       lyricsMode === 'none'
         ? engine.kind === 'ace_standalone'
           ? await writeInstrumentalLyrics(folders.runDir)
           : undefined
-        : await resolveSuppliedLyrics(lyricsPathResolved as string, lyricsMode);
+        : await resolveSuppliedLyrics(
+            requireMusicField(lyricsPathResolved, 'lyrics_path'),
+            lyricsMode,
+          );
     const reports = lyrics
       ? [...lyrics.reports, `Lyrics: ${lyrics.source}`]
       : ['Lyrics: none: instrumental'];
@@ -387,7 +397,7 @@ async function runGenerateMusic(
     `Lyrics: ${
       lyricsMode === 'none'
         ? 'none: instrumental'
-        : `${lyricsMode}, from "${displayPath(lyricsPathResolved as string)}"`
+        : `${lyricsMode}, from "${displayPath(requireMusicField(lyricsPathResolved, 'lyrics_path'))}"`
     }.`,
     ...(sourceAudio
       ? [
@@ -417,15 +427,16 @@ async function runGenerateMusic(
     const analysis = await readAnalysis(folders.runDir, MUSIC_TOOL_NAME);
     const caption = replicate
       ? flamingoCaption(analysis, selectionEngine.kind)
-      : { text: style as string, reports: [] as string[] };
+      : { text: requireMusicField(style, 'style'), reports: [] };
     const reports = [...caption.reports];
     let lyrics: MediaLyricsResolution | undefined;
     if (lyricsMode === 'analysis') {
       const extracted = flamingoLyrics(analysis, folders.runDir);
-      const trimReport = await writeLyricsFile(lyricsPathResolved as string, extracted.text);
+      const resolvedLyricsPath = requireMusicField(lyricsPathResolved, 'lyrics_path');
+      const trimReport = await writeLyricsFile(resolvedLyricsPath, extracted.text);
       if (trimReport) reports.push(trimReport);
       lyrics = {
-        path: lyricsPathResolved as string,
+        path: resolvedLyricsPath,
         text: extracted.text,
         source: extracted.source,
         reports: [],
@@ -436,7 +447,10 @@ async function runGenerateMusic(
           ? await writeInstrumentalLyrics(folders.runDir)
           : undefined;
     } else {
-      lyrics = await resolveSuppliedLyrics(lyricsPathResolved as string, lyricsMode);
+      lyrics = await resolveSuppliedLyrics(
+        requireMusicField(lyricsPathResolved, 'lyrics_path'),
+        lyricsMode,
+      );
     }
     if (!lyrics && !(lyricsMode === 'none' && selectionEngine.kind === 'comfyui_sa3')) {
       throw new Error(
