@@ -20,6 +20,7 @@ export function getPlaywright(): typeof import('playwright-core') {
   // Deliberate lazy require: playwright-core is external (shipped intact in
   // dist/node_modules) and must not load at module top (12.8 MB on every
   // activation). See B4.
+  // Proof: Node require('playwright-core') returns the playwright-core module at runtime; static import is forbidden for lazy loading.
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   return require('playwright-core') as typeof import('playwright-core');
 }

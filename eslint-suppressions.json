@@ -1426,21 +1426,13 @@
     }
   },
   "src/tools/browser/BrowserSessionManager.ts": {
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 4
-    },
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 2
     }
   },
   "src/tools/browser/browserInspect.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 5
-    }
-  },
-  "src/tools/browser/browserInspectionStore.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 4
+      "count": 3
     }
   },
   "src/tools/browser/browserPrimitives.ts": {
@@ -1448,14 +1440,9 @@
       "count": 1
     }
   },
-  "src/tools/browser/browserTextInput.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 2
-    }
-  },
   "src/tools/browser/seededBrowser.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 3
+      "count": 1
     }
   },
   "src/tools/builtinTools.ts": {

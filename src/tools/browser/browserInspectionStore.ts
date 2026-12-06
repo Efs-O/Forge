@@ -1,4 +1,5 @@
 /** Snapshot helpers for `BrowserSessionManager`: they retain and recheck the exact nodes behind inspection indices. Page facts and refusal rules live in `browserInspect.ts`. */
+import { z } from 'zod';
 import type { ElementHandle, Page } from 'playwright-core';
 import {
   INTERACTIVE_SELECTOR,
@@ -15,6 +16,32 @@ import {
   type NodeRecheck,
   type RecheckExpected,
 } from './browserInspect';
+
+const elementFactsSchema = z.object({
+  role: z.string().nullable(),
+  tag: z.string(),
+  type: z.string().nullable(),
+  ariaLabel: z.string().nullable(),
+  title: z.string().nullable(),
+  textContent: z.string().nullable(),
+  placeholder: z.string().nullable(),
+  value: z.string().nullable(),
+  contentEditable: z.string().nullable(),
+  readOnly: z.boolean(),
+  disabled: z.boolean(),
+});
+
+const inspectedEntrySchema = z.object({
+  index: z.number(),
+  selector: z.string(),
+  bbox: z.object({
+    x: z.number().finite(),
+    y: z.number().finite(),
+    width: z.number(),
+    height: z.number(),
+  }),
+  facts: elementFactsSchema,
+});
 
 /** One retained inspection entry: the DOM node itself plus what it reported. */
 interface InspectionEntry {
@@ -77,18 +104,16 @@ export class InspectionStore {
     const handles = await this.pinnedNodes(page, nodeKey);
     const entries: InspectionEntry[] = [];
     for (const item of raw) {
-      const e = item as { index?: unknown; selector?: unknown; bbox?: unknown; facts?: unknown };
-      if (typeof e?.index !== 'number' || typeof e?.selector !== 'string' || !e.facts) continue;
-      const bbox = e.bbox as { x: number; y: number; width: number; height: number } | undefined;
-      if (!bbox || !Number.isFinite(bbox.x) || !Number.isFinite(bbox.y)) continue;
-      const handle = handles[e.index];
+      const parsed = inspectedEntrySchema.safeParse(item);
+      if (!parsed.success) continue;
+      const { index, selector, bbox, facts } = parsed.data;
+      const handle = handles[index];
       if (!handle) continue;
-      const facts = e.facts as ElementFacts;
       entries.push({
-        index: e.index,
+        index,
         role: roleFromFacts(facts),
         text: textFromFacts(facts),
-        selector: e.selector,
+        selector,
         bbox,
         facts,
         handle,
@@ -168,9 +193,8 @@ export class InspectionStore {
   private async pinnedNodes(page: Page, nodeKey: string): Promise<ElementHandle[]> {
     try {
       const list = await page.evaluateHandle((key: string) => {
-        const store = globalThis as unknown as Record<string, unknown>;
-        const nodes = store[key];
-        delete store[key];
+        const nodes: unknown = Reflect.get(globalThis, key);
+        Reflect.deleteProperty(globalThis, key);
         return nodes ?? null;
       }, nodeKey);
       const properties = await list.getProperties();

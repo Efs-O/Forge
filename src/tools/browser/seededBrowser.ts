@@ -3,8 +3,10 @@ import * as os from 'os';
 import * as path from 'path';
 import type { Dirent } from 'fs';
 import type { BrowserContext, BrowserContextOptions, BrowserType } from 'playwright-core';
+import { z } from 'zod';
 import { getPlaywright, type BrowserChannel } from './browserPrimitives';
 import { isJsonObject, parseJson } from '../../util/jsonInput';
+import { errorCode } from '../../util/errorCode';
 
 /** Seeds each throwaway Chromium profile with Chromium's own cached blank-password answer on Windows; the cache is channel-specific and stops matching when the password changes. */
 
@@ -57,6 +59,7 @@ export interface LaunchSeededBrowserOptions {
  */
 function warn(what: string): void {
   try {
+    // Proof: lazy CJS require avoids loading vscode at module top (browser graph is vscode-free).
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const { getLogger } = require('../../util/logger') as typeof import('../../util/logger');
     getLogger().warn(what);
@@ -91,15 +94,14 @@ export function defaultSeededBrowserDeps(): SeededBrowserDeps {
  * treated as no seed, so the launch pays one failure and close re-reads what
  * Chromium actually wrote.
  */
+const seedSchema = z.strictObject({
+  os_password_blank: z.boolean(),
+  os_password_last_changed: z.string().regex(/^\d+$/),
+});
+
 function parseSeed(value: unknown): OsPasswordSeed | null {
-  if (typeof value !== 'object' || value === null) return null;
-  const record = value as Record<string, unknown>;
-  if (Object.keys(record).length !== 2) return null;
-  const blank = record['os_password_blank'];
-  const lastChanged = record['os_password_last_changed'];
-  if (typeof blank !== 'boolean') return null;
-  if (typeof lastChanged !== 'string' || !/^\d+$/.test(lastChanged)) return null;
-  return { os_password_blank: blank, os_password_last_changed: lastChanged };
+  const parsed = seedSchema.safeParse(value);
+  return parsed.success ? parsed.data : null;
 }
 
 /** Missing, unreadable, unparseable or wrong-shaped all answer `null` = no seed. */
@@ -110,7 +112,7 @@ async function readSeedFile(file: string): Promise<OsPasswordSeed | null> {
   } catch (error) {
     // Never written is the normal case; anything else deserves one line, since
     // the launch then pays a sign-in failure it cannot otherwise explain.
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+    if (errorCode(error) !== 'ENOENT') {
       warn(`seededBrowser: could not read seed ${file}: ${String(error)}`);
     }
     return null;

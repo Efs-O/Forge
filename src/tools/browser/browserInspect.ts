@@ -246,6 +246,7 @@ interface PageElement {
   isConnected: boolean;
   disabled?: boolean;
   readOnly?: boolean;
+  textContent?: string | null;
   getAttribute(name: string): string | null;
   getBoundingClientRect(): { x: number; y: number; width: number; height: number };
   previousElementSibling: PageElement | null;
@@ -273,6 +274,7 @@ interface PageWindow {
 
 /** Enumerates interactive elements up to `args.limit`; pass this callback directly because `page.evaluate` treats a string as an expression. */
 export function collectInteractiveElements(args: InspectPageArgs): InspectedDomEntry[] {
+  // Proof: Playwright page.evaluate runs in Chromium where globalThis is Window (Node tsconfig omits DOM lib).
   const win = globalThis as unknown as PageWindow;
   const doc = win.document;
   const css = win.CSS;
@@ -320,7 +322,7 @@ export function collectInteractiveElements(args: InspectPageArgs): InspectedDomE
   /** Mirrors `recheckNode`'s reader exactly (see the sync note there). */
   const capText = (el: PageElement): string | null => {
     if (el.getAttribute('aria-label') !== null || el.getAttribute('title') !== null) return null;
-    const raw = (el as unknown as { textContent?: string | null }).textContent;
+    const raw = el.textContent;
     if (raw == null) return null;
     return raw.length > 400 ? raw.slice(0, 400) : raw;
   };
@@ -345,14 +347,16 @@ export function collectInteractiveElements(args: InspectPageArgs): InspectedDomE
 
 /** Rechecks the original node handle for attachment, visibility, and current facts before input; a selector comparison alone can resolve to a different matching node. */
 export function recheckNode(node: unknown): NodeRecheck {
+  // Proof: ElementHandle.evaluate passes the live DOM Element (or null) in Chromium.
   const target = node as PageElement | null;
+  // Proof: Playwright evaluate runs in Chromium where globalThis is Window (Node tsconfig omits DOM lib).
   const win = globalThis as unknown as PageWindow;
   if (!target || target.nodeType !== 1 || !target.isConnected) return { attached: false };
 
   /** Byte-identical to the reader in `collectInteractiveElements` (see note below). */
   const capText = (el: PageElement): string | null => {
     if (el.getAttribute('aria-label') !== null || el.getAttribute('title') !== null) return null;
-    const raw = (el as unknown as { textContent?: string | null }).textContent;
+    const raw = el.textContent;
     if (raw == null) return null;
     return raw.length > 400 ? raw.slice(0, 400) : raw;
   };

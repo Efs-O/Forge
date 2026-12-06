@@ -24,29 +24,41 @@ interface SelectState {
 
 /** Reads option facts only; `selectedIndex` uses the same position as `selectOption({ index })`. */
 export function readSelectState(target: unknown): SelectState {
-  const sel = target as {
-    multiple?: boolean;
-    selectedIndex?: number;
-    options?: { length: number; item(i: number): { text?: string; value?: string } | null };
+  const readSelectOptions = (rawOpts: unknown, cap: number): PageOption[] => {
+    const options: PageOption[] = [];
+    if (
+      typeof rawOpts !== 'object' ||
+      rawOpts === null ||
+      !('length' in rawOpts) ||
+      typeof rawOpts.length !== 'number' ||
+      !('item' in rawOpts) ||
+      typeof rawOpts.item !== 'function'
+    ) {
+      return options;
+    }
+    for (let i = 0; i < rawOpts.length; i++) {
+      const o: unknown = rawOpts.item(i);
+      if (typeof o !== 'object' || o === null) continue;
+      if (options.length < cap) {
+        const val = 'value' in o ? o.value : undefined;
+        const txt = 'text' in o ? o.text : undefined;
+        options.push({ index: i, value: String(val ?? ''), label: String(txt ?? '') });
+      }
+    }
+    return options;
   };
-  const opts = sel && sel.options ? sel.options : null;
-  const options: PageOption[] = [];
+  const sel = typeof target === 'object' && target !== null ? target : undefined;
+  const rawOpts = sel && 'options' in sel ? sel.options : undefined;
   // Bounded transport: a refusal lists the first MAX_LISTED_OPTIONS, and a
   // choice past this cap is refused by name rather than silently ignored.
   const cap = 200;
-  if (opts) {
-    for (let i = 0; i < opts.length; i++) {
-      const o = opts.item(i);
-      if (!o) continue;
-      if (options.length < cap) {
-        options.push({ index: i, value: String(o.value ?? ''), label: String(o.text ?? '') });
-      }
-    }
-  }
   return {
-    multiple: sel?.multiple === true,
-    options,
-    selectedIndex: typeof sel?.selectedIndex === 'number' ? sel.selectedIndex : -1,
+    multiple: sel !== undefined && 'multiple' in sel && sel.multiple === true,
+    options: readSelectOptions(rawOpts, cap),
+    selectedIndex:
+      sel !== undefined && 'selectedIndex' in sel && typeof sel.selectedIndex === 'number'
+        ? sel.selectedIndex
+        : -1,
   };
 }
 
@@ -186,7 +198,10 @@ export async function typeIntoLocator(
   const t: ActionTarget = { targetLabel: `selector "${selector}"`, subject: `"${selector}"` };
   const tag = await withLocatorActionTimeout('type', t.targetLabel, () =>
     target.evaluate(
-      (el: unknown) => String((el as { tagName?: string }).tagName ?? '').toLowerCase(),
+      (el: unknown) =>
+        typeof el === 'object' && el !== null && 'tagName' in el
+          ? String(el.tagName ?? '').toLowerCase()
+          : '',
       undefined,
       { timeout: LOCATOR_ACTION_TIMEOUT_MS },
     ),

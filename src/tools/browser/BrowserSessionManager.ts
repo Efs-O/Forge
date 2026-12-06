@@ -274,9 +274,7 @@ export class BrowserSessionManager {
     arg?: Arg,
   ): Promise<R> {
     const page = await this.resolvePage(undefined);
-    // Cast away the generic: this seam only forwards to `page.evaluate`, and
-    // Playwright's `Unboxed<Arg>` parameter type cannot be satisfied by an
-    // arbitrary caller-supplied generic.
+    // Proof: test seam forwarding to Playwright page.evaluate; Playwright's Unboxed<Arg> cannot be satisfied by an unconstrained generic.
     return page.evaluate(pageFunction as never, arg as never);
   }
 
@@ -291,11 +289,12 @@ export class BrowserSessionManager {
     },
   ): Promise<string> {
     const page = await this.resolvePage(tabId);
-    if (target.selector) {
-      await withLocatorActionTimeout('click', `selector "${target.selector}"`, () =>
-        page.locator(target.selector!).first().click({ timeout: LOCATOR_ACTION_TIMEOUT_MS }),
+    const selector = target.selector;
+    if (selector) {
+      await withLocatorActionTimeout('click', `selector "${selector}"`, () =>
+        page.locator(selector).first().click({ timeout: LOCATOR_ACTION_TIMEOUT_MS }),
       );
-      return `clicked "${target.selector}"`;
+      return `clicked "${selector}"`;
     }
     if (target.index !== undefined) {
       const el = await this.indexTarget(page, target.index, 'click');
@@ -366,9 +365,10 @@ export class BrowserSessionManager {
     deltaY: number,
   ): Promise<string> {
     const page = await this.resolvePage(tabId);
-    if (target.selector) {
-      await withLocatorActionTimeout('scroll', `selector "${target.selector}"`, () =>
-        page.locator(target.selector!).first().evaluate(
+    const selector = target.selector;
+    if (selector) {
+      await withLocatorActionTimeout('scroll', `selector "${selector}"`, () =>
+        page.locator(selector).first().evaluate(
           '(el, d) => { el.scrollBy(d.dx, d.dy); }',
           { dx: deltaX, dy: deltaY },
           {
@@ -376,7 +376,7 @@ export class BrowserSessionManager {
           },
         ),
       );
-      return `scrolled "${target.selector}" by ${deltaX},${deltaY}`;
+      return `scrolled "${selector}" by ${deltaX},${deltaY}`;
     }
     const x = target.x ?? VIEWPORT_WIDTH / 2;
     const y = target.y ?? VIEWPORT_HEIGHT / 2;
@@ -392,14 +392,15 @@ export class BrowserSessionManager {
     target: { selector?: string | undefined; index?: number | undefined },
   ): Promise<string> {
     const page = await this.resolvePage(tabId);
-    if (target.selector) {
-      await withLocatorActionTimeout('scroll', `selector "${target.selector}"`, () =>
+    const selector = target.selector;
+    if (selector) {
+      await withLocatorActionTimeout('scroll', `selector "${selector}"`, () =>
         page
-          .locator(target.selector!)
+          .locator(selector)
           .first()
           .scrollIntoViewIfNeeded({ timeout: LOCATOR_ACTION_TIMEOUT_MS }),
       );
-      return `scrolled "${target.selector}" into view`;
+      return `scrolled "${selector}" into view`;
     }
     if (target.index !== undefined) {
       const el = await this.indexTarget(page, target.index, 'scroll');
@@ -423,11 +424,12 @@ export class BrowserSessionManager {
     },
   ): Promise<string> {
     const page = await this.resolvePage(tabId);
-    if (target.selector) {
-      await withLocatorActionTimeout('hover', `selector "${target.selector}"`, () =>
-        page.locator(target.selector!).first().hover({ timeout: LOCATOR_ACTION_TIMEOUT_MS }),
+    const selector = target.selector;
+    if (selector) {
+      await withLocatorActionTimeout('hover', `selector "${selector}"`, () =>
+        page.locator(selector).first().hover({ timeout: LOCATOR_ACTION_TIMEOUT_MS }),
       );
-      return `hovered "${target.selector}"`;
+      return `hovered "${selector}"`;
     }
     if (target.x !== undefined && target.y !== undefined) {
       this.requireViewportPoint(page, target.x, target.y, 'browser_hover');
