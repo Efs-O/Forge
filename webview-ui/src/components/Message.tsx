@@ -194,6 +194,86 @@ function splitStreamingContent(content: string): { settled: string; live: string
   return { settled: content.slice(0, lastSafeSplit), live: content.slice(lastSafeSplit) };
 }
 
+function MessageContent({
+  role,
+  content,
+  streaming,
+  chatMessage,
+  attachments,
+  agentSender,
+}: {
+  role: AppMessage['role'];
+  content: string;
+  streaming: boolean | undefined;
+  chatMessage: ReturnType<typeof parseChatMessage> | undefined;
+  attachments: AppMessage['attachments'];
+  agentSender: AppMessage['agentSender'];
+}): React.ReactElement {
+  return (
+    <div className={`msg ${role}${chatMessage ? ' msg-chat-message' : ''}`}>
+      {chatMessage ? (
+        <div className="agent-sender-badge">📨 From {chatMessage.fromTitle}</div>
+      ) : role === 'user' && agentSender ? (
+        <div className="agent-sender-badge">
+          From {agentSender.kind[0].toUpperCase() + agentSender.kind.slice(1)} · {agentSender.title}
+        </div>
+      ) : null}
+      {role === 'assistant' && content ? (
+        <AssistantContent content={content} streaming={streaming} />
+      ) : role === 'user' ? (
+        <>
+          {chatMessage?.body ?? content}
+          {attachments?.length ? <MessageAttachments attachments={attachments} /> : null}
+        </>
+      ) : null}
+    </div>
+  );
+}
+
+function MessageTimestamp({
+  role,
+  text,
+  dateTime,
+}: {
+  role: AppMessage['role'];
+  text: string | undefined;
+  dateTime: string | undefined;
+}): React.ReactElement | null {
+  if ((role !== 'user' && role !== 'assistant') || !text || !dateTime) return null;
+  return (
+    <time className="message-timestamp" dateTime={dateTime}>
+      {text}
+    </time>
+  );
+}
+
+function AssistantMessageActions({
+  role,
+  content,
+  copied,
+  onCopy,
+}: {
+  role: AppMessage['role'];
+  content: string;
+  copied: boolean;
+  onCopy: () => void;
+}): React.ReactElement | null {
+  if (role !== 'assistant' || !content) return null;
+  return (
+    <div className="msg-actions">
+      <button
+        className="btn-action btn-action-icon"
+        onClick={onCopy}
+        type="button"
+        title={copied ? 'Copied' : 'Copy response'}
+        aria-label={copied ? 'Copied' : 'Copy response'}
+      >
+        {copied ? <CheckIcon /> : <CopyIcon />}
+      </button>
+    </div>
+  );
+}
+
 function MessageView({
   role,
   content,
@@ -239,44 +319,16 @@ function MessageView({
 
   return (
     <div className={`msg-wrapper msg-wrapper-${role}`}>
-      <div className={`msg ${role}${chatMessage ? ' msg-chat-message' : ''}`}>
-        {chatMessage ? (
-          <div className="agent-sender-badge">📨 From {chatMessage.fromTitle}</div>
-        ) : role === 'user' && agentSender ? (
-          <div className="agent-sender-badge">
-            From {agentSender.kind[0].toUpperCase() + agentSender.kind.slice(1)} ·{' '}
-            {agentSender.title}
-          </div>
-        ) : null}
-        {role === 'assistant' && content ? (
-          <AssistantContent content={content} streaming={streaming} />
-        ) : role === 'user' ? (
-          <>
-            {chatMessage?.body ?? content}
-            {attachments?.length ? <MessageAttachments attachments={attachments} /> : null}
-          </>
-        ) : null}
-      </div>
-
-      {(role === 'user' || role === 'assistant') && timestampText && timestampDateTime && (
-        <time className="message-timestamp" dateTime={timestampDateTime}>
-          {timestampText}
-        </time>
-      )}
-
-      {role === 'assistant' && content && (
-        <div className="msg-actions">
-          <button
-            className="btn-action btn-action-icon"
-            onClick={handleCopy}
-            type="button"
-            title={copied ? 'Copied' : 'Copy response'}
-            aria-label={copied ? 'Copied' : 'Copy response'}
-          >
-            {copied ? <CheckIcon /> : <CopyIcon />}
-          </button>
-        </div>
-      )}
+      <MessageContent
+        role={role}
+        content={content}
+        streaming={streaming}
+        chatMessage={chatMessage}
+        attachments={attachments}
+        agentSender={agentSender}
+      />
+      <MessageTimestamp role={role} text={timestampText} dateTime={timestampDateTime} />
+      <AssistantMessageActions role={role} content={content} copied={copied} onCopy={handleCopy} />
     </div>
   );
 }

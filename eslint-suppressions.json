@@ -714,11 +714,6 @@
       "count": 1
     }
   },
-  "webview-ui/src/components/Message.tsx": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "webview-ui/src/components/ToolRow.tsx": {
     "complexity": {
       "count": 1
