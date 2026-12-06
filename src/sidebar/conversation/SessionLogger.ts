@@ -296,6 +296,96 @@ export class SessionLogger {
     });
   }
 
+  private formatToolCallsForLog(
+    toolCalls: NonNullable<ChatMessage['tool_calls']>,
+  ): Record<string, unknown>[] {
+    return toolCalls.map((tc) => {
+      let parsed: unknown;
+      try {
+        parsed = parseJsonValue(tc.function.arguments);
+      } catch {
+        parsed = undefined;
+      }
+      const objectArgs = parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed);
+      return {
+        id: tc.id,
+        name: tc.function.name,
+        raw_arguments: tc.function.arguments,
+        input: objectArgs ? parsed : {},
+      };
+    });
+  }
+
+  private extractLogContent(msg: ChatMessage): string | null {
+    if (typeof msg.content === 'string') return msg.content;
+    if (!Array.isArray(msg.content)) return null;
+    return msg.content
+      .filter((p) => p.type === 'text')
+      .map((p) => ('text' in p ? p.text : ''))
+      .join('\n');
+  }
+
+  private flushToolCallMessage(msg: ChatMessage, model: string): void {
+    const toolCalls = msg.tool_calls;
+    if (!toolCalls?.length) return;
+    const toolLine: Record<string, unknown> = {
+      role: msg.role,
+      content: typeof msg.content === 'string' && msg.content ? msg.content : null,
+      tool_calls: this.formatToolCallsForLog(toolCalls),
+      timestamp_ms: Date.now(),
+      model,
+    };
+    if (msg.reasoning) toolLine['reasoning'] = msg.reasoning;
+    this.append(toolLine);
+  }
+
+  private appendRoleLogFields(
+    line: Record<string, unknown>,
+    msg: ChatMessage,
+    toolName: string | undefined,
+  ): void {
+    if (msg.reasoning) line['reasoning'] = msg.reasoning;
+    if (msg.role === 'assistant' && msg.nextSuggestion)
+      line['next_suggestion'] = msg.nextSuggestion;
+    if (msg.role === 'user') {
+      if (msg.internal === true) line['internal'] = true;
+      if (msg.midTurn === true) line['delivered'] = 'mid_turn';
+      if (typeof msg.turnContext === 'string') line['turn_context'] = msg.turnContext;
+    }
+    if (msg.role === 'tool') {
+      if (msg.tool_call_id) line['tool_call_id'] = msg.tool_call_id;
+      if (toolName) line['name'] = toolName;
+    }
+  }
+
+  private flushSingleMessage(
+    msg: ChatMessage,
+    model: string,
+    toolNames: Map<string, string>,
+  ): void {
+    if (msg.role === 'system') return;
+    if (msg.tool_calls?.length) {
+      this.flushToolCallMessage(msg, model);
+      return;
+    }
+    const content = this.extractLogContent(msg);
+    // A turn that produced only reasoning still says why.
+    if (!content && !msg.reasoning) return;
+    const toolName = msg.name ?? (msg.tool_call_id ? toolNames.get(msg.tool_call_id) : undefined);
+    const line: Record<string, unknown> = {
+      role: msg.role,
+      content: content ?? '',
+      timestamp_ms: Date.now(),
+      model,
+    };
+    this.appendRoleLogFields(line, msg, toolName);
+    this.append(line);
+    if (msg.role === 'tool') {
+      const refusal = buildGateRefusalRow(toolName ?? '', content ?? '', this.sessionId, model);
+      if (refusal) this.append({ ...refusal });
+    }
+  }
+
   flush(messages: ChatMessage[], model: string, usage?: SessionUsage): void {
     const startedAt = this.writtenCount;
     this.ensureHeader(model);
@@ -313,91 +403,11 @@ export class SessionLogger {
     for (const msg of newMessages) {
       for (const call of msg.tool_calls ?? []) toolNames.set(call.id, call.function.name);
       this.writtenCount++;
-      if (msg.role === 'system') continue;
-
-      if (msg.tool_calls?.length) {
-        const toolLine: Record<string, unknown> = {
-          role: msg.role,
-          // Text the model wrote before its calls ("Physics is now 11.6 ms.
-          // Moving to the renderer.") streamed to the chat and lives on this
-          // turn; a hardcoded null left it in the sidebar and nowhere else.
-          content: typeof msg.content === 'string' && msg.content ? msg.content : null,
-          tool_calls: msg.tool_calls.map((tc) => {
-            let parsed: unknown;
-            try {
-              parsed = parseJsonValue(tc.function.arguments);
-            } catch {
-              parsed = undefined;
-            }
-            const objectArgs =
-              parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed);
-            return {
-              id: tc.id,
-              name: tc.function.name,
-              raw_arguments: tc.function.arguments,
-              input: objectArgs ? parsed : {},
-            };
-          }),
-          timestamp_ms: Date.now(),
-          model,
-        };
-        // Reasoning belongs on tool-call turns most of all: that is where the
-        // model decides what to do, and where it goes wrong. `ToolCallingLoop`
-        // deliberately carries it onto these messages, and this branch dropped
-        // it — so a 56-round session persisted thinking for exactly one turn,
-        // the final one. Reviewing why an agent spiralled meant reading tool
-        // calls and guessing at the reasoning behind them.
-        if (msg.reasoning) toolLine['reasoning'] = msg.reasoning;
-        this.append(toolLine);
-        continue;
-      }
-
-      const content =
-        typeof msg.content === 'string'
-          ? msg.content
-          : Array.isArray(msg.content)
-            ? msg.content
-                .filter((p) => p.type === 'text')
-                .map((p) => ('text' in p ? p.text : ''))
-                .join('\n')
-            : null;
-
-      // A turn that produced only reasoning — cut off, refused, or interrupted
-      // mid-thought — still says why. Requiring content dropped those entirely.
-      if (!content && !msg.reasoning) continue;
-
-      const line: Record<string, unknown> = {
-        role: msg.role,
-        content: content ?? '',
-        timestamp_ms: Date.now(),
-        model,
-      };
-      if (msg.reasoning) line['reasoning'] = msg.reasoning;
-      if (msg.role === 'assistant' && msg.nextSuggestion)
-        line['next_suggestion'] = msg.nextSuggestion;
-      if (msg.role === 'user' && msg.internal === true) line['internal'] = true;
-      if (msg.role === 'user' && msg.midTurn === true) line['delivered'] = 'mid_turn';
-      if (msg.role === 'tool' && msg.tool_call_id) line['tool_call_id'] = msg.tool_call_id;
-      const toolName = msg.name ?? (msg.tool_call_id ? toolNames.get(msg.tool_call_id) : undefined);
-      if (msg.role === 'tool' && toolName) line['name'] = toolName;
-      if (msg.role === 'user' && typeof msg.turnContext === 'string') {
-        line['turn_context'] = msg.turnContext;
-      }
-      this.append(line);
-      // The gate ledger. A guard refusal is thrown inside the tool and comes back
-      // as this row's text, so recording it here is one place instead of one per
-      // guard — and a guard added later is recorded without touching it. Cards are
-      // recorded by `gateEventLog.ts` through the approval sink, not here.
-      if (msg.role === 'tool') {
-        const refusal = buildGateRefusalRow(toolName ?? '', content ?? '', this.sessionId, model);
-        if (refusal) this.append({ ...refusal });
-      }
+      this.flushSingleMessage(msg, model, toolNames);
     }
 
     this.appendUsage(usage, model);
-    // Written last so the value is only durable once the lines it accounts for
-    // are. A reader that does not know this row can skip it the way it skips
-    // `usage`; a crash between the two loses at most one turn to a re-write.
+    // Written last so the value is only durable once the lines it accounts for are.
     if (this.writtenCount !== startedAt) {
       this.append({
         type: 'cursor',

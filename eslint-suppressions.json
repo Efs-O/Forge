@@ -1132,36 +1132,6 @@
       "count": 1
     }
   },
-  "src/sidebar/conversation/ConversationRetentionScheduler.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "src/sidebar/conversation/ConversationTabs.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "src/sidebar/conversation/SessionLogger.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "src/sidebar/conversation/openConversationsPersistence.ts": {
-    "complexity": {
-      "count": 2
-    }
-  },
-  "src/sidebar/conversation/sessionPersistence.ts": {
-    "complexity": {
-      "count": 2
-    }
-  },
-  "src/sidebar/conversation/slimPersist.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "src/skills/catalog.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 1

@@ -186,47 +186,11 @@ export class ConversationRetentionScheduler {
     this.refreshing = true;
     try {
       const sidebar = this.deps.getSidebar();
-      const liveIds = new Set(sidebar.conversations.map((conversation) => conversation.id));
-      for (const id of this.lastKnownBlockState.keys()) {
-        if (!liveIds.has(id)) this.lastKnownBlockState.delete(id);
-      }
-      for (const id of this.retryAfter.keys()) {
-        if (!liveIds.has(id)) this.retryAfter.delete(id);
-      }
+      this.pruneStaleTracking(new Set(sidebar.conversations.map((c) => c.id)));
       const now = this.now();
-      const candidates: Array<{ conversation: ConversationRuntime; deadline: number }> = [];
-      let changedId: string | undefined;
-      let changedAt: number | undefined;
-      for (const conversation of sidebar.conversations) {
-        const state = this.stateFor(conversation, sidebar.activeConversationId);
-        if (state !== 'unknown') {
-          const previous = this.lastKnownBlockState.get(conversation.id);
-          if (previous === 'blocked' && state === 'clear') {
-            this.lastKnownBlockState.set(conversation.id, state);
-            changedId = conversation.id;
-            changedAt = now;
-            break;
-          }
-          this.lastKnownBlockState.set(conversation.id, state);
-        }
-        if (
-          state !== 'clear' ||
-          this.minutes === undefined ||
-          this.minutes === 0 ||
-          conversation.keep_open === true
-        ) {
-          continue;
-        }
-        candidates.push({
-          conversation,
-          deadline: Math.max(
-            activityAt(conversation, now) + this.minutes * MINUTE_MS,
-            this.retryAfter.get(conversation.id) ?? 0,
-          ),
-        });
-      }
-      if (changedId !== undefined && changedAt !== undefined) {
-        this.writeActivityAt(changedId, changedAt);
+      const { candidates, unblocked } = this.collectCandidates(sidebar, now);
+      if (unblocked) {
+        this.writeActivityAt(unblocked.id, unblocked.at);
         rescheduleAfterRefresh = true;
       } else {
         this.scheduleNearest(candidates, now);
@@ -235,6 +199,51 @@ export class ConversationRetentionScheduler {
       this.refreshing = false;
     }
     if (rescheduleAfterRefresh) this.refresh();
+  }
+
+  private pruneStaleTracking(liveIds: Set<string>): void {
+    for (const id of this.lastKnownBlockState.keys()) {
+      if (!liveIds.has(id)) this.lastKnownBlockState.delete(id);
+    }
+    for (const id of this.retryAfter.keys()) {
+      if (!liveIds.has(id)) this.retryAfter.delete(id);
+    }
+  }
+
+  private collectCandidates(
+    sidebar: SidebarRuntime,
+    now: number,
+  ): {
+    candidates: Array<{ conversation: ConversationRuntime; deadline: number }>;
+    unblocked?: { id: string; at: number };
+  } {
+    const candidates: Array<{ conversation: ConversationRuntime; deadline: number }> = [];
+    for (const conversation of sidebar.conversations) {
+      const state = this.stateFor(conversation, sidebar.activeConversationId);
+      if (state !== 'unknown') {
+        const previous = this.lastKnownBlockState.get(conversation.id);
+        this.lastKnownBlockState.set(conversation.id, state);
+        if (previous === 'blocked' && state === 'clear') {
+          return { candidates, unblocked: { id: conversation.id, at: now } };
+        }
+      }
+      if (
+        state !== 'clear' ||
+        this.minutes === undefined ||
+        this.minutes === 0 ||
+        conversation.keep_open === true
+      ) {
+        continue;
+      }
+      candidates.push({
+        conversation,
+        deadline: Math.max(
+          activityAt(conversation, now) + this.minutes * MINUTE_MS,
+          this.retryAfter.get(conversation.id) ?? 0,
+        ),
+      });
+    }
+    return { candidates };
   }
 
   private stateFor(conversation: ConversationRuntime, activeId: string): RetentionBlockState {

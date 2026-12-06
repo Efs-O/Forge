@@ -423,33 +423,53 @@ export class ConversationTabs {
     let sidebar = this.deps.getSidebar();
     const leavingId = sidebar.activeConversationId;
     const leavingActive = options.activate !== false && leavingId !== id;
-    if (leavingActive) this.deps.retention.markActivity(leavingId);
-    if (leavingActive) sidebar = this.deps.getSidebar();
+    if (leavingActive) {
+      this.deps.retention.markActivity(leavingId);
+      sidebar = this.deps.getSidebar();
+    }
     if (!sidebar.history.some((item) => item.id === id)) {
       const stored = this.deps.archivedSessions?.read(id);
       if (stored)
         sidebar = { ...sidebar, history: [...sidebar.history, persistedToRuntime(stored)] };
     }
-    let result = opRestoreConversation(sidebar, id, options);
+    const result = this.restoreWithCapEviction(sidebar, id, options);
+    if (!result) return undefined;
+    return this.finalizeRestoredTab(result.sidebar, id, options, result.activeModelOverride);
+  }
+
+  private restoreWithCapEviction(
+    sidebar: SidebarRuntime,
+    id: string,
+    options: { activate?: boolean },
+  ) {
+    let current = sidebar;
+    let result = opRestoreConversation(current, id, options);
     if ('atCap' in result && result.atCap) {
-      const archived = this.archiveLeastRecent(sidebar, options);
+      const archived = this.archiveLeastRecent(current, options);
       if (archived) {
-        const evictedId = sidebar.conversations.find(
+        const evictedId = current.conversations.find(
           (conversation) => !archived.conversations.some((open) => open.id === conversation.id),
         )?.id;
-        sidebar = archived;
-        this.deps.setSidebar(sidebar);
-        if (evictedId) this.disposeEvictedConversation(evictedId, sidebar);
-        result = opRestoreConversation(sidebar, id, options);
+        current = archived;
+        this.deps.setSidebar(current);
+        if (evictedId) this.disposeEvictedConversation(evictedId, current);
+        result = opRestoreConversation(current, id, options);
       }
     }
     if ('atCap' in result && result.atCap) {
       void vscode.window.showWarningMessage(chatCapMessage(this.capBlockers(options)));
       return undefined;
     }
-    if ('notFound' in result) return undefined;
-    if (!('ok' in result)) return undefined;
-    const nextSidebar = result.sidebar;
+    if ('notFound' in result || !('ok' in result)) return undefined;
+    return result;
+  }
+
+  private finalizeRestoredTab(
+    nextSidebar: SidebarRuntime,
+    id: string,
+    options: { activate?: boolean },
+    activeModelOverride?: string,
+  ): ConversationRuntime | undefined {
     const restored = nextSidebar.conversations.find((conv) => conv.id === id);
     if (restored)
       this.deps.toolRegistry.exfilTaint?.hydrateConversation(restored, this.deps.toolRegistry);
@@ -464,7 +484,7 @@ export class ConversationTabs {
       logDetachedRejection(this.deps.persistSession(), 'save chat state');
       this.deps.postSessionSync();
     } else {
-      if (result.activeModelOverride) this.deps.setActiveModel(result.activeModelOverride);
+      if (activeModelOverride) this.deps.setActiveModel(activeModelOverride);
       this.deps.refreshUi();
     }
     repostPendingCheckpoint(this.deps.checkpoints, this.deps.post, id);
