@@ -24,11 +24,6 @@
       "count": 2
     }
   },
-  "src/system/formatSystemReport.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "src/tools/browser/BrowserSessionManager.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 2

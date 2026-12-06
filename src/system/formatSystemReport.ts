@@ -193,74 +193,99 @@ function pushSeparator(lines: string[]): void {
   if (lines.length > 0 && lines[lines.length - 1] !== '') lines.push('');
 }
 
-function formatTelegramCards(report: SystemReport): string {
-  const lines: string[] = [];
-  if (report.gpuError)
-    lines.push(`<i>GPUs unavailable — ${escapeTelegramHtml(report.gpuError)}</i>`);
-  const attributed = new Set<number>();
-  for (const gpu of report.gpus) {
-    const processes = report.vramProcesses.filter((process) => process.gpuIndex === gpu.index);
-    processes.forEach((process) => attributed.add(process.pid));
-    const vram =
-      gpu.memoryUsedMb === null || gpu.memoryTotalMb === null
-        ? 'VRAM n/a'
-        : `VRAM ${gpuGb(gpu.memoryUsedMb / 1024)}/${gpuGb(gpu.memoryTotalMb / 1024)} GB`;
-    const idle =
-      processes.length === 0 && gpu.utilizationPercent !== null && gpu.utilizationPercent < 5;
-    const load = gpu.utilizationPercent === null ? 'n/a' : `${gpu.utilizationPercent}%`;
-    const temp = gpu.temperatureC === null ? 'n/a' : `${gpu.temperatureC}°C`;
-    const detail = [vram, `Load ${load}${idle ? ' · idle' : ''} · ${temp}`];
-    for (const process of processes) {
-      const name = process.name ?? '(exited)';
-      const model = process.forgeModel ? ` · ${process.forgeModel}` : '';
-      detail.push(`└ ${name}${model}  ${gpuGb(process.bytes / (1024 * 1024 * 1024))} GB`);
-    }
-    pushSeparator(lines);
-    lines.push(`<b>GPU ${gpu.index} · ${escapeTelegramHtml(shortGpuName(gpu.name))}</b>`);
-    lines.push(escapeTelegramHtml(detail.join('\n')));
-  }
+/** One process's VRAM line, shared by the per-card list and the list the report
+ *  could not attribute to a card. */
+function vramProcessLine(process: VramProcess): string {
+  const name = process.name ?? '(exited)';
+  const model = process.forgeModel ? ` · ${process.forgeModel}` : '';
+  return `${name}${model}  ${gpuGb(process.bytes / (1024 * 1024 * 1024))} GB`;
+}
+
+/** One GPU's card: its memory, load and temperature, and every process the report
+ *  attributed to it. */
+function gpuCard(
+  report: SystemReport,
+  gpu: SystemReport['gpus'][number],
+  lines: string[],
+  attributed: Set<number>,
+): void {
+  const processes = report.vramProcesses.filter((process) => process.gpuIndex === gpu.index);
+  processes.forEach((process) => attributed.add(process.pid));
+  const vram =
+    gpu.memoryUsedMb === null || gpu.memoryTotalMb === null
+      ? 'VRAM n/a'
+      : `VRAM ${gpuGb(gpu.memoryUsedMb / 1024)}/${gpuGb(gpu.memoryTotalMb / 1024)} GB`;
+  const idle =
+    processes.length === 0 && gpu.utilizationPercent !== null && gpu.utilizationPercent < 5;
+  const load = gpu.utilizationPercent === null ? 'n/a' : `${gpu.utilizationPercent}%`;
+  const temp = gpu.temperatureC === null ? 'n/a' : `${gpu.temperatureC}°C`;
+  const detail = [vram, `Load ${load}${idle ? ' · idle' : ''} · ${temp}`];
+  for (const process of processes) detail.push(`└ ${vramProcessLine(process)}`);
+  pushSeparator(lines);
+  lines.push(`<b>GPU ${gpu.index} · ${escapeTelegramHtml(shortGpuName(gpu.name))}</b>`);
+  lines.push(escapeTelegramHtml(detail.join('\n')));
+}
+
+/** The processes the report could not put on a card. */
+function unattributedVramBlock(
+  report: SystemReport,
+  attributed: Set<number>,
+  lines: string[],
+): void {
   const unattributed = report.vramProcesses.filter((process) => !attributed.has(process.pid));
-  if (unattributed.length > 0) {
-    const heading = report.gpus.length > 0 ? 'VRAM (card not resolved)' : 'VRAM by process';
-    pushSeparator(lines);
-    lines.push(`<b>${heading}</b>`);
-    lines.push(
-      escapeTelegramHtml(
-        unattributed
-          .map(
-            (process) =>
-              `└ ${process.name ?? '(exited)'}${process.forgeModel ? ` · ${process.forgeModel}` : ''}  ${gpuGb(process.bytes / (1024 * 1024 * 1024))} GB`,
-          )
-          .join('\n'),
-      ),
-    );
-  }
+  if (unattributed.length === 0) return;
+  const heading = report.gpus.length > 0 ? 'VRAM (card not resolved)' : 'VRAM by process';
+  pushSeparator(lines);
+  lines.push(`<b>${heading}</b>`);
+  lines.push(
+    escapeTelegramHtml(unattributed.map((process) => `└ ${vramProcessLine(process)}`).join('\n')),
+  );
+}
+
+/** Why there is no per-process VRAM list, or that nothing holds enough to list. */
+function vramNoteBlock(report: SystemReport, lines: string[]): void {
   if (report.vramProcessError) {
     pushSeparator(lines);
     lines.push(
       `<i>Per-process VRAM unavailable — ${escapeTelegramHtml(report.vramProcessError)}</i>`,
     );
-  } else if (report.vramProcesses.length === 0 && !report.gpuError && report.gpus.length === 0) {
+    return;
+  }
+  if (report.vramProcesses.length === 0 && !report.gpuError && report.gpus.length === 0) {
     pushSeparator(lines);
     lines.push(
       `<i>No process is holding more than ${(report.minVramBytes / GIB).toFixed(2)} GB of VRAM.</i>`,
     );
   }
-  const usedRam = report.ram.totalBytes - report.ram.freeBytes;
-  pushSeparator(lines);
-  lines.push('<b>Memory</b>');
-  lines.push(`RAM  ${gpuGb(usedRam / GIB)}/${gpuGb(report.ram.totalBytes / GIB)} GB`);
+}
+
+/** The drives the report keeps, with the empty ones hidden. */
+function drivesBlock(report: SystemReport, lines: string[]): void {
   pushSeparator(lines);
   lines.push('<b>Drives</b>');
   const drives = drivesWithMedia(report);
-  const hiddenDrives = drives.length !== report.drives.length;
   for (const drive of drives) {
     const freeGb = drive.freeBytes / GIB;
     const free =
       freeGb >= 1_000 ? `${(freeGb / 1_000).toFixed(1)} TB free` : `${freeGb.toFixed(0)} GB free`;
     lines.push(`${escapeTelegramHtml(drive.drive)}  ${free}`);
   }
-  if (hiddenDrives) lines.push('<i>Empty drives (0 GB) are hidden.</i>');
+  if (drives.length !== report.drives.length) lines.push('<i>Empty drives (0 GB) are hidden.</i>');
+}
+
+function formatTelegramCards(report: SystemReport): string {
+  const lines: string[] = [];
+  if (report.gpuError)
+    lines.push(`<i>GPUs unavailable — ${escapeTelegramHtml(report.gpuError)}</i>`);
+  const attributed = new Set<number>();
+  for (const gpu of report.gpus) gpuCard(report, gpu, lines, attributed);
+  unattributedVramBlock(report, attributed, lines);
+  vramNoteBlock(report, lines);
+  const usedRam = report.ram.totalBytes - report.ram.freeBytes;
+  pushSeparator(lines);
+  lines.push('<b>Memory</b>');
+  lines.push(`RAM  ${gpuGb(usedRam / GIB)}/${gpuGb(report.ram.totalBytes / GIB)} GB`);
+  drivesBlock(report, lines);
   return lines.join('\n');
 }
 
