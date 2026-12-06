@@ -1,4 +1,3 @@
 {
-  "@typescript-eslint/no-unsafe-type-assertion": 18,
-  "complexity": 1
+  "@typescript-eslint/no-unsafe-type-assertion": 18
 }

@@ -53,10 +53,5 @@
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 2
     }
-  },
-  "src/voice/WhisperServerProcess.ts": {
-    "complexity": {
-      "count": 1
-    }
   }
 }

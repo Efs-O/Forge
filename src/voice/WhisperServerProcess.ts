@@ -84,7 +84,24 @@ export class WhisperServerProcess {
     }
   }
 
-  private async startInternal(): Promise<void> {
+  /** Ask the owner, when a confirmer is required, whether the speech model may
+   *  sit in VRAM. */
+  private async confirmStart(): Promise<void> {
+    if (this.options.confirmOnStart === false) return;
+    if (!this.options.confirmStart) {
+      throw new Error('voice.server requires start confirmation, but no confirmer is available');
+    }
+    const timeout = this.options.idleTimeoutMs ?? DEFAULT_IDLE_TIMEOUT_MS;
+    const approved = await this.options.confirmStart(
+      'Forge will start whisper-server and keep the speech model in VRAM ' +
+        `(about 3.6 GB)${timeout === 0 ? ' until this window closes' : ` for ${Math.round(timeout / 1000)} seconds after the last voice note`}.`,
+    );
+    if (!approved) throw new Error('whisper-server start was cancelled');
+  }
+
+  /** Both files must be readable and the port must be free, and the owner must
+   *  approve the VRAM — all before anything is spawned. */
+  private async gateStartup(): Promise<void> {
     await this.assertReadable(this.options.binary, 'voice.server.binary');
     await this.assertReadable(this.options.model, 'voice.whisper_model');
     if (this.disposed) throw new Error('whisper-server process is disposed');
@@ -94,17 +111,37 @@ export class WhisperServerProcess {
           'Forge will not adopt an externally started whisper-server',
       );
     }
-    if (this.options.confirmOnStart !== false) {
-      if (!this.options.confirmStart) {
-        throw new Error('voice.server requires start confirmation, but no confirmer is available');
-      }
-      const timeout = this.options.idleTimeoutMs ?? DEFAULT_IDLE_TIMEOUT_MS;
-      const approved = await this.options.confirmStart(
-        'Forge will start whisper-server and keep the speech model in VRAM ' +
-          `(about 3.6 GB)${timeout === 0 ? ' until this window closes' : ` for ${Math.round(timeout / 1000)} seconds after the last voice note`}.`,
-      );
-      if (!approved) throw new Error('whisper-server start was cancelled');
-    }
+    await this.confirmStart();
+  }
+
+  /** The child's own report: its last output and the first failure it said it
+   *  had. The listeners write here; the readiness loop reads here. */
+  private wireChild(child: ChildProcess): {
+    output: () => string;
+    failure: () => Error | undefined;
+  } {
+    let output = '';
+    let startupFailure: Error | undefined;
+    const append = (chunk: Buffer): void => {
+      output = `${output}${chunk.toString('utf8')}`.slice(-4096);
+    };
+    child.stdout?.on('data', append);
+    child.stderr?.on('data', append);
+    child.once('error', (error) => {
+      startupFailure = error;
+    });
+    child.once('exit', (code) => {
+      if (this.process === child) this.process = undefined;
+      startupFailure = new Error(`exited ${code ?? 'without a code'}`);
+    });
+    return {
+      output: () => output.trim(),
+      failure: () => startupFailure,
+    };
+  }
+
+  private async startInternal(): Promise<void> {
+    await this.gateStartup();
     // Disposal can happen while the modal confirmation is open. Recheck before
     // spawning so a window close cannot create an orphan after teardown.
     if (this.disposed) throw new Error('whisper-server process is disposed');
@@ -124,27 +161,15 @@ export class WhisperServerProcess {
     // not reread the field after an await — a teardown mid-probe would throw.
     const startAbort = new AbortController();
     this.startAbort = startAbort;
-    let output = '';
-    let startupFailure: Error | undefined;
-    const append = (chunk: Buffer): void => {
-      output = `${output}${chunk.toString('utf8')}`.slice(-4096);
-    };
-    child.stdout?.on('data', append);
-    child.stderr?.on('data', append);
-    child.once('error', (error) => {
-      startupFailure = error;
-    });
-    child.once('exit', (code) => {
-      if (this.process === child) this.process = undefined;
-      startupFailure = new Error(`exited ${code ?? 'without a code'}`);
-    });
+    const report = this.wireChild(child);
 
     const deadline = Date.now() + (this.options.startupTimeoutMs ?? DEFAULT_STARTUP_TIMEOUT_MS);
     try {
       while (!startAbort.signal.aborted && Date.now() < deadline) {
-        if (startupFailure || child.exitCode !== null) {
+        if (report.failure() || child.exitCode !== null) {
+          const tail = report.output();
           throw new Error(
-            `whisper-server failed to start: ${startupFailure?.message ?? `exited ${child.exitCode}`}${output.trim() ? ` — ${output.trim()}` : ''}`,
+            `whisper-server failed to start: ${report.failure()?.message ?? `exited ${child.exitCode}`}${tail ? ` — ${tail}` : ''}`,
           );
         }
         if (await this.probe(startAbort.signal)) {
@@ -156,8 +181,9 @@ export class WhisperServerProcess {
       // A teardown during the probe or the sleep aborts the loop, and "did not
       // become ready" would blame a timeout that never ran.
       if (this.disposed) throw new Error('whisper-server process is disposed');
+      const tail = report.output();
       throw new Error(
-        `whisper-server did not become ready within ${this.options.startupTimeoutMs ?? DEFAULT_STARTUP_TIMEOUT_MS} ms${output.trim() ? ` — ${output.trim()}` : ''}`,
+        `whisper-server did not become ready within ${this.options.startupTimeoutMs ?? DEFAULT_STARTUP_TIMEOUT_MS} ms${tail ? ` — ${tail}` : ''}`,
       );
     } catch (error) {
       await this.stop();
