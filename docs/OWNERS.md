@@ -85,6 +85,7 @@ overlaps with an existing owner, extend the owner instead.
 | Out-of-band agent-progress pub/sub (safe dispatch)   | `src/sidebar/AgentProgressBus.ts`        |
 | Sidebar attachment access (root URI + open)          | `src/sidebar/attachmentAccess.ts`        |
 | Composer draft/attachment retention report           | `webview-ui/src/components/InputRow.tsx` + `useConversationDrafts.ts` + `useAttachments.ts` + `webview-ui/src/sessionRetentionMessages.ts` |
+| Sidebar session and composer panels | `webview-ui/src/AppPanels.tsx` |
 | Per-conversation streaming/cancel state              | `src/sidebar/turn/TurnLifecycle.ts`           |
 | Provider question wait suspension and resumption     | `src/sidebar/turn/providerQuestionWait.ts`     |
 | Model-endpoint turn: preflight + request             | `src/sidebar/turn/ModelTurn.ts`               |
