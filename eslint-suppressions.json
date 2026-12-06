@@ -125,11 +125,6 @@
       "count": 1
     }
   },
-  "src/monitor/llamaMetricsShape.ts": {
-    "complexity": {
-      "count": 2
-    }
-  },
   "src/sessions/requestDump.ts": {
     "complexity": {
       "count": 1

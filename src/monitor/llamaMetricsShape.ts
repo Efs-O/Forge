@@ -238,41 +238,16 @@ export function createRequestRing(
 
   return {
     record(capture: RequestCapture): void {
-      const stats = requestStatsRow(capture.stats, capture.model, capture.sentAtMs);
-      const server = stats.server;
-      const prompt =
-        stats.prompt_tokens ??
-        (server?.prompt_n !== undefined ? server.prompt_n + (server.cache_n ?? 0) : undefined);
-      const reused = stats.cached_tokens ?? server?.cache_n;
-      const output = stats.completion_tokens ?? server?.predicted_n;
-      const promptMs = server?.prompt_ms;
-      const decodeMs = server?.predicted_ms;
-      const entry: MonitorRequestRow = {
+      const measure = measureRequest(capture);
+      rows.push({
         id: nextId++,
-        time: stats.timestamp_ms / 1000,
-        finish:
-          stats.finish_reason && FINISH_WORDS.has(stats.finish_reason)
-            ? stats.finish_reason
-            : FINISH_BY_OUTCOME[stats.outcome],
-        ...(stats.client.total_ms !== undefined
-          ? { duration_s: round(stats.client.total_ms / 1000, 3) }
-          : {}),
-        ...(prompt !== undefined ? { prompt_tokens: prompt } : {}),
-        ...(reused !== undefined ? { reused } : {}),
-        ...(output !== undefined ? { output_tokens: output } : {}),
-        ...(promptMs !== undefined ? { prompt_ms: promptMs } : {}),
-        ...(decodeMs !== undefined ? { decode_ms: decodeMs } : {}),
-        ...(decodeMs && output ? { decode_tok_s: round((output / decodeMs) * 1000, 3) } : {}),
-        ...(prompt && reused !== undefined ? { hit_rate: round(reused / prompt, 4) } : {}),
-        ...(stats.client.first_token_ms !== undefined
-          ? { first_engine_token_s: round(stats.client.first_token_ms / 1000, 3) }
-          : {}),
-        ...(server?.draft_n !== undefined ? { drafts_offered: server.draft_n } : {}),
-        ...(server?.draft_n_accepted !== undefined
-          ? { drafts_accepted: server.draft_n_accepted }
-          : {}),
-      };
-      rows.push(entry);
+        time: measure.stats.timestamp_ms / 1000,
+        finish: finishWord(measure.stats),
+        ...tokenColumns(measure),
+        ...timingColumns(measure),
+        ...throughputColumns(measure),
+        ...draftColumns(measure),
+      });
       if (rows.length > cap) rows.splice(0, rows.length - cap);
     },
     rows(): MonitorRequestRow[] {
@@ -302,6 +277,86 @@ export function createRequestRing(
       cleared = true;
     },
     wasReset: () => cleared,
+  };
+}
+
+/** What one request measured. Several columns read the same number and the provider's
+ *  own keys do not always carry it, so each is derived once here: the token counts fall
+ *  back to llama-server's slot counters, which report the same work in their own units. */
+interface RequestMeasure {
+  stats: ReturnType<typeof requestStatsRow>;
+  prompt: number | undefined;
+  reused: number | undefined;
+  output: number | undefined;
+  promptMs: number | undefined;
+  decodeMs: number | undefined;
+}
+
+function measureRequest(capture: RequestCapture): RequestMeasure {
+  const stats = requestStatsRow(capture.stats, capture.model, capture.sentAtMs);
+  const server = stats.server;
+  return {
+    stats,
+    prompt:
+      stats.prompt_tokens ??
+      (server?.prompt_n !== undefined ? server.prompt_n + (server.cache_n ?? 0) : undefined),
+    reused: stats.cached_tokens ?? server?.cache_n,
+    output: stats.completion_tokens ?? server?.predicted_n,
+    promptMs: server?.prompt_ms,
+    decodeMs: server?.predicted_ms,
+  };
+}
+
+/** How the request ended, in the word the page shows for it. */
+function finishWord(stats: ReturnType<typeof requestStatsRow>): string {
+  return stats.finish_reason && FINISH_WORDS.has(stats.finish_reason)
+    ? stats.finish_reason
+    : FINISH_BY_OUTCOME[stats.outcome];
+}
+
+/** The token columns: how much the request read, how much of that the cache already
+ *  held, and how much came out. */
+function tokenColumns(measure: RequestMeasure): Partial<MonitorRequestRow> {
+  return {
+    ...(measure.prompt !== undefined ? { prompt_tokens: measure.prompt } : {}),
+    ...(measure.reused !== undefined ? { reused: measure.reused } : {}),
+    ...(measure.output !== undefined ? { output_tokens: measure.output } : {}),
+  };
+}
+
+/** The time columns: the client's wall clock, the engine's prompt and decode spans, and
+ *  when the first token reached the client. */
+function timingColumns(measure: RequestMeasure): Partial<MonitorRequestRow> {
+  const client = measure.stats.client;
+  return {
+    ...(client.total_ms !== undefined ? { duration_s: round(client.total_ms / 1000, 3) } : {}),
+    ...(measure.promptMs !== undefined ? { prompt_ms: measure.promptMs } : {}),
+    ...(measure.decodeMs !== undefined ? { decode_ms: measure.decodeMs } : {}),
+    ...(client.first_token_ms !== undefined
+      ? { first_engine_token_s: round(client.first_token_ms / 1000, 3) }
+      : {}),
+  };
+}
+
+/** What the request went at: decode tokens per second, and the share of its prompt the
+ *  cache served. Both need two measurements, so both are absent when either is missing. */
+function throughputColumns(measure: RequestMeasure): Partial<MonitorRequestRow> {
+  return {
+    ...(measure.decodeMs && measure.output
+      ? { decode_tok_s: round((measure.output / measure.decodeMs) * 1000, 3) }
+      : {}),
+    ...(measure.prompt && measure.reused !== undefined
+      ? { hit_rate: round(measure.reused / measure.prompt, 4) }
+      : {}),
+  };
+}
+
+/** The speculative-decoding columns, from the engine's own counters. */
+function draftColumns(measure: RequestMeasure): Partial<MonitorRequestRow> {
+  const server = measure.stats.server;
+  return {
+    ...(server?.draft_n !== undefined ? { drafts_offered: server.draft_n } : {}),
+    ...(server?.draft_n_accepted !== undefined ? { drafts_accepted: server.draft_n_accepted } : {}),
   };
 }
 
@@ -414,7 +469,37 @@ export function buildLlamaMetrics(input: LlamaMetricsInput): MetricsDocument {
   metrics.engine = engine;
 
   if (live) metrics.live = live;
+  metrics.hardware = hardwareBlock(input, gpus);
+  metrics.hardware_static = staticsBlock(gpus);
 
+  if (input.ups && Object.keys(input.ups.values).length > 0) metrics.ups = input.ups.values;
+  if (input.forge) metrics.forge = input.forge;
+
+  if (input.history) {
+    const snapshot = input.history.snapshot();
+    if (Object.keys(snapshot).length > 0) metrics.history = snapshot;
+  }
+
+  if (input.requests) {
+    metrics.requests = input.requests.rows();
+    metrics.requests_kept = input.requests.kept();
+    metrics.totals = input.requests.totals();
+    metrics.monitor_totals_reset = input.requests.wasReset();
+  }
+
+  return metrics;
+}
+
+/**
+ * The `hardware` block: the cards and their aggregate, the CPU package sensors, the
+ * RAM, and the two throughput counters the engine reported.
+ * `disk_read_mb`, `disk_write_mb` and `measured_power` have no source here, so the disk
+ * card stays hidden rather than claiming the machine reads nothing.
+ */
+function hardwareBlock(
+  input: LlamaMetricsInput,
+  gpus: readonly GpuInfo[],
+): Record<string, unknown> {
   const hardware: Record<string, unknown> = {};
   if (gpus.length) {
     hardware.gpus = gpus.map(gpuRow);
@@ -439,10 +524,15 @@ export function buildLlamaMetrics(input: LlamaMetricsInput): MetricsDocument {
   put(hardware, 'cpu_power', input.cpu?.powerW);
   put(hardware, 'tok_s', input.prometheus?.['llamacpp:predicted_tokens_seconds']);
   put(hardware, 'prefill_tok_s_mean', input.prometheus?.['llamacpp:prompt_tokens_seconds']);
-  // `disk_read_mb`, `disk_write_mb` and `measured_power` have no source here, so the disk
-  // card stays hidden rather than claiming the machine reads nothing.
-  metrics.hardware = hardware;
+  return hardware;
+}
 
+/**
+ * The `hardware_static` block: what the machine is, not what it is doing.
+ * `psutil` stays absent: the disk card reads it to decide whether "needs psutil" is the
+ * honest sub-line, and here it is.
+ */
+function staticsBlock(gpus: readonly GpuInfo[]): Record<string, unknown> {
   const statics: Record<string, unknown> = {
     os: process.platform === 'win32' ? 'windows' : process.platform,
   };
@@ -457,24 +547,5 @@ export function buildLlamaMetrics(input: LlamaMetricsInput): MetricsDocument {
     const model = cores[0]?.model;
     put(statics, 'cpu_name', model ? model.trim() : undefined);
   }
-  // `psutil` stays absent: the disk card reads it to decide whether "needs psutil" is the
-  // honest sub-line, and here it is.
-  metrics.hardware_static = statics;
-
-  if (input.ups && Object.keys(input.ups.values).length > 0) metrics.ups = input.ups.values;
-  if (input.forge) metrics.forge = input.forge;
-
-  if (input.history) {
-    const snapshot = input.history.snapshot();
-    if (Object.keys(snapshot).length > 0) metrics.history = snapshot;
-  }
-
-  if (input.requests) {
-    metrics.requests = input.requests.rows();
-    metrics.requests_kept = input.requests.kept();
-    metrics.totals = input.requests.totals();
-    metrics.monitor_totals_reset = input.requests.wasReset();
-  }
-
-  return metrics;
+  return statics;
 }
