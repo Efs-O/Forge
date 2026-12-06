@@ -149,7 +149,7 @@ function useScrollPositioning(options: {
   return { scrollToBottom, settleToBottom };
 }
 
-export function useScrollListeners(options: {
+function useScrollListeners(options: {
   containerRef: React.RefObject<HTMLDivElement | null>;
   activeRef: React.MutableRefObject<boolean>;
   userScrolledUp: React.MutableRefObject<boolean>;
@@ -309,7 +309,7 @@ function createScrollEventHandlers(
   };
 }
 
-export function useMutationScrollObserver(options: {
+function useMutationScrollObserver(options: {
   containerRef: React.RefObject<HTMLDivElement | null>;
   activeRef: React.MutableRefObject<boolean>;
   userScrolledUp: React.MutableRefObject<boolean>;
@@ -360,7 +360,7 @@ export function useMutationScrollObserver(options: {
   }, [activeRef, containerRef, settleToBottom, userScrolledUp]);
 }
 
-export function useTranscriptFollowing(options: {
+function useTranscriptFollowing(options: {
   active: boolean;
   conversationId: string;
   messages: AppMessage[];
