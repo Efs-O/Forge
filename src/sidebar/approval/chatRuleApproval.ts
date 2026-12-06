@@ -115,11 +115,7 @@ function keyInputFor(call: ChatRuleCall): ApprovalKeyInput {
   };
 }
 
-/** Resolve pre-card answers for attended chats; unattended runs never use chat rules or Clanker.
- * Clanker still refuses deny-list, owner-only, marked-destructive, and secret-read egress calls.
- * Keep rule validation in this environment so cards cannot offer keys the store rejects.
- */
-export function createChatRuleApproval(options: {
+type CreateChatRuleApprovalOptions = {
   getConfig?: () => ForgeConfig | undefined;
   workspaceRoot?: string;
   configPath?: string;
@@ -147,11 +143,146 @@ export function createChatRuleApproval(options: {
   persist?: (conversationId: string) => void;
   /** Present only when this chat has a workspace and ConfigWriter is wired. */
   writeAlways?: (keys: readonly string[]) => AlwaysApprovalWriteResult;
-}): ChatRuleApproval {
-  /** The window's key environment, read on every call rather than captured once: a
-   *  config edit, a changed workspace folder or a rotated policy lock has to be seen
-   *  by the next decision, not baked into the seam built at startup.
-   */
+};
+
+type ApprovalEnv = ReturnType<typeof approvalEnvFor>;
+type ApprovalPolicySession = ReturnType<typeof createApprovalPolicySession>;
+
+function canClankerAnswer(
+  options: CreateChatRuleApprovalOptions,
+  call: Parameters<ChatRuleApproval['decide']>[0],
+  keyInput: ReturnType<typeof keyInputFor>,
+  unattended: boolean,
+): boolean {
+  return (
+    !unattended &&
+    options.clankerMode?.(call.conversationId) === true &&
+    keyInput.approvalGateKind !== 'denyList' &&
+    keyInput.exitGateKind !== 'denyList' &&
+    call.approvalMetadata?.clankerStop !== true &&
+    call.approvalMetadata?.secretReadTaint !== true &&
+    !(call.exitVerdict.flaggedBy === 'secret' && call.reachesOut !== 'none')
+  );
+}
+
+function recordChatRuleAnswer(
+  options: CreateChatRuleApprovalOptions,
+  call: Parameters<ChatRuleApproval['decide']>[0],
+  answeredBy: 'policy_rule' | 'chat_rule' | 'clanker',
+  approvalKey: string | undefined,
+): void {
+  options.recordAutoGate({
+    toolName: call.toolName,
+    ...(call.approvalMetadata?.detail ? { detail: call.approvalMetadata.detail } : {}),
+    conversationId: call.conversationId,
+    ...(call.dangerous ? { dangerous: true } : {}),
+    ...(approvalKey !== undefined ? { approvalKey } : {}),
+    answeredBy,
+  });
+}
+
+function policyDeniedResult(
+  conversationId: string,
+  policy: ReturnType<typeof approvalPolicyDecision>,
+  approvalKey: string,
+): ReturnType<ChatRuleApproval['decide']> {
+  const job = unattendedConversations.jobMeta(conversationId);
+  return {
+    kind: 'policy-denied',
+    allowPath:
+      policy.kind === 'denied'
+        ? policy.allowPath
+        : job
+          ? `approvals.jobs.${job.jobId}.allow`
+          : 'approvals.unattended_bus.allow',
+    key: approvalKey,
+  };
+}
+
+function decideChatRuleCall(
+  options: CreateChatRuleApprovalOptions,
+  env: (workspaceRoot?: string) => ApprovalEnv,
+  policySession: ApprovalPolicySession,
+  call: Parameters<ChatRuleApproval['decide']>[0],
+): ReturnType<ChatRuleApproval['decide']> {
+  const { ctx, config } = env(call.conversation?.workFolder ?? options.workspaceRoot);
+  const keyInput = keyInputFor(call);
+  const keys = approvalKeysFor(keyInput, ctx);
+  const unattended = unattendedConversations.has(call.conversationId);
+  // The owner-only wall is the first result from approvalKeysFor, before any
+  // policy or Clanker lookup. Keep that ordering even for a keyless call.
+  if (keys.kind === 'unkeyable' && keys.ownerOnly) return undefined;
+  const clankerMayAnswer = canClankerAnswer(options, call, keyInput, unattended);
+  if (keys.kind !== 'keyed') {
+    if (!clankerMayAnswer) return undefined;
+    // An unkeyable call has no key text, so its answer carries none.
+    recordChatRuleAnswer(options, call, 'clanker', undefined);
+    return { kind: 'answered' };
+  }
+  const approvalKey = approvalKeysText(keys.requirements);
+  const policy = approvalPolicyDecision(
+    policySession.rulesFor(config?.approvals),
+    keys.requirements,
+    ctx,
+    options.workspaceRoot,
+    unattended,
+    unattendedConversations.jobMeta(call.conversationId)?.jobId,
+  );
+  if (policy.kind === 'allowed') {
+    recordChatRuleAnswer(options, call, 'policy_rule', approvalKey);
+    return { kind: 'answered', key: approvalKey };
+  }
+  if (unattended) return policyDeniedResult(call.conversationId, policy, approvalKey);
+  if (coveredByChatRules(call.conversation, call.conversationId, keys, ctx, config)) {
+    recordChatRuleAnswer(options, call, 'chat_rule', approvalKey);
+    return { kind: 'answered', key: approvalKey };
+  }
+  const denyList = keyInput.approvalGateKind === 'denyList' || keyInput.exitGateKind === 'denyList';
+  if (clankerMayAnswer && !denyList) {
+    recordChatRuleAnswer(options, call, 'clanker', approvalKey);
+    return { kind: 'answered', key: approvalKey };
+  }
+  const offered = keys.requirements.map((requirement) => requirement.key);
+  const offer = { keys: offered, label: describeApprovalKeys(offered) };
+  return {
+    kind: 'offer',
+    offer,
+    ...(options.workspaceRoot && options.configPath && options.writeAlways
+      ? { alwaysInProject: offer }
+      : {}),
+  };
+}
+
+function allowChatRuleKeys(
+  options: CreateChatRuleApprovalOptions,
+  env: (workspaceRoot?: string) => ApprovalEnv,
+  conversationId: string,
+  offeredKeys: readonly string[],
+): ChatRuleAllowFailure[] {
+  const conversation = options.lookup?.(conversationId);
+  if (!conversation) {
+    // A chat this window cannot see has no record to write the rule on, so the
+    // click still runs the call it approved and reports why the rule did not.
+    return offeredKeys.map((key) => ({
+      key,
+      reason: 'this window has no record for this chat, so the rule was not stored',
+    }));
+  }
+  const { ctx } = env(conversation.workFolder ?? options.workspaceRoot);
+  const failures: ChatRuleAllowFailure[] = [];
+  for (const key of offeredKeys) {
+    const reason = allowForChat(conversation, conversationId, key, ctx);
+    if (reason) failures.push({ key, reason });
+  }
+  options.persist?.(conversationId);
+  return failures;
+}
+
+/** Resolve pre-card answers for attended chats; unattended runs never use chat rules or Clanker.
+ * Clanker still refuses deny-list, owner-only, marked-destructive, and secret-read egress calls.
+ * Keep rule validation in this environment so cards cannot offer keys the store rejects.
+ */
+export function createChatRuleApproval(options: CreateChatRuleApprovalOptions): ChatRuleApproval {
   const env = (workspaceRoot = options.workspaceRoot) =>
     approvalEnvFor({
       ...(options.getConfig ? { getConfig: options.getConfig } : {}),
@@ -166,120 +297,9 @@ export function createChatRuleApproval(options: {
   });
   return {
     isClankerEnabled: (conversationId) => options.clankerMode?.(conversationId) === true,
-    decide: (call) => {
-      const { ctx, config } = env(call.conversation?.workFolder ?? options.workspaceRoot);
-      const keyInput = keyInputFor(call);
-      const keys = approvalKeysFor(keyInput, ctx);
-      const unattended = unattendedConversations.has(call.conversationId);
-      /** Write the gate-ledger row for an answer. The key travels with it only when
-       *  the call had one: an unkeyable call has no key text to record, and a ledger
-       *  row that invented one would read as a key the owner never saw. */
-      function recordAnswer(
-        answeredBy: 'policy_rule' | 'chat_rule' | 'clanker',
-        approvalKey: string | undefined,
-      ): void {
-        options.recordAutoGate({
-          toolName: call.toolName,
-          ...(call.approvalMetadata?.detail ? { detail: call.approvalMetadata.detail } : {}),
-          conversationId: call.conversationId,
-          ...(call.dangerous ? { dangerous: true } : {}),
-          ...(approvalKey !== undefined ? { approvalKey } : {}),
-          answeredBy,
-        });
-      }
-      // The owner-only wall is the first result from approvalKeysFor, before any
-      // policy or Clanker lookup. Keep that ordering even for a keyless call.
-      if (keys.kind === 'unkeyable' && keys.ownerOnly) return undefined;
-      const clankerMayAnswer =
-        !unattended &&
-        options.clankerMode?.(call.conversationId) === true &&
-        keyInput.approvalGateKind !== 'denyList' &&
-        keyInput.exitGateKind !== 'denyList' &&
-        call.approvalMetadata?.clankerStop !== true &&
-        call.approvalMetadata?.secretReadTaint !== true &&
-        !(call.exitVerdict.flaggedBy === 'secret' && call.reachesOut !== 'none');
-      if (keys.kind !== 'keyed') {
-        if (clankerMayAnswer) {
-          // An unkeyable call has no key text, so its answer carries none.
-          recordAnswer('clanker', undefined);
-          return { kind: 'answered' };
-        }
-        return undefined;
-      }
-      // Past that return `keys` is keyed, so its joined key text always exists.
-      const approvalKey = approvalKeysText(keys.requirements);
-      const policy = approvalPolicyDecision(
-        policySession.rulesFor(config?.approvals),
-        keys.requirements,
-        ctx,
-        options.workspaceRoot,
-        unattended,
-        unattendedConversations.jobMeta(call.conversationId)?.jobId,
-      );
-      if (policy.kind === 'allowed') {
-        recordAnswer('policy_rule', approvalKey);
-        return { kind: 'answered', key: approvalKey };
-      }
-      if (unattended) {
-        const job = unattendedConversations.jobMeta(call.conversationId);
-        return {
-          kind: 'policy-denied',
-          allowPath:
-            policy.kind === 'denied'
-              ? policy.allowPath
-              : job
-                ? `approvals.jobs.${job.jobId}.allow`
-                : 'approvals.unattended_bus.allow',
-          key: approvalKey,
-        };
-      }
-      if (coveredByChatRules(call.conversation, call.conversationId, keys, ctx, config)) {
-        recordAnswer('chat_rule', approvalKey);
-        return { kind: 'answered', key: approvalKey };
-      }
-      // Clanker is last and chat-scoped. Deny-list recursive deletes can have a key,
-      // so they stay gated here even though an owner chat rule may still answer them.
-      const denyList =
-        keyInput.approvalGateKind === 'denyList' || keyInput.exitGateKind === 'denyList';
-      if (clankerMayAnswer && !denyList) {
-        recordAnswer('clanker', approvalKey);
-        return { kind: 'answered', key: approvalKey };
-      }
-      // These validated keys define both the card copy and what its button stores.
-      // `approvalKeysFor` makes invalid or wall-reaching keys unkeyable first.
-      const offered = keys.requirements.map((requirement) => requirement.key);
-      const offer = { keys: offered, label: describeApprovalKeys(offered) };
-      return {
-        kind: 'offer',
-        offer,
-        ...(options.workspaceRoot && options.configPath && options.writeAlways
-          ? { alwaysInProject: offer }
-          : {}),
-      };
-    },
-    allow: (conversationId, offeredKeys) => {
-      const conversation = options.lookup?.(conversationId);
-      if (!conversation) {
-        // A chat this window cannot see has no record to write the rule on, so the
-        // click still runs the call it approved and reports why the rule did not.
-        return offeredKeys.map((key) => ({
-          key,
-          reason: 'this window has no record for this chat, so the rule was not stored',
-        }));
-      }
-      const { ctx } = env(conversation.workFolder ?? options.workspaceRoot);
-      const failures: ChatRuleAllowFailure[] = [];
-      for (const key of offeredKeys) {
-        const reason = allowForChat(conversation, conversationId, key, ctx);
-        if (reason) failures.push({ key, reason });
-      }
-      // Save even when every key was refused: the save is cheap (the open-chat
-      // signature compares what changed and skips an unchanged record), and a click
-      // that stored a `net:` host in the fetch store has already changed live state
-      // the record has to agree with.
-      options.persist?.(conversationId);
-      return failures;
-    },
+    decide: (call) => decideChatRuleCall(options, env, policySession, call),
+    allow: (conversationId, offeredKeys) =>
+      allowChatRuleKeys(options, env, conversationId, offeredKeys),
     always: (keys) => {
       const result = options.writeAlways?.(keys) ?? {
         kind: 'failed' as const,
