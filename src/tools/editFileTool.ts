@@ -44,19 +44,19 @@ function replaceAllValue(value: unknown): boolean {
 }
 
 function readEditTargetFile(
-  filepath: string,
+  targetPath: string,
   requestedPath: string,
   workspaceRoot: string | undefined,
 ): { content: string; fileState: ExpectedFileState } {
   try {
-    const stat = fs.statSync(filepath);
+    const stat = fs.statSync(targetPath);
     const fileState: ExpectedFileState = {
       size: stat.size,
       mtimeMs: stat.mtimeMs,
       ctimeMs: stat.ctimeMs,
     };
-    const content = fs.readFileSync(filepath, 'utf8');
-    const afterRead = fs.statSync(filepath);
+    const content = fs.readFileSync(targetPath, 'utf8');
+    const afterRead = fs.statSync(targetPath);
     if (
       afterRead.size !== fileState.size ||
       afterRead.mtimeMs !== fileState.mtimeMs ||
@@ -68,7 +68,7 @@ function readEditTargetFile(
   } catch (err) {
     if (errorCode(err) === 'ENOENT') {
       throw new Error(
-        `edit_file: no file at ${filepath} (the path "${requestedPath}" resolved against the workspace root ${workspaceRoot}). edit_file changes an existing file only: to create it, use write_file; to look for it, search with the shell (rg --files), or load_tool_group "files" for find_files.`,
+        `edit_file: no file at ${targetPath} (the path "${requestedPath}" resolved against the workspace root ${workspaceRoot}). edit_file changes an existing file only: to create it, use write_file; to look for it, search with the shell (rg --files), or load_tool_group "files" for find_files.`,
       );
     }
     throw new Error(`edit_file: cannot read file — ${errorMessage(err)}`);
