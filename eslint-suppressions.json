@@ -1127,11 +1127,6 @@
       "count": 1
     }
   },
-  "src/tools/DenyList.ts": {
-    "complexity": {
-      "count": 2
-    }
-  },
   "src/tools/PermissionResolver.ts": {
     "complexity": {
       "count": 1
@@ -1341,41 +1336,6 @@
     }
   },
   "src/tools/sendFileTool.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "src/tools/shellHeredoc.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "src/tools/shellNestedBlocks.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "src/tools/shellOwnerRule.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/tools/shellReadOnlyRules.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "src/tools/shellScriptFiles.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "src/tools/shellSecretReads.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "src/tools/shellWritePositions.ts": {
     "complexity": {
       "count": 1
     }

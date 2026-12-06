@@ -42,6 +42,25 @@ function findBalanced(
   return undefined;
 }
 
+function tryUnquotedNestedBlock(
+  command: string,
+  index: number,
+  shell: ShellKind,
+): { value: string; end: number } | undefined {
+  const char = command[index] ?? '';
+  const next = command[index + 1] ?? '';
+  // bash: `${VAR}` and `{a,b}` expand words; only `{ cmd; }` groups commands.
+  if (shell === 'bash' && char === '{' && !/\s/u.test(next)) return undefined;
+  let opener = char;
+  let offset = index;
+  if (shell !== 'bash' && (char === '$' || char === '`') && next === '(') {
+    opener = '(';
+    offset = index + 1;
+  }
+  if (opener !== '{' && opener !== '(') return undefined;
+  return findBalanced(command, offset, opener, opener === '{' ? '}' : ')', shell);
+}
+
 export function nestedShellCommands(command: string, shell: ShellKind): string[] {
   const nested: string[] = [];
   let quote: string | undefined;
@@ -73,23 +92,10 @@ export function nestedShellCommands(command: string, shell: ShellKind): string[]
       quote = char;
       continue;
     }
-    // bash: `${VAR}` and `{a,b}` expand words; only `{ cmd; }` groups commands.
-    if (shell === 'bash' && char === '{' && !/\s/u.test(next)) continue;
-    let opener = char;
-    let offset = index;
-    if (shell !== 'bash' && char === '$' && next === '(') {
-      opener = '(';
-      offset = index + 1;
-    } else if (shell !== 'bash' && char === '`' && next === '(') {
-      opener = '(';
-      offset = index + 1;
-    }
-    if (opener === '{' || opener === '(') {
-      const block = findBalanced(command, offset, opener, opener === '{' ? '}' : ')', shell);
-      if (block) {
-        nested.push(block.value);
-        index = block.end;
-      }
+    const block = tryUnquotedNestedBlock(command, index, shell);
+    if (block) {
+      nested.push(block.value);
+      index = block.end;
     }
   }
   return nested;

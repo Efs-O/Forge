@@ -119,6 +119,115 @@ const RG_VALUE_OPTIONS = new Set([
   '--type-add',
   '--type-clear',
 ]);
+function markPatternProgramArgs(
+  tokens: readonly string[],
+  program: string,
+  result: Set<number>,
+): void {
+  let patternSeen = false;
+  let optionsEnded = false;
+  const valueOptions = program === 'rg' ? RG_VALUE_OPTIONS : GREP_VALUE_OPTIONS;
+  for (let index = 1; index < tokens.length; index += 1) {
+    const token = tokens[index] ?? '';
+    if (optionsEnded) {
+      if (!patternSeen) {
+        result.add(index);
+        patternSeen = true;
+      }
+      continue;
+    }
+    if (token === '--') {
+      result.add(index);
+      optionsEnded = true;
+      continue;
+    }
+    if (token === '-e' || token === '--regexp') {
+      result.add(index);
+      if (index + 1 < tokens.length) result.add(++index);
+      patternSeen = true;
+    } else if (token.startsWith('--regexp=')) {
+      result.add(index);
+      patternSeen = true;
+    } else if (token === '-f' || token === '--file') {
+      // Unlike -e, a file operand is itself a path and must be scanned.
+      result.add(index);
+      patternSeen = true;
+    } else if (valueOptions.has(token)) {
+      result.add(index);
+      if (index + 1 < tokens.length) result.add(++index);
+    } else if (token.startsWith('-') && token !== '-') {
+      // Flags do not take a value. In particular, `-i` must not hide a pattern.
+      result.add(index);
+    } else if (!patternSeen) {
+      result.add(index);
+      patternSeen = true;
+    }
+  }
+}
+
+function markSelectStringArgs(tokens: readonly string[], result: Set<number>): void {
+  // PowerShell fills a named parameter first — from the next token, or from the text
+  // after a colon in `-Path:.env` — and only then binds the bare words left over, in
+  // the order the parameters declare them. `Get-Help Select-String -Parameter Pattern`
+  // reports position 0 and `-Parameter Path` position 1 on this machine, so a bare
+  // word is the pattern only while `-Pattern` is still unbound, and every other
+  // operand is a file the command reads:
+  //   Select-String -Path .env -Pattern KEY   reads .env
+  //   Select-String .env -Pattern KEY         reads .env
+  //   Select-String -LiteralPath .env KEY     reads .env (KEY is the pattern)
+  //   Select-String KEY .env                  reads .env (KEY is the pattern)
+  let patternStillUnbound = !tokens
+    .slice(1)
+    .some((token) => selectStringFlagTakes(token) === 'pattern');
+  for (let index = 1; index < tokens.length; index += 1) {
+    const token = tokens[index] ?? '';
+    const takes = selectStringFlagTakes(token);
+    if (takes === 'pattern') {
+      // The pattern is never a path: skip the flag, and for the space form the
+      // token it takes as its value.
+      result.add(index);
+      if (!token.includes(':') && index + 1 < tokens.length) result.add(++index);
+      patternStillUnbound = false;
+    } else if (takes === 'file') {
+      // `-Path .env` names the file in the NEXT token: skip the flag and step over
+      // the value without skipping it. `-Path:.env` carries it inside the token:
+      // skip nothing, so the token is tested by the path it carries.
+      if (token.includes(':')) continue;
+      result.add(index);
+      index += 1;
+    } else if (takes === 'value') {
+      // A value that is not a path (`-Encoding utf8`, `-Context 2 4`): skip both.
+      result.add(index);
+      if (!token.includes(':') && index + 1 < tokens.length) result.add(++index);
+    } else if (token.startsWith('-')) {
+      result.add(index);
+    } else if (patternStillUnbound) {
+      result.add(index);
+      patternStillUnbound = false;
+    }
+  }
+}
+
+function markGitMessageArgs(tokens: readonly string[], result: Set<number>): void {
+  const subcommand = tokens
+    .slice(1)
+    .find((token) => !token.startsWith('-'))
+    ?.toLowerCase();
+  if (subcommand !== 'commit' && subcommand !== 'tag') return;
+  for (let index = 1; index < tokens.length; index += 1) {
+    const token = tokens[index] ?? '';
+    if (token === '-m' || token === '--message') {
+      result.add(index);
+      if (index + 1 < tokens.length) result.add(++index);
+    } else if (token.startsWith('--message=') || (token.startsWith('-m') && token.length > 2)) {
+      result.add(index);
+    } else if ((token === '-F' || token === '--file') && tokens[index + 1] === '-') {
+      result.add(index + 1);
+      index += 1;
+    }
+  }
+}
+
 /** Argument indexes which are expressions or labels, not file operands. */
 function nonPathArguments(
   tokens: readonly string[],
@@ -127,115 +236,12 @@ function nonPathArguments(
 ): Set<number> {
   const result = new Set<number>();
   const program = baseProgram(tokens[0] ?? '');
-  if (shell && isMetadataOnlyRead(tokens, shell) && !readsMetadataTarget)
+  if (shell && isMetadataOnlyRead(tokens, shell) && !readsMetadataTarget) {
     return new Set(tokens.map((_, index) => index));
-
-  if (PATTERN_PROGRAMS.has(program)) {
-    let patternSeen = false;
-    let optionsEnded = false;
-    const valueOptions = program === 'rg' ? RG_VALUE_OPTIONS : GREP_VALUE_OPTIONS;
-    for (let index = 1; index < tokens.length; index += 1) {
-      const token = tokens[index] ?? '';
-      if (optionsEnded) {
-        if (!patternSeen) {
-          result.add(index);
-          patternSeen = true;
-        }
-        continue;
-      }
-      if (token === '--') {
-        result.add(index);
-        optionsEnded = true;
-        continue;
-      }
-      if (token === '-e' || token === '--regexp') {
-        result.add(index);
-        if (index + 1 < tokens.length) result.add(++index);
-        patternSeen = true;
-      } else if (token.startsWith('--regexp=')) {
-        result.add(index);
-        patternSeen = true;
-      } else if (token === '-f' || token === '--file') {
-        // Unlike -e, a file operand is itself a path and must be scanned.
-        result.add(index);
-        patternSeen = true;
-      } else if (valueOptions.has(token)) {
-        result.add(index);
-        if (index + 1 < tokens.length) result.add(++index);
-      } else if (token.startsWith('-') && token !== '-') {
-        // Flags do not take a value. In particular, `-i` must not hide a pattern.
-        result.add(index);
-      } else if (!patternSeen) {
-        result.add(index);
-        patternSeen = true;
-      }
-    }
   }
-
-  if (program === 'select-string') {
-    // PowerShell fills a named parameter first — from the next token, or from the text
-    // after a colon in `-Path:.env` — and only then binds the bare words left over, in
-    // the order the parameters declare them. `Get-Help Select-String -Parameter Pattern`
-    // reports position 0 and `-Parameter Path` position 1 on this machine, so a bare
-    // word is the pattern only while `-Pattern` is still unbound, and every other
-    // operand is a file the command reads:
-    //   Select-String -Path .env -Pattern KEY   reads .env
-    //   Select-String .env -Pattern KEY         reads .env
-    //   Select-String -LiteralPath .env KEY     reads .env (KEY is the pattern)
-    //   Select-String KEY .env                  reads .env (KEY is the pattern)
-    let patternStillUnbound = !tokens
-      .slice(1)
-      .some((token) => selectStringFlagTakes(token) === 'pattern');
-    for (let index = 1; index < tokens.length; index += 1) {
-      const token = tokens[index] ?? '';
-      const takes = selectStringFlagTakes(token);
-      if (takes === 'pattern') {
-        // The pattern is never a path: skip the flag, and for the space form the
-        // token it takes as its value.
-        result.add(index);
-        if (!token.includes(':') && index + 1 < tokens.length) result.add(++index);
-        patternStillUnbound = false;
-      } else if (takes === 'file') {
-        // `-Path .env` names the file in the NEXT token: skip the flag and step over
-        // the value without skipping it. `-Path:.env` carries it inside the token:
-        // skip nothing, so the token is tested by the path it carries.
-        if (token.includes(':')) continue;
-        result.add(index);
-        index += 1;
-      } else if (takes === 'value') {
-        // A value that is not a path (`-Encoding utf8`, `-Context 2 4`): skip both.
-        result.add(index);
-        if (!token.includes(':') && index + 1 < tokens.length) result.add(++index);
-      } else if (token.startsWith('-')) {
-        result.add(index);
-      } else if (patternStillUnbound) {
-        result.add(index);
-        patternStillUnbound = false;
-      }
-    }
-  }
-
-  if (program === 'git') {
-    const subcommand = tokens
-      .slice(1)
-      .find((token) => !token.startsWith('-'))
-      ?.toLowerCase();
-    if (subcommand === 'commit' || subcommand === 'tag') {
-      for (let index = 1; index < tokens.length; index += 1) {
-        const token = tokens[index] ?? '';
-        if (token === '-m' || token === '--message') {
-          result.add(index);
-          if (index + 1 < tokens.length) result.add(++index);
-        } else if (token.startsWith('--message=') || (token.startsWith('-m') && token.length > 2)) {
-          result.add(index);
-        } else if ((token === '-F' || token === '--file') && tokens[index + 1] === '-') {
-          result.add(index + 1);
-          index += 1;
-        }
-      }
-    }
-  }
-
+  if (PATTERN_PROGRAMS.has(program)) markPatternProgramArgs(tokens, program, result);
+  if (program === 'select-string') markSelectStringArgs(tokens, result);
+  if (program === 'git') markGitMessageArgs(tokens, result);
   return result;
 }
 

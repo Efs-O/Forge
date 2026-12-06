@@ -106,33 +106,34 @@ export interface OwnerOnlyShellRuleInput {
  * message or a longer file name that merely contains `.forge/config.yaml` is not
  * a write to it.
  */
-export function ownerOnlyShellRule(input: OwnerOnlyShellRuleInput): ShellTokenRule | undefined {
-  const { statements, shell, cwd, cdReadonly, set, redirectHit } = input;
-  /** A statement the read-only table classed as a write, or a `>` whose target
-   *  is inside a root from the start: the command IS changing that path, so
-   *  "refuses to change" is what happened, and the refusal says it. */
-  const ruleFor = (hit: OwnerOnlyHit): ShellTokenRule =>
-    hit.scriptToken
-      ? {
-          match: () => true,
-          description: `cannot tell whether \`${hit.scriptToken}\` changes Forge's own files (${hit.supplied})`,
-          alternative:
-            "Nothing was seen writing that file, but what a script does with its arguments cannot be judged, so a path inside Forge's own files passed to a script is treated as a change. To give the script the file, copy it out first with `cp <path> <a folder in the workspace>` (a copy source is not a change) and pass the copy. " +
-            ownerOnlyInstruction(),
-          class: 'refused',
-          gateKind: 'ownerGate',
-        }
-      : {
-          match: () => true,
-          description: `refuses to change Forge's own files (${hit.supplied})`,
-          alternative: ownerOnlyInstruction(),
-          class: 'refused',
-          gateKind: 'ownerGate',
-        };
-  /** A `>` that only lands inside Forge's own files because a `cd` earlier in
-   *  the line moved it. It is still a change, so the words say change — and say
-   *  which part of the line did it, because the `cd` alone looks harmless. */
-  const cdRedirectRuleFor = (hit: OwnerOnlyHit, target: string): ShellTokenRule => ({
+/** A statement the read-only table classed as a write, or a `>` whose target
+ *  is inside a root from the start: the command IS changing that path, so
+ *  "refuses to change" is what happened, and the refusal says it. */
+function ownerRuleFor(hit: OwnerOnlyHit): ShellTokenRule {
+  return hit.scriptToken
+    ? {
+        match: () => true,
+        description: `cannot tell whether \`${hit.scriptToken}\` changes Forge's own files (${hit.supplied})`,
+        alternative:
+          "Nothing was seen writing that file, but what a script does with its arguments cannot be judged, so a path inside Forge's own files passed to a script is treated as a change. To give the script the file, copy it out first with `cp <path> <a folder in the workspace>` (a copy source is not a change) and pass the copy. " +
+          ownerOnlyInstruction(),
+        class: 'refused',
+        gateKind: 'ownerGate',
+      }
+    : {
+        match: () => true,
+        description: `refuses to change Forge's own files (${hit.supplied})`,
+        alternative: ownerOnlyInstruction(),
+        class: 'refused',
+        gateKind: 'ownerGate',
+      };
+}
+
+/** A `>` that only lands inside Forge's own files because a `cd` earlier in
+ *  the line moved it. It is still a change, so the words say change — and say
+ *  which part of the line did it, because the `cd` alone looks harmless. */
+function cdRedirectRuleFor(hit: OwnerOnlyHit, target: string): ShellTokenRule {
+  return {
     match: () => true,
     description:
       `refuses to change Forge's own files (${hit.target}): the \`cd\` earlier in this ` +
@@ -145,12 +146,15 @@ export function ownerOnlyShellRule(input: OwnerOnlyShellRuleInput): ShellTokenRu
       `judge. ${ownerOnlyInstruction()}`,
     class: 'refused',
     gateKind: 'ownerGate',
-  });
-  /** A `cd` this table cannot follow, with NOTHING in the command classed as a
-   *  change. Saying "refuses to change" here would tell the agent it had tried
-   *  to write a file it never touched — the misreading that made a session-log
-   *  read look like a refused write in the 11-02 live test. */
-  const cdUnjudgeableRuleFor = (tokens: readonly string[]): ShellTokenRule => ({
+  };
+}
+
+/** A `cd` this table cannot follow, with NOTHING in the command classed as a
+ *  change. Saying "refuses to change" here would tell the agent it had tried
+ *  to write a file it never touched — the misreading that made a session-log
+ *  read look like a refused write in the 11-02 live test. */
+function cdUnjudgeableRuleFor(tokens: readonly string[]): ShellTokenRule {
+  return {
     match: () => true,
     description:
       `cannot judge \`cd ${directoryChangeFolder(tokens) ?? tokens.slice(1).join(' ')}\` into Forge's own files ` +
@@ -163,12 +167,15 @@ export function ownerOnlyShellRule(input: OwnerOnlyShellRuleInput): ShellTokenRu
       `${ownerOnlyInstruction()}`,
     class: 'refused',
     gateKind: 'ownerGate',
-  });
-  /** A `cd` refused because something later in the same command writes needs its
-   *  own words, naming both: the agent has to see that the `cd` was not the
-   *  problem and that the guard cannot follow a relative write into the new
-   *  directory, so guessing where it lands is not an answer it can act on. */
-  const cdRuleFor = (dir: readonly string[], later: readonly string[]): ShellTokenRule => ({
+  };
+}
+
+/** A `cd` refused because something later in the same command writes needs its
+ *  own words, naming both: the agent has to see that the `cd` was not the
+ *  problem and that the guard cannot follow a relative write into the new
+ *  directory, so guessing where it lands is not an answer it can act on. */
+function cdRuleFor(dir: readonly string[], later: readonly string[]): ShellTokenRule {
+  return {
     match: () => true,
     description:
       `\`cd ${directoryChangeFolder(dir) ?? dir.slice(1).join(' ')}\` into Forge's own files, followed by something the read-only ` +
@@ -182,10 +189,13 @@ export function ownerOnlyShellRule(input: OwnerOnlyShellRuleInput): ShellTokenRu
       'next runs the write where the first call started, not where the `cd` went.',
     class: 'refused',
     gateKind: 'ownerGate',
-  });
-  /** A write that reaches Forge's own files only because a `cd` earlier in the
-   *  line moved it there. */
-  const cdMovedRuleFor = (hit: OwnerOnlyHit, statement: readonly string[]): ShellTokenRule => ({
+  };
+}
+
+/** A write that reaches Forge's own files only because a `cd` earlier in the
+ *  line moved it there. */
+function cdMovedRuleFor(hit: OwnerOnlyHit, statement: readonly string[]): ShellTokenRule {
+  return {
     match: () => true,
     description:
       `refuses to change Forge's own files (${hit.target}): the \`cd\` earlier in this ` +
@@ -193,11 +203,14 @@ export function ownerOnlyShellRule(input: OwnerOnlyShellRuleInput): ShellTokenRu
     alternative: ownerOnlyInstruction(),
     class: 'refused',
     gateKind: 'ownerGate',
-  });
-  /** A write after a `cd` this check cannot follow, naming a path whose last
-   *  parts match one of Forge's own roots: where it lands cannot be known, and
-   *  one of the places it could land is the policy file. */
-  const cdUnfollowableWriteRuleFor = (statement: readonly string[]): ShellTokenRule => ({
+  };
+}
+
+/** A write after a `cd` this check cannot follow, naming a path whose last
+ *  parts match one of Forge's own roots: where it lands cannot be known, and
+ *  one of the places it could land is the policy file. */
+function cdUnfollowableWriteRuleFor(statement: readonly string[]): ShellTokenRule {
+  return {
     match: () => true,
     description:
       `cannot judge \`${statement.join(' ')}\`: it follows a \`cd\` this check cannot ` +
@@ -207,11 +220,15 @@ export function ownerOnlyShellRule(input: OwnerOnlyShellRuleInput): ShellTokenRu
       `see where it lands. ${ownerOnlyInstruction()}`,
     class: 'refused',
     gateKind: 'ownerGate',
-  });
+  };
+}
+
+export function ownerOnlyShellRule(input: OwnerOnlyShellRuleInput): ShellTokenRule | undefined {
+  const { statements, shell, cwd, cdReadonly, set, redirectHit } = input;
   if (redirectHit) {
     return redirectHit.viaCd
       ? cdRedirectRuleFor(redirectHit.hit, redirectHit.target)
-      : ruleFor(redirectHit.hit);
+      : ownerRuleFor(redirectHit.hit);
   }
   for (let index = 0; index < statements.length; index += 1) {
     const statement = statements[index];
@@ -233,7 +250,7 @@ export function ownerOnlyShellRule(input: OwnerOnlyShellRuleInput): ShellTokenRu
       if (laterWrite) return cdRuleFor(statement, laterWrite);
       return cdUnjudgeableRuleFor(statement);
     }
-    return ruleFor(hit);
+    return ownerRuleFor(hit);
   }
   return undefined;
 }

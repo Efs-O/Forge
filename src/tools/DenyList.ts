@@ -37,35 +37,36 @@ export interface ShellTokenRule {
 const PREFIXES = new Set(['sudo', 'doas', 'command', 'env']);
 const lower = (tokens: readonly string[]) => tokens.map((token) => token.toLowerCase());
 
-function commandIndexes(tokens: readonly string[], names: readonly string[]): number[] {
+const WRAPPER_VALUE_OPTIONS = new Map<string, ReadonlySet<string>>([
+  [
+    'sudo',
+    new Set([
+      '-u',
+      '-g',
+      '-c',
+      '-d',
+      '-h',
+      '-p',
+      '-r',
+      '-t',
+      '--user',
+      '--group',
+      '--other-user',
+      '--close-from',
+      '--chdir',
+      '--host',
+      '--prompt',
+      '--role',
+      '--type',
+      '--command-timeout',
+    ]),
+  ],
+  ['doas', new Set(['-u', '-c'])],
+  ['env', new Set(['-u', '-c', '-s', '--unset', '--chdir', '--split-string'])],
+]);
+
+function skipCommandWrappers(tokens: readonly string[]): number {
   let index = 0;
-  const valueOptions = new Map<string, ReadonlySet<string>>([
-    [
-      'sudo',
-      new Set([
-        '-u',
-        '-g',
-        '-c',
-        '-d',
-        '-h',
-        '-p',
-        '-r',
-        '-t',
-        '--user',
-        '--group',
-        '--other-user',
-        '--close-from',
-        '--chdir',
-        '--host',
-        '--prompt',
-        '--role',
-        '--type',
-        '--command-timeout',
-      ]),
-    ],
-    ['doas', new Set(['-u', '-c'])],
-    ['env', new Set(['-u', '-c', '-s', '--unset', '--chdir', '--split-string'])],
-  ]);
   while (index < tokens.length) {
     const wrapper = baseProgram(tokens[index] ?? '');
     if (!PREFIXES.has(wrapper)) break;
@@ -82,13 +83,18 @@ function commandIndexes(tokens: readonly string[], names: readonly string[]): nu
       }
       if (!token.startsWith('-') || token === '-') break;
       const option = token.toLowerCase();
-      if (valueOptions.get(wrapper)?.has(option)) index += 1;
+      if (WRAPPER_VALUE_OPTIONS.get(wrapper)?.has(option)) index += 1;
       index += 1;
       // env -S consumes the rest as one shell command string.
       if (wrapper === 'env' && (option === '-s' || option === '--split-string')) break;
     }
   }
   if (tokens[index] === '&') index += 1;
+  return index;
+}
+
+function commandIndexes(tokens: readonly string[], names: readonly string[]): number[] {
+  const index = skipCommandWrappers(tokens);
   const program = baseProgram(tokens[index] ?? '');
   if (names.includes(program)) return [index];
   if (program === 'git' && names.includes((tokens[index + 1] ?? '').toLowerCase()))
@@ -427,6 +433,61 @@ function targetIsLiteral(token: string): boolean {
   return firstTilde < 0 || firstTilde === 0;
 }
 
+function resolveRdeleteTarget(
+  raw: string,
+  check: { home?: string; platform?: NodeJS.Platform; cwd?: string },
+): string | undefined {
+  const candidate = tokenPathCandidate(raw);
+  if (!targetIsLiteral(candidate)) return undefined;
+  return resolvePathForMatch(
+    candidate,
+    check.home ?? os.homedir(),
+    check.platform ?? process.platform,
+    check.cwd,
+  );
+}
+
+function consumeRemoveItemSwitch(
+  folded: string,
+  rest: readonly string[],
+  position: number,
+  check: { home?: string; platform?: NodeJS.Platform; cwd?: string },
+  targets: string[],
+): number | undefined {
+  const shape = REMOVE_ITEM_SWITCHES.get(folded);
+  if (shape === undefined) return undefined;
+  if (shape === 'flag') return position;
+  const next = rest[position + 1];
+  if (next === undefined) return undefined;
+  const resolved = resolveRdeleteTarget(next, check);
+  if (!resolved) return undefined;
+  targets.push(resolved);
+  return position + 1;
+}
+
+function consumeRdeleteDashToken(
+  token: string,
+  folded: string,
+  rest: readonly string[],
+  position: number,
+  check: { home?: string; platform?: NodeJS.Platform; cwd?: string },
+  targets: string[],
+  flags: { isRemoveItem: boolean; isCmdBuiltin: boolean },
+): { nextPosition: number; pathsOnly?: boolean } | undefined {
+  if (flags.isRemoveItem) {
+    const nextPos = consumeRemoveItemSwitch(folded, rest, position, check, targets);
+    return nextPos === undefined ? undefined : { nextPosition: nextPos };
+  }
+  if (token === '--') return { nextPosition: position, pathsOnly: true };
+  if (flags.isCmdBuiltin) {
+    return CMD_SWITCHES.has(folded) ? { nextPosition: position } : undefined;
+  }
+  // `rm`'s switches are letters, so `-$path` or `--$(flag)` is not one this
+  // matcher can read, and treating it as a path would put a stray word in the
+  // target list and widen the folder the key names.
+  return /^--?[a-z]+$/iu.test(token) ? { nextPosition: position } : undefined;
+}
+
 /** Resolves recursive-delete targets only when every token is statically readable in the command's execution environment; otherwise returns `undefined` so approval is required. */
 export function rdeleteTargetsFor(
   statement: readonly string[],
@@ -437,21 +498,10 @@ export function rdeleteTargetsFor(
   const program = baseProgram(statement[index] ?? '');
   const isRemoveItem = program === 'remove-item' || program === 'ri';
   const isCmdBuiltin = program === 'rd' || program === 'rmdir' || program === 'del';
-  const home = check.home ?? os.homedir();
-  const platform = check.platform ?? process.platform;
   const rest = statement.slice(index + 1);
   const targets: string[] = [];
   /** `rm --`: after the separator every token is a path, not a switch. */
   let pathsOnly = false;
-
-  const addTarget = (raw: string): boolean => {
-    const candidate = tokenPathCandidate(raw);
-    if (!targetIsLiteral(candidate)) return false;
-    const resolved = resolvePathForMatch(candidate, home, platform, check.cwd);
-    if (!resolved) return false;
-    targets.push(resolved);
-    return true;
-  };
 
   for (let position = 0; position < rest.length; position += 1) {
     const raw = rest[position] ?? '';
@@ -459,35 +509,22 @@ export function rdeleteTargetsFor(
     if (token.length === 0) return undefined;
     const folded = token.toLowerCase();
     if (!pathsOnly && token.startsWith('-')) {
-      if (isRemoveItem) {
-        const shape = REMOVE_ITEM_SWITCHES.get(folded);
-        if (shape === undefined) return undefined;
-        if (shape === 'flag') continue;
-        const next = rest[position + 1];
-        if (next === undefined) return undefined;
-        position += 1;
-        if (!addTarget(next)) return undefined;
-        continue;
-      }
-      if (token === '--') {
-        pathsOnly = true;
-        continue;
-      }
-      if (isCmdBuiltin) {
-        if (!CMD_SWITCHES.has(folded)) return undefined;
-        continue;
-      }
-      // `rm`'s switches are letters, so `-$path` or `--$(flag)` is not one this
-      // matcher can read, and treating it as a path would put a stray word in the
-      // target list and widen the folder the key names.
-      if (!/^--?[a-z]+$/iu.test(token)) return undefined;
+      const consumed = consumeRdeleteDashToken(token, folded, rest, position, check, targets, {
+        isRemoveItem,
+        isCmdBuiltin,
+      });
+      if (!consumed) return undefined;
+      position = consumed.nextPosition;
+      if (consumed.pathsOnly) pathsOnly = true;
       continue;
     }
     if (!pathsOnly && isCmdBuiltin && token.startsWith('/')) {
       if (!CMD_SWITCHES.has(folded)) return undefined;
       continue;
     }
-    if (!addTarget(raw)) return undefined;
+    const resolved = resolveRdeleteTarget(raw, check);
+    if (!resolved) return undefined;
+    targets.push(resolved);
   }
   return targets.length > 0 ? targets : undefined;
 }

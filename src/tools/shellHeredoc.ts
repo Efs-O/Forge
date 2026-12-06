@@ -102,6 +102,116 @@ function readDelimiter(
  * which bash rejects outright — the caller must refuse it before judging any
  * path, because until the quote is closed the body's words look like commands.
  */
+function heredocRedirectTarget(command: string, index: number): string | undefined {
+  const lineStart = command.lastIndexOf('\n', index - 1) + 1;
+  const lineEnd = command.indexOf('\n', index);
+  const openingLine = command.slice(lineStart, lineEnd === -1 ? command.length : lineEnd);
+  const redirects = [
+    ...openingLine.matchAll(/(?:^|\s)>{1,2}\s*(?:"([^"]+)"|'([^']+)'|([^\s;&|]+))/gu),
+  ];
+  const redirectMatch = redirects.at(-1);
+  return redirectMatch?.[1] ?? redirectMatch?.[2] ?? redirectMatch?.[3];
+}
+
+function consumePendingHeredocs(
+  command: string,
+  start: number,
+  pending: Pending[],
+  bodies: HeredocBody[],
+): number {
+  let cursor = start;
+  for (const doc of pending) {
+    const lines: string[] = [];
+    while (cursor < command.length) {
+      const end = command.indexOf('\n', cursor);
+      const stop = end === -1 ? command.length : end;
+      const line = command.slice(cursor, stop);
+      cursor = stop + 1;
+      if ((doc.stripTabs ? line.replace(/^\t+/u, '') : line) === doc.delimiter) break;
+      lines.push(line);
+    }
+    const text = lines.join('\n');
+    bodies.push({
+      text,
+      expands: !doc.quoted && /\$\(|`/u.test(text),
+      ...(doc.redirectTarget ? { redirectTarget: doc.redirectTarget } : {}),
+    });
+  }
+  pending.length = 0;
+  return cursor - 1;
+}
+
+interface HeredocScanState {
+  out: string;
+  quote: string | undefined;
+  unterminated: { quote: string; delimiter: string } | undefined;
+  pending: Pending[];
+  bodies: HeredocBody[];
+}
+
+function stepHeredocQuoteOrComment(
+  command: string,
+  index: number,
+  state: HeredocScanState,
+): number | undefined {
+  const char = command[index] ?? '';
+  if (state.quote) {
+    state.out += char;
+    if (state.quote === '"' && char === '\\') {
+      state.out += command[index + 1] ?? '';
+      return index + 1;
+    }
+    if (char === state.quote) state.quote = undefined;
+    return index;
+  }
+  if (char === '\\') {
+    state.out += char + (command[index + 1] ?? '');
+    return index + 1;
+  }
+  if (char === "'" || char === '"') {
+    state.quote = char;
+    state.out += char;
+    return index;
+  }
+  if (char === '#' && (index === 0 || /\s/u.test(command[index - 1] ?? ''))) {
+    // A comment runs to the end of the line; `<<` inside one opens nothing.
+    const end = command.indexOf('\n', index);
+    const stop = end === -1 ? command.length : end;
+    state.out += command.slice(index, stop);
+    return stop - 1;
+  }
+  return undefined;
+}
+
+function stepHeredocChar(command: string, index: number, state: HeredocScanState): number {
+  const skipped = stepHeredocQuoteOrComment(command, index, state);
+  if (skipped !== undefined) return skipped;
+  const char = command[index] ?? '';
+  if (char === '<' && command[index + 1] === '<' && command[index + 2] === '<') {
+    // `<<<` is a here-string: its word is on this line, and nothing follows it.
+    state.out += '<<<';
+    return index + 2;
+  }
+  if (char === '<' && command[index + 1] === '<') {
+    const read = readDelimiter(command, index + 2);
+    if (read) {
+      if (read.unterminated && !state.unterminated) state.unterminated = read.unterminated;
+      const redirectTarget = heredocRedirectTarget(command, index);
+      state.pending.push({ ...read.pending, ...(redirectTarget ? { redirectTarget } : {}) });
+      state.out += command.slice(index, read.end);
+      // Keep the output path beside its own body. A command may have an
+      // unrelated redirect before this one, so parallel array indexes lie.
+      return read.end - 1;
+    }
+  }
+  state.out += char;
+  if (char === '\n' && state.pending.length > 0) {
+    // Bodies start on the line after the one that opened them, in opening order.
+    return consumePendingHeredocs(command, index + 1, state.pending, state.bodies);
+  }
+  return index;
+}
+
 export function extractHeredocs(
   command: string,
   shell: ShellKind,
@@ -113,91 +223,20 @@ export function extractHeredocs(
   // PowerShell has no `<<`. Its multi-line text is a here-string (`@'…'@`), which
   // is not a here-document, so nothing is taken out of it here.
   if (shell !== 'bash') return { command, bodies: [], unterminated: undefined };
-  const bodies: HeredocBody[] = [];
-  const pending: Pending[] = [];
-  let out = '';
-  let quote: string | undefined;
-  let unterminated: { quote: string; delimiter: string } | undefined;
+  const state: HeredocScanState = {
+    out: '',
+    quote: undefined,
+    unterminated: undefined,
+    pending: [],
+    bodies: [],
+  };
   for (let index = 0; index < command.length; index += 1) {
-    const char = command[index] ?? '';
-    if (quote) {
-      out += char;
-      if (quote === '"' && char === '\\') out += command[++index] ?? '';
-      else if (char === quote) quote = undefined;
-      continue;
-    }
-    if (char === '\\') {
-      out += char + (command[index + 1] ?? '');
-      index += 1;
-      continue;
-    }
-    if (char === "'" || char === '"') {
-      quote = char;
-      out += char;
-      continue;
-    }
-    if (char === '#' && (index === 0 || /\s/u.test(command[index - 1] ?? ''))) {
-      // A comment runs to the end of the line; `<<` inside one opens nothing.
-      const end = command.indexOf('\n', index);
-      const stop = end === -1 ? command.length : end;
-      out += command.slice(index, stop);
-      index = stop - 1;
-      continue;
-    }
-    if (char === '<' && command[index + 1] === '<' && command[index + 2] === '<') {
-      // `<<<` is a here-string: its word is on this line, and nothing follows it.
-      out += '<<<';
-      index += 2;
-      continue;
-    }
-    if (char === '<' && command[index + 1] === '<') {
-      const read = readDelimiter(command, index + 2);
-      if (read) {
-        if (read.unterminated && !unterminated) unterminated = read.unterminated;
-        const lineStart = command.lastIndexOf('\n', index - 1) + 1;
-        const lineEnd = command.indexOf('\n', index);
-        const openingLine = command.slice(lineStart, lineEnd === -1 ? command.length : lineEnd);
-        const redirects = [
-          ...openingLine.matchAll(/(?:^|\s)>{1,2}\s*(?:"([^"]+)"|'([^']+)'|([^\s;&|]+))/gu),
-        ];
-        const redirectMatch = redirects.at(-1);
-        const redirectTarget = redirectMatch?.[1] ?? redirectMatch?.[2] ?? redirectMatch?.[3];
-        pending.push({ ...read.pending, ...(redirectTarget ? { redirectTarget } : {}) });
-        out += command.slice(index, read.end);
-        // Keep the output path beside its own body. A command may have an
-        // unrelated redirect before this one, so parallel array indexes lie.
-        index = read.end - 1;
-        continue;
-      }
-    }
-    out += char;
-    if (char !== '\n' || pending.length === 0) continue;
-    // Bodies start on the line after the one that opened them, in opening order.
-    let cursor = index + 1;
-    for (const doc of pending) {
-      const lines: string[] = [];
-      while (cursor < command.length) {
-        const end = command.indexOf('\n', cursor);
-        const stop = end === -1 ? command.length : end;
-        const line = command.slice(cursor, stop);
-        cursor = stop + 1;
-        if ((doc.stripTabs ? line.replace(/^\t+/u, '') : line) === doc.delimiter) break;
-        lines.push(line);
-      }
-      const text = lines.join('\n');
-      bodies.push({
-        text,
-        expands: !doc.quoted && /\$\(|`/u.test(text),
-        ...(doc.redirectTarget ? { redirectTarget: doc.redirectTarget } : {}),
-      });
-    }
-    pending.length = 0;
-    index = cursor - 1;
+    index = stepHeredocChar(command, index, state);
   }
   return {
-    command: out,
-    bodies,
-    ...(unterminated ? { unterminated } : {}),
+    command: state.out,
+    bodies: state.bodies,
+    ...(state.unterminated ? { unterminated: state.unterminated } : {}),
   };
 }
 

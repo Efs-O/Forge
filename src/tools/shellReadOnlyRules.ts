@@ -302,40 +302,96 @@ const CAT_FILE_READ_SWITCHES = new Set([
   '--pretty-print',
   '--eol',
 ]);
+const GIT_READ_ONLY_SUBCOMMANDS = new Set([
+  'status',
+  'diff',
+  'log',
+  'show',
+  'blame',
+  'ls-files',
+  'rev-parse',
+  'describe',
+  'grep',
+  // Inspect-only subcommands: each prints and changes nothing, so naming
+  // `.forge/config.yaml` is reading it, not rewriting it. Being read-only
+  // also means no approval card, so each of these is auto-approved.
+  'check-ignore',
+  'check-attr',
+  'ls-tree',
+  'show-ref',
+  'merge-base',
+]);
+
+function isGitReadOnly(tokens: readonly string[]): boolean {
+  if (!gitArgsReadOnly(tokens.slice(1))) return false;
+  const { command, globals, unknownGlobal } = splitGitGlobals(tokens);
+  // `-c core.pager=<cmd>` (or an alias, or core.sshCommand) makes any subcommand run a
+  // program, and so can a global this check does not know (`--exec-path=<dir>`).
+  if (unknownGlobal) return false;
+  if (globals.some((token) => /^(?:-c|--config-env)/u.test(token))) return false;
+  const [subcommand, ...rest] = command.slice(1).map((token) => token.toLowerCase());
+  if (GIT_READ_ONLY_SUBCOMMANDS.has(subcommand ?? '')) return true;
+  if (subcommand === 'cat-file') {
+    return rest.every((arg) => !arg.startsWith('-') || CAT_FILE_READ_SWITCHES.has(arg));
+  }
+  if (subcommand === 'branch') {
+    return rest.every((arg) => ['-a', '-r', '-v', '--list', '--show-current'].includes(arg));
+  }
+  if (subcommand === 'remote') return rest.join(' ') === '-v';
+  if (subcommand === 'config') return rest[0] === '--get';
+  return false;
+}
+
+function isBashPrefixReadOnly(
+  tokens: readonly string[],
+  shell: ShellKind,
+  cdReadonly: boolean,
+): boolean | undefined {
+  const assignments = tokens[0] === 'export' ? tokens.slice(1) : tokens;
+  if (
+    assignments.length > 0 &&
+    assignments.every((token) => /^[A-Za-z_][A-Za-z0-9_]*=/u.test(token))
+  ) {
+    return true;
+  }
+  // An assignment whose value is a command substitution (`F=$(ls dir | grep x)`)
+  // and a `for … do … done` loop write nothing themselves: judge what runs
+  // inside them. Anything `judgedBashStatement` cannot follow falls through to
+  // the write check below, which is today's behaviour for a shape this pass
+  // has not proved read-only.
+  return judgedBashStatement(assignments, (stage) => isReadOnly(stage, shell, cdReadonly));
+}
+
+function isPwshPrefixReadOnly(
+  tokens: readonly string[],
+  shell: ShellKind,
+  cdReadonly: boolean,
+): boolean | undefined {
+  // PowerShell assignment expressions may invoke a read-only pipeline. Judge
+  // the command they assign, then let the normal pipeline pass judge its stages.
+  const assigned = pwshAssignedValue(tokens);
+  if (assigned !== undefined) {
+    return assigned.length > 0 && isReadOnly(assigned, shell, cdReadonly);
+  }
+  // `(Get-Item FILE).LastWriteTime` is a read, but the parentheses are glued to
+  // their neighbours, so `(Get-Item` is never in the program table. Take the
+  // group off and judge what is inside it.
+  const group = pwshParenGroup(tokens);
+  return group !== undefined ? isReadOnly(group, shell, cdReadonly) : undefined;
+}
+
 export function isReadOnly(
   tokens: readonly string[],
   shell: ShellKind,
   cdReadonly = false,
 ): boolean {
   if (tokens.length === 0) return true;
-  if (shell === 'bash') {
-    const assignments = tokens[0] === 'export' ? tokens.slice(1) : tokens;
-    if (
-      assignments.length > 0 &&
-      assignments.every((token) => /^[A-Za-z_][A-Za-z0-9_]*=/u.test(token))
-    )
-      return true;
-    // An assignment whose value is a command substitution (`F=$(ls dir | grep x)`)
-    // and a `for … do … done` loop write nothing themselves: judge what runs
-    // inside them. Anything `judgedBashStatement` cannot follow falls through to
-    // the write check below, which is today's behaviour for a shape this pass
-    // has not proved read-only.
-    const judged = judgedBashStatement(assignments, (stage) =>
-      isReadOnly(stage, shell, cdReadonly),
-    );
-    if (judged !== undefined) return judged;
-  } else {
-    // PowerShell assignment expressions may invoke a read-only pipeline. Judge
-    // the command they assign, then let the normal pipeline pass judge its stages.
-    const assigned = pwshAssignedValue(tokens);
-    if (assigned !== undefined)
-      return assigned.length > 0 && isReadOnly(assigned, shell, cdReadonly);
-    // `(Get-Item FILE).LastWriteTime` is a read, but the parentheses are glued to
-    // their neighbours, so `(Get-Item` is never in the program table. Take the
-    // group off and judge what is inside it.
-    const group = pwshParenGroup(tokens);
-    if (group !== undefined) return isReadOnly(group, shell, cdReadonly);
-  }
+  const prefixResult =
+    shell === 'bash'
+      ? isBashPrefixReadOnly(tokens, shell, cdReadonly)
+      : isPwshPrefixReadOnly(tokens, shell, cdReadonly);
+  if (prefixResult !== undefined) return prefixResult;
+
   const program = baseProgram(tokens[0] ?? '');
   if (DIRECTORY_CHANGES.has(program)) {
     // A folder form the helper cannot follow, or a computed one, is not free.
@@ -344,46 +400,10 @@ export function isReadOnly(
   }
   const args = tokens.slice(1).map((token) => token.toLowerCase());
   if (READ_ONLY_BOTH.has(program)) {
-    if (program === 'node' || program === 'npm')
+    if (program === 'node' || program === 'npm') {
       return args.length === 1 && args[0] === '--version';
-    if (program === 'git') {
-      if (!gitArgsReadOnly(tokens.slice(1))) return false;
-      const { command, globals, unknownGlobal } = splitGitGlobals(tokens);
-      // `-c core.pager=<cmd>` (or an alias, or core.sshCommand) makes any subcommand run a
-      // program, and so can a global this check does not know (`--exec-path=<dir>`).
-      if (unknownGlobal) return false;
-      if (globals.some((token) => /^(?:-c|--config-env)/u.test(token))) return false;
-      const [subcommand, ...rest] = command.slice(1).map((token) => token.toLowerCase());
-      if (
-        [
-          'status',
-          'diff',
-          'log',
-          'show',
-          'blame',
-          'ls-files',
-          'rev-parse',
-          'describe',
-          'grep',
-          // Inspect-only subcommands: each prints and changes nothing, so naming
-          // `.forge/config.yaml` is reading it, not rewriting it. Being read-only
-          // also means no approval card, so each of these is auto-approved.
-          'check-ignore',
-          'check-attr',
-          'ls-tree',
-          'show-ref',
-          'merge-base',
-        ].includes(subcommand ?? '')
-      )
-        return true;
-      if (subcommand === 'cat-file')
-        return rest.every((arg) => !arg.startsWith('-') || CAT_FILE_READ_SWITCHES.has(arg));
-      if (subcommand === 'branch')
-        return rest.every((arg) => ['-a', '-r', '-v', '--list', '--show-current'].includes(arg));
-      if (subcommand === 'remote') return rest.join(' ') === '-v';
-      if (subcommand === 'config') return rest[0] === '--get';
-      return false;
     }
+    if (program === 'git') return isGitReadOnly(tokens);
     return unixArgsReadOnly(program, args, tokens.slice(1));
   }
   if (shell === 'bash') {

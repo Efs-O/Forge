@@ -85,6 +85,91 @@ export interface NonWritePositions {
  * approval card, and `cp` is not read-only — it writes, just not at these
  * positions.
  */
+interface CopyScanState {
+  cmdlet: boolean;
+  positionals: number[];
+  namedBySourceFlag: boolean;
+  namedByTargetFlag: boolean;
+  reorderRisk: boolean;
+}
+
+function isCpReorderFlag(token: string): boolean {
+  return (
+    token === '--suffix' ||
+    token.startsWith('--suffix=') ||
+    (token.length > 1 && token.startsWith('-') && CP_REORDER_CLUSTER.test(token))
+  );
+}
+
+function stepCopyToken(
+  tokens: readonly string[],
+  index: number,
+  skip: Set<number>,
+  forcedTargets: Map<number, string>,
+  state: CopyScanState,
+): number {
+  const token = (tokens[index] ?? '').toLowerCase();
+  const inline = (state.cmdlet ? CMDLET_INLINE_TARGET : CP_INLINE_TARGET).exec(token)?.[1];
+  if (inline) {
+    forcedTargets.set(index, tokenPathCandidate(inline));
+    state.namedByTargetFlag = true;
+    return index;
+  }
+  if (state.cmdlet && CMDLET_SOURCE_FLAGS.has(token)) {
+    skip.add(index + 1); // its sources are read
+    state.namedBySourceFlag = true;
+    return index + 1;
+  }
+  if (
+    (state.cmdlet && CMDLET_TARGET_FLAGS.has(token)) ||
+    (!state.cmdlet && COPY_TARGET_VALUE_FLAGS.has(token))
+  ) {
+    state.namedByTargetFlag = true;
+    return index + 1; // its value is the destination, so it stays judged
+  }
+  if (state.cmdlet && /^-\w+[-=:]/u.test(token)) {
+    // A name-value form (`-Path:X`, `-Filter:X`): source or switch cannot be
+    // told apart here, so fail closed and judge every positional.
+    state.namedBySourceFlag = true;
+    return index;
+  }
+  if (!state.cmdlet && isCpReorderFlag(token)) {
+    state.reorderRisk = true; // `-rt`, `-a -S`, `--suffix`: GNU cp may reorder its arguments
+    return index;
+  }
+  if (!token.startsWith('-')) state.positionals.push(index);
+  return index;
+}
+
+function markCopyNonWriteArguments(
+  tokens: readonly string[],
+  program: string,
+  skip: Set<number>,
+  forcedTargets: Map<number, string>,
+): void {
+  const state: CopyScanState = {
+    cmdlet: program === 'copy' || program === 'copy-item',
+    positionals: [],
+    namedBySourceFlag: false,
+    namedByTargetFlag: false,
+    reorderRisk: false,
+  };
+  for (let index = 1; index < tokens.length; index += 1) {
+    index = stepCopyToken(tokens, index, skip, forcedTargets, state);
+  }
+  // Fail closed: judge every positional unless the shape is settled.
+  if (state.reorderRisk || state.namedBySourceFlag) return;
+  if (state.cmdlet) {
+    if (!state.namedByTargetFlag && state.positionals.length > 0) {
+      skip.add(state.positionals[0]); // Path at position 0
+    }
+  } else if (state.namedByTargetFlag) {
+    for (const index of state.positionals) skip.add(index); // the -t value is the target
+  } else {
+    for (const index of state.positionals.slice(0, -1)) skip.add(index);
+  }
+}
+
 export function nonWriteArguments(tokens: readonly string[]): NonWritePositions {
   const skip = new Set<number>();
   const forcedTargets = new Map<number, string>();
@@ -117,63 +202,7 @@ export function nonWriteArguments(tokens: readonly string[]): NonWritePositions 
     return positions;
   }
   if (COPY_PROGRAMS.has(program)) {
-    const cmdlet = program === 'copy' || program === 'copy-item';
-    const positionals: number[] = [];
-    let namedBySourceFlag = false;
-    let namedByTargetFlag = false;
-    let reorderRisk = false;
-    for (let index = 1; index < tokens.length; index += 1) {
-      const token = (tokens[index] ?? '').toLowerCase();
-      const inline = (cmdlet ? CMDLET_INLINE_TARGET : CP_INLINE_TARGET).exec(token)?.[1];
-      if (inline) {
-        forcedTargets.set(index, tokenPathCandidate(inline));
-        namedByTargetFlag = true;
-        continue;
-      }
-      if (cmdlet && CMDLET_SOURCE_FLAGS.has(token)) {
-        skip.add(index + 1); // its sources are read
-        namedBySourceFlag = true;
-        index += 1;
-        continue;
-      }
-      if (cmdlet && CMDLET_TARGET_FLAGS.has(token)) {
-        namedByTargetFlag = true;
-        index += 1; // its value is the destination, so it stays judged
-        continue;
-      }
-      if (!cmdlet && COPY_TARGET_VALUE_FLAGS.has(token)) {
-        namedByTargetFlag = true;
-        index += 1;
-        continue;
-      }
-      if (cmdlet && /^-\w+[-=:]/u.test(token)) {
-        // A name-value form (`-Path:X`, `-Filter:X`): source or switch cannot be
-        // told apart here, so fail closed and judge every positional.
-        namedBySourceFlag = true;
-        continue;
-      }
-      if (!cmdlet && (token === '--suffix' || token.startsWith('--suffix='))) {
-        reorderRisk = true;
-        continue;
-      }
-      if (!cmdlet && token.length > 1 && token.startsWith('-') && CP_REORDER_CLUSTER.test(token)) {
-        reorderRisk = true; // `-rt`, `-a -S`: GNU cp may reorder its arguments
-        continue;
-      }
-      if (token.startsWith('-')) continue;
-      positionals.push(index);
-    }
-    // Fail closed: judge every positional unless the shape is settled.
-    if (!reorderRisk && !namedBySourceFlag) {
-      if (cmdlet) {
-        if (namedByTargetFlag) return positions;
-        if (positionals.length > 0) skip.add(positionals[0]); // Path at position 0
-      } else if (namedByTargetFlag) {
-        for (const index of positionals) skip.add(index); // the -t value is the target
-      } else {
-        for (const index of positionals.slice(0, -1)) skip.add(index);
-      }
-    }
+    markCopyNonWriteArguments(tokens, program, skip, forcedTargets);
     return positions;
   }
   return positions;

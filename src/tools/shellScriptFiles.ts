@@ -173,6 +173,54 @@ function startProcessTarget(tokens: readonly string[]): string | undefined {
   return undefined;
 }
 
+function pwshFileTarget(tokens: readonly string[]): string | undefined {
+  for (let index = 1; index < tokens.length; index += 1) {
+    if (/^-(?:file|f)$/iu.test(tokens[index] ?? '')) return tokens[index + 1];
+  }
+  return undefined;
+}
+
+function resolveLaunchedTarget(
+  first: string,
+  program: string,
+  tokens: readonly string[],
+  shell: ShellKind,
+): { target: string | undefined; launcher: ShellKind } {
+  if (program === 'powershell' || program === 'pwsh') {
+    return { target: pwshFileTarget(tokens), launcher: 'pwsh' };
+  }
+  if (program === 'bash' || program === 'sh') {
+    const arg = bashScriptArgument(tokens);
+    return { target: arg && bashScriptPath(arg) ? arg : undefined, launcher: 'bash' };
+  }
+  if (program === 'cmd' && /^\/(?:c|k)$/iu.test(tokens[1] ?? '')) {
+    return { target: tokens[2], launcher: 'pwsh' };
+  }
+  if ((first === '&' || first === '.') && tokens[1]) {
+    return { target: tokens[1], launcher: shell };
+  }
+  if (scriptPath(first)) {
+    return { target: first, launcher: shell };
+  }
+  if (shell !== 'bash' && ['start-process', 'start', 'saps'].includes(program)) {
+    return { target: startProcessTarget(tokens), launcher: 'pwsh' };
+  }
+  return { target: undefined, launcher: shell };
+}
+
+function launchedTargetForStatement(
+  tokens: readonly string[],
+  shell: ShellKind,
+): { target: string; launcher: ShellKind } | undefined {
+  if (!tokens.length) return undefined;
+  const first = tokens[0] ?? '';
+  const { target, launcher } = resolveLaunchedTarget(first, baseProgram(first), tokens, shell);
+  if (!target) return undefined;
+  return scriptPath(target) || (launcher === 'bash' && !path.extname(target))
+    ? { target, launcher }
+    : undefined;
+}
+
 function launchedPaths(
   command: string,
   shell: ShellKind,
@@ -180,39 +228,8 @@ function launchedPaths(
   const statements = parseCommand(command, shell).statements;
   const found: Array<{ token: string; launcher: ShellKind; statementIndex: number }> = [];
   for (const [statementIndex, statement] of statements.entries()) {
-    const tokens = [...statement];
-    if (!tokens.length) continue;
-    const first = tokens[0] ?? '';
-    const program = baseProgram(first);
-    let target: string | undefined;
-    let launcher = shell;
-    if (program === 'powershell' || program === 'pwsh') {
-      launcher = 'pwsh';
-      for (let index = 1; index < tokens.length; index += 1) {
-        if (/^-(?:file|f)$/iu.test(tokens[index] ?? '')) {
-          target = tokens[index + 1];
-          break;
-        }
-      }
-    } else if (program === 'bash' || program === 'sh') {
-      launcher = 'bash';
-      const arg = bashScriptArgument(tokens);
-      if (arg && bashScriptPath(arg)) target = arg;
-    } else if (program === 'cmd' && /^\/(?:c|k)$/iu.test(tokens[1] ?? '')) {
-      target = tokens[2];
-      launcher = 'pwsh';
-    } else if ((first === '&' || first === '.') && tokens[1]) {
-      target = tokens[1];
-      launcher = shell;
-    } else if (scriptPath(first)) {
-      target = first;
-      launcher = shell;
-    } else if (shell !== 'bash' && ['start-process', 'start', 'saps'].includes(program)) {
-      target = startProcessTarget(tokens);
-      launcher = 'pwsh';
-    }
-    if (target && (scriptPath(target) || (launcher === 'bash' && !path.extname(target))))
-      found.push({ token: target, launcher, statementIndex });
+    const launch = launchedTargetForStatement(statement, shell);
+    if (launch) found.push({ token: launch.target, launcher: launch.launcher, statementIndex });
   }
   return found;
 }
