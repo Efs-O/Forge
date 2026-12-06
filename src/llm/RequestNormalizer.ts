@@ -52,39 +52,33 @@ function normalizeLlamaCppRequest(
   };
 }
 
-export function normalizeRequestForModel(
+function normalizeOpenAiRouteRequest(
   request: ChatCompletionRequest,
-  model: ModelConfig | undefined,
+  model: ModelConfig,
 ): ChatCompletionRequest {
-  if (!model) {
+  // OpenAI-route providers (Strata, Cerebras, OpenRouter, OpenAI) take a
+  // top-level reasoning_effort. Forward it only when configured: a server's
+  // own default (Strata's is xhigh) is the user's choice until they set one.
+  if (
+    request.reasoning_effort !== undefined ||
+    model.reasoning_effort === undefined ||
+    model.think === false
+  ) {
     return request;
   }
+  return { ...request, reasoning_effort: model.reasoning_effort };
+}
 
-  const provider = model.provider ?? 'llama.cpp';
-  if (provider === 'llama.cpp') {
-    return normalizeLlamaCppRequest(request, model);
-  }
-
-  if (provider !== 'ollama') {
-    // OpenAI-route providers (Strata, Cerebras, OpenRouter, OpenAI) take a
-    // top-level reasoning_effort. Forward it only when configured: a server's
-    // own default (Strata's is xhigh) is the user's choice until they set one.
-    if (
-      request.reasoning_effort !== undefined ||
-      model.reasoning_effort === undefined ||
-      model.think === false
-    ) {
-      return request;
-    }
-    return { ...request, reasoning_effort: model.reasoning_effort };
-  }
-
+function normalizeOllamaRequest(
+  request: ChatCompletionRequest,
+  model: ModelConfig,
+): ChatCompletionRequest & { think?: boolean } {
   const reasoningEffort = ollamaReasoningEffort(model);
   // Ollama's native chat body is the shared request shape plus its `think` flag.
   // Building it field by field, each optional one spread only when set, is what
   // keeps that extra field honest: the old code filtered an object and asserted
   // the result, which hid both the `think` key and every `undefined`.
-  const ollamaBody: ChatCompletionRequest & { think?: boolean } = {
+  return {
     model: request.model,
     messages: request.messages,
     stream: request.stream,
@@ -110,5 +104,22 @@ export function normalizeRequestForModel(
     ...(request.stop ? { stop: request.stop } : {}),
     ...(request.tools ? { tools: request.tools } : {}),
   };
-  return ollamaBody;
+}
+
+export function normalizeRequestForModel(
+  request: ChatCompletionRequest,
+  model: ModelConfig | undefined,
+): ChatCompletionRequest {
+  if (!model) {
+    return request;
+  }
+
+  const provider = model.provider ?? 'llama.cpp';
+  if (provider === 'llama.cpp') {
+    return normalizeLlamaCppRequest(request, model);
+  }
+  if (provider === 'ollama') {
+    return normalizeOllamaRequest(request, model);
+  }
+  return normalizeOpenAiRouteRequest(request, model);
 }
