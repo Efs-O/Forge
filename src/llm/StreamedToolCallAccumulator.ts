@@ -60,10 +60,11 @@ export class StreamedToolCallAccumulator {
     for (const tc of deltas) {
       this.deltaCount += 1;
       const idx = tc.index ?? 0;
-      if (!this.calls.has(idx)) {
-        this.calls.set(idx, { id: '', name: '', arguments: '', argDeltas: 0 });
+      let acc = this.calls.get(idx);
+      if (!acc) {
+        acc = { id: '', name: '', arguments: '', argDeltas: 0 };
+        this.calls.set(idx, acc);
       }
-      const acc = this.calls.get(idx)!;
       if (tc.id) acc.id = tc.id;
       const incomingName = tc.function?.name;
       if (incomingName && !acc.name.includes(incomingName)) acc.name += incomingName;

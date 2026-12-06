@@ -218,10 +218,11 @@ function accumulateToolCalls(
     if (current && (repeatedInFrame || opensNewCall(current, incomingName, incomingArguments))) {
       key = freeSlotKey(toolAccum, declaredIndex);
     }
-    if (!toolAccum.has(key)) {
-      toolAccum.set(key, { name: '', arguments: '' });
+    let acc = toolAccum.get(key);
+    if (!acc) {
+      acc = { name: '', arguments: '' };
+      toolAccum.set(key, acc);
     }
-    const acc = toolAccum.get(key)!;
     // Only `arguments` fragments across frames; the name arrives whole in the
     // frame that opens the call. Appending every name frame assumed otherwise,
     // so a provider that repeats the name produced "search_codesearch_code" —

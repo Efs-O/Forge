@@ -139,14 +139,15 @@ export class RemoteStarterClient {
       );
     }
     const expiresAt = Number(answer.body.expiresAt);
-    this.cache.set(model.name, {
+    const entry = {
       baseUrl: baseUrlWithPort(model.endpoint, port, answer.starter, remote.model),
       expiresAt: Number.isFinite(expiresAt) ? expiresAt : this.now() + 60_000,
       leaseId: typeof answer.body.leaseId === 'string' ? answer.body.leaseId : '',
       starter: answer.starter,
-    });
+    };
+    this.cache.set(model.name, entry);
     this.armRenew(model.name);
-    return { baseUrl: this.cache.get(model.name)!.baseUrl };
+    return { baseUrl: entry.baseUrl };
   }
 
   /** The config entry named `modelName`, when it is a `remote_start` model. */
@@ -282,8 +283,9 @@ export class RemoteStarterClient {
       this.renewTimers.delete(modelName);
       if (!this.isTurnActive(modelName)) return;
       const model = this.getConfig().models.find((entry2) => entry2.name === modelName);
-      if (!model?.remote_start) return;
-      void this.renewNow(model).catch((error: unknown) =>
+      const remote = model?.remote_start;
+      if (!model || !remote) return;
+      void this.renewNow(model, remote).catch((error: unknown) =>
         log.warn(
           `[RemoteStarterClient] renew "${modelName}" failed; the lease expires on its own: ${
             error instanceof Error ? error.message : String(error)
@@ -298,8 +300,10 @@ export class RemoteStarterClient {
   /** One heartbeat: re-POST /ensure (never the cache — the cache would answer
    *  without touching the desktop, which is the whole point of a renew) and
    *  re-arm from the expiry the desktop actually granted. */
-  private async renewNow(model: ModelConfig): Promise<void> {
-    const remote = model.remote_start!;
+  private async renewNow(
+    model: ModelConfig,
+    remote: NonNullable<ModelConfig['remote_start']>,
+  ): Promise<void> {
     const call = { urls: starterUrls(remote) };
     const route = await this.routeFor(call);
     const answer = await this.postThroughRoute(
@@ -410,7 +414,10 @@ export async function unloadModelOnRemote(
   if (!client) return undefined;
   const model = client.remoteStartModel(modelName);
   if (!model) return undefined;
-  return remoteStarterFor(model)!.unload(model);
+  // `remoteStartModel` only answers with a `remote_start` entry, and this is the
+  // same active client `remoteStarterFor` would have returned, so the unload goes
+  // straight to the client in hand.
+  return client.unload(model);
 }
 
 /** `deactivate()`: give up every lease this window held. Never throws — the
