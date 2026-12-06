@@ -262,6 +262,239 @@ function flushToolCalls(
   onToolCalls(calls);
 }
 
+interface OllamaStreamSession {
+  clientClock: ReturnType<typeof createRequestClientClock>;
+  reporter: ReturnType<typeof createRequestStatsReporter>;
+  watchdog: StreamWatchdog | undefined;
+  toolAccum: Map<number, OllamaToolCallAccumulator>;
+  handlers: StreamHandlers;
+  textChars: number;
+  reasoningChars: number;
+  toolDeltaCount: number;
+  streamSummary: () => string;
+  complete: (finishReason: string | null) => void;
+  fail: (error: Error) => void;
+}
+
+function createOllamaStreamSession(params: {
+  model: string;
+  startedAt: number;
+  requestUrl: string;
+  requestBody: string;
+  handlers: StreamHandlers;
+  signal: AbortSignal | undefined;
+  counters: { readCount: number; bytesRead: number };
+}): OllamaStreamSession {
+  const clientClock = createRequestClientClock();
+  const reporter = createRequestStatsReporter({
+    body: params.requestBody,
+    url: params.requestUrl,
+    model: params.model,
+    sentAtMs: Date.now(),
+    clientClock,
+    handler: params.handlers.onRequestStats,
+    isAborted: () => Boolean(params.signal?.aborted),
+    onCallbackError: (error) =>
+      log.warn(
+        `[OllamaNativeClient] request stats callback failed: ` +
+          `${error instanceof Error ? error.message : String(error)}`,
+      ),
+  });
+  const session: OllamaStreamSession = {
+    clientClock,
+    reporter,
+    watchdog: undefined,
+    toolAccum: new Map<number, OllamaToolCallAccumulator>(),
+    handlers: params.handlers,
+    textChars: 0,
+    reasoningChars: 0,
+    toolDeltaCount: 0,
+    streamSummary: () =>
+      `[OllamaNativeClient] model=${params.model} elapsed_ms=${Date.now() - params.startedAt} ` +
+      `ttfb_ms=${session.watchdog?.ttfbMs ?? '?'} reads=${params.counters.readCount} ` +
+      `bytes=${params.counters.bytesRead} text_chars=${session.textChars} ` +
+      `reasoning_chars=${session.reasoningChars} tool_deltas=${session.toolDeltaCount}`,
+    complete: (finishReason) => {
+      reporter.complete(finishReason);
+      params.handlers.onDone(finishReason);
+    },
+    fail: (error) => {
+      reporter.fail(error);
+      params.handlers.onError(error);
+    },
+  };
+  return session;
+}
+
+async function fetchOllamaStreamReader(params: {
+  baseUrl: string;
+  requestUrl: string;
+  model: string;
+  requestBody: string;
+  signal: AbortSignal | undefined;
+  complete: (finishReason: string | null) => void;
+  fail: (error: Error) => void;
+}): Promise<ReadableStreamDefaultReader<Uint8Array> | undefined> {
+  let response: Response;
+  try {
+    response = await fetch(params.requestUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: params.requestBody,
+      signal: params.signal ?? null,
+    });
+  } catch (err) {
+    if (err instanceof Error && err.name === 'AbortError') {
+      params.complete('cancelled');
+    } else {
+      const error = err instanceof Error ? err : new Error(String(err));
+      log.error(
+        `[OllamaNativeClient] request failed endpoint=${params.baseUrl}/api/chat model=${params.model}: ${error.message}`,
+      );
+      params.fail(error);
+    }
+    return undefined;
+  }
+
+  if (!response.ok) {
+    const body = await response.text().catch(() => '');
+    const safeBody = safeResponseBody(body);
+    const message = `HTTP ${response.status}: ${safeBody}`;
+    log.error(
+      `[OllamaNativeClient] request failed endpoint=${params.baseUrl}/api/chat model=${params.model}: ${message}`,
+    );
+    params.fail(new Error(message));
+    return undefined;
+  }
+
+  if (!response.body) {
+    params.fail(new Error('Response body is null'));
+    return undefined;
+  }
+  return response.body.getReader();
+}
+
+function emitOllamaMessageDelta(
+  message: NonNullable<OllamaStreamChunk['message']>,
+  session: OllamaStreamSession,
+): void {
+  if (typeof message.thinking === 'string' && message.thinking.length > 0) {
+    session.watchdog?.delta('reasoning');
+    session.clientClock.firstToken();
+    session.reasoningChars += message.thinking.length;
+    if (session.handlers.onReasoning) session.handlers.onReasoning(message.thinking);
+    else session.handlers.onToken(message.thinking);
+  }
+  if (typeof message.content === 'string' && message.content.length > 0) {
+    session.watchdog?.delta('content');
+    session.clientClock.firstToken();
+    session.textChars += message.content.length;
+    session.handlers.onToken(message.content);
+  }
+  session.toolDeltaCount += message.tool_calls?.length ?? 0;
+  if (message.tool_calls?.some((call) => Boolean(call.function?.arguments))) {
+    session.watchdog?.delta('tool_args');
+  }
+  accumulateToolCalls(message.tool_calls, session.toolAccum);
+}
+
+function handleOllamaStreamFrame(
+  raw: string,
+  session: OllamaStreamSession,
+): 'continue' | 'terminal' | 'error' {
+  session.clientClock.chunk();
+  let chunk: OllamaStreamChunk;
+  try {
+    const parsed = parseJsonValue(raw);
+    if (!isOllamaStreamChunk(parsed)) throw new Error('frame is not an object');
+    chunk = parsed;
+  } catch {
+    session.fail(
+      new Error(
+        `Ollama stream sent malformed JSON (${raw.slice(0, 200)}); the reply was stopped there.`,
+      ),
+    );
+    return 'error';
+  }
+  if (chunk.error) {
+    session.fail(new Error(chunk.error));
+    return 'error';
+  }
+  if (chunk.message) emitOllamaMessageDelta(chunk.message, session);
+  if (!chunk.done) return 'continue';
+  flushToolCalls(session.toolAccum, session.handlers.onToolCalls);
+  session.reporter.setUsage(reportOllamaUsage(chunk, session.handlers));
+  session.reporter.setOllamaDurations(chunk);
+  session.complete(chunk.done_reason ?? null);
+  return 'terminal';
+}
+
+function settleOllamaStreamEnd(buffer: string, session: OllamaStreamSession): void {
+  if (buffer.trim()) {
+    const handled = handleOllamaStreamFrame(buffer.trim(), session);
+    if (handled === 'terminal' || handled === 'error') return;
+  }
+  if (session.watchdog?.stalled) return;
+  const incomplete = [...session.toolAccum.entries()].find(([, acc]) =>
+    argumentsAreIncomplete(acc.arguments),
+  );
+  if (incomplete) {
+    const [index, acc] = incomplete;
+    session.fail(
+      new ToolCallTruncatedError({
+        toolName: acc.name,
+        toolCallId: `call_ollama_${index}`,
+        partialArguments: acc.arguments,
+      }),
+    );
+    return;
+  }
+  flushToolCalls(session.toolAccum, session.handlers.onToolCalls);
+  session.complete(null);
+}
+
+async function readOllamaStream(
+  reader: ReadableStreamDefaultReader<Uint8Array>,
+  session: OllamaStreamSession,
+  counters: { readCount: number; bytesRead: number },
+): Promise<void> {
+  const decoder = new TextDecoder();
+  let buffer = '';
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (value.byteLength > 0) session.clientClock.firstByte();
+      counters.readCount += 1;
+      counters.bytesRead += value.byteLength;
+      session.watchdog?.activity();
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split('\n');
+      buffer = lines.pop() ?? '';
+
+      for (const line of lines) {
+        const trimmed = line.trim();
+        if (!trimmed) continue;
+
+        const handled = handleOllamaStreamFrame(trimmed, session);
+        if (handled === 'terminal' || handled === 'error') return;
+      }
+    }
+
+    settleOllamaStreamEnd(buffer, session);
+  } catch (err) {
+    if (session.watchdog?.stalled) return;
+    if (err instanceof Error && err.name === 'AbortError') {
+      session.complete('cancelled');
+    } else {
+      session.fail(withDescribedCause(err));
+    }
+  } finally {
+    session.watchdog?.stop();
+    reader.releaseLock();
+  }
+}
+
 export async function streamOllamaChatCompletion(
   baseUrl: string,
   request: ChatCompletionRequest,
@@ -282,190 +515,39 @@ export async function streamOllamaChatCompletion(
     ...(options ? { options } : {}),
     ...(think !== undefined ? { think } : {}),
   });
-  const sentAtMs = Date.now();
-  const clientClock = createRequestClientClock();
-  const reporter = createRequestStatsReporter({
-    body: requestBody,
-    url: requestUrl,
+  const counters = { readCount: 0, bytesRead: 0 };
+  const session = createOllamaStreamSession({
     model: request.model,
-    sentAtMs,
-    clientClock,
-    handler: handlers.onRequestStats,
-    isAborted: () => Boolean(signal?.aborted),
-    onCallbackError: (error) =>
-      log.warn(
-        `[OllamaNativeClient] request stats callback failed: ` +
-          `${error instanceof Error ? error.message : String(error)}`,
-      ),
+    startedAt,
+    requestUrl,
+    requestBody,
+    handlers,
+    signal,
+    counters,
   });
-  const complete = (finishReason: string | null): void => {
-    reporter.complete(finishReason);
-    handlers.onDone(finishReason);
-  };
-  const fail = (error: Error): void => {
-    reporter.fail(error);
-    handlers.onError(error);
-  };
-  let response: Response;
-  try {
-    response = await fetch(requestUrl, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: requestBody,
-      signal: signal ?? null,
-    });
-  } catch (err) {
-    if (err instanceof Error && err.name === 'AbortError') {
-      complete('cancelled');
-    } else {
-      const error = err instanceof Error ? err : new Error(String(err));
-      log.error(
-        `[OllamaNativeClient] request failed endpoint=${baseUrl}/api/chat model=${request.model}: ${error.message}`,
-      );
-      fail(error);
-    }
-    return;
-  }
-
-  if (!response.ok) {
-    const body = await response.text().catch(() => '');
-    const safeBody = safeResponseBody(body);
-    const message = `HTTP ${response.status}: ${safeBody}`;
-    log.error(
-      `[OllamaNativeClient] request failed endpoint=${baseUrl}/api/chat model=${request.model}: ${message}`,
-    );
-    fail(new Error(message));
-    return;
-  }
-
-  if (!response.body) {
-    fail(new Error('Response body is null'));
-    return;
-  }
-
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder();
-  let buffer = '';
-  const toolAccum = new Map<number, OllamaToolCallAccumulator>();
-  let readCount = 0;
-  let bytesRead = 0;
-  let textChars = 0;
-  let reasoningChars = 0;
-  let toolDeltaCount = 0;
+  const reader = await fetchOllamaStreamReader({
+    baseUrl,
+    requestUrl,
+    model: request.model,
+    requestBody,
+    signal,
+    complete: session.complete,
+    fail: session.fail,
+  });
+  if (!reader) return;
   // Same idle budget as the OpenAI route (FIRST_BYTE_STALL_TIMEOUT_MS /
   // STREAM_STALL_TIMEOUT_MS, owned by streamWatchdog). Without it a model that
   // wedged after its headers left the turn hanging: no tokens, no error, no
   // way out but a restart.
-  const streamSummary = (): string =>
-    `[OllamaNativeClient] model=${request.model} elapsed_ms=${Date.now() - startedAt} ` +
-    `ttfb_ms=${watchdog.ttfbMs ?? '?'} reads=${readCount} bytes=${bytesRead} ` +
-    `text_chars=${textChars} reasoning_chars=${reasoningChars} tool_deltas=${toolDeltaCount}`;
-  const watchdog = new StreamWatchdog(
+  session.watchdog = new StreamWatchdog(
     '[OllamaNativeClient]',
     startedAt,
-    streamSummary,
+    session.streamSummary,
     // Cannot matter: this is the watchdog giving up on a stream it is already
     // failing, and a reader that refuses to cancel changes nothing after `fail`.
     () => void reader.cancel().catch(() => undefined),
-    fail,
+    session.fail,
     undefined,
   );
-  const handleFrame = (raw: string): 'continue' | 'terminal' | 'error' => {
-    clientClock.chunk();
-    let chunk: OllamaStreamChunk;
-    try {
-      const parsed = parseJsonValue(raw);
-      if (!isOllamaStreamChunk(parsed)) throw new Error('frame is not an object');
-      chunk = parsed;
-    } catch {
-      fail(
-        new Error(
-          `Ollama stream sent malformed JSON (${raw.slice(0, 200)}); the reply was stopped there.`,
-        ),
-      );
-      return 'error';
-    }
-    if (chunk.error) {
-      fail(new Error(chunk.error));
-      return 'error';
-    }
-    if (typeof chunk.message?.thinking === 'string' && chunk.message.thinking.length > 0) {
-      watchdog.delta('reasoning');
-      clientClock.firstToken();
-      reasoningChars += chunk.message.thinking.length;
-      if (handlers.onReasoning) handlers.onReasoning(chunk.message.thinking);
-      else handlers.onToken(chunk.message.thinking);
-    }
-    if (typeof chunk.message?.content === 'string' && chunk.message.content.length > 0) {
-      watchdog.delta('content');
-      clientClock.firstToken();
-      textChars += chunk.message.content.length;
-      handlers.onToken(chunk.message.content);
-    }
-    toolDeltaCount += chunk.message?.tool_calls?.length ?? 0;
-    if (chunk.message?.tool_calls?.some((call) => Boolean(call.function?.arguments))) {
-      watchdog.delta('tool_args');
-    }
-    accumulateToolCalls(chunk.message?.tool_calls, toolAccum);
-    if (!chunk.done) return 'continue';
-    flushToolCalls(toolAccum, handlers.onToolCalls);
-    reporter.setUsage(reportOllamaUsage(chunk, handlers));
-    reporter.setOllamaDurations(chunk);
-    complete(chunk.done_reason ?? null);
-    return 'terminal';
-  };
-
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      if (value.byteLength > 0) clientClock.firstByte();
-      readCount += 1;
-      bytesRead += value.byteLength;
-      watchdog.activity();
-      buffer += decoder.decode(value, { stream: true });
-      const lines = buffer.split('\n');
-      buffer = lines.pop() ?? '';
-
-      for (const line of lines) {
-        const trimmed = line.trim();
-        if (!trimmed) continue;
-
-        const handled = handleFrame(trimmed);
-        if (handled === 'terminal' || handled === 'error') return;
-      }
-    }
-
-    if (buffer.trim()) {
-      const handled = handleFrame(buffer.trim());
-      if (handled === 'terminal' || handled === 'error') return;
-    }
-    if (watchdog.stalled) return;
-    const incomplete = [...toolAccum.entries()].find(([, acc]) =>
-      argumentsAreIncomplete(acc.arguments),
-    );
-    if (incomplete) {
-      const [index, acc] = incomplete;
-      fail(
-        new ToolCallTruncatedError({
-          toolName: acc.name,
-          toolCallId: `call_ollama_${index}`,
-          partialArguments: acc.arguments,
-        }),
-      );
-      return;
-    }
-    flushToolCalls(toolAccum, handlers.onToolCalls);
-    complete(null);
-  } catch (err) {
-    if (watchdog.stalled) return;
-    if (err instanceof Error && err.name === 'AbortError') {
-      complete('cancelled');
-    } else {
-      fail(withDescribedCause(err));
-    }
-  } finally {
-    watchdog.stop();
-    reader.releaseLock();
-  }
+  await readOllamaStream(reader, session, counters);
 }
