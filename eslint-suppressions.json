@@ -1232,14 +1232,6 @@
       "count": 2
     }
   },
-  "src/tools/imageGeneration/generateImageTool.ts": {
-    "complexity": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "src/tools/imageGeneration/sdcppJobPoll.ts": {
     "max-lines-per-function": {
       "count": 1

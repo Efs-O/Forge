@@ -333,6 +333,92 @@ interface GenerateLocalVariationsRequest {
   context: ToolHandlerContext | undefined;
 }
 
+type SavedLocalVariation = SavedImage & {
+  seed: number;
+  width: number;
+  height: number;
+  mime: string;
+  bytes: number;
+  mode: string;
+  seconds: number;
+};
+
+function buildLocalRenderDeps(deps: GenerateImageDeps): LocalRenderDeps {
+  return {
+    ...(deps.generateLocal ? { generateLocal: deps.generateLocal } : {}),
+    ...(deps.generateJob ? { generateJob: deps.generateJob } : {}),
+    ...(deps.onReferenceSpawn ? { onReferenceSpawn: deps.onReferenceSpawn } : {}),
+    ...(deps.ffmpegTools ? { ffmpegTools: deps.ffmpegTools } : {}),
+    ...(deps.runReference ? { runReference: deps.runReference } : {}),
+    ffmpegPath: deps.getConfig().video?.ffmpeg_path ?? '',
+  };
+}
+
+async function assertNoReferenceCollision(
+  config: Parameters<typeof targetPath>[0],
+  args: Record<string, unknown>,
+  prompt: string,
+  now: Date,
+  count: number,
+  references: Awaited<ReturnType<typeof prepareLocalReferences>>,
+  workspaceRoot: string | undefined,
+): Promise<void> {
+  // Data-loss guard (A22): an edit must never write over the picture it reads.
+  // The real extension is only known after the render, so the comparison runs on
+  // the extension-stripped stem, here, before the first render. Both sides are
+  // made absolute first: `targetPath` answers workspace-relative while the
+  // references are absolute, and comparing the two spellings directly would miss
+  // the ordinary case of `path: "sketch.png"` against an absolute reference.
+  if (!references) return;
+  for (let index = 0; index < count; index += 1) {
+    const probe = targetPath(
+      config,
+      args['path'],
+      prompt,
+      PNG_PROBE,
+      now,
+      count > 1 ? index : undefined,
+    );
+    // Resolve the output exactly as `saveImage` will (realpath-aware), so a
+    // junction inside the workspace cannot slip a write onto a reference.
+    const realOutput = await resolveOutputForCollision(probe, workspaceRoot);
+    if (!realOutput) continue;
+    const collision = outputCollidesWithReference(realOutput, references.absolutePaths);
+    if (collision) {
+      throw new Error(
+        `generate_image: the output "${realOutput}" is the reference image "${collision}". An edit ` +
+          'cannot overwrite its own source — choose a different `path`, or leave it out.',
+      );
+    }
+  }
+}
+
+function formatLocalVariationsResult(
+  backendName: string,
+  saved: readonly SavedLocalVariation[],
+  seedChoice: ReturnType<typeof distinctSeeds>,
+  references: Awaited<ReturnType<typeof prepareLocalReferences>>,
+  partialNote: string | undefined,
+): string {
+  const lines = saved.map((entry) =>
+    [
+      `${GENERATED_IMAGE_PREFIX}${entry.display} (${entry.mime}, ${entry.bytes.toLocaleString()} bytes) ` +
+        `with backend ${backendName}.`,
+      entry.deliveryLine,
+      `Rendered locally at ${entry.width}x${entry.height} in ${entry.seconds} s.`,
+      localSeedDescription(entry.seed, seedChoice.source),
+    ].join('\n'),
+  );
+  lines.push(
+    `Rendered locally through ${saved[0]?.mode ?? 'txt2img'}` +
+      `${references ? ` with ${references.prepared.length} reference image(s)` : ''}.`,
+  );
+  for (const note of references?.notes ?? []) lines.push(note);
+  if (partialNote) lines.push(partialNote);
+  lines.push('To inspect it, call view_image on that path.');
+  return lines.join('\n');
+}
+
 /**
  * Provider dispatch for the `sdcpp` half: references, then one render per
  * variation, then save. No fallback: a local refusal is an error.
@@ -361,14 +447,7 @@ async function runLocalVariations(
         `${alternatives.length ? `backend ${alternatives.join(' or ')}` : 'a cloud image backend'}.`,
     );
   }
-  const localDeps: LocalRenderDeps = {
-    ...(deps.generateLocal ? { generateLocal: deps.generateLocal } : {}),
-    ...(deps.generateJob ? { generateJob: deps.generateJob } : {}),
-    ...(deps.onReferenceSpawn ? { onReferenceSpawn: deps.onReferenceSpawn } : {}),
-    ...(deps.ffmpegTools ? { ffmpegTools: deps.ffmpegTools } : {}),
-    ...(deps.runReference ? { runReference: deps.runReference } : {}),
-    ffmpegPath: deps.getConfig().video?.ffmpeg_path ?? '',
-  };
+  const localDeps = buildLocalRenderDeps(deps);
   // References are read and downscaled BEFORE any GPU work, so a bad path, an
   // unsupported format, or a missing ffmpeg costs no render.
   const references = await prepareLocalReferences(
@@ -381,49 +460,18 @@ async function runLocalVariations(
       ...(context?.abortSignal ? { signal: context.abortSignal } : {}),
     },
   );
-
-  // Data-loss guard (A22): an edit must never write over the picture it reads.
-  // The real extension is only known after the render, so the comparison runs on
-  // the extension-stripped stem, here, before the first render. Both sides are
-  // made absolute first: `targetPath` answers workspace-relative while the
-  // references are absolute, and comparing the two spellings directly would miss
-  // the ordinary case of `path: "sketch.png"` against an absolute reference.
-  if (references) {
-    for (let index = 0; index < count; index += 1) {
-      const probe = targetPath(
-        config,
-        args['path'],
-        prompt,
-        PNG_PROBE,
-        now,
-        count > 1 ? index : undefined,
-      );
-      // Resolve the output exactly as `saveImage` will (realpath-aware), so a
-      // junction inside the workspace cannot slip a write onto a reference.
-      const realOutput = await resolveOutputForCollision(probe, deps.workspaceRoot);
-      if (!realOutput) continue;
-      const collision = outputCollidesWithReference(realOutput, references.absolutePaths);
-      if (collision) {
-        throw new Error(
-          `generate_image: the output "${realOutput}" is the reference image "${collision}". An edit ` +
-            'cannot overwrite its own source — choose a different `path`, or leave it out.',
-        );
-      }
-    }
-  }
+  await assertNoReferenceCollision(
+    config,
+    args,
+    prompt,
+    now,
+    count,
+    references,
+    deps.workspaceRoot,
+  );
 
   const seedChoice = distinctSeeds(count, args['seed'], backend.defaults.seed, deps.seed);
-  const saved: Array<
-    SavedImage & {
-      seed: number;
-      width: number;
-      height: number;
-      mime: string;
-      bytes: number;
-      mode: string;
-      seconds: number;
-    }
-  > = [];
+  const saved: SavedLocalVariation[] = [];
   let partialNote: string | undefined;
   for (let index = 0; index < count; index += 1) {
     let image;
@@ -478,23 +526,7 @@ async function runLocalVariations(
     });
   }
 
-  const lines = saved.map((entry) =>
-    [
-      `${GENERATED_IMAGE_PREFIX}${entry.display} (${entry.mime}, ${entry.bytes.toLocaleString()} bytes) ` +
-        `with backend ${backend.name}.`,
-      entry.deliveryLine,
-      `Rendered locally at ${entry.width}x${entry.height} in ${entry.seconds} s.`,
-      localSeedDescription(entry.seed, seedChoice.source),
-    ].join('\n'),
-  );
-  lines.push(
-    `Rendered locally through ${saved[0]?.mode ?? 'txt2img'}` +
-      `${references ? ` with ${references.prepared.length} reference image(s)` : ''}.`,
-  );
-  for (const note of references?.notes ?? []) lines.push(note);
-  if (partialNote) lines.push(partialNote);
-  lines.push('To inspect it, call view_image on that path.');
-  return lines.join('\n');
+  return formatLocalVariationsResult(backend.name, saved, seedChoice, references, partialNote);
 }
 
 /** A placeholder for the naming rules before the real format is known. */
