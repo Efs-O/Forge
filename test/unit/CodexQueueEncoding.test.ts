@@ -36,7 +36,7 @@ describe.runIf(process.platform === 'win32')('codex queue message delivery', () 
     fs.rmSync(dir, { recursive: true, force: true });
   });
 
-  it('delivers the whole multi-line message through an npm shim', { timeout: 20_000 }, async () => {
+  it('delivers the whole multi-line message through an npm shim', { timeout: 35_000 }, async () => {
     const shim = path.join(dir, 'codex.cmd');
     fs.writeFileSync(
       shim,
@@ -47,13 +47,16 @@ describe.runIf(process.platform === 'win32')('codex queue message delivery', () 
     resolveExecutable.mockResolvedValue(shim);
     const message = codexMessage(replyPath, 'fg1791234567890-12345678', 's', 'a & b\n"%PATH%"');
 
-    // On a loaded GitHub Windows runner this spawn has hung past the test's
-    // limit (run 45342857826, twice). The cause is the real `cmd.exe` + node
-    // start, which there is nothing in the code path to shorten, so the guard
-    // sits at 15 s inside the same 20 s bound: a slow but successful start
-    // still passes, and a real hang still says how far it got.
+    // On a loaded GitHub Windows runner this spawn has timed out at 15 s
+    // (run 45342857826; 2026-12-05 Publish run). unwrapNpmCmdShim skips cmd.exe
+    // and spawns node.exe directly, but spawnCliProcess still runs reg.exe
+    // (PATH refresh), where.exe (node lookup), node.exe, and the background
+    // powershell.exe job-keeper cold start (Add-Type) alongside parallel
+    // Vitest workers. Keep the guard at 28 s (under QUEUE_TIMEOUT_MS = 30 s)
+    // inside a 35 s test bound so slow CI starts pass while real hangs still
+    // report how far they got.
     const abort = new AbortController();
-    const guard = setTimeout(() => abort.abort(), 15_000);
+    const guard = setTimeout(() => abort.abort(), 28_000);
     try {
       await queueToCodex('codex', thread, message, abort.signal);
     } catch (err) {
