@@ -129,10 +129,14 @@ export function pickRetitleCandidates(
   for (const record of [...records].sort((a, b) => a.updatedAt - b.updatedAt)) {
     if (chosen.length >= options.limit) break;
     if (retitleSkipReason(record, options) !== 'ok') continue;
+    // That rule already refused a record with no first line; reading it again
+    // here only narrows the type.
+    const firstUserLine = record.firstUserLine?.trim();
+    if (!firstUserLine) continue;
     chosen.push({
       id: record.id,
       title: record.title,
-      firstUserLine: record.firstUserLine!.trim(),
+      firstUserLine,
       ...(record.firstUserText?.trim() ? { firstUserText: record.firstUserText.trim() } : {}),
       ...(record.lastAssistantText?.trim()
         ? { lastAssistantText: record.lastAssistantText.trim() }

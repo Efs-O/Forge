@@ -238,11 +238,6 @@
       "count": 1
     }
   },
-  "src/jobs/agentTaskCap.ts": {
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 2
-    }
-  },
   "src/jobs/agentTaskRestart.ts": {
     "complexity": {
       "count": 1
@@ -263,11 +258,6 @@
   },
   "src/jobs/jobsFetch.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    }
-  },
-  "src/jobs/retitleCandidates.ts": {
-    "@typescript-eslint/no-non-null-assertion": {
       "count": 1
     }
   },

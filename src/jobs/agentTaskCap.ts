@@ -24,27 +24,32 @@ export async function sendWithCap(
   sleep: (ms: number, signal?: AbortSignal) => Promise<void>,
 ): Promise<{ result: ForgeRequestOutcome; timedOut: boolean }> {
   let timedOut = false;
-  const capController = capMs !== undefined ? new AbortController() : undefined;
   let capCancelled = false;
-  const cap =
-    capMs !== undefined
-      ? sleep(capMs, capController!.signal)
-          .then(async () => {
-            if (capCancelled) return;
-            timedOut = true;
-            await host.cancel(conversationId);
-          })
-          .catch((error: unknown) => {
-            // A normal finish aborts this timer, so its rejection is expected and
-            // says nothing. A cap that failed while the job was still running is
-            // a lost cancellation, and nothing else awaits this promise: said.
-            if (!capCancelled) {
-              getLogger().warn(
-                `[agentTaskCap] the max_minutes cap for ${conversationId} failed: ${describeError(error)}`,
-              );
-            }
-          })
-      : undefined;
+  // The cap timer and the controller that cancels it travel together: a
+  // `max_minutes` cap gives both, and no cap gives neither.
+  let cap: { promise: Promise<void>; controller: AbortController } | undefined;
+  if (capMs !== undefined) {
+    const controller = new AbortController();
+    cap = {
+      controller,
+      promise: sleep(capMs, controller.signal)
+        .then(async () => {
+          if (capCancelled) return;
+          timedOut = true;
+          await host.cancel(conversationId);
+        })
+        .catch((error: unknown) => {
+          // A normal finish aborts this timer, so its rejection is expected and
+          // says nothing. A cap that failed while the job was still running is
+          // a lost cancellation, and nothing else awaits this promise: said.
+          if (!capCancelled) {
+            getLogger().warn(
+              `[agentTaskCap] the max_minutes cap for ${conversationId} failed: ${describeError(error)}`,
+            );
+          }
+        }),
+    };
+  }
   let result;
   try {
     result = await host.send(conversationId, prompt, undefined, { origin: { kind: 'chat' } });
@@ -52,10 +57,10 @@ export async function sendWithCap(
     if (cap) {
       if (timedOut) {
         // Do not clear the marker or awake hold until cancellation settles.
-        await cap;
+        await cap.promise;
       } else {
         capCancelled = true;
-        capController!.abort();
+        cap.controller.abort();
       }
     }
   }
