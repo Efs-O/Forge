@@ -1,0 +1,94 @@
+{
+  "@typescript-eslint/no-unsafe-type-assertion": [
+    {
+      "file": "src/config/ConfigWriter.ts",
+      "snippet": "const before = { ...otherBefore, ...targetBefore } as ForgeConfig;",
+      "reason": "Object rebuilt from Zod-parsed config, typed as ForgeConfig."
+    },
+    {
+      "file": "src/config/trustSwitches.ts",
+      "snippet": "return next as ForgeConfig;",
+      "reason": "Object rebuilt from Zod-parsed config, typed as ForgeConfig."
+    },
+    {
+      "file": "src/config/trustSwitches.ts",
+      "snippet": "return next as ForgeConfig;",
+      "reason": "Object rebuilt from Zod-parsed config, typed as ForgeConfig."
+    },
+    {
+      "file": "src/documents/pdfRenderer.ts",
+      "snippet": "const dom = globalThis as unknown as {",
+      "reason": "In-page globalThis DOM read; the extension tsconfig has no DOM lib."
+    },
+    {
+      "file": "src/documents/pdfRenderer.ts",
+      "snippet": "const pdfjs = (await Function('url', 'return import(url)')(moduleUrl)) as {",
+      "reason": "Dynamic pdf.js import; the extension tsconfig has no DOM lib."
+    },
+    {
+      "file": "src/jobs/jobsFetch.ts",
+      "snippet": "const nodeStream = Readable.fromWeb(body as unknown as Parameters<typeof Readable.fromWeb>[0]);",
+      "reason": "Readable.fromWeb body typing: DOM-lib ReadableStream bridged to Node's."
+    },
+    {
+      "file": "src/llm/localLlamaFetch.ts",
+      "snippet": "return undiciFetch(url, {",
+      "reason": "undici RequestInit/Response bridged to the DOM-lib fetch types."
+    },
+    {
+      "file": "src/llm/localLlamaFetch.ts",
+      "snippet": "...(init as unknown as Parameters<typeof undiciFetch>[1]),",
+      "reason": "undici RequestInit/Response bridged to the DOM-lib fetch types."
+    },
+    {
+      "file": "src/tools/browser/BrowserSessionManager.ts",
+      "snippet": "return page.evaluate(pageFunction as never, arg as never);",
+      "reason": "Test seam forwarding to Playwright page.evaluate (Unboxed<Arg> cannot take an unconstrained generic)."
+    },
+    {
+      "file": "src/tools/browser/BrowserSessionManager.ts",
+      "snippet": "return page.evaluate(pageFunction as never, arg as never);",
+      "reason": "Test seam forwarding to Playwright page.evaluate (Unboxed<Arg> cannot take an unconstrained generic)."
+    },
+    {
+      "file": "src/tools/browser/browserInspect.ts",
+      "snippet": "const win = globalThis as unknown as PageWindow;",
+      "reason": "Playwright page.evaluate runs in Chromium, where globalThis is Window."
+    },
+    {
+      "file": "src/tools/browser/browserInspect.ts",
+      "snippet": "const target = node as PageElement | null;",
+      "reason": "Playwright page.evaluate runs in Chromium, where the node is a DOM Element."
+    },
+    {
+      "file": "src/tools/browser/browserInspect.ts",
+      "snippet": "const win = globalThis as unknown as PageWindow;",
+      "reason": "Playwright page.evaluate runs in Chromium, where globalThis is Window."
+    },
+    {
+      "file": "src/tools/browser/browserPrimitives.ts",
+      "snippet": "return require('playwright-core') as typeof import('playwright-core');",
+      "reason": "Deliberate lazy CJS require returns any."
+    },
+    {
+      "file": "src/tools/browser/seededBrowser.ts",
+      "snippet": "const { getLogger } = require('../../util/logger') as typeof import('../../util/logger');",
+      "reason": "Deliberate lazy CJS require returns any."
+    },
+    {
+      "file": "src/tools/renderHtml/shaderCheck.ts",
+      "snippet": "const pageGlobals = globalThis as unknown as {",
+      "reason": "Playwright page.evaluate runs in Chromium, where globalThis is Window."
+    },
+    {
+      "file": "src/tools/webFetchSsrf.ts",
+      "snippet": "return undiciFetch(url, {",
+      "reason": "undici RequestInit/Response bridged to the DOM-lib fetch types."
+    },
+    {
+      "file": "src/tools/webFetchSsrf.ts",
+      "snippet": "return undiciFetch(url, {",
+      "reason": "undici RequestInit/Response bridged to the DOM-lib fetch types."
+    }
+  ]
+}

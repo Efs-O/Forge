@@ -17,7 +17,7 @@
  * No `git show HEAD~1:` comparison: a shallow clone has no HEAD~1.
  */
 import { spawnSync } from 'child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import * as path from 'path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -127,5 +127,58 @@ describe('ceiling-sync.mjs on temp files', () => {
     const r = run(path.join(dir, 'no-such-suppressions.json'), path.join(dir, 'any-ceiling.json'));
     expect(r.status).toBe(1);
     expect(r.output).toContain('does not exist');
+  });
+});
+
+/**
+ * `test/fixtures/lint-exceptions.json` names the accepted boundary casts by rule,
+ * file and source line text (not line number). Four things must hold: the file
+ * exists, the snippet is still in it, the file still carries a suppression for the
+ * rule, and it has no more listed entries than suppressed casts. The count is an
+ * at-most check, so a removed cast only needs its entry dropped, and the total is
+ * never hardcoded here.
+ */
+describe('lint-exceptions.json', () => {
+  const RULE = '@typescript-eslint/no-unsafe-type-assertion';
+  const EXCEPTIONS_PATH = path.join(root, 'test', 'fixtures', 'lint-exceptions.json');
+  const exceptions = JSON.parse(readFileSync(EXCEPTIONS_PATH, 'utf8')) as Record<
+    string,
+    { file: string; snippet: string; reason: string }[]
+  >;
+  const suppressions = JSON.parse(readFileSync(SUPPRESSIONS_PATH, 'utf8')) as Record<
+    string,
+    Record<string, { count: number } | undefined> | undefined
+  >;
+  const entries = exceptions[RULE] ?? [];
+  const absolute = (file: string) => path.join(root, file);
+  const suppressedCount = (file: string) => suppressions[file]?.[RULE]?.count ?? 0;
+
+  it('lists only files that exist', () => {
+    const missing = entries.filter((e) => !existsSync(absolute(e.file))).map((e) => e.file);
+    expect(missing).toEqual([]);
+  });
+
+  it('finds every listed snippet in its file', () => {
+    const absent = entries
+      .filter((e) => existsSync(absolute(e.file)))
+      .filter((e) => !readFileSync(absolute(e.file), 'utf8').includes(e.snippet))
+      .map((e) => `${e.file}: ${e.snippet}`);
+    expect(absent).toEqual([]);
+  });
+
+  it('lists only files that still hold a suppression for the rule', () => {
+    const unsuppressed = entries
+      .filter((e) => suppressedCount(e.file) === 0)
+      .map((e) => `${e.file}: ${e.snippet}`);
+    expect(unsuppressed).toEqual([]);
+  });
+
+  it('lists no more entries per file than that file has suppressions for the rule', () => {
+    const listed = new Map<string, number>();
+    for (const e of entries) listed.set(e.file, (listed.get(e.file) ?? 0) + 1);
+    const over = [...listed]
+      .filter(([file, n]) => n > suppressedCount(file))
+      .map(([file, n]) => `${file}: ${n} listed > ${suppressedCount(file)} suppressed`);
+    expect(over).toEqual([]);
   });
 });
