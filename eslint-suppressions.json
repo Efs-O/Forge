@@ -34,14 +34,6 @@
       "count": 2
     }
   },
-  "src/media/mediaGpuLease.ts": {
-    "complexity": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "src/media/remoteMediaCapabilities.ts": {
     "complexity": {
       "count": 1

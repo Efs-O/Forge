@@ -38,7 +38,9 @@ export interface MediaGpuLeaseDeps {
 
 const DEFAULT_LEASE_PATH = path.join(os.homedir(), '.forge', 'media-gpu', 'lease.json');
 
-/** Acquire the shared Forge/Python lease for one configured GPU. */
+/** Acquire the shared Forge/Python lease for one configured GPU. The lease and
+ *  its release stay together in `makeHandle`; everything here is the one-time
+ *  decision of whether the file on disk may become ours. */
 export async function acquireMediaGpuLease(
   owner: string,
   gpu: number,
@@ -69,79 +71,114 @@ export async function acquireMediaGpuLease(
     await createExclusive(leasePath, record, deps);
   } catch (error) {
     if (errorCode(error) !== 'EEXIST') throw error;
-    const existing = await readLease(leasePath);
-    const holderStart = await (deps.lookupProcessStartTime ?? lookupProcessStartTime)(existing.pid);
-    if (holderStart !== undefined && holderStart === existing.process_start_time) {
-      if (
-        existing.pid === pid &&
-        existing.process_start_time === processStartTime &&
-        existing.owner === owner
-      ) {
-        process.emitWarning(
-          `[Forge] Reclaiming leaked media GPU lease for ${owner} at "${leasePath}".`,
-        );
-        await (deps.unlink ?? fs.unlink)(leasePath);
-        await createExclusive(leasePath, record, deps);
-        return makeHandle(leasePath, record, deps);
-      }
-      throw new Error(
-        `Media GPU lease (one lock for every media GPU) is held by ${existing.owner} (pid ${existing.pid}, GPU ${existing.gpu}) at "${leasePath}".`,
-      );
-    }
-    const stalePath = path.join(
-      path.dirname(leasePath),
-      `lease.stale-${(deps.now ?? Date.now)()}-${randomBytes(6).toString('hex')}.json`,
-    );
-    try {
-      await (deps.rename ?? fs.rename)(leasePath, stalePath);
-    } catch (renameError) {
-      if (errorCode(renameError) !== 'ENOENT') {
-        throw new Error(
-          `Could not atomically reclaim stale media GPU lease "${leasePath}": ${errorMessage(renameError)}`,
-        );
-      }
-    }
-    let moved: MediaGpuLeaseRecord | undefined;
-    try {
-      moved = await readLease(stalePath);
-    } catch (readError) {
-      if (errorCode(readError) !== 'ENOENT') throw readError;
-    }
-    if (
-      moved &&
-      (moved.pid !== existing.pid ||
-        moved.process_start_time !== existing.process_start_time ||
-        moved.started_at !== existing.started_at)
-    ) {
-      try {
-        await (deps.link ?? fs.link)(stalePath, leasePath);
-        await (deps.unlink ?? fs.unlink)(stalePath);
-      } catch (restoreError) {
-        if (errorCode(restoreError) === 'EEXIST') {
-          throw new Error(
-            `A live media GPU lease was claimed during stale-lease recovery; inspect both "${leasePath}" and "${stalePath}".`,
-          );
-        }
-        throw restoreError;
-      }
-      throw new Error(
-        `Media GPU lease at "${leasePath}" was claimed during stale-lease recovery; refusing to replace it.`,
-      );
-    }
-    try {
-      await createExclusive(leasePath, record, deps);
-    } catch (retryError) {
-      if (errorCode(retryError) === 'EEXIST') {
-        throw new Error(
-          `Media GPU lease was claimed during stale-lease recovery at "${leasePath}".`,
-        );
-      }
-      throw retryError;
-    }
-    await pruneStaleLeases(path.dirname(leasePath));
+    await reclaimExistingLease(leasePath, record, owner, pid, processStartTime, deps);
   }
 
   return makeHandle(leasePath, record, deps);
+}
+
+/**
+ * The lease file already exists. Either the holder is this same dead process —
+ * then our own leaked file is reclaimed — or a live process holds it and the
+ * lease is refused, or the holder is gone: the stale file is moved aside, the
+ * slot is re-checked, and only then is our record written.
+ */
+async function reclaimExistingLease(
+  leasePath: string,
+  record: MediaGpuLeaseRecord,
+  owner: string,
+  pid: number,
+  processStartTime: number,
+  deps: MediaGpuLeaseDeps,
+): Promise<void> {
+  const existing = await readLease(leasePath);
+  const holderStart = await (deps.lookupProcessStartTime ?? lookupProcessStartTime)(existing.pid);
+  if (holderStart !== undefined && holderStart === existing.process_start_time) {
+    if (
+      existing.pid === pid &&
+      existing.process_start_time === processStartTime &&
+      existing.owner === owner
+    ) {
+      process.emitWarning(
+        `[Forge] Reclaiming leaked media GPU lease for ${owner} at "${leasePath}".`,
+      );
+      await (deps.unlink ?? fs.unlink)(leasePath);
+      await createExclusive(leasePath, record, deps);
+      return;
+    }
+    throw new Error(
+      `Media GPU lease (one lock for every media GPU) is held by ${existing.owner} (pid ${existing.pid}, GPU ${existing.gpu}) at "${leasePath}".`,
+    );
+  }
+  await moveStaleLeaseAside(leasePath, existing, deps);
+  try {
+    await createExclusive(leasePath, record, deps);
+  } catch (retryError) {
+    if (errorCode(retryError) === 'EEXIST') {
+      throw new Error(`Media GPU lease was claimed during stale-lease recovery at "${leasePath}".`);
+    }
+    throw retryError;
+  }
+  await pruneStaleLeases(path.dirname(leasePath));
+}
+
+/** Move a lease whose holder is gone out of the way under a unique name, and
+ *  refuse if someone else's record turned up in the slot while we looked. */
+async function moveStaleLeaseAside(
+  leasePath: string,
+  existing: MediaGpuLeaseRecord,
+  deps: MediaGpuLeaseDeps,
+): Promise<void> {
+  const stalePath = path.join(
+    path.dirname(leasePath),
+    `lease.stale-${(deps.now ?? Date.now)()}-${randomBytes(6).toString('hex')}.json`,
+  );
+  try {
+    await (deps.rename ?? fs.rename)(leasePath, stalePath);
+  } catch (renameError) {
+    if (errorCode(renameError) !== 'ENOENT') {
+      throw new Error(
+        `Could not atomically reclaim stale media GPU lease "${leasePath}": ${errorMessage(renameError)}`,
+      );
+    }
+  }
+  let moved: MediaGpuLeaseRecord | undefined;
+  try {
+    moved = await readLease(stalePath);
+  } catch (readError) {
+    if (errorCode(readError) !== 'ENOENT') throw readError;
+  }
+  if (
+    moved &&
+    (moved.pid !== existing.pid ||
+      moved.process_start_time !== existing.process_start_time ||
+      moved.started_at !== existing.started_at)
+  ) {
+    await restoreStaleLease(stalePath, leasePath, deps);
+    throw new Error(
+      `Media GPU lease at "${leasePath}" was claimed during stale-lease recovery; refusing to replace it.`,
+    );
+  }
+}
+
+/** Put a lease we moved aside back at its slot, because it turned out to be
+ *  someone else's live record rather than ours to remove. */
+async function restoreStaleLease(
+  stalePath: string,
+  leasePath: string,
+  deps: MediaGpuLeaseDeps,
+): Promise<void> {
+  try {
+    await (deps.link ?? fs.link)(stalePath, leasePath);
+    await (deps.unlink ?? fs.unlink)(stalePath);
+  } catch (restoreError) {
+    if (errorCode(restoreError) === 'EEXIST') {
+      throw new Error(
+        `A live media GPU lease was claimed during stale-lease recovery; inspect both "${leasePath}" and "${stalePath}".`,
+      );
+    }
+    throw restoreError;
+  }
 }
 
 function makeHandle(
