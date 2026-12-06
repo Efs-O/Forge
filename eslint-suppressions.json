@@ -1159,11 +1159,6 @@
       "count": 1
     }
   },
-  "src/sidebar/SidebarProvider.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "src/sidebar/SlashCommandHandler.ts": {
     "complexity": {
       "count": 1

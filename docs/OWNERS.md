@@ -12,6 +12,7 @@ overlaps with an existing owner, extend the owner instead.
 | Extension manifest + contributions                   | `package.json`                           |
 | Activation / deactivation sequencing                 | `src/extension.ts`                       |
 | Webview lifecycle + message bridge entry             | `src/sidebar/SidebarProvider.ts`         |
+| SidebarProvider constructor service & panel wiring   | `src/sidebar/sidebarProviderWiring.ts`   |
 | Webview message routing                              | `src/sidebar/webviewMessageRouter.ts`    |
 | Outbound webview payloads + status metrics           | `src/sidebar/sidebarPayloads.ts`         |
 | Transcript view setting parse + validation           | `src/sidebar/activityViewSetting.ts`     |

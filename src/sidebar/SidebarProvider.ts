@@ -23,9 +23,15 @@ import type { TemplateEngine } from '../llm/TemplateEngine';
 import type { ForgeInstructionsLoader } from '../llm/ForgeInstructionsLoader';
 import type { AgentLoop, SidebarProviderEvents } from './AgentLoop';
 import type { PromptRunOptions } from './PromptRun';
-import type { SlashCommandHandler } from './SlashCommandHandler';
 import type { ChatAttachmentStore } from './ChatAttachmentStore';
-import { wireSidebar } from './sidebarWiring';
+import {
+  wireCheckpointAndAsk,
+  wireProviderHostAndPanels,
+  wireProviderRuntime,
+  wireProviderWebviewActions,
+  type SidebarProviderAccess,
+} from './sidebarProviderWiring';
+import type { SidebarRuntimeParts } from './sidebarWiring';
 import { reindexCodebase } from './reindexCommand';
 import type { ContextBudgetPublisher } from './ContextBudgetPublisher';
 import type { ConversationTabs } from './conversation/ConversationTabs';
@@ -33,9 +39,9 @@ import type { SendPipeline } from './SendPipeline';
 import { routeWebviewMessage } from './webviewMessageRouter';
 import { webviewToHostSchema } from './webviewMessageSchema';
 import { parseWebviewMessage } from '../util/webviewMessageBoundary';
-import { createProviderWebviewActions } from './providerWebviewActions';
-import { JobsPanelBridge } from './jobPanelUpdates';
-import { SessionContentSearch } from './conversation/sessionContentSearch';
+import type { createProviderWebviewActions } from './providerWebviewActions';
+import type { JobsPanelBridge } from './jobPanelUpdates';
+import type { SessionContentSearch } from './conversation/sessionContentSearch';
 import type { JobStore } from '../jobs/JobStore';
 import {
   modelsMessageFor,
@@ -47,18 +53,16 @@ import { readHistoryPanelSize } from './historyPanelSizeStore';
 import { buildWebviewHtml, webviewResourceRoots } from './WebviewBuilder';
 import type { IndexManager } from '../search/IndexManager';
 import type { ForgeHostFacade } from './ForgeHostFacade';
-import { createSidebarHostFacade } from './sidebarFacadeWiring';
 import { bridgeConversationWriter, bridgeReplySender } from './bridgeSidebarHooks';
-import { agentLinkFacadeDeps } from './agentLinkFacadeDeps';
 import { armNewChatClanker, clankerNewChatsFor } from './chatClanker';
 import { statusRowProgress } from './turnMirrorWiring';
 import { ResidencyPoller } from './ResidencyPoller';
 import type { UserQuestionService } from './UserQuestionService';
 import type { UserNotificationService } from './UserNotificationService';
-import { createSidebarAgentAsk } from './sidebarAgentAsk';
+import type { createSidebarAgentAsk } from './sidebarAgentAsk';
 import type { StartAgentAsk } from '../agentMesh/links/pendingAgentAsks';
 import type { MidTurnTellDrain } from '../agent/MidTurnTellDrain';
-import { HiddenChatAlerts } from './hiddenChatAlerts';
+import type { HiddenChatAlerts } from './hiddenChatAlerts';
 import type { SidebarPromptRouter } from './backgroundExitNotice';
 import { attachmentsRootUri } from './attachmentAccess';
 import { listMemoryKeys } from '../tools/memoryTools';
@@ -66,7 +70,7 @@ import { retainSessionMemoryKeys } from './memorySnapshotLifecycle';
 import { WebviewQueueState } from './evictionGate';
 import { watchActivityViewConfiguration } from './activityViewSetting';
 import { liveConversationIds } from './liveConversationIds';
-import { createCheckpointActions, type CheckpointActions } from './checkpointActions';
+import type { CheckpointActions } from './checkpointActions';
 
 export type { SidebarProviderEvents };
 const RESIDENCY_POLL_MS = 1500;
@@ -111,12 +115,10 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
   private readonly indexManager: IndexManager;
   private readonly questions: UserQuestionService;
   private readonly workspaceState: vscode.Memento;
-  private readonly codeLens: KeepUndoCodeLensProvider;
   private readonly events: SidebarProviderEvents;
   private readonly workspaceRoot: string | undefined;
   private readonly attachmentStore: ChatAttachmentStore | undefined;
   private readonly historyArchive: HistoryArchive | undefined;
-  private readonly jobsStore: JobStore | undefined;
   /** The store the history panel's saved size lives in; see `HistoryPanelSize.ts`. */
   private readonly globalState: vscode.Memento | undefined;
 
@@ -124,7 +126,6 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
   private sidebar: SidebarRuntime;
   private readonly failureTracker = new ToolFailureTracker();
   private readonly agentLoop: AgentLoop;
-  private readonly slashHandler: SlashCommandHandler;
   private readonly review = new CheckpointReview();
   private readonly checkpointActions: CheckpointActions;
   private readonly budget: ContextBudgetPublisher;
@@ -161,197 +162,81 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
     this.indexManager = options.indexManager;
     this.questions = options.questions;
     this.workspaceState = options.workspaceState;
-    this.codeLens = options.codeLens;
     this.events = options.events ?? {};
     this.workspaceRoot = options.workspaceRoot;
     this.attachmentStore = options.attachmentStore;
     this.historyArchive = options.historyArchive;
-    this.jobsStore = options.jobsStore;
     this.globalState = options.globalState;
 
-    const {
-      pool,
-      checkpoints,
-      toolRegistry,
-      questions,
-      notifications,
-      workspaceState,
-      codeLens,
-      diffDecorations,
-      templateEngine,
-      forgeLoader,
-      secrets,
-      workspaceRoot,
-      getConfigPath,
-      cliSessions,
-      attachmentStore,
-      historyArchive,
-    } = options;
-    const events = this.events;
-    this.checkpointActions = createCheckpointActions({
-      checkpoints: this.checkpoints,
-      codeLens: this.codeLens,
-      review: this.review,
-      post: (message) => this.post(message),
-      activeConversationId: () => this.sidebar.activeConversationId,
-      findConversation: (id) => this.sidebar.conversations.find((conv) => conv.id === id),
-      persist: (id) =>
-        logDetachedRejection(this.persistSession(id), 'sidebar: save the chat state'),
-      ...(this.workspaceRoot ? { workspaceRoot: this.workspaceRoot } : {}),
-    });
-    this.agentAsker = createSidebarAgentAsk({
-      getConfig: () => this.config,
-      getSidebar: () => this.sidebar,
-      checkpoints: this.checkpoints,
-      ...(this.workspaceRoot ? { workspaceRoot: this.workspaceRoot } : {}),
-      persist: () => this.persistSession(),
-      onPendingChanged: () => this.tabs.refreshRetention(),
-      deliver: (text, id) => this.promptRouter.deliverChatMessage(text, id),
-    });
-    this.sidebar = loadSidebarSession(workspaceState, historyArchive);
+    const access = this.wiringAccess();
+    const runtimeHolder: { current?: SidebarRuntimeParts } = {};
+    const getRuntime = (): SidebarRuntimeParts => {
+      if (!runtimeHolder.current) throw new Error('Sidebar runtime not initialized');
+      return runtimeHolder.current;
+    };
+    const wiredActions = wireCheckpointAndAsk(options, this.review, access, getRuntime);
+    this.checkpointActions = wiredActions.checkpointActions;
+    this.agentAsker = wiredActions.agentAsker;
+    this.sidebar = loadSidebarSession(options.workspaceState, options.historyArchive);
     for (const conversation of this.sidebar.conversations)
-      toolRegistry.exfilTaint?.hydrateConversation(conversation, toolRegistry);
-    retainSessionMemoryKeys(this.sidebar, listMemoryKeys(workspaceState));
-    const runtime = wireSidebar(
-      {
-        getConfig: () => this.config,
-        setActiveModel: (name) => {
-          this.config.active_model = name;
-        },
-        getSidebar: () => this.sidebar,
-        setSidebar: (next) => {
-          this.sidebar = next;
-        },
-        getActive: () => this.getActive(),
-        getView: () => this.view,
-        post: (msg) => this.post(msg),
-        postModels: () => this.postModels(),
-        postSessionSync: () => this.postSessionSync(),
-        postTokenBudget: () => this.postTokenBudget(),
-        persistSession: (changedId) => this.persistSession(changedId),
-        persistSidebar: (next) => saveSidebarSession(workspaceState, next, historyArchive),
-        persistActiveId: () => this.persistActiveId(),
-        baseOf: (id) => this.baseOf(id),
-        reindexCodebase: () => this.reindexCodebase(),
-        newConversation: () => this.newConversation(),
-        clearMessages: () => this.tabs.clearActive(),
-        submitPrompt: (text) => this.submitPrompt(text),
-        undo: () => this.undo(),
-        keep: () => this.keep(),
-        unloadModels: () => this.unloadModels(),
-        unloadActiveModel: () => this.unloadConversationModel(),
-        isConversationQueued: (id) => this.webviewQueue.isQueued(id),
-        isConversationDrafted: (id) => this.webviewQueue.isDraftBearing(id),
-        remoteEvictionBlocks: (id) =>
-          this.remoteEvictionQuery ? this.remoteEvictionQuery(id) : false,
-      },
-      {
-        pool,
-        checkpoints,
-        toolRegistry,
-        failureTracker: this.failureTracker,
-        codeLens,
-        diffDecorations,
-        events,
-        workspaceState,
-        templateEngine,
-        forgeLoader,
-        secrets,
-        workspaceRoot,
-        getConfigPath,
-        cliSessions,
-        attachmentStore,
-        ...(this.historyArchive ? { archivedSessions: this.historyArchive.overflow } : {}),
-        questions,
-        notifications,
-      },
-    );
+      options.toolRegistry.exfilTaint?.hydrateConversation(conversation, options.toolRegistry);
+    retainSessionMemoryKeys(this.sidebar, listMemoryKeys(options.workspaceState));
+    const runtime = wireProviderRuntime(options, this.failureTracker, access, getRuntime);
+    runtimeHolder.current = runtime;
     this.agentLoop = runtime.agentLoop;
-    this.slashHandler = runtime.slashHandler;
     this.budget = runtime.budget;
     this.tabs = runtime.tabs;
     this.send = runtime.send;
     this.tellDrain = runtime.tellDrain;
     this.promptRouter = runtime.promptRouter;
-    this.hiddenChatAlerts = new HiddenChatAlerts({
-      events,
-      addApprovalSink: (sink) => this.agentLoop.addApprovalSink(sink),
-      addQuestionSink: (sink) => this.questions.addSink(sink),
-      sidebar: () => this.sidebar,
-      view: () => this.view,
-      switchConversation: (id) => this.tabs.switch(id),
-      // `visible` says the view is in the layout; only this says the owner can
-      // see it, and a card raised while another window has focus is unseen.
-      windowFocused: () => vscode.window.state.focused,
-    });
-    this.hostFacade = createSidebarHostFacade({
-      runtime,
-      getSidebar: () => this.sidebar,
-      pool,
-      questions,
-      notifications,
-      getConfig: () => this.config,
-      persistConversation: (conversationId) =>
-        logDetachedRejection(this.persistSession(conversationId), 'sidebar: save the chat state'),
-      interrupt: (conversationId) => this.promptRouter.interruptForSteering(conversationId),
-      unloadModels: () => this.unloadModels(),
-      restartModel: (modelName) => this.restartModel(modelName),
-      ...agentLinkFacadeDeps(
-        this.workspaceRoot,
-        () => this.persistSession(),
-        () => this.postSessionSync(),
-        (conversationId, message) => this.post({ type: 'notice', message, conversationId }),
-      ),
-      askAgent: (conversationId, request, signal, onSessionLinked, onAccepted) =>
-        this.agentAsker.ask(conversationId, request, signal, onSessionLinked, onAccepted),
-      cancelAgentAsk: (conversationId) => this.agentAsker.cancel(conversationId),
-    });
-    // The sessions panel's Jobs section: one bridge, pushing only while a panel
-    // is open, reading the same store the scheduler and `manage_jobs` write.
-    this.jobsBridge = this.jobsStore
-      ? new JobsPanelBridge({
-          store: this.jobsStore,
-          getView: () => this.view,
-          hostFacade: () => this.hostFacade,
-        })
-      : undefined;
-    // The search box's other half: the host reads the transcripts the webview cannot.
-    this.sessionSearch = new SessionContentSearch({
-      getSidebar: () => this.sidebar,
-      getView: () => this.view,
-      originChannelOf: (id) => this.remoteOriginQuery?.(id),
-      ...(this.historyArchive ? { overflow: this.historyArchive.overflow } : {}),
-    });
+    const panels = wireProviderHostAndPanels(options, runtime, this.agentAsker, access);
+    this.hiddenChatAlerts = panels.hiddenChatAlerts;
+    this.hostFacade = panels.hostFacade;
+    this.jobsBridge = panels.jobsBridge;
+    this.sessionSearch = panels.sessionSearch;
     this.agentLoop.restoreSessionTimers(this.sidebar);
     logDetachedRejection(this.persistSession(), 'save chat state');
-    this.webviewActions = createProviderWebviewActions({
-      post: (out) => this.post(out),
+    this.webviewActions = wireProviderWebviewActions(options, runtime, this.agentAsker, access);
+  }
+
+  private wiringAccess(): SidebarProviderAccess {
+    return {
+      getConfig: () => this.config,
+      setActiveModel: (name) => {
+        this.config.active_model = name;
+      },
+      getSidebar: () => this.sidebar,
+      setSidebar: (next) => {
+        this.sidebar = next;
+      },
+      getActive: () => this.getActive(),
+      getView: () => this.view,
+      post: (msg) => this.post(msg),
       postModels: () => this.postModels(),
       postSessionSync: () => this.postSessionSync(),
       postTokenBudget: () => this.postTokenBudget(),
       postWorkspaceInfo: () => this.postWorkspaceInfo(),
-      getView: () => this.view,
-      activeConversationId: () => this.sidebar.activeConversationId,
-      pool: this.pool,
-      tabs: this.tabs,
-      agentLoop: this.agentLoop,
-      questions: this.questions,
-      slashHandler: this.slashHandler,
-      promptRouter: this.promptRouter,
-      cancelAgentAsk: (id) => this.agentAsker.cancel(id),
-      webviewQueue: this.webviewQueue,
-      ...(this.attachmentStore ? { attachmentStore: this.attachmentStore } : {}),
-      hostFacade: () => this.hostFacade,
-      getRemoteStatus: () => this.remoteStatus,
-      jobsBridge: () => this.jobsBridge,
-      sessionSearch: () => this.sessionSearch,
-      globalState: () => this.globalState,
+      persistSession: (changedId) => this.persistSession(changedId),
+      persistActiveId: () => this.persistActiveId(),
+      baseOf: (id) => this.baseOf(id),
+      reindexCodebase: () => this.reindexCodebase(),
+      newConversation: () => this.newConversation(),
+      submitPrompt: (text) => this.submitPrompt(text),
       undo: () => this.undo(),
       keep: () => this.keep(),
       reviewCheckpoint: () => this.reviewCheckpoint(),
-      newConversation: () =>
-        logDetachedRejection(this.newConversation(), 'sidebar: open a new chat'),
-    });
+      unloadModels: () => this.unloadModels(),
+      unloadActiveModel: () => this.unloadConversationModel(),
+      restartModel: (modelName) => this.restartModel(modelName),
+      webviewQueue: this.webviewQueue,
+      getRemoteStatus: () => this.remoteStatus,
+      remoteEvictionBlocks: (id) =>
+        this.remoteEvictionQuery ? this.remoteEvictionQuery(id) : false,
+      originChannelOf: (id) => this.remoteOriginQuery?.(id),
+      getHostFacade: () => this.hostFacade,
+      getJobsBridge: () => this.jobsBridge,
+      getSessionSearch: () => this.sessionSearch,
+    };
   }
 
   startConversationRetention = (): void => this.tabs.startRetention();
