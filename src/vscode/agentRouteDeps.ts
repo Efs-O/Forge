@@ -78,6 +78,364 @@ function linkedAgentOwner(
   );
 }
 
+function resolveReadTarget(
+  hosts: AgentRouteDepsHosts,
+  from: string,
+  sender?: AgentSender,
+  conversationId?: string,
+) {
+  const { getFacade, home, inbox, watch } = hosts;
+  const facade = getFacade();
+  watch.attach(facade);
+  const status = facade.status();
+  if (conversationId !== undefined) {
+    // `--to <id>` names a chat outright instead of asking which chat this
+    // session last addressed. Two things have to hold: the chat is open in
+    // this window, and this window's links tie it to the caller's own
+    // session. A caller that gives an id but no session identity has nothing
+    // to check the id against, so it is refused — reading another session's
+    // chat by guessing its id is exactly what a read route must not allow.
+    const conversation = status.conversations.find((item) => item.id === conversationId);
+    if (!conversation || conversation.archived) {
+      const owner = exchangeConversationFromLedger(conversationId, busPaths(home).root);
+      return {
+        ok: false as const,
+        status: 404 as const,
+        error: owner
+          ? `"${conversationId}" is an exchange id, not a chat id: its chat is --to ${owner}`
+          : chatNotOpenHereMessage(conversationId),
+      };
+    }
+    const link = sender ? facade.getAgentLink(conversationId, sender.kind) : undefined;
+    if (!sender || link?.sessionId !== sender.sessionId) {
+      return {
+        ok: false as const,
+        status: 404 as const,
+        error: `Forge chat "${conversationId}" is not linked to ${from}'s session`,
+      };
+    }
+    return { ok: true as const, facade, status, id: conversationId, conversation };
+  }
+  const kind = agentKindSchema.safeParse(from.trim().toLowerCase());
+  const linkedId = sender ? linkedAgentOwner(getFacade, sender) : undefined;
+  const id =
+    linkedId ??
+    senderConversation(
+      from,
+      status,
+      (cid) => facade.recentExchanges(cid, BUS_TARGET_SCAN),
+      kind.success
+        ? (cid) => {
+            const link = facade.getAgentLink(cid, kind.data);
+            return link !== undefined && (!sender || link.sessionId === sender.sessionId);
+          }
+        : undefined,
+    ) ??
+    // F3: an accepted message is not an exchange yet, so until it starts the
+    // inbox itself is the only record of the chat its sender's message was
+    // routed into. Without this a sender's first message — the one that
+    // earned the 202 it is waiting on — had no chat to read.
+    inbox.queuedTargetConversation(from);
+  if (id === undefined) {
+    return {
+      ok: false as const,
+      status: 404 as const,
+      error: `no chat holds a message from "${from}": send one with forge.sh say first`,
+    };
+  }
+  const conversation = status.conversations.find((item) => item.id === id);
+  if (conversation === undefined) {
+    return {
+      ok: false as const,
+      status: 404 as const,
+      error: `the chat for "${from}" is no longer open`,
+    };
+  }
+  return { ok: true as const, facade, status, id, conversation };
+}
+
+function prepareReloadRoute(
+  hosts: AgentRouteDepsHosts,
+  from: string,
+  conversationId: string | undefined,
+  force: boolean,
+) {
+  const facade = hosts.getFacade();
+  const target = resolveBusMessageTarget(
+    facade,
+    from,
+    conversationId === undefined ? {} : { conversationId },
+    (id) => exchangeConversationFromLedger(id, busPaths(hosts.home).root),
+  );
+  if (!target.ok) return target;
+  const status = facade.status();
+  const running = new Set(status.streamingConversationIds);
+  const runningTitles = status.conversations
+    .filter((conversation) => running.has(conversation.id))
+    .map((conversation) => conversation.title);
+  if (runningTitles.length > 0 && !force) {
+    return {
+      ok: false as const,
+      status: 409,
+      error:
+        `forge.sh: that window has running turns: ${runningTitles.join(', ')}. ` +
+        'Run reload again with --force to reload anyway.',
+    };
+  }
+  return {
+    ok: true as const,
+    workspaceFolderName: path.win32.basename(hosts.workspaceRoot.replace(/[\\/]+$/u, '')),
+  };
+}
+
+function buildWhoReport(facade: ForgeHostFacade) {
+  const status = facade.status();
+  return status.conversations.flatMap((conversation) =>
+    agentKindSchema.options.flatMap((kind) => {
+      const linked = facade.getAgentLink(conversation.id, kind);
+      return linked
+        ? [
+            {
+              session: `${kind} · ${linked.title}`,
+              attachment: 'linked',
+              activity: isAskAgentRunning(conversation.id) ? 'busy' : 'idle',
+              detail: conversation.title,
+            },
+          ]
+        : [];
+    }),
+  );
+}
+
+function buildBusStatusRoute(
+  hosts: AgentRouteDepsHosts,
+  from: string,
+  sender?: AgentSender,
+  conversationId?: string,
+) {
+  const target = resolveReadTarget(hosts, from, sender, conversationId);
+  if (!target.ok) {
+    // F3: the message is accepted and queued and has no open chat to show
+    // yet (`--new` opens its own when it runs), so answer 200 with the
+    // queue instead of the 404 that made `forge.sh wait` exit 1 on a queue
+    // it had just been told existed. Only for a sender with no chat named:
+    // the queue says nothing about the specific chat an explicit `--to`
+    // asked for, so that request keeps its 404.
+    if (conversationId === undefined) {
+      const queued = hosts.inbox.pendingFrom(from);
+      if (queued > 0) return { ok: true as const, text: renderQueuedStatus(queued) };
+    }
+    return target;
+  }
+  const approval = target.facade.pendingApprovalForConversation(target.id);
+  const waiting = approval
+    ? {
+        kind: 'approval' as const,
+        toolName: approval.toolName,
+        ownerOnly: approval.waitingForOwner === true,
+      }
+    : target.facade.hasPendingQuestion(target.id)
+      ? { kind: 'question' as const }
+      : undefined;
+  return {
+    ok: true as const,
+    text: renderBusStatus({
+      conversation: target.conversation,
+      streaming: target.status.streamingConversationIds.includes(target.id),
+      queuedFromSender: hosts.inbox.pendingFrom(from),
+      budget: target.facade.contextBudget(target.id),
+      turn: hosts.watch.snapshot(target.id),
+      watchAttached: hosts.watch.attached,
+      now: Date.now(),
+      ...(waiting ? { waiting } : {}),
+    }),
+  };
+}
+
+function buildBusViewRoute(
+  hosts: AgentRouteDepsHosts,
+  from: string,
+  count: string | undefined,
+  sender?: AgentSender,
+  conversationId?: string,
+) {
+  const target = resolveReadTarget(hosts, from, sender, conversationId);
+  if (!target.ok) return target;
+  const requested = parseViewCount(count);
+  if (requested.kind === 'invalid') {
+    return { ok: false as const, status: 400 as const, error: `count must be 1-${MAX_VIEW_COUNT}` };
+  }
+  return {
+    ok: true as const,
+    text: renderBusView(target.facade.recentExchanges(target.id, requested.count), {
+      clamped: requested.clamped,
+      streaming: target.status.streamingConversationIds.includes(target.id),
+    }),
+  };
+}
+
+function buildChatsReport(hosts: AgentRouteDepsHosts, windowId: string): ChatsReport {
+  const status = hosts.getFacade().status();
+  // A card this window cannot tie to a chat blocks every chat it reports:
+  // the guard exists to stop a steer interrupting a question the owner has
+  // not answered, and reading "no card anywhere" from a missing id is the
+  // wrong way to be wrong.
+  const approval = status.pendingApproval;
+  const blocksApproval = (id: string) =>
+    approval !== undefined &&
+    (approval.conversationId === undefined || approval.conversationId === id);
+  const epochs = new Map(
+    status.requestChains.map((chain) => [chain.conversationId, chain.userIntentEpoch]),
+  );
+  const report = (refs: ReturnType<typeof chatRefs>, closed: boolean): ChatsReport['chats'] =>
+    refs.map((chat) => {
+      const epoch = epochs.get(chat.id);
+      return {
+        id: chat.id,
+        title: chat.title,
+        running: chat.running,
+        closed,
+        awaitingApproval: !closed && blocksApproval(chat.id),
+        ...(epoch === undefined ? {} : { userIntentEpoch: epoch }),
+        ...(chat.model ? { model: chat.model } : {}),
+      };
+    });
+  return {
+    windowId,
+    workspace: hosts.workspaceRoot,
+    models: [...busModelIds(hosts.getConfig())],
+    chats: [...report(chatRefs(status), false), ...report(closedChatRefs(status), true)],
+  };
+}
+
+function buildPeerViewReport(
+  hosts: AgentRouteDepsHosts,
+  conversationId: string,
+  count: number,
+  windowId: string,
+) {
+  const facade = hosts.getFacade();
+  const status = facade.status();
+  const open = chatRefs(status).find((chat) => chat.id === conversationId);
+  const closed = open
+    ? undefined
+    : closedChatRefs(status).find((chat) => chat.id === conversationId);
+  const chat = open ?? closed;
+  if (!chat) {
+    return {
+      ok: false as const,
+      status: 404 as const,
+      error: chatNotOpenHereMessage(conversationId),
+    };
+  }
+  // One more than the caller asked for, so "there was more" is a measurement
+  // taken here rather than a guess made at the far end.
+  const fetched = facade.recentExchanges(conversationId, count + 1);
+  return {
+    ok: true as const,
+    report: {
+      windowId,
+      workspace: hosts.workspaceRoot,
+      conversationId,
+      title: chat.title,
+      closed: closed !== undefined,
+      streaming: status.streamingConversationIds.includes(conversationId),
+      clamped: fetched.length > count,
+      exchanges: fetched.slice(Math.max(fetched.length - count, 0)),
+    },
+  };
+}
+
+async function sendBusFileRoute(
+  hosts: AgentRouteDepsHosts,
+  from: string,
+  sender: AgentSender,
+  conversationId: string,
+  filePath: string,
+  caption: string,
+) {
+  // The chat is named, so it is checked against the sender's own session
+  // link — not against "the chat this sender last wrote to", which is a
+  // different chat the moment the session holds two of them.
+  const target = resolveReadTarget(hosts, from, sender, conversationId);
+  if (!target.ok) return { kind: 'refused' as const, error: target.error };
+  const runtime = hosts.getRemoteRuntime();
+  if (!runtime) {
+    return {
+      kind: 'refused' as const,
+      error: 'The active remote runtime is not available in this VS Code window.',
+    };
+  }
+  return runtime.sendFileToConversation(conversationId, filePath, caption);
+}
+
+function dropRecoveryReplyRouteFor(facade: ForgeHostFacade, conversationId: string): void {
+  if (!facade.getConversation(conversationId)?.recoveryReplyRoute) return;
+  facade.setRecoveryReplyRoute(conversationId, undefined);
+  facade.showConversationNotice(
+    conversationId,
+    'A newer agent message arrived in this chat, so its later replies go to the newer sender.',
+  );
+}
+
+function buildBusInspectionRoutes(hosts: AgentRouteDepsHosts) {
+  const { getFacade, getConfig, home, getRemoteRuntime } = hosts;
+  const busRoot = () => busPaths(home).root;
+  const view: AgentRoutesDeps['view'] = (from, count, sender, conversationId) =>
+    buildBusViewRoute(hosts, from, count, sender, conversationId);
+  const sendFile: AgentRoutesDeps['sendFile'] = (from, sender, conversationId, filePath, caption) =>
+    sendBusFileRoute(hosts, from, sender, conversationId, filePath, caption);
+  const remoteSession: AgentRoutesDeps['remoteSession'] = async (
+    from,
+    sessionId,
+    id,
+    action,
+    text,
+  ) => {
+    const runtime = getRemoteRuntime();
+    return runtime
+      ? runtime.remoteSessionAction(from, sessionId, id, action, text)
+      : { kind: 'refused' as const, error: 'the remote runtime is unavailable' };
+  };
+  return {
+    who: () => buildWhoReport(getFacade()),
+    status: (from: string, sender?: AgentSender, conversationId?: string) =>
+      buildBusStatusRoute(hosts, from, sender, conversationId),
+    view,
+    // `GET /agent/chats`: which chats this window holds, for a chat in another
+    // window that has to address one by id. Built from the same two functions
+    // the `message_chat` tool builds its own list from, so "which chats are
+    // open, and which of them are running" has one answer in this window rather
+    // than two that can drift. No `#N` — a peer that guessed a tab number would
+    // steer whoever happened to hold it.
+    chats: (windowId: string) => buildChatsReport(hosts, windowId),
+    // `GET /agent/peer-view`: one chat's transcript for a window that has
+    // nothing but the token and the chat's id. Read-only by construction —
+    // `status()` and the transcript, with no `watch.attach`, no restore and no
+    // model load, so a neighbour reading a chat cannot move the owner's tab or
+    // wake an engine behind their back.
+    peerView: (conversationId: string, count: number, windowId: string) =>
+      buildPeerViewReport(hosts, conversationId, count, windowId),
+    sendFile,
+    remoteSession,
+    notifyOwner: makeNotifyOwner(getConfig, defaultOutboxDir(home)),
+    // The answers this session has not seen live, so every response its own
+    // request produces can name them (`agentWaitingVerdicts.ts` owns the wire
+    // form, `forge.sh` owns the sentence). Titles come from this window's chat
+    // list: the exchange records the chat's id, and an id is no use to a reader.
+    waitingVerdicts: (senderSessionId: string) =>
+      waitingVerdictsForSession(
+        busRoot(),
+        senderSessionId,
+        Date.now(),
+        (conversationId) =>
+          getFacade()
+            .status()
+            .conversations.find((conversation) => conversation.id === conversationId)?.title,
+      ),
+  };
+}
+
 /** The production dependency set. Every route `forge.sh` advertises must be
  *  reachable through what this returns; `test/unit/AgentRoutesVerbContract.test.ts`
  *  is the gate that says so. */
@@ -88,83 +446,12 @@ export function buildAgentRouteDeps(hosts: AgentRouteDepsHosts): AgentRoutesDeps
     workspaceRoot,
     home,
     inbox,
-    watch,
     pendingReplies,
     askRuntime,
-    getRemoteRuntime,
     rememberClaudeReopen,
     isFocused,
   } = hosts;
   const busAt = () => busPaths(home);
-  const readTarget = (from: string, sender?: AgentSender, conversationId?: string) => {
-    const facade = getFacade();
-    watch.attach(facade);
-    const status = facade.status();
-    if (conversationId !== undefined) {
-      // `--to <id>` names a chat outright instead of asking which chat this
-      // session last addressed. Two things have to hold: the chat is open in
-      // this window, and this window's links tie it to the caller's own
-      // session. A caller that gives an id but no session identity has nothing
-      // to check the id against, so it is refused — reading another session's
-      // chat by guessing its id is exactly what a read route must not allow.
-      const conversation = status.conversations.find((item) => item.id === conversationId);
-      if (!conversation || conversation.archived) {
-        const owner = exchangeConversationFromLedger(conversationId, busAt().root);
-        return {
-          ok: false as const,
-          status: 404 as const,
-          error: owner
-            ? `"${conversationId}" is an exchange id, not a chat id: its chat is --to ${owner}`
-            : chatNotOpenHereMessage(conversationId),
-        };
-      }
-      const link = sender ? facade.getAgentLink(conversationId, sender.kind) : undefined;
-      if (!sender || link?.sessionId !== sender.sessionId) {
-        return {
-          ok: false as const,
-          status: 404 as const,
-          error: `Forge chat "${conversationId}" is not linked to ${from}'s session`,
-        };
-      }
-      return { ok: true as const, facade, status, id: conversationId, conversation };
-    }
-    const kind = agentKindSchema.safeParse(from.trim().toLowerCase());
-    const linkedId = sender ? linkedAgentOwner(getFacade, sender) : undefined;
-    const id =
-      linkedId ??
-      senderConversation(
-        from,
-        status,
-        (cid) => facade.recentExchanges(cid, BUS_TARGET_SCAN),
-        kind.success
-          ? (cid) => {
-              const link = facade.getAgentLink(cid, kind.data);
-              return link !== undefined && (!sender || link.sessionId === sender.sessionId);
-            }
-          : undefined,
-      ) ??
-      // F3: an accepted message is not an exchange yet, so until it starts the
-      // inbox itself is the only record of the chat its sender's message was
-      // routed into. Without this a sender's first message — the one that
-      // earned the 202 it is waiting on — had no chat to read.
-      inbox.queuedTargetConversation(from);
-    if (id === undefined) {
-      return {
-        ok: false as const,
-        status: 404 as const,
-        error: `no chat holds a message from "${from}": send one with forge.sh say first`,
-      };
-    }
-    const conversation = status.conversations.find((item) => item.id === id);
-    if (conversation === undefined) {
-      return {
-        ok: false as const,
-        status: 404 as const,
-        error: `the chat for "${from}" is no longer open`,
-      };
-    }
-    return { ok: true as const, facade, status, id, conversation };
-  };
   return {
     agentBusEnabled: () => getConfig().agent_bus?.enabled === true,
     deliverBoardWake: (conversationId, text) =>
@@ -200,15 +487,8 @@ export function buildAgentRouteDeps(hosts: AgentRouteDepsHosts): AgentRoutesDeps
     resolveInboundAgent: (sender, selection) => getFacade().routeInboundAgent(sender, selection),
     showAlsoLinkedNotice: (conversationId, message) =>
       getFacade().showConversationNotice(conversationId, message),
-    dropRecoveryReplyRoute: (conversationId) => {
-      const facade = getFacade();
-      if (!facade.getConversation(conversationId)?.recoveryReplyRoute) return;
-      facade.setRecoveryReplyRoute(conversationId, undefined);
-      facade.showConversationNotice(
-        conversationId,
-        'A newer agent message arrived in this chat, so its later replies go to the newer sender.',
-      );
-    },
+    dropRecoveryReplyRoute: (conversationId) =>
+      dropRecoveryReplyRouteFor(getFacade(), conversationId),
     isFocused,
     configuredModels: () => busModelIds(getConfig()),
     // A sender that is not an agent session is validated by the rule the bus
@@ -252,33 +532,10 @@ export function buildAgentRouteDeps(hosts: AgentRouteDepsHosts): AgentRoutesDeps
         : steerBlockReason(getFacade(), conversationId, title ?? conversationId, expectedEpoch),
     stopForge: async (from, conversationId) =>
       stopForgeForSender(getFacade(), from, conversationId),
-    prepareReload: (from, conversationId, force) => {
-      const facade = getFacade();
-      const target = resolveBusMessageTarget(facade, from, { conversationId }, (id) =>
-        exchangeConversationFromLedger(id, busAt().root),
-      );
-      if (!target.ok) return target;
-      const status = facade.status();
-      const running = new Set(status.streamingConversationIds);
-      const runningTitles = status.conversations
-        .filter((conversation) => running.has(conversation.id))
-        .map((conversation) => conversation.title);
-      if (runningTitles.length > 0 && !force) {
-        return {
-          ok: false as const,
-          status: 409,
-          error:
-            `forge.sh: that window has running turns: ${runningTitles.join(', ')}. ` +
-            'Run reload again with --force to reload anyway.',
-        };
-      }
-      return {
-        ok: true as const,
-        workspaceFolderName: path.win32.basename(workspaceRoot.replace(/[\\/]+$/u, '')),
-      };
-    },
-    reloadWindow: hosts.reloadWindow ?? executeWindowReloadCommand,
+    prepareReload: (from, conversationId, force) =>
+      prepareReloadRoute(hosts, from, conversationId, force),
     ...(rememberClaudeReopen ? { rememberClaudeReopen } : {}),
+    reloadWindow: hosts.reloadWindow ?? executeWindowReloadCommand,
     // A `--new` message needs a tab to exist. Ask the sidebar NOW whether one
     // could be opened, so the route can answer 409 with the reasons instead of
     // answering 202 and dropping the message in `drain()`.
@@ -290,189 +547,6 @@ export function buildAgentRouteDeps(hosts: AgentRouteDepsHosts): AgentRoutesDeps
     // A sender's `--new` opens its chat through the agent-link path, not through
     // `openBusChat` above, so it arms Clanker here.
     armBusChat: (conversationId, sender) => armBusChat(getFacade(), conversationId, sender),
-    who: () => {
-      const facade = getFacade();
-      const status = facade.status();
-      return status.conversations.flatMap((conversation) =>
-        agentKindSchema.options.flatMap((kind) => {
-          const linked = facade.getAgentLink(conversation.id, kind);
-          return linked
-            ? [
-                {
-                  session: `${kind} · ${linked.title}`,
-                  attachment: 'linked',
-                  activity: isAskAgentRunning(conversation.id) ? 'busy' : 'idle',
-                  detail: conversation.title,
-                },
-              ]
-            : [];
-        }),
-      );
-    },
-    status: (from, sender, conversationId) => {
-      const target = readTarget(from, sender, conversationId);
-      if (!target.ok) {
-        // F3: the message is accepted and queued and has no open chat to show
-        // yet (`--new` opens its own when it runs), so answer 200 with the
-        // queue instead of the 404 that made `forge.sh wait` exit 1 on a queue
-        // it had just been told existed. Only for a sender with no chat named:
-        // the queue says nothing about the specific chat an explicit `--to`
-        // asked for, so that request keeps its 404.
-        if (conversationId === undefined) {
-          const queued = inbox.pendingFrom(from);
-          if (queued > 0) return { ok: true, text: renderQueuedStatus(queued) };
-        }
-        return target;
-      }
-      const approval = target.facade.pendingApprovalForConversation(target.id);
-      const waiting = approval
-        ? {
-            kind: 'approval' as const,
-            toolName: approval.toolName,
-            ownerOnly: approval.waitingForOwner === true,
-          }
-        : target.facade.hasPendingQuestion(target.id)
-          ? { kind: 'question' as const }
-          : undefined;
-      return {
-        ok: true,
-        text: renderBusStatus({
-          conversation: target.conversation,
-          streaming: target.status.streamingConversationIds.includes(target.id),
-          queuedFromSender: inbox.pendingFrom(from),
-          budget: target.facade.contextBudget(target.id),
-          turn: watch.snapshot(target.id),
-          watchAttached: watch.attached,
-          now: Date.now(),
-          ...(waiting ? { waiting } : {}),
-        }),
-      };
-    },
-    view: (from, count, sender, conversationId) => {
-      const target = readTarget(from, sender, conversationId);
-      if (!target.ok) return target;
-      const requested = parseViewCount(count);
-      if (requested.kind === 'invalid') {
-        return { ok: false, status: 400, error: `count must be 1-${MAX_VIEW_COUNT}` };
-      }
-      return {
-        ok: true,
-        text: renderBusView(target.facade.recentExchanges(target.id, requested.count), {
-          clamped: requested.clamped,
-          streaming: target.status.streamingConversationIds.includes(target.id),
-        }),
-      };
-    },
-    // `GET /agent/chats`: which chats this window holds, for a chat in another
-    // window that has to address one by id. Built from the same two functions
-    // the `message_chat` tool builds its own list from, so "which chats are
-    // open, and which of them are running" has one answer in this window rather
-    // than two that can drift. No `#N` — a peer that guessed a tab number would
-    // steer whoever happened to hold it.
-    chats: (windowId) => {
-      const status = getFacade().status();
-      // A card this window cannot tie to a chat blocks every chat it reports:
-      // the guard exists to stop a steer interrupting a question the owner has
-      // not answered, and reading "no card anywhere" from a missing id is the
-      // wrong way to be wrong.
-      const approval = status.pendingApproval;
-      const blocksApproval = (id: string) =>
-        approval !== undefined &&
-        (approval.conversationId === undefined || approval.conversationId === id);
-      const epochs = new Map(
-        status.requestChains.map((chain) => [chain.conversationId, chain.userIntentEpoch]),
-      );
-      const report = (refs: ReturnType<typeof chatRefs>, closed: boolean): ChatsReport['chats'] =>
-        refs.map((chat) => {
-          const epoch = epochs.get(chat.id);
-          return {
-            id: chat.id,
-            title: chat.title,
-            running: chat.running,
-            closed,
-            awaitingApproval: !closed && blocksApproval(chat.id),
-            ...(epoch === undefined ? {} : { userIntentEpoch: epoch }),
-            ...(chat.model ? { model: chat.model } : {}),
-          };
-        });
-      return {
-        windowId,
-        workspace: workspaceRoot,
-        models: [...busModelIds(getConfig())],
-        chats: [...report(chatRefs(status), false), ...report(closedChatRefs(status), true)],
-      };
-    },
-    // `GET /agent/peer-view`: one chat's transcript for a window that has
-    // nothing but the token and the chat's id. Read-only by construction —
-    // `status()` and the transcript, with no `watch.attach`, no restore and no
-    // model load, so a neighbour reading a chat cannot move the owner's tab or
-    // wake an engine behind their back.
-    peerView: (conversationId, count, windowId) => {
-      const facade = getFacade();
-      const status = facade.status();
-      const open = chatRefs(status).find((chat) => chat.id === conversationId);
-      const closed = open
-        ? undefined
-        : closedChatRefs(status).find((chat) => chat.id === conversationId);
-      const chat = open ?? closed;
-      if (!chat)
-        return {
-          ok: false as const,
-          status: 404 as const,
-          error: chatNotOpenHereMessage(conversationId),
-        };
-      // One more than the caller asked for, so "there was more" is a measurement
-      // taken here rather than a guess made at the far end.
-      const fetched = facade.recentExchanges(conversationId, count + 1);
-      return {
-        ok: true as const,
-        report: {
-          windowId,
-          workspace: workspaceRoot,
-          conversationId,
-          title: chat.title,
-          closed: closed !== undefined,
-          streaming: status.streamingConversationIds.includes(conversationId),
-          clamped: fetched.length > count,
-          exchanges: fetched.slice(Math.max(fetched.length - count, 0)),
-        },
-      };
-    },
-    sendFile: async (from, sender, conversationId, filePath, caption) => {
-      // The chat is named, so it is checked against the sender's own session
-      // link — not against "the chat this sender last wrote to", which is a
-      // different chat the moment the session holds two of them.
-      const target = readTarget(from, sender, conversationId);
-      if (!target.ok) return { kind: 'refused', error: target.error };
-      const runtime = getRemoteRuntime();
-      if (!runtime) {
-        return {
-          kind: 'refused',
-          error: 'The active remote runtime is not available in this VS Code window.',
-        };
-      }
-      return runtime.sendFileToConversation(conversationId, filePath, caption);
-    },
-    remoteSession: async (from, sessionId, id, action, text) => {
-      const runtime = getRemoteRuntime();
-      return runtime
-        ? runtime.remoteSessionAction(from, sessionId, id, action, text)
-        : { kind: 'refused', error: 'the remote runtime is unavailable' };
-    },
-    notifyOwner: makeNotifyOwner(getConfig, defaultOutboxDir(home)),
-    // The answers this session has not seen live, so every response its own
-    // request produces can name them (`agentWaitingVerdicts.ts` owns the wire
-    // form, `forge.sh` owns the sentence). Titles come from this window's chat
-    // list: the exchange records the chat's id, and an id is no use to a reader.
-    waitingVerdicts: (senderSessionId) =>
-      waitingVerdictsForSession(
-        busAt().root,
-        senderSessionId,
-        Date.now(),
-        (conversationId) =>
-          getFacade()
-            .status()
-            .conversations.find((conversation) => conversation.id === conversationId)?.title,
-      ),
+    ...buildBusInspectionRoutes(hosts),
   };
 }
