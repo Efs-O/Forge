@@ -247,10 +247,15 @@ export function parseScheduledWakes(xml: string): RecurringWake[] | null {
     const minute = Number(boundary[2]);
     const isDaily = /<ScheduleByDay>/.test(trigger);
     const daysMatch = /<DaysOfWeek>([\s\S]*?)<\/DaysOfWeek>/.exec(trigger);
-    if (!isDaily && !daysMatch) {
-      throw new Error('Forge: scheduled wake task has a weekly trigger without DaysOfWeek.');
+    let days: RecurringWake['days'];
+    if (isDaily) {
+      days = 'daily';
+    } else {
+      if (!daysMatch) {
+        throw new Error('Forge: scheduled wake task has a weekly trigger without DaysOfWeek.');
+      }
+      days = parseWeekdays(daysMatch[1]);
     }
-    const days: RecurringWake['days'] = isDaily ? 'daily' : parseWeekdays(daysMatch![1]);
     const wake = { hour, minute, days };
     validWake(wake);
     return wake;

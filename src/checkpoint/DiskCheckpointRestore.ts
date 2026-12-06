@@ -118,7 +118,9 @@ export async function restoreDiskCheckpoint(reference: DiskCheckpointReference):
         await fs.promises.symlink(entry.target, target, entry.linkType);
         continue;
       }
-      await fs.promises.copyFile(staged.byPath.get(entry.relativePath)!, target);
+      const blob = staged.byPath.get(entry.relativePath);
+      if (!blob) throw new Error(`Checkpoint blob missing for ${entry.relativePath}`);
+      await fs.promises.copyFile(blob, target);
       await fs.promises.chmod(target, entry.mode);
     }
   } finally {

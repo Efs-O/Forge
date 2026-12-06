@@ -147,11 +147,6 @@
       "count": 1
     }
   },
-  "src/checkpoint/DiskCheckpointRestore.ts": {
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 1
-    }
-  },
   "src/checkpoint/DiskCheckpointStore.ts": {
     "max-lines-per-function": {
       "count": 2
@@ -207,9 +202,6 @@
     }
   },
   "src/extension.ts": {
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 3
-    },
     "max-lines-per-function": {
       "count": 1
     }
@@ -530,11 +522,6 @@
   },
   "src/system/formatSystemReport.ts": {
     "complexity": {
-      "count": 1
-    }
-  },
-  "src/system/wakeTaskXml.ts": {
-    "@typescript-eslint/no-non-null-assertion": {
       "count": 1
     }
   },

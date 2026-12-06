@@ -153,6 +153,14 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   const lazyToolGroups = new LazyToolGroupState();
 
   const sidebarProviderRef: { current?: SidebarProvider } = {};
+  // Activation builds the provider below; every reader here runs after that, so
+  // a missing provider is a wiring bug and names itself instead of throwing a
+  // TypeError from the first method call.
+  const requireSidebarProvider = (): SidebarProvider => {
+    const provider = sidebarProviderRef.current;
+    if (!provider) throw new Error('Forge: the sidebar provider has not been created yet.');
+    return provider;
+  };
   // The media tools unload models through the control server, which is wired
   // below the tool registry; the getter resolves it per call.
   const controlServerRef: { current?: ControlServer } = {};
@@ -168,7 +176,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     activeConfigPath,
     templateEngine,
     pool,
-    getSidebarProvider: () => sidebarProviderRef.current!,
+    getSidebarProvider: () => requireSidebarProvider(),
     exfilTaint,
     lazyToolGroups,
     log,
@@ -202,7 +210,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     pool,
     getConfig: () => config,
     workspaceRoot,
-    getSidebarProvider: () => sidebarProviderRef.current!,
+    getSidebarProvider: () => requireSidebarProvider(),
     getRemoteRuntime: () => activeRemoteRuntime,
     selfWindow: selfWindowRef,
   });
@@ -228,9 +236,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   activeTailnetServices = tailnetServices;
 
   // ── KeepUndo CodeLens + Diff Decorations ─────────────────────────────────
-  const { diffDecorations, codeLensProvider } = setupKeepUndo(
-    context,
-    () => sidebarProviderRef.current!,
+  const { diffDecorations, codeLensProvider } = setupKeepUndo(context, () =>
+    requireSidebarProvider(),
   );
 
   // ── Workspace bootstrap: session migration (v2) + FORGE.md auto-create ──
