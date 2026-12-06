@@ -199,9 +199,6 @@
     }
   },
   "src/documents/pdfRenderer.ts": {
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 1
-    },
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 2
     },

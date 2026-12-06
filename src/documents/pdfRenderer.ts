@@ -78,6 +78,8 @@ export async function renderPdfPages(
               for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
               return bytes;
             };
+            // Boundary: this callback runs inside the browser page, where `document`
+            // exists; the extension's tsconfig has no DOM lib, so the shape is spelled here.
             const dom = globalThis as unknown as {
               document: {
                 createElement: (tag: 'canvas') => {
@@ -93,6 +95,8 @@ export async function renderPdfPages(
             const moduleUrl = blobUrl(mainData);
             const workerUrl = blobUrl(workerData);
             try {
+              // Boundary: pdf.js arrives as a runtime `import()` of a blob URL, which
+              // answers `any`; the members below are the whole surface this code calls.
               const pdfjs = (await Function('url', 'return import(url)')(moduleUrl)) as {
                 GlobalWorkerOptions: { workerSrc: string };
                 getDocument: (options: Record<string, unknown>) => {
@@ -135,8 +139,9 @@ export async function renderPdfPages(
                   const canvas = dom.document.createElement('canvas');
                   canvas.width = Math.ceil(viewport.width);
                   canvas.height = Math.ceil(viewport.height);
-                  await pdfPage.render({ canvasContext: canvas.getContext('2d')!, viewport })
-                    .promise;
+                  const canvasContext = canvas.getContext('2d');
+                  if (!canvasContext) throw new Error('canvas 2d context is unavailable');
+                  await pdfPage.render({ canvasContext, viewport }).promise;
                   const dataUrl = canvas.toDataURL('image/png');
                   pages.push({
                     page: number,
