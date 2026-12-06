@@ -206,6 +206,151 @@ export function skillRoots(options: SkillRootOptions): SkillRoot[] {
   return roots;
 }
 
+/** Why one folder did not become a skill. */
+type SkipFn = (name: string, root: SkillRoot, directory: string, reason: string) => void;
+
+/** List one skill root: its resolved path and its entries, or nothing when the
+ *  root cannot be read.
+ *
+ *  The root path itself can run through a junction or a symlink —
+ *  `~/.forge/skills` moved to another drive, or a workspace opened through a
+ *  link — and then every folder under it realpaths to a different prefix than
+ *  the unresolved root, so every one of them would be skipped as "outside" and
+ *  the whole root would disappear without a skill being reported. Resolve the
+ *  root once here and compare against the resolved path.
+ */
+function readSkillRoot(
+  root: SkillRoot,
+  skip: SkipFn,
+): { realRoot: string; names: string[] } | undefined {
+  try {
+    if (!fs.statSync(root.directory).isDirectory()) return undefined;
+    const realRoot = fs.realpathSync(root.directory);
+    const names = fs.readdirSync(root.directory).sort();
+    return { realRoot, names };
+  } catch (error) {
+    const code = errorCode(error);
+    // Absent is the ordinary case for a root nobody has filled in yet; saying
+    // so once per conversation would be noise. Anything else is a fact.
+    if (code !== 'ENOENT' && code !== 'ENOTDIR' && code !== 'EPERM') {
+      skip('(root)', root, root.directory, `the root could not be read: ${code ?? String(error)}`);
+    }
+    return undefined;
+  }
+}
+
+/** The SKILL.md a folder holds, or nothing when it is missing, unreadable, or
+ *  not really this folder's own. */
+function readSkillManifest(
+  name: string,
+  root: SkillRoot,
+  linkPath: string,
+  realFolder: string,
+  skip: SkipFn,
+): string | undefined {
+  const manifestPath = path.join(realFolder, 'SKILL.md');
+  try {
+    const realManifest = fs.realpathSync(manifestPath);
+    if (!isInsideRealPath(realFolder, realManifest)) {
+      skip(
+        name,
+        root,
+        linkPath,
+        "SKILL.md resolves outside the skill folder, so its instructions are not this folder's",
+      );
+      return undefined;
+    }
+    if (!fs.statSync(realManifest).isFile()) {
+      skip(name, root, linkPath, 'SKILL.md is not a file');
+      return undefined;
+    }
+    return fs.readFileSync(realManifest, 'utf8');
+  } catch (error) {
+    const code = errorCode(error);
+    if (code === 'ENOENT' || code === 'ENOTDIR') {
+      skip(name, root, linkPath, 'no SKILL.md inside it');
+    } else {
+      skip(name, root, linkPath, `SKILL.md could not be read: ${code ?? String(error)}`);
+    }
+    return undefined;
+  }
+}
+
+/** One folder under a root: the skill it holds, or nothing, with the reason it
+ *  was skipped recorded. */
+function readSkillFolder(
+  root: SkillRoot,
+  realRoot: string,
+  name: string,
+  skip: SkipFn,
+): SkillEntry | undefined {
+  const linkPath = path.join(root.directory, name);
+  let realFolder: string;
+  try {
+    realFolder = fs.realpathSync(linkPath);
+  } catch {
+    skip(name, root, linkPath, 'the entry could not be resolved');
+    return undefined;
+  }
+  // Strictly below the root, not "same path or below": a link that points at
+  // the root itself is not a skill folder inside it, and counting it as one
+  // would let a single folder stand for every skill in the root.
+  if (sameRealPath(realRoot, realFolder)) {
+    skip(name, root, linkPath, 'is the skills root itself, not a skill folder inside the root');
+    return undefined;
+  }
+  if (!isInsideRealPath(realRoot, realFolder)) {
+    skip(name, root, linkPath, 'resolves outside this skill root');
+    return undefined;
+  }
+  let folderReal: boolean;
+  try {
+    folderReal = fs.statSync(realFolder).isDirectory();
+  } catch {
+    folderReal = false;
+  }
+  if (!folderReal) {
+    skip(name, root, linkPath, 'not a folder (a skill is a folder with a SKILL.md inside it)');
+    return undefined;
+  }
+  const content = readSkillManifest(name, root, linkPath, realFolder, skip);
+  if (content === undefined) return undefined;
+  const parsed = parseSkillManifest(content, name);
+  if (!parsed.ok) {
+    skip(name, root, linkPath, parsed.reason);
+    return undefined;
+  }
+  return {
+    name: parsed.name,
+    description: parsed.description,
+    requiresTools: parsed.requiresTools,
+    root: root.kind,
+    linkPath,
+    folderPath: realFolder,
+  };
+}
+
+/** Record a skill. When an earlier root already named one with this name, the
+ *  later root wins and names what it displaced. */
+function acceptSkill(
+  byName: Map<string, SkillEntry>,
+  displaced: Map<string, SkillEntry[]>,
+  entry: SkillEntry,
+): void {
+  const winner = byName.get(entry.name);
+  if (!winner) {
+    byName.set(entry.name, entry);
+    return;
+  }
+  // Later root wins; the winner names what it displaced, in root order.
+  const chain = [winner, ...(displaced.get(winner.name) ?? [])];
+  displaced.set(entry.name, chain);
+  entry.shadowNote = `shadows the ${chain
+    .map((earlier) => `[${SKILL_ROOT_LABELS[earlier.root]}]`)
+    .join(' and ')} skill${chain.length > 1 ? 's' : ''} of the same name`;
+  byName.set(entry.name, entry);
+}
+
 /**
  * Walk the roots and read every skill, skipping what cannot be read.
  *
@@ -219,120 +364,17 @@ export function discoverSkills(roots: readonly SkillRoot[]): DiscoveredSkills {
   const byName = new Map<string, SkillEntry>();
   const displaced = new Map<string, SkillEntry[]>();
   const skipped: SkillSkip[] = [];
-  const skip = (name: string, root: SkillRoot, directory: string, reason: string): void => {
+  const skip: SkipFn = (name, root, directory, reason) => {
     skipped.push({ name, root: root.kind, directory, reason });
   };
 
   for (const root of roots) {
-    let names: string[];
-    // The root path itself can run through a junction or a symlink —
-    // `~/.forge/skills` moved to another drive, or a workspace opened through a
-    // link — and then every folder under it realpaths to a different prefix than
-    // the unresolved root, so every one of them would be skipped as "outside" and
-    // the whole root would disappear without a skill being reported. Resolve the
-    // root once here and compare against the resolved path.
-    let realRoot: string;
-    try {
-      if (!fs.statSync(root.directory).isDirectory()) continue;
-      realRoot = fs.realpathSync(root.directory);
-      names = fs.readdirSync(root.directory).sort();
-    } catch (error) {
-      const code = errorCode(error);
-      // Absent is the ordinary case for a root nobody has filled in yet; saying
-      // so once per conversation would be noise. Anything else is a fact.
-      if (code !== 'ENOENT' && code !== 'ENOTDIR' && code !== 'EPERM') {
-        skip(
-          '(root)',
-          root,
-          root.directory,
-          `the root could not be read: ${code ?? String(error)}`,
-        );
-      }
-      continue;
-    }
-    for (const name of names) {
+    const listed = readSkillRoot(root, skip);
+    if (!listed) continue;
+    for (const name of listed.names) {
       if (name.startsWith('.')) continue;
-      const linkPath = path.join(root.directory, name);
-      let realFolder: string;
-      try {
-        realFolder = fs.realpathSync(linkPath);
-      } catch {
-        skip(name, root, linkPath, 'the entry could not be resolved');
-        continue;
-      }
-      // Strictly below the root, not "same path or below": a link that points at
-      // the root itself is not a skill folder inside it, and counting it as one
-      // would let a single folder stand for every skill in the root.
-      if (sameRealPath(realRoot, realFolder)) {
-        skip(name, root, linkPath, 'is the skills root itself, not a skill folder inside the root');
-        continue;
-      }
-      if (!isInsideRealPath(realRoot, realFolder)) {
-        skip(name, root, linkPath, 'resolves outside this skill root');
-        continue;
-      }
-      let folderReal: boolean;
-      try {
-        folderReal = fs.statSync(realFolder).isDirectory();
-      } catch {
-        folderReal = false;
-      }
-      if (!folderReal) {
-        skip(name, root, linkPath, 'not a folder (a skill is a folder with a SKILL.md inside it)');
-        continue;
-      }
-      const manifestPath = path.join(realFolder, 'SKILL.md');
-      let content: string;
-      try {
-        const realManifest = fs.realpathSync(manifestPath);
-        if (!isInsideRealPath(realFolder, realManifest)) {
-          skip(
-            name,
-            root,
-            linkPath,
-            "SKILL.md resolves outside the skill folder, so its instructions are not this folder's",
-          );
-          continue;
-        }
-        if (!fs.statSync(realManifest).isFile()) {
-          skip(name, root, linkPath, 'SKILL.md is not a file');
-          continue;
-        }
-        content = fs.readFileSync(realManifest, 'utf8');
-      } catch (error) {
-        const code = errorCode(error);
-        if (code === 'ENOENT' || code === 'ENOTDIR') {
-          skip(name, root, linkPath, 'no SKILL.md inside it');
-        } else {
-          skip(name, root, linkPath, `SKILL.md could not be read: ${code ?? String(error)}`);
-        }
-        continue;
-      }
-      const parsed = parseSkillManifest(content, name);
-      if (!parsed.ok) {
-        skip(name, root, linkPath, parsed.reason);
-        continue;
-      }
-      const entry: SkillEntry = {
-        name: parsed.name,
-        description: parsed.description,
-        requiresTools: parsed.requiresTools,
-        root: root.kind,
-        linkPath,
-        folderPath: realFolder,
-      };
-      const winner = byName.get(entry.name);
-      if (winner) {
-        // Later root wins; the winner names what it displaced, in root order.
-        const chain = [winner, ...(displaced.get(winner.name) ?? [])];
-        displaced.set(entry.name, chain);
-        entry.shadowNote = `shadows the ${chain
-          .map((earlier) => `[${SKILL_ROOT_LABELS[earlier.root]}]`)
-          .join(' and ')} skill${chain.length > 1 ? 's' : ''} of the same name`;
-        byName.set(entry.name, entry);
-      } else {
-        byName.set(entry.name, entry);
-      }
+      const entry = readSkillFolder(root, listed.realRoot, name, skip);
+      if (entry) acceptSkill(byName, displaced, entry);
     }
   }
 
