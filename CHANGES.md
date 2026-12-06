@@ -1,5 +1,29 @@
 # Forge — Recent Changes
 
+## 0.17.252
+
+**Fixed.** Pressing Stop while Forge compacts a long conversation now ends
+the turn instead of leaving it waiting on the compaction, and a compaction
+that fails ends the turn with its error. A background job now stops its
+heartbeat before it reports its result, so no late beat lands after the job
+has ended. Recording the files that hold the agent note no longer
+replaces a list it could not read (a locked file, or one a newer Forge
+wrote): it reports the error and keeps the list, so uninstall can still
+remove every note.
+
+**New.** `lane-ci-gate` ships as a bundled skill: when several agent chats
+share one machine, it puts the other chats on hold before a full test run
+and waits until the project's CI lock is free. A chat put on hold now
+really waits: the wait refuses to run in the background, stops before the
+shell's time limit instead of being cut off, and the other chats named in a
+task are held even when the chat list cannot see them.
+
+**Under the hood.** The five code-shape lint rules now leave 18 findings,
+each an accepted type cast listed in `test/fixtures/lint-exceptions.json`.
+CI gives eslint more memory on macOS, and several timing-sensitive tests
+wait longer under load. The webview's activity rows and groups no longer
+import each other, and a test keeps the webview free of import cycles.
+
 ## 0.17.251
 
 **Fixed.** Two diagnostics listeners that an edit could leave running after
