@@ -124,9 +124,9 @@ export class ModelManagerPanel {
         );
         return;
       case 'removeModel':
-        return this.handleRemoveModel(msg.modelName);
+        return this.handleRemoveModel(msg);
       case 'purgeModel':
-        return this.handlePurgeModel(msg.modelName, msg.typedName);
+        return this.handlePurgeModel(msg);
       case 'scanDirectory':
         return this.handleScanDirectory();
       case 'addScanned':
@@ -159,23 +159,23 @@ export class ModelManagerPanel {
     }
   }
 
-  private async handleRemoveModel(modelName: string): Promise<void> {
+  private async handleRemoveModel(msg: { modelName: string }): Promise<void> {
     // The prompt has to say what the write will clean up: an allowlist entry
     // or an alias key going with the model is the difference between a delete
     // that leaves the config loadable and one that blocks the next change.
-    const note = referenceRemovalNote(this.getConfig(), modelName);
+    const note = referenceRemovalNote(this.getConfig(), msg.modelName);
     const choice = await vscode.window.showWarningMessage(
-      `Remove "${modelName}" from config.yaml? This does not delete any files.` +
+      `Remove "${msg.modelName}" from config.yaml? This does not delete any files.` +
         (note ? `\n${note}` : ''),
       { modal: true },
       'Remove',
     );
     if (choice !== 'Remove') return;
-    this.runConfigEdit(() => removeModelFromConfig(this.getConfigPath(), modelName));
+    this.runConfigEdit(() => removeModelFromConfig(this.getConfigPath(), msg.modelName));
   }
 
-  private async handlePurgeModel(modelName: string, typedName: string): Promise<void> {
-    if (typedName !== modelName) {
+  private async handlePurgeModel(msg: { modelName: string; typedName: string }): Promise<void> {
+    if (msg.typedName !== msg.modelName) {
       // A cancelled purge is not a config failure: nothing was written, so
       // this is not the moment to tell the user their window is behind an
       // installed build. `reportError` does that, and means it.
@@ -185,16 +185,16 @@ export class ModelManagerPanel {
       });
       return;
     }
-    const note = referenceRemovalNote(this.getConfig(), modelName);
+    const note = referenceRemovalNote(this.getConfig(), msg.modelName);
     const choice = await vscode.window.showWarningMessage(
-      `Permanently delete "${modelName}" and its GGUF file(s) from disk? This cannot be undone.` +
+      `Permanently delete "${msg.modelName}" and its GGUF file(s) from disk? This cannot be undone.` +
         (note ? `\n${note}` : ''),
       { modal: true },
       'Delete permanently',
     );
     if (choice !== 'Delete permanently') return;
     this.runConfigEdit(() => {
-      const kept = purgeModel(this.getConfigPath(), this.getConfig(), modelName, (name) =>
+      const kept = purgeModel(this.getConfigPath(), this.getConfig(), msg.modelName, (name) =>
         this.pool.isLoaded(name),
       );
       for (const file of kept) {
