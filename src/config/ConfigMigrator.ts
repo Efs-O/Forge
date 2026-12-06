@@ -8,6 +8,7 @@ import {
   splitFlatKey,
 } from './ConfigGroupHeuristic';
 import { errorMessage } from '../util/describeError';
+import { isJsonObject } from '../util/jsonInput';
 import { loadConfig } from './ConfigLoader';
 import {
   resolveRequestModel,
@@ -129,20 +130,18 @@ function compareResolution(
  *  (their *effect* is what every other field in the resolved output already
  *  captures), so the verifier ignores their literal presence and compares
  *  everything else byte-for-byte. */
-function withoutGroupRefs<T extends { group?: unknown; groups?: unknown }>(
-  model: T,
-): Omit<T, 'group' | 'groups'> {
+function withoutGroupRefs(model: Resolved): Record<string, unknown> {
   const rest: Record<string, unknown> = { ...model };
   delete rest['group'];
   delete rest['groups'];
-  return rest as Omit<T, 'group' | 'groups'>;
+  return rest;
 }
 
 function describeDiff(before: unknown, after: unknown): string {
-  const beforeKeys = before as Record<string, unknown>;
-  const afterKeys = after as Record<string, unknown>;
-  const keys = new Set([...Object.keys(beforeKeys ?? {}), ...Object.keys(afterKeys ?? {})]);
-  const changed = [...keys].filter((k) => !deepEqual(beforeKeys?.[k], afterKeys?.[k]));
+  const beforeKeys = isJsonObject(before) ? before : {};
+  const afterKeys = isJsonObject(after) ? after : {};
+  const keys = new Set([...Object.keys(beforeKeys), ...Object.keys(afterKeys)]);
+  const changed = [...keys].filter((k) => !deepEqual(beforeKeys[k], afterKeys[k]));
   return changed.join(', ') || '(unknown)';
 }
 

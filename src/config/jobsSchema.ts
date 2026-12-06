@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import * as path from 'path';
 import { resolvesToConfiguredModel } from './modelReferences';
+import { isJsonObject } from '../util/jsonInput';
 import type { ForgeConfig } from './types';
 
 /** `jobs.gpu_gate` — the sampled probe that keeps an agent task off a busy card. */
@@ -67,9 +68,8 @@ export function jobDefaultModel(config: ForgeConfig): string | undefined {
  */
 export function pinAgentTaskModel(action: unknown, config: ForgeConfig): unknown {
   const activeModel = config.jobs?.default_model ? undefined : config.active_model;
-  if (typeof action !== 'object' || action === null || Array.isArray(action)) return action;
-  const fields = action as Record<string, unknown>;
-  if (fields['kind'] !== 'agent_task' || fields['model'] !== undefined || !activeModel)
+  if (!isJsonObject(action)) return action;
+  if (action['kind'] !== 'agent_task' || action['model'] !== undefined || !activeModel)
     return action;
-  return { ...fields, model: activeModel };
+  return { ...action, model: activeModel };
 }

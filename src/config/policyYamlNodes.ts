@@ -1,5 +1,6 @@
 import * as fs from 'fs';
 import * as YAML from 'yaml';
+import { isJsonObject } from '../util/jsonInput';
 
 /** YAML migration helpers preserve comments and reject moves that strand anchors. */
 
@@ -145,20 +146,22 @@ function searchForeignAlias(
  *  owner had just been told the migration handled.
  */
 export function nonLoopbackHostsOf(configJS: Record<string, unknown>): string[] {
-  const models = Array.isArray(configJS.models) ? configJS.models : [];
-  const groups = (configJS.groups ?? {}) as Record<string, { endpoint?: unknown } | undefined>;
+  const models = Array.isArray(configJS['models']) ? configJS['models'] : [];
+  const parsedGroups = configJS['groups'];
+  const groups = isJsonObject(parsedGroups) ? parsedGroups : {};
   const hosts: string[] = [];
   for (const model of models) {
-    const entry = model as { endpoint?: unknown; group?: unknown; groups?: unknown };
-    let endpoint = entry?.endpoint;
+    if (!isJsonObject(model)) continue;
+    let endpoint = model['endpoint'];
     if (typeof endpoint !== 'string') {
-      const names = Array.isArray(entry?.groups)
-        ? (entry.groups as unknown[])
-        : typeof entry?.group === 'string'
-          ? [entry.group]
+      const names = Array.isArray(model['groups'])
+        ? model['groups']
+        : typeof model['group'] === 'string'
+          ? [model['group']]
           : [];
       for (const name of names) {
-        const value = typeof name === 'string' ? groups[name]?.endpoint : undefined;
+        const group = groups[name];
+        const value = isJsonObject(group) ? group['endpoint'] : undefined;
         if (typeof value === 'string') endpoint = value;
       }
     }

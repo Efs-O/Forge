@@ -2,6 +2,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as YAML from 'yaml';
 import { writeFileAtomicSync } from '../util/atomicWrite';
+import { isJsonObject } from '../util/jsonInput';
 import { ForgeConfigSchema } from './schema';
 import { isPolicyKey } from './policySchema';
 import {
@@ -91,7 +92,8 @@ export function updateConfigFile(
           .join('\n')}`,
       );
     }
-    const targetBefore = (doc.toJS() ?? {}) as Record<string, unknown>;
+    const parsedBefore: unknown = doc.toJS();
+    const targetBefore = isJsonObject(parsedBefore) ? parsedBefore : {};
     const otherState = readYamlMapFile(otherPath);
     const otherBefore = otherState.raw;
     // Read below only for model names and model references; this pre-write view of
@@ -116,7 +118,8 @@ export function updateConfigFile(
       throw new Error(
         `Forge: ${targetLabel} edit produced invalid YAML: ${written.errors[0].message}`,
       );
-    const targetAfter = (written.toJS() ?? {}) as Record<string, unknown>;
+    const parsedAfter: unknown = written.toJS();
+    const targetAfter = isJsonObject(parsedAfter) ? parsedAfter : {};
     if (writingPolicy) {
       // A policy.yaml write may not smuggle a config.yaml-only key in: it would
       // validate against the merged schema, load, and read as if an agent could

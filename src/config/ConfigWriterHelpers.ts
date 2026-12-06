@@ -1,4 +1,5 @@
 import * as YAML from 'yaml';
+import { isJsonObject } from '../util/jsonInput';
 import { SHARED_ANCHOR_KEY } from './policySchema';
 import type { ModelConfig } from './types';
 
@@ -22,9 +23,9 @@ export function deepEqual(a: unknown, b: unknown): boolean {
     if (a.length !== b.length) return false;
     return a.every((v, i) => deepEqual(v, b[i]));
   }
-  if (typeof a === 'object' && typeof b === 'object') {
-    const aObj = a as Record<string, unknown>;
-    const bObj = b as Record<string, unknown>;
+  if (isJsonObject(a) && isJsonObject(b)) {
+    const aObj = a;
+    const bObj = b;
     const aKeys = Object.keys(aObj).filter((k) => aObj[k] !== undefined);
     const bKeys = Object.keys(bObj).filter((k) => bObj[k] !== undefined);
     if (aKeys.length !== bKeys.length) return false;
@@ -188,7 +189,8 @@ export function reconcileTopLevel(
   next: Record<string, unknown>,
   keepKeysNotGiven = false,
 ): void {
-  const current = (doc.toJS() ?? {}) as Record<string, unknown>;
+  const parsedCurrent: unknown = doc.toJS();
+  const current = isJsonObject(parsedCurrent) ? parsedCurrent : {};
   const currentKeys = new Set(Object.keys(current));
   for (const key of Object.keys(next)) {
     if (key === 'models') continue;

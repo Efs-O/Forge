@@ -158,7 +158,7 @@ function mergeRecord<T extends object>(...layers: (T | undefined)[]): T | undefi
   let merged: T | undefined;
   for (const layer of layers) {
     if (!layer) continue;
-    merged = { ...(merged ?? ({} as T)), ...layer };
+    merged = { ...merged, ...layer };
   }
   return merged;
 }
@@ -268,21 +268,17 @@ function pick<T>(...layers: (T | undefined)[]): T | undefined {
 }
 
 /** Clone `base`, overlaying only the defined entries of `overrides`. Avoids
- *  assigning `undefined` to optional fields (exactOptionalPropertyTypes). */
+ *  assigning `undefined` to optional fields (exactOptionalPropertyTypes).
+ *  `fields` is the same object as `out`, seen through an indexable view, so a
+ *  key that arrives from `Object.entries` as a string can be written without a
+ *  cast; the overlay literals at the call sites are what name the keys. */
 function withDefined(base: ModelConfig, overrides: ModelOverlay): ModelConfig {
   const out: ModelConfig = { ...base };
-  for (const key of Object.keys(overrides) as ModelOverlayKey[]) {
-    applyDefinedModelField(out, key, overrides[key]);
+  const fields = out as Record<string, unknown>;
+  for (const [key, value] of Object.entries(overrides)) {
+    if (value !== undefined) fields[key] = value;
   }
   return out;
-}
-
-function applyDefinedModelField<K extends ModelOverlayKey>(
-  target: ModelConfig,
-  key: K,
-  value: ModelOverlay[K],
-): void {
-  if (value !== undefined) target[key] = value;
 }
 
 /**

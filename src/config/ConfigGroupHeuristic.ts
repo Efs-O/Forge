@@ -1,4 +1,5 @@
 import { detectFamily, isLocalModel } from '../backend/ModelHeuristics';
+import { isJsonObject } from '../util/jsonInput';
 import { deepEqual } from './ConfigWriter';
 import type { ForgeConfig, GroupConfig, ModelConfig } from './types';
 
@@ -66,9 +67,9 @@ function flattenCandidateFields(model: ModelConfig): Record<string, unknown> {
     if (value !== undefined) flat[`scalar.${key}`] = value;
   }
   for (const field of NESTED_GROUP_FIELDS) {
-    const obj = asRecord[field] as Record<string, unknown> | undefined;
-    if (!obj) continue;
-    for (const [subKey, value] of Object.entries(obj)) {
+    const nested = asRecord[field];
+    if (!isJsonObject(nested)) continue;
+    for (const [subKey, value] of Object.entries(nested)) {
       if (value !== undefined) flat[`${field}.${subKey}`] = value;
     }
   }
@@ -135,7 +136,8 @@ function unflattenToGroupConfig(shared: Record<string, unknown>): GroupConfig {
     if (prefix === 'scalar') {
       group[rest] = value;
     } else {
-      const sub = (group[prefix] as Record<string, unknown> | undefined) ?? {};
+      const existing = group[prefix];
+      const sub = isJsonObject(existing) ? existing : {};
       sub[rest] = value;
       group[prefix] = sub;
     }
@@ -213,23 +215,29 @@ export function computeGroups(config: ForgeConfig): ComputedGroups {
 }
 
 /** Remove the given flat keys from `model` (deleting an emptied nested
- *  parent), returning a new object — pure, no document I/O. */
+ *  parent), returning a new object — pure, no document I/O. `fields` is the
+ *  same object as `next`, seen through an indexable view so a key named by a
+ *  flat string can be deleted and re-read; every flat key here comes from
+ *  `flattenCandidateFields`, which only ever names model fields, so the copy
+ *  is still a `ModelConfig`. */
 function stripFlatFields(model: ModelConfig, flatKeys: string[]): ModelConfig {
-  const next: Record<string, unknown> = { ...model };
+  const next: ModelConfig = { ...model };
+  const fields = next as Record<string, unknown>;
   for (const flatKey of flatKeys) {
     const { prefix, rest } = splitFlatKey(flatKey);
     if (prefix === 'scalar') {
-      delete next[rest];
+      delete fields[rest];
       continue;
     }
-    const sub = next[prefix] as Record<string, unknown> | undefined;
-    if (!sub) continue;
-    const nextSub = { ...sub };
-    delete nextSub[rest];
-    if (Object.keys(nextSub).length === 0) delete next[prefix];
-    else next[prefix] = nextSub;
+    const nested = fields[prefix];
+    if (!isJsonObject(nested)) continue;
+    const nextSub = Object.fromEntries(
+      Object.entries(nested).filter(([subKey]) => subKey !== rest),
+    );
+    if (Object.keys(nextSub).length === 0) delete fields[prefix];
+    else fields[prefix] = nextSub;
   }
-  return next as ModelConfig;
+  return next;
 }
 
 /** Build the fully-resolved in-memory config the migration would produce, for

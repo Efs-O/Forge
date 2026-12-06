@@ -2,6 +2,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as YAML from 'yaml';
 import { writeFileAtomicSync } from '../util/atomicWrite';
+import { isJsonObject } from '../util/jsonInput';
 import { withForgeConfigLock } from './ConfigWriter';
 import { deepEqual } from './ConfigWriterHelpers';
 import { checkConfigCrossRefs } from './configChecks';
@@ -90,6 +91,13 @@ export function runPolicyMigration(
   );
 }
 
+/** Plain-JS view of a parsed YAML document: a mapping, or empty when the file
+ * holds anything else (an empty file parses to null). */
+function docToJsMap(doc: YAML.Document): Record<string, unknown> {
+  const js = doc.toJS();
+  return isJsonObject(js) ? js : {};
+}
+
 function migrateLocked(
   configPath: string,
   policyPath: string,
@@ -98,7 +106,7 @@ function migrateLocked(
   const configText = readFileOrThrow(configPath, 'config.yaml');
   const configDoc = parseDocument(configText, 'config.yaml', configPath);
   const configMap = requireTopMap(configDoc, 'config.yaml', configPath);
-  const configJS = (configDoc.toJS() ?? {}) as Record<string, unknown>;
+  const configJS = docToJsMap(configDoc);
   const policyState = readYamlMapFile(policyPath);
   const policyHasContent = policyFileHasContent(policyState);
 
@@ -236,8 +244,9 @@ function foldModelsIntoEngines(
   const rows: EnginePlanRow[] = [];
 
   for (const item of modelsNode.items) {
-    const entry = YAML.isPair(item) ? (item.value as YAML.Node) : (item as YAML.Node);
-    if (!YAML.isMap(entry)) continue;
+    const candidate = YAML.isPair(item) ? item.value : item;
+    if (!YAML.isMap(candidate)) continue;
+    const entry = candidate;
     const name = scalarText(entry.get('name', true));
     if (!name) continue;
 
@@ -331,8 +340,11 @@ function policyEngineField(
   engine: string,
   field: string,
 ): unknown {
-  const engines = policyRaw.engines as Record<string, Record<string, unknown>> | undefined;
-  return engines?.[engine]?.[field];
+  const engines = policyRaw['engines'];
+  if (!isJsonObject(engines)) return undefined;
+  const entry = engines[engine];
+  if (!isJsonObject(entry)) return undefined;
+  return entry[field];
 }
 
 /** `20261102-063512`, local time: the owner reads this name in a directory

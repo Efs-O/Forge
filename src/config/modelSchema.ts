@@ -254,18 +254,20 @@ type GroupFieldSource = Pick<
 >;
 
 /** Last group in the model's `group`/`groups` list that defines `field`
- *  wins — matches ConfigResolver.mergeGroupsIntoModel's merge order. */
+ *  wins — matches ConfigResolver.mergeGroupsIntoModel's merge order. The value
+ *  comes from a group, so it is typed as the group's field, which `GroupSchema`
+ *  and `ModelConfigSchema` define from the same fragments. */
 export function effectiveGroupField<K extends 'provider' | 'endpoint' | 'token_count'>(
   model: GroupFieldSource,
   groups: Record<string, z.infer<typeof GroupSchema>> | undefined,
   field: K,
-): ModelConfigLike[K] | undefined {
+): z.infer<typeof GroupSchema>[K] | undefined {
   const names = model.groups ?? (model.group ? [model.group] : []);
-  let value: ModelConfigLike[K] | undefined;
+  let value: z.infer<typeof GroupSchema>[K] | undefined;
   for (const name of names) {
     const group = groups?.[name];
     const fieldValue = group?.[field];
-    if (fieldValue !== undefined) value = fieldValue as ModelConfigLike[K];
+    if (fieldValue !== undefined) value = fieldValue;
   }
   return value;
 }

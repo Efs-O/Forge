@@ -12,6 +12,7 @@ import {
 } from './policySchema';
 import { ENGINE_EXEC_FIELDS } from './engineSchema';
 import { validateRuleKey, type ApprovalKeyContext } from '../approval/approvalKey';
+import { isJsonObject } from '../util/jsonInput';
 
 /** Reads and validates the machine-wide owner policy at `~/.forge/policy.yaml`.
  * It lives outside every workspace so an agent cannot widen its own permissions
@@ -63,12 +64,12 @@ export function readYamlMapFile(filePath: string): YamlFileState {
     );
   }
   if (parsed === undefined || parsed === null) return { path: filePath, exists: true, raw: {} };
-  if (typeof parsed !== 'object' || Array.isArray(parsed)) {
+  if (!isJsonObject(parsed)) {
     throw new Error(
       `Forge: ${path.basename(filePath)} must be a map of top-level keys, not a list or a plain value.`,
     );
   }
-  return { path: filePath, exists: true, raw: parsed as Record<string, unknown> };
+  return { path: filePath, exists: true, raw: parsed };
 }
 
 export function readPolicyFile(policyPath: string): YamlFileState {
@@ -296,8 +297,8 @@ function execFieldsInConfig(configState: YamlFileState): ExecFieldHit[] {
       value.forEach((item, index) => walk(item, joinPath(path, `[${index}]`), model, false));
       return;
     }
-    if (typeof value !== 'object' || value === null) return;
-    for (const [key, child] of Object.entries(value as Record<string, unknown>)) {
+    if (!isJsonObject(value)) return;
+    for (const [key, child] of Object.entries(value)) {
       const fieldPath = joinPath(path, key);
       const engineField = engineFields && (ENGINE_EXEC_FIELDS as readonly string[]).includes(key);
       if (isExecNamedField(key) || engineField) {
@@ -314,7 +315,7 @@ function execFieldsInConfig(configState: YamlFileState): ExecFieldHit[] {
     if (top === SHARED_ANCHOR_KEY || isPolicyKey(top)) continue;
     if (top === 'models' && Array.isArray(value)) {
       value.forEach((entry, index) => {
-        const name = (entry as { name?: unknown } | undefined)?.name;
+        const name = isJsonObject(entry) ? entry['name'] : undefined;
         walk(entry, `models[${index}]`, typeof name === 'string' ? name : undefined, true);
       });
       continue;

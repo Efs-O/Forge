@@ -27,6 +27,7 @@ import { effectiveGroupField } from './modelSchema';
 import { endpointHostOf, isLoopbackHost } from './policyYamlNodes';
 import { leftoverWarningText, modelRefKey, type ModelReference } from './modelReferences';
 import { permissionsSuppressedByBlock } from '../tools/PermissionResolver';
+import { isJsonObject } from '../util/jsonInput';
 import { MAX_FILE_SETTLE_ROUNDS, runWhenFilesSettled, snapshotWatchedFiles } from './fileSettle';
 import { getLogger } from '../util/logger';
 
@@ -465,18 +466,18 @@ export function watchForgeConfigPaths(
  * config is asking for something that no longer exists.
  */
 function warnOnDeprecatedKeys(parsed: Record<string, unknown>): void {
-  const permissions = parsed['permissions'] as Record<string, unknown> | undefined;
-  const agents = permissions?.['agents'] as Record<string, unknown> | undefined;
-  const exec = permissions?.['exec'] as Record<string, unknown> | undefined;
+  const permissions = isJsonObject(parsed['permissions']) ? parsed['permissions'] : {};
+  const agents = isJsonObject(permissions['agents']) ? permissions['agents'] : {};
+  const exec = isJsonObject(permissions['exec']) ? permissions['exec'] : {};
   // Tombstone: delete after 1.0.0 (test/unit/Tombstones.test.ts).
-  if (agents && 'cloud_workers' in agents) {
+  if ('cloud_workers' in agents) {
     void vscode.window.showWarningMessage(
       'Forge: permissions.agents.cloud_workers is deprecated and has no effect — ' +
         'worker dispatch was removed. You can delete it from config.yaml.',
     );
   }
   // Tombstone: delete after 1.0.0 (test/unit/Tombstones.test.ts).
-  if (exec && 'shell_scripts' in exec) {
+  if ('shell_scripts' in exec) {
     void vscode.window.showWarningMessage(
       'Forge: permissions.exec.shell_scripts is deprecated and has no effect — shell scripts are no longer separately gated. You can delete it from config.yaml.',
     );

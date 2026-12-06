@@ -4,6 +4,7 @@
  * switches target user files; the fallback wizard reuses these questions.
  */
 import type { ForgeConfig } from './types';
+import { isJsonObject } from '../util/jsonInput';
 
 export type TrustSwitch = {
   id: string;
@@ -171,9 +172,6 @@ export function wizardSwitchQuestions(found: {
   return questions;
 }
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
-
 /** Copy of `node` with `keys` set to `value`: every object on the path is
  *  copied, every object off it is shared with the input, and a missing
  *  intermediate becomes `{}`. The input is never touched. */
@@ -186,7 +184,7 @@ function withKeyValue(
   if (first === undefined) return node;
   if (rest.length === 0) return { ...node, [first]: value };
   const child = node[first];
-  return { ...node, [first]: withKeyValue(isRecord(child) ? child : {}, rest, value) };
+  return { ...node, [first]: withKeyValue(isJsonObject(child) ? child : {}, rest, value) };
 }
 
 /**
