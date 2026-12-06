@@ -14,9 +14,8 @@ export const CLAUDE_SPAWN_ENV: Readonly<Record<string, string>> = {
 };
 
 function summarizeToolInput(name: string, input: unknown): string {
-  if (input && typeof input === 'object') {
-    const record = input as Record<string, unknown>;
-    const target = record['file_path'] ?? record['path'] ?? record['command'];
+  if (isJsonObject(input)) {
+    const target = input['file_path'] ?? input['path'] ?? input['command'];
     if (typeof target === 'string') return `${name} ${target}`;
   }
   return name;
@@ -69,16 +68,15 @@ export const claudeAdapter: CliAdapter = {
     if (typeof obj['session_id'] === 'string') ctx.setSessionId(obj['session_id']);
 
     if (obj['type'] === 'assistant') {
-      const message = obj['message'] as Record<string, unknown> | undefined;
+      const message = isJsonObject(obj['message']) ? obj['message'] : undefined;
       const content = message?.['content'];
       if (!Array.isArray(content)) return;
       for (const block of content) {
-        if (!block || typeof block !== 'object') continue;
-        const b = block as Record<string, unknown>;
-        if (b['type'] === 'text' && typeof b['text'] === 'string') {
-          ctx.emitText(b['text']);
-        } else if (b['type'] === 'tool_use' && typeof b['name'] === 'string') {
-          ctx.emitStatus(`[claude: ${summarizeToolInput(b['name'], b['input'])}]`);
+        if (!isJsonObject(block)) continue;
+        if (block['type'] === 'text' && typeof block['text'] === 'string') {
+          ctx.emitText(block['text']);
+        } else if (block['type'] === 'tool_use' && typeof block['name'] === 'string') {
+          ctx.emitStatus(`[claude: ${summarizeToolInput(block['name'], block['input'])}]`);
         }
       }
       return;

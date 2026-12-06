@@ -83,8 +83,8 @@ export class CliAgentSession {
     const child = this.child ?? this.startProcess();
     // startProcess() creates the gate together with the child, so it is set
     // whenever there is a child to write to.
-    const gate = this.spawnGate!;
-    if (!child?.stdin?.writable) {
+    const gate = this.spawnGate;
+    if (!child?.stdin?.writable || !gate) {
       await this.handleTransportFailure('Claude CLI stdin is unavailable.');
       return { status: 'failed', finalText: '', error: 'Claude CLI stdin is unavailable.' };
     }

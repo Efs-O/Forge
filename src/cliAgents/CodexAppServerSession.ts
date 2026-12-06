@@ -23,6 +23,7 @@ import {
   type ActiveTurn,
 } from './codexTurnText';
 import { logDetachedRejection } from '../util/detachedPromise';
+import { isJsonObject } from '../util/jsonInput';
 
 const log = getLogger();
 
@@ -291,10 +292,7 @@ export class CodexAppServerSession {
    * requests are accepted, anything else is declined. No modal prompts.
    */
   private handleServerRequest(id: number, method: string, rawParams: unknown): void {
-    const params =
-      rawParams && typeof rawParams === 'object'
-        ? (rawParams as Record<string, unknown>)
-        : undefined;
+    const params = isJsonObject(rawParams) ? rawParams : undefined;
     const active = this.active;
     if (!params || !active || params['threadId'] !== this.threadId) {
       logDetachedRejection(
@@ -311,10 +309,7 @@ export class CodexAppServerSession {
 
   private handleNotification(method: string, rawParams: unknown): void {
     if (!method.startsWith('turn/') && !method.startsWith('item/')) return;
-    const params =
-      rawParams && typeof rawParams === 'object'
-        ? (rawParams as Record<string, unknown>)
-        : undefined;
+    const params = isJsonObject(rawParams) ? rawParams : undefined;
     const active = this.active;
     if (!params || !active || params['threadId'] !== this.threadId) {
       logDetachedRejection(
@@ -324,9 +319,8 @@ export class CodexAppServerSession {
       return;
     }
     if (method === 'turn/started') {
-      const turn = params['turn'];
-      const id =
-        turn && typeof turn === 'object' ? (turn as Record<string, unknown>)['id'] : undefined;
+      const turn = isJsonObject(params['turn']) ? params['turn'] : undefined;
+      const id = turn?.['id'];
       if (typeof id !== 'string') {
         logDetachedRejection(
           this.failProtocol('Codex turn/started returned no turn id.'),
@@ -345,6 +339,14 @@ export class CodexAppServerSession {
       );
       return;
     }
+    this.dispatchTurnNotification(method, params, active);
+  }
+
+  private dispatchTurnNotification(
+    method: string,
+    params: Record<string, unknown>,
+    active: ActiveTurn,
+  ): void {
     if (method === 'item/agentMessage/delta') {
       if (typeof params['delta'] !== 'string') {
         logDetachedRejection(
@@ -358,9 +360,8 @@ export class CodexAppServerSession {
       return;
     }
     if (method === 'item/started') {
-      const item = params['item'];
-      const type =
-        item && typeof item === 'object' ? (item as Record<string, unknown>)['type'] : undefined;
+      const item = isJsonObject(params['item']) ? params['item'] : undefined;
+      const type = item?.['type'];
       if (type === 'commandExecution') active.sawCommandExecution = true;
       active.onEvent?.({ kind: 'status', text: `[codex: ${String(type ?? 'item')}]` });
       return;
@@ -374,10 +375,9 @@ export class CodexAppServerSession {
   }
 
   private captureTurnId(result: unknown): void {
-    if (!result || typeof result !== 'object') return;
-    const turn = (result as Record<string, unknown>)['turn'];
-    const id =
-      turn && typeof turn === 'object' ? (turn as Record<string, unknown>)['id'] : undefined;
+    if (!isJsonObject(result)) return;
+    const turn = isJsonObject(result['turn']) ? result['turn'] : undefined;
+    const id = turn?.['id'];
     if (typeof id === 'string') this.setTurnId(id);
   }
 
@@ -405,8 +405,7 @@ export class CodexAppServerSession {
   }
 
   private async finishFromTerminal(params: Record<string, unknown>): Promise<void> {
-    const turn = params['turn'];
-    const record = turn && typeof turn === 'object' ? (turn as Record<string, unknown>) : undefined;
+    const record = isJsonObject(params['turn']) ? params['turn'] : undefined;
     const id = record?.['id'];
     const status = record?.['status'];
     if (typeof id !== 'string' || id !== this.active?.turnId || typeof status !== 'string') {
@@ -447,11 +446,9 @@ export class CodexAppServerSession {
   }
 
   private validateThreadResult(result: unknown, method: string): string {
-    const value =
-      result && typeof result === 'object' ? (result as Record<string, unknown>) : undefined;
-    const thread = value?.['thread'];
-    const id =
-      thread && typeof thread === 'object' ? (thread as Record<string, unknown>)['id'] : undefined;
+    const value = isJsonObject(result) ? result : undefined;
+    const thread = isJsonObject(value?.['thread']) ? value?.['thread'] : undefined;
+    const id = thread?.['id'];
     if (typeof id !== 'string' || (this.threadId && id !== this.threadId)) {
       throw new Error(`Codex ${method} returned a mismatched thread id.`);
     }

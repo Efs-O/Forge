@@ -59,10 +59,7 @@ export interface CliAdapter {
  * loudly, not silently run the wrong agent.
  */
 export function inferCliAgentName(cli: string): CliAgentName {
-  const base = cli
-    .replace(/\\/g, '/')
-    .split('/')
-    .pop()!
+  const base = (cli.replace(/\\/g, '/').split('/').pop() ?? '')
     .replace(/\.(exe|cmd|bat|ps1)$/i, '')
     .toLowerCase();
   if (base.includes('codex')) return 'codex';

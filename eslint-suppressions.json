@@ -345,52 +345,8 @@
       "count": 2
     }
   },
-  "src/cliAgents/CliAgentDriver.ts": {
-    "complexity": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/cliAgents/CliAgentSession.ts": {
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 1
-    }
-  },
-  "src/cliAgents/CodexAppServerSession.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 9
-    },
-    "complexity": {
-      "count": 1
-    }
-  },
-  "src/cliAgents/adapters/claudeAdapter.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 3
-    }
-  },
   "src/cliAgents/adapters/codexAdapter.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 4
-    },
     "complexity": {
-      "count": 1
-    }
-  },
-  "src/cliAgents/codexTurnText.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 6
-    }
-  },
-  "src/cliAgents/jsonRpcStdio.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    }
-  },
-  "src/cliAgents/types.ts": {
-    "@typescript-eslint/no-non-null-assertion": {
       "count": 1
     }
   },

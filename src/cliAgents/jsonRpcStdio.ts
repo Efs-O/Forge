@@ -36,8 +36,7 @@ export class JsonRpcResponseError extends Error {
   constructor(method: string, error: unknown) {
     super(`${method} failed: ${JSON.stringify(error)}`);
     this.name = 'JsonRpcResponseError';
-    const value =
-      error && typeof error === 'object' ? (error as Record<string, unknown>) : undefined;
+    const value = isJsonObject(error) ? error : undefined;
     this.code = typeof value?.['code'] === 'number' ? value['code'] : undefined;
   }
 }

@@ -93,16 +93,7 @@ export class CliAgentDriver {
       },
     };
 
-    const args = [
-      ...(options.argsPrefix ?? []),
-      ...adapter.buildArgs(options.task, {
-        ...(options.sessionId ? { sessionId: options.sessionId } : {}),
-        ...(options.createSessionId ? { createSessionId: options.createSessionId } : {}),
-        ...(options.sessionTitle ? { sessionTitle: options.sessionTitle } : {}),
-        ...(options.model ? { model: options.model } : {}),
-        ...(options.effort ? { effort: options.effort } : {}),
-      }),
-    ];
+    const args = buildCliArgs(adapter, options);
 
     const child = spawnCliProcess({
       executable: options.executable,
@@ -156,72 +147,117 @@ export class CliAgentDriver {
     rl?.close();
 
     const stderrTail = stderr.tail();
-
-    // Every terminal outcome is logged. Delegation used to fail in total silence:
-    // two consecutive failures left no output-channel line and no coordination
-    // event, so diagnosing them meant reading the model's private reasoning out
-    // of state.vscdb. A delegate that cannot run must say so out loud.
-    const outcome = (result: CliAgentRunResult): CliAgentRunResult => {
-      if (result.status === 'completed') {
-        log.info(`[cli-agent] ${options.cliName} completed`);
-      } else {
-        log.warn(`[cli-agent] ${options.cliName} ${result.status}: ${result.error ?? 'no detail'}`);
-      }
-      return result;
-    };
-
-    if (exit.error) {
-      return outcome({
-        status: 'failed',
-        finalText: '',
-        error: `${options.cliName} CLI failed to start: ${exit.error.message}`,
-        ...(sessionId ? { sessionId } : {}),
-      });
-    }
-    if (cancelled) {
-      return outcome({
-        status: 'cancelled',
-        finalText: finalText ?? '',
-        error: 'Cancelled.',
-        ...(sessionId ? { sessionId } : {}),
-      });
-    }
-    if (timedOut) {
-      return outcome({
-        status: 'timed_out',
-        finalText: finalText ?? '',
-        error: `${options.cliName} CLI exceeded ${timeoutMs}ms timeout.`,
-        ...(sessionId ? { sessionId } : {}),
-      });
-    }
-    if (errorText) {
-      return outcome({
-        status: 'failed',
-        finalText: finalText ?? '',
-        error: errorText,
-        ...(sessionId ? { sessionId } : {}),
-      });
-    }
-    if (protocolError) {
-      return outcome({
-        status: 'failed',
-        finalText: finalText ?? '',
-        error: `${options.cliName} CLI emitted an invalid protocol message: ${protocolError}`,
-        ...(sessionId ? { sessionId } : {}),
-      });
-    }
-    if (exit.code !== 0) {
-      return outcome({
-        status: 'failed',
-        finalText: finalText ?? '',
-        error: `${options.cliName} CLI exited with code ${exit.code ?? '?'}${stderrTail ? `: ${stderrTail}` : ''}`,
-        ...(sessionId ? { sessionId } : {}),
-      });
-    }
-    return outcome({
-      status: 'completed',
-      finalText: finalText ?? '',
-      ...(sessionId ? { sessionId } : {}),
-    });
+    return logRunOutcome(
+      options.cliName,
+      resolveRunOutcome({
+        cliName: options.cliName,
+        timeoutMs,
+        exit,
+        cancelled,
+        timedOut,
+        finalText,
+        errorText,
+        protocolError,
+        stderrTail,
+        sessionId,
+      }),
+    );
   }
+}
+
+function buildCliArgs(
+  adapter: ReturnType<typeof getCliAdapter>,
+  options: CliAgentRunOptions,
+): string[] {
+  return [
+    ...(options.argsPrefix ?? []),
+    ...adapter.buildArgs(options.task, {
+      ...(options.sessionId ? { sessionId: options.sessionId } : {}),
+      ...(options.createSessionId ? { createSessionId: options.createSessionId } : {}),
+      ...(options.sessionTitle ? { sessionTitle: options.sessionTitle } : {}),
+      ...(options.model ? { model: options.model } : {}),
+      ...(options.effort ? { effort: options.effort } : {}),
+    }),
+  ];
+}
+
+// Every terminal outcome is logged. Delegation used to fail in total silence:
+// two consecutive failures left no output-channel line and no coordination
+// event, so diagnosing them meant reading the model's private reasoning out
+// of state.vscdb. A delegate that cannot run must say so out loud.
+function logRunOutcome(cliName: CliAgentName, result: CliAgentRunResult): CliAgentRunResult {
+  if (result.status === 'completed') {
+    log.info(`[cli-agent] ${cliName} completed`);
+  } else {
+    log.warn(`[cli-agent] ${cliName} ${result.status}: ${result.error ?? 'no detail'}`);
+  }
+  return result;
+}
+
+interface CliRunOutcomeInput {
+  cliName: CliAgentName;
+  timeoutMs: number;
+  exit: { code: number | null; error?: Error };
+  cancelled: boolean;
+  timedOut: boolean;
+  finalText: string | undefined;
+  errorText: string | undefined;
+  protocolError: string | undefined;
+  stderrTail: string;
+  sessionId: string | undefined;
+}
+
+function resolveRunOutcome(input: CliRunOutcomeInput): CliAgentRunResult {
+  const {
+    cliName,
+    timeoutMs,
+    exit,
+    cancelled,
+    timedOut,
+    finalText,
+    errorText,
+    protocolError,
+    stderrTail,
+    sessionId,
+  } = input;
+  const session = sessionId ? { sessionId } : {};
+  if (exit.error) {
+    return {
+      status: 'failed',
+      finalText: '',
+      error: `${cliName} CLI failed to start: ${exit.error.message}`,
+      ...session,
+    };
+  }
+  if (cancelled) {
+    return { status: 'cancelled', finalText: finalText ?? '', error: 'Cancelled.', ...session };
+  }
+  if (timedOut) {
+    return {
+      status: 'timed_out',
+      finalText: finalText ?? '',
+      error: `${cliName} CLI exceeded ${timeoutMs}ms timeout.`,
+      ...session,
+    };
+  }
+  if (errorText) {
+    return { status: 'failed', finalText: finalText ?? '', error: errorText, ...session };
+  }
+  if (protocolError) {
+    return {
+      status: 'failed',
+      finalText: finalText ?? '',
+      error: `${cliName} CLI emitted an invalid protocol message: ${protocolError}`,
+      ...session,
+    };
+  }
+  if (exit.code !== 0) {
+    return {
+      status: 'failed',
+      finalText: finalText ?? '',
+      error: `${cliName} CLI exited with code ${exit.code ?? '?'}${stderrTail ? `: ${stderrTail}` : ''}`,
+      ...session,
+    };
+  }
+  return { status: 'completed', finalText: finalText ?? '', ...session };
 }

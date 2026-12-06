@@ -8,6 +8,7 @@
 
 import type { CliAgentRunResult } from './types';
 import type { CliAgentSessionSendOptions } from './CliAgentSession';
+import { isJsonObject } from '../util/jsonInput';
 
 export interface ActiveTurn {
   text: string;
@@ -46,9 +47,8 @@ export function captureCompletedAgentMessage(
   params: Record<string, unknown>,
 ): void {
   const item = params['item'];
-  const record = item && typeof item === 'object' ? (item as Record<string, unknown>) : undefined;
-  if (!record) return;
-  captureAgentMessage(active, record);
+  if (!isJsonObject(item)) return;
+  captureAgentMessage(active, item);
 }
 
 function captureAgentMessage(active: ActiveTurn, record: Record<string, unknown>): void {
@@ -82,23 +82,19 @@ function trailingPrefixOverlap(existing: string, next: string): number {
  * command. The completed turn history is the authoritative fallback.
  */
 export function captureTerminalTurnMessages(active: ActiveTurn, result: unknown): void {
-  const root =
-    result && typeof result === 'object' ? (result as Record<string, unknown>) : undefined;
+  const root = isJsonObject(result) ? result : undefined;
   const thread = root?.['thread'];
-  const threadRecord =
-    thread && typeof thread === 'object' ? (thread as Record<string, unknown>) : undefined;
+  const threadRecord = isJsonObject(thread) ? thread : undefined;
   const turns = threadRecord?.['turns'];
   if (!Array.isArray(turns)) return;
   const turn = turns.find(
-    (value) =>
-      value &&
-      typeof value === 'object' &&
-      (value as Record<string, unknown>)['id'] === active.turnId,
-  ) as Record<string, unknown> | undefined;
+    (value): value is Record<string, unknown> =>
+      isJsonObject(value) && value['id'] === active.turnId,
+  );
   const items = turn?.['items'];
   if (!Array.isArray(items)) return;
   for (const item of items) {
-    if (!item || typeof item !== 'object') continue;
-    captureAgentMessage(active, item as Record<string, unknown>);
+    if (!isJsonObject(item)) continue;
+    captureAgentMessage(active, item);
   }
 }
