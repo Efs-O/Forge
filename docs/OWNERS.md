@@ -822,6 +822,7 @@ overlaps with an existing owner, extend the owner instead.
 | Remote media result text: desktop paths reduced to bare names on the desktop, names rewritten to laptop paths on the laptop | `src/media/remoteMediaResultText.ts` |
 | Media half of Connect to my desktop and Check connection (probe, config additions, check line) | `src/vscode/desktopConnectMedia.ts` |
 | `generate_video` tool                       | `src/tools/media/generateVideoTool.ts`  |
+| `generate_video` stage runner               | `src/tools/media/generateVideoRunner.ts` |
 | `generate_music` tool                       | `src/tools/media/generateMusicTool.ts`  |
 | `generate_music` stage runner               | `src/tools/media/generateMusicRunner.ts` |
 | Media source-file copies and accepted audio extensions | `src/tools/media/mediaInputFiles.ts` |

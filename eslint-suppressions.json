@@ -1306,14 +1306,6 @@
       "count": 1
     }
   },
-  "src/tools/media/generateVideoTool.ts": {
-    "complexity": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "src/tools/media/mediaRenderRunner.ts": {
     "max-depth": {
       "count": 1
