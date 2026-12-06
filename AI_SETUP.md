@@ -1111,8 +1111,8 @@ Report to the user:
 - these owner-only choices, unchanged: `~/.forge/policy.yaml`, **Always in this
   project**, and Clanker for ordinary chats.
 
-Then tell the user where things live: Forge ships six skills inside the
-extension (blender, hf-download, music-track, office-files, record-tip, video-clip), updated with
+Then tell the user where things live: Forge ships eight skills inside the
+extension (blender, forge-board, hf-download, lane-ci-gate, music-track, office-files, record-tip, video-clip), updated with
 Forge; their own skills go in `~/.forge/skills/<name>/`. Memories start empty
 and fill as agents save them. `FORGE.md` is theirs to edit.
 `docs/CODING_TIPS.md` appears when the user asks an agent to record a tip (the `record-tip` skill). The
