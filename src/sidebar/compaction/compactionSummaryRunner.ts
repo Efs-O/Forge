@@ -204,10 +204,11 @@ export async function summarizeCompaction(
   return { ...result, calls: issued };
 }
 
-async function summarizeCompactionCounted(
+async function runInitialCompactionSummary(
   input: CompactionSummaryInput,
-): Promise<CompactionSummaryResult> {
-  const { outputTokens, prompt } = fittedRequest(input);
+  prompt: string,
+  outputTokens: number,
+): Promise<{ summary: string; written: string; salvaged: boolean }> {
   let written: string;
   let summary: string | undefined;
   let salvaged = false;
@@ -243,82 +244,108 @@ async function summarizeCompactionCounted(
       { invalid_reason: 'unusable', invalid_check: unusable, written_chars: written.length },
     );
   }
+  return { summary, written, salvaged };
+}
+
+async function repairMissingSummarySections(
+  input: CompactionSummaryInput,
+  outputTokens: number,
+  summary: string,
+  missing: string[],
+  initialWrittenLength: number,
+): Promise<{ summary: string; written: string }> {
+  // The repair carries the whole summary plus its own instructions, so it is
+  // a larger request than the one that just fitted. Re-fit it: the transcript
+  // sheds source, the repair text does not.
+  const repairSuffix =
+    '\n' +
+    [
+      '',
+      'SUMMARY SECTION REPAIR',
+      'Use the same conversation transcript above. Return only the missing sections listed below, in the required summary format, under these exact headings:',
+      ...missing.map((section) => `${section}:`),
+      '',
+      'Already-written summary for context (do not repeat these sections):',
+      summary,
+      '',
+      'Do not repeat any section already present. Output only the requested missing sections.',
+    ].join('\n');
+  let repairWritten: string;
+  try {
+    const repairPrompt = oneShotPrompt(input, outputTokens, repairSuffix).prompt;
+    repairWritten = (await runOneShot(input, repairPrompt, outputTokens)).trim();
+  } catch (error) {
+    if (compactionFailureCategory(error) === 'cancelled') throw error;
+    const repairError = error instanceof Error ? error.message : String(error);
+    throw new CompactionFailure(
+      'invalid-summary',
+      `Summary is missing required sections: ${missing.join(', ')}; previous context kept.`,
+      {
+        invalid_reason: 'missing-sections',
+        missing_sections: missing,
+        written_chars: initialWrittenLength,
+        repair_attempted: true,
+        repair_error: repairError,
+      },
+    );
+  }
+  const merged = mergeMissingSummarySections(summary, repairWritten);
+  const fitted = fitSummaryToChars(merged, input.maximumSummaryChars);
+  const checked = fitted ?? merged;
+  const repairUnusable = unusableSummaryReason(checked);
+  const stillMissing = missingSummarySections(checked);
+  if (repairUnusable !== undefined) {
+    throw new CompactionFailure(
+      'invalid-summary',
+      'The summarizer returned no usable summary; previous context kept.',
+      {
+        invalid_reason: 'unusable',
+        invalid_check: repairUnusable,
+        written_chars: summary.length + repairWritten.length,
+      },
+    );
+  }
+  if (stillMissing.length > 0) {
+    throw new CompactionFailure(
+      'invalid-summary',
+      `Summary is missing required sections: ${stillMissing.join(', ')}; previous context kept.`,
+      {
+        invalid_reason: 'missing-sections',
+        missing_sections: stillMissing,
+        written_chars: summary.length + repairWritten.length,
+        repair_attempted: true,
+      },
+    );
+  }
+  if (fitted === undefined) {
+    throw new CompactionFailure(
+      'budget-refusal',
+      `Summary exceeds its ${input.maximumSummaryChars}-character allocation even with every section cut; previous context kept.`,
+    );
+  }
+  return { summary: fitted, written: merged };
+}
+
+async function summarizeCompactionCounted(
+  input: CompactionSummaryInput,
+): Promise<CompactionSummaryResult> {
+  const { outputTokens, prompt } = fittedRequest(input);
+  const initial = await runInitialCompactionSummary(input, prompt, outputTokens);
+  let { summary, written } = initial;
   // The same heading rule the cut used, so a cut can never drop a heading the
   // check counted.
   const missing = missingSummarySections(summary);
   let repairedSections: string[] | undefined;
   if (missing.length > 0) {
-    // The repair carries the whole summary plus its own instructions, so it is
-    // a larger request than the one that just fitted. Re-fit it: the transcript
-    // sheds source, the repair text does not.
-    const repairSuffix =
-      '\n' +
-      [
-        '',
-        'SUMMARY SECTION REPAIR',
-        'Use the same conversation transcript above. Return only the missing sections listed below, in the required summary format, under these exact headings:',
-        ...missing.map((section) => `${section}:`),
-        '',
-        'Already-written summary for context (do not repeat these sections):',
-        summary,
-        '',
-        'Do not repeat any section already present. Output only the requested missing sections.',
-      ].join('\n');
-    let repairWritten: string;
-    try {
-      const repairPrompt = oneShotPrompt(input, outputTokens, repairSuffix).prompt;
-      repairWritten = (await runOneShot(input, repairPrompt, outputTokens)).trim();
-    } catch (error) {
-      if (compactionFailureCategory(error) === 'cancelled') throw error;
-      const repairError = error instanceof Error ? error.message : String(error);
-      throw new CompactionFailure(
-        'invalid-summary',
-        `Summary is missing required sections: ${missing.join(', ')}; previous context kept.`,
-        {
-          invalid_reason: 'missing-sections',
-          missing_sections: missing,
-          written_chars: written.length,
-          repair_attempted: true,
-          repair_error: repairError,
-        },
-      );
-    }
-    const merged = mergeMissingSummarySections(summary, repairWritten);
-    written = merged;
-    const fitted = fitSummaryToChars(merged, input.maximumSummaryChars);
-    const checked = fitted ?? merged;
-    const repairUnusable = unusableSummaryReason(checked);
-    const stillMissing = missingSummarySections(checked);
-    if (repairUnusable !== undefined) {
-      throw new CompactionFailure(
-        'invalid-summary',
-        'The summarizer returned no usable summary; previous context kept.',
-        {
-          invalid_reason: 'unusable',
-          invalid_check: repairUnusable,
-          written_chars: summary.length + repairWritten.length,
-        },
-      );
-    }
-    if (stillMissing.length > 0) {
-      throw new CompactionFailure(
-        'invalid-summary',
-        `Summary is missing required sections: ${stillMissing.join(', ')}; previous context kept.`,
-        {
-          invalid_reason: 'missing-sections',
-          missing_sections: stillMissing,
-          written_chars: summary.length + repairWritten.length,
-          repair_attempted: true,
-        },
-      );
-    }
-    if (fitted === undefined) {
-      throw new CompactionFailure(
-        'budget-refusal',
-        `Summary exceeds its ${input.maximumSummaryChars}-character allocation even with every section cut; previous context kept.`,
-      );
-    }
-    summary = fitted;
+    const repaired = await repairMissingSummarySections(
+      input,
+      outputTokens,
+      summary,
+      missing,
+      written.length,
+    );
+    summary = repaired.summary;
+    written = repaired.written;
     repairedSections = missing;
   }
   return {
@@ -328,7 +355,7 @@ async function summarizeCompactionCounted(
     calls: 1,
     outputTokens,
     ...(summary.length < written.length ? { cutFromChars: written.length } : {}),
-    ...(salvaged ? { salvagedFromLength: true } : {}),
+    ...(initial.salvaged ? { salvagedFromLength: true } : {}),
     ...(repairedSections ? { repairedSections } : {}),
   };
 }
