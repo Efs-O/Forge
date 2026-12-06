@@ -44,232 +44,316 @@ export interface ParsedCommand {
   disqualifiesReadOnly: boolean;
 }
 
-export function parseCommand(command: string, shell: ShellKind): ParsedCommand {
-  const statements: string[][] = [[]];
-  const separators: Array<'pipe' | 'and' | 'other'> = [];
-  let token = '';
-  let quote: 'single' | 'double' | 'backtick' | undefined;
-  let escaped = false;
+interface ParserState {
+  statements: string[][];
+  separators: Array<'pipe' | 'and' | 'other'>;
+  token: string;
+  quote: 'single' | 'double' | 'backtick' | undefined;
+  escaped: boolean;
   /** Whether the token being built carries characters that came from quotes or a
    *  backslash. They are data, not grammar: `echo "[["` must not open a test. */
-  let tokenQuoted = false;
-  let tokenEscaped = false;
-  let redirection = false;
-  let disqualifiesReadOnly = false;
+  tokenQuoted: boolean;
+  tokenEscaped: boolean;
+  redirection: boolean;
+  disqualifiesReadOnly: boolean;
   /** True between a `>` and the word that names the file it writes into. It
    *  never crosses a statement boundary, so `echo a > b && rm c > d` records
    *  both `b` and `d`, not `c` twice. */
-  let pendingRedirectTarget = false;
+  pendingRedirectTarget: boolean;
   /** True between a bash `[[` and its closing `]]`. The test is ONE command whose
    *  operands include `&&` and `||`, so the splitter stays put until it closes:
    *  `[[ -n "$HOME" && -d ~/.forge ]]` used to become `[[ -n "$HOME"` plus
    *  `-d ~/.forge ]]`, and the second statement's program was `-d` (BL-030). Only
    *  `[[` nests: `[ … ]` and `test …` join conditions with `-a`/`-o`, so a real `&&`
    *  after them is a genuine statement break, and PowerShell has no `[[` at all. */
-  let insideTest = false;
+  insideTest: boolean;
   /** Words seen in the statement being built, an empty quoted word (`""`) included:
    *  `"" [[ -f a || touch x` already starts with a word, so its `[[` is not a test. */
-  let wordsInStatement = 0;
-  /** Set when a quote pair closes without adding anything, so that empty word has to be
-   *  counted at the next boundary rather than vanish as if it were nothing. */
-  let emptyQuotedWord = false;
-  const redirects: RedirectTarget[] = [];
-  const pushToken = (): void => {
-    if (!token) {
-      if (emptyQuotedWord) {
-        wordsInStatement += 1;
-        emptyQuotedWord = false;
-        // The word is finished, so its flags are: otherwise the empty pair inside
-        // `[[ -z "" ]]` leaves `tokenQuoted` set and the bare `]]` after it is not
-        // seen as the test's closer, and the write that follows is swallowed.
-        tokenQuoted = false;
-        tokenEscaped = false;
+  wordsInStatement: number;
+  /** Set when a quote pair closes without adding anything, so that empty word has to
+   *  be counted at the next boundary rather than vanish as if it were nothing. */
+  emptyQuotedWord: boolean;
+  redirects: RedirectTarget[];
+}
+
+function pushToken(state: ParserState, shell: ShellKind): void {
+  if (!state.token) {
+    if (state.emptyQuotedWord) {
+      state.wordsInStatement += 1;
+      state.emptyQuotedWord = false;
+      // The word is finished, so its flags are: otherwise the empty pair inside
+      // `[[ -z "" ]]` leaves `tokenQuoted` set and the bare `]]` after it is not
+      // seen as the test's closer, and the write that follows is swallowed.
+      state.tokenQuoted = false;
+      state.tokenEscaped = false;
+    }
+    return;
+  }
+  if (state.pendingRedirectTarget) {
+    state.redirects.push({ target: state.token, statementIndex: state.statements.length - 1 });
+    state.pendingRedirectTarget = false;
+  }
+  // Only a bare `[[` that opens a statement is the bash test: `echo "[["` hands the
+  // characters over as data, `""[[` is one quoted word, and a `[[` after another word
+  // is not a test either.
+  const opensStatement = state.wordsInStatement === 0;
+  if (shell === 'bash' && !state.tokenQuoted && !state.tokenEscaped) {
+    if (state.token === '[[') {
+      if (opensStatement) state.insideTest = true;
+    } else if (state.token === ']]') state.insideTest = false;
+  }
+  state.tokenQuoted = false;
+  state.tokenEscaped = false;
+  state.wordsInStatement += 1;
+  state.statements[state.statements.length - 1]?.push(state.token);
+  state.token = '';
+}
+
+function pushStatement(
+  state: ParserState,
+  shell: ShellKind,
+  separator: 'pipe' | 'and' | 'other',
+): void {
+  // Push first: in `echo x > f; ls` the `;` ends the word `f`, and clearing the
+  // flag before that push loses `f` as a write target.
+  pushToken(state, shell);
+  state.pendingRedirectTarget = false;
+  if (state.statements[state.statements.length - 1]?.length) {
+    state.separators.push(separator);
+    state.statements.push([]);
+    state.wordsInStatement = 0;
+    state.emptyQuotedWord = false;
+  }
+}
+
+function stepDoubleQuoted(
+  state: ParserState,
+  shell: ShellKind,
+  char: string,
+  next: string,
+): number {
+  if (char === '"') {
+    state.quote = undefined;
+    if (!state.token) state.emptyQuotedWord = true;
+    return 0;
+  }
+  if (
+    shell === 'bash' &&
+    char === '\\' &&
+    (next === '$' || next === '`' || next === '"' || next === '\\' || next === '\n')
+  ) {
+    if (next === '\n') return 1;
+    state.escaped = true;
+    return 0;
+  }
+  if ((char === '$' && next === '(') || (shell === 'bash' && char === '`')) {
+    state.disqualifiesReadOnly = true;
+    return 0;
+  }
+  state.token += char;
+  state.tokenQuoted = true;
+  return 0;
+}
+
+function stepActiveEscapeOrQuote(
+  state: ParserState,
+  shell: ShellKind,
+  char: string,
+  next: string,
+): { handled: boolean; advance: number } {
+  if (state.escaped) {
+    // bash: backslash-newline is a line continuation, not a character.
+    if (char !== '\n') {
+      state.token += char;
+      state.tokenEscaped = true;
+    }
+    state.escaped = false;
+    return { handled: true, advance: 0 };
+  }
+  if (state.quote === 'single') {
+    if (char === "'") {
+      state.quote = undefined;
+      // A quote pair that added nothing is still a word: `"" [[ …` does not open a
+      // test, because the empty word comes first.
+      if (!state.token) state.emptyQuotedWord = true;
+    } else {
+      state.token += char;
+      state.tokenQuoted = true;
+    }
+    return { handled: true, advance: 0 };
+  }
+  if (state.quote === 'double') {
+    return { handled: true, advance: stepDoubleQuoted(state, shell, char, next) };
+  }
+  if (state.quote === 'backtick') {
+    state.token += char;
+    state.tokenQuoted = true;
+    state.quote = undefined;
+    return { handled: true, advance: 0 };
+  }
+  return { handled: false, advance: 0 };
+}
+
+function stepQuoteOpenOrSubshell(
+  state: ParserState,
+  shell: ShellKind,
+  char: string,
+  next: string,
+): { handled: boolean; advance: number } {
+  if (char === "'") {
+    state.quote = 'single';
+    state.tokenQuoted = true;
+    return { handled: true, advance: 0 };
+  }
+  if (char === '"') {
+    state.quote = 'double';
+    state.tokenQuoted = true;
+    return { handled: true, advance: 0 };
+  }
+  if (char === '`') {
+    // bash: command substitution, classified separately by nestedShellCommands.
+    if (shell === 'bash' || next === '(') state.disqualifiesReadOnly = true;
+    if (shell === 'bash') state.token += char;
+    else state.quote = 'backtick';
+    return { handled: true, advance: 0 };
+  }
+  if (shell === 'bash' && char === '\\') {
+    state.escaped = true;
+    return { handled: true, advance: 0 };
+  }
+  if (char === '$' && next === '(') {
+    state.disqualifiesReadOnly = true;
+    state.token += '$(';
+    return { handled: true, advance: 1 };
+  }
+  return { handled: false, advance: 0 };
+}
+
+function stepAmpersandOrPipe(
+  state: ParserState,
+  shell: ShellKind,
+  char: string,
+  next: string,
+): { handled: boolean; advance: number } {
+  if (char === '&') {
+    // A word still in the buffer is finished before the operator is judged: in
+    // `[[ -f a ]]&&touch x` the `]]` closes the test, so the `&&` is a break.
+    pushToken(state, shell);
+    if (next === '&') {
+      if (state.insideTest) {
+        // Inside `[[ … ]]` this is an operand of the test, not a statement break.
+        state.token += '&&';
+        return { handled: true, advance: 1 };
       }
-      return;
+      // A top-level `&&` is a conditional join, not a plain one: the shell skips
+      // every later step when one exits non-zero, and `andChainHint` says so.
+      pushStatement(state, shell, 'and');
+      return { handled: true, advance: 1 };
     }
-    if (pendingRedirectTarget) {
-      redirects.push({ target: token, statementIndex: statements.length - 1 });
-      pendingRedirectTarget = false;
+    if (shell === 'bash') {
+      if (state.insideTest) state.token += char;
+      else pushStatement(state, shell, 'other');
+      return { handled: true, advance: 0 };
     }
-    // Only a bare `[[` that opens a statement is the bash test: `echo "[["` hands the
-    // characters over as data, `""[[` is one quoted word, and a `[[` after another word
-    // is not a test either.
-    const opensStatement = wordsInStatement === 0;
-    if (shell === 'bash' && !tokenQuoted && !tokenEscaped) {
-      if (token === '[[') {
-        if (opensStatement) insideTest = true;
-      } else if (token === ']]') insideTest = false;
+    state.disqualifiesReadOnly = true;
+    return { handled: false, advance: 0 };
+  }
+  if (char === '|' && next === '|') {
+    pushToken(state, shell);
+    if (state.insideTest) {
+      state.token += '||';
+      return { handled: true, advance: 1 };
     }
-    tokenQuoted = false;
-    tokenEscaped = false;
-    wordsInStatement += 1;
-    statements[statements.length - 1]?.push(token);
-    token = '';
-  };
-  const pushStatement = (separator: 'pipe' | 'and' | 'other'): void => {
-    // Push first: in `echo x > f; ls` the `;` ends the word `f`, and clearing the
-    // flag before that push loses `f` as a write target.
-    pushToken();
-    pendingRedirectTarget = false;
-    if (statements[statements.length - 1]?.length) {
-      separators.push(separator);
-      statements.push([]);
-      wordsInStatement = 0;
-      emptyQuotedWord = false;
+    pushStatement(state, shell, 'other');
+    return { handled: true, advance: 1 };
+  }
+  if (char === '|') {
+    pushToken(state, shell);
+    if (state.insideTest) {
+      // `[[ $x =~ a|b ]]` keeps its regular-expression bar inside the test.
+      state.token += char;
+      return { handled: true, advance: 0 };
     }
+    pushStatement(state, shell, 'pipe');
+    return { handled: true, advance: 0 };
+  }
+  return { handled: false, advance: 0 };
+}
+
+function stepSeparatorOrRedirect(
+  state: ParserState,
+  shell: ShellKind,
+  char: string,
+  next: string,
+): { handled: boolean; advance: number } {
+  if (char === ';' || char === '\n') {
+    pushStatement(state, shell, 'other');
+    return { handled: true, advance: 0 };
+  }
+  if (char === '>' || char === '<') {
+    state.redirection = true;
+    // The push above happens first, so the operand before the operator is not
+    // mistaken for the file being written (`2>` redirects, and `2` is not a
+    // path). Only `>` writes; a `<` feeds the command.
+    pushToken(state, shell);
+    if (char === '>') state.pendingRedirectTarget = true;
+    return { handled: true, advance: next === char ? 1 : 0 };
+  }
+  if (/\s/u.test(char)) {
+    pushToken(state, shell);
+    return { handled: true, advance: 0 };
+  }
+  return { handled: false, advance: 0 };
+}
+
+export function parseCommand(command: string, shell: ShellKind): ParsedCommand {
+  const state: ParserState = {
+    statements: [[]],
+    separators: [],
+    token: '',
+    quote: undefined,
+    escaped: false,
+    tokenQuoted: false,
+    tokenEscaped: false,
+    redirection: false,
+    disqualifiesReadOnly: false,
+    pendingRedirectTarget: false,
+    insideTest: false,
+    wordsInStatement: 0,
+    emptyQuotedWord: false,
+    redirects: [],
   };
   for (let i = 0; i < command.length; i += 1) {
     const char = command[i] ?? '';
     const next = command[i + 1] ?? '';
-    if (escaped) {
-      // bash: backslash-newline is a line continuation, not a character.
-      if (char !== '\n') {
-        token += char;
-        tokenEscaped = true;
-      }
-      escaped = false;
+    const active = stepActiveEscapeOrQuote(state, shell, char, next);
+    if (active.handled) {
+      i += active.advance;
       continue;
     }
-    if (quote === 'single') {
-      if (char === "'") {
-        quote = undefined;
-        // A quote pair that added nothing is still a word: `"" [[ …` does not open a
-        // test, because the empty word comes first.
-        if (!token) emptyQuotedWord = true;
-      } else {
-        token += char;
-        tokenQuoted = true;
-      }
+    const quoted = stepQuoteOpenOrSubshell(state, shell, char, next);
+    if (quoted.handled) {
+      i += quoted.advance;
       continue;
     }
-    if (quote === 'double') {
-      if (char === '"') {
-        quote = undefined;
-        if (!token) emptyQuotedWord = true;
-      } else if (
-        shell === 'bash' &&
-        char === '\\' &&
-        (next === '$' || next === '`' || next === '"' || next === '\\' || next === '\n')
-      ) {
-        if (next === '\n') i += 1;
-        else escaped = true;
-      } else if ((char === '$' && next === '(') || (shell === 'bash' && char === '`')) {
-        disqualifiesReadOnly = true;
-      } else {
-        token += char;
-        tokenQuoted = true;
-      }
+    const op = stepAmpersandOrPipe(state, shell, char, next);
+    if (op.handled) {
+      i += op.advance;
       continue;
     }
-    if (quote === 'backtick') {
-      token += char;
-      tokenQuoted = true;
-      quote = undefined;
+    const sep = stepSeparatorOrRedirect(state, shell, char, next);
+    if (sep.handled) {
+      i += sep.advance;
       continue;
     }
-    if (char === "'") {
-      quote = 'single';
-      tokenQuoted = true;
-      continue;
-    }
-    if (char === '"') {
-      quote = 'double';
-      tokenQuoted = true;
-      continue;
-    }
-    if (char === '`') {
-      // bash: command substitution, classified separately by nestedShellCommands.
-      if (shell === 'bash' || next === '(') disqualifiesReadOnly = true;
-      if (shell === 'bash') {
-        token += char;
-        continue;
-      } else quote = 'backtick';
-      continue;
-    }
-    if (shell === 'bash' && char === '\\') {
-      escaped = true;
-      continue;
-    }
-    if (char === '$' && next === '(') {
-      disqualifiesReadOnly = true;
-      token += '$(';
-      i += 1;
-      continue;
-    }
-    if (char === '&') {
-      // A word still in the buffer is finished before the operator is judged: in
-      // `[[ -f a ]]&&touch x` the `]]` closes the test, so the `&&` is a break.
-      pushToken();
-      if (next === '&') {
-        if (insideTest) {
-          // Inside `[[ … ]]` this is an operand of the test, not a statement break.
-          token += '&&';
-          i += 1;
-          continue;
-        }
-        // A top-level `&&` is a conditional join, not a plain one: the shell skips
-        // every later step when one exits non-zero, and `andChainHint` says so.
-        pushStatement('and');
-        i += 1;
-        continue;
-      }
-      if (shell === 'bash') {
-        if (insideTest) {
-          token += char;
-          continue;
-        }
-        pushStatement('other');
-        continue;
-      }
-      disqualifiesReadOnly = true;
-    }
-    if (char === '|' && next === '|') {
-      pushToken();
-      if (insideTest) {
-        token += '||';
-        i += 1;
-        continue;
-      }
-      pushStatement('other');
-      i += 1;
-      continue;
-    }
-    if (char === '|') {
-      pushToken();
-      if (insideTest) {
-        // `[[ $x =~ a|b ]]` keeps its regular-expression bar inside the test.
-        token += char;
-        continue;
-      }
-      pushStatement('pipe');
-      continue;
-    }
-    if (char === ';' || char === '\n') {
-      pushStatement('other');
-      continue;
-    }
-    if (char === '>' || char === '<') {
-      redirection = true;
-      // The push above happens first, so the operand before the operator is not
-      // mistaken for the file being written (`2>` redirects, and `2` is not a
-      // path). Only `>` writes; a `<` feeds the command.
-      pushToken();
-      if (char === '>') pendingRedirectTarget = true;
-      if (next === char) i += 1;
-      continue;
-    }
-    if (/\s/u.test(char)) {
-      pushToken();
-      continue;
-    }
-    token += char;
+    state.token += char;
   }
-  pushToken();
+  pushToken(state, shell);
   return {
-    statements: statements.filter((statement) => statement.length),
-    separators,
-    redirection,
-    redirects,
-    disqualifiesReadOnly,
+    statements: state.statements.filter((statement) => statement.length),
+    separators: state.separators,
+    redirection: state.redirection,
+    redirects: state.redirects,
+    disqualifiesReadOnly: state.disqualifiesReadOnly,
   };
 }
