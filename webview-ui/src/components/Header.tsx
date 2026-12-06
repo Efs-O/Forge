@@ -25,6 +25,79 @@ function budgetColor(used: number, max: number): string {
   return 'var(--forge-green)';
 }
 
+function budgetTitle(tokenUsed: number, tokenMax: number, compactAt: number | undefined): string {
+  return compactAt === undefined
+    ? `${tokenUsed.toLocaleString()} / ${tokenMax.toLocaleString()} tokens used`
+    : `${tokenUsed.toLocaleString()} / ${tokenMax.toLocaleString()} tokens in the last request. ` +
+        `Auto-compact runs when the next request is forecast at ≥ ${Math.round(compactAt * tokenMax).toLocaleString()} ` +
+        `(${Math.round(compactAt * 100)}%) — that forecast includes the newest reply and tool results, ` +
+        'so it can fire while this bar reads lower.';
+}
+
+function WorkspaceRoot({
+  workspace,
+}: {
+  workspace: WorkspaceInfo | undefined;
+}): React.ReactElement {
+  return (
+    <div
+      id="workspace-root"
+      className={workspace?.stale ? 'stale' : undefined}
+      title={
+        workspace
+          ? [
+              workspace.path || 'No folder is open - relative paths will not resolve.',
+              workspace.extraRoots > 0
+                ? `+${workspace.extraRoots} more folder(s); tools only use this first one.`
+                : '',
+              workspace.stale
+                ? 'The folder list changed since Forge started. Reload the window so tools follow it.'
+                : '',
+            ]
+              .filter(Boolean)
+              .join('\n')
+          : undefined
+      }
+    >
+      <span id="workspace-root-name">
+        {workspace?.name?.toLowerCase() === 'forge' ? '' : workspace?.name || 'no folder'}
+      </span>
+      {workspace && workspace.extraRoots > 0 && (
+        <span id="workspace-root-extra">+{workspace.extraRoots}</span>
+      )}
+      {workspace?.stale && <span id="workspace-root-stale">reload needed</span>}
+    </div>
+  );
+}
+
+function TokenBudget({
+  tokenUsed,
+  tokenMax,
+  compactAt,
+}: {
+  tokenUsed: number;
+  tokenMax: number;
+  compactAt: number | undefined;
+}): React.ReactElement {
+  const fillPct = Math.min(100, (tokenUsed / tokenMax) * 100);
+  return (
+    <div id="token-budget" title={budgetTitle(tokenUsed, tokenMax, compactAt)}>
+      <div id="token-budget-bar-track">
+        <div
+          id="token-budget-bar-fill"
+          style={{ width: `${fillPct}%`, background: budgetColor(tokenUsed, tokenMax) }}
+        />
+        {compactAt !== undefined && (
+          <div id="token-budget-compact-at" style={{ left: `${compactAt * 100}%` }} />
+        )}
+      </div>
+      <span id="token-budget-label">
+        {formatTokens(tokenUsed)} / {formatTokens(tokenMax)}
+      </span>
+    </div>
+  );
+}
+
 /**
  * Ambient conversation status: where you are, and how full the context is.
  *
@@ -41,14 +114,6 @@ function budgetColor(used: number, max: number): string {
  */
 export function Header({ tokenUsed, tokenMax, compactAt, workspace }: Props): React.ReactElement {
   const showBudget = tokenMax > 0;
-  const fillPct = tokenMax > 0 ? Math.min(100, (tokenUsed / tokenMax) * 100) : 0;
-  const budgetTitle =
-    compactAt === undefined
-      ? `${tokenUsed.toLocaleString()} / ${tokenMax.toLocaleString()} tokens used`
-      : `${tokenUsed.toLocaleString()} / ${tokenMax.toLocaleString()} tokens in the last request. ` +
-        `Auto-compact runs when the next request is forecast at ≥ ${Math.round(compactAt * tokenMax).toLocaleString()} ` +
-        `(${Math.round(compactAt * 100)}%) — that forecast includes the newest reply and tool results, ` +
-        'so it can fire while this bar reads lower.';
 
   return (
     <div id="forge-header">
@@ -65,48 +130,9 @@ export function Header({ tokenUsed, tokenMax, compactAt, workspace }: Props): Re
         ) : null}
         <span id="forge-wordmark">Forge</span>
       </div>
-      <div
-        id="workspace-root"
-        className={workspace?.stale ? 'stale' : undefined}
-        title={
-          workspace
-            ? [
-                workspace.path || 'No folder is open - relative paths will not resolve.',
-                workspace.extraRoots > 0
-                  ? `+${workspace.extraRoots} more folder(s); tools only use this first one.`
-                  : '',
-                workspace.stale
-                  ? 'The folder list changed since Forge started. Reload the window so tools follow it.'
-                  : '',
-              ]
-                .filter(Boolean)
-                .join('\n')
-            : undefined
-        }
-      >
-        <span id="workspace-root-name">
-          {workspace?.name?.toLowerCase() === 'forge' ? '' : workspace?.name || 'no folder'}
-        </span>
-        {workspace && workspace.extraRoots > 0 && (
-          <span id="workspace-root-extra">+{workspace.extraRoots}</span>
-        )}
-        {workspace?.stale && <span id="workspace-root-stale">reload needed</span>}
-      </div>
+      <WorkspaceRoot workspace={workspace} />
       {showBudget && (
-        <div id="token-budget" title={budgetTitle}>
-          <div id="token-budget-bar-track">
-            <div
-              id="token-budget-bar-fill"
-              style={{ width: `${fillPct}%`, background: budgetColor(tokenUsed, tokenMax) }}
-            />
-            {compactAt !== undefined && (
-              <div id="token-budget-compact-at" style={{ left: `${compactAt * 100}%` }} />
-            )}
-          </div>
-          <span id="token-budget-label">
-            {formatTokens(tokenUsed)} / {formatTokens(tokenMax)}
-          </span>
-        </div>
+        <TokenBudget tokenUsed={tokenUsed} tokenMax={tokenMax} compactAt={compactAt} />
       )}
     </div>
   );
