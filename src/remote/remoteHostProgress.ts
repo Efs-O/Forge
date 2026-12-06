@@ -117,6 +117,30 @@ export class HostProgressOpener {
     this.prompts.clear();
   }
 
+  private handleDeclinedBubble(
+    conversationId: string,
+    bubble: {
+      kind: 'declined';
+      locked?: boolean | undefined;
+      promptSent?: boolean | undefined;
+      error?: string | undefined;
+    },
+    firstPrompt: { chatId: string; text: string } | undefined,
+  ): void {
+    if (bubble.promptSent && firstPrompt) this.shiftPrompt(conversationId, firstPrompt);
+    if (bubble.locked) this.lockedCheckedAt.set(conversationId, Date.now());
+    else {
+      this.declined.add(conversationId);
+      logDetachedRejection(this.flushPrompt(conversationId), 'remote: flush a held prompt');
+    }
+    if (bubble.locked && this.opening.get(conversationId)?.some((event) => event.kind === 'end')) {
+      logDetachedRejection(this.flushPrompt(conversationId), 'remote: flush a held prompt');
+    }
+    if (bubble.error) {
+      this.deps.onError?.(`Forge remote progress could not be opened: ${bubble.error}`);
+    }
+  }
+
   private async open(conversationId: string, chatId: string): Promise<void> {
     try {
       const firstPrompt = this.prompts.get(conversationId)?.[0];
@@ -131,21 +155,7 @@ export class HostProgressOpener {
       // Re-checked after the await: the turn can end, or a chat-originated
       // prompt can claim the conversation, while the send is in flight.
       if (bubble.kind === 'declined') {
-        if (bubble.promptSent && firstPrompt) this.shiftPrompt(conversationId, firstPrompt);
-        if (bubble.locked) this.lockedCheckedAt.set(conversationId, Date.now());
-        else {
-          this.declined.add(conversationId);
-          logDetachedRejection(this.flushPrompt(conversationId), 'remote: flush a held prompt');
-        }
-        if (
-          bubble.locked &&
-          this.opening.get(conversationId)?.some((event) => event.kind === 'end')
-        ) {
-          logDetachedRejection(this.flushPrompt(conversationId), 'remote: flush a held prompt');
-        }
-        if (bubble.error) {
-          this.deps.onError?.(`Forge remote progress could not be opened: ${bubble.error}`);
-        }
+        this.handleDeclinedBubble(conversationId, bubble, firstPrompt);
         return;
       }
       if (bubble.promptSent && firstPrompt) this.shiftPrompt(conversationId, firstPrompt);

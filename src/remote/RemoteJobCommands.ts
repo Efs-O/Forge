@@ -147,6 +147,69 @@ async function handleJobsList(
   return { kind: 'handled' };
 }
 
+function parseJobCommandOperands(operands: readonly string[]): {
+  ref: string | undefined;
+  action: string;
+  rawAction: string | undefined;
+} {
+  // The action is the final token; a trailing "confirm" belongs to delete
+  // (handleDelete re-reads the raw text for it). Everything before the action
+  // is the job reference, so a multi-word name like "/job Disk Monitor pause"
+  // resolves "Disk Monitor" rather than misreading "Monitor" as the action.
+  const lowered = operands.map((token) => token.toLowerCase());
+  const actionTokens =
+    lowered.length > 0 && lowered[lowered.length - 1] === 'confirm'
+      ? operands.slice(0, -1)
+      : operands;
+  const rawAction = actionTokens[actionTokens.length - 1];
+  // One token is a bare reference, not an action: `/job 4` and `/job disk` are
+  // how the owner asks what a job is, and the run reply now points at them for
+  // the waits it names. It used to answer with the usage line, which repeated
+  // the menu and said nothing about the job they had just asked about.
+  const bareReference = actionTokens.length === 1;
+  const ref = bareReference ? rawAction : actionTokens.slice(0, -1).join(' ');
+  const action = bareReference ? 'show' : (rawAction ?? '').toLowerCase();
+  return { ref, action, rawAction };
+}
+
+async function handleJobChatAction(
+  jobFile: JobFile,
+  event: Extract<RemoteInboundEvent, { kind: 'text' }>,
+  context: RemoteJobContext,
+): Promise<RemoteInboundDisposition> {
+  // Open (or reuse) the job's discuss chat, seeding only a new one. Not
+  // activated: a chat opened from the phone should not steal the foreground
+  // from whatever the user is doing in the window.
+  //
+  // Caught here, not left to propagate: a failed open (chat limit reached,
+  // a send error, a store error) would otherwise surface as a transport
+  // failure and be redelivered up to three times, each attempt re-running
+  // the open. A clear rejection is the right outcome for a non-transient
+  // failure; the user can retry the command.
+  let opened: DiscussResult;
+  try {
+    opened = await openDiscussChat(context.host, context.store, jobFile, false);
+  } catch (err) {
+    const detail = err instanceof Error ? err.message : String(err);
+    await reply(
+      context,
+      event.chatId,
+      `Forge: could not open the discuss chat for "${jobFile.job.name}" [${jobFile.job.id}].\n\n${detail}`,
+    );
+    return { kind: 'rejected', reason: `could not open discuss chat: ${detail}` };
+  }
+  // Only a chat that was just created was seeded; claiming otherwise on a
+  // reused one tells the phone a turn is running that never started.
+  await reply(
+    context,
+    event.chatId,
+    opened.created
+      ? `Forge: opened the discuss chat for "${jobFile.job.name}" [${jobFile.job.id}]. It is seeded with the job, its recent runs, and the last observation — send a message there to discuss it.`
+      : `Forge: opened the discuss chat for "${jobFile.job.name}" [${jobFile.job.id}]. It already holds this job's discussion, so nothing new was sent — send a message there to continue it.`,
+  );
+  return { kind: 'handled' };
+}
+
 /** `/job <n|name> <action>` — act on one job. */
 async function handleJob(
   operands: readonly string[],
@@ -157,23 +220,7 @@ async function handleJob(
     await reply(context, event.chatId, 'Forge: jobs are not enabled in this window.');
     return { kind: 'handled' };
   }
-  // The action is the final token; a trailing "confirm" belongs to delete
-  // (handleDelete re-reads the raw text for it). Everything before the action
-  // is the job reference, so a multi-word name like "/job Disk Monitor pause"
-  // resolves "Disk Monitor" rather than misreading "Monitor" as the action.
-  const lowered = operands.map((token) => token.toLowerCase());
-  let actionTokens = operands;
-  if (lowered.length > 0 && lowered[lowered.length - 1] === 'confirm') {
-    actionTokens = operands.slice(0, -1);
-  }
-  const rawAction = actionTokens[actionTokens.length - 1];
-  // One token is a bare reference, not an action: `/job 4` and `/job disk` are
-  // how the owner asks what a job is, and the run reply now points at them for
-  // the waits it names. It used to answer with the usage line, which repeated
-  // the menu and said nothing about the job they had just asked about.
-  const bareReference = actionTokens.length === 1;
-  const ref = bareReference ? rawAction : actionTokens.slice(0, -1).join(' ');
-  const action = bareReference ? 'show' : (rawAction ?? '').toLowerCase();
+  const { ref, action, rawAction } = parseJobCommandOperands(operands);
   if (!ref || !action) {
     await reply(
       context,
@@ -196,14 +243,7 @@ async function handleJob(
     await reply(context, event.chatId, `Forge: ${message}`);
     return { kind: 'handled' };
   }
-  if (
-    action !== 'pause' &&
-    action !== 'resume' &&
-    action !== 'run' &&
-    action !== 'delete' &&
-    action !== 'chat' &&
-    action !== 'show'
-  ) {
+  if (!['pause', 'resume', 'run', 'delete', 'chat', 'show'].includes(action)) {
     await reply(
       context,
       event.chatId,
@@ -251,39 +291,8 @@ async function handleJob(
         `Forge: resumed "${jobFile.job.name}" [${jobFile.job.id}].`,
       );
       return { kind: 'handled' };
-    case 'chat': {
-      // Open (or reuse) the job's discuss chat, seeding only a new one. Not
-      // activated: a chat opened from the phone should not steal the foreground
-      // from whatever the user is doing in the window.
-      //
-      // Caught here, not left to propagate: a failed open (chat limit reached,
-      // a send error, a store error) would otherwise surface as a transport
-      // failure and be redelivered up to three times, each attempt re-running
-      // the open. A clear rejection is the right outcome for a non-transient
-      // failure; the user can retry the command.
-      let opened: DiscussResult;
-      try {
-        opened = await openDiscussChat(context.host, context.store, jobFile, false);
-      } catch (err) {
-        const detail = err instanceof Error ? err.message : String(err);
-        await reply(
-          context,
-          event.chatId,
-          `Forge: could not open the discuss chat for "${jobFile.job.name}" [${jobFile.job.id}].\n\n${detail}`,
-        );
-        return { kind: 'rejected', reason: `could not open discuss chat: ${detail}` };
-      }
-      // Only a chat that was just created was seeded; claiming otherwise on a
-      // reused one tells the phone a turn is running that never started.
-      await reply(
-        context,
-        event.chatId,
-        opened.created
-          ? `Forge: opened the discuss chat for "${jobFile.job.name}" [${jobFile.job.id}]. It is seeded with the job, its recent runs, and the last observation — send a message there to discuss it.`
-          : `Forge: opened the discuss chat for "${jobFile.job.name}" [${jobFile.job.id}]. It already holds this job's discussion, so nothing new was sent — send a message there to continue it.`,
-      );
-      return { kind: 'handled' };
-    }
+    case 'chat':
+      return handleJobChatAction(jobFile, event, context);
     case 'run': {
       await context.store.requestRun(jobFile.job.id);
       // "Runs on the next scheduler tick" is only the whole truth for a check.

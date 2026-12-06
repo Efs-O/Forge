@@ -56,6 +56,33 @@ export function remoteQueueForChat(
     .filter((item) => item.channel === event.channel && item.chatId === event.chatId);
 }
 
+async function sendReportCard(
+  event: TextEvent,
+  context: RemoteCommandContext,
+  report: RemoteReportText,
+  buttons: Array<Array<{ text: string; callbackData: string }>>,
+): Promise<RemoteInboundDisposition> {
+  if (context.channel.parseMode && context.channel.sendInlineKeyboard) {
+    if (context.telegramEditMessageId && context.channel.editInlineKeyboardMessage) {
+      await context.channel.editInlineKeyboardMessage(
+        event.chatId,
+        context.telegramEditMessageId,
+        report.html,
+        buttons,
+        { signal: context.signal, parseMode: 'HTML' },
+      );
+    } else {
+      await context.channel.sendInlineKeyboard(event.chatId, report.html, buttons, {
+        signal: context.signal,
+        parseMode: 'HTML',
+      });
+    }
+  } else {
+    await context.channel.send(event.chatId, report.plain, { signal: context.signal });
+  }
+  return { kind: 'handled' };
+}
+
 /** Owns `/status` and `/context` presentation while leaving `describeWork` untouched. */
 export async function handleRemoteStatusReportCommand(
   command: string,
@@ -85,36 +112,15 @@ export async function handleRemoteStatusReportCommand(
       clanker: binding ? context.host.clankerMode(binding.conversationId) : false,
       exchanges: describeAgentBoard(binding?.conversationId) ?? 'Exchanges: none',
     });
-    if (context.channel.parseMode && context.channel.sendInlineKeyboard) {
-      const buttons = [
-        [
-          telegramCommandButton('context', 'Context'),
-          telegramCommandButton('system', 'System'),
-          telegramCommandButton('chats', 'Chats'),
-        ],
-        [telegramCloseButton()],
-      ];
-      if (context.telegramEditMessageId && context.channel.editInlineKeyboardMessage) {
-        await context.channel.editInlineKeyboardMessage(
-          event.chatId,
-          context.telegramEditMessageId,
-          report.html,
-          buttons,
-          {
-            signal: context.signal,
-            parseMode: 'HTML',
-          },
-        );
-      } else {
-        await context.channel.sendInlineKeyboard(event.chatId, report.html, buttons, {
-          signal: context.signal,
-          parseMode: 'HTML',
-        });
-      }
-    } else {
-      await context.channel.send(event.chatId, report.plain, { signal: context.signal });
-    }
-    return { kind: 'handled' };
+    const buttons = [
+      [
+        telegramCommandButton('context', 'Context'),
+        telegramCommandButton('system', 'System'),
+        telegramCommandButton('chats', 'Chats'),
+      ],
+      [telegramCloseButton()],
+    ];
+    return sendReportCard(event, context, report, buttons);
   }
   if (command !== '/context') return undefined;
   const binding = context.store.binding(event.channel, event.chatId);
@@ -127,29 +133,10 @@ export async function handleRemoteStatusReportCommand(
     budget: context.host.contextBudget(binding.conversationId),
     breakdown: context.host.contextBreakdown(binding.conversationId),
   });
-  if (context.channel.parseMode && context.channel.sendInlineKeyboard) {
-    const buttons = [[telegramCommandButton('compact', 'Compact now')], [telegramCloseButton()]];
-    if (context.telegramEditMessageId && context.channel.editInlineKeyboardMessage) {
-      await context.channel.editInlineKeyboardMessage(
-        event.chatId,
-        context.telegramEditMessageId,
-        report.html,
-        buttons,
-        {
-          signal: context.signal,
-          parseMode: 'HTML',
-        },
-      );
-    } else {
-      await context.channel.sendInlineKeyboard(event.chatId, report.html, buttons, {
-        signal: context.signal,
-        parseMode: 'HTML',
-      });
-    }
-  } else {
-    await context.channel.send(event.chatId, report.plain, { signal: context.signal });
-  }
-  return { kind: 'handled' };
+  return sendReportCard(event, context, report, [
+    [telegramCommandButton('compact', 'Compact now')],
+    [telegramCloseButton()],
+  ]);
 }
 
 /** Recent exchanges for `/status`, scoped to this chat's bound conversation. */
@@ -168,13 +155,10 @@ function describeAgentBoard(conversation: string | undefined): string | undefine
     : `Exchanges: ${rows.map((row) => `${row.from}${row.to ? `→${row.to}` : ''} ${row.state}`).join(', ')}`;
 }
 
-/** Phone-first `/status`, with parallel plain text for transports without HTML. */
-export function renderRemoteStatusReport(input: RemoteStatusReportInput): RemoteReportText {
-  const workspace = `${input.workspaceName ?? 'unknown'}${input.workspaceAlias ? ` (${input.workspaceAlias})` : ''}`;
-  const chat = input.conversation
-    ? `${clip(input.conversation.title, 40)} · ${input.conversation.id.slice(0, 8)}`
-    : 'No chat bound';
-  const model = input.conversation?.activeModel ?? 'default';
+function formatStatusActivity(input: RemoteStatusReportInput): {
+  now: string;
+  problemLine: string | undefined;
+} {
   const activity = [
     part(input.running, 'running'),
     part(input.queued, 'queued here'),
@@ -191,20 +175,38 @@ export function renderRemoteStatusReport(input: RemoteStatusReportInput): Remote
       : activity.length > 0
         ? activity.join(' · ')
         : 'Idle';
-  const problemLine = problems.length > 0 ? problems.join(' · ') : undefined;
-  const budget = input.context;
-  const contextUsage =
-    budget && budget.max > 0 ? formatContextUsage(budget.used, budget.max) : undefined;
-  const contextPercentUsed =
-    budget && budget.max > 0 ? contextPercent(budget.used, budget.max) : undefined;
-  const contextHtml =
-    budget && budget.max > 0
-      ? `<b>Context</b>\n${escapeTelegramHtml(contextUsage ?? '')}`
-      : '<b>Context</b>\nContext unavailable (no num_ctx for this model)';
-  const contextPlain =
-    budget && budget.max > 0
-      ? `Context\n${contextUsage ?? ''}`
-      : 'Context\nContext unavailable (no num_ctx for this model)';
+  return { now, problemLine: problems.length > 0 ? problems.join(' · ') : undefined };
+}
+
+function formatStatusContext(budget: RemoteStatusReportInput['context']): {
+  contextPercentUsed: number | undefined;
+  contextHtml: string;
+  contextPlain: string;
+} {
+  if (!budget || budget.max <= 0) {
+    return {
+      contextPercentUsed: undefined,
+      contextHtml: '<b>Context</b>\nContext unavailable (no num_ctx for this model)',
+      contextPlain: 'Context\nContext unavailable (no num_ctx for this model)',
+    };
+  }
+  const contextUsage = formatContextUsage(budget.used, budget.max);
+  return {
+    contextPercentUsed: contextPercent(budget.used, budget.max),
+    contextHtml: `<b>Context</b>\n${escapeTelegramHtml(contextUsage ?? '')}`,
+    contextPlain: `Context\n${contextUsage ?? ''}`,
+  };
+}
+
+/** Phone-first `/status`, with parallel plain text for transports without HTML. */
+export function renderRemoteStatusReport(input: RemoteStatusReportInput): RemoteReportText {
+  const workspace = `${input.workspaceName ?? 'unknown'}${input.workspaceAlias ? ` (${input.workspaceAlias})` : ''}`;
+  const chat = input.conversation
+    ? `${clip(input.conversation.title, 40)} · ${input.conversation.id.slice(0, 8)}`
+    : 'No chat bound';
+  const model = input.conversation?.activeModel ?? 'default';
+  const { now, problemLine } = formatStatusActivity(input);
+  const { contextPercentUsed, contextHtml, contextPlain } = formatStatusContext(input.context);
   const work = formatWork(input.conversation);
   const approvalsHtml = input.clanker
     ? '<b>Approvals: CLANKER · this chat</b> — a call the owner could allow by key runs with no card; the deny list still asks'

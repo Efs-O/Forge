@@ -12,6 +12,31 @@ import { getLogger } from '../util/logger';
 
 const log = getLogger();
 
+async function sendSessionAskAck(
+  event: Extract<RemoteInboundEvent, { kind: 'text' }>,
+  ask: NonNullable<ReturnType<typeof remoteSessionAskFromText>>,
+  conversationId: string,
+  deps: RemotePromptAdmissionDeps,
+  acknowledge: (chatId: string, text: string) => Promise<void>,
+  onError?: (message: string) => void,
+): Promise<void> {
+  const title =
+    deps.host.getAgentLink(conversationId, ask.target)?.title ??
+    `Forge · ${deps.host.status().conversations.find((item) => item.id === conversationId)?.title ?? conversationId}`;
+  const firstLines = ask.message.split(/\r?\n/u).slice(0, 3).join('\n');
+  try {
+    await acknowledge(event.chatId, `→ ${agentDisplayName(ask.target)} (${title}): ${firstLines}`);
+  } catch (error) {
+    const message = `Forge session ask notice failed: ${String(error)}`;
+    try {
+      if (onError) onError(message);
+      else log.warn(message);
+    } catch (reportError) {
+      log.error(`${message}; error reporter failed: ${String(reportError)}`);
+    }
+  }
+}
+
 /** Return undefined only when this is not an exact session command. */
 export async function admitRemoteSessionCommand(
   event: Extract<RemoteInboundEvent, { kind: 'text' }>,
@@ -49,24 +74,7 @@ export async function admitRemoteSessionCommand(
   if (!binding) return ephemeralRejection('no conversation is bound');
   const result = await admitRemotePrompt(event, ask.message, key, deps, ask.target);
   if (result.kind === 'accepted' || result.kind === 'queued') {
-    const title =
-      deps.host.getAgentLink(binding.conversationId, ask.target)?.title ??
-      `Forge · ${deps.host.status().conversations.find((item) => item.id === binding.conversationId)?.title ?? binding.conversationId}`;
-    const firstLines = ask.message.split(/\r?\n/u).slice(0, 3).join('\n');
-    try {
-      await acknowledge(
-        event.chatId,
-        `→ ${agentDisplayName(ask.target)} (${title}): ${firstLines}`,
-      );
-    } catch (error) {
-      const message = `Forge session ask notice failed: ${String(error)}`;
-      try {
-        if (onError) onError(message);
-        else log.warn(message);
-      } catch (reportError) {
-        log.error(`${message}; error reporter failed: ${String(reportError)}`);
-      }
-    }
+    await sendSessionAskAck(event, ask, binding.conversationId, deps, acknowledge, onError);
   }
   return result;
 }

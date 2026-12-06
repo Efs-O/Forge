@@ -142,12 +142,11 @@ export function takeWorkspaceConfirm(
   return { ok: true };
 }
 
-export async function switchWorkspaceCommand(
+function resolveWorkspaceAliasForSwitch(
   selector: string,
   event: Extract<RemoteInboundEvent, { kind: 'text' }>,
   context: WorkspaceSwitchContext,
-  verb?: string,
-): Promise<RemoteInboundDisposition> {
+): { ok: true; alias: string } | { ok: false; disposition: RemoteInboundDisposition } {
   // Numbers use the last workspace list; refuse them while its record holds a confirmation.
   const stored = context.store.selection(event.channel, event.chatId, 'workspaces');
   // A window list can sit in the same `workspaces` record as the alias list (a
@@ -156,7 +155,7 @@ export async function switchWorkspaceCommand(
   // workspace. Refuse it as what it is: the list the person is looking at is not
   // the one a number can pick a workspace from.
   if (stored && isWindowListSelection(stored.values) && /^\d+$/u.test(selector)) {
-    return { kind: 'rejected', reason: WINDOW_LIST_NUMBER_REFUSAL };
+    return { ok: false, disposition: { kind: 'rejected', reason: WINDOW_LIST_NUMBER_REFUSAL } };
   }
   const modeRecord =
     !!stored &&
@@ -170,30 +169,57 @@ export async function switchWorkspaceCommand(
     : (resolveSelection(context, event, 'workspaces', selector) ?? selector);
   if (alias === undefined) {
     return {
-      kind: 'rejected',
-      reason:
-        'the workspace list was replaced by the switch question; run /workspace again, or answer with the workspace name and replace',
+      ok: false,
+      disposition: {
+        kind: 'rejected',
+        reason:
+          'the workspace list was replaced by the switch question; run /workspace again, or answer with the workspace name and replace',
+      },
     };
   }
   if (!context.workspaceAliases[alias]) {
     // A number that resolves to nothing means the list expired or never ran,
     // not that the workspace is missing — saying “not found” for a number the
     // user just read off a list sends them looking for the wrong problem.
-    return { kind: 'rejected', reason: numberedSelectionMiss(context, event, selector) };
+    return {
+      ok: false,
+      disposition: { kind: 'rejected', reason: numberedSelectionMiss(context, event, selector) },
+    };
   }
   if (!context.switchWorkspace) {
-    return { kind: 'rejected', reason: 'workspace switching is unavailable in this window' };
+    return {
+      ok: false,
+      disposition: {
+        kind: 'rejected',
+        reason: 'workspace switching is unavailable in this window',
+      },
+    };
   }
   // Switching costs a window reload and the remote session with it, so doing it
   // to arrive where the chat already is would drop the session for nothing.
   if (alias === context.currentWorkspaceAlias) {
     return {
-      kind: 'rejected',
-      reason:
-        `this chat is already in ${context.workspaceAliases[alias]}; ` +
-        '/chats lists the conversations here and /new starts one',
+      ok: false,
+      disposition: {
+        kind: 'rejected',
+        reason:
+          `this chat is already in ${context.workspaceAliases[alias]}; ` +
+          '/chats lists the conversations here and /new starts one',
+      },
     };
   }
+  return { ok: true, alias };
+}
+
+export async function switchWorkspaceCommand(
+  selector: string,
+  event: Extract<RemoteInboundEvent, { kind: 'text' }>,
+  context: WorkspaceSwitchContext,
+  verb?: string,
+): Promise<RemoteInboundDisposition> {
+  const resolved = resolveWorkspaceAliasForSwitch(selector, event, context);
+  if (!resolved.ok) return resolved.disposition;
+  const alias = resolved.alias;
   const wanted = (verb ?? '').toLowerCase();
   if (wanted && !['replace', 'confirm', 'new', 'new-window', 'cancel'].includes(wanted)) {
     return {

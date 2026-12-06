@@ -39,41 +39,80 @@ export interface RemoteAuthGateDeps {
   scheduleCommandCleanup: (event: Extract<RemoteInboundEvent, { kind: 'text' }>) => void;
 }
 
+async function handleUnpairedSender(
+  event: RemoteInboundEvent,
+  deps: RemoteAuthGateDeps,
+): Promise<RemoteInboundDisposition> {
+  const contactResult = await deps.contactService?.handleNonOwner(event);
+  if (contactResult) return contactResult;
+  if ((await deps.auth.tryPair(event)) === 'paired') {
+    await deps.audit?.record(event, 'paired').catch((error: unknown) => {
+      logLostAuditRecord('paired', error);
+    });
+    await deps.sendTransientMessage(event.chatId, 'Forge remote pairing complete.');
+    return { kind: 'handled' };
+  }
+  return ephemeralRejection('sender is not paired');
+}
+
+async function handleNewlyAuthenticated(
+  event: RemoteInboundEvent,
+  deps: RemoteAuthGateDeps,
+): Promise<RemoteInboundDisposition> {
+  await deps.audit?.record(event, 'authenticated').catch((error: unknown) => {
+    logLostAuditRecord('authenticated', error);
+  });
+  deps.outbox.kick();
+  const binding = deps.store.binding(event.channel, event.chatId);
+  if (binding) deps.kickDrain(binding.conversationId);
+  for (const bridge of [deps.approvals, deps.questions]) bridge.republish(event.chatId);
+  await deps.sendTransientMessage(event.chatId, 'Forge: authenticated.');
+  const heldPrompt = deps.pending.take(event.channel, event.chatId);
+  if (!heldPrompt) return { kind: 'handled' };
+  await deps.audit?.record(heldPrompt, 'held_prompt_replayed').catch((error: unknown) => {
+    logLostAuditRecord('held_prompt_replayed', error);
+  });
+  await deps.sendTransientMessage(
+    event.chatId,
+    `Forge: running your held prompt — ${previewPrompt(heldPrompt.text)}`,
+  );
+  return deps.rehandle(heldPrompt);
+}
+
+async function handleAuthChallenge(
+  event: RemoteInboundEvent,
+  reason: string | undefined,
+  deps: RemoteAuthGateDeps,
+): Promise<RemoteInboundDisposition> {
+  await deps.audit?.record(event, 'authentication_challenge').catch((error: unknown) => {
+    logLostAuditRecord('authentication_challenge', error);
+  });
+  const held = event.kind === 'text' && !isRemoteCommand(event.text);
+  if (held) deps.pending.hold(event);
+  const idleMinutes = deps.inactivityTimeoutMinutes() ?? 30;
+  const cause =
+    reason === 'expired'
+      ? `session expired after ${idleMinutes} min idle`
+      : 'authentication required';
+  await deps.sendTransientMessage(
+    event.chatId,
+    held
+      ? `Forge: ${cause}. Your prompt is held and will run once you verify — send your 6-digit code.`
+      : `Forge: ${cause}. Send your 6-digit code, then send the command again — commands are not held.`,
+  );
+  return { kind: 'handled' };
+}
+
 export async function applyRemoteAuthGate(
   event: RemoteInboundEvent,
   deps: RemoteAuthGateDeps,
 ): Promise<RemoteAuthGateOutcome> {
   if (!(await deps.auth.isOwner(event))) {
-    const contactResult = await deps.contactService?.handleNonOwner(event);
-    if (contactResult) return contactResult;
-    if ((await deps.auth.tryPair(event)) === 'paired') {
-      await deps.audit?.record(event, 'paired').catch((error: unknown) => {
-        logLostAuditRecord('paired', error);
-      });
-      await deps.sendTransientMessage(event.chatId, 'Forge remote pairing complete.');
-      return { kind: 'handled' };
-    }
-    return ephemeralRejection('sender is not paired');
+    return handleUnpairedSender(event, deps);
   }
   const gate = await deps.auth.gate(event);
   if (gate.kind === 'challenge') {
-    await deps.audit?.record(event, 'authentication_challenge').catch((error: unknown) => {
-      logLostAuditRecord('authentication_challenge', error);
-    });
-    const held = event.kind === 'text' && !isRemoteCommand(event.text);
-    if (held) deps.pending.hold(event);
-    const idleMinutes = deps.inactivityTimeoutMinutes() ?? 30;
-    const cause =
-      gate.reason === 'expired'
-        ? `session expired after ${idleMinutes} min idle`
-        : 'authentication required';
-    await deps.sendTransientMessage(
-      event.chatId,
-      held
-        ? `Forge: ${cause}. Your prompt is held and will run once you verify — send your 6-digit code.`
-        : `Forge: ${cause}. Send your 6-digit code, then send the command again — commands are not held.`,
-    );
-    return { kind: 'handled' };
+    return handleAuthChallenge(event, gate.reason, deps);
   }
   if (gate.kind === 'failed') {
     await deps.audit?.record(event, 'authentication_failed').catch((error: unknown) => {
@@ -93,24 +132,7 @@ export async function applyRemoteAuthGate(
     return ephemeralRejection('remote authentication is required');
   }
   if (gate.newlyAuthenticated) {
-    await deps.audit?.record(event, 'authenticated').catch((error: unknown) => {
-      logLostAuditRecord('authenticated', error);
-    });
-    deps.outbox.kick();
-    const binding = deps.store.binding(event.channel, event.chatId);
-    if (binding) deps.kickDrain(binding.conversationId);
-    for (const bridge of [deps.approvals, deps.questions]) bridge.republish(event.chatId);
-    await deps.sendTransientMessage(event.chatId, 'Forge: authenticated.');
-    const heldPrompt = deps.pending.take(event.channel, event.chatId);
-    if (!heldPrompt) return { kind: 'handled' };
-    await deps.audit?.record(heldPrompt, 'held_prompt_replayed').catch((error: unknown) => {
-      logLostAuditRecord('held_prompt_replayed', error);
-    });
-    await deps.sendTransientMessage(
-      event.chatId,
-      `Forge: running your held prompt — ${previewPrompt(heldPrompt.text)}`,
-    );
-    return deps.rehandle(heldPrompt);
+    return handleNewlyAuthenticated(event, deps);
   }
   // Never admit a code-shaped message to an already-unlocked chat: it is not a
   // question and must not become a model prompt. (see 249415a4)
