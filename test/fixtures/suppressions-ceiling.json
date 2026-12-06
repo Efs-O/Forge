@@ -2,5 +2,5 @@
   "@typescript-eslint/no-unsafe-type-assertion": 18,
   "complexity": 9,
   "max-depth": 1,
-  "max-lines-per-function": 4
+  "max-lines-per-function": 2
 }

@@ -107,6 +107,101 @@ function storedMetadata(entry: InventoryEntry): StoredCheckpointEntry {
   throw new Error('File checkpoint entry requires a stored blob');
 }
 
+/** Read every covered file once and store its bytes, in the order
+ *  `mapCheckpointEntries` walks them, reporting progress per file. The read and
+ *  the write of one file happen together, so a crash mid-prepare leaves a
+ *  checkpoint directory with whole blobs in it, never a half-written one. */
+async function captureBaseline(
+  inventory: CheckpointInventory,
+  blobsDir: string,
+  signal: AbortSignal,
+  onProgress: ((progress: CheckpointProgress) => void) | undefined,
+): Promise<StoredCheckpointEntry[]> {
+  let completedFiles = 0;
+  let completedBytes = 0;
+  return mapCheckpointEntries(
+    inventory.entries,
+    signal,
+    async (entry): Promise<StoredCheckpointEntry> => {
+      if (entry.kind !== 'file') return storedMetadata(entry);
+      const blobName = `${crypto.createHash('sha256').update(entry.relativePath).digest('hex')}.bin`;
+      const blobPath = `blobs/${blobName}`;
+      const sha256 = await readAndHashCheckpointFile(
+        entry.absolutePath,
+        path.join(blobsDir, blobName),
+        entry,
+        signal,
+      );
+      return {
+        kind: 'file',
+        relativePath: entry.relativePath,
+        blobPath,
+        sha256,
+        size: entry.size,
+        mode: entry.mode,
+      };
+    },
+    (entry) => {
+      if (entry.kind !== 'file') return;
+      completedFiles += 1;
+      completedBytes += entry.size;
+      onProgress?.({
+        phase: 'capture',
+        completedFiles,
+        totalFiles: inventory.fileCount,
+        completedBytes,
+        totalBytes: inventory.totalBytes,
+      });
+    },
+  );
+}
+
+/** Hash every covered file as it now stands, so finalize can tell which
+ *  baseline entries the turn actually changed. */
+async function hashCurrentFiles(
+  current: CheckpointInventory,
+  neverAborted: AbortSignal,
+  onProgress: ((progress: CheckpointProgress) => void) | undefined,
+): Promise<Map<string, string>> {
+  const currentHashes = new Map<string, string>();
+  let completedFiles = 0;
+  let completedBytes = 0;
+  await mapCheckpointEntries(
+    current.entries.filter((entry) => entry.kind === 'file'),
+    neverAborted,
+    async (entry) => readAndHashCheckpointFile(entry.absolutePath, undefined, entry, neverAborted),
+    (entry, sha256) => {
+      currentHashes.set(entry.relativePath, sha256);
+      completedFiles += 1;
+      completedBytes += entry.size;
+      onProgress?.({
+        phase: 'finalize',
+        completedFiles,
+        totalFiles: current.fileCount,
+        completedBytes,
+        totalBytes: current.totalBytes,
+      });
+    },
+  );
+  return currentHashes;
+}
+
+/** Drop the stored bytes of every baseline entry the turn did not change: the
+ *  committed manifest keeps only what a restore has to put back. */
+async function removeUnchangedBlobs(
+  checkpointDir: string,
+  baseline: StoredCheckpointEntry[],
+  changedSet: Set<string>,
+): Promise<void> {
+  for (const entry of baseline) {
+    if (entry.kind === 'file' && !changedSet.has(entry.relativePath)) {
+      await fs.promises.rm(path.join(checkpointDir, fromManifestPath(entry.blobPath)), {
+        force: true,
+      });
+    }
+  }
+}
+
 export class DiskCheckpointStore {
   constructor(
     private readonly storageRoot: string,
@@ -144,43 +239,7 @@ export class DiskCheckpointStore {
     try {
       const blobsDir = path.join(checkpointDir, 'blobs');
       await fs.promises.mkdir(blobsDir);
-      let completedFiles = 0;
-      let completedBytes = 0;
-      const baseline = await mapCheckpointEntries(
-        inventory.entries,
-        signal,
-        async (entry): Promise<StoredCheckpointEntry> => {
-          if (entry.kind !== 'file') return storedMetadata(entry);
-          const blobName = `${crypto.createHash('sha256').update(entry.relativePath).digest('hex')}.bin`;
-          const blobPath = `blobs/${blobName}`;
-          const sha256 = await readAndHashCheckpointFile(
-            entry.absolutePath,
-            path.join(blobsDir, blobName),
-            entry,
-            signal,
-          );
-          return {
-            kind: 'file',
-            relativePath: entry.relativePath,
-            blobPath,
-            sha256,
-            size: entry.size,
-            mode: entry.mode,
-          };
-        },
-        (entry) => {
-          if (entry.kind !== 'file') return;
-          completedFiles += 1;
-          completedBytes += entry.size;
-          onProgress?.({
-            phase: 'capture',
-            completedFiles,
-            totalFiles: inventory.fileCount,
-            completedBytes,
-            totalBytes: inventory.totalBytes,
-          });
-        },
-      );
+      const baseline = await captureBaseline(inventory, blobsDir, signal, onProgress);
       const verifiedInventory = await inventoryCheckpointCoverage(
         workspaceRoot,
         coverage,
@@ -270,27 +329,7 @@ export class DiskCheckpointStore {
     );
     const currentByPath = new Map(current.entries.map((entry) => [entry.relativePath, entry]));
     const baselineByPath = new Map(state.baseline.map((entry) => [entry.relativePath, entry]));
-    const currentHashes = new Map<string, string>();
-    let completedFiles = 0;
-    let completedBytes = 0;
-    await mapCheckpointEntries(
-      current.entries.filter((entry) => entry.kind === 'file'),
-      neverAborted,
-      async (entry) =>
-        readAndHashCheckpointFile(entry.absolutePath, undefined, entry, neverAborted),
-      (entry, sha256) => {
-        currentHashes.set(entry.relativePath, sha256);
-        completedFiles += 1;
-        completedBytes += entry.size;
-        state.onProgress?.({
-          phase: 'finalize',
-          completedFiles,
-          totalFiles: current.fileCount,
-          completedBytes,
-          totalBytes: current.totalBytes,
-        });
-      },
-    );
+    const currentHashes = await hashCurrentFiles(current, neverAborted, state.onProgress);
     const verifiedCurrent = await inventoryCheckpointCoverage(
       state.workspaceRoot,
       state.coverage,
@@ -322,13 +361,7 @@ export class DiskCheckpointStore {
       );
       return null;
     }
-    for (const entry of state.baseline) {
-      if (entry.kind === 'file' && !changedSet.has(entry.relativePath)) {
-        await fs.promises.rm(path.join(state.checkpointDir, fromManifestPath(entry.blobPath)), {
-          force: true,
-        });
-      }
-    }
+    await removeUnchangedBlobs(state.checkpointDir, state.baseline, changedSet);
     const manifest: CommittedCheckpointManifest = {
       version: CHECKPOINT_MANIFEST_VERSION,
       status: 'committed',
