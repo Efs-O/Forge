@@ -22,6 +22,62 @@ function splitLines(text: string): string[] {
   return (text.endsWith('\n') ? text.slice(0, -1) : text).split('\n');
 }
 
+/** One step of the edit list a diff backtracks out of the LCS table. */
+interface Edit {
+  kind: 'eq' | 'add' | 'del';
+  ai: number;
+  bi: number;
+  text: string;
+}
+
+/** The LCS table, filled in reverse so the backtrack can walk forward. */
+function lcsTable(a: string[], b: string[]): Uint32Array[] {
+  const m = a.length;
+  const n = b.length;
+  const dp: Uint32Array[] = Array.from({ length: m + 1 }, () => new Uint32Array(n + 1));
+  for (let i = m - 1; i >= 0; i--) {
+    for (let j = n - 1; j >= 0; j--) {
+      dp[i][j] = a[i] === b[j] ? 1 + dp[i + 1][j + 1] : Math.max(dp[i + 1][j], dp[i][j + 1]);
+    }
+  }
+  return dp;
+}
+
+/** Walk the table forward into the flat edit list. */
+function backtrackEdits(a: string[], b: string[], dp: Uint32Array[]): Edit[] {
+  const edits: Edit[] = [];
+  let i = 0,
+    j = 0;
+  while (i < a.length || j < b.length) {
+    if (i < a.length && j < b.length && a[i] === b[j]) {
+      edits.push({ kind: 'eq', ai: i, bi: j, text: a[i] });
+      i++;
+      j++;
+    } else if (j < b.length && (i >= a.length || dp[i][j + 1] >= dp[i + 1][j])) {
+      edits.push({ kind: 'add', ai: i, bi: j, text: b[j] });
+      j++;
+    } else {
+      edits.push({ kind: 'del', ai: i, bi: j, text: a[i] });
+      i++;
+    }
+  }
+  return edits;
+}
+
+/** Which edit indices belong in a hunk: every changed line and CONTEXT_SIZE of
+ *  its neighbours. */
+function markHunkRanges(edits: Edit[]): Uint8Array {
+  const inHunk = new Uint8Array(edits.length);
+  for (let k = 0; k < edits.length; k++) {
+    if (edits[k].kind !== 'eq') {
+      const lo = Math.max(0, k - CONTEXT_SIZE);
+      const hi = Math.min(edits.length - 1, k + CONTEXT_SIZE);
+      for (let c = lo; c <= hi; c++) inHunk[c] = 1;
+    }
+  }
+  return inHunk;
+}
+
 /**
  * Compute a structured line-level diff between two strings.
  * Returns null when either input exceeds MAX_LINES (too large to diff inline).
@@ -33,45 +89,8 @@ export function computeDiff(before: string, after: string): DiffHunk[] | null {
 
   if (a.length > MAX_LINES || b.length > MAX_LINES) return null;
 
-  const m = a.length;
-  const n = b.length;
-
-  // LCS DP table (reverse fill so we can backtrack forward)
-  const dp: Uint32Array[] = Array.from({ length: m + 1 }, () => new Uint32Array(n + 1));
-  for (let i = m - 1; i >= 0; i--) {
-    for (let j = n - 1; j >= 0; j--) {
-      dp[i][j] = a[i] === b[j] ? 1 + dp[i + 1][j + 1] : Math.max(dp[i + 1][j], dp[i][j + 1]);
-    }
-  }
-
-  // Backtrack to produce a flat edit list
-  type Edit = { kind: 'eq' | 'add' | 'del'; ai: number; bi: number; text: string };
-  const edits: Edit[] = [];
-  let i = 0,
-    j = 0;
-  while (i < m || j < n) {
-    if (i < m && j < n && a[i] === b[j]) {
-      edits.push({ kind: 'eq', ai: i, bi: j, text: a[i] });
-      i++;
-      j++;
-    } else if (j < n && (i >= m || dp[i][j + 1] >= dp[i + 1][j])) {
-      edits.push({ kind: 'add', ai: i, bi: j, text: b[j] });
-      j++;
-    } else {
-      edits.push({ kind: 'del', ai: i, bi: j, text: a[i] });
-      i++;
-    }
-  }
-
-  // Mark which edit indices belong in a hunk (changed line ± CONTEXT_SIZE)
-  const inHunk = new Uint8Array(edits.length);
-  for (let k = 0; k < edits.length; k++) {
-    if (edits[k].kind !== 'eq') {
-      const lo = Math.max(0, k - CONTEXT_SIZE);
-      const hi = Math.min(edits.length - 1, k + CONTEXT_SIZE);
-      for (let c = lo; c <= hi; c++) inHunk[c] = 1;
-    }
-  }
+  const edits = backtrackEdits(a, b, lcsTable(a, b));
+  const inHunk = markHunkRanges(edits);
 
   // Collect contiguous marked runs into hunks
   const hunks: DiffHunk[] = [];

@@ -54,11 +54,6 @@
       "count": 2
     }
   },
-  "src/util/DiffUtils.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "src/util/WorkspacePaths.ts": {
     "complexity": {
       "count": 1
