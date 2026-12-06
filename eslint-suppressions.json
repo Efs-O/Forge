@@ -749,11 +749,6 @@
       "count": 1
     }
   },
-  "webview-ui/src/useAgentDialogs.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "webview-ui/src/useResizablePanel.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 1

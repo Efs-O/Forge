@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import type { HostToWebview } from '../../src/sidebar/messageBridge';
 import type { ApprovalOffer } from '../../src/sidebar/approval/approvalMessages';
 import type { StructuredAnswer } from '../../src/util/questionAnswers';
@@ -66,12 +66,51 @@ function removeQuestion<V>(values: Map<string, V>, id: string): Map<string, V> {
   return next;
 }
 
+function useConfirmActions(
+  confirmRequest: AgentDialogs['confirmRequest'],
+  setConfirmRequest: Dispatch<SetStateAction<AgentDialogs['confirmRequest']>>,
+): Pick<
+  AgentDialogs,
+  'approveConfirm' | 'allowConfirmForChat' | 'alwaysConfirmInProject' | 'denyConfirm'
+> {
+  const approveConfirm = useCallback(() => {
+    if (!confirmRequest) return;
+    vscode.postMessage({ type: 'confirmResponse', id: confirmRequest.id, decision: 'approve' });
+    setConfirmRequest(null);
+  }, [confirmRequest]);
+
+  const allowConfirmForChat = useCallback(() => {
+    if (!confirmRequest?.allowForChat) return;
+    vscode.postMessage({ type: 'confirmResponse', id: confirmRequest.id, decision: 'allowChat' });
+    setConfirmRequest(null);
+  }, [confirmRequest]);
+
+  const alwaysConfirmInProject = useCallback(() => {
+    if (!confirmRequest?.alwaysInProject) return;
+    vscode.postMessage({
+      type: 'confirmResponse',
+      id: confirmRequest.id,
+      decision: 'alwaysProject',
+    });
+    setConfirmRequest(null);
+  }, [confirmRequest]);
+
+  const denyConfirm = useCallback(() => {
+    if (!confirmRequest) return;
+    vscode.postMessage({ type: 'confirmResponse', id: confirmRequest.id, decision: 'decline' });
+    setConfirmRequest(null);
+  }, [confirmRequest]);
+
+  return { approveConfirm, allowConfirmForChat, alwaysConfirmInProject, denyConfirm };
+}
+
 export function useAgentDialogs(activeConversationId: string): AgentDialogs {
   const activeConversationIdRef = useRef(activeConversationId);
   activeConversationIdRef.current = activeConversationId;
   const [confirmRequest, setConfirmRequest] = useState<AgentDialogs['confirmRequest']>(null);
   const [questions, setQuestions] = useState<Map<string, AgentQuestion>>(() => new Map());
   const [drafts, setDrafts] = useState<Map<string, QuestionDraft>>(() => new Map());
+  const confirmActions = useConfirmActions(confirmRequest, setConfirmRequest);
 
   const handleHostMessage = useCallback((msg: HostToWebview): boolean => {
     switch (msg.type) {
@@ -118,34 +157,6 @@ export function useAgentDialogs(activeConversationId: string): AgentDialogs {
     }
   }, []);
 
-  const approveConfirm = useCallback(() => {
-    if (!confirmRequest) return;
-    vscode.postMessage({ type: 'confirmResponse', id: confirmRequest.id, decision: 'approve' });
-    setConfirmRequest(null);
-  }, [confirmRequest]);
-
-  const allowConfirmForChat = useCallback(() => {
-    if (!confirmRequest?.allowForChat) return;
-    vscode.postMessage({ type: 'confirmResponse', id: confirmRequest.id, decision: 'allowChat' });
-    setConfirmRequest(null);
-  }, [confirmRequest]);
-
-  const alwaysConfirmInProject = useCallback(() => {
-    if (!confirmRequest?.alwaysInProject) return;
-    vscode.postMessage({
-      type: 'confirmResponse',
-      id: confirmRequest.id,
-      decision: 'alwaysProject',
-    });
-    setConfirmRequest(null);
-  }, [confirmRequest]);
-
-  const denyConfirm = useCallback(() => {
-    if (!confirmRequest) return;
-    vscode.postMessage({ type: 'confirmResponse', id: confirmRequest.id, decision: 'decline' });
-    setConfirmRequest(null);
-  }, [confirmRequest]);
-
   const updateQuestionDraft = useCallback((id: string, draft: QuestionDraft) => {
     setDrafts((current) => {
       if (!current.has(id)) return current;
@@ -176,10 +187,7 @@ export function useAgentDialogs(activeConversationId: string): AgentDialogs {
     questions,
     drafts,
     handleHostMessage,
-    approveConfirm,
-    allowConfirmForChat,
-    alwaysConfirmInProject,
-    denyConfirm,
+    ...confirmActions,
     updateQuestionDraft,
     answerQuestion,
     skipQuestion,
