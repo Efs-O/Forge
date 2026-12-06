@@ -17,6 +17,89 @@ export interface KeyboardNavHandlers {
 
 const PAGE_SIZE = 10;
 
+function isEditableTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  const el = target;
+  const tag = el.tagName;
+  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el.isContentEditable;
+}
+
+function handleEscapeAndFilterKey(e: KeyboardEvent, handlers: KeyboardNavHandlers): boolean {
+  if (e.key === 'Escape') {
+    handlers.onEscape();
+    return true;
+  }
+  if (isEditableTarget(e.target)) return true;
+  if (e.key !== '/') return false;
+
+  e.preventDefault();
+  handlers.onFocusFilter();
+  return true;
+}
+
+function handleMovementKey(
+  e: KeyboardEvent,
+  models: string[],
+  focused: string | null,
+  onFocus: (name: string) => void,
+): boolean {
+  const index = focused ? models.indexOf(focused) : -1;
+  switch (e.key) {
+    case 'ArrowDown':
+      e.preventDefault();
+      onFocus(models[Math.min(index + 1, models.length - 1)] ?? models[0]);
+      return true;
+    case 'ArrowUp':
+      e.preventDefault();
+      onFocus(models[Math.max(index - 1, 0)] ?? models[0]);
+      return true;
+    case 'PageDown':
+      e.preventDefault();
+      onFocus(models[Math.min(index + PAGE_SIZE, models.length - 1)] ?? models[0]);
+      return true;
+    case 'PageUp':
+      e.preventDefault();
+      onFocus(models[Math.max(index - PAGE_SIZE, 0)] ?? models[0]);
+      return true;
+    case 'Home':
+      e.preventDefault();
+      onFocus(models[0]);
+      return true;
+    case 'End':
+      e.preventDefault();
+      onFocus(models[models.length - 1]);
+      return true;
+    default:
+      return false;
+  }
+}
+
+function handleFocusedModelKey(
+  e: KeyboardEvent,
+  focused: string | null,
+  handlers: KeyboardNavHandlers,
+): boolean {
+  if (!focused) return false;
+  switch (e.key) {
+    case ' ':
+      e.preventDefault();
+      handlers.onToggleSelect(focused);
+      return true;
+    case 'Enter':
+      e.preventDefault();
+      handlers.onOpenDrawer(focused);
+      return true;
+    case 'Delete':
+    case 'Backspace':
+      e.preventDefault();
+      if (e.ctrlKey || e.metaKey) handlers.onPurge(focused);
+      else handlers.onRemove(focused);
+      return true;
+    default:
+      return false;
+  }
+}
+
 /** Global keydown handling for the Model Manager master list (§2.3): ↑/↓
  *  move, PgUp/PgDn page, Home/End jump, Space multi-select, Enter open
  *  detail, Del remove-from-config, Ctrl+Del purge, `/` focuses filter, Esc
@@ -24,77 +107,13 @@ const PAGE_SIZE = 10;
  *  a modal is open. */
 export function useKeyboardNav(handlers: KeyboardNavHandlers): void {
   useEffect(() => {
-    function isEditableTarget(target: EventTarget | null): boolean {
-      if (!(target instanceof HTMLElement)) return false;
-      const el = target;
-      const tag = el.tagName;
-      return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el.isContentEditable;
-    }
-
     function onKeyDown(e: KeyboardEvent): void {
       if (handlers.modalOpen) return;
-      if (e.key === 'Escape') {
-        handlers.onEscape();
-        return;
-      }
-      if (isEditableTarget(e.target)) return;
-
-      if (e.key === '/') {
-        e.preventDefault();
-        handlers.onFocusFilter();
-        return;
-      }
-
+      if (handleEscapeAndFilterKey(e, handlers)) return;
       const { models, focused } = handlers;
-      if (models.length === 0) return;
-      const index = focused ? models.indexOf(focused) : -1;
-
-      switch (e.key) {
-        case 'ArrowDown':
-          e.preventDefault();
-          handlers.onFocus(models[Math.min(index + 1, models.length - 1)] ?? models[0]);
-          break;
-        case 'ArrowUp':
-          e.preventDefault();
-          handlers.onFocus(models[Math.max(index - 1, 0)] ?? models[0]);
-          break;
-        case 'PageDown':
-          e.preventDefault();
-          handlers.onFocus(models[Math.min(index + PAGE_SIZE, models.length - 1)] ?? models[0]);
-          break;
-        case 'PageUp':
-          e.preventDefault();
-          handlers.onFocus(models[Math.max(index - PAGE_SIZE, 0)] ?? models[0]);
-          break;
-        case 'Home':
-          e.preventDefault();
-          handlers.onFocus(models[0]);
-          break;
-        case 'End':
-          e.preventDefault();
-          handlers.onFocus(models[models.length - 1]);
-          break;
-        case ' ':
-          if (focused) {
-            e.preventDefault();
-            handlers.onToggleSelect(focused);
-          }
-          break;
-        case 'Enter':
-          if (focused) {
-            e.preventDefault();
-            handlers.onOpenDrawer(focused);
-          }
-          break;
-        case 'Delete':
-        case 'Backspace':
-          if (focused) {
-            e.preventDefault();
-            if (e.ctrlKey || e.metaKey) handlers.onPurge(focused);
-            else handlers.onRemove(focused);
-          }
-          break;
-      }
+      if (!models.length) return;
+      if (handleMovementKey(e, models, focused, handlers.onFocus)) return;
+      handleFocusedModelKey(e, focused, handlers);
     }
 
     document.addEventListener('keydown', onKeyDown);

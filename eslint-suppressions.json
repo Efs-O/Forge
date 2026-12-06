@@ -724,11 +724,6 @@
       "count": 1
     }
   },
-  "webview-ui/src/modelManager/useKeyboardNav.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "webview-ui/src/sessionContentSearch.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 1
