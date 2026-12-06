@@ -11,7 +11,6 @@ import type { ForgeConfig, ModelConfig } from '../../config/types';
 import { nextSuggestionEligible } from './nextSuggestionEligibility';
 import type { AttachmentData, HostToWebview } from '../messageBridge';
 import type { ConversationRuntime } from '../conversation/sessionTypes';
-import type { BackendController } from '../../backend/BackendController';
 import type { BackendTurnLease } from '../../backend/poolTypes';
 import type { CheckpointStack, CheckpointSession } from '../../checkpoint/CheckpointStack';
 import type { IBackendPool } from '../../backend/BackendPool';
@@ -135,19 +134,17 @@ const BACKEND_START_NOTICE_MS = 500;
  */
 const BACKEND_START_PHASE = 'Forge: starting the local backend and loading the model…';
 
-/** Local providers: acquire (and if necessary start) the backend first. */
-export async function runLocalProviderTurn(
+type LocalAcquireResult =
+  | { ok: true; lease: BackendTurnLease }
+  | { ok: false; outcome: ForgeTurnOutcome };
+
+async function acquireInitialLease(
   ctx: ProviderTurnContext,
-  { conv, model, text, attachments, promptOptions, activeFile, ctrl, postC }: ProviderTurnRequest,
-): Promise<ForgeTurnOutcome> {
-  const convId = conv.id;
-  let backend: BackendController;
-  const nextSuggestion = nextSuggestionEligible(
-    ctx.getConfig?.().prompt_suggestions === true,
-    model,
-    convId,
-    promptOptions,
-  );
+  model: ModelConfig,
+  convId: string,
+  ctrl: AbortController,
+  postC: ProviderTurnRequest['postC'],
+): Promise<{ lease: BackendTurnLease | undefined; error?: unknown }> {
   let turnLease: BackendTurnLease | undefined;
   let announcedStart = false;
   const notice = setTimeout(() => {
@@ -156,184 +153,218 @@ export async function runLocalProviderTurn(
     ctx.emitAgentProgress({ conversationId: convId, kind: 'phase', text: BACKEND_START_PHASE });
   }, BACKEND_START_NOTICE_MS);
   try {
-    try {
-      try {
-        if (typeof ctx.pool.acquireForTurn === 'function') {
-          turnLease = await ctx.pool.acquireForTurn(model.name, { signal: ctrl.signal });
-        } else {
-          const legacyBackend = await ctx.pool.acquire(model.name);
-          turnLease = { backend: legacyBackend, release: async () => undefined };
-        }
-        backend = turnLease.backend;
-      } finally {
-        // Cleared on the failure path too: a spawn that fails inside the window
-        // reports its own error, and the notice would arrive after it.
-        clearTimeout(notice);
-        // Restore the default headline whichever way the wait ended, so the
-        // startup phase never outlives the startup.
-        if (announcedStart) {
-          ctx.emitAgentProgress({ conversationId: convId, kind: 'phase', text: undefined });
-        }
-      }
-      ctx.lifecycle.setBackend(convId, backend);
-      ctx.events.onBackendReady?.(model.name);
-      if (ctrl.signal.aborted) {
-        // Release BEFORE settling. This path throws nothing, so the `catch`
-        // above never runs for it, and it sits outside the second `try` — the
-        // outer `finally` is a net, not the release point, because `settle`
-        // already told the window the turn is over while `turnPins[key]` was
-        // still held. Pressing Stop during a cold load used to leave that pin
-        // at 1 for the life of the window: the slot stopped being an eviction
-        // candidate and `prepareExternal` reported "a turn is running on it"
-        // with no turn running.
-        await turnLease?.release();
-        postC({ type: 'done', finishReason: 'cancelled' });
-        ctx.lifecycle.settle(convId);
-        return abortedTurnOutcome(ctx.lifecycle.terminationKind(convId));
-      }
-      ctx.commitUserPrompt(conv, text, attachments, promptOptions);
-      promptOptions?.onStarted?.();
-      postC({ type: 'ready' });
-    } catch (err) {
-      await turnLease?.release();
-      const msg = ctrl.signal.aborted
-        ? 'Backend start cancelled.'
-        : `Backend failed to start: ${describeError(err)}`;
-      ctx.events.onBackendError?.(msg);
-      ctx.events.onTurnFailed?.(convId, msg);
-      postC({ type: 'backendDown', message: msg });
-      // The prompt never reached conv.messages, so the next sync drops its
-      // optimistic row; hand it back, as an admission refusal does (U20-01).
-      if (
-        !ctrl.signal.aborted &&
-        !promptOptions?.internal &&
-        !promptOptions?.origin &&
-        !promptOptions?.sender
-      )
-        postC({ type: 'setInput', text });
-      if (ctrl.signal.aborted) postC({ type: 'done', finishReason: 'cancelled' });
-      ctx.lifecycle.settle(convId);
-      return ctrl.signal.aborted
-        ? abortedTurnOutcome(ctx.lifecycle.terminationKind(convId))
-        : { kind: 'failed', error: msg, finalText: '' };
+    if (typeof ctx.pool.acquireForTurn === 'function') {
+      turnLease = await ctx.pool.acquireForTurn(model.name, { signal: ctrl.signal });
+    } else {
+      const legacyBackend = await ctx.pool.acquire(model.name);
+      turnLease = { backend: legacyBackend, release: async () => undefined };
     }
+    return { lease: turnLease };
+  } catch (err) {
+    return { lease: turnLease, error: err };
+  } finally {
+    // Cleared on the failure path too: a spawn that fails inside the window
+    // reports its own error, and the notice would arrive after it.
+    clearTimeout(notice);
+    // Restore the default headline whichever way the wait ended, so the
+    // startup phase never outlives the startup.
+    if (announcedStart) {
+      ctx.emitAgentProgress({ conversationId: convId, kind: 'phase', text: undefined });
+    }
+  }
+}
 
-    const checkpoint = ctx.checkpoints.beginTurn(`turn-${Date.now()}`, convId);
-    ctx.lifecycle.markStreaming(convId);
-    ctx.events.onGenerationStarted?.(model.name, convId);
-    let finalText = '';
-    let outcome: ForgeTurnOutcome | undefined;
+async function prepareLocalBackend(
+  ctx: ProviderTurnContext,
+  req: ProviderTurnRequest,
+): Promise<LocalAcquireResult> {
+  const { conv, model, text, attachments, promptOptions, ctrl, postC } = req;
+  const convId = conv.id;
+  const initial = await acquireInitialLease(ctx, model, convId, ctrl, postC);
+  const turnLease = initial.lease;
+  if ('error' in initial || !turnLease) {
+    await turnLease?.release();
+    const msg = ctrl.signal.aborted
+      ? 'Backend start cancelled.'
+      : `Backend failed to start: ${describeError(initial.error)}`;
+    ctx.events.onBackendError?.(msg);
+    ctx.events.onTurnFailed?.(convId, msg);
+    postC({ type: 'backendDown', message: msg });
+    // The prompt never reached conv.messages, so the next sync drops its
+    // optimistic row; hand it back, as an admission refusal does (U20-01).
+    if (
+      !ctrl.signal.aborted &&
+      !promptOptions?.internal &&
+      !promptOptions?.origin &&
+      !promptOptions?.sender
+    )
+      postC({ type: 'setInput', text });
+    if (ctrl.signal.aborted) postC({ type: 'done', finishReason: 'cancelled' });
+    ctx.lifecycle.settle(convId);
+    return {
+      ok: false,
+      outcome: ctrl.signal.aborted
+        ? abortedTurnOutcome(ctx.lifecycle.terminationKind(convId))
+        : { kind: 'failed', error: msg, finalText: '' },
+    };
+  }
+  ctx.lifecycle.setBackend(convId, turnLease.backend);
+  ctx.events.onBackendReady?.(model.name);
+  if (ctrl.signal.aborted) {
+    // Release BEFORE settling. Pressing Stop during a cold load used to leave
+    // the turn pin at 1 for the life of the window.
+    await turnLease.release();
+    postC({ type: 'done', finishReason: 'cancelled' });
+    ctx.lifecycle.settle(convId);
+    return { ok: false, outcome: abortedTurnOutcome(ctx.lifecycle.terminationKind(convId)) };
+  }
+  ctx.commitUserPrompt(conv, text, attachments, promptOptions);
+  promptOptions?.onStarted?.();
+  postC({ type: 'ready' });
+  return { ok: true, lease: turnLease };
+}
+
+async function runLocalQuestionWait<T>(
+  ctx: ProviderTurnContext,
+  leaseRef: { current: BackendTurnLease | undefined },
+  convId: string,
+  model: ModelConfig,
+  ctrl: AbortController,
+  postC: ProviderTurnRequest['postC'],
+  wait: () => Promise<T>,
+): Promise<T> {
+  return withSuspendedQuestionWait(
+    ctx.lifecycle,
+    convId,
+    ctrl.signal,
+    wait,
+    async () => {
+      await leaseRef.current?.release();
+      leaseRef.current = undefined;
+    },
+    async () => {
+      const messages = resumeWaitMessages(convId, model.name, postC);
+      const acquireForTurn = ctx.pool.acquireForTurn;
+      if (!acquireForTurn) {
+        throw new Error('Backend pool cannot safely reacquire the turn model.');
+      }
+      const reacquired = await retryResumeAcquire(
+        ctrl.signal,
+        async () => {
+          const lease = await acquireForTurn(model.name, { signal: ctrl.signal });
+          if (ctrl.signal.aborted) {
+            await lease.release();
+            throw new Error('Model reacquisition cancelled.');
+          }
+          return lease;
+        },
+        isLocalCapacityRefusal,
+        messages.waiting,
+        messages.ready,
+        (lease) => lease.release(),
+      );
+      leaseRef.current = reacquired;
+      if (ctrl.signal.aborted) {
+        await reacquired.release();
+        leaseRef.current = undefined;
+        throw new Error('Model reacquisition cancelled.');
+      }
+      ctx.lifecycle.setBackend(convId, reacquired.backend);
+      ctx.events.onBackendReady?.(model.name);
+    },
+  );
+}
+
+function handleLocalTurnError(
+  ctx: ProviderTurnContext,
+  convId: string,
+  model: ModelConfig,
+  ctrl: AbortController,
+  postC: ProviderTurnRequest['postC'],
+  err: unknown,
+): ForgeTurnOutcome {
+  if (ctrl.signal.aborted) {
+    postC({ type: 'done', finishReason: 'cancelled' });
+    return abortedTurnOutcome(ctx.lifecycle.terminationKind(convId));
+  }
+  const message = err instanceof Error ? err.message : String(err);
+  // `provider` is optional and unset for local llama entries, which is how
+  // this line read "[AgentLoop] undefined chat failed" in the 09-05 logs.
+  log.error(`[AgentLoop] ${model.provider ?? 'local'} chat failed model=${model.name}: ${message}`);
+  ctx.events.onBackendError?.(message);
+  ctx.events.onTurnFailed?.(convId, message);
+  postC({ type: 'error', message });
+  return { kind: 'failed', error: message, finalText: '' };
+}
+
+/** Local providers: acquire (and if necessary start) the backend first. */
+export async function runLocalProviderTurn(
+  ctx: ProviderTurnContext,
+  req: ProviderTurnRequest,
+): Promise<ForgeTurnOutcome> {
+  const { conv, model, activeFile, ctrl, postC, promptOptions } = req;
+  const convId = conv.id;
+  const nextSuggestion = nextSuggestionEligible(
+    ctx.getConfig?.().prompt_suggestions === true,
+    model,
+    convId,
+    promptOptions,
+  );
+  const acquired = await prepareLocalBackend(ctx, req);
+  if (!acquired.ok) return acquired.outcome;
+
+  const leaseRef: { current: BackendTurnLease | undefined } = { current: acquired.lease };
+  const checkpoint = ctx.checkpoints.beginTurn(`turn-${Date.now()}`, convId);
+  ctx.lifecycle.markStreaming(convId);
+  ctx.events.onGenerationStarted?.(model.name, convId);
+  let finalText = '';
+  let outcome: ForgeTurnOutcome | undefined;
+  try {
+    const result = await ctx.runModelTurn({
+      // The POOL, not `backend`. A model unloaded mid-turn comes back through
+      // `startSlot`, which builds a new controller on a newly claimed port —
+      // the one we hold is then orphaned and its baseUrl() is stale forever.
+      resolveBaseUrl: async () => (await ctx.pool.acquire(model.name)).baseUrl(),
+      conv,
+      model,
+      activeFile,
+      ctrl,
+      postC,
+      apiKey: undefined,
+      checkpoint,
+      withQuestionWait: <T>(wait: () => Promise<T>): Promise<T> =>
+        runLocalQuestionWait(ctx, leaseRef, convId, model, ctrl, postC, wait),
+      getApiKey: undefined,
+      nextSuggestion,
+    });
+    const incompleteReason = ctx.lifecycle.incompleteReason(convId);
+    outcome = ctrl.signal.aborted
+      ? abortedTurnOutcome(ctx.lifecycle.terminationKind(convId))
+      : {
+          kind: 'completed',
+          finalText: result.finalText,
+          finishReason: result.finishReason,
+          ...(incompleteReason ? { incompleteReason } : {}),
+        };
+    finalText = result.finalText;
+  } catch (err) {
+    outcome = handleLocalTurnError(ctx, convId, model, ctrl, postC, err);
+  } finally {
     try {
-      const result = await ctx.runModelTurn({
-        // The POOL, not `backend`. A model unloaded mid-turn comes back through
-        // `startSlot`, which builds a new controller on a newly claimed port —
-        // the one we hold is then orphaned and its baseUrl() is stale forever.
-        // Re-acquiring is a cheap map lookup while the slot is live, and blocks
-        // for the reload when it is not.
-        resolveBaseUrl: async () => (await ctx.pool.acquire(model.name)).baseUrl(),
+      // The turn's own error path threw before deciding, which is a failure.
+      finishTurn(ctx, {
         conv,
         model,
-        activeFile,
-        ctrl,
-        postC,
-        apiKey: undefined,
         checkpoint,
-        withQuestionWait: async <T>(wait: () => Promise<T>): Promise<T> =>
-          withSuspendedQuestionWait(
-            ctx.lifecycle,
-            convId,
-            ctrl.signal,
-            wait,
-            async () => {
-              await turnLease?.release();
-              turnLease = undefined;
-            },
-            async () => {
-              const messages = resumeWaitMessages(convId, model.name, postC);
-              const acquireForTurn = ctx.pool.acquireForTurn;
-              if (!acquireForTurn) {
-                throw new Error('Backend pool cannot safely reacquire the turn model.');
-              }
-              turnLease = await retryResumeAcquire(
-                ctrl.signal,
-                async () => {
-                  const lease = await acquireForTurn(model.name, { signal: ctrl.signal });
-                  if (ctrl.signal.aborted) {
-                    await lease.release();
-                    throw new Error('Model reacquisition cancelled.');
-                  }
-                  return lease;
-                },
-                isLocalCapacityRefusal,
-                messages.waiting,
-                messages.ready,
-                (lease) => lease.release(),
-              );
-              if (ctrl.signal.aborted) {
-                await turnLease.release();
-                turnLease = undefined;
-                throw new Error('Model reacquisition cancelled.');
-              }
-              backend = turnLease.backend;
-              ctx.lifecycle.setBackend(convId, backend);
-              ctx.events.onBackendReady?.(model.name);
-            },
-          ),
-        getApiKey: undefined,
-        nextSuggestion,
+        postC,
+        releaseBackend: true,
+        finalText,
+        outcome: outcome?.kind ?? 'failed',
       });
-      const incompleteReason = ctx.lifecycle.incompleteReason(convId);
-      outcome = ctrl.signal.aborted
-        ? abortedTurnOutcome(ctx.lifecycle.terminationKind(convId))
-        : {
-            kind: 'completed',
-            finalText: result.finalText,
-            finishReason: result.finishReason,
-            ...(incompleteReason ? { incompleteReason } : {}),
-          };
-      finalText = result.finalText;
-    } catch (err) {
-      outcome = ctrl.signal.aborted
-        ? abortedTurnOutcome(ctx.lifecycle.terminationKind(convId))
-        : {
-            kind: 'failed',
-            error: err instanceof Error ? err.message : String(err),
-            finalText: '',
-          };
-      const message = err instanceof Error ? err.message : String(err);
-      if (ctrl.signal.aborted) {
-        postC({ type: 'done', finishReason: 'cancelled' });
-      } else {
-        // `provider` is optional and unset for local llama entries, which is how
-        // this line read "[AgentLoop] undefined chat failed" in the 09-05 logs.
-        log.error(
-          `[AgentLoop] ${model.provider ?? 'local'} chat failed model=${model.name}: ${message}`,
-        );
-        ctx.events.onBackendError?.(message);
-        ctx.events.onTurnFailed?.(convId, message);
-        postC({ type: 'error', message });
-        outcome = { kind: 'failed', error: message, finalText: '' };
-      }
     } finally {
-      try {
-        // The turn's own error path threw before deciding, which is a failure.
-        finishTurn(ctx, {
-          conv,
-          model,
-          checkpoint,
-          postC,
-          releaseBackend: true,
-          finalText,
-          outcome: outcome?.kind ?? 'failed',
-        });
-      } finally {
-        await turnLease?.release();
-      }
+      await leaseRef.current?.release();
     }
-    if (!outcome) throw new Error('Turn ended before an outcome was recorded.');
-    return outcome;
-  } finally {
-    // Idempotent net for later exits; the explicit releases above free the slot before settle.
-    await turnLease?.release();
   }
+  if (!outcome) throw new Error('Turn ended before an outcome was recorded.');
+  return outcome;
 }
