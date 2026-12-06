@@ -51,6 +51,7 @@ async function handleBoardPost(
   const body = typeof fields['body'] === 'string' ? fields['body'] : '';
   if (!body) throw new AgentRouteHttpError(400, 'body is required');
   const target = typeof fields['to'] === 'string' ? fields['to'] : undefined;
+  const notifyOwner = deps.notifyOwner;
   const result = await postToAgentBoard(
     store,
     {
@@ -61,9 +62,7 @@ async function handleBoardPost(
       from,
     },
     {
-      ...(deps.notifyOwner
-        ? { notifyOwner: (text: string) => deps.notifyOwner!('agent-board', text) }
-        : {}),
+      ...(notifyOwner ? { notifyOwner: (text: string) => notifyOwner('agent-board', text) } : {}),
       wake: (chatId, text) =>
         deliverGuardedBoardWake(chatId, text, {
           isClosed: (id) => deps.chatClosed?.(id) === true,
@@ -168,7 +167,9 @@ export async function handleAgentBoardRoute(
     }
     const cwd = typeof fields['cwd'] === 'string' ? fields['cwd'] : '';
     if (!cwd) throw new AgentRouteHttpError(400, 'cwd is required');
-    const store = await deps.board!.forRoot(cwd);
+    const board = deps.board;
+    if (!board) throw new Error('the agent board store is unavailable');
+    const store = await board.forRoot(cwd);
     const from: BoardSender = {
       kind: 'cli_agent' as const,
       id: `${sender.kind}:${sender.sessionId}`,

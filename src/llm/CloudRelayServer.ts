@@ -31,10 +31,18 @@ export const CLOUD_RELAY_ROUTES = Object.freeze([
 
 /** The media routes are the only ones this server does not answer itself. */
 type MediaRoute = (typeof REMOTE_MEDIA_ROUTES)[number];
-const MEDIA_ROUTE_SET: ReadonlySet<string> = new Set<string>(REMOTE_MEDIA_ROUTES);
 
 function asMediaRoute(route: string): MediaRoute | undefined {
-  return MEDIA_ROUTE_SET.has(route) ? (route as MediaRoute) : undefined;
+  return REMOTE_MEDIA_ROUTES.find((known) => known === route);
+}
+
+/** The address an `/api/chat` route may forward to: the model's own endpoint,
+ *  and only when that route was asked for and the endpoint is loopback.
+ *  Returning the address is what lets the caller both refuse and forward without
+ *  re-deriving the route or asserting the config field. */
+function loopbackOllamaEndpoint(route: string, endpoint: string | undefined): string | undefined {
+  if (route !== 'POST /api/chat') return undefined;
+  return endpoint && isLoopbackEndpoint(endpoint) ? endpoint : undefined;
 }
 
 const log = getLogger();
@@ -181,7 +189,10 @@ class CloudRelayServer implements CloudRelayWiring {
         bytesIn,
       );
     }
-    if (isOllamaRoute && !isLoopbackEndpoint(model.endpoint ?? '')) {
+    // Past the 422 below the address is set, so `resolveTarget` can branch on it
+    // instead of re-deriving the route and asserting the config field.
+    const ollamaEndpoint = loopbackOllamaEndpoint(route, model.endpoint);
+    if (isOllamaRoute && ollamaEndpoint === undefined) {
       return this.sendLoggedError(
         res,
         route,
@@ -202,8 +213,8 @@ class CloudRelayServer implements CloudRelayWiring {
       route,
       upstreamPath: isOllamaRoute ? '/api/chat' : '/v1/chat/completions',
       resolveTarget: (targetModel) =>
-        isOllamaRoute
-          ? Promise.resolve({ baseUrl: normalizeOllamaEndpoint(targetModel.endpoint!), apiKey: '' })
+        ollamaEndpoint !== undefined
+          ? Promise.resolve({ baseUrl: normalizeOllamaEndpoint(ollamaEndpoint), apiKey: '' })
           : resolveCloudRequestTarget(
               targetModel,
               this.extensionContext.secrets,

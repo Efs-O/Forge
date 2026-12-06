@@ -9,104 +9,6 @@
       "count": 1
     }
   },
-  "src/backend/BackendPoolExternal.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "src/backend/ControlModelLifecycle.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "src/backend/ControlServer.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "src/backend/DirectBackend.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/backend/EmbeddingBackend.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "src/backend/ExternalTurnHolds.ts": {
-    "max-depth": {
-      "count": 1
-    }
-  },
-  "src/backend/LlamaServerArgs.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "src/backend/TailnetListener.ts": {
-    "complexity": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/backend/agentBoardRoute.ts": {
-    "complexity": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/backend/agentChatReadRoute.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "src/backend/agentExchangeRoute.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "src/backend/agentForgeSendRoute.ts": {
-    "complexity": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/backend/agentInboundAdmission.ts": {
-    "complexity": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/backend/agentKnownRoutes.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "src/backend/agentRoutes.ts": {
-    "complexity": {
-      "count": 1
-    },
-    "max-depth": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/backend/controlStats.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "src/benchmark/orchestrator.ts": {
     "complexity": {
       "count": 1
@@ -141,30 +43,9 @@
       "count": 2
     }
   },
-  "src/config/ConfigResolver.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "src/config/ConfigWriter.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 1
-    },
-    "complexity": {
-      "count": 1
-    }
-  },
-  "src/config/configChecks.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "src/config/schema.ts": {
-    "complexity": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 2
     }
   },
   "src/config/trustSwitches.ts": {
@@ -234,46 +115,7 @@
       "count": 1
     }
   },
-  "src/llm/CloudRelayForward.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "src/llm/CloudRelayServer.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/llm/OllamaNativeClient.ts": {
-    "complexity": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/llm/OpenAIClient.ts": {
-    "complexity": {
-      "count": 1
-    },
-    "max-depth": {
-      "count": 3
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "src/llm/RequestNormalizer.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "src/llm/SamplingMerge.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "src/llm/codingTips.ts": {
     "complexity": {
       "count": 1
     }
@@ -281,11 +123,6 @@
   "src/llm/localLlamaFetch.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 2
-    }
-  },
-  "src/llm/toolTips.ts": {
-    "complexity": {
-      "count": 1
     }
   },
   "src/media/mediaGpuLease.ts": {
@@ -308,159 +145,6 @@
   },
   "src/monitor/monitorPollers.ts": {
     "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/remote/RemoteAgentProgress.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "src/remote/RemoteApprovalBridge.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "src/remote/RemoteController.ts": {
-    "complexity": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/remote/RemoteJobCommands.ts": {
-    "complexity": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/remote/RemoteLiveBubble.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "src/remote/RemoteOutboxDelivery.ts": {
-    "max-depth": {
-      "count": 1
-    }
-  },
-  "src/remote/RemoteQueueDrain.ts": {
-    "complexity": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/remote/RemoteSessionCommands.ts": {
-    "complexity": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/remote/RemoteSessionRecovery.ts": {
-    "max-depth": {
-      "count": 2
-    }
-  },
-  "src/remote/RemoteTransportManager.ts": {
-    "complexity": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/remote/TelegramAcknowledgement.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "src/remote/TelegramContactCommands.ts": {
-    "complexity": {
-      "count": 2
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/remote/TelegramContactService.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "src/remote/TelegramInboundMapping.ts": {
-    "complexity": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/remote/TelegramPolling.ts": {
-    "complexity": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/remote/remoteAuthGate.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "src/remote/remoteHostProgress.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "src/remote/remoteModelCommands.ts": {
-    "complexity": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/remote/remoteSessionAdmission.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "src/remote/remoteSettingsCommands.ts": {
-    "complexity": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/remote/remoteStatusReport.ts": {
-    "complexity": {
-      "count": 2
-    }
-  },
-  "src/remote/remoteWorkspaceCommand.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "src/remote/telegramCallbackMapping.ts": {
-    "complexity": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/remote/telegramSendQueue.ts": {
-    "complexity": {
       "count": 1
     }
   },

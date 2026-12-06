@@ -100,6 +100,7 @@ async function handleRawTailnetRequest(
   startedAt: number,
   bytesIn: number,
   options: TailnetListenerOptions,
+  onRawRequest: NonNullable<TailnetListenerOptions['onRawRequest']>,
 ): Promise<void> {
   const method = req.method ?? 'GET';
   // A streamed route is a model request, and a model request is GET or POST.
@@ -123,7 +124,7 @@ async function handleRawTailnetRequest(
     req.resume();
     return sendJson(res, 413, { error: `body must be at most ${cap} bytes` });
   }
-  await options.onRawRequest!(req, res, route);
+  await onRawRequest(req, res, route);
 }
 
 function rejectDisallowedTailnetHeaders(
@@ -202,7 +203,15 @@ async function handleTailnetRequest(
         options.onRejected?.(route, 404, startedAt, bytesIn);
         return sendJson(res, 404, { error: `no route for ${route}` });
       }
-      return await handleRawTailnetRequest(req, res, route, startedAt, bytesIn, options);
+      return await handleRawTailnetRequest(
+        req,
+        res,
+        route,
+        startedAt,
+        bytesIn,
+        options,
+        options.onRawRequest,
+      );
     }
     if (method === 'GET') return await options.onRequest(req, res, route, {});
     const body = await readTailnetJsonBody(req, res, route, startedAt, bytesIn, options);

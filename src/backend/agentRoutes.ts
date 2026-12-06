@@ -35,6 +35,15 @@ import { noticesForSender, sendJsonWithWaitingVerdicts } from './agentWaitingVer
 
 const log = getLogger();
 
+/** A route reaches its handler here only because `isKnownAgentRoute` proved its
+ *  dependency is wired (`agentKnownRoutes.ts` gates each route on exactly that).
+ *  Reading the dep through this turns that proof into a value the compiler sees,
+ *  and names the wiring fault if the gate and the handler ever disagree. */
+function wiredDep<T>(dep: T | undefined, name: string): T {
+  if (dep === undefined) throw new Error(`${name} is not wired`);
+  return dep;
+}
+
 export class AgentRoutes {
   readonly token: string;
   readonly windowId: string;
@@ -139,7 +148,9 @@ export class AgentRoutes {
       }
       delete fields['kind'];
       delete fields['sessionId'];
-      const result = await bridgeSurface()!.local(`${expected} ${route}`, fields, sender);
+      const surface = bridgeSurface();
+      if (!surface) throw new HttpError(403, 'Local agent bridge is unavailable.');
+      const result = await surface.local(`${expected} ${route}`, fields, sender);
       return sendJson(res, route === '/agent/peer/send' ? 202 : 200, result);
     } catch (error) {
       const status =
@@ -240,7 +251,11 @@ export class AgentRoutes {
     }
     const { from, declaredSender } = await this.validatePostSender(fields, route);
     if (route === '/agent/notify') {
-      const result = await handleAgentNotifyRoute(from, fields, this.deps.notifyOwner!);
+      const result = await handleAgentNotifyRoute(
+        from,
+        fields,
+        wiredDep(this.deps.notifyOwner, 'notifyOwner'),
+      );
       return sendText(res, result.status, result.text);
     }
     if (route === '/agent/cancel') return this.handleCancelRoute(res, from, fields);
@@ -296,7 +311,7 @@ export class AgentRoutes {
     const result = await handleAgentRemoteSessionRoute(
       fields,
       route === '/agent/remote-ask' ? 'ask' : 'notify',
-      { dispatch: this.deps.remoteSession! },
+      { dispatch: wiredDep(this.deps.remoteSession, 'remoteSession') },
     );
     return result.kind === 'asked'
       ? sendText(res, 200, result.questionId)
@@ -348,8 +363,9 @@ export class AgentRoutes {
     from: string,
     fields: Record<string, unknown>,
   ): Promise<void> {
+    const stopForge = wiredDep(this.deps.stopForge, 'stopForge');
     const options = parseAgentMessageOptions({ conversation_id: fields['conversation_id'] });
-    const result = await this.deps.stopForge!(from, options.conversationId);
+    const result = await stopForge(from, options.conversationId);
     return result.ok
       ? sendJson(res, 200, {
           stopped: true,
@@ -380,11 +396,8 @@ export class AgentRoutes {
     if (rawClaudeSessionId !== undefined && !isClaudeSessionId(rawClaudeSessionId)) {
       throw new HttpError(400, 'reopen_claude_session must be a Claude Code session id (a UUID)');
     }
-    const result = await this.deps.prepareReload!(
-      from,
-      options.conversationId,
-      rawForce === 'true',
-    );
+    const prepareReload = wiredDep(this.deps.prepareReload, 'prepareReload');
+    const result = await prepareReload(from, options.conversationId, rawForce === 'true');
     if (!result.ok) return sendText(res, result.status, result.error);
     if (rawClaudeSessionId !== undefined) {
       const remembered = await this.persistClaudeReopen(res, rawClaudeSessionId);
@@ -394,8 +407,11 @@ export class AgentRoutes {
       ? `Reloading the window for "${result.workspaceFolderName}". Claude session ${rawClaudeSessionId} reopens there after the reload; it stays idle until a message wakes it. Run who or status in a few seconds to see it back.`
       : `Reloading the window for "${result.workspaceFolderName}". ` +
         'Run who or status in a few seconds to see it back.';
+    // Read the dep before the response finishes: a wiring fault then answers
+    // 400 inside this request instead of throwing inside a `finish` listener.
+    const reloadWindow = wiredDep(this.deps.reloadWindow, 'reloadWindow');
     res.once('finish', () => {
-      void this.deps.reloadWindow!().catch((error: unknown) => {
+      void reloadWindow().catch((error: unknown) => {
         log.error(`[agentRoutes] window reload failed: ${String(error)}`);
       });
     });
