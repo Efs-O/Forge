@@ -171,7 +171,7 @@ describe('occurrence evidence', () => {
       conversation_id: 'conversation',
       heartbeat_at: 1000,
     });
-    stop(false);
+    await stop(false);
   });
 });
 

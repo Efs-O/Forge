@@ -811,7 +811,7 @@ describe('task_run heartbeat', () => {
       await vi.advanceTimersByTimeAsync(30_000);
       expect(s.state.task_run).toMatchObject({ started_at: 1_000, heartbeat_at: 2_000 });
     } finally {
-      stop();
+      await stop();
     }
   });
 
@@ -830,7 +830,7 @@ describe('task_run heartbeat', () => {
       expect(s.state.task_run).toBeNull();
       expect(s.patches.filter((p) => p['task_run'] !== null)).toEqual([]);
     } finally {
-      stop();
+      await stop();
     }
   });
 
@@ -846,7 +846,7 @@ describe('task_run heartbeat', () => {
     s.state.task_run = { started_at: 5_000, heartbeat_at: 5_000 };
     await vi.advanceTimersByTimeAsync(30_000);
     expect(s.state.task_run).toEqual({ started_at: 5_000, heartbeat_at: 5_000 });
-    stop();
+    await stop();
     await vi.advanceTimersByTimeAsync(0);
     expect(s.state.task_run).toEqual({ started_at: 5_000, heartbeat_at: 5_000 });
   });
@@ -863,12 +863,12 @@ describe('task_run heartbeat', () => {
     try {
       await vi.advanceTimersByTimeAsync(30_000);
       expect(s.state.task_run).not.toBeNull();
-      stop();
+      await stop();
       await vi.advanceTimersByTimeAsync(0);
       expect(s.patches[s.patches.length - 1]).toEqual({ task_run: null });
       expect(s.state.task_run).toBeNull();
     } finally {
-      stop();
+      await stop();
     }
   });
 
@@ -882,7 +882,7 @@ describe('task_run heartbeat', () => {
       () => 2_000,
     );
     await vi.advanceTimersByTimeAsync(30_000);
-    stop(false); // finish() threw: no run row was written, no notice was sent
+    await stop(false); // finish() threw: no run row was written, no notice was sent
     await vi.advanceTimersByTimeAsync(0);
     expect(s.state.task_run).not.toBeNull();
     // The beat is dead, so the marker ages and recovery can report the run.
