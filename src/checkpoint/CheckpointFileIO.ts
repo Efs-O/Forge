@@ -24,6 +24,27 @@ export function formatCheckpointBytes(bytes: number): string {
   return `${value.toFixed(value >= 10 ? 1 : 2)} ${unit}`;
 }
 
+/** Write one chunk in full. A write that answers zero bytes is a stalled handle,
+ *  not something to retry, so it stops the checkpoint instead of spinning. */
+async function writeChunkFully(
+  destination: fs.promises.FileHandle,
+  chunk: Buffer,
+  position: number,
+  destinationPath: string | undefined,
+): Promise<void> {
+  let written = 0;
+  while (written < chunk.length) {
+    const result = await destination.write(
+      chunk,
+      written,
+      chunk.length - written,
+      position + written,
+    );
+    if (result.bytesWritten === 0) throw new Error(`Checkpoint write stalled: ${destinationPath}`);
+    written += result.bytesWritten;
+  }
+}
+
 export async function readAndHashCheckpointFile(
   sourcePath: string,
   destinationPath: string | undefined,
@@ -53,18 +74,7 @@ export async function readAndHashCheckpointFile(
       const chunk = buffer.subarray(0, bytesRead);
       hash.update(chunk);
       if (destination) {
-        let written = 0;
-        while (written < bytesRead) {
-          const result = await destination.write(
-            chunk,
-            written,
-            bytesRead - written,
-            position + written,
-          );
-          if (result.bytesWritten === 0)
-            throw new Error(`Checkpoint write stalled: ${destinationPath}`);
-          written += result.bytesWritten;
-        }
+        await writeChunkFully(destination, chunk, position, destinationPath);
       }
       position += bytesRead;
     }

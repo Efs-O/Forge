@@ -9,11 +9,6 @@
       "count": 1
     }
   },
-  "src/checkpoint/CheckpointFileIO.ts": {
-    "max-depth": {
-      "count": 1
-    }
-  },
   "src/config/ConfigWriter.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 1
