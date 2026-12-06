@@ -34,11 +34,6 @@
       "count": 2
     }
   },
-  "src/media/remoteMediaCapabilities.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "src/skills/discover.ts": {
     "complexity": {
       "count": 1
