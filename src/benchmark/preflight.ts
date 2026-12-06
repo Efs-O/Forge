@@ -208,102 +208,21 @@ export async function preparePreflight(options: BenchmarkOptions): Promise<Prefl
   const runDir = path.resolve(options.outputRoot, runId);
   fs.mkdirSync(runDir, { recursive: true });
   const checks: Record<string, unknown> = {};
-  const git = await runProcess('git', ['--version'], { timeoutMs: 30_000 });
-  checks.git = { ok: commandSucceeded(git), output: git.stdout.trim() || git.stderr.trim() };
-  const docker = await runProcess('docker', ['--version'], { timeoutMs: 30_000 });
-  checks.docker = {
-    ok: commandSucceeded(docker),
-    output: docker.stdout.trim() || docker.stderr.trim(),
-  };
-  if (!commandSucceeded(git)) throw new Error('Git is required for isolated SWE workspaces.');
-  if (!commandSucceeded(docker))
-    throw new Error('Docker is required for the official SWE evaluator.');
-  let evaluatorExecutable: string;
-  try {
-    evaluatorExecutable = await resolveCliExecutable(options.evaluatorExecutable, 'claude');
-  } catch {
-    throw new Error(
-      `Official SWE-bench evaluator was not found at ${options.evaluatorExecutable}; install the official swebench package or pass --evaluator.`,
-    );
-  }
-  // The current official SWE-bench CLI exposes commands/help but not a
-  // --version option. Use its stable top-level help probe for availability.
-  const evaluator = await runCliCommand(evaluatorExecutable, ['--help']);
-  checks.evaluator = {
-    executable: evaluatorExecutable,
-    ok: commandSucceeded(evaluator),
-    output: evaluator.stdout.trim() || evaluator.stderr.trim(),
-  };
-  if (!commandSucceeded(evaluator))
-    throw new Error(
-      `Official SWE-bench evaluator was not found at ${evaluatorExecutable}; install the official swebench package or pass --evaluator.`,
-    );
-
-  let llamaModels: unknown = undefined;
-  let llamaProps: unknown = undefined;
+  await checkToolVersions(checks);
+  const evaluatorExecutable = await checkEvaluator(options, checks);
+  let llamaModels: unknown;
+  let llamaProps: unknown;
   let model = options.model ?? task.model ?? '';
   let effectiveBaseUrl = options.baseUrl;
   if (options.arms.some((arm) => arm.startsWith('qwen'))) {
-    try {
-      const facts = await inspectQwenEndpoint(options.baseUrl, model || undefined);
-      checks.llama_models = facts.modelsCheck;
-      checks.llama_props = facts.propsCheck;
-      llamaModels = facts.models;
-      llamaProps = facts.props;
-      model = facts.model;
-      effectiveBaseUrl = facts.baseUrl;
-    } catch (error) {
-      const control = await inspectQwenControlServer(options.forgeConfigPath);
-      checks.llama_control = control;
-      if (!control.health.ok || !control.models.ok)
-        throw new Error(
-          `llama-server is unavailable at ${options.baseUrl}, and Forge control server preflight failed: ${String(error)}`,
-        );
-      checks.llama_server_deferred = { reason: 'runner will load Forge and minimal phases' };
-    }
+    const served = await checkQwenEndpoint(options, model, checks);
+    llamaModels = served.llamaModels;
+    llamaProps = served.llamaProps;
+    model = served.model;
+    effectiveBaseUrl = served.baseUrl;
   }
-
-  const cliExecutables: Partial<Record<'claude' | 'codex', string>> = {};
-  for (const cli of ['claude', 'codex'] as const) {
-    if (!options.arms.includes(cli === 'claude' ? 'claude-code' : 'codex')) continue;
-    const configured = cliFromConfig(options.forgeConfigPath, cli) ?? cli;
-    const executable = await resolveCliExecutable(configured, cli);
-    const check = await executableCheck(executable, cli);
-    checks[cli] = check;
-    if (!check.ok)
-      throw new Error(`${cli} preflight failed: ${check.error ?? 'not authenticated'}`);
-    cliExecutables[cli] = executable;
-  }
-
-  const workspaces: Partial<Record<BenchmarkArm, string>> = {};
-  for (const arm of options.arms) {
-    const armDir = path.join(runDir, arm);
-    const workspace = path.join(armDir, 'workspace');
-    fs.mkdirSync(armDir, { recursive: true });
-    const prepared = await bootstrapWorkspace(record, workspace);
-    workspaces[arm] = workspace;
-    fs.writeFileSync(
-      path.join(armDir, 'manifest.json'),
-      JSON.stringify(
-        {
-          version: 1,
-          arm,
-          task: publicTaskRecord(record),
-          dataset: task.dataset,
-          split: task.split,
-          revision: task.revision,
-          timeout_minutes: task.timeout_minutes,
-          base_url: options.baseUrl,
-          model: model || undefined,
-          tool_allowlist: BENCHMARK_TOOL_NAMES,
-          prepared_head: prepared.head,
-        },
-        null,
-        2,
-      ),
-      'utf8',
-    );
-  }
+  const cliExecutables = await checkCliArms(options, checks);
+  const workspaces = await bootstrapArmWorkspaces(options, task, record, runDir, model);
   const preflight = {
     version: 1,
     dry_run: options.dryRun,
@@ -331,5 +250,165 @@ export async function preparePreflight(options: BenchmarkOptions): Promise<Prefl
     evaluatorExecutable,
     workspaces,
     checks,
+  };
+}
+
+/** Git and Docker: the two programs every run needs before it bootstraps a
+ *  workspace or starts a container. Both are recorded whether or not they
+ *  answer, because the run directory is what a reader scores afterwards. */
+async function checkToolVersions(checks: Record<string, unknown>): Promise<void> {
+  const git = await runProcess('git', ['--version'], { timeoutMs: 30_000 });
+  checks.git = { ok: commandSucceeded(git), output: git.stdout.trim() || git.stderr.trim() };
+  const docker = await runProcess('docker', ['--version'], { timeoutMs: 30_000 });
+  checks.docker = {
+    ok: commandSucceeded(docker),
+    output: docker.stdout.trim() || docker.stderr.trim(),
+  };
+  if (!commandSucceeded(git)) throw new Error('Git is required for isolated SWE workspaces.');
+  if (!commandSucceeded(docker))
+    throw new Error('Docker is required for the official SWE evaluator.');
+}
+
+/** The official SWE-bench evaluator, resolved and probed, and the executable the
+ *  runner will call. The current official CLI exposes commands/help but not a
+ *  --version option, so its stable top-level help probe is what says whether it
+ *  is there at all. */
+async function checkEvaluator(
+  options: BenchmarkOptions,
+  checks: Record<string, unknown>,
+): Promise<string> {
+  let evaluatorExecutable: string;
+  try {
+    evaluatorExecutable = await resolveCliExecutable(options.evaluatorExecutable, 'claude');
+  } catch {
+    throw new Error(
+      `Official SWE-bench evaluator was not found at ${options.evaluatorExecutable}; install the official swebench package or pass --evaluator.`,
+    );
+  }
+  const evaluator = await runCliCommand(evaluatorExecutable, ['--help']);
+  checks.evaluator = {
+    executable: evaluatorExecutable,
+    ok: commandSucceeded(evaluator),
+    output: evaluator.stdout.trim() || evaluator.stderr.trim(),
+  };
+  if (!commandSucceeded(evaluator))
+    throw new Error(
+      `Official SWE-bench evaluator was not found at ${evaluatorExecutable}; install the official swebench package or pass --evaluator.`,
+    );
+  return evaluatorExecutable;
+}
+
+/** What the qwen arms will be served: the endpoint's own answer when llama-server
+ *  is already up, or a deferral when only the Forge control server is reachable
+ *  and the runner can load the model itself in its own phases. */
+async function checkQwenEndpoint(
+  options: BenchmarkOptions,
+  model: string,
+  checks: Record<string, unknown>,
+): Promise<{
+  llamaModels: unknown;
+  llamaProps: unknown;
+  model: string;
+  baseUrl: string;
+}> {
+  try {
+    const facts = await inspectQwenEndpoint(options.baseUrl, model || undefined);
+    checks.llama_models = facts.modelsCheck;
+    checks.llama_props = facts.propsCheck;
+    return {
+      llamaModels: facts.models,
+      llamaProps: facts.props,
+      model: facts.model,
+      baseUrl: facts.baseUrl,
+    };
+  } catch (error) {
+    const control = await inspectQwenControlServer(options.forgeConfigPath);
+    checks.llama_control = control;
+    if (!control.health.ok || !control.models.ok)
+      throw new Error(
+        `llama-server is unavailable at ${options.baseUrl}, and Forge control server preflight failed: ${String(error)}`,
+      );
+    checks.llama_server_deferred = { reason: 'runner will load Forge and minimal phases' };
+    return { llamaModels: undefined, llamaProps: undefined, model, baseUrl: options.baseUrl };
+  }
+}
+
+/** The CLI arms' executables, each checked for authentication before the run is
+ *  allowed to depend on it. */
+async function checkCliArms(
+  options: BenchmarkOptions,
+  checks: Record<string, unknown>,
+): Promise<Partial<Record<'claude' | 'codex', string>>> {
+  const cliExecutables: Partial<Record<'claude' | 'codex', string>> = {};
+  for (const cli of ['claude', 'codex'] as const) {
+    if (!options.arms.includes(cli === 'claude' ? 'claude-code' : 'codex')) continue;
+    const configured = cliFromConfig(options.forgeConfigPath, cli) ?? cli;
+    const executable = await resolveCliExecutable(configured, cli);
+    const check = await executableCheck(executable, cli);
+    checks[cli] = check;
+    if (!check.ok)
+      throw new Error(`${cli} preflight failed: ${check.error ?? 'not authenticated'}`);
+    cliExecutables[cli] = executable;
+  }
+  return cliExecutables;
+}
+
+/** One isolated workspace per arm, bootstrapped from the fetched task record. */
+async function bootstrapArmWorkspaces(
+  options: BenchmarkOptions,
+  task: BenchmarkTask,
+  record: SweTaskRecord,
+  runDir: string,
+  model: string,
+): Promise<Partial<Record<BenchmarkArm, string>>> {
+  const workspaces: Partial<Record<BenchmarkArm, string>> = {};
+  for (const arm of options.arms) {
+    const armDir = path.join(runDir, arm);
+    const workspace = path.join(armDir, 'workspace');
+    fs.mkdirSync(armDir, { recursive: true });
+    const prepared = await bootstrapWorkspace(record, workspace);
+    workspaces[arm] = workspace;
+    fs.writeFileSync(
+      path.join(armDir, 'manifest.json'),
+      JSON.stringify(
+        armManifest({
+          arm,
+          task,
+          record,
+          baseUrl: options.baseUrl,
+          model,
+          head: prepared.head,
+        }),
+        null,
+        2,
+      ),
+      'utf8',
+    );
+  }
+  return workspaces;
+}
+
+/** What this arm was given: the task it solves, the endpoint and model it was
+ *  pointed at, and the commit its workspace was prepared on. */
+function armManifest(input: {
+  arm: BenchmarkArm;
+  task: BenchmarkTask;
+  record: SweTaskRecord;
+  baseUrl: string;
+  model: string;
+  head: string;
+}): Record<string, unknown> {
+  return {
+    version: 1,
+    arm: input.arm,
+    task: publicTaskRecord(input.record),
+    dataset: input.task.dataset,
+    split: input.task.split,
+    revision: input.task.revision,
+    timeout_minutes: input.task.timeout_minutes,
+    base_url: input.baseUrl,
+    model: input.model || undefined,
+    tool_allowlist: BENCHMARK_TOOL_NAMES,
+    prepared_head: input.head,
   };
 }

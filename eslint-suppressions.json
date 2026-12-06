@@ -9,14 +9,6 @@
       "count": 1
     }
   },
-  "src/benchmark/preflight.ts": {
-    "complexity": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "src/checkpoint/CheckpointFileIO.ts": {
     "max-depth": {
       "count": 1
