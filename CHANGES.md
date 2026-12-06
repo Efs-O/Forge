@@ -1,5 +1,13 @@
 # Forge — Recent Changes
 
+## 0.17.253
+
+**Fixed.** The deferred server-stop watcher now ignores lease files with
+invalid or non-positive PIDs instead of treating them as live windows.
+First-run trust switches now use typed per-key setters instead of untyped
+casts, lowering accepted lint exceptions from 18 to 16 without hydrating
+default policy keys onto configs.
+
 ## 0.17.252
 
 **Fixed.** Pressing Stop while Forge compacts a long conversation now ends

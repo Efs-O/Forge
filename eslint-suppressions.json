@@ -4,11 +4,6 @@
       "count": 1
     }
   },
-  "src/config/trustSwitches.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 2
-    }
-  },
   "src/documents/pdfRenderer.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 2

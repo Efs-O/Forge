@@ -24,7 +24,10 @@ setTimeout(() => {
   try { names = fs.readdirSync(leaseDir).filter((n) => n.endsWith('.json')); } catch {}
   const live = names.some((name) => {
     try {
-      process.kill(JSON.parse(fs.readFileSync(path.join(leaseDir, name), 'utf8')).pid, 0);
+      const parsed = JSON.parse(fs.readFileSync(path.join(leaseDir, name), 'utf8'));
+      const pid = parsed && typeof parsed === 'object' ? parsed.pid : undefined;
+      if (typeof pid !== 'number' || !Number.isInteger(pid) || pid <= 0) return false;
+      process.kill(pid, 0);
       return true;
     } catch (error) {
       return error && error.code === 'EPERM';

@@ -2,10 +2,13 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { parse as parseYaml } from 'yaml';
 import { writeConfigSafely } from '../../src/config/ConfigWriter';
 import { setNestedField, setTopLevel, updateConfigFile } from '../../src/config/ConfigWriter';
 import { loadConfig } from '../../src/config/ConfigLoader';
 import { testConfig } from '../support/configFixture';
+import { makeOllamaStarterConfig } from '../../src/config/StarterConfig';
+import { applyTrustPicks } from '../../src/config/trustSwitches';
 
 vi.mock('fs', async (importOriginal) => ({
   ...(await importOriginal<typeof import('fs')>()),
@@ -195,6 +198,23 @@ describe('writeConfigSafely against a policy.yaml it was not told about (BL-048,
     const after = fs.readFileSync(policyPath, 'utf8');
     expect(after).toContain('workspace: N:/other project');
     expect(after).toContain('search: false');
+  });
+
+  it('keeps the owner agent_links through the first-run wizard chain (BL-048)', () => {
+    fs.writeFileSync(
+      policyPath,
+      ['agent_links:', '  telegram:', '    workspace: N:/owner project', ''].join('\n'),
+    );
+    fs.writeFileSync(configPath, CONFIG_WITH_MODEL);
+    // A starter config that omits `agent_links`, then trust picks, then write:
+    // `applyTrustPicks` must not re-hydrate schema defaults onto the object.
+    const starter = makeOllamaStarterConfig('http://127.0.0.1:11434', ['m']);
+    Reflect.deleteProperty(starter, 'agent_links');
+    const picked = applyTrustPicks(starter, ['agentBus', 'delegate', 'fsDelete']);
+    writeConfigSafely(configPath, picked, { policyPath });
+    expect(parseYaml(fs.readFileSync(policyPath, 'utf8'))).toMatchObject({
+      agent_links: { telegram: { workspace: 'N:/owner project' } },
+    });
   });
 
   it('keeps x_shared and the aliases that still reference it (BL-049)', () => {

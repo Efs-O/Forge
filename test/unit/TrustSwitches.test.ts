@@ -296,6 +296,15 @@ describe('applyTrustPicks', () => {
     expect(config).toEqual(before);
   });
 
+  it('adds no top-level key except the switch roots, never agent_links or llama_server', () => {
+    const starter = llamaCppStarter();
+    const allIds = TRUST_SWITCHES.map((switch_) => switch_.id);
+    const result = applyTrustPicks(applyTrustDeclines(starter, allIds, []), allIds);
+    const switchRoots = ['agent_bus', 'permissions', 'jobs'];
+    const added = Object.keys(result).filter((key) => !Object.keys(starter).includes(key));
+    expect(added.filter((key) => !switchRoots.includes(key))).toEqual([]);
+  });
+
   it('refuses an id the table does not hold, instead of dropping the pick', () => {
     expect(() => applyTrustPicks(llamaCppStarter(), ['nope'])).toThrow(
       'unknown trust switch: nope',

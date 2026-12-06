@@ -4,7 +4,20 @@
  * switches target user files; the fallback wizard reuses these questions.
  */
 import type { ForgeConfig } from './types';
-import { isJsonObject } from '../util/jsonInput';
+import { AgentBusConfigSchema } from './agentBusSchema';
+import { JobsConfigSchema } from './jobsSchema';
+import { PermissionsSchema } from './permissionsSchema';
+
+/** Every config key a trust switch turns on. The setter table below is keyed by it. */
+type TrustConfigKey =
+  | 'agent_bus.enabled'
+  | 'permissions.agents.delegate'
+  | 'permissions.browser.enabled'
+  | 'permissions.desktop.enabled'
+  | 'jobs.enabled'
+  | 'jobs.allow_cli_agents'
+  | 'permissions.fs.delete'
+  | 'permissions.git.write';
 
 export type TrustSwitch = {
   id: string;
@@ -13,7 +26,7 @@ export type TrustSwitch = {
   description: string;
   /** The wizard pop-up shows one line: a short form when `description` is longer than 80 characters. */
   wizardDetail?: string;
-  configKeys: readonly string[];
+  configKeys: readonly TrustConfigKey[];
   /** True when the key ships `true` in every starter config, so
    *  `STARTER_OFF_KEYS` must not claim it is off. */
   defaultOn?: true;
@@ -172,20 +185,64 @@ export function wizardSwitchQuestions(found: {
   return questions;
 }
 
-/** Copy of `node` with `keys` set to `value`: every object on the path is
- *  copied, every object off it is shared with the input, and a missing
- *  intermediate becomes `{}`. The input is never touched. */
-function withKeyValue(
-  node: Record<string, unknown>,
-  keys: readonly string[],
-  value: boolean,
-): Record<string, unknown> {
-  const [first, ...rest] = keys;
-  if (first === undefined) return node;
-  if (rest.length === 0) return { ...node, [first]: value };
-  const child = node[first];
-  return { ...node, [first]: withKeyValue(isJsonObject(child) ? child : {}, rest, value) };
-}
+/**
+ * Each setter returns a copy of `config` with one key changed. The block that
+ * holds the key is parsed by its own schema, which types it complete: `ForgeConfig`
+ * types `agent_bus`, `jobs` and `permissions` as possibly absent, so a plain
+ * spread cannot. Parsing a block touches no other top-level key, and never
+ * hydrates `agent_links` or `llama_server`. Every other key is shared with the input.
+ */
+type TrustKeySetter = (config: ForgeConfig, value: boolean) => ForgeConfig;
+
+const TRUST_KEY_SETTERS: Record<TrustConfigKey, TrustKeySetter> = {
+  'agent_bus.enabled': (config, value) => ({
+    ...config,
+    agent_bus: AgentBusConfigSchema.parse({ ...config.agent_bus, enabled: value }),
+  }),
+  'permissions.agents.delegate': (config, value) => ({
+    ...config,
+    permissions: PermissionsSchema.parse({
+      ...config.permissions,
+      agents: { ...config.permissions?.agents, delegate: value },
+    }),
+  }),
+  'permissions.browser.enabled': (config, value) => ({
+    ...config,
+    permissions: PermissionsSchema.parse({
+      ...config.permissions,
+      browser: { ...config.permissions?.browser, enabled: value },
+    }),
+  }),
+  'permissions.desktop.enabled': (config, value) => ({
+    ...config,
+    permissions: PermissionsSchema.parse({
+      ...config.permissions,
+      desktop: { ...config.permissions?.desktop, enabled: value },
+    }),
+  }),
+  'jobs.enabled': (config, value) => ({
+    ...config,
+    jobs: JobsConfigSchema.parse({ ...config.jobs, enabled: value }),
+  }),
+  'jobs.allow_cli_agents': (config, value) => ({
+    ...config,
+    jobs: JobsConfigSchema.parse({ ...config.jobs, allow_cli_agents: value }),
+  }),
+  'permissions.fs.delete': (config, value) => ({
+    ...config,
+    permissions: PermissionsSchema.parse({
+      ...config.permissions,
+      fs: { ...config.permissions?.fs, delete: value },
+    }),
+  }),
+  'permissions.git.write': (config, value) => ({
+    ...config,
+    permissions: PermissionsSchema.parse({
+      ...config.permissions,
+      git: { ...config.permissions?.git, write: value },
+    }),
+  }),
+};
 
 /**
  * Turn on every config key of the picked switches; nothing else changes. The
@@ -195,15 +252,13 @@ function withKeyValue(
  * user asked for and never got.
  */
 export function applyTrustPicks(config: ForgeConfig, pickedIds: readonly string[]): ForgeConfig {
-  // A switch names its key as a dot-path string, so the copy is walked as an
-  // untyped record and asserted back to `ForgeConfig` on the way out.
-  let next = { ...config } as Record<string, unknown>;
+  let next = config;
   for (const id of pickedIds) {
     const switch_ = TRUST_SWITCHES.find((entry) => entry.id === id);
     if (!switch_) throw new Error(`unknown trust switch: ${id}`);
-    for (const key of switch_.configKeys) next = withKeyValue(next, key.split('.'), true);
+    for (const key of switch_.configKeys) next = TRUST_KEY_SETTERS[key](next, true);
   }
-  return next as ForgeConfig;
+  return next;
 }
 
 /** Record explicit declines only for offered switches that default on; other switches remain unset. */
@@ -212,14 +267,13 @@ export function applyTrustDeclines(
   offeredIds: readonly string[],
   pickedIds: readonly string[],
 ): ForgeConfig {
-  // Same dot-path walk as `applyTrustPicks`: untyped in, asserted out.
-  let next = { ...config } as Record<string, unknown>;
+  let next = config;
   const picked = new Set(pickedIds);
   for (const id of offeredIds) {
     if (picked.has(id)) continue;
     const switch_ = TRUST_SWITCHES.find((entry) => entry.id === id);
     if (!switch_ || switch_.defaultOn !== true) continue;
-    for (const key of switch_.configKeys) next = withKeyValue(next, key.split('.'), false);
+    for (const key of switch_.configKeys) next = TRUST_KEY_SETTERS[key](next, false);
   }
-  return next as ForgeConfig;
+  return next;
 }

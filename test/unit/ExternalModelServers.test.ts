@@ -1185,12 +1185,17 @@ describe('ExternalModelServers', () => {
 
 describe('deferred stop watcher', () => {
   // Runs the real watcher script; the "stop command" is node writing a marker.
-  async function runWatcher(leasePid: number | undefined): Promise<boolean> {
+  // `leaseJson` is the raw content of a.json, or undefined for no lease file.
+  // `expectStop` says whether the detached stop process should write its marker.
+  async function runWatcher(
+    leaseJson: string | undefined,
+    expectStop: boolean = leaseJson === undefined,
+  ): Promise<boolean> {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-stop-'));
     const leaseDir = path.join(dir, 'leases');
     fs.mkdirSync(leaseDir);
-    if (leasePid !== undefined) {
-      fs.writeFileSync(path.join(leaseDir, 'a.json'), JSON.stringify({ pid: leasePid }));
+    if (leaseJson !== undefined) {
+      fs.writeFileSync(path.join(leaseDir, 'a.json'), leaseJson);
     }
     const marker = path.join(dir, 'stopped');
     const stop = [
@@ -1204,7 +1209,7 @@ describe('deferred stop watcher', () => {
       child.once('error', reject);
       child.once('exit', () => resolve());
     });
-    if (leasePid === undefined) {
+    if (expectStop) {
       // real process: the detached stop writes its marker when it runs, so wait
       // for the file with a stated deadline instead of counting 100 ms attempts
       // and returning a silent false.
@@ -1220,8 +1225,36 @@ describe('deferred stop watcher', () => {
   }, 15_000);
 
   it('leaves the server running when a live window re-took a lease (reload)', async () => {
-    expect(await runWatcher(process.pid)).toBe(false);
+    expect(await runWatcher(JSON.stringify({ pid: process.pid }), false)).toBe(false);
   }, 15_000);
+
+  // A lease pid that is not a positive integer is not a live window, even where
+  // process.kill(pid, 0) would accept it (pid 0 signals our own group).
+  it.each([
+    ['pid 0', JSON.stringify({ pid: 0 })],
+    ['pid -1', JSON.stringify({ pid: -1 })],
+    ['pid as a string', JSON.stringify({ pid: '123' })],
+  ])(
+    'does not treat a lease with %s as live',
+    async (_label, leaseJson) => {
+      expect(await runWatcher(leaseJson, true)).toBe(true);
+    },
+    15_000,
+  );
+
+  // Pins of existing behavior: these leases were already treated as not live
+  // before the pid guard, and must stay that way.
+  it.each([
+    ['missing pid', JSON.stringify({})],
+    ['pid 1.5', JSON.stringify({ pid: 1.5 })],
+    ['JSON null', 'null'],
+  ])(
+    'pins that a lease with %s is not live (existing behavior)',
+    async (_label, leaseJson) => {
+      expect(await runWatcher(leaseJson, true)).toBe(true);
+    },
+    15_000,
+  );
 });
 
 describe('BackendPool with a managed external server', () => {

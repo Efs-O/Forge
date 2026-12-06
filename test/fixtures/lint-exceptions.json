@@ -6,16 +6,6 @@
       "reason": "Object rebuilt from Zod-parsed config, typed as ForgeConfig."
     },
     {
-      "file": "src/config/trustSwitches.ts",
-      "snippet": "return next as ForgeConfig;",
-      "reason": "Object rebuilt from Zod-parsed config, typed as ForgeConfig."
-    },
-    {
-      "file": "src/config/trustSwitches.ts",
-      "snippet": "return next as ForgeConfig;",
-      "reason": "Object rebuilt from Zod-parsed config, typed as ForgeConfig."
-    },
-    {
       "file": "src/documents/pdfRenderer.ts",
       "snippet": "const dom = globalThis as unknown as {",
       "reason": "In-page globalThis DOM read; the extension tsconfig has no DOM lib."
