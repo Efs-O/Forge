@@ -291,6 +291,56 @@ export class TelegramContactService {
     return { kind: 'handled' };
   }
 
+  private async deliverBurstAnswer(
+    contact: RemoteContactRecord,
+    groupChatId: string,
+    burst: Burst,
+  ): Promise<void> {
+    await this.store.setDisposition(burst.messageIds, 'running');
+    const { prompt, systemPrompt } = buildContactPrompt({
+      displayName: contact.displayName,
+      history: this.store
+        .thread(contact.id, CONTACT_HISTORY_LIMIT + burst.messageIds.length)
+        .filter((message) => !burst.messageIds.includes(message.id)),
+      messages: burst.messages,
+      extraInstructions: this.instructions.load(),
+    });
+    const answer = (
+      await this.host.runContactPrompt?.(prompt, systemPrompt, { web: this.runtime.webEnabled })
+    )?.trim();
+    if (!answer || answer.length > MAX_CONTACT_TEXT || containsSensitiveContactOutput(answer)) {
+      throw new Error('contact answer failed the privacy guard');
+    }
+    if (!this.hasBoundGroup(contact.id, groupChatId)) {
+      await this.settle(burst.messageIds, 'failed');
+      return;
+    }
+    await this.channel.send(groupChatId, answer, { signal: this.abort.signal });
+    await this.store.appendThread({
+      id: randomUUID(),
+      contactId: contact.id,
+      role: 'assistant',
+      text: answer,
+      createdAt: Date.now(),
+    });
+    await this.settle(burst.messageIds, 'answered');
+    await this.audit
+      ?.record(this.syntheticEvent(contact), 'contact_answer_sent')
+      .catch((error: unknown) => {
+        logLostAuditRecord('contact_answer_sent', error);
+      });
+  }
+
+  private hasBoundGroup(contactId: string, groupChatId: string): boolean {
+    const current = this.store.byId(contactId);
+    return Boolean(
+      current &&
+      current.status === 'active' &&
+      current.groupStatus === 'bound' &&
+      current.groupChatId === groupChatId,
+    );
+  }
+
   private async processBurst(contactId: string): Promise<void> {
     const burst = this.bursts.get(contactId);
     if (!burst) return;
@@ -316,54 +366,10 @@ export class TelegramContactService {
     }
     this.activeGenerations.add(contactId);
     try {
-      await this.store.setDisposition(burst.messageIds, 'running');
-      const { prompt, systemPrompt } = buildContactPrompt({
-        displayName: contact.displayName,
-        history: this.store
-          .thread(contactId, CONTACT_HISTORY_LIMIT + burst.messageIds.length)
-          .filter((message) => !burst.messageIds.includes(message.id)),
-        messages: burst.messages,
-        extraInstructions: this.instructions.load(),
-      });
-      const answer = (
-        await this.host.runContactPrompt?.(prompt, systemPrompt, { web: this.runtime.webEnabled })
-      )?.trim();
-      if (!answer || answer.length > MAX_CONTACT_TEXT || containsSensitiveContactOutput(answer)) {
-        throw new Error('contact answer failed the privacy guard');
-      }
-      const current = this.store.byId(contact.id);
-      if (
-        !current ||
-        current.status !== 'active' ||
-        current.groupStatus !== 'bound' ||
-        current.groupChatId !== groupChatId
-      ) {
-        await this.settle(burst.messageIds, 'failed');
-        return;
-      }
-      await this.channel.send(groupChatId, answer, { signal: this.abort.signal });
-      await this.store.appendThread({
-        id: randomUUID(),
-        contactId: contact.id,
-        role: 'assistant',
-        text: answer,
-        createdAt: Date.now(),
-      });
-      await this.settle(burst.messageIds, 'answered');
-      await this.audit
-        ?.record(this.syntheticEvent(contact), 'contact_answer_sent')
-        .catch((error: unknown) => {
-          logLostAuditRecord('contact_answer_sent', error);
-        });
+      await this.deliverBurstAnswer(contact, groupChatId, burst);
     } catch (error) {
       await this.settle(burst.messageIds, 'failed');
-      const current = this.store.byId(contact.id);
-      if (
-        !current ||
-        current.status !== 'active' ||
-        current.groupStatus !== 'bound' ||
-        current.groupChatId !== groupChatId
-      ) {
+      if (!this.hasBoundGroup(contact.id, groupChatId)) {
         return;
       }
       await this.audit

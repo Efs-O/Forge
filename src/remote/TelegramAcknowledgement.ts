@@ -37,6 +37,47 @@ export type SendQueuedReceipt = (
  */
 export const QUEUED_ACK_DELETE_SECONDS = 10;
 
+function buildDispositionText(
+  event: TelegramTextOrVoiceEvent,
+  disposition: RemoteInboundDisposition,
+): string | undefined {
+  if (disposition.kind === 'queued') {
+    // Only a text event can be queued, so the attachment check stays guarded
+    // even though the parameter now admits other kinds.
+    const hasAttachments = event.kind === 'text' && (event.attachments?.length ?? 0) > 0;
+    return hasAttachments
+      ? `Forge: got it — attachments wait for the turn to end. Send now ends it early. /drop ${disposition.position} to cancel.`
+      : `Forge: got it — Forge reads this after its current step. Send now stops the turn and runs it next. /drop ${disposition.position} to cancel.`;
+  }
+  if (disposition.kind === 'rejected') {
+    return disposition.reason.startsWith('Forge:')
+      ? disposition.reason
+      : `Forge: ${disposition.reason}`;
+  }
+  return undefined;
+}
+
+function armEphemeralAck(
+  event: TelegramTextOrVoiceEvent,
+  disposition: RemoteInboundDisposition,
+  messageIds: string[],
+  onEphemeral?: EphemeralMessageHandler,
+): void {
+  if (messageIds.length === 0 || !onEphemeral) return;
+  if (disposition.kind === 'queued') {
+    onEphemeral(event.chatId, messageIds, 'queued');
+    return;
+  }
+  if (
+    disposition.kind === 'rejected' &&
+    (disposition.ephemeral ||
+      (event.kind === 'text' &&
+        (event.callbackMessageId !== undefined || event.text.trim().startsWith('/'))))
+  ) {
+    onEphemeral(event.chatId, messageIds, 'transient');
+  }
+}
+
 /** Sends the private-chat explanation for an inbound disposition, if needed. */
 export async function acknowledgeTelegramDisposition(
   event: TelegramTextOrVoiceEvent,
@@ -48,19 +89,7 @@ export async function acknowledgeTelegramDisposition(
   sendQueuedReceipt?: SendQueuedReceipt,
 ): Promise<void> {
   if (event.chatType !== 'private') return;
-  let text: string | undefined;
-  if (disposition.kind === 'queued') {
-    // Only a text event can be queued, so the attachment check stays guarded
-    // even though the parameter now admits other kinds.
-    const hasAttachments = event.kind === 'text' && (event.attachments?.length ?? 0) > 0;
-    text = hasAttachments
-      ? `Forge: got it — attachments wait for the turn to end. Send now ends it early. /drop ${disposition.position} to cancel.`
-      : `Forge: got it — Forge reads this after its current step. Send now stops the turn and runs it next. /drop ${disposition.position} to cancel.`;
-  } else if (disposition.kind === 'rejected') {
-    text = disposition.reason.startsWith('Forge:')
-      ? disposition.reason
-      : `Forge: ${disposition.reason}`;
-  }
+  const text = buildDispositionText(event, disposition);
   if (!text) return;
   if (disposition.kind === 'queued' && sendQueuedReceipt) {
     try {
@@ -82,17 +111,7 @@ export async function acknowledgeTelegramDisposition(
     }
     return [];
   });
-  if (messageIds.length > 0) {
-    if (disposition.kind === 'queued') onEphemeral?.(event.chatId, messageIds, 'queued');
-    else if (
-      disposition.kind === 'rejected' &&
-      (disposition.ephemeral ||
-        (event.kind === 'text' &&
-          (event.callbackMessageId !== undefined || event.text.trim().startsWith('/'))))
-    ) {
-      onEphemeral?.(event.chatId, messageIds, 'transient');
-    }
-  }
+  armEphemeralAck(event, disposition, messageIds, onEphemeral);
 }
 
 export class TelegramAcknowledgement {

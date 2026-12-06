@@ -36,6 +36,109 @@ export interface TelegramPollingDependencies {
 
 export const TELEGRAM_CURSOR_KEY = 'telegram:update-offset';
 
+type TelegramUpdate = z.infer<typeof TelegramUpdateSchema>;
+
+interface UpdateRetryState {
+  retryingUpdateId: number | undefined;
+  retryAttempts: number;
+}
+
+async function acknowledgeUpdateOutcome(
+  update: TelegramUpdate,
+  event: ReturnType<typeof telegramUpdateToEvent>,
+  disposition: RemoteInboundDisposition,
+  dependencies: TelegramPollingDependencies,
+  signal: AbortSignal,
+): Promise<void> {
+  // A rejection for an unsupported media type is the whole point of that
+  // update, so it goes through the same acknowledgement path as a text or
+  // voice rejection and gets armed for transient deletion.
+  if (
+    event &&
+    (event.kind === 'text' || event.kind === 'voice' || event.kind === 'unsupported_media')
+  ) {
+    const acknowledgementStartedAt = Date.now();
+    await dependencies.acknowledge(event, disposition, signal);
+    const acknowledgementMs = Date.now() - acknowledgementStartedAt;
+    if (acknowledgementMs >= SLOW_ACKNOWLEDGEMENT_MS) {
+      log.info(
+        `[remote:telegram] acknowledgement for update ${update.update_id} took ${acknowledgementMs} ms`,
+      );
+    }
+  }
+  if (update.callback_query) {
+    const callbackAnswer =
+      disposition.kind === 'rejected'
+        ? disposition.reason.slice(0, 200)
+        : event === undefined || (event.kind === 'selection' && event.action === 'noop')
+          ? undefined
+          : 'Received';
+    await dependencies
+      .call(
+        'answerCallbackQuery',
+        {
+          callback_query_id: update.callback_query.id,
+          ...(callbackAnswer ? { text: callbackAnswer } : {}),
+        },
+        signal,
+      )
+      .catch((error: unknown) => {
+        // The update is already handled; this only tells Telegram's client
+        // to stop showing its "waiting" spinner, so it cannot change the
+        // answer, but a lost one is worth seeing.
+        log.warn(`[telegram] answerCallbackQuery failed: ${describeError(error)}`);
+      });
+  }
+}
+
+async function processSingleUpdate(
+  update: TelegramUpdate,
+  dependencies: TelegramPollingDependencies,
+  retryState: UpdateRetryState,
+  signal: AbortSignal,
+): Promise<'handled' | 'retry'> {
+  const updateLagMs =
+    update.message?.date === undefined
+      ? undefined
+      : Math.max(0, Date.now() - update.message.date * 1_000);
+  const event = telegramUpdateToEvent(update);
+  let disposition: RemoteInboundDisposition = event
+    ? { kind: 'retry', reason: 'remote event handler is unavailable' }
+    : { kind: 'handled' };
+  const handler = dependencies.getHandler();
+  if (event && handler) {
+    try {
+      disposition = await handler(event);
+    } catch (err) {
+      disposition = {
+        kind: 'retry',
+        reason: err instanceof Error ? err.message : String(err),
+      };
+    }
+  }
+  if (disposition.kind === 'retry') {
+    if (update.update_id === retryState.retryingUpdateId) retryState.retryAttempts += 1;
+    else {
+      retryState.retryingUpdateId = update.update_id;
+      retryState.retryAttempts = 1;
+    }
+    if (retryState.retryAttempts >= MAX_TELEGRAM_UPDATE_RETRIES) {
+      disposition = { kind: 'rejected', reason: disposition.reason };
+      retryState.retryingUpdateId = undefined;
+      retryState.retryAttempts = 0;
+    }
+  } else if (update.update_id === retryState.retryingUpdateId) {
+    retryState.retryingUpdateId = undefined;
+    retryState.retryAttempts = 0;
+  }
+  await acknowledgeUpdateOutcome(update, event, disposition, dependencies, signal);
+  logTelegramUpdate(update, disposition, updateLagMs);
+  if (disposition.kind === 'retry') return 'retry';
+  await dependencies.setCursor(TELEGRAM_CURSOR_KEY, String(update.update_id + 1));
+  if (disposition.kind === 'handled') await disposition.afterHandled?.();
+  return 'handled';
+}
+
 /** Polls Telegram while preserving disposition-before-cursor ordering. */
 export async function pollTelegramUpdates(
   signal: AbortSignal,
@@ -43,11 +146,10 @@ export async function pollTelegramUpdates(
 ): Promise<void> {
   let offset = Number(dependencies.getCursor(TELEGRAM_CURSOR_KEY) ?? '0');
   let consecutiveFailures = 0;
-  let retryingUpdateId: number | undefined;
-  let retryAttempts = 0;
+  const retryState: UpdateRetryState = { retryingUpdateId: undefined, retryAttempts: 0 };
   if (!Number.isSafeInteger(offset) || offset < 0) offset = 0;
   while (!signal.aborted) {
-    let updates: z.infer<typeof TelegramUpdateSchema>[];
+    let updates: TelegramUpdate[];
     try {
       const result = await dependencies.call(
         'getUpdates',
@@ -87,84 +189,9 @@ export async function pollTelegramUpdates(
       if (dependencies.albumCoordinator.hasPending) {
         await dependencies.albumCoordinator.flush(signal);
       }
-      const updateLagMs =
-        update.message?.date === undefined
-          ? undefined
-          : Math.max(0, Date.now() - update.message.date * 1_000);
-      const event = telegramUpdateToEvent(update);
-      let disposition: RemoteInboundDisposition = event
-        ? { kind: 'retry', reason: 'remote event handler is unavailable' }
-        : { kind: 'handled' };
-      const handler = dependencies.getHandler();
-      if (event && handler) {
-        try {
-          disposition = await handler(event);
-        } catch (err) {
-          disposition = {
-            kind: 'retry',
-            reason: err instanceof Error ? err.message : String(err),
-          };
-        }
-      }
-      if (disposition.kind === 'retry') {
-        if (update.update_id === retryingUpdateId) retryAttempts += 1;
-        else {
-          retryingUpdateId = update.update_id;
-          retryAttempts = 1;
-        }
-        if (retryAttempts >= MAX_TELEGRAM_UPDATE_RETRIES) {
-          disposition = { kind: 'rejected', reason: disposition.reason };
-          retryingUpdateId = undefined;
-          retryAttempts = 0;
-        }
-      } else if (update.update_id === retryingUpdateId) {
-        retryingUpdateId = undefined;
-        retryAttempts = 0;
-      }
-      // A rejection for an unsupported media type is the whole point of that
-      // update, so it goes through the same acknowledgement path as a text or
-      // voice rejection and gets armed for transient deletion.
-      if (
-        event &&
-        (event.kind === 'text' || event.kind === 'voice' || event.kind === 'unsupported_media')
-      ) {
-        const acknowledgementStartedAt = Date.now();
-        await dependencies.acknowledge(event, disposition, signal);
-        const acknowledgementMs = Date.now() - acknowledgementStartedAt;
-        if (acknowledgementMs >= SLOW_ACKNOWLEDGEMENT_MS) {
-          log.info(
-            `[remote:telegram] acknowledgement for update ${update.update_id} took ${acknowledgementMs} ms`,
-          );
-        }
-      }
-      if (update.callback_query) {
-        const callbackAnswer =
-          disposition.kind === 'rejected'
-            ? disposition.reason.slice(0, 200)
-            : event === undefined || (event.kind === 'selection' && event.action === 'noop')
-              ? undefined
-              : 'Received';
-        await dependencies
-          .call(
-            'answerCallbackQuery',
-            {
-              callback_query_id: update.callback_query.id,
-              ...(callbackAnswer ? { text: callbackAnswer } : {}),
-            },
-            signal,
-          )
-          .catch((error: unknown) => {
-            // The update is already handled; this only tells Telegram's client
-            // to stop showing its "waiting" spinner, so it cannot change the
-            // answer, but a lost one is worth seeing.
-            log.warn(`[telegram] answerCallbackQuery failed: ${describeError(error)}`);
-          });
-      }
-      logTelegramUpdate(update, disposition, updateLagMs);
-      if (disposition.kind === 'retry') break;
+      const outcome = await processSingleUpdate(update, dependencies, retryState, signal);
+      if (outcome === 'retry') break;
       offset = update.update_id + 1;
-      await dependencies.setCursor(TELEGRAM_CURSOR_KEY, String(offset));
-      if (disposition.kind === 'handled') await disposition.afterHandled?.();
     }
   }
 }

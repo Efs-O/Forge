@@ -73,6 +73,37 @@ export class TelegramChatQueue {
  * interval Telegram names and retrying in place keeps the message, and keeps it
  * in its lane.
  */
+async function postTelegramAttempt(
+  fetchImpl: Fetch,
+  token: string,
+  method: string,
+  body: Record<string, unknown>,
+  timeoutMs: number,
+  signal?: AbortSignal,
+): Promise<{
+  response: Response;
+  parsed: z.infer<typeof TelegramResponseSchema> | undefined;
+}> {
+  const deadline = AbortSignal.timeout(timeoutMs);
+  const callSignal = signal ? AbortSignal.any([signal, deadline]) : deadline;
+  try {
+    const response = await fetchImpl(`https://api.telegram.org/bot${token}/${method}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+      signal: callSignal,
+    });
+    return { response, parsed: safeParse(await readJson(response, callSignal)) };
+  } catch (err) {
+    if (deadline.aborted && !signal?.aborted) {
+      throw new Error(
+        `Telegram Bot API ${method} got no answer in ${timeoutMs / 1_000} s; the connection was likely lost.`,
+      );
+    }
+    throw err;
+  }
+}
+
 export async function postTelegram(
   fetchImpl: Fetch,
   token: string,
@@ -84,26 +115,14 @@ export async function postTelegram(
   const retries = options?.retryRateLimit === false ? 0 : MAX_RATE_LIMIT_RETRIES;
   const timeoutMs = options?.timeoutMs ?? callTimeoutMs(body);
   for (let attempt = 0; ; attempt += 1) {
-    const deadline = AbortSignal.timeout(timeoutMs);
-    const callSignal = signal ? AbortSignal.any([signal, deadline]) : deadline;
-    let response: Response;
-    let parsed: z.infer<typeof TelegramResponseSchema> | undefined;
-    try {
-      response = await fetchImpl(`https://api.telegram.org/bot${token}/${method}`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(body),
-        signal: callSignal,
-      });
-      parsed = safeParse(await readJson(response, callSignal));
-    } catch (err) {
-      if (deadline.aborted && !signal?.aborted) {
-        throw new Error(
-          `Telegram Bot API ${method} got no answer in ${timeoutMs / 1_000} s; the connection was likely lost.`,
-        );
-      }
-      throw err;
-    }
+    const { response, parsed } = await postTelegramAttempt(
+      fetchImpl,
+      token,
+      method,
+      body,
+      timeoutMs,
+      signal,
+    );
     if (response.status === RATE_LIMIT_STATUS) {
       const retryAfterMs = Math.min(
         Math.max(parsed?.parameters?.retry_after ?? 1, 1) * 1_000,

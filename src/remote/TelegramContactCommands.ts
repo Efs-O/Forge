@@ -65,6 +65,14 @@ export class TelegramContactCommands {
       return { kind: 'rejected', reason: 'contact draft is no longer pending' };
     }
     await this.finishCallback(event, 'Sending.');
+    return this.deliverClaimedDraft(event, draft, ownerId);
+  }
+
+  private async deliverClaimedDraft(
+    event: ContactActionEvent,
+    draft: NonNullable<ReturnType<RemoteContactStore['outboundById']>>,
+    ownerId: string,
+  ): Promise<RemoteInboundDisposition> {
     try {
       const contact = this.store.byId(draft.contactId);
       if (
@@ -118,132 +126,168 @@ export class TelegramContactCommands {
   ): Promise<RemoteInboundDisposition | undefined> {
     const text = event.text.trim();
     if (!/^\/(?:contacts?|send)(?:\s|$)/i.test(text)) return undefined;
-    if (/^\/contacts?\s+pending$/i.test(text)) {
-      const pending = await this.nameUnnamedRequests(this.store.pending());
-      await reply.send(
-        event.chatId,
-        pending.length === 0
-          ? 'Forge: no pending contact requests.'
-          : `Forge: pending contacts:\n${pending.map((item) => pendingRequestLine(item)).join('\n')}`,
-        { signal: this.signal },
-      );
-      return { kind: 'handled' };
-    }
-    if (/^\/contacts?\s+list$/i.test(text)) {
-      const contacts = this.store.contacts(true);
-      await reply.send(
-        event.chatId,
-        contacts.length === 0
-          ? 'Forge: no active contacts.'
-          : `Forge: active contacts:\n${contacts
-              .map((item) => `- ${item.displayName} (${item.id.slice(0, 8)}, ${item.groupStatus})`)
-              .join('\n')}`,
-        { signal: this.signal },
-      );
-      return { kind: 'handled' };
-    }
+    if (/^\/contacts?\s+pending$/i.test(text)) return this.handlePendingListCommand(event, reply);
+    if (/^\/contacts?\s+list$/i.test(text)) return this.handleActiveListCommand(event, reply);
     const approval = /^\/contact\s+approve\s+(\S+)\s+(.+)$/is.exec(text);
-    if (approval) {
-      const displayName = cleanContactDisplayName(approval[2]);
-      const pending = this.findByShortId(
-        approval[1],
-        this.store.pending().map((item) => item.id),
-      );
-      if (!displayName || displayName.length > 80 || pending.length !== 1) {
-        return this.sendOwnerUsage(
-          event,
-          reply,
-          'usage: /contact approve <pending-id> <display-name>',
-        );
-      }
-      const contact = await this.store.approve(pending[0], displayName);
-      await reply.send(
-        event.chatId,
-        contact
-          ? `Forge: contact approved as ${contact.displayName}; now link a private group with /contact link ${contact.displayName}.`
-          : 'Forge: contact request is no longer pending.',
-        { signal: this.signal },
-      );
-      const action = contact ? 'contact_approved' : 'contact_duplicate_rejected';
-      await this.audit?.record(event, action).catch((error: unknown) => {
-        logLostAuditRecord(action, error);
-      });
-      return { kind: 'handled' };
-    }
+    if (approval) return this.handleApproveCommand(event, reply, approval[1], approval[2]);
     const rejection = /^\/contact\s+reject\s+(\S+)$/i.exec(text);
-    if (rejection) {
-      // Resolved over every request row, not just the pending ones: an id the
-      // owner has already declined is answered as such, not read as a typo.
-      const matches = this.findByShortId(
-        rejection[1],
-        this.store.allPendingRequests().map((item) => item.id),
-      );
-      if (matches.length !== 1) {
-        return this.sendOwnerUsage(event, reply, 'usage: /contact reject <pending-id>');
-      }
-      const rejected = await this.store.reject(matches[0]);
-      await reply.send(
-        event.chatId,
-        rejected
-          ? `Forge: contact request ${matches[0].slice(0, 8)} rejected.`
-          : 'Forge: contact request is no longer pending.',
-        { signal: this.signal },
-      );
-      const action = rejected ? 'contact_rejected' : 'contact_duplicate_rejected';
-      await this.audit?.record(event, action).catch((error: unknown) => {
-        logLostAuditRecord(action, error);
-      });
-      return { kind: 'handled' };
-    }
+    if (rejection) return this.handleRejectCommand(event, reply, rejection[1]);
     const bind = /^\/contact\s+bind\s+(\S+)$/i.exec(text);
-    if (bind) {
-      const result = await this.store.confirmGroupLink(bind[1], event.senderId);
-      const action = `contact_group_bind_${result}`;
-      await this.audit?.record(event, action).catch((error: unknown) => {
-        logLostAuditRecord(action, error);
-      });
-      if (result !== 'confirmed')
-        return this.sendOwnerUsage(event, reply, this.groupLinkResult(result));
-      await reply.send(event.chatId, this.groupLinkResult(result), {
-        signal: this.signal,
-      });
-      return { kind: 'handled' };
-    }
+    if (bind) return this.handleBindCommand(event, reply, bind[1]);
     const disable = /^\/contact\s+disable\s+(.+)$/is.exec(text);
     if (disable) return this.changeGroupState(event, reply, disable[1].trim(), 'disable');
     const unbind = /^\/contact\s+unbind\s+(.+)$/is.exec(text);
     if (unbind) return this.changeGroupState(event, reply, unbind[1].trim(), 'unbind');
     const direct = /^\/send\s+([^:]+):\s*([\s\S]+)$/i.exec(text);
-    if (direct) {
-      const message = direct[2].trim();
-      if (!message || message.length > MAX_CONTACT_TEXT) {
-        return this.sendOwnerUsage(
-          event,
-          reply,
-          'usage: /send <name>: <message up to 12000 characters>',
-        );
-      }
-      const matches = this.resolveContacts(direct[1].trim());
-      if (matches.length !== 1) {
-        return this.sendOwnerUsage(
-          event,
-          reply,
-          matches.length > 1
-            ? 'Forge: multiple contacts match; use the short contact id.'
-            : 'Forge: contact not found.',
-        );
-      }
-      if (matches[0].groupStatus !== 'bound') {
-        return this.sendOwnerUsage(event, reply, 'Forge: link this contact to a group first.');
-      }
-      await this.createAndPreview(matches[0], event.senderId, message, event);
-      return { kind: 'handled' };
-    }
+    if (direct) return this.handleDirectSendCommand(event, reply, direct[1], direct[2]);
     return this.sendOwnerUsage(
       event,
       reply,
       'usage: /contacts pending|list, /contact approve|reject|bind|link|disable|unbind, or /send <name>: <message>',
     );
+  }
+
+  private async handlePendingListCommand(
+    event: ContactTextEvent,
+    reply: RemoteChannel,
+  ): Promise<RemoteInboundDisposition> {
+    const pending = await this.nameUnnamedRequests(this.store.pending());
+    await reply.send(
+      event.chatId,
+      pending.length === 0
+        ? 'Forge: no pending contact requests.'
+        : `Forge: pending contacts:\n${pending.map((item) => pendingRequestLine(item)).join('\n')}`,
+      { signal: this.signal },
+    );
+    return { kind: 'handled' };
+  }
+
+  private async handleActiveListCommand(
+    event: ContactTextEvent,
+    reply: RemoteChannel,
+  ): Promise<RemoteInboundDisposition> {
+    const contacts = this.store.contacts(true);
+    await reply.send(
+      event.chatId,
+      contacts.length === 0
+        ? 'Forge: no active contacts.'
+        : `Forge: active contacts:\n${contacts
+            .map((item) => `- ${item.displayName} (${item.id.slice(0, 8)}, ${item.groupStatus})`)
+            .join('\n')}`,
+      { signal: this.signal },
+    );
+    return { kind: 'handled' };
+  }
+
+  private async handleApproveCommand(
+    event: ContactTextEvent,
+    reply: RemoteChannel,
+    rawId: string,
+    rawName: string,
+  ): Promise<RemoteInboundDisposition> {
+    const displayName = cleanContactDisplayName(rawName);
+    const pending = this.findByShortId(
+      rawId,
+      this.store.pending().map((item) => item.id),
+    );
+    if (!displayName || displayName.length > 80 || pending.length !== 1) {
+      return this.sendOwnerUsage(
+        event,
+        reply,
+        'usage: /contact approve <pending-id> <display-name>',
+      );
+    }
+    const contact = await this.store.approve(pending[0], displayName);
+    await reply.send(
+      event.chatId,
+      contact
+        ? `Forge: contact approved as ${contact.displayName}; now link a private group with /contact link ${contact.displayName}.`
+        : 'Forge: contact request is no longer pending.',
+      { signal: this.signal },
+    );
+    const action = contact ? 'contact_approved' : 'contact_duplicate_rejected';
+    await this.audit?.record(event, action).catch((error: unknown) => {
+      logLostAuditRecord(action, error);
+    });
+    return { kind: 'handled' };
+  }
+
+  private async handleRejectCommand(
+    event: ContactTextEvent,
+    reply: RemoteChannel,
+    rawId: string,
+  ): Promise<RemoteInboundDisposition> {
+    // Resolved over every request row, not just the pending ones: an id the
+    // owner has already declined is answered as such, not read as a typo.
+    const matches = this.findByShortId(
+      rawId,
+      this.store.allPendingRequests().map((item) => item.id),
+    );
+    if (matches.length !== 1) {
+      return this.sendOwnerUsage(event, reply, 'usage: /contact reject <pending-id>');
+    }
+    const rejected = await this.store.reject(matches[0]);
+    await reply.send(
+      event.chatId,
+      rejected
+        ? `Forge: contact request ${matches[0].slice(0, 8)} rejected.`
+        : 'Forge: contact request is no longer pending.',
+      { signal: this.signal },
+    );
+    const action = rejected ? 'contact_rejected' : 'contact_duplicate_rejected';
+    await this.audit?.record(event, action).catch((error: unknown) => {
+      logLostAuditRecord(action, error);
+    });
+    return { kind: 'handled' };
+  }
+
+  private async handleBindCommand(
+    event: ContactTextEvent,
+    reply: RemoteChannel,
+    token: string,
+  ): Promise<RemoteInboundDisposition> {
+    const result = await this.store.confirmGroupLink(token, event.senderId);
+    const action = `contact_group_bind_${result}`;
+    await this.audit?.record(event, action).catch((error: unknown) => {
+      logLostAuditRecord(action, error);
+    });
+    if (result !== 'confirmed')
+      return this.sendOwnerUsage(event, reply, this.groupLinkResult(result));
+    await reply.send(event.chatId, this.groupLinkResult(result), {
+      signal: this.signal,
+    });
+    return { kind: 'handled' };
+  }
+
+  private async handleDirectSendCommand(
+    event: ContactTextEvent,
+    reply: RemoteChannel,
+    rawTarget: string,
+    rawMessage: string,
+  ): Promise<RemoteInboundDisposition> {
+    const message = rawMessage.trim();
+    if (!message || message.length > MAX_CONTACT_TEXT) {
+      return this.sendOwnerUsage(
+        event,
+        reply,
+        'usage: /send <name>: <message up to 12000 characters>',
+      );
+    }
+    const matches = this.resolveContacts(rawTarget.trim());
+    if (matches.length !== 1) {
+      return this.sendOwnerUsage(
+        event,
+        reply,
+        matches.length > 1
+          ? 'Forge: multiple contacts match; use the short contact id.'
+          : 'Forge: contact not found.',
+      );
+    }
+    if (matches[0].groupStatus !== 'bound') {
+      return this.sendOwnerUsage(event, reply, 'Forge: link this contact to a group first.');
+    }
+    await this.createAndPreview(matches[0], event.senderId, message, event);
+    return { kind: 'handled' };
   }
 
   private async createAndPreview(

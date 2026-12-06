@@ -315,6 +315,52 @@ function unsupportedUserMedia(
   return undefined;
 }
 
+type TelegramUserMessage = TelegramMessage & { from: NonNullable<TelegramMessage['from']> };
+
+function mapTextOrAttachmentMessage(message: TelegramUserMessage): RemoteInboundEvent {
+  const document = message.document;
+  const music = isMusicCommand(message);
+  const musicAttachment = music ? musicAudioAttachment(message) : undefined;
+  const attachment =
+    musicAttachment ??
+    (document && !isAudioDocument(document)
+      ? {
+          name: document.file_name ?? 'telegram-document',
+          mediaType: document.mime_type ?? 'application/octet-stream',
+          providerFileId: document.file_id,
+        }
+      : !music
+        ? videoStillAttachment(message)
+        : undefined);
+  return {
+    channel: 'telegram',
+    kind: 'text',
+    providerMessageId: String(message.message_id),
+    senderId: String(message.from.id),
+    chatId: String(message.chat.id),
+    chatType: telegramChatType(message.chat.type),
+    receivedAt: message.date * 1000,
+    ...(message.chat.title ? { chatTitle: message.chat.title } : {}),
+    ...(message.from.first_name ? { senderFirstName: message.from.first_name } : {}),
+    ...(message.from.last_name ? { senderLastName: message.from.last_name } : {}),
+    ...(message.from.username ? { senderUsername: message.from.username } : {}),
+    text: normalizeTelegramCommand(message.text ?? message.caption ?? ''),
+    ...(attachment ? { attachments: [attachment] } : {}),
+    ...(message.reply_to_message
+      ? { replyToMessageId: String(message.reply_to_message.message_id) }
+      : {}),
+  };
+}
+
+function isTextOrAttachmentMessage(message: TelegramUserMessage): boolean {
+  return Boolean(
+    message.text !== undefined ||
+    message.document ||
+    message.photo ||
+    (isMusicCommand(message) && (message.audio || message.voice)),
+  );
+}
+
 export function telegramUpdateToEvent(
   update: z.infer<typeof TelegramUpdateSchema>,
 ): RemoteInboundEvent | undefined {
@@ -327,7 +373,7 @@ export function telegramUpdateToEvent(
    * video it never saw. `from` is required so a channel post or service message
    * cannot produce a rejection aimed at a user who is not there.
    */
-  if (message && message.from) {
+  if (message?.from) {
     const mediaType = unsupportedUserMedia(message, isMusicCommand(message));
     if (mediaType) {
       return {
@@ -342,85 +388,43 @@ export function telegramUpdateToEvent(
         ...(message.chat.title ? { chatTitle: message.chat.title } : {}),
       };
     }
-  }
-  // Before the text branch: a voice note carries no `text`, so it would
-  // otherwise fall through and be dropped while the cursor still advanced.
-  if (message && message.from && message.voice && !isMusicCommand(message)) {
-    return {
-      channel: 'telegram',
-      kind: 'voice',
-      providerMessageId: String(message.message_id),
-      senderId: String(message.from.id),
-      chatId: String(message.chat.id),
-      chatType: telegramChatType(message.chat.type),
-      receivedAt: message.date * 1000,
-      ...(message.chat.title ? { chatTitle: message.chat.title } : {}),
-      providerFileId: message.voice.file_id,
-      mediaType: message.voice.mime_type ?? 'audio/ogg',
-      durationMs: message.voice.duration * 1000,
-      ...(message.reply_to_message
-        ? { replyToMessageId: String(message.reply_to_message.message_id) }
-        : {}),
-    };
-  }
-  if (
-    message?.from &&
-    message.text?.trim() === STOP_KEY_LABEL &&
-    !message.document &&
-    !message.photo
-  ) {
-    return {
-      channel: 'telegram',
-      kind: 'stop_action',
-      source: 'keyboard',
-      providerMessageId: String(message.message_id),
-      senderId: String(message.from.id),
-      chatId: String(message.chat.id),
-      chatType: telegramChatType(message.chat.type),
-      receivedAt: message.date * 1000,
-      ...(message.chat.title ? { chatTitle: message.chat.title } : {}),
-    };
-  }
-  if (
-    message &&
-    message.from &&
-    (message.text !== undefined ||
-      message.document ||
-      message.photo ||
-      (isMusicCommand(message) && (message.audio || message.voice)))
-  ) {
-    const document = message.document;
-    const music = isMusicCommand(message);
-    const musicAttachment = music ? musicAudioAttachment(message) : undefined;
-    const attachment =
-      musicAttachment ??
-      (document && !isAudioDocument(document)
-        ? {
-            name: document.file_name ?? 'telegram-document',
-            mediaType: document.mime_type ?? 'application/octet-stream',
-            providerFileId: document.file_id,
-          }
-        : !music
-          ? videoStillAttachment(message)
-          : undefined);
-    return {
-      channel: 'telegram',
-      kind: 'text',
-      providerMessageId: String(message.message_id),
-      senderId: String(message.from.id),
-      chatId: String(message.chat.id),
-      chatType: telegramChatType(message.chat.type),
-      receivedAt: message.date * 1000,
-      ...(message.chat.title ? { chatTitle: message.chat.title } : {}),
-      ...(message.from.first_name ? { senderFirstName: message.from.first_name } : {}),
-      ...(message.from.last_name ? { senderLastName: message.from.last_name } : {}),
-      ...(message.from.username ? { senderUsername: message.from.username } : {}),
-      text: normalizeTelegramCommand(message.text ?? message.caption ?? ''),
-      ...(attachment ? { attachments: [attachment] } : {}),
-      ...(message.reply_to_message
-        ? { replyToMessageId: String(message.reply_to_message.message_id) }
-        : {}),
-    };
+    // Before the text branch: a voice note carries no `text`, so it would
+    // otherwise fall through and be dropped while the cursor still advanced.
+    if (message.voice && !isMusicCommand(message)) {
+      return {
+        channel: 'telegram',
+        kind: 'voice',
+        providerMessageId: String(message.message_id),
+        senderId: String(message.from.id),
+        chatId: String(message.chat.id),
+        chatType: telegramChatType(message.chat.type),
+        receivedAt: message.date * 1000,
+        ...(message.chat.title ? { chatTitle: message.chat.title } : {}),
+        providerFileId: message.voice.file_id,
+        mediaType: message.voice.mime_type ?? 'audio/ogg',
+        durationMs: message.voice.duration * 1000,
+        ...(message.reply_to_message
+          ? { replyToMessageId: String(message.reply_to_message.message_id) }
+          : {}),
+      };
+    }
+    if (message.text?.trim() === STOP_KEY_LABEL && !message.document && !message.photo) {
+      return {
+        channel: 'telegram',
+        kind: 'stop_action',
+        source: 'keyboard',
+        providerMessageId: String(message.message_id),
+        senderId: String(message.from.id),
+        chatId: String(message.chat.id),
+        chatType: telegramChatType(message.chat.type),
+        receivedAt: message.date * 1000,
+        ...(message.chat.title ? { chatTitle: message.chat.title } : {}),
+      };
+    }
+    const userMessage: TelegramUserMessage = { ...message, from: message.from };
+    if (isTextOrAttachmentMessage(userMessage)) {
+      return mapTextOrAttachmentMessage(userMessage);
+    }
   }
   return update.callback_query
     ? mapTelegramCallbackQuery(update.callback_query, telegramChatType)
