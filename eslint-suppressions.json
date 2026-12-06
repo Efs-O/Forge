@@ -645,32 +645,6 @@
       "count": 1
     }
   },
-  "src/vscode/desktopCheckConnection.ts": {
-    "complexity": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/vscode/desktopConnect.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "src/vscode/desktopRefreshService.ts": {
-    "complexity": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/vscode/desktopSharePlan.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "src/vscode/editorCommands.ts": {
     "max-lines-per-function": {
       "count": 1
@@ -692,14 +666,6 @@
     }
   },
   "src/vscode/remoteRuntimeSetup.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/vscode/workspaceBootstrap.ts": {
-    "complexity": {
-      "count": 1
-    },
     "max-lines-per-function": {
       "count": 1
     }

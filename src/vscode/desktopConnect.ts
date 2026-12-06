@@ -107,6 +107,57 @@ export function registerDesktopConnectCommands(
   );
 }
 
+async function fetchStarterInventory(candidates: string[], fetchImpl: typeof fetch) {
+  const choice = await chooseStarter(candidates, fetchImpl, undefined);
+  try {
+    const listed = await listStarterModels(fetchImpl, choice.starter, LIST_TIMEOUT_MS, undefined);
+    return { ok: true as const, starter: choice.starter, listed };
+  } catch (error) {
+    if (error instanceof StarterUnreachableError) {
+      return {
+        ok: false as const,
+        message: noDesktopMessage([
+          ...choice.failures,
+          { url: choice.starter, reason: error.reason },
+          ...candidates.slice(candidates.indexOf(choice.starter) + 1).map((url) => ({
+            url,
+            reason: 'not tried, this address was asked first',
+          })),
+        ]),
+      };
+    }
+    // A 403/422/500 from the desktop is an answer with a fix in it; show it as
+    // written rather than turning it into "not reachable".
+    return {
+      ok: false as const,
+      message: error instanceof Error ? error.message : String(error),
+    };
+  }
+}
+
+function formatConnectOutcome(
+  plan: ReturnType<typeof planConnect>,
+  starter: string,
+  mediaNote: string,
+): string {
+  const counts = {
+    desktopModels: plan.entries.filter((entry) => !entry.group).length,
+    cloudModels: plan.entries.filter((entry) => entry.group !== undefined).length,
+  };
+  const message = describeConnectResult(plan, counts);
+  log.info(
+    `[Connect] ${hostLabel(starter)} -> ${message} ` +
+      `${plan.notes.length ? `Notes: ${plan.notes.join(' ')}` : ''}`,
+  );
+  // The reload sentence, and only when this run actually turned the switch on:
+  // `registerAllTools` chooses local versus desktop image tools once per
+  // activation, so this window's `generate_image` is still the local one.
+  return (
+    `${message}${plan.notes.length ? ` Notes: ${plan.notes.join(' ')}` : ''}${mediaNote}` +
+    `${plan.remoteMedia ? REMOTE_MEDIA_RELOAD_NOTE : ''}`
+  );
+}
+
 /**
  * The whole run. Returns the message to show (empty when the user cancelled),
  * and is also what the keeping-up notice calls after "Add them" is clicked —
@@ -124,30 +175,10 @@ export async function runConnect(
     if (!picked) return '';
     candidates = [picked];
   }
-  // Which address to ask is `RemoteStarterRoute`'s job, not Connect's: it owns
-  // the probe order, the 2.5 s deadline and the "200 without a models list is
-  // not a Forge starter" rule, so Connect cannot invent a second definition of
-  // "the desktop answered".
-  const choice = await chooseStarter(candidates, fetchImpl, undefined);
-  let listed: Awaited<ReturnType<typeof listStarterModels>>;
-  try {
-    listed = await listStarterModels(fetchImpl, choice.starter, LIST_TIMEOUT_MS, undefined);
-  } catch (error) {
-    if (error instanceof StarterUnreachableError) {
-      return noDesktopMessage([
-        ...choice.failures,
-        { url: choice.starter, reason: error.reason },
-        ...candidates.slice(candidates.indexOf(choice.starter) + 1).map((url) => ({
-          url,
-          reason: 'not tried, this address was asked first',
-        })),
-      ]);
-    }
-    // A 403/422/500 from the desktop is an answer with a fix in it; show it as
-    // written rather than turning it into "not reachable".
-    return error instanceof Error ? error.message : String(error);
-  }
-  const relay = await firstAnsweringRelay(deps, fetchImpl, config, choice.starter, candidates);
+  const starter = await fetchStarterInventory(candidates, fetchImpl);
+  if (!starter.ok) return starter.message;
+  const { listed } = starter;
+  const relay = await firstAnsweringRelay(deps, fetchImpl, config, starter.starter, candidates);
   // One more read of the relay this run just reached, for the media switch
   // (`desktopConnectMedia.ts`): a desktop that renders nothing for laptops is
   // the common answer, and it is a sentence, not a failure.
@@ -171,11 +202,11 @@ export async function runConnect(
   // What the owner reads when the desktop renders nothing: the desktop's own
   // sentence. Nothing when it does render — that is in the added-clause above.
   const mediaNote = media && !plan.remoteMedia ? ` ${media.note}` : '';
-  const counts = {
-    desktopModels: plan.entries.filter((entry) => !entry.group).length,
-    cloudModels: plan.entries.filter((entry) => entry.group !== undefined).length,
-  };
   if (!plan.entries.length && !Object.keys(plan.groups).length && !plan.remoteMedia) {
+    const counts = {
+      desktopModels: plan.entries.filter((entry) => !entry.group).length,
+      cloudModels: plan.entries.filter((entry) => entry.group !== undefined).length,
+    };
     const message = describeConnectResult(plan, counts);
     if (plan.notes.length) log.info(`[Connect] ${plan.notes.join(' ')}`);
     return `${message}${mediaNote}`;
@@ -188,18 +219,7 @@ export async function runConnect(
       '.bak, or delete the entry and run Connect again.'
     );
   }
-  const message = describeConnectResult(plan, counts);
-  log.info(
-    `[Connect] ${hostLabel(choice.starter)} -> ${message} ` +
-      `${plan.notes.length ? `Notes: ${plan.notes.join(' ')}` : ''}`,
-  );
-  // The reload sentence, and only when this run actually turned the switch on:
-  // `registerAllTools` chooses local versus desktop image tools once per
-  // activation, so this window's `generate_image` is still the local one.
-  return (
-    `${message}${plan.notes.length ? ` Notes: ${plan.notes.join(' ')}` : ''}${mediaNote}` +
-    `${plan.remoteMedia ? REMOTE_MEDIA_RELOAD_NOTE : ''}`
-  );
+  return formatConnectOutcome(plan, starter.starter, mediaNote);
 }
 
 /** One `GET /models` row, kept as the shape the desktop sent: the plan module

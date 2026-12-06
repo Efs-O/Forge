@@ -81,6 +81,247 @@ interface CheckLine {
   text: string;
 }
 
+type AddCheckLine = (label: string, ok: boolean, text: string) => void;
+
+async function checkLocalTailscaleLink(
+  deps: DesktopCheckDeps,
+  candidates: string[],
+  signal: AbortSignal,
+  add: AddCheckLine,
+) {
+  const status = await readTailscaleStatus(deps, signal);
+  const lanAddresses = candidates
+    .map((url) => ({ url, host: hostOfUrl(url) }))
+    .filter((entry) => !isTailnetHost(entry.host))
+    .map((entry) => entry.url);
+  if (status.failure || (status.state !== null && status.state.toLowerCase() !== 'running')) {
+    const text = status.failure
+      ? /not found/.test(status.failure)
+        ? `Tailscale is not installed on this computer, or its CLI is not where Forge looks (${status.failure}).`
+        : `Tailscale is not running on this computer: its CLI did not answer (${status.failure}).`
+      : `Tailscale here is ${status.state?.toLowerCase()}, not connected` +
+        `${status.tailnet ? ` (tailnet ${status.tailnet})` : ''}.` +
+        (status.state?.toLowerCase().includes('login')
+          ? ' Sign in with Tailscale on this computer.'
+          : ' Start Tailscale on this computer.');
+    // A home laptop can still reach its desktop through the LAN forwarder with
+    // no Tailscale at all, so this link is reported as broken and the walk goes
+    // on — one line, so the message cannot read as "this link is fine after
+    // all" when it is the link the owner has to fix. The difference between
+    // "you are broken" and "this one thing is off and your other route still
+    // works" is carried by whether the walk stops, not by a second line.
+    add(
+      'Tailscale here',
+      false,
+      lanAddresses.length
+        ? `${text} Continuing anyway: this config also dials a LAN address ` +
+            `(${lanAddresses.join(', ')}), which does not need Tailscale.`
+        : text,
+    );
+    return { ok: lanAddresses.length > 0, status };
+  }
+  add(
+    'Tailscale here',
+    true,
+    `running${status.tailnet ? ` on tailnet ${status.tailnet}` : ''}, and this computer has an address for it.`,
+  );
+  return { ok: true, status };
+}
+
+function checkDesktopPeerLink(
+  candidates: string[],
+  status: Awaited<ReturnType<typeof readTailscaleStatus>>,
+  add: AddCheckLine,
+): boolean {
+  const tailnetHosts = [...new Set(candidates.map(hostOfUrl).filter(isTailnetHost))];
+  if (!tailnetHosts.length) {
+    add(
+      'Desktop in Tailscale',
+      true,
+      `skipped: every configured address (${candidates.join(', ')}) is a LAN address, so Tailscale does not have to see the desktop for this route.`,
+    );
+    return true;
+  }
+  const online = status.peers.filter((peer) => peer.online);
+  const found = online.find((peer) => tailnetHosts.some((host) => peer.addresses.includes(host)));
+  if (found) {
+    add(
+      'Desktop in Tailscale',
+      true,
+      `${found.name} (${found.addresses.join(', ')}) is online on this tailnet.`,
+    );
+    return true;
+  }
+  const offline = status.peers.find((peer) =>
+    tailnetHosts.some((host) => peer.addresses.includes(host)),
+  );
+  const text = offline
+    ? `the desktop ${offline.name} is on this tailnet but is not online now — it is asleep, or Tailscale is stopped on it.`
+    : `no machine with the address this laptop dials (${tailnetHosts.join(', ')}) is on this tailnet. Is the desktop powered on, is Tailscale up there, and is it the same tailnet as this computer's?`;
+  add('Desktop in Tailscale', false, text);
+  // Probing an address Tailscale does not have cannot succeed, so the walk
+  // stops here rather than spending 2.5 s per address on it.
+  return false;
+}
+
+async function checkStarterLink(
+  deps: DesktopCheckDeps,
+  candidates: string[],
+  fetchImpl: typeof fetch,
+  signal: AbortSignal,
+  add: AddCheckLine,
+): Promise<{
+  ok: boolean;
+  starter: string;
+  rows: Array<Record<string, unknown>>;
+}> {
+  const choice = await chooseStarter(candidates, fetchImpl, signal);
+  try {
+    const listed = await listStarterModels(
+      fetchImpl,
+      choice.starter,
+      STARTER_READ_TIMEOUT_MS,
+      signal,
+    );
+    const sharedPort = listed.sharedPort;
+    add(
+      'Model starter',
+      true,
+      `${choice.starter} answered — model_starter is on there. ` +
+        (sharedPort === null
+          ? 'It does not report a shared port, so it is a desktop build older than the pass-through: run Forge: Share this computer on the desktop to update it.'
+          : `Model traffic for this laptop arrives on port ${sharedPort}.`) +
+        (choice.failures.length
+          ? ` ${choice.failures.length} earlier ${choice.failures.length === 1 ? 'address' : 'addresses'} did not answer: ${choice.failures.map((f) => `${f.url} (${f.reason})`).join('; ')}.`
+          : ''),
+    );
+    // The refresh trigger, fired at the link that proves the desktop is
+    // reachable — not at the end of the walk, because a laptop whose cloud
+    // relay is silent still has desktop models to bring in step. It gets the
+    // UNFILTERED array: `listStarterModels` has already dropped the entries that
+    // were not objects, and a refresh that never saw one would read that model
+    // as gone. The walk below keeps reading the filtered `rows`, so a desktop
+    // sending junk still gets the diagnostics it always did.
+    await notifyStarterSnapshot(deps, choice.starter, listed.rawModels, sharedPort);
+    return { ok: true, starter: choice.starter, rows: listed.models };
+  } catch (error) {
+    const text =
+      error instanceof StarterUnreachableError
+        ? allStarterFailedMessage([
+            ...choice.failures,
+            { url: choice.starter, reason: error.reason },
+            ...candidates.slice(candidates.indexOf(choice.starter) + 1).map((url) => ({
+              url,
+              reason: 'not tried, this address was asked first',
+            })),
+          ])
+        : `${choice.starter}: ${errText(error)}`;
+    add('Model starter', false, text);
+    return { ok: false, starter: choice.starter, rows: [] };
+  }
+}
+
+async function checkCloudRelayLink(
+  deps: DesktopCheckDeps,
+  config: ReturnType<DesktopCheckDeps['getConfig']>,
+  starter: string,
+  candidates: string[],
+  fetchImpl: typeof fetch,
+  signal: AbortSignal,
+  add: AddCheckLine,
+): Promise<{ mediaRelayUrl: string | null; wantsMedia: boolean }> {
+  // A laptop with no cloud entry pointing at the desktop has no relay path, so
+  // a silent relay is not its problem and the walk says so instead of probing.
+  const cloudEntries = config.models.filter(
+    (model) => !model.remote_start && model.provider === 'openai-compatible' && model.endpoint,
+  );
+  // A laptop that asked for desktop-rendered images needs the relay even with no cloud model.
+  const wantsMedia = config.remote_media?.enabled === true;
+  if (!cloudEntries.length && !wantsMedia) {
+    add(
+      'Cloud relay',
+      true,
+      'skipped: this laptop lists no cloud models that come through the desktop, so the relay is not part of its path.',
+    );
+    return { mediaRelayUrl: null, wantsMedia };
+  }
+  // The same walker `Connect to my desktop` uses, so "the relay answered"
+  // cannot mean two things in one repo: it owns the address order
+  // (`relayCandidates`), the 5 s deadline and the per-address reasons this
+  // line prints, and it is what a later change to any of those reaches.
+  const relay = await firstAnsweringRelay(
+    { relayPort: deps.relayPort },
+    fetchImpl,
+    config,
+    starter,
+    candidates,
+    signal,
+  );
+  if (relay.ok) {
+    add(
+      'Cloud relay',
+      true,
+      `${relay.url} answered — cloud_relay is on there and allows ${relay.rows.length} ${
+        relay.rows.length === 1 ? 'model' : 'models'
+      }.`,
+    );
+    return { mediaRelayUrl: relay.url, wantsMedia };
+  }
+  // Soft, on purpose: `Connect to my desktop` treats a silent relay as
+  // "the cloud models were not read" rather than a failed run, so a check
+  // that stopped here would report a laptop as broken when its desktop
+  // models work perfectly. The walk goes on to the models link and this
+  // line says which half is affected.
+  add(
+    'Cloud relay',
+    false,
+    `nothing answered on any relay address this laptop could reach: ` +
+      `${relay.tried.map((row) => `${row.url} (${row.reason})`).join('; ')}. ` +
+      'Is cloud_relay.enabled: true on the desktop, and is its port shared? Cloud models ' +
+      'will not work from this laptop until one of those is fixed; the desktop\u2019s own ' +
+      'models are not affected, so this is the first link broken for cloud models only.',
+  );
+  return { mediaRelayUrl: null, wantsMedia };
+}
+
+function checkDialedModelsLink(
+  config: ReturnType<DesktopCheckDeps['getConfig']>,
+  rows: Array<Record<string, unknown>>,
+  add: AddCheckLine,
+): void {
+  const byName = new Map<string, Record<string, unknown>>();
+  for (const row of rows) {
+    if (typeof row.name === 'string') byName.set(row.name, row);
+  }
+  const dialed = config.models.filter((model) => model.remote_start);
+  const problems: string[] = [];
+  const served: string[] = [];
+  for (const model of dialed) {
+    const name = model.remote_start?.model || model.name;
+    const row = byName.get(name);
+    if (!row) {
+      problems.push(
+        `${model.name}: the desktop does not list it at all — the two machines must spell a name the same way, so check the name on the desktop or run Forge: Share this computer there and Connect again`,
+      );
+      continue;
+    }
+    if (row.remote !== true) {
+      problems.push(`${model.name}: the desktop refuses it (${plainReason(row.reason)})`);
+      continue;
+    }
+    served.push(model.name);
+  }
+  if (problems.length) {
+    add('Models', false, problems.join('; '));
+    return;
+  }
+  add(
+    'Models',
+    true,
+    `all ${served.length} ${served.length === 1 ? 'model' : 'models'} this laptop dials are servable on the desktop (${served.join(', ')}). Nothing was started to check this: the desktop said so with its own model list.`,
+  );
+}
+
 /** The whole walk. Returns the message; never throws, because a palette command
  *  that rejects tells the owner nothing about the path they were asking about. */
 export async function runCheck(deps: DesktopCheckDeps, signal: AbortSignal): Promise<string> {
@@ -88,7 +329,7 @@ export async function runCheck(deps: DesktopCheckDeps, signal: AbortSignal): Pro
     const config = deps.getConfig();
     const fetchImpl = deps.fetchImpl ?? fetch;
     const lines: CheckLine[] = [];
-    const add = (label: string, ok: boolean, text: string): void => {
+    const add: AddCheckLine = (label, ok, text) => {
       lines.push({ label, ok, text });
       log.info(`[Check] ${label}: ${ok ? 'ok' : 'broken'} — ${text}`);
     };
@@ -106,220 +347,31 @@ export async function runCheck(deps: DesktopCheckDeps, signal: AbortSignal): Pro
       return format(headline(lines), lines);
     }
 
-    // ── link 1: is Tailscale up on THIS computer? ────────────────────────────
-    const status = await readTailscaleStatus(deps, signal);
-    const lanAddresses = candidates
-      .map((url) => ({ url, host: hostOfUrl(url) }))
-      .filter((entry) => !isTailnetHost(entry.host))
-      .map((entry) => entry.url);
-    if (status.failure || (status.state !== null && status.state.toLowerCase() !== 'running')) {
-      const text = status.failure
-        ? /not found/.test(status.failure)
-          ? `Tailscale is not installed on this computer, or its CLI is not where Forge looks (${status.failure}).`
-          : `Tailscale is not running on this computer: its CLI did not answer (${status.failure}).`
-        : `Tailscale here is ${status.state?.toLowerCase()}, not connected` +
-          `${status.tailnet ? ` (tailnet ${status.tailnet})` : ''}.` +
-          (status.state?.toLowerCase().includes('login')
-            ? ' Sign in with Tailscale on this computer.'
-            : ' Start Tailscale on this computer.');
-      // A home laptop can still reach its desktop through the LAN forwarder with
-      // no Tailscale at all, so this link is reported as broken and the walk goes
-      // on — one line, so the message cannot read as "this link is fine after
-      // all" when it is the link the owner has to fix. The difference between
-      // "you are broken" and "this one thing is off and your other route still
-      // works" is carried by whether the walk stops, not by a second line.
-      add(
-        'Tailscale here',
-        false,
-        lanAddresses.length
-          ? `${text} Continuing anyway: this config also dials a LAN address ` +
-              `(${lanAddresses.join(', ')}), which does not need Tailscale.`
-          : text,
-      );
-      if (!lanAddresses.length) return format(headline(lines), lines);
-    } else {
-      add(
-        'Tailscale here',
-        true,
-        `running${status.tailnet ? ` on tailnet ${status.tailnet}` : ''}, and this computer has an address for it.`,
-      );
-    }
+    const tailscale = await checkLocalTailscaleLink(deps, candidates, signal, add);
+    if (!tailscale.ok) return format(headline(lines), lines);
 
-    // ── link 2: does this computer's Tailscale see the desktop? ──────────────
-    const tailnetHosts = [...new Set(candidates.map(hostOfUrl).filter(isTailnetHost))];
-    if (!tailnetHosts.length) {
-      add(
-        'Desktop in Tailscale',
-        true,
-        `skipped: every configured address (${candidates.join(', ')}) is a LAN address, so Tailscale does not have to see the desktop for this route.`,
-      );
-    } else {
-      const online = status.peers.filter((peer) => peer.online);
-      const found = online.find((peer) =>
-        tailnetHosts.some((host) => peer.addresses.includes(host)),
-      );
-      if (found) {
-        add(
-          'Desktop in Tailscale',
-          true,
-          `${found.name} (${found.addresses.join(', ')}) is online on this tailnet.`,
-        );
-      } else {
-        const offline = status.peers.find((peer) =>
-          tailnetHosts.some((host) => peer.addresses.includes(host)),
-        );
-        const text = offline
-          ? `the desktop ${offline.name} is on this tailnet but is not online now — it is asleep, or Tailscale is stopped on it.`
-          : `no machine with the address this laptop dials (${tailnetHosts.join(', ')}) is on this tailnet. Is the desktop powered on, is Tailscale up there, and is it the same tailnet as this computer's?`;
-        add('Desktop in Tailscale', false, text);
-        // Probing an address Tailscale does not have cannot succeed, so the walk
-        // stops here rather than spending 2.5 s per address on it.
-        return format(headline(lines), lines);
-      }
-    }
-
-    // ── link 3: does the model starter answer? ───────────────────────────────
-    const choice = await chooseStarter(candidates, fetchImpl, signal);
-    let rows: Array<Record<string, unknown>> = [];
-    let sharedPort: number | null = null;
-    try {
-      const listed = await listStarterModels(
-        fetchImpl,
-        choice.starter,
-        STARTER_READ_TIMEOUT_MS,
-        signal,
-      );
-      rows = listed.models;
-      sharedPort = listed.sharedPort;
-      add(
-        'Model starter',
-        true,
-        `${choice.starter} answered — model_starter is on there. ` +
-          (sharedPort === null
-            ? 'It does not report a shared port, so it is a desktop build older than the pass-through: run Forge: Share this computer on the desktop to update it.'
-            : `Model traffic for this laptop arrives on port ${sharedPort}.`) +
-          (choice.failures.length
-            ? ` ${choice.failures.length} earlier ${choice.failures.length === 1 ? 'address' : 'addresses'} did not answer: ${choice.failures.map((f) => `${f.url} (${f.reason})`).join('; ')}.`
-            : ''),
-      );
-      // The refresh trigger, fired at the link that proves the desktop is
-      // reachable — not at the end of the walk, because a laptop whose cloud
-      // relay is silent still has desktop models to bring in step. It gets the
-      // UNFILTERED array: `listStarterModels` has already dropped the entries that
-      // were not objects, and a refresh that never saw one would read that model
-      // as gone. The walk below keeps reading the filtered `rows`, so a desktop
-      // sending junk still gets the diagnostics it always did.
-      await notifyStarterSnapshot(deps, choice.starter, listed.rawModels, sharedPort);
-    } catch (error) {
-      const text =
-        error instanceof StarterUnreachableError
-          ? allStarterFailedMessage([
-              ...choice.failures,
-              { url: choice.starter, reason: error.reason },
-              ...candidates.slice(candidates.indexOf(choice.starter) + 1).map((url) => ({
-                url,
-                reason: 'not tried, this address was asked first',
-              })),
-            ])
-          : `${choice.starter}: ${errText(error)}`;
-      add('Model starter', false, text);
+    if (!checkDesktopPeerLink(candidates, tailscale.status, add)) {
       return format(headline(lines), lines);
     }
 
-    // ── link 4: does the cloud relay answer? ─────────────────────────────────
-    // A laptop with no cloud entry pointing at the desktop has no relay path, so
-    // a silent relay is not its problem and the walk says so instead of probing.
-    const cloudEntries = config.models.filter(
-      (model) => !model.remote_start && model.provider === 'openai-compatible' && model.endpoint,
-    );
-    // A laptop that asked for desktop-rendered images needs the relay even with no cloud model.
-    const wantsMedia = config.remote_media?.enabled === true;
-    let mediaRelayUrl: string | null = null;
-    if (!cloudEntries.length && !wantsMedia) {
-      add(
-        'Cloud relay',
-        true,
-        'skipped: this laptop lists no cloud models that come through the desktop, so the relay is not part of its path.',
-      );
-    } else {
-      // The same walker `Connect to my desktop` uses, so "the relay answered"
-      // cannot mean two things in one repo: it owns the address order
-      // (`relayCandidates`), the 5 s deadline and the per-address reasons this
-      // line prints, and it is what a later change to any of those reaches.
-      const relay = await firstAnsweringRelay(
-        { relayPort: deps.relayPort },
-        fetchImpl,
-        config,
-        choice.starter,
-        candidates,
-        signal,
-      );
-      if (relay.ok) {
-        mediaRelayUrl = relay.url;
-        add(
-          'Cloud relay',
-          true,
-          `${relay.url} answered — cloud_relay is on there and allows ${relay.rows.length} ${
-            relay.rows.length === 1 ? 'model' : 'models'
-          }.`,
-        );
-      } else {
-        // Soft, on purpose: `Connect to my desktop` treats a silent relay as
-        // "the cloud models were not read" rather than a failed run, so a check
-        // that stopped here would report a laptop as broken when its desktop
-        // models work perfectly. The walk goes on to the models link and this
-        // line says which half is affected.
-        add(
-          'Cloud relay',
-          false,
-          `nothing answered on any relay address this laptop could reach: ` +
-            `${relay.tried.map((row) => `${row.url} (${row.reason})`).join('; ')}. ` +
-            'Is cloud_relay.enabled: true on the desktop, and is its port shared? Cloud models ' +
-            'will not work from this laptop until one of those is fixed; the desktop\u2019s own ' +
-            'models are not affected, so this is the first link broken for cloud models only.',
-        );
-      }
-    }
+    const starter = await checkStarterLink(deps, candidates, fetchImpl, signal, add);
+    if (!starter.ok) return format(headline(lines), lines);
 
-    // ── link 4b: what can that desktop render? (`cloud_relay.media` on it.) ──
+    const { mediaRelayUrl, wantsMedia } = await checkCloudRelayLink(
+      deps,
+      config,
+      starter.starter,
+      candidates,
+      fetchImpl,
+      signal,
+      add,
+    );
     if (mediaRelayUrl) {
       const media = await mediaCheckLine(fetchImpl, mediaRelayUrl, wantsMedia, signal);
       add(media.label, media.ok, media.text);
     }
 
-    // ── link 5: does the desktop serve the models this laptop dials? ─────────
-    const byName = new Map<string, Record<string, unknown>>();
-    for (const row of rows) {
-      if (typeof row.name === 'string') byName.set(row.name, row);
-    }
-    const dialed = config.models.filter((model) => model.remote_start);
-    const problems: string[] = [];
-    const served: string[] = [];
-    for (const model of dialed) {
-      const name = model.remote_start?.model || model.name;
-      const row = byName.get(name);
-      if (!row) {
-        problems.push(
-          `${model.name}: the desktop does not list it at all — the two machines must spell a name the same way, so check the name on the desktop or run Forge: Share this computer there and Connect again`,
-        );
-        continue;
-      }
-      if (row.remote !== true) {
-        problems.push(`${model.name}: the desktop refuses it (${plainReason(row.reason)})`);
-        continue;
-      }
-      served.push(model.name);
-    }
-    if (problems.length) {
-      add('Models', false, problems.join('; '));
-    } else {
-      add(
-        'Models',
-        true,
-        `all ${served.length} ${served.length === 1 ? 'model' : 'models'} this laptop dials are servable on the desktop (${served.join(', ')}). Nothing was started to check this: the desktop said so with its own model list.`,
-      );
-    }
-
+    checkDialedModelsLink(config, starter.rows, add);
     return format(headline(lines), lines);
   } catch (error) {
     // A cancelled walk is not a broken path: say what happened rather than let

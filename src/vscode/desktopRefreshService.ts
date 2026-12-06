@@ -89,6 +89,42 @@ function vscodeUi(): RefreshUi {
   };
 }
 
+function afterRefreshWrite(
+  ui: NonNullable<DesktopRefreshServiceDeps['ui']>,
+  trigger: RefreshTrigger,
+  wrote: { wrote: boolean; reason: string | null },
+  changes: string,
+  plan: RefreshPlan,
+): RefreshOutcome {
+  if (wrote.wrote) {
+    const message = `Refreshed desktop models. ${changes}`;
+    log.info(`[Refresh] ${trigger}: ${message}`);
+    ui.info(message);
+    return { kind: 'written', message, plan, fetched: true };
+  }
+  const message = wrote.reason ?? 'The refresh could not write config.yaml.';
+  log.warn(`[Refresh] ${trigger}: ${message}`);
+  ui.error(message);
+  return { kind: 'error', message, plan, fetched: true };
+}
+
+function applyAutomaticRefresh(
+  deps: DesktopRefreshServiceDeps,
+  ui: NonNullable<DesktopRefreshServiceDeps['ui']>,
+  trigger: RefreshTrigger,
+  plan: RefreshPlan,
+  summary: string,
+): RefreshOutcome {
+  if (deps.getConfig().remote_models?.auto_refresh !== true) {
+    const message =
+      'auto_refresh was switched off while the desktop was being read, so nothing was written.';
+    log.info(`[Refresh] ${trigger}: ${message}`);
+    return { kind: 'skipped', message, plan, fetched: true };
+  }
+  const wrote = applyRefreshPlan(deps.getConfigPath(), plan);
+  return afterRefreshWrite(ui, trigger, wrote, summary, plan);
+}
+
 /**
  * The service. `signal` is the window's abort, disposed through
  * `context.subscriptions`, so a window that closes mid-refresh cannot write or
@@ -133,8 +169,6 @@ export function createDesktopRefreshService(
 
   async function run(trigger: RefreshTrigger, snapshot?: StarterSnapshot): Promise<RefreshOutcome> {
     const automatic = trigger !== 'manual';
-    // Read the switch live, every automatic trigger: the owner may have turned it
-    // on in another window since this one started.
     const config = deps.getConfig();
     if (automatic && config.remote_models?.auto_refresh !== true) {
       return { kind: 'skipped', message: '', fetched: false };
@@ -143,16 +177,10 @@ export function createDesktopRefreshService(
       ? ({ kind: 'read', snapshot } as const)
       : await readDesktop(deps, fetchImpl, signal);
     if (read.kind === 'unreachable') {
-      // A desktop nobody can reach is not a defect in the laptop's config, and the
-      // plan says so in the log rather than in a toast on every start.
       log.info(`[Refresh] ${trigger}: ${read.message}`);
       return { kind: 'unreachable', message: read.message, fetched: read.fetched };
     }
     if (read.kind === 'malformed') {
-      // A row Forge could not read is NOT "that model is gone": dropping it would
-      // let a half-broken answer delete a live entry, so the whole write is
-      // refused. The owner who clicked hears it; a background trigger only logs,
-      // because a desktop it did not ask about is not the owner's problem to see.
       log.warn(`[Refresh] ${trigger}: ${read.message}`);
       if (!automatic) ui.warning(read.message);
       return { kind: 'refused', message: read.message, fetched: true };
@@ -161,8 +189,6 @@ export function createDesktopRefreshService(
     const { answeredStarter, rows, sharedPort } = read.snapshot;
     const plan = planRefresh(config, answeredStarter, rows, {
       starters: starterCandidatesFromConfig(config).slice(0, 4),
-      // The desktop's own shared port, exactly as it reported it. Never a guess:
-      // an entry pointed at a port the desktop does not share 404s on every request.
       sharedPort,
       relay: null,
       relayFailure: null,
@@ -173,41 +199,21 @@ export function createDesktopRefreshService(
       return { kind: 'refused', message: plan.refuse, plan, fetched: true };
     }
     if (!refreshHasChanges(plan)) {
-      // In step already: the common case. The automatic trigger shows nothing;
-      // the owner who clicked does get a sentence, because "I ran it and it did
-      // nothing" is exactly what they were asking about.
       const message = 'Nothing to change: this laptop already matches the desktop.';
       if (!automatic) ui.info(message);
       return { kind: 'quiet', message, plan, fetched: true };
     }
     const changes = describeRefreshChanges(plan);
     const notes = plan.notes.length ? ` Notes: ${plan.notes.join(' ')}` : '';
-    if (automatic) {
-      // The switch, read live one last time, immediately before the write. The
-      // owner may have turned `auto_refresh` off in another window — or in this
-      // one, through the settings editor — while the desktop read was in flight,
-      // and a refresh they no longer asked for must not touch the file. (An abort
-      // needs no re-check here: the read above is this path's only await, and the
-      // check after it already covers everything to the write.)
-      if (deps.getConfig().remote_models?.auto_refresh !== true) {
-        const message =
-          'auto_refresh was switched off while the desktop was being read, so nothing was written.';
-        log.info(`[Refresh] ${trigger}: ${message}`);
-        return { kind: 'skipped', message, plan, fetched: true };
-      }
-      const wrote = applyRefreshPlan(deps.getConfigPath(), plan);
-      return afterWrite(trigger, wrote, `${changes}${notes}`, plan);
-    }
+    const summary = `${changes}${notes}`;
+    if (automatic) return applyAutomaticRefresh(deps, ui, trigger, plan, summary);
     awaitingManualConfirmation = true;
     let accepted: boolean;
     try {
-      accepted = await ui.confirm(`${changes}${notes} Write config.yaml?`);
+      accepted = await ui.confirm(`${summary} Write config.yaml?`);
     } finally {
       awaitingManualConfirmation = false;
     }
-    // The owner may have closed the window while the prompt was up, or answered
-    // it after the abort: either way the file must not change and nothing may be
-    // shown from a window that is gone.
     if (signal?.aborted) return { kind: 'skipped', message: '', plan, fetched: true };
     if (!accepted) {
       const message = 'Refresh cancelled: config.yaml was not changed.';
@@ -215,27 +221,7 @@ export function createDesktopRefreshService(
       return { kind: 'skipped', message, plan, fetched: true };
     }
     const wrote = applyRefreshPlan(deps.getConfigPath(), plan);
-    return afterWrite(trigger, wrote, `${changes}${notes}`, plan);
-  }
-
-  /** The one place a write's result becomes a message, so the automatic and the
-   *  confirmed path cannot disagree about what "written" means. */
-  function afterWrite(
-    trigger: RefreshTrigger,
-    wrote: { wrote: boolean; reason: string | null },
-    changes: string,
-    plan: RefreshPlan,
-  ): RefreshOutcome {
-    if (wrote.wrote) {
-      const message = `Refreshed desktop models. ${changes}`;
-      log.info(`[Refresh] ${trigger}: ${message}`);
-      ui.info(message);
-      return { kind: 'written', message, plan, fetched: true };
-    }
-    const message = wrote.reason ?? 'The refresh could not write config.yaml.';
-    log.warn(`[Refresh] ${trigger}: ${message}`);
-    ui.error(message);
-    return { kind: 'error', message, plan, fetched: true };
+    return afterRefreshWrite(ui, trigger, wrote, summary, plan);
   }
 
   return { refresh };

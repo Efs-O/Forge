@@ -108,22 +108,13 @@ export function relayPort(config: ForgeConfig): number {
   return config.cloud_relay?.port ?? DEFAULT_RELAY_PORT;
 }
 
-/** `Share this computer`: the two switches on, and the two ports forwarded to
- *  the loopback addresses Forge listens on. */
-export function planShare(facts: ShareFacts): SharePlan {
-  const { config, status, statusFailure } = facts;
-  const notes: string[] = [];
-  const edits: ConfigEdit[] = [];
-  const serveArgs: string[][] = [];
-
-  const ports = { starter: starterPort(config), relay: relayPort(config) };
-  if (PORTS_NEVER_SHARED.includes(ports.starter) || PORTS_NEVER_SHARED.includes(ports.relay)) {
-    return refusal(config, 'this config puts a shared service on a port Forge uses for itself');
-  }
-
+function planStarterEdits(
+  config: ForgeConfig,
+  starterPortNum: number,
+  edits: ConfigEdit[],
+  notes: string[],
+): void {
   const starterOn = config.model_starter?.enabled === true;
-  const relayOn = config.cloud_relay?.enabled === true;
-
   // The starter's lifecycle partner, per `validateModelStarterConfig`: enabling
   // one without the other is a config error, not a warning.
   if (!starterOn && config.control_server?.enabled !== true) {
@@ -133,69 +124,78 @@ export function planShare(facts: ShareFacts): SharePlan {
         'serialisation chain, so the config needs both. It is loopback-only and stays unshared.',
     );
   }
-
-  if (!starterOn) {
-    const block = config.model_starter;
-    edits.push(
-      block
-        ? { path: ['model_starter', 'enabled'], value: true }
-        : {
-            path: ['model_starter'],
-            value: {
-              enabled: true,
-              port: ports.starter,
-              // The ACL mirror, and the honest one: the only port this command
-              // shares is the starter's own, so that is the only port a laptop can
-              // reach model traffic on. Model ports stay loopback-only.
-              shared_ports: [ports.starter],
-            },
+  if (starterOn) {
+    notes.push(`model_starter is already on (port ${starterPortNum}).`);
+    return;
+  }
+  const block = config.model_starter;
+  edits.push(
+    block
+      ? { path: ['model_starter', 'enabled'], value: true }
+      : {
+          path: ['model_starter'],
+          value: {
+            enabled: true,
+            port: starterPortNum,
+            // The ACL mirror, and the honest one: the only port this command
+            // shares is the starter's own, so that is the only port a laptop can
+            // reach model traffic on. Model ports stay loopback-only.
+            shared_ports: [starterPortNum],
           },
-    );
+        },
+  );
+  notes.push(
+    `model_starter is turned on (port ${starterPortNum}). A laptop's model requests come in ` +
+      `through that one port and are forwarded to the model's own loopback port here.`,
+  );
+}
+
+function planRelayEdits(
+  config: ForgeConfig,
+  relayPortNum: number,
+  edits: ConfigEdit[],
+  notes: string[],
+): void {
+  if (config.cloud_relay?.enabled === true) {
+    notes.push(`cloud_relay is already on (port ${relayPortNum}).`);
+    return;
+  }
+  const block = config.cloud_relay;
+  if (block) {
+    edits.push({ path: ['cloud_relay', 'enabled'], value: true });
     notes.push(
-      `model_starter is turned on (port ${ports.starter}). A laptop's model requests come in ` +
-        `through that one port and are forwarded to the model's own loopback port here.`,
+      `cloud_relay is turned on (port ${relayPortNum}), sharing the allowlist this config already ` +
+        `lists: ${block.models.join(', ') || 'none'}.`,
+    );
+    return;
+  }
+  const allowlist = relayAllowlist(config);
+  if (allowlist.length) {
+    edits.push({
+      path: ['cloud_relay'],
+      value: { enabled: true, port: relayPortNum, models: allowlist },
+    });
+    notes.push(
+      `cloud_relay is created (port ${relayPortNum}) with the key-based cloud models this config ` +
+        `knows: ${allowlist.join(', ')}. No key is written: the relay resolves them here.`,
     );
   } else {
-    notes.push(`model_starter is already on (port ${ports.starter}).`);
+    notes.push(
+      'cloud_relay stays off: this config has no key-based cloud models to share, so there is ' +
+        'nothing for the relay to allow. Add them and run Share again.',
+    );
   }
+}
 
-  if (!relayOn) {
-    const block = config.cloud_relay;
-    if (block) {
-      edits.push({ path: ['cloud_relay', 'enabled'], value: true });
-      notes.push(
-        `cloud_relay is turned on (port ${ports.relay}), sharing the allowlist this config already ` +
-          `lists: ${block.models.join(', ') || 'none'}.`,
-      );
-    } else {
-      const allowlist = relayAllowlist(config);
-      if (allowlist.length) {
-        edits.push({
-          path: ['cloud_relay'],
-          value: { enabled: true, port: ports.relay, models: allowlist },
-        });
-        notes.push(
-          `cloud_relay is created (port ${ports.relay}) with the key-based cloud models this config ` +
-            `knows: ${allowlist.join(', ')}. No key is written: the relay resolves them here.`,
-        );
-      } else {
-        notes.push(
-          'cloud_relay stays off: this config has no key-based cloud models to share, so there is ' +
-            'nothing for the relay to allow. Add them and run Share again.',
-        );
-      }
-    }
-  } else {
-    notes.push(`cloud_relay is already on (port ${ports.relay}).`);
-  }
-
-  // The relay port is only worth a tailnet share when the relay is on, or this
-  // run turns it on: a desktop with nothing to allow has no listener behind that
-  // port, and sharing it anyway would leave a laptop hanging on a connection
-  // that nothing answers.
-  const relayPortWanted = relayOn || edits.some((edit) => edit.path[0] === 'cloud_relay');
+function planTailscalePortShares(
+  portsToShare: number[],
+  status: ShareFacts['status'],
+  statusFailure: ShareFacts['statusFailure'],
+  serveArgs: string[][],
+  notes: string[],
+): number[] {
   const portsTouched: number[] = [];
-  for (const port of [ports.starter, ...(relayPortWanted ? [ports.relay] : [])]) {
+  for (const port of portsToShare) {
     const existing = status?.forwards.get(port);
     if (existing === `127.0.0.1:${port}`) {
       notes.push(`${port} is already shared to 127.0.0.1:${port}; nothing to run for it.`);
@@ -222,6 +222,38 @@ export function planShare(facts: ShareFacts): SharePlan {
         `commands: re-sharing a port that is already shared changes nothing.`,
     );
   }
+  return portsTouched;
+}
+
+/** `Share this computer`: the two switches on, and the two ports forwarded to
+ *  the loopback addresses Forge listens on. */
+export function planShare(facts: ShareFacts): SharePlan {
+  const { config, status, statusFailure } = facts;
+  const notes: string[] = [];
+  const edits: ConfigEdit[] = [];
+  const serveArgs: string[][] = [];
+
+  const ports = { starter: starterPort(config), relay: relayPort(config) };
+  if (PORTS_NEVER_SHARED.includes(ports.starter) || PORTS_NEVER_SHARED.includes(ports.relay)) {
+    return refusal(config, 'this config puts a shared service on a port Forge uses for itself');
+  }
+
+  planStarterEdits(config, ports.starter, edits, notes);
+  planRelayEdits(config, ports.relay, edits, notes);
+
+  // The relay port is only worth a tailnet share when the relay is on, or this
+  // run turns it on: a desktop with nothing to allow has no listener behind that
+  // port, and sharing it anyway would leave a laptop hanging on a connection
+  // that nothing answers.
+  const relayPortWanted =
+    config.cloud_relay?.enabled === true || edits.some((edit) => edit.path[0] === 'cloud_relay');
+  const portsTouched = planTailscalePortShares(
+    [ports.starter, ...(relayPortWanted ? [ports.relay] : [])],
+    status,
+    statusFailure,
+    serveArgs,
+    notes,
+  );
 
   return finish(facts, edits, serveArgs, notes, portsTouched, 'share');
 }
