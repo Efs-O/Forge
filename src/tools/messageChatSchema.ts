@@ -72,6 +72,49 @@ export function actionList(flags: MessageChatActionFlags): string[] {
   ];
 }
 
+function refineNewChatOnlyOptions(
+  request: z.infer<typeof requestShapeSchema>,
+  context: z.RefinementCtx,
+): void {
+  const newOnlyMessages: Array<readonly [unknown, string, string]> = [
+    [request.model, 'model', 'model is only for new: a chat already open keeps its own model.'],
+    // `send`, `steer` and `view` aim at a chat, and a chat in another window is
+    // already named by its id — a `window` there would say nothing they do not
+    // already know, and a model that guesses a window can only guess wrong.
+    [
+      request.window,
+      'window',
+      'window is only for new: send, steer and view address a chat by its id.',
+    ],
+    [request.folder, 'folder', 'folder is only for new.'],
+    [
+      request.clanker,
+      'clanker',
+      'clanker is only for new: a chat already open keeps its own Clanker setting.',
+    ],
+  ];
+  if (request.action !== 'new') {
+    for (const [value, field, message] of newOnlyMessages) {
+      if (value !== undefined) context.addIssue({ code: 'custom', path: [field], message });
+    }
+  } else if (request.folder !== undefined && request.window !== undefined) {
+    context.addIssue({
+      code: 'custom',
+      path: ['folder'],
+      message: 'folder cannot be used with window: a work folder belongs to this window.',
+    });
+  }
+  if (request.clanker === true) {
+    context.addIssue({
+      code: 'custom',
+      path: ['clanker'],
+      message:
+        'clanker takes false only: it opens the new chat with Clanker off. ' +
+        "Turning Clanker on is the owner's call (/clanker in that chat), never a tool argument.",
+    });
+  }
+}
+
 /** Validate an action against the flags, so a call that raced a config change
  *  gets a refusal naming the action instead of a handler that ignores it. */
 export function requestSchema(flags: MessageChatActionFlags) {
@@ -107,49 +150,7 @@ export function requestSchema(flags: MessageChatActionFlags) {
         message: 'view does not take message.',
       });
     }
-    if (request.action !== 'new' && request.model !== undefined) {
-      context.addIssue({
-        code: 'custom',
-        path: ['model'],
-        message: 'model is only for new: a chat already open keeps its own model.',
-      });
-    }
-    // `send`, `steer` and `view` aim at a chat, and a chat in another window is
-    // already named by its id — a `window` there would say nothing they do not
-    // already know, and a model that guesses a window can only guess wrong.
-    if (request.action !== 'new' && request.window !== undefined) {
-      context.addIssue({
-        code: 'custom',
-        path: ['window'],
-        message: 'window is only for new: send, steer and view address a chat by its id.',
-      });
-    }
-    if (request.action !== 'new' && request.folder !== undefined) {
-      context.addIssue({ code: 'custom', path: ['folder'], message: 'folder is only for new.' });
-    }
-    if (request.action === 'new' && request.folder !== undefined && request.window !== undefined) {
-      context.addIssue({
-        code: 'custom',
-        path: ['folder'],
-        message: 'folder cannot be used with window: a work folder belongs to this window.',
-      });
-    }
-    if (request.action !== 'new' && request.clanker !== undefined) {
-      context.addIssue({
-        code: 'custom',
-        path: ['clanker'],
-        message: 'clanker is only for new: a chat already open keeps its own Clanker setting.',
-      });
-    }
-    if (request.clanker === true) {
-      context.addIssue({
-        code: 'custom',
-        path: ['clanker'],
-        message:
-          'clanker takes false only: it opens the new chat with Clanker off. ' +
-          "Turning Clanker on is the owner's call (/clanker in that chat), never a tool argument.",
-      });
-    }
+    refineNewChatOnlyOptions(request, context);
   });
 }
 

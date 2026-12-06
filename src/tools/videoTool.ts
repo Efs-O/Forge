@@ -159,6 +159,65 @@ export function summaryLine(
   );
 }
 
+async function runViewVideo(
+  getVideoConfig: (() => VideoConfig | undefined) | undefined,
+  args: Record<string, unknown>,
+  abortSignal: AbortSignal | undefined,
+): Promise<MultimodalToolResult> {
+  const requestedPath = args['path'];
+  if (typeof requestedPath !== 'string' || !requestedPath.trim()) {
+    throw new Error('view_video: path must be a non-empty string.');
+  }
+
+  const root = workspaceRoot();
+  // Canonical containment (realpath + isPathInside). Do not add a second check.
+  const file = await resolveRealWorkspacePath(requestedPath, root);
+  const extension = path.extname(file).toLowerCase();
+  if (!VIDEO_EXTENSIONS.has(extension)) {
+    throw new Error(
+      `view_video: ${extension || 'that file'} is not a supported video container. ` +
+        'Use MP4, WebM, MOV, MKV, AVI, or M4V — or view_image for a still image.',
+    );
+  }
+
+  // Config supplies the baseline; each tool argument overrides one field.
+  const options = applyRequestedWindow(
+    applyRequestedDimension(
+      applyRequestedFrameCount(resolveVideoOptions(getVideoConfig?.()), args['max_frames']),
+      args['frame_max_dimension'],
+    ),
+    args['start_seconds'],
+    args['end_seconds'],
+  );
+  const tools = resolveFfmpeg(getVideoConfig?.()?.ffmpeg_path);
+  const probe = await probeVideo(tools, file, abortSignal);
+  const extraction = await extractFrames(tools, file, probe, options, abortSignal);
+
+  const relative = path.relative(root, file) || path.basename(file);
+  const text = summaryLine(
+    relative,
+    probe,
+    extraction.frames.map((frame) => frame.timeSeconds),
+    options,
+  );
+
+  // A text label before each frame is what lets the model reason about
+  // ordering and elapsed time instead of treating the set as an unordered
+  // bag of pictures.
+  const content: ContentPart[] = [{ type: 'text', text }];
+  for (const [index, frame] of extraction.frames.entries()) {
+    content.push({
+      type: 'text',
+      text: `Frame ${index + 1} of ${extraction.frames.length} — t=${frame.timeSeconds.toFixed(1)}s`,
+    });
+    content.push({
+      type: 'image_url',
+      image_url: { url: `data:image/jpeg;base64,${frame.jpegBase64}` },
+    });
+  }
+  return { text, content };
+}
+
 export function makeViewVideoTool(getVideoConfig?: () => VideoConfig | undefined): RegisteredTool {
   return {
     definition: {
@@ -222,60 +281,6 @@ export function makeViewVideoTool(getVideoConfig?: () => VideoConfig | undefined
     },
     permission: 'read',
     requiresVision: (name) => videoUnavailableMessage(name),
-    handler: async (args, context): Promise<MultimodalToolResult> => {
-      const requestedPath = args['path'];
-      if (typeof requestedPath !== 'string' || !requestedPath.trim()) {
-        throw new Error('view_video: path must be a non-empty string.');
-      }
-
-      const root = workspaceRoot();
-      // Canonical containment (realpath + isPathInside). Do not add a second check.
-      const file = await resolveRealWorkspacePath(requestedPath, root);
-      const extension = path.extname(file).toLowerCase();
-      if (!VIDEO_EXTENSIONS.has(extension)) {
-        throw new Error(
-          `view_video: ${extension || 'that file'} is not a supported video container. ` +
-            'Use MP4, WebM, MOV, MKV, AVI, or M4V — or view_image for a still image.',
-        );
-      }
-
-      // Config supplies the baseline; each tool argument overrides one field.
-      const options = applyRequestedWindow(
-        applyRequestedDimension(
-          applyRequestedFrameCount(resolveVideoOptions(getVideoConfig?.()), args['max_frames']),
-          args['frame_max_dimension'],
-        ),
-        args['start_seconds'],
-        args['end_seconds'],
-      );
-      const tools = resolveFfmpeg(getVideoConfig?.()?.ffmpeg_path);
-      const signal = context?.abortSignal;
-      const probe = await probeVideo(tools, file, signal);
-      const extraction = await extractFrames(tools, file, probe, options, signal);
-
-      const relative = path.relative(root, file) || path.basename(file);
-      const text = summaryLine(
-        relative,
-        probe,
-        extraction.frames.map((frame) => frame.timeSeconds),
-        options,
-      );
-
-      // A text label before each frame is what lets the model reason about
-      // ordering and elapsed time instead of treating the set as an unordered
-      // bag of pictures.
-      const content: ContentPart[] = [{ type: 'text', text }];
-      for (const [index, frame] of extraction.frames.entries()) {
-        content.push({
-          type: 'text',
-          text: `Frame ${index + 1} of ${extraction.frames.length} — t=${frame.timeSeconds.toFixed(1)}s`,
-        });
-        content.push({
-          type: 'image_url',
-          image_url: { url: `data:image/jpeg;base64,${frame.jpegBase64}` },
-        });
-      }
-      return { text, content };
-    },
+    handler: (args, context) => runViewVideo(getVideoConfig, args, context?.abortSignal),
   };
 }

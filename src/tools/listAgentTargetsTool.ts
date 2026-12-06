@@ -93,6 +93,105 @@ function safeParallelCapacity(config: ForgeConfig, name: string): number | undef
 /** The one-line answer B asks for when there is nothing besides this chat's model. */
 export const NO_OTHER_HANDOFF_TARGET = 'Only this chat\u2019s model is configured.';
 
+function describeListAgentTargets(
+  definition: RegisteredTool['definition'],
+  getConfig: () => ForgeConfig,
+): RegisteredTool['definition'] {
+  if (!getConfig().agent_bridge?.enabled) return definition;
+  const rawProperties = definition.function.parameters.properties;
+  const properties =
+    typeof rawProperties === 'object' && rawProperties !== null && !Array.isArray(rawProperties)
+      ? rawProperties
+      : {};
+  return {
+    ...definition,
+    function: {
+      ...definition.function,
+      parameters: {
+        ...definition.function.parameters,
+        properties: {
+          ...properties,
+          machine: {
+            type: 'string',
+            enum: ['desktop', 'laptop'],
+            description:
+              'Configured paired machine. Lists native Forge and policy-approved NEW unrestricted Codex tasks, never linked owner sessions. Never dial model/control ports yourself.',
+          },
+        },
+      },
+    },
+  };
+}
+
+async function runListAgentTargets(
+  getConfig: () => ForgeConfig,
+  getWorkspaceRoot: typeof defaultWorkspaceRoot,
+  args: Record<string, unknown>,
+  context: Parameters<RegisteredTool['handler']>[1],
+): Promise<string> {
+  const { kind, machine } = z
+    .object({
+      kind: z.enum(['new_task', 'existing_session']).default('new_task'),
+      machine: z.enum(['desktop', 'laptop']).optional(),
+    })
+    .strict()
+    .parse(args);
+  const cwd = getWorkspaceRoot();
+  if (!context?.conversation || !cwd) {
+    return 'Error: list_agent_targets requires an active chat and workspace folder.';
+  }
+  const config = getConfig();
+  const bridge = bridgeSurface();
+  if (machine || bridge?.marker(context.conversation.id)) {
+    if (kind === 'existing_session') {
+      return 'Error: the bridge exposes new tasks only, never owner sessions.';
+    }
+    if (!bridge?.enabled()) {
+      return 'Error: the agent bridge is disabled, unpaired or unavailable in this workspace.';
+    }
+    return bridge.targets(context.conversation.id, machine, context.abortSignal);
+  }
+  // A2: a CLI agent is reachable only through the bus, and `discoverAgentTargets`
+  // throws without it, so the bus-off config skips that source instead of
+  // answering its own list with an error. Forge's own models need no bus.
+  const busOn = config.agent_bus?.enabled === true;
+  const { targets, errors } = busOn
+    ? await discoverAgentTargets(config, cwd, context.abortSignal, kind)
+    : { targets: [], errors: [] };
+  const listed = busOn ? agentTargetCatalog.publish(context.conversation.id, cwd, targets) : [];
+  const models = handoffModelLines(config);
+  const currentModel = currentModelLine(config);
+  // B's one-line answer: with nothing but this chat's model, the whole list
+  // would be a sentence saying so, so it says only that.
+  if (models.length === 0 && listed.length === 0 && errors.length === 0) {
+    return NO_OTHER_HANDOFF_TARGET;
+  }
+  // A laptop on the desktop relay sees only its own CLI installs, and a
+  // laptop chat that found no target went and dialed the relay's own
+  // endpoints — which load and unload the desktop's models. Say both.
+  const onTheRelay = config.groups?.[REMOTE_MEDIA_GROUP]?.endpoint !== undefined;
+  return JSON.stringify({
+    current_model: currentModel,
+    models,
+    // The bus mark B asks for: it is the difference between "ask_agent can
+    // reach these" and "these are not reachable from this chat at all".
+    cli_agents: {
+      bus_on: busOn,
+      targets: listed.map(({ targetId, ...target }) => ({ target_id: targetId, ...target })),
+    },
+    errors,
+    expires_in_minutes: 10,
+    usage:
+      'A model: message_chat action:new with model set to its name. A CLI target: pass agent and target_id to ask_agent. new_task creates a separate session; existing_session addresses that identity without changing chat links. Model and effort of existing sessions are unknown; use new_task for a specified model/effort. Missing models are unavailable; do not change config or guess ids.',
+    ...(onTheRelay
+      ? {
+          machine_note:
+            "These targets run on this machine only. Agents on the desktop this laptop connects to (its Forge chats, Codex and Claude sessions) cannot be reached from here: ask the user to run that task on the desktop. Do not call the desktop relay's endpoints yourself; they load and unload the desktop's models.",
+        }
+      : {}),
+  });
+}
+
 export function makeListAgentTargetsTool(
   getConfig: () => ForgeConfig,
   getWorkspaceRoot = defaultWorkspaceRoot,
@@ -122,98 +221,14 @@ export function makeListAgentTargetsTool(
         },
       },
     },
-    describe: () => {
-      if (!getConfig().agent_bridge?.enabled) return tool.definition;
-      const definition = tool.definition;
-      const rawProperties = definition.function.parameters.properties;
-      const properties =
-        typeof rawProperties === 'object' && rawProperties !== null && !Array.isArray(rawProperties)
-          ? rawProperties
-          : {};
-      return {
-        ...definition,
-        function: {
-          ...definition.function,
-          parameters: {
-            ...definition.function.parameters,
-            properties: {
-              ...properties,
-              machine: {
-                type: 'string',
-                enum: ['desktop', 'laptop'],
-                description:
-                  'Configured paired machine. Lists native Forge and policy-approved NEW unrestricted Codex tasks, never linked owner sessions. Never dial model/control ports yourself.',
-              },
-            },
-          },
-        },
-      };
-    },
+    describe: () => describeListAgentTargets(tool.definition, getConfig),
     permission: 'delegate',
     autoApprove: true,
     // Advertised whenever there is anyone to reach —
     // Forge's own models need no bus, so the old bus-only rule hid the one
     // list that names them.
     advertise: () => hasHandoffTargets(getConfig()),
-    handler: async (args, context) => {
-      const { kind, machine } = z
-        .object({
-          kind: z.enum(['new_task', 'existing_session']).default('new_task'),
-          machine: z.enum(['desktop', 'laptop']).optional(),
-        })
-        .strict()
-        .parse(args);
-      const cwd = getWorkspaceRoot();
-      if (!context?.conversation || !cwd)
-        return 'Error: list_agent_targets requires an active chat and workspace folder.';
-      const config = getConfig();
-      const bridge = bridgeSurface();
-      if (machine || bridge?.marker(context.conversation.id)) {
-        if (kind === 'existing_session')
-          return 'Error: the bridge exposes new tasks only, never owner sessions.';
-        if (!bridge?.enabled())
-          return 'Error: the agent bridge is disabled, unpaired or unavailable in this workspace.';
-        return bridge.targets(context.conversation.id, machine, context.abortSignal);
-      }
-      // A2: a CLI agent is reachable only through the bus, and `discoverAgentTargets`
-      // throws without it, so the bus-off config skips that source instead of
-      // answering its own list with an error. Forge's own models need no bus.
-      const busOn = config.agent_bus?.enabled === true;
-      const { targets, errors } = busOn
-        ? await discoverAgentTargets(config, cwd, context.abortSignal, kind)
-        : { targets: [], errors: [] };
-      const listed = busOn ? agentTargetCatalog.publish(context.conversation.id, cwd, targets) : [];
-      const models = handoffModelLines(config);
-      const currentModel = currentModelLine(config);
-      // B's one-line answer: with nothing but this chat's model, the whole list
-      // would be a sentence saying so, so it says only that.
-      if (models.length === 0 && listed.length === 0 && errors.length === 0)
-        return NO_OTHER_HANDOFF_TARGET;
-      // A laptop on the desktop relay sees only its own CLI installs, and a
-      // laptop chat that found no target went and dialed the relay's own
-      // endpoints — which load and unload the desktop's models. Say both.
-      const onTheRelay = config.groups?.[REMOTE_MEDIA_GROUP]?.endpoint !== undefined;
-      return JSON.stringify({
-        current_model: currentModel,
-        models,
-        // The bus mark B asks for: it is the difference between "ask_agent can
-        // reach these" and "these are not reachable from this chat at all".
-        cli_agents: {
-          bus_on: busOn,
-          targets: listed.map(({ targetId, ...target }) => ({ target_id: targetId, ...target })),
-        },
-        errors,
-        expires_in_minutes: 10,
-        usage:
-          'A model: message_chat action:new with model set to its name. A CLI target: pass agent and target_id to ask_agent. new_task creates a separate session; existing_session addresses that identity without changing chat links. Model and effort of existing sessions are unknown; use new_task for a specified model/effort. Missing models are unavailable; do not change config or guess ids.',
-        ...(onTheRelay
-          ? {
-              machine_note:
-                "These targets run on this machine only. Agents on the desktop this laptop connects to (its Forge chats, Codex and Claude sessions) cannot be reached from here: ask the user to run that task on the desktop. Do not call the desktop relay's endpoints yourself; they load and unload the desktop's models.",
-            }
-          : {}),
-      });
-    },
+    handler: (args, context) => runListAgentTargets(getConfig, getWorkspaceRoot, args, context),
   };
   return tool;
 }

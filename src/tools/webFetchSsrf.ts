@@ -83,25 +83,30 @@ function parseIpv6(address: string): number[] | undefined {
   return groups.map((part) => Number.parseInt(part, 16));
 }
 
+const RESERVED_IPV4_RANGES: ReadonlyArray<
+  readonly [number, number, number, number, number, number]
+> = [
+  [0, 0, 0, 255, 0, 255],
+  [10, 10, 0, 255, 0, 255],
+  [100, 100, 64, 127, 0, 255],
+  [127, 127, 0, 255, 0, 255],
+  [169, 169, 254, 254, 0, 255],
+  [172, 172, 16, 31, 0, 255],
+  [192, 192, 0, 0, 0, 0],
+  [192, 192, 168, 168, 0, 255],
+  [198, 198, 18, 19, 0, 255],
+  [224, 255, 0, 255, 0, 255],
+];
+
 function blockedIpv4(address: string): boolean {
   const parts = address.split('.').map(Number);
   if (parts.length !== 4 || parts.some((part) => !Number.isInteger(part) || part > 255)) {
     return true;
   }
-  const a = parts[0];
-  const b = parts[1];
-  const c = parts[2];
-  return (
-    a === 0 ||
-    a === 10 ||
-    a === 127 ||
-    (a === 100 && b !== undefined && b >= 64 && b <= 127) ||
-    (a === 169 && b === 254) ||
-    (a === 172 && b !== undefined && b >= 16 && b <= 31) ||
-    (a === 192 && b === 168) ||
-    (a === 192 && b === 0 && c === 0) ||
-    (a === 198 && (b === 18 || b === 19)) ||
-    a >= 224
+  const [a, b, c] = parts;
+  return RESERVED_IPV4_RANGES.some(
+    ([aMin, aMax, bMin, bMax, cMin, cMax]) =>
+      a >= aMin && a <= aMax && b >= bMin && b <= bMax && c >= cMin && c <= cMax,
   );
 }
 

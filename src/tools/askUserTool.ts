@@ -44,6 +44,58 @@ const askUserArgsSchema = z
   })
   .strict();
 
+async function runAskUser(
+  questions: UserQuestionService,
+  unattended: UnattendedConversationRegistry,
+  args: Record<string, unknown>,
+  context: Parameters<RegisteredTool['handler']>[1],
+): Promise<Awaited<ReturnType<RegisteredTool['handler']>>> {
+  const labelRefusal = missingOptionLabelRefusal(args);
+  // Thrown, not returned: `ToolDispatch` prefixes `Error:` and counts a thrown
+  // refusal in the consecutive-failure streak that can strip a model's tools,
+  // so a returned string would silently stop these calls from counting.
+  if (labelRefusal) throw new Error(labelRefusal.refusal);
+  const parsed = askUserArgsSchema.parse(args);
+  if (context?.conversationId && unattended.has(context.conversationId)) {
+    return (
+      'unattended: no user present — Nobody is attending this job run, so no answer will come. ' +
+      'Make the safest assumption and continue, or stop and report RESULT: failed with the question.'
+    );
+  }
+  // The model's `question` is the internal `prompt`, and a question with no
+  // options is an empty option list; `QuestionSpec` keeps its own shape, so
+  // every surface and every saved `QuestionRecord` reads it unchanged.
+  const specs = normalizeQuestions({
+    questions: parsed.questions.map((question) => ({
+      prompt: question.question,
+      ...(question.header === undefined ? {} : { header: question.header }),
+      ...(question.multiSelect === undefined ? {} : { multiSelect: question.multiSelect }),
+      options: question.options ?? [],
+    })),
+  });
+  const prompt = resolveQuestionText({}, specs);
+  const questionSpecs = specs.map((spec, index) =>
+    index === 0 && !spec.prompt.trim() ? { ...spec, prompt } : spec,
+  );
+  const wait = () =>
+    questions.askWithRecord({
+      prompt,
+      specs: questionSpecs,
+      conversationId: context?.conversationId,
+      signal: context?.abortSignal,
+    });
+  const result = context?.withQuestionWait ? await context.withQuestionWait(wait) : await wait();
+  if (result.answer === undefined) {
+    return (
+      'The user did not answer: the question was dismissed without a response. ' +
+      'Do not call ask_user again for this question -- ask it in your chat reply and end the turn.'
+    );
+  }
+  return result.questionRecord
+    ? { text: result.answer, questionRecord: result.questionRecord }
+    : result.answer;
+}
+
 /** `ask_user` accepts `questions`, each with its own `question`; omitted options mean a free-text response. Retired shapes are refused by `retiredShapeRefusal`. */
 export function makeAskUserTool(
   questions: UserQuestionService,
@@ -130,54 +182,7 @@ export function makeAskUserTool(
       },
     },
     permission: 'read',
-    handler: async (args, context) => {
-      const labelRefusal = missingOptionLabelRefusal(args);
-      // Thrown, not returned: `ToolDispatch` prefixes `Error:` and counts a thrown
-      // refusal in the consecutive-failure streak that can strip a model's tools,
-      // so a returned string would silently stop these calls from counting.
-      if (labelRefusal) throw new Error(labelRefusal.refusal);
-      const parsed = askUserArgsSchema.parse(args);
-      if (context?.conversationId && unattended.has(context.conversationId)) {
-        return (
-          'unattended: no user present — Nobody is attending this job run, so no answer will come. ' +
-          'Make the safest assumption and continue, or stop and report RESULT: failed with the question.'
-        );
-      }
-      // The model's `question` is the internal `prompt`, and a question with no
-      // options is an empty option list; `QuestionSpec` keeps its own shape, so
-      // every surface and every saved `QuestionRecord` reads it unchanged.
-      const specs = normalizeQuestions({
-        questions: parsed.questions.map((question) => ({
-          prompt: question.question,
-          ...(question.header === undefined ? {} : { header: question.header }),
-          ...(question.multiSelect === undefined ? {} : { multiSelect: question.multiSelect }),
-          options: question.options ?? [],
-        })),
-      });
-      const prompt = resolveQuestionText({}, specs);
-      const questionSpecs = specs.map((spec, index) =>
-        index === 0 && !spec.prompt.trim() ? { ...spec, prompt } : spec,
-      );
-      const wait = () =>
-        questions.askWithRecord({
-          prompt,
-          specs: questionSpecs,
-          conversationId: context?.conversationId,
-          signal: context?.abortSignal,
-        });
-      const result = context?.withQuestionWait
-        ? await context.withQuestionWait(wait)
-        : await wait();
-      if (result.answer === undefined) {
-        return (
-          'The user did not answer: the question was dismissed without a response. ' +
-          'Do not call ask_user again for this question -- ask it in your chat reply and end the turn.'
-        );
-      }
-      return result.questionRecord
-        ? { text: result.answer, questionRecord: result.questionRecord }
-        : result.answer;
-    },
+    handler: (args, context) => runAskUser(questions, unattended, args, context),
   };
 }
 

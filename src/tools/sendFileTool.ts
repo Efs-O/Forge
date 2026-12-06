@@ -203,6 +203,71 @@ async function missingWorkspaceFile(
   }
 }
 
+async function resolveSendTarget(
+  deps: SendFileDeps,
+  requestedPath: string,
+  conversationId: string | undefined,
+): Promise<{ absolute: string } | { refusal: string }> {
+  const extraRoots = deps.extraRoots?.() ?? [];
+  const absolute = await resolveFilePath(requestedPath, conversationId, extraRoots);
+  if (absolute) return { absolute };
+  const missing = await missingWorkspaceFile(
+    requestedPath,
+    conversationId,
+    deps.getConfig?.().image_generation?.output_dir ?? DEFAULT_IMAGE_OUTPUT_DIR,
+    extraRoots,
+  );
+  if (!missing) return { refusal: OUTSIDE_REFUSAL };
+  return {
+    refusal:
+      `Error: no file at ${missing.relativePath}` +
+      (missing.suggestion ? ` (did you mean ${missing.suggestion}?)` : ''),
+  };
+}
+
+async function runSendFile(
+  deps: SendFileDeps,
+  args: Record<string, unknown>,
+  context?: ToolHandlerContext,
+): Promise<string> {
+  const requestedPath = args['path'];
+  const caption = args['caption'];
+  if (typeof requestedPath !== 'string' || !requestedPath.trim()) {
+    return PATH_REFUSAL;
+  }
+  // Code points, not UTF-16 code units: the schema's maxLength and
+  // Telegram's caption limit are both character counts, and measuring an
+  // emoji-heavy caption in code units would refuse text that fits.
+  if (caption !== undefined && (typeof caption !== 'string' || codePointLength(caption) > 1024)) {
+    return 'Error: caption must be text no longer than 1024 characters.';
+  }
+
+  const resolved = await resolveSendTarget(deps, requestedPath, context?.conversationId);
+  if ('refusal' in resolved) return resolved.refusal;
+  const { absolute } = resolved;
+
+  const secret = secretSendRefusal(absolute, deps.getConfig?.());
+  if (secret) return secret;
+
+  const inspected = await inspectFileForDelivery(absolute);
+  if (!inspected.ok) {
+    return inspected.reason === 'path'
+      ? OUTSIDE_REFUSAL
+      : `Error: ${fileDeliveryRefusal(inspected)}.`;
+  }
+
+  const result = await deps.notifications.deliverFile({
+    ...(context?.conversationId ? { conversationId: context.conversationId } : {}),
+    text: caption ?? '',
+    imagePath: absolute,
+  });
+  if (result.kind === 'refused') return result.reason;
+  if (result.chats === 0) {
+    return 'No remote chat is watching this turn, so nothing was queued.';
+  }
+  return `Queued ${path.basename(absolute)} for ${result.chats} remote chat(s).`;
+}
+
 export function makeSendFileTool(deps: SendFileDeps): RegisteredTool {
   return {
     definition: {
@@ -232,57 +297,6 @@ export function makeSendFileTool(deps: SendFileDeps): RegisteredTool {
       },
     },
     permission: 'fetch',
-    handler: async (args, context?: ToolHandlerContext): Promise<string> => {
-      const requestedPath = args['path'];
-      const caption = args['caption'];
-      if (typeof requestedPath !== 'string' || !requestedPath.trim()) {
-        return PATH_REFUSAL;
-      }
-      // Code points, not UTF-16 code units: the schema's maxLength and
-      // Telegram's caption limit are both character counts, and measuring an
-      // emoji-heavy caption in code units would refuse text that fits.
-      if (
-        caption !== undefined &&
-        (typeof caption !== 'string' || codePointLength(caption) > 1024)
-      ) {
-        return 'Error: caption must be text no longer than 1024 characters.';
-      }
-
-      const extraRoots = deps.extraRoots?.() ?? [];
-      const absolute = await resolveFilePath(requestedPath, context?.conversationId, extraRoots);
-      if (!absolute) {
-        const missing = await missingWorkspaceFile(
-          requestedPath,
-          context?.conversationId,
-          deps.getConfig?.().image_generation?.output_dir ?? DEFAULT_IMAGE_OUTPUT_DIR,
-          extraRoots,
-        );
-        if (!missing) return OUTSIDE_REFUSAL;
-        return (
-          `Error: no file at ${missing.relativePath}` +
-          (missing.suggestion ? ` (did you mean ${missing.suggestion}?)` : '')
-        );
-      }
-
-      const secret = secretSendRefusal(absolute, deps.getConfig?.());
-      if (secret) return secret;
-
-      const inspected = await inspectFileForDelivery(absolute);
-      if (!inspected.ok) {
-        if (inspected.reason === 'path') return OUTSIDE_REFUSAL;
-        return `Error: ${fileDeliveryRefusal(inspected)}.`;
-      }
-
-      const result = await deps.notifications.deliverFile({
-        ...(context?.conversationId ? { conversationId: context.conversationId } : {}),
-        text: caption ?? '',
-        imagePath: absolute,
-      });
-      if (result.kind === 'refused') return result.reason;
-      if (result.chats === 0) {
-        return 'No remote chat is watching this turn, so nothing was queued.';
-      }
-      return `Queued ${path.basename(absolute)} for ${result.chats} remote chat(s).`;
-    },
+    handler: (args, context?: ToolHandlerContext) => runSendFile(deps, args, context),
   };
 }

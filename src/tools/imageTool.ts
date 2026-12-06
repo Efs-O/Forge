@@ -42,40 +42,29 @@ function kind(mime: string): string {
   return IMAGE_KIND_BY_MIME[mime] ?? mime;
 }
 
+function matchesMagic(bytes: Uint8Array, prefix: readonly number[]): boolean {
+  return bytes.length >= prefix.length && prefix.every((byte, index) => bytes[index] === byte);
+}
+
+const IMAGE_MAGIC_SIGNATURES: ReadonlyArray<readonly [readonly number[], string]> = [
+  [[0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a], 'image/png'],
+  [[0xff, 0xd8, 0xff], 'image/jpeg'],
+  [[0x47, 0x49, 0x46], 'image/gif'],
+  [[0x42, 0x4d], 'image/bmp'],
+];
+
 /**
  * Image type from magic bytes. Exported because `read_file` needs the same
  * answer to tell the model an image belongs to `view_image` — two sniffers
  * would drift.
  */
 export function mimeFromHeader(bytes: Uint8Array): string | undefined {
-  if (
-    bytes.length >= 8 &&
-    bytes[0] === 0x89 &&
-    bytes[1] === 0x50 &&
-    bytes[2] === 0x4e &&
-    bytes[3] === 0x47 &&
-    bytes[4] === 0x0d &&
-    bytes[5] === 0x0a &&
-    bytes[6] === 0x1a &&
-    bytes[7] === 0x0a
-  ) {
-    return 'image/png';
-  }
-  if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
-    return 'image/jpeg';
-  }
-  if (bytes.length >= 6 && bytes[0] === 0x47 && bytes[1] === 0x49 && bytes[2] === 0x46) {
-    return 'image/gif';
-  }
-  if (bytes.length >= 2 && bytes[0] === 0x42 && bytes[1] === 0x4d) {
-    return 'image/bmp';
+  for (const [signature, mime] of IMAGE_MAGIC_SIGNATURES) {
+    if (matchesMagic(bytes, signature)) return mime;
   }
   if (
     bytes.length >= 12 &&
-    bytes[0] === 0x52 &&
-    bytes[1] === 0x49 &&
-    bytes[2] === 0x46 &&
-    bytes[3] === 0x46 &&
+    matchesMagic(bytes, [0x52, 0x49, 0x46, 0x46]) &&
     bytes[8] === 0x57 &&
     bytes[9] === 0x45 &&
     bytes[10] === 0x42 &&
@@ -164,6 +153,129 @@ export type PdfPageRenderer = (
   abortSignal: AbortSignal | undefined,
 ) => Promise<RenderedPdfPage[]>;
 
+async function viewPdfFile(
+  root: string,
+  file: string,
+  size: number,
+  args: Record<string, unknown>,
+  getConfig: (() => ForgeConfig) | undefined,
+  injectedPdfRenderer: PdfPageRenderer | undefined,
+  abortSignal: AbortSignal | undefined,
+): Promise<MultimodalToolResult> {
+  if (size > MAX_PDF_BYTES) {
+    throw new Error(
+      `view_image: PDF is too large (${size.toLocaleString()} bytes; maximum ${MAX_PDF_BYTES.toLocaleString()}).`,
+    );
+  }
+  const pageSpec = typeof args['pages'] === 'string' ? args['pages'] : '1';
+  const match = pageSpec.match(/^(\d+)(?:-(\d+))?$/);
+  if (!match) {
+    throw new Error('view_image: pages must be a 1-based page or range such as "2-4".');
+  }
+  const first = Number(match[1]);
+  const last = Number(match[2] ?? match[1]);
+  if (first < 1 || last < first || last - first > 3) {
+    throw new Error('view_image: request no more than 4 PDF pages in an increasing 1-based range.');
+  }
+  if (!injectedPdfRenderer) {
+    throw new Error('view_image: PDF page rendering is not available in this extension session.');
+  }
+  const rendered = await injectedPdfRenderer(
+    await fs.readFile(file),
+    Array.from({ length: last - first + 1 }, (_, i) => first + i),
+    getConfig,
+    abortSignal,
+  );
+  const relative = isPathInside(root, file)
+    ? path.relative(root, file) || path.basename(file)
+    : file;
+  const text = `Loaded PDF pages ${rendered.map((page) => page.page).join(', ')} from ${relative}.`;
+  return {
+    text,
+    content: [
+      { type: 'text', text },
+      ...rendered.map((page) => ({
+        type: 'image_url' as const,
+        image_url: { url: `data:image/png;base64,${page.png.toString('base64')}` },
+      })),
+    ],
+  };
+}
+
+async function viewSingleImage(
+  root: string,
+  file: string,
+  extension: string,
+  size: number,
+): Promise<MultimodalToolResult> {
+  if (size > MAX_VIEW_IMAGE_BYTES) {
+    throw new Error(
+      `view_image: image is too large (${size.toLocaleString()} bytes; maximum is ${MAX_VIEW_IMAGE_BYTES.toLocaleString()}).`,
+    );
+  }
+  const bytes = await fs.readFile(file);
+  const mime = mimeFromHeader(bytes);
+  const extensionMime = IMAGE_MIME_BY_EXTENSION[extension];
+  if (!mime) {
+    // The 11-23 scan: a saved web page named `.png` got this same refusal
+    // twice, and the model kept re-reading it. Naming the likely cause and
+    // the check is cheaper than another round.
+    throw new Error(
+      'view_image: the file is not a PNG, JPEG, GIF, BMP or WebP image (it may be a web page ' +
+        'or another format saved with an image extension). Check what it is with the shell tool ' +
+        'before viewing it again.',
+    );
+  }
+  const suggested = SUGGESTED_EXTENSION_BY_MIME[mime] ?? '.png';
+  if (!extensionMime) {
+    throw new Error(
+      `view_image: the file is a ${kind(mime)} image but its extension ${extension || '(none)'} ` +
+        `is not an image extension. Rename or copy it to ${suggested} and view that.`,
+    );
+  }
+  if (mime !== extensionMime) {
+    throw new Error(
+      `view_image: the file is a ${kind(mime)} image but its extension ${extension} is for ` +
+        `${kind(extensionMime)}. Rename or copy it to ${suggested} and view that.`,
+    );
+  }
+  const relative = isPathInside(root, file)
+    ? path.relative(root, file) || path.basename(file)
+    : file;
+  const text = `Loaded image ${relative} (${mime}, ${size.toLocaleString()} bytes).`;
+  const content: ContentPart[] = [
+    { type: 'text', text },
+    {
+      type: 'image_url',
+      image_url: { url: `data:${mime};base64,${bytes.toString('base64')}` },
+    },
+  ];
+  return { text, content };
+}
+
+async function runViewImage(
+  args: Record<string, unknown>,
+  abortSignal: AbortSignal | undefined,
+  getConfig?: () => ForgeConfig,
+  injectedPdfRenderer?: PdfPageRenderer,
+): Promise<MultimodalToolResult> {
+  const requestedPath = args['path'];
+  if (typeof requestedPath !== 'string') {
+    throw new Error('view_image: path must be a string.');
+  }
+  const { root, file } = await resolveImagePath(requestedPath);
+  const extension = path.extname(file).toLowerCase();
+  const stat = await fs.stat(file);
+  if (!stat.isFile()) throw new Error(`view_image: not a file: ${requestedPath}`);
+  if (extension === '.pdf') {
+    return viewPdfFile(root, file, stat.size, args, getConfig, injectedPdfRenderer, abortSignal);
+  }
+  if (args['pages'] !== undefined) {
+    throw new Error('view_image: pages is only available when path names a PDF.');
+  }
+  return viewSingleImage(root, file, extension, stat.size);
+}
+
 export function makeViewImageTool(
   getConfig?: () => ForgeConfig,
   injectedPdfRenderer?: PdfPageRenderer,
@@ -195,103 +307,7 @@ export function makeViewImageTool(
     },
     permission: 'read',
     requiresVision: (name) => visionUnavailableMessage(name),
-    handler: async (args, context): Promise<MultimodalToolResult> => {
-      const requestedPath = args['path'];
-      if (typeof requestedPath !== 'string') {
-        throw new Error('view_image: path must be a string.');
-      }
-      const { root, file } = await resolveImagePath(requestedPath);
-      const extension = path.extname(file).toLowerCase();
-      const stat = await fs.stat(file);
-      if (!stat.isFile()) throw new Error(`view_image: not a file: ${requestedPath}`);
-      if (extension === '.pdf') {
-        if (stat.size > MAX_PDF_BYTES)
-          throw new Error(
-            `view_image: PDF is too large (${stat.size.toLocaleString()} bytes; maximum ${MAX_PDF_BYTES.toLocaleString()}).`,
-          );
-        const pageSpec = typeof args['pages'] === 'string' ? args['pages'] : '1';
-        const match = pageSpec.match(/^(\d+)(?:-(\d+))?$/);
-        if (!match)
-          throw new Error('view_image: pages must be a 1-based page or range such as "2-4".');
-        const first = Number(match[1]);
-        const last = Number(match[2] ?? match[1]);
-        if (first < 1 || last < first || last - first > 3)
-          throw new Error(
-            'view_image: request no more than 4 PDF pages in an increasing 1-based range.',
-          );
-        const renderPdfPages = injectedPdfRenderer;
-        if (!renderPdfPages)
-          throw new Error(
-            'view_image: PDF page rendering is not available in this extension session.',
-          );
-        const rendered = await renderPdfPages(
-          await fs.readFile(file),
-          Array.from({ length: last - first + 1 }, (_, i) => first + i),
-          getConfig,
-          context?.abortSignal,
-        );
-        const relative = isPathInside(root, file)
-          ? path.relative(root, file) || path.basename(file)
-          : file;
-        const text = `Loaded PDF pages ${rendered.map((page) => page.page).join(', ')} from ${relative}.`;
-        return {
-          text,
-          content: [
-            { type: 'text', text },
-            ...rendered.map((page) => ({
-              type: 'image_url' as const,
-              image_url: { url: `data:image/png;base64,${page.png.toString('base64')}` },
-            })),
-          ],
-        };
-      }
-      if (args['pages'] !== undefined)
-        throw new Error('view_image: pages is only available when path names a PDF.');
-      if (stat.size > MAX_VIEW_IMAGE_BYTES) {
-        throw new Error(
-          `view_image: image is too large (${stat.size.toLocaleString()} bytes; maximum is ${MAX_VIEW_IMAGE_BYTES.toLocaleString()}).`,
-        );
-      }
-
-      const bytes = await fs.readFile(file);
-      const mime = mimeFromHeader(bytes);
-      const extensionMime = IMAGE_MIME_BY_EXTENSION[extension];
-      if (!mime) {
-        // The 11-23 scan: a saved web page named `.png` got this same refusal
-        // twice, and the model kept re-reading it. Naming the likely cause and
-        // the check is cheaper than another round.
-        throw new Error(
-          'view_image: the file is not a PNG, JPEG, GIF, BMP or WebP image (it may be a web page ' +
-            'or another format saved with an image extension). Check what it is with the shell tool ' +
-            'before viewing it again.',
-        );
-      }
-      const suggested = SUGGESTED_EXTENSION_BY_MIME[mime] ?? '.png';
-      if (!extensionMime) {
-        throw new Error(
-          `view_image: the file is a ${kind(mime)} image but its extension ${extension || '(none)'} ` +
-            `is not an image extension. Rename or copy it to ${suggested} and view that.`,
-        );
-      }
-      if (mime !== extensionMime) {
-        throw new Error(
-          `view_image: the file is a ${kind(mime)} image but its extension ${extension} is for ` +
-            `${kind(extensionMime)}. Rename or copy it to ${suggested} and view that.`,
-        );
-      }
-
-      const relative = isPathInside(root, file)
-        ? path.relative(root, file) || path.basename(file)
-        : file;
-      const text = `Loaded image ${relative} (${mime}, ${stat.size.toLocaleString()} bytes).`;
-      const content: ContentPart[] = [
-        { type: 'text', text },
-        {
-          type: 'image_url',
-          image_url: { url: `data:${mime};base64,${bytes.toString('base64')}` },
-        },
-      ];
-      return { text, content };
-    },
+    handler: (args, context) =>
+      runViewImage(args, context?.abortSignal, getConfig, injectedPdfRenderer),
   };
 }

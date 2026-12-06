@@ -102,6 +102,72 @@ export function makeWebSearchTool(
   };
 }
 
+async function runTavilyFallback(params: {
+  reason: string;
+  duckDuckGoError: string | undefined;
+  outcome: DuckDuckGoOutcome | undefined;
+  query: string;
+  cfg: SearchConfig;
+  secrets: vscode.SecretStorage;
+  maxResults: number;
+  signal: AbortSignal | undefined;
+  retry: string;
+}): Promise<string> {
+  const { reason, duckDuckGoError, outcome, query, cfg, secrets, maxResults, signal, retry } =
+    params;
+  const fallback = 'tavily' as const;
+  const fallbackKeyName = secretKeyNameFor(fallback, cfg);
+  let fallbackKey: string | undefined;
+  try {
+    fallbackKey = await secrets.get(fallbackKeyName);
+  } catch (error) {
+    return fallbackUnavailable(
+      reason,
+      fallback,
+      `SecretStorage read failed: ${describeError(error)}`,
+      retry,
+    );
+  }
+  if (!fallbackKey) {
+    return fallbackUnavailable(
+      reason,
+      fallback,
+      `API key not found in SecretStorage under "${fallbackKeyName}". Run "Forge: Set Search API Key" to store it. ${PER_COMPUTER_SECRET_HINT}`,
+      retry,
+    );
+  }
+  let fallbackResults: SearchResult[];
+  try {
+    fallbackResults = await searchTavily(query, fallbackKey, maxResults, signal);
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    const fallbackError = `Fallback ${providerLabel(fallback)} failed: ${describeError(error)}`;
+    return duckDuckGoError
+      ? `Results via ${providerLabel(fallback)} (DuckDuckGo failed; fallback failed)\n\n${reason}. ${fallbackError}`
+      : unconfirmedEmptyResult(reason, retry, fallbackError);
+  }
+  if (fallbackResults.length > 0) {
+    return formatResults(
+      fallback,
+      fallbackResults,
+      `${reason}; confirmed with ${providerLabel(fallback)}`,
+    );
+  }
+  if (outcome && !outcome.blocked && !duckDuckGoError) {
+    return formatResults(
+      fallback,
+      [],
+      `DuckDuckGo returned no results; ${providerLabel(fallback)} also returned no results`,
+      `DuckDuckGo and ${providerLabel(fallback)} both returned no results. This is not proof that nothing exists; search results can be incomplete.`,
+    );
+  }
+  return unconfirmedEmptyResult(
+    reason,
+    retry,
+    `${providerLabel(fallback)} also returned no results.`,
+  );
+}
+
 async function searchDuckDuckGoWithFallback(
   query: string,
   cfg: SearchConfig,
@@ -134,68 +200,22 @@ async function searchDuckDuckGoWithFallback(
   // Same narrowing as the provider above: `"brave"` parses only so the schema can
   // name it in the load error, so a parsed fallback is always `"tavily"`. A stale
   // `"brave"` in a hand-built config behaves as if no fallback were set.
-  const fallback = cfg.fallback === 'tavily' ? cfg.fallback : undefined;
-
-  if (!fallback) {
+  if (cfg.fallback !== 'tavily') {
     return duckDuckGoError
       ? `Results via DuckDuckGo (request failed)\n\n${reason}. ${retry}`
       : unconfirmedEmptyResult(reason, retry);
   }
-
-  const fallbackKeyName = secretKeyNameFor(fallback, cfg);
-  let fallbackKey: string | undefined;
-  try {
-    fallbackKey = await secrets.get(fallbackKeyName);
-  } catch (error) {
-    return fallbackUnavailable(
-      reason,
-      fallback,
-      `SecretStorage read failed: ${describeError(error)}`,
-      retry,
-    );
-  }
-  if (!fallbackKey) {
-    return fallbackUnavailable(
-      reason,
-      fallback,
-      `API key not found in SecretStorage under "${fallbackKeyName}". Run "Forge: Set Search API Key" to store it. ${PER_COMPUTER_SECRET_HINT}`,
-      retry,
-    );
-  }
-
-  let fallbackResults: SearchResult[];
-  try {
-    fallbackResults = await searchTavily(query, fallbackKey, maxResults, signal);
-  } catch (error) {
-    if (signal?.aborted) throw error;
-    const fallbackError = `Fallback ${providerLabel(fallback)} failed: ${describeError(error)}`;
-    return duckDuckGoError
-      ? `Results via ${providerLabel(fallback)} (DuckDuckGo failed; fallback failed)\n\n${reason}. ${fallbackError}`
-      : unconfirmedEmptyResult(reason, retry, fallbackError);
-  }
-
-  if (fallbackResults.length > 0) {
-    return formatResults(
-      fallback,
-      fallbackResults,
-      `${reason}; confirmed with ${providerLabel(fallback)}`,
-    );
-  }
-
-  if (outcome && !outcome.blocked && !duckDuckGoError) {
-    return formatResults(
-      fallback,
-      [],
-      `DuckDuckGo returned no results; ${providerLabel(fallback)} also returned no results`,
-      `DuckDuckGo and ${providerLabel(fallback)} both returned no results. This is not proof that nothing exists; search results can be incomplete.`,
-    );
-  }
-
-  return unconfirmedEmptyResult(
+  return runTavilyFallback({
     reason,
+    duckDuckGoError,
+    outcome,
+    query,
+    cfg,
+    secrets,
+    maxResults,
+    signal,
     retry,
-    `${providerLabel(fallback)} also returned no results.`,
-  );
+  });
 }
 
 async function searchDuckDuckGo(

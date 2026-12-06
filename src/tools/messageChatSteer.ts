@@ -72,6 +72,73 @@ interface SteerOrigin {
   scope: 'self' | 'target';
 }
 
+function checkSteerGuards(
+  input: SteerContext,
+  lastSteerByTarget: Map<string, number>,
+  steerOrigins: Map<string, SteerOrigin>,
+): { previous: number | undefined } | { refusal: string } {
+  const { target, window, at, selfId } = input;
+  pruneMessageChatWindow(window, at);
+  const sendLimit = messageChatSendLimit(window, true);
+  if (sendLimit) return { refusal: input.refuse(sendLimit) };
+  if (window.steersAt.length >= MESSAGE_CHAT_STEERS_PER_HOUR) {
+    return {
+      refusal: input.refuse(
+        `Error: the ${MESSAGE_CHAT_STEERS_PER_HOUR}-steer-per-hour limit for this chat was reached; the next steer is allowed at ${atText(nextAllowedAt(window.steersAt))}.`,
+      ),
+    };
+  }
+  for (const [id, previousAt] of lastSteerByTarget) {
+    if (at - previousAt >= HOUR_MS) lastSteerByTarget.delete(id);
+  }
+  const previous = lastSteerByTarget.get(target.id);
+  if (previous !== undefined && at - previous < MESSAGE_CHAT_STEER_TARGET_GAP_MS) {
+    return {
+      refusal: input.refuse(
+        `Error: this chat was steered too recently; the next steer to it is allowed at ${atText(previous + MESSAGE_CHAT_STEER_TARGET_GAP_MS)}.`,
+      ),
+    };
+  }
+  // A steer is still a message, so it is refused while an earlier send to this
+  // chat has not started: checking before `recordAction` means a refusal here
+  // burns no send, no wake and no steer counter.
+  const unclaimed = unclaimedSendRefusal(window, target.id, input.formatName(target));
+  if (unclaimed) return { refusal: input.refuse(unclaimed) };
+
+  // The target's own state travels with its ref, so the same guard runs on a
+  // chat in another window: `chatRefs` fills it from `status()` here, a peer's
+  // chat list fills it over there. A read may only forget the chats it covered:
+  // a peer's list speaks for the one chat it names, and this window's list
+  // speaks for none of the chats it does not hold. Erasing the rest would let a
+  // chat still on a steered turn be steered again — the loop this guard stops.
+  for (const [id, origin] of steerOrigins) {
+    const covered = id === target.id || (input.readScope !== 'target' && origin.scope === 'self');
+    if (covered && !input.activeIds.has(id)) steerOrigins.delete(id);
+  }
+  if (target.awaitingApproval) {
+    return {
+      refusal: input.refuse(
+        `Error: ${input.formatName(target)} is waiting for the owner's approval.`,
+      ),
+    };
+  }
+  const origin = steerOrigins.get(target.id);
+  if (!target.running) {
+    steerOrigins.delete(target.id);
+  } else if (origin?.senderId === selfId) {
+    const epoch = target.userIntentEpoch;
+    if (origin.baseEpoch === undefined || epoch === undefined || epoch <= origin.baseEpoch + 1) {
+      return {
+        refusal: input.refuse(
+          `Error: refusing a steer loop: ${input.formatName(target)} is still on a turn started by your earlier steer.`,
+        ),
+      };
+    }
+    steerOrigins.delete(target.id);
+  }
+  return { previous };
+}
+
 /** The `steer` action, with its two per-target maps in the closure: one sender's
  *  tool instance holds them for the whole window, the same as the send windows
  *  the tool holds alongside it. */
@@ -80,59 +147,11 @@ export function createSteerAction(): (input: SteerContext) => Promise<string> {
   const steerOrigins = new Map<string, SteerOrigin>();
 
   return async (input) => {
+    const guard = checkSteerGuards(input, lastSteerByTarget, steerOrigins);
+    if ('refusal' in guard) return guard.refusal;
+    const { previous } = guard;
     const { target, window, at, selfId } = input;
-    pruneMessageChatWindow(window, at);
-    const sendLimit = messageChatSendLimit(window, true);
-    if (sendLimit) return input.refuse(sendLimit);
-    if (window.steersAt.length >= MESSAGE_CHAT_STEERS_PER_HOUR) {
-      return input.refuse(
-        `Error: the ${MESSAGE_CHAT_STEERS_PER_HOUR}-steer-per-hour limit for this chat was reached; the next steer is allowed at ${atText(nextAllowedAt(window.steersAt))}.`,
-      );
-    }
-    for (const [id, previousAt] of lastSteerByTarget) {
-      if (at - previousAt >= HOUR_MS) lastSteerByTarget.delete(id);
-    }
-    const previous = lastSteerByTarget.get(target.id);
-    if (previous !== undefined && at - previous < MESSAGE_CHAT_STEER_TARGET_GAP_MS) {
-      return input.refuse(
-        `Error: this chat was steered too recently; the next steer to it is allowed at ${atText(previous + MESSAGE_CHAT_STEER_TARGET_GAP_MS)}.`,
-      );
-    }
-
-    // A steer is still a message, so it is refused while an earlier send to this
-    // chat has not started: checking before `recordAction` means a refusal here
-    // burns no send, no wake and no steer counter.
-    const unclaimed = unclaimedSendRefusal(window, target.id, input.formatName(target));
-    if (unclaimed) return input.refuse(unclaimed);
-
-    // The target's own state travels with its ref, so the same guard runs on a
-    // chat in another window: `chatRefs` fills it from `status()` here, a peer's
-    // chat list fills it over there. A read may only forget the chats it covered:
-    // a peer's list speaks for the one chat it names, and this window's list
-    // speaks for none of the chats it does not hold. Erasing the rest would let a
-    // chat still on a steered turn be steered again — the loop this guard stops.
-    for (const [id, origin] of steerOrigins) {
-      const covered = id === target.id || (input.readScope !== 'target' && origin.scope === 'self');
-      if (covered && !input.activeIds.has(id)) steerOrigins.delete(id);
-    }
-    if (target.awaitingApproval) {
-      return input.refuse(
-        `Error: ${input.formatName(target)} is waiting for the owner's approval.`,
-      );
-    }
     const currentEpoch = target.userIntentEpoch;
-    const origin = steerOrigins.get(target.id);
-    if (!target.running) {
-      steerOrigins.delete(target.id);
-    } else if (origin?.senderId === selfId) {
-      const epoch = currentEpoch;
-      if (origin.baseEpoch === undefined || epoch === undefined || epoch <= origin.baseEpoch + 1) {
-        return input.refuse(
-          `Error: refusing a steer loop: ${input.formatName(target)} is still on a turn started by your earlier steer.`,
-        );
-      }
-      steerOrigins.delete(target.id);
-    }
 
     // The wake is reserved before the message leaves, whatever the snapshot said:
     // a steer can start a turn in a chat this window believed was mid-turn, and a

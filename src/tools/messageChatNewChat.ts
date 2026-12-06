@@ -197,30 +197,66 @@ async function workerAnswerText(
   return `${deliveryResult}\n\n${name} answered:\n${answer}`;
 }
 
+function preflightNewChatCap(
+  input: MessageChatActionContext,
+): { facade: ReturnType<MessageChatActionSidebar['getHostFacade']> } | { refusal: string } {
+  const { sidebar, window, at } = input;
+  pruneMessageChatWindow(window, at);
+  const sendLimit = messageChatSendLimit(window, true);
+  if (sendLimit) return { refusal: input.refuse(sendLimit) };
+  if (window.newChatsAt.length >= input.newChatsPerHour) {
+    return {
+      refusal: input.refuse(
+        `Error: the ${input.newChatsPerHour}-new-chat-per-${MESSAGE_CHAT_WINDOW_MINUTES}-min limit for this chat was reached; the next new chat is allowed at ${atText(nextAllowedAt(window.newChatsAt, MESSAGE_CHAT_WINDOW_MS))}.`,
+      ),
+    };
+  }
+  try {
+    const facade = sidebar.getHostFacade();
+    const blockers = facade.chatCapBlockers({ activate: false });
+    if (blockers.length > 0) {
+      return {
+        refusal: input.refuse(`Error: a new chat cannot be opened yet:\n${blockers.join('\n')}`),
+      };
+    }
+    return { facade };
+  } catch (error) {
+    return {
+      refusal: input.refuse(`Error: message_chat could not check the chat cap: ${String(error)}.`),
+    };
+  }
+}
+
+function appendInheritedClankerNotice(
+  input: MessageChatActionContext,
+  facade: ReturnType<MessageChatActionSidebar['getHostFacade']>,
+  openedId: string,
+  name: string,
+  deliveryResult: string,
+): string {
+  if (!facade.clankerMode(openedId)) return deliveryResult;
+  const hint = input.steerAvailable
+    ? `Clanker is on in ${name}, inherited from this chat: it runs without approval cards, except at Clanker's three stops (destructive actions, Forge guard files, a secret read followed by egress). Tell the user. While it works, check on it with message_chat \`view\`; if it runs commands you did not ask for, interrupt it with \`steer\` and tell the user what you saw.`
+    : `Clanker is on in ${name}, inherited from this chat: it runs without approval cards, except at Clanker's three stops (destructive actions, Forge guard files, a secret read followed by egress). Tell the user. While it works, check on it with message_chat \`view\`; if it runs commands you did not ask for, tell the user what you saw.`;
+  try {
+    facade.showConversationNotice(
+      input.selfId,
+      `Opened ${name} with Clanker on, inherited from this chat. Its three stops still hold; turn it off there with /clanker.`,
+    );
+  } catch {
+    // The worker and its first message already exist; a notice is decoration.
+  }
+  return `${deliveryResult}\n${hint}`;
+}
+
 /** Preflight the chat cap, open the chat, then deliver its first message. Every
  *  failure path refunds the counters it burned, so a refused `new` costs the
  *  sender nothing it did not actually do. */
 export async function createNewChat(input: MessageChatActionContext): Promise<string> {
+  const preflight = preflightNewChatCap(input);
+  if ('refusal' in preflight) return preflight.refusal;
+  const { facade } = preflight;
   const { sidebar, window, at } = input;
-  pruneMessageChatWindow(window, at);
-  const sendLimit = messageChatSendLimit(window, true);
-  if (sendLimit) return input.refuse(sendLimit);
-  if (window.newChatsAt.length >= input.newChatsPerHour) {
-    return input.refuse(
-      `Error: the ${input.newChatsPerHour}-new-chat-per-${MESSAGE_CHAT_WINDOW_MINUTES}-min limit for this chat was reached; the next new chat is allowed at ${atText(nextAllowedAt(window.newChatsAt, MESSAGE_CHAT_WINDOW_MS))}.`,
-    );
-  }
-
-  let facade: ReturnType<MessageChatActionSidebar['getHostFacade']>;
-  try {
-    facade = sidebar.getHostFacade();
-    const blockers = facade.chatCapBlockers({ activate: false });
-    if (blockers.length > 0) {
-      return input.refuse(`Error: a new chat cannot be opened yet:\n${blockers.join('\n')}`);
-    }
-  } catch (error) {
-    return input.refuse(`Error: message_chat could not check the chat cap: ${String(error)}.`);
-  }
 
   recordAction(window, at, true, true, false);
   // The same prologue lock the agent bus's `--new` takes, so a create and its pin
@@ -309,18 +345,5 @@ export async function createNewChat(input: MessageChatActionContext): Promise<st
       workerWakeSuppression.clear(target.id);
     }
   }
-  if (!facade.clankerMode(opened.id)) return deliveryResult;
-
-  const hint = input.steerAvailable
-    ? `Clanker is on in ${name}, inherited from this chat: it runs without approval cards, except at Clanker's three stops (destructive actions, Forge guard files, a secret read followed by egress). Tell the user. While it works, check on it with message_chat \`view\`; if it runs commands you did not ask for, interrupt it with \`steer\` and tell the user what you saw.`
-    : `Clanker is on in ${name}, inherited from this chat: it runs without approval cards, except at Clanker's three stops (destructive actions, Forge guard files, a secret read followed by egress). Tell the user. While it works, check on it with message_chat \`view\`; if it runs commands you did not ask for, tell the user what you saw.`;
-  try {
-    facade.showConversationNotice(
-      input.selfId,
-      `Opened ${name} with Clanker on, inherited from this chat. Its three stops still hold; turn it off there with /clanker.`,
-    );
-  } catch {
-    // The worker and its first message already exist; a notice is decoration.
-  }
-  return `${deliveryResult}\n${hint}`;
+  return appendInheritedClankerNotice(input, facade, opened.id, name, deliveryResult);
 }

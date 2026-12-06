@@ -1122,16 +1122,6 @@
       "count": 1
     }
   },
-  "src/tools/askAgentTool.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/tools/askUserTool.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "src/tools/browser/BrowserSessionManager.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 2
@@ -1182,34 +1172,6 @@
       "count": 2
     }
   },
-  "src/tools/imageTool.ts": {
-    "complexity": {
-      "count": 2
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/tools/listAgentTargetsTool.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/tools/messageChatNewChat.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "src/tools/messageChatSchema.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "src/tools/messageChatSteer.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "src/tools/notebookTools.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 1
@@ -1230,32 +1192,9 @@
       "count": 1
     }
   },
-  "src/tools/searchTool.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "src/tools/sendFileTool.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "src/tools/uxTools.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/tools/videoTool.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "src/tools/webFetchSsrf.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 2
-    },
-    "complexity": {
-      "count": 1
     }
   },
   "src/util/DiffUtils.ts": {

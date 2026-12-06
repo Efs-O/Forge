@@ -339,14 +339,123 @@ export function makeShowNotificationTool(): RegisteredTool {
  */
 const PREVIEW_IMAGE_BUDGET_BYTES = 8 * 1024 * 1024;
 
-export function makeOpenUrlTool(
-  deps: {
-    getConfig?: () => ForgeConfig;
-    exfilTaint?: import('./exfilTaint').ExfilTaintStore;
-    extraRoots?: () => readonly string[];
-    spawnProcess?: typeof spawn;
-  } = {},
-): RegisteredTool {
+type OpenUrlDeps = {
+  getConfig?: () => ForgeConfig;
+  exfilTaint?: import('./exfilTaint').ExfilTaintStore;
+  extraRoots?: () => readonly string[];
+  spawnProcess?: typeof spawn;
+};
+
+function openUrlApproval(
+  deps: OpenUrlDeps,
+  args: Record<string, unknown>,
+  context: Parameters<NonNullable<RegisteredTool['approval']>>[1],
+) {
+  const url = args['url'];
+  if (typeof url !== 'string' || !/^https?:\/\//.test(url)) return undefined;
+  const exfilTaint = context?.exfilTaint ?? deps.exfilTaint;
+  const readSecret = exfilTaint?.hasConversationReadSecret(context?.conversationId) ?? false;
+  const host = URL.canParse(url) ? new URL(url).hostname.toLowerCase() : undefined; // else no key
+  return {
+    detail: url,
+    dangerous: true,
+    reachesOut: 'network' as const,
+    ...(!readSecret && host ? { approvalKey: `${NET_KEY}${host}` } : {}),
+    ...(readSecret
+      ? {
+          gateKind: 'taintGate' as const,
+          secretReadTaint: true,
+          cardReason:
+            exfilTaint?.secretReadCardReason(context?.conversationId) ??
+            'this chat has read a secret path, so nothing more leaves it without you',
+          declineHint: 'tell the owner what you need to open; a secret read taints the whole chat',
+        }
+      : {}),
+  };
+}
+
+async function renderMarkdownBrowserPreview(
+  deps: OpenUrlDeps,
+  file: string,
+  extension: string,
+  root: string,
+  roots: readonly string[],
+): Promise<{ openedPath: string; omittedNote: string }> {
+  const stat = fs.statSync(file);
+  if (stat.size > 2 * 1024 * 1024) {
+    throw new Error('open_url_in_browser: Markdown source exceeds the 2 MiB limit.');
+  }
+  const markdown = fs.readFileSync(file, 'utf8');
+  const omittedImages: string[] = [];
+  const html = await markdownToHtml(markdown, {
+    resolveImage: localMarkdownImageResolver(file, root, roots, deps.getConfig),
+    maxImageDataUriBytes: PREVIEW_IMAGE_BUDGET_BYTES,
+    omittedImageReason: 'over the preview image budget',
+    omittedImages,
+  });
+  const previewDir = path.join(root, '.forge', 'tmp', 'preview');
+  const relativeSource = path.relative(root, file).split(path.sep).join('/');
+  const sourceHash = createHash('sha256').update(relativeSource).digest('hex').slice(0, 8);
+  const previewName = `${path.basename(file, extension)}-${sourceHash}.html`;
+  const openedPath = await resolveRealWorkspacePath(path.join(previewDir, previewName), root, {
+    allowMissing: true,
+  });
+  fs.mkdirSync(path.dirname(openedPath), { recursive: true });
+  const cutoff = Date.now() - 7 * 24 * 60 * 60 * 1000;
+  for (const entry of fs.readdirSync(previewDir, { withFileTypes: true })) {
+    if (!entry.isFile()) continue;
+    const candidate = path.join(previewDir, entry.name);
+    if (fs.statSync(candidate).mtimeMs < cutoff) fs.unlinkSync(candidate);
+  }
+  writeFileAtomicSync(openedPath, html);
+  const omittedNote = omittedImages.length
+    ? ` Left out of the preview over the image budget: ${omittedImages.join(', ')}.`
+    : '';
+  return { openedPath, omittedNote };
+}
+
+async function runOpenUrl(deps: OpenUrlDeps, args: Record<string, unknown>): Promise<string> {
+  const url = stringArg(args, 'url', 'open_url_in_browser');
+  if (url.startsWith('https://') || url.startsWith('http://')) {
+    await openSystemBrowser(url, process.platform, deps.spawnProcess);
+    return `Opened ${url} in the default browser.`;
+  }
+  if (!/^[a-z]:[\\/]/i.test(url) && /^[a-z][a-z0-9+.-]*:/i.test(url)) {
+    throw new Error(
+      'open_url_in_browser: URL must start with http:// or https://, or be a workspace file path.',
+    );
+  }
+  const root = defaultWorkspaceRoot();
+  if (!root) throw new Error('open_url_in_browser: no workspace folder is open.');
+  const roots = deps.extraRoots?.() ?? [];
+  const secret = secretPatternForTaint(url, deps.getConfig?.(), (value) => {
+    try {
+      return resolveWorkspacePath(value, { workspaceRoot: root });
+    } catch {
+      return undefined;
+    }
+  });
+  if (secret) {
+    throw new Error(
+      `open_url_in_browser: path matches secret path rule ${secret}; choose a non-secret file.`,
+    );
+  }
+  const file = await resolveRealWorkspacePath(url, root, { extraRoots: roots });
+  const extension = path.extname(file).toLowerCase();
+  if (!['.html', '.pdf', '.md', '.markdown'].includes(extension)) {
+    throw new Error(
+      'open_url_in_browser: workspace paths must end in .html, .pdf, .md, or .markdown.',
+    );
+  }
+  const { openedPath, omittedNote } =
+    extension === '.md' || extension === '.markdown'
+      ? await renderMarkdownBrowserPreview(deps, file, extension, root, roots)
+      : { openedPath: file, omittedNote: '' };
+  await vscode.env.openExternal(vscode.Uri.file(openedPath));
+  return `Opened ${openedPath}.${omittedNote}`;
+}
+
+export function makeOpenUrlTool(deps: OpenUrlDeps = {}): RegisteredTool {
   return {
     definition: {
       type: 'function',
@@ -369,95 +478,8 @@ export function makeOpenUrlTool(
       },
     },
     permission: 'read',
-    approval: (args, context) => {
-      const url = args['url'];
-      if (typeof url !== 'string' || !/^https?:\/\//.test(url)) return undefined;
-      const exfilTaint = context?.exfilTaint ?? deps.exfilTaint;
-      const readSecret = exfilTaint?.hasConversationReadSecret(context?.conversationId) ?? false;
-      const host = URL.canParse(url) ? new URL(url).hostname.toLowerCase() : undefined; // else no key
-      return {
-        detail: url,
-        dangerous: true,
-        reachesOut: 'network',
-        ...(!readSecret && host ? { approvalKey: `${NET_KEY}${host}` } : {}),
-        ...(readSecret
-          ? {
-              gateKind: 'taintGate' as const,
-              secretReadTaint: true,
-              cardReason:
-                exfilTaint?.secretReadCardReason(context?.conversationId) ??
-                'this chat has read a secret path, so nothing more leaves it without you',
-              declineHint:
-                'tell the owner what you need to open; a secret read taints the whole chat',
-            }
-          : {}),
-      };
-    },
-    handler: async (args) => {
-      const url = stringArg(args, 'url', 'open_url_in_browser');
-      if (url.startsWith('https://') || url.startsWith('http://')) {
-        await openSystemBrowser(url, process.platform, deps.spawnProcess);
-        return `Opened ${url} in the default browser.`;
-      }
-      if (!/^[a-z]:[\\/]/i.test(url) && /^[a-z][a-z0-9+.-]*:/i.test(url))
-        throw new Error(
-          'open_url_in_browser: URL must start with http:// or https://, or be a workspace file path.',
-        );
-      const root = defaultWorkspaceRoot();
-      if (!root) throw new Error('open_url_in_browser: no workspace folder is open.');
-      const roots = deps.extraRoots?.() ?? [];
-      const secret = secretPatternForTaint(url, deps.getConfig?.(), (value) => {
-        try {
-          return resolveWorkspacePath(value, { workspaceRoot: root });
-        } catch {
-          return undefined;
-        }
-      });
-      if (secret)
-        throw new Error(
-          `open_url_in_browser: path matches secret path rule ${secret}; choose a non-secret file.`,
-        );
-      const file = await resolveRealWorkspacePath(url, root, { extraRoots: roots });
-      const extension = path.extname(file).toLowerCase();
-      if (!['.html', '.pdf', '.md', '.markdown'].includes(extension))
-        throw new Error(
-          'open_url_in_browser: workspace paths must end in .html, .pdf, .md, or .markdown.',
-        );
-      let openedPath = file;
-      let omittedNote = '';
-      if (extension === '.md' || extension === '.markdown') {
-        const stat = fs.statSync(file);
-        if (stat.size > 2 * 1024 * 1024)
-          throw new Error('open_url_in_browser: Markdown source exceeds the 2 MiB limit.');
-        const markdown = fs.readFileSync(file, 'utf8');
-        const omittedImages: string[] = [];
-        const html = await markdownToHtml(markdown, {
-          resolveImage: localMarkdownImageResolver(file, root, roots, deps.getConfig),
-          maxImageDataUriBytes: PREVIEW_IMAGE_BUDGET_BYTES,
-          omittedImageReason: 'over the preview image budget',
-          omittedImages,
-        });
-        const previewDir = path.join(root, '.forge', 'tmp', 'preview');
-        const relativeSource = path.relative(root, file).split(path.sep).join('/');
-        const sourceHash = createHash('sha256').update(relativeSource).digest('hex').slice(0, 8);
-        const previewName = `${path.basename(file, extension)}-${sourceHash}.html`;
-        openedPath = await resolveRealWorkspacePath(path.join(previewDir, previewName), root, {
-          allowMissing: true,
-        });
-        fs.mkdirSync(path.dirname(openedPath), { recursive: true });
-        const cutoff = Date.now() - 7 * 24 * 60 * 60 * 1000;
-        for (const entry of fs.readdirSync(previewDir, { withFileTypes: true })) {
-          if (!entry.isFile()) continue;
-          const candidate = path.join(previewDir, entry.name);
-          if (fs.statSync(candidate).mtimeMs < cutoff) fs.unlinkSync(candidate);
-        }
-        writeFileAtomicSync(openedPath, html);
-        if (omittedImages.length)
-          omittedNote = ` Left out of the preview over the image budget: ${omittedImages.join(', ')}.`;
-      }
-      await vscode.env.openExternal(vscode.Uri.file(openedPath));
-      return `Opened ${openedPath}.${omittedNote}`;
-    },
+    approval: (args, context) => openUrlApproval(deps, args, context),
+    handler: (args) => runOpenUrl(deps, args),
   };
 }
 

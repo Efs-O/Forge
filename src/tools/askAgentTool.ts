@@ -25,6 +25,88 @@ const requestSchema = bridgeRequestSchema
  * the run (its own checkpoint and controller) and delivers the reply into the
  * chat as a message, so the asking turn keeps working instead of waiting.
  */
+function describeAskAgent(
+  definition: ToolDefinition,
+  getConfig: () => ForgeConfig,
+): ToolDefinition {
+  if (!getConfig().agent_bridge?.enabled) return definition;
+  const rawProperties = definition.function.parameters.properties;
+  const properties =
+    typeof rawProperties === 'object' && rawProperties !== null && !Array.isArray(rawProperties)
+      ? rawProperties
+      : {};
+  const baseAgent =
+    'agent' in properties && typeof properties['agent'] === 'object' && properties['agent'] !== null
+      ? properties['agent']
+      : {};
+  return {
+    ...definition,
+    function: {
+      ...definition.function,
+      parameters: {
+        ...definition.function.parameters,
+        properties: {
+          ...properties,
+          machine: {
+            type: 'string',
+            enum: ['desktop', 'laptop'],
+            description:
+              'Paired machine returned by list_agent_targets; requires target_id and an enabled bridge.',
+          },
+          agent: {
+            ...baseAgent,
+            enum: [...agentKindSchema.options, 'forge'],
+            description:
+              'Without machine, choose a linked Claude, Codex, Copilot, or Antigravity session. With machine and target_id, forge starts native Forge work; codex starts a separate NEW unrestricted CLI task only when receiving policy explicitly permits it. Bridged targets never address linked owner sessions.',
+          },
+        },
+      },
+    },
+  };
+}
+
+async function runAskAgent(
+  options: { getConfig: () => ForgeConfig; getStarter: () => StartAgentAsk | undefined },
+  args: Record<string, unknown>,
+  context?: ToolHandlerContext,
+): Promise<string> {
+  const parsed: z.infer<typeof bridgeRequestSchema> = options.getConfig().agent_bridge?.enabled
+    ? bridgeRequestSchema.parse(args)
+    : requestSchema.parse(args);
+  const machine = parsed.machine;
+  if (!context?.conversation) return 'Error: ask_agent requires an active chat turn.';
+  const bridge = bridgeSurface();
+  if (machine || bridge?.marker(context.conversation.id)) {
+    if (!bridge?.enabled()) {
+      return 'Error: the agent bridge is disabled, unpaired or unavailable in this workspace.';
+    }
+    if (!parsed.target_id || (parsed.agent !== 'forge' && parsed.agent !== 'codex')) {
+      return 'Error: bridged asks require an explicitly discovered forge/codex new-task target_id.';
+    }
+    return bridge.ask(
+      context.conversation.id,
+      {
+        agent: parsed.agent,
+        targetId: parsed.target_id,
+        message: parsed.message,
+        ...(machine ? { machine } : {}),
+      },
+      context.abortSignal,
+    );
+  }
+  if (parsed.agent === 'forge') {
+    return 'Error: forge requires machine and target_id from list_agent_targets.';
+  }
+  const start = options.getStarter();
+  if (!start) return 'Error: ask_agent: the Forge sidebar is not ready in this window.';
+  return start(context.conversation.id, {
+    agent: parsed.agent,
+    message: parsed.message,
+    ...(parsed.subject ? { subject: parsed.subject } : {}),
+    ...(parsed.target_id ? { targetId: parsed.target_id } : {}),
+  });
+}
+
 export function makeAskAgentTool(options: {
   getConfig: () => ForgeConfig;
   getStarter: () => StartAgentAsk | undefined;
@@ -74,33 +156,7 @@ export function makeAskAgentTool(options: {
   } satisfies ToolDefinition;
   const tool: RegisteredTool = {
     definition,
-    describe: () => {
-      if (!options.getConfig().agent_bridge?.enabled) return definition;
-      return {
-        ...definition,
-        function: {
-          ...definition.function,
-          parameters: {
-            ...definition.function.parameters,
-            properties: {
-              ...definition.function.parameters.properties,
-              machine: {
-                type: 'string',
-                enum: ['desktop', 'laptop'],
-                description:
-                  'Paired machine returned by list_agent_targets; requires target_id and an enabled bridge.',
-              },
-              agent: {
-                ...definition.function.parameters.properties.agent,
-                enum: [...agentKindSchema.options, 'forge'],
-                description:
-                  'Without machine, choose a linked Claude, Codex, Copilot, or Antigravity session. With machine and target_id, forge starts native Forge work; codex starts a separate NEW unrestricted CLI task only when receiving policy explicitly permits it. Bridged targets never address linked owner sessions.',
-              },
-            },
-          },
-        },
-      };
-    },
+    describe: () => describeAskAgent(definition, options.getConfig),
     permission: 'delegate',
     /** The message goes to a session this chat does not control, and what comes
      *  back is that session's answer: `untrustedExitPolicy.ts` cards this in a
@@ -114,40 +170,7 @@ export function makeAskAgentTool(options: {
     advertise: () =>
       options.getConfig().agent_bus?.enabled === true ||
       options.getConfig().agent_bridge?.enabled === true,
-    handler: async (args, context?: ToolHandlerContext) => {
-      const parsed: z.infer<typeof bridgeRequestSchema> = options.getConfig().agent_bridge?.enabled
-        ? bridgeRequestSchema.parse(args)
-        : requestSchema.parse(args);
-      const machine = parsed.machine;
-      if (!context?.conversation) return 'Error: ask_agent requires an active chat turn.';
-      const bridge = bridgeSurface();
-      if (machine || bridge?.marker(context.conversation.id)) {
-        if (!bridge?.enabled())
-          return 'Error: the agent bridge is disabled, unpaired or unavailable in this workspace.';
-        if (!parsed.target_id || (parsed.agent !== 'forge' && parsed.agent !== 'codex'))
-          return 'Error: bridged asks require an explicitly discovered forge/codex new-task target_id.';
-        return bridge.ask(
-          context.conversation.id,
-          {
-            agent: parsed.agent,
-            targetId: parsed.target_id,
-            message: parsed.message,
-            ...(machine ? { machine } : {}),
-          },
-          context.abortSignal,
-        );
-      }
-      if (parsed.agent === 'forge')
-        return 'Error: forge requires machine and target_id from list_agent_targets.';
-      const start = options.getStarter();
-      if (!start) return 'Error: ask_agent: the Forge sidebar is not ready in this window.';
-      return start(context.conversation.id, {
-        agent: parsed.agent,
-        message: parsed.message,
-        ...(parsed.subject ? { subject: parsed.subject } : {}),
-        ...(parsed.target_id ? { targetId: parsed.target_id } : {}),
-      });
-    },
+    handler: (args, context?: ToolHandlerContext) => runAskAgent(options, args, context),
   };
   return tool;
 }
