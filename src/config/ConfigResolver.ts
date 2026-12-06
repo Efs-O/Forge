@@ -62,6 +62,45 @@ export function expandAlias(config: ForgeConfig, id: string, log?: (msg: string)
   return target;
 }
 
+function pickUniqueModelCandidate(candidates: Set<string>, query: string): string | undefined {
+  if (candidates.size === 1) return [...candidates][0];
+  if (candidates.size > 1) throw new AmbiguousModelError(query, [...candidates].sort());
+  return undefined;
+}
+
+function resolveCaseInsensitiveCandidate(
+  config: ForgeConfig,
+  lowerQuery: string,
+  query: string,
+): string | undefined {
+  const candidates = new Set<string>();
+  for (const m of config.models) {
+    if (m.name.toLowerCase() === lowerQuery) candidates.add(m.name);
+    if (m.short_name?.toLowerCase() === lowerQuery) candidates.add(m.name);
+  }
+  for (const [key, target] of Object.entries(config.aliases ?? {})) {
+    if (key.toLowerCase() !== lowerQuery) continue;
+    const { base: targetBase } = splitModelProfile(target);
+    // Only aliases that still resolve can be a candidate: a dangling one would
+    // report a model name that does not exist as if it were a match.
+    if (config.models.some((model) => model.name === targetBase)) candidates.add(targetBase);
+  }
+  return pickUniqueModelCandidate(candidates, query);
+}
+
+function resolveModelFieldMatch(
+  models: ForgeConfig['models'],
+  query: string,
+  matches: (value: string) => boolean,
+): string | undefined {
+  const candidates = new Set<string>();
+  for (const m of models) {
+    if (matches(m.name.toLowerCase())) candidates.add(m.name);
+    else if (m.short_name && matches(m.short_name.toLowerCase())) candidates.add(m.name);
+  }
+  return pickUniqueModelCandidate(candidates, query);
+}
+
 /** Resolve model names in deterministic stages; ambiguity throws instead of guessing. */
 export function resolveModelName(config: ForgeConfig, query: string): string {
   const models = config.models;
@@ -87,39 +126,14 @@ export function resolveModelName(config: ForgeConfig, query: string): string {
   if (exactShort) return exactShort.name;
 
   const lowerQuery = query.toLowerCase();
+  const ciMatch = resolveCaseInsensitiveCandidate(config, lowerQuery, query);
+  if (ciMatch) return ciMatch;
 
-  const ciCandidates = new Set<string>();
-  for (const m of models) {
-    if (m.name.toLowerCase() === lowerQuery) ciCandidates.add(m.name);
-    if (m.short_name?.toLowerCase() === lowerQuery) ciCandidates.add(m.name);
-  }
-  for (const [key, target] of Object.entries(config.aliases ?? {})) {
-    if (key.toLowerCase() !== lowerQuery) continue;
-    const { base: targetBase } = splitModelProfile(target);
-    // Only aliases that still resolve can be a candidate: a dangling one would
-    // report a model name that does not exist as if it were a match.
-    if (models.some((model) => model.name === targetBase)) ciCandidates.add(targetBase);
-  }
-  if (ciCandidates.size === 1) return [...ciCandidates][0];
-  if (ciCandidates.size > 1) throw new AmbiguousModelError(query, [...ciCandidates].sort());
+  const prefixMatch = resolveModelFieldMatch(models, query, (v) => v.startsWith(lowerQuery));
+  if (prefixMatch) return prefixMatch;
 
-  const prefixCandidates = new Set<string>();
-  for (const m of models) {
-    if (m.name.toLowerCase().startsWith(lowerQuery)) prefixCandidates.add(m.name);
-    else if (m.short_name?.toLowerCase().startsWith(lowerQuery)) prefixCandidates.add(m.name);
-  }
-  if (prefixCandidates.size === 1) return [...prefixCandidates][0];
-  if (prefixCandidates.size > 1) throw new AmbiguousModelError(query, [...prefixCandidates].sort());
-
-  const substringCandidates = new Set<string>();
-  for (const m of models) {
-    if (m.name.toLowerCase().includes(lowerQuery)) substringCandidates.add(m.name);
-    else if (m.short_name?.toLowerCase().includes(lowerQuery)) substringCandidates.add(m.name);
-  }
-  if (substringCandidates.size === 1) return [...substringCandidates][0];
-  if (substringCandidates.size > 1) {
-    throw new AmbiguousModelError(query, [...substringCandidates].sort());
-  }
+  const substringMatch = resolveModelFieldMatch(models, query, (v) => v.includes(lowerQuery));
+  if (substringMatch) return substringMatch;
 
   throw new Error(
     `Forge: unknown model "${query}" (configured: ${models.map((m) => m.name).join(', ') || 'none'})`,

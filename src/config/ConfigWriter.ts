@@ -2,7 +2,6 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as YAML from 'yaml';
 import { writeFileAtomicSync } from '../util/atomicWrite';
-import { isJsonObject } from '../util/jsonInput';
 import { ForgeConfigSchema } from './schema';
 import { isPolicyKey } from './policySchema';
 import {
@@ -92,8 +91,7 @@ export function updateConfigFile(
           .join('\n')}`,
       );
     }
-    const parsedBefore: unknown = doc.toJS();
-    const targetBefore = isJsonObject(parsedBefore) ? parsedBefore : {};
+    const targetBefore = (doc.toJS() ?? {}) as Record<string, unknown>;
     const otherState = readYamlMapFile(otherPath);
     const otherBefore = otherState.raw;
     // Read below only for model names and model references; this pre-write view of
@@ -118,60 +116,17 @@ export function updateConfigFile(
       throw new Error(
         `Forge: ${targetLabel} edit produced invalid YAML: ${written.errors[0].message}`,
       );
-    const parsedAfter: unknown = written.toJS();
-    const targetAfter = isJsonObject(parsedAfter) ? parsedAfter : {};
-    if (writingPolicy) {
-      // A policy.yaml write may not smuggle a config.yaml-only key in: it would
-      // validate against the merged schema, load, and read as if an agent could
-      // not edit a key it can in fact edit.
-      const state = { path: policyPath, exists: true, raw: targetAfter };
-      assertPolicyKeys(state);
-      assertPolicyValues(state);
-    }
-    assertNoSharedKeys(
-      { path: configPath, exists: true, raw: writingPolicy ? otherBefore : targetAfter },
-      { path: policyPath, exists: true, raw: writingPolicy ? targetAfter : otherBefore },
-    );
-    // Phase 3's config-side rules, run on the pair as this write would leave it. A
-    // programmatic writer must not be able to put a policy key, or a program Forge
-    // runs, back into the file an agent owns: that is exactly the state the loader
-    // refuses, and a write that reported success while producing it would leave the
-    // owner with a config that stops loading later. The shared-key check above runs
-    // first because "you are mid-migration, run it again" is the more specific
-    // thing to say than "this key belongs in the other file".
-    const policyPresent = writingPolicy || otherState.exists;
-    const configAfter = {
-      path: configPath,
-      exists: true,
-      raw: writingPolicy ? otherBefore : targetAfter,
-    };
-    const policyAfter = {
-      path: policyPath,
-      exists: policyPresent,
-      raw: writingPolicy ? targetAfter : otherBefore,
-    };
-    assertConfigFileKeys(configAfter, policyAfter);
-    assertNoExecFieldsInConfig(configAfter, policyAfter);
-    const validated = ForgeConfigSchema.parse({
-      ...otherBefore,
-      ...targetAfter,
+    const targetAfter = (written.toJS() ?? {}) as Record<string, unknown>;
+    validateConfigWriteResult({
+      targetAfter,
+      otherBefore,
+      otherExists: otherState.exists,
+      configPath,
+      policyPath,
+      writingPolicy,
+      targetLabel,
+      knownBefore,
     });
-    // The checks `loadConfig` runs after the schema, so a write can never
-    // produce a file the loader would refuse. A reference naming a deleted model
-    // passes when the file already knew that name (load tolerates it with a
-    // warning); a name the edit introduced is refused, naming the path, because
-    // the writer is what put it there.
-    const introducedLeftovers = checkConfigCrossRefs(validated).filter(
-      (row) => !knownBefore.has(row.value),
-    );
-    if (introducedLeftovers.length > 0) {
-      throw new Error(
-        `Forge: ${targetLabel} edit would leave ${introducedLeftovers
-          .map((row) => `${row.path} (${row.label}): "${row.value}"`)
-          .join(', ')} naming models that are not configured. Change the model\n` +
-          'entry and the reference in the same edit, or remove the reference.',
-      );
-    }
     atomicWrite(targetPath, text);
     if (!verify) return true;
     let verified: boolean;
@@ -184,6 +139,71 @@ export function updateConfigFile(
     if (!verified) writeFileAtomicSync(targetPath, raw);
     return verified;
   });
+}
+
+function validateConfigWriteResult(params: {
+  targetAfter: Record<string, unknown>;
+  otherBefore: Record<string, unknown>;
+  otherExists: boolean;
+  configPath: string;
+  policyPath: string;
+  writingPolicy: boolean;
+  targetLabel: string;
+  knownBefore: Set<string>;
+}): void {
+  const { targetAfter, otherBefore, writingPolicy, configPath, policyPath, targetLabel } = params;
+  if (writingPolicy) {
+    // A policy.yaml write may not smuggle a config.yaml-only key in: it would
+    // validate against the merged schema, load, and read as if an agent could
+    // not edit a key it can in fact edit.
+    const state = { path: policyPath, exists: true, raw: targetAfter };
+    assertPolicyKeys(state);
+    assertPolicyValues(state);
+  }
+  assertNoSharedKeys(
+    { path: configPath, exists: true, raw: writingPolicy ? otherBefore : targetAfter },
+    { path: policyPath, exists: true, raw: writingPolicy ? targetAfter : otherBefore },
+  );
+  // Phase 3's config-side rules, run on the pair as this write would leave it. A
+  // programmatic writer must not be able to put a policy key, or a program Forge
+  // runs, back into the file an agent owns: that is exactly the state the loader
+  // refuses, and a write that reported success while producing it would leave the
+  // owner with a config that stops loading later. The shared-key check above runs
+  // first because "you are mid-migration, run it again" is the more specific
+  // thing to say than "this key belongs in the other file".
+  const policyPresent = writingPolicy || params.otherExists;
+  const configAfter = {
+    path: configPath,
+    exists: true,
+    raw: writingPolicy ? otherBefore : targetAfter,
+  };
+  const policyAfter = {
+    path: policyPath,
+    exists: policyPresent,
+    raw: writingPolicy ? targetAfter : otherBefore,
+  };
+  assertConfigFileKeys(configAfter, policyAfter);
+  assertNoExecFieldsInConfig(configAfter, policyAfter);
+  const validated = ForgeConfigSchema.parse({
+    ...otherBefore,
+    ...targetAfter,
+  });
+  // The checks `loadConfig` runs after the schema, so a write can never
+  // produce a file the loader would refuse. A reference naming a deleted model
+  // passes when the file already knew that name (load tolerates it with a
+  // warning); a name the edit introduced is refused, naming the path, because
+  // the writer is what put it there.
+  const introducedLeftovers = checkConfigCrossRefs(validated).filter(
+    (row) => !params.knownBefore.has(row.value),
+  );
+  if (introducedLeftovers.length > 0) {
+    throw new Error(
+      `Forge: ${targetLabel} edit would leave ${introducedLeftovers
+        .map((row) => `${row.path} (${row.label}): "${row.value}"`)
+        .join(', ')} naming models that are not configured. Change the model\n` +
+        'entry and the reference in the same edit, or remove the reference.',
+    );
+  }
 }
 
 function spliceScalars(raw: string, edits: ScalarEdit[]): string {
