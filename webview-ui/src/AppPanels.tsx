@@ -42,7 +42,7 @@ interface SessionPanelProps {
   onOpenJob: (id: string) => void;
 }
 
-export function SessionPanel({
+function SessionPanel({
   state,
   queuedIds,
   waitingIds,
@@ -135,7 +135,7 @@ interface ComposerDockProps {
   handleModelChange: React.ComponentProps<typeof InputRow>['onModelChange'];
 }
 
-export function ComposerDock({
+function ComposerDock({
   state,
   streaming,
   activeModelIsLocal,
