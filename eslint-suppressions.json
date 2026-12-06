@@ -774,11 +774,6 @@
       "count": 1
     }
   },
-  "webview-ui/src/components/MessageList.tsx": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "webview-ui/src/components/ModelSelector.tsx": {
     "complexity": {
       "count": 1
