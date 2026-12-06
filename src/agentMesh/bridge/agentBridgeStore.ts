@@ -102,10 +102,16 @@ export class AgentBridgeStore {
     return this.read('records', id, RecordSchema);
   }
   list(): BridgeRecord[] {
-    return this.ids('records').map((id) => this.get(id)!);
+    return this.ids('records').flatMap((id) => {
+      const record = this.get(id);
+      return record ? [record] : [];
+    });
   }
   listOutgoing(): BridgeOutgoing[] {
-    return this.ids('outgoing').map((id) => this.read('outgoing', id, OutgoingSchema)!);
+    return this.ids('outgoing').flatMap((id) => {
+      const record = this.read('outgoing', id, OutgoingSchema);
+      return record ? [record] : [];
+    });
   }
   outgoing(id: string, source: BridgeSource): BridgeOutgoing {
     BridgeSourceSchema.parse(source);
@@ -274,7 +280,9 @@ export class AgentBridgeStore {
     const r = this.get(id);
     if (!r) throw new BridgeError(404, 'unknown_id', 'Unknown bridge exchange.');
     if (r.phase === 'finished') {
-      const bytes = Buffer.from(r.text!);
+      if (r.text === undefined)
+        throw new BridgeError(500, 'storage_error', 'Finished bridge exchange lacks text.', true);
+      const bytes = Buffer.from(r.text);
       if (
         !Number.isSafeInteger(offset) ||
         offset < 0 ||
@@ -350,8 +358,7 @@ export class AgentBridgeStore {
     this.write('outgoing', next);
   }
   conversationParent(source: BridgeSource, conversationId: string) {
-    for (const id of this.ids('outgoing')) {
-      const record = this.read('outgoing', id, OutgoingSchema)!;
+    for (const record of this.listOutgoing()) {
       if (
         record.remote_conversation_id === conversationId &&
         record.source.kind === source.kind &&
@@ -377,11 +384,10 @@ export class AgentBridgeStore {
           'Receiver restarted after dispatch may have begun. Do not resend automatically.',
         );
     }
-    for (const id of this.ids('outgoing')) {
-      const r = this.read('outgoing', id, OutgoingSchema)!;
+    for (const r of this.listOutgoing()) {
       if (r.phase === 'prepared' || r.phase === 'attempted')
         this.updateOutgoing(
-          id,
+          r.id,
           r.source,
           'unknown',
           undefined,
@@ -408,8 +414,7 @@ export class AgentBridgeStore {
       )
         fs.unlinkSync(this.file('records', r.id));
     }
-    for (const id of this.ids('outgoing')) {
-      const r = this.read('outgoing', id, OutgoingSchema)!;
+    for (const r of this.listOutgoing()) {
       if (r.phase !== 'expired' && this.now() - r.updated_at >= BRIDGE_DAY_MS) {
         const retained = { ...r };
         delete retained.request;
@@ -419,7 +424,7 @@ export class AgentBridgeStore {
           OutgoingSchema.parse({ ...retained, phase: 'expired', updated_at: this.now() }),
         );
       } else if (r.phase === 'expired' && this.now() - r.updated_at >= 30 * BRIDGE_DAY_MS)
-        fs.unlinkSync(this.file('outgoing', id));
+        fs.unlinkSync(this.file('outgoing', r.id));
     }
   }
 }

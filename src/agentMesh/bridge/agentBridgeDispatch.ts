@@ -36,14 +36,28 @@ export class AgentBridgeDispatch {
   private disposed = false;
   constructor(private readonly deps: BridgeDispatchOptions) {}
 
-  private active(): { config: AgentBridgeConfig; pair: BridgePairing } {
+  private active(): {
+    config: AgentBridgeConfig & {
+      machine: NonNullable<AgentBridgeConfig['machine']>;
+      workspace: NonNullable<AgentBridgeConfig['workspace']>;
+    };
+    pair: BridgePairing;
+  } {
     if (this.disposed) throw new BridgeError(503, 'unavailable', 'Bridge has stopped.');
     this.deps.assertActive();
     const config = this.deps.config();
     const pair = this.deps.pairing();
     if (!config.enabled || !config.machine || !config.workspace || !pair)
       throw new BridgeError(403, 'not_accepted', 'Agent bridge is disabled or unpaired.');
-    return { config, pair };
+    return {
+      config: { ...config, machine: config.machine, workspace: config.workspace },
+      pair,
+    };
+  }
+  private requireRecord(id: string): BridgeRecord {
+    const record = this.deps.store.get(id);
+    if (!record) throw new BridgeError(500, 'storage_error', 'Bridge record is missing.', true);
+    return record;
   }
   async receive(
     input: unknown,
@@ -52,14 +66,14 @@ export class AgentBridgeDispatch {
   ): Promise<ReturnType<typeof BridgeAcceptedSchema.parse>> {
     const request = BridgeSendSchema.parse(input);
     const { config, pair } = this.active();
-    if (request.workspace_id !== config.workspace!.id)
+    if (request.workspace_id !== config.workspace.id)
       throw new BridgeError(403, 'not_accepted', 'Bridge workspace is not configured here.');
     const previous = this.deps.store.duplicate(request);
     if (previous) return this.acceptance(previous, request);
     verifyBridgeThread(
       pair,
       request,
-      config.machine!,
+      config.machine,
       config.max_hops,
       this.deps.now?.() ?? Date.now(),
     );
@@ -74,7 +88,7 @@ export class AgentBridgeDispatch {
     if (raced) return this.acceptance(raced, request);
     if (
       localSource &&
-      (localSource.kind !== 'chat' || localSource.workspace_id !== config.workspace!.id)
+      (localSource.kind !== 'chat' || localSource.workspace_id !== config.workspace.id)
     )
       throw new BridgeError(
         403,
@@ -91,7 +105,7 @@ export class AgentBridgeDispatch {
     try {
       await waiter.waitFor(this.deps.admissionWaitMs ?? 8_000);
       // Read persisted evidence, never a provisional callback that failed to write.
-      return this.acceptance(this.deps.store.get(record.id)!, request);
+      return this.acceptance(this.requireRecord(record.id), request);
     } finally {
       disconnected?.removeEventListener('abort', close);
       waiter.close();
@@ -107,7 +121,7 @@ export class AgentBridgeDispatch {
       v: 1,
       pair_id: pair.pair_id,
       machine: config.machine,
-      workspace_id: config.workspace!.id,
+      workspace_id: config.workspace.id,
       request_id: record.id,
       exchange_id: record.id,
       admission: record.admission,
@@ -147,7 +161,7 @@ export class AgentBridgeDispatch {
         },
       });
       this.active();
-      let current = this.deps.store.get(record.id)!;
+      let current = this.requireRecord(record.id);
       if (
         result.uncertain ||
         (result.outcome === 'completed' && current.admission.kind === 'pending')
@@ -181,14 +195,14 @@ export class AgentBridgeDispatch {
       if (this.disposed) return;
       this.active();
       const reason = error instanceof Error ? error.message.slice(0, 1000) : 'Bridge task failed.';
-      const current = this.deps.store.get(record.id)!;
+      const current = this.requireRecord(record.id);
       if (current.admission.kind === 'pending')
         this.deps.store.admit(record.id, {
           kind: 'refused',
           error: reason || 'Bridge startup failed.',
         });
       this.deps.store.finish(record.id, controller.signal.aborted ? 'cancelled' : 'failed', reason);
-      this.waiters.get(record.id)?.settle(this.deps.store.get(record.id)!.admission);
+      this.waiters.get(record.id)?.settle(this.requireRecord(record.id).admission);
     }
   }
   dispose(): void {

@@ -49,9 +49,10 @@ export function readPage(
   };
   if (since === undefined) {
     const opening = posts[0];
+    const lastPost = posts[posts.length - 1];
     const potentialHint =
-      posts.length > 1
-        ? `posts ${posts[1].seq}-${posts.at(-1)!.seq} not shown; read them with since_seq:${posts[1].seq - 1}`
+      posts.length > 1 && lastPost
+        ? `posts ${posts[1].seq}-${lastPost.seq} not shown; read them with since_seq:${posts[1].seq - 1}`
         : '';
     let openingLine = opening
       ? fit(opening, remainingFor(potentialHint ? [potentialHint] : []))

@@ -147,51 +147,76 @@ export class AgentBridgeRuntime implements BridgeRuntime {
     const config = this.assertEnabled(request.target);
     const marker = markerFor(request);
     if (request.target === 'forge') {
-      const id = request.conversation_id ?? (await this.native.create(marker));
-      BridgeId.parse(id);
-      await this.native.persistMarker(id, marker);
-      execution.bind({ conversation_id: id });
-      execution.signal.throwIfAborted();
-      const cancel = (): void => {
-        void this.native.cancel(id).catch((error) => this.native.reportError(error));
-      };
-      execution.signal.addEventListener('abort', cancel, { once: true });
-      let admitted = false;
-      try {
-        const prompt = `[Bridge exchange ${record.id} from ${request.thread.parent.receiver_machine} (${request.from_label})]\n\n${request.text}`;
-        const result = await this.native.send(id, prompt, {
-          origin: { kind: 'chat' },
-          onClaimed: () => {
-            execution.signal.throwIfAborted();
-            admitted = true;
-            execution.admission({ kind: 'claimed' });
-          },
-          onStarted: () => {
-            execution.signal.throwIfAborted();
-            admitted = true;
-            execution.admission({ kind: 'admitted' });
-          },
-        });
-        if (result.kind === 'failed' && !admitted)
-          await this.native.recordFailure(id, request.from_label, request.text, result.error);
-        return {
-          outcome: result.kind,
-          text: result.kind === 'failed' ? result.error : (result.finalText ?? ''),
-        };
-      } catch (error) {
-        if (!admitted)
-          await this.native.recordFailure(
-            id,
-            request.from_label,
-            request.text,
-            error instanceof Error ? error.message : 'Native bridge startup failed.',
-          );
-        throw error;
-      } finally {
-        execution.signal.removeEventListener('abort', cancel);
-      }
+      return this.executeNative(record, request, marker, execution);
     }
-    const hooks = this.codex!;
+    return this.executeCodex(record, request, config, marker, execution);
+  }
+  private async executeNative(
+    record: BridgeRecord,
+    request: BridgeSend,
+    marker: BridgeMarker,
+    execution: BridgeExecution,
+  ): Promise<BridgeResult> {
+    const id = request.conversation_id ?? (await this.native.create(marker));
+    BridgeId.parse(id);
+    await this.native.persistMarker(id, marker);
+    execution.bind({ conversation_id: id });
+    execution.signal.throwIfAborted();
+    const cancel = (): void => {
+      void this.native.cancel(id).catch((error) => this.native.reportError(error));
+    };
+    execution.signal.addEventListener('abort', cancel, { once: true });
+    let admitted = false;
+    try {
+      const prompt = `[Bridge exchange ${record.id} from ${request.thread.parent.receiver_machine} (${request.from_label})]\n\n${request.text}`;
+      const result = await this.native.send(id, prompt, {
+        origin: { kind: 'chat' },
+        onClaimed: () => {
+          execution.signal.throwIfAborted();
+          admitted = true;
+          execution.admission({ kind: 'claimed' });
+        },
+        onStarted: () => {
+          execution.signal.throwIfAborted();
+          admitted = true;
+          execution.admission({ kind: 'admitted' });
+        },
+      });
+      if (result.kind === 'failed' && !admitted)
+        await this.native.recordFailure(id, request.from_label, request.text, result.error);
+      return {
+        outcome: result.kind,
+        text: result.kind === 'failed' ? result.error : (result.finalText ?? ''),
+      };
+    } catch (error) {
+      if (!admitted)
+        await this.native.recordFailure(
+          id,
+          request.from_label,
+          request.text,
+          error instanceof Error ? error.message : 'Native bridge startup failed.',
+        );
+      throw error;
+    } finally {
+      execution.signal.removeEventListener('abort', cancel);
+    }
+  }
+  private async executeCodex(
+    record: BridgeRecord,
+    request: BridgeSend,
+    config: AgentBridgeConfig,
+    marker: BridgeMarker,
+    execution: BridgeExecution,
+  ): Promise<BridgeResult> {
+    const hooks = this.codex;
+    const configured = config.codex_target;
+    const workspace = config.workspace;
+    if (!hooks || !configured || !workspace)
+      throw new BridgeError(
+        403,
+        'not_accepted',
+        'Unrestricted Codex tasks require separate receiving policy opt-in.',
+      );
     const unregister = hooks.registerLaunch(record.id, marker);
     const created = await hooks.createContext(marker, execution.signal).catch((error) => {
       unregister();
@@ -199,10 +224,9 @@ export class AgentBridgeRuntime implements BridgeRuntime {
     });
     try {
       execution.bind({ conversation_id: created.context.conversation.id });
-      const configured = config.codex_target!;
       const found = await discoverAgentTargets(
         hooks.options.getConfig(),
-        config.workspace!.root,
+        workspace.root,
         execution.signal,
         'new_task',
       );
@@ -217,11 +241,9 @@ export class AgentBridgeRuntime implements BridgeRuntime {
         throw new Error(
           'Configured bridge Codex model/effort is unavailable; no task was started.',
         );
-      const [target] = agentTargetCatalog.publish(
-        created.context.conversation.id,
-        config.workspace!.root,
-        [exact],
-      );
+      const [target] = agentTargetCatalog.publish(created.context.conversation.id, workspace.root, [
+        exact,
+      ]);
       let sessionBound = false;
       let accepted = false;
       let launchAttempted = false;

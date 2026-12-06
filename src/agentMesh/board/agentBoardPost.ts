@@ -148,8 +148,8 @@ export async function postToAgentBoard(
           new Set(boardEvents.map((event) => event.threadId)).size,
         ),
       };
-    if (threadEvents.some((event) => event.kind === 'close'))
-      return { ok: false, error: closedAgentBoardThreadMessage(thread!) };
+    if (thread && threadEvents.some((event) => event.kind === 'close'))
+      return { ok: false, error: closedAgentBoardThreadMessage(thread) };
     const boardThreads = new Map<string, AgentBoardEvent[]>();
     for (const event of boardEvents) {
       const current = boardThreads.get(event.threadId) ?? [];

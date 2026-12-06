@@ -34,9 +34,6 @@
     }
   },
   "src/agentMesh/board/agentBoardPost.ts": {
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 1
-    },
     "complexity": {
       "count": 2
     },
@@ -45,9 +42,6 @@
     }
   },
   "src/agentMesh/board/agentBoardRead.ts": {
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 1
-    },
     "complexity": {
       "count": 1
     },
@@ -56,9 +50,6 @@
     }
   },
   "src/agentMesh/bridge/AgentBridgeServer.ts": {
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 1
-    },
     "complexity": {
       "count": 1
     },
@@ -67,19 +58,11 @@
     }
   },
   "src/agentMesh/bridge/agentBridgeClient.ts": {
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 2
-    },
     "complexity": {
       "count": 1
     },
     "max-depth": {
       "count": 2
-    }
-  },
-  "src/agentMesh/bridge/agentBridgeDispatch.ts": {
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 8
     }
   },
   "src/agentMesh/bridge/agentBridgeProtocol.ts": {
@@ -88,21 +71,8 @@
     }
   },
   "src/agentMesh/bridge/agentBridgeRuntime.ts": {
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 4
-    },
     "max-lines-per-function": {
       "count": 1
-    }
-  },
-  "src/agentMesh/bridge/agentBridgeSource.ts": {
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 5
-    }
-  },
-  "src/agentMesh/bridge/agentBridgeStore.ts": {
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 6
     }
   },
   "src/agentMesh/bus/agentInbox.ts": {
@@ -120,18 +90,8 @@
       "count": 2
     }
   },
-  "src/agentMesh/links/agentTargets.ts": {
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 1
-    }
-  },
   "src/agentMesh/links/agentToAgentRelay.ts": {
     "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/agentMesh/links/selectedAgentAsk.ts": {
-    "@typescript-eslint/no-non-null-assertion": {
       "count": 1
     }
   },

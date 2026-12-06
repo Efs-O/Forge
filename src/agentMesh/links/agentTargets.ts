@@ -46,8 +46,11 @@ export class AgentTargetCatalog {
     this.snapshots.delete(chatId);
     if (targets.length > MAX_TARGETS)
       throw new Error('Too many CLI targets; discovery was refused.');
-    while (this.snapshots.size >= MAX_CHATS)
-      this.snapshots.delete(this.snapshots.keys().next().value!);
+    while (this.snapshots.size >= MAX_CHATS) {
+      const oldest = this.snapshots.keys().next().value;
+      if (oldest === undefined) break;
+      this.snapshots.delete(oldest);
+    }
     const listed = targets.map((target) => ({ ...target, targetId: randomUUID() }));
     this.snapshots.set(chatId, { cwd, expiresAt: this.now() + TTL_MS, targets: listed });
     return listed.map((target) => ({ ...target }));

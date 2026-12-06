@@ -4,6 +4,18 @@ import type { AskAgentResult } from './askAgentResult';
 import type { AgentLink } from './chatAgentLinks';
 import type { AskAgentRunResult } from './liveSessionDelivery';
 
+function buildSelectedPrompt(
+  request: AskAgentRequest,
+  context: AskAgentContext,
+  subject: string,
+): string {
+  const source = request.origin?.kind === 'owner' ? 'Owner message via Telegram' : 'Forge ask';
+  return (
+    `[${source} from chat "${context.conversation.title}" · ${context.conversation.id}]\n` +
+    `Subject: ${subject}\n\n${request.message.trim()}\n\nReturn a concise answer for the Forge chat.`
+  );
+}
+
 /** Explicit selections never mutate links, resume elsewhere, or write defaults. */
 export async function askSelectedAgent(
   request: AskAgentRequest,
@@ -11,10 +23,11 @@ export async function askSelectedAgent(
   options: AskAgentServiceOptions,
 ): Promise<AskAgentResult> {
   context.signal.throwIfAborted();
+  if (!request.targetId) throw new Error('Target id is required for selected agent ask.');
   const target = agentTargetCatalog.resolve(
     context.conversation.id,
     context.workspaceRoot,
-    request.targetId!,
+    request.targetId,
     request,
   );
   if (target.agent !== request.agent)
@@ -30,10 +43,7 @@ export async function askSelectedAgent(
     lastUsedAt: now,
   };
   const subject = request.subject?.trim() ?? 'Selected agent task';
-  const source = request.origin?.kind === 'owner' ? 'Owner message via Telegram' : 'Forge ask';
-  const prompt =
-    `[${source} from chat "${context.conversation.title}" · ${context.conversation.id}]\n` +
-    `Subject: ${subject}\n\n${request.message.trim()}\n\nReturn a concise answer for the Forge chat.`;
+  const prompt = buildSelectedPrompt(request, context, subject);
   const accepted = (): void => context.onAccepted?.(linked);
   let sessionId = target.sessionId;
   let run: AskAgentRunResult;

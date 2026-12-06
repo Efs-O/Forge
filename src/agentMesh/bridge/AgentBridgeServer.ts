@@ -83,7 +83,8 @@ export function createAgentBridgeServer(options: AgentBridgeServerOptions): Tail
         req.headers['x-forge-pair-id'] !== pairing.pair_id
       )
         throw new BridgeError(401, 'unauthorized', 'Bridge pairing authentication failed.');
-      const url = new URL(req.url!, 'http://127.0.0.1');
+      if (!req.url) throw new BridgeError(400, 'invalid_request', 'Missing bridge request URL.');
+      const url = new URL(req.url, 'http://127.0.0.1');
       const keys = [...url.searchParams.keys()];
       if (
         keys.length &&

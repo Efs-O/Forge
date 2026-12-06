@@ -36,21 +36,21 @@ export class AgentBridgeClient {
   assertReady(): void {
     this.context();
   }
-  private context(): BridgeClientContext {
+  private context(): BridgeClientContext & {
+    config: BridgeClientContext['config'] & {
+      peer: NonNullable<BridgeClientContext['config']['peer']>;
+    };
+  } {
     this.deps.assertActive();
     const value = this.deps.context();
-    if (
-      !value?.config.enabled ||
-      !value.config.peer ||
-      !value.config.machine ||
-      !isBridgePeerUrl(value.config.peer.url)
-    )
+    const peer = value?.config.peer;
+    if (!value?.config.enabled || !peer || !value.config.machine || !isBridgePeerUrl(peer.url))
       throw new BridgeError(
         403,
         'not_accepted',
         'Bridge is disabled, unpaired or has no policy-approved peer.',
       );
-    return value;
+    return { ...value, config: { ...value.config, peer } };
   }
   private async request<T extends { pair_id: string; machine: string; workspace_id: string }>(
     method: string,
@@ -76,7 +76,7 @@ export class AgentBridgeClient {
     }
     try {
       const response = await (this.deps.fetchImpl ?? fetch)(
-        `${context.config.peer!.url.replace(/\/$/u, '')}${route}`,
+        `${context.config.peer.url.replace(/\/$/u, '')}${route}`,
         {
           method,
           redirect: 'error',
@@ -120,7 +120,7 @@ export class AgentBridgeClient {
       const result = schema.parse(parsed);
       if (
         result.pair_id !== context.pairing.pair_id ||
-        result.machine !== context.config.peer!.machine ||
+        result.machine !== context.config.peer.machine ||
         result.workspace_id !==
           (result.machine === 'desktop'
             ? context.pairing.desktop_workspace

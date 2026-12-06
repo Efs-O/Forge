@@ -1,5 +1,5 @@
 {
-  "@typescript-eslint/no-non-null-assertion": 124,
+  "@typescript-eslint/no-non-null-assertion": 94,
   "@typescript-eslint/no-unsafe-type-assertion": 187,
   "complexity": 111,
   "max-depth": 18,
