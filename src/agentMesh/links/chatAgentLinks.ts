@@ -4,9 +4,7 @@ import type { ConversationRuntime } from '../../sidebar/conversation/sessionType
 export const agentKindSchema = z.enum(['claude', 'codex', 'copilot', 'antigravity']);
 export type AgentKind = z.infer<typeof agentKindSchema>;
 
-export type BusSenderKind = z.infer<typeof agentKindSchema>;
-
-export function agentDisplayName(kind: BusSenderKind): string {
+export function agentDisplayName(kind: AgentKind): string {
   return { claude: 'Claude', codex: 'Codex', copilot: 'Copilot', antigravity: 'Antigravity' }[kind];
 }
 
@@ -17,7 +15,7 @@ const agentSenderShape = z
   })
   .strict();
 
-function checkSessionId<T extends { kind: BusSenderKind; sessionId: string }>(
+function checkSessionId<T extends { kind: AgentKind; sessionId: string }>(
   sender: T,
   context: z.RefinementCtx,
 ): void {
@@ -54,13 +52,13 @@ const sessionIdSchemas = {
     .max(256)
     .regex(/^[A-Za-z0-9._:-]+$/u),
   antigravity: z.string().uuid(),
-} satisfies Record<BusSenderKind, z.ZodType<string>>;
+} satisfies Record<AgentKind, z.ZodType<string>>;
 
 export function parseAgentIdentity(
   kind: unknown,
   sessionId: unknown,
 ): {
-  kind: BusSenderKind;
+  kind: AgentKind;
   sessionId: string;
 } {
   const parsedKind = agentKindSchema.parse(kind);
@@ -188,7 +186,7 @@ export function link(conversation: ConversationRuntime, value: AgentLink): Agent
 export function addChatForSession(
   from: ConversationRuntime,
   to: ConversationRuntime,
-  kind: BusSenderKind,
+  kind: AgentKind,
   lastUsedAt = Date.now(),
 ): AgentLink {
   if (from.id === to.id) throw new Error('Cannot link the same chat twice.');
@@ -197,10 +195,7 @@ export function addChatForSession(
   return link(to, { ...current, lastUsedAt });
 }
 
-export function unlink(
-  conversation: ConversationRuntime,
-  kind: BusSenderKind,
-): AgentLink | undefined {
+export function unlink(conversation: ConversationRuntime, kind: AgentKind): AgentLink | undefined {
   const previous = conversation.agentLinks?.[kind];
   if (!previous) return undefined;
   const next = { ...conversation.agentLinks };
@@ -215,7 +210,7 @@ export function unlink(
 
 export function get(
   conversation: Pick<ConversationRuntime, 'agentLinks'>,
-  kind: BusSenderKind,
+  kind: AgentKind,
 ): AgentLink | undefined {
   const value = conversation.agentLinks?.[agentKindSchema.parse(kind)];
   return value ? agentLinkSchema.parse(value) : undefined;
@@ -223,7 +218,7 @@ export function get(
 
 export function touch(
   conversation: ConversationRuntime,
-  kind: BusSenderKind,
+  kind: AgentKind,
   lastUsedAt = Date.now(),
 ): AgentLink {
   const current = get(conversation, kind);
@@ -257,8 +252,8 @@ export function chatsForSession(sessionId: string): string[] {
  */
 export function findSessionChatIn(
   sessionId: string,
-  kind: BusSenderKind,
-  linkOf: (conversationId: string, kind: BusSenderKind) => AgentLink | undefined,
+  kind: AgentKind,
+  linkOf: (conversationId: string, kind: AgentKind) => AgentLink | undefined,
 ): string | undefined {
   for (const conversationId of chatsForSession(sessionId)) {
     if (linkOf(conversationId, kind)?.sessionId === sessionId) return conversationId;

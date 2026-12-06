@@ -3,7 +3,7 @@ import {
   agentDisplayName,
   type AgentLink,
   type AgentLinks,
-  type BusSenderKind,
+  type AgentKind,
 } from '../../../src/agentMesh/links/chatAgentLinks';
 import { shortChatTitle } from '../../../src/chat/chatMessageText';
 
@@ -16,7 +16,7 @@ interface Props {
   /** Absent when there is no conversation to rename; the title is then plain text. */
   onRename?: ((title: string) => void) | undefined;
   agentLinks?: AgentLinks | undefined;
-  onUnlinkAgent: (kind: BusSenderKind) => void;
+  onUnlinkAgent: (kind: AgentKind) => void;
   /**
    * The open chats this one exchanges `message_chat` messages with. They are not
    * linked sessions, so their chip has no Unlink: it disappears when either
@@ -90,7 +90,7 @@ function AgentLinksStrip({
 }: {
   links: AgentLink[];
   chats: { id: string; title: string }[];
-  onUnlinkAgent: (kind: BusSenderKind) => void;
+  onUnlinkAgent: (kind: AgentKind) => void;
   onOpenChat: Props['onOpenChat'];
 }): React.ReactElement | null {
   if (links.length === 0 && chats.length === 0) return null;

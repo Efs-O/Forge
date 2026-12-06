@@ -332,7 +332,7 @@ function useAppActions(session: ReturnType<typeof useAppSession>) {
     restoreDraft: setPrefillText,
   });
   const handleUnlinkAgent = useCallback(
-    (agentKind: import('../../src/agentMesh/links/chatAgentLinks').BusSenderKind) =>
+    (agentKind: import('../../src/agentMesh/links/chatAgentLinks').AgentKind) =>
       vscode.postMessage({ type: 'runSlashCommand', commandId: 'unlinkAgent', agentKind }),
     [],
   );

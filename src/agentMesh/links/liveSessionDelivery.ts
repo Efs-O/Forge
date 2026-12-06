@@ -1,9 +1,4 @@
-import {
-  agentKindSchema,
-  type AgentKind,
-  type AgentLink,
-  type BusSenderKind,
-} from './chatAgentLinks';
+import { agentKindSchema, type AgentKind, type AgentLink } from './chatAgentLinks';
 
 export type AskAgentOrigin = { kind: 'owner'; channel: 'telegram' };
 
@@ -132,7 +127,7 @@ export async function waitForLive(
 /** Deliver an inbound answer through the same live transport used by ask_agent. */
 export async function deliverAgentReply(
   runtime: AskAgentRuntime,
-  agent: BusSenderKind,
+  agent: AgentKind,
   link: AgentLink,
   text: string,
   signal: AbortSignal,

@@ -1,4 +1,4 @@
-import type { AgentLink, AgentSender, AgentSenderMetadata, BusSenderKind } from './chatAgentLinks';
+import type { AgentLink, AgentSender, AgentSenderMetadata, AgentKind } from './chatAgentLinks';
 import {
   addChatForSession,
   agentDisplayName,
@@ -181,11 +181,7 @@ export function resolveInboundAgentTarget(deps: InboundAgentRoutingDeps): Inboun
   return makeTarget(chat, sender, linked);
 }
 
-export function formatAlsoLinkedNotice(
-  kind: BusSenderKind,
-  link: AgentLink,
-  newTitle: string,
-): string {
+export function formatAlsoLinkedNotice(kind: AgentKind, link: AgentLink, newTitle: string): string {
   // A chat opened for this message is still untitled here: its first prompt names it later.
   const destination = isUntitled(newTitle) ? 'a new chat' : `chat "${newTitle}"`;
   return `${agentDisplayName(kind)} session "${link.title}" started ${destination} as well; this chat keeps its link and stays reachable with --to.`;

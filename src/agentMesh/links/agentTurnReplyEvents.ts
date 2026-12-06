@@ -22,7 +22,7 @@ import type { PendingAgentReply, PendingAgentReplies } from './pendingAgentRepli
 import { withBackgroundJobPendingNotice } from './pendingAgentReplies';
 import type { AskAgentRuntime } from './askAgentService';
 import { deliverAgentReply } from './askAgentService';
-import { agentDisplayName, type BusSenderKind } from './chatAgentLinks';
+import { agentDisplayName, type AgentKind } from './chatAgentLinks';
 import { turnVerdictDetail, turnVerdictState } from '../state/deliveryState';
 import { getLogger } from '../../util/logger';
 
@@ -69,12 +69,12 @@ function reportUndeliveredReply(facade: Facade, record: PendingAgentReply): void
 export interface AgentTurnEvent {
   pendingReplyId?: string;
   targetConversationId?: string;
-  sender?: { kind: BusSenderKind; title: string };
+  sender?: { kind: AgentKind; title: string };
 }
 
 /** A turn whose answer has to reach a session, so it names that session too. */
 export interface AgentAnsweredTurn extends AgentTurnEvent {
-  sender?: { kind: BusSenderKind; sessionId: string; title: string };
+  sender?: { kind: AgentKind; sessionId: string; title: string };
 }
 
 /** The chat's notice that a delivered message arrived, and the record that

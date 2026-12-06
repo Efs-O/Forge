@@ -25,7 +25,7 @@ import type { ToolApprovalRequestEvent, ToolApprovalSink } from './approval/Tool
 import type { AgentProgressEvent } from './turn/AgentProgress';
 import type { BackendProcess } from '../system/SystemReport';
 import type { ForgeExchange } from './conversation/sessionProjections';
-import type { AgentLink, AgentSender, BusSenderKind } from '../agentMesh/links/chatAgentLinks';
+import type { AgentLink, AgentSender, AgentKind } from '../agentMesh/links/chatAgentLinks';
 import type {
   InboundAgentSelection,
   InboundAgentTarget,
@@ -122,7 +122,7 @@ export interface HostAgentRouting {
     sender: AgentSender,
     selection: InboundAgentSelection,
   ): Promise<InboundAgentTarget>;
-  getAgentLink(conversationId: string, kind: BusSenderKind): AgentLink | undefined;
+  getAgentLink(conversationId: string, kind: AgentKind): AgentLink | undefined;
   askAgent: AskAgentFacadeHandler;
   setRecoveryReplyRoute(conversationId: string, route: RecoveryReplyRoute | undefined): boolean;
 }
