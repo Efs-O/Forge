@@ -242,6 +242,67 @@ export function holdsProtectedFolder(folder: string, ctx: ApprovalKeyContext): s
   return undefined;
 }
 
+/** A rule whose target is a name, not a path: the empty case and the
+ *  un-nameable case keep their own wording so the card reads correctly. */
+function nameProblem(
+  rest: string,
+  pattern: RegExp,
+  empty: string,
+  mismatched: string,
+): string | undefined {
+  if (rest.length === 0) return empty;
+  return pattern.test(rest) ? undefined : mismatched;
+}
+
+/** The extra walls a `rdelete:` folder rule has: a disk root is not a folder to
+ *  delete inside, a Windows system folder is not something a chat may delete
+ *  under, and neither is a protected folder. */
+function deleteFolderProblem(
+  value: string,
+  folder: string,
+  ctx: ApprovalKeyContext,
+): string | undefined {
+  if (isDriveOrOsRoot(folder)) {
+    return `${value} is a disk root, not a folder to delete inside`;
+  }
+  for (const forbidden of ['C:/Windows', 'C:/Program Files', 'C:/Program Files (x86)']) {
+    if (pathInsideFolder(folder, forbidden, ctx)) {
+      return `${value} is inside ${forbidden}, which a chat rule may not delete under`;
+    }
+  }
+  // The other direction, and the one that was missing: a rule that IS a
+  // protected folder, or sits above one, deletes the guards along with it.
+  const guarded = holdsProtectedFolder(folder, ctx);
+  if (guarded) {
+    return foldCase(folder, ctx) === foldCase(guarded, ctx)
+      ? `${value} is ${guarded} itself, which a chat rule must not delete`
+      : `${value} contains ${guarded}, which a chat rule must not delete`;
+  }
+  return undefined;
+}
+
+/** `write:`, `secret:` and `rdelete:` all name a folder: it must resolve to an
+ *  absolute path, stay out of Forge's own files, and — for `rdelete:` — clear the
+ *  delete walls too. */
+function folderRuleProblem(
+  head: string,
+  value: string,
+  rest: string,
+  ctx: ApprovalKeyContext,
+): string | undefined {
+  const folder = keyPathOf(rest, ctx);
+  if (!folder) return `${value} needs an absolute path`;
+  if (ctx.ownerOnly.some((root) => pathInsideFolder(folder, root, ctx))) {
+    return `${value} reaches inside Forge's own files, which only the owner may change`;
+  }
+  const forgeFolder = keyPathOf(`${ctx.home}/${FORGE_DIR}`, ctx);
+  if (forgeFolder && pathInsideFolder(folder, forgeFolder, ctx)) {
+    return `${value} reaches inside ~/.forge/, which only the owner may change`;
+  }
+  if (head !== RDELETE_KEY) return undefined;
+  return deleteFolderProblem(value, folder, ctx);
+}
+
 /** Validate a chat-held key and return the refusal reason, if any.
  * Refuse drive/profile roots, Windows system/app folders, workspace root, Forge state, and owner-only roots.
  * `rdelete:` also refuses ancestors of protected folders; `write:` and `secret:` use the same walls.
@@ -267,44 +328,23 @@ export function validateRuleKey(key: string, ctx: ApprovalKeyContext): string | 
     case DELEGATE_KEY:
       return hostOrProgramProblem(rest, 'a delegate: rule');
     case TOOL_KEY:
-      if (rest.length === 0) return 'a tool: rule names no tool';
-      return /^[a-z0-9_]+$/u.test(rest) ? undefined : `a tool: rule must name a tool, not ${rest}`;
+      return nameProblem(
+        rest,
+        /^[a-z0-9_]+$/u,
+        'a tool: rule names no tool',
+        `a tool: rule must name a tool, not ${rest}`,
+      );
     case JOB_DELETE_KEY:
-      if (rest.length === 0) return 'a job-delete: rule names no job';
-      return /^[A-Za-z0-9._-]+$/u.test(rest)
-        ? undefined
-        : `a job-delete: rule must name a job id, not ${rest}`;
+      return nameProblem(
+        rest,
+        /^[A-Za-z0-9._-]+$/u,
+        'a job-delete: rule names no job',
+        `a job-delete: rule must name a job id, not ${rest}`,
+      );
     case WRITE_KEY:
     case SECRET_KEY:
-    case RDELETE_KEY: {
-      const folder = keyPathOf(rest, ctx);
-      if (!folder) return `${value} needs an absolute path`;
-      if (ctx.ownerOnly.some((root) => pathInsideFolder(folder, root, ctx))) {
-        return `${value} reaches inside Forge's own files, which only the owner may change`;
-      }
-      const forgeFolder = keyPathOf(`${ctx.home}/${FORGE_DIR}`, ctx);
-      if (forgeFolder && pathInsideFolder(folder, forgeFolder, ctx)) {
-        return `${value} reaches inside ~/.forge/, which only the owner may change`;
-      }
-      if (head !== RDELETE_KEY) return undefined;
-      if (isDriveOrOsRoot(folder)) {
-        return `${value} is a disk root, not a folder to delete inside`;
-      }
-      for (const forbidden of ['C:/Windows', 'C:/Program Files', 'C:/Program Files (x86)']) {
-        if (pathInsideFolder(folder, forbidden, ctx)) {
-          return `${value} is inside ${forbidden}, which a chat rule may not delete under`;
-        }
-      }
-      // The other direction, and the one that was missing: a rule that IS a
-      // protected folder, or sits above one, deletes the guards along with it.
-      const guarded = holdsProtectedFolder(folder, ctx);
-      if (guarded) {
-        return foldCase(folder, ctx) === foldCase(guarded, ctx)
-          ? `${value} is ${guarded} itself, which a chat rule must not delete`
-          : `${value} contains ${guarded}, which a chat rule must not delete`;
-      }
-      return undefined;
-    }
+    case RDELETE_KEY:
+      return folderRuleProblem(head, value, rest, ctx);
     default:
       return `unknown approval key prefix (${head}) in ${value}; expected one of ${APPROVAL_KEY_PREFIXES.join(', ')}`;
   }

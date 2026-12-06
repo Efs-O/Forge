@@ -1,9 +1,4 @@
 {
-  "src/approval/approvalKeyGrammar.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "src/config/ConfigWriter.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 1
