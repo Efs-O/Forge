@@ -59,6 +59,152 @@ export interface PreviewResult {
   consoleDropped: number;
 }
 
+type RenderBrowserHandle = Parameters<Parameters<typeof withRenderBrowser>[2]>[0];
+type PreviewContext = Awaited<ReturnType<RenderBrowserHandle['newContext']>>;
+type PreviewPage = Awaited<ReturnType<PreviewContext['newPage']>>;
+
+async function installPreviewRoutes(
+  context: PreviewContext,
+  request: PreviewRequest,
+  blocked: Map<string, string>,
+): Promise<void> {
+  await context.route('**/*', async (route) => {
+    const req = route.request();
+    const requested = new URL(req.url());
+    if (requested.origin === PREVIEW_ORIGIN) {
+      if (requested.pathname === '/' && !requested.search && req.method() === 'GET') {
+        await route.fulfill({
+          status: 200,
+          contentType: 'text/html; charset=utf-8',
+          body: request.html,
+        });
+      } else {
+        blocked.set(originLabel(req.url()), 'refused: preview serves only the page itself');
+        await route.abort();
+      }
+      return;
+    }
+    if (!isPreviewRequestAllowed(req.url(), req.method())) {
+      blocked.set(originLabel(req.url()), `refused: ${req.method()} is not an HTTP(S) GET or POST`);
+      return void route.abort();
+    }
+    // The host gate runs before the fetch, so an unapproved host is refused
+    // without a DNS lookup or a byte sent: the page's own scripts cannot use
+    // a preview to reach a collector that `web_fetch` would have asked about.
+    if (!request.hostAllowed(normalizedHostname(requested))) {
+      blocked.set(
+        originLabel(req.url()),
+        'refused: host not approved for this chat (fetch it with web_fetch, which asks)',
+      );
+      return void route.abort();
+    }
+    try {
+      const body = req.postDataBuffer();
+      const response = await guardedFetchResource(req.url(), {
+        method: req.method(),
+        ...(body ? { body } : {}),
+        headers: safePreviewHeaders(req.headers()),
+        maxBytes: MAX_PREVIEW_RESPONSE_BYTES,
+      });
+      await route.fulfill(response);
+    } catch (err) {
+      blocked.set(originLabel(req.url()), err instanceof Error ? err.message : String(err));
+      await route.abort();
+    }
+  });
+  await context.routeWebSocket('**/*', (socket) => socket.close());
+}
+
+function createPreviewLogCollector() {
+  const errors = new Map<string, { message: string; count: number }>();
+  let errorCount = 0;
+  let suppressedErrorCount = 0;
+  const consoleLines: string[] = [];
+  let consoleDropped = 0;
+  const record = (text: string): void => {
+    errorCount += 1;
+    const message =
+      text.length > MAX_PREVIEW_ERROR_CHARS ? `${text.slice(0, MAX_PREVIEW_ERROR_CHARS)}…` : text;
+    const existing = errors.get(message);
+    if (existing) {
+      existing.count += 1;
+    } else if (errors.size < MAX_PREVIEW_ERRORS) {
+      errors.set(message, { message, count: 1 });
+    } else {
+      suppressedErrorCount += 1;
+    }
+  };
+  return {
+    attach(page: PreviewPage): void {
+      page.on('pageerror', (err) => record(err.message || String(err)));
+      page.on('console', (msg) => {
+        const type = msg.type();
+        if (type === 'error') record(msg.text());
+        if (['log', 'info', 'warn'].includes(type)) {
+          // Capped as lines arrive: a page logging every frame for 15 s
+          // would otherwise hold every line until the capture ends.
+          consoleLines.push(`${type}: ${msg.text()}`.slice(0, MAX_PREVIEW_CONSOLE_CHARS));
+          if (consoleLines.length > MAX_PREVIEW_CONSOLE_LINES) {
+            consoleLines.shift();
+            consoleDropped += 1;
+          }
+        }
+      });
+    },
+    finish(): Pick<
+      PreviewResult,
+      'errors' | 'errorCount' | 'suppressedErrorCount' | 'consoleLines' | 'consoleDropped'
+    > {
+      const trimmed = capConsoleLines(consoleLines);
+      return {
+        errors: [...errors.values()].map(({ message, count }) =>
+          count > 1 ? `${message} (x${count})` : message,
+        ),
+        errorCount,
+        suppressedErrorCount,
+        consoleLines: trimmed.consoleLines,
+        consoleDropped: consoleDropped + trimmed.consoleDropped,
+      };
+    },
+  };
+}
+
+async function stepPageTime(page: PreviewPage, durationMs: number): Promise<void> {
+  let left = durationMs;
+  while (left > 0) {
+    const step = Math.min(PREVIEW_CLOCK_STEP_MS, left);
+    // Playwright's wait is host-side real time; the page clock stays paused here.
+    await page.waitForTimeout(step);
+    await page.clock.runFor(step);
+    left -= step;
+  }
+}
+
+async function capturePreviewTimeline(
+  page: PreviewPage,
+  request: PreviewRequest,
+): Promise<PreviewResult['frames']> {
+  // Focus the game target before sending keys; `setContent` leaves no element focused, while window listeners still receive bubbled events.
+  if (request.keys.length > 0) await page.evaluate(FOCUS_GAME_TARGET);
+  for (const { key, holdMs } of request.keys) {
+    await page.keyboard.down(key);
+    try {
+      await stepPageTime(page, holdMs);
+    } finally {
+      await page.keyboard.up(key);
+    }
+  }
+  const frames: PreviewResult['frames'] = [];
+  let elapsed = 0;
+  for (const timeMs of request.frames) {
+    const wait = Math.max(0, timeMs - elapsed);
+    if (wait > 0) await stepPageTime(page, wait);
+    frames.push({ timeMs, png: await page.screenshot({ type: 'png' }) });
+    elapsed = timeMs;
+  }
+  return frames;
+}
+
 /**
  * Preview mode: the page's own scripts run on a routed secure synthetic
  * origin, so WebGPU is available. The host fulfills only the page itself;
@@ -82,133 +228,20 @@ export async function renderPreview(
       await context.addInitScript(WEBGPU_ERROR_CAPTURE);
       // origin -> why: a public host that timed out must not read as refused.
       const blocked = new Map<string, string>();
-      await context.route('**/*', async (route) => {
-        const req = route.request();
-        const requested = new URL(req.url());
-        if (requested.origin === PREVIEW_ORIGIN) {
-          if (requested.pathname === '/' && !requested.search && req.method() === 'GET') {
-            await route.fulfill({
-              status: 200,
-              contentType: 'text/html; charset=utf-8',
-              body: request.html,
-            });
-          } else {
-            blocked.set(originLabel(req.url()), 'refused: preview serves only the page itself');
-            await route.abort();
-          }
-          return;
-        }
-        if (!isPreviewRequestAllowed(req.url(), req.method())) {
-          blocked.set(
-            originLabel(req.url()),
-            `refused: ${req.method()} is not an HTTP(S) GET or POST`,
-          );
-          return void route.abort();
-        }
-        // The host gate runs before the fetch, so an unapproved host is refused
-        // without a DNS lookup or a byte sent: the page's own scripts cannot use
-        // a preview to reach a collector that `web_fetch` would have asked about.
-        if (!request.hostAllowed(normalizedHostname(requested))) {
-          blocked.set(
-            originLabel(req.url()),
-            'refused: host not approved for this chat (fetch it with web_fetch, which asks)',
-          );
-          return void route.abort();
-        }
-        try {
-          const body = req.postDataBuffer();
-          const response = await guardedFetchResource(req.url(), {
-            method: req.method(),
-            ...(body ? { body } : {}),
-            headers: safePreviewHeaders(req.headers()),
-            maxBytes: MAX_PREVIEW_RESPONSE_BYTES,
-          });
-          await route.fulfill(response);
-        } catch (err) {
-          blocked.set(originLabel(req.url()), err instanceof Error ? err.message : String(err));
-          await route.abort();
-        }
-      });
-      await context.routeWebSocket('**/*', (socket) => socket.close());
-      const errors = new Map<string, { message: string; count: number }>();
-      let errorCount = 0;
-      let suppressedErrorCount = 0;
-      const consoleLines: string[] = [];
-      let consoleDropped = 0;
-      const record = (text: string): void => {
-        errorCount += 1;
-        const message =
-          text.length > MAX_PREVIEW_ERROR_CHARS
-            ? `${text.slice(0, MAX_PREVIEW_ERROR_CHARS)}…`
-            : text;
-        const existing = errors.get(message);
-        if (existing) {
-          existing.count += 1;
-        } else if (errors.size < MAX_PREVIEW_ERRORS) {
-          errors.set(message, { message, count: 1 });
-        } else {
-          suppressedErrorCount += 1;
-        }
-      };
+      await installPreviewRoutes(context, request, blocked);
+      const logs = createPreviewLogCollector();
       try {
         const page = await context.newPage();
-        page.on('pageerror', (err) => record(err.message || String(err)));
-        page.on('console', (msg) => {
-          const type = msg.type();
-          if (type === 'error') record(msg.text());
-          if (['log', 'info', 'warn'].includes(type)) {
-            // Capped as lines arrive: a page logging every frame for 15 s
-            // would otherwise hold every line until the capture ends.
-            consoleLines.push(`${type}: ${msg.text()}`.slice(0, MAX_PREVIEW_CONSOLE_CHARS));
-            if (consoleLines.length > MAX_PREVIEW_CONSOLE_LINES) {
-              consoleLines.shift();
-              consoleDropped += 1;
-            }
-          }
-        });
+        logs.attach(page);
         // `pauseAt` installs the clock; while the clock is installed,
         // `performance.getEntries*()` returns `[]`.
         await page.clock.pauseAt(PREVIEW_CLOCK_ORIGIN);
         await page.goto(`${PREVIEW_ORIGIN}/`, { waitUntil: 'load' });
-        const stepPageTime = async (durationMs: number): Promise<void> => {
-          let left = durationMs;
-          while (left > 0) {
-            const step = Math.min(PREVIEW_CLOCK_STEP_MS, left);
-            // Playwright's wait is host-side real time; the page clock stays paused here.
-            await page.waitForTimeout(step);
-            await page.clock.runFor(step);
-            left -= step;
-          }
-        };
-        // Focus the game target before sending keys; `setContent` leaves no element focused, while window listeners still receive bubbled events.
-        if (request.keys.length > 0) await page.evaluate(FOCUS_GAME_TARGET);
-        for (const { key, holdMs } of request.keys) {
-          await page.keyboard.down(key);
-          try {
-            await stepPageTime(holdMs);
-          } finally {
-            await page.keyboard.up(key);
-          }
-        }
-        const frames: PreviewResult['frames'] = [];
-        let elapsed = 0;
-        for (const timeMs of request.frames) {
-          const wait = Math.max(0, timeMs - elapsed);
-          if (wait > 0) await stepPageTime(wait);
-          frames.push({ timeMs, png: await page.screenshot({ type: 'png' }) });
-          elapsed = timeMs;
-        }
-        const trimmed = capConsoleLines(consoleLines);
+        const frames = await capturePreviewTimeline(page, request);
         return {
           frames,
-          errors: [...errors.values()].map(({ message, count }) =>
-            count > 1 ? `${message} (x${count})` : message,
-          ),
-          errorCount,
-          suppressedErrorCount,
+          ...logs.finish(),
           blocked: [...blocked].map(([origin, reason]) => `${origin} (${reason})`),
-          consoleLines: trimmed.consoleLines,
-          consoleDropped: consoleDropped + trimmed.consoleDropped,
         };
       } finally {
         // The answer is already built; a browser context that will not close

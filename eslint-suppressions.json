@@ -1319,11 +1319,6 @@
       "count": 1
     }
   },
-  "src/tools/renderHtml/previewRenderer.ts": {
-    "max-lines-per-function": {
-      "count": 2
-    }
-  },
   "src/tools/renderHtml/shaderCheck.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 1
