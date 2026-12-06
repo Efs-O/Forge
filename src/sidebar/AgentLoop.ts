@@ -168,8 +168,33 @@ export class AgentLoop {
   getModelDemandIds = (): ReadonlySet<string> => this.lifecycle.modelDemandIds();
 
   constructor(options: AgentLoopOptions) {
+    this.post = options.post;
+    this.getConfigPath = options.getConfigPath;
+    this.conversationLookup = options.conversationLookup ?? null;
+    this.midTurnTells = options.midTurnTells;
+    this.onTranscriptChanged = options.onTranscriptChanged;
+    this.workspaceRoot = options.workspaceRoot ?? options.forgeLoader?.root ?? '';
+    this.cliSessions =
+      options.turnDeps?.cliSessions ?? cliSessionRegistryFromConfig(options.getConfig());
+    const { approvals, toolDispatch } = this.createApprovalsAndDispatch(options);
+    this.approvals = approvals;
+    this.toolDispatch = toolDispatch;
+    this.services = this.createTurnServices(options);
+    this.contactGate = new ContactPromptGate({
+      services: this.services,
+      streamingIds: () => this.lifecycle.streamingIds(),
+      conversationLookup: () => this.conversationLookup,
+      ownerPromptRunCount: () =>
+        [...this.promptRunControllers.values()].filter((id) => id !== '__forge_contact__').length,
+      abortContactRuns: () => this.abortPromptRuns('__forge_contact__'),
+    });
+  }
+
+  private createApprovalsAndDispatch(options: AgentLoopOptions): {
+    approvals: ToolApprovalService;
+    toolDispatch: ToolDispatch;
+  } {
     const {
-      pool,
       getConfig,
       toolRegistry,
       checkpoints,
@@ -180,21 +205,7 @@ export class AgentLoop {
       events,
       post,
       getView,
-      templateEngine,
-      forgeLoader,
-      secrets,
-      workspaceRoot,
-      getConfigPath,
-      cliDriver,
-      turnDeps,
     } = options;
-    this.post = post;
-    this.getConfigPath = getConfigPath;
-    this.conversationLookup = options.conversationLookup ?? null;
-    this.midTurnTells = options.midTurnTells;
-    this.onTranscriptChanged = options.onTranscriptChanged;
-    this.workspaceRoot = workspaceRoot ?? forgeLoader?.root ?? '';
-    this.cliSessions = turnDeps?.cliSessions ?? cliSessionRegistryFromConfig(getConfig());
     // Decision and storage share one key-rule seam beside the queue that settles clicks.
     const chatRuleApproval = createChatRuleApproval({
       getConfig,
@@ -207,7 +218,7 @@ export class AgentLoop {
       persist: (conversationId) => this.onTranscriptChanged?.(conversationId),
       writeAlways: (keys) => writeApprovalAlways(this.getConfigPath?.(), keys, this.workspaceRoot),
     });
-    this.approvals = new ToolApprovalService(
+    const approvals = new ToolApprovalService(
       post,
       getView,
       undefined,
@@ -218,8 +229,8 @@ export class AgentLoop {
       chatRuleApproval.allow,
       chatRuleApproval.always,
     );
-    if (toolRegistry.exfilTaint) this.approvals.setExfilTaintStore(toolRegistry.exfilTaint);
-    this.approvals.setApprovalLifecycle(
+    if (toolRegistry.exfilTaint) approvals.setExfilTaintStore(toolRegistry.exfilTaint);
+    approvals.setApprovalLifecycle(
       (convId) => this.sessionTimer.pauseApproval(convId),
       (convId) => this.sessionTimer.resumeApproval(convId),
     );
@@ -228,46 +239,44 @@ export class AgentLoop {
       lookup: (id) => this.conversationLookup?.(id),
       onTranscriptChanged: (convId) => this.onTranscriptChanged?.(convId),
     });
-    this.toolDispatch = new ToolDispatch({
+    const toolDispatch = new ToolDispatch({
       toolRegistry,
       checkpoints,
       codeLens,
       failureTracker,
       post,
-      requestApproval: (name, detail, isDangerous, convId, signal, options) =>
-        // The sixth argument is the whole gate: `gateKind`, the card's own
-        // reason and the decline alternative. Written with five parameters
-        // against `ToolDispatch`'s six-parameter signature, this adapter type-checks
-        // and silently drops all three — which is how a dangerous `web_fetch`
-        // reached the queue without the reason the card was raised for, and how
-        // an unattended secret read was refused by policy instead of being
-        // classified as the gate that raised it.
-        this.approvals.request(name, detail, isDangerous, convId, signal, options),
+      requestApproval: (name, detail, isDangerous, convId, signal, requestOptions) =>
+        // The sixth argument is the whole gate: `gateKind`, reason, and decline alternative.
+        approvals.request(name, detail, isDangerous, convId, signal, requestOptions),
       diffDecorations,
       // Built above, next to the queue that answers the click it offers.
       chatRuleApproval,
       fileChangeReminderEnabled,
     });
-    this.services = buildTurnServices({
-      pool,
-      getConfig,
-      toolRegistry,
+    return { approvals, toolDispatch };
+  }
+
+  private createTurnServices(options: AgentLoopOptions): TurnServices {
+    return buildTurnServices({
+      pool: options.pool,
+      getConfig: options.getConfig,
+      toolRegistry: options.toolRegistry,
       toolDispatch: this.toolDispatch,
-      failureTracker,
+      failureTracker: options.failureTracker,
       approvals: this.approvals,
-      checkpoints,
+      checkpoints: options.checkpoints,
       lifecycle: this.lifecycle,
-      events,
-      post,
+      events: options.events,
+      post: options.post,
       workspaceRoot: this.workspaceRoot,
       streamMeter: this.streamMeter,
       cliSessions: this.cliSessions,
       capabilities: this.capabilities,
       promptRunControllers: this.promptRunControllers,
-      ...(secrets ? { secrets } : {}),
-      ...(templateEngine ? { templateEngine } : {}),
-      ...(forgeLoader ? { forgeLoader } : {}),
-      ...(cliDriver ? { cliDriver } : {}),
+      ...(options.secrets ? { secrets: options.secrets } : {}),
+      ...(options.templateEngine ? { templateEngine: options.templateEngine } : {}),
+      ...(options.forgeLoader ? { forgeLoader: options.forgeLoader } : {}),
+      ...(options.cliDriver ? { cliDriver: options.cliDriver } : {}),
       ...(this.getConfigPath ? { getConfigPath: this.getConfigPath } : {}),
       onContextChanged: options.onContextChanged,
       onToolsOffered: options.onToolsOffered,
@@ -275,23 +284,17 @@ export class AgentLoop {
       onRequestStats: options.onRequestStats,
       conversationLookup: () => this.conversationLookup,
       remoteReach: options.remoteReach,
-      ...(turnDeps?.listMemoryLines && { listMemoryLines: turnDeps.listMemoryLines }),
+      ...(options.turnDeps?.listMemoryLines && {
+        listMemoryLines: options.turnDeps.listMemoryLines,
+      }),
       compactMidTurn: options.compactMidTurn,
       midTurnTells: this.midTurnTells,
       warnOnce: (key, message) => this.warnOnce(key, message),
       recordTranscriptMutation: (conv) => this.recordTranscriptMutation(conv),
       emitAgentProgress: (event) => this.progress.emit(event),
-      commitUserPrompt: (conv, text, attachments, options) =>
-        this.commitUserPrompt(conv, text, attachments, options),
+      commitUserPrompt: (conv, text, attachments, promptOptions) =>
+        this.commitUserPrompt(conv, text, attachments, promptOptions),
       waitForCancelledTurns: () => this.waitForCancelledTurns(),
-    });
-    this.contactGate = new ContactPromptGate({
-      services: this.services,
-      streamingIds: () => this.lifecycle.streamingIds(),
-      conversationLookup: () => this.conversationLookup,
-      ownerPromptRunCount: () =>
-        [...this.promptRunControllers.values()].filter((id) => id !== '__forge_contact__').length,
-      abortContactRuns: () => this.abortPromptRuns('__forge_contact__'),
     });
   }
 
@@ -461,6 +464,18 @@ export class AgentLoop {
       }
       return runCliTurn(this.services, conv, model, text, attachments, postC, promptOptions);
     }
+    return this.runModelProviderTurn(conv, model, text, attachments, promptOptions, postC);
+  }
+
+  private async runModelProviderTurn(
+    conv: ConversationRuntime,
+    model: ModelConfig,
+    text: string,
+    attachments: AttachmentData[] | undefined,
+    promptOptions: UserPromptOptions | undefined,
+    postC: (msg: HostToWebview) => void,
+  ): Promise<ForgeTurnOutcome> {
+    const convId = conv.id;
     const ctrl = new AbortController();
     this.lifecycle.register(convId, ctrl);
     // conv.active_model is set by the caller (SidebarProvider) to the full
@@ -474,8 +489,7 @@ export class AgentLoop {
         ? undefined
         : editorFile;
     log.debug(`[AgentLoop] runTurn model=${model.name} conv=${convId}`);
-    // Usage tracking (F7/2.3): single choke point for every provider — fire
-    // and forget, debounced, never throws into the request path.
+    // Usage tracking (F7/2.3): single choke point for every provider.
     const configPath = this.getConfigPath?.();
     if (configPath) recordModelUsage(configPath, model.name);
 

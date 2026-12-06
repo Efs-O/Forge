@@ -1132,14 +1132,6 @@
       "count": 1
     }
   },
-  "src/sidebar/AgentLoop.ts": {
-    "complexity": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "src/sidebar/approval/ToolApprovalService.ts": {
     "complexity": {
       "count": 1
