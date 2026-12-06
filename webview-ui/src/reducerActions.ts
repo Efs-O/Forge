@@ -39,8 +39,8 @@ export function reducer(state: State, action: Action): State {
     dispatchToolOutput(state, action) ??
     dispatchCheckpoint(state, action) ??
     dispatchSessionDisplay(state, action);
-  if (result === undefined) throw new Error(`Unhandled reducer action: ${action.type}`);
-  return result;
+  // An action no group handles leaves the state as it was (the old switch default).
+  return result ?? state;
 }
 
 function dispatchTurnSetup(state: State, action: Action): State | undefined {
