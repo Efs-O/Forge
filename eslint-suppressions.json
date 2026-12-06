@@ -1274,11 +1274,6 @@
       "count": 1
     }
   },
-  "src/sidebar/sidebarFacadeWiring.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "src/sidebar/toolDispatch/ToolDispatchParallel.ts": {
     "complexity": {
       "count": 2

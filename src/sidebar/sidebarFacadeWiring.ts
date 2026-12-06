@@ -51,10 +51,26 @@ export interface SidebarFacadeDeps {
   cancelAgentAsk?: (conversationId: string) => void;
 }
 
-export function createSidebarHostFacade(deps: SidebarFacadeDeps): ForgeHostFacade {
-  const { agentLoop, slashHandler, tabs, send, requestChains, budget, turnSpeeds } = deps.runtime;
-  const { questions, notifications } = deps;
-  return new SidebarHostFacade({
+type FacadeDeps = ConstructorParameters<typeof SidebarHostFacade>[0];
+
+function buildConversationMethods(
+  deps: SidebarFacadeDeps,
+): Pick<
+  FacadeDeps,
+  | 'createConversation'
+  | 'restoreConversation'
+  | 'send'
+  | 'runContactPrompt'
+  | 'cancelContactPrompts'
+  | 'cancel'
+  | 'interrupt'
+  | 'queueIntent'
+  | 'applyAutoTitle'
+  | 'compact'
+  | 'setConversationModel'
+> {
+  const { agentLoop, slashHandler, tabs, send, requestChains } = deps.runtime;
+  return {
     createConversation: (options) => {
       const conversation = tabs.create({
         ...(options.activate === undefined ? {} : { activate: options.activate }),
@@ -64,14 +80,6 @@ export function createSidebarHostFacade(deps: SidebarFacadeDeps): ForgeHostFacad
         bridgeSurface()?.inherit(options.openedBy, conversation.id);
         conversation.opened_by = options.openedBy;
       }
-      // One decision for every chat this seam opens (`chatClanker.ts`). A worker a tool
-      // opened (`openedBy` set) keeps the rule it has always had: it runs under the
-      // rules of the chat that opened it, and only an owner-armed chat can pass Clanker
-      // on. `clanker: false` (C4) is the one way a tool takes that inheritance away:
-      // the chat is simply never armed, and `chatClanker.ts` reads an unarmed record as
-      // off, so there is no second flag to unwind. With no `openedBy` the chat was
-      // opened by the owner (Telegram, the bus's `say --new`, local setup), and the
-      // owner's switch decides it.
       const armed = armNewChatClanker(
         conversation,
         {
@@ -89,8 +97,6 @@ export function createSidebarHostFacade(deps: SidebarFacadeDeps): ForgeHostFacad
           showConversationNotice: deps.postConversationNotice,
         },
       );
-      // Both the opener link and an armed flag have to reach disk before this returns:
-      // a chat opened from outside the webview has no turn running to carry the save.
       if (conversation && (options.openedBy || armed)) {
         deps.persistSession();
         deps.postSessionSync();
@@ -103,9 +109,6 @@ export function createSidebarHostFacade(deps: SidebarFacadeDeps): ForgeHostFacad
       }
       return tabs.restore(conversationId, options);
     },
-    // Every send that arrives through the facade came from outside the webview
-    // -- a paired chat, or another extension -- so its prompt has no bubble
-    // unless the pipeline draws one.
     send: (conversationId, text, attachments, options) =>
       send.send(
         text,
@@ -133,6 +136,43 @@ export function createSidebarHostFacade(deps: SidebarFacadeDeps): ForgeHostFacad
     },
     interrupt: (conversationId) => deps.interrupt(conversationId),
     queueIntent: (conversationId) => requestChains.suppressContinuation(conversationId),
+    applyAutoTitle: (conversationId, title) => {
+      if (!tabs.hasConversation(conversationId)) return false;
+      tabs.rename(conversationId, title, 'auto');
+      return true;
+    },
+    compact: (conversationId, options) =>
+      slashHandler.compactConversation(conversationId, {
+        auto: false,
+        ...(options?.trigger ? { trigger: options.trigger } : {}),
+        ...(options?.remoteOrigin ? { remoteOrigin: options.remoteOrigin } : {}),
+      }),
+    setConversationModel: (conversationId, modelName) =>
+      tabs.setModelById(conversationId, modelName),
+  };
+}
+
+function buildApprovalAndQuestionMethods(
+  deps: SidebarFacadeDeps,
+): Pick<
+  FacadeDeps,
+  | 'addApprovalSink'
+  | 'pendingApprovalForConversation'
+  | 'hasPendingQuestion'
+  | 'resolveApproval'
+  | 'resetApprovals'
+  | 'addQuestionSink'
+  | 'answerQuestion'
+  | 'answerQuestionStructured'
+  | 'skipQuestion'
+  | 'dismissQuestion'
+  | 'getPendingApproval'
+  | 'onUserNotification'
+  | 'setReachProbe'
+> {
+  const { agentLoop, slashHandler } = deps.runtime;
+  const { questions, notifications } = deps;
+  return {
     addApprovalSink: (sink) => agentLoop.addApprovalSink(sink),
     pendingApprovalForConversation: (conversationId) =>
       agentLoop.pendingApprovalForConversation(conversationId),
@@ -145,6 +185,36 @@ export function createSidebarHostFacade(deps: SidebarFacadeDeps): ForgeHostFacad
     skipQuestion: (id) => questions.skip(id),
     dismissQuestion: (id) => questions.dismiss(id),
     getPendingApproval: () => agentLoop.pendingApproval(),
+    onUserNotification: (sink) => notifications.addSink(sink),
+    setReachProbe: (probe) => notifications.setReachProbe(probe),
+  };
+}
+
+function buildSessionStateMethods(
+  deps: SidebarFacadeDeps,
+): Pick<
+  FacadeDeps,
+  | 'getActiveConversationId'
+  | 'getOpenConversations'
+  | 'getArchivedConversations'
+  | 'getRequestChains'
+  | 'getStreamingConversationIds'
+  | 'getModelDemandConversationIds'
+  | 'getSessionActiveMs'
+  | 'capBlockers'
+  | 'routeInboundAgent'
+  | 'getAgentLink'
+  | 'setRecoveryReplyRoute'
+  | 'askAgent'
+  | 'showConversationNotice'
+  | 'recordConversationNotice'
+  | 'clankerMode'
+  | 'setClankerMode'
+  | 'contextBudget'
+  | 'contextBreakdown'
+> {
+  const { agentLoop, tabs, requestChains, budget } = deps.runtime;
+  return {
     getActiveConversationId: () => deps.getSidebar().activeConversationId,
     getOpenConversations: () => deps.getSidebar().conversations,
     getArchivedConversations: () => deps.getSidebar().history,
@@ -152,9 +222,6 @@ export function createSidebarHostFacade(deps: SidebarFacadeDeps): ForgeHostFacad
     getStreamingConversationIds: () => agentLoop.getStreamingIds(),
     getModelDemandConversationIds: () => agentLoop.getModelDemandIds(),
     getSessionActiveMs: (conversation) => agentLoop.getSessionActiveMs(conversation),
-    // The cap question a transport must be able to ask BEFORE it wants a chat:
-    // the agent bus pre-flights a `--new` message against this so a sender gets
-    // a real refusal instead of a 202 and silence.
     capBlockers: (options) => tabs.capBlockers(options),
     routeInboundAgent: async (sender, selection) => {
       const result = resolveInboundAgentTarget({
@@ -193,10 +260,6 @@ export function createSidebarHostFacade(deps: SidebarFacadeDeps): ForgeHostFacad
     askAgent: (conversationId, request, signal, onSessionLinked, onAccepted) =>
       deps.askAgent(conversationId, request, signal, onSessionLinked, onAccepted),
     showConversationNotice: deps.postConversationNotice,
-    // The durable sibling: the row is written on the conversation by the
-    // transcript owner, saved with it, and synced out, so a failure the owner
-    // must not lose survives a reload — no webview display, no remote transport,
-    // and no second copy of the transcript logic to keep in step.
     recordConversationNotice: (conversationId, message) => {
       const conversation = findConversation(deps.getSidebar(), conversationId);
       if (!conversation) return false;
@@ -206,18 +269,11 @@ export function createSidebarHostFacade(deps: SidebarFacadeDeps): ForgeHostFacad
       return true;
     },
     clankerMode: (conversationId) => agentLoop.getClankerMode(conversationId),
-    // Per chat, and saved with that chat: the flag is the chat's own record, so
-    // arming one chat no longer arms every tab in the window, and a phone and the
-    // sidebar cannot disagree about what a window reload means. The save is here
-    // because a `/clanker` that arrives from a phone has no turn to carry it.
     setClankerMode: (conversationId, on) => {
       agentLoop.setClankerMode(conversationId, on);
       if (findConversation(deps.getSidebar(), conversationId))
         deps.persistConversation(conversationId);
     },
-    // Any conversation, not just the active one — the bar renders the active tab
-    // only, but a remote chat can be bound to a background conversation and
-    // still needs a truthful meter.
     contextBudget: (conversationId) => {
       const conv = findConversation(deps.getSidebar(), conversationId);
       return conv ? budget.resolvedSnapshot(conv) : undefined;
@@ -227,37 +283,44 @@ export function createSidebarHostFacade(deps: SidebarFacadeDeps): ForgeHostFacad
       const parts = conv?.contextTrimState?.lastRequestParts;
       return conv && parts ? scaleContextParts(parts, reportedContextTokens(conv)) : undefined;
     },
+  };
+}
+
+function buildModelAndActivityMethods(
+  deps: SidebarFacadeDeps,
+): Pick<
+  FacadeDeps,
+  | 'onCompactionEvent'
+  | 'onHostActivity'
+  | 'emitHostActivity'
+  | 'hostActivityListenerCount'
+  | 'takeTurnSpeedLine'
+  | 'onAgentProgress'
+  | 'unloadModels'
+  | 'unloadConversationModel'
+  | 'restartModel'
+  | 'backendProcesses'
+> {
+  const { agentLoop, slashHandler, tabs, turnSpeeds } = deps.runtime;
+  return {
     onCompactionEvent: (listener) => slashHandler.onCompactionEvent(listener),
     onHostActivity: (listener) => slashHandler.onHostActivity(listener),
     emitHostActivity: (event) => slashHandler.emitActivity(event),
     hostActivityListenerCount: () => slashHandler.hostActivityListenerCount(),
-    onUserNotification: (sink) => notifications.addSink(sink),
-    setReachProbe: (probe) => notifications.setReachProbe(probe),
-    // The line is taken here, at delivery time, and only once: a chat-originated
-    // turn's answer arrives through the queue drain, a sidebar turn's through the
-    // mirrored echo, and whichever got there first keeps the speed.
     takeTurnSpeedLine: (conversationId) => turnSpeeds.takeLine(conversationId),
     onAgentProgress: (listener) => agentLoop.onAgentProgress(listener),
-    // The retitle job's write. It goes through `tabs.rename`, the same path the
-    // webview rename box uses, so an automatic name moves the in-memory list,
-    // the archive index and the body files together instead of only one of
-    // them. `auto` is what stops the job proposing the same name next run.
-    applyAutoTitle: (conversationId, title) => {
-      if (!tabs.hasConversation(conversationId)) return false;
-      tabs.rename(conversationId, title, 'auto');
-      return true;
-    },
-    compact: (conversationId, options) =>
-      slashHandler.compactConversation(conversationId, {
-        auto: false,
-        ...(options?.trigger ? { trigger: options.trigger } : {}),
-        ...(options?.remoteOrigin ? { remoteOrigin: options.remoteOrigin } : {}),
-      }),
-    setConversationModel: (conversationId, modelName) =>
-      tabs.setModelById(conversationId, modelName),
     unloadModels: () => deps.unloadModels(),
     unloadConversationModel: (conversationId) => tabs.unloadModelOf(conversationId),
     restartModel: (modelName) => deps.restartModel(modelName),
     backendProcesses: () => deps.pool.backendProcesses(),
+  };
+}
+
+export function createSidebarHostFacade(deps: SidebarFacadeDeps): ForgeHostFacade {
+  return new SidebarHostFacade({
+    ...buildConversationMethods(deps),
+    ...buildApprovalAndQuestionMethods(deps),
+    ...buildSessionStateMethods(deps),
+    ...buildModelAndActivityMethods(deps),
   });
 }
