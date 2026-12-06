@@ -102,115 +102,40 @@ export class ModelManagerPanel {
     });
   }
 
+  private runConfigEdit(fn: () => void, field?: string, modelName?: string): void {
+    try {
+      fn();
+    } catch (err) {
+      this.reportError(err, field, modelName);
+    }
+  }
+
   private async handleMessage(msg: ModelManagerPanelToHost): Promise<void> {
     switch (msg.type) {
       case 'ready':
       case 'refresh':
         logDetachedRejection(this.pushState(), 'sidebar: refresh the model manager panel');
         return;
-
       case 'editField':
-        try {
-          editModelField(this.getConfigPath(), msg.modelName, msg.field, msg.value);
-        } catch (err) {
-          this.reportError(err, msg.field, msg.modelName);
-        }
-        return;
-
-      case 'removeModel': {
-        // The prompt has to say what the write will clean up: an allowlist entry
-        // or an alias key going with the model is the difference between a delete
-        // that leaves the config loadable and one that blocks the next change.
-        const note = referenceRemovalNote(this.getConfig(), msg.modelName);
-        const choice = await vscode.window.showWarningMessage(
-          `Remove "${msg.modelName}" from config.yaml? This does not delete any files.` +
-            (note ? `\n${note}` : ''),
-          { modal: true },
-          'Remove',
+        this.runConfigEdit(
+          () => editModelField(this.getConfigPath(), msg.modelName, msg.field, msg.value),
+          msg.field,
+          msg.modelName,
         );
-        if (choice !== 'Remove') return;
-        try {
-          removeModelFromConfig(this.getConfigPath(), msg.modelName);
-        } catch (err) {
-          this.reportError(err);
-        }
         return;
-      }
-
-      case 'purgeModel': {
-        if (msg.typedName !== msg.modelName) {
-          // A cancelled purge is not a config failure: nothing was written, so
-          // this is not the moment to tell the user their window is behind an
-          // installed build. `reportError` does that, and means it.
-          this.post({
-            type: 'error',
-            message: 'Forge: typed name does not match — purge cancelled',
-          });
-          return;
-        }
-        const note = referenceRemovalNote(this.getConfig(), msg.modelName);
-        const choice = await vscode.window.showWarningMessage(
-          `Permanently delete "${msg.modelName}" and its GGUF file(s) from disk? This cannot be undone.` +
-            (note ? `\n${note}` : ''),
-          { modal: true },
-          'Delete permanently',
-        );
-        if (choice !== 'Delete permanently') return;
-        try {
-          const kept = purgeModel(this.getConfigPath(), this.getConfig(), msg.modelName, (name) =>
-            this.pool.isLoaded(name),
-          );
-          for (const file of kept) {
-            void vscode.window.showInformationMessage(
-              `Forge: kept ${file.path} — still used by ${file.usedBy.join(', ')}.`,
-            );
-          }
-        } catch (err) {
-          this.reportError(err);
-        }
-        return;
-      }
-
-      case 'scanDirectory': {
-        const picked = await vscode.window.showOpenDialog({
-          canSelectFiles: false,
-          canSelectFolders: true,
-          canSelectMany: false,
-          title: 'Forge: scan directory for GGUF models',
-        });
-        const dir = picked?.[0]?.fsPath;
-        if (!dir) return;
-        try {
-          const candidates = await scanDirectoryForCandidates(this.getConfig(), dir);
-          this.post({ type: 'scanResult', candidates });
-        } catch (err) {
-          this.reportError(err);
-        }
-        return;
-      }
-
+      case 'removeModel':
+        return this.handleRemoveModel(msg.modelName);
+      case 'purgeModel':
+        return this.handlePurgeModel(msg.modelName, msg.typedName);
+      case 'scanDirectory':
+        return this.handleScanDirectory();
       case 'addScanned':
-        try {
-          addScannedModels(this.getConfigPath(), this.getConfig(), msg.picks);
-        } catch (err) {
-          this.reportError(err);
-        }
+        this.runConfigEdit(() =>
+          addScannedModels(this.getConfigPath(), this.getConfig(), msg.picks),
+        );
         return;
-
       case 'loadAndTry':
-        try {
-          await this.pool.acquire(msg.modelName);
-          this.post({ type: 'loadResult', modelName: msg.modelName, ok: true });
-        } catch (err) {
-          this.post({
-            type: 'loadResult',
-            modelName: msg.modelName,
-            ok: false,
-            message: errorMessage(err),
-          });
-        }
-        return;
-
+        return this.handleLoadAndTry(msg.modelName);
       case 'revealInExplorer': {
         const model = this.getConfig().models.find((m) => m.name === msg.modelName);
         if (model?.gguf_path) {
@@ -218,45 +143,109 @@ export class ModelManagerPanel {
         }
         return;
       }
-
       case 'setGroupField':
-        try {
-          setGroupField(this.getConfigPath(), msg.groupName, msg.field, msg.value);
-        } catch (err) {
-          this.reportError(err);
-        }
-        return;
-
-      case 'addGroup':
-        try {
-          addGroup(this.getConfigPath(), msg.groupName);
-        } catch (err) {
-          this.reportError(err);
-        }
-        return;
-
-      case 'removeGroup':
-        try {
-          removeGroup(this.getConfigPath(), msg.groupName);
-        } catch (err) {
-          this.reportError(err);
-        }
-        return;
-
-      case 'purgeOrphan': {
-        const choice = await vscode.window.showWarningMessage(
-          `Permanently delete "${msg.path}"? It is not referenced by any configured model.`,
-          { modal: true },
-          'Delete permanently',
+        this.runConfigEdit(() =>
+          setGroupField(this.getConfigPath(), msg.groupName, msg.field, msg.value),
         );
-        if (choice !== 'Delete permanently') return;
-        try {
-          purgeOrphanFile(msg.path);
-          logDetachedRejection(this.pushState(), 'sidebar: refresh the model manager panel');
-        } catch (err) {
-          this.reportError(err);
-        }
-      }
+        return;
+      case 'addGroup':
+        this.runConfigEdit(() => addGroup(this.getConfigPath(), msg.groupName));
+        return;
+      case 'removeGroup':
+        this.runConfigEdit(() => removeGroup(this.getConfigPath(), msg.groupName));
+        return;
+      case 'purgeOrphan':
+        return this.handlePurgeOrphan(msg.path);
     }
+  }
+
+  private async handleRemoveModel(modelName: string): Promise<void> {
+    // The prompt has to say what the write will clean up: an allowlist entry
+    // or an alias key going with the model is the difference between a delete
+    // that leaves the config loadable and one that blocks the next change.
+    const note = referenceRemovalNote(this.getConfig(), modelName);
+    const choice = await vscode.window.showWarningMessage(
+      `Remove "${modelName}" from config.yaml? This does not delete any files.` +
+        (note ? `\n${note}` : ''),
+      { modal: true },
+      'Remove',
+    );
+    if (choice !== 'Remove') return;
+    this.runConfigEdit(() => removeModelFromConfig(this.getConfigPath(), modelName));
+  }
+
+  private async handlePurgeModel(modelName: string, typedName: string): Promise<void> {
+    if (typedName !== modelName) {
+      // A cancelled purge is not a config failure: nothing was written, so
+      // this is not the moment to tell the user their window is behind an
+      // installed build. `reportError` does that, and means it.
+      this.post({
+        type: 'error',
+        message: 'Forge: typed name does not match — purge cancelled',
+      });
+      return;
+    }
+    const note = referenceRemovalNote(this.getConfig(), modelName);
+    const choice = await vscode.window.showWarningMessage(
+      `Permanently delete "${modelName}" and its GGUF file(s) from disk? This cannot be undone.` +
+        (note ? `\n${note}` : ''),
+      { modal: true },
+      'Delete permanently',
+    );
+    if (choice !== 'Delete permanently') return;
+    this.runConfigEdit(() => {
+      const kept = purgeModel(this.getConfigPath(), this.getConfig(), modelName, (name) =>
+        this.pool.isLoaded(name),
+      );
+      for (const file of kept) {
+        void vscode.window.showInformationMessage(
+          `Forge: kept ${file.path} — still used by ${file.usedBy.join(', ')}.`,
+        );
+      }
+    });
+  }
+
+  private async handleScanDirectory(): Promise<void> {
+    const picked = await vscode.window.showOpenDialog({
+      canSelectFiles: false,
+      canSelectFolders: true,
+      canSelectMany: false,
+      title: 'Forge: scan directory for GGUF models',
+    });
+    const dir = picked?.[0]?.fsPath;
+    if (!dir) return;
+    try {
+      const candidates = await scanDirectoryForCandidates(this.getConfig(), dir);
+      this.post({ type: 'scanResult', candidates });
+    } catch (err) {
+      this.reportError(err);
+    }
+  }
+
+  private async handleLoadAndTry(modelName: string): Promise<void> {
+    try {
+      await this.pool.acquire(modelName);
+      this.post({ type: 'loadResult', modelName, ok: true });
+    } catch (err) {
+      this.post({
+        type: 'loadResult',
+        modelName,
+        ok: false,
+        message: errorMessage(err),
+      });
+    }
+  }
+
+  private async handlePurgeOrphan(filePath: string): Promise<void> {
+    const choice = await vscode.window.showWarningMessage(
+      `Permanently delete "${filePath}"? It is not referenced by any configured model.`,
+      { modal: true },
+      'Delete permanently',
+    );
+    if (choice !== 'Delete permanently') return;
+    this.runConfigEdit(() => {
+      purgeOrphanFile(filePath);
+      logDetachedRejection(this.pushState(), 'sidebar: refresh the model manager panel');
+    });
   }
 }

@@ -1186,11 +1186,6 @@
       "count": 1
     }
   },
-  "src/sidebar/compaction/compactionSummarySource.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "src/sidebar/compaction/midTurnCompaction.ts": {
     "complexity": {
       "count": 1
@@ -1231,14 +1226,6 @@
   },
   "src/sidebar/conversation/slimPersist.ts": {
     "complexity": {
-      "count": 1
-    }
-  },
-  "src/sidebar/modelManager/ModelManagerPanel.ts": {
-    "complexity": {
-      "count": 1
-    },
-    "max-lines-per-function": {
       "count": 1
     }
   },
