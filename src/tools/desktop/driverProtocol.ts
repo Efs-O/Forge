@@ -13,37 +13,44 @@ export const optNum = (v: unknown): number | undefined => (typeof v === 'number'
  * a defaulted `0` would silently misplace input (or divide by zero) rather than
  * fail. Origins may be negative (a monitor left of the primary); sizes may not.
  */
+const isFiniteNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+const isPositiveNum = (v: unknown): v is number => isFiniteNum(v) && v > 0;
+
 export function readCaptureFrame(r: Record<string, unknown>): CaptureFrame {
-  const origin = r['origin'] as { x?: unknown; y?: unknown } | undefined;
-  const frame: CaptureFrame = {
-    captureWidth: r['capture_width'] as number,
-    captureHeight: r['capture_height'] as number,
-    imageWidth: r['image_width'] as number,
-    imageHeight: r['image_height'] as number,
-    originX: origin?.x as number,
-    originY: origin?.y as number,
-  };
-  const sizes = [frame.captureWidth, frame.captureHeight, frame.imageWidth, frame.imageHeight];
-  const origins = [frame.originX, frame.originY];
+  const rawOrigin = r['origin'];
+  const originObj =
+    typeof rawOrigin === 'object' && rawOrigin !== null && !Array.isArray(rawOrigin)
+      ? rawOrigin
+      : undefined;
+  const captureWidth = r['capture_width'];
+  const captureHeight = r['capture_height'];
+  const imageWidth = r['image_width'];
+  const imageHeight = r['image_height'];
+  const originX = originObj && 'x' in originObj ? originObj.x : undefined;
+  const originY = originObj && 'y' in originObj ? originObj.y : undefined;
   if (
-    !sizes.every((v) => typeof v === 'number' && Number.isFinite(v) && v > 0) ||
-    !origins.every((v) => typeof v === 'number' && Number.isFinite(v))
+    !isPositiveNum(captureWidth) ||
+    !isPositiveNum(captureHeight) ||
+    !isPositiveNum(imageWidth) ||
+    !isPositiveNum(imageHeight) ||
+    !isFiniteNum(originX) ||
+    !isFiniteNum(originY)
   ) {
     throw new Error(
       'desktop_capture: the driver returned an incomplete capture frame ' +
         '(size or origin missing) — refusing to map coordinates onto an unknown pixel space',
     );
   }
-  return frame;
+  return { captureWidth, captureHeight, imageWidth, imageHeight, originX, originY };
 }
 
 /** Reads the nested window rectangle; origins may be negative but sizes must be positive, and malformed entries are dropped rather than defaulted. */
 export function readWindowRect(raw: unknown): DesktopWindow['rect'] | undefined {
-  const rect = raw as { x?: unknown; y?: unknown; width?: unknown; height?: unknown } | undefined;
-  const x = rect?.x;
-  const y = rect?.y;
-  const width = rect?.width;
-  const height = rect?.height;
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return undefined;
+  const x = 'x' in raw ? raw.x : undefined;
+  const y = 'y' in raw ? raw.y : undefined;
+  const width = 'width' in raw ? raw.width : undefined;
+  const height = 'height' in raw ? raw.height : undefined;
   const ok =
     typeof x === 'number' &&
     typeof y === 'number' &&

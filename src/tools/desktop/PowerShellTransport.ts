@@ -6,6 +6,7 @@ import * as os from 'os';
 import * as path from 'path';
 import * as readline from 'readline';
 import { errorMessage } from '../../util/describeError';
+import { errorCode } from '../../util/errorCode';
 import driverScript from './desktopDriver.ps1';
 import { isJsonObject, parseJson } from '../../util/jsonInput';
 import { logDetachedRejection } from '../../util/detachedPromise';
@@ -73,14 +74,16 @@ export class PowerShellTransport implements DesktopTransport {
   }
 
   private args(extra: string[] = []): string[] {
-    const script = this.scriptPath as string;
+    if (!this.scriptPath) {
+      throw new Error('desktop driver script path is not initialized');
+    }
     return [
       '-NoProfile',
       '-NonInteractive',
       '-ExecutionPolicy',
       'Bypass',
       '-File',
-      script,
+      this.scriptPath,
       ...extra,
     ];
   }
@@ -104,7 +107,7 @@ export class PowerShellTransport implements DesktopTransport {
         this.executable = 'pwsh';
       } catch (err) {
         // `pwsh` (PowerShell 7) absent -> fall back to Windows PowerShell 5.1.
-        if ((err as NodeJS.ErrnoException).code !== 'ENOENT') {
+        if (errorCode(err) !== 'ENOENT') {
           throw new Error(`desktop driver spawn failed: ${errorMessage(err)}`);
         }
         child = await this.spawnStarted('powershell', this.args());

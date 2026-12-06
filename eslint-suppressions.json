@@ -1482,21 +1482,6 @@
       "count": 1
     }
   },
-  "src/tools/desktop/PowerShellDesktopDriver.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 5
-    }
-  },
-  "src/tools/desktop/PowerShellTransport.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 2
-    }
-  },
-  "src/tools/desktop/driverProtocol.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 8
-    }
-  },
   "src/tools/editDiagnostics.ts": {
     "complexity": {
       "count": 1

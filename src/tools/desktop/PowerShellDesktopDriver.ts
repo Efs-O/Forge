@@ -1,4 +1,5 @@
 /** Long-lived desktop driver wrapper: binds approvals to captures, transforms coordinates, and checks targets before IPC; PowerShell rechecks before input. On teardown it releases held inputs before killing the child. */
+import { z } from 'zod';
 import {
   toPhysical,
   type CaptureFrame,
@@ -40,6 +41,13 @@ import {
   targetFieldsFor,
 } from './driverProtocol';
 import { PowerShellTransport, type DesktopTransport } from './PowerShellTransport';
+
+const recordSchema = z.record(z.string(), z.unknown());
+
+function toRecord(value: unknown): Record<string, unknown> {
+  const parsed = recordSchema.safeParse(value);
+  return parsed.success ? parsed.data : {};
+}
 
 /** A capture the driver has bound: its pixel frame + (for windows) its approval. */
 interface CaptureRecord {
@@ -112,10 +120,11 @@ export class PowerShellDesktopDriver implements DesktopDriver {
           'retry, and if it persists the bundled driver does not match this build',
       );
     }
-    const windows = r['windows'] as Record<string, unknown>[];
+    const windows = r['windows'];
     const out: DesktopWindow[] = [];
     const skipped: string[] = [];
-    for (const w of windows) {
+    for (const rawWindow of windows) {
+      const w = toRecord(rawWindow);
       const id = str(w['id']);
       const title = str(w['title']);
       if (id === '' || title === '') continue; // no title => not a usable target (driver's own filter)
@@ -251,26 +260,26 @@ export class PowerShellDesktopDriver implements DesktopDriver {
 
   async findWindow(target: DesktopFocusTarget): Promise<FoundWindow> {
     const r = await this.transport.send({ op: 'find_window', ...targetFieldsFor(target) });
-    const w = (r['window'] ?? {}) as Record<string, unknown>;
+    const w = toRecord(r['window']);
     const found = { id: str(w['id']), title: str(w['title']), pid: num(w['pid']) };
     return { ...found, processName: str(w['process_name']) };
   }
 
   async focusWindow(target: DesktopFocusTarget): Promise<DesktopWindow> {
     const r = await this.transport.send({ op: 'focus_window', ...targetFieldsFor(target) });
-    const w = (r['window'] ?? r) as Record<string, unknown>;
+    const w = r['window'] !== undefined ? toRecord(r['window']) : r;
     if (r['focus'] === 'moved') {
       this.approved = undefined;
       this.captures.clear();
       this.gate.clear();
-      const foreground = (r['foreground'] ?? {}) as Record<string, unknown>;
+      const foreground = toRecord(r['foreground']);
       throw new Error(focusMovedRefusal(w, foreground));
     }
     if (r['focus'] === 'disabled') {
       this.approved = undefined;
       this.captures.clear();
       this.gate.clear();
-      const popup = (r['popup'] ?? {}) as Record<string, unknown>;
+      const popup = toRecord(r['popup']);
       throw new Error(focusDisabledRefusal(w, popup));
     }
     const startTime = optNum(w['process_start_time']);
