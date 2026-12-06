@@ -232,6 +232,28 @@ export function salvageCutSummary(partial: string, maxChars: number): string | u
   return fitted === undefined ? undefined : `${fitted}${LENGTH_CUT_MARKER}`;
 }
 
+function capEarlierSummary(previousSummary: string | undefined, previousLimit: number): string {
+  const earlierSummary = previousSummary ?? '';
+  if (earlierSummary.length <= previousLimit) return earlierSummary;
+  const nextStartMatch = /(?:^|\n)(?:#{1,6}\s*)?(?:\*\*)?Next\b/iu.exec(earlierSummary);
+  if (!nextStartMatch || nextStartMatch.index === undefined) {
+    return truncateText(earlierSummary, previousLimit);
+  }
+  const start = nextStartMatch.index + (nextStartMatch[0].startsWith('\n') ? 1 : 0);
+  const remainder = earlierSummary.slice(start);
+  const nextEndMatch =
+    /\n(?:#{1,6}\s*)?(?:\*\*)?(?:Goal|State|Files|Constraints|Errors|Reference)\b/iu.exec(
+      remainder,
+    );
+  const nextSection = nextEndMatch ? remainder.slice(0, nextEndMatch.index) : remainder;
+  const marker = '\n…[earlier summary shortened]…\n';
+  const nextLimit = Math.max(1, Math.floor((previousLimit - marker.length) / 2));
+  const keptNext = truncateText(nextSection, nextLimit);
+  const headLimit = Math.max(0, previousLimit - keptNext.length - marker.length);
+  const head = earlierSummary.slice(0, start).slice(0, headLimit);
+  return `${head}${marker}${keptNext}`;
+}
+
 export function buildSummaryPrompt(
   currentLocalTime: string,
   previousSummary: string | undefined,
@@ -247,29 +269,9 @@ export function buildSummaryPrompt(
     floorMode?: boolean;
   },
 ): string {
-  let earlierSummary = previousSummary ?? '';
   const previousLimit =
     budget?.previousSummaryMaxChars ?? budget?.summaryMaxChars ?? PREVIOUS_SUMMARY_MAX_CHARS;
-  if (earlierSummary.length > previousLimit) {
-    const nextStartMatch = /(?:^|\n)(?:#{1,6}\s*)?(?:\*\*)?Next\b/iu.exec(earlierSummary);
-    if (nextStartMatch && nextStartMatch.index !== undefined) {
-      const start = nextStartMatch.index + (nextStartMatch[0].startsWith('\n') ? 1 : 0);
-      const remainder = earlierSummary.slice(start);
-      const nextEndMatch =
-        /\n(?:#{1,6}\s*)?(?:\*\*)?(?:Goal|State|Files|Constraints|Errors|Reference)\b/iu.exec(
-          remainder,
-        );
-      const nextSection = nextEndMatch ? remainder.slice(0, nextEndMatch.index) : remainder;
-      const marker = '\n…[earlier summary shortened]…\n';
-      const nextLimit = Math.max(1, Math.floor((previousLimit - marker.length) / 2));
-      const keptNext = truncateText(nextSection, nextLimit);
-      const headLimit = Math.max(0, previousLimit - keptNext.length - marker.length);
-      const head = earlierSummary.slice(0, start).slice(0, headLimit);
-      earlierSummary = `${head}${marker}${keptNext}`;
-    } else {
-      earlierSummary = truncateText(earlierSummary, previousLimit);
-    }
-  }
+  const earlierSummary = capEarlierSummary(previousSummary, previousLimit);
   const previous = earlierSummary ? `EARLIER SUMMARY:\n${earlierSummary}\n\n` : '';
   const sourceMaxChars = budget?.sourceMaxChars ?? SUMMARY_SOURCE_MAX_CHARS;
   const transcript = summarySource(messages, sourceMaxChars, budget?.floorMode === true);

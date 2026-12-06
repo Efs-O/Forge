@@ -1132,16 +1132,6 @@
       "count": 1
     }
   },
-  "src/sidebar/compaction/compactionPrompt.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "src/sidebar/compaction/midTurnCompaction.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "src/sidebar/conversation/ConversationRetentionScheduler.ts": {
     "complexity": {
       "count": 1

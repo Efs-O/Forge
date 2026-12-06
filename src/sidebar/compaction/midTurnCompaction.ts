@@ -32,6 +32,46 @@ export interface MidTurnCompactionDeps {
   compact: (conversationId: string, decisionTokens?: number) => Promise<CompactionOutcome>;
 }
 
+function computeMidTurnDecision(
+  used: number,
+  request: {
+    rawUsed?: number | undefined;
+    trimmedUsed?: number | undefined;
+    sentForecast?: number | undefined;
+  },
+) {
+  const trimSaving =
+    request.rawUsed !== undefined && request.trimmedUsed !== undefined
+      ? Math.max(0, request.rawUsed - request.trimmedUsed)
+      : 0;
+  const forecast =
+    request.sentForecast === undefined ? request.rawUsed : request.sentForecast + trimSaving;
+  return {
+    trimSaving,
+    forecast,
+    decisionTokens: Math.max(used, forecast ?? 0),
+  };
+}
+
+function logMidTurnCompaction(
+  used: number,
+  max: number,
+  request: { exhausted: boolean; rawUsed?: number | undefined; sentForecast?: number | undefined },
+  decision: { trimSaving: number; forecast: number | undefined; decisionTokens: number },
+): void {
+  if (max > 0) {
+    log.info(
+      `[auto-compact] mid-turn at ${Math.round((decision.decisionTokens / max) * 100)}% ` +
+        `(forecast=${decision.forecast ?? 'unknown'} sent=${request.sentForecast ?? 'unknown'} ` +
+        `trimSaving=${decision.trimSaving} reported=${used} raw=${request.rawUsed ?? 'unknown'}) — compacting`,
+    );
+  } else if (request.exhausted) {
+    log.info('[auto-compact] next round cannot fit — compacting mid-turn');
+  } else {
+    log.info('[auto-compact] context trim advanced — compacting');
+  }
+}
+
 /** Resolves true only when the conversation was compacted. */
 export async function compactMidTurn(
   deps: MidTurnCompactionDeps,
@@ -49,33 +89,16 @@ export async function compactMidTurn(
   // compaction, which is exactly what compacting mid-turn does.
   if (auto?.enabled !== true || auto.resume === false) return false;
   const { used, max } = deps.snapshot(conv);
-  const trimSaving =
-    request.rawUsed !== undefined && request.trimmedUsed !== undefined
-      ? Math.max(0, request.rawUsed - request.trimmedUsed)
-      : 0;
-  const forecast =
-    request.sentForecast === undefined ? request.rawUsed : request.sentForecast + trimSaving;
-  const decisionTokens = Math.max(used, forecast ?? 0);
-  if (!request.exhausted) {
-    if (
-      !request.trimAdvanced &&
-      (max <= 0 || decisionTokens / max < (auto.at ?? DEFAULT_AUTO_COMPACT_AT))
-    ) {
-      return false;
-    }
+  const decision = computeMidTurnDecision(used, request);
+  if (
+    !request.exhausted &&
+    !request.trimAdvanced &&
+    (max <= 0 || decision.decisionTokens / max < (auto.at ?? DEFAULT_AUTO_COMPACT_AT))
+  ) {
+    return false;
   }
-  if (max > 0) {
-    log.info(
-      `[auto-compact] mid-turn at ${Math.round((decisionTokens / max) * 100)}% ` +
-        `(forecast=${forecast ?? 'unknown'} sent=${request.sentForecast ?? 'unknown'} ` +
-        `trimSaving=${trimSaving} reported=${used} raw=${request.rawUsed ?? 'unknown'}) — compacting`,
-    );
-  } else if (request.exhausted) {
-    log.info('[auto-compact] next round cannot fit — compacting mid-turn');
-  } else {
-    log.info('[auto-compact] context trim advanced — compacting');
-  }
-  if ((await deps.compact(conv.id, decisionTokens)) !== 'compacted') return false;
+  logMidTurnCompaction(used, max, request, decision);
+  if ((await deps.compact(conv.id, decision.decisionTokens)) !== 'compacted') return false;
   const resumeNote = conv.compaction?.resumeNote;
   const content = resumeNote
     ? `${MID_TURN_RESUME_NUDGE}\n\n${formatCompactionResumeNote(resumeNote)}`
