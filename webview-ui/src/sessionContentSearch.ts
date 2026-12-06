@@ -60,6 +60,25 @@ interface PendingRequest {
   query: string;
 }
 
+function isSessionSearchResult(
+  data: unknown,
+): data is Extract<HostToWebview, { type: 'sessionSearchResult' }> {
+  if (typeof data !== 'object' || data === null) return false;
+  if (!('type' in data) || data.type !== 'sessionSearchResult') return false;
+  return (
+    'panelId' in data &&
+    typeof data.panelId === 'number' &&
+    'requestId' in data &&
+    typeof data.requestId === 'number' &&
+    'tab' in data &&
+    (data.tab === 'chats' || data.tab === 'archived') &&
+    'query' in data &&
+    typeof data.query === 'string' &&
+    'ids' in data &&
+    Array.isArray(data.ids)
+  );
+}
+
 export function useSessionContentSearch(args: {
   /** The panel generation App is holding; 0 means the panel is closed. */
   panelId: number;
@@ -114,10 +133,9 @@ export function useSessionContentSearch(args: {
 
   useEffect(() => {
     if (!panelId) return;
-    const handler = (event: MessageEvent): void => {
-      // Host message bridge guarantees this shape for session search replies.
-      const message = event.data as HostToWebview;
-      if (message.type !== 'sessionSearchResult') return;
+    const handler = (event: MessageEvent<unknown>): void => {
+      if (!isSessionSearchResult(event.data)) return;
+      const message = event.data;
       const expected = currentRequest.current;
       // Every field has to name what this panel asked about. `query` is echoed
       // by the host precisely so a reply cannot be accepted on id alone.

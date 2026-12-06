@@ -229,25 +229,5 @@
     "complexity": {
       "count": 1
     }
-  },
-  "webview-ui/src/agentBoard/index.tsx": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    }
-  },
-  "webview-ui/src/modelManager/App.tsx": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    }
-  },
-  "webview-ui/src/sessionContentSearch.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    }
-  },
-  "webview-ui/src/useResizablePanel.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    }
   }
 }

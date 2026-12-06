@@ -76,6 +76,17 @@ function postPanelSize(size: HistoryPanelSize | null): void {
   vscode.postMessage({ type: 'historyPanelSize', size });
 }
 
+function readSessionSyncPanelSize(data: unknown): HistoryPanelSize | undefined {
+  if (typeof data !== 'object' || data === null) return undefined;
+  if (!('type' in data) || data.type !== 'sessionSync') return undefined;
+  if (!('historyPanelSize' in data)) return undefined;
+  const size = data.historyPanelSize;
+  if (typeof size !== 'object' || size === null) return undefined;
+  if (!('width' in size) || !('height' in size)) return undefined;
+  if (typeof size.width !== 'number' || typeof size.height !== 'number') return undefined;
+  return { width: size.width, height: size.height };
+}
+
 function usePanelSizeSignals(
   setSavedByHost: Dispatch<SetStateAction<HistoryPanelSize | undefined>>,
   setViewport: Dispatch<SetStateAction<PanelRoom>>,
@@ -83,15 +94,12 @@ function usePanelSizeSignals(
   draggingRef: MutableRefObject<boolean>,
 ): void {
   useEffect(() => {
-    const onMessage = (event: MessageEvent): void => {
-      // The host sync payload supplies the optional historyPanelSize field.
-      const message = event.data as { type?: string; historyPanelSize?: HistoryPanelSize };
-      if (message?.type !== 'sessionSync' || !message.historyPanelSize) return;
+    const onMessage = (event: MessageEvent<unknown>): void => {
+      const panelSize = readSessionSyncPanelSize(event.data);
+      if (!panelSize) return;
       // Do not let an older sync move the panel during a drag or after local ownership.
       if (draggingRef.current || chosenRef.current !== undefined) return;
-      setSavedByHost((current) =>
-        sameSize(current, message.historyPanelSize) ? current : message.historyPanelSize,
-      );
+      setSavedByHost((current) => (sameSize(current, panelSize) ? current : panelSize));
     };
     window.addEventListener('message', onMessage);
     return () => window.removeEventListener('message', onMessage);

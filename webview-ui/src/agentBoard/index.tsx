@@ -297,6 +297,10 @@ function useAgentBoardDivider(leftWidth: number, setLeftWidth: (width: number) =
   };
 }
 
+interface AgentBoardRootStyle extends React.CSSProperties {
+  '--ab-left': string;
+}
+
 function AgentBoard(): React.ReactElement {
   const panel = useAgentBoardPanelState();
   const { threads, selected, writable, choices } = useAgentBoardThreads(
@@ -310,11 +314,12 @@ function AgentBoard(): React.ReactElement {
   if (panel.board && !panel.board.workspaceAvailable)
     return <main className="ab-empty">Open a workspace folder to view its agent board.</main>;
 
+  const rootStyle: AgentBoardRootStyle = { '--ab-left': `${panel.leftWidth}px` };
+
   return (
     <main
       className="ab-root"
-      // React.CSSProperties omits custom properties, while this host reads the named CSS variable.
-      style={{ '--ab-left': `${panel.leftWidth}px` } as React.CSSProperties}
+      style={rootStyle}
       onClick={() => {
         panel.setError('');
         panel.setNotice('');

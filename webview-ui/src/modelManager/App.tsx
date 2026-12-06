@@ -16,11 +16,32 @@ import { ScanDialog } from './components/ScanDialog';
 import { GroupsEditor } from './components/GroupsEditor';
 import { PurgeConfirmDialog } from './components/PurgeConfirmDialog';
 
+function isPanelMessage(data: unknown): data is PanelMessage {
+  if (typeof data !== 'object' || data === null || !('type' in data)) return false;
+  switch (data.type) {
+    case 'state':
+      return 'models' in data && Array.isArray(data.models);
+    case 'scanResult':
+      return 'candidates' in data && Array.isArray(data.candidates);
+    case 'loadResult':
+      return (
+        'modelName' in data &&
+        typeof data.modelName === 'string' &&
+        'ok' in data &&
+        typeof data.ok === 'boolean'
+      );
+    case 'error':
+      return 'message' in data && typeof data.message === 'string';
+    default:
+      return false;
+  }
+}
+
 function usePanelMessage(dispatch: React.Dispatch<Action>): void {
   useEffect(() => {
-    function onMessage(event: MessageEvent): void {
-      // The model-manager host is the typed sender for this separate webview.
-      const msg = event.data as PanelMessage;
+    function onMessage(event: MessageEvent<unknown>): void {
+      if (!isPanelMessage(event.data)) return;
+      const msg = event.data;
       switch (msg.type) {
         case 'state':
           dispatch({
