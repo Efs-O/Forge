@@ -46,6 +46,8 @@ jobs:
       - name: Quality gates
         env:
           VITEST_MAX_WORKERS: '2'
+          # macos-latest eslint ran out of the default heap on 2026-12-05.
+          NODE_OPTIONS: --max-old-space-size=6144
         run: npm run ci
 
       # The release is the artifact the canonical `npm run package` gate built
