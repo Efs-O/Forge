@@ -15,9 +15,12 @@
  */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type {
+  Dispatch,
   KeyboardEvent as ReactKeyboardEvent,
+  MutableRefObject,
   PointerEvent as ReactPointerEvent,
   RefObject,
+  SetStateAction,
 } from 'react';
 import {
   DEFAULT_PANEL_WIDTH,
@@ -66,6 +69,147 @@ export interface ResizablePanel {
   };
 }
 
+type PanelRoom = { width: number; height: number };
+type PanelDragStart = { x: number; y: number; width: number; height: number };
+
+function postPanelSize(size: HistoryPanelSize | null): void {
+  vscode.postMessage({ type: 'historyPanelSize', size });
+}
+
+function usePanelSizeSignals(
+  setSavedByHost: Dispatch<SetStateAction<HistoryPanelSize | undefined>>,
+  setViewport: Dispatch<SetStateAction<PanelRoom>>,
+  chosenRef: MutableRefObject<HistoryPanelSize | null | undefined>,
+  draggingRef: MutableRefObject<boolean>,
+): void {
+  useEffect(() => {
+    const onMessage = (event: MessageEvent): void => {
+      // The host sync payload supplies the optional historyPanelSize field.
+      const message = event.data as { type?: string; historyPanelSize?: HistoryPanelSize };
+      if (message?.type !== 'sessionSync' || !message.historyPanelSize) return;
+      // Do not let an older sync move the panel during a drag or after local ownership.
+      if (draggingRef.current || chosenRef.current !== undefined) return;
+      setSavedByHost((current) =>
+        sameSize(current, message.historyPanelSize) ? current : message.historyPanelSize,
+      );
+    };
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+  }, []);
+
+  useEffect(() => {
+    const onResize = (): void => setViewport(measureViewport());
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+}
+
+function useMeasuredPanelTop(
+  panelRef: RefObject<HTMLElement | null>,
+  expanded: boolean,
+  setPanelTop: Dispatch<SetStateAction<number>>,
+): void {
+  useLayoutEffect(() => {
+    if (!expanded) return;
+    setPanelTop((current) => {
+      const top = panelRef.current?.offsetTop ?? 0;
+      return top === current ? current : top;
+    });
+  }, [expanded, panelRef]);
+}
+
+function finishPanelDrag(
+  event: ReactPointerEvent<HTMLElement>,
+  draggingRef: MutableRefObject<boolean>,
+  dragStartRef: MutableRefObject<PanelDragStart | null>,
+  liveSizeRef: MutableRefObject<HistoryPanelSize | null>,
+): void {
+  if (!draggingRef.current) return;
+  draggingRef.current = false;
+  dragStartRef.current = null;
+  try {
+    event.currentTarget.releasePointerCapture(event.pointerId);
+  } catch {
+    // Capture is already gone when the pointer left the window mid-drag.
+  }
+  const moved = liveSizeRef.current;
+  liveSizeRef.current = null;
+  // Persist once per drag, not once per pointer move.
+  if (moved) postPanelSize(moved);
+}
+
+function startPanelDrag(
+  event: ReactPointerEvent<HTMLElement>,
+  size: HistoryPanelSize | undefined,
+  draggingRef: MutableRefObject<boolean>,
+  dragStartRef: MutableRefObject<PanelDragStart | null>,
+  liveSizeRef: MutableRefObject<HistoryPanelSize | null>,
+): void {
+  if (!size) return;
+  event.preventDefault();
+  event.currentTarget.setPointerCapture(event.pointerId);
+  draggingRef.current = true;
+  dragStartRef.current = {
+    x: event.clientX,
+    y: event.clientY,
+    width: size.width,
+    height: size.height,
+  };
+  liveSizeRef.current = size;
+}
+
+function movePanelDrag(
+  event: ReactPointerEvent<HTMLElement>,
+  dragStartRef: MutableRefObject<PanelDragStart | null>,
+  liveSizeRef: MutableRefObject<HistoryPanelSize | null>,
+  setChosen: Dispatch<SetStateAction<HistoryPanelSize | null | undefined>>,
+  room: PanelRoom,
+): void {
+  const start = dragStartRef.current;
+  if (!start) return;
+  const next = clampPanelSize(
+    {
+      // Whole pixels are required by the host's integer size schema.
+      width: Math.round(start.width + (event.clientX - start.x)),
+      height: Math.round(start.height + (event.clientY - start.y)),
+    },
+    room.width,
+    room.height,
+  );
+  liveSizeRef.current = next;
+  setChosen(next);
+}
+
+function resizePanelByKey(
+  event: ReactKeyboardEvent<HTMLElement>,
+  size: HistoryPanelSize | undefined,
+  room: PanelRoom,
+  setChosen: Dispatch<SetStateAction<HistoryPanelSize | null | undefined>>,
+): void {
+  const step = event.shiftKey ? SHIFT_KEY_STEP_PX : KEY_STEP_PX;
+  const delta =
+    event.key === 'ArrowRight'
+      ? { width: step, height: 0 }
+      : event.key === 'ArrowLeft'
+        ? { width: -step, height: 0 }
+        : event.key === 'ArrowDown'
+          ? { width: 0, height: step }
+          : event.key === 'ArrowUp'
+            ? { width: 0, height: -step }
+            : undefined;
+  if (!delta || !size) return;
+  event.preventDefault();
+  const next = clampPanelSize(
+    { width: size.width + delta.width, height: size.height + delta.height },
+    room.width,
+    room.height,
+  );
+  if (sameSize(next, size)) return;
+  setChosen(next);
+  // A key press is one action, so persist it immediately.
+  postPanelSize(next);
+}
+
 /**
  * @param panelRef the panel element, so the grip can measure where the panel
  * actually starts (`top: 100%` of the chat header) instead of guessing at the
@@ -90,47 +234,10 @@ export function useResizablePanel(
   const liveSizeRef = useRef<HistoryPanelSize | null>(null);
   chosenRef.current = chosen;
 
-  const post = (size: HistoryPanelSize | null): void => {
-    vscode.postMessage({ type: 'historyPanelSize', size });
-  };
-
-  // The saved size rides in on the `sessionSync` the panel already receives, so
-  // a reload or a second window has it before the first paint — no extra
-  // message, and nothing to wait for.
-  useEffect(() => {
-    const onMessage = (event: MessageEvent): void => {
-      // The host sync payload supplies the optional historyPanelSize field.
-      const message = event.data as { type?: string; historyPanelSize?: HistoryPanelSize };
-      if (message?.type !== 'sessionSync' || !message.historyPanelSize) return;
-      // A sync that lands while the owner is dragging carries the size from
-      // before the drag; applying it would move the panel out from under the
-      // pointer. And once this window has sized its own panel, its owner is the
-      // authority on that window's size.
-      if (draggingRef.current || chosenRef.current !== undefined) return;
-      setSavedByHost((current) =>
-        sameSize(current, message.historyPanelSize) ? current : message.historyPanelSize,
-      );
-    };
-    window.addEventListener('message', onMessage);
-    return () => window.removeEventListener('message', onMessage);
-  }, []);
-
-  // The sidebar width is the webview viewport width, so a window whose sidebar
-  // was resized between messages re-clamps without anyone asking it to.
-  useEffect(() => {
-    const onResize = (): void => setViewport(measureViewport());
-    window.addEventListener('resize', onResize);
-    return () => window.removeEventListener('resize', onResize);
-  }, []);
-
+  // The saved size arrives through sessionSync, while a viewport change re-clamps it.
+  usePanelSizeSignals(setSavedByHost, setViewport, chosenRef, draggingRef);
   // Measured before paint, so the panel never shows one frame at the wrong size.
-  useLayoutEffect(() => {
-    if (!expanded) return;
-    setPanelTop((current) => {
-      const top = panelRef.current?.offsetTop ?? 0;
-      return top === current ? current : top;
-    });
-  }, [expanded, panelRef]);
+  useMeasuredPanelTop(panelRef, expanded, setPanelTop);
 
   const room = useMemo(
     () => ({
@@ -161,22 +268,6 @@ export function useResizablePanel(
       )
     : undefined;
 
-  const finishDrag = (event: ReactPointerEvent<HTMLElement>): void => {
-    if (!draggingRef.current) return;
-    draggingRef.current = false;
-    dragStartRef.current = null;
-    try {
-      event.currentTarget.releasePointerCapture(event.pointerId);
-    } catch {
-      // Capture is already gone when the pointer left the window mid-drag.
-    }
-    // One write per drag, not one per pointer move: the plan's ledger counts a
-    // resize as one `globalState` update.
-    const moved = liveSizeRef.current;
-    liveSizeRef.current = null;
-    if (moved) post(moved);
-  };
-
   return {
     size,
     gripProps: {
@@ -185,69 +276,16 @@ export function useResizablePanel(
       'aria-label': 'Resize the history panel',
       'aria-valuetext': size ? `${size.width} by ${size.height} pixels` : 'default size',
       tabIndex: 0,
-      onPointerDown: (event) => {
-        if (!size) return;
-        event.preventDefault();
-        event.currentTarget.setPointerCapture(event.pointerId);
-        draggingRef.current = true;
-        dragStartRef.current = {
-          x: event.clientX,
-          y: event.clientY,
-          width: size.width,
-          height: size.height,
-        };
-        liveSizeRef.current = size;
-      },
-      onPointerMove: (event) => {
-        const start = dragStartRef.current;
-        if (!start) return;
-        const next = clampPanelSize(
-          {
-            // A scaled display reports a fractional `clientX`, so the raw sum
-            // is fractional; the host refuses a fractional size (its schema is
-            // `int`) and the drag is lost on reload. Whole pixels here.
-            width: Math.round(start.width + (event.clientX - start.x)),
-            height: Math.round(start.height + (event.clientY - start.y)),
-          },
-          room.width,
-          room.height,
-        );
-        liveSizeRef.current = next;
-        setChosen(next);
-      },
-      onPointerUp: finishDrag,
-      onPointerCancel: finishDrag,
-      onKeyDown: (event) => {
-        const step = event.shiftKey ? SHIFT_KEY_STEP_PX : KEY_STEP_PX;
-        const delta =
-          event.key === 'ArrowRight'
-            ? { width: step, height: 0 }
-            : event.key === 'ArrowLeft'
-              ? { width: -step, height: 0 }
-              : event.key === 'ArrowDown'
-                ? { width: 0, height: step }
-                : event.key === 'ArrowUp'
-                  ? { width: 0, height: -step }
-                  : undefined;
-        if (!delta || !size) return;
-        event.preventDefault();
-        const next = clampPanelSize(
-          { width: size.width + delta.width, height: size.height + delta.height },
-          room.width,
-          room.height,
-        );
-        if (sameSize(next, size)) return;
-        setChosen(next);
-        // A key press is one action, so it saves on the press rather than
-        // waiting for the next one: a person who presses once and leaves should
-        // get the size they pressed for.
-        post(next);
-      },
+      onPointerDown: (event) => startPanelDrag(event, size, draggingRef, dragStartRef, liveSizeRef),
+      onPointerMove: (event) => movePanelDrag(event, dragStartRef, liveSizeRef, setChosen, room),
+      onPointerUp: (event) => finishPanelDrag(event, draggingRef, dragStartRef, liveSizeRef),
+      onPointerCancel: (event) => finishPanelDrag(event, draggingRef, dragStartRef, liveSizeRef),
+      onKeyDown: (event) => resizePanelByKey(event, size, room, setChosen),
       onDoubleClick: () => {
         // Reset forgets the key entirely, so the default returns for every
         // window rather than for this one only.
         setChosen(null);
-        post(null);
+        postPanelSize(null);
       },
     },
   };
