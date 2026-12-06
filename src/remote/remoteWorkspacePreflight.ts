@@ -103,16 +103,15 @@ function stripJsonComments(text: string): string {
 function firstWorkspaceFolder(file: string): string | null {
   const doc = readJsonObject(file);
   const entry = Array.isArray(doc?.folders) ? doc?.folders[0] : undefined;
-  if (!entry || typeof entry !== 'object') return null;
-  const fields = entry as Record<string, unknown>;
-  if (typeof fields.path === 'string') return path.resolve(path.dirname(file), fields.path);
-  if (typeof fields.uri === 'string' && /^file:\/\//i.test(fields.uri)) {
+  if (!isJsonObject(entry)) return null;
+  if (typeof entry.path === 'string') return path.resolve(path.dirname(file), entry.path);
+  if (typeof entry.uri === 'string' && /^file:\/\//i.test(entry.uri)) {
     try {
       // `path.resolve` also puts a drive letter back in upper case, which is
       // how `pathToFileURL` reported it lowercased, so the root this check uses
       // is byte-identical to the one the target window sees.
       return path.resolve(
-        decodeURIComponent(new URL(fields.uri).pathname.replace(/^\/(?=[A-Za-z]:)/, '')),
+        decodeURIComponent(new URL(entry.uri).pathname.replace(/^\/(?=[A-Za-z]:)/, '')),
       );
     } catch {
       return null;

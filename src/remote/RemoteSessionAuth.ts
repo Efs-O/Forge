@@ -1,6 +1,6 @@
 import { randomBytes, randomUUID } from 'crypto';
 import type * as vscode from 'vscode';
-import { parseJsonValue } from '../util/jsonInput';
+import { isJsonObject, parseJsonValue } from '../util/jsonInput';
 import type { RemoteInboundEvent } from './types';
 import { verifyTotp } from './RemoteTotp';
 
@@ -343,12 +343,11 @@ function encodeBase32(bytes: Buffer): string {
 }
 
 function isEnrollment(value: unknown): value is TotpEnrollment {
-  if (!value || typeof value !== 'object') return false;
-  const entry = value as Record<string, unknown>;
+  if (!isJsonObject(value)) return false;
   return (
-    entry.version === 1 &&
-    typeof entry.secret === 'string' &&
-    typeof entry.ownerId === 'string' &&
-    typeof entry.enrolledAt === 'number'
+    value.version === 1 &&
+    typeof value.secret === 'string' &&
+    typeof value.ownerId === 'string' &&
+    typeof value.enrolledAt === 'number'
   );
 }

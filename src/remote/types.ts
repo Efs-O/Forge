@@ -47,6 +47,12 @@ export type RemoteExecutionState =
   | 'cancelled'
   | 'unknown';
 
+/** The channel a chat arrives on, which is also the channel its workspace
+ *  handoff is recorded under: `RemoteInboundEvent['channel']` and
+ *  `WorkspaceHandoff['channel']` are the same union, and a handoff always names
+ *  the channel the chat came in on. */
+export type RemoteChannelName = RemoteInboundEvent['channel'];
+
 export interface RemoteBinding {
   channel: RemoteInboundEvent['channel'];
   chatId: string;

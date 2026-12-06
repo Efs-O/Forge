@@ -13,7 +13,7 @@ import { ContactInstructionsLoader } from './ContactInstructionsLoader';
 import { TelegramContactService } from './TelegramContactService';
 import { RemoteLeaseError, RemoteTransportLease } from './RemoteTransportLease';
 import { clearOwnReloadReservation, reservedForAnotherWorkspace } from './remoteReloadReservation';
-import type { RemoteChannel, RemoteRuntimeOptions } from './types';
+import type { RemoteChannel, RemoteChannelName, RemoteRuntimeOptions } from './types';
 import { RemoteAuditLog } from './RemoteAuditLog';
 import { subscribeHostToRemote, type HostSubscriptions } from './remoteHostSubscriptions';
 import { JobOutboxWatcher } from './JobOutboxWatcher';
@@ -103,7 +103,7 @@ export interface RemoteTransportManagerDeps {
  * than a config snapshot.
  */
 export class RemoteTransportManager {
-  private readonly active = new Map<string, ActiveTransport>();
+  private readonly active = new Map<RemoteChannelName, ActiveTransport>();
   /** Used only by RemoteTransportLease.acquire; kept here so the runtime need not thread it. */
   private readonly instanceId = randomUUID();
 
@@ -135,12 +135,12 @@ export class RemoteTransportManager {
     this.notifyStatus = deps.notifyStatus;
   }
 
-  get(name: string): ActiveTransport | undefined {
+  get(name: RemoteChannelName): ActiveTransport | undefined {
     return this.active.get(name);
   }
 
   /** Sorted, so two reads of an unchanged set compare equal. */
-  names(): string[] {
+  names(): RemoteChannelName[] {
     return [...this.active.keys()].sort();
   }
 
@@ -148,7 +148,7 @@ export class RemoteTransportManager {
     return this.active.values();
   }
 
-  has(name: string): boolean {
+  has(name: RemoteChannelName): boolean {
     return this.active.has(name);
   }
 
@@ -350,7 +350,7 @@ export class RemoteTransportManager {
     });
   }
 
-  async stopTransport(name: string, reason?: string): Promise<void> {
+  async stopTransport(name: RemoteChannelName, reason?: string): Promise<void> {
     const transport = this.active.get(name);
     if (!transport) return;
     // Load-bearing order (do not reorder): delete before notify so the sidebar
@@ -373,7 +373,7 @@ export class RemoteTransportManager {
       try {
         await transport.lease.release();
       } finally {
-        this.store.setClaimOwner(name as 'telegram', undefined);
+        this.store.setClaimOwner(name, undefined);
       }
     }
   }

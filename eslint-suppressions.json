@@ -654,9 +654,6 @@
     "@typescript-eslint/no-non-null-assertion": {
       "count": 2
     },
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    },
     "max-depth": {
       "count": 1
     }
@@ -672,14 +669,6 @@
   "src/remote/RemoteRuntime.ts": {
     "@typescript-eslint/no-non-null-assertion": {
       "count": 2
-    },
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    }
-  },
-  "src/remote/RemoteSessionAuth.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
     }
   },
   "src/remote/RemoteSessionCommands.ts": {
@@ -699,18 +688,10 @@
     }
   },
   "src/remote/RemoteTransportManager.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    },
     "complexity": {
       "count": 1
     },
     "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/remote/RemoteWorkspaceHandoff.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 1
     }
   },
@@ -722,11 +703,6 @@
   "src/remote/TelegramAlbumBuffer.ts": {
     "@typescript-eslint/no-non-null-assertion": {
       "count": 5
-    }
-  },
-  "src/remote/TelegramCommandButtons.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
     }
   },
   "src/remote/TelegramContactCommands.ts": {
@@ -750,26 +726,11 @@
       "count": 1
     }
   },
-  "src/remote/TelegramJobButtons.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    }
-  },
   "src/remote/TelegramPolling.ts": {
     "complexity": {
       "count": 1
     },
     "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/remote/TelegramSelectionPagination.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    }
-  },
-  "src/remote/remoteAgentAsk.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 1
     }
   },
@@ -801,11 +762,6 @@
       "count": 1
     }
   },
-  "src/remote/remoteModelSpeed.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 2
-    }
-  },
   "src/remote/remoteSessionAdmission.ts": {
     "complexity": {
       "count": 1
@@ -831,16 +787,6 @@
   },
   "src/remote/remoteWorkspaceCommand.ts": {
     "complexity": {
-      "count": 1
-    }
-  },
-  "src/remote/remoteWorkspacePreflight.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    }
-  },
-  "src/remote/remoteWorkspaceSwitch.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 1
     }
   },

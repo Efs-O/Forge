@@ -3,6 +3,22 @@ import type { RemoteContactButton } from './types';
 
 export type TelegramJobAction = 'r' | 'p' | 'u' | 'c' | 'd' | 'D' | 'l';
 
+/** Every action this file's grammar accepts, as a set so a parsed callback can
+ *  be checked against it without a cast. */
+const JOB_ACTIONS: ReadonlySet<string> = new Set<TelegramJobAction>([
+  'r',
+  'p',
+  'u',
+  'c',
+  'd',
+  'D',
+  'l',
+]);
+
+function isTelegramJobAction(value: string): value is TelegramJobAction {
+  return JOB_ACTIONS.has(value);
+}
+
 export interface TelegramJobCallback {
   index: number;
   hash: string;
@@ -43,6 +59,6 @@ export function parseTelegramJobCallback(data: string): TelegramJobCallback | un
   return {
     index: Number(match[1]),
     hash: match[2],
-    ...(match[3] ? { action: match[3] as TelegramJobAction } : {}),
+    ...(match[3] && isTelegramJobAction(match[3]) ? { action: match[3] } : {}),
   };
 }

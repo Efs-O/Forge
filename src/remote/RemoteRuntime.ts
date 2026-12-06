@@ -33,6 +33,7 @@ import { buildRemoteValidationStatus } from './remoteValidationStatus';
 import { sendRemoteWorkspaceFile } from './remoteFileDelivery';
 import {
   type RemoteRuntimeOptions,
+  type RemoteChannelName,
   type WorkspaceSwitchModeChoice,
   type RemoteFileSendResult,
   type RemoteValidationStatus,
@@ -412,7 +413,7 @@ export class RemoteRuntime {
   switchWorkspace(
     config: ForgeConfig,
     alias: string,
-    channel: string,
+    channel: RemoteChannelName,
     chatId: string,
     mode: WorkspaceSwitchModeChoice,
   ): Promise<() => Promise<void>> {
@@ -421,7 +422,7 @@ export class RemoteRuntime {
 
   /** Current transport and pairing status for the sidebar chip. */
   async status(): Promise<RemoteStatus> {
-    const transports = this.manager.names() as RemoteStatus['transports'];
+    const transports = this.manager.names();
     const owned = await Promise.all(transports.map((name) => this.auth.hasOwner(name)));
     return { transports, paired: owned.some(Boolean) };
   }

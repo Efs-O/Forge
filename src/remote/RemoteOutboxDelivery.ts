@@ -15,6 +15,7 @@ import {
 import { getLogger } from '../util/logger';
 import { describeError } from '../util/describeError';
 import { logDetachedRejection } from '../util/detachedPromise';
+import { errorCode } from '../util/errorCode';
 
 const log = getLogger();
 
@@ -359,7 +360,7 @@ export class RemoteOutboxDelivery {
     try {
       await fs.rm(absolute);
     } catch (err) {
-      if ((err as { code?: string }).code !== 'ENOENT') {
+      if (errorCode(err) !== 'ENOENT') {
         try {
           this.onError?.(`Forge could not delete a Telegram preview: ${String(err)}`);
         } catch (err) {

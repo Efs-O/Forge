@@ -7,6 +7,7 @@ import { sendConversationSelection, sendWorkspaceSelection } from './RemoteSelec
 import type { RemoteRequestStore } from './RemoteRequestStore';
 import type {
   RemoteChannel,
+  RemoteChannelName,
   RemoteInboundDisposition,
   RemoteInboundEvent,
   WorkspaceSwitchModeChoice,
@@ -96,7 +97,7 @@ export interface RemoteCommandContext {
   switchWorkspace?:
     | ((
         alias: string,
-        channel: string,
+        channel: RemoteChannelName,
         chatId: string,
         mode: WorkspaceSwitchModeChoice,
       ) => Promise<() => Promise<void>>)

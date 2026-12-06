@@ -8,13 +8,19 @@ interface PendingAgentAsk {
   expiresAt: number;
 }
 
-const AGENT_KINDS = new Set<RemoteAgentKind>(['claude', 'codex', 'copilot']);
+const AGENT_KINDS: ReadonlySet<string> = new Set<RemoteAgentKind>(['claude', 'codex', 'copilot']);
 const ASK_TTL_MS = 10 * 60_000;
+
+/** True for a kind in `AGENT_KINDS`, which is what turns a parsed callback into
+ *  the typed kind without claiming the value is one. */
+function isRemoteAgentKind(value: string): value is RemoteAgentKind {
+  return AGENT_KINDS.has(value);
+}
 
 /** Parse the compact callback; this grammar is disjoint from every other family. */
 export function parseTelegramAgentAskCallback(data: string): RemoteAgentKind | undefined {
   const match = /^a:(claude|codex|copilot)$/.exec(data);
-  return match ? (match[1] as RemoteAgentKind) : undefined;
+  return match && isRemoteAgentKind(match[1]) ? match[1] : undefined;
 }
 
 /** Per-chat, memory-only force-reply rendezvous for the linked-agent commands. */

@@ -17,7 +17,7 @@ import type { RemoteRequestStore } from './RemoteRequestStore';
 import type { WorkspaceHandoff } from './RemoteStoreSchemas';
 import { handoffMode } from './RemoteHandoffState';
 import type { WorkspaceAliasTarget } from './RemoteWorkspaceDiscovery';
-import type { RemoteChannel } from './types';
+import type { RemoteChannel, RemoteChannelName } from './types';
 import { errorCode } from '../util/errorCode';
 
 const log = getLogger();
@@ -61,12 +61,12 @@ export async function recordWorkspaceHandoff(
   sourceWorkspaceId: string,
   target: WorkspaceAliasTarget,
   alias: string,
-  channel: string,
+  channel: RemoteChannelName,
   chatId: string,
   mode: 'replace' | 'new-window',
 ): Promise<string> {
   return store.beginWorkspaceHandoff({
-    channel: channel as WorkspaceHandoff['channel'],
+    channel,
     chatId,
     sourceWorkspaceId,
     targetWorkspaceId: workspaceIdFor(target.path),

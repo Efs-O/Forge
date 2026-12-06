@@ -1,7 +1,7 @@
 import { isIP } from 'node:net';
 import { mergeGroupsIntoModel, resolveRequestModel } from '../config/ConfigResolver';
 import type { ForgeConfig } from '../config/types';
-import { readResponseJson } from '../util/jsonInput';
+import { isJsonObject, readResponseJson } from '../util/jsonInput';
 
 const STATUS_TIMEOUT_MS = 2_500;
 
@@ -68,20 +68,18 @@ export function createRemoteModelSpeedReader(
 }
 
 function parseSpeedSnapshot(value: unknown, expectedModel: string): ModelSpeedSnapshot | undefined {
-  if (typeof value !== 'object' || value === null) return undefined;
-  const status = value as Record<string, unknown>;
-  if (status['model'] !== expectedModel) return undefined;
-  const timings = status['last_timings'];
-  if (typeof timings !== 'object' || timings === null) return undefined;
-  const fields = timings as Record<string, unknown>;
+  if (!isJsonObject(value)) return undefined;
+  if (value['model'] !== expectedModel) return undefined;
+  const timings = value['last_timings'];
+  if (!isJsonObject(timings)) return undefined;
   // Read the measurement time from `last_timings`; Strata does not send a
   // top-level `at`. (see 249415a4)
-  const at = normalizeTimestamp(fields['at']);
+  const at = normalizeTimestamp(timings['at']);
   if (at === undefined) return undefined;
-  const predictedPerSecond = positiveFinite(fields['predicted_per_second']);
-  const promptPerSecond = positiveFinite(fields['prompt_per_second']);
-  const predictedN = nonNegativeInteger(fields['predicted_n']);
-  const promptN = nonNegativeInteger(fields['prompt_n']);
+  const predictedPerSecond = positiveFinite(timings['predicted_per_second']);
+  const promptPerSecond = positiveFinite(timings['prompt_per_second']);
+  const predictedN = nonNegativeInteger(timings['predicted_n']);
+  const promptN = nonNegativeInteger(timings['prompt_n']);
   if (
     predictedPerSecond === undefined ||
     promptPerSecond === undefined ||

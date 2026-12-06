@@ -17,6 +17,7 @@ import { WINDOW_LIST_NUMBER_REFUSAL } from './remoteWorkspaceWindows';
 import { isWindowListSelection, type RemoteWindowSurface } from './RemoteWindowRegistry';
 import type {
   RemoteChannel,
+  RemoteChannelName,
   RemoteInboundDisposition,
   RemoteInboundEvent,
   WorkspaceSwitchModeChoice,
@@ -39,7 +40,7 @@ export interface WorkspaceSwitchContext {
   switchWorkspace?:
     | ((
         alias: string,
-        channel: string,
+        channel: RemoteChannelName,
         chatId: string,
         mode: WorkspaceSwitchModeChoice,
       ) => Promise<() => Promise<void>>)
@@ -354,7 +355,7 @@ async function offerSwitchConfirm(
 /** The move itself, shared by the idle path and the confirmed one. */
 export async function runWorkspaceSwitch(
   alias: string,
-  channel: string,
+  channel: RemoteChannelName,
   chatId: string,
   context: WorkspaceSwitchContext,
   mode: WorkspaceSwitchModeChoice = 'replace',

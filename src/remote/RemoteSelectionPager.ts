@@ -8,6 +8,7 @@ import { formatSelectionPage } from './remoteSelectionFormat';
 import type { RemoteRequestStore } from './RemoteRequestStore';
 import type {
   RemoteChannel,
+  RemoteChannelName,
   RemoteInboundDisposition,
   RemoteInboundEvent,
   RemoteSelectionControls,
@@ -38,7 +39,7 @@ export interface RemoteSelectionContext {
   switchWorkspace?:
     | ((
         alias: string,
-        channel: string,
+        channel: RemoteChannelName,
         chatId: string,
         mode: WorkspaceSwitchModeChoice,
       ) => Promise<() => Promise<void>>)

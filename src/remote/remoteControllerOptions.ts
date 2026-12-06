@@ -7,7 +7,7 @@ import { RemoteAttachmentStore } from './RemoteAttachmentStore';
 import type { ModelPickerDescriptor } from '../chat/modelPicker';
 import { resolveWorkspaceAliases, type WorkspaceAliasTarget } from './RemoteWorkspaceDiscovery';
 import { workspaceIdFor } from './RemoteWorkspaceHandoff';
-import type { WorkspaceSwitchModeChoice } from './types';
+import type { RemoteChannelName, WorkspaceSwitchModeChoice } from './types';
 import { createRemoteModelSpeedReader } from './remoteModelSpeed';
 import { approvalEnvFor } from '../approval/chatApprovalRules';
 import { approvalPolicyLinesForWorkspace } from '../approval/approvalPolicyRules';
@@ -47,7 +47,7 @@ export interface RemoteControllerOptions {
   switchWorkspace?:
     | ((
         alias: string,
-        channel: string,
+        channel: RemoteChannelName,
         chatId: string,
         mode: WorkspaceSwitchModeChoice,
       ) => Promise<() => Promise<void>>)
@@ -149,7 +149,7 @@ export interface RemoteControllerOptionsDeps {
   switchWorkspace: (
     config: ForgeConfig,
     alias: string,
-    channel: string,
+    channel: RemoteChannelName,
     chatId: string,
     mode: WorkspaceSwitchModeChoice,
   ) => Promise<() => Promise<void>>;

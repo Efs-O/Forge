@@ -22,6 +22,12 @@ export function telegramCommandButton(
   return { text, callbackData };
 }
 
+/** True for a key of `COMMANDS`. The parsed callback name is checked against the
+ *  same table the command text is read out of, so the two cannot drift. */
+function isTelegramCommandName(name: string): name is TelegramCommandName {
+  return Object.keys(COMMANDS).includes(name);
+}
+
 /** Strict allowlist parser; unknown names are never turned into commands. */
 export function parseTelegramCommandCallback(data: string):
   | {
@@ -30,9 +36,8 @@ export function parseTelegramCommandCallback(data: string):
     }
   | undefined {
   const match = /^k:(status|context|system|chats|compact|chatSolo|chatMulti)$/.exec(data);
-  if (!match) return undefined;
-  const name = match[1] as TelegramCommandName;
-  return { name, text: COMMANDS[name] };
+  if (!match || !isTelegramCommandName(match[1])) return undefined;
+  return { name: match[1], text: COMMANDS[match[1]] };
 }
 
 function assertCallbackLength(data: string): void {

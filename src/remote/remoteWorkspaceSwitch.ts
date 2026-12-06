@@ -18,7 +18,7 @@ import { reservedForAnotherWorkspace } from './remoteReloadReservation';
 import { currentWorkspaceIdentity, workspaceAliases } from './remoteControllerOptions';
 import { preflightRemoteWorkspaceSwitch } from './remoteWorkspacePreflight';
 import type { WorkspaceHandoff } from './RemoteStoreSchemas';
-import type { WorkspaceSwitchModeChoice } from './types';
+import type { RemoteChannelName, WorkspaceSwitchModeChoice } from './types';
 import {
   announceWorkspaceArrivals,
   recordWorkspaceHandoff,
@@ -37,7 +37,7 @@ export type { WorkspaceSwitchModeChoice } from './types';
 interface RemoteWorkspaceSwitchDeps {
   config: ForgeConfig;
   alias: string;
-  channel: string;
+  channel: RemoteChannelName;
   chatId: string;
   /** `replace` reloads this window; `new-window` opens a second one and keeps
    *  this one alive, but stops its transports either way. */
@@ -70,7 +70,7 @@ async function prepareRemoteWorkspaceSwitch(
   );
   const rollback = {
     handoffId,
-    channel: deps.channel as 'telegram',
+    channel: deps.channel,
     chatId: deps.chatId,
     mode: deps.mode,
     targetName: target.display_name,
@@ -318,7 +318,7 @@ export async function switchRemoteWorkspace(
   request: {
     config: ForgeConfig;
     alias: string;
-    channel: string;
+    channel: RemoteChannelName;
     chatId: string;
     mode: WorkspaceSwitchModeChoice;
   },

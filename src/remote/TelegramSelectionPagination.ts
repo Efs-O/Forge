@@ -123,7 +123,9 @@ export function parseTelegramSelectionCallback(
 ): TelegramSelectionCallback | undefined {
   const match = /^s:([A-Za-z0-9_-]{12}):([cmw]):(x|z|n\d{1,3}|[0-9]|p[0-9]{1,2})$/.exec(data);
   if (!match) return undefined;
-  const kind = KIND_BY_CODE[match[2] as keyof typeof KIND_BY_CODE];
+  const code = match[2];
+  if (code !== 'c' && code !== 'm' && code !== 'w') return undefined;
+  const kind = KIND_BY_CODE[code];
   if (match[3] === 'x') return { kind, token: match[1], action: 'close' };
   if (match[3] === 'z') return { kind, token: match[1], action: 'noop' };
   if (match[3].startsWith('n')) {
