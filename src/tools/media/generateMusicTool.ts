@@ -17,50 +17,34 @@ import {
 import {
   COMFYUI_JOB_TIMEOUT_SECONDS,
   COMFYUI_STARTUP_TIMEOUT_SECONDS,
-  MEDIA_JOB_SCHEMA_VERSION,
-  absolutePath,
-  aceBlock,
-  analyzerBlock,
   comfyUiBlock,
-  musicBlock,
-  writeJobFile,
-  type MediaJobFile,
 } from './mediaJobFile';
 import {
   MUSIC_DEFINITION,
   MUSIC_PROMPT_ARGUMENT_LIMIT,
   MUSIC_TOOL_NAME,
-  POWERSHELL,
   withMusicEngineEnum,
 } from './generateMusicSchema';
-import { adapterInvocation, isFileQuiet, prepareRunFolders, writeRunNotes } from './mediaRun';
+import { isFileQuiet, prepareRunFolders } from './mediaRun';
 import { copyRunInputFile, isSupportedMusicAudioPath } from './mediaInputFiles';
 import { enumArg, pathArg, textArg } from './mediaArgs';
 import { optionalBooleanArg, optionalNumberArg } from '../toolArgs';
 import { refuseInvalidMusicRequest, refuseOverlongAceStyle } from './generateMusicGuards';
+import { replicateModeResult, replicateSourceNote } from './mediaLyrics';
+import type { MediaRenderStart } from './mediaRenderRunner';
 import {
-  captionOriginReport,
-  flamingoCaption,
-  flamingoLyrics,
-  replicateModeResult,
-  replicateSourceNote,
-  readAnalysis,
-  resolveSuppliedLyrics,
-  writeInstrumentalLyrics,
-  writeLyricsFile,
-  type MediaLyricsResolution,
-} from './mediaLyrics';
-import {
-  startMediaRender,
-  type MediaRenderRequest,
-  type MediaRenderStart,
-} from './mediaRenderRunner';
-import type { BackgroundExecutionCompletion } from '../BackgroundExecutionManager';
-import { prepareTelegramPreview, workspaceRelativePath } from './mediaDelivery';
+  createMusicOnFinished,
+  requireMusicField,
+  startMusicAnalysisStage,
+  startMusicDirectStage,
+  type MusicRunPlan,
+  type MusicSelection,
+  type ParsedMusicArgs,
+} from './generateMusicRunner';
+import type { FfmpegTools } from '../ffmpegLocate';
 import {
   assertMediaEngineVram,
   defaultProbeDuration,
-  renderDepsFrom,
   toolWorkspaceRoot,
   type MediaToolDeps,
 } from './mediaToolDeps';
@@ -87,35 +71,13 @@ function kindLabel(lyricsMode: string): string {
     : 'ace_step (ACE-Step 1.5)';
 }
 
-function requireMusicField<T>(value: T | undefined, label: string): T {
-  if (value === undefined) {
-    throw new Error(`${MUSIC_TOOL_NAME}: ${label} is required.`);
-  }
-  return value;
-}
-
-async function runGenerateMusic(
-  deps: MediaToolDeps,
-  args: Record<string, unknown>,
-  context: ToolHandlerContext | undefined,
-): Promise<string> {
-  const config = deps.getConfig();
-  const media = config.media;
-  if (!media?.enabled) {
-    throw new Error(
-      'generate_music: media generation is off (media.enabled). Add a media: block to config.yaml ' +
-        'with media.enabled: true and a music engine, then call it again.',
-    );
-  }
-  const workspaceRoot = toolWorkspaceRoot(deps);
+function parseMusicArgs(args: Record<string, unknown>, media: MediaConfig): ParsedMusicArgs {
   const lyricsMode = enumArg(
     args,
     'lyrics',
     MUSIC_TOOL_NAME,
     ['user', 'agent', 'analysis', 'none'],
-    {
-      required: true,
-    },
+    { required: true },
   );
   const style = textArg(args, 'style', MUSIC_TOOL_NAME, MUSIC_PROMPT_ARGUMENT_LIMIT);
   const lyricsPathArg = pathArg(args, 'lyrics_path', MUSIC_TOOL_NAME);
@@ -132,8 +94,8 @@ async function runGenerateMusic(
     : textArg(args, 'engine', MUSIC_TOOL_NAME, 120);
   const seconds = optionalNumberArg(args, 'seconds', MUSIC_TOOL_NAME, { min: 1, max: 3_600 });
   const seed = optionalNumberArg(args, 'seed', MUSIC_TOOL_NAME, { integer: true, min: 0 });
-
   const analyze = analyzeArg ?? sourceAudioArg !== undefined;
+
   refuseInvalidMusicRequest({
     lyricsMode,
     ...(style !== undefined ? { style } : {}),
@@ -143,33 +105,53 @@ async function runGenerateMusic(
     replicate,
   });
 
-  const selection = requestedEngine
-    ? resolveMusicEngine(media, requestedEngine)
-    : resolveMusicEngineForLyrics(media, lyricsMode);
+  return {
+    lyricsMode,
+    style,
+    lyricsPathArg,
+    sourceAudioArg,
+    analyze,
+    replicate,
+    requestedEngine,
+    seconds,
+    seed,
+  };
+}
+
+function resolveAndCheckMusicEngine(
+  deps: MediaToolDeps,
+  media: MediaConfig,
+  workspaceRoot: string,
+  ffmpegTools: FfmpegTools,
+  parsed: ParsedMusicArgs,
+): MusicSelection {
+  const config = deps.getConfig();
+  const selection = parsed.requestedEngine
+    ? resolveMusicEngine(media, parsed.requestedEngine)
+    : resolveMusicEngineForLyrics(media, parsed.lyricsMode);
   if (!selection) {
     throw new Error(
-      requestedEngine
-        ? `generate_music: "${requestedEngine}" is not a configured media.music.engines id ` +
+      parsed.requestedEngine
+        ? `generate_music: "${parsed.requestedEngine}" is not a configured media.music.engines id ` +
             `(configured: ${media.music.engines.map((engine) => engine.id).join(', ') || 'none'}). ` +
             'Omit engine to let the lyrics choice route it.'
         : engineNotConfiguredMessage(
             MUSIC_TOOL_NAME,
-            kindLabel(lyricsMode),
+            kindLabel(parsed.lyricsMode),
             media.music.engines.map((engine) => engine.id),
           ),
     );
   }
-  if (selection.engine.kind === 'comfyui_sa3' && lyricsMode !== 'none') {
+  if (selection.engine.kind === 'comfyui_sa3' && parsed.lyricsMode !== 'none') {
     throw new Error(
       `generate_music: engine "${selection.id}" is Stable Audio 3, which cannot sing, so it is ` +
-        `refused for lyrics: ${lyricsMode}. Use an ace_step engine id for words, or lyrics: none ` +
+        `refused for lyrics: ${parsed.lyricsMode}. Use an ace_step engine id for words, or lyrics: none ` +
         'for an instrumental on this one.',
     );
   }
-  if (selection.engine.kind === 'ace_standalone') refuseOverlongAceStyle(style);
+  if (selection.engine.kind === 'ace_standalone') refuseOverlongAceStyle(parsed.style);
   const runnerMissing = adapterRunnerMessage(media, MUSIC_TOOL_NAME);
   if (runnerMissing) throw new Error(runnerMissing);
-  const ffmpegTools = deps.ffmpegTools ?? resolveFfmpeg(media.ffmpeg);
   const report = mediaSetupReport(media, workspaceRoot, {
     resolveFfmpeg: () => ffmpegTools,
     stillBackendNames: (config.image_generation?.backends ?? [])
@@ -183,37 +165,45 @@ async function runGenerateMusic(
   ) {
     throw new Error(setupMessage(report, 'music', selection, selection.engine, MUSIC_TOOL_NAME));
   }
-  if (analyze && !report.entries.includes('music analyzer: configured')) {
+  if (parsed.analyze && !report.entries.includes('music analyzer: configured')) {
     throw new Error(
       `${MUSIC_TOOL_NAME}: source-audio analysis is unavailable. ` +
         report.entries.filter((line) => line.startsWith('media.music.analyzer')).join(' ') +
         ' Set media.music.analyzer.launcher (and its .venv runtime), or pass analyze: false with a style prompt.',
     );
   }
+  return selection;
+}
 
-  let sourceAudio: string | undefined;
-  if (sourceAudioArg) {
-    sourceAudio = await resolveRealWorkspacePath(sourceAudioArg, workspaceRoot);
-    if (!(await isFileQuiet(sourceAudio))) {
-      throw new Error(
-        `generate_music: source_audio_path "${sourceAudioArg}" is not a file inside the workspace.`,
-      );
-    }
-    if (!isSupportedMusicAudioPath(sourceAudio)) {
-      throw new Error(
-        `generate_music: source_audio_path must be MP3, OGG/Opus, M4A, WAV, FLAC, AAC or WebM audio, not ` +
-          `"${path.basename(sourceAudio)}".`,
-      );
-    }
+async function resolveMusicSourceAudio(
+  sourceAudioArg: string | undefined,
+  workspaceRoot: string,
+): Promise<string | undefined> {
+  if (!sourceAudioArg) return undefined;
+  const resolved = await resolveRealWorkspacePath(sourceAudioArg, workspaceRoot);
+  if (!(await isFileQuiet(resolved))) {
+    throw new Error(
+      `generate_music: source_audio_path "${sourceAudioArg}" is not a file inside the workspace.`,
+    );
   }
-  const lyricsPathResolved = lyricsPathArg
-    ? await resolveRealWorkspacePath(lyricsPathArg, workspaceRoot, { allowMissing: true })
-    : undefined;
+  if (!isSupportedMusicAudioPath(resolved)) {
+    throw new Error(
+      `generate_music: source_audio_path must be MP3, OGG/Opus, M4A, WAV, FLAC, AAC or WebM audio, not ` +
+        `"${path.basename(resolved)}".`,
+    );
+  }
+  return resolved;
+}
 
-  const folders = await prepareRunFolders(media, 'music', workspaceRoot);
-  if (sourceAudio)
-    sourceAudio = await copyRunInputFile(sourceAudio, folders.inputDir, 'source-audio');
-  let secondsValue = seconds;
+async function resolveMusicDuration(
+  deps: MediaToolDeps,
+  media: MediaConfig,
+  selection: MusicSelection,
+  sourceAudio: string | undefined,
+  ffmpegTools: FfmpegTools,
+  requestedSeconds: number | undefined,
+): Promise<{ secondsValue: number; secondsNotes: string[] }> {
+  let secondsValue = requestedSeconds;
   const secondsNotes: string[] = [];
   if (secondsValue === undefined) {
     if (sourceAudio) {
@@ -222,7 +212,7 @@ async function runGenerateMusic(
       secondsNotes.push(
         probed !== undefined && probed > 0
           ? `length taken from the source (${Math.round(probed)} s)`
-          : `length from media.music.default_seconds: ffprobe gave no duration for the source`,
+          : 'length from media.music.default_seconds: ffprobe gave no duration for the source',
       );
     } else {
       secondsValue = media.music.default_seconds;
@@ -235,181 +225,37 @@ async function runGenerateMusic(
     );
     secondsValue = selection.engine.max_seconds;
   }
-  secondsValue = secondsValue ?? media.music.default_seconds;
-  const secondsChosen = secondsValue;
+  return { secondsValue: secondsValue ?? media.music.default_seconds, secondsNotes };
+}
 
-  const selectionId = selection.id;
-  const selectionEngine = selection.engine;
-  const engineId = selectionId;
-  const engine = selectionEngine;
-  const adapterEngine = adapterEngineName(engine);
-  const comfy = comfyUiBlock(media.comfyui, folders.runDir, workspaceRoot);
-  const timeoutMs = (COMFYUI_STARTUP_TIMEOUT_SECONDS + COMFYUI_JOB_TIMEOUT_SECONDS) * 1_000;
-  const deliveryConversationId = context?.conversationId;
-  const deliverMediaFile = deps.deliverMediaFile;
-  const onFinished =
-    deliveryConversationId && deliverMediaFile
-      ? async (completion: BackgroundExecutionCompletion) => {
-          if (completion.status !== 'completed') return;
-          const trackPath = path.join(folders.runDir, 'output', 'track.mp3');
-          const workspacePath = workspaceRelativePath(trackPath, workspaceRoot);
-          if (!workspacePath) throw new Error('the completed track is outside the workspace');
-          const preview = await prepareTelegramPreview(trackPath, 'audio', ffmpegTools.ffmpeg);
-          const previewPath = preview ? workspaceRelativePath(preview, workspaceRoot) : undefined;
-          if (preview && !previewPath)
-            throw new Error('the audio preview is outside the workspace');
-          await deliverMediaFile({
-            conversationId: deliveryConversationId,
-            kind: 'audio',
-            workspacePath,
-            ...(previewPath ? { previewPath } : {}),
-            text: 'Forge: music render completed.',
-          });
-        }
-      : undefined;
-
-  const stageTwoJob = (
-    caption: string,
-    lyrics: MediaLyricsResolution | undefined,
-    estimates: { bpm?: number; keyscale?: string; timesignature?: string },
-    toolReports: readonly string[] = [],
-  ): MediaJobFile => {
-    const base: MediaJobFile = {
-      schema_version: MEDIA_JOB_SCHEMA_VERSION,
-      run_id: folders.runId,
-      run_dir: folders.runDir,
-      kind: 'music',
-      engine: adapterEngine,
-      prompt: caption,
-      seconds: secondsChosen,
-      ...(seed !== undefined ? { seed } : {}),
-      cuda_devices: engine.cuda_devices,
-      ffmpeg: ffmpegTools.ffmpeg,
-      ffprobe: ffmpegTools.ffprobe,
-      ...(toolReports.length ? { tool_reports: [...toolReports] } : {}),
-      // Stable Audio 3 has no lyrics input at all; a sung engine always does.
-      ...(lyrics ? { inputs: { lyrics_path: lyrics.path } } : {}),
-    };
-    if (engine.kind === 'ace_standalone') {
-      base.ace = aceBlock(engine, workspaceRoot, estimates);
-    } else {
-      base.comfyui = comfy;
-      base.models = {
-        checkpoint: absolutePath(engine.checkpoint, workspaceRoot),
-        text_encoder: absolutePath(engine.text_encoder, workspaceRoot),
-      };
-      base.music = musicBlock(engine.max_seconds);
-    }
-    return base;
-  };
-
-  const stageRequest = (jobFile: string, stageLabel: string): MediaRenderRequest => {
-    const invocation = adapterInvocation(
-      deps.adaptersDir,
-      media.comfyui.python,
-      jobFile,
-      folders.runDir,
-      engine.cuda_devices,
-      { ...(context?.conversationId ? { FORGE_CONVERSATION_ID: context.conversationId } : {}) },
-    );
-    return {
-      runId: folders.runId,
-      runDir: folders.runDir,
-      kind: 'music',
-      engineId: stageLabel,
-      cudaDevices: engine.cuda_devices,
-      command: invocation.command,
-      args: invocation.args,
-      cwd: invocation.cwd,
-      jobFile,
-      env: invocation.env,
-      timeoutMs,
-      ...(context?.conversationId ? { conversationId: context.conversationId } : {}),
-      ...(context?.abortSignal ? { abortSignal: context.abortSignal } : {}),
-      ...(onFinished ? { onFinished } : {}),
-    };
-  };
-
-  await assertMediaEngineVram(deps, engine, {
-    label: `generate_music: engine "${engineId}"`,
-    configKey: `media.music.engines[${selection.index}]`,
-    modelPath: engine.kind === 'ace_standalone' ? engine.checkpoints : engine.checkpoint,
-    nothingRan: 'no music was generated',
-    alternativeMessage: 'another configured music engine or a GPU with enough free VRAM',
-  });
-
-  let started: MediaRenderStart;
-  if (analyze) {
-    const analysisJob: MediaJobFile = {
-      schema_version: MEDIA_JOB_SCHEMA_VERSION,
-      run_id: folders.runId,
-      run_dir: folders.runDir,
-      kind: 'music',
-      engine: 'flamingo_dlt',
-      seconds: secondsChosen,
-      ...(seed !== undefined ? { seed } : {}),
-      cuda_devices: engine.cuda_devices,
-      ffmpeg: ffmpegTools.ffmpeg,
-      ffprobe: ffmpegTools.ffprobe,
-      inputs: { source_audio_path: requireMusicField(sourceAudio, 'source_audio_path') },
-      analyzer: analyzerBlock(media.music.analyzer, POWERSHELL, workspaceRoot),
-    };
-    const analysisJobFile = await writeJobFile(folders.runDir, analysisJob, 'job.analyze.json');
-    started = await startMediaRender(
-      {
-        ...stageRequest(analysisJobFile, `${engineId}+analyze`),
-        // The render stage is prepared only once the analysis exists: its caption
-        // and, in analysis mode, its lyric text are read from this run's own
-        // files, never retyped by the model.
-        next: () => prepareRenderStage(),
-      },
-      renderDepsFrom(deps, context),
-    );
-  } else {
-    const caption = requireMusicField(style, 'style');
-    const lyrics =
-      lyricsMode === 'none'
-        ? engine.kind === 'ace_standalone'
-          ? await writeInstrumentalLyrics(folders.runDir)
-          : undefined
-        : await resolveSuppliedLyrics(
-            requireMusicField(lyricsPathResolved, 'lyrics_path'),
-            lyricsMode,
-          );
-    const reports = lyrics
-      ? [...lyrics.reports, `Lyrics: ${lyrics.source}`]
-      : ['Lyrics: none: instrumental'];
-    const jobFile = await writeJobFile(folders.runDir, stageTwoJob(caption, lyrics, {}, reports));
-    await writeRunNotes(folders.runDir, reports);
-    started = await startMediaRender(
-      stageRequest(jobFile, engineId),
-      renderDepsFrom(deps, context),
-    );
-  }
-
+function formatMusicResult(plan: MusicRunPlan, started: MediaRenderStart): string {
+  const { parsed, folders, selection, adapterEngine, secondsValue, secondsNotes, sourceAudio } =
+    plan;
+  const { analyze, seed, lyricsMode, replicate } = parsed;
+  const engine = selection.engine;
   return [
     `generate_music: ${analyze ? 'analysis stage started; the render stage starts when it ends' : 'render started'} in the background.`,
     `Run id ${folders.runId}, folder ${displayPath(folders.runDir)}.`,
-    `Engine ${engineId} (${adapterEngine}) on GPU ${engine.cuda_devices.join(', ')}: ` +
+    `Engine ${selection.id} (${adapterEngine}) on GPU ${engine.cuda_devices.join(', ')}: ` +
       `${secondsValue} s${seed !== undefined ? `, seed ${seed}` : ''}${
         secondsNotes.length ? ` (${secondsNotes.join('; ')})` : ''
       }.`,
     `Lyrics: ${
       lyricsMode === 'none'
         ? 'none: instrumental'
-        : `${lyricsMode}, from "${displayPath(requireMusicField(lyricsPathResolved, 'lyrics_path'))}"`
+        : `${lyricsMode}, from "${displayPath(requireMusicField(plan.lyricsPathResolved, 'lyrics_path'))}"`
     }.`,
     ...(sourceAudio
       ? [
           `Source ${displayPath(sourceAudio)}: ${
             analyze
               ? 'Music Flamingo DLT analyses it first; the render caption comes from that analysis' +
-                (replicate ? replicateSourceNote(selectionEngine.kind) : ' as your style prompt')
+                (replicate ? replicateSourceNote(engine.kind) : ' as your style prompt')
               : 'kept with the run; no analysis stage was asked for'
           }.`,
         ]
       : []),
-    ...(replicate ? [replicateModeResult(selectionEngine.kind)] : []),
+    ...(replicate ? [replicateModeResult(engine.kind)] : []),
     ...(lyricsMode === 'analysis'
       ? [
           'lyrics: analysis uses Flamingo\u2019s partial, unverified hearing. lyrics: user is how the ' +
@@ -421,66 +267,82 @@ async function runGenerateMusic(
       'This chat is woken when the render ends, with the run manifest summary; the track lands at ' +
       `${displayPath(path.join(folders.runDir, 'output', 'track.mp3'))}.`,
   ].join('\n');
+}
 
-  /** Prepare the final stage from this run's analysis while the lease is held; missing evidence fails closed. */
-  async function prepareRenderStage(): Promise<MediaRenderRequest | undefined> {
-    const analysis = await readAnalysis(folders.runDir, MUSIC_TOOL_NAME);
-    const caption = replicate
-      ? flamingoCaption(analysis, selectionEngine.kind)
-      : { text: requireMusicField(style, 'style'), reports: [] };
-    const reports = [...caption.reports];
-    let lyrics: MediaLyricsResolution | undefined;
-    if (lyricsMode === 'analysis') {
-      const extracted = flamingoLyrics(analysis, folders.runDir);
-      const resolvedLyricsPath = requireMusicField(lyricsPathResolved, 'lyrics_path');
-      const trimReport = await writeLyricsFile(resolvedLyricsPath, extracted.text);
-      if (trimReport) reports.push(trimReport);
-      lyrics = {
-        path: resolvedLyricsPath,
-        text: extracted.text,
-        source: extracted.source,
-        reports: [],
-      };
-    } else if (lyricsMode === 'none') {
-      lyrics =
-        selectionEngine.kind === 'ace_standalone'
-          ? await writeInstrumentalLyrics(folders.runDir)
-          : undefined;
-    } else {
-      lyrics = await resolveSuppliedLyrics(
-        requireMusicField(lyricsPathResolved, 'lyrics_path'),
-        lyricsMode,
-      );
-    }
-    if (!lyrics && !(lyricsMode === 'none' && selectionEngine.kind === 'comfyui_sa3')) {
-      throw new Error(
-        `generate_music: engine "${selectionId}" takes no lyrics file, and lyrics: none needs one ` +
-          'for this route. Nothing was rendered.',
-      );
-    }
-    if (lyrics) reports.push(...lyrics.reports);
-    const estimates: { bpm?: number; keyscale?: string; timesignature?: string } = {};
-    if (typeof analysis.fields['tempo_bpm'] === 'number') {
-      estimates.bpm = analysis.fields['tempo_bpm'];
-    }
-    if (typeof analysis.fields['key'] === 'string') {
-      estimates.keyscale = analysis.fields['key'];
-    }
-    if (typeof analysis.fields['structure'] === 'string') {
-      estimates.timesignature = analysis.fields['structure'];
-    }
-    if (Object.values(estimates).some((value) => value !== undefined)) {
-      reports.push(
-        'BPM, key and time signature from Music Flamingo are estimates, passed to ACE\u2019s own fields.',
-      );
-    }
-    reports.push(`Lyrics: ${lyrics?.source ?? 'none: Stable Audio instrumental'}`);
-    reports.push(`Caption: ${captionOriginReport(replicate, selectionEngine.kind)}`);
-    await writeRunNotes(folders.runDir, reports);
-    const jobFile = await writeJobFile(
-      folders.runDir,
-      stageTwoJob(caption.text, lyrics, estimates, reports),
+async function runGenerateMusic(
+  deps: MediaToolDeps,
+  args: Record<string, unknown>,
+  context: ToolHandlerContext | undefined,
+): Promise<string> {
+  const config = deps.getConfig();
+  const media = config.media;
+  if (!media?.enabled) {
+    throw new Error(
+      'generate_music: media generation is off (media.enabled). Add a media: block to config.yaml ' +
+        'with media.enabled: true and a music engine, then call it again.',
     );
-    return stageRequest(jobFile, selectionId);
   }
+  const workspaceRoot = toolWorkspaceRoot(deps);
+  const parsed = parseMusicArgs(args, media);
+  const ffmpegTools = deps.ffmpegTools ?? resolveFfmpeg(media.ffmpeg);
+  const selection = resolveAndCheckMusicEngine(deps, media, workspaceRoot, ffmpegTools, parsed);
+
+  let sourceAudio = await resolveMusicSourceAudio(parsed.sourceAudioArg, workspaceRoot);
+  const lyricsPathResolved = parsed.lyricsPathArg
+    ? await resolveRealWorkspacePath(parsed.lyricsPathArg, workspaceRoot, { allowMissing: true })
+    : undefined;
+
+  const folders = await prepareRunFolders(media, 'music', workspaceRoot);
+  if (sourceAudio) {
+    sourceAudio = await copyRunInputFile(sourceAudio, folders.inputDir, 'source-audio');
+  }
+  const { secondsValue, secondsNotes } = await resolveMusicDuration(
+    deps,
+    media,
+    selection,
+    sourceAudio,
+    ffmpegTools,
+    parsed.seconds,
+  );
+
+  const plan: MusicRunPlan = {
+    workspaceRoot,
+    media,
+    ffmpegTools,
+    selection,
+    adapterEngine: adapterEngineName(selection.engine),
+    folders,
+    sourceAudio,
+    lyricsPathResolved,
+    secondsValue,
+    secondsNotes,
+    timeoutMs: (COMFYUI_STARTUP_TIMEOUT_SECONDS + COMFYUI_JOB_TIMEOUT_SECONDS) * 1_000,
+    comfy: comfyUiBlock(media.comfyui, folders.runDir, workspaceRoot),
+    parsed,
+    context,
+  };
+  const onFinished = createMusicOnFinished(
+    deps,
+    folders,
+    workspaceRoot,
+    ffmpegTools,
+    context?.conversationId,
+  );
+
+  await assertMediaEngineVram(deps, selection.engine, {
+    label: `generate_music: engine "${selection.id}"`,
+    configKey: `media.music.engines[${selection.index}]`,
+    modelPath:
+      selection.engine.kind === 'ace_standalone'
+        ? selection.engine.checkpoints
+        : selection.engine.checkpoint,
+    nothingRan: 'no music was generated',
+    alternativeMessage: 'another configured music engine or a GPU with enough free VRAM',
+  });
+
+  const started = parsed.analyze
+    ? await startMusicAnalysisStage(deps, plan, onFinished)
+    : await startMusicDirectStage(deps, plan, onFinished);
+
+  return formatMusicResult(plan, started);
 }

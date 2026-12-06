@@ -823,6 +823,7 @@ overlaps with an existing owner, extend the owner instead.
 | Media half of Connect to my desktop and Check connection (probe, config additions, check line) | `src/vscode/desktopConnectMedia.ts` |
 | `generate_video` tool                       | `src/tools/media/generateVideoTool.ts`  |
 | `generate_music` tool                       | `src/tools/media/generateMusicTool.ts`  |
+| `generate_music` stage runner               | `src/tools/media/generateMusicRunner.ts` |
 | Media source-file copies and accepted audio extensions | `src/tools/media/mediaInputFiles.ts` |
 | Telegram media previews and workspace-relative paths | `src/tools/media/mediaDelivery.ts` |
 | `image_generation:` config schema          | `src/config/imageGenerationSchema.ts` |
