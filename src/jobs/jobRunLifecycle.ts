@@ -91,15 +91,8 @@ export async function executeScheduledJob(
   const wasLate = isResume && state.next_due_at !== null && state.next_due_at < now.getTime();
   let hold: ReturnType<PowerControl['holdAwake']> | undefined;
   try {
-    let holdError: string | undefined;
-    if (job.wake) {
-      try {
-        hold = deps.power.holdAwake(`job ${job.id}`);
-      } catch (err) {
-        if (!(err instanceof PowerControlUnsupportedError)) throw err;
-        holdError = `wake hold unsupported: ${err.message}; this run continued without a hold`;
-      }
-    }
+    const wake = acquireWakeHold(job, deps);
+    hold = wake.hold;
     const pendingTask =
       state.task_pending && (job.action?.kind === 'agent_task' || job.action?.kind === 'retitle');
     const result = pendingTask
@@ -116,118 +109,180 @@ export async function executeScheduledJob(
           ? 'retitle'
           : undefined;
     if (result.changed && modelAction) {
-      const fresh = await deps.store.load(job.id);
-      if (!fresh || (!fresh.job.enabled && !runNow)) return;
-      if (deps.hasModelRunner(fresh)) {
-        const occurrence = pendingOccurrencePatch(resolveOccurrence(fresh.state, runNow));
-        const pendingSince = state.task_pending_since ?? now.getTime();
-        const pendingState: JobFile = {
-          ...fresh,
-          state: {
-            ...fresh.state,
-            ...occurrence,
-            last_observation: result.observation,
-            task_pending: true,
-            task_pending_reason: fresh.state.task_pending_reason ?? 'waiting for model admission',
-            task_pending_since: pendingSince,
-            task_pending_observation: result.observation,
-          },
-        };
-        deps.store.patchState(job.id, {
-          ...occurrence,
-          task_pending: true,
-          task_pending_reason: pendingState.state.task_pending_reason,
-          task_pending_since: pendingSince,
-          task_pending_observation: result.observation,
-        });
-        deps.queueModelAction({
-          jobFile: pendingState,
-          wasLate,
-          runNow,
-          orderAt:
-            state.task_pending && state.task_pending_since !== null
-              ? state.task_pending_since
-              : (state.next_due_at ?? now.getTime()),
-        });
-        return;
-      }
-      const error =
-        modelAction === 'agent_task'
-          ? 'agent_task runner not wired (no host facade or backend pool)'
-          : 'retitle runner not wired (no storage folder for this workspace)';
-      await recordUnwiredActionRun(deps.store, deps.delivery, deps.now, jobFile, wasLate, error);
+      await handToModelLane(jobFile, wasLate, runNow, now, result, modelAction, deps);
       return;
     }
-    // The check was async: re-read the definition so a job the owner changed
-    // mid-check is reported as it now reads, not as it read when the run began.
-    const fresh = await deps.store.load(job.id);
-    if (!fresh) return;
-    const change = await deps.delivery.deliverForChange(fresh.job, result);
-    let delivered = change.delivered;
-    if (
-      state.consecutive_failures >= BACKOFF_THRESHOLD &&
-      job.action?.kind !== 'agent_task' &&
-      job.action?.kind !== 'retitle'
-    ) {
-      // A fact about the CHECK, so it goes only where check notifications are
-      // still wanted (`check: none` delivers nothing; an action report does not
-      // ask, and is delivered under `action.report` regardless).
-      const checkTarget = await deps.delivery.liveCheckTarget(job.id);
-      if (checkTarget) {
-        await deps.delivery.deliver(
-          checkTarget,
-          `recovered after ${state.consecutive_failures} consecutive failures`,
-        );
-        delivered++;
-      }
-    }
-    const nextSummaryPending = result.changed ? change.summaryPending : state.summary_pending;
-    const row: RunRow = {
-      at: now.getTime(),
-      late: wasLate,
-      outcome: 'ok',
-      changed: result.changed,
-      summary: holdError ? `${result.summary}; ${holdError}` : result.summary,
-      delivered,
-      ...(holdError ? { error: holdError } : {}),
-    };
-    await deps.store.appendRun(job.id, row);
-    deps.store.patchState(job.id, {
-      last_run_at: now.getTime(),
-      last_ok_at: now.getTime(),
-      last_observation: result.observation,
-      consecutive_failures: 0,
-      next_due_at: nextDue(job.schedule, now).getTime(),
-      summary_pending: nextSummaryPending,
-    });
+    await recordHealthyRun(jobFile, wasLate, now, result, wake.holdError, deps);
   } catch (err) {
-    const message = errorMessage(err);
-    await deps.store
-      .appendRun(job.id, {
-        at: now.getTime(),
-        late: wasLate,
-        outcome: 'failed',
-        changed: false,
-        summary: 'run failed',
-        error: message,
-        delivered: 0,
-      })
-      .catch((logError: unknown) => {
-        // The run already failed; this was its audit row, and it is lost.
-        getLogger().warn(
-          `[jobs] failed-run row for ${job.id} could not be written: ${describeError(logError)}`,
-        );
-      });
-    await deps.applyBackoff(jobFile, message).catch((backoffError: unknown) => {
-      // The run already failed; without the backoff the next attempt is due
-      // immediately, so a persistently failing check retries at full rate.
-      getLogger().warn(
-        `[jobs] backoff for ${job.id} could not be written: ${describeError(backoffError)}`,
-      );
-    });
+    await recordFailedRun(jobFile, wasLate, now, errorMessage(err), deps);
   } finally {
     hold?.dispose();
   }
+}
+
+/** The wake hold, or the reason it could not be taken: a machine that cannot hold
+ *  awake still runs the job, and says so in the run row. */
+function acquireWakeHold(
+  job: Job,
+  deps: ScheduledJobRunDeps,
+): {
+  hold?: ReturnType<PowerControl['holdAwake']> | undefined;
+  holdError?: string | undefined;
+} {
+  if (!job.wake) return {};
+  try {
+    return { hold: deps.power.holdAwake(`job ${job.id}`) };
+  } catch (err) {
+    if (!(err instanceof PowerControlUnsupportedError)) throw err;
+    return {
+      holdError: `wake hold unsupported: ${err.message}; this run continued without a hold`,
+    };
+  }
+}
+
+/** A model action is the scheduler's lane, not this bounded run: mark the occurrence
+ *  pending and hand it over. When this window has no runner for the action, the run is
+ *  recorded as failed instead. */
+async function handToModelLane(
+  jobFile: JobFile,
+  wasLate: boolean,
+  runNow: boolean,
+  now: Date,
+  result: CheckOutcome,
+  modelAction: 'agent_task' | 'retitle',
+  deps: ScheduledJobRunDeps,
+): Promise<void> {
+  const { job, state } = jobFile;
+  const fresh = await deps.store.load(job.id);
+  if (!fresh || (!fresh.job.enabled && !runNow)) return;
+  if (!deps.hasModelRunner(fresh)) {
+    const error =
+      modelAction === 'agent_task'
+        ? 'agent_task runner not wired (no host facade or backend pool)'
+        : 'retitle runner not wired (no storage folder for this workspace)';
+    await recordUnwiredActionRun(deps.store, deps.delivery, deps.now, jobFile, wasLate, error);
+    return;
+  }
+  const occurrence = pendingOccurrencePatch(resolveOccurrence(fresh.state, runNow));
+  const pendingSince = state.task_pending_since ?? now.getTime();
+  const pendingState: JobFile = {
+    ...fresh,
+    state: {
+      ...fresh.state,
+      ...occurrence,
+      last_observation: result.observation,
+      task_pending: true,
+      task_pending_reason: fresh.state.task_pending_reason ?? 'waiting for model admission',
+      task_pending_since: pendingSince,
+      task_pending_observation: result.observation,
+    },
+  };
+  deps.store.patchState(job.id, {
+    ...occurrence,
+    task_pending: true,
+    task_pending_reason: pendingState.state.task_pending_reason,
+    task_pending_since: pendingSince,
+    task_pending_observation: result.observation,
+  });
+  deps.queueModelAction({
+    jobFile: pendingState,
+    wasLate,
+    runNow,
+    orderAt:
+      state.task_pending && state.task_pending_since !== null
+        ? state.task_pending_since
+        : (state.next_due_at ?? now.getTime()),
+  });
+}
+
+/** A check that came back clean: deliver what changed, write the run row, and
+ *  reschedule the job. */
+async function recordHealthyRun(
+  jobFile: JobFile,
+  wasLate: boolean,
+  now: Date,
+  result: CheckOutcome,
+  holdError: string | undefined,
+  deps: ScheduledJobRunDeps,
+): Promise<void> {
+  const { job, state } = jobFile;
+  // The check was async: re-read the definition so a job the owner changed
+  // mid-check is reported as it now reads, not as it read when the run began.
+  const fresh = await deps.store.load(job.id);
+  if (!fresh) return;
+  const change = await deps.delivery.deliverForChange(fresh.job, result);
+  let delivered = change.delivered;
+  if (
+    state.consecutive_failures >= BACKOFF_THRESHOLD &&
+    job.action?.kind !== 'agent_task' &&
+    job.action?.kind !== 'retitle'
+  ) {
+    // A fact about the CHECK, so it goes only where check notifications are
+    // still wanted (`check: none` delivers nothing; an action report does not
+    // ask, and is delivered under `action.report` regardless).
+    const checkTarget = await deps.delivery.liveCheckTarget(job.id);
+    if (checkTarget) {
+      await deps.delivery.deliver(
+        checkTarget,
+        `recovered after ${state.consecutive_failures} consecutive failures`,
+      );
+      delivered++;
+    }
+  }
+  const nextSummaryPending = result.changed ? change.summaryPending : state.summary_pending;
+  const row: RunRow = {
+    at: now.getTime(),
+    late: wasLate,
+    outcome: 'ok',
+    changed: result.changed,
+    summary: holdError ? `${result.summary}; ${holdError}` : result.summary,
+    delivered,
+    ...(holdError ? { error: holdError } : {}),
+  };
+  await deps.store.appendRun(job.id, row);
+  deps.store.patchState(job.id, {
+    last_run_at: now.getTime(),
+    last_ok_at: now.getTime(),
+    last_observation: result.observation,
+    consecutive_failures: 0,
+    next_due_at: nextDue(job.schedule, now).getTime(),
+    summary_pending: nextSummaryPending,
+  });
+}
+
+/** A run that threw: its audit row, then the shared backoff. Both are best effort —
+ *  the run already failed, and losing either is a log line, not a second failure. */
+async function recordFailedRun(
+  jobFile: JobFile,
+  wasLate: boolean,
+  now: Date,
+  message: string,
+  deps: ScheduledJobRunDeps,
+): Promise<void> {
+  const { job } = jobFile;
+  await deps.store
+    .appendRun(job.id, {
+      at: now.getTime(),
+      late: wasLate,
+      outcome: 'failed',
+      changed: false,
+      summary: 'run failed',
+      error: message,
+      delivered: 0,
+    })
+    .catch((logError: unknown) => {
+      // The run already failed; this was its audit row, and it is lost.
+      getLogger().warn(
+        `[jobs] failed-run row for ${job.id} could not be written: ${describeError(logError)}`,
+      );
+    });
+  await deps.applyBackoff(jobFile, message).catch((backoffError: unknown) => {
+    // The run already failed; without the backoff the next attempt is due
+    // immediately, so a persistently failing check retries at full rate.
+    getLogger().warn(
+      `[jobs] backoff for ${job.id} could not be written: ${describeError(backoffError)}`,
+    );
+  });
 }
 
 /**

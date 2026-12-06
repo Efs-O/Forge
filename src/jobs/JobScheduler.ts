@@ -320,53 +320,25 @@ export class JobScheduler {
     // inherits its stale `task_run` markers.
     const cleared = await this.recoverRuns(jobs);
     for (const jf of jobs) if (cleared.has(jf.job.id)) jf.state.task_run = null;
-    // A live marker another window owns is a run in progress; a marker this tick
-    // cleared counts as busy too, so only the next tick may start that job.
-    const isOwn = (id: string): boolean => this.runningJobs.has(id);
-    const busy = (jf: JobFile | undefined): boolean =>
-      (!!jf?.state.task_run && !isOwn(jf.job.id)) || (!!jf && cleared.has(jf.job.id));
     const gap = this.lastTickAt === undefined ? 0 : now.getTime() - this.lastTickAt;
     const firstTick = this.lastTickAt === undefined;
     this.lastTickAt = now.getTime();
-    // A tick arriving long after the last one is a resume from sleep. A
-    // process's first tick detects it from the job states instead (D7: VS Code
-    // was closed while jobs fell due).
-    const isResume = firstTick
-      ? jobs.some(
-          (jf) =>
-            jf.job.enabled &&
-            jf.state.next_due_at !== null &&
-            now.getTime() - jf.state.next_due_at > RESUME_GAP_MS,
-        )
-      : gap > RESUME_GAP_MS;
+    const isResume = this.detectResume(jobs, now.getTime(), firstTick, gap);
 
     const byId = new Map(jobs.map((jf) => [jf.job.id, jf]));
     const toRun: JobFile[] = [];
     const seen = new Set<string>();
-    // A `run_now` marker (B2) runs the job even if not due or paused. It is
-    // consumed before the run (no replay after a crash); a busy job keeps it.
-    const keep = (id: string): boolean =>
-      isOwn(id) ||
-      busy(byId.get(id)) ||
-      ((this.modelLane.occupied || this.modelAdmission !== undefined) &&
-        isModelAction(byId.get(id)?.job));
     const runNowIds = new Set<string>();
-    for (const id of await this.store.consumeRunRequests(keep)) {
+    for (const id of await this.store.consumeRunRequests((id) =>
+      this.keepRunRequest(id, byId, cleared),
+    )) {
       const jobFile = byId.get(id);
       if (!jobFile || seen.has(id)) continue;
       seen.add(id);
       runNowIds.add(id);
       toRun.push(jobFile);
     }
-    for (const jf of jobs) {
-      const pendingTask =
-        jf.state.task_pending &&
-        (jf.job.action?.kind === 'agent_task' || jf.job.action?.kind === 'retitle');
-      if (!jf.job.enabled || seen.has(jf.job.id) || busy(jf)) continue;
-      if (!pendingTask && !isDue(jf.state, now)) continue;
-      seen.add(jf.job.id);
-      toRun.push(jf);
-    }
+    toRun.push(...this.dueJobs(jobs, seen, cleared, now));
     const limit = this.getConfig().maxConcurrent;
     const modelActions: PendingModelAction[] = [];
     let cursor = 0;
@@ -384,24 +356,7 @@ export class JobScheduler {
 
     // Checks for every due job have now run. Admission proceeds off-tick, so
     // Stop can abort a slow GPU sample and later ticks can keep checking.
-    if (!this.modelLane.occupied && this.modelAdmission === undefined) {
-      let resolveStarted!: () => void;
-      const started = new Promise<void>((resolve) => (resolveStarted = resolve));
-      const attempt = this.modelLane.process(
-        modelActions,
-        () => this.disposed || this.gpuGateAbortController.signal.aborted,
-        (candidate) => this.admitModelAction(candidate, resolveStarted),
-      );
-      const tracked = attempt
-        .catch((err: unknown) =>
-          this.notifyLocal(`Forge jobs: admission failed: ${describeError(err)}`),
-        )
-        .finally(() => {
-          if (this.modelAdmission === tracked) this.modelAdmission = undefined;
-        });
-      this.modelAdmission = tracked;
-      await Promise.race([started, tracked]);
-    }
+    await this.startModelAdmission(modelActions);
 
     if (!this.modelLane.occupied && this.modelAdmission === undefined)
       await this.delivery.processPendingSummaries();
@@ -413,6 +368,91 @@ export class JobScheduler {
     // D6: a job that woke the machine and found nothing to do may suspend
     // again, but only on a resume, only if no input and nothing is busy.
     if (isResume) await this.maybeSleepIfIdle(jobs);
+  }
+
+  /** A tick arriving long after the last one is a resume from sleep. A process's
+   *  first tick detects it from the job states instead (D7: VS Code was closed
+   *  while jobs fell due). */
+  private detectResume(
+    jobs: readonly JobFile[],
+    nowMs: number,
+    firstTick: boolean,
+    gap: number,
+  ): boolean {
+    if (!firstTick) return gap > RESUME_GAP_MS;
+    return jobs.some(
+      (jf) =>
+        jf.job.enabled &&
+        jf.state.next_due_at !== null &&
+        nowMs - jf.state.next_due_at > RESUME_GAP_MS,
+    );
+  }
+
+  /** A live marker another window owns is a run in progress; a marker this tick
+   *  cleared counts as busy too, so only the next tick may start that job. */
+  private isBusy(jobFile: JobFile | undefined, cleared: ReadonlySet<string>): boolean {
+    if (!jobFile) return false;
+    if (jobFile.state.task_run && !this.runningJobs.has(jobFile.job.id)) return true;
+    return cleared.has(jobFile.job.id);
+  }
+
+  /** A `run_now` marker (B2) runs the job even if not due or paused. It is
+   *  consumed before the run (no replay after a crash); a busy job keeps it. */
+  private keepRunRequest(
+    id: string,
+    byId: ReadonlyMap<string, JobFile>,
+    cleared: ReadonlySet<string>,
+  ): boolean {
+    if (this.runningJobs.has(id)) return true;
+    if (this.isBusy(byId.get(id), cleared)) return true;
+    return (
+      (this.modelLane.occupied || this.modelAdmission !== undefined) &&
+      isModelAction(byId.get(id)?.job)
+    );
+  }
+
+  /** The due jobs the run-now pass did not already take. A pending model action
+   *  is due whatever its schedule says, because the pass is what retries it. */
+  private dueJobs(
+    jobs: readonly JobFile[],
+    seen: Set<string>,
+    cleared: ReadonlySet<string>,
+    now: Date,
+  ): JobFile[] {
+    const due: JobFile[] = [];
+    for (const jf of jobs) {
+      const pendingTask =
+        jf.state.task_pending &&
+        (jf.job.action?.kind === 'agent_task' || jf.job.action?.kind === 'retitle');
+      if (!jf.job.enabled || seen.has(jf.job.id) || this.isBusy(jf, cleared)) continue;
+      if (!pendingTask && !isDue(jf.state, now)) continue;
+      seen.add(jf.job.id);
+      due.push(jf);
+    }
+    return due;
+  }
+
+  /** Kick model admission off-tick, so Stop can abort a slow GPU sample and a
+   *  later tick can keep checking. Resolves once admission has started, not once
+   *  it finishes. */
+  private async startModelAdmission(modelActions: PendingModelAction[]): Promise<void> {
+    if (this.modelLane.occupied || this.modelAdmission !== undefined) return;
+    let resolveStarted!: () => void;
+    const started = new Promise<void>((resolve) => (resolveStarted = resolve));
+    const attempt = this.modelLane.process(
+      modelActions,
+      () => this.disposed || this.gpuGateAbortController.signal.aborted,
+      (candidate) => this.admitModelAction(candidate, resolveStarted),
+    );
+    const tracked = attempt
+      .catch((err: unknown) =>
+        this.notifyLocal(`Forge jobs: admission failed: ${describeError(err)}`),
+      )
+      .finally(() => {
+        if (this.modelAdmission === tracked) this.modelAdmission = undefined;
+      });
+    this.modelAdmission = tracked;
+    await Promise.race([started, tracked]);
   }
 
   /** Run one job: check, act, record. Updates state and the run log. */
