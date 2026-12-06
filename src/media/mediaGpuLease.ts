@@ -4,7 +4,7 @@ import * as path from 'path';
 import { randomBytes } from 'crypto';
 import { lookupWindowsProcess } from '../backend/sdServerOwnerRecord';
 import { errorMessage } from '../util/describeError';
-import { parseJsonValue } from '../util/jsonInput';
+import { isJsonObject, parseJsonValue } from '../util/jsonInput';
 import { errorCode } from '../util/errorCode';
 
 export interface MediaGpuLeaseRecord {
@@ -320,23 +320,25 @@ async function readLease(leasePath: string): Promise<MediaGpuLeaseRecord> {
   return parsed;
 }
 
+/** A safe integer at or above `floor`; `Number.isSafeInteger` alone narrows nothing. */
+function intAtLeast(value: unknown, floor: number): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= floor;
+}
+
 /**
  * The lease shape, checked by hand rather than by a schema: it already rejects
  * a `started_at` the sweep cannot parse and a non-positive pid, which a field
  * schema would need refinements for. Reused as it stands rather than doubled.
  */
 function isLeaseRecord(value: unknown): value is MediaGpuLeaseRecord {
-  if (typeof value !== 'object' || value === null) return false;
-  const row = value as Record<string, unknown>;
+  if (!isJsonObject(value)) return false;
+  const row = value;
   return (
-    Number.isSafeInteger(row['pid']) &&
-    (row['pid'] as number) > 0 &&
-    Number.isSafeInteger(row['process_start_time']) &&
-    (row['process_start_time'] as number) > 0 &&
+    intAtLeast(row['pid'], 1) &&
+    intAtLeast(row['process_start_time'], 1) &&
     typeof row['owner'] === 'string' &&
     row['owner'].length > 0 &&
-    Number.isSafeInteger(row['gpu']) &&
-    (row['gpu'] as number) >= 0 &&
+    intAtLeast(row['gpu'], 0) &&
     typeof row['started_at'] === 'string' &&
     !Number.isNaN(Date.parse(row['started_at']))
   );

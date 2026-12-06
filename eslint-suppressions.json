@@ -339,9 +339,6 @@
     }
   },
   "src/media/mediaGpuLease.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 4
-    },
     "complexity": {
       "count": 1
     },
@@ -351,11 +348,6 @@
   },
   "src/media/remoteMediaCapabilities.ts": {
     "complexity": {
-      "count": 1
-    }
-  },
-  "src/media/remoteMediaJobTools.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 1
     }
   },

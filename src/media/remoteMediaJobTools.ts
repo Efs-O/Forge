@@ -89,11 +89,12 @@ export function rewritePathArgs(
       continue;
     }
     if (direction === 'input-list') {
-      const names = Array.isArray(value) ? value : [];
-      if (!names.every((name) => typeof name === 'string' && uploaded.has(name))) {
+      const given = Array.isArray(value) ? value : [];
+      const names = given.filter((name): name is string => typeof name === 'string');
+      if (names.length !== given.length || !names.every((name) => uploaded.has(name))) {
         return { ok: false, text: REMOTE_MEDIA_TEXT.pathRefused(arg) };
       }
-      args[arg] = names.map((name) => inputLink(request.tool, name as string));
+      args[arg] = names.map((name) => inputLink(request.tool, name));
       continue;
     }
     const name = typeof value === 'string' ? value.trim() : '';
