@@ -7,11 +7,10 @@ import { TELEGRAM_BOT_TOKEN_SECRET } from '../remote/TelegramChannel';
 import { newRelaySecret, RELAY_SLEEP_SECRET } from '../remote/RelaySleepServer';
 import { errorMessage } from '../util/describeError';
 
-export function registerRemoteCommands(
+function registerRemoteSetupCommands(
   context: vscode.ExtensionContext,
   ensureRemoteRuntime: () => Promise<RemoteRuntime>,
   getConfig: () => ForgeConfig,
-  configPath: string,
 ): void {
   context.subscriptions.push(
     vscode.commands.registerCommand('forge.remote.configure', async () => {
@@ -74,6 +73,14 @@ export function registerRemoteCommands(
         void vscode.window.showErrorMessage(`Forge remote validation failed: ${errorMessage(err)}`);
       }
     }),
+  );
+}
+
+function registerRemotePairingCommands(
+  context: vscode.ExtensionContext,
+  ensureRemoteRuntime: () => Promise<RemoteRuntime>,
+): void {
+  context.subscriptions.push(
     vscode.commands.registerCommand('forge.remote.pairTelegram', async () => {
       try {
         const runtime = await ensureRemoteRuntime();
@@ -112,6 +119,16 @@ export function registerRemoteCommands(
         );
       }
     }),
+  );
+}
+
+function registerRemoteTimeoutCommand(
+  context: vscode.ExtensionContext,
+  ensureRemoteRuntime: () => Promise<RemoteRuntime>,
+  getConfig: () => ForgeConfig,
+  configPath: string,
+): void {
+  context.subscriptions.push(
     vscode.commands.registerCommand('forge.remote.setTimeout', async (value: unknown) => {
       // Picked from the palette, this command arrives with no argument, and the
       // owner used to get nothing but an error: no way to say how many minutes
@@ -165,6 +182,17 @@ export function registerRemoteCommands(
       }
     }),
   );
+}
+
+export function registerRemoteCommands(
+  context: vscode.ExtensionContext,
+  ensureRemoteRuntime: () => Promise<RemoteRuntime>,
+  getConfig: () => ForgeConfig,
+  configPath: string,
+): void {
+  registerRemoteSetupCommands(context, ensureRemoteRuntime, getConfig);
+  registerRemotePairingCommands(context, ensureRemoteRuntime);
+  registerRemoteTimeoutCommand(context, ensureRemoteRuntime, getConfig, configPath);
 }
 
 async function enrollTotp(

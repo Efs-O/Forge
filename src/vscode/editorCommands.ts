@@ -25,7 +25,7 @@ import {
   runSelectionPrompt,
 } from './commandHelpers';
 
-export function registerEditorCommands(
+function registerSelectionCommands(
   context: vscode.ExtensionContext,
   deps: NativeCommandDeps,
 ): void {
@@ -78,6 +78,14 @@ export function registerEditorCommands(
         'Propose a minimal refactor for this code. Preserve behavior and avoid broad unrelated changes.',
       );
     }),
+  );
+}
+
+function registerContextBlockCommands(
+  context: vscode.ExtensionContext,
+  deps: NativeCommandDeps,
+): void {
+  context.subscriptions.push(
     vscode.commands.registerCommand('forge.useCurrentFile', () =>
       prefillBlocks(
         deps.sidebar,
@@ -106,6 +114,14 @@ export function registerEditorCommands(
         await pickFileBlocks(),
       ),
     ),
+  );
+}
+
+function registerDiagnosticCommands(
+  context: vscode.ExtensionContext,
+  deps: NativeCommandDeps,
+): void {
+  context.subscriptions.push(
     vscode.commands.registerCommand(
       'forge.explainDiagnostic',
       async (uri?: vscode.Uri, diagnostic?: vscode.Diagnostic) => {
@@ -156,6 +172,11 @@ export function registerEditorCommands(
         `Propose a minimal plan to fix these diagnostics. Do not edit files unless I explicitly ask you to execute the fix.\n\nDiagnostics:\n${summary}\n\n${formatContextBlocks([block])}`,
       );
     }),
+  );
+}
+
+function registerScratchCommands(context: vscode.ExtensionContext, deps: NativeCommandDeps): void {
+  context.subscriptions.push(
     vscode.commands.registerCommand('forge.draftPlanScratch', async () => {
       await draftScratch(
         deps,
@@ -169,4 +190,14 @@ export function registerEditorCommands(
       );
     }),
   );
+}
+
+export function registerEditorCommands(
+  context: vscode.ExtensionContext,
+  deps: NativeCommandDeps,
+): void {
+  registerSelectionCommands(context, deps);
+  registerContextBlockCommands(context, deps);
+  registerDiagnosticCommands(context, deps);
+  registerScratchCommands(context, deps);
 }

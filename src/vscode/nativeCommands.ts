@@ -42,7 +42,7 @@ async function reportPolicyLock(
   }
 }
 
-export function registerNativeCommands(
+function registerBackendControlCommands(
   context: vscode.ExtensionContext,
   deps: NativeCommandDeps,
 ): void {
@@ -93,6 +93,14 @@ export function registerNativeCommands(
         void vscode.window.showErrorMessage(`Forge: ${message}`);
       }
     }),
+  );
+}
+
+function registerConfigAndPolicyCommands(
+  context: vscode.ExtensionContext,
+  deps: NativeCommandDeps,
+): void {
+  context.subscriptions.push(
     vscode.commands.registerCommand('forge.openConfig', async () => {
       const doc = await vscode.workspace.openTextDocument(vscode.Uri.file(deps.getConfigPath()));
       await vscode.window.showTextDocument(doc, { preview: false });
@@ -137,71 +145,78 @@ export function registerNativeCommands(
         void vscode.window.showErrorMessage(errorMessage(err));
       }
     }),
-    vscode.commands.registerCommand('forge.pickModel', async () => {
-      const config = deps.getConfig();
-      const pick = await vscode.window.showQuickPick(
-        config.models.map((model) => ({
-          label: model.name,
-          // Group-resolved: `provider` is routinely inherited from a `group`,
-          // and the raw entry carries none — every such model was labelled
-          // "llama.cpp" here and routed as one below.
-          description: mergeGroupsIntoModel(config, model).provider ?? 'llama.cpp',
-          modelName: model.name,
-        })),
-        { placeHolder: 'Pick the Forge model to use' },
+  );
+}
+
+async function runPickModelCommand(deps: NativeCommandDeps): Promise<void> {
+  const config = deps.getConfig();
+  const pick = await vscode.window.showQuickPick(
+    config.models.map((model) => ({
+      label: model.name,
+      // Group-resolved: `provider` is routinely inherited from a `group`,
+      // and the raw entry carries none — every such model was labelled
+      // "llama.cpp" here and routed as one below.
+      description: mergeGroupsIntoModel(config, model).provider ?? 'llama.cpp',
+      modelName: model.name,
+    })),
+    { placeHolder: 'Pick the Forge model to use' },
+  );
+  if (!pick) return;
+  // F6: when request-time profiles exist, offer them as a second step. The
+  // chosen base@profile becomes active_model; loading still keys on the base.
+  const profileNames = availableProfilesFor(config, pick.modelName);
+  let selectedId = pick.modelName;
+  if (profileNames.length > 0) {
+    // Every choice is a profile: a model that has profiles is always run
+    // through one, so the second quick pick lists only the real profiles
+    // and the chosen one always becomes `<model>@<profile>` (matching the
+    // Telegram picker). Cancelling the pick still aborts.
+    const profilePick = await vscode.window.showQuickPick(
+      profileNames.map((p) => ({ label: p, profile: p })),
+      { placeHolder: `Pick a profile for ${pick.modelName}` },
+    );
+    if (!profilePick) return;
+    selectedId = `${pick.modelName}@${profilePick.profile}`;
+  }
+  const rawSelected = config.models.find((m) => m.name === pick.modelName);
+  const selectedModel = rawSelected ? mergeGroupsIntoModel(config, rawSelected) : undefined;
+  deps.statusBar.setStarting(selectedId);
+  try {
+    // Route native picking through the same conversation-aware transition
+    // as the sidebar picker, so the outgoing local backend is released
+    // before this command acquires a replacement.
+    await deps.sidebar.switchModel(selectedId);
+    if (selectedModel?.provider === 'cli') {
+      deps.statusBar.setReady(selectedId);
+      void vscode.window.showInformationMessage(
+        `Forge: switched to ${selectedId} (external CLI agent)`,
       );
-      if (!pick) return;
-      // F6: when request-time profiles exist, offer them as a second step. The
-      // chosen base@profile becomes active_model; loading still keys on the base.
-      const profileNames = availableProfilesFor(config, pick.modelName);
-      let selectedId = pick.modelName;
-      if (profileNames.length > 0) {
-        // Every choice is a profile: a model that has profiles is always run
-        // through one, so the second quick pick lists only the real profiles
-        // and the chosen one always becomes `<model>@<profile>` (matching the
-        // Telegram picker). Cancelling the pick still aborts.
-        const profilePick = await vscode.window.showQuickPick(
-          profileNames.map((p) => ({ label: p, profile: p })),
-          { placeHolder: `Pick a profile for ${pick.modelName}` },
-        );
-        if (!profilePick) return;
-        selectedId = `${pick.modelName}@${profilePick.profile}`;
-      }
-      const rawSelected = config.models.find((m) => m.name === pick.modelName);
-      const selectedModel = rawSelected ? mergeGroupsIntoModel(config, rawSelected) : undefined;
-      deps.statusBar.setStarting(selectedId);
-      try {
-        // Route native picking through the same conversation-aware transition
-        // as the sidebar picker, so the outgoing local backend is released
-        // before this command acquires a replacement.
-        await deps.sidebar.switchModel(selectedId);
-        if (selectedModel?.provider === 'cli') {
-          deps.statusBar.setReady(selectedId);
-          void vscode.window.showInformationMessage(
-            `Forge: switched to ${selectedId} (external CLI agent)`,
-          );
-          return;
-        }
-        if (
-          selectedModel?.provider === 'openrouter' ||
-          selectedModel?.provider === 'openai' ||
-          selectedModel?.provider === 'openai-compatible'
-        ) {
-          deps.statusBar.setReady(selectedId);
-          void vscode.window.showInformationMessage(
-            `Forge: switched to ${selectedId} (${selectedModel.provider})`,
-          );
-          return;
-        }
-        await deps.backend.acquire(selectedId);
-        deps.statusBar.setReady(selectedId);
-        void vscode.window.showInformationMessage(`Forge: switched to ${selectedId}`);
-      } catch (err) {
-        const message = errorMessage(err);
-        deps.statusBar.setError(message);
-        void vscode.window.showErrorMessage(`Forge: ${message}`);
-      }
-    }),
+      return;
+    }
+    if (
+      selectedModel?.provider === 'openrouter' ||
+      selectedModel?.provider === 'openai' ||
+      selectedModel?.provider === 'openai-compatible'
+    ) {
+      deps.statusBar.setReady(selectedId);
+      void vscode.window.showInformationMessage(
+        `Forge: switched to ${selectedId} (${selectedModel.provider})`,
+      );
+      return;
+    }
+    await deps.backend.acquire(selectedId);
+    deps.statusBar.setReady(selectedId);
+    void vscode.window.showInformationMessage(`Forge: switched to ${selectedId}`);
+  } catch (err) {
+    const message = errorMessage(err);
+    deps.statusBar.setError(message);
+    void vscode.window.showErrorMessage(`Forge: ${message}`);
+  }
+}
+
+function registerModelCommands(context: vscode.ExtensionContext, deps: NativeCommandDeps): void {
+  context.subscriptions.push(
+    vscode.commands.registerCommand('forge.pickModel', () => runPickModelCommand(deps)),
     vscode.commands.registerCommand('forge.pickGgufModelFile', async () => {
       const picks = await vscode.window.showOpenDialog({
         canSelectFiles: true,
@@ -228,6 +243,14 @@ export function registerNativeCommands(
         void vscode.window.showErrorMessage(`Forge: ${errorMessage(err)}`);
       }
     }),
+  );
+}
+
+function registerConfigMigrationCommands(
+  context: vscode.ExtensionContext,
+  deps: NativeCommandDeps,
+): void {
+  context.subscriptions.push(
     vscode.commands.registerCommand('forge.compactConfig', () => {
       const configPath = deps.getConfigPath();
       try {
@@ -281,6 +304,14 @@ export function registerNativeCommands(
         void vscode.window.showErrorMessage(`Forge: policy split failed — ${errorMessage(err)}`);
       }
     }),
+  );
+}
+
+function registerChatAndUnloadCommands(
+  context: vscode.ExtensionContext,
+  deps: NativeCommandDeps,
+): void {
+  context.subscriptions.push(
     vscode.commands.registerCommand('forge.clearChat', () => {
       deps.sidebar.clearChat();
       void vscode.window.showInformationMessage('Forge: active chat cleared');
@@ -309,6 +340,17 @@ export function registerNativeCommands(
       }
     }),
   );
+}
+
+export function registerNativeCommands(
+  context: vscode.ExtensionContext,
+  deps: NativeCommandDeps,
+): void {
+  registerBackendControlCommands(context, deps);
+  registerConfigAndPolicyCommands(context, deps);
+  registerModelCommands(context, deps);
+  registerConfigMigrationCommands(context, deps);
+  registerChatAndUnloadCommands(context, deps);
   registerEditorCommands(context, deps);
   registerAgentBusCommands(context);
 }
