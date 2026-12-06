@@ -179,6 +179,7 @@ export function buildRemoteControllerOptions(
   const remote = config.remote;
   if (!remote) throw new Error('Forge remote configuration is unavailable.');
   const aliases = workspaceAliases(config, deps.workspaceRoot);
+  const preflightWorkspace = deps.workspacePreflight;
   const approvalContext = approvalEnvFor({
     getConfig: () => config,
     ...(deps.workspaceRoot ? { workspaceRoot: deps.workspaceRoot } : {}),
@@ -238,10 +239,10 @@ export function buildRemoteControllerOptions(
     // stable and the builder binds the current config at build time.
     switchWorkspace: (alias, channel, chatId, mode) =>
       deps.switchWorkspace(config, alias, channel, chatId, mode),
-    ...(deps.workspacePreflight
+    ...(preflightWorkspace
       ? {
           workspacePreflight: (alias: string, channel: string) =>
-            deps.workspacePreflight!(config, alias, channel),
+            preflightWorkspace(config, alias, channel),
         }
       : {}),
     ...(deps.windowSurface ? { windowSurface: deps.windowSurface } : {}),

@@ -32,17 +32,22 @@ export function buildVoiceBridge(
 ): VoiceBridgeBundle | undefined {
   const voice = config.voice;
   if (voice?.enabled !== true || !voice.whisper_model) return undefined;
-  const serverEnabled = voice.server?.enabled === true;
-  if (serverEnabled ? !voice.server?.binary : !voice.whisper_binary) return undefined;
+  const serverConfig = voice.server?.enabled === true ? voice.server : undefined;
+  // The one binary whichever path runs needs: the server's when the server is
+  // enabled, otherwise the runner's. The guard is the same one this function
+  // always had — a path without its binary builds no bridge at all — and it is
+  // what lets both branches below read the value without an assertion.
+  const whisperBinary = serverConfig ? serverConfig.binary : voice.whisper_binary;
+  if (!whisperBinary) return undefined;
   const drafts = new PendingVoiceDraft();
   const compute = whisperCompute(voice.compute);
-  const server = serverEnabled
+  const server = serverConfig
     ? new WhisperServerProcess({
-        binary: voice.server!.binary!,
+        binary: whisperBinary,
         model: voice.whisper_model,
-        port: voice.server!.port,
-        idleTimeoutMs: voice.server!.idle_timeout_ms,
-        confirmOnStart: voice.server!.confirm_on_start,
+        port: serverConfig.port,
+        idleTimeoutMs: serverConfig.idle_timeout_ms,
+        confirmOnStart: serverConfig.confirm_on_start,
         confirmStart: lifecycle.confirmServerStart,
         ...compute,
       })
@@ -54,7 +59,7 @@ export function buildVoiceBridge(
         useGpu: compute.useGpu,
       })
     : new WhisperCppRunner({
-        binary: voice.whisper_binary!,
+        binary: whisperBinary,
         model: voice.whisper_model,
         ...compute,
       });

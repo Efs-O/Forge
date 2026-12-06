@@ -199,7 +199,7 @@ describe('Telegram inbound mapping — unsupported media', () => {
     const parsed = TelegramUpdateSchema.parse(
       message({ photo: [{ file_id: 'p1', file_size: 1 }], media_group_id: 'g1' }),
     );
-    expect(albumPhotoFromUpdate(parsed)).toMatchObject({ providerFileId: 'p1' });
+    expect(albumPhotoFromUpdate(parsed)?.photo.providerFileId).toBe('p1');
   });
 });
 

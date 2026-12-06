@@ -28,16 +28,17 @@ export class RelaySleepServer implements vscode.Disposable {
 
   async start(options: RelaySleepServerOptions): Promise<void> {
     if (this.server) return;
-    this.server = createServer((request, response) =>
+    const server = createServer((request, response) =>
       logDetachedRejection(
         this.handle(request, response, options),
         'remote: serve a relay sleep request',
       ),
     );
+    this.server = server;
     await new Promise<void>((resolve, reject) => {
-      this.server!.once('error', reject);
-      this.server!.listen(options.port, options.host, () => {
-        this.server!.off('error', reject);
+      server.once('error', reject);
+      server.listen(options.port, options.host, () => {
+        server.off('error', reject);
         resolve();
       });
     });

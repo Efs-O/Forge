@@ -301,8 +301,9 @@ export class RemoteLiveBubble {
     return [
       ...new Set(
         [...this.retiring, this.current]
-          .filter((bubble) => !bubble.gone && !bubble.text.trim() && bubble.id !== undefined)
-          .map((bubble) => bubble.id!),
+          .filter((bubble) => !bubble.gone && !bubble.text.trim())
+          .map((bubble) => bubble.id)
+          .filter((id): id is string => id !== undefined),
       ),
     ];
   }

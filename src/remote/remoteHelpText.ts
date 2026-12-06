@@ -187,23 +187,25 @@ export const HELP_TEXT = `Forge commands:\n\n${REMOTE_HELP_SECTIONS.map(
     `${section.title}: ${section.commands.map((command) => command.usage).join(' · ')}${section.notes.length ? `\n\n${section.notes.map((note) => `• ${note}`).join('\n\n')}` : ''}`,
 ).join('\n\n')}`;
 
+/** The summary of one command from the first help section, which is where the
+ *  quick menu takes its three commands. A help table that no longer carries one
+ *  of them is a mistake in the table above, and says so instead of reading
+ *  `.summary` off undefined. */
+function summaryOfQuickCommand(matches: (command: RemoteHelpCommand) => boolean): string {
+  const command = REMOTE_HELP_SECTIONS[0].commands.find(matches);
+  if (!command) {
+    throw new Error('Forge remote help menu names a command the help table does not have.');
+  }
+  return command.summary;
+}
+
 /** Telegram's compact top-level menu. */
 export function renderRemoteHelpMenu(): { html: string; buttons: RemoteContactButton[][] } {
   const quick = [
-    [
-      '/status',
-      REMOTE_HELP_SECTIONS[0].commands.find((command) => command.usage === '/status')!.summary,
-    ],
-    [
-      '/chats',
-      REMOTE_HELP_SECTIONS[0].commands.find((command) => command.usage.startsWith('/chats'))!
-        .summary,
-    ],
+    ['/status', summaryOfQuickCommand((command) => command.usage === '/status')],
+    ['/chats', summaryOfQuickCommand((command) => command.usage.startsWith('/chats'))],
     ['/model', REMOTE_HELP_SECTIONS[3].commands[0].summary],
-    [
-      '/stop',
-      REMOTE_HELP_SECTIONS[0].commands.find((command) => command.usage === '/stop')!.summary,
-    ],
+    ['/stop', summaryOfQuickCommand((command) => command.usage === '/stop')],
   ];
   const html = [
     '<b>Forge commands</b>',

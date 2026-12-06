@@ -6,8 +6,12 @@ const TELEGRAM_TEXT_LIMIT = 4096;
  * `reserve` holds back room for text the caller will still add to the first
  * part — the bubble gap — so a message that fills the limit does not grow a
  * two-character tail message once that text is prefixed.
+ *
+ * The result always holds at least one part (empty text yields `['']`), which is
+ * why the return type says so: a caller that takes the first part to mean "the
+ * head of the message" should not have to assert it.
  */
-export function splitTelegramText(text: string, reserve = 0): string[] {
+export function splitTelegramText(text: string, reserve = 0): [string, ...string[]] {
   if (!text) return [''];
   const limit = Math.max(1, TELEGRAM_TEXT_LIMIT - reserve);
   const chunks: string[] = [];
@@ -23,7 +27,8 @@ export function splitTelegramText(text: string, reserve = 0): string[] {
     characters += 1;
   }
   if (chunk) chunks.push(chunk);
-  return chunks;
+  const [first, ...rest] = chunks;
+  return first === undefined ? [''] : [first, ...rest];
 }
 
 const FENCE_RE = /^\s*```/;

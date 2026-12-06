@@ -150,10 +150,12 @@ export class RemoteOutboxDelivery {
       offset = end;
       return { text: part, messageId: target.id };
     });
-    const last = parts.at(-1)!;
+    // `targets` is non-empty above and the map keeps one part per target, so
+    // this index exists.
+    const last = parts[parts.length - 1];
     const lastText = last.text + chars.slice(offset).join('');
     const [head, ...tail] = splitTelegramText(speedLine ? `${lastText}\n\n${speedLine}` : lastText);
-    last.text = head!;
+    last.text = head;
     for (const part of tail) parts.push({ text: part });
     return parts.every((part) => part.text.trim()) ? parts : undefined;
   }

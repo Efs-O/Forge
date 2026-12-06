@@ -1,5 +1,6 @@
 import type { RemoteInboundDisposition, RemoteInboundEvent } from './types';
 import { z } from 'zod';
+import type { TelegramAlbumPhoto as TelegramAlbumPhotoFromMapping } from './TelegramInboundMapping';
 import {
   albumPhotoFromUpdate,
   telegramChatType,
@@ -10,11 +11,7 @@ import {
 export const MAX_TELEGRAM_IMAGES_PER_MESSAGE = 10;
 export const MAX_TELEGRAM_UPDATE_RETRIES = 3;
 
-interface TelegramAlbumPhoto {
-  name: string;
-  mediaType: string;
-  providerFileId: string;
-}
+type TelegramAlbumPhoto = TelegramAlbumPhotoFromMapping;
 
 interface TelegramAlbumInput {
   updateId: number;
@@ -30,9 +27,14 @@ interface TelegramAlbumInput {
 
 type TelegramTextEvent = Extract<RemoteInboundEvent, { kind: 'text' }>;
 
+/** The buffered album's event always carries the photos buffered so far: the
+ *  buffer creates it with one and only ever appends to it, so the two reads of
+ *  `attachments` below need no assertion. */
 interface PendingTelegramAlbum {
   mediaGroupId: string;
-  event: TelegramTextEvent;
+  event: TelegramTextEvent & {
+    attachments: NonNullable<TelegramTextEvent['attachments']>;
+  };
   lastUpdateId: number;
   overflow: boolean;
 }
@@ -72,11 +74,11 @@ class TelegramAlbumBuffer {
     }
 
     current.lastUpdateId = input.updateId;
-    if (current.event.attachments!.length >= MAX_TELEGRAM_IMAGES_PER_MESSAGE) {
+    if (current.event.attachments.length >= MAX_TELEGRAM_IMAGES_PER_MESSAGE) {
       current.overflow = true;
       return;
     }
-    current.event.attachments!.push(input.photo);
+    current.event.attachments.push(input.photo);
   }
 
   take(): PendingTelegramAlbum | undefined {
@@ -164,10 +166,10 @@ export class TelegramAlbumCoordinator {
     update: z.infer<typeof TelegramUpdateSchema>,
     signal: AbortSignal,
   ): Promise<boolean> {
-    const photo = albumPhotoFromUpdate(update);
-    if (!photo) return false;
-    const message = update.message!;
-    const groupId = message.media_group_id!;
+    const albumPhoto = albumPhotoFromUpdate(update);
+    if (!albumPhoto) return false;
+    const { photo, message } = albumPhoto;
+    const groupId = message.media_group_id;
     if (this.mediaGroupId !== undefined && this.mediaGroupId !== groupId) {
       await this.flush(signal);
     }
@@ -178,7 +180,7 @@ export class TelegramAlbumCoordinator {
       firstText: message.text ?? message.caption ?? '',
       firstMessageId: message.message_id,
       chatId: String(message.chat.id),
-      senderId: String(message.from!.id),
+      senderId: String(message.from.id),
       chatType: telegramChatType(message.chat.type),
       receivedAt: message.date * 1000,
     });

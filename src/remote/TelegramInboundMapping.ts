@@ -248,14 +248,38 @@ export function telegramChatType(value: string): RemoteInboundEvent['chatType'] 
 /** Return album photos for batching; single photos pass through unchanged.
  * Decline groups carrying unsupported media, including Telegram live photos.
  */
+type TelegramUpdateMessage = NonNullable<z.infer<typeof TelegramUpdateSchema>['message']>;
+
+/** The album photo an update carries, with the message it came in. */
+export interface TelegramAlbumPhoto {
+  name: string;
+  mediaType: string;
+  providerFileId: string;
+}
+
+/** A message that carries an album photo. `from` and `media_group_id` are the
+ *  fields `albumPhotoFromUpdate` checks before it returns anything, so a caller
+ *  handed one of these can read them without asserting. */
+export type TelegramAlbumMessage = TelegramUpdateMessage & {
+  from: NonNullable<TelegramUpdateMessage['from']>;
+  media_group_id: string;
+};
+
 export function albumPhotoFromUpdate(
   update: z.infer<typeof TelegramUpdateSchema>,
-): { name: string; mediaType: string; providerFileId: string } | undefined {
+): { photo: TelegramAlbumPhoto; message: TelegramAlbumMessage } | undefined {
   const message = update.message;
+  const from = message?.from;
+  const mediaGroupId = message?.media_group_id;
   const photo = message?.photo?.at(-1);
-  if (!message?.from || !photo || !message.media_group_id) return undefined;
+  if (!message || !from || !mediaGroupId || !photo) return undefined;
   if (unsupportedUserMedia(message)) return undefined;
-  return { name: 'telegram-photo.jpg', mediaType: 'image/jpeg', providerFileId: photo.file_id };
+  return {
+    photo: { name: 'telegram-photo.jpg', mediaType: 'image/jpeg', providerFileId: photo.file_id },
+    // The two fields the guard above proved, spelled out so the message handed
+    // back carries them in its type.
+    message: { ...message, from, media_group_id: mediaGroupId },
+  };
 }
 
 /**

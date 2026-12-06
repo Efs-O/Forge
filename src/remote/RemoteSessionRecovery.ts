@@ -5,11 +5,17 @@ import { agentDisplayName } from '../agentMesh/links/chatAgentLinks';
 import { getLogger } from '../util/logger';
 import type { RemoteOutboxDelivery } from './RemoteOutboxDelivery';
 import type { RemoteRequestStore } from './RemoteRequestStore';
-import type { RemoteInboundEvent } from './types';
+import type { RemoteInboundEvent, RemoteRequestRecord } from './types';
 import { errorCode } from '../util/errorCode';
 
 const REPLY_DEADLINE_MS = 20 * 60_000;
 const ANSWER_RETENTION_MS = 24 * 60 * 60_000;
+
+/** A pending agent ask. Its `sessionTarget` names the agent in the recovery
+ *  notice below, so this loop only ever takes records that have one. */
+type AgentAskRequest = RemoteRequestRecord & {
+  sessionTarget: NonNullable<RemoteRequestRecord['sessionTarget']>;
+};
 
 /** Reconcile a dead window's unknown session request without resending its prompt. */
 export function startRemoteSessionRecovery(
@@ -32,7 +38,10 @@ export function startRemoteSessionRecovery(
       }
       const requests = store.contactRead((state) =>
         state.requests.filter(
-          (item) => item.channel === channel && item.sessionTarget && item.state === 'unknown',
+          (item): item is AgentAskRequest =>
+            item.channel === channel &&
+            item.sessionTarget !== undefined &&
+            item.state === 'unknown',
         ),
       );
       for (const request of requests) {
@@ -53,7 +62,7 @@ export function startRemoteSessionRecovery(
         }
         if (!answer && Date.now() - request.updatedAt < REPLY_DEADLINE_MS) continue;
         if (signal.aborted || store.getRequest(request.id)?.state !== 'unknown') continue;
-        const name = agentDisplayName(request.sessionTarget!);
+        const name = agentDisplayName(request.sessionTarget);
         await store.finish(
           request.id,
           answer ? 'completed' : 'failed',

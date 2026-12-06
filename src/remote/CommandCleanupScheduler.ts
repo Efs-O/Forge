@@ -79,8 +79,9 @@ export class CommandCleanupScheduler {
           };
         }
         if (property === 'sendHtml' && target.sendHtml) {
+          const sendHtml = target.sendHtml;
           return async (chatId: string, html: string, options?: { signal?: AbortSignal }) => {
-            const ids = await target.sendHtml!(chatId, html, options);
+            const ids = await sendHtml.call(target, chatId, html, options);
             armReplies(chatId, ids);
             return ids;
           };
@@ -138,11 +139,13 @@ export class CommandCleanupScheduler {
     const timer = setTimeout(() => {
       this.pending.delete(timer);
       if (this.deps.signal.aborted) return;
+      const deleteMessage = this.deps.channel.deleteMessage;
+      if (!deleteMessage) return;
       logDetachedRejection(
         (async () => {
           let message: string;
           try {
-            await this.deps.channel.deleteMessage!(chatId, messageId, {
+            await deleteMessage.call(this.deps.channel, chatId, messageId, {
               signal: this.deps.signal,
             });
             return;

@@ -284,12 +284,13 @@ export class RemoteRuntime {
   /** Persist the voice output toggle, reload config, and serialize its in-place update with lifecycle changes. */
   async setVoiceOutput(on: boolean): Promise<void> {
     if (!this.options.configPath) throw new Error('config path is not available');
+    const configPath = this.options.configPath;
     const ask = ++this.configAsks;
     return this.enqueue(() => {
-      updateForgeKeyFile(this.options.configPath!, 'voice', (doc) =>
+      updateForgeKeyFile(configPath, 'voice', (doc) =>
         setNestedField(doc, ['voice', 'output', 'enabled'], on),
       );
-      const config = loadConfig(path.dirname(this.options.configPath!));
+      const config = loadConfig(path.dirname(configPath));
       this.appliedConfig = config;
       return this.replaceWithRetry(config, ask);
     });
