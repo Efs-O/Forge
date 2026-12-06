@@ -208,8 +208,9 @@ export function firstImageBase64(images: unknown): string | undefined {
   const first = images[0];
   if (typeof first === 'string') return first || undefined;
   if (first && typeof first === 'object') {
-    const record = first as Record<string, unknown>;
-    const value = record['b64_json'] ?? record['base64'];
+    const b64 = 'b64_json' in first ? first.b64_json : undefined;
+    const base64 = 'base64' in first ? first.base64 : undefined;
+    const value = b64 ?? base64;
     return typeof value === 'string' && value ? value : undefined;
   }
   return undefined;

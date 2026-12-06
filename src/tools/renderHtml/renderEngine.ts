@@ -30,19 +30,32 @@ async function measureContentHeight(page: {
     // Playwright serializes this callback and runs it in the page, where
     // globalThis IS the window — so reach the document through globalThis with
     // a local shape instead of pulling the DOM lib into the extension build.
-    const doc = (
-      globalThis as unknown as {
-        document?: {
-          documentElement?: { scrollHeight?: number; offsetHeight?: number };
-          body?: { scrollHeight?: number };
-        };
-      }
-    ).document;
-    return Math.max(
-      doc?.documentElement?.scrollHeight ?? 0,
-      doc?.body?.scrollHeight ?? 0,
-      doc?.documentElement?.offsetHeight ?? 0,
-    );
+    const root: unknown = globalThis;
+    const doc =
+      typeof root === 'object' &&
+      root !== null &&
+      'document' in root &&
+      typeof root.document === 'object' &&
+      root.document !== null
+        ? root.document
+        : undefined;
+    const readScrollHeight = (el: unknown): number =>
+      typeof el === 'object' &&
+      el !== null &&
+      'scrollHeight' in el &&
+      typeof el.scrollHeight === 'number'
+        ? el.scrollHeight
+        : 0;
+    const readOffsetHeight = (el: unknown): number =>
+      typeof el === 'object' &&
+      el !== null &&
+      'offsetHeight' in el &&
+      typeof el.offsetHeight === 'number'
+        ? el.offsetHeight
+        : 0;
+    const docEl = doc && 'documentElement' in doc ? doc.documentElement : undefined;
+    const bodyEl = doc && 'body' in doc ? doc.body : undefined;
+    return Math.max(readScrollHeight(docEl), readScrollHeight(bodyEl), readOffsetHeight(docEl));
   });
 }
 

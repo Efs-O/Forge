@@ -27,13 +27,15 @@ export interface SdSizeShape {
   height: number;
 }
 
+function isSdcppSizeName(name: string): name is SdcppSizeName {
+  return name === 'square' || name === 'portrait' || name === 'landscape';
+}
+
 export function sdcppSizeFor(name: unknown, config: SdcppImageBackendConfig): SdSizeShape {
   if (typeof name !== 'string' || !name) {
     return { width: config.defaults.width, height: config.defaults.height };
   }
-  const chosen =
-    config.sizes?.[name as SdcppSizeName] ??
-    (SDCPP_SIZES as Record<string, SdSizeShape | undefined>)[name];
+  const chosen = isSdcppSizeName(name) ? (config.sizes?.[name] ?? SDCPP_SIZES[name]) : undefined;
   if (!chosen) {
     throw new Error(
       `generate_image: size "${name}" is not one of ${SDCPP_SIZE_NAMES.join(', ')}. ` +

@@ -1597,20 +1597,7 @@
       "count": 1
     }
   },
-  "src/tools/imageGeneration/generateImageToolFormat.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    }
-  },
-  "src/tools/imageGeneration/sdcppImageBackend.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    }
-  },
   "src/tools/imageGeneration/sdcppJobPoll.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    },
     "max-lines-per-function": {
       "count": 1
     }
@@ -1629,9 +1616,6 @@
     }
   },
   "src/tools/imageSearch/imageSearchTool.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 3
-    },
     "complexity": {
       "count": 1
     }
@@ -1787,25 +1771,12 @@
       "count": 1
     }
   },
-  "src/tools/renderHtml/previewMode.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    }
-  },
   "src/tools/renderHtml/previewRenderer.ts": {
     "max-lines-per-function": {
       "count": 2
     }
   },
-  "src/tools/renderHtml/renderEngine.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    }
-  },
   "src/tools/renderHtml/shaderCheck.ts": {
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 1
-    },
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 1
     },

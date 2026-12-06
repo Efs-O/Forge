@@ -137,7 +137,11 @@ export function describeWithBackends(
       return `${backend.name} (${backendCostTag(backend)}${sizeDescription})`;
     })
     .join('; ');
-  const properties = base.function.parameters['properties'] as Record<string, unknown>;
+  const rawProperties = base.function.parameters['properties'];
+  const properties =
+    rawProperties !== null && typeof rawProperties === 'object' && !Array.isArray(rawProperties)
+      ? rawProperties
+      : {};
   return {
     ...base,
     function: {

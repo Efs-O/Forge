@@ -184,9 +184,8 @@ function readKeys(value: unknown): Array<{ key: string; holdMs: number }> {
     if (entry === null || typeof entry !== 'object' || Array.isArray(entry)) {
       throw new Error(`render_html_to_image: keys[${index}] must contain key and hold_ms.`);
     }
-    const item = entry as Record<string, unknown>;
-    const key = item['key'];
-    const holdMs = item['hold_ms'];
+    const key = 'key' in entry ? entry.key : undefined;
+    const holdMs = 'hold_ms' in entry ? entry.hold_ms : undefined;
     if (typeof key !== 'string' || !(PREVIEW_KEY_NAMES as readonly string[]).includes(key)) {
       throw new Error(
         `render_html_to_image: keys[${index}].key must be A–Z, a–z, 0–9, KeyA–KeyZ, Digit0–Digit9, ` +

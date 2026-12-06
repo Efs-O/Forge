@@ -301,8 +301,10 @@ function parseEnum<T extends string>(
   name: string,
 ): T {
   if (value === undefined) return fallback;
-  if (typeof value === 'string' && (allowed as readonly string[]).includes(value))
-    return value as T;
+  if (typeof value === 'string') {
+    const match = allowed.find((entry) => entry === value);
+    if (match !== undefined) return match;
+  }
   throw new Error(`image_search: ${name} must be one of ${allowed.join(', ')}.`);
 }
 
@@ -324,10 +326,10 @@ export function pickSource(
     }
     return { kind: 'url', ref: url.trim(), name: url.trim() };
   }
-  if (index !== undefined && (!Number.isInteger(index) || (index as number) < 1)) {
+  if (index !== undefined && (typeof index !== 'number' || !Number.isInteger(index) || index < 1)) {
     throw new Error('image_search: attachment_index must be a whole number, 1 or more.');
   }
-  const wanted = (index as number | undefined) ?? 1;
+  const wanted = index ?? 1;
   const images = attachedImagesNewestFirst(messages);
   if (!images.length) {
     throw new Error(

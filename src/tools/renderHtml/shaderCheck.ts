@@ -73,7 +73,13 @@ async function compile(
       abortSignal,
     );
     indexes.forEach((index, resultIndex) => {
-      results[index] = compiled[resultIndex]!;
+      const compiledItem = compiled[resultIndex];
+      if (!compiledItem) {
+        throw new Error(
+          `shaderCheck: missing compiled result for ${language} shader at index ${index}.`,
+        );
+      }
+      results[index] = compiledItem;
     });
   }
   return results;
@@ -125,6 +131,7 @@ async function compileBatch(
               };
               destroy: () => void;
             };
+            // Proof: Playwright page.evaluate runs in Chromium where globalThis is Window (Node tsconfig omits DOM lib).
             const pageGlobals = globalThis as unknown as {
               navigator?: {
                 gpu?: {
