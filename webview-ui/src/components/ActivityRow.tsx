@@ -136,109 +136,112 @@ function DiffLink({
   );
 }
 
-function ActivityRowView({ step }: ActivityRowProps): React.ReactElement | null {
-  const [manualOpen, setManualOpen] = useDisclosure('step', stepMessages(step)[0].id);
-  const open = manualOpen ?? false;
-  const [commandVisible, setCommandVisible] = useState(false);
-  const [diffRevision, setDiffRevision] = useState(0);
-  const targetRef = useRef<HTMLSpanElement>(null);
-  const final = finalAttempt(step);
-  const primary = final[0];
-  const { name } = primary ? toolNameAndDetail(primary) : { name: '' };
-  const target = primary ? callTarget(primary) : '';
-  const displayedTarget = target ? displayDetail(target) : '';
-  const command = primary?.toolDetail ?? target;
-  const state = status(step);
-  const failedEarlier = retryCount(step);
-  // A step that ended red shows ✕ only; the amber chip means "recovered".
-  const retries = state.className === 'is-error' ? 0 : failedEarlier;
-  const repeated = failedEarlier === 0 && step.attempts.length > 1;
-  const parallelCount = Math.max(...step.attempts.map((attempt) => attempt.tools.length));
-  const edits = editSummary(step);
-  const elapsed = formatDuration(primary?.toolMs);
-  const tag =
-    step.diffs.length === 0 ? '' : step.diffs.some((diff) => diff.diffIsNew) ? 'NEW' : 'MODIFIED';
-  const rowTitle = [tag, elapsed].filter(Boolean).join(' · ');
-  // A parallel batch shows each failure on its own summary line, so the row's
-  // own error line covers the single-call case only.
-  const failedMessage = final.length === 1 && primary?.toolIsError ? primary : undefined;
-  const errorLine = failedMessage ? firstErrorLine(failedMessage) : '';
-  const hasCounts = edits.measured && (edits.added > 0 || edits.removed > 0);
-  const diffLabel = hasCounts ? (
-    <>
-      {edits.added > 0 && <span className="diff-stat diff-stat-added">+{edits.added}</span>}
-      {edits.removed > 0 && <span className="diff-stat diff-stat-removed">−{edits.removed}</span>}
-    </>
-  ) : (
-    'diff'
-  );
-
-  useEffect(() => {
-    if (!open) {
-      setCommandVisible(false);
-      return;
-    }
-    const targetElement = targetRef.current;
-    setCommandVisible(
-      Boolean(command && targetElement && targetElement.scrollWidth > targetElement.clientWidth),
-    );
-  }, [command, open]);
-
-  if (!primary) return null;
-
-  const toggle = (): void => setManualOpen(!open);
+function ActivityRowHeader({
+  step,
+  open,
+  onToggle,
+  onOpenRow,
+  rowTitle,
+  state,
+  primary,
+  name,
+  parallelCount,
+  targetRef,
+  target,
+  displayedTarget,
+  tag,
+  diffLabel,
+  onDiffChoiceChanged,
+  repeated,
+  retries,
+  elapsed,
+}: {
+  step: ActivityStep;
+  open: boolean;
+  onToggle: () => void;
+  onOpenRow: () => void;
+  rowTitle: string;
+  state: ReturnType<typeof status>;
+  primary: AppMessage;
+  name: string;
+  parallelCount: number;
+  targetRef: React.RefObject<HTMLSpanElement | null>;
+  target: string;
+  displayedTarget: string;
+  tag: string;
+  diffLabel: React.ReactNode;
+  onDiffChoiceChanged: () => void;
+  repeated: boolean;
+  retries: number;
+  elapsed: string | undefined;
+}): React.ReactElement {
   const onHeaderKeyDown = (event: React.KeyboardEvent<HTMLDivElement>): void => {
     if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault();
-      toggle();
+      onToggle();
     }
   };
 
   return (
-    <div className={`activity-row${state.className === 'is-error' ? ' is-error' : ''}`}>
-      <div
-        className="activity-row-header"
-        role="button"
-        tabIndex={0}
-        aria-expanded={open}
-        title={rowTitle || undefined}
-        onClick={toggle}
-        onKeyDown={onHeaderKeyDown}
-      >
-        <span className="activity-row-chevron" aria-hidden="true">
-          {open ? '▾' : '▸'}
+    <div
+      className="activity-row-header"
+      role="button"
+      tabIndex={0}
+      aria-expanded={open}
+      title={rowTitle || undefined}
+      onClick={onToggle}
+      onKeyDown={onHeaderKeyDown}
+    >
+      <span className="activity-row-chevron" aria-hidden="true">
+        {open ? '▾' : '▸'}
+      </span>
+      <span className={`tool-row-status ${state.className}`} title={state.label}>
+        {state.glyph}
+      </span>
+      <span className="activity-row-name">{primary.toolName ?? name}</span>
+      {parallelCount > 1 && (
+        <span className="activity-row-parallel">+{parallelCount - 1} parallel</span>
+      )}
+      {displayedTarget && (
+        <span ref={targetRef} className="activity-row-detail" title={target}>
+          {displayedTarget}
         </span>
-        <span className={`tool-row-status ${state.className}`} title={state.label}>
-          {state.glyph}
-        </span>
-        <span className="activity-row-name">{primary.toolName ?? name}</span>
-        {parallelCount > 1 && (
-          <span className="activity-row-parallel">+{parallelCount - 1} parallel</span>
+      )}
+      <span className="activity-row-cluster">
+        {tag && <span className="activity-row-tag">{tag}</span>}
+        {step.diffs.length > 0 && (
+          <DiffLink
+            ids={step.diffs.map((diff) => diff.id)}
+            label={diffLabel}
+            onOpenRow={onOpenRow}
+            onDiffChoiceChanged={onDiffChoiceChanged}
+          />
         )}
-        {displayedTarget && (
-          <span ref={targetRef} className="activity-row-detail" title={target}>
-            {displayedTarget}
+        {repeated && <span className="activity-row-repeat">×{step.attempts.length}</span>}
+        {retries > 0 && (
+          <span className="activity-row-retry">
+            {retries} {retries === 1 ? 'retry' : 'retries'}
           </span>
         )}
-        <span className="activity-row-cluster">
-          {tag && <span className="activity-row-tag">{tag}</span>}
-          {step.diffs.length > 0 && (
-            <DiffLink
-              ids={step.diffs.map((diff) => diff.id)}
-              label={diffLabel}
-              onOpenRow={() => setManualOpen(true)}
-              onDiffChoiceChanged={() => setDiffRevision((revision) => revision + 1)}
-            />
-          )}
-          {repeated && <span className="activity-row-repeat">×{step.attempts.length}</span>}
-          {retries > 0 && (
-            <span className="activity-row-retry">
-              {retries} {retries === 1 ? 'retry' : 'retries'}
-            </span>
-          )}
-          {elapsed && <span className="activity-row-time">{elapsed}</span>}
-        </span>
-      </div>
+        {elapsed && <span className="activity-row-time">{elapsed}</span>}
+      </span>
+    </div>
+  );
+}
+
+function ActivityRowCollapsedContent({
+  open,
+  final,
+  errorLine,
+  failedMessage,
+}: {
+  open: boolean;
+  final: AppMessage[];
+  errorLine: string;
+  failedMessage: AppMessage | undefined;
+}): React.ReactElement {
+  return (
+    <>
       {!open && final.length > 1 && (
         <div className="activity-row-parallel-summary" aria-label="Parallel call results">
           {final.map((message) => (
@@ -257,39 +260,188 @@ function ActivityRowView({ step }: ActivityRowProps): React.ReactElement | null 
             <ToolRowThumbnails message={message} />
           </div>
         ))}
+    </>
+  );
+}
+
+function ActivityRowExpandedContent({
+  step,
+  final,
+  primary,
+  commandVisible,
+  command,
+  diffRevision,
+}: {
+  step: ActivityStep;
+  final: AppMessage[];
+  primary: AppMessage;
+  commandVisible: boolean;
+  command: string;
+  diffRevision: number;
+}): React.ReactElement {
+  return (
+    <div className="activity-row-body">
+      {step.attempts.map(({ tools }, attemptIndex) => (
+        <React.Fragment key={tools[0].id}>
+          {(step.attempts.length > 1 || tools.length > 1) && (
+            <div className="activity-row-attempts" aria-label={`Attempt ${attemptIndex + 1}`}>
+              {tools.map((tool) => (
+                <AttemptLine key={tool.id} message={tool} />
+              ))}
+            </div>
+          )}
+        </React.Fragment>
+      ))}
+      {final.map((message) => (
+        <React.Fragment key={`output-${message.id}`}>
+          <ToolResultContent
+            message={message}
+            {...(commandVisible && message.id === primary.id && command ? { command } : {})}
+          />
+          <ToolRowThumbnails message={message} />
+        </React.Fragment>
+      ))}
+      {step.diffs.map((diff) => (
+        <DiffBlock
+          key={`${diff.id}-${diffRevision}`}
+          id={diff.id}
+          filePath={diff.content}
+          hunks={diff.diffHunks}
+          isNew={diff.diffIsNew}
+          isDeleted={diff.diffIsDeleted}
+        />
+      ))}
+    </div>
+  );
+}
+
+function activityRowDetails(
+  step: ActivityStep,
+  final: AppMessage[],
+  primary: AppMessage | undefined,
+) {
+  const { name } = primary ? toolNameAndDetail(primary) : { name: '' };
+  const target = primary ? callTarget(primary) : '';
+  const displayedTarget = target ? displayDetail(target) : '';
+  const command = primary?.toolDetail ?? target;
+  const state = status(step);
+  const failedEarlier = retryCount(step);
+  // A step that ended red shows ✕ only; the amber chip means "recovered".
+  const retries = state.className === 'is-error' ? 0 : failedEarlier;
+  const repeated = failedEarlier === 0 && step.attempts.length > 1;
+  const parallelCount = Math.max(...step.attempts.map((attempt) => attempt.tools.length));
+  const edits = editSummary(step);
+  const elapsed = formatDuration(primary?.toolMs);
+  const tag =
+    step.diffs.length === 0 ? '' : step.diffs.some((diff) => diff.diffIsNew) ? 'NEW' : 'MODIFIED';
+  const rowTitle = [tag, elapsed].filter(Boolean).join(' · ');
+  // A parallel batch shows each failure on its own summary line.
+  const failedMessage = final.length === 1 && primary?.toolIsError ? primary : undefined;
+  const errorLine = failedMessage ? firstErrorLine(failedMessage) : '';
+  const hasCounts = edits.measured && (edits.added > 0 || edits.removed > 0);
+  const diffLabel = hasCounts ? (
+    <>
+      {edits.added > 0 && <span className="diff-stat diff-stat-added">+{edits.added}</span>}
+      {edits.removed > 0 && <span className="diff-stat diff-stat-removed">−{edits.removed}</span>}
+    </>
+  ) : (
+    'diff'
+  );
+  return {
+    name,
+    target,
+    displayedTarget,
+    command,
+    state,
+    retries,
+    repeated,
+    parallelCount,
+    elapsed,
+    tag,
+    rowTitle,
+    failedMessage,
+    errorLine,
+    diffLabel,
+  };
+}
+
+function ActivityRowView({ step }: ActivityRowProps): React.ReactElement | null {
+  const [manualOpen, setManualOpen] = useDisclosure('step', stepMessages(step)[0].id);
+  const open = manualOpen ?? false;
+  const [commandVisible, setCommandVisible] = useState(false);
+  const [diffRevision, setDiffRevision] = useState(0);
+  const targetRef = useRef<HTMLSpanElement>(null);
+  const final = finalAttempt(step);
+  const primary = final[0];
+  const details = activityRowDetails(step, final, primary);
+  const {
+    name,
+    target,
+    displayedTarget,
+    command,
+    state,
+    retries,
+    repeated,
+    parallelCount,
+    elapsed,
+    tag,
+    rowTitle,
+    failedMessage,
+    errorLine,
+    diffLabel,
+  } = details;
+
+  useEffect(() => {
+    if (!open) {
+      setCommandVisible(false);
+      return;
+    }
+    const targetElement = targetRef.current;
+    setCommandVisible(
+      Boolean(command && targetElement && targetElement.scrollWidth > targetElement.clientWidth),
+    );
+  }, [command, open]);
+
+  if (!primary) return null;
+
+  const toggle = (): void => setManualOpen(!open);
+  return (
+    <div className={`activity-row${state.className === 'is-error' ? ' is-error' : ''}`}>
+      <ActivityRowHeader
+        step={step}
+        open={open}
+        onToggle={toggle}
+        onOpenRow={() => setManualOpen(true)}
+        rowTitle={rowTitle}
+        state={state}
+        primary={primary}
+        name={name}
+        parallelCount={parallelCount}
+        targetRef={targetRef}
+        target={target}
+        displayedTarget={displayedTarget}
+        tag={tag}
+        diffLabel={diffLabel}
+        onDiffChoiceChanged={() => setDiffRevision((revision) => revision + 1)}
+        repeated={repeated}
+        retries={retries}
+        elapsed={elapsed}
+      />
+      <ActivityRowCollapsedContent
+        open={open}
+        final={final}
+        errorLine={errorLine}
+        failedMessage={failedMessage}
+      />
       {open && (
-        <div className="activity-row-body">
-          {step.attempts.map(({ tools }, attemptIndex) => (
-            <React.Fragment key={tools[0].id}>
-              {(step.attempts.length > 1 || tools.length > 1) && (
-                <div className="activity-row-attempts" aria-label={`Attempt ${attemptIndex + 1}`}>
-                  {tools.map((tool) => (
-                    <AttemptLine key={tool.id} message={tool} />
-                  ))}
-                </div>
-              )}
-            </React.Fragment>
-          ))}
-          {final.map((message) => (
-            <React.Fragment key={`output-${message.id}`}>
-              <ToolResultContent
-                message={message}
-                {...(commandVisible && message.id === primary.id && command ? { command } : {})}
-              />
-              <ToolRowThumbnails message={message} />
-            </React.Fragment>
-          ))}
-          {step.diffs.map((diff) => (
-            <DiffBlock
-              key={`${diff.id}-${diffRevision}`}
-              id={diff.id}
-              filePath={diff.content}
-              hunks={diff.diffHunks}
-              isNew={diff.diffIsNew}
-              isDeleted={diff.diffIsDeleted}
-            />
-          ))}
-        </div>
+        <ActivityRowExpandedContent
+          step={step}
+          final={final}
+          primary={primary}
+          commandVisible={commandVisible}
+          command={command}
+          diffRevision={diffRevision}
+        />
       )}
     </div>
   );
