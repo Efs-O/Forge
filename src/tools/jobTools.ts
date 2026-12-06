@@ -47,6 +47,154 @@ const WRITE_ACTIONS: ReadonlySet<Action> = new Set([
 /** `delete` is the only action that removes a job. */
 const DELETE_ACTION: Action = 'delete';
 
+function jobAdditionalPermissions(args: Record<string, unknown>): Array<'write' | 'delete'> {
+  const action = args['action'];
+  if (action === DELETE_ACTION) return ['delete'];
+  if (typeof action === 'string' && (WRITE_ACTIONS as ReadonlySet<string>).has(action)) {
+    return ['write'];
+  }
+  return [];
+}
+
+function jobMutationPaths(deps: ManageJobsDeps, args: Record<string, unknown>): string[] {
+  const action = args['action'];
+  const mutates =
+    action === DELETE_ACTION ||
+    (typeof action === 'string' && (WRITE_ACTIONS as ReadonlySet<string>).has(action));
+  if (!mutates) return []; // Undo copies the files the action writes or removes
+  if (action === 'create') {
+    const definition = args['definition'];
+    const name =
+      definition !== null &&
+      typeof definition === 'object' &&
+      !Array.isArray(definition) &&
+      'name' in definition
+        ? definition.name
+        : undefined;
+    if (typeof name !== 'string' || !name.trim()) return [];
+    const slug = jobSlug(name); // a collision may add a suffix; both files stay here
+    return [
+      path.join(deps.store.root, `${slug}.json`),
+      path.join(deps.store.root, 'state', `${slug}.json`),
+    ];
+  }
+  const id = typeof args['job'] === 'string' ? args['job'] : undefined;
+  if (!id) return [];
+  return [
+    path.join(deps.store.root, `${id}.json`),
+    path.join(deps.store.root, 'state', `${id}.json`),
+    ...(action === DELETE_ACTION ? [path.join(deps.store.root, 'runs', `${id}.jsonl`)] : []),
+  ];
+}
+
+async function jobApproval(
+  deps: ManageJobsDeps,
+  args: Record<string, unknown>,
+): Promise<Awaited<ReturnType<NonNullable<RegisteredTool['approval']>>>> {
+  // The CLI-consent branch stays dangerous, so the turn cannot consent for itself.
+  if (needsCliConsent(deps.getConfig(), jobModelOf(deps, args))) {
+    return { dangerous: true, detail: CLI_AGENT_CONSENT_DETAIL };
+  }
+  if (args['action'] !== DELETE_ACTION) return undefined;
+  const ref = args['job'];
+  if (typeof ref === 'string' && ref.trim()) {
+    const exact = (await deps.store.loadAll()).find((jf) => jf.job.id === ref);
+    if (exact) {
+      const { id, name } = exact.job;
+      return {
+        dangerous: true,
+        detail: `Delete job "${name}" (${id}). Its definition, state, and run log are removed.`,
+        approvalKey: `${JOB_DELETE_KEY}${id}`,
+      };
+    }
+  }
+  return {
+    dangerous: true,
+    detail: `Delete job "${String(args['job'] ?? '')}". Its definition, state, and run log are removed.`,
+  };
+}
+
+function refuseNonObjectDefinition(
+  action: 'create' | 'update',
+  args: Record<string, unknown>,
+): string {
+  const definition = args['definition'];
+  // A text definition that IS valid JSON was already read as the object
+  // the schema declares (`repairDeclaredJsonArguments`, upstream of this
+  // check), so a string reaching here is one that did not parse. Say what
+  // broke: the old refusal blamed the string shape, which Forge accepts,
+  // and the model resent the same broken text.
+  if (typeof definition === 'string' && definition.trim().startsWith('{')) {
+    try {
+      parseJsonValue(definition);
+    } catch (error) {
+      const parserMessage = error instanceof Error ? error.message : String(error);
+      return `Error: manage_jobs: \`${action}\`: \`definition\` arrived as text that is not valid JSON (${parserMessage}), so it could not be read as the job definition. Nothing ran. Send \`definition\` as a JSON object.`;
+    }
+  }
+  // "not a string" only when it is one; a missing definition is simply missing.
+  const asString = typeof definition === 'string' ? ', not a string' : '';
+  const job = args['job'];
+  if (typeof job === 'string' && job.trim().startsWith('{')) {
+    return `Error: manage_jobs: \`${action}\` needs \`definition\`, the job definition as a JSON object${asString}. The definition was sent in \`job\`, which names an existing job (id or name). Nothing ran. Resend it as \`definition\`.`;
+  }
+  return `Error: manage_jobs: \`${action}\` needs \`definition\`, the job definition as a JSON object${asString}. Nothing ran.`;
+}
+
+function refuseInvalidJobDefinition(
+  action: 'create' | 'update',
+  args: Record<string, unknown>,
+): string | undefined {
+  const definition = args['definition'];
+  if (definition === null || typeof definition !== 'object' || Array.isArray(definition)) {
+    return refuseNonObjectDefinition(action, args);
+  }
+  const schedule = 'schedule' in definition ? definition.schedule : undefined;
+  if (schedule === null || typeof schedule !== 'object' || Array.isArray(schedule)) {
+    return undefined;
+  }
+  const kind = 'kind' in schedule ? schedule.kind : undefined;
+  if (kind !== undefined && !JOB_SCHEDULE_KINDS.some((accepted) => accepted === kind)) {
+    return (
+      `Error: manage_jobs: schedule.kind must be one of ${JOB_SCHEDULE_KINDS.join(', ')} ` +
+      `(received ${JSON.stringify(kind)}).`
+    );
+  }
+  return undefined;
+}
+
+function refuseBeforeJobApproval(args: Record<string, unknown>): string | undefined {
+  const action = args['action'];
+  if (action === 'create' || action === 'update') {
+    const definitionIssue = refuseInvalidJobDefinition(action, args);
+    if (definitionIssue) return definitionIssue;
+  }
+  if (
+    typeof action === 'string' &&
+    ACTIONS.some((accepted) => accepted === action) &&
+    action !== 'list' &&
+    action !== 'create' &&
+    (typeof args['job'] !== 'string' || !args['job'].trim())
+  ) {
+    return `Error: manage_jobs: \`${String(action)}\` needs \`job\`, the id or name of an existing job (list them with {action:"list"}). Nothing ran.`;
+  }
+  return undefined;
+}
+
+function runManageJobsHandler(
+  deps: ManageJobsDeps,
+  args: Record<string, unknown>,
+): Promise<string> {
+  // Reached only past the approval card above, so a CLI model here was consented to.
+  if (needsCliConsent(deps.getConfig(), jobModelOf(deps, args))) {
+    if (!deps.allowCliAgents) {
+      throw new Error('manage_jobs: set `jobs.allow_cli_agents: true` in config.yaml first.');
+    }
+    deps.allowCliAgents();
+  }
+  return runManageJobs(deps, args);
+}
+
 export function makeManageJobsTool(deps: ManageJobsDeps): RegisteredTool {
   const tool: RegisteredTool = {
     // Inline literal: the tool-audit catalog extracts this statically, so it
@@ -114,131 +262,18 @@ export function makeManageJobsTool(deps: ManageJobsDeps): RegisteredTool {
     permission: 'read',
     // `list`/`get` need only `read`; the mutating actions add `write`, and `delete` adds `delete`.
     // Derived from the validated `action` arg, never used for advertisement.
-    additionalPermissionsForArgs: (args) => {
-      const action = args['action'];
-      if (action === DELETE_ACTION) return ['delete'];
-      if (typeof action === 'string' && (WRITE_ACTIONS as ReadonlySet<string>).has(action))
-        return ['write'];
-      return [];
-    },
+    additionalPermissionsForArgs: (args) => jobAdditionalPermissions(args),
     mutation: {
-      paths: (args) => {
-        const action = args['action'];
-        const mutates =
-          action === DELETE_ACTION ||
-          (typeof action === 'string' && (WRITE_ACTIONS as ReadonlySet<string>).has(action));
-        if (!mutates) return []; // Undo copies the files the action writes or removes
-        if (action === 'create') {
-          const definition = args['definition'];
-          const name =
-            definition !== null &&
-            typeof definition === 'object' &&
-            !Array.isArray(definition) &&
-            'name' in definition
-              ? definition.name
-              : undefined;
-          if (typeof name !== 'string' || !name.trim()) return [];
-          const slug = jobSlug(name); // a collision may add a suffix; both files stay here
-          return [
-            path.join(deps.store.root, `${slug}.json`),
-            path.join(deps.store.root, 'state', `${slug}.json`),
-          ];
-        }
-        const id = typeof args['job'] === 'string' ? args['job'] : undefined;
-        if (!id) return [];
-        return [
-          path.join(deps.store.root, `${id}.json`),
-          path.join(deps.store.root, 'state', `${id}.json`),
-          ...(action === DELETE_ACTION ? [path.join(deps.store.root, 'runs', `${id}.jsonl`)] : []),
-        ];
-      },
+      paths: (args) => jobMutationPaths(deps, args),
       showDiff: false, // job files live outside the workspace, so there is no editor diff
     },
     // Advertised only when a `jobs:` block is present.
     advertise: () => deps.getConfig().jobs?.enabled === true,
     // Attended Clanker approves job deletion. Dangerous keeps an unattended or job
     // turn from consenting for itself unless a rule names its job-delete: key.
-    approval: async (args) => {
-      // The CLI-consent branch stays dangerous, so the turn cannot consent for itself.
-      if (needsCliConsent(deps.getConfig(), jobModelOf(deps, args))) {
-        return { dangerous: true, detail: CLI_AGENT_CONSENT_DETAIL };
-      }
-      if (args['action'] !== DELETE_ACTION) return undefined;
-      const ref = args['job'];
-      if (typeof ref === 'string' && ref.trim()) {
-        const exact = (await deps.store.loadAll()).find((jf) => jf.job.id === ref);
-        if (exact) {
-          const { id, name } = exact.job;
-          return {
-            dangerous: true,
-            detail: `Delete job "${name}" (${id}). Its definition, state, and run log are removed.`,
-            approvalKey: `${JOB_DELETE_KEY}${id}`,
-          };
-        }
-      }
-      return {
-        dangerous: true,
-        detail: `Delete job "${String(args['job'] ?? '')}". Its definition, state, and run log are removed.`,
-      };
-    },
-    refuseBeforeApproval: (args) => {
-      const action = args['action'];
-      if (action === 'create' || action === 'update') {
-        const definition = args['definition'];
-        if (definition === null || typeof definition !== 'object' || Array.isArray(definition)) {
-          // A text definition that IS valid JSON was already read as the object
-          // the schema declares (`repairDeclaredJsonArguments`, upstream of this
-          // check), so a string reaching here is one that did not parse. Say what
-          // broke: the old refusal blamed the string shape, which Forge accepts,
-          // and the model resent the same broken text.
-          if (typeof definition === 'string' && definition.trim().startsWith('{')) {
-            try {
-              parseJsonValue(definition);
-            } catch (error) {
-              const parserMessage = error instanceof Error ? error.message : String(error);
-              return `Error: manage_jobs: \`${action}\`: \`definition\` arrived as text that is not valid JSON (${parserMessage}), so it could not be read as the job definition. Nothing ran. Send \`definition\` as a JSON object.`;
-            }
-          }
-          // "not a string" only when it is one; a missing definition is simply missing.
-          const asString = typeof definition === 'string' ? ', not a string' : '';
-          const job = args['job'];
-          if (typeof job === 'string' && job.trim().startsWith('{')) {
-            return `Error: manage_jobs: \`${action}\` needs \`definition\`, the job definition as a JSON object${asString}. The definition was sent in \`job\`, which names an existing job (id or name). Nothing ran. Resend it as \`definition\`.`;
-          }
-          return `Error: manage_jobs: \`${action}\` needs \`definition\`, the job definition as a JSON object${asString}. Nothing ran.`;
-        }
-        const schedule = 'schedule' in definition ? definition.schedule : undefined;
-        if (schedule !== null && typeof schedule === 'object' && !Array.isArray(schedule)) {
-          const kind = 'kind' in schedule ? schedule.kind : undefined;
-          if (kind !== undefined && !JOB_SCHEDULE_KINDS.some((accepted) => accepted === kind)) {
-            return (
-              `Error: manage_jobs: schedule.kind must be one of ${JOB_SCHEDULE_KINDS.join(', ')} ` +
-              `(received ${JSON.stringify(kind)}).`
-            );
-          }
-        }
-      }
-      if (
-        typeof action === 'string' &&
-        ACTIONS.some((accepted) => accepted === action) &&
-        action !== 'list' &&
-        action !== 'create' &&
-        (typeof args['job'] !== 'string' || !args['job'].trim())
-      ) {
-        return `Error: manage_jobs: \`${String(action)}\` needs \`job\`, the id or name of an existing job (list them with {action:"list"}). Nothing ran.`;
-      }
-      return undefined;
-    },
-    handler: (args) => {
-      // Reached only past the approval card above, so a CLI model here was consented to.
-      if (needsCliConsent(deps.getConfig(), jobModelOf(deps, args))) {
-        if (!deps.allowCliAgents) {
-          throw new Error('manage_jobs: set `jobs.allow_cli_agents: true` in config.yaml first.');
-        }
-        deps.allowCliAgents();
-      }
-      return runManageJobs(deps, args);
-    },
+    approval: (args) => jobApproval(deps, args),
+    refuseBeforeApproval: (args) => refuseBeforeJobApproval(args),
+    handler: (args) => runManageJobsHandler(deps, args),
   };
   return tool;
 }

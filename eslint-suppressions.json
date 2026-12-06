@@ -1293,14 +1293,6 @@
       "count": 1
     }
   },
-  "src/tools/jobTools.ts": {
-    "complexity": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "src/tools/listAgentTargetsTool.ts": {
     "max-lines-per-function": {
       "count": 1
@@ -1390,14 +1382,6 @@
   },
   "src/tools/sendFileTool.ts": {
     "complexity": {
-      "count": 1
-    }
-  },
-  "src/tools/shellCommandParse.ts": {
-    "complexity": {
-      "count": 1
-    },
-    "max-lines-per-function": {
       "count": 1
     }
   },
