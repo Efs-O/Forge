@@ -776,16 +776,8 @@
     }
   },
   "src/vscode/agentBridgeWindowRuntime.ts": {
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 1
-    },
     "max-lines-per-function": {
       "count": 1
-    }
-  },
-  "src/vscode/agentBridgeWindowSurface.ts": {
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 8
     }
   },
   "src/vscode/agentBusSubmission.ts": {

@@ -72,6 +72,26 @@ export class AgentBridgeWindowSurface implements BridgeSurface {
     }
     return core;
   }
+  /** The workspace the bridge is paired to. `requireCore` proved the core exists,
+   *  and a core without a workspace is that same fault, so this names it instead
+   *  of asserting the field. */
+  private requireWorkspace(core: WindowBridgeCore): NonNullable<AgentBridgeConfig['workspace']> {
+    const workspace = core.config.workspace;
+    if (!workspace) throw new Error('Bridge pairing has no workspace.');
+    return workspace;
+  }
+  /** The peer machine a request routes to, from the same pairing. */
+  private peerMachine(core: WindowBridgeCore): NonNullable<AgentBridgeConfig['peer']>['machine'] {
+    const peer = core.config.peer;
+    if (!peer) throw new Error('Bridge pairing has no peer.');
+    return peer.machine;
+  }
+  /** This window's own machine name, for a send that stays local. */
+  private localMachine(core: WindowBridgeCore): NonNullable<AgentBridgeConfig['machine']> {
+    const machine = core.config.machine;
+    if (!machine) throw new Error('Bridge config names no machine for this window.');
+    return machine;
+  }
   enabled(): boolean {
     return this.options.core() !== undefined;
   }
@@ -97,7 +117,7 @@ export class AgentBridgeWindowSurface implements BridgeSurface {
     const core = this.requireCore();
     if (!this.options.sidebar.getHostFacade().getConversation(id))
       throw new Error('Bridge caller chat is unavailable.');
-    return { kind: 'chat', id, workspace_id: core.config.workspace!.id };
+    return { kind: 'chat', id, workspace_id: this.requireWorkspace(core).id };
   }
   sourceForCli(sender: AgentSender): BridgeSource {
     const core = this.requireCore();
@@ -112,7 +132,11 @@ export class AgentBridgeWindowSurface implements BridgeSurface {
       throw new Error(
         'Bridge CLI launch identity has not yet been bound; no new thread may be created.',
       );
-    return { kind: sender.kind, id: sender.sessionId, workspace_id: core.config.workspace!.id };
+    return {
+      kind: sender.kind,
+      id: sender.sessionId,
+      workspace_id: this.requireWorkspace(core).id,
+    };
   }
   assertOwnerAction(sender: AgentSender | undefined, _action: string): void {
     const ambiguous = sender ? this.options.refreshCustody() : false;
@@ -160,7 +184,7 @@ export class AgentBridgeWindowSurface implements BridgeSurface {
       input,
       {
         assertOwner: core.assertActive,
-        peerMachine: () => core.config.peer!.machine,
+        peerMachine: () => this.peerMachine(core),
         source: () => {
           if (!sender) throw new Error('A validated local session identity is required.');
           return this.sourceForCli(sender);
@@ -198,17 +222,20 @@ export class AgentBridgeWindowSurface implements BridgeSurface {
     const core = this.requireCore();
     const source = this.sourceForChat(conversationId);
     const local = machine === undefined;
-    if (machine && machine !== core.config.peer!.machine)
+    if (machine && machine !== this.peerMachine(core))
       throw new Error('Machine is not this bridge peer.');
     const targets = local
       ? await this.localTargets(core, signal)
       : (await core.client.who(signal)).targets;
-    const destination = local ? core.config.machine! : core.config.peer!.machine;
+    const destination = local ? this.localMachine(core) : this.peerMachine(core);
     const listed = targets
       .filter((t) => t.available)
       .map((target) => {
-        while (this.capabilities.size >= 256)
-          this.capabilities.delete(this.capabilities.keys().next().value!);
+        while (this.capabilities.size >= 256) {
+          const oldest = this.capabilities.keys().next().value;
+          if (oldest === undefined) break;
+          this.capabilities.delete(oldest);
+        }
         const id = randomUUID();
         this.capabilities.set(id, {
           source: JSON.stringify(source),
@@ -250,7 +277,7 @@ export class AgentBridgeWindowSurface implements BridgeSurface {
       ];
     const result = await discoverAgentTargets(
       this.options.getConfig(),
-      core.config.workspace!.root,
+      this.requireWorkspace(core).root,
       signal,
       'new_task',
     );

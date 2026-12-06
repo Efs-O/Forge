@@ -134,7 +134,9 @@ export function createBridgeWindowRuntime(options: BridgeWindowRuntimeOptions) {
       },
       createContext: async (marker, signal) => {
         const id = await createController(marker);
-        const conversation = facade.getConversation(id)!;
+        const conversation = facade.getConversation(id);
+        if (!conversation)
+          throw new Error('Bridge controller conversation disappeared before the turn began.');
         const workspaceRoot = options.getConfig().agent_bridge?.workspace?.root;
         if (!workspaceRoot) throw new Error('Bridge workspace policy is unavailable.');
         const checkpoint = options.checkpoints.beginTurn(`bridge-cli-${marker.exchange_id}`, id);
