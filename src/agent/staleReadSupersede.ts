@@ -1,6 +1,6 @@
 import type { ChatMessage } from '../llm/types';
 import { isCapTruncated } from '../tools/resultCap';
-import { parseJson } from '../util/jsonInput';
+import { isJsonObject, parseJson } from '../util/jsonInput';
 
 /** Mark a `read_file` result stale only when an earlier complete result for that path exists.
  * Check backward only and modify the model-facing copy; preserve transcript bytes and prompt prefix.
@@ -28,10 +28,8 @@ function isCompleteRead(content: string): boolean {
 
 function readFilePath(argumentsJson: string): string | undefined {
   const result = parseJson(argumentsJson);
-  if (!result.ok) return undefined;
-  const parsed = result.value;
-  if (typeof parsed !== 'object' || parsed === null) return undefined;
-  const args = parsed as Record<string, unknown>;
+  if (!result.ok || !isJsonObject(result.value)) return undefined;
+  const args = result.value;
   // A ranged read is part of the file. Counting it as a copy tagged a read of
   // lines 51-100 as replacing the earlier whole-file read, "stale; use this one".
   // Read both range spellings so persisted calls remain recognizable.

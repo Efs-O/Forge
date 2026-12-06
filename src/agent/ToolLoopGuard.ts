@@ -46,9 +46,9 @@ export function loopRecoveryNudge(reason: string, attemptsLeft: number): string 
 
 function canonicalize(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(canonicalize);
-  if (value && typeof value === 'object') {
+  if (isJsonObject(value)) {
     return Object.fromEntries(
-      Object.entries(value as Record<string, unknown>)
+      Object.entries(value)
         .sort(([left], [right]) => left.localeCompare(right))
         .map(([key, entry]) => [key, canonicalize(entry)]),
     );

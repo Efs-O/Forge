@@ -4,6 +4,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { asRelativePath } from '../util/WorkspacePaths';
 import type { ChatMessage } from '../llm/types';
+import { isJsonObject } from '../util/jsonInput';
 import type { MidTurnDrainResult } from './MidTurnInbox';
 import { resolveWorkspacePath } from '../util/WorkspacePaths';
 import { realPathOfNearestAncestor } from '../util/realPath';
@@ -145,7 +146,7 @@ function requestedReadPaths(args: Record<string, unknown>): string[] {
   const raw = args['reads'];
   if (Array.isArray(raw)) {
     for (const item of raw) {
-      const itemPath = (item as { path?: unknown } | null)?.path;
+      const itemPath = isJsonObject(item) ? item.path : undefined;
       if (typeof itemPath === 'string') out.push(itemPath);
     }
   }

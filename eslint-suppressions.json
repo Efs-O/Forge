@@ -13,21 +13,6 @@
       "count": 1
     }
   },
-  "src/agent/ToolLoopGuard.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    }
-  },
-  "src/agent/fileChangeReminder.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    }
-  },
-  "src/agent/staleReadSupersede.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    }
-  },
   "src/agent/toolResultContext.ts": {
     "@typescript-eslint/no-non-null-assertion": {
       "count": 1
