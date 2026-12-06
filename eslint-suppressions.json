@@ -1,9 +1,4 @@
 {
-  "src/approval/approvalKey.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "src/approval/approvalKeyGrammar.ts": {
     "complexity": {
       "count": 1

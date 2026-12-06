@@ -167,6 +167,120 @@ function requirementProblem(req: ApprovalRequirement, ctx: ApprovalKeyContext): 
   return undefined;
 }
 
+/** What one rule decided about this call: it vetoes the whole call, contributes
+ *  one key, or has nothing to say. */
+type RuleOutcome =
+  | { kind: 'unkeyable'; reason: string }
+  | { kind: 'require'; requirement: ApprovalRequirement }
+  | { kind: 'none' };
+
+/** 2. The deny list: no key, except a recursive delete whose targets it could read. */
+function denyListRule(input: ApprovalKeyInput, denyList: boolean): RuleOutcome {
+  if (!denyList) return { kind: 'none' };
+  const key = input.approvalKey ?? '';
+  const targets = input.approvalTargets ?? [];
+  if (!key.startsWith(RDELETE_KEY) || targets.length === 0) {
+    return {
+      kind: 'unkeyable',
+      reason:
+        'the deny list calls this command dangerous and cannot name a folder for it, ' +
+        'so it always asks the owner.',
+    };
+  }
+  return { kind: 'require', requirement: { key, targets } };
+}
+
+/** 3. A card the untrusted flag raised, and nothing else did: the way out is the key. */
+function taintRule(input: ApprovalKeyInput, denyList: boolean): RuleOutcome {
+  if (denyList || input.exitGateKind !== 'taintGate') return { kind: 'none' };
+  if (input.reachesOut === 'network') {
+    const key = input.approvalKey ?? '';
+    if (!key.startsWith(NET_KEY) && !key.startsWith(SECRET_NET_KEY)) {
+      return {
+        kind: 'unkeyable',
+        reason:
+          'this chat has taken in outside content, and this command reaches the network ' +
+          'through more than one program or through a shell this matcher cannot read, ' +
+          'so there is no single program to allow.',
+      };
+    }
+    return { kind: 'require', requirement: { key } };
+  }
+  if (input.reachesOut === 'cross_chat') {
+    return { kind: 'require', requirement: { key: 'cross_chat' } };
+  }
+  if (input.reachesOut === 'delegation') {
+    const target = input.delegateTarget;
+    if (!target) {
+      return {
+        kind: 'unkeyable',
+        reason:
+          'this call hands its task to another model without naming which one, so there ' +
+          'is no target to allow.',
+      };
+    }
+    return { kind: 'require', requirement: { key: `${DELEGATE_KEY}${target}` } };
+  }
+  return {
+    kind: 'unkeyable',
+    reason: 'this card was raised for a way out that has no key.',
+  };
+}
+
+/**
+ * 4. The tool's own gate: its own key if it set one, else a tool key only for a
+ * call that is not dangerous and has no gate kind of its own. A `denyList` call
+ * is skipped here because its key, if it has one, was already answered above —
+ * adding it twice would ask the owner to allow the same thing twice.
+ */
+function toolGateRule(input: ApprovalKeyInput, denyList: boolean): RuleOutcome {
+  if (!input.toolGate || denyList) return { kind: 'none' };
+  const key = input.approvalKey;
+  if (key !== undefined && key.length > 0) {
+    return {
+      kind: 'require',
+      requirement: {
+        key,
+        ...(input.approvalTargets && input.approvalTargets.length > 0
+          ? { targets: input.approvalTargets }
+          : {}),
+      },
+    };
+  }
+  if (!input.dangerous && input.approvalGateKind === undefined) {
+    return { kind: 'require', requirement: { key: `${TOOL_KEY}${input.toolName}` } };
+  }
+  return {
+    kind: 'unkeyable',
+    reason:
+      'this gate called itself dangerous without naming the folder, host or file it is ' +
+      'asking about, so it fails closed and asks the owner every time.',
+  };
+}
+
+/** 5. A write outside the workspace: the folder the owner sanctioned, else the
+ *  parent folder of the paths — the folder the card names. */
+function outsideWorkspaceRule(input: ApprovalKeyInput, ctx: ApprovalKeyContext): RuleOutcome {
+  if (!input.outsideWorkspace || input.declaredSafe) return { kind: 'none' };
+  const paths = input.outsideMutationPaths ?? [];
+  if (paths.length === 0) {
+    return {
+      kind: 'unkeyable',
+      reason: 'this call writes outside the workspace without naming a path.',
+    };
+  }
+  const root = sanctionedRootFor(paths, ctx) ?? commonFolderOf(paths, ctx);
+  if (!root) {
+    return {
+      kind: 'unkeyable',
+      reason:
+        'the paths this call writes have no single parent folder, so there is no folder ' +
+        'a chat rule could name.',
+    };
+  }
+  return { kind: 'require', requirement: { key: `${WRITE_KEY}${root}`, targets: paths } };
+}
+
 /**
  * The keys this call needs, in the plan §2 order.
  *
@@ -190,88 +304,16 @@ export function approvalKeysFor(
     );
   }
 
-  const requirements: ApprovalRequirement[] = [];
-
-  // 2. The deny list: no key, except a recursive delete whose targets it could read.
   const denyList = input.approvalGateKind === 'denyList' || input.exitGateKind === 'denyList';
-  if (denyList) {
-    const key = input.approvalKey ?? '';
-    const targets = input.approvalTargets ?? [];
-    if (!key.startsWith(RDELETE_KEY) || targets.length === 0) {
-      return unkeyable(
-        'the deny list calls this command dangerous and cannot name a folder for it, ' +
-          'so it always asks the owner.',
-      );
-    }
-    requirements.push({ key, targets });
-  }
-
-  // 3. A card the untrusted flag raised, and nothing else did: the way out is the key.
-  if (!denyList && input.exitGateKind === 'taintGate') {
-    if (input.reachesOut === 'network') {
-      const key = input.approvalKey ?? '';
-      if (!key.startsWith(NET_KEY) && !key.startsWith(SECRET_NET_KEY)) {
-        return unkeyable(
-          'this chat has taken in outside content, and this command reaches the network ' +
-            'through more than one program or through a shell this matcher cannot read, ' +
-            'so there is no single program to allow.',
-        );
-      }
-      requirements.push({ key });
-    } else if (input.reachesOut === 'cross_chat') {
-      requirements.push({ key: 'cross_chat' });
-    } else if (input.reachesOut === 'delegation') {
-      const target = input.delegateTarget;
-      if (!target) {
-        return unkeyable(
-          'this call hands its task to another model without naming which one, so there ' +
-            'is no target to allow.',
-        );
-      }
-      requirements.push({ key: `${DELEGATE_KEY}${target}` });
-    } else {
-      return unkeyable('this card was raised for a way out that has no key.');
-    }
-  }
-
-  // 4. The tool's own gate: its own key if it set one, else a tool key only for a
-  //    call that is not dangerous and has no gate kind of its own. A `denyList` call
-  //    is skipped here because its key, if it has one, was already answered above —
-  //    adding it twice would ask the owner to allow the same thing twice.
-  if (input.toolGate && !denyList) {
-    const key = input.approvalKey;
-    if (key !== undefined && key.length > 0) {
-      requirements.push({
-        key,
-        ...(input.approvalTargets && input.approvalTargets.length > 0
-          ? { targets: input.approvalTargets }
-          : {}),
-      });
-    } else if (!input.dangerous && input.approvalGateKind === undefined) {
-      requirements.push({ key: `${TOOL_KEY}${input.toolName}` });
-    } else {
-      return unkeyable(
-        'this gate called itself dangerous without naming the folder, host or file it is ' +
-          'asking about, so it fails closed and asks the owner every time.',
-      );
-    }
-  }
-
-  // 5. A write outside the workspace: the folder the owner sanctioned, else the
-  //    parent folder of the paths — the folder the card names.
-  if (input.outsideWorkspace && !input.declaredSafe) {
-    const paths = input.outsideMutationPaths ?? [];
-    if (paths.length === 0) {
-      return unkeyable('this call writes outside the workspace without naming a path.');
-    }
-    const root = sanctionedRootFor(paths, ctx) ?? commonFolderOf(paths, ctx);
-    if (!root) {
-      return unkeyable(
-        'the paths this call writes have no single parent folder, so there is no folder ' +
-          'a chat rule could name.',
-      );
-    }
-    requirements.push({ key: `${WRITE_KEY}${root}`, targets: paths });
+  const requirements: ApprovalRequirement[] = [];
+  for (const outcome of [
+    denyListRule(input, denyList),
+    taintRule(input, denyList),
+    toolGateRule(input, denyList),
+    outsideWorkspaceRule(input, ctx),
+  ]) {
+    if (outcome.kind === 'unkeyable') return unkeyable(outcome.reason);
+    if (outcome.kind === 'require') requirements.push(outcome.requirement);
   }
 
   if (requirements.length === 0) {
