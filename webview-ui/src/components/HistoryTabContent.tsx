@@ -60,6 +60,277 @@ export interface HistoryTabContentProps {
   onOpenJob: (id: string) => void;
 }
 
+function HistoryChatRows({
+  rows,
+  listId,
+  query,
+  contentHits,
+  menuId,
+  renamingId,
+  setMenuId,
+  setRenamingId,
+  onRestore,
+  onDelete,
+  onRename,
+  onResetApprovals,
+}: {
+  rows: SessionHistoryMeta[];
+  listId: string;
+  query: string;
+  contentHits: ReadonlyMap<string, SessionSearchHit> | undefined;
+  menuId: string | null;
+  renamingId: string | null;
+  setMenuId: (id: string | null) => void;
+  setRenamingId: (id: string | null) => void;
+  onRestore: (id: string) => void;
+  onDelete: (id: string) => void;
+  onRename: (id: string, title: string) => void;
+  onResetApprovals: (id: string) => void;
+}): ReactElement {
+  return (
+    <div id={listId}>
+      {rows.map((item) => (
+        <HistoryChatRow
+          key={item.id}
+          item={item}
+          query={query}
+          snippet={contentHits?.get(item.id)?.snippet}
+          renaming={renamingId === item.id}
+          menuOpen={menuId === item.id}
+          onOpenMenu={setMenuId}
+          onStartRename={setRenamingId}
+          onRestore={onRestore}
+          onDelete={onDelete}
+          onRename={onRename}
+          onResetApprovals={onResetApprovals}
+        />
+      ))}
+    </div>
+  );
+}
+
+function HistorySearchFootnote({
+  pending,
+  unreadable,
+}: {
+  pending: boolean;
+  unreadable: number;
+}): ReactElement | null {
+  if (pending) return <p id="history-search-partial">Still searching saved chats…</p>;
+  if (unreadable > 0)
+    return (
+      <p id="history-search-unreadable">
+        Search could not read {unreadable} saved
+        {unreadable === 1 ? ' chat' : ' chats'}.
+      </p>
+    );
+  return null;
+}
+
+function HistoryNoMatchOrSearching({
+  query,
+  pending,
+  unreadable,
+}: {
+  query: string;
+  pending: boolean;
+  unreadable: number;
+}): ReactElement {
+  return pending ? (
+    <p id="history-search-pending">Searching saved chats…</p>
+  ) : (
+    <>
+      <p id="history-no-match">{noMatchMessage(query)}</p>
+      <HistorySearchFootnote pending={pending} unreadable={unreadable} />
+    </>
+  );
+}
+
+function HistoryJobsTabContent({
+  jobs,
+  jobsLoaded,
+  query,
+  searching,
+  streamingIds,
+  nowTick,
+  onOpenJob,
+}: {
+  jobs: JobPanelMeta[];
+  jobsLoaded: boolean;
+  query: string;
+  searching: boolean;
+  streamingIds: ReadonlySet<string>;
+  nowTick: Date;
+  onOpenJob: (id: string) => void;
+}): ReactElement {
+  const rows = filterJobRows(jobs, query);
+  if (rows.length > 0)
+    return (
+      <div id="history-jobs-list">
+        {rows.map((job) => (
+          <HistoryJobRow
+            key={job.id}
+            job={job}
+            now={nowTick}
+            running={
+              job.runningConversationId !== null && streamingIds.has(job.runningConversationId)
+            }
+            onOpen={onOpenJob}
+          />
+        ))}
+      </div>
+    );
+  if (jobs.length > 0 && searching) return <p id="history-no-match">{noMatchMessage(query)}</p>;
+  return <p id="history-jobs-empty">{jobsLoaded ? 'No jobs yet.' : 'Loading jobs…'}</p>;
+}
+
+function HistoryArchivedTabContent({
+  closed,
+  query,
+  contentMatches,
+  contentHits,
+  searching,
+  contentSearchPending,
+  contentSearchUnreadable,
+  menuId,
+  renamingId,
+  setMenuId,
+  setRenamingId,
+  onRestore,
+  onDelete,
+  onRename,
+  onResetApprovals,
+}: {
+  closed: SessionHistoryMeta[];
+  query: string;
+  contentMatches: ReadonlySet<string>;
+  contentHits: ReadonlyMap<string, SessionSearchHit> | undefined;
+  searching: boolean;
+  contentSearchPending: boolean;
+  contentSearchUnreadable: number;
+  menuId: string | null;
+  renamingId: string | null;
+  setMenuId: (id: string | null) => void;
+  setRenamingId: (id: string | null) => void;
+  onRestore: (id: string) => void;
+  onDelete: (id: string) => void;
+  onRename: (id: string, title: string) => void;
+  onResetApprovals: (id: string) => void;
+}): ReactElement {
+  const rows = filterChatRows(closed, query, contentMatches, contentHits);
+  if (rows.length > 0)
+    return (
+      <>
+        <HistoryChatRows
+          rows={rows}
+          listId="history-list"
+          query={query}
+          contentHits={contentHits}
+          menuId={menuId}
+          renamingId={renamingId}
+          setMenuId={setMenuId}
+          setRenamingId={setRenamingId}
+          onRestore={onRestore}
+          onDelete={onDelete}
+          onRename={onRename}
+          onResetApprovals={onResetApprovals}
+        />
+        <HistorySearchFootnote
+          pending={contentSearchPending}
+          unreadable={contentSearchUnreadable}
+        />
+      </>
+    );
+  if (closed.length > 0 && searching)
+    return (
+      <HistoryNoMatchOrSearching
+        query={query}
+        pending={contentSearchPending}
+        unreadable={contentSearchUnreadable}
+      />
+    );
+  return <p id="history-archive-empty">Nothing archived yet.</p>;
+}
+
+function HistoryOpenTabContent({
+  openItems,
+  query,
+  contentMatches,
+  contentHits,
+  contentSearchPending,
+  contentSearchUnreadable,
+  activeId,
+  streamingIds,
+  queuedIds,
+  waitingIds,
+  searching,
+  onRestore,
+  onClose,
+  onSetKeepOpen,
+  onSwitchOpen,
+}: {
+  openItems: SessionTabMeta[];
+  query: string;
+  contentMatches: ReadonlySet<string>;
+  contentHits: ReadonlyMap<string, SessionSearchHit> | undefined;
+  contentSearchPending: boolean;
+  contentSearchUnreadable: number;
+  activeId: string;
+  streamingIds: ReadonlySet<string>;
+  queuedIds: ReadonlySet<string>;
+  waitingIds: ReadonlySet<string>;
+  searching: boolean;
+  onRestore: (id: string) => void;
+  onClose: (id: string) => void;
+  onSetKeepOpen: (id: string, keepOpen: boolean) => void;
+  onSwitchOpen: ((id: string) => void) | undefined;
+}): ReactElement {
+  const rows = filterChatRows(openItems, query, contentMatches, contentHits);
+  if (rows.length === 0) {
+    if (openItems.length === 0) return <p id="history-empty">No open chats.</p>;
+    return (
+      <HistoryNoMatchOrSearching
+        query={query}
+        pending={contentSearchPending}
+        unreadable={contentSearchUnreadable}
+      />
+    );
+  }
+  return (
+    <>
+      <div id="history-open-list">
+        {rows.map((item) => (
+          <HistoryOpenRow
+            key={item.id}
+            item={item}
+            query={query}
+            snippet={contentHits?.get(item.id)?.snippet}
+            active={item.id === activeId}
+            live={
+              streamingIds.has(item.id)
+                ? 'running'
+                : waitingIds.has(item.id)
+                  ? 'waiting'
+                  : queuedIds.has(item.id)
+                    ? 'queued'
+                    : 'open'
+            }
+            onSwitch={(id) => (onSwitchOpen ?? onRestore)(id)}
+            onClose={onClose}
+            onSetKeepOpen={onSetKeepOpen}
+          />
+        ))}
+      </div>
+      {rows.length > 0 && searching && (
+        <HistorySearchFootnote
+          pending={contentSearchPending}
+          unreadable={contentSearchUnreadable}
+        />
+      )}
+    </>
+  );
+}
+
 export function HistoryTabContent({
   tab,
   query,
@@ -91,136 +362,55 @@ export function HistoryTabContent({
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const searching = query.trim() !== '';
 
-  const chatRows = (rows: SessionHistoryMeta[], listId: string): ReactElement => (
-    <div id={listId}>
-      {rows.map((item) => (
-        <HistoryChatRow
-          key={item.id}
-          item={item}
-          query={query}
-          snippet={contentHits?.get(item.id)?.snippet}
-          renaming={renamingId === item.id}
-          menuOpen={menuId === item.id}
-          onOpenMenu={setMenuId}
-          onStartRename={setRenamingId}
-          onRestore={onRestore}
-          onDelete={onDelete}
-          onRename={onRename}
-          onResetApprovals={onResetApprovals}
-        />
-      ))}
-    </div>
-  );
-
-  const noMatch = (): ReactElement => <p id="history-no-match">{noMatchMessage(query)}</p>;
-
-  /**
-   * What to say when this tab has nothing to draw for the text typed.
-   *
-   * The host has not finished reading the saved chats, so an empty result here
-   * is not yet a no-match: saying one would tell the person their chat does not
-   * contain the words, a second before the scan reaches that chat. The loading
-   * line replaces it until the walk completes.
-   */
-  const noMatchOrSearching = (): ReactElement =>
-    contentSearchPending ? (
-      <p id="history-search-pending">Searching saved chats…</p>
-    ) : (
-      /* A no-match with chats the scan could not open is a weaker claim than a
-       * clean one, so the line that says it has to say which of the two it is. */
-      <>
-        {noMatch()}
-        {searchFootnote()}
-      </>
+  if (tab === 'jobs')
+    return (
+      <HistoryJobsTabContent
+        jobs={jobs}
+        jobsLoaded={jobsLoaded}
+        query={query}
+        searching={searching}
+        streamingIds={streamingIds}
+        nowTick={nowTick}
+        onOpenJob={onOpenJob}
+      />
     );
-
-  /** What a result that is still growing, or missing chats it could not read, has to admit. */
-  const searchFootnote = (): ReactElement | null => {
-    if (contentSearchPending)
-      return <p id="history-search-partial">Still searching saved chats…</p>;
-    if (contentSearchUnreadable > 0)
-      return (
-        <p id="history-search-unreadable">
-          Search could not read {contentSearchUnreadable} saved
-          {contentSearchUnreadable === 1 ? ' chat' : ' chats'}.
-        </p>
-      );
-    return null;
-  };
-
-  if (tab === 'jobs') {
-    const rows = filterJobRows(jobs, query);
-    if (rows.length > 0)
-      return (
-        <div id="history-jobs-list">
-          {rows.map((job) => (
-            <HistoryJobRow
-              key={job.id}
-              job={job}
-              now={nowTick}
-              running={
-                job.runningConversationId !== null && streamingIds.has(job.runningConversationId)
-              }
-              onOpen={onOpenJob}
-            />
-          ))}
-        </div>
-      );
-    // A search that matches nothing says so, rather than claiming the store is
-    // empty. An unsearched empty store still says `No jobs yet.`, and a panel
-    // the host has not answered still says it is loading.
-    if (jobs.length > 0 && searching) return noMatch();
-    return <p id="history-jobs-empty">{jobsLoaded ? 'No jobs yet.' : 'Loading jobs…'}</p>;
-  }
-
-  if (tab === 'archived') {
-    const rows = filterChatRows(closed, query, contentMatches, contentHits);
-    if (rows.length > 0)
-      return (
-        <>
-          {chatRows(rows, 'history-list')}
-          {searchFootnote()}
-        </>
-      );
-    if (closed.length > 0 && searching) return noMatchOrSearching();
-    return <p id="history-archive-empty">Nothing archived yet.</p>;
-  }
-
-  const openRows = filterChatRows(openItems, query, contentMatches, contentHits);
-  if (openRows.length === 0) {
-    // Nothing to show and nothing searched is the panel's own empty state;
-    // nothing to show *because* of a search is the search's answer.
-    if (openItems.length === 0) return <p id="history-empty">No open chats.</p>;
-    return noMatchOrSearching();
-  }
+  if (tab === 'archived')
+    return (
+      <HistoryArchivedTabContent
+        closed={closed}
+        query={query}
+        contentMatches={contentMatches}
+        contentHits={contentHits}
+        searching={searching}
+        contentSearchPending={contentSearchPending}
+        contentSearchUnreadable={contentSearchUnreadable}
+        menuId={menuId}
+        renamingId={renamingId}
+        setMenuId={setMenuId}
+        setRenamingId={setRenamingId}
+        onRestore={onRestore}
+        onDelete={onDelete}
+        onRename={onRename}
+        onResetApprovals={onResetApprovals}
+      />
+    );
   return (
-    <>
-      {openRows.length > 0 && (
-        <div id="history-open-list">
-          {openRows.map((item) => (
-            <HistoryOpenRow
-              key={item.id}
-              item={item}
-              query={query}
-              snippet={contentHits?.get(item.id)?.snippet}
-              active={item.id === activeId}
-              live={
-                streamingIds.has(item.id)
-                  ? 'running'
-                  : waitingIds.has(item.id)
-                    ? 'waiting'
-                    : queuedIds.has(item.id)
-                      ? 'queued'
-                      : 'open'
-              }
-              onSwitch={(id) => (onSwitchOpen ?? onRestore)(id)}
-              onClose={onClose}
-              onSetKeepOpen={onSetKeepOpen}
-            />
-          ))}
-        </div>
-      )}
-      {openRows.length > 0 && searching && searchFootnote()}
-    </>
+    <HistoryOpenTabContent
+      openItems={openItems}
+      query={query}
+      contentMatches={contentMatches}
+      contentHits={contentHits}
+      contentSearchPending={contentSearchPending}
+      contentSearchUnreadable={contentSearchUnreadable}
+      activeId={activeId}
+      streamingIds={streamingIds}
+      queuedIds={queuedIds}
+      waitingIds={waitingIds}
+      searching={searching}
+      onRestore={onRestore}
+      onClose={onClose}
+      onSetKeepOpen={onSetKeepOpen}
+      onSwitchOpen={onSwitchOpen}
+    />
   );
 }
