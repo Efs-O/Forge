@@ -83,6 +83,242 @@ export function createLazyRemoteRuntime(
  * `onStatusChanged` before its `const` line, matching the original order: the
  * callback is only invoked later, once the `const` is initialized.
  */
+function createReloadNoticeDelivery(
+  context: vscode.ExtensionContext,
+  getRuntime: () => RemoteRuntime,
+): () => Promise<void> {
+  let reloadNotice = context.workspaceState.get<{ chatId: string; expiresAt: number }>(
+    RELOAD_NOTICE_KEY,
+  );
+  return async (): Promise<void> => {
+    const notice = reloadNotice;
+    if (!notice) return;
+    const runtime = getRuntime();
+    const expired = notice.expiresAt <= Date.now();
+    if (!expired && !runtime.activeTransports().includes('telegram')) return;
+    reloadNotice = undefined;
+    try {
+      // A lost Telegram response can still mean delivery. Consume before sending.
+      await context.workspaceState.update(RELOAD_NOTICE_KEY, undefined);
+      if (!expired) await runtime.sendTelegramReloadNotice(notice.chatId);
+    } catch (error) {
+      log.warn(`[remote] Telegram reload notice failed: ${String(error)}`);
+    }
+  };
+}
+
+function buildTelegramChannelFactory(secrets: vscode.SecretStorage) {
+  return async (
+    cursor: Parameters<
+      NonNullable<
+        NonNullable<ConstructorParameters<typeof RemoteRuntime>[0]['channelFactories']>['telegram']
+      >
+    >[0],
+  ) => {
+    const token = await secrets.get(TELEGRAM_BOT_TOKEN_SECRET);
+    if (!token) {
+      throw new RemoteSetupIncompleteError(
+        'Telegram is enabled but no bot token is stored. Run “Forge: Set Telegram Bot Token”.',
+      );
+    }
+    return new TelegramChannel({
+      token,
+      ...cursor,
+      onError: (message) => void vscode.window.showErrorMessage(message),
+    });
+  };
+}
+
+function buildReloadWindowHandler(context: vscode.ExtensionContext, workspaceId: string) {
+  return async (telegramChatId?: string): Promise<void> => {
+    await reloadForTelegram({
+      ...(telegramChatId ? { telegramChatId } : {}),
+      setReloadNotice: async (chatId, expiresAt) =>
+        context.workspaceState.update(RELOAD_NOTICE_KEY, { chatId, expiresAt }),
+      clearReloadNotice: async () => context.workspaceState.update(RELOAD_NOTICE_KEY, undefined),
+      writeReservation: () =>
+        writeReloadReservation(
+          path.join(context.globalStorageUri.fsPath, 'remote-leases'),
+          'telegram',
+          workspaceId,
+        ),
+      clearReservation: () =>
+        clearOwnReloadReservation(
+          path.join(context.globalStorageUri.fsPath, 'remote-leases'),
+          'telegram',
+          workspaceId,
+        ),
+      executeWindowReloadCommand,
+      log,
+      showErrorMessage: (message) => void vscode.window.showErrorMessage(message),
+    });
+  };
+}
+
+function createWindowRecordPublisher(params: {
+  windowsDirectory: string;
+  workspaceId: string;
+  workspaceRoot: string;
+  windowId: string;
+  getConfig: () => ForgeConfig;
+  getRuntime: () => RemoteRuntime;
+}) {
+  const { windowsDirectory, workspaceId, workspaceRoot, windowId, getConfig, getRuntime } = params;
+  return async (): Promise<void> => {
+    const identity = currentWorkspaceIdentity(
+      workspaceAliases(getConfig(), workspaceRoot || undefined),
+      workspaceId,
+      workspaceRoot || undefined,
+    );
+    const record: RemoteWindowRecord = {
+      windowId,
+      host: getHostIdentity(),
+      workspaceId,
+      workspaceName: identity.name ?? (workspaceRoot ? path.basename(workspaceRoot) : 'no folder'),
+      workspacePath: workspaceRoot || 'no folder',
+      ...(identity.alias ? { alias: identity.alias } : {}),
+      serving: getRuntime().activeTransports().length > 0,
+      writtenAt: Date.now(),
+    };
+    try {
+      await publishWindowRecord({ directory: windowsDirectory, record });
+    } catch (error) {
+      log.warn(
+        `[remote] could not write this window's record: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+  };
+}
+
+function buildRemoteRuntimeOptions(params: {
+  context: vscode.ExtensionContext;
+  deps: {
+    workspaceRoot: string;
+    workspaceId: string;
+    configPath: string;
+    isModelLoaded: (modelName: string) => boolean;
+    getConfig: () => ForgeConfig;
+    setConfig: (next: ForgeConfig) => void;
+    sidebarProvider: SidebarProvider;
+    jobStore: JobStore;
+  };
+  hostedElsewhere: string | undefined;
+  windowsDirectory: string;
+  windowsProbe: RemoteWindowsProbe;
+  getRuntime: () => RemoteRuntime;
+  onStatusChanged: () => void;
+}): ConstructorParameters<typeof RemoteRuntime>[0] {
+  const {
+    context,
+    deps,
+    hostedElsewhere,
+    windowsDirectory,
+    windowsProbe,
+    getRuntime,
+    onStatusChanged,
+  } = params;
+  const { workspaceRoot, workspaceId, configPath, isModelLoaded, sidebarProvider, jobStore } = deps;
+  const updateRemoteKeyAndReload = async (
+    mutate: (doc: { setIn(path: string[], value: unknown): void }) => void,
+  ) => {
+    updateForgeKeyFile(configPath, 'remote', mutate);
+    const next = loadConfig(path.dirname(configPath));
+    deps.setConfig(next);
+    await getRuntime().applyConfig(next);
+  };
+  return {
+    storageDirectory: context.globalStorageUri.fsPath,
+    ...(workspaceRoot ? { workspaceRoot } : {}),
+    workspaceId,
+    configPath,
+    isModelLoaded,
+    ...(hostedElsewhere ? { hostedElsewhere } : {}),
+    host: sidebarProvider.getHostFacade(),
+    secrets: context.secrets,
+    // Shared job store (B3): /jobs and /job edit the same files the scheduler and manage_jobs use.
+    jobStore,
+    channelFactories: {
+      telegram: buildTelegramChannelFactory(context.secrets),
+    },
+    notifyLocal: (message) => void vscode.window.showErrorMessage(message),
+    setInactivityTimeout: (minutes) =>
+      updateRemoteKeyAndReload((doc) =>
+        doc.setIn(['remote', 'auth', 'inactivity_timeout_minutes'], minutes),
+      ),
+    setRateLimit: (perMinute) =>
+      updateRemoteKeyAndReload((doc) => doc.setIn(['remote', 'rate_limit_per_minute'], perMinute)),
+    reloadWindow: buildReloadWindowHandler(context, workspaceId),
+    openWorkspace: async (directory, forceNewWindow) => {
+      // `forceNewWindow` is what makes `new-window` a second window instead of
+      // focusing the one that already has this folder open — and that distinction
+      // is the whole feature: focusing an existing window means nothing reloads,
+      // so nothing runs the claim, and the chat goes silent after "switching…".
+      await vscode.commands.executeCommand(
+        'vscode.openFolder',
+        vscode.Uri.file(directory),
+        forceNewWindow,
+      );
+    },
+    // Read live rather than captured: the owner can change `forge.configFile`
+    // without reloading, and a switch must ask what the target will load today.
+    userConfigFileSetting: () =>
+      vscode.workspace.getConfiguration('forge').get<string>('configFile') ?? undefined,
+    confirmWhisperServerStart: async (detail) =>
+      (await vscode.window.showWarningMessage(detail, { modal: true }, 'Start Whisper server')) ===
+      'Start Whisper server',
+    // The phone's window list, Close button and open-window cap. The cap is read
+    // live because the owner can edit config.yaml without reloading, and the
+    // switch must be judged against the limit the owner set today.
+    windowSurface: createRemoteWindowSurface({
+      directory: windowsDirectory,
+      probe: windowsProbe,
+      cap: () => deps.getConfig().remote?.workspace_switch?.max_open_windows ?? 5,
+      setCap: (cap) =>
+        updateRemoteKeyAndReload((doc) =>
+          doc.setIn(['remote', 'workspace_switch', 'max_open_windows'], cap),
+        ),
+      aliasesFor: () => workspaceAliases(deps.getConfig(), workspaceRoot || undefined),
+    }),
+    // A window closes itself: `workbench.action.closeWindow` is the same command
+    // the owner would run from the palette, and only the window that read the
+    // request ever runs it.
+    closeWindow: async () => {
+      await vscode.commands.executeCommand('workbench.action.closeWindow');
+    },
+    // Notebook and custom-editor documents count too: `textDocuments` misses a
+    // dirty notebook, and `workbench.action.closeWindow` would hit that editor's
+    // save prompt and leave the window open while the phone thinks it closed.
+    hasUnsavedEditors: () =>
+      vscode.workspace.textDocuments.some((document) => document.isDirty) ||
+      vscode.workspace.notebookDocuments.some((notebook) => notebook.isDirty),
+    onStatusChanged,
+  };
+}
+
+function registerRemoteRuntimeDisposables(
+  context: vscode.ExtensionContext,
+  windowsProbe: RemoteWindowsProbe,
+  windowsDirectory: string,
+  windowId: string,
+  remoteRuntime: RemoteRuntime,
+): void {
+  context.subscriptions.push({ dispose: () => void windowsProbe.dispose() });
+  // `deactivate()` gives up this window's record: a dead owner's file is pruned
+  // by the next reader anyway, but a clean close should not leave one behind for
+  // that reader to discover.
+  context.subscriptions.push({
+    dispose: () =>
+      logDetachedRejection(
+        removeWindowRecord({ directory: windowsDirectory, windowId }),
+        'vscode: remove the window record',
+      ),
+  });
+  context.subscriptions.push({
+    dispose: () =>
+      logDetachedRejection(remoteRuntime.dispose(), 'vscode: dispose the remote runtime'),
+  });
+}
+
 export async function setupRemoteRuntime(
   context: vscode.ExtensionContext,
   deps: {
@@ -96,7 +332,7 @@ export async function setupRemoteRuntime(
     jobStore: JobStore;
   },
 ): Promise<RemoteRuntime> {
-  const { workspaceRoot, workspaceId, configPath, isModelLoaded, sidebarProvider, jobStore } = deps;
+  const { workspaceRoot, workspaceId, sidebarProvider } = deps;
 
   // A VS Code tunnel or SSH window runs this extension host ON the desktop, but
   // its SecretStorage is the machine being typed on, which by owner rule holds
@@ -131,146 +367,44 @@ export async function setupRemoteRuntime(
       ),
     log,
   );
-  let reloadNotice = context.workspaceState.get<{ chatId: string; expiresAt: number }>(
-    RELOAD_NOTICE_KEY,
-  );
-  const deliverReloadNotice = async (): Promise<void> => {
-    const notice = reloadNotice;
-    if (!notice) return;
-    const expired = notice.expiresAt <= Date.now();
-    if (!expired && !remoteRuntime.activeTransports().includes('telegram')) return;
-    reloadNotice = undefined;
-    try {
-      // A lost Telegram response can still mean delivery. Consume before sending.
-      await context.workspaceState.update(RELOAD_NOTICE_KEY, undefined);
-      if (!expired) await remoteRuntime.sendTelegramReloadNotice(notice.chatId);
-    } catch (error) {
-      log.warn(`[remote] Telegram reload notice failed: ${String(error)}`);
-    }
+  const runtimeRef: { current?: RemoteRuntime } = {};
+  const requireRuntime = (): RemoteRuntime => {
+    if (!runtimeRef.current) throw new Error('Remote runtime not initialized.');
+    return runtimeRef.current;
   };
-
-  const remoteRuntime = new RemoteRuntime({
-    storageDirectory: context.globalStorageUri.fsPath,
-    ...(workspaceRoot ? { workspaceRoot } : {}),
+  const deliverReloadNotice = createReloadNoticeDelivery(context, requireRuntime);
+  const publishRemoteStatus = async (): Promise<void> => {
+    sidebarProvider.setRemoteStatus(await requireRuntime().status());
+  };
+  const windowId = ownWindowId();
+  const publishWindowRecordNow = createWindowRecordPublisher({
+    windowsDirectory,
     workspaceId,
-    configPath,
-    isModelLoaded,
-    ...(hostedElsewhere ? { hostedElsewhere } : {}),
-    host: sidebarProvider.getHostFacade(),
-    secrets: context.secrets,
-    // Shared job store (B3): /jobs and /job edit the same files the scheduler and manage_jobs use.
-    jobStore,
-    channelFactories: {
-      telegram: async (cursor) => {
-        const token = await context.secrets.get(TELEGRAM_BOT_TOKEN_SECRET);
-        if (!token) {
-          throw new RemoteSetupIncompleteError(
-            'Telegram is enabled but no bot token is stored. Run “Forge: Set Telegram Bot Token”.',
-          );
-        }
-        return new TelegramChannel({
-          token,
-          ...cursor,
-          onError: (message) => void vscode.window.showErrorMessage(message),
-        });
-      },
-    },
-    notifyLocal: (message) => void vscode.window.showErrorMessage(message),
-    setInactivityTimeout: async (minutes) => {
-      updateForgeKeyFile(configPath, 'remote', (doc) => {
-        doc.setIn(['remote', 'auth', 'inactivity_timeout_minutes'], minutes);
-      });
-      const next = loadConfig(path.dirname(configPath));
-      deps.setConfig(next);
-      await remoteRuntime.applyConfig(next);
-    },
-    setRateLimit: async (perMinute) => {
-      updateForgeKeyFile(configPath, 'remote', (doc) => {
-        doc.setIn(['remote', 'rate_limit_per_minute'], perMinute);
-      });
-      const next = loadConfig(path.dirname(configPath));
-      deps.setConfig(next);
-      await remoteRuntime.applyConfig(next);
-    },
-    reloadWindow: async (telegramChatId) => {
-      await reloadForTelegram({
-        ...(telegramChatId ? { telegramChatId } : {}),
-        setReloadNotice: async (chatId, expiresAt) =>
-          context.workspaceState.update(RELOAD_NOTICE_KEY, { chatId, expiresAt }),
-        clearReloadNotice: async () => context.workspaceState.update(RELOAD_NOTICE_KEY, undefined),
-        writeReservation: () =>
-          writeReloadReservation(
-            path.join(context.globalStorageUri.fsPath, 'remote-leases'),
-            'telegram',
-            workspaceId,
-          ),
-        clearReservation: () =>
-          clearOwnReloadReservation(
-            path.join(context.globalStorageUri.fsPath, 'remote-leases'),
-            'telegram',
-            workspaceId,
-          ),
-        executeWindowReloadCommand,
-        log,
-        showErrorMessage: (message) => void vscode.window.showErrorMessage(message),
-      });
-    },
-    openWorkspace: async (directory, forceNewWindow) => {
-      // `forceNewWindow` is what makes `new-window` a second window instead of
-      // focusing the one that already has this folder open — and that distinction
-      // is the whole feature: focusing an existing window means nothing reloads,
-      // so nothing runs the claim, and the chat goes silent after "switching…".
-      await vscode.commands.executeCommand(
-        'vscode.openFolder',
-        vscode.Uri.file(directory),
-        forceNewWindow,
-      );
-    },
-    // Read live rather than captured: the owner can change `forge.configFile`
-    // without reloading, and a switch must ask what the target will load today.
-    userConfigFileSetting: () =>
-      vscode.workspace.getConfiguration('forge').get<string>('configFile') ?? undefined,
-    confirmWhisperServerStart: async (detail) =>
-      (await vscode.window.showWarningMessage(detail, { modal: true }, 'Start Whisper server')) ===
-      'Start Whisper server',
-    // The phone's window list, Close button and open-window cap. The cap is read
-    // live because the owner can edit config.yaml without reloading, and the
-    // switch must be judged against the limit the owner set today.
-    windowSurface: createRemoteWindowSurface({
-      directory: windowsDirectory,
-      probe: windowsProbe,
-      cap: () => deps.getConfig().remote?.workspace_switch?.max_open_windows ?? 5,
-      setCap: async (cap) => {
-        updateForgeKeyFile(configPath, 'remote', (doc) =>
-          doc.setIn(['remote', 'workspace_switch', 'max_open_windows'], cap),
-        );
-        const next = loadConfig(path.dirname(configPath));
-        deps.setConfig(next);
-        await remoteRuntime.applyConfig(next);
-      },
-      aliasesFor: () => workspaceAliases(deps.getConfig(), workspaceRoot || undefined),
-    }),
-    // A window closes itself: `workbench.action.closeWindow` is the same command
-    // the owner would run from the palette, and only the window that read the
-    // request ever runs it.
-    closeWindow: async () => {
-      await vscode.commands.executeCommand('workbench.action.closeWindow');
-    },
-    // Notebook and custom-editor documents count too: `textDocuments` misses a
-    // dirty notebook, and `workbench.action.closeWindow` would hit that editor's
-    // save prompt and leave the window open while the phone thinks it closed.
-    hasUnsavedEditors: () =>
-      vscode.workspace.textDocuments.some((document) => document.isDirty) ||
-      vscode.workspace.notebookDocuments.some((notebook) => notebook.isDirty),
-    onStatusChanged: () => {
-      logDetachedRejection(deliverReloadNotice(), 'vscode: deliver a reload notice');
-      logDetachedRejection(publishRemoteStatus(), 'vscode: publish remote status');
-      // Serving is a state change, not a heartbeat: this is the one timer that
-      // moves the record's `serving` field, and it fires when transports start or
-      // stop, not every tick.
-      logDetachedRejection(publishWindowRecordNow(), 'vscode: publish the window record');
-    },
+    workspaceRoot,
+    windowId,
+    getConfig: deps.getConfig,
+    getRuntime: requireRuntime,
   });
+
+  const remoteRuntime = new RemoteRuntime(
+    buildRemoteRuntimeOptions({
+      context,
+      deps,
+      hostedElsewhere,
+      windowsDirectory,
+      windowsProbe,
+      getRuntime: requireRuntime,
+      onStatusChanged: () => {
+        logDetachedRejection(deliverReloadNotice(), 'vscode: deliver a reload notice');
+        logDetachedRejection(publishRemoteStatus(), 'vscode: publish remote status');
+        // Serving is a state change, not a heartbeat: this is the one timer that
+        // moves the record's `serving` field, and it fires when transports start or
+        // stop, not every tick.
+        logDetachedRejection(publishWindowRecordNow(), 'vscode: publish the window record');
+      },
+    }),
+  );
+  runtimeRef.current = remoteRuntime;
 
   sidebarProvider.remoteEvictionQuery = (conversationId) =>
     remoteRuntime.blocksConversationEviction(conversationId);
@@ -283,39 +417,6 @@ export async function setupRemoteRuntime(
     remoteRuntime.conversationOriginChannel(conversationId);
   sidebarProvider.tellDrain.registerSource('remote', (id) => remoteRuntime.claimMidTurnTell(id));
   await startWakeRelay(context, deps.getConfig(), sidebarProvider.getHostFacade());
-  const publishRemoteStatus = async (): Promise<void> => {
-    sidebarProvider.setRemoteStatus(await remoteRuntime.status());
-  };
-  // This window's own record. Written at activation, refreshed whenever the
-  // window starts or stops serving, and unlinked on the way out — see
-  // `RemoteWindowRegistry.ts` for why there is no heartbeat in between.
-  const windowId = ownWindowId();
-  const windowRecord = (): RemoteWindowRecord => {
-    const identity = currentWorkspaceIdentity(
-      workspaceAliases(deps.getConfig(), workspaceRoot || undefined),
-      workspaceId,
-      workspaceRoot || undefined,
-    );
-    return {
-      windowId,
-      host: getHostIdentity(),
-      workspaceId,
-      workspaceName: identity.name ?? (workspaceRoot ? path.basename(workspaceRoot) : 'no folder'),
-      workspacePath: workspaceRoot || 'no folder',
-      ...(identity.alias ? { alias: identity.alias } : {}),
-      serving: remoteRuntime.activeTransports().length > 0,
-      writtenAt: Date.now(),
-    };
-  };
-  const publishWindowRecordNow = async (): Promise<void> => {
-    try {
-      await publishWindowRecord({ directory: windowsDirectory, record: windowRecord() });
-    } catch (error) {
-      log.warn(
-        `[remote] could not write this window's record: ${error instanceof Error ? error.message : String(error)}`,
-      );
-    }
-  };
   await remoteRuntime.applyConfig(deps.getConfig()).catch((err) => {
     const message = errorMessage(err);
     log.error(`[remote] start failed: ${message}`);
@@ -324,20 +425,12 @@ export async function setupRemoteRuntime(
   await deliverReloadNotice();
   await publishRemoteStatus();
   await publishWindowRecordNow();
-  context.subscriptions.push({ dispose: () => void windowsProbe.dispose() });
-  // `deactivate()` gives up this window's record: a dead owner's file is pruned
-  // by the next reader anyway, but a clean close should not leave one behind for
-  // that reader to discover.
-  context.subscriptions.push({
-    dispose: () =>
-      logDetachedRejection(
-        removeWindowRecord({ directory: windowsDirectory, windowId }),
-        'vscode: remove the window record',
-      ),
-  });
-  context.subscriptions.push({
-    dispose: () =>
-      logDetachedRejection(remoteRuntime.dispose(), 'vscode: dispose the remote runtime'),
-  });
+  registerRemoteRuntimeDisposables(
+    context,
+    windowsProbe,
+    windowsDirectory,
+    windowId,
+    remoteRuntime,
+  );
   return remoteRuntime;
 }

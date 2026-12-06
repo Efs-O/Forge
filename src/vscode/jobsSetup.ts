@@ -42,185 +42,178 @@ function modelForGpuGate(
   return model ? mergeGroupsIntoModel(config, model) : undefined;
 }
 
-/**
- * Set up wake reconciliation and start the scheduler when `jobs.enabled`.
- */
-export function setupJobs(
-  context: vscode.ExtensionContext,
+function buildSharedJobRunnerDeps(
   getConfig: () => ForgeConfig,
-  workspaceId: string,
   sidebar: SidebarProvider,
-  store: JobStore = new JobStore(),
-  pool?: IBackendPool,
-): JobsSetup {
-  // The config path the `llamacpp_update` action switches. Derived the same
-  // way `extension.ts` derives it (workspace `.forge/`, then global storage),
-  // so the action stays wired without a 6th arg that would push `extension.ts`
-  // past its 500-line stop. `setupJobs` runs only after activation found a
-  // config, so this resolves to the same path.
-  const configPath = findConfigPath(
-    context.globalStorageUri.fsPath,
-    vscode.workspace.getConfiguration('forge').get<string>('configFile'),
-  );
-  // One owner of the power spawn sites, shared with the tool and the remote
-  // commands: PowerControl is stateless, so a second instance would be a
-  // second owner of the same `schtasks`/`powercfg` sites.
-  const power = new PowerControl();
-  // The machine-wide managed-external turn holds, so a job's pre-run unload does
-  // not cut off a chat another window is holding for a turn (BL-025). This is a
-  // second, stateless instance of the reader the pool uses: `backendPoolSetup.ts`
-  // creates its own with the same default root, so both read one folder, and
-  // `externalTurnHolders()` only reads records and reclaims dead ones. It is not
-  // passed in: `store` and `pool` are both optional, so a seventh argument could
-  // only be optional too, and an unwired one would make the check vanish.
-  const externalTurnHolds = new SharedRuntimeRegistry();
-  const instanceId = randomUUID();
-  const log = getLogger();
+  externalTurnHolds: SharedRuntimeRegistry,
+  pool: IBackendPool | undefined,
+) {
+  return {
+    host: () => sidebar.getHostFacade(),
+    pool: () => pool,
+    externalTurnHolds: () => externalTurnHolds.externalTurnHolders(),
+    defaultModel: () => jobDefaultModel(getConfig()),
+    // Asked at every job start. The toast is the wiring's side effect, so
+    // the runner only has to prepend what comes back: a job that fails in a
+    // window that has not been reloaded since an upgrade reports the real
+    // cause, not the config error the old build produced.
+    staleWindow: () => {
+      const notice = detectStaleBuild();
+      if (notice)
+        logDetachedRejection(showStaleBuildWarning(notice), 'vscode: warn about a stale build');
+      return notice;
+    },
+    gpuGate: {
+      config: () => getConfig().jobs?.gpu_gate,
+      model: (name: string) => modelForGpuGate(getConfig(), name),
+      loadedModels: () => {
+        const config = getConfig();
+        return (pool?.loadedModelNames() ?? []).flatMap((name) => {
+          const model = modelForGpuGate(config, name);
+          return model ? [model] : [];
+        });
+      },
+    },
+    cliAgentSkip: (model: string, at: number, late: boolean) =>
+      cliAgentSkip(getConfig(), model, at, late),
+    notifyLocal: (message: string) => void vscode.window.showInformationMessage(message),
+    now: () => Date.now(),
+  };
+}
 
-  const makeScheduler = (): JobScheduler =>
-    new JobScheduler({
+function buildLlamacppRunner(
+  getConfig: () => ForgeConfig,
+  sidebar: SidebarProvider,
+  configPath: string,
+) {
+  return {
+    localRoot: forgeLocalRoot(),
+    getLlamacppConfig: () => {
+      const c = getConfig();
+      return {
+        currentBinary: c.llama_server?.binary,
+        modelBinaries: modelPinnedBinaries(c),
+        embeddings: c.embeddings,
+        llama_server: c.llama_server,
+      };
+    },
+    runCommand,
+    sha256File,
+    extractZip,
+    setBinary: makeSetBinary(configPath),
+    restartModel: (modelName: string) => sidebar.restartModel(modelName),
+    activeModel: () => getConfig().active_model ?? undefined,
+    llamaBinaryImpact: (name: string) => llamaBinaryImpact(getConfig(), name),
+  };
+}
+
+function buildJobScheduler(params: {
+  context: vscode.ExtensionContext;
+  getConfig: () => ForgeConfig;
+  workspaceId: string;
+  instanceId: string;
+  sidebar: SidebarProvider;
+  store: JobStore;
+  power: PowerControl;
+  externalTurnHolds: SharedRuntimeRegistry;
+  pool: IBackendPool | undefined;
+  configPath: string | undefined;
+}): JobScheduler {
+  const {
+    context,
+    getConfig,
+    workspaceId,
+    instanceId,
+    sidebar,
+    store,
+    power,
+    externalTurnHolds,
+    pool,
+    configPath,
+  } = params;
+  const shared = buildSharedJobRunnerDeps(getConfig, sidebar, externalTurnHolds, pool);
+  return new JobScheduler({
+    store,
+    power,
+    getConfig: () => {
+      const jobs = getConfig().jobs;
+      return {
+        allowedHosts: jobs?.allowed_hosts ?? [],
+        maxConcurrent: jobs?.max_concurrent ?? 2,
+      };
+    },
+    getApprovalPolicy: () => getConfig().approvals,
+    workspaceId,
+    instanceId,
+    leaseDirectory: store.root,
+    notifyLocal: shared.notifyLocal,
+    // Every report also lands in the job's own chat as a notice row, so the
+    // window the owner reads shows what their phone showed them.
+    postToJobChat: (conversationId, text) =>
+      sidebar.getHostFacade().showConversationNotice(conversationId, text),
+    busy: () => {
+      // A turn streaming anywhere means the GPU is busy: a summarize must not
+      // compete with a live chat, and sleep_if_idle must not suspend a box the
+      // user is actively using.
+      const { modelDemandConversationIds } = sidebar.getHostFacade().status();
+      return modelDemandConversationIds.length > 0 ? 'model work is active' : undefined;
+    },
+    summarize: async (prompt) => sidebar.runPromptToMarkdown(prompt),
+    // The agent-task runner (AGENT_TASK_JOBS_PLAN phase 3). Wired whenever a
+    // host facade is available; the runner records a failed run when the
+    // backend pool is absent. The config path is optional: without it the
+    // step-7 rollback simply has nothing to restore.
+    agentTask: {
+      ...shared,
       store,
       power,
-      getConfig: () => {
-        const jobs = getConfig().jobs;
-        return {
-          allowedHosts: jobs?.allowed_hosts ?? [],
-          maxConcurrent: jobs?.max_concurrent ?? 2,
-        };
-      },
-      getApprovalPolicy: () => getConfig().approvals,
-      workspaceId,
-      instanceId,
-      leaseDirectory: store.root,
-      notifyLocal: (message) => void vscode.window.showInformationMessage(message),
-      // Every report also lands in the job's own chat as a notice row, so the
-      // window the owner reads shows what their phone showed them.
-      postToJobChat: (conversationId, text) =>
-        sidebar.getHostFacade().showConversationNotice(conversationId, text),
+      outboxDir: store.outboxDir,
       busy: () => {
-        // A turn streaming anywhere means the GPU is busy: a summarize must not
-        // compete with a live chat, and sleep_if_idle must not suspend a box the
-        // user is actively using.
         const { modelDemandConversationIds } = sidebar.getHostFacade().status();
         return modelDemandConversationIds.length > 0 ? 'model work is active' : undefined;
       },
-      summarize: async (prompt) => sidebar.runPromptToMarkdown(prompt),
-      // The agent-task runner (AGENT_TASK_JOBS_PLAN phase 3). Wired whenever a
-      // host facade is available; the runner records a failed run when the
-      // backend pool is absent. The config path is optional: without it the
-      // step-7 rollback simply has nothing to restore.
-      agentTask: {
-        store,
-        power,
-        host: () => sidebar.getHostFacade(),
-        pool: () => pool,
-        externalTurnHolds: () => externalTurnHolds.externalTurnHolders(),
-        defaultModel: () => jobDefaultModel(getConfig()),
-        // Asked at every job start. The toast is the wiring's side effect, so
-        // the runner only has to prepend what comes back: a job that fails in a
-        // window that has not been reloaded since an upgrade reports the real
-        // cause, not the config error the old build produced.
-        staleWindow: () => {
-          const notice = detectStaleBuild();
-          if (notice)
-            logDetachedRejection(showStaleBuildWarning(notice), 'vscode: warn about a stale build');
-          return notice;
-        },
-        gpuGate: {
-          config: () => getConfig().jobs?.gpu_gate,
-          model: (name) => modelForGpuGate(getConfig(), name),
-          loadedModels: () => {
-            const config = getConfig();
-            return (pool?.loadedModelNames() ?? []).flatMap((name) => {
-              const model = modelForGpuGate(config, name);
-              return model ? [model] : [];
-            });
-          },
-        },
-        cliAgentSkip: (model, at, late) => cliAgentSkip(getConfig(), model, at, late),
-        outboxDir: store.outboxDir,
-        notifyLocal: (message) => void vscode.window.showInformationMessage(message),
-        busy: () => {
-          const { modelDemandConversationIds } = sidebar.getHostFacade().status();
-          return modelDemandConversationIds.length > 0 ? 'model work is active' : undefined;
-        },
-        now: () => Date.now(),
-        ...(configPath ? { configPath } : {}),
+      ...(configPath ? { configPath } : {}),
+    },
+    // The `retitle` action: the daily pass that names the chats still called
+    // after their first prompt. Wired only when this window has a workspace
+    // and a storage folder, because both are what the scan reads.
+    retitle: {
+      ...shared,
+      store,
+      dirs: () => {
+        const storageDir = context.storageUri?.fsPath;
+        const workspacePath = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+        return storageDir && workspacePath
+          ? {
+              storageDir,
+              logsDirectory: path.join(os.homedir(), '.forge', 'sessions'),
+            }
+          : undefined;
       },
-      // The `retitle` action: the daily pass that names the chats still called
-      // after their first prompt. Wired only when this window has a workspace
-      // and a storage folder, because both are what the scan reads.
-      retitle: {
-        store,
-        host: () => sidebar.getHostFacade(),
-        dirs: () => {
-          const storageDir = context.storageUri?.fsPath;
-          const workspacePath = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
-          return storageDir && workspacePath
-            ? {
-                storageDir,
-                logsDirectory: path.join(os.homedir(), '.forge', 'sessions'),
-              }
-            : undefined;
-        },
-        summarize: async (prompt, modelName) => sidebar.runPromptToMarkdown(prompt, { modelName }),
-        pool: () => pool,
-        externalTurnHolds: () => externalTurnHolds.externalTurnHolders(),
-        defaultModel: () => jobDefaultModel(getConfig()),
-        outboxDir: store.outboxDir,
-        notifyLocal: (message) => void vscode.window.showInformationMessage(message),
-        busy: () => {
-          const { streamingConversationIds } = sidebar.getHostFacade().status();
-          return streamingConversationIds.length > 0 ? 'a turn is streaming' : undefined;
-        },
-        now: () => Date.now(),
-        gpuGate: {
-          config: () => getConfig().jobs?.gpu_gate,
-          model: (name) => modelForGpuGate(getConfig(), name),
-          loadedModels: () => {
-            const config = getConfig();
-            return (pool?.loadedModelNames() ?? []).flatMap((name) => {
-              const model = modelForGpuGate(config, name);
-              return model ? [model] : [];
-            });
-          },
-        },
-        cliAgentSkip: (model, at, late) => cliAgentSkip(getConfig(), model, at, late),
-        staleWindow: () => {
-          const notice = detectStaleBuild();
-          if (notice)
-            logDetachedRejection(showStaleBuildWarning(notice), 'vscode: warn about a stale build');
-          return notice;
-        },
+      summarize: async (prompt, modelName) => sidebar.runPromptToMarkdown(prompt, { modelName }),
+      outboxDir: store.outboxDir,
+      busy: () => {
+        const { streamingConversationIds } = sidebar.getHostFacade().status();
+        return streamingConversationIds.length > 0 ? 'a turn is streaming' : undefined;
       },
-      // The only mutating action (B5). Wired only when a config path is known:
-      // without it there is no `llama_server.binary` to switch, so a
-      // llamacpp_update job records the change but does not mutate the machine.
-      ...(configPath
-        ? {
-            llamacpp: {
-              localRoot: forgeLocalRoot(),
-              getLlamacppConfig: () => {
-                const c = getConfig();
-                return {
-                  currentBinary: c.llama_server?.binary,
-                  modelBinaries: modelPinnedBinaries(c),
-                  embeddings: c.embeddings,
-                  llama_server: c.llama_server,
-                };
-              },
-              runCommand,
-              sha256File,
-              extractZip,
-              setBinary: makeSetBinary(configPath),
-              restartModel: (modelName) => sidebar.restartModel(modelName),
-              activeModel: () => getConfig().active_model ?? undefined,
-              llamaBinaryImpact: (name) => llamaBinaryImpact(getConfig(), name),
-            },
-          }
-        : {}),
-    });
+    },
+    // The only mutating action (B5). Wired only when a config path is known:
+    // without it there is no `llama_server.binary` to switch, so a
+    // llamacpp_update job records the change but does not mutate the machine.
+    ...(configPath ? { llamacpp: buildLlamacppRunner(getConfig, sidebar, configPath) } : {}),
+  });
+}
 
+function createJobsSetupController(params: {
+  getConfig: () => ForgeConfig;
+  workspaceId: string;
+  instanceId: string;
+  store: JobStore;
+  power: PowerControl;
+  makeScheduler: () => JobScheduler;
+}): JobsSetup {
+  const { getConfig, workspaceId, instanceId, store, power, makeScheduler } = params;
+  const log = getLogger();
   let started = false;
   let scheduler: JobScheduler | undefined;
   let loggedNonHome = false;
@@ -276,7 +269,7 @@ export function setupJobs(
     return stopping;
   };
 
-  const setup: JobsSetup = {
+  return {
     store,
     onConfigReloaded: () => {
       if (!isHomeWindow(getConfig(), workspaceId)) {
@@ -316,6 +309,65 @@ export function setupJobs(
       );
     },
   };
+}
+
+/**
+ * Set up wake reconciliation and start the scheduler when `jobs.enabled`.
+ */
+export function setupJobs(
+  context: vscode.ExtensionContext,
+  getConfig: () => ForgeConfig,
+  workspaceId: string,
+  sidebar: SidebarProvider,
+  store: JobStore = new JobStore(),
+  pool?: IBackendPool,
+): JobsSetup {
+  // The config path the `llamacpp_update` action switches. Derived the same
+  // way `extension.ts` derives it (workspace `.forge/`, then global storage),
+  // so the action stays wired without a 6th arg that would push `extension.ts`
+  // past its 500-line stop. `setupJobs` runs only after activation found a
+  // config, so this resolves to the same path.
+  const configPath =
+    findConfigPath(
+      context.globalStorageUri.fsPath,
+      vscode.workspace.getConfiguration('forge').get<string>('configFile'),
+    ) ?? undefined;
+  // One owner of the power spawn sites, shared with the tool and the remote
+  // commands: PowerControl is stateless, so a second instance would be a
+  // second owner of the same `schtasks`/`powercfg` sites.
+  const power = new PowerControl();
+  // The machine-wide managed-external turn holds, so a job's pre-run unload does
+  // not cut off a chat another window is holding for a turn (BL-025). This is a
+  // second, stateless instance of the reader the pool uses: `backendPoolSetup.ts`
+  // creates its own with the same default root, so both read one folder, and
+  // `externalTurnHolders()` only reads records and reclaims dead ones. It is not
+  // passed in: `store` and `pool` are both optional, so a seventh argument could
+  // only be optional too, and an unwired one would make the check vanish.
+  const externalTurnHolds = new SharedRuntimeRegistry();
+  const instanceId = randomUUID();
+
+  const makeScheduler = (): JobScheduler =>
+    buildJobScheduler({
+      context,
+      getConfig,
+      workspaceId,
+      instanceId,
+      sidebar,
+      store,
+      power,
+      externalTurnHolds,
+      pool,
+      configPath,
+    });
+
+  const setup = createJobsSetupController({
+    getConfig,
+    workspaceId,
+    instanceId,
+    store,
+    power,
+    makeScheduler,
+  });
   context.subscriptions.push(setup);
   return setup;
 }
