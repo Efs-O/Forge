@@ -79,8 +79,9 @@ export function startTaskRunHeartbeat(
   startedAt: number,
   conversationId: () => string | null,
   now: () => number,
-): (finished?: boolean) => void {
+): (finished?: boolean) => Promise<void> {
   let stopped = false;
+  let inFlightBeat: Promise<void> | undefined;
   /** True while the marker on disk still belongs to this run. */
   const stillOurs = async (): Promise<boolean> => {
     const fresh = await store.load(jobId);
@@ -102,23 +103,29 @@ export function startTaskRunHeartbeat(
       getLogger().warn(`[AgentTask] heartbeat write failed: ${describeError(err)}`);
     }
   };
-  const timer = setInterval(
-    () => logDetachedRejection(beat(), 'jobs: beat the task-run heartbeat'),
-    TASK_RUN_HEARTBEAT_MS,
-  );
-  return (finished = true) => {
+  const timer = setInterval(() => {
+    const running = beat();
+    inFlightBeat = running;
+    logDetachedRejection(
+      running.finally(() => {
+        if (inFlightBeat === running) inFlightBeat = undefined;
+      }),
+      'jobs: beat the task-run heartbeat',
+    );
+  }, TASK_RUN_HEARTBEAT_MS);
+  return async (finished = true): Promise<void> => {
     stopped = true;
     clearInterval(timer);
+    if (inFlightBeat) await inFlightBeat;
     if (!finished) return;
-    void stillOurs()
-      .then((ours) => {
-        if (ours) store.patchState(jobId, { task_run: null });
-      })
-      .catch((error: unknown) => {
-        // The marker clear is lost: the marker ages out on its own and a reader
-        // treats it as stale, so the job still runs — but the failure is said.
-        getLogger().warn(`[AgentTask] final task_run clear failed: ${describeError(error)}`);
-      });
+    try {
+      const ours = await stillOurs();
+      if (ours) store.patchState(jobId, { task_run: null });
+    } catch (error: unknown) {
+      // The marker clear is lost: the marker ages out on its own and a reader
+      // treats it as stale, so the job still runs — but the failure is said.
+      getLogger().warn(`[AgentTask] final task_run clear failed: ${describeError(error)}`);
+    }
   };
 }
 

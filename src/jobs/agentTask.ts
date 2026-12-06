@@ -457,7 +457,7 @@ export class AgentTaskRunner {
   private async reportAndRelease(
     task: RunningTask,
     outcome: AgentTaskOutcome,
-    stopHeartbeat: (finished?: boolean) => void,
+    stopHeartbeat: (finished?: boolean) => Promise<void>,
   ): Promise<void> {
     // Step 7: restart after the turn (RESTART: yes AND RESULT: ok), before the
     // report, so the report reflects the restart outcome. It runs while the
@@ -517,7 +517,7 @@ export class AgentTaskRunner {
       });
       finished = true;
     } finally {
-      stopHeartbeat(finished);
+      await stopHeartbeat(finished);
     }
   }
 
