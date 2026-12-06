@@ -32,7 +32,166 @@ function clampLeft(value: number): number {
   return Math.min(LEFT_MAX, Math.max(LEFT_MIN, Math.round(value)));
 }
 
-function AgentBoard(): React.ReactElement {
+function NewThreadForm({
+  writable,
+  title,
+  setTitle,
+  body,
+  setBody,
+}: {
+  writable: boolean;
+  title: string;
+  setTitle: (value: string) => void;
+  body: string;
+  setBody: (value: string) => void;
+}): React.ReactElement {
+  return (
+    <form
+      className="ab-new"
+      onSubmit={(event) => {
+        event.preventDefault();
+        vscode.postMessage({ type: 'start', title, body });
+        setTitle('');
+        setBody('');
+      }}
+    >
+      <strong>New thread</strong>
+      <input
+        aria-label="Thread title"
+        value={title}
+        onChange={(event) => setTitle(event.target.value)}
+        placeholder="Title"
+      />
+      <textarea
+        aria-label="Opening post"
+        value={body}
+        onChange={(event) => setBody(event.target.value)}
+        placeholder="Write the first post"
+      />
+      <button disabled={!writable || !title.trim() || !body.trim()}>New thread</button>
+    </form>
+  );
+}
+
+function ThreadNavigation({
+  threads,
+  selectedId,
+  onSelect,
+}: {
+  threads: AgentBoardThread[];
+  selectedId: string;
+  onSelect: (id: string) => void;
+}): React.ReactElement {
+  return (
+    <nav className="ab-threads" aria-label="Threads">
+      {threads.map((thread) => (
+        <button
+          key={thread.id}
+          className={thread.id === selectedId ? 'selected' : ''}
+          onClick={() => onSelect(thread.id)}
+        >
+          <span className="ab-thread-title">{thread.title}</span>
+          <span className="ab-thread-meta">
+            <span className={stateBadgeClass(thread.state)}>{thread.state}</span>
+            <span>{postCount(thread)} posts</span>
+            <span className="ab-dots">
+              {participants(thread.events).map((person) => (
+                <span key={person.key} className={`ab-dot${whoClass(person.colour)}`} />
+              ))}
+            </span>
+            <span className="ab-thread-time">{formatActivity(thread.lastActivity)}</span>
+          </span>
+        </button>
+      ))}
+      {threads.length === 0 && <span className="ab-muted">No threads yet.</span>}
+    </nav>
+  );
+}
+
+function ThreadDetail({
+  selected,
+  choices,
+  writable,
+  postBody,
+  setPostBody,
+  to,
+  setTo,
+}: {
+  selected: AgentBoardThread | undefined;
+  choices: AgentBoardStateMessage['toOptions'][string];
+  writable: boolean;
+  postBody: string;
+  setPostBody: (value: string) => void;
+  to: string;
+  setTo: (value: string) => void;
+}): React.ReactElement {
+  return (
+    <section className="ab-detail">
+      {selected ? (
+        <>
+          <ThreadHeader thread={selected} />
+          <article className="ab-posts">
+            {selected.events
+              .filter((event) => event.kind !== 'close')
+              .map((event) => (
+                <PostView key={event.eventId} event={event} />
+              ))}
+            {selected.state === 'closed' && (
+              <p className="ab-muted">This thread is closed and read-only.</p>
+            )}
+          </article>
+          {selected.state === 'open' && (
+            <form
+              className="ab-compose"
+              onSubmit={(event) => {
+                event.preventDefault();
+                vscode.postMessage({
+                  type: 'post',
+                  threadId: selected.id,
+                  body: postBody,
+                  ...(to ? { to } : {}),
+                });
+                setPostBody('');
+              }}
+            >
+              <textarea
+                aria-label="Post"
+                value={postBody}
+                onChange={(event) => setPostBody(event.target.value)}
+                placeholder="Write a post"
+              />
+              <div className="ab-compose-row">
+                <label htmlFor="ab-to">To</label>
+                <select id="ab-to" value={to} onChange={(event) => setTo(event.target.value)}>
+                  {choices.map((choice, index) => (
+                    <option key={`${choice.id}-${index}`} value={choice.id}>
+                      {choice.label}
+                    </option>
+                  ))}
+                  <option value="">Nobody (just post, wake no one)</option>
+                </select>
+                <button className="ab-push" disabled={!writable || !postBody.trim()}>
+                  Post
+                </button>
+                <button
+                  type="button"
+                  disabled={!writable}
+                  onClick={() => vscode.postMessage({ type: 'close', threadId: selected.id })}
+                >
+                  Close thread
+                </button>
+              </div>
+            </form>
+          )}
+        </>
+      ) : (
+        <div className="ab-muted">Select a thread to read it.</div>
+      )}
+    </section>
+  );
+}
+
+function useAgentBoardPanelState() {
   const [board, setBoard] = useState<AgentBoardStateMessage>();
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -45,8 +204,6 @@ function AgentBoard(): React.ReactElement {
     const stored = vscode.getState()?.leftWidth;
     return typeof stored === 'number' ? clampLeft(stored) : LEFT_DEFAULT;
   });
-  /** The width the drag has reached, so the mouseup that ends it can persist it. */
-  const draggedWidth = useRef(leftWidth);
 
   useEffect(() => {
     const receive = (event: MessageEvent<AgentBoardHostToPanel>): void => {
@@ -70,7 +227,34 @@ function AgentBoard(): React.ReactElement {
   useEffect(() => {
     setTo('');
   }, [selectedId]);
+  return {
+    board,
+    setBoard,
+    error,
+    setError,
+    notice,
+    setNotice,
+    selectedId,
+    setSelectedId,
+    title,
+    setTitle,
+    newBody,
+    setNewBody,
+    postBody,
+    setPostBody,
+    to,
+    setTo,
+    leftWidth,
+    setLeftWidth,
+  };
+}
 
+function useAgentBoardThreads(
+  board: AgentBoardStateMessage | undefined,
+  selectedId: string,
+  to: string,
+  setTo: React.Dispatch<React.SetStateAction<string>>,
+) {
   const threads = useMemo(
     () =>
       [...(board?.threads ?? [])].sort(
@@ -87,11 +271,12 @@ function AgentBoard(): React.ReactElement {
   useEffect(() => {
     if (to && !choices.some((choice) => choice.id === to)) setTo('');
   }, [choices, to]);
+  return { threads, selected, writable, choices };
+}
 
-  /** Drag the divider: the listeners live on window so the mouse can run ahead
-      of the handle, and the width is written to the webview state only once,
-      when the mouse is let go. */
-  const startDrag = (event: React.MouseEvent<HTMLDivElement>): void => {
+function useAgentBoardDivider(leftWidth: number, setLeftWidth: (width: number) => void) {
+  const draggedWidth = useRef(leftWidth);
+  return (event: React.MouseEvent<HTMLDivElement>): void => {
     event.preventDefault();
     const handle = event.currentTarget;
     handle.classList.add('ab-drag');
@@ -110,81 +295,60 @@ function AgentBoard(): React.ReactElement {
     window.addEventListener('mousemove', move);
     window.addEventListener('mouseup', stop);
   };
+}
 
-  if (board && !board.workspaceAvailable)
+function AgentBoard(): React.ReactElement {
+  const panel = useAgentBoardPanelState();
+  const { threads, selected, writable, choices } = useAgentBoardThreads(
+    panel.board,
+    panel.selectedId,
+    panel.to,
+    panel.setTo,
+  );
+  const startDrag = useAgentBoardDivider(panel.leftWidth, panel.setLeftWidth);
+
+  if (panel.board && !panel.board.workspaceAvailable)
     return <main className="ab-empty">Open a workspace folder to view its agent board.</main>;
 
   return (
     <main
       className="ab-root"
       // React.CSSProperties omits custom properties, while this host reads the named CSS variable.
-      style={{ '--ab-left': `${leftWidth}px` } as React.CSSProperties}
+      style={{ '--ab-left': `${panel.leftWidth}px` } as React.CSSProperties}
       onClick={() => {
-        setError('');
-        setNotice('');
+        panel.setError('');
+        panel.setNotice('');
       }}
       onChange={() => {
-        setError('');
-        setNotice('');
+        panel.setError('');
+        panel.setNotice('');
       }}
     >
-      {error && (
+      {panel.error && (
         <div className="ab-error" role="alert">
-          {error}
+          {panel.error}
         </div>
       )}
-      {notice && <div className="ab-readonly">{notice}</div>}
-      {board?.readOnlyMessage && <div className="ab-readonly">{board.readOnlyMessage}</div>}
+      {panel.notice && <div className="ab-readonly">{panel.notice}</div>}
+      {panel.board?.readOnlyMessage && (
+        <div className="ab-readonly">{panel.board.readOnlyMessage}</div>
+      )}
       <section className="ab-left">
-        <form
-          className="ab-new"
-          onSubmit={(event) => {
-            event.preventDefault();
-            vscode.postMessage({ type: 'start', title, body: newBody });
-            setTitle('');
-            setNewBody('');
+        <NewThreadForm
+          writable={writable}
+          title={panel.title}
+          setTitle={panel.setTitle}
+          body={panel.newBody}
+          setBody={panel.setNewBody}
+        />
+        <ThreadNavigation
+          threads={threads}
+          selectedId={panel.selectedId}
+          onSelect={(id) => {
+            panel.setTo('');
+            panel.setSelectedId(id);
           }}
-        >
-          <strong>New thread</strong>
-          <input
-            aria-label="Thread title"
-            value={title}
-            onChange={(event) => setTitle(event.target.value)}
-            placeholder="Title"
-          />
-          <textarea
-            aria-label="Opening post"
-            value={newBody}
-            onChange={(event) => setNewBody(event.target.value)}
-            placeholder="Write the first post"
-          />
-          <button disabled={!writable || !title.trim() || !newBody.trim()}>New thread</button>
-        </form>
-        <nav className="ab-threads" aria-label="Threads">
-          {threads.map((thread) => (
-            <button
-              key={thread.id}
-              className={thread.id === selectedId ? 'selected' : ''}
-              onClick={() => {
-                setTo('');
-                setSelectedId(thread.id);
-              }}
-            >
-              <span className="ab-thread-title">{thread.title}</span>
-              <span className="ab-thread-meta">
-                <span className={stateBadgeClass(thread.state)}>{thread.state}</span>
-                <span>{postCount(thread)} posts</span>
-                <span className="ab-dots">
-                  {participants(thread.events).map((person) => (
-                    <span key={person.key} className={`ab-dot${whoClass(person.colour)}`} />
-                  ))}
-                </span>
-                <span className="ab-thread-time">{formatActivity(thread.lastActivity)}</span>
-              </span>
-            </button>
-          ))}
-          {threads.length === 0 && <span className="ab-muted">No threads yet.</span>}
-        </nav>
+        />
       </section>
       <div
         className="ab-divider"
@@ -193,68 +357,15 @@ function AgentBoard(): React.ReactElement {
         title="Drag to resize"
         onMouseDown={startDrag}
       />
-      <section className="ab-detail">
-        {selected ? (
-          <>
-            <ThreadHeader thread={selected} />
-            <article className="ab-posts">
-              {selected.events
-                .filter((event) => event.kind !== 'close')
-                .map((event) => (
-                  <PostView key={event.eventId} event={event} />
-                ))}
-              {selected.state === 'closed' && (
-                <p className="ab-muted">This thread is closed and read-only.</p>
-              )}
-            </article>
-            {selected.state === 'open' && (
-              <form
-                className="ab-compose"
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  vscode.postMessage({
-                    type: 'post',
-                    threadId: selected.id,
-                    body: postBody,
-                    ...(to ? { to } : {}),
-                  });
-                  setPostBody('');
-                }}
-              >
-                <textarea
-                  aria-label="Post"
-                  value={postBody}
-                  onChange={(event) => setPostBody(event.target.value)}
-                  placeholder="Write a post"
-                />
-                <div className="ab-compose-row">
-                  <label htmlFor="ab-to">To</label>
-                  <select id="ab-to" value={to} onChange={(event) => setTo(event.target.value)}>
-                    {choices.map((choice, index) => (
-                      <option key={`${choice.id}-${index}`} value={choice.id}>
-                        {choice.label}
-                      </option>
-                    ))}
-                    <option value="">Nobody (just post, wake no one)</option>
-                  </select>
-                  <button className="ab-push" disabled={!writable || !postBody.trim()}>
-                    Post
-                  </button>
-                  <button
-                    type="button"
-                    disabled={!writable}
-                    onClick={() => vscode.postMessage({ type: 'close', threadId: selected.id })}
-                  >
-                    Close thread
-                  </button>
-                </div>
-              </form>
-            )}
-          </>
-        ) : (
-          <div className="ab-muted">Select a thread to read it.</div>
-        )}
-      </section>
+      <ThreadDetail
+        selected={selected}
+        choices={choices}
+        writable={writable}
+        postBody={panel.postBody}
+        setPostBody={panel.setPostBody}
+        to={panel.to}
+        setTo={panel.setTo}
+      />
     </main>
   );
 }
