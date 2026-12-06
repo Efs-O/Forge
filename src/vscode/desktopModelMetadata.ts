@@ -7,6 +7,7 @@
 import { CapabilitiesSchema, ReasoningEffortSchema } from '../config/schemaShared';
 import { ModelConfigSchema } from '../config/modelSchema';
 import type { ModelConfig } from '../config/types';
+import { isJsonObject } from '../util/jsonInput';
 import type { DesktopModelRow } from './desktopConnectPlan';
 
 /** The capabilities `CapabilitiesSchema` accepts. A capability the desktop
@@ -146,10 +147,10 @@ export function readStarterRows(values: unknown[]): StarterRows {
   const seen = new Map<string, number>();
   for (let index = 0; index < values.length; index += 1) {
     const value = values[index];
-    if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    if (!isJsonObject(value)) {
       return { ok: false, reason: `row ${index + 1} is not a model entry` };
     }
-    const row = value as Record<string, unknown>;
+    const row: Record<string, unknown> = value;
     const name = typeof row.name === 'string' ? row.name.trim() : '';
     if (!name) return { ok: false, reason: `row ${index + 1} has no model name` };
     // The one flag that says whether the desktop will serve this model. Absent

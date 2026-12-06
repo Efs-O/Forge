@@ -144,8 +144,9 @@ export function planRefresh(
   const collision = unrepresented
     .map((row) => collisionWith(config, row.name, answeredStarter, represented))
     .filter((reason): reason is string => reason !== null);
-  if (collision.length) {
-    plan.refuse = collision[0]!;
+  const [firstCollision] = collision;
+  if (firstCollision !== undefined) {
+    plan.refuse = firstCollision;
     return plan;
   }
   // Connect's own builder, on a view of the config where every represented
@@ -286,7 +287,9 @@ function ownedFieldChange(
   const set: Record<string, unknown> = {};
   const del: OwnedField[] = [];
   const notes: string[] = [];
-  const current = model as unknown as Record<string, unknown>;
+  // The entry read as a bag of fields, so the owned-field loop can compare each
+  // one without asserting per field: a shallow copy of the config entry.
+  const current: Record<string, unknown> = Object.fromEntries(Object.entries(model));
   for (const field of OWNED_FIELDS) {
     const next = projection.set[field];
     if (next !== undefined) {

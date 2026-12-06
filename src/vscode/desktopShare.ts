@@ -18,6 +18,7 @@ import { defaultPolicyPath } from '../config/PolicyLoader';
 import { ForgeConfigSchema } from '../config/schema';
 import type { ForgeConfig } from '../config/types';
 import { getLogger } from '../util/logger';
+import { isJsonObject } from '../util/jsonInput';
 import { errText } from './desktopConnect';
 import {
   planShare,
@@ -283,12 +284,12 @@ function everyEditLanded(configPath: string, plan: SharePlan): boolean {
     return false;
   }
   if (parsed === null || parsed === undefined) return plan.configEdits.length === 0;
-  const doc = parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : {};
+  const doc: Record<string, unknown> = isJsonObject(parsed) ? parsed : {};
   return plan.configEdits.every((edit) => {
     let node: unknown = doc;
     for (const key of edit.path) {
-      if (!node || typeof node !== 'object') return false;
-      node = (node as Record<string, unknown>)[key];
+      if (!isJsonObject(node)) return false;
+      node = node[key];
     }
     // A created block is compared field by field: `lease_ttl_s` and
     // `max_body_mb` are schema defaults the writer never saw, so requiring them
@@ -297,13 +298,10 @@ function everyEditLanded(configPath: string, plan: SharePlan): boolean {
     // two equal arrays is false, so a shallow compare reported a correct write as
     // refused and restored bytes that were right — which is how a Share run that
     // wrote everything came back saying nothing was written.
-    if (typeof edit.value === 'object' && edit.value !== null) {
+    if (isJsonObject(edit.value)) {
       return (
-        node !== undefined &&
-        typeof node === 'object' &&
-        Object.entries(edit.value).every(([key, value]) =>
-          deepEqual((node as Record<string, unknown>)[key], value),
-        )
+        isJsonObject(node) &&
+        Object.entries(edit.value).every(([key, value]) => deepEqual(node[key], value))
       );
     }
     return deepEqual(node, edit.value);

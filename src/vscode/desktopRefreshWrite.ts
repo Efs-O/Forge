@@ -12,6 +12,7 @@ import {
   updateConfigFile,
 } from '../config/ConfigWriter';
 import { getLogger } from '../util/logger';
+import { isJsonObject } from '../util/jsonInput';
 import {
   REFRESH_GUARD_FIELDS,
   STALE_REFRESH_MESSAGE,
@@ -45,7 +46,8 @@ export function applyRefreshPlan(configPath: string, plan: RefreshPlan): Refresh
     const wrote = updateConfigFile(
       configPath,
       (doc) => {
-        const live = (doc.toJS() ?? {}) as Record<string, unknown>;
+        const parsedDoc = doc.toJS();
+        const live = isJsonObject(parsedDoc) ? parsedDoc : {};
         for (const field of REFRESH_GUARD_FIELDS) {
           if (!deepEqual(live[field], plan.guard[field])) {
             // Throwing here is what keeps the file untouched: the writer has not

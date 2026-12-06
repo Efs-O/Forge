@@ -811,29 +811,8 @@
       "count": 1
     }
   },
-  "src/vscode/desktopCheckTailscale.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    }
-  },
   "src/vscode/desktopConnect.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    },
     "complexity": {
-      "count": 1
-    }
-  },
-  "src/vscode/desktopModelMetadata.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    }
-  },
-  "src/vscode/desktopRefreshPlan.ts": {
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 1
     }
   },
@@ -845,20 +824,7 @@
       "count": 1
     }
   },
-  "src/vscode/desktopRefreshWrite.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    }
-  },
-  "src/vscode/desktopShare.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 3
-    }
-  },
   "src/vscode/desktopSharePlan.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    },
     "complexity": {
       "count": 1
     }
@@ -886,11 +852,6 @@
   "src/vscode/remoteRuntimeSetup.ts": {
     "max-lines-per-function": {
       "count": 1
-    }
-  },
-  "src/vscode/tailscalePeers.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 3
     }
   },
   "src/vscode/workspaceBootstrap.ts": {

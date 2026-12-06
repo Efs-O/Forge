@@ -17,6 +17,7 @@ import {
   failureReasonOf,
   type RelayModelRow,
 } from '../llm/RemoteStarterHttp';
+import { isJsonObject } from '../util/jsonInput';
 import { getLogger } from '../util/logger';
 import type { ForgeConfig } from '../config/types';
 import {
@@ -206,8 +207,8 @@ export async function runConnect(
  *  costs the laptop a note rather than a crash. `loaded` and `leasedBy` are not
  *  copied at all — an entry must not depend on what was loaded at read time. */
 export function toDesktopRow(value: unknown): DesktopModelRow | null {
-  if (!value || typeof value !== 'object') return null;
-  const row = value as Record<string, unknown>;
+  if (!isJsonObject(value)) return null;
+  const row: Record<string, unknown> = value;
   if (typeof row.name !== 'string' || !row.name.trim()) return null;
   return {
     name: row.name,

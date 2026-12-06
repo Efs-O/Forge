@@ -1,4 +1,5 @@
 /** Parse the Tailscale peer shape shared by desktop connection checks and pickers. */
+import { isJsonObject } from '../util/jsonInput';
 
 /** One peer of a `tailscale status --json` document, before the caller decides
  *  what to do with it. `online` is kept because a check has to name an offline
@@ -19,13 +20,13 @@ export interface TailscalePeer {
  *  `tailscale serve` forwards the tailnet IPv4 the peer's `TailscaleIPs` carries
  *  first. */
 export function tailscaleStatusPeers(doc: unknown): TailscalePeer[] {
-  const record = doc && typeof doc === 'object' ? (doc as Record<string, unknown>) : {};
+  const record = isJsonObject(doc) ? doc : {};
   const peerMap = record.Peer;
-  if (!peerMap || typeof peerMap !== 'object' || Array.isArray(peerMap)) return [];
+  if (!isJsonObject(peerMap)) return [];
   const out: TailscalePeer[] = [];
-  for (const raw of Object.values(peerMap as Record<string, unknown>)) {
-    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) continue;
-    const peer = raw as Record<string, unknown>;
+  for (const raw of Object.values(peerMap)) {
+    if (!isJsonObject(raw)) continue;
+    const peer = raw;
     if (peer.Self === true) continue;
     const dnsName = typeof peer.DNSName === 'string' ? peer.DNSName : '';
     const hostName = typeof peer.HostName === 'string' ? peer.HostName : '';

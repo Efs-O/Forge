@@ -285,6 +285,11 @@ export function planStop(facts: ShareFacts): SharePlan {
   return finish(facts, edits, serveArgs, notes, portsTouched, 'stop');
 }
 
+/** The blocks a two-part Share edit may write into. Naming them here is what
+ *  lets the merge below prove the key it is assigning to, instead of asserting
+ *  it, and turns an edit outside these blocks into a bug it reports. */
+const SHARE_BLOCKS = ['model_starter', 'cloud_relay', 'control_server'] as const;
+
 /** The candidate config with every edit applied, built as a plain object so the
  *  caller can validate it before a single thing changes. Deliberately a small
  *  hand-written merge rather than a generic path setter: the two blocks Share
@@ -297,7 +302,9 @@ function candidateConfig(config: ForgeConfig, edits: ConfigEdit[]): ForgeConfig 
       Object.assign(out, { [edit.path[0]]: edit.value });
       continue;
     }
-    const key = edit.path[0] as 'model_starter' | 'cloud_relay' | 'control_server';
+    const key = SHARE_BLOCKS.find((block) => block === edit.path[0]);
+    if (!key)
+      throw new Error(`Share edit path "${edit.path.join('.')}" is not a block Share writes`);
     const previous = (out[key] ?? {}) as Record<string, unknown>;
     Object.assign(out, { [key]: { ...previous, [edit.path[1]]: edit.value } });
   }

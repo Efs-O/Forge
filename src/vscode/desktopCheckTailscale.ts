@@ -66,7 +66,8 @@ function parseTailscaleView(json: string): TailscaleView {
   }
   const doc = isJsonObject(parsed) ? parsed : {};
   const peers = tailscaleStatusPeers(doc);
-  const tailnet = (doc.CurrentTailnet as Record<string, unknown> | undefined)?.MagicDNSSuffix;
+  const currentTailnet = doc.CurrentTailnet;
+  const tailnet = isJsonObject(currentTailnet) ? currentTailnet.MagicDNSSuffix : undefined;
   return {
     state: typeof doc.BackendState === 'string' ? doc.BackendState : null,
     tailnet: typeof tailnet === 'string' && tailnet.length ? tailnet : null,
