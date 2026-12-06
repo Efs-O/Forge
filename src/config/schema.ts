@@ -401,177 +401,186 @@ export const ForgeConfigShape = {
   mcp_servers: z.array(McpServerConfigSchema).optional(),
 };
 
-export const ForgeConfigSchema = z.object(ForgeConfigShape).superRefine((cfg, ctx) => {
-  refineBridgeControlPort(
-    cfg.agent_bridge,
-    cfg.control_server?.port ?? DEFAULT_CONTROL_SERVER_PORT,
-    ctx,
-  );
+type ForgeConfigInput = z.output<z.ZodObject<typeof ForgeConfigShape>>;
+type ModelInput = ForgeConfigInput['models'][number];
+type EngineInput = NonNullable<ForgeConfigInput['engines']>[string];
+
+function validateEagerGroups(
+  value: { eager: string[] } | undefined,
+  path: (string | number)[],
+  ctx: z.RefinementCtx,
+): void {
   const validGroups = NATIVE_LAZY_GROUP_NAMES.join(', ');
-  const validateEagerGroups = (
-    value: { eager: string[] } | undefined,
-    path: (string | number)[],
-  ) => {
-    for (const [index, group] of (value?.eager ?? []).entries()) {
-      if ((NATIVE_LAZY_GROUP_NAMES as readonly string[]).includes(group)) continue;
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: [...path, 'eager', index],
-        message: `Unknown native tool group "${group}". Valid groups: ${validGroups}`,
-      });
-    }
-  };
-  validateEagerGroups(cfg.defaults?.tool_groups, ['defaults', 'tool_groups']);
-  for (const [name, group] of Object.entries(cfg.groups ?? {})) {
-    validateEagerGroups(group.tool_groups, ['groups', name, 'tool_groups']);
-  }
-  cfg.models.forEach((model, index) =>
-    validateEagerGroups(model.tool_groups, ['models', index, 'tool_groups']),
-  );
-  if (cfg.models.length === 0) {
+  for (const [index, group] of (value?.eager ?? []).entries()) {
+    if ((NATIVE_LAZY_GROUP_NAMES as readonly string[]).includes(group)) continue;
     ctx.addIssue({
       code: z.ZodIssueCode.custom,
-      path: ['models'],
-      message: 'At least one model is required',
+      path: [...path, 'eager', index],
+      message: `Unknown native tool group "${group}". Valid groups: ${validGroups}`,
     });
   }
-  cfg.models.forEach((model, index) => {
-    const provider =
-      model.provider ?? effectiveGroupField(model, cfg.groups, 'provider') ?? 'llama.cpp';
-    const endpoint = model.endpoint ?? effectiveGroupField(model, cfg.groups, 'endpoint');
-    const tokenCount = model.token_count ?? effectiveGroupField(model, cfg.groups, 'token_count');
-    if (provider === 'llama.cpp' && !model.gguf_path) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ['models', index, 'gguf_path'],
-        message: 'gguf_path is required for provider: llama.cpp',
-      });
-    }
-    if (provider === 'cli' && !model.cli) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ['models', index, 'cli'],
-        message: 'cli is required for provider: cli',
-      });
-    }
-    if (
-      tokenCount &&
-      provider === 'llama.cpp' &&
-      tokenCount !== 'tokenize' &&
-      tokenCount !== 'estimate'
-    ) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ['models', index, 'token_count'],
-        message: 'token_count for provider: llama.cpp must be tokenize or estimate',
-      });
-    }
-    if (
-      tokenCount &&
-      provider === 'openai-compatible' &&
-      tokenCount !== 'tokenize' &&
-      tokenCount !== 'count_tokens' &&
-      tokenCount !== 'estimate'
-    ) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ['models', index, 'token_count'],
-        message:
-          'token_count for provider: openai-compatible must be tokenize, count_tokens, or estimate',
-      });
-    }
-    if (
-      tokenCount &&
-      provider !== 'llama.cpp' &&
-      provider !== 'openai-compatible' &&
-      tokenCount !== 'estimate'
-    ) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ['models', index, 'token_count'],
-        message: `token_count for provider: ${provider} must be estimate`,
-      });
-    }
-    if ((provider === 'ollama' || provider === 'openai-compatible') && !endpoint) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ['models', index, 'endpoint'],
-        message: `endpoint is required for provider: ${provider} (directly, or via a referenced group)`,
-      });
-    }
-    // Since phase 2 a model can inherit these four facts from its `engine` in
-    // `~/.forge/policy.yaml`, so a requirement that a field exists has to count
-    // the engine's copy: otherwise a migrated Strata — whose `stop_command` and
-    // `unload_path` now live in the engine it names — would fail its own schema
-    // for a field the engine already supplies. The "only for provider:
-    // openai-compatible" refusals below stay keyed to the model's own field, on
-    // purpose: a model that names a launcher itself is the one being judged.
-    const engine = model.engine ? cfg.engines?.[model.engine] : undefined;
-    const hasUnload = model.unload_path !== undefined || engine?.unload_path !== undefined;
-    const hasStopCommand = model.stop_command !== undefined || engine?.stop_command !== undefined;
-    const hasStartCommand =
-      model.start_command !== undefined || engine?.start_command !== undefined;
-    if (model.unload_path && provider !== 'openai-compatible') {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ['models', index, 'unload_path'],
-        message: `unload_path is only for provider: openai-compatible (got ${provider})`,
-      });
-    }
-    if (
-      (model.stop_on_exit !== undefined || model.stop_command || engine?.stop_command) &&
-      provider !== 'openai-compatible'
-    ) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ['models', index, 'stop_on_exit'],
-        message: `stop_on_exit and stop_command are only for provider: openai-compatible (got ${provider})`,
-      });
-    }
-    if (model.start_command && provider !== 'openai-compatible') {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ['models', index, 'start_command'],
-        message: `start_command is only for provider: openai-compatible (got ${provider})`,
-      });
-    }
-    if (hasStartCommand && !hasUnload) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ['models', index, 'start_command'],
-        message: 'start_command requires unload_path (a managed server Forge can also start)',
-      });
-    }
-    if (model.stop_on_exit === true && !hasStopCommand) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ['models', index, 'stop_command'],
-        message: 'stop_command is required when stop_on_exit is true',
-      });
-    }
-    if (model.stop_on_exit === true && !hasUnload) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ['models', index, 'unload_path'],
-        message: 'unload_path is required when stop_on_exit is true',
-      });
-    }
-    // A `remote_start` entry is another machine's server. The refusals live
-    // with the field itself, in modelSchema.ts; `provider` and `endpoint` are
-    // passed in because either may be inherited from a referenced group.
-    validateRemoteStartEntry(model, provider, endpoint, ['models', index], ctx);
-    if (
-      // openai-compatible may omit it: local servers usually take no key.
-      (provider === 'openrouter' || provider === 'openai') &&
-      !model.api_key_secret
-    ) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ['models', index, 'api_key_secret'],
-        message: `api_key_secret is required for provider: ${provider}`,
-      });
-    }
-  });
+}
+
+function validateModelTokenCount(
+  provider: string,
+  tokenCount: string | undefined,
+  index: number,
+  ctx: z.RefinementCtx,
+): void {
+  if (!tokenCount) return;
+  if (provider === 'llama.cpp' && tokenCount !== 'tokenize' && tokenCount !== 'estimate') {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['models', index, 'token_count'],
+      message: 'token_count for provider: llama.cpp must be tokenize or estimate',
+    });
+  }
+  if (
+    provider === 'openai-compatible' &&
+    tokenCount !== 'tokenize' &&
+    tokenCount !== 'count_tokens' &&
+    tokenCount !== 'estimate'
+  ) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['models', index, 'token_count'],
+      message:
+        'token_count for provider: openai-compatible must be tokenize, count_tokens, or estimate',
+    });
+  }
+  if (provider !== 'llama.cpp' && provider !== 'openai-compatible' && tokenCount !== 'estimate') {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['models', index, 'token_count'],
+      message: `token_count for provider: ${provider} must be estimate`,
+    });
+  }
+}
+
+function validateOpenAICompatibleLauncherFields(
+  model: ModelInput,
+  provider: string,
+  engine: EngineInput | undefined,
+  index: number,
+  ctx: z.RefinementCtx,
+): void {
+  if (provider === 'openai-compatible') return;
+  if (model.unload_path) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['models', index, 'unload_path'],
+      message: `unload_path is only for provider: openai-compatible (got ${provider})`,
+    });
+  }
+  if (model.stop_on_exit !== undefined || model.stop_command || engine?.stop_command) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['models', index, 'stop_on_exit'],
+      message: `stop_on_exit and stop_command are only for provider: openai-compatible (got ${provider})`,
+    });
+  }
+  if (model.start_command) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['models', index, 'start_command'],
+      message: `start_command is only for provider: openai-compatible (got ${provider})`,
+    });
+  }
+}
+
+function validateModelEngineAndCommands(
+  model: ModelInput,
+  provider: string,
+  engine: EngineInput | undefined,
+  index: number,
+  ctx: z.RefinementCtx,
+): void {
+  // Since phase 2 a model can inherit these four facts from its `engine` in
+  // `~/.forge/policy.yaml`, so a requirement that a field exists has to count
+  // the engine's copy: otherwise a migrated Strata — whose `stop_command` and
+  // `unload_path` now live in the engine it names — would fail its own schema
+  // for a field the engine already supplies. The "only for provider:
+  // openai-compatible" refusals below stay keyed to the model's own field, on
+  // purpose: a model that names a launcher itself is the one being judged.
+  validateOpenAICompatibleLauncherFields(model, provider, engine, index, ctx);
+  const hasUnload = model.unload_path !== undefined || engine?.unload_path !== undefined;
+  const hasStopCommand = model.stop_command !== undefined || engine?.stop_command !== undefined;
+  const hasStartCommand = model.start_command !== undefined || engine?.start_command !== undefined;
+  if (hasStartCommand && !hasUnload) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['models', index, 'start_command'],
+      message: 'start_command requires unload_path (a managed server Forge can also start)',
+    });
+  }
+  if (model.stop_on_exit === true && !hasStopCommand) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['models', index, 'stop_command'],
+      message: 'stop_command is required when stop_on_exit is true',
+    });
+  }
+  if (model.stop_on_exit === true && !hasUnload) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['models', index, 'unload_path'],
+      message: 'unload_path is required when stop_on_exit is true',
+    });
+  }
+}
+
+function validateModelConfigEntry(
+  model: ModelInput,
+  index: number,
+  cfg: ForgeConfigInput,
+  ctx: z.RefinementCtx,
+): void {
+  const provider =
+    model.provider ?? effectiveGroupField(model, cfg.groups, 'provider') ?? 'llama.cpp';
+  const endpoint = model.endpoint ?? effectiveGroupField(model, cfg.groups, 'endpoint');
+  const tokenCount = model.token_count ?? effectiveGroupField(model, cfg.groups, 'token_count');
+  if (provider === 'llama.cpp' && !model.gguf_path) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['models', index, 'gguf_path'],
+      message: 'gguf_path is required for provider: llama.cpp',
+    });
+  }
+  if (provider === 'cli' && !model.cli) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['models', index, 'cli'],
+      message: 'cli is required for provider: cli',
+    });
+  }
+  validateModelTokenCount(provider, tokenCount, index, ctx);
+  if ((provider === 'ollama' || provider === 'openai-compatible') && !endpoint) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['models', index, 'endpoint'],
+      message: `endpoint is required for provider: ${provider} (directly, or via a referenced group)`,
+    });
+  }
+  const engine = model.engine ? cfg.engines?.[model.engine] : undefined;
+  validateModelEngineAndCommands(model, provider, engine, index, ctx);
+  // A `remote_start` entry is another machine's server. The refusals live
+  // with the field itself, in modelSchema.ts; `provider` and `endpoint` are
+  // passed in because either may be inherited from a referenced group.
+  validateRemoteStartEntry(model, provider, endpoint, ['models', index], ctx);
+  if (
+    // openai-compatible may omit it: local servers usually take no key.
+    (provider === 'openrouter' || provider === 'openai') &&
+    !model.api_key_secret
+  ) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['models', index, 'api_key_secret'],
+      message: `api_key_secret is required for provider: ${provider}`,
+    });
+  }
+}
+
+function validateGlobalConfigRequirements(cfg: ForgeConfigInput, ctx: z.RefinementCtx): void {
   // A model carrying its own `llama_server_binary` never reads the global
   // one, so it must not be what forces the global to exist: a config whose
   // only local model points at a patched fork is complete without it. A model
@@ -613,6 +622,30 @@ export const ForgeConfigSchema = z.object(ForgeConfigShape).superRefine((cfg, ct
       message: 'voice.keep_model_loaded never worked and has been replaced by voice.server.enabled',
     });
   }
+}
+
+export const ForgeConfigSchema = z.object(ForgeConfigShape).superRefine((cfg, ctx) => {
+  refineBridgeControlPort(
+    cfg.agent_bridge,
+    cfg.control_server?.port ?? DEFAULT_CONTROL_SERVER_PORT,
+    ctx,
+  );
+  validateEagerGroups(cfg.defaults?.tool_groups, ['defaults', 'tool_groups'], ctx);
+  for (const [name, group] of Object.entries(cfg.groups ?? {})) {
+    validateEagerGroups(group.tool_groups, ['groups', name, 'tool_groups'], ctx);
+  }
+  cfg.models.forEach((model, index) =>
+    validateEagerGroups(model.tool_groups, ['models', index, 'tool_groups'], ctx),
+  );
+  if (cfg.models.length === 0) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['models'],
+      message: 'At least one model is required',
+    });
+  }
+  cfg.models.forEach((model, index) => validateModelConfigEntry(model, index, cfg, ctx));
+  validateGlobalConfigRequirements(cfg, ctx);
   validateVoiceConfig(cfg.voice, ctx);
   validateModelStarterConfig(
     cfg.model_starter,
