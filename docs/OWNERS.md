@@ -306,6 +306,7 @@ overlaps with an existing owner, extend the owner instead.
 | Host message → reducer action mapping           | `webview-ui/src/hostActions.ts`                 |
 | Approval + per-question state and drafts | `webview-ui/src/useAgentDialogs.ts` |
 | Agent question shell, tabs and keyboard | `webview-ui/src/components/QuestionDialog.tsx` |
+| Agent question card header and folded control | `webview-ui/src/components/questionDialogParts.tsx` |
 | Agent question body and options | `webview-ui/src/components/QuestionBody.tsx` |
 | Agent question review step | `webview-ui/src/components/QuestionReview.tsx` |
 | Agent question card theme | `webview-ui/styles/question-card.css` |
