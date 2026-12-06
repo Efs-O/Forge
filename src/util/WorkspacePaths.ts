@@ -147,6 +147,90 @@ export interface ResolveRealWorkspacePathOptions {
   extraRoots?: readonly string[];
 }
 
+/** A path inside the window's folder but outside this chat's own work folder
+ *  belongs to another agent: refuse it before the real path is consulted. */
+function refuseForeignWindowFolder(
+  filePath: string,
+  root: string | undefined,
+  options: ResolveRealWorkspacePathOptions,
+): void {
+  const workFolder = currentWorkFolder();
+  const windowRoot = windowWorkspaceRoot();
+  if (!workFolder || !windowRoot) return;
+  const lexical = resolveWorkspacePath(filePath, {
+    ...(root ? { workspaceRoot: root } : {}),
+    allowAbsolute: !(options.relativeOnly ?? false),
+  });
+  if (isPathInside(windowRoot, lexical) && !isPathInside(workFolder, lexical)) {
+    throw windowFolderRefusal(workFolder, filePath);
+  }
+}
+
+/** The lexical containment check, with the foreign-window refusal that only fires
+ *  when this chat has a work folder of its own. */
+function lexicalWorkspacePath(
+  filePath: string,
+  root: string | undefined,
+  extra: readonly string[],
+  options: ResolveRealWorkspacePathOptions,
+): string {
+  try {
+    return resolveWorkspacePath(filePath, {
+      // exactOptionalPropertyTypes: only pass the root when we have one, so an
+      // undefined never lands in a `string?` slot.
+      ...(root ? { workspaceRoot: root } : {}),
+      allowAbsolute: !(options.relativeOnly ?? false),
+      mustBeInsideWorkspace: true,
+      extraRoots: extra,
+    });
+  } catch (error) {
+    refuseForeignWindowFolder(filePath, root, options);
+    throw error;
+  }
+}
+
+/** The roots resolved for real. A missing extra root contributes nothing: no path
+ *  inside it can exist, so it cannot be the destination of an escape. */
+async function realRootsOf(root: string | undefined, extra: readonly string[]): Promise<string[]> {
+  const realRoots: string[] = [];
+  for (const candidate of root ? [root, ...extra] : extra) {
+    try {
+      realRoots.push(await fs.realpath(candidate));
+    } catch (err) {
+      if (errorCode(err) !== 'ENOENT') throw err;
+    }
+  }
+  return realRoots;
+}
+
+/** The target does not exist yet: walk up to the nearest existing ancestor and
+ *  confirm IT stays inside; a symlink in the parent chain surfaces here. The
+ *  missing tail is re-appended so the returned path is the real destination. */
+async function resolveMissingTarget(
+  resolved: string,
+  filePath: string,
+  insideRealRoot: (candidate: string) => boolean,
+  refuseWindowFolder: (realPath: string) => Promise<void>,
+): Promise<string> {
+  let existing = path.dirname(resolved);
+  const suffix: string[] = [path.basename(resolved)];
+  while (existing !== path.dirname(existing)) {
+    try {
+      const realParent = await fs.realpath(existing);
+      await refuseWindowFolder(realParent);
+      if (!insideRealRoot(realParent)) {
+        throw new Error(`Path parent resolves outside the workspace: ${filePath}`);
+      }
+      return path.join(realParent, ...suffix.reverse());
+    } catch (err) {
+      if (errorCode(err) !== 'ENOENT') throw err;
+      suffix.push(path.basename(existing));
+      existing = path.dirname(existing);
+    }
+  }
+  throw new Error(`No existing workspace parent for path: ${filePath}`);
+}
+
 /**
  * Realpath-aware workspace containment. `resolveWorkspacePath` is lexical and
  * cannot see a symlink or junction inside the workspace that points outside it
@@ -164,42 +248,11 @@ export async function resolveRealWorkspacePath(
 ): Promise<string> {
   const root = workspaceRoot ?? defaultWorkspaceRoot();
   const extra = options.extraRoots ?? [];
-  let resolved: string;
-  try {
-    resolved = resolveWorkspacePath(filePath, {
-      // exactOptionalPropertyTypes: only pass the root when we have one, so an
-      // undefined never lands in a `string?` slot.
-      ...(root ? { workspaceRoot: root } : {}),
-      allowAbsolute: !(options.relativeOnly ?? false),
-      mustBeInsideWorkspace: true,
-      extraRoots: extra,
-    });
-  } catch (error) {
-    const workFolder = currentWorkFolder();
-    const windowRoot = windowWorkspaceRoot();
-    if (workFolder && windowRoot) {
-      const lexical = resolveWorkspacePath(filePath, {
-        ...(root ? { workspaceRoot: root } : {}),
-        allowAbsolute: !(options.relativeOnly ?? false),
-      });
-      if (isPathInside(windowRoot, lexical) && !isPathInside(workFolder, lexical)) {
-        throw windowFolderRefusal(workFolder, filePath);
-      }
-    }
-    throw error;
-  }
+  const resolved = lexicalWorkspacePath(filePath, root, extra, options);
 
   // The lexical check passed (workspace or an extra root). Now confirm the REAL
-  // path stays there. A missing extra root contributes nothing: no path inside
-  // it can exist, so it cannot be the destination of an escape.
-  const realRoots: string[] = [];
-  for (const candidate of root ? [root, ...extra] : extra) {
-    try {
-      realRoots.push(await fs.realpath(candidate));
-    } catch (err) {
-      if (errorCode(err) !== 'ENOENT') throw err;
-    }
-  }
+  // path stays there.
+  const realRoots = await realRootsOf(root, extra);
   const insideRealRoot = (p: string): boolean => realRoots.some((r) => isPathInside(r, p));
 
   const refuseWindowFolder = async (realPath: string): Promise<void> => {
@@ -235,26 +288,7 @@ export async function resolveRealWorkspacePath(
     }
   }
 
-  // Target does not exist yet. Walk up to the nearest existing ancestor and
-  // confirm IT stays inside; a symlink in the parent chain surfaces here.
-  // Re-append the missing tail so the returned path is the real destination.
-  let existing = path.dirname(resolved);
-  const suffix: string[] = [path.basename(resolved)];
-  while (existing !== path.dirname(existing)) {
-    try {
-      const realParent = await fs.realpath(existing);
-      await refuseWindowFolder(realParent);
-      if (!insideRealRoot(realParent)) {
-        throw new Error(`Path parent resolves outside the workspace: ${filePath}`);
-      }
-      return path.join(realParent, ...suffix.reverse());
-    } catch (err) {
-      if (errorCode(err) !== 'ENOENT') throw err;
-      suffix.push(path.basename(existing));
-      existing = path.dirname(existing);
-    }
-  }
-  throw new Error(`No existing workspace parent for path: ${filePath}`);
+  return resolveMissingTarget(resolved, filePath, insideRealRoot, refuseWindowFolder);
 }
 
 function windowFolderRefusal(workFolder: string, filePath: string): Error {
