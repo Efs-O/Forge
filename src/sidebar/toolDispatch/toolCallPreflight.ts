@@ -140,6 +140,34 @@ export type ToolCallPreflight =
       repairs: JsonArgumentRepairReport;
     };
 
+function parseToolCallArguments(
+  tc: ToolCall,
+): { ok: true; args: Record<string, unknown> } | { ok: false; result: ToolHandlerResult } {
+  try {
+    // A call that takes no arguments arrives with an empty arguments string: a
+    // name-only delta has nothing to append, and some servers send `""` or omit
+    // the field. Empty means `{}` — parsing it as JSON would refuse a valid call.
+    const raw = typeof tc.function.arguments === 'string' ? tc.function.arguments.trim() : '';
+    const parsed: unknown = parseJsonValue(raw || '{}');
+    if (!isJsonObject(parsed)) {
+      const got = parsed === null ? 'null' : Array.isArray(parsed) ? 'array' : typeof parsed;
+      return {
+        ok: false,
+        result: `Error: ${tc.function.name}: arguments must be a JSON object, got ${got}.`,
+      };
+    }
+    return { ok: true, args: parsed };
+  } catch (error) {
+    const parserMessage = error instanceof Error ? error.message : String(error);
+    return {
+      ok: false,
+      result:
+        `Error: ${tc.function.name}: the arguments are not valid JSON (${parserMessage}). ` +
+        invalidJsonAdvice(tc.function.arguments, parserMessage),
+    };
+  }
+}
+
 export function preflightToolCall(
   tc: ToolCall,
   input: {
@@ -152,44 +180,17 @@ export function preflightToolCall(
     clankerMode: boolean;
   },
 ): ToolCallPreflight {
-  let result: ToolHandlerResult;
-  let args: Record<string, unknown>;
-  // A name from another agent's dialect is answered here, before every gate: the
-  // refusal text, the approval card, the budget and the handler all judge the
-  // tool the call actually reaches, and the model is never told a name it typed
-  // is unknown. The rewrite is in place on the call, and the hit is counted in a
-  // file the next session can read (`toolNameAliases.ts`).
-  //
-  // Only when NOTHING is registered under that name: an MCP server may expose its
-  // own `bash`, `ls` or `glob` (`mcpBridge.ts` renames only a name already taken),
-  // and then the model's call means that server's tool, not Forge's shell.
+  // Resolve foreign tool names before every gate when nothing is registered under that name.
   if (!input.toolRegistry.get(tc.function.name)) {
     const aliased = applyToolNameAlias(tc);
     if (aliased) recordToolNameAliasHit(aliased);
   }
   if (input.signal?.aborted) {
-    result = 'Error: tool execution cancelled';
-    return { kind: 'refused', result };
+    return { kind: 'refused', result: 'Error: tool execution cancelled' };
   }
-  try {
-    // A call that takes no arguments arrives with an empty arguments string: a
-    // name-only delta has nothing to append, and some servers send `""` or omit
-    // the field. Empty means `{}` — parsing it as JSON would refuse a valid call.
-    const raw = typeof tc.function.arguments === 'string' ? tc.function.arguments.trim() : '';
-    const parsed: unknown = parseJsonValue(raw || '{}');
-    if (!isJsonObject(parsed)) {
-      const got = parsed === null ? 'null' : Array.isArray(parsed) ? 'array' : typeof parsed;
-      result = `Error: ${tc.function.name}: arguments must be a JSON object, got ${got}.`;
-      return { kind: 'refused', result };
-    }
-    args = parsed;
-  } catch (error) {
-    const parserMessage = error instanceof Error ? error.message : String(error);
-    result =
-      `Error: ${tc.function.name}: the arguments are not valid JSON (${parserMessage}). ` +
-      invalidJsonAdvice(tc.function.arguments, parserMessage);
-    return { kind: 'refused', result };
-  }
+  const parsedArgs = parseToolCallArguments(tc);
+  if (!parsedArgs.ok) return { kind: 'refused', result: parsedArgs.result };
+  const args = parsedArgs.args;
 
   const bridgeRefusal = bridgeToolRefusal(input.convId, tc.function.name, args);
   if (bridgeRefusal) return { kind: 'refused', result: bridgeRefusal };
@@ -198,8 +199,10 @@ export function preflightToolCall(
     // that reads a result's text keys on the `Error:` prefix, so the marker is
     // added when the model sent the text without it.
     const reported = args['__error'];
-    result = reported.startsWith('Error:') ? reported : `Error: ${reported}`;
-    return { kind: 'refused', result };
+    return {
+      kind: 'refused',
+      result: reported.startsWith('Error:') ? reported : `Error: ${reported}`,
+    };
   }
 
   // Registered but withheld from this model (e.g. view_image without a
@@ -212,15 +215,17 @@ export function preflightToolCall(
 
   const reg = input.toolRegistry.get(tc.function.name);
   if (!reg) {
-    result = unknownToolResult(
-      tc.function.name,
-      input.toolRegistry,
-      input.allowed,
-      input.budget,
-      input.convId,
-      input.unavailableTools,
-    );
-    return { kind: 'refused', result };
+    return {
+      kind: 'refused',
+      result: unknownToolResult(
+        tc.function.name,
+        input.toolRegistry,
+        input.allowed,
+        input.budget,
+        input.convId,
+        input.unavailableTools,
+      ),
+    };
   }
   // A call still written in a shape this tool no longer takes is refused here,
   // before `invalidArgs`, before any approval card and before the handler: the

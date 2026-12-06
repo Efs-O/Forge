@@ -1192,21 +1192,6 @@
       "count": 1
     }
   },
-  "src/sidebar/sendChainExecution.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "src/sidebar/toolDispatch/toolCallPreflight.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "src/sidebar/toolSummary.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "src/skills/catalog.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 1
