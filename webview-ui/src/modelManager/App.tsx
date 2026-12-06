@@ -1,6 +1,12 @@
 import React, { useEffect, useReducer, useRef } from 'react';
 import { vscode, type PanelMessage } from './vscode';
-import { initialState, reducer, visibleModels } from './reducer';
+import {
+  initialState,
+  reducer,
+  visibleModels,
+  type Action,
+  type ModelManagerState,
+} from './reducer';
 import { useKeyboardNav } from './useKeyboardNav';
 import { Toolbar } from './components/Toolbar';
 import { ModelList } from './components/ModelList';
@@ -10,11 +16,7 @@ import { ScanDialog } from './components/ScanDialog';
 import { GroupsEditor } from './components/GroupsEditor';
 import { PurgeConfirmDialog } from './components/PurgeConfirmDialog';
 
-export function App(): React.ReactElement {
-  const [state, dispatch] = useReducer(reducer, initialState);
-  const filterInputRef = useRef<HTMLInputElement>(null);
-  const [purgeTarget, setPurgeTarget] = React.useState<string | null>(null);
-
+function usePanelMessage(dispatch: React.Dispatch<Action>): void {
   useEffect(() => {
     function onMessage(event: MessageEvent): void {
       // The model-manager host is the typed sender for this separate webview.
@@ -55,6 +57,62 @@ export function App(): React.ReactElement {
     vscode.postMessage({ type: 'ready' });
     return () => window.removeEventListener('message', onMessage);
   }, []);
+}
+
+function ManagerDialogs({
+  state,
+  purgeTarget,
+  setPurgeTarget,
+  dispatch,
+}: {
+  state: ModelManagerState;
+  purgeTarget: string | null;
+  setPurgeTarget: React.Dispatch<React.SetStateAction<string | null>>;
+  dispatch: React.Dispatch<Action>;
+}): React.ReactElement {
+  return (
+    <>
+      {state.scanCandidates ? (
+        <ScanDialog
+          candidates={state.scanCandidates}
+          onScanDirectory={() => vscode.postMessage({ type: 'scanDirectory' })}
+          onAddSelected={(picks) => {
+            vscode.postMessage({ type: 'addScanned', picks });
+            dispatch({ type: 'CLOSE_SCAN_DIALOG' });
+          }}
+          onClose={() => dispatch({ type: 'CLOSE_SCAN_DIALOG' })}
+        />
+      ) : null}
+      {state.groupsEditorOpen ? (
+        <GroupsEditor
+          groups={state.groups}
+          onSetField={(groupName, field, value) =>
+            vscode.postMessage({ type: 'setGroupField', groupName, field, value })
+          }
+          onAddGroup={(groupName) => vscode.postMessage({ type: 'addGroup', groupName })}
+          onRemoveGroup={(groupName) => vscode.postMessage({ type: 'removeGroup', groupName })}
+          onClose={() => dispatch({ type: 'CLOSE_GROUPS_EDITOR' })}
+        />
+      ) : null}
+      {purgeTarget ? (
+        <PurgeConfirmDialog
+          modelName={purgeTarget}
+          onConfirm={(typedName) => {
+            vscode.postMessage({ type: 'purgeModel', modelName: purgeTarget, typedName });
+            setPurgeTarget(null);
+          }}
+          onCancel={() => setPurgeTarget(null)}
+        />
+      ) : null}
+    </>
+  );
+}
+
+export function App(): React.ReactElement {
+  const [state, dispatch] = useReducer(reducer, initialState);
+  const filterInputRef = useRef<HTMLInputElement>(null);
+  const [purgeTarget, setPurgeTarget] = React.useState<string | null>(null);
+  usePanelMessage(dispatch);
 
   const models = visibleModels(state);
   const modelNames = models.map((m) => m.name);
@@ -145,40 +203,12 @@ export function App(): React.ReactElement {
         onPurge={(path) => vscode.postMessage({ type: 'purgeOrphan', path })}
       />
 
-      {state.scanCandidates ? (
-        <ScanDialog
-          candidates={state.scanCandidates}
-          onScanDirectory={() => vscode.postMessage({ type: 'scanDirectory' })}
-          onAddSelected={(picks) => {
-            vscode.postMessage({ type: 'addScanned', picks });
-            dispatch({ type: 'CLOSE_SCAN_DIALOG' });
-          }}
-          onClose={() => dispatch({ type: 'CLOSE_SCAN_DIALOG' })}
-        />
-      ) : null}
-
-      {state.groupsEditorOpen ? (
-        <GroupsEditor
-          groups={state.groups}
-          onSetField={(groupName, field, value) =>
-            vscode.postMessage({ type: 'setGroupField', groupName, field, value })
-          }
-          onAddGroup={(groupName) => vscode.postMessage({ type: 'addGroup', groupName })}
-          onRemoveGroup={(groupName) => vscode.postMessage({ type: 'removeGroup', groupName })}
-          onClose={() => dispatch({ type: 'CLOSE_GROUPS_EDITOR' })}
-        />
-      ) : null}
-
-      {purgeTarget ? (
-        <PurgeConfirmDialog
-          modelName={purgeTarget}
-          onConfirm={(typedName) => {
-            vscode.postMessage({ type: 'purgeModel', modelName: purgeTarget, typedName });
-            setPurgeTarget(null);
-          }}
-          onCancel={() => setPurgeTarget(null)}
-        />
-      ) : null}
+      <ManagerDialogs
+        state={state}
+        purgeTarget={purgeTarget}
+        setPurgeTarget={setPurgeTarget}
+        dispatch={dispatch}
+      />
     </div>
   );
 }
