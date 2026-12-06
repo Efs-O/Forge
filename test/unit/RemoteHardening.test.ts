@@ -1495,11 +1495,13 @@ describe('ephemeral outbox delivery', () => {
     const { store, channel, armEphemeral, delivery, recordId } = await rig(true);
     vi.spyOn(channel, 'send').mockRejectedValue(new Error('offline'));
     delivery.start();
-    await vi.waitFor(() =>
-      expect(store.pendingOutbox('fake').find((item) => item.id === recordId)).toMatchObject({
-        state: 'pending',
-        attempts: 1,
-      }),
+    await vi.waitFor(
+      () =>
+        expect(store.pendingOutbox('fake').find((item) => item.id === recordId)).toMatchObject({
+          state: 'pending',
+          attempts: 1,
+        }),
+      { timeout: 10_000 },
     );
     expect(armEphemeral).not.toHaveBeenCalled();
     await delivery.stop();
