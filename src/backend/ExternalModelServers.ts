@@ -332,7 +332,7 @@ export class ExternalModelServers {
       // unload (`auto_load: true`), so switching from one model entry to another
       // on the same endpoint returned here and the launcher answered every
       // request with the model that was loaded before. Hand the port over.
-      if (!(await this.takeSharedPort(name, model))) return;
+      if (!(await this.takeSharedPort(name, model, model.endpoint))) return;
     }
     if (!model.start_command?.length) {
       throw new Error(
@@ -364,22 +364,26 @@ export class ExternalModelServers {
    * the port is free. Throws when the server there belongs to no entry Forge can
    * stop, rather than answering the request with the wrong model.
    */
-  private async takeSharedPort(name: string, model: ModelConfig): Promise<boolean> {
+  private async takeSharedPort(
+    name: string,
+    model: ModelConfig,
+    endpoint: string,
+  ): Promise<boolean> {
     const token = model.api_key_secret ? await this.secret(model.api_key_secret) : undefined;
-    const served = await readServedModelIds(model.endpoint!, token, this.fetchImpl);
+    const served = await readServedModelIds(endpoint, token, this.fetchImpl);
     if (served === undefined || model.model === undefined || served.includes(model.model)) {
       return false;
     }
-    const owner = this.findPortOwner(model, served);
+    const owner = this.findPortOwner(model, served, endpoint);
     if (!owner) {
       const ids = served.map((id) => `"${id}"`).join(', ');
       throw new Error(
-        `"${name}" needs ${model.endpoint}, but the server there is serving ${ids}, ` +
+        `"${name}" needs ${endpoint}, but the server there is serving ${ids}, ` +
           'and no model entry on that endpoint can stop it. Stop that server, then retry.',
       );
     }
     log.info(
-      `[ExternalModelServers] "${owner.name}" holds ${model.endpoint}; ` +
+      `[ExternalModelServers] "${owner.name}" holds ${endpoint}; ` +
         `stopping it to start "${name}"`,
     );
     const generation = this.activityGeneration.get(owner.name) ?? 0;
@@ -394,13 +398,14 @@ export class ExternalModelServers {
   private findPortOwner(
     model: ModelConfig,
     served: readonly string[],
+    endpoint: string,
   ): { name: string; model: ModelConfig } | undefined {
-    const endpoint = model.endpoint!.replace(/\/+$/, '');
+    const normalized = endpoint.replace(/\/+$/, '');
     for (const entry of this.getConfig().models) {
       if (entry.name === model.name) continue;
       const other = this.managed(entry.name);
       if (!other?.endpoint || !other.stop_command?.length) continue;
-      if (other.endpoint.replace(/\/+$/, '') !== endpoint) continue;
+      if (other.endpoint.replace(/\/+$/, '') !== normalized) continue;
       if (other.model === undefined || !served.includes(other.model)) continue;
       return { name: entry.name, model: other };
     }

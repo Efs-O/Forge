@@ -115,6 +115,7 @@ export function createTailnetListener(options: TailnetListenerOptions): TailnetL
     route: string,
     startedAt: number,
     bytesIn: number,
+    onRawRequest: NonNullable<TailnetListenerOptions['onRawRequest']>,
   ): Promise<void> => {
     const method = req.method ?? 'GET';
     // A streamed route is a model request, and a model request is GET or POST.
@@ -138,7 +139,7 @@ export function createTailnetListener(options: TailnetListenerOptions): TailnetL
       req.resume();
       return sendJson(res, 413, { error: `body must be at most ${cap} bytes` });
     }
-    await options.onRawRequest!(req, res, route);
+    await onRawRequest(req, res, route);
   };
 
   const handle = async (req: http.IncomingMessage, res: http.ServerResponse): Promise<void> => {
@@ -176,7 +177,7 @@ export function createTailnetListener(options: TailnetListenerOptions): TailnetL
           options.onRejected?.(route, 404, startedAt, bytesIn);
           return sendJson(res, 404, { error: `no route for ${route}` });
         }
-        return await handleRaw(req, res, route, startedAt, bytesIn);
+        return await handleRaw(req, res, route, startedAt, bytesIn, options.onRawRequest);
       }
       if (method === 'GET') return await options.onRequest(req, res, route, {});
       if (!isJsonContentType(req.headers['content-type'])) {

@@ -44,9 +44,6 @@
     }
   },
   "src/backend/BackendPoolExternal.ts": {
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 1
-    },
     "complexity": {
       "count": 1
     }
@@ -71,11 +68,6 @@
       "count": 1
     }
   },
-  "src/backend/ExternalModelServers.ts": {
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 2
-    }
-  },
   "src/backend/ExternalTurnHolds.ts": {
     "max-depth": {
       "count": 1
@@ -86,15 +78,7 @@
       "count": 1
     }
   },
-  "src/backend/ModelStarterServer.ts": {
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 1
-    }
-  },
   "src/backend/TailnetListener.ts": {
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 1
-    },
     "complexity": {
       "count": 1
     },
@@ -103,9 +87,6 @@
     }
   },
   "src/backend/agentBoardRoute.ts": {
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 2
-    },
     "complexity": {
       "count": 1
     },
@@ -145,9 +126,6 @@
     }
   },
   "src/backend/agentRoutes.ts": {
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 6
-    },
     "complexity": {
       "count": 1
     },
@@ -160,16 +138,6 @@
   },
   "src/backend/controlStats.ts": {
     "complexity": {
-      "count": 1
-    }
-  },
-  "src/backend/externalServerProcess.ts": {
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 3
-    }
-  },
-  "src/backend/poolSlots.ts": {
-    "@typescript-eslint/no-non-null-assertion": {
       "count": 1
     }
   },

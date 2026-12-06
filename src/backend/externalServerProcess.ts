@@ -23,7 +23,13 @@ export function launchStartCommand(
   model: ModelConfig,
   onError: (error: Error) => void,
 ): void {
-  const [command, ...args] = model.start_command!;
+  const startCommand = model.start_command;
+  if (!startCommand?.length) {
+    throw new Error(
+      `Could not launch start command for "${model.name}": no start_command configured`,
+    );
+  }
+  const [command, ...args] = startCommand;
   try {
     const resolvedArgs = args.map((arg) => {
       if (arg !== '{num_ctx}') return arg;
@@ -73,7 +79,15 @@ export async function stopServerAndAwaitPort(
   model: ModelConfig,
   reason: string,
 ): Promise<void> {
-  const [command, ...args] = model.stop_command!;
+  const stopCommand = model.stop_command;
+  if (!stopCommand?.length) {
+    throw new Error(`Could not stop "${model.name}": no stop_command configured`);
+  }
+  const endpoint = model.endpoint;
+  if (!endpoint) {
+    throw new Error(`Could not stop "${model.name}": no endpoint to probe`);
+  }
+  const [command, ...args] = stopCommand;
   let launchError: Error | undefined;
   try {
     const child = spawnImpl(command, args, {
@@ -91,7 +105,7 @@ export async function stopServerAndAwaitPort(
   const deadline = Date.now() + STOP_TIMEOUT_MS;
   for (;;) {
     if (launchError) throw new Error(`Could not stop "${model.name}": ${launchError.message}`);
-    if (!(await probeHttp(model.endpoint!)).reachable) {
+    if (!(await probeHttp(endpoint)).reachable) {
       log.info(`[ExternalModelServers] stopped "${model.name}" ${reason}`);
       return;
     }
@@ -106,6 +120,6 @@ export async function stopServerAndAwaitPort(
 
 export function describeError(err: unknown): string {
   if (!(err instanceof Error)) return String(err);
-  const cause = (err as Error & { cause?: unknown }).cause;
+  const cause = err.cause;
   return cause instanceof Error ? `${err.message} (${cause.message})` : err.message;
 }

@@ -44,7 +44,8 @@ export interface PortClaim {
  * claim, so nothing here may await.
  */
 export function claimPort(table: SlotTable, allowEvict: boolean): PortClaim {
-  if (table.freePorts.length > 0) return { port: table.freePorts.shift()!, evicted: null };
+  const freePort = table.freePorts.shift();
+  if (freePort !== undefined) return { port: freePort, evicted: null };
   if (!allowEvict) {
     // Unreachable via DelegationGate (it pre-checks synchronously); kept as
     // a hard guard so a non-evicting acquire can never evict.

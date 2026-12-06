@@ -219,7 +219,15 @@ export class ModelStarterServer {
     const config = this.deps.getConfig();
     const starter = config.model_starter;
     if (!starter) return sendJson(res, 404, { error: 'model_starter is not configured' });
-    const entry = config.models.find((item) => item.name === target.name)!;
+    const entry = config.models.find((item) => item.name === target.name);
+    if (!entry) {
+      // `resolveModel` checked this against the same config a moment ago; a
+      // config that changed underneath us gets the 404 the laptop would have
+      // been sent had it asked one request later.
+      return sendJson(res, 404, {
+        error: `unknown model "${target.name}" — not in the desktop's config`,
+      });
+    }
     const servability = remoteServability(mergeGroupsIntoModel(config, entry), config, starter);
     if (!servability.remote) {
       // Refused BEFORE anything is loaded or evicted, so a laptop reading its

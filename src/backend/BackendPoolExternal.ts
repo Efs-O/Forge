@@ -277,18 +277,20 @@ export async function releaseModelBackend(
       await backend.stop();
       ctx.ollamaSlots.delete(key);
     }
-  } else if (ctx.sharedSlots.has(key)) {
-    const shared = ctx.sharedSlots.get(key)!;
-    // Borrowed: detach this client only — the process belongs to another
-    // window. The finally is load-bearing: the lease and the slot entry must
-    // be cleaned up even if detach fails, or the owner can never unload.
-    try {
-      await shared.backend.detach();
-    } finally {
-      ctx.registry.releaseLease(shared.key, shared.leaseId);
-      ctx.sharedSlots.delete(key);
-    }
   } else {
+    const shared = ctx.sharedSlots.get(key);
+    if (shared) {
+      // Borrowed: detach this client only — the process belongs to another
+      // window. The finally is load-bearing: the lease and the slot entry must
+      // be cleaned up even if detach fails, or the owner can never unload.
+      try {
+        await shared.backend.detach();
+      } finally {
+        ctx.registry.releaseLease(shared.key, shared.leaseId);
+        ctx.sharedSlots.delete(key);
+      }
+      return;
+    }
     const slot = ctx.slots.get(key);
     if (slot) {
       const runtimeKey = ctx.runtimeKey(key);
