@@ -338,7 +338,10 @@ describe('clone-ready ratchet', () => {
     for (const perFile of Object.values(suppressions)) {
       for (const rule of Object.keys(perFile)) rules.add(rule);
     }
-    expect([...rules].sort()).toEqual(Object.keys(SHAPE_RULES).sort());
+    // A subset, not equality: a rule whose last violation is fixed leaves the
+    // file for good, which is the ratchet working.
+    const shapeRules = Object.keys(SHAPE_RULES);
+    expect([...rules].filter((rule) => !shapeRules.includes(rule))).toEqual([]);
   });
 
   it('keeps the bulk-suppression flags out of package.json and every CI file', () => {
