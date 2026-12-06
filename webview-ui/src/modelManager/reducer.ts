@@ -82,76 +82,206 @@ export type Action =
   | { type: 'CLOSE_GROUPS_EDITOR' }
   | { type: 'START_LOADING'; name: string };
 
-export function reducer(state: ModelManagerState, action: Action): ModelManagerState {
+type ActionOf<T extends Action['type']> = Extract<Action, { type: T }>;
+
+function handleState(state: ModelManagerState, action: ActionOf<'STATE'>): ModelManagerState {
+  const stillExists = new Set(action.models.map((model) => model.name));
+  return {
+    ...state,
+    models: action.models,
+    groups: action.groups,
+    orphans: action.orphans,
+    totalDiskBytes: action.totalDiskBytes,
+    activeModel: action.activeModel,
+    modelDirs: action.modelDirs,
+    loaded: true,
+    selected: state.selected.filter((name) => stillExists.has(name)),
+    focused: state.focused && stillExists.has(state.focused) ? state.focused : null,
+    drawerOpen: state.drawerOpen && Boolean(state.focused && stillExists.has(state.focused)),
+  };
+}
+
+function handleScanResult(
+  state: ModelManagerState,
+  action: ActionOf<'SCAN_RESULT'>,
+): ModelManagerState {
+  return { ...state, scanCandidates: action.candidates };
+}
+
+function handleLoadResult(
+  state: ModelManagerState,
+  action: ActionOf<'LOAD_RESULT'>,
+): ModelManagerState {
+  return {
+    ...state,
+    loadingNames: state.loadingNames.filter((name) => name !== action.modelName),
+    error: action.ok ? state.error : (action.message ?? 'load failed'),
+    errorField: action.ok ? state.errorField : null,
+  };
+}
+
+function handleError(state: ModelManagerState, action: ActionOf<'ERROR'>): ModelManagerState {
+  return { ...state, error: action.message, errorField: action.field ?? null };
+}
+
+function handleClearError(state: ModelManagerState): ModelManagerState {
+  return { ...state, error: null, errorField: null };
+}
+
+function handleSetFilter(
+  state: ModelManagerState,
+  action: ActionOf<'SET_FILTER'>,
+): ModelManagerState {
+  return { ...state, filter: action.value };
+}
+
+function handleSetSort(state: ModelManagerState, action: ActionOf<'SET_SORT'>): ModelManagerState {
+  return state.sortKey === action.key
+    ? { ...state, sortDesc: !state.sortDesc }
+    : { ...state, sortKey: action.key, sortDesc: false };
+}
+
+function handleToggleUnusedOnly(state: ModelManagerState): ModelManagerState {
+  return { ...state, unusedOnly: !state.unusedOnly };
+}
+
+function handleSetFocus(
+  state: ModelManagerState,
+  action: ActionOf<'SET_FOCUS'>,
+): ModelManagerState {
+  return { ...state, focused: action.name };
+}
+
+function handleToggleSelect(
+  state: ModelManagerState,
+  action: ActionOf<'TOGGLE_SELECT'>,
+): ModelManagerState {
+  const selected = state.selected.includes(action.name)
+    ? state.selected.filter((name) => name !== action.name)
+    : [...state.selected, action.name];
+  return { ...state, selected, focused: action.name };
+}
+
+function handleSelectOnly(
+  state: ModelManagerState,
+  action: ActionOf<'SELECT_ONLY'>,
+): ModelManagerState {
+  return { ...state, selected: action.name ? [action.name] : [], focused: action.name };
+}
+
+function handleOpenDrawer(state: ModelManagerState): ModelManagerState {
+  return { ...state, drawerOpen: true };
+}
+
+function handleCloseDrawer(state: ModelManagerState): ModelManagerState {
+  return { ...state, drawerOpen: false };
+}
+
+function handleOpenScanDialog(state: ModelManagerState): ModelManagerState {
+  return { ...state, scanCandidates: [] };
+}
+
+function handleCloseScanDialog(state: ModelManagerState): ModelManagerState {
+  return { ...state, scanCandidates: null };
+}
+
+function handleOpenGroupsEditor(state: ModelManagerState): ModelManagerState {
+  return { ...state, groupsEditorOpen: true };
+}
+
+function handleCloseGroupsEditor(state: ModelManagerState): ModelManagerState {
+  return { ...state, groupsEditorOpen: false };
+}
+
+function handleStartLoading(
+  state: ModelManagerState,
+  action: ActionOf<'START_LOADING'>,
+): ModelManagerState {
+  return { ...state, loadingNames: [...state.loadingNames, action.name] };
+}
+
+function reduceModelData(state: ModelManagerState, action: Action): ModelManagerState | undefined {
   switch (action.type) {
-    case 'STATE': {
-      const stillExists = new Set(action.models.map((m) => m.name));
-      return {
-        ...state,
-        models: action.models,
-        groups: action.groups,
-        orphans: action.orphans,
-        totalDiskBytes: action.totalDiskBytes,
-        activeModel: action.activeModel,
-        modelDirs: action.modelDirs,
-        loaded: true,
-        selected: state.selected.filter((n) => stillExists.has(n)),
-        focused: state.focused && stillExists.has(state.focused) ? state.focused : null,
-        drawerOpen: state.drawerOpen && Boolean(state.focused && stillExists.has(state.focused)),
-      };
-    }
+    case 'STATE':
+      return handleState(state, action);
     case 'SCAN_RESULT':
-      return { ...state, scanCandidates: action.candidates };
+      return handleScanResult(state, action);
     case 'LOAD_RESULT':
-      return {
-        ...state,
-        loadingNames: state.loadingNames.filter((n) => n !== action.modelName),
-        error: action.ok ? state.error : (action.message ?? 'load failed'),
-        errorField: action.ok ? state.errorField : null,
-      };
+      return handleLoadResult(state, action);
     case 'ERROR':
-      return { ...state, error: action.message, errorField: action.field ?? null };
+      return handleError(state, action);
     case 'CLEAR_ERROR':
-      return { ...state, error: null, errorField: null };
+      return handleClearError(state);
+    default:
+      return undefined;
+  }
+}
+
+function reduceFilterActions(
+  state: ModelManagerState,
+  action: Action,
+): ModelManagerState | undefined {
+  switch (action.type) {
     case 'SET_FILTER':
-      return { ...state, filter: action.value };
+      return handleSetFilter(state, action);
     case 'SET_SORT':
-      return state.sortKey === action.key
-        ? { ...state, sortDesc: !state.sortDesc }
-        : { ...state, sortKey: action.key, sortDesc: false };
+      return handleSetSort(state, action);
     case 'TOGGLE_UNUSED_ONLY':
-      return { ...state, unusedOnly: !state.unusedOnly };
+      return handleToggleUnusedOnly(state);
+    default:
+      return undefined;
+  }
+}
+
+function reduceSelectionActions(
+  state: ModelManagerState,
+  action: Action,
+): ModelManagerState | undefined {
+  switch (action.type) {
     case 'SET_FOCUS':
-      return { ...state, focused: action.name };
+      return handleSetFocus(state, action);
     case 'TOGGLE_SELECT': {
-      const has = state.selected.includes(action.name);
-      return {
-        ...state,
-        selected: has
-          ? state.selected.filter((n) => n !== action.name)
-          : [...state.selected, action.name],
-        focused: action.name,
-      };
+      return handleToggleSelect(state, action);
     }
     case 'SELECT_ONLY':
-      return { ...state, selected: action.name ? [action.name] : [], focused: action.name };
-    case 'OPEN_DRAWER':
-      return { ...state, drawerOpen: true };
-    case 'CLOSE_DRAWER':
-      return { ...state, drawerOpen: false };
-    case 'OPEN_SCAN_DIALOG':
-      return { ...state, scanCandidates: [] };
-    case 'CLOSE_SCAN_DIALOG':
-      return { ...state, scanCandidates: null };
-    case 'OPEN_GROUPS_EDITOR':
-      return { ...state, groupsEditorOpen: true };
-    case 'CLOSE_GROUPS_EDITOR':
-      return { ...state, groupsEditorOpen: false };
-    case 'START_LOADING':
-      return { ...state, loadingNames: [...state.loadingNames, action.name] };
+      return handleSelectOnly(state, action);
     default:
-      return state;
+      return undefined;
   }
+}
+
+function reducePanelActions(
+  state: ModelManagerState,
+  action: Action,
+): ModelManagerState | undefined {
+  switch (action.type) {
+    case 'OPEN_DRAWER':
+      return handleOpenDrawer(state);
+    case 'CLOSE_DRAWER':
+      return handleCloseDrawer(state);
+    case 'OPEN_SCAN_DIALOG':
+      return handleOpenScanDialog(state);
+    case 'CLOSE_SCAN_DIALOG':
+      return handleCloseScanDialog(state);
+    case 'OPEN_GROUPS_EDITOR':
+      return handleOpenGroupsEditor(state);
+    case 'CLOSE_GROUPS_EDITOR':
+      return handleCloseGroupsEditor(state);
+    case 'START_LOADING':
+      return handleStartLoading(state, action);
+    default:
+      return undefined;
+  }
+}
+
+export function reducer(state: ModelManagerState, action: Action): ModelManagerState {
+  return (
+    reduceModelData(state, action) ??
+    reduceFilterActions(state, action) ??
+    reduceSelectionActions(state, action) ??
+    reducePanelActions(state, action) ??
+    state
+  );
 }
 
 export function visibleModels(state: ModelManagerState): ModelManagerModelView[] {
