@@ -10,7 +10,7 @@
 
 import * as vscode from 'vscode';
 import type { BackendController } from '../backend/BackendController';
-import type { ForgeConfig } from '../config/types';
+import type { ForgeConfig, ModelConfig } from '../config/types';
 import type { ChatCompletionRequest, ChatMessage, ToolCall, ToolDefinition } from '../llm/types';
 import type { IBackendPool } from '../backend/BackendPool';
 import type { TemplateEngine } from '../llm/TemplateEngine';
@@ -192,6 +192,206 @@ async function resolveRunTarget(
   return { baseUrl: backend.baseUrl(), loadedModel: backend.loadedModel() };
 }
 
+function buildInitialPromptMessages(
+  ctx: PromptRunContext,
+  text: string,
+  config: ForgeConfig,
+  selectedModel: ModelConfig,
+  options: PromptRunOptions,
+): ChatMessage[] {
+  const activeFile = vscode.window.activeTextEditor?.document.uri.fsPath;
+  const replacement = replacementPrompt(ctx, options);
+  if (replacement) {
+    return injectSystemPrompt(
+      [{ role: 'user', content: text }],
+      undefined,
+      undefined,
+      replacement,
+      'replace',
+    );
+  }
+  return injectSystemPrompt(
+    [{ role: 'user', content: text }],
+    ctx.templateEngine,
+    buildTemplateContext(config, ctx.forgeLoader, activeFile, {
+      // Built once here and captured in `messages`: a one-shot run keeps the
+      // same system prompt for every round it spends, exactly as a turn does.
+      // `?.()` rather than `()` because a caller may hand a bare render stub
+      // as the engine (several prompt-shape tests do), and a missing catalog
+      // is the same as no catalog: no block, no skills.
+      skillsCatalog: ctx.templateEngine?.skillsCatalogFor?.(undefined),
+      // A one-shot has no rounds before its own system prompt is captured, so a
+      // live read here is already frozen for every round it spends.
+      codingTips: loadCodingTips(ctx.forgeLoader?.root)?.text,
+    }),
+    selectedModel.system_prompt,
+    selectedModel.system_prompt_mode,
+  );
+}
+
+function buildPromptRequest(
+  selectedModel: ModelConfig,
+  messages: ChatMessage[],
+  options: PromptRunOptions,
+): ChatCompletionRequest {
+  const base: ChatCompletionRequest = {
+    model: selectedModel.name,
+    messages,
+    stream: true,
+    // Set BEFORE mergeSampling, which never overwrites a field already on the
+    // request. The reserve is added rather than subtracted: the model spends
+    // its thinking out of max_tokens, so a bare 2048 leaves a thinking model
+    // nothing to answer with.
+    ...(options.outputTokens !== undefined
+      ? {
+          max_tokens: outputBudget(selectedModel, options.outputTokens, options.strictOutputTokens),
+        }
+      : {}),
+    ...(options.reasoningEffort !== undefined ? { reasoning_effort: options.reasoningEffort } : {}),
+    ...(options.disableThinking ? thinkingOffFields(selectedModel) : {}),
+    ...(options.contactTools && options.dispatchContactTool
+      ? { tools: [...options.contactTools] }
+      : {}),
+  };
+  return normalizeRequestForModel(
+    mergeSampling(base, selectedModel, { allowPreserveThinking: false }),
+    selectedModel,
+  );
+}
+
+interface PromptRoundResult {
+  content: string;
+  reasoningChars: number;
+  finishReason: string | null;
+  toolCalls: ToolCall[];
+}
+
+async function streamPromptRound(
+  ctx: PromptRunContext,
+  target: { baseUrl: string; apiKey?: string },
+  request: ChatCompletionRequest,
+  selectedModel: ModelConfig,
+  ctrl: AbortController,
+  conversationId: string | undefined,
+): Promise<PromptRoundResult> {
+  let content = '';
+  let reasoningChars = 0;
+  let finishReason: string | null = null;
+  let toolCalls: ToolCall[] = [];
+  await new Promise<void>((resolve, reject) => {
+    void Promise.resolve(
+      streamModelChatCompletion(
+        target.baseUrl,
+        request,
+        selectedModel,
+        {
+          onToken: (token) => {
+            content += token;
+          },
+          onReasoning: (token) => {
+            reasoningChars += token.length;
+          },
+          onDone: (reason) => {
+            finishReason = reason;
+            resolve();
+          },
+          onError: reject,
+          onToolCalls: (calls) => {
+            toolCalls = calls;
+          },
+          onToolCallProgress: (progress) => {
+            const msg = conversationId ? toolCallProgressMsg(progress, conversationId) : undefined;
+            if (msg) ctx.post?.(msg);
+          },
+        },
+        ctrl.signal,
+        target.apiKey,
+      ),
+    ).catch(reject);
+  });
+  return { content, reasoningChars, finishReason, toolCalls };
+}
+
+function validatePromptRoundResult(
+  selectedModel: ModelConfig,
+  config: ForgeConfig,
+  request: ChatCompletionRequest,
+  round: PromptRoundResult,
+  options: PromptRunOptions,
+): void {
+  const canContinueWithTools =
+    round.toolCalls.length > 0 && Boolean(options.contactTools && options.dispatchContactTool);
+  if (options.requireComplete === true && !canContinueWithTools && round.finishReason !== 'stop') {
+    const strip =
+      options.alwaysStripThinking === true || shouldStripThinking(selectedModel, config);
+    throw new PromptIncompleteError(
+      round.finishReason,
+      options.partialOnIncomplete === true
+        ? sanitizeText(round.content, strip, new Set())
+        : undefined,
+    );
+  }
+  if (!round.content.trim() && round.reasoningChars > 0 && round.finishReason === 'length') {
+    // An empty answer otherwise reaches the caller as "no summary", which
+    // names neither the cause nor the fix; retrying just repeats it.
+    throw new Error(
+      `"${selectedModel.name}" spent its whole ${request.max_tokens ?? 'default'}-token output ` +
+        'budget thinking and wrote no answer. Raise its sampling.max_tokens in config.yaml.',
+    );
+  }
+}
+
+async function runContactToolCalls(
+  toolCalls: ToolCall[],
+  dispatchContactTool: NonNullable<PromptRunOptions['dispatchContactTool']>,
+): Promise<ChatMessage[]> {
+  const toolMessages: ChatMessage[] = [];
+  for (const call of toolCalls) {
+    let result: string;
+    try {
+      const parsed = parseJson(call.function.arguments);
+      if (!parsed.ok || !isJsonObject(parsed.value)) {
+        throw parsed.ok ? new Error('Tool arguments are not a JSON object') : parsed.error;
+      }
+      result = await dispatchContactTool(call.function.name, parsed.value);
+    } catch (error) {
+      result = `Contact web tool failed: ${error instanceof Error ? error.message : String(error)}`;
+    }
+    toolMessages.push({
+      role: 'tool',
+      tool_call_id: call.id,
+      name: call.function.name,
+      content: result,
+    });
+  }
+  return toolMessages;
+}
+
+function shouldFinishPromptRun(
+  round: PromptRoundResult,
+  options: PromptRunOptions,
+  toolRound: number,
+  maxToolRounds: number,
+): boolean {
+  return (
+    round.toolCalls.length === 0 ||
+    !options.contactTools ||
+    !options.dispatchContactTool ||
+    toolRound >= maxToolRounds
+  );
+}
+
+function sanitizePromptOutput(
+  content: string,
+  selectedModel: ModelConfig,
+  config: ForgeConfig,
+  options: PromptRunOptions,
+): string {
+  const strip = options.alwaysStripThinking === true || shouldStripThinking(selectedModel, config);
+  // Tools here are native only, so no ```json block in the answer is a call.
+  return sanitizeText(content, strip, new Set());
+}
+
 export async function runPromptToMarkdown(
   ctx: PromptRunContext,
   text: string,
@@ -204,33 +404,7 @@ export async function runPromptToMarkdown(
   // Request-time resolution (defaults + base + @profile, F6).
   const selectedModel = resolveRequestModel(config, requested, (m) => log.info(m));
 
-  const activeFile = vscode.window.activeTextEditor?.document.uri.fsPath;
-  const replacement = replacementPrompt(ctx, options);
-  let messages: ChatMessage[] = replacement
-    ? injectSystemPrompt(
-        [{ role: 'user', content: text }],
-        undefined,
-        undefined,
-        replacement,
-        'replace',
-      )
-    : injectSystemPrompt(
-        [{ role: 'user', content: text }],
-        ctx.templateEngine,
-        buildTemplateContext(config, ctx.forgeLoader, activeFile, {
-          // Built once here and captured in `messages`: a one-shot run keeps the
-          // same system prompt for every round it spends, exactly as a turn does.
-          // `?.()` rather than `()` because a caller may hand a bare render stub
-          // as the engine (several prompt-shape tests do), and a missing catalog
-          // is the same as no catalog: no block, no skills.
-          skillsCatalog: ctx.templateEngine?.skillsCatalogFor?.(undefined),
-          // A one-shot has no rounds before its own system prompt is captured, so a
-          // live read here is already frozen for every round it spends.
-          codingTips: loadCodingTips(ctx.forgeLoader?.root)?.text,
-        }),
-        selectedModel.system_prompt,
-        selectedModel.system_prompt_mode,
-      );
+  let messages = buildInitialPromptMessages(ctx, text, config, selectedModel, options);
   // Published before the backend wait, so a Stop during a cold load cancels
   // the run instead of letting it start once the model is up (U12-01).
   const ctrl = new AbortController();
@@ -241,136 +415,30 @@ export async function runPromptToMarkdown(
     if (ctrl.signal.aborted) throw new Error('Forge: the run was cancelled before it started.');
     ctx.events.onBackendReady?.(target.loadedModel);
     for (let toolRound = 0; ; toolRound += 1) {
-      const base: ChatCompletionRequest = {
-        model: selectedModel.name,
-        messages,
-        stream: true,
-        // Set BEFORE mergeSampling, which never overwrites a field already on the
-        // request. The reserve is added rather than subtracted: the model spends
-        // its thinking out of max_tokens, so a bare 2048 leaves a thinking model
-        // nothing to answer with.
-        ...(options.outputTokens !== undefined
-          ? {
-              max_tokens: outputBudget(
-                selectedModel,
-                options.outputTokens,
-                options.strictOutputTokens,
-              ),
-            }
-          : {}),
-        ...(options.reasoningEffort !== undefined
-          ? { reasoning_effort: options.reasoningEffort }
-          : {}),
-        ...(options.disableThinking ? thinkingOffFields(selectedModel) : {}),
-        ...(options.contactTools && options.dispatchContactTool
-          ? { tools: [...options.contactTools] }
-          : {}),
-      };
-      const request = normalizeRequestForModel(
-        mergeSampling(base, selectedModel, { allowPreserveThinking: false }),
-        selectedModel,
-      );
-
+      const request = buildPromptRequest(selectedModel, messages, options);
       ctx.events.onGenerationStarted?.(selectedModel.name);
-      let content = '';
-      let reasoningChars = 0;
-      let finishReason: string | null = null;
-      let toolCalls: ToolCall[] = [];
-      await new Promise<void>((resolve, reject) => {
-        void Promise.resolve(
-          streamModelChatCompletion(
-            target.baseUrl,
-            request,
-            selectedModel,
-            {
-              onToken: (token) => {
-                content += token;
-              },
-              onReasoning: (token) => {
-                reasoningChars += token.length;
-              },
-              onDone: (reason) => {
-                finishReason = reason;
-                resolve();
-              },
-              onError: reject,
-              onToolCalls: (calls) => {
-                toolCalls = calls;
-              },
-              onToolCallProgress: (progress) => {
-                const msg = conversationId
-                  ? toolCallProgressMsg(progress, conversationId)
-                  : undefined;
-                if (msg) ctx.post?.(msg);
-              },
-            },
-            ctrl.signal,
-            target.apiKey,
-          ),
-        ).catch(reject);
-      });
+      const round = await streamPromptRound(
+        ctx,
+        target,
+        request,
+        selectedModel,
+        ctrl,
+        conversationId,
+      );
       // PromptRun has no conversation outcome; the stream resolved successfully.
       ctx.events.onGenerationFinished?.(target.loadedModel, undefined, undefined, 'completed');
+      validatePromptRoundResult(selectedModel, config, request, round, options);
       if (
-        options.requireComplete === true &&
-        (toolCalls.length === 0 || !options.contactTools || !options.dispatchContactTool) &&
-        finishReason !== 'stop'
-      ) {
-        throw new PromptIncompleteError(
-          finishReason,
-          options.partialOnIncomplete === true
-            ? sanitizeText(
-                content,
-                options.alwaysStripThinking === true || shouldStripThinking(selectedModel, config),
-                new Set(),
-              )
-            : undefined,
-        );
-      }
-      if (!content.trim() && reasoningChars > 0 && finishReason === 'length') {
-        // An empty answer otherwise reaches the caller as "no summary", which
-        // names neither the cause nor the fix; retrying just repeats it.
-        throw new Error(
-          `"${selectedModel.name}" spent its whole ${request.max_tokens ?? 'default'}-token output ` +
-            'budget thinking and wrote no answer. Raise its sampling.max_tokens in config.yaml.',
-        );
-      }
-      if (
-        toolCalls.length === 0 ||
-        !options.contactTools ||
         !options.dispatchContactTool ||
-        toolRound >= maxToolRounds
+        shouldFinishPromptRun(round, options, toolRound, maxToolRounds)
       ) {
-        return sanitizeText(
-          content,
-          options.alwaysStripThinking === true || shouldStripThinking(selectedModel, config),
-          // Tools here are native only, so no ```json block in the answer is a call.
-          new Set(),
-        );
+        return sanitizePromptOutput(round.content, selectedModel, config, options);
       }
       messages = [
         ...messages,
-        { role: 'assistant', content: content || null, tool_calls: toolCalls },
+        { role: 'assistant', content: round.content || null, tool_calls: round.toolCalls },
+        ...(await runContactToolCalls(round.toolCalls, options.dispatchContactTool)),
       ];
-      for (const call of toolCalls) {
-        let result: string;
-        try {
-          const parsed = parseJson(call.function.arguments);
-          if (!parsed.ok || !isJsonObject(parsed.value)) {
-            throw parsed.ok ? new Error('Tool arguments are not a JSON object') : parsed.error;
-          }
-          const args = parsed.value;
-          result = await options.dispatchContactTool(call.function.name, args);
-        } catch (error) {
-          result = `Contact web tool failed: ${error instanceof Error ? error.message : String(error)}`;
-        }
-        messages.push({
-          role: 'tool',
-          tool_call_id: call.id,
-          name: call.function.name,
-          content: result,
-        });
-      }
     }
   } catch (err) {
     // Preserve setup/render failures for the caller's visible error path.
