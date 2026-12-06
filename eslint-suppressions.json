@@ -1345,14 +1345,6 @@
       "count": 1
     }
   },
-  "src/tools/shellCommandStrings.ts": {
-    "complexity": {
-      "count": 3
-    },
-    "max-depth": {
-      "count": 19
-    }
-  },
   "src/tools/shellHeredoc.ts": {
     "complexity": {
       "count": 1

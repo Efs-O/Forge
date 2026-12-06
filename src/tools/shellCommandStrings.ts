@@ -2,6 +2,47 @@ import { baseProgram } from './shellCommandTokens';
 
 type NestedShellKind = 'bash' | 'pwsh';
 
+/** Scan from the opening `$(` to the index after its matching `)`, or undefined if unclosed. */
+function scanParenSubstitutionEnd(command: string, openIndex: number): number | undefined {
+  let depth = 1;
+  let index = openIndex + 2;
+  let quote: 'single' | 'double' | undefined;
+  let escaped = false;
+  while (index < command.length && depth > 0) {
+    const char = command[index] ?? '';
+    if (escaped) escaped = false;
+    else if (char === '\\') escaped = true;
+    else if (quote === 'single') {
+      if (char === "'") quote = undefined;
+    } else if (quote === 'double') {
+      if (char === '"') quote = undefined;
+    } else if (char === "'") quote = 'single';
+    else if (char === '"') quote = 'double';
+    else if (char === '(') depth += 1;
+    else if (char === ')') depth -= 1;
+    index += 1;
+  }
+  return depth === 0 ? index : undefined;
+}
+
+function consumeQuotedValue(command: string, start: number, quote: string): number | undefined {
+  let index = start + 1;
+  while (index < command.length && command[index] !== quote) index += 1;
+  return command[index] === quote ? index + 1 : undefined;
+}
+
+function consumeBashAssignmentValue(command: string, start: number): number | undefined {
+  const opening = command.slice(start, start + 2);
+  if (opening === '$(') return scanParenSubstitutionEnd(command, start);
+  const first = command[start];
+  if (first === '`' || first === "'" || first === '"') {
+    return consumeQuotedValue(command, start, first);
+  }
+  let index = start;
+  while (index < command.length && !/[\s;]/u.test(command[index] ?? '')) index += 1;
+  return index;
+}
+
 /** True for a bash command line containing only variable assignments. Values
  *  may contain command substitutions, whose commands are classified separately. */
 export function isBashAssignmentOnly(command: string): boolean {
@@ -17,45 +58,32 @@ export function isBashAssignmentOnly(command: string): boolean {
     }
     const assignment = /^[A-Za-z_][A-Za-z0-9_]*=/u.exec(command.slice(index));
     if (!assignment) return false;
-    index += assignment[0].length;
-    const opening = command.slice(index, index + 2);
-    if (opening === '$(') {
-      let depth = 1;
-      index += 2;
-      let quote: 'single' | 'double' | undefined;
-      let escaped = false;
-      while (index < command.length && depth > 0) {
-        const char = command[index] ?? '';
-        if (escaped) escaped = false;
-        else if (char === '\\') escaped = true;
-        else if (quote === 'single') {
-          if (char === "'") quote = undefined;
-        } else if (quote === 'double') {
-          if (char === '"') quote = undefined;
-        } else if (char === "'") quote = 'single';
-        else if (char === '"') quote = 'double';
-        else if (char === '(') depth += 1;
-        else if (char === ')') depth -= 1;
-        index += 1;
-      }
-      if (depth !== 0) return false;
-    } else if (command[index] === '`') {
-      index += 1;
-      while (index < command.length && command[index] !== '`') index += 1;
-      if (command[index] !== '`') return false;
-      index += 1;
-    } else if (command[index] === "'" || command[index] === '"') {
-      const quote = command[index++];
-      while (index < command.length && command[index] !== quote) index += 1;
-      if (command[index] !== quote) return false;
-      index += 1;
-    } else {
-      while (index < command.length && !/[\s;]/u.test(command[index] ?? '')) index += 1;
-    }
+    const afterValue = consumeBashAssignmentValue(command, index + assignment[0].length);
+    if (afterValue === undefined) return false;
+    index = afterValue;
     skipSpace();
     if (index < command.length && command[index] !== ';') return false;
   }
   return true;
+}
+
+function maskAssignmentSubstitution(
+  command: string,
+  valueStart: number,
+): { nextIndex: number; text: string } {
+  if (command.startsWith('$(', valueStart)) {
+    const end = scanParenSubstitutionEnd(command, valueStart);
+    return end !== undefined
+      ? { nextIndex: end, text: 'assignment_value' }
+      : { nextIndex: command.length, text: command.slice(valueStart) };
+  }
+  if (command[valueStart] === '`') {
+    const end = consumeQuotedValue(command, valueStart, '`');
+    return end !== undefined
+      ? { nextIndex: end, text: 'assignment_value' }
+      : { nextIndex: command.length, text: '' };
+  }
+  return { nextIndex: valueStart, text: '' };
 }
 
 /** Hide a substitution only when it supplies an assignment value; command
@@ -79,37 +107,9 @@ export function maskBashAssignmentSubstitutions(command: string): string {
       }
       const assignment = /^[A-Za-z_][A-Za-z0-9_]*=/u.exec(command.slice(index));
       if (assignment) {
-        result += assignment[0];
-        index += assignment[0].length;
-        if (command.startsWith('$(', index)) {
-          let depth = 1;
-          index += 2;
-          let quote: 'single' | 'double' | undefined;
-          let escaped = false;
-          while (index < command.length && depth > 0) {
-            const char = command[index] ?? '';
-            if (escaped) escaped = false;
-            else if (char === '\\') escaped = true;
-            else if (quote === 'single') {
-              if (char === "'") quote = undefined;
-            } else if (quote === 'double') {
-              if (char === '"') quote = undefined;
-            } else if (char === "'") quote = 'single';
-            else if (char === '"') quote = 'double';
-            else if (char === '(') depth += 1;
-            else if (char === ')') depth -= 1;
-            index += 1;
-          }
-          if (depth === 0) result += 'assignment_value';
-          else result += command.slice(index - 2);
-        } else if (command[index] === '`') {
-          index += 1;
-          while (index < command.length && command[index] !== '`') index += 1;
-          if (command[index] === '`') {
-            index += 1;
-            result += 'assignment_value';
-          }
-        }
+        const masked = maskAssignmentSubstitution(command, index + assignment[0].length);
+        result += assignment[0] + masked.text;
+        index = masked.nextIndex;
         statementStart = false;
         continue;
       }
@@ -229,14 +229,76 @@ const INTERPRETERS = new Map([
   ['ruby', new Set(['-e'])],
 ]);
 
+function extractPosixShellCommand(
+  statement: readonly string[],
+  index: number,
+): NestedShellCommand | undefined {
+  for (let arg = index + 1; arg < statement.length; arg += 1) {
+    const option = statement[arg] ?? '';
+    if (option === '--') break;
+    if (POSIX_VALUE_OPTIONS.has(option)) {
+      arg += 1;
+      continue;
+    }
+    if (!/^[-+]/u.test(option) || option === '-') break;
+    if (option === '-c' || (/^-[^-]+$/u.test(option) && option.slice(1).includes('c'))) {
+      const value = statement[arg + 1];
+      return value ? { command: value, shell: 'bash' } : undefined;
+    }
+  }
+  return undefined;
+}
+
+function extractPwshCommand(
+  statement: readonly string[],
+  index: number,
+  program: string,
+): NestedShellCommand | undefined {
+  for (let arg = index + 1; arg < statement.length; arg += 1) {
+    const option = (statement[arg] ?? '').toLowerCase();
+    if (isPwshCommandOption(option)) {
+      const value = statement[arg + 1];
+      return value ? { command: value, shell: 'pwsh' } : undefined;
+    }
+    if (option === '-encodedcommand' || option === '-enc' || option === '-ec') break;
+    if (option === '-file' || option === '-f') break;
+    if (POWERSHELL_VALUE_OPTIONS.has(option)) {
+      arg += 1;
+      continue;
+    }
+    // Windows PowerShell reads its first bare argument as -Command; pwsh
+    // 7 reads it as -File, which runs a script rather than a command string.
+    if (!option.startsWith('-')) {
+      return program === 'powershell'
+        ? { command: statement.slice(arg).join(' '), shell: 'pwsh' }
+        : undefined;
+    }
+  }
+  return undefined;
+}
+
+function extractXargsCommand(
+  statement: readonly string[],
+  index: number,
+): NestedShellCommand | undefined {
+  let arg = index + 1;
+  while (arg < statement.length && (statement[arg] ?? '').startsWith('-')) {
+    const option = statement[arg] ?? '';
+    arg += 1;
+    if (['-a', '-d', '-E', '-I', '-L', '-n', '-P', '-s'].includes(option)) arg += 1;
+  }
+  return arg < statement.length
+    ? { command: statement.slice(arg).join(' '), shell: 'bash' }
+    : undefined;
+}
+
 /** Find shell command strings passed as argv values; interpreter source is deliberately excluded. */
 export function extractCommandStrings(
   statements: readonly (readonly string[])[],
 ): NestedShellCommand[] {
   const found: NestedShellCommand[] = [];
   for (const statement of statements) {
-    let index = 0;
-    while (index < statement.length) {
+    for (let index = 0; index < statement.length; index += 1) {
       const program = baseProgram(statement[index] ?? '');
       const envOption = statement[index + 1]?.toLowerCase();
       if (program === 'env' && (envOption === '-s' || envOption === '--split-string')) {
@@ -245,45 +307,11 @@ export function extractCommandStrings(
         break;
       }
       if (POSIX_SHELLS.has(program)) {
-        for (let arg = index + 1; arg < statement.length; arg += 1) {
-          const option = statement[arg] ?? '';
-          if (option === '--') break;
-          if (POSIX_VALUE_OPTIONS.has(option)) {
-            arg += 1;
-            continue;
-          }
-          if (/^[-+]/u.test(option) && option !== '-') {
-            if (option === '-c' || (/^-[^-]+$/u.test(option) && option.slice(1).includes('c'))) {
-              const value = statement[arg + 1];
-              if (value) found.push({ command: value, shell: 'bash' });
-              break;
-            }
-            continue;
-          }
-          break;
-        }
+        const nested = extractPosixShellCommand(statement, index);
+        if (nested) found.push(nested);
       } else if (program === 'pwsh' || program === 'powershell') {
-        for (let arg = index + 1; arg < statement.length; arg += 1) {
-          const option = (statement[arg] ?? '').toLowerCase();
-          if (isPwshCommandOption(option)) {
-            const value = statement[arg + 1];
-            if (value) found.push({ command: value, shell: 'pwsh' });
-            break;
-          }
-          if (option === '-encodedcommand' || option === '-enc' || option === '-ec') break;
-          if (option === '-file' || option === '-f') break;
-          if (POWERSHELL_VALUE_OPTIONS.has(option)) {
-            arg += 1;
-            continue;
-          }
-          // Windows PowerShell reads its first bare argument as -Command; pwsh
-          // 7 reads it as -File, which runs a script rather than a command string.
-          if (!option.startsWith('-')) {
-            if (program === 'powershell')
-              found.push({ command: statement.slice(arg).join(' '), shell: 'pwsh' });
-            break;
-          }
-        }
+        const nested = extractPwshCommand(statement, index, program);
+        if (nested) found.push(nested);
       } else if (program === 'cmd') {
         const switchIndex = statement.findIndex(
           (token, arg) => arg > index && /^\/[ck]$/iu.test(token),
@@ -291,18 +319,11 @@ export function extractCommandStrings(
         const value = switchIndex >= 0 ? statement[switchIndex + 1] : undefined;
         if (value) found.push({ command: value, shell: 'bash' });
       } else if (program === 'xargs') {
-        let arg = index + 1;
-        while (arg < statement.length && (statement[arg] ?? '').startsWith('-')) {
-          const option = statement[arg] ?? '';
-          arg += 1;
-          if (['-a', '-d', '-E', '-I', '-L', '-n', '-P', '-s'].includes(option)) arg += 1;
-        }
-        if (arg < statement.length)
-          found.push({ command: statement.slice(arg).join(' '), shell: 'bash' });
+        const nested = extractXargsCommand(statement, index);
+        if (nested) found.push(nested);
       } else if (INTERPRETERS.has(program)) {
         // Python/Node/Perl/Ruby code is not shell syntax and must not be substring-scanned.
       }
-      index += 1;
     }
   }
   return found;
