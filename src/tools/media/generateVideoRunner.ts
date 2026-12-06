@@ -52,7 +52,7 @@ export interface VideoRunPlan {
 }
 
 /** The configured local sd-server backends, narrowed once for both uses. */
-export function sdcppBackends(config: ForgeConfig): SdcppImageBackendConfig[] {
+function sdcppBackends(config: ForgeConfig): SdcppImageBackendConfig[] {
   return (config.image_generation?.backends ?? []).filter(
     (backend): backend is SdcppImageBackendConfig => backend.provider === 'sdcpp',
   );
