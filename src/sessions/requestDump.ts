@@ -58,6 +58,116 @@ function sentAtFromJson(raw: string, filename: string): number | undefined {
   return typeof sentAt === 'number' && Number.isFinite(sentAt) ? sentAt : undefined;
 }
 
+/** One file in one conversation folder: a stale temporary file or an expired
+ *  dump is deleted, a live one is returned for the byte cap to judge. */
+async function pruneDumpFile(
+  directory: string,
+  filePath: string,
+  filename: string,
+  now: number,
+  maxBytes: number | undefined,
+): Promise<DumpFile | undefined> {
+  const stat = await fs.promises.stat(filePath);
+  if (filename.endsWith('.tmp')) {
+    if (stat.mtimeMs < now - TEMP_MAX_AGE_MS) await fs.promises.unlink(filePath);
+    return undefined;
+  }
+  const expiry = /^(\d+)-[^/]+\.json$/u.exec(filename)?.[1];
+  if (!expiry || Number(expiry) >= now) {
+    if (filename.endsWith('.json') && maxBytes !== undefined) {
+      const raw = await fs.promises.readFile(filePath, 'utf8');
+      return {
+        directory,
+        filename,
+        filePath,
+        size: stat.size,
+        sentAtMs: sentAtFromJson(raw, filename),
+      };
+    }
+    return undefined;
+  }
+  await fs.promises.unlink(filePath);
+  return undefined;
+}
+
+/** The dumps still worth keeping in one conversation folder, after its stale
+ *  temporary files and expired dumps are gone. A folder that cannot be read is
+ *  reported and skipped: another process may already be removing it. */
+async function scanConversationFolder(
+  root: string,
+  folder: fs.Dirent,
+  now: number,
+  maxBytes: number | undefined,
+): Promise<DumpFile[]> {
+  const directory = path.join(root, folder.name);
+  let files: fs.Dirent[];
+  try {
+    files = await fs.promises.readdir(directory, { withFileTypes: true });
+  } catch (error) {
+    warnFailure(`could not list conversation folder ${folder.name}`, error);
+    return [];
+  }
+  const dumps: DumpFile[] = [];
+  for (const file of files) {
+    if (!file.isFile()) continue;
+    try {
+      const dump = await pruneDumpFile(
+        directory,
+        path.join(directory, file.name),
+        file.name,
+        now,
+        maxBytes,
+      );
+      if (dump) dumps.push(dump);
+    } catch (error) {
+      warnFailure(`could not prune ${file.name}`, error);
+    }
+  }
+  return dumps;
+}
+
+/** Oldest send first; a dump whose send time cannot be read sorts by name, so
+ *  the order is the same on every run. */
+function byOldestFirst(a: DumpFile, b: DumpFile): number {
+  if (a.sentAtMs !== undefined && b.sentAtMs !== undefined && a.sentAtMs !== b.sentAtMs)
+    return a.sentAtMs - b.sentAtMs;
+  return a.filename.localeCompare(b.filename);
+}
+
+/** Delete the oldest dumps until the tree fits the cap. A file that is already
+ *  gone still counts as freed: the cap is about bytes on disk. */
+async function enforceByteCap(dumps: DumpFile[], maxBytes: number): Promise<void> {
+  let totalBytes = dumps.reduce((total, dump) => total + dump.size, 0);
+  dumps.sort(byOldestFirst);
+  for (const dump of dumps) {
+    if (totalBytes <= maxBytes) break;
+    try {
+      await fs.promises.unlink(dump.filePath);
+      totalBytes -= dump.size;
+    } catch (error) {
+      if (isMissing(error)) totalBytes -= dump.size;
+      else warnFailure(`could not enforce size cap for ${dump.filename}`, error);
+    }
+  }
+}
+
+/** Conversation folders the prune above left empty. */
+async function removeEmptyFolders(root: string, folders: fs.Dirent[]): Promise<void> {
+  for (const folder of folders) {
+    if (!folder.isDirectory()) continue;
+    const directory = path.join(root, folder.name);
+    try {
+      if ((await fs.promises.readdir(directory)).length === 0) {
+        await fs.promises.rmdir(directory);
+      }
+    } catch (error) {
+      if (!isMissing(error) && errorCode(error) !== 'ENOTEMPTY') {
+        warnFailure(`could not remove empty conversation folder ${folder.name}`, error);
+      }
+    }
+  }
+}
+
 /** Prune expired/crash-leftover dumps, then enforce the configured byte cap. */
 export async function pruneRequestDumps(
   root: string,
@@ -75,77 +185,12 @@ export async function pruneRequestDumps(
   const dumps: DumpFile[] = [];
   for (const folder of folders) {
     if (!folder.isDirectory()) continue;
-    const directory = path.join(root, folder.name);
-    let files: fs.Dirent[];
-    try {
-      files = await fs.promises.readdir(directory, { withFileTypes: true });
-    } catch (error) {
-      warnFailure(`could not list conversation folder ${folder.name}`, error);
-      continue;
-    }
-    for (const file of files) {
-      if (!file.isFile()) continue;
-      const filePath = path.join(directory, file.name);
-      try {
-        const stat = await fs.promises.stat(filePath);
-        if (file.name.endsWith('.tmp')) {
-          if (stat.mtimeMs < now - TEMP_MAX_AGE_MS) await fs.promises.unlink(filePath);
-          continue;
-        }
-        const expiry = /^(\d+)-[^/]+\.json$/u.exec(file.name)?.[1];
-        if (!expiry || Number(expiry) >= now) {
-          if (file.name.endsWith('.json') && options.maxBytes !== undefined) {
-            const raw = await fs.promises.readFile(filePath, 'utf8');
-            dumps.push({
-              directory,
-              filename: file.name,
-              filePath,
-              size: stat.size,
-              sentAtMs: sentAtFromJson(raw, file.name),
-            });
-          }
-          continue;
-        }
-        await fs.promises.unlink(filePath);
-      } catch (error) {
-        warnFailure(`could not prune ${file.name}`, error);
-      }
-    }
+    dumps.push(...(await scanConversationFolder(root, folder, now, options.maxBytes)));
   }
 
-  if (options.maxBytes !== undefined) {
-    let totalBytes = dumps.reduce((total, dump) => total + dump.size, 0);
-    dumps.sort((a, b) => {
-      if (a.sentAtMs !== undefined && b.sentAtMs !== undefined && a.sentAtMs !== b.sentAtMs) {
-        return a.sentAtMs - b.sentAtMs;
-      }
-      return a.filename.localeCompare(b.filename);
-    });
-    for (const dump of dumps) {
-      if (totalBytes <= options.maxBytes) break;
-      try {
-        await fs.promises.unlink(dump.filePath);
-        totalBytes -= dump.size;
-      } catch (error) {
-        if (isMissing(error)) totalBytes -= dump.size;
-        else warnFailure(`could not enforce size cap for ${dump.filename}`, error);
-      }
-    }
-  }
+  if (options.maxBytes !== undefined) await enforceByteCap(dumps, options.maxBytes);
 
-  for (const folder of folders) {
-    if (!folder.isDirectory()) continue;
-    const directory = path.join(root, folder.name);
-    try {
-      if ((await fs.promises.readdir(directory)).length === 0) {
-        await fs.promises.rmdir(directory);
-      }
-    } catch (error) {
-      if (!isMissing(error) && errorCode(error) !== 'ENOTEMPTY') {
-        warnFailure(`could not remove empty conversation folder ${folder.name}`, error);
-      }
-    }
-  }
+  await removeEmptyFolders(root, folders);
 }
 
 export interface RequestDumpInput {

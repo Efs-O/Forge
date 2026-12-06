@@ -70,14 +70,6 @@
       "count": 1
     }
   },
-  "src/sessions/requestDump.ts": {
-    "complexity": {
-      "count": 1
-    },
-    "max-depth": {
-      "count": 2
-    }
-  },
   "src/sessions/sessionLogRows.ts": {
     "complexity": {
       "count": 1
